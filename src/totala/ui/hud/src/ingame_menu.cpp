@@ -26,8 +26,8 @@ void refresh_chat_targets(const Game& game, const PanelControls& controls) {
     char name[52];
     for (uint8_t index = 0; index < OA_PLAYER_COUNT; ++index) {
         std::snprintf(name, sizeof name, "PLAYER%d", index);
-        if (const auto control = find_control(controls, name); control != -1 && controls.set_value)
-            controls.set_value(controls.user, control, 0);
+        if (const auto control = find_control(controls, name); control != -1 && controls.set_active)
+            controls.set_active(controls.user, control, false);
         const auto status = game.players[index].status;
         if (status == OA_PLAYER_STATUS_FREE || status == OA_PLAYER_STATUS_CLOSED || index == local)
             continue;

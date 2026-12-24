@@ -3404,6 +3404,15 @@ prompts, Settings › Updates and the headers name one state with one size.
   CONTROL.GUI and its removal question, laid out and answered by
   `ui/hud/team_panels.hpp` and `share_panel.hpp`; what they tell the other
   players' machines goes through the extension's `TeamPanelHost`.
+  TIMEOUT.GUI stands over them while a player's machine is silent
+  (`show_silent_player`): who is awaited, the seconds left, the chat log with
+  a field to type in, and Reject Now. Network play feeds it each frame with
+  `note_awaited_player` (`oa/app/battle_talk.hpp`).
+- `runtime_chat_panel.cpp`: the chat line. In a multiplayer game Return
+  opens TALK.GUI on the bottom bar; its Options button opens TALK2.GUI over
+  it, where All, Allies, Enemies or Custom, and a button for each player,
+  choose who hears the line (`ui/hud/chat_panel.hpp`). The side column is
+  darkened while a line is typed, and the match goes on taking orders.
   `runtime_team_panel_check.cpp` checks the Pause key and the panels in
   `--check-navigation`.
 - `match_clock.hpp`, `match_clock.cpp`: when the match clock steps. A menu

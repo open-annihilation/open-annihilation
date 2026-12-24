@@ -20,6 +20,7 @@
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/ui/frontend_renderer/indexed_picture.hpp"
 #include "oa/ui/frontend_renderer/scroll_bars.hpp"
+#include "oa/ui/frontend_renderer/text_field.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
 #include "oa/ui/gui_input/scroll_bar.hpp"
 #include "oa/ui/gui_input/tab_order.hpp"
@@ -1394,143 +1395,16 @@ std::string_view template_name(const Resources& res, const Control& control) {
 }
 
 // The common panel tiles, used when a dialog names no picture and no panel
-// sequence of its own. The common list-box tiles frame a text field that is
-// not drawn as a solid field, and a list, grown this far past each edge.
+// sequence of its own.
 constexpr const char* kPanelTiles = "BackTile";
-constexpr const char* kTextBoxTiles = "Listbox";
-constexpr int32_t kTextBoxFrameMargin = 3;
 
-const formats::gaf::Sequence*
-find_sequence(const formats::gaf::Archive& archive, std::string_view name);
+/// Returns a control's rectangle on the drawn screen.
+renderer::SourceRect drawn_rect(const Resources& res, const Control& control) {
+    return {control.x + res.offset_x, control.y + res.offset_y, control.width, control.height};
+}
 
 const PaletteBytes& screen_palette(const renderer::ScreenResources& screen) {
     return screen.background.palette.has_value() ? *screen.background.palette : screen.gui_palette;
-}
-
-/// Copies a frame's covered pixels into an RGB image through a palette.
-///
-/// A pixel the frame does not cover keeps what is already there. The frame's
-/// origin is not applied: the common panel tiles are drawn with theirs
-/// cleared, and these screens draw every other frame at the position given.
-///
-/// @param rgb the image, three bytes a pixel
-/// @param image_width the image width
-/// @param image_height the image height
-/// @param frame the rendered frame
-/// @param x the frame's left column
-/// @param y the frame's top row
-/// @param palette the palette the frame's indices select from
-void blit_covered(
-    std::span<uint8_t> rgb,
-    uint32_t image_width,
-    uint32_t image_height,
-    const formats::gaf::RenderedFrame& frame,
-    int32_t x,
-    int32_t y,
-    const PaletteBytes& palette
-) {
-    const auto pixel_count = static_cast<std::size_t>(frame.width) * frame.height;
-    const auto image_bytes = static_cast<uint64_t>(image_width) * image_height * 3U;
-    if (frame.pixels.size() != pixel_count || frame.coverage.size() != pixel_count ||
-        image_width == 0 || image_height == 0 || image_bytes > rgb.size())
-        return;
-    const auto frame_w = static_cast<int64_t>(frame.width);
-    const auto frame_h = static_cast<int64_t>(frame.height);
-    const auto first_column = std::max<int64_t>(0, -static_cast<int64_t>(x));
-    const auto first_row = std::max<int64_t>(0, -static_cast<int64_t>(y));
-    const auto end_column = std::min<int64_t>(frame_w, static_cast<int64_t>(image_width) - x);
-    const auto end_row = std::min<int64_t>(frame_h, static_cast<int64_t>(image_height) - y);
-    if (first_column >= end_column || first_row >= end_row)
-        return;
-    constexpr std::size_t entry_bytes = 4;
-    for (auto row = first_row; row < end_row; ++row) {
-        const auto source = static_cast<std::size_t>(row * frame_w);
-        auto* out = rgb.data() + (static_cast<std::size_t>(y + row) * image_width +
-                                  static_cast<std::size_t>(x + first_column)) *
-                                     3U;
-        for (auto column = first_column; column < end_column; ++column, out += 3) {
-            const auto offset = source + static_cast<std::size_t>(column);
-            if (frame.coverage[offset] == 0)
-                continue;
-            const auto* color =
-                palette.data() + static_cast<std::size_t>(frame.pixels[offset]) * entry_bytes;
-            std::memcpy(out, color, 3);
-        }
-    }
-}
-
-/// Lays a skin's tiles over a rectangle, in the order the tiles are drawn.
-///
-/// Fewer than two frames draws the first at the rectangle's top-left. Two or
-/// more are tiled from the skin's first frame, the far column and row ending
-/// flush with the rectangle.
-///
-/// @param rgb the image, three bytes a pixel
-/// @param image_width the image width
-/// @param image_height the image height
-/// @param skin the skin, with its frames
-/// @param origin_x the rectangle's left column
-/// @param origin_y the rectangle's top row
-/// @param width the rectangle's width
-/// @param height the rectangle's height
-/// @param palette the palette the frames' indices select from
-/// @return false when a frame the skin needs cannot be drawn
-bool paint_skin(
-    std::span<uint8_t> rgb,
-    uint32_t image_width,
-    uint32_t image_height,
-    const formats::gaf::Sequence& skin,
-    int32_t origin_x,
-    int32_t origin_y,
-    int32_t width,
-    int32_t height,
-    const PaletteBytes& palette
-) {
-    if (skin.frames.empty() || width < 1 || height < 1)
-        return false;
-    std::vector<std::optional<formats::gaf::RenderedFrame>> rendered(skin.frames.size());
-    std::vector<char> tried(skin.frames.size(), 0);
-    const auto frame_at = [&](std::size_t index) -> const formats::gaf::RenderedFrame* {
-        if (index >= skin.frames.size())
-            return nullptr;
-        if (tried[index] == 0) {
-            tried[index] = 1;
-            auto result = formats::gaf::render_normal(skin.frames[index]);
-            if (result.ok())
-                rendered[index] = std::move(result.frame);
-        }
-        return rendered[index] ? &*rendered[index] : nullptr;
-    };
-
-    struct Spot {
-        const formats::gaf::RenderedFrame* frame = nullptr;
-        int32_t x = 0;
-        int32_t y = 0;
-    };
-
-    std::vector<Spot> spots;
-    if (skin.frames.size() < 2) {
-        const auto* frame = frame_at(0);
-        if (frame == nullptr)
-            return false;
-        spots.push_back({frame, origin_x, origin_y});
-    } else {
-        const auto tiles = oa::ui::gui_layout::skin_tiles(
-            width, height, skin.frames[0].width, skin.frames[0].height
-        );
-        if (tiles.empty())
-            return false;
-        spots.reserve(tiles.size());
-        for (const auto& tile : tiles) {
-            const auto* frame = frame_at(tile.frame);
-            if (frame == nullptr)
-                return false;
-            spots.push_back({frame, origin_x + tile.x, origin_y + tile.y});
-        }
-    }
-    for (const auto& spot : spots)
-        blit_covered(rgb, image_width, image_height, *spot.frame, spot.x, spot.y, palette);
-    return true;
 }
 
 /// The sequence a dialog that names no picture is drawn with.
@@ -1546,11 +1420,11 @@ const formats::gaf::Sequence* plain_panel_skin(const Resources& modal) {
         const auto* fields =
             std::get_if<ui::gui_layout::PanelFields>(&modal.source.gadgets.front().fields);
         if (fields != nullptr && !fields->panel.empty()) {
-            if (const auto* named = find_sequence(shared, fields->panel))
+            if (const auto* named = renderer::gui_sequence(shared, fields->panel))
                 return named;
         }
     }
-    return find_sequence(shared, kPanelTiles);
+    return renderer::gui_sequence(shared, kPanelTiles);
 }
 
 bool paint_plain_panel(const Resources& modal, Image& image) {
@@ -1560,7 +1434,7 @@ bool paint_plain_panel(const Resources& modal, Image& image) {
     if (skin == nullptr)
         return false;
     const auto& root = modal.panel.controls[0];
-    return paint_skin(
+    return renderer::draw_skin(
         image.rgb,
         image.width,
         image.height,
@@ -1573,45 +1447,6 @@ bool paint_plain_panel(const Resources& modal, Image& image) {
     );
 }
 
-/// Draws the list-box frame around one control.
-///
-/// The frame is the common list-box tiles, grown past the control on every
-/// side. A text field marked as a solid field is not framed.
-///
-/// @param rgb the image, three bytes a pixel
-/// @param image_width the image width
-/// @param image_height the image height
-/// @param res the dialog's resources
-/// @param control the text field or list
-/// @param palette the palette the tiles' indices select from
-/// @param solid_field_unframed true to skip a text field marked as a solid field
-void paint_list_box_frame(
-    std::span<uint8_t> rgb,
-    uint32_t image_width,
-    uint32_t image_height,
-    const Resources& res,
-    const Control& control,
-    const PaletteBytes& palette,
-    bool solid_field_unframed
-) {
-    if (solid_field_unframed && (control.attributes & ui::gui_layout::attribute::horizontal) != 0)
-        return;
-    const auto* skin = find_sequence(res.screen.shared_sprites, kTextBoxTiles);
-    if (skin == nullptr)
-        return;
-    (void)paint_skin(
-        rgb,
-        image_width,
-        image_height,
-        *skin,
-        control.x + res.offset_x - kTextBoxFrameMargin,
-        control.y + res.offset_y - kTextBoxFrameMargin,
-        control.width + kTextBoxFrameMargin * 2,
-        control.height + kTextBoxFrameMargin * 2,
-        palette
-    );
-}
-
 void paint_plain_list_frames(const Resources& modal, Image& image) {
     if (!modal.plain_panel)
         return;
@@ -1620,7 +1455,14 @@ void paint_plain_list_frames(const Resources& modal, Image& image) {
         const auto& control = modal.panel.controls[static_cast<std::size_t>(index)];
         if (control.type != ControlType::list_box || control.active == 0)
             continue;
-        paint_list_box_frame(image.rgb, image.width, image.height, modal, control, palette, false);
+        renderer::draw_field_frame(
+            image.rgb,
+            image.width,
+            image.height,
+            modal.screen.shared_sprites,
+            drawn_rect(modal, control),
+            palette
+        );
     }
 }
 
@@ -1635,23 +1477,16 @@ void paint_plain_list_frames(const Resources& modal, Image& image) {
 void paint_plain_text_box(
     renderer::Surface& surface, const Resources& res, const Control& control
 ) {
-    if (!res.plain_panel)
+    if (!res.plain_panel || (control.attributes & ui::gui_layout::attribute::horizontal) != 0)
         return;
-    paint_list_box_frame(
-        surface.rgb, surface.width, surface.height, res, control, screen_palette(res.screen), true
+    renderer::draw_field_frame(
+        surface.rgb,
+        surface.width,
+        surface.height,
+        res.screen.shared_sprites,
+        drawn_rect(res, control),
+        screen_palette(res.screen)
     );
-}
-
-const formats::gaf::Sequence*
-find_sequence(const formats::gaf::Archive& archive, std::string_view name) {
-    for (const auto& sequence : archive.sequences)
-        if (sequence.name.size() == name.size() &&
-            std::equal(name.begin(), name.end(), sequence.name.begin(), [](char a, char b) {
-                return std::toupper(static_cast<unsigned char>(a)) ==
-                       std::toupper(static_cast<unsigned char>(b));
-            }))
-            return &sequence;
-    return nullptr;
 }
 
 // A staged button held down shows its sequence's last frame but one.
@@ -1716,9 +1551,11 @@ ButtonArt button_art(
     const auto& screen = res.screen.sprites;
     const auto& shared = res.screen.shared_sprites;
     if (with_sprites && source != gadget.common.name) {
-        if (const auto* own = find_sequence(screen, source); own != nullptr && !own->frames.empty())
+        if (const auto* own = renderer::gui_sequence(screen, source);
+            own != nullptr && !own->frames.empty())
             return {own, 0, {renderer::SpriteArchive::screen, std::string(source)}, true};
-        if (const auto* own = find_sequence(shared, source); own != nullptr && !own->frames.empty())
+        if (const auto* own = renderer::gui_sequence(shared, source);
+            own != nullptr && !own->frames.empty())
             return {own, 0, {renderer::SpriteArchive::shared, std::string(source)}, true};
     }
     const auto found = renderer::button_sprite(res.screen, gadget);
@@ -1890,8 +1727,9 @@ void keep_picture(
     );
     if (state == presentations.end() || !state->sprite.has_value() || !state->gaf_frame.has_value())
         return;
-    const auto* sequence =
-        find_sequence(sprite_archive(res, state->sprite->archive), state->sprite->sequence);
+    const auto* sequence = renderer::gui_sequence(
+        sprite_archive(res, state->sprite->archive), state->sprite->sequence
+    );
     if (sequence == nullptr || *state->gaf_frame >= sequence->frames.size())
         return;
     const auto rendered = formats::gaf::render_normal(sequence->frames[*state->gaf_frame]);
@@ -2051,8 +1889,8 @@ renderer::ButtonPresentation button_presentation(
 const formats::gaf::Sequence* hot_surface_sequence(const Resources& res, const Control& control) {
     const auto source = template_name(res, control);
     return starts_with_nocase(source, kColorTemplatePrefix)
-               ? find_sequence(res.screen.global_sprites, kColorArt)
-               : find_sequence(res.screen.sprites, source);
+               ? renderer::gui_sequence(res.screen.global_sprites, kColorArt)
+               : renderer::gui_sequence(res.screen.sprites, source);
 }
 
 /// Returns the frame a hot surface stretches over its rectangle.
@@ -2097,9 +1935,9 @@ picture_presentation(const Resources& res, const Control& control, ui::gui_layou
             return std::nullopt;
     } else {
         frame = 0;
-        sequence = find_sequence(res.screen.sprites, source);
+        sequence = renderer::gui_sequence(res.screen.sprites, source);
         if (sequence == nullptr) {
-            sequence = find_sequence(res.screen.shared_sprites, source);
+            sequence = renderer::gui_sequence(res.screen.shared_sprites, source);
             sprite.archive = renderer::SpriteArchive::shared;
         }
     }
@@ -2252,104 +2090,6 @@ void compose_layout(
     }
 }
 
-/// Returns a palette entry as the light table shows it at a level.
-///
-/// @param res screen resources
-/// @param entry the palette entry
-/// @param level light level, 1..31; 0 leaves the entry as it is
-/// @return the lit entry; `entry` without a whole light table
-uint8_t lit_entry(const Resources& res, uint8_t entry, uint8_t level) {
-    const auto& table = res.screen.light_table;
-    if (level == 0 || level >= kLightLevels || table.size() != kLightLevels * kPaletteEntries)
-        return entry;
-    return table[static_cast<std::size_t>(level) * kPaletteEntries + entry];
-}
-
-/// Draws text in a font, clipped to a box, in the screen's palette.
-///
-/// The text keeps the game's own fonts whatever the Language settings say,
-/// the battle room's chat entry included, as do the screens' lists and
-/// buttons: a character the font lacks is drawn in the modern fonts, in the
-/// font's own colour, as with them off.
-///
-/// @param[in,out] surface image drawn on
-/// @param res screen resources
-/// @param font font the text is drawn in
-/// @param text text drawn
-/// @param x left of the box in pixels
-/// @param y top of the box in pixels
-/// @param width box width in pixels
-/// @param height box height in pixels
-/// @param light_level light-table level the text is drawn at, 1..31; 0 draws it unlit
-void draw_text_in(
-    renderer::Surface& surface,
-    const Resources& res,
-    const formats::fnt::Font& font,
-    std::string_view text,
-    int32_t x,
-    int32_t y,
-    int32_t width,
-    int32_t height,
-    uint8_t light_level = 0
-) {
-    if (surface.width == 0 || width <= 0 || height <= 0)
-        return;
-    const auto& palette = res.screen.background.palette.has_value() ? *res.screen.background.palette
-                                                                    : res.screen.gui_palette;
-    if (renderer::needs_text_runs(text, false)) {
-        // The modern fonts' letters take the font's own colour.
-        const std::size_t ink =
-            static_cast<std::size_t>(
-                lit_entry(res, renderer::fnt_font_ink(font, palette), light_level)
-            ) *
-            4U;
-        std::ignore = renderer::draw_fnt_game_text(
-            surface,
-            font,
-            text,
-            x,
-            y,
-            {palette[ink], palette[ink + 1], palette[ink + 2]},
-            palette,
-            {x, y, x + width - 1, y + height - 1},
-            false
-        );
-        return;
-    }
-    std::vector<uint8_t> pixels(
-        static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0
-    );
-    std::vector<uint8_t> coverage(pixels.size(), 0);
-    formats::fnt::IndexedSurface target{
-        static_cast<uint32_t>(width),
-        static_cast<uint32_t>(height),
-        static_cast<std::size_t>(width),
-        pixels,
-        coverage
-    };
-    (void)formats::fnt::raster_text(target, font, text, 0, 0);
-    for (int32_t row = 0; row < height; ++row)
-        for (int32_t column = 0; column < width; ++column) {
-            const auto at = static_cast<std::size_t>(row * width + column);
-            if (coverage[at] == 0)
-                continue;
-            const auto px = x + column;
-            const auto py = y + row;
-            if (px < 0 || py < 0 || px >= static_cast<int32_t>(surface.width) ||
-                py >= static_cast<int32_t>(surface.height))
-                continue;
-            auto* out = &surface.rgb
-                             [(static_cast<std::size_t>(py) * surface.width +
-                               static_cast<std::size_t>(px)) *
-                              3U];
-            const auto index =
-                static_cast<std::size_t>(lit_entry(res, pixels[at], light_level)) * 4U;
-            out[0] = palette[index];
-            out[1] = palette[index + 1];
-            out[2] = palette[index + 2];
-        }
-}
-
 /// A colour of the drawn screen.
 struct ScreenColor {
     uint8_t r{}; ///< red, 0 to 255
@@ -2369,9 +2109,9 @@ struct ScreenBox {
 constexpr int32_t kColorTextMostWidth = 64;
 constexpr int32_t kColorTextMostHeight = 32;
 
-/// Draws text's letters in one colour, laid out in a box as draw_text_in lays it out.
+/// Draws text's letters in one colour, laid out in a box as renderer::draw_box_text lays it out.
 ///
-/// The text is drawn through the font's coverage, as draw_text_in draws it.
+/// The text is drawn through the font's coverage, as renderer::draw_box_text draws it.
 /// A glyph's letter pixels, those at least half as light as the font's ink
 /// (renderer::fnt_font_ink), take the colour whatever palette index the font
 /// gives them; its darker outline is left out, so that what lies under the
@@ -2446,7 +2186,7 @@ void draw_text_in_color(
         }
 }
 
-/// Draws text in the screen's GUI font, clipped to a box, as draw_text_in does.
+/// Draws text in the screen's GUI font, clipped to a box, as renderer::draw_box_text does.
 ///
 /// @param[in,out] surface image drawn on
 /// @param res screen resources
@@ -2464,7 +2204,7 @@ void draw_text(
     int32_t width,
     int32_t height
 ) {
-    draw_text_in(surface, res, res.screen.font, text, x, y, width, height);
+    renderer::draw_box_text(surface, res.screen, res.screen.font, text, {x, y, width, height});
 }
 
 /// Draws each seated player's game version over the player's colour square, as 3.1c does.
@@ -2509,15 +2249,15 @@ void draw_player_versions(renderer::Surface& surface, const Resources& res, Lobb
         const int32_t top = logo->y + res.offset_y;
         const int32_t right = left + logo->width - 1;
         const int32_t bottom = top + logo->height - 1;
-        draw_text_in(
+        renderer::draw_box_text(
             surface,
-            res,
+            res.screen,
             font,
             text,
-            (left + right - text_width) / 2,
-            (top + bottom - text_height) / 2,
-            text_width,
-            text_height
+            {(left + right - text_width) / 2,
+             (top + bottom - text_height) / 2,
+             text_width,
+             text_height}
         );
     }
 }
@@ -2753,7 +2493,7 @@ constexpr size_t kCrossedRowColor = 12;
 bool hot_surface_has_art(const Resources& res, const Control& control) {
     const auto source = template_name(res, control);
     return starts_with_nocase(source, kColorTemplatePrefix) ||
-           find_sequence(res.screen.sprites, source) != nullptr;
+           renderer::gui_sequence(res.screen.sprites, source) != nullptr;
 }
 
 /// Draws the pictures of a list that shows one a row, as 3.1c draws them.
@@ -2874,13 +2614,6 @@ void draw_pictures(renderer::Surface& surface, Resources& res) {
     }
 }
 
-/// The rows a text box's text stands below its top.
-constexpr int32_t kTextBoxDrop = 3;
-/// The light level the focused text box's text is drawn at.
-constexpr uint8_t kFocusedTextLight = 0x1e;
-/// The palette entry the cursor is drawn in, as it stands.
-constexpr std::size_t kCursorColor = 9;
-
 /// Returns the colour of the text cursor.
 ///
 /// The battle room shows its picture's palette whole. The screens before it
@@ -2888,73 +2621,40 @@ constexpr std::size_t kCursorColor = 9;
 ///
 /// @param res the text box's screen resources
 /// @return the colour
-ScreenColor cursor_color(const Resources& res) {
+std::array<uint8_t, 3> cursor_color(const Resources& res) {
     const bool room = ui().screen == kScreenBattleroom;
     const auto& palette = room                                  ? screen_palette(ui().base.screen)
                           : res.screen.game_palette.has_value() ? *res.screen.game_palette
                                                                 : screen_palette(res.screen);
-    return {
-        palette[kCursorColor * 4U], palette[kCursorColor * 4U + 1], palette[kCursorColor * 4U + 2]
-    };
+    const auto* entry = &palette[renderer::text_cursor_entry * 4U];
+    return {entry[0], entry[1], entry[2]};
 }
 
-/// Draws the text boxes as 3.1c draws them.
-///
-/// The text starts at the box's left edge, three rows below its top. The
-/// focused box's is lit, and a bar one pixel wide and a row taller than the
-/// font stands after it. The bar does not blink, and stays inside the box
-/// when the text is longer than the box.
+/// Draws the text boxes as 3.1c draws them (renderer::draw_text_field).
 ///
 /// @param[in,out] surface the drawn screen
 /// @param[in,out] res screen resources
 void draw_text_boxes(renderer::Surface& surface, Resources& res) {
     auto& panel = res.panel;
-    const std::string& composition = ui().composition;
-    const auto& font = res.screen.font;
-    const auto& palette = screen_palette(res.screen);
-    const int32_t line_height = formats::fnt::line_height(font);
+    const std::string_view composition = ui().composition;
     for (int32_t index = 1; index < panel.count; ++index) {
         const auto& control = panel.controls[static_cast<std::size_t>(index)];
         if (control.type != ControlType::text_box || control.active == 0)
             continue;
         paint_plain_text_box(surface, res, control);
-        std::string text(control_text(control));
-        const bool focused = index == panel.focus;
-        const uint8_t light = focused ? kFocusedTextLight : 0;
-        const int32_t x = control.x + res.offset_x;
-        const int32_t y = control.y + res.offset_y + kTextBoxDrop;
-        const int32_t width = control.width - 1;
-        const int32_t height = control.height - kTextBoxDrop;
-        // The input method's composition at the end of the focused box is
-        // drawn in the modern fonts, as the characters it composes are,
-        // and underlined.
-        const bool composed = focused && !composition.empty() && text.ends_with(composition);
-        if (composed)
-            text.resize(text.size() - composition.size());
-        draw_text_in(surface, res, font, text, x, y, width, height, light);
-        if (!focused)
-            continue;
-        int32_t pen = x + renderer::measure_fnt_game_text(font, text, false);
-        if (composed) {
-            const std::size_t ink = static_cast<std::size_t>(
-                                        lit_entry(res, renderer::fnt_font_ink(font, palette), light)
-                                    ) *
-                                    4U;
-            pen = renderer::draw_fnt_composition(
-                surface,
-                font,
-                composition,
-                pen,
-                y,
-                {palette[ink], palette[ink + 1], palette[ink + 2]},
-                palette,
-                {x, y, x + width - 1, y + height - 1}
-            );
+        renderer::TextFieldState field{
+            .rect = drawn_rect(res, control),
+            .text = control_text(control),
+            .focused = index == panel.focus
+        };
+        // The input method's composition stands at the end of the focused box.
+        if (field.focused && !composition.empty() && field.text.ends_with(composition)) {
+            field.text.remove_suffix(composition.size());
+            field.composition = composition;
         }
-        const auto cursor = cursor_color(res);
-        fill(
-            surface, std::min(pen, x + width), y, 1, line_height + 1, cursor.r, cursor.g, cursor.b
-        );
+        if (field.focused)
+            field.cursor = cursor_color(res);
+        renderer::draw_text_field(surface, res.screen, field);
     }
 }
 
@@ -3022,15 +2722,12 @@ void draw_labels_over_sliders(renderer::Surface& surface, const Resources& res) 
             left = room;
         else if ((label.attributes & ui::gui_layout::attribute::centered) != 0)
             left = room / 2;
-        draw_text_in(
+        renderer::draw_box_text(
             surface,
-            res,
+            res.screen,
             font,
             text,
-            label.x + res.offset_x + left,
-            label.y + res.offset_y,
-            label.width - left,
-            height
+            {label.x + res.offset_x + left, label.y + res.offset_y, label.width - left, height}
         );
     }
 }
@@ -3215,7 +2912,7 @@ bool click(ScreenContext* ctx, int32_t index, int32_t x, int32_t y, uint8_t butt
     } else if (control.type == ControlType::slider) {
         // A click on a slider is a press and a release at one point: an
         // arrow's press steps the knob, a press on the bar steps it on release.
-        notify_slider(ctx, res, slider_press(panel, res.hold, index, x, y, ui_tick()));
+        notify_slider(ctx, res, slider_press(panel, res.hold, index, x, y));
         notify_slider(ctx, res, slider_release(panel, res.hold, x, y));
         return true;
     }
@@ -4461,7 +4158,7 @@ int screen_event(ScreenContext* ctx, void*) {
         if (res.pressed == kNoControl ||
             panel.controls[static_cast<std::size_t>(res.pressed)].type != ControlType::list_box)
             ui().last_click_index = kNoControl;
-        notify_slider(ctx, res, slider_press(panel, res.hold, res.pressed, px, py, ui_tick()));
+        notify_slider(ctx, res, slider_press(panel, res.hold, res.pressed, px, py));
         return 1;
     case ScreenInputKind::pointer_up: {
         const auto pressed = res.pressed;

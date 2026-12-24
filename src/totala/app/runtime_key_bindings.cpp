@@ -1829,7 +1829,7 @@ bool Runtime::order_wheel_press_eligible(float x, float y) {
     if (!battlefield_contains(x, y) || radar_contains(x, y) || placed_hud_covers(x, y) ||
         oa_layer().covers_pointer(x, y) || key_latch_chip_at(x, y))
         return false;
-    if (unit_info_panel_.has_value() && unit_info_point(x, y))
+    if ((unit_info_panel_.has_value() && unit_info_point(x, y)) || chat_panel_point(x, y))
         return false;
     update_pointer(x, y);
     return !hovered_.has_value();

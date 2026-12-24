@@ -233,8 +233,7 @@ bool Runtime::route_scroll_pointer(const SDL_Event& event, float x, float y) {
     }
     if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && scroll_button(event.button.button)) {
         renderer::refresh_layout_scrolls(*scrolls, layout);
-        const auto pressed =
-            renderer::press_layout_scrolls(*scrolls, layout, point.x, point.y, frontend_tick());
+        const auto pressed = renderer::press_layout_scrolls(*scrolls, layout, point.x, point.y);
         if (!pressed.taken)
             return false;
         selected_ = -1;

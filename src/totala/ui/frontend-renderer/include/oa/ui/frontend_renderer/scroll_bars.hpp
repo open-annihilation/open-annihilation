@@ -307,11 +307,9 @@ void sync_layout_group(LayoutScrolls& scrolls, ui::gui_layout::Layout& layout, s
 /// @param[in,out] layout The layout; a moved bar's gadget takes its knob.
 /// @param x Pointer column in panel coordinates.
 /// @param y Pointer row in panel coordinates.
-/// @param tick Current 30 Hz tick.
 /// @return Whether a bar took the press and whose handler runs.
-ScrollInput press_layout_scrolls(
-    LayoutScrolls& scrolls, ui::gui_layout::Layout& layout, int32_t x, int32_t y, uint32_t tick
-);
+ScrollInput
+press_layout_scrolls(LayoutScrolls& scrolls, ui::gui_layout::Layout& layout, int32_t x, int32_t y);
 
 /// Moves the pointer over a layout's bars, as scroll_move does.
 ///

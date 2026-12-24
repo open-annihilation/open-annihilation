@@ -223,9 +223,7 @@ void scroll_let_go(ScrollHold& hold) noexcept {
     hold.repeat_tick = repeat_tick;
 }
 
-bool scroll_press(
-    ScrollBar& bar, ScrollHold& hold, int32_t id, int32_t x, int32_t y, uint32_t tick
-) noexcept {
+bool scroll_press(ScrollBar& bar, ScrollHold& hold, int32_t id, int32_t x, int32_t y) noexcept {
     scroll_let_go(hold);
     hold.pointer_x = x;
     hold.pointer_y = y;
@@ -239,7 +237,6 @@ bool scroll_press(
         scroll_step(bar, part == ScrollPart::forward_arrow);
         return true;
     }
-    hold.step_tick = tick;
     if (ui::gui_layout::rect_contains(scroll_knob_rect(bar), x, y)) {
         hold.dragging = true;
         hold.drag_origin = horizontal(bar) ? x : y;
@@ -282,8 +279,7 @@ bool scroll_hold_tick(ScrollBar& bar, ScrollHold& hold, uint32_t tick) noexcept 
         const int32_t along = horizontal(bar) ? hold.pointer_x : hold.pointer_y;
         bar.knob = static_cast<int16_t>(hold.drag_knob + (along - hold.drag_origin));
         clamp_knob(bar);
-    } else if (tick != hold.step_tick) {
-        hold.step_tick = tick;
+    } else {
         (void)step_toward(bar, hold.pointer_x, hold.pointer_y);
     }
     return bar.knob != before;

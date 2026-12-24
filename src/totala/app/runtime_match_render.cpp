@@ -2470,6 +2470,7 @@ void Runtime::compose_match_hud() {
                 0
             );
         }
+        draw_silent_player_talk(hud);
         // A placed dialog's panels below go under it as it is composed.
         if (match_hud_placement_ == 0)
             compose_panels_below(hud);
@@ -4501,6 +4502,7 @@ bool Runtime::draw_match_surface() {
         draw_key_badges();
         call_hook_or_report<&Extension::draw_match_hud>(extension_, hook_error_report(), *this);
     }
+    darken_panel_under_chat_line();
     draw_chat_entry();
     paint_on(PaintLayer::battlefield);
     // The markers' map points are placed as the classic view draws them, so
@@ -4550,6 +4552,7 @@ bool Runtime::draw_match_surface() {
     draw_key_latch_chips();
     draw_hold_ring();
     draw_extension_overlay();
+    draw_chat_panel_over_battlefield();
     draw_risen_chat_line();
     draw_unit_info_panel();
     draw_profile_bars();

@@ -105,7 +105,6 @@ struct ScrollHold {
     int32_t pointer_y{};       ///< last pointer row, in panel coordinates
     int32_t repeat_delay{};    ///< ticks a held arrow still waits before it repeats
     uint32_t repeat_tick{};    ///< tick an arrow's repeat was last checked in; kept between holds
-    uint32_t step_tick{};      ///< tick a held bar last stepped its knob in
 };
 
 /// A text list's rows as a scroll bar scrolls them.
@@ -235,12 +234,9 @@ void scroll_step(ScrollBar& bar, bool forward) noexcept;
 /// @param id The holder's id for the bar, kept in the hold.
 /// @param x Pointer column in panel coordinates.
 /// @param y Pointer row in panel coordinates.
-/// @param tick Current 30 Hz tick.
 /// @return True when the bar's handler must run, which every arrow press
 ///         gives even when the knob stays.
-bool scroll_press(
-    ScrollBar& bar, ScrollHold& hold, int32_t id, int32_t x, int32_t y, uint32_t tick
-) noexcept;
+bool scroll_press(ScrollBar& bar, ScrollHold& hold, int32_t id, int32_t x, int32_t y) noexcept;
 
 /// Moves the pointer; a dragged knob follows it at the next scroll_hold_tick.
 ///
@@ -273,7 +269,9 @@ void scroll_let_go(ScrollHold& hold) noexcept;
 /// along the bar since the press, kept within 0..range - 1, in every update,
 /// so the bar's handler runs once for all the pointer's moves since the last
 /// update, as in 3.1c. A held bar that is not dragged moves its knob one
-/// position toward the last pointer position in each new tick. A held arrow
+/// position toward the last pointer position in every update too, however
+/// many a tick holds, as 3.1c does in every turn of its loop, so the knob is
+/// soon under the pointer. A held arrow
 /// counts its repeat delay down, one in each new tick, and once the delay is
 /// spent steps its bar once a tick. A bar that stops taking input ends the
 /// hold.

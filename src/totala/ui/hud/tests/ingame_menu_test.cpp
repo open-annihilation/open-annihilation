@@ -19,7 +19,7 @@ namespace {
 
 struct Panel {
     std::vector<std::string> names;
-    std::vector<int32_t> values;
+    std::vector<int32_t> shown;
     std::vector<int32_t> states;
 
     Panel() {
@@ -30,7 +30,7 @@ struct Panel {
             std::snprintf(name, sizeof name, "LIVEPLYR%d", i);
             names.emplace_back(name);
         }
-        values.assign(names.size(), 7);
+        shown.assign(names.size(), 1);
         states.assign(names.size(), -1);
     }
 
@@ -43,18 +43,16 @@ struct Panel {
     }
 
     PanelControls controls() {
-        return {
-            this,
-            find,
-            nullptr,
-            [](void* user, int32_t index, int32_t value) {
-                static_cast<Panel*>(user)->values[static_cast<std::size_t>(index)] = value;
-            },
-            nullptr,
-            [](void* user, int32_t index, int32_t state) {
-                static_cast<Panel*>(user)->states[static_cast<std::size_t>(index)] = state;
-            }
+        PanelControls result{};
+        result.user = this;
+        result.find = find;
+        result.set_active = [](void* user, int32_t index, bool shown) {
+            static_cast<Panel*>(user)->shown[static_cast<std::size_t>(index)] = shown ? 1 : 0;
         };
+        result.set_state = [](void* user, int32_t index, int32_t state) {
+            static_cast<Panel*>(user)->states[static_cast<std::size_t>(index)] = state;
+        };
+        return result;
     }
 
     int32_t live(int player) const { return states[static_cast<std::size_t>(player * 2 + 1)]; }
@@ -71,7 +69,8 @@ void test_chat_targets() {
 
     Panel panel;
     refresh_chat_targets(*game, panel.controls());
-    CHECK(panel.values[0] == 0 && panel.values[2] == 0);
+    // The rows no player took are hidden.
+    CHECK(panel.shown[0] == 0 && panel.shown[2] == 0);
     CHECK(panel.live(0) == -1 && panel.live(3) == -1 && panel.live(4) == -1);
     CHECK(panel.live(1) == 1 && panel.live(2) == 1);
 

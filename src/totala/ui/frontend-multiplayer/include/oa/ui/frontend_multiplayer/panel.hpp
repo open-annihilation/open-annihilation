@@ -454,16 +454,10 @@ oa::ui::gui_input::ScrollBar& slider_bar(Control& slider) noexcept;
 /// @param index Control under the pointer, or kNoControl.
 /// @param x Pointer column in panel coordinates.
 /// @param y Pointer row in panel coordinates.
-/// @param tick Current 30 Hz tick.
 /// @return The slider whose handler must run, which every arrow press
 ///         gives even when the knob stays, or kNoControl.
 int32_t slider_press(
-    Panel& panel,
-    oa::ui::gui_input::ScrollHold& hold,
-    int32_t index,
-    int32_t x,
-    int32_t y,
-    uint32_t tick
+    Panel& panel, oa::ui::gui_input::ScrollHold& hold, int32_t index, int32_t x, int32_t y
 ) noexcept;
 
 /// Releases the pointer, ending any hold, as gui_input::scroll_release does.

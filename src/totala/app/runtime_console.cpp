@@ -681,8 +681,11 @@ char* Runtime::console_read_text_file(const char* path, int32_t* length) {
 }
 
 void Runtime::open_chat_line() {
-    if (local_player_watches())
+    // As in 3.1c, no line opens while the unit info panel is up.
+    if (local_player_watches() || unit_info_panel_)
         return;
+    if (!silent_player_shown())
+        std::ignore = open_chat_panel();
     chat_composing_ = true;
     chat_buffer_.clear();
     chat_composition_.clear();
@@ -722,19 +725,13 @@ void Runtime::open_allies_chat_line() {
 
 void Runtime::close_chat_line() {
     chat_composing_ = false;
+    close_chat_panel();
     chat_buffer_.clear();
     chat_composition_.clear();
     stop_text_input();
 }
 
-void Runtime::submit_chat_line() {
-    // The typed line goes out as game text, cut where the chat line's
-    // buffer ends without splitting a character.
-    std::string line = typed_game_text(chat_buffer_);
-    line.resize(oa::base::text::whole_characters(line, oa::ui::hud::typed_text_bytes - 1));
-    close_chat_line();
-    if (!match_)
-        return;
+oa::ui::hud::ChatHost Runtime::chat_line_host() {
     oa::ui::hud::ChatHost host{};
     host.user = this;
     host.submit_command = [](void* user, const char* text, uint8_t mode) -> uint8_t {
@@ -765,7 +762,26 @@ void Runtime::submit_chat_line() {
         runtime->status_ = text;
         runtime->read_speed_lock_line(text);
     };
-    oa::ui::hud::send_chat_line(match_->state(), line.c_str(), host);
+    return host;
+}
+
+void Runtime::submit_chat_line() {
+    // The typed line goes out as game text, cut where the chat line's
+    // buffer ends without splitting a character.
+    std::string line = typed_game_text(chat_buffer_);
+    line.resize(oa::base::text::whole_characters(line, oa::ui::hud::typed_text_bytes - 1));
+    close_chat_line();
+    if (!match_)
+        return;
+    // The silent player's window says the line as it is, and types on.
+    if (silent_player_shown()) {
+        say_to_silent_player(line);
+        open_chat_line();
+        return;
+    }
+    // Sent, the line's options close, as TALK's Enter closes them.
+    oa::ui::hud::send_chat_line(match_->state(), line.c_str(), chat_line_host());
+    oa::ui::hud::set_chat_to_team(match_->state().game, false);
 }
 
 bool Runtime::refuse_take_line(const char* text) {

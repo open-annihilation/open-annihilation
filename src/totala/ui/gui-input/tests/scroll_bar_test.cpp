@@ -204,7 +204,7 @@ void test_pointer() {
     // A press on the knob drags it pixel for pixel, once an update, however
     // often the pointer moves in between; the release lands on it.
     const int32_t knob_x = metal.rect.x + metal.knob + 5;
-    expect(!input::scroll_press(metal, hold, id, knob_x, 32, tick), "a press moves nothing");
+    expect(!input::scroll_press(metal, hold, id, knob_x, 32), "a press moves nothing");
     expect(hold.bar == id && hold.dragging, "a press on the knob drags it");
     for (const int32_t moved : {5, 12, 20})
         input::scroll_move(hold, knob_x + moved, 5);
@@ -223,7 +223,7 @@ void test_pointer() {
         "released on the knob, it stays"
     );
     expect(hold.bar == input::kNoScrollBar, "the release ends the hold");
-    (void)input::scroll_press(metal, hold, id, metal.rect.x + metal.knob + 3, 32, tick);
+    (void)input::scroll_press(metal, hold, id, metal.rect.x + metal.knob + 3, 32);
     input::scroll_move(hold, 700, 32);
     expect(
         input::scroll_hold_tick(metal, hold, tick) && metal.knob == 87,
@@ -237,7 +237,7 @@ void test_pointer() {
     );
     // A drag moved and released between two updates ends where it was last
     // updated, and the release steps it once toward the pointer.
-    (void)input::scroll_press(metal, hold, id, metal.rect.x + metal.knob + 3, 32, tick);
+    (void)input::scroll_press(metal, hold, id, metal.rect.x + metal.knob + 3, 32);
     input::scroll_move(hold, metal.rect.x + 30, 32);
     expect(
         input::scroll_release(metal, hold, metal.rect.x + 30, 32) && metal.knob == 1,
@@ -245,26 +245,25 @@ void test_pointer() {
     );
 
     // A press on the bar beside the knob holds it: one position toward the
-    // pointer each tick, and one more on release.
+    // pointer each update, several of them in one tick, and one more on
+    // release.
     metal.knob = 40;
     expect(
-        !input::scroll_press(metal, hold, id, 610, 30, tick) && !hold.dragging && hold.bar == id,
+        !input::scroll_press(metal, hold, id, 610, 30) && !hold.dragging && hold.bar == id,
         "a press beside the knob holds the bar and does not drag"
     );
-    expect(
-        !input::scroll_hold_tick(metal, hold, tick) && metal.knob == 40,
-        "no step in the tick of the press"
-    );
-    for (uint32_t step = 1; step <= 5; ++step) {
-        expect(input::scroll_hold_tick(metal, hold, tick + step), "a held bar steps each tick");
-        expect(!input::scroll_hold_tick(metal, hold, tick + step), "and once a tick");
-    }
-    expect(metal.knob == 45, "five ticks, five steps toward the pointer");
+    expect(metal.knob == 40, "the press itself does not step");
+    for (uint32_t step = 0; step < 5; ++step)
+        expect(
+            input::scroll_hold_tick(metal, hold, tick + step / 3),
+            "a held bar steps in every update, also twice in one tick"
+        );
+    expect(metal.knob == 45, "five updates, five steps toward the pointer");
     expect(
         input::scroll_release(metal, hold, 610, 30) && metal.knob == 46,
         "the release steps once more"
     );
-    (void)input::scroll_press(metal, hold, id, 520, 30, tick);
+    (void)input::scroll_press(metal, hold, id, 520, 30);
     expect(
         input::scroll_release(metal, hold, 520, 30) && metal.knob == 45,
         "a quick click before the knob steps back once, however far the pointer is"
@@ -274,7 +273,7 @@ void test_pointer() {
     // runs even at the end.
     tick = 700;
     expect(
-        input::scroll_press(metal, hold, id, 625, 30, tick) && metal.knob == 46 &&
+        input::scroll_press(metal, hold, id, 625, 30) && metal.knob == 46 &&
             hold.part == input::ScrollPart::forward_arrow,
         "a forward arrow steps at once"
     );
@@ -293,13 +292,13 @@ void test_pointer() {
     );
     metal.knob = 0;
     expect(
-        input::scroll_press(metal, hold, id, 512, 30, tick) && metal.knob == 0,
+        input::scroll_press(metal, hold, id, 512, 30) && metal.knob == 0,
         "a back arrow at the start still runs the handler"
     );
     input::scroll_let_go(hold);
     metal.knob = 87;
     expect(
-        input::scroll_press(metal, hold, id, 625, 30, tick) && metal.knob == 87,
+        input::scroll_press(metal, hold, id, 625, 30) && metal.knob == 87,
         "a forward arrow at the end still runs the handler"
     );
 
@@ -310,19 +309,19 @@ void test_pointer() {
         "a grayed bar ends the hold"
     );
     expect(
-        !input::scroll_press(metal, hold, id, 625, 30, tick) && metal.knob == 87 &&
+        !input::scroll_press(metal, hold, id, 625, 30) && metal.knob == 87 &&
             hold.bar == input::kNoScrollBar,
         "a grayed bar's arrow ignores a press"
     );
     metal.grayed = false;
     metal.active = false;
     expect(
-        !input::scroll_press(metal, hold, id, 560, 30, tick) && hold.bar == input::kNoScrollBar,
+        !input::scroll_press(metal, hold, id, 560, 30) && hold.bar == input::kNoScrollBar,
         "a hidden bar is not held"
     );
     metal.active = true;
     expect(
-        !input::scroll_press(metal, hold, id, 300, 30, tick) && hold.bar == input::kNoScrollBar,
+        !input::scroll_press(metal, hold, id, 300, 30) && hold.bar == input::kNoScrollBar,
         "a press off the bar is not held"
     );
 
@@ -335,7 +334,7 @@ void test_pointer() {
         knob.left == 101 && knob.right == 115 && knob.top == 121 && knob.bottom == 131,
         "a vertical knob is grabbed two pixels past its position"
     );
-    (void)input::scroll_press(updown, hold, 2, 105, 125, tick);
+    (void)input::scroll_press(updown, hold, 2, 105, 125);
     input::scroll_move(hold, 300, 135);
     expect(
         input::scroll_hold_tick(updown, hold, tick) && updown.knob == 20,

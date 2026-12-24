@@ -1492,7 +1492,8 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/world_scaling.cpp src/totala/app/far_view.cpp
   src/totala/app/frame_stats_panel.cpp src/totala/app/runtime_frame_stats.cpp
   src/totala/app/runtime_battle_overlay.cpp
-  src/totala/app/runtime_team_panels.cpp
+  src/totala/app/runtime_team_panels.cpp src/totala/app/panel_records.cpp
+  src/totala/app/runtime_chat_panel.cpp
   src/totala/app/runtime_scroll_bars.cpp
   src/totala/app/runtime_director_view.cpp src/totala/app/runtime_director_full.cpp src/totala/app/runtime_director.cpp
   src/totala/app/runtime_director_render.cpp

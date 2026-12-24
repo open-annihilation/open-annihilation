@@ -582,14 +582,13 @@ void sync_layout_group(LayoutScrolls& scrolls, gui::Layout& layout, std::size_t 
         }
 }
 
-ScrollInput press_layout_scrolls(
-    LayoutScrolls& scrolls, gui::Layout& layout, int32_t x, int32_t y, uint32_t tick
-) {
+ScrollInput
+press_layout_scrolls(LayoutScrolls& scrolls, gui::Layout& layout, int32_t x, int32_t y) {
     for (auto entry = scrolls.bars.rbegin(); entry != scrolls.bars.rend(); ++entry) {
         if (input::scroll_bar_part(entry->bar, x, y) == input::ScrollPart::none)
             continue;
         const auto id = static_cast<int32_t>(entry->gadget);
-        const bool changed = input::scroll_press(entry->bar, scrolls.hold, id, x, y, tick);
+        const bool changed = input::scroll_press(entry->bar, scrolls.hold, id, x, y);
         if (changed)
             bar_moved(scrolls, layout, id);
         return {true, changed ? id : -1};

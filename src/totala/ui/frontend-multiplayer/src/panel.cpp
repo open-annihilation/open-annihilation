@@ -537,7 +537,7 @@ void panel_bind_sliders(Panel& panel, const gui_input::ScrollArtFrames& art) noe
 }
 
 int32_t slider_press(
-    Panel& panel, gui_input::ScrollHold& hold, int32_t index, int32_t x, int32_t y, uint32_t tick
+    Panel& panel, gui_input::ScrollHold& hold, int32_t index, int32_t x, int32_t y
 ) noexcept {
     if (index <= 0 || index >= panel.count ||
         panel.controls[static_cast<std::size_t>(index)].type != ControlType::slider) {
@@ -546,7 +546,7 @@ int32_t slider_press(
         return kNoControl;
     }
     auto& bar = slider_bar(at(panel, index));
-    if (!gui_input::scroll_press(bar, hold, index, x, y, tick))
+    if (!gui_input::scroll_press(bar, hold, index, x, y))
         return kNoControl;
     panel.dirty = true;
     return index;

@@ -61,10 +61,10 @@ void set_group(const PanelControls& controls, const char* name, int32_t value) {
         controls.set_group_value(controls.user, index, value);
 }
 
-void set_control(const PanelControls& controls, const char* name, int32_t value) {
+void hide_control(const PanelControls& controls, const char* name) {
     const auto index = find_control(controls, name);
-    if (index != -1 && controls.set_value != nullptr)
-        controls.set_value(controls.user, index, value);
+    if (index != -1 && controls.set_active != nullptr)
+        controls.set_active(controls.user, index, false);
 }
 
 } // namespace
@@ -162,7 +162,7 @@ bool open_chat_panel(
             refresh_chat_targets(game, controls);
         }
     } else {
-        set_control(controls, kSendTo, 0);
+        hide_control(controls, kSendTo);
     }
     if (talk != -1 && controls.focus != nullptr)
         controls.focus(controls.user, talk);

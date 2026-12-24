@@ -368,6 +368,9 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
         // ends it, before anything under it; the side column takes none.
         if (unit_info_pointer(event, x, y))
             return;
+        // So does the chat line's panel, whose buttons choose who hears it.
+        if (chat_panel_pointer(event, x, y))
+            return;
         // A key-latch chip takes a press on it, and that press's release,
         // before the panels and the battlefield it lies over.
         if (key_latch_chip_pointer(event, x, y))

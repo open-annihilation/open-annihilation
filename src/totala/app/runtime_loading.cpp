@@ -386,6 +386,8 @@ void Runtime::leave_match() {
     stop_match_tracking();
     unit_info_panel_.reset();
     chat_composing_ = false;
+    chat_panel_ = {};
+    chat_panel_press_ = {};
     chat_buffer_.clear();
     chat_composition_.clear();
     seat_chat_.reset();

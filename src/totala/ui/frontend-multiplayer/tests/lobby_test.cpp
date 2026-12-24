@@ -832,8 +832,7 @@ void test_slider_input() {
     // often the pointer moves in between; the release lands on it.
     const int32_t knob_x = metal.x + metal.scroll.knob + 5;
     expect(
-        mp::slider_press(panel, hold, index, knob_x, 32, tick) == mp::kNoControl,
-        "a press moves nothing"
+        mp::slider_press(panel, hold, index, knob_x, 32) == mp::kNoControl, "a press moves nothing"
     );
     expect(hold.bar == index && hold.dragging, "a press on the knob drags it");
     for (const int32_t moved : {5, 12, 20})
@@ -855,7 +854,7 @@ void test_slider_input() {
         "released on the knob, it stays"
     );
     expect(hold.bar == mp::kNoControl, "the release ends the hold");
-    (void)mp::slider_press(panel, hold, index, metal.x + metal.scroll.knob + 3, 32, tick);
+    (void)mp::slider_press(panel, hold, index, metal.x + metal.scroll.knob + 3, 32);
     oa::ui::gui_input::scroll_move(hold, 700, 32);
     expect(
         mp::slider_hold_tick(panel, hold, tick) == index && metal.scroll.knob == 87,
@@ -873,36 +872,32 @@ void test_slider_input() {
     );
     // A drag moved and released between two updates ends where it was last
     // updated, and the release steps it once toward the pointer.
-    (void)mp::slider_press(panel, hold, index, metal.x + metal.scroll.knob + 3, 32, tick);
+    (void)mp::slider_press(panel, hold, index, metal.x + metal.scroll.knob + 3, 32);
     oa::ui::gui_input::scroll_move(hold, metal.x + 30, 32);
     expect(
         mp::slider_release(panel, hold, metal.x + 30, 32) == index && metal.scroll.knob == 1,
         "the release does not drag"
     );
 
-    // A press on the track holds it: one step toward the pointer each tick,
-    // and one more on release.
+    // A press on the track holds it: one step toward the pointer each update
+    // of the screen, several of them in one tick, and one more on release.
     metal.scroll.knob = 40;
     expect(
-        mp::slider_press(panel, hold, index, 610, 30, tick) == mp::kNoControl && !hold.dragging,
+        mp::slider_press(panel, hold, index, 610, 30) == mp::kNoControl && !hold.dragging,
         "a press on the track does not drag"
     );
-    expect(
-        mp::slider_hold_tick(panel, hold, tick) == mp::kNoControl && metal.scroll.knob == 40,
-        "no step in the tick of the press"
-    );
-    for (uint32_t step = 1; step <= 5; ++step) {
+    expect(metal.scroll.knob == 40, "the press itself does not step");
+    for (uint32_t step = 0; step < 5; ++step)
         expect(
-            mp::slider_hold_tick(panel, hold, tick + step) == index, "a held track steps each tick"
+            mp::slider_hold_tick(panel, hold, tick + step / 3) == index,
+            "a held track steps in every update"
         );
-        expect(mp::slider_hold_tick(panel, hold, tick + step) == mp::kNoControl, "and once a tick");
-    }
-    expect(metal.scroll.knob == 45, "five ticks, five steps toward the pointer");
+    expect(metal.scroll.knob == 45, "five updates, five steps toward the pointer");
     expect(
         mp::slider_release(panel, hold, 610, 30) == index && metal.scroll.knob == 46,
         "the release steps once more"
     );
-    (void)mp::slider_press(panel, hold, index, 520, 30, tick);
+    (void)mp::slider_press(panel, hold, index, 520, 30);
     expect(
         mp::slider_release(panel, hold, 520, 30) == index && metal.scroll.knob == 45,
         "a quick click before the knob steps back once"
@@ -911,7 +906,7 @@ void test_slider_input() {
     // An arrow steps at once, then after 15 ticks once a tick; its handler runs even at the end.
     tick = 700;
     expect(
-        mp::slider_press(panel, hold, forward, 625, 30, tick) == index && metal.scroll.knob == 46,
+        mp::slider_press(panel, hold, forward, 625, 30) == index && metal.scroll.knob == 46,
         "a forward arrow steps at once"
     );
     int32_t steps = 0;
@@ -934,13 +929,13 @@ void test_slider_input() {
     );
     metal.scroll.knob = 0;
     expect(
-        mp::slider_press(panel, hold, back, 512, 30, tick) == index && metal.scroll.knob == 0,
+        mp::slider_press(panel, hold, back, 512, 30) == index && metal.scroll.knob == 0,
         "a back arrow at the start still runs the handler"
     );
     (void)mp::slider_release(panel, hold, 512, 30);
     metal.scroll.knob = 87;
     expect(
-        mp::slider_press(panel, hold, forward, 625, 30, tick) == index && metal.scroll.knob == 87,
+        mp::slider_press(panel, hold, forward, 625, 30) == index && metal.scroll.knob == 87,
         "a forward arrow at the end still runs the handler"
     );
 
@@ -952,14 +947,14 @@ void test_slider_input() {
         "a grayed slider ends the hold"
     );
     expect(
-        mp::slider_press(panel, hold, forward, 625, 30, tick) == mp::kNoControl &&
+        mp::slider_press(panel, hold, forward, 625, 30) == mp::kNoControl &&
             metal.scroll.knob == 87,
         "a grayed slider's arrow ignores a press"
     );
     metal.grayed = false;
     const auto listed = mp::panel_find(panel, "SLIDER");
     expect(
-        mp::slider_press(panel, hold, listed, 305, 150, tick) == mp::kNoControl &&
+        mp::slider_press(panel, hold, listed, 305, 150) == mp::kNoControl &&
             hold.bar == mp::kNoControl,
         "a hidden scroll bar is not held"
     );
@@ -1076,7 +1071,7 @@ void test_list_scrolling() {
     oa::ui::gui_input::ScrollHold hold;
     const auto forward = bar_index;
     expect(
-        mp::slider_press(panel, hold, forward, 305, 285, 100) == bar_index && bar.scroll.knob == 1,
+        mp::slider_press(panel, hold, forward, 305, 285) == bar_index && bar.scroll.knob == 1,
         "the down arrow steps the knob"
     );
     (void)mp::slider_release(panel, hold, 305, 285);
@@ -1271,7 +1266,7 @@ void test_lounge_sliders(const oa::ui::gui_layout::Layout& lounge) {
     auto& info = mp::local_info(f.lobby);
     oa::ui::gui_input::ScrollHold hold;
     const auto sent = f.sent_of(oa::netgame::RecordType::player_info);
-    const auto stepped = mp::slider_press(f.panel, hold, forward, 625, 30, clock_ticks);
+    const auto stepped = mp::slider_press(f.panel, hold, forward, 625, 30);
     expect(stepped == index, "the forward arrow steps METAL");
     if (stepped == index)
         metal->on_change(f.panel, &f.lobby);
@@ -1968,14 +1963,12 @@ void test_client_rules(const oa::ui::gui_layout::Layout& lounge) {
             "a locked slider's arrow is still shown"
         );
         expect(
-            mp::slider_press(panel, hold, index, forward.x + 4, forward.y + 8, clock_ticks) ==
-                    mp::kNoControl &&
+            mp::slider_press(panel, hold, index, forward.x + 4, forward.y + 8) == mp::kNoControl &&
                 hold.bar == mp::kNoControl,
             "a locked slider's arrow ignores a press"
         );
         expect(
-            mp::slider_press(panel, hold, index, slider.x + 90, slider.y + 8, clock_ticks) ==
-                    mp::kNoControl &&
+            mp::slider_press(panel, hold, index, slider.x + 90, slider.y + 8) == mp::kNoControl &&
                 hold.bar == mp::kNoControl &&
                 mp::slider_release(panel, hold, slider.x + 90, slider.y + 8) == mp::kNoControl,
             "a locked slider ignores a press on its track"

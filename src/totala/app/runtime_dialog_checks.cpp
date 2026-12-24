@@ -2857,7 +2857,12 @@ void Runtime::check_placed_dialogs(const fs::path& report_directory) {
             );
             check_focus("CONTROL.GUI after the removal question" + on, "OK");
             click_team_panel("OK");
-            require(!team_panel_open(), "OK did not close CONTROL.GUI" + on);
+            require(
+                match_hud_panel_ == oa::data::defs::gui_path("TABMENU.GUI"),
+                "the tab menu did not come back after CONTROL.GUI" + on
+            );
+            toggle_team_menu();
+            require(!team_panel_open(), "Tab did not close the tab menu" + on);
             // Escape in each window of a network match, the question last.
             const auto team_window = [this](std::string_view layout) {
                 return [this, file = oa::data::defs::gui_path(layout)] {

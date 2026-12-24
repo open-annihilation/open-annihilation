@@ -8,6 +8,8 @@
 // extension's TeamPanelHost.
 #include "oa/app/runtime.hpp"
 #include "panel_first_draw.hpp"
+#include "oa/app/panel_records.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/defs/categories.hpp"
 #include "oa/sim/match_runtime.hpp"
@@ -26,6 +28,7 @@
 #include "oa/app/hook_call.hpp"
 #include "oa/sim/speed.hpp"
 #include "oa/ui/hud/team_panels.hpp"
+#include "oa/ui/frontend_multiplayer/dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 
 #include <algorithm>
@@ -47,13 +50,22 @@ namespace oa::app {
 namespace {
 
 namespace hud = oa::ui::hud;
+namespace multiplayer = oa::ui::frontend_multiplayer;
 
 // The 640x480 screen a panel placed at a negative position counts from.
 constexpr int16_t kSourceScreenWidth = 640;
 constexpr int16_t kSourceScreenHeight = 480;
 
 // Which team menu or panel is loaded as the match HUD.
-enum class TeamPanel : uint8_t { none, tab_menu, share, allies, control, removal_question };
+enum class TeamPanel : uint8_t {
+    none,
+    tab_menu,
+    share,
+    allies,
+    control,
+    removal_question,
+    silent_player
+};
 
 // The open team panel and what it keeps between clicks. The runtime shows one
 // match at a time, so a single session suffices.
@@ -65,7 +77,11 @@ struct TeamPanelSession {
     int32_t metal = 0;                        // METAL slider's amount
     int32_t energy = 0;                       // ENERGY slider's amount
     uint8_t removal_player = OA_PLAYER_COUNT; // player the removal question names
+    uint8_t silent_player = OA_PLAYER_COUNT;  // player TIMEOUT.GUI counts down
+    std::vector<std::string> chat_rows;       // OUTPUT's rows, the last chat lines
+    bool chat_line_below = false;             // a chat line was typed as TIMEOUT.GUI opened
     std::string translated;                   // the last text the panels translated
+    bool reopening = false;                   // the tab menu comes back from under a panel
 };
 
 /// Returns the team panel session, created on first use.
@@ -76,19 +92,6 @@ TeamPanelSession& team_session() {
     return session;
 }
 
-/// Compares two names without regard to case.
-///
-/// @param left one name
-/// @param right the other
-/// @return whether they match
-bool same_name(std::string_view left, std::string_view right) {
-    return left.size() == right.size() &&
-           std::equal(left.begin(), left.end(), right.begin(), [](char a, char b) {
-               return std::toupper(static_cast<unsigned char>(a)) ==
-                      std::toupper(static_cast<unsigned char>(b));
-           });
-}
-
 /// Tells whether a name is a prefix and a number ("LOGO3", "LIVEALLY12"),
 /// without regard to case.
 ///
@@ -96,7 +99,8 @@ bool same_name(std::string_view left, std::string_view right) {
 /// @param prefix the prefix
 /// @return whether it is
 bool numbered(std::string_view name, std::string_view prefix) {
-    if (name.size() <= prefix.size() || !same_name(name.substr(0, prefix.size()), prefix))
+    if (name.size() <= prefix.size() ||
+        !oa::base::text::iequals(name.substr(0, prefix.size()), prefix))
         return false;
     return std::all_of(
         name.begin() + static_cast<std::ptrdiff_t>(prefix.size()), name.end(), [](char c) {
@@ -105,8 +109,9 @@ bool numbered(std::string_view name, std::string_view prefix) {
     );
 }
 
-/// Places a panel whose root lies at a negative position from the bottom or
-/// right edge of the 640x480 screen, as the game places it.
+/// Places a panel as the game places it: one whose root lies at a negative
+/// position from the bottom or right edge of the 640x480 screen, and one that
+/// would then reach past an edge, as CONTROL.GUI does, in the middle.
 ///
 /// @param[in,out] layout the loaded panel, its records already at their root's origin
 void place_from_edges(oa::ui::gui_layout::Layout& layout) {
@@ -115,12 +120,11 @@ void place_from_edges(oa::ui::gui_layout::Layout& layout) {
     const auto& root = layout.gadgets.front().common;
     const int16_t dx = root.x < 0 ? kSourceScreenWidth : 0;
     const int16_t dy = root.y < 0 ? kSourceScreenHeight : 0;
-    if (dx == 0 && dy == 0)
-        return;
     for (auto& gadget : layout.gadgets) {
         gadget.common.x = static_cast<int16_t>(gadget.common.x + dx);
         gadget.common.y = static_cast<int16_t>(gadget.common.y + dy);
     }
+    place_panel(layout, 0);
 }
 
 /// The share panel's added switches and the command each gives.
@@ -181,18 +185,15 @@ struct ShareView {
     ShareView& operator=(const ShareView&) = delete;
 };
 
-/// Returns a button's fields when a match HUD record is a button.
-///
-/// @param gadget the record
-/// @return its button fields, or null
-oa::ui::gui_layout::ButtonFields* button_of(oa::ui::gui_layout::Gadget& gadget) {
-    return std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
-}
-
 } // namespace
 
 bool Runtime::multiplayer_session() const {
     return (current_extension_state() & extension_state::multiplayer) != 0;
+}
+
+oa::data::campaign::SessionKind Runtime::panel_session_kind() const {
+    return multiplayer_session() ? oa::data::campaign::SessionKind::multiplayer
+                                 : match_session_kind();
 }
 
 bool Runtime::team_panel_open() const {
@@ -217,94 +218,77 @@ bool Runtime::load_team_panel(const char* file, bool back_tile_face) {
     if (!match_ || !load_match_hud_layout(oa::data::defs::gui_path(file)))
         return false;
     place_from_edges(match_hud_->layout);
-    if (back_tile_face)
-        draw_match_panel_back_tile();
     // The loader gives the focus from where the panel is placed.
     match_hud_focus_ = loaded_panel_focus();
-    // The panel's first draw, where it is placed, binds its scroll bars.
+    // The panel's first draw, where it is placed, binds its scroll bars and
+    // cuts its lists to whole rows, which their frames then stand round.
     bind_hud_scrolls(1);
+    if (back_tile_face)
+        draw_match_panel_back_tile();
     match_paused_ = true;
     match_command_ = MatchCommand::none;
     pending_build_type_ = 0;
+    // The panel takes the keyboard until the match resumes, whichever way it
+    // was opened. The order buttons give it up, as the in-game menu does, so
+    // the next Tab closes the panel instead of walking those buttons.
+    leave_hud_button_focus();
+    match_panels_keyboard_ = true;
+    return true;
+}
+
+std::string Runtime::panel_to_reopen() const {
+    // CONTROL.GUI asked the removal question.
+    return team_session().panel == TeamPanel::removal_question
+               ? oa::data::defs::gui_path("CONTROL.GUI")
+               : match_hud_panel_;
+}
+
+bool Runtime::reopen_match_panel(const std::string& file) {
+    // The side column's own panel comes back as the match resumes.
+    if (file.empty())
+        return false;
+    const auto is = [&file](const char* gui) { return file == oa::data::defs::gui_path(gui); };
+    forget_team_panel();
+    if (is("TABMENU.GUI")) {
+        team_session().reopening = true;
+        toggle_team_menu();
+        team_session().reopening = false;
+    } else if (is("SHARE.GUI"))
+        open_team_share_panel(false);
+    else if (is("ALLIES.GUI"))
+        open_allies_team_panel(false);
+    else if (is("CONTROL.GUI"))
+        open_control_team_panel(false);
+    else {
+        // The in-game menu's own pages come back as the menu.
+        show_match_pause_menu();
+        return true;
+    }
+    return team_panel_open();
+}
+
+bool Runtime::enter_tab_menu() {
+    if (team_session().panel != TeamPanel::tab_menu)
+        return false;
+    close_match_panel();
+    if (!match_paused_)
+        open_chat_line();
     return true;
 }
 
 oa::ui::hud::PanelControls Runtime::team_panel_controls() {
-    hud::PanelControls controls{};
-    controls.user = this;
-    controls.find = [](void* user, const char* name) -> int32_t {
-        const auto& self = *static_cast<Runtime*>(user);
-        if (!self.match_hud_ || name == nullptr)
-            return -1;
-        const auto& gadgets = self.match_hud_->layout.gadgets;
-        for (std::size_t index = 1; index < gadgets.size(); ++index)
-            if (same_name(gadgets[index].common.name, name))
-                return static_cast<int32_t>(index);
-        return -1;
-    };
-    controls.set_value = [](void* user, int32_t index, int32_t value) {
-        auto& self = *static_cast<Runtime*>(user);
-        const auto& name =
-            self.match_hud_->layout.gadgets[static_cast<std::size_t>(index)].common.name;
-        const auto stage = static_cast<std::size_t>(std::max(value, 0));
-        self.widget_text_stages_[name] = stage;
-        self.widget_gaf_frames_[name] = stage;
-    };
-    controls.value = [](void* user, int32_t index) -> int32_t {
-        const auto& self = *static_cast<Runtime*>(user);
-        const auto& name =
-            self.match_hud_->layout.gadgets[static_cast<std::size_t>(index)].common.name;
-        const auto found = self.widget_text_stages_.find(name);
-        return found != self.widget_text_stages_.end() ? static_cast<int32_t>(found->second) : 0;
-    };
-    // A button takes the quick key its new caption gives it, as the gadget
-    // engine gives one when a caption is set.
-    controls.set_text = [](void* user, int32_t index, const char* text) {
-        auto& gadgets = static_cast<Runtime*>(user)->match_hud_->layout.gadgets;
-        auto& gadget = gadgets[static_cast<std::size_t>(index)];
-        if (auto* button = button_of(gadget)) {
-            button->text = text;
-            oa::ui::gui_input::assign_quick_key(gadgets, static_cast<std::size_t>(index));
-        } else if (auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields))
-            label->text = text;
-    };
-    controls.set_active = [](void* user, int32_t index, bool shown) {
-        auto& gadget = static_cast<Runtime*>(user)
-                           ->match_hud_->layout.gadgets[static_cast<std::size_t>(index)];
-        gadget.common.active = shown ? 1 : 0;
-    };
-    controls.set_grayed = [](void* user, int32_t index, bool grayed) {
-        auto& self = *static_cast<Runtime*>(user);
-        auto& gadget = self.match_hud_->layout.gadgets[static_cast<std::size_t>(index)];
-        if (auto* button = button_of(gadget))
-            button->grayed_out = grayed;
-        if (static_cast<std::size_t>(index) < self.match_hud_states_.size())
-            self.match_hud_states_[static_cast<std::size_t>(index)].grayed = grayed;
-    };
-    controls.disable = [](void* user, int32_t index) {
-        auto& self = *static_cast<Runtime*>(user);
-        if (auto* button =
-                button_of(self.match_hud_->layout.gadgets[static_cast<std::size_t>(index)]))
-            button->grayed_out = true;
-        if (static_cast<std::size_t>(index) < self.match_hud_states_.size())
-            self.match_hud_states_[static_cast<std::size_t>(index)].grayed = true;
-    };
-    // A renamed control keeps its stage and frame under its new name.
-    controls.set_name = [](void* user, int32_t index, const char* name) {
-        auto& self = *static_cast<Runtime*>(user);
-        auto& gadget = self.match_hud_->layout.gadgets[static_cast<std::size_t>(index)];
-        const std::string old = gadget.common.name;
-        for (auto* map : {&self.widget_text_stages_, &self.widget_gaf_frames_}) {
-            map->erase(name);
-            if (const auto found = map->find(old); found != map->end()) {
-                const auto kept = found->second;
-                map->erase(found);
-                (*map)[name] = kept;
-            }
+    match_hud_records_ = {
+        .screen = &match_hud_,
+        .stages = &widget_text_stages_,
+        .frames = &widget_gaf_frames_,
+        .context = this,
+        .grayed = [](void* context, std::size_t index, bool grayed) {
+            auto& states = static_cast<Runtime*>(context)->match_hud_states_;
+            if (index < states.size())
+                states[index].grayed = grayed;
         }
-        gadget.common.name = name;
     };
-    return controls;
+    return panel_record_controls(match_hud_records_);
 }
 
 void Runtime::present_team_panel(
@@ -348,6 +332,11 @@ void Runtime::present_team_panel(
              share_list_first(),
              session.share_row >= 0 ? std::optional<std::size_t>(session.share_row) : std::nullopt}
         );
+    if (session.panel == TeamPanel::silent_player) {
+        renderer::ListPresentation chat{"OUTPUT", session.chat_rows, 0, std::nullopt};
+        chat.game_text = true;
+        lists.push_back(std::move(chat));
+    }
 }
 
 std::size_t Runtime::share_list_first() const {
@@ -425,15 +414,26 @@ bool Runtime::team_menu_every_game() const {
 }
 
 void Runtime::toggle_team_menu() {
-    if (!match_ || match_finished_ || (!multiplayer_session() && !team_menu_every_game()))
+    if (!match_ || match_finished_ || silent_player_shown() ||
+        (!multiplayer_session() && !team_menu_every_game()))
         return;
     const hud::HudEvents events{
         this,
-        [](void* user, const char* name) { static_cast<Runtime*>(user)->play_ui_sound(name, 0); },
+        [](void* user, const char* name) {
+            // Coming back from under a panel it is not pressed again.
+            if (!team_session().reopening)
+                static_cast<Runtime*>(user)->play_ui_sound(name, 0);
+        },
         nullptr
     };
-    // Tab over any team panel closes it, as over the tab menu itself.
-    if (team_panel_open()) {
+    // Tab over any team panel closes it, as over the tab menu itself, and so
+    // it does over the in-game menu the tab menu opened.
+    const bool below = std::any_of(
+        match_panels_below_.begin(), match_panels_below_.end(), [](const MatchPanelUnder& under) {
+            return under.file == oa::data::defs::gui_path("TABMENU.GUI");
+        }
+    );
+    if (team_panel_open() || (below && !team_session().reopening)) {
         hud::play_sound(events, "SmallButton");
         resume_match_pause();
         return;
@@ -450,7 +450,8 @@ void Runtime::toggle_team_menu() {
     };
     loader.load = [](void* user, const char* name, const oa::Unit*, int32_t) {
         auto& self = *static_cast<Runtime*>(user);
-        self.keep_panel_below_darkened();
+        if (!team_session().reopening)
+            self.keep_panel_below_darkened();
         self.forget_team_panel();
         if (!self.load_team_panel(name, true))
             return false;
@@ -460,7 +461,7 @@ void Runtime::toggle_team_menu() {
     // CONTROL is the host's, and withheld in a tournament game.
     const bool opened = hud::toggle_tab_menu(
         world,
-        multiplayer_session() ? oa::data::campaign::SessionKind::multiplayer : match_session_kind(),
+        panel_session_kind(),
         hud::control_offered(world, team_panel_host_),
         loader,
         team_panel_controls(),
@@ -468,11 +469,6 @@ void Runtime::toggle_team_menu() {
         team_menu_every_game()
     );
     if (opened) {
-        // The tab menu gives the match's panels the keyboard until the match
-        // resumes. The order buttons give it up, as the in-game menu does,
-        // so the next Tab closes this menu instead of walking those buttons.
-        leave_hud_button_focus();
-        match_panels_keyboard_ = true;
         status_ = "Team menu";
         render_match_surface();
     } else if (!team_panel_open()) {
@@ -481,7 +477,7 @@ void Runtime::toggle_team_menu() {
     }
 }
 
-void Runtime::open_team_share_panel() {
+void Runtime::open_team_share_panel(bool darken_panel_below) {
     if (!match_ || match_finished_ || !multiplayer_session())
         return;
     auto& world = match_->state();
@@ -495,7 +491,8 @@ void Runtime::open_team_share_panel() {
     // With nobody to share with the panel closes as it opens.
     if (panel.recipient_count == 0)
         return;
-    keep_panel_below_darkened();
+    if (darken_panel_below)
+        keep_panel_below_darkened();
     forget_team_panel();
     if (!load_team_panel("SHARE.GUI", true))
         return;
@@ -670,10 +667,11 @@ bool Runtime::share_dialog_extras_click(const std::string& name) {
     return false;
 }
 
-void Runtime::open_allies_team_panel() {
+void Runtime::open_allies_team_panel(bool darken_panel_below) {
     if (!match_ || match_finished_ || (!multiplayer_session() && !team_menu_every_game()))
         return;
-    keep_panel_below_darkened();
+    if (darken_panel_below)
+        keep_panel_below_darkened();
     forget_team_panel();
     if (!load_team_panel("ALLIES.GUI", true))
         return;
@@ -725,6 +723,108 @@ void Runtime::open_removal_question(uint8_t player) {
         this
     );
     render_match_surface();
+}
+
+bool Runtime::silent_player_shown() const {
+    return team_session().panel == TeamPanel::silent_player;
+}
+
+void Runtime::show_silent_player(uint8_t player, uint32_t seconds_left) {
+    if (!match_ || player >= OA_PLAYER_COUNT)
+        return;
+    auto& session = team_session();
+    if (!silent_player_shown() || session.silent_player != player) {
+        // The surrender question is answered first.
+        if (match_finished_ || match_question_open())
+            return;
+        const bool chat_line_below =
+            silent_player_shown() ? session.chat_line_below : chat_composing_;
+        if (match_preferences_open())
+            leave_options_screen();
+        // The chat line gives its place up, and with it the darkened side column.
+        close_chat_panel();
+        if (!silent_player_shown())
+            keep_panel_below_darkened();
+        forget_team_panel();
+        if (!load_team_panel("TIMEOUT.GUI", true))
+            return;
+        session.panel = TeamPanel::silent_player;
+        session.silent_player = player;
+        session.chat_line_below = chat_line_below;
+    }
+    // Its TALK field has the keyboard, and takes the chat line's typing.
+    if (!chat_composing_)
+        open_chat_line();
+    auto& game = match_->state().game;
+    const auto controls = team_panel_controls();
+    const auto set_text = [&controls](const char* name, const std::string& text) {
+        if (const auto index = hud::find_control(controls, name); index != -1)
+            controls.set_text(controls.user, index, text.c_str());
+    };
+    const oa::Player& silent = game.players[player];
+    set_text("NAME", std::string(silent.name, strnlen(silent.name, sizeof silent.name)));
+    set_text(
+        "TIMETEXT",
+        multiplayer::timeout_count_line(
+            translate_ui(multiplayer::kTimeoutCountText).c_str(), seconds_left
+        )
+    );
+    if (const auto index = hud::find_control(controls, "OUTPUT"); index != -1)
+        session.chat_rows = multiplayer::timeout_chat_lines(
+            game, match_hud_->layout.gadgets[static_cast<std::size_t>(index)].common.height
+        );
+}
+
+void Runtime::close_silent_player() {
+    if (!silent_player_shown())
+        return;
+    const bool chat_line_below = team_session().chat_line_below;
+    play_ui_sound("Previous", 0);
+    close_match_panel();
+    if (silent_player_shown() || !chat_composing_)
+        return;
+    // A line being typed goes on as the chat line; no key of it falls to the match.
+    if (chat_line_below || !chat_buffer_.empty())
+        std::ignore = open_chat_panel();
+    else
+        close_chat_line();
+}
+
+void note_awaited_player(Runtime& runtime, const std::optional<AwaitedPlayer>& awaited) {
+    if (awaited)
+        runtime.show_silent_player(awaited->slot, awaited->seconds_left);
+    else
+        runtime.close_silent_player();
+}
+
+bool awaits_player(const Runtime& runtime) {
+    return runtime.silent_player_shown();
+}
+
+void Runtime::say_to_silent_player(const std::string& line) {
+    if (line.empty() || !match_)
+        return;
+    auto& game = match_->state().game;
+    const auto host = chat_line_host();
+    host.post_chat(
+        host.user,
+        game.players[game.local_player_index % OA_PLAYER_COUNT],
+        line.c_str(),
+        hud::kMessageKindChat,
+        nullptr
+    );
+}
+
+void Runtime::draw_silent_player_talk(renderer::Surface& hud) {
+    if (!silent_player_shown() || !match_hud_ || !chat_composing_)
+        return;
+    for (const auto& gadget : match_hud_->layout.gadgets)
+        if (gadget.common.type == oa::ui::gui_layout::GadgetType::text_box)
+            draw_typed_field(
+                hud,
+                *match_hud_,
+                {gadget.common.x, gadget.common.y, gadget.common.width, gadget.common.height}
+            );
 }
 
 void Runtime::give_selected_units_to(uint8_t recipient) {
@@ -811,7 +911,7 @@ void Runtime::click_team_panel(std::string_view clicked) {
             open_control_team_panel();
             return;
         case hud::IngameMenuAction::closed:
-            resume_match_pause();
+            close_match_panel();
             return;
         case hud::IngameMenuAction::cancel:
         case hud::IngameMenuAction::none:
@@ -889,7 +989,7 @@ void Runtime::click_team_panel(std::string_view clicked) {
         );
         // OK and CANCEL close the panel once they have done their part.
         if (click == hud::ShareClick::closed || name == "OK" || name == "CANCEL")
-            resume_match_pause();
+            close_match_panel();
         else
             render_match_surface();
         return;
@@ -908,7 +1008,7 @@ void Runtime::click_team_panel(std::string_view clicked) {
             );
         }
         if (result.click == hud::TeamPanelClick::closed)
-            resume_match_pause();
+            close_match_panel();
         else
             render_match_surface();
         return;
@@ -919,7 +1019,7 @@ void Runtime::click_team_panel(std::string_view clicked) {
         if (result.click == hud::TeamPanelClick::confirm_removal)
             open_removal_question(result.player);
         else if (result.click == hud::TeamPanelClick::closed)
-            resume_match_pause();
+            close_match_panel();
         else
             render_match_surface();
         return;
@@ -935,9 +1035,18 @@ void Runtime::click_team_panel(std::string_view clicked) {
         // over, its rows as the players now stand, over the same panels below.
         open_control_team_panel(false);
         if (team_session().panel != TeamPanel::control)
-            resume_match_pause();
+            close_match_panel();
         return;
     }
+    case TeamPanel::silent_player:
+        if (name != "REJECT")
+            return;
+        if (team_panel_host_.remove_player != nullptr)
+            team_panel_host_.remove_player(
+                team_panel_host_.context, session.silent_player, hud::kRemovedSilent
+            );
+        close_silent_player();
+        return;
     }
 }
 

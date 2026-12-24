@@ -14,6 +14,7 @@
 #include "oa/ui/gui_layout.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <string_view>
 #include <vector>
 
@@ -21,6 +22,20 @@ namespace oa::app {
 
 /// The common GUI art's sequence that faces a panel without a picture of its own.
 inline constexpr std::string_view kBackTile = "BackTile";
+
+/// The common GUI art: a panel's face, its lists' frames and its buttons' pictures.
+inline constexpr const char* kCommonGuiArt = "anims/commongui.gaf";
+
+/// Places a panel's root as the panel loader's first draw places it on the
+/// 640x480 screen with the HUD strip, the records moving with the root.
+///
+/// A panel that would reach past the screen's right or bottom edge is centred
+/// along that side.
+///
+/// @param[in,out] layout the loaded panel, its records placed on the frame
+/// @param placement panel_flag::beside_hud or panel_flag::centre; 0 keeps the
+///        position the panel's file gives while the panel fits there
+void place_panel(oa::ui::gui_layout::Layout& layout, uint32_t placement);
 
 /// Tiles the BackTile frames over a panel root's rectangle of an RGB image.
 ///
@@ -38,6 +53,13 @@ void draw_back_tile(
     const oa::formats::gaf::Sequence& tile,
     const oa::PaletteBytes& palette
 );
+
+/// Blackens a text field's rectangle on a panel's face, as 3.1c draws a text
+/// box, whose words and cursor are drawn over it.
+///
+/// @param[in,out] image RGB image the field lies on; nothing is drawn outside it
+/// @param field the field's record, in the image's pixels
+void blacken_field(oa::Image& image, const oa::ui::gui_layout::CommonFields& field);
 
 /// Copies a panel button's letter back onto the loaded gadget.
 ///

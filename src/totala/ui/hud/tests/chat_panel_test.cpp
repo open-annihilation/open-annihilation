@@ -210,7 +210,8 @@ void test_open_panel() {
     ));
     CHECK(chat.panel.loads.back() == "TALK.GUI" && chat.panel.load_flags.back() == 0x880);
     CHECK((game.frame_flags & kFrameChatOpen) != 0 && chat.panel.focused == "TALK");
-    CHECK(chat.panel.values["SENDTO"] == 0);
+    // Alone, there is nobody to choose: the button does not show.
+    CHECK(chat.panel.active.at("SENDTO") == 0);
     // Team chat only in multiplayer.
     set_chat_to_team(game, true);
     open_chat_panel(

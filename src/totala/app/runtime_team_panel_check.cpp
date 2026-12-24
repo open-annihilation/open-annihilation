@@ -48,6 +48,22 @@ struct ToldMachines {
     std::vector<std::string> log;
 };
 
+/// Hands the game a key's press and its release.
+///
+/// @param code the key
+/// @param scancode its place on the keyboard
+/// @param dispatch takes each event
+template <typename Dispatch>
+void press_and_release(SDL_Keycode code, SDL_Scancode scancode, const Dispatch& dispatch) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.key = code;
+    event.key.scancode = scancode;
+    dispatch(event);
+    event.type = SDL_EVENT_KEY_UP;
+    dispatch(event);
+}
+
 /// Returns a player's name.
 ///
 /// @param player player record
@@ -420,11 +436,9 @@ void Runtime::check_team_panels() {
 
     bool running = true;
     const auto key = [&](SDL_Keycode code, SDL_Scancode scancode) {
-        SDL_Event event{};
-        event.type = SDL_EVENT_KEY_DOWN;
-        event.key.key = code;
-        event.key.scancode = scancode;
-        handle_sdl_event(event, running);
+        press_and_release(code, scancode, [&](SDL_Event& event) {
+            handle_sdl_event(event, running);
+        });
     };
     // Clicks a control of the panel loaded as the match HUD where the pointer
     // would: `dx` and `dy` source pixels into it, or its centre for -1.
@@ -718,9 +732,33 @@ void Runtime::check_team_panels() {
             "ARMOPT.GUI opened from the tab menu does not cover the side column's panel"
         );
         key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+        // The menu gives way to the tab menu it opened over, as it was, and
+        // Enter there closes that and opens the chat line, as in 3.1c.
+        const auto back_on_tab_menu = [&](const std::string& closed) {
+            require(
+                team_panel_open() && match_paused_ && match_panels_keyboard_ &&
+                    match_hud_panel_ == oa::data::defs::gui_path("TABMENU.GUI"),
+                "the tab menu did not come back after " + closed + " closed"
+            );
+        };
+        back_on_tab_menu("ARMOPT.GUI");
+        require(
+            differing_from(tab_menu, tab_root, false) == 0,
+            "the tab menu came back changed from under ARMOPT.GUI"
+        );
+        key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+        require(
+            !team_panel_open() && !match_paused_ && chat_composing_,
+            "Enter on the tab menu did not close it and open the chat line"
+        );
+        close_chat_line();
+        // Tab over the in-game menu the tab menu opened closes both.
+        key(SDLK_TAB, SDL_SCANCODE_TAB);
+        click("OPTIONS");
+        key(SDLK_TAB, SDL_SCANCODE_TAB);
         require(
             !team_panel_open() && !match_paused_,
-            "Escape did not close ARMOPT.GUI opened from the tab menu"
+            "Tab did not close the in-game menu and the tab menu under it"
         );
         clear_local_selection();
         apply_match_hud_for_selection();
@@ -774,6 +812,82 @@ void Runtime::check_team_panels() {
             "'h' did not open SHARE.GUI"
         );
         require(ticks_in_one_second() > 0, "SHARE.GUI held the match");
+        // The list of players is a black field in the common GUI art's frame,
+        // which reaches three pixels past it, as SHARE.GUI names no picture.
+        {
+            const oa::ui::gui_layout::CommonFields* list = nullptr;
+            for (const auto& gadget : match_hud_->layout.gadgets)
+                if (gadget.common.name == "PLYRLIST")
+                    list = &gadget.common;
+            const auto* tiles = gaf_sequence(match_hud_->sprites, "Listbox");
+            require(list != nullptr && tiles != nullptr, "no PLYRLIST or no list frame art");
+            const auto corner = oa::formats::gaf::render_normal(tiles->frames.front());
+            require(corner.ok(), "the list frame's corner cannot be drawn");
+            const auto drawn = hud_now();
+            const auto rgb_at = [&drawn](int32_t x, int32_t y) {
+                const auto at =
+                    (static_cast<std::size_t>(y) * drawn.width + static_cast<std::size_t>(x)) * 3U;
+                return std::array{drawn.rgb[at], drawn.rgb[at + 1], drawn.rgb[at + 2]};
+            };
+            std::size_t frame_wrong = 0;
+            for (int32_t row = 0; row < 3; ++row)
+                for (int32_t column = 0; column < 3; ++column) {
+                    const auto at = static_cast<std::size_t>(row) * corner.frame->width +
+                                    static_cast<std::size_t>(column);
+                    if (corner.frame->coverage[at] == 0)
+                        continue;
+                    const auto* ink =
+                        &match_palette_[static_cast<std::size_t>(corner.frame->pixels[at]) * 4U];
+                    if (rgb_at(list->x - 3 + column, list->y - 3 + row) !=
+                        std::array{ink[0], ink[1], ink[2]})
+                        ++frame_wrong;
+                }
+            require(frame_wrong == 0, "PLYRLIST has no frame round it");
+            // The frame stands round whole rows, a line's height and 2 pixels
+            // each, not round the list's whole record.
+            const int32_t line = oa::formats::fnt::line_height(match_hud_->font) + 2;
+            const auto side = [&](int32_t y) { return rgb_at(list->x + list->width / 2, y); };
+            require(
+                list->height % line == 0 &&
+                    side(list->y + list->height + 1) != std::array<uint8_t, 3>{} &&
+                    side(list->y + list->height - 1) == std::array<uint8_t, 3>{},
+                "PLYRLIST's frame does not stand round its whole rows"
+            );
+            std::size_t lit = 0;
+            for (int32_t y = list->y + list->height / 2; y < list->y + list->height - 2; ++y)
+                for (int32_t x = list->x + 2; x < list->x + list->width / 2; ++x)
+                    lit += rgb_at(x, y) != std::array<uint8_t, 3>{} ? 1U : 0U;
+            require(lit == 0, "PLYRLIST is not black below its rows");
+        }
+        // 'h' opens a fresh one over it, as in 3.1c: a button with stages has
+        // no letter. Its Cancel's 'c' leads back.
+        const auto units_stage = [this] {
+            const auto found = widget_text_stages_.find("SHARUNIT");
+            return found != widget_text_stages_.end() ? found->second : 0U;
+        };
+        click("SHARUNIT");
+        require(units_stage() == 1, "a press did not turn SHARE.GUI's Chosen Units on");
+        key(SDLK_H, SDL_SCANCODE_H);
+        require(team_panel_open() && units_stage() == 0, "'h' did not open SHARE.GUI afresh");
+        key(SDLK_C, SDL_SCANCODE_C);
+        require(
+            team_panel_open() && match_hud_panel_ == oa::data::defs::gui_path("SHARE.GUI"),
+            "'c' did not lead back to the first SHARE.GUI"
+        );
+        // Its other buttons' letters: 'c' cancels and 'o' gives, which with
+        // nothing chosen tells nobody anything.
+        for (const auto& [code, scancode, letter] :
+             {std::tuple{SDLK_C, SDL_SCANCODE_C, "'c'"},
+              std::tuple{SDLK_O, SDL_SCANCODE_O, "'o'"}}) {
+            key(code, scancode);
+            require(
+                !team_panel_open() && !match_paused_ && told.log.empty(),
+                std::string(letter) + " did not close SHARE.GUI"
+            );
+            // The store grew with the second the match ran above.
+            me.metal = kGiftMetal;
+            key(SDLK_H, SDL_SCANCODE_H);
+        }
         click("PLYRLIST", 4, 3);
         const auto* metal_slider = [&]() -> const oa::ui::gui_layout::Gadget* {
             for (const auto& gadget : match_hud_->layout.gadgets)
@@ -870,7 +984,9 @@ void Runtime::check_team_panels() {
             "the alliance was not said in chat"
         );
         click("OK");
-        require(!team_panel_open(), "OK did not close ALLIES.GUI");
+        back_on_tab_menu("ALLIES.GUI");
+        key(SDLK_TAB, SDL_SCANCODE_TAB);
+        require(!team_panel_open() && !match_paused_, "Tab did not close the tab menu");
 
         // CONTROL.GUI shows for the host; WATCHING and a removal tell the others.
         my_info->role = static_cast<uint8_t>(my_info->role | kHostRole);
@@ -884,6 +1000,16 @@ void Runtime::check_team_panels() {
             team_panel_open() && match_hud_panel_ == oa::data::defs::gui_path("CONTROL.GUI"),
             "CONTROL did not open CONTROL.GUI"
         );
+        // Its file puts it past the screen's right edge, so it is centred
+        // there, as in 3.1c.
+        {
+            const auto& placed = match_hud_->layout.gadgets.front().common;
+            require(
+                placed.x == (kCanvasWidth - placed.width) / 2 && placed.y >= 0 &&
+                    placed.y + placed.height <= kCanvasHeight,
+                "CONTROL.GUI stands at " + std::to_string(placed.x) + "," + std::to_string(placed.y)
+            );
+        }
         // The tab menu stays under it, darkened.
         require(
             differing_from(control_tab_menu, control_tab_root, true) == 0,
@@ -934,11 +1060,20 @@ void Runtime::check_team_panels() {
             "CONTROL.GUI came back from the removal question over other panels"
         );
         click("OK");
-        require(!team_panel_open(), "OK did not close CONTROL.GUI");
+        back_on_tab_menu("CONTROL.GUI");
+        key(SDLK_TAB, SDL_SCANCODE_TAB);
+        require(!team_panel_open() && !match_paused_, "Tab did not close the tab menu");
         const auto removed = "remove " + std::to_string(computer) + " 1";
         require(
             told.log == std::vector<std::string>{"setup", removed, "game"},
             "CONTROL.GUI told the others the wrong things"
+        );
+        check_chat_panel(computer);
+        told.log.clear();
+        check_silent_player_window(computer);
+        require(
+            told.log == std::vector<std::string>{"remove " + std::to_string(computer) + " 6"},
+            "Reject Now did not remove the silent player"
         );
     } catch (...) {
         restore();
@@ -948,7 +1083,288 @@ void Runtime::check_team_panels() {
     std::cout << "team panel check: a shared match runs under its menus and preferences and "
                  "holds on a pause set elsewhere; TABMENU, SHARE (map shared here), ALLIES "
                  "(followed by the simulation), CONTROL and the removal question tell the other "
-                 "machines\n";
+                 "machines; the chat line's Options choose who hears it, and a silent player's "
+                 "window counts them down\n";
+}
+
+void Runtime::check_chat_panel(uint8_t other) {
+    const auto require = [](bool ok, const std::string& what) {
+        if (!ok)
+            throw std::runtime_error("chat panel check: " + what);
+    };
+    auto& game = match_->state().game;
+    bool running = true;
+    const auto key = [&](SDL_Keycode code, SDL_Scancode scancode) {
+        press_and_release(code, scancode, [&](SDL_Event& event) {
+            handle_sdl_event(event, running);
+        });
+    };
+    const auto type = [&](const char* text) {
+        SDL_Event event{};
+        event.type = SDL_EVENT_TEXT_INPUT;
+        event.text.text = text;
+        handle_sdl_event(event, running);
+    };
+    const auto record = [&](std::string_view name) -> const oa::ui::gui_layout::CommonFields& {
+        require(chat_panel_.screen.has_value(), "no panel shows the chat line");
+        for (const auto& gadget : chat_panel_.screen->layout.gadgets)
+            if (gadget.common.name == name && gadget.common.active != 0)
+                return gadget.common;
+        throw std::runtime_error("chat panel check: " + std::string(name) + " does not show");
+    };
+    const auto click = [&](const std::string& name) {
+        const auto& common = record(name);
+        const auto at = oa::ui::display_layout::source_to_canvas(
+            match_layout_, common.x + common.width / 2, common.y + common.height / 2
+        );
+        for (const auto phase : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+            SDL_Event event{};
+            event.type = phase;
+            event.button.button = SDL_BUTTON_LEFT;
+            event.button.down = phase == SDL_EVENT_MOUSE_BUTTON_DOWN;
+            event.button.x = static_cast<float>(at.x);
+            event.button.y = static_cast<float>(at.y);
+            handle_sdl_event(event, running);
+        }
+    };
+    const auto pixel = [](const renderer::Surface& picture, int x, int y) {
+        const auto at =
+            (static_cast<std::size_t>(y) * picture.width + static_cast<std::size_t>(x)) * 3U;
+        if (at + 2 >= picture.rgb.size())
+            throw std::runtime_error("chat panel check: a pixel off the picture");
+        return std::array<uint8_t, 3>{picture.rgb[at], picture.rgb[at + 1], picture.rgb[at + 2]};
+    };
+    const std::array<uint8_t, 3> black{};
+    const std::string row = "LIVEPLYR" + std::to_string(other);
+    const auto selected = selected_local_ids();
+
+    render_match_surface();
+    const auto bar = match_hud_cpu_;
+    key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+    require(chat_composing_, "Return did not open the chat line");
+    require(
+        !chat_panel_.faced && chat_panel_.root.x == 130 && chat_panel_.root.y == 447 &&
+            chat_panel_.root.width == 508,
+        "the chat line did not open TALK.GUI's bar"
+    );
+    render_match_surface();
+    // The bar's own pixels show beside CONSOLE; the field is black, with the
+    // cursor's bar at its start.
+    require(
+        pixel(match_hud_cpu_, 129, 460) == pixel(bar, 129, 460) &&
+            pixel(match_hud_cpu_, 639, 460) == pixel(bar, 639, 460),
+        "the chat line covers more of the bar than its picture"
+    );
+    // The side column's panel, from row 128, is darkened to about half its
+    // light while the line is typed; 3.1c's own goes from 16.4 to 8.7.
+    const auto side_light = [](const renderer::Surface& picture) {
+        uint64_t light = 0;
+        for (std::size_t y = 128; y < 480; ++y)
+            for (std::size_t at = y * picture.width * 3U; at < (y * picture.width + 128) * 3U; ++at)
+                light += picture.rgb[at];
+        return light;
+    };
+    const auto dimmed = [&] {
+        const auto share = side_light(match_hud_cpu_) * 100 / side_light(bar);
+        return share >= 45 && share <= 62;
+    };
+    require(dimmed(), "the side column is not darkened while a line is typed");
+    const auto* cursor = &match_palette_[9U * 4U];
+    require(
+        pixel(match_hud_cpu_, 145, 460) == black && pixel(match_hud_cpu_, 400, 460) == black &&
+            pixel(match_hud_cpu_, 144, 460) == std::array{cursor[0], cursor[1], cursor[2]},
+        "the empty chat line shows no cursor on its black field"
+    );
+    type("hold the pass");
+    render_match_surface();
+    require(
+        pixel(match_hud_cpu_, 144, 460) != std::array{cursor[0], cursor[1], cursor[2]},
+        "the cursor stayed at the start of the typed line"
+    );
+
+    click("SENDTO");
+    require(chat_panel_.faced && record(row).active != 0, "Options did not list the players");
+    require(
+        chat_buffer_ == "hold the pass" && match_command_ == MatchCommand::none &&
+            selected_local_ids() == selected,
+        "Options lost the typed line, or its click reached the battlefield"
+    );
+    render_match_surface();
+    renderer::Surface frame;
+    compose_match_frame(frame);
+    write_ppm(fs::path("local/reports") / "native-chat-options.ppm", frame);
+    // The players' rows stand above the bottom bar, over the battlefield.
+    const auto face = oa::ui::display_layout::source_panel_to_canvas(
+        match_layout_, chat_panel_.root.x, chat_panel_.root.y, chat_panel_.root.width, 100
+    );
+    const auto shown = copy_rect(frame, {face.x, face.y, face.width, face.height});
+    std::size_t covered = 0;
+    for (int y = 0; y < face.height; ++y)
+        for (int x = 0; x < face.width; ++x) {
+            const auto at = (static_cast<std::size_t>(y) * static_cast<std::size_t>(face.width) +
+                             static_cast<std::size_t>(x)) *
+                            3U;
+            const auto source = pixel(
+                chat_panel_.frame,
+                chat_panel_.root.x + x * chat_panel_.root.width / face.width,
+                chat_panel_.root.y + y * 100 / face.height
+            );
+            if (std::equal(
+                    source.begin(), source.end(), shown.begin() + static_cast<std::ptrdiff_t>(at)
+                ))
+                ++covered;
+        }
+    require(
+        covered * 10 >=
+            static_cast<std::size_t>(face.width) * static_cast<std::size_t>(face.height) * 9,
+        "the players' panel does not cover the battlefield"
+    );
+    require(dimmed(), "Options over the chat line changed the side column's light");
+    // Each player's logo fills its square but for the last column and row,
+    // and a slot without a player shows none.
+    for (const auto& gadget : chat_panel_.screen->layout.gadgets) {
+        const auto& logo = gadget.common;
+        if (!logo.name.starts_with("LOGO"))
+            continue;
+        const auto middle =
+            pixel(chat_panel_.frame, logo.x + logo.width / 2, logo.y + logo.height / 2);
+        const auto brightest = std::max({middle[0], middle[1], middle[2]});
+        require(
+            (logo.active != 0) == (brightest > 100),
+            logo.name + (logo.active != 0 ? " shows no colour" : " shows without a player")
+        );
+    }
+
+    require(game.chat_mode == OA_CHAT_MODE_EVERYONE, "a line did not start out for everyone");
+    click("SENDTYPE");
+    require(game.chat_mode == OA_CHAT_MODE_ALLIES, "All did not turn to Allies");
+    click("SENDTYPE");
+    require(game.chat_mode == OA_CHAT_MODE_ENEMIES, "Allies did not turn to Enemies");
+    click(row);
+    require(
+        game.chat_mode == OA_CHAT_MODE_CHOSEN && chat_panel_.stages["SENDTYPE"] == 3,
+        "a player's button did not choose the players one by one"
+    );
+    const auto chosen = game.chat_targets[other];
+    click(row);
+    require(
+        game.chat_targets[other] != chosen, "a player's button did not turn the player off again"
+    );
+    click("SENDTYPE");
+    require(game.chat_mode == OA_CHAT_MODE_EVERYONE, "Custom did not turn to All");
+    click("SENDTO");
+    require(!chat_panel_.faced && chat_buffer_ == "hold the pass", "Options did not close again");
+    click("SENDTO");
+    key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+    require(
+        !chat_composing_ && !chat_panel_.screen &&
+            match_message_lines().back().ends_with("hold the pass"),
+        "Return did not send the line"
+    );
+    key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+    require(!chat_panel_.faced, "the next line opened with its Options");
+    key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+    require(!chat_composing_ && !chat_panel_.screen, "Escape did not close the chat line");
+    render_match_surface();
+    require(
+        side_light(match_hud_cpu_) == side_light(bar),
+        "the side column stayed darkened after the chat line closed"
+    );
+    std::cout << "chat panel check: Options lists the players over the battlefield, All and each "
+                 "player choose who hears the line, and the line stands on its black field\n";
+}
+
+void Runtime::check_silent_player_window(uint8_t other) {
+    const auto require = [](bool ok, const std::string& what) {
+        if (!ok)
+            throw std::runtime_error("silent player check: " + what);
+    };
+    bool running = true;
+    const auto key = [&](SDL_Keycode code, SDL_Scancode scancode) {
+        press_and_release(code, scancode, [&](SDL_Event& event) {
+            handle_sdl_event(event, running);
+        });
+    };
+    const auto file = [](const char* gui) { return oa::data::defs::gui_path(gui); };
+    const auto label = [&](std::string_view name) -> std::string {
+        for (const auto& gadget : match_hud_->layout.gadgets)
+            if (gadget.common.name == name)
+                if (const auto* fields =
+                        std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields))
+                    return fields->text;
+        return {};
+    };
+    const auto& silent = match_->state().game.players[other];
+    // Over SHARE.GUI, which comes back once they are heard again.
+    open_team_share_panel();
+    require(match_hud_panel_ == file("SHARE.GUI"), "SHARE.GUI did not open");
+    show_silent_player(other, 120);
+    require(
+        silent_player_shown() && match_hud_panel_ == file("TIMEOUT.GUI"),
+        "no window for the silent player"
+    );
+    require(
+        label("NAME") == std::string(silent.name, strnlen(silent.name, sizeof silent.name)) &&
+            label("TIMETEXT") == "will be rejected in 120 seconds",
+        "the window says \"" + label("NAME") + " " + label("TIMETEXT") + "\""
+    );
+    // Its field has the keyboard: letters press nothing, Return says the
+    // line and Escape and Tab leave the window.
+    SDL_Event typed{};
+    typed.type = SDL_EVENT_TEXT_INPUT;
+    typed.text.text = "still there?";
+    handle_sdl_event(typed, running);
+    key(SDLK_R, SDL_SCANCODE_R);
+    render_match_surface();
+    renderer::Surface frame;
+    compose_match_frame(frame);
+    write_ppm(fs::path("local/reports") / "native-team-timeout.ppm", frame);
+    // The field is black from column 163 to 382 without a frame, and the
+    // chat's frame ends 11 rows above it, as in 3.1c's own window.
+    const auto black = [this](int32_t x, int32_t y) {
+        const auto at =
+            (static_cast<std::size_t>(y) * match_hud_cpu_.width + static_cast<std::size_t>(x)) * 3U;
+        return match_hud_cpu_.rgb[at] == 0 && match_hud_cpu_.rgb[at + 1] == 0 &&
+               match_hud_cpu_.rgb[at + 2] == 0;
+    };
+    require(
+        !black(162, 348) && black(163, 348) && black(382, 340) && !black(383, 340) &&
+            !black(300, 330) && black(300, 331) && black(300, 349) && !black(300, 350),
+        "the window's field is not the black one of its record"
+    );
+    require(
+        black(300, 318) && !black(300, 319) && !black(300, 320) && !black(300, 325),
+        "the chat's frame does not end under its last whole row"
+    );
+    key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+    require(
+        match_message_lines().back().ends_with("still there?") && chat_buffer_.empty() &&
+            chat_composing_,
+        "the window's field did not say the line"
+    );
+    key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+    key(SDLK_TAB, SDL_SCANCODE_TAB);
+    show_silent_player(other, 88);
+    require(
+        silent_player_shown() && label("TIMETEXT") == "will be rejected in 88 seconds",
+        "the window did not count on"
+    );
+    close_silent_player();
+    require(
+        match_hud_panel_ == file("SHARE.GUI") && team_panel_open() && !chat_composing_,
+        "SHARE.GUI did not come back from under the window"
+    );
+    resume_match_pause();
+    // Over the running game, and rejected.
+    show_silent_player(other, 60);
+    require(silent_player_shown(), "the window did not open over the running game");
+    click_team_panel("REJECT");
+    require(
+        !team_panel_open() && !match_paused_ && !chat_composing_,
+        "Reject Now did not close the window"
+    );
+    std::cout << "silent player check: TIMEOUT.GUI names and counts down the silent player over "
+                 "SHARE.GUI, says a line and rejects\n";
 }
 
 } // namespace oa::app

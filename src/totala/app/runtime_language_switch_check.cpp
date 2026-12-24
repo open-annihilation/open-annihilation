@@ -277,8 +277,6 @@ void Runtime::check_language_switch() {
         // the pictures and panels kept for later loaded afresh, as a run
         // started in the language shows it.
         match_titles_ = {};
-        talk_layout_.reset();
-        match_talk_ = {};
         resume_match_pause();
         show_match_pause_menu();
         const auto reopened = match_frame();

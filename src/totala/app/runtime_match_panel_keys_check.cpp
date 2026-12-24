@@ -121,15 +121,18 @@ void Runtime::check_match_panel_keys() {
         );
         // ALLIES.GUI's Enter default is OK.
         press(SDLK_RETURN, SDL_SCANCODE_RETURN, SDL_KMOD_NONE);
-        require(!team_panel_open() && !match_paused_, "Enter did not press ALLIES.GUI's OK");
-        toggle_team_menu();
+        const auto back = oa::data::defs::gui_path("TABMENU.GUI");
+        require(showing(back), "Enter did not press ALLIES.GUI's OK");
         press(SDLK_S, SDL_SCANCODE_S, SDL_KMOD_NONE);
         require(
             showing(oa::data::defs::gui_path("SHARE.GUI")), "'s' did not press the tab menu's Share"
         );
         // SHARE.GUI's Escape default is CANCEL.
         press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, SDL_KMOD_NONE);
-        require(!team_panel_open() && !match_paused_, "Escape did not press SHARE.GUI's Cancel");
+        require(showing(back), "Escape did not press SHARE.GUI's Cancel");
+        // The tab menu's Escape default closes it.
+        press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, SDL_KMOD_NONE);
+        require(!team_panel_open() && !match_paused_, "Escape did not close the tab menu");
     } catch (...) {
         if (match_paused_ && !match_finished_)
             resume_match_pause();

@@ -4829,17 +4829,17 @@ int main() {
         "the knob is drawn where it was dragged"
     );
 
-    // A press on the track creeps the knob toward the pointer, one step a
-    // tick, and one more as it is released.
+    // A press on the track creeps the knob toward the pointer, one step in
+    // every frame, however many a tick holds, and one more as it is released.
     d.pointer(oa::app::ScreenInputKind::pointer_move, 610, 32);
     d.pointer(oa::app::ScreenInputKind::pointer_down, 610, 32);
-    d.frame();
     expect(metal->scroll.knob == 34, "a press on the track does not move the knob");
     for (int creep = 0; creep < 5; ++creep) {
-        ++stepped_tick;
+        if (creep % 2 == 0)
+            ++stepped_tick;
         d.frame();
     }
-    expect(metal->scroll.knob == 39, "a held track creeps one step a tick");
+    expect(metal->scroll.knob == 39, "a held track creeps one step a frame");
     d.pointer(oa::app::ScreenInputKind::pointer_up, 610, 32);
     d.frame();
     expect(metal->scroll.knob == 40, "the release steps once more");
@@ -5490,11 +5490,10 @@ int main() {
             bar->scroll.knob == 47 && names->list_first == knob_first_row(count, visible, *bar),
             "dragged 40 pixels, the knob moves 40 steps and the list follows"
         );
-        // A press on the track below the knob creeps it one step a tick, and once more on release.
+        // A press on the track below the knob creeps it one step a frame, and once more on release.
         const int32_t track_y = oy + bar->y + bar->height - 6;
         d.pointer(oa::app::ScreenInputKind::pointer_move, ox + 313, track_y);
         d.pointer(oa::app::ScreenInputKind::pointer_down, ox + 313, track_y);
-        d.frame();
         for (int creep = 0; creep < 5; ++creep) {
             ++stepped_tick;
             d.frame();

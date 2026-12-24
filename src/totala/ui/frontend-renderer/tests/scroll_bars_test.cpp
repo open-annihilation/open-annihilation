@@ -322,7 +322,7 @@ void test_layout_scrolls() {
 
     // Pressing the down arrow steps the knob; the list follows.
     uint32_t tick = 10;
-    auto result = renderer::press_layout_scrolls(scrolls, layout, 305, 285, tick);
+    auto result = renderer::press_layout_scrolls(scrolls, layout, 305, 285);
     expect(result.taken && result.changed == 3 && slider->bar.knob == 1, "the arrow steps");
     expect(
         renderer::release_layout_scrolls(scrolls, layout, 305, 285).changed == -1 &&
@@ -331,7 +331,7 @@ void test_layout_scrolls() {
     );
     // Dragging the knob to its end shows the last page.
     const auto knob = input::scroll_knob_rect(slider->bar);
-    (void)renderer::press_layout_scrolls(scrolls, layout, 305, knob.top + 1, tick);
+    (void)renderer::press_layout_scrolls(scrolls, layout, 305, knob.top + 1);
     expect(scrolls.hold.dragging, "a press on the knob drags it");
     expect(renderer::move_layout_scrolls(scrolls, 305, 400), "the drag follows the pointer");
     expect(
@@ -341,13 +341,12 @@ void test_layout_scrolls() {
         "the knob's last position shows the last page and its gadget keeps the knob"
     );
     (void)renderer::release_layout_scrolls(scrolls, layout, 305, 400);
-    // A press beside the knob holds the bar, stepping once a tick.
-    (void)renderer::press_layout_scrolls(scrolls, layout, 305, 150, tick);
+    // A press beside the knob holds the bar, stepping once an update.
+    (void)renderer::press_layout_scrolls(scrolls, layout, 305, 150);
     expect(scrolls.hold.bar == 3 && !scrolls.hold.dragging, "a press beside the knob holds");
-    expect(renderer::tick_layout_scrolls(scrolls, layout, tick) == -1, "no step in its own tick");
     expect(
-        renderer::tick_layout_scrolls(scrolls, layout, tick + 1) == 3 && slider->bar.knob == 147,
-        "a step toward the pointer the next tick"
+        renderer::tick_layout_scrolls(scrolls, layout, tick) == 3 && slider->bar.knob == 147,
+        "a step toward the pointer in the next update"
     );
     (void)renderer::release_layout_scrolls(scrolls, layout, 600, 600);
 
@@ -392,9 +391,9 @@ void test_layout_scrolls() {
         !slider->bar.active && volume->bar.knob == 44 && volume->bar.grayed,
         "a refresh takes up the screen's activity, knob and lock"
     );
-    result = renderer::press_layout_scrolls(scrolls, layout, 305, 150, tick);
+    result = renderer::press_layout_scrolls(scrolls, layout, 305, 150);
     expect(!result.taken && scrolls.hold.bar == input::kNoScrollBar, "a hidden bar takes no press");
-    result = renderer::press_layout_scrolls(scrolls, layout, 600, 30, tick);
+    result = renderer::press_layout_scrolls(scrolls, layout, 600, 30);
     expect(
         result.taken && result.changed == -1 && scrolls.hold.bar == input::kNoScrollBar,
         "a grayed bar takes the press but does nothing"

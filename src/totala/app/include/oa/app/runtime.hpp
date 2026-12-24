@@ -80,6 +80,7 @@
 #include "oa/ui/hud/camera_scroll.hpp"
 #include "oa/ui/hud/command_buttons.hpp"
 #include "oa/ui/hud/game_clock.hpp"
+#include "oa/ui/hud/chat_panel.hpp"
 #include "oa/ui/hud/health_bar.hpp"
 #include "oa/ui/hud/kill_board.hpp"
 #include "oa/ui/hud/order_panel.hpp"
@@ -104,9 +105,11 @@
 #include "oa/app/shell/picker_feeds.hpp"
 #include "oa/app/content_copy.hpp"
 #include "oa/app/long_work.hpp"
+#include "oa/app/panel_records.hpp"
 #include "oa/app/content/downloads.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/app/shell/renderer_records.hpp"
+#include "oa/app/battle_talk.hpp"
 #include "oa/app/brain_seats.hpp"
 #include "oa/app/replay_watch.hpp"
 #include "oa/app/seat_chat.hpp"
@@ -4644,6 +4647,22 @@ class Runtime final : public menu::Host,
         const std::array<ReplayShownSlot, OA_PLAYER_COUNT>& slots,
         bool shares_camera
     );
+    /// Shows or closes TIMEOUT.GUI (note_awaited_player in battle_talk.hpp).
+    ///
+    /// @param runtime the running app
+    /// @param awaited the silent player; nothing while every player is heard
+    friend void note_awaited_player(Runtime& runtime, const std::optional<AwaitedPlayer>& awaited);
+    /// Tells whether TIMEOUT.GUI is open (awaits_player in battle_talk.hpp).
+    ///
+    /// @param runtime the running app
+    /// @return whether it is
+    friend bool awaits_player(const Runtime& runtime);
+    /// Types a line in the battle and sends it (say_in_battle in battle_talk.hpp).
+    ///
+    /// @param runtime the running app
+    /// @param words the line
+    /// @param to_allies whether allies alone hear it, rather than everyone
+    friend void say_in_battle(Runtime& runtime, std::string_view words, bool to_allies);
     /// Takes the minimap movie's frames that are due (note_minimap_movie_tick
     /// in minimap_movie.hpp).
     ///
@@ -6309,6 +6328,10 @@ class Runtime final : public menu::Host,
         oa::ui::display_layout::Rect root{}; ///< where it lies in the HUD layer's 640x480 source
         bool shaded = false;                 ///< darkened, as under a shade_below dialog
         renderer::Surface darkened{};        ///< `pixels` darkened, made when first needed
+        /// The GUI file of the menu or team panel it is, which comes back once
+        /// the panel over it closes (close_match_panel); empty for the side
+        /// column's own panel.
+        std::string file{};
     };
 
     /// The art every page of the match's side column is drawn with, read
@@ -6517,7 +6540,8 @@ class Runtime final : public menu::Host,
     /// Opened over the running game, the panel below is the side column's
     /// order or build panel; opened from the tab menu, the tab menu, kept
     /// over the side column's panel still darkened from when the tab menu
-    /// opened. The panels stay kept until the match resumes.
+    /// opened. The panels stay kept until the match resumes, or the one on
+    /// top until the panel over it closes (close_match_panel).
     void keep_panel_below_darkened();
 
     /// Pastes each panel kept under the match HUD panel (match_panels_below_)
@@ -6563,6 +6587,33 @@ class Runtime final : public menu::Host,
     /// Pauses the match and opens the in-game options menu (ARMOPT.GUI); nothing once the match is
     /// finished.
     void show_match_pause_menu();
+
+    /// Closes the in-game menu or team panel on screen: the menu or panel it
+    /// opened over comes back, as 3.1c's does, and with none the match
+    /// resumes (resume_match_pause). Nothing once the match is finished.
+    void close_match_panel();
+
+    /// Opens again a panel that lay under the one that closed.
+    ///
+    /// @param file the panel's GUI file (MatchPanelUnder::file)
+    /// @return false for the side column's own panel, or when the panel no
+    ///         longer opens
+    bool reopen_match_panel(const std::string& file);
+
+    /// Returns the GUI file to open again once a panel about to open over the
+    /// one on screen closes: the panel's own, or CONTROL.GUI for the removal
+    /// question it asked.
+    ///
+    /// @return the file, as match_hud_panel_ names it
+    [[nodiscard]] std::string panel_to_reopen() const;
+
+    /// Answers Enter on the tab menu: the menu closes and the chat line opens.
+    ///
+    /// @return false when the tab menu is not the panel on screen
+    bool enter_tab_menu();
+
+    /// Ends an explicit Pause as the local game's in-game menu closes.
+    void release_menu_pause();
 
     /// Resumes a paused match and shows the order panel for the selection; nothing once the match
     /// is finished.
@@ -6875,7 +6926,8 @@ class Runtime final : public menu::Host,
     /// Gives the match HUD panel's root the face 3.1c gives a panel whose GUI
     /// file names no picture of its own: the common GUI art's BackTile
     /// frames tiled over it where it lies, corner and edge frames round the
-    /// middle ones, under its records.
+    /// middle ones, under its records, a frame, black inside, round each
+    /// list and text field it shows, and plain black under a field marked solid.
     void draw_match_panel_back_tile();
 
     /// Returns where the paused match shows the panel place_match_panel() placed.
@@ -7105,10 +7157,44 @@ class Runtime final : public menu::Host,
     /// chosen; the METAL and ENERGY sliders run to the local player's stores
     /// and start at 0. A watcher gets no panel, and one with no recipient
     /// closes at once.
-    void open_team_share_panel();
+    /// @param darken_panel_below whether the match HUD panel shown now stays
+    ///     under it, darkened; false when the panel comes back from under
+    ///     another, whose panels below are already kept
+    void open_team_share_panel(bool darken_panel_below = true);
+
+    /// Returns the kind of session the team panels and the chat panel open in.
+    /// @return multiplayer while the match is shared, else the match's own kind
+    [[nodiscard]] oa::data::campaign::SessionKind panel_session_kind() const;
+
+    /// Shows TIMEOUT.GUI for a player whose machine fell silent, over
+    /// whatever is open, and brings its count and its chat lines up to date.
+    ///
+    /// Its Reject Now removes the player at once, and its TALK field takes the
+    /// chat line's typing. Called each frame while the player is silent; it
+    /// waits for the surrender question's answer.
+    /// @param player the player's slot
+    /// @param seconds_left seconds before the player is rejected
+    void show_silent_player(uint8_t player, uint32_t seconds_left);
+
+    /// Closes TIMEOUT.GUI, when it is open, over the panel it opened over; a
+    /// line typed in it goes on as the chat line.
+    void close_silent_player();
+
+    /// Tells whether TIMEOUT.GUI is open.
+    /// @return whether it is
+    [[nodiscard]] bool silent_player_shown() const;
+
+    /// Says a line typed in TIMEOUT.GUI's TALK field, which runs no command.
+    /// @param line the line; an empty one is not said
+    void say_to_silent_player(const std::string& line);
+
+    /// Draws the line being typed in TIMEOUT.GUI's TALK field.
+    /// @param[in,out] hud the HUD layer, with the window drawn
+    void draw_silent_player_talk(renderer::Surface& hud);
 
     /// Opens ALLIES.GUI over a multiplayer match (ui::hud::open_allies_panel).
-    void open_allies_team_panel();
+    /// @param darken_panel_below as open_team_share_panel()
+    void open_allies_team_panel(bool darken_panel_below = true);
 
     /// Opens CONTROL.GUI over a multiplayer match; nothing for a watching
     /// local player (ui::hud::open_control_panel).
@@ -7140,8 +7226,8 @@ class Runtime final : public menu::Host,
     /// and gives on OK (ui::hud::share_panel_click); ALLIES.GUI and CONTROL.GUI
     /// follow ui::hud::allies_panel_click and control_panel_click, and the
     /// alliance line is said in chat through the chat formatter; the removal
-    /// question removes on CHOICE1. A panel that closes resumes the match's
-    /// order panel.
+    /// question removes on CHOICE1. A panel that closes gives way to the one
+    /// it opened over (close_match_panel).
     ///
     /// @param name control name in the loaded panel
     void click_team_panel(std::string_view name);
@@ -7220,7 +7306,9 @@ class Runtime final : public menu::Host,
     /// Loads a team menu or panel as the match HUD over the running match.
     ///
     /// A panel whose root lies at a negative position is placed from the
-    /// bottom or right edge of the 640x480 screen. The in-game menu counts as
+    /// bottom or right edge of the 640x480 screen, and one that would then
+    /// reach past an edge in the middle. The panel takes the keyboard until
+    /// the match resumes. The in-game menu counts as
     /// open (match_paused_), which blocks the battlefield's input; a team
     /// panel holds no match (match_clock_steps).
     ///
@@ -7291,6 +7379,20 @@ class Runtime final : public menu::Host,
     /// (MatchEvent::left) and closes the preferences open over it. Throws
     /// std::runtime_error at the first failure.
     void check_launch_services();
+
+    /// Checks the chat line's panel in a match taken as shared: TALK.GUI with
+    /// its Options, TALK2.GUI with the players, whose clicks choose who hears
+    /// the line, and the field's black, its text and its cursor.
+    ///
+    /// @param other a player of the match other than the local one
+    void check_chat_panel(uint8_t other);
+
+    /// Checks TIMEOUT.GUI in a match taken as shared: its name, its count, its
+    /// chat lines and its field, what its Reject Now removes, and the panel it
+    /// opened over coming back.
+    ///
+    /// @param other the player taken as silent
+    void check_silent_player_window(uint8_t other);
 
     /// Checks the rules of a match shared with other players' machines and
     /// the team panels, over the running skirmish taken as one.
@@ -19792,8 +19894,114 @@ class Runtime final : public menu::Host,
     ///         font for the log's; null when the side panel's is not loaded
     const oa::formats::fnt::Font* overlay_font(OverlayFont font);
 
-    /// Loads TALK.GUI and talk.gaf for the chat line once; a failure is reported on stderr.
-    void ensure_talk_panel();
+    /// The chat line's panel, open while a line is typed: TALK.GUI, or
+    /// TALK2.GUI with its Options (runtime_chat_panel.cpp).
+    struct ChatPanel {
+        /// The panel, its records on the 640x480 screen; empty while none is open.
+        std::optional<renderer::ScreenResources> screen{};
+        oa::ui::display_layout::Rect root{};         ///< where it covers that screen
+        bool faced{};                                ///< TALK2.GUI, on the BackTile face
+        std::map<std::string, std::size_t> stages{}; ///< the stage each button shows
+        std::map<std::string, std::size_t> frames{}; ///< the frame each picture shows
+        std::string typed{};                         ///< the typed line as game text
+        PanelRecords records{};                      ///< what its controls reach
+        renderer::Surface frame{};                   ///< as last drawn, 640x480
+    };
+
+    /// Points the chat panel's records at the panel and the typed line as they stand.
+    ///
+    /// @return the records
+    PanelRecords& chat_panel_records();
+
+    /// Loads the chat panel's GUI file; a failure is reported on stderr.
+    ///
+    /// @param file TALK.GUI or TALK2.GUI
+    /// @return whether it loaded
+    bool load_chat_panel(const char* file);
+
+    /// Returns the loader that loads the chat panel (load_chat_panel).
+    ///
+    /// @return the loader
+    [[nodiscard]] oa::ui::hud::PanelLoader chat_panel_loader();
+
+    /// Opens the chat panel for the line being typed (ui::hud::open_chat_panel):
+    /// TALK2.GUI in a multiplayer game whose Options were left open.
+    ///
+    /// @return whether it opened
+    bool open_chat_panel();
+
+    /// Closes the chat panel.
+    void close_chat_panel();
+
+    /// Presses a button of the chat panel, turned to its next stage: Options
+    /// opens or closes the players, whose buttons and All choose who hears
+    /// the line (ui::hud::chat_panel_click).
+    ///
+    /// @param index the button's record
+    void click_chat_panel(std::size_t index);
+
+    /// Returns where the chat panel shows on the canvas.
+    ///
+    /// @return its rectangle; none while it is closed or with the touch controls on
+    [[nodiscard]] std::optional<oa::ui::display_layout::Rect> chat_panel_area() const;
+
+    /// Returns the chat panel's own pixel under a canvas point.
+    ///
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return the pixel on the 640x480 screen; none off the panel
+    [[nodiscard]] std::optional<oa::ui::display_layout::Point>
+    chat_panel_point(float x, float y) const;
+
+    /// Returns the chat panel's button under one of its pixels.
+    ///
+    /// @param point the pixel, on the 640x480 screen
+    /// @return the button's record, or 0 for none
+    [[nodiscard]] std::size_t chat_panel_button_at(oa::ui::display_layout::Point point) const;
+
+    /// Gives the pointer to the chat panel: a press on it is its own, and
+    /// the release over the button pressed presses it. The rest of the
+    /// screen goes on taking orders.
+    ///
+    /// @param event a mouse event, in canvas coordinates
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true when the panel took the event
+    bool chat_panel_pointer(const SDL_Event& event, float x, float y);
+
+    /// Draws the chat panel's frame over the bottom bar as it stands.
+    ///
+    /// @param typed_shown whether its field shows the typed line, in the GUI
+    ///     font with a bar for the cursor; false while the modern fonts draw it
+    void compose_chat_panel(bool typed_shown);
+
+    /// Draws the line being typed, with the input method's text and the
+    /// cursor after it, in a text field; a line longer than the field shows its end.
+    ///
+    /// @param[in,out] surface the 640x480 picture drawn on
+    /// @param screen the panel's resources
+    /// @param rect the field
+    void draw_typed_field(
+        renderer::Surface& surface,
+        const renderer::ScreenResources& screen,
+        const renderer::SourceRect& rect
+    );
+
+    /// Draws the cursor after a chat line in the modern fonts: a bar as tall as the line.
+    ///
+    /// @param line the line
+    /// @param pen the line's pen column
+    /// @param baseline the line's baseline row
+    /// @param scale screen pixels to a game pixel, the bar's width
+    void draw_chat_cursor(const oa::present::TextLayers& line, int pen, int baseline, int scale);
+
+    /// Draws the part of the chat panel that lies over the battlefield.
+    void draw_chat_panel_over_battlefield();
+
+    /// Darkens the side column's panel on the HUD layer while a chat line is
+    /// typed, as 3.1c darkens the panel below one that opens; Options over
+    /// the line darkens it no further. With the touch controls on it stays.
+    void darken_panel_under_chat_line();
 
     /// Draws the chat line while one is typed.
     ///
@@ -19812,7 +20020,7 @@ class Runtime final : public menu::Host,
     ///
     /// @return its rectangle, in source pixels; none without TALK.GUI or a
     ///         text box in it
-    [[nodiscard]] std::optional<HudRect> chat_text_box();
+    [[nodiscard]] std::optional<HudRect> chat_text_box() const;
 
     /// Draws the typed chat line, its cursor after it, in the modern fonts
     /// at the text size, with no background: as much of its end as fits a
@@ -21118,6 +21326,17 @@ class Runtime final : public menu::Host,
 
     /// Closes the chat line, drops the typed text and stops text input.
     void close_chat_line();
+
+    /// Returns the services the chat line is sent through: the console, and
+    /// the chat formatter that sends and logs it.
+    ///
+    /// @return the services, without the chat panel's own (chat_host)
+    oa::ui::hud::ChatHost chat_line_host();
+
+    /// Returns chat_line_host() with the relisting of the chat panel's players.
+    ///
+    /// @return the services
+    oa::ui::hud::ChatHost chat_host();
 
     /// Submits the chat line, as TALK's Enter does.
     ///
@@ -24578,7 +24797,8 @@ class Runtime final : public menu::Host,
     oa::PaletteBytes match_palette_{};
     oa::Image match_chrome_{};
     std::optional<renderer::ScreenResources> match_hud_;
-    std::string match_hud_panel_; // GUI file of match_hud_, as its loader named it
+    PanelRecords match_hud_records_{}; // what the team panels' controls reach
+    std::string match_hud_panel_;      // GUI file of match_hud_, as its loader named it
     /// GUI files whose buttons the menus answer, stems folded as a gui id's.
     std::vector<std::string> menu_gui_stems_{};
     /// The side column's art (match_hud_art), held by match_hud_ while it
@@ -25670,8 +25890,17 @@ class Runtime final : public menu::Host,
     PresentationRandom message_random_{};
     // Chat a computer seat on this machine reads and sends (seat_chat.hpp).
     seat_chat::SeatChat seat_chat_{};
-    std::optional<oa::ui::gui_layout::Layout> talk_layout_{};
-    oa::formats::gaf::Archive match_talk_{};
+    ChatPanel chat_panel_{};
+    // What was typed, kept as the chat panel turns its Options over.
+    oa::ui::hud::ChatDraft chat_draft_{};
+
+    // The press the chat panel holds until its release.
+    struct ChatPanelPress {
+        uint8_t button{};     // the mouse button; zero for none
+        std::size_t gadget{}; // the button of the panel it was on; zero for none
+    };
+
+    ChatPanelPress chat_panel_press_{};
     /// The battle camera every game shares, told of this match by Total
     /// Annihilation's adapter.
     ///

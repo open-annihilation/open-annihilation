@@ -693,8 +693,8 @@ void Runtime::show_language_change() {
     // Kept for later, they load again in the language as they next show,
     // the side column's art with its captions among them.
     match_titles_ = {};
-    talk_layout_.reset();
-    match_talk_ = {};
+    if (chat_composing_)
+        std::ignore = open_chat_panel();
     match_hud_art_.reset();
     // The settings change the language over the main menu, alone of the
     // front end's screens, and in a match beside the in-game menu. A main

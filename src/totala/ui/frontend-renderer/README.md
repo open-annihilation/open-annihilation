@@ -239,6 +239,15 @@ placement's clip included, against synthetic fonts; with the installed game
 `hattfont11` covers exactly what `raster_text` covers and blends each pixel
 at its ink.
 
+## Text fields
+
+[text_field.hpp](include/oa/ui/frontend_renderer/text_field.hpp) draws what a
+panel without a picture of its own is made of: a skin's tiles
+(`draw_skin`), the frame round a list or a text field with its black inside
+(`draw_field_frame`), text clipped to a box (`draw_box_text`) and a text
+field's text with its bar cursor (`draw_text_field`). The battle room and the
+battle's own panels both draw with it.
+
 ## Game text
 
 [game_text.hpp](include/oa/ui/frontend_renderer/game_text.hpp) draws game

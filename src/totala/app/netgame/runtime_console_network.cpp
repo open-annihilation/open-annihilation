@@ -6,6 +6,7 @@
 // pages through the extension built on network play while a launch is
 // active; "Compression" and "Senderror" are read by the packet layer's sender
 // and "Drop" by the stall check.
+#include "oa/app/battle_talk.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/base/threads.hpp"
 #include "network_play.hpp"
@@ -13,6 +14,7 @@
 #include "net_state.hpp"
 
 #include "oa/sim/match_runtime.hpp"
+#include "oa/sim/messages.hpp"
 #include "oa/netgame/console/console_commands.hpp"
 #include "oa/netgame/match/net_match.hpp"
 #include "oa/netgame/match/session_lobby.hpp"
@@ -28,6 +30,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace oa::app {
@@ -294,12 +297,16 @@ void NetworkPlay::check_console_network_session(
 
     const auto& traffic = match->connection->packets->traffic;
     const std::string compressible(60, 'a');
+    const auto frames = [&](int count) {
+        for (int i = 0; i < count; ++i)
+            step(true);
+    };
+    const auto peer_log = [&] { return peer.match_message_lines(); };
     const auto send_chat = [&] {
         const auto raw = traffic.sent_bytes;
         const auto wire = traffic.condensed_bytes;
         net_say(compressible);
-        for (int i = 0; i < kCompressionSteps; ++i)
-            step(true);
+        frames(kCompressionSteps);
         return std::pair{traffic.sent_bytes - raw, traffic.condensed_bytes - wire};
     };
     runtime_.enter_console_check_line("+compression");
@@ -340,8 +347,32 @@ void NetworkPlay::check_console_network_session(
     runtime_.enter_console_check_line("+drop 1");
     require(!no_drop(), "+drop 1 did not clear the no-drop bit");
     require(silent_peer() == peer_id, "the stall check did not name the silent peer");
+    // The silent player's window stands from then until they are heard again.
+    net_frame();
+    require(awaits_player(runtime_), "no window for the silent peer");
     game.player_timeout_seconds = seconds;
     wait([&] { return match->timeout_player == nm::no_player_id; }, "the stall did not clear");
+    net_frame();
+    require(!awaits_player(runtime_), "the window outlived the peer's silence");
+
+    // A line for allies, chosen with the chat line's Options, reaches the
+    // peer only while this player is allied with them.
+    const auto reaches_peer = [&](std::string_view words, bool to_allies) {
+        say_in_battle(runtime_, words, to_allies);
+        frames(kCompressionSteps);
+        return logged_part(peer_log(), words);
+    };
+    require(reaches_peer("to everyone", false), "a line for everyone did not reach the peer");
+    auto& alliance =
+        game.players[game.local_player_index].alliance[player_with_id(world, peer_id)->index];
+    const auto allied = std::exchange(alliance, uint8_t{0});
+    require(!reaches_peer("for no foe", true), "a line for allies reached a foe");
+    alliance = 1;
+    require(reaches_peer("for my ally", true), "a line for allies did not reach the ally");
+    alliance = allied;
+    game.chat_mode = OA_CHAT_MODE_EVERYONE;
+    // The log starts over, so the next notice does not fall on its wrap.
+    oa::sim::messages::clear_messages(game);
 
     runtime_.enter_console_check_line("+page someone hello");
     require(
@@ -373,17 +404,18 @@ void NetworkPlay::check_console_network_session(
     require(game.send_error_percent == 0, "+senderror 0 did not clear the loss");
     net_say("through again");
     wait(
-        [&] { return logged(peer.match_message_lines(), speaker + "through again"); },
+        [&] { return logged(peer_log(), speaker + "through again"); },
         "chat did not reach the peer after the loss ended"
     );
     require(
-        !logged(peer.match_message_lines(), speaker + "lost in transit"),
-        "a dropped chat line reached the peer"
+        !logged(peer_log(), speaker + "lost in transit"), "a dropped chat line reached the peer"
     );
     runtime_.enter_console_check_line("+Now");
-    std::cout << "console network session check: share toggles reached the peer, +compression "
-                 "sent stored frames, +drop 0 held the stall check, +senderror 100 dropped every "
-                 "frame\n";
+    std::cout
+        << "console network session check: share toggles reached the peer, +compression "
+           "sent stored frames, +drop 0 held the stall check, the silent peer had its window, a "
+           "line for allies reached an ally alone, +senderror 100 dropped every "
+           "frame\n";
 }
 
 } // namespace oa::app

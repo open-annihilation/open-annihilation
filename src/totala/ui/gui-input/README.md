@@ -49,7 +49,7 @@ their gadgets in a model of their own (the frontend renderer's
   longer side less 6 positions.
 - A press on the knob drags it pixel for pixel, once an update; a press
   beside it holds the bar, which steps the knob one position toward the
-  pointer each tick and once more on release, so a click steps it once. An
+  pointer in every update and once more on release, so a click steps it once. An
   arrow steps at once and, held, repeats once a tick after 15 ticks; its
   bar's handler runs on every step, even at the bar's end. A hidden, grayed
   or unbound bar takes no pointer.

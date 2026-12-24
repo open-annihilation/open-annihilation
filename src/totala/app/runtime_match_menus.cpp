@@ -20,6 +20,7 @@
 #include "oa/present/typed_text.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
+#include "oa/ui/frontend_renderer/text_field.hpp"
 #include "oa/ui/hud/build_page_fit.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
 #include "oa/ui/gui_input.hpp"
@@ -147,37 +148,6 @@ constexpr uint16_t kSettingsRowColor = 0xF;
 
 namespace panel_flag = oa::ui::gui_input::panel_flag;
 
-/// Places a panel's root as the panel loader's first draw places it on the
-/// 640x480 screen with the HUD strip, the records moving with the root.
-///
-/// @param[in,out] layout the loaded panel, its records placed on the frame
-/// @param placement panel_flag::beside_hud or panel_flag::centre
-void place_panel(oa::ui::gui_layout::Layout& layout, uint32_t placement) {
-    if (layout.gadgets.empty())
-        return;
-    auto& root = layout.gadgets.front().common;
-    int16_t x = root.x;
-    int16_t y = root.y;
-    oa::ui::gui_input::place_root(
-        x,
-        y,
-        root.width,
-        root.height,
-        placement | panel_flag::first_draw,
-        kCanvasWidth,
-        kCanvasHeight,
-        kBattlefieldLeft
-    );
-    const int dx = x - root.x;
-    const int dy = y - root.y;
-    for (auto& gadget : layout.gadgets) {
-        if (&gadget.common != &root && (gadget.common.width <= 0 || gadget.common.height <= 0))
-            continue;
-        gadget.common.x = static_cast<int16_t>(gadget.common.x + dx);
-        gadget.common.y = static_cast<int16_t>(gadget.common.y + dy);
-    }
-}
-
 /// Returns the offset of a pixel in an RGB image.
 ///
 /// @param image the image
@@ -253,6 +223,44 @@ void paste_area(
 }
 
 } // namespace
+
+void place_panel(oa::ui::gui_layout::Layout& layout, uint32_t placement) {
+    if (layout.gadgets.empty())
+        return;
+    auto& root = layout.gadgets.front().common;
+    int16_t x = root.x;
+    int16_t y = root.y;
+    oa::ui::gui_input::place_root(
+        x,
+        y,
+        root.width,
+        root.height,
+        placement | panel_flag::first_draw,
+        kCanvasWidth,
+        kCanvasHeight,
+        kBattlefieldLeft
+    );
+    const int dx = x - root.x;
+    const int dy = y - root.y;
+    for (auto& gadget : layout.gadgets) {
+        if (&gadget.common != &root && (gadget.common.width <= 0 || gadget.common.height <= 0))
+            continue;
+        gadget.common.x = static_cast<int16_t>(gadget.common.x + dx);
+        gadget.common.y = static_cast<int16_t>(gadget.common.y + dy);
+    }
+}
+
+void blacken_field(oa::Image& image, const oa::ui::gui_layout::CommonFields& field) {
+    const int32_t left = std::max<int32_t>(field.x, 0);
+    const int32_t right = std::min(field.x + field.width, static_cast<int32_t>(image.width));
+    const int32_t bottom = std::min(field.y + field.height, static_cast<int32_t>(image.height));
+    for (int32_t row = std::max<int32_t>(field.y, 0); row < bottom && left < right; ++row)
+        std::fill_n(
+            image.rgb.begin() + (static_cast<std::ptrdiff_t>(row) * image.width + left) * 3,
+            (right - left) * 3,
+            uint8_t{0}
+        );
+}
 
 void draw_back_tile(
     oa::Image& image,
@@ -2198,9 +2206,7 @@ void Runtime::show_match_pause_menu() {
     oa_layer().note_family_opened();
 }
 
-void Runtime::resume_match_pause() {
-    if (match_finished_)
-        return;
+void Runtime::release_menu_pause() {
     // Resume on the local game's menu releases an explicit Pause as well
     // as the menu's hold, and the pause the window's absence holds without
     // waiting for it to end. Dismissing another dialog does not change
@@ -2214,6 +2220,25 @@ void Runtime::resume_match_pause() {
         else
             run_console_hotkey(oa::ui::console::hotkey::pause);
     }
+}
+
+void Runtime::close_match_panel() {
+    if (match_finished_)
+        return;
+    release_menu_pause();
+    while (!match_panels_below_.empty()) {
+        const std::string file = std::move(match_panels_below_.back().file);
+        match_panels_below_.pop_back();
+        if (reopen_match_panel(file))
+            return;
+    }
+    resume_match_pause();
+}
+
+void Runtime::resume_match_pause() {
+    if (match_finished_)
+        return;
+    release_menu_pause();
     // Resuming over the preferences keeps what they set, as leaving them does.
     if (match_preferences_open())
         leave_options_screen();
@@ -2810,9 +2835,30 @@ void Runtime::draw_match_panel_back_tile() {
     }
     const auto& palette =
         match_hud_->background.palette ? *match_hud_->background.palette : match_hud_->gui_palette;
-    draw_back_tile(
-        match_hud_->background, match_hud_->layout.gadgets.front().common, *tile, palette
-    );
+    auto& background = match_hud_->background;
+    draw_back_tile(background, match_hud_->layout.gadgets.front().common, *tile, palette);
+    // A panel without a picture of its own frames its lists and its text
+    // fields, black inside; a field marked solid is black without a frame.
+    for (const auto& gadget : match_hud_->layout.gadgets) {
+        const auto& record = gadget.common;
+        if (record.active == 0)
+            continue;
+        const bool text_box = record.type == oa::ui::gui_layout::GadgetType::text_box;
+        if (text_box && (static_cast<uint32_t>(record.attributes) &
+                         oa::ui::gui_layout::attribute::horizontal) != 0)
+            blacken_field(background, record);
+        else if (
+            text_box || std::holds_alternative<oa::ui::gui_layout::ListBoxFields>(gadget.fields)
+        )
+            renderer::draw_field_frame(
+                background.rgb,
+                background.width,
+                background.height,
+                match_hud_->sprites,
+                {record.x, record.y, record.width, record.height},
+                palette
+            );
+    }
 }
 
 bool Runtime::open_match_dialog(
@@ -2862,6 +2908,8 @@ void Runtime::keep_panel_below_darkened() {
     auto below = capture_match_hud_panel();
     if (!below)
         return;
+    if (match_paused_)
+        below->file = panel_to_reopen();
     below->shaded = true;
     below->darkened = below->pixels;
     renderer::shade_panel_below(
@@ -3479,7 +3527,7 @@ void Runtime::activate_pause_gadget(std::string_view name) {
     switch (action) {
     case ui::IngameAction::none:
         if (session.ingame_panel == IngamePanel::options && name == "OK")
-            resume_match_pause();
+            close_match_panel();
         if (session.ingame_panel == IngamePanel::restart) {
             panel_to_widgets(panel, match_hud_->layout, widget_gaf_frames_, widget_text_stages_);
             render_match_surface();
@@ -3578,6 +3626,9 @@ bool Runtime::return_to_match_for_close() {
 }
 
 void Runtime::escape_match_menu() {
+    // A silent player's window stands until they are back or rejected.
+    if (silent_player_shown())
+        return;
     const auto& session = match_menu_session();
     // The surrender confirmation, asked from the menu or by closing the
     // window, answers Escape as No.
@@ -3599,7 +3650,7 @@ void Runtime::escape_match_menu() {
         );
         return;
     }
-    resume_match_pause();
+    close_match_panel();
 }
 
 bool Runtime::match_question_open() const {
@@ -3775,6 +3826,10 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
             return true;
         }
     }
+    // The tab menu's Enter default is a button it hides: Enter closes the
+    // menu and opens the chat line, as in 3.1c.
+    if (keyboard && accept && enter_tab_menu())
+        return true;
     // Enter, Escape and Space go to the panel's key dispatch first.
     if (menu_key) {
         gui_input::GadgetPanel panel;

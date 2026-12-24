@@ -309,13 +309,16 @@ void Runtime::check_scroll_bars() {
         knob_of("FXVOL") == 41 && preferences_.fx_volume == static_cast<uint32_t>(volume_of()),
         "a click beside FXVOL's knob did not step it one position toward the pointer"
     );
-    // A held press steps once a tick, and once more as it is released.
+    // A held press steps in every update, also two in one tick, and once more
+    // as it is released.
     const Point left_of_knob{kBoundVolume.x + 2, kBoundVolume.y + 8};
     press(left_of_knob);
-    tick_scroll_bars();
-    for (int step = 0; step < 5; ++step)
+    for (int step = 0; step < 2; ++step) {
+        tick_scroll_bars();
         next_tick();
-    require(knob_of("FXVOL") == 36, "a held press did not step FXVOL's knob once a tick");
+    }
+    next_tick();
+    require(knob_of("FXVOL") == 36, "a held press did not step FXVOL's knob in every update");
     release(left_of_knob);
     require(knob_of("FXVOL") == 35, "the release did not step FXVOL's knob once more");
     // An arrow steps at once, and repeats once a tick after 15 ticks.
