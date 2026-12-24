@@ -59,8 +59,8 @@ Target `oa-boneyards-kingdoms-launch`, header
   a final score report. Further pairs play over plain TCP/IP; start a
   battle themselves, with a chat line, Ready and Play, and leave it with
   Escape; stay in the room while the guest is not ready; leave the War Room
-  while looking for a host that opens its room later; and give the wrong
-  password. One launched battle is played until a side wins: that side's
+  while looking for a host that opens its room later; leave the open battle
+  room, in which the host stays and waits; and give the wrong password. One launched battle is played until a side wins: that side's
   replay holds one score request per listed seat, and the other side's holds
   none. In another the joiner leaves and the host wins: the host reports both
   seats, the joiner's under the id it played with. In the last three the

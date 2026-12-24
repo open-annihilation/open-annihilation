@@ -27,6 +27,10 @@ side must name.
   both stay in the room.
 - leave: a joiner leaves the War Room while it looks for its host, promptly,
   and stays out when the host then opens the room.
+- emptied: the joiner leaves the open battle room. The joiner is back in the
+  War Room. The host stays in the battle room and waits, as the host of any
+  network room does: its Play starts nothing, it can still talk, and it goes
+  back to the War Room when it leaves by itself.
 - wrong: a joiner with the wrong password is refused.
 - result: a launched battle played until one side wins. The winner's replay
   holds one score request per listed seat, and the loser's holds none.
@@ -91,6 +95,8 @@ WAR_ROOM = "Multiplayer screen byupdateconsole"
 BATTLE_ROOM = "Multiplayer screen bybattlemenumulti"
 SEARCHING = "Kingdoms war room launch: looking for the battle room"
 HOSTED = "Kingdoms war room launch: the battle room is hosted"
+LEFT_ROOM = "Kingdoms war room launch: left the battle room"
+JOINER_GONE = "Kingdoms player oa_joiner left the room."
 CANCELLED = "Kingdoms war room launch: cancelled with the War Room"
 GUEST_READY = "Kingdoms war room launch: the guest pressed Ready"
 HOST_PLAYED = "Kingdoms war room launch: the host pressed Play"
@@ -107,6 +113,7 @@ SESSION = r"^Kingdoms game \d+ \S+ \d+ oa_host \d+ %s$"
 BATTLE_TICK = re.compile(r"^(?:Network battle at tick |Tick )(\d+)", re.M)
 ESCAPE = (27, 41)
 PLAY = (560, 430)
+PREVIOUS = (79, 432)
 READY = (76, 69)
 CHAT = (150, 378)
 # The War Room's own way in: the connection screen's control, then the login
@@ -694,6 +701,34 @@ def play_leave(args):
     }) and ok  # fmt: skip
 
 
+def play_emptied(args):
+    """A joiner leaves the open battle room, and the host waits in it until it leaves too."""
+    host_steps = {frame: click(*PLAY) for frame in range(2100, 2400, 60)}
+    host_steps |= {2460: click(*CHAT), 2470: type_line("hello"), 2700: click(*PREVIOUS)}
+    sides = [
+        start_side(args, "emptied", role, frames=frames, steps=steps, headless=False)
+        for role, frames, steps in (
+            ("host", 3000, host_steps), ("join", 1800, {1200: click(*PREVIOUS)}),
+        )
+    ]  # fmt: skip
+    deadline = time.monotonic() + args.timeout
+    ok = True
+    for side, code, text in [(side, *side.wait(deadline)) for side in sides]:
+        host = side.role == "host"
+        # What the host does after the joiner has gone it can only do in the room.
+        steps = (JOINER_GONE, CHAT_LINE) if host else ()
+        after = text[text.find(LEFT_ROOM):] if LEFT_ROOM in text else ""
+        ok = judge("emptied", side.role, code, text, {
+            "exit 0": code == 0,
+            "the room, then the War Room": in_order(text, BATTLE_ROOM, *steps, LEFT_ROOM),
+            "left once": text.count(LEFT_ROOM) == 1,
+            "not in the room again": BATTLE_ROOM not in after,
+            "no battle": HOST_PLAYED not in text and BATTLE_TICK.search(text) is None,
+            "no score report": not score_lines(text),
+        }) and ok  # fmt: skip
+    return ok
+
+
 def play_wrong(args):
     """A joiner with the wrong password is refused; its host is stopped."""
     host = start_side(args, "wrong", "host", frames=100000, headless=False)
@@ -945,7 +980,7 @@ def play_locked(args):
 PLAYS = {
     "overlay": play_overlay, "plain": play_plain, "live": play_live,
     "idle": play_idle, "leave": play_leave, "wrong": play_wrong, "result": play_result,
-    "gone": play_gone,
+    "gone": play_gone, "emptied": play_emptied,
     "crusades": play_crusades, "locked": play_locked,
     "four": play_four,  # last, because it also takes the addresses of the pair after it
 }  # fmt: skip

@@ -515,14 +515,14 @@ enum class BattleRoom : uint8_t {
 /// @return false when no battle room shows
 bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown);
 
-/// Draws the Mutators button of the open battle room as the room's own settings are drawn:
-/// its words in the game's letters on a dark ground, and a lamp that is lit while the room
-/// has a mutator.
+/// Draws the Mutators button of the open battle room and the brain button of each computer
+/// player as the room's own settings are drawn: their words in the game's letters on a dark
+/// ground. Mutators has a lamp too, lit while the room has a mutator.
 ///
 /// @param runtime the running session, with a battle room open
 /// @param[in,out] frame the room's picture
 /// @return empty, or why a picture or a font could not be read
-[[nodiscard]] std::string draw_room_mutators(Runtime& runtime, Frame& frame);
+[[nodiscard]] std::string draw_room_buttons(Runtime& runtime, Frame& frame);
 
 /// Returns the mutators of the room shown (GameSurface::chosen_mutators).
 ///

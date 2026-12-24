@@ -919,6 +919,8 @@ if(BUILD_TESTING)
       oa-kingdoms-data-mods oa-ui-oa-layer oa-ui-brain-picker oa-ui-mutator-picker
       oa-ui-pad-controls SDL3::SDL3
       ${oa_kingdoms_app_test_pattern} oa-test-support oa-test-game-data oa-options)
+    target_compile_definitions(oa-kingdoms-app-setup-pickers-test PRIVATE
+      "OA_INTERFACE_WORDS=\"${PROJECT_SOURCE_DIR}/languages/interface.tdf\"")
     oa_copy_text_fonts(oa-kingdoms-app-setup-pickers-test
       "$<TARGET_FILE_DIR:oa-kingdoms-app-setup-pickers-test>")
     add_test(NAME kingdoms-app-setup-pickers-data COMMAND oa-kingdoms-app-setup-pickers-test)

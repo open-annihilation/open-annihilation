@@ -158,9 +158,9 @@ struct SetupShown {
     /// Where the Mutators button stands, in the front end's picture's
     /// pixels. Without a positive width and height the layer draws none.
     oa::ui::kit::Rect mutators_button{};
-    /// The game draws the Mutators button itself, in its own screen's look. The layer
-    /// still takes its presses.
-    bool mutators_drawn{};
+    /// The game draws the Mutators button and the seats' brain buttons itself, in its own
+    /// screen's look. The layer still takes their presses.
+    bool buttons_drawn{};
     std::vector<SetupSeat> seats{}; ///< its computer players
     /// The setup's difficulty, which a new brain's level starts at.
     oa::data::brain_library::Difficulty difficulty{};

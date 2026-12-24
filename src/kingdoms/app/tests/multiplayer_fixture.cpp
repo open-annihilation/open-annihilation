@@ -15,6 +15,7 @@
 #include <sstream>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace oa::kingdoms::app::fixture {
 
@@ -70,6 +71,41 @@ struct CutWords::State {
         const auto clear = present::surface::Frame(1, 1).pixels()[0];
         return size - std::count(first, first + size, clear);
     }
+
+    /// The samples a control fills on the screen.
+    struct Box {
+        int32_t left{640}, top{480}, right{}, bottom{};
+
+        [[nodiscard]] bool meets(const Box& other) const {
+            return left < other.right && other.left < right && top < other.bottom &&
+                   other.top < bottom;
+        }
+    };
+
+    /// Finds where a control's words, or its picture, stand.
+    Box place(formats::gui::Widget control, bool words) {
+        if (words)
+            control.frames.clear();
+        else
+            control.texts.clear();
+        control.children.clear();
+        formats::gui::Widget root;
+        root.children.push_back(std::move(control));
+        Box box;
+        present::surface::Frame frame(box.left, box.top);
+        const auto clear = frame.pixels()[0];
+        OA_CHECK(draw_controls(assets, root, frame, cache).problem.empty());
+        const auto width = frame.width(), height = frame.height();
+        for (int32_t y = 0; y < height; ++y)
+            for (int32_t x = 0; x < width; ++x)
+                if (frame.pixels()[y * frame.stride() + x] != clear) {
+                    box.left = std::min(box.left, x);
+                    box.top = std::min(box.top, y);
+                    box.right = std::max(box.right, x + 1);
+                    box.bottom = std::max(box.bottom, y + 1);
+                }
+        return box;
+    }
 };
 
 CutWords::CutWords(AssetStore& assets) : state(std::make_shared<State>(assets)) {
@@ -114,6 +150,45 @@ std::string CutWords::find(const formats::gui::Widget& panel) {
             return w.name.text + " is cut: " + words;
         state->read.insert(std::move(key));
     }
+    return {};
+}
+
+std::string CutWords::find_cell(formats::gui::Widget room) {
+    for (auto& w : room.children)
+        if (!w.font.name.text.empty() && w.name.text != "PlayerColor" &&
+            (w.kind == formats::gui::Kind::button || w.kind == formats::gui::Kind::stage_button))
+            w.kind = formats::gui::Kind::static_widget;
+    return find(room);
+}
+
+std::string CutWords::find_covered(const formats::gui::Widget& room) {
+    using formats::gui::Kind;
+
+    struct Standing {
+        const formats::gui::Widget* control{};
+        std::string words{};
+        State::Box box{};
+    };
+
+    std::vector<Standing> shown;
+    for (const auto& w : room.children) {
+        if (w.enabled == 0 || w.width <= 0)
+            continue;
+        const auto face = static_cast<std::size_t>(std::max(w.state, 0));
+        const bool lettered = !w.font.name.text.empty() && w.name.text != "PlayerColor";
+        if (lettered && face < w.texts.size() && !w.texts[face].text.text.empty())
+            shown.push_back({&w, w.texts[face].text.text, state->place(w, true)});
+        else if (
+            !lettered && w.kind != Kind::static_widget && w.kind != Kind::framed_window &&
+            w.kind != Kind::group_box && face < w.frames.size()
+        )
+            shown.push_back({&w, {}, state->place(w, false)});
+    }
+    for (const auto& one : shown)
+        for (const auto& other : shown)
+            if (&one != &other && !one.words.empty() && one.box.meets(other.box))
+                return one.control->name.text + " \"" + one.words + "\" stands over " +
+                       other.control->name.text + ' ' + other.words;
     return {};
 }
 

@@ -45,8 +45,15 @@ arrows move it by one. The match allows the number it shows.
 overview, and draws the overview in the kingdom's colours. A page copies
 that stored picture from the top left, one sample for one, and leaves colour
 index 9 and whatever the picture does not cover as the page's clear sample.
-The room draws it in `SelectedMapView`. The application draws the same overview
-in the `MapView` of the network room's two map dialogs.
+The room draws it in `SelectedMapView`, and the two map dialogs in `MapView`.
+The network room's Map and View Map open these same dialogs: the application
+opens a `Setup` on that page over its room.
+
+`room_controls.hpp` holds what the battle rooms have in common. `seat_row` finds
+a player's row and `show_seat` fills it; `show_rules` shows the settings beside
+the rows and says where the Units slider stands; `rule_ticked` and `change_rule`
+read and turn the setting a check box stands for. The skirmish room, the network
+room and the War Room's battle room all show and change them here.
 
 * Options opens a copy of the running application's settings. OK applies
   the checked values to the mixer and to the settings used by Play and

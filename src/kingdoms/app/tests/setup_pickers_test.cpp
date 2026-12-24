@@ -14,6 +14,8 @@
 
 #include "oa/app/shell/engine_services.hpp"
 #include "oa/app/shell/game_surface.hpp"
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/kingdoms/data/mods/archive_mount.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
@@ -26,11 +28,14 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -220,6 +225,56 @@ void mutators_are_chosen(World& world) {
     OA_CHECK(runtime.mutators.empty());
 }
 
+/// The game draws a computer player's brain button in the room's look, as it draws Mutators,
+/// and its word fits in the engine's own translations. The layer draws neither button.
+void the_room_draws_its_buttons(World& world) {
+    auto& runtime = world.runtime;
+    const auto* buttons = world.layer->find("setup-buttons");
+    OA_CHECK(buttons != nullptr && buttons->display_list().items.empty());
+    constexpr int32_t left = 2, top = 84, width = 60, height = 18, row = 22;
+    constexpr uint16_t white = 0x7fff;
+    namespace words = oa::data::languages;
+    words::InterfaceText catalogue;
+    {
+        std::ifstream file(OA_INTERFACE_WORDS, std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(file), {}};
+        OA_CHECK(!text.empty() && catalogue.add(text));
+    }
+    std::vector<std::vector<uint16_t>> pictures;
+    for (const std::string_view tag : {"en", "de", "fr", "it", "es"}) {
+        const auto* language = words::find_by_tag(tag);
+        OA_CHECK(language != nullptr);
+        if (language == nullptr)
+            return;
+        words::set_interface_language(&catalogue, *language);
+        app::Frame drawn(640, 480);
+        std::fill_n(drawn.pixels(), drawn.pixel_count(), white);
+        OA_CHECK(calls::draw_room_buttons(runtime, drawn).empty());
+        const auto sample = [&](int32_t x, int32_t y) {
+            return static_cast<uint16_t>(drawn.pixels()[y * drawn.stride() + x] & white);
+        };
+        // A dark ground with lighter letters, which keep clear of its edges. The next row is
+        // empty and has none.
+        const auto ground = sample(left, top);
+        OA_CHECK(ground != white);
+        int32_t letters = 0;
+        std::vector<uint16_t> picture;
+        for (int32_t y = 0; y < height; ++y)
+            for (int32_t x = 0; x < width; ++x) {
+                const bool letter = sample(left + x, top + y) != ground;
+                letters += letter;
+                picture.push_back(sample(left + x, top + y));
+                OA_CHECK(!letter || (x > 0 && x < width - 1));
+                OA_CHECK(sample(left + x, top + row + y) == white);
+            }
+        OA_CHECK(letters > 60);
+        OA_CHECK(sample(left + width, top) == white);
+        pictures.push_back(std::move(picture));
+    }
+    OA_CHECK(pictures[0] != pictures[1]);
+    words::set_interface_language(nullptr, words::english());
+}
+
 /// A computer player's brain button opens the picker on the installed
 /// brains, and USE THIS gives that seat the brain, level and option.
 void a_brain_is_chosen(World& world) {
@@ -232,6 +287,7 @@ void a_brain_is_chosen(World& world) {
     OA_CHECK(!world.find("oa.brain.0"));
     OA_CHECK(stands_at(world.find("oa.brain.1"), 2, 84, 60, 18));
     OA_CHECK(!world.find("oa.brain.2"));
+    the_room_draws_its_buttons(world);
 
     const auto& battle = *runtime.setup_battle;
     world.click("oa.brain.1");

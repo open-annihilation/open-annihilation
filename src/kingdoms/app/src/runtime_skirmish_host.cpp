@@ -202,8 +202,17 @@ bool prepare_captions(Runtime& runtime) {
         fail(runtime, "The interface text could not be read.");
         return false;
     }
+    // The network room names its headings and its Units label by ids of their own, whose words
+    // are short enough for their places. The War Room's room has the same narrow places and
+    // the full words' ids, which German, Italian and Spanish do not fit.
+    const bool narrow = runtime.in_room && runtime.war_room_launch_active;
     // The words in a group, such as a room's unit limit, are looked up too.
     ui::gui::panel::word_captions(runtime.panel_root, [&](const char* written) {
+        if (narrow) {
+            const std::string id = "_MP" + std::string(written) + '_';
+            if (const char* brief = data::languages::translate(&words, id.c_str()); id != brief)
+                return brief;
+        }
         return data::languages::translate(&words, written);
     });
     return true;
@@ -345,6 +354,7 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
     const auto rules = room.settings();
     const auto units = setup::show_rules(root, rules, room.unit_ceiling(), true);
 
+    constexpr int32_t lamp_gap = 1; // between a setting's words and its lamp
     std::vector<Widget> fields;
     // A slider the room moves itself has its arrows and its thumb after it.
     const auto add_with_parts = [&](Widget& control) {
@@ -355,6 +365,11 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
     for (auto& control : root.children) {
         const auto& name = control.name.text;
         if (same_name(name, room.may_choose_map() ? "ViewMap" : "Map"))
+            continue;
+        // The War Room's room can also show the talk of the area its players came from, and
+        // this lamp turns that on. The room has only its players' own talk, so the lamp
+        // would do nothing.
+        if (same_name(name, "PrivateChat"))
             continue;
         if (same_name(name, "MapName"))
             panel::caption_existing(
@@ -393,6 +408,15 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
                              std::ranges::any_of(control.children, [&](const auto& child) {
                                  return setup::rule_ticked(rules, child.name.text).has_value();
                              }));
+        // A setting's words may take all the room before its lamp: the places the War Room's
+        // layout gives them are too narrow for some.
+        const auto lamp = std::ranges::find(control.children, Kind::check_box, [](const auto& c) {
+            return c.kind;
+        });
+        if (option && lamp != control.children.end())
+            for (auto& child : control.children)
+                if (child.kind == Kind::static_widget && child.x < lamp->x)
+                    child.width = std::max(child.width, lamp->x - lamp_gap - child.x);
         for (auto& child : control.children) {
             const auto& part = child.name.text;
             const bool player = part.starts_with("Player");

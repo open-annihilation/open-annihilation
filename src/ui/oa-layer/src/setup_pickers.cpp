@@ -2069,7 +2069,7 @@ void keep_setup_pickers(OaLayer& layer) {
         if (shown.mutators_button.width > 0 && shown.mutators_button.height > 0) {
             SetupButton button;
             button.place = shown.mutators_button;
-            button.drawn = shown.mutators_drawn;
+            button.drawn = shown.buttons_drawn;
             button.control = std::string(setup_mutators_control);
             button.caption = std::string(oa::data::languages::interface_text(kMutatorsWords));
             buttons.push_back(std::move(button));
@@ -2079,6 +2079,7 @@ void keep_setup_pickers(OaLayer& layer) {
                 continue;
             SetupButton button;
             button.place = seat.button;
+            button.drawn = shown.buttons_drawn;
             button.control = std::string(setup_brain_control) + std::to_string(seat.slot);
             button.caption = std::string(oa::data::languages::interface_text(kBrainWords));
             button.brain = true;

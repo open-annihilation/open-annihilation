@@ -485,7 +485,7 @@ bool compose_menu(Runtime& runtime) {
         !grey_diplomacy(runtime, shown))
         return false;
     if (!setup_buttons(runtime).empty())
-        if (auto problem = draw_room_mutators(runtime, *runtime.composed); !problem.empty()) {
+        if (auto problem = draw_room_buttons(runtime, *runtime.composed); !problem.empty()) {
             fail(runtime, std::move(problem));
             return false;
         }

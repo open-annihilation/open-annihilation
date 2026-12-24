@@ -31,6 +31,19 @@ class CutWords {
     /// @return the control and the words that are cut or missing; empty when all can be read
     [[nodiscard]] std::string find(const formats::gui::Widget& panel);
 
+    /// Looks for cut words in a battle room, whose rows hold words on buttons too.
+    ///
+    /// @param room the room's panel as it is shown
+    /// @return the control and the words that are cut or missing; empty when all can be read
+    [[nodiscard]] std::string find_cell(formats::gui::Widget room);
+
+    /// Finds words of a battle room that stand over other words or over a lamp, a slider or
+    /// a picture button.
+    ///
+    /// @param room the room's panel as it is shown
+    /// @return the two controls and the words; empty when none meet
+    [[nodiscard]] std::string find_covered(const formats::gui::Widget& room);
+
   private:
 
     struct State;
