@@ -310,6 +310,7 @@ void test_damage_and_death() {
             (record->state & state_burning) == 0,
         "die sequence on record"
     );
+    require(record != nullptr && is_dying(*record), "a destroyed tree is dying");
     for (int tick = 0; tick < 10; ++tick) {
         f.world.game.tick = static_cast<uint32_t>(tick + 1);
         tick_features(f.world, host);
@@ -338,6 +339,7 @@ void test_fire() {
     require(burning != nullptr && (burning->state & state_burning) != 0, "flame weapon ignites");
     if (burning == nullptr)
         return;
+    require(!is_dying(*burning), "a burning tree still stands");
     require(burning->spread_countdown == 3, "countdown is half spark time plus a draw");
     require(
         r.sounds == 1 && r.changes.size() == 1 && r.changes[0].change == FeatureChange::ignited &&
@@ -527,6 +529,7 @@ void test_reproduce_and_reclaim() {
             (record->state & state_reclaimed) != 0,
         "reclamate sequence playing"
     );
+    require(record != nullptr && !is_dying(*record), "a reclaimed tree is not destroyed");
     require(
         !reclaim_feature(f.world, host, unit, at), "animating sprite cannot be reclaimed twice"
     );

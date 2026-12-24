@@ -2915,6 +2915,8 @@ bool Runtime::draw_match_surface() {
             const ShotPose shown =
                 shown_shots.size() == shots.size() ? shown_shots[index] : shot_pose(shot);
             const auto shown_position = oa::sim::match_runtime::fixed_words(shown.position);
+            if (shows_off_map(draw_list, shown_position, live_renderer_active()))
+                continue;
             ProjectileDraw drawn{};
             ProjectileRaster raster{};
             drawn.position = {
@@ -3257,9 +3259,16 @@ bool Runtime::draw_match_surface() {
             const int8_t height = feature.feature_index < world_record.feature_def_count
                                       ? world_record.feature_defs[feature.feature_index].height
                                       : int8_t{0};
+            // A feature that is destroyed goes up in a ball of fire, as tall as
+            // it is painted from every side. One that burns or is reclaimed
+            // still stands as it stood.
+            const bool bursting =
+                !sprite.shadow && record != nullptr && oa::sim::feature_runtime::is_dying(*record);
             const bool lies_on_terrain =
-                sprite.shadow || !oa::present::world_renderer::feature_stands(height);
+                sprite.shadow ||
+                (!bursting && !oa::present::world_renderer::feature_stands(height));
             draw_list.sprites.push_back({image, place, sprite.shadow, true, lies_on_terrain});
+            draw_list.sprites.back().grounded = bursting;
             draw_list.sprites.back().key = sprite_key(*image);
             draw_list.sprites.back().world_position = oa::present::scene::FixedPoint{
                 static_cast<int32_t>(stands[0]),
@@ -3529,9 +3538,10 @@ bool Runtime::draw_match_surface() {
         // pixels. The square is clipped here; the shared draw appends it.
         const auto shown_position =
             point_along_step(item.position, item.motion, presentation.batch, presentation.fraction);
-        const auto place = place_world_point(
-            scene_view, oa::sim::match_runtime::fixed_words(shown_position), effect_lift
-        );
+        const auto shown_words = oa::sim::match_runtime::fixed_words(shown_position);
+        if (shows_off_map(draw_list, shown_words, live_renderer_active()))
+            return;
+        const auto place = place_world_point(scene_view, shown_words, effect_lift);
         oa::present::effects::EffectStyle style_row;
         bool styled = false;
         oa::present::effects::EffectItem effect;
@@ -3579,6 +3589,7 @@ bool Runtime::draw_match_surface() {
         effect.key = sprite_key(item.sequence->frames[static_cast<std::size_t>(item.frame)]);
         effect.surface_effect = explosion_pass && !flash;
         effect.explosion = explosion_pass;
+        effect.ends_with_map = true;
         if (!flash && emg_impact_at(item.position) &&
             std::find(emg_impacts.begin(), emg_impacts.end(), item.sequence) != emg_impacts.end()) {
             constexpr float impact_scale = 0.6F;

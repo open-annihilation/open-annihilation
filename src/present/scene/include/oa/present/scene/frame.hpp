@@ -140,6 +140,9 @@ struct SpriteDraw {
     /// An explosion, or another picture that faces the camera where something
     /// stands: it may need clearance above the ground there.
     bool surface_effect{};
+    /// An effect's picture, cut off where the map ends as `on_map` cuts a
+    /// feature's, though it is none.
+    bool ends_with_map{};
     /// Scenery that turns to face a camera that turns. What its picture shows
     /// below its place then lies on the ground in front of it, and nothing of
     /// it shows below the map's edge.
@@ -536,7 +539,7 @@ struct View {
     int32_t height{};  ///< and down
     FrameArea clip{};  ///< the pixels that show the world, which every draw keeps to
     /// The pixels that show the map rather than the black past its edges,
-    /// which the draws marked `on_map` keep to.
+    /// which the draws marked `on_map` or `ends_with_map` keep to.
     FrameArea shown_map{
         std::numeric_limits<int32_t>::min(),
         std::numeric_limits<int32_t>::min(),

@@ -21,7 +21,8 @@ Namespace `oa::present::effects`, header
   one. A game that mixes its effects says so on the item: a picture of a
   file of colours (`packed`), the palette an indexed one takes (`use`), a
   fade (`opacity`), a half mix (`half`), a picture that lies on the ground
-  (`terrain_decal`) and one with no place in the world (`in_world`).
+  (`terrain_decal`), one with no place in the world (`in_world`) and one cut
+  off where the map ends (`ends_with_map`).
   Kingdoms' battle hands its effect pictures and its wake and spray pixels
   over this way (`src/kingdoms/present/scene/src/frame.cpp`).
 - `EffectTables` is where the games differ: a palette (null when the item's

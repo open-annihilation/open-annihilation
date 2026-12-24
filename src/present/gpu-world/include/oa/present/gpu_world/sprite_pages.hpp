@@ -73,8 +73,10 @@ enum class DrawMode : uint8_t {
     /// covering it: each covered pixel of the light ramp, row r of the
     /// light table (its index less oa::present::shade_ramp_base, below
     /// oa::present::ramp_table_rows), holds r / light_rows_per_doubling of
-    /// white in each colour, held to white, and no alpha; every other pixel
-    /// holds nothing. Drawn by the card's lighten blend, it makes what is
+    /// white in each colour and the alpha, held to white; every other pixel
+    /// holds nothing. Drawn by the premultiplied blend, it covers what is
+    /// under it with that much white. Drawn by the card's lighten blend with
+    /// a vertex alpha of 0, it makes what is
     /// under it 1 + r / light_rows_per_doubling as bright, as the light
     /// table's row r does, without snapping to the palette. The palette
     /// and gamma do not change its texels.

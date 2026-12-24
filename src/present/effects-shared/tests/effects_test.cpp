@@ -70,6 +70,7 @@ void test_sprite_takes_the_style() {
     item.style = 0;
     item.surface_effect = true;
     item.explosion = true;
+    item.ends_with_map = true;
     item.world = {1, 2, 3};
     EffectTables tables;
     tables.styles = std::span<const EffectStyle>(&style, 1);
@@ -85,7 +86,7 @@ void test_sprite_takes_the_style() {
     OA_CHECK(sprite.effect_scale == 0.6F);
     OA_CHECK(sprite.effect_opacity == 0.35F);
     OA_CHECK(sprite.soft_effect);
-    OA_CHECK(sprite.surface_effect && sprite.explosion);
+    OA_CHECK(sprite.surface_effect && sprite.explosion && sprite.ends_with_map);
     OA_CHECK(sprite.key == 11);
     OA_CHECK(sprite.world_position.has_value() && sprite.world_position->z == 3);
     // Nothing else was asked for, so the picture is copied, standing, in the

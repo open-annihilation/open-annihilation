@@ -4700,6 +4700,46 @@ GroundPolygon cut_at_drawn_ground(const Inputs& in, GroundPolygon piece, float l
     return piece;
 }
 
+/// The drawn ground of one height cell: its two triangles, or the four about
+/// the middle of a twisted cell.
+struct CellGround {
+    std::array<GroundPoint, 12> triangles{};
+    std::size_t count{};
+};
+
+/// Lists the terrain's own triangles in a height cell.
+///
+/// @param map the map
+/// @param x the cell's left map pixel
+/// @param y its first map row
+/// @param placed returns the point at a place in the cell, across and down
+///     from its corner, on ground of a height
+/// @return the triangles
+template <typename Placed>
+CellGround cell_ground(const TerrainGrid& map, int32_t x, int32_t y, const Placed& placed) {
+    const auto point = [&](int32_t dx, int32_t dy) {
+        return placed(float(dx), float(dy), height_at(map, x + dx, y + dy));
+    };
+    const std::array cell{
+        point(0, 0), point(cell_edge, 0), point(cell_edge, cell_edge), point(0, cell_edge)
+    };
+    CellGround ground{};
+    if (twisted_cell(cell[0].height, cell[1].height, cell[2].height, cell[3].height)) {
+        constexpr float half = cell_edge / 2;
+        const GroundPoint middle = placed(half, half, cell_middle_height(map, x, y));
+        for (std::size_t corner = 0; corner < cell.size(); ++corner) {
+            ground.triangles[corner * 3] = middle;
+            ground.triangles[corner * 3 + 1] = cell[corner];
+            ground.triangles[corner * 3 + 2] = cell[(corner + 1) % cell.size()];
+        }
+        ground.count = ground.triangles.size();
+    } else {
+        ground.triangles = {cell[0], cell[1], cell[2], cell[0], cell[2], cell[3]};
+        ground.count = 6;
+    }
+    return ground;
+}
+
 void decal(
     const Inputs& in,
     Pass& pass,
@@ -4771,27 +4811,7 @@ void decal(
                     height
                 };
             };
-            const auto point = [&](int32_t dx, int32_t dy) {
-                return placed(float(dx), float(dy), height_at(map, x + dx, y + dy));
-            };
-            // The terrain's own triangles: about the middle of a twisted cell.
-            const std::array cell{
-                point(0, 0), point(cell_edge, 0), point(cell_edge, cell_edge), point(0, cell_edge)
-            };
-            std::array<GroundPoint, 12> triangles{};
-            std::size_t triangle_points = 6;
-            if (twisted_cell(cell[0].height, cell[1].height, cell[2].height, cell[3].height)) {
-                constexpr float half = cell_edge / 2;
-                const GroundPoint middle = placed(half, half, cell_middle_height(map, x, y));
-                for (std::size_t corner = 0; corner < cell.size(); ++corner) {
-                    triangles[corner * 3] = middle;
-                    triangles[corner * 3 + 1] = cell[corner];
-                    triangles[corner * 3 + 2] = cell[(corner + 1) % cell.size()];
-                }
-                triangle_points = triangles.size();
-            } else {
-                triangles = {cell[0], cell[1], cell[2], cell[0], cell[2], cell[3]};
-            }
+            const auto [triangles, triangle_points] = cell_ground(map, x, y, placed);
             for (std::size_t first = 0; first < triangle_points; first += 3) {
                 GroundPolygon clipped{};
                 clipped.count = 3;
@@ -10843,6 +10863,18 @@ std::optional<AtlasRect> frame_effect(
     return place;
 }
 
+/// Marks the sprites a frame draws as flashes, whose indices are light.
+///
+/// @param frame the frame
+/// @return one mark a sprite
+std::vector<bool> flash_sprites(const present::scene::Frame& frame) {
+    std::vector<bool> lights(frame.sprites.size());
+    for (const auto& draw : frame.draws)
+        if (draw.kind == present::scene::DrawKind::lit_sprite && draw.index < lights.size())
+            lights[draw.index] = true;
+    return lights;
+}
+
 /// Packs world effects beside unit shadows before any sprite worker reads the atlas.
 /// @param in the frame's immutable draw list and art
 /// @param[in,out] scene the shared frame rows and per-draw rectangle table
@@ -10861,10 +10893,7 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
         return false;
     rectangles.resize(sprites.size());
     passes.effect_digests.resize(sprites.size());
-    std::vector<bool> lights(sprites.size());
-    for (const auto& draw : in.frame->draws)
-        if (draw.kind == present::scene::DrawKind::lit_sprite && draw.index < lights.size())
-            lights[draw.index] = true;
+    const auto lights = flash_sprites(*in.frame);
     std::map<
         std::pair<const formats::gaf::RenderedFrame*, const PaletteBytes*>,
         std::array<PreparedEffectMaterial, 2>>
@@ -10988,7 +11017,7 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
             // Another sprite worker may round the fixed height differently.
             // A fixed height at or above sea level guarantees its query too.
             else if (
-                sprite.surface_effect && !submerged &&
+                sprite.surface_effect && !sprite.explosion && !submerged &&
                 int64_t{sprite.world_position->y} >= int64_t{sea_level(in)} * 65536
             )
                 surface_query = true;
@@ -11463,6 +11492,280 @@ void split_for_fog(std::vector<CardPiece>& pieces) {
     pieces.swap(kept);
 }
 
+/// Returns the card an effect or scenery facing the camera is drawn on.
+///
+/// @param sprite the sprite, which has a place in the world
+/// @param frame its picture's size
+/// @param basis the camera's axes
+/// @return the card
+SceneryCard
+facing_card(const SpriteDraw& sprite, const SpriteArt& frame, const StandingAxes& basis) {
+    const float scale = sprite.effect_scale;
+    return {
+        {sprite.world_position->x / fixed_scale,
+         sprite.world_position->y / fixed_scale,
+         sprite.world_position->z / fixed_scale},
+        basis.right,
+        basis.up,
+        basis.toward,
+        -frame.origin_x * scale,
+        (frame.width - frame.origin_x) * scale,
+        (frame.origin_y - frame.height) * scale,
+        frame.origin_y * scale
+    };
+}
+
+/// Lights the ground round an explosion with its flash. The flash is laid on
+/// the ground along the camera's view, not down from above, so that from
+/// every side it is as round as it is painted and lies about its fireball,
+/// however high that is. Ground that rises between the camera and the blast
+/// is not lit: it hides the blast.
+///
+/// @param in the frame
+/// @param[in,out] pass the pass of the cards laid on the ground
+/// @param rect the flash's place in the atlas
+/// @param card the card the flash would stand on
+/// @param opacity how strong the flash is
+/// @param nearer how far over the ground, towards the camera, it lies
+void flash_on_ground(
+    const Inputs& in,
+    Pass& pass,
+    const AtlasRect& rect,
+    const SceneryCard& card,
+    float opacity,
+    float nearer
+) {
+    constexpr float highest_ground = 255;
+    const auto& scene = pass.scene;
+    const auto& map = *in.map;
+    // The ground the card's corners can lie on, whatever its height.
+    std::array<float, 2> least{
+        std::numeric_limits<float>::infinity(), std::numeric_limits<float>::infinity()
+    };
+    std::array<float, 2> most{-least[0], -least[1]};
+    for (const float across : {card.left, card.right_edge})
+        for (const float above : {card.bottom, card.top}) {
+            const auto corner = card.at(across, above, 0);
+            for (const float ground : {0.0F, highest_ground}) {
+                const float along = (ground - corner[1]) / card.toward[1];
+                for (std::size_t axis = 0; axis < least.size(); ++axis) {
+                    const float at = corner[axis * 2] + card.toward[axis * 2] * along;
+                    least[axis] = std::min(least[axis], at);
+                    most[axis] = std::max(most[axis], at);
+                }
+            }
+        }
+    const auto cell_before = [](float low, int32_t crop) {
+        return std::max(
+                   {0,
+                    static_cast<int32_t>(std::floor(low / cell_edge)),
+                    static_cast<int32_t>(std::floor(float(crop) / cell_edge))}
+               ) *
+               cell_edge;
+    };
+    const int32_t first_x = cell_before(least[0], in.left);
+    const int32_t first_z = cell_before(least[1], in.top);
+    const float last_x = std::min(
+        {most[0],
+         static_cast<float>(map.attribute_width * cell_edge),
+         std::ceil(float(in.right) / cell_edge) * cell_edge}
+    );
+    const float last_z = std::min(
+        {most[1],
+         static_cast<float>(map.attribute_height * cell_edge),
+         std::ceil(float(in.bottom + maximum_terrain_row_shift) / cell_edge) * cell_edge}
+    );
+    const float up_length =
+        card.up[0] * card.up[0] + card.up[1] * card.up[1] + card.up[2] * card.up[2];
+    const float texel_x = (card.right_edge - card.left) / rect.width;
+    const float texel_y = (card.top - card.bottom) / rect.height;
+    // The flash's edge reads its own texels, not the next picture's.
+    constexpr float inside = 0.02F;
+    // The light fades out over ground this much higher than the blast.
+    const float highest_lit =
+        std::max(card.right_edge - card.left, card.top - card.bottom) / 2 * card.toward[1];
+    for (int32_t z = first_z; z < last_z; z += cell_edge)
+        for (int32_t x = first_x; x < last_x; x += cell_edge) {
+            // A point of the ground on the card's axes: across, above, and in
+            // the place of its height how far it lies towards the camera.
+            const auto [triangles, count] =
+                cell_ground(map, x, z, [&](float dx, float dz, float height) {
+                    const std::array from{
+                        static_cast<float>(x) + dx - card.place[0],
+                        height - card.place[1],
+                        static_cast<float>(z) + dz - card.place[2]
+                    };
+                    const auto along = [&](const std::array<float, 3>& axis) {
+                        return from[0] * axis[0] + from[1] * axis[1] + from[2] * axis[2];
+                    };
+                    return GroundPoint{
+                        along(card.right), along(card.up) / up_length, along(card.toward)
+                    };
+                });
+            for (std::size_t first = 0; first < count; first += 3) {
+                GroundPolygon clipped{};
+                clipped.count = 3;
+                std::copy_n(triangles.begin() + first, 3, clipped.points.begin());
+                clipped = clip_ground_fixed(clipped, true, card.left, true);
+                clipped = clip_ground_fixed(clipped, true, card.right_edge, false);
+                clipped = clip_ground_fixed(clipped, false, card.bottom, true);
+                clipped = clip_ground_fixed(clipped, false, card.top, false);
+                if (clipped.count < 3)
+                    continue;
+                std::array<Vertex, 8> corners{};
+                bool lit = false;
+                for (std::size_t corner = 0; corner < clipped.count; ++corner) {
+                    const auto& p = clipped.points[corner];
+                    const auto at = card.at(p.x, p.y, p.height + nearer);
+                    const float rise = card.at(p.x, p.y, p.height)[1] - card.place[1];
+                    const float share = std::clamp(2 - 2 * rise / highest_lit, 0.0F, 1.0F);
+                    lit = lit || share > 0;
+                    corners[corner] = {
+                        at[0],
+                        at[1],
+                        at[2],
+                        (rect.x +
+                         std::clamp((p.x - card.left) / texel_x, inside, rect.width - inside)) /
+                            scene.texture_width,
+                        (rect.y +
+                         std::clamp((card.top - p.y) / texel_y, inside, rect.height - inside)) /
+                            scene.texture_height,
+                        brightness_at(in, at[0], at[2] - at[1] * height_lift),
+                        opacity * share
+                    };
+                    move_with_swells(in, corners[corner]);
+                }
+                if (lit)
+                    polygon(pass, std::span(corners).first(clipped.count));
+            }
+        }
+}
+
+/// Finds how far towards the camera each effect's card is moved
+/// (PassLists::effect_steps). It shows where it did: the camera has no
+/// perspective.
+///
+/// An explosion is a ball of fire, whose front its card stands at: clear of
+/// what stands in the ball, and out of the ground its lower half would lie
+/// in. The effects drawn over it, its smoke above all, move with it. A flash
+/// laid on the ground is moved clear of the ground, and each clear of the one
+/// before it, whose light it adds to.
+///
+/// @param in the frame
+/// @param[in,out] passes the frame's passes, which keep the steps
+void step_effects(const Inputs& in, PassLists& passes) {
+    // Smoke is moved no more than this many explosions ask for.
+    constexpr std::size_t most_explosions = 512;
+    auto& steps = passes.effect_steps;
+    steps.clear();
+    const auto basis = standing_axes(in.view_direction);
+    if (!(basis.toward[1] > 0))
+        return;
+
+    struct Drawn {
+        float across{};
+        float above{};
+        float reach{};
+        float nearer{};
+    };
+
+    std::vector<Drawn> explosions;
+    const auto& sprites = in.frame->sprites;
+    const auto lights = flash_sprites(*in.frame);
+    // The depths of a large map are kept to about a hundredth of a pixel.
+    constexpr float flash_over_ground = 0.5F;
+    constexpr float flash_over_flash = 0.125F;
+    std::vector<Drawn> flashes;
+    for (std::size_t index = 0; index < sprites.size(); ++index) {
+        const auto& sprite = sprites[index];
+        const auto art = art_of(sprite);
+        if (!art || !sprite.world_position)
+            continue;
+        const bool light = lights[index];
+        if (!light && (sprite.on_map || sprite.shadow || sprite.terrain_decal ||
+                       sprite.world_position->y / fixed_scale < sea_level(in)))
+            continue;
+        const bool ball = !light && sprite.explosion && sprite.surface_effect;
+        if (!light && !ball && explosions.empty())
+            continue;
+        const auto card = facing_card(sprite, *art, basis);
+        const auto along = [&card](const std::array<float, 3>& axis) {
+            return card.place[0] * axis[0] + card.place[1] * axis[1] + card.place[2] * axis[2];
+        };
+        Drawn drawn{
+            along(basis.right),
+            along(basis.up),
+            std::max({-card.left, card.right_edge, -card.bottom, card.top}),
+            along(basis.toward)
+        };
+        const auto overlaps = [&drawn](const Drawn& other) {
+            return std::abs(other.across - drawn.across) < other.reach + drawn.reach &&
+                   std::abs(other.above - drawn.above) < other.reach + drawn.reach;
+        };
+        float step = 0;
+        if (light) {
+            // Laid on the ground, a flash is nearer by its step alone.
+            drawn.nearer = flash_over_ground;
+            for (const auto& other : flashes)
+                if (overlaps(other))
+                    drawn.nearer = std::max(drawn.nearer, other.nearer + flash_over_flash);
+            steps.resize(sprites.size());
+            steps[index] = drawn.nearer;
+            if (flashes.size() < most_explosions)
+                flashes.push_back(drawn);
+            continue;
+        }
+        if (ball) {
+            step = drawn.reach;
+            auto moved = card;
+            // Ground that rises towards the camera asks for more, seldom twice.
+            constexpr int most_tries = 4;
+            for (int tries = 0; tries < most_tries; ++tries) {
+                moved.place = card.at(0, 0, step);
+                float under = 0;
+                for (const float down : {card.bottom, card.bottom * 0.5F, 0.0F})
+                    for (const float across :
+                         {card.left,
+                          card.left * 0.5F,
+                          0.0F,
+                          card.right_edge * 0.5F,
+                          card.right_edge})
+                        under = std::max(under, out_of_ground(*in.map, moved, across, down));
+                if (!(under > 0))
+                    break;
+                step += under;
+            }
+        }
+        // What is drawn after an explosion it overlaps shows over it.
+        constexpr float over = 0.05F;
+        for (const auto& other : explosions)
+            if (overlaps(other))
+                step = std::max(step, other.nearer + over - drawn.nearer);
+        if (step > 0) {
+            steps.resize(sprites.size());
+            steps[index] = step;
+        }
+        if (ball && explosions.size() < most_explosions) {
+            drawn.nearer += step;
+            explosions.push_back(drawn);
+        }
+    }
+}
+
+/// Tells whether a card may show below an edge of the map that faces the
+/// camera (cut_at_map_edges): one whose foot is painted well inside the
+/// ground does not.
+bool nears_map_edge(const Inputs& in, const SceneryCard& card) {
+    constexpr float highest_ground = 255;
+    constexpr float least_rise = 0.05F;
+    const float extent = std::max({-card.left, card.right_edge, -card.bottom, card.top});
+    const float reach = extent + (extent + std::max(card.place[1], highest_ground)) /
+                                     std::max(card.toward[1], least_rise);
+    const auto drawn = drawn_map(in);
+    return card.place[0] < reach || card.place[2] < reach || card.place[0] > drawn.right - reach ||
+           card.place[2] > drawn.bottom - reach;
+}
+
 /// Lifts sprites into upright cutouts preserving their classic pixel placement.
 ///
 /// @param in the frame
@@ -11487,13 +11790,11 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
     GroundIndices own_ground;
     GroundIndices& ground_indices = pass.shared_ground ? *pass.shared_ground : own_ground;
     std::vector<CardPiece> pieces;
-    std::vector<bool> light_masks(in.frame->sprites.size());
+    const auto light_masks = flash_sprites(*in.frame);
     std::vector<bool> blended_sprites(in.frame->sprites.size());
     for (const auto& draw : in.frame->draws) {
         if (draw.index >= light_masks.size())
             continue;
-        if (draw.kind == present::scene::DrawKind::lit_sprite)
-            light_masks[draw.index] = true;
         if (draw.kind == present::scene::DrawKind::blended_sprite)
             blended_sprites[draw.index] = true;
     }
@@ -11615,6 +11916,20 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                 sprite.shadow ? 0.5F * std::min(shadow_level(in), model::shadow_full_level) /
                                     model::shadow_full_level
                               : strength;
+            if (light_mask && sprite.world_position)
+                if (const auto axes = standing_axes(in.view_direction); axes.toward[1] > 0) {
+                    flash_on_ground(
+                        in,
+                        pass,
+                        rect,
+                        facing_card(sprite, frame, axes),
+                        opacity,
+                        index < scene.passes.effect_steps.size() ? scene.passes.effect_steps[index]
+                                                                 : 0.0F
+                    );
+                    ++pass.list.drawn;
+                    continue;
+                }
             decal(
                 in,
                 pass,
@@ -11650,8 +11965,12 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         const auto basis = standing_axes(in.view_direction);
         const auto& right = basis.right;
         const auto& up = basis.up;
+        // An explosion is moved out of the ground towards the camera, any
+        // other effect up from it.
+        const float step =
+            index < scene.passes.effect_steps.size() ? scene.passes.effect_steps[index] : 0.0F;
         const float surface_lift =
-            sprite.surface_effect && sprite.world_position && !submerged_effect
+            sprite.surface_effect && sprite.world_position && !submerged_effect && step == 0
                 ? surface_effect_lift(
                       scene,
                       pass.ground,
@@ -11675,7 +11994,8 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
             const float above = (frame.origin_y - box_y) * sprite.effect_scale;
             const float dx = box_x * texels_across;
             const float dy = box_y * texels_down;
-            const bool facing = sprite.world_position.has_value() && !sprite.on_map;
+            const bool facing =
+                sprite.world_position.has_value() && (!sprite.on_map || sprite.grounded);
             const float sample_x =
                 sprite.soft_effect ? std::clamp(dx, 0.5F, float(rect.width) - 0.5F) : dx;
             const float sample_y =
@@ -11722,16 +12042,7 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         };
         if (sprite.grounded && sprite.world_position) {
             const float scale = sprite.effect_scale;
-            const SceneryCard card{
-                {origin_x, origin_h, origin_z},
-                right,
-                up,
-                toward,
-                -frame.origin_x * scale,
-                (frame.width - frame.origin_x) * scale,
-                (frame.origin_y - frame.height) * scale,
-                frame.origin_y * scale
-            };
+            const auto card = facing_card(sprite, frame, basis);
             stand_on_ground(*in.map, card, pieces);
             cut_at_map_edges(in, card, pieces);
             if (uneven_fog(in, card, pieces))
@@ -11758,11 +12069,37 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
             continue;
         }
         const std::array corners{
-            vertex(0, 0),
-            vertex(static_cast<float>(frame.width), 0),
-            vertex(static_cast<float>(frame.width), static_cast<float>(frame.height)),
-            vertex(0, static_cast<float>(frame.height))
+            vertex(0, 0, step),
+            vertex(static_cast<float>(frame.width), 0, step),
+            vertex(static_cast<float>(frame.width), static_cast<float>(frame.height), step),
+            vertex(0, static_cast<float>(frame.height), step)
         };
+        if (sprite.ends_with_map && sprite.world_position)
+            if (const auto card = facing_card(sprite, frame, basis); nears_map_edge(in, card)) {
+                CardPiece whole{};
+                whole.count = 4;
+                whole.corners[0] = {card.left, card.top, step};
+                whole.corners[1] = {card.right_edge, card.top, step};
+                whole.corners[2] = {card.right_edge, card.bottom, step};
+                whole.corners[3] = {card.left, card.bottom, step};
+                pieces.assign(1, whole);
+                cut_at_map_edges(in, card, pieces);
+                const float scale = sprite.effect_scale;
+                for (const auto& piece : pieces) {
+                    std::array<Vertex, std::tuple_size_v<decltype(piece.corners)>> shown{};
+                    for (std::size_t corner = 0; corner < piece.count; ++corner) {
+                        const auto& at = piece.corners[corner];
+                        shown[corner] = vertex(
+                            at.across / scale + frame.origin_x,
+                            frame.origin_y - at.above / scale,
+                            at.nearer
+                        );
+                    }
+                    polygon(pass, std::span(shown).first(piece.count));
+                }
+                ++pass.list.drawn;
+                continue;
+            }
         float low_brightness = corners[0].brightness;
         float high_brightness = low_brightness;
         for (const auto& point : corners) {
@@ -13092,6 +13429,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
                                in.pool->threads() > 1 &&
                                cut_ground.size() >= parallel_index_vertices;
     const bool surface_query = prepare_frame_effects(in, scene, prepare_index);
+    step_effects(in, passes);
     if (surface_query) {
         const auto key = ground_index_key(standing_ground.revision, cut_ground.size());
         if (key.revision == 0 || !scene.ground_index_cache.valid ||

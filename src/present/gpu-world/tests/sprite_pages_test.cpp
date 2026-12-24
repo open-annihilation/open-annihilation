@@ -463,6 +463,23 @@ void test_modes() {
     OA_CHECK(pages.pages().size() == 1 && pages.pages()[0].size == 1024);
 }
 
+// A flash's cell holds each pixel's light in every channel, so that it can be
+// drawn as light or, by its alpha, as white over what is under it.
+void test_lit_frame() {
+    SpritePages pages;
+    pages.set_palette(test_palette(), plain_gamma);
+    // No light, half as bright again, twice as bright, and no row of light.
+    const RenderedFrame source = frame_of(2, 2, {79, 94, 109, 20}, {1, 1, 1, 1});
+    const FrameResult lit = pages.frame(1, DrawMode::lit, source);
+    OA_CHECK(lit.status == FrameStatus::ok);
+    const auto [x, y, width, height] = lit.record.rect;
+    OA_CHECK(width == 2 && height == 2);
+    OA_CHECK(texel_at(pages, lit.record.page, x, y) == transparent);
+    OA_CHECK(texel_at(pages, lit.record.page, x + 1, y) == (Texel{128, 128, 128, 128}));
+    OA_CHECK(texel_at(pages, lit.record.page, x, y + 1) == (Texel{255, 255, 255, 255}));
+    OA_CHECK(texel_at(pages, lit.record.page, x + 1, y + 1) == transparent);
+}
+
 // --- A GAF file built by hand for the row-RLE edge cases. ---
 
 void put_u16(std::vector<uint8_t>& bytes, size_t at, uint16_t value) {
@@ -1347,6 +1364,7 @@ int main(int argc, char** argv) {
         test_opaque_frame();
         test_gamma_matches_device_palette();
         test_modes();
+        test_lit_frame();
         test_rle_edges();
         test_malformed_frames_refused();
         test_packing();

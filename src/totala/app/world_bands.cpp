@@ -835,7 +835,7 @@ void draw_world_band(
         view.phase_x,
         view.phase_y
     };
-    // A feature's frames draw within the pixels that show the map.
+    // A feature's frames and an effect's draw within the pixels that show the map.
     const WorldTarget on_map = within_area(target, view.shown_map);
     oa::Surface* surface = &band.surface;
     // The bridge holds draws not yet written back to the frame: sprites and
@@ -867,7 +867,7 @@ void draw_world_band(
             if (sprite.shadow && !shadows_drawn(list))
                 break;
             blit_world_sprite(
-                sprite.on_map ? on_map : target,
+                sprite.on_map || sprite.ends_with_map ? on_map : target,
                 *sprite.frame,
                 sprite.place,
                 *inputs.palette,
@@ -895,7 +895,7 @@ void draw_world_band(
         case WorldDrawKind::lit_sprite: {
             const SpriteDraw& sprite = list.sprites[draw.index];
             blit_world_lit_hotspot(
-                target,
+                sprite.ends_with_map ? on_map : target,
                 *sprite.frame,
                 sprite.place,
                 view.scale,

@@ -717,6 +717,69 @@ void test_explosion_flashes() {
     );
 }
 
+/// Nothing of an explosion shows on the black past the map: its fire and its
+/// flash are cut off where the map ends, and one whose own place is past the
+/// edges is not drawn. A turned camera sees what is high over the far edge.
+void test_effects_end_with_the_map() {
+    const auto palette = test_palette();
+    const auto light = test_light_table();
+    constexpr int32_t map_side = 40;
+    const auto flash = flash_frame();
+    for (const auto kind : {WorldDrawKind::lit_sprite, WorldDrawKind::sprite}) {
+        auto rgb = ground_frame(palette);
+        const auto ground = rgb;
+        model_render::ModelDisplay display;
+        model_render::build_model_display(display, oa::present::palette_from_bytes(palette));
+        model_render::RgbBridge bridge;
+        const model_render::RgbFrame frame{rgb.data(), frame_width, frame_height, frame_width * 3};
+        model_render::bridge_begin(
+            bridge, frame, {0, 0, frame_width - 1, frame_height - 1}, 1.0F, display.palette
+        );
+        oa::app::WorldDrawList list;
+        list.sprites.push_back({&flash, {map_side, map_side}});
+        list.sprites.back().ends_with_map = true;
+        oa::app::add_world_draw(list, kind, 0);
+        list.view = whole_view();
+        list.view.shown_map = {0, 0, map_side, map_side};
+        oa::app::BandInputs draw;
+        draw.rgb = rgb.data();
+        draw.palette = &palette;
+        draw.bridge = &bridge;
+        draw.display = &display;
+        draw.light_table = light.data();
+        std::vector<model_render::BridgeBand> split;
+        OA_CHECK(model_render::bridge_split(bridge, 1, split) == 1);
+        model_render::ModelRenderer renderer;
+        model_render::SupersampleScratch supersample;
+        std::vector<oa::formats::objects3d::FixedVector3> points;
+        oa::app::draw_world_band(list, draw, split[0], renderer, supersample, points);
+        model_render::bridge_join_band(bridge, split[0]);
+        int32_t inside = 0;
+        int32_t outside = 0;
+        for (int32_t y = 0; y < frame_height; ++y)
+            for (int32_t x = 0; x < frame_width; ++x)
+                if (pixel_at(rgb, x, y) != pixel_at(ground, x, y))
+                    ++(x < map_side && y < map_side ? inside : outside);
+        OA_CHECK(inside > 0);
+        OA_CHECK(outside == 0);
+    }
+    oa::app::WorldDrawList list;
+    list.shown_map_width = 100;
+    list.shown_map_height = 80;
+    const auto off = [&](int32_t x, int32_t height, int32_t z, bool turned) {
+        const auto word = [](int32_t whole) { return static_cast<uint32_t>(whole) << 16; };
+        return oa::app::shows_off_map(list, {word(x), word(height), word(z)}, turned);
+    };
+    for (const bool turned : {false, true}) {
+        OA_CHECK(!off(0, 0, 0, turned) && !off(99, 0, 79, turned));
+        OA_CHECK(off(-1, 0, 40, turned) && off(100, 0, 40, turned));
+        OA_CHECK(off(50, 0, -1, turned) && off(50, 0, 80, turned));
+    }
+    // 30 high shows 15 further up from straight above.
+    OA_CHECK(off(50, 30, 14, false) && !off(50, 30, 15, false));
+    OA_CHECK(!off(50, 30, 14, true));
+}
+
 /// A frame's shadows set from its zoom: the game's own at zoom 1 and
 /// closer, through the faded table between, and none once they would be
 /// fainter than a sixteenth of the game's own, a little before a quarter
@@ -1874,6 +1937,7 @@ int main() {
     test_sprites_stay_on_their_ground();
     test_frame_shadows();
     test_explosion_flashes();
+    test_effects_end_with_the_map();
     test_projectile_lens();
     test_explosion_record_points();
     test_frame_by_frame_threshold();

@@ -325,6 +325,19 @@ void add_fragment(
     const oa::Rect32& region
 );
 
+/// Tells whether a point shows on the black past the edges of the map the
+/// view shows, where no effect and no shot is drawn. A view held past the
+/// edges, or zoomed out over a small map, has room for it.
+///
+/// @param list the frame's draws, whose map's size is set
+/// @param position the point's 16.16 world position, x, height and z
+/// @param turned the camera is turned or tilted, and what is high over the far
+///     edge shows before the black, as it stands over the map
+/// @return true when nothing of the map shows there
+[[nodiscard]] bool shows_off_map(
+    const WorldDrawList& list, const std::array<uint32_t, 3>& position, bool turned
+) noexcept;
+
 /// Sets how dark a frame's shadows are drawn, from the zoom the frame is
 /// drawn at (oa::present::model::shadow_level), before the frame's draws
 /// are worked out.

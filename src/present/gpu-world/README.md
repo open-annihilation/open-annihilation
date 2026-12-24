@@ -252,16 +252,16 @@ it decides the texels:
 | --- | --- | --- |
 | `opaque` | the keyed copy: a covered pixel replaces the pixel beneath | alpha 255 |
 | `greyed` | the fog's gray: the colour's index through the gray table | the gray table's entry for each covered pixel, alpha 255; needs `set_gray_table` |
-| `lit` | an explosion's flash: the pixel under it through the light table's row the pixel names | for each covered pixel of the light ramp, row r's share of white (r / 30, held to white) in each colour and alpha 0, which the card's lighten blend multiplies what is under it by one more than; nothing elsewhere; the same in every palette |
+| `lit` | an explosion's flash: the pixel under it through the light table's row the pixel names | for each covered pixel of the light ramp, row r's share of white (r / 30, held to white) in each colour and the alpha, white of that strength under the premultiplied blend; with a vertex alpha of 0 the card's lighten blend multiplies what is under it by one more than the colour; nothing elsewhere; the same in every palette |
 
 A `lit` frame lights within a level or so of the light table where one
-flash reaches a pixel. Where flashes stack it does not: the light table goes
-back to the palette after each flash, and the palette's nearest colours to a
-lit one are paler, so a few flashes take a pixel to white, while the lighten
-blend multiplies flash after flash and keeps the colour's hue (grass under
-three flashes of row 31 is white in the standard tier and 152, 255, 255 on
-the card). The render tiers check holds single flashes to the standard
-tier's and reports stacked ones.
+flash reaches a pixel. Where flashes stack the light table goes back to the
+palette after each flash, and the palette's nearest colours to a lit one are
+paler, so a few flashes take a pixel to white. The lighten blend alone would
+multiply flash after flash and take one channel to its limit before the
+others, a green and yellow rim round a white disc, so the card draws the share
+of a flash that falls on another's light as white over it. The render tiers
+check holds single flashes to the standard tier's and reports stacked ones.
 
 Translucency is not a mode: a translucent feature or shadow (`ANIM_TRANS`,
 `SHAD_TRANS`, the feature shadow sprites) is the opaque cell drawn with a

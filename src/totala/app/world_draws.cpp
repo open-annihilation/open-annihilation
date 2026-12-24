@@ -57,6 +57,16 @@ oa::present::world_renderer::ScreenPoint place_world_point(
     return project_world_point(unscaled, position, lift);
 }
 
+bool shows_off_map(
+    const WorldDrawList& list, const std::array<uint32_t, 3>& position, bool turned
+) noexcept {
+    using oa::base::game_math::signed_high_word;
+    const int32_t x = signed_high_word(position[0]);
+    const int32_t lift = turned ? 0 : signed_high_word(position[1]) >> 1;
+    const int32_t y = signed_high_word(position[2]) - lift;
+    return x < 0 || y < 0 || x >= list.shown_map_width || y >= list.shown_map_height;
+}
+
 bool projectile_lens_on_battlefield(
     const oa::sim::effect_particles::ExplosionView& view, const std::array<uint32_t, 3>& position
 ) noexcept {

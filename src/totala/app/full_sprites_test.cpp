@@ -24,6 +24,7 @@
 #include "oa/formats/gaf.hpp"
 #include "oa/present/model/model_library.hpp"
 #include "oa/present/model/rgb_bridge.hpp"
+#include "oa/present/rle.hpp"
 #include "oa/present/surface.hpp"
 #include "oa/present/world_renderer/world_fog.hpp"
 #include "oa/sim/visibility_state.hpp"
@@ -1030,6 +1031,88 @@ void test_compact_effect_sprites() {
     OA_CHECK(right - left == 6 && bottom - top == 5);
 }
 
+/// Returns how much colour a pixel has: its brightest channel less its darkest.
+int colour_of(const std::array<uint8_t, 3>& pixel) {
+    const auto [low, high] = std::minmax_element(pixel.begin(), pixel.end());
+    return int{*high} - int{*low};
+}
+
+/// Flashes on one spot pale to white as the light table's do, with no rim of
+/// another colour: a stack of any height is nowhere more coloured than the
+/// ground, or than a flash alone makes it, and is the brighter the higher it
+/// is. A flash drawn larger than its frame is smooth, and one at the map's
+/// edge ends there.
+void test_stacked_flashes() {
+    const auto palette = test_palette();
+    constexpr std::array<uint8_t, 3> ground{52, 92, 24};
+    const Picture background(field_width, field_height, ground);
+    // A ring's light falls from the middle to nothing at its edge.
+    constexpr int side = 32;
+    RenderedFrame flash = block_frame(side, side, side / 2, side / 2, 0);
+    for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x) {
+            const float apart = std::hypot(float(x) - 15.5F, float(y) - 15.5F);
+            flash.pixels[static_cast<std::size_t>(y * side + x)] = static_cast<uint8_t>(
+                oa::present::shade_ramp_base +
+                static_cast<int>(std::max(0.0F, 30.0F * (1.0F - apart / 16.0F)))
+            );
+        }
+    const auto drawn = [&](int count, float zoom, bool map_ends) {
+        WorldDrawList list;
+        for (int index = 0; index < count; ++index) {
+            add_sprite(list, flash, 40, 40, false);
+            list.draws.back().kind = WorldDrawKind::lit_sprite;
+            list.sprites.back().ends_with_map = map_ends;
+        }
+        if (map_ends)
+            list.shown_map_width = list.shown_map_height = 40;
+        CardSide card(
+            field_left + field_width + border, field_top + field_height + border, gpu::Limits{}
+        );
+        card.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
+        CardDraw result = draw_card(card, list, background, zoom);
+        OA_CHECK(result.result.lit == static_cast<uint32_t>(count) && result.outside_untouched);
+        return result;
+    };
+    const CardDraw one = drawn(1, 1.0F, false);
+    int most_alone = colour_of(ground);
+    for (uint32_t y = 0; y < one.field.height; ++y)
+        for (uint32_t x = 0; x < one.field.width; ++x)
+            most_alone = std::max(most_alone, colour_of(one.field.at(x, y)));
+    CardDraw below = drawn(1, 1.0F, false);
+    for (int count = 2; count <= 8; ++count) {
+        CardDraw stack = drawn(count, 1.0F, false);
+        int most = 0;
+        bool brighter = true;
+        for (uint32_t y = 0; y < stack.field.height; ++y)
+            for (uint32_t x = 0; x < stack.field.width; ++x) {
+                const auto pixel = stack.field.at(x, y);
+                most = std::max(most, colour_of(pixel));
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                    brighter = brighter && pixel[channel] + 1 >= below.field.at(x, y)[channel];
+            }
+        std::printf("%d flashes: most colour %d, one alone %d\n", count, most, most_alone);
+        OA_CHECK(most <= most_alone + 1);
+        OA_CHECK(brighter);
+        below = std::move(stack);
+    }
+    // The middle of the highest stack is white, as far as the eye tells.
+    const auto middle = below.field.at(40, 40);
+    OA_CHECK(*std::min_element(middle.begin(), middle.end()) > 200);
+    for (const auto& batch : one.frame.batches)
+        OA_CHECK(batch.sampling == card::Sampling::nearest);
+    const CardDraw large = drawn(2, 2.0F, false);
+    OA_CHECK(!large.frame.batches.empty());
+    for (const auto& batch : large.frame.batches)
+        OA_CHECK(batch.sampling == card::Sampling::linear);
+    const CardDraw edge = drawn(2, 1.0F, true);
+    OA_CHECK(edge.field.at(38, 38) != ground);
+    for (uint32_t y = 0; y < edge.field.height; ++y)
+        for (uint32_t x = 0; x < edge.field.width; ++x)
+            if (x >= 40 || y >= 40)
+                OA_CHECK(edge.field.at(x, y) == ground);
+}
+
 /// A feature's shadow frames, drawn and blended, on the card as dark as the
 /// list's shadow level: the game's own at the full level, that strength of
 /// it below, within the blend tolerance of the processor's, and not drawn
@@ -1950,6 +2033,7 @@ int main(int argc, char** argv) {
         test_synthetic_scene(2.0F);
         test_shadow_sprites();
         test_compact_effect_sprites();
+        test_stacked_flashes();
         test_features_on_the_map(1.0F);
         test_features_on_the_map(2.0F);
         test_lines(1.0F);

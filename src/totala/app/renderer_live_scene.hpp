@@ -613,6 +613,9 @@ struct PassLists {
     /// The digest of each of those effects, zero for a card that is none, and
     /// each effect once, in the order they are packed.
     std::vector<uint64_t> effect_digests{};
+    /// How far towards the camera each effect's card is moved, map pixels; a
+    /// sprite past the end is not moved.
+    std::vector<float> effect_steps{};
     std::vector<MaterialUse> effects_wanted{};
     /// The pictures the passes drew with (PassList::used), in the order the
     /// passes are joined and so pack them.

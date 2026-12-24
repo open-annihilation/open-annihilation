@@ -44,12 +44,17 @@ constexpr float channel_full = 255.0F;
 /// the light table's row.
 constexpr float reduced_flash_light = 0.5F;
 
+/// How much of a flash's light covers what is under it with white where
+/// another flash lights it already, as much as the turned view's flashes.
+constexpr float stacked_flash_white = 0.55F;
+
 /// What tells one batch of the stage from the next.
 struct BatchKey {
     card::PageHandle page{};
     card::Blend blend{card::Blend::none};
     card::Sampling sampling{card::Sampling::nearest};
-    /// The batch draws a feature's frames, cut off where the map ends.
+    /// The batch draws a feature's or an effect's frames, cut off where the
+    /// map ends.
     bool on_map{};
     /// The batch's corners lie between pixels (card::Batch::keeps_fractions).
     bool keeps_fractions{};
@@ -427,6 +432,15 @@ struct SpriteFrame::Impl {
     std::size_t indices_before{};
     std::size_t batches_before{};
     uint64_t evictions_before{};
+
+    /// A flash's middle and how far it reaches, map pixels.
+    struct Flash {
+        float x{};
+        float y{};
+        float reach{};
+    };
+
+    std::vector<Flash> flashes{}; ///< the frame's flashes emitted so far
     std::vector<Placed> placed{};
     Emitter emitter;
     card::Sampling sampling{card::Sampling::nearest};
@@ -578,7 +592,7 @@ struct SpriteFrame::Impl {
         // A frame drawn too far out for shadows draws no feature's shadow,
         // and a feature's frames show only over the map.
         if ((sprite.shadow && !shadows_drawn(*inputs.list)) ||
-            (sprite.on_map && !emitter.map_shown()))
+            ((sprite.on_map || sprite.ends_with_map) && !emitter.map_shown()))
             return;
         const std::optional<PictureSize> size = size_of(sprite);
         if (!size || hooks.card_page == nullptr) {
@@ -676,7 +690,10 @@ struct SpriteFrame::Impl {
         const card::Colour translucent{level, level, level, level};
         const card::Sampling reading = sprite.soft_effect ? card::Sampling::linear : sampling;
         emitter.quad(
-            {drawn->page, card::Blend::alpha_premultiplied, reading, sprite.on_map},
+            {drawn->page,
+             card::Blend::alpha_premultiplied,
+             reading,
+             sprite.on_map || sprite.ends_with_map},
             x,
             y,
             wide,
@@ -741,10 +758,43 @@ struct SpriteFrame::Impl {
         return placement;
     }
 
-    /// Emits an explosion's flash: a quad from its frame's lit cell on the
-    /// pages, which the lighten blend makes light what is under it, the
-    /// vertex colour halving each texel's light at FlashStrength::reduced
-    /// and the vertex alpha 0, so that the texels' own alpha of 0 is kept.
+    /// Finds how much of a flash falls on what the frame's flashes before
+    /// it light already, and notes the flash for those after it. The share
+    /// changes a little at a time as flashes grow, shrink and move.
+    ///
+    /// @param sprite the flash
+    /// @return the share, 0 for a flash clear of every other to 1
+    float stacked_share(const SpriteDraw& sprite) {
+        const auto& frame = *sprite.frame;
+        const Flash flash{
+            static_cast<float>(sprite.place.x) +
+                (static_cast<float>(frame.width) * 0.5F - static_cast<float>(frame.origin_x)) *
+                    sprite.effect_scale,
+            static_cast<float>(sprite.place.y) +
+                (static_cast<float>(frame.height) * 0.5F - static_cast<float>(frame.origin_y)) *
+                    sprite.effect_scale,
+            static_cast<float>(std::max(frame.width, frame.height)) * 0.5F * sprite.effect_scale
+        };
+        float share = 0.0F;
+        if (flash.reach > 0.0F)
+            for (const Flash& other : flashes) {
+                const float apart = std::hypot(flash.x - other.x, flash.y - other.y);
+                share += std::min(1.0F, other.reach / flash.reach) *
+                         std::max(0.0F, 1.0F - apart / std::max(flash.reach, other.reach));
+            }
+        flashes.push_back(flash);
+        return std::min(share, 1.0F);
+    }
+
+    /// Emits an explosion's flash from its frame's lit cell on the pages. A
+    /// flash alone is a quad of the lighten blend, which makes light what is
+    /// under it: the vertex colour halves each texel's light at
+    /// FlashStrength::reduced, and the vertex alpha 0 leaves the texels'
+    /// alpha out. The share of it that falls on what another flash lights
+    /// already covers it with white instead. Light upon light would take one
+    /// channel to its limit before the others, and leave a rim of another
+    /// colour round a white disc; the light table goes back to the palette
+    /// after each flash, whose nearest colours are paler.
     ///
     /// @param sprite the flash
     void emit_lit(const SpriteDraw& sprite) {
@@ -752,6 +802,8 @@ struct SpriteFrame::Impl {
             ++result.refused;
             return;
         }
+        if (sprite.ends_with_map && !emitter.map_shown())
+            return;
         const uint64_t key = sprite.key;
         const gpu::ColourSet colours = colours_of(sprite);
         const gpu::FrameResult found = pages.frame(key, gpu::DrawMode::lit, *sprite.frame, colours);
@@ -778,18 +830,31 @@ struct SpriteFrame::Impl {
             zoom;
         const float light =
             inputs.list->flash_strength == FlashStrength::reduced ? reduced_flash_light : 1.0F;
-        emitter.quad(
-            {page, card::Blend::lighten, sampling},
-            emitter.place_x(left),
-            emitter.place_y(top),
-            static_cast<float>(sprite.frame->width) * sprite.effect_scale * zoom * view.scale,
-            static_cast<float>(sprite.frame->height) * sprite.effect_scale * zoom * view.scale,
-            static_cast<float>(rect.x) / size,
-            static_cast<float>(rect.y) / size,
-            static_cast<float>(rect.x + rect.width) / size,
-            static_cast<float>(rect.y + rect.height) / size,
-            {light, light, light, 0.0F}
-        );
+        const float stacked = stacked_share(sprite);
+        // A flash drawn larger than its frame is light, not squares of it.
+        const card::Sampling reading = zoom > 1.0F ? card::Sampling::linear : sampling;
+        const auto quad = [&](card::Blend blend, const card::Colour& colour) {
+            emitter.quad(
+                {page, blend, reading, sprite.ends_with_map},
+                emitter.place_x(left),
+                emitter.place_y(top),
+                static_cast<float>(sprite.frame->width) * sprite.effect_scale * zoom * view.scale,
+                static_cast<float>(sprite.frame->height) * sprite.effect_scale * zoom * view.scale,
+                static_cast<float>(rect.x) / size,
+                static_cast<float>(rect.y) / size,
+                static_cast<float>(rect.x + rect.width) / size,
+                static_cast<float>(rect.y + rect.height) / size,
+                colour
+            );
+        };
+        if (stacked < 1.0F) {
+            const float alone = light * (1.0F - stacked);
+            quad(card::Blend::lighten, {alone, alone, alone, 0.0F});
+        }
+        if (stacked > 0.0F) {
+            const float white = light * stacked * stacked_flash_white;
+            quad(card::Blend::alpha_premultiplied, {white, white, white, white});
+        }
         ++result.sprites;
         ++result.lit;
     }

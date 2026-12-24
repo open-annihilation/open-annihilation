@@ -162,7 +162,7 @@ void SpritePages::rebuild_colours(Colours& colours) noexcept {
                 static_cast<uint8_t>(level),
                 static_cast<uint8_t>(level),
                 static_cast<uint8_t>(level),
-                0
+                static_cast<uint8_t>(level)
             };
         }
         colours.modes[mode_index(DrawMode::lit)][index] = light;

@@ -477,6 +477,7 @@ void Runtime::plan_match_projectiles(
             {decoded, place_world_point(viewport, position, HeightLift::nearest)}
         );
         draws.sprites.back().key = sprite_key(frame);
+        draws.sprites.back().ends_with_map = true;
         draws.sprites.back().world_position = oa::present::scene::FixedPoint{
             std::bit_cast<int32_t>(position[0]),
             std::bit_cast<int32_t>(position[1]),
@@ -510,6 +511,8 @@ void Runtime::plan_match_projectiles(
         const ShotPose shown =
             shown_shots.size() == shots.size() ? shown_shots[index] : shot_pose(shot);
         const auto shot_position = oa::sim::match_runtime::fixed_words(shown.position);
+        if (shows_off_map(draws, shot_position, live_renderer_active()))
+            continue;
         const auto shot_origin = oa::sim::match_runtime::fixed_words(shown.origin);
         switch (static_cast<ProjectileRender>(weapon->rendertype)) {
         case ProjectileRender::laser: {

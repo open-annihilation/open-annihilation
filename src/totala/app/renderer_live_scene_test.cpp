@@ -3897,6 +3897,191 @@ void surface_explosions() {
     clear_terrain();
 }
 
+/// Returns where a vertex shows for a camera that looks down from the south at
+/// 45 degrees: to the right, up the picture, and how near it is.
+std::array<float, 3> seen_from_south(const oa::app::renderer_live_gpu::Vertex& vertex) {
+    const float root = std::sqrt(0.5F);
+    return {vertex.x, (vertex.height - vertex.z) * root, (vertex.height + vertex.z) * root};
+}
+
+/// How much of its painted height a card facing the camera keeps.
+const float facing_height = 1 / std::sqrt(1.25F);
+
+/// A square frame of one palette index about its middle.
+oa::formats::gaf::RenderedFrame square_frame(uint16_t side, uint8_t index) {
+    oa::formats::gaf::RenderedFrame frame{};
+    frame.width = frame.height = side;
+    frame.origin_x = frame.origin_y = static_cast<int16_t>(side / 2);
+    frame.pixels.assign(std::size_t{side} * side, index);
+    frame.coverage.assign(std::size_t{side} * side, 1);
+    return frame;
+}
+
+/// In a tilted view a flash is as round as it is painted, about its fireball
+/// and not the ground beneath, and lies on the ground; a second one lies clear
+/// over the first; and ground that rises before the blast is not lit.
+void flash_lies_round_its_fireball() {
+    Fixture fixture;
+    constexpr int32_t fixed = 65536;
+    const auto frame = square_frame(12, 110);
+    fixture.inputs.view_direction = {0, 1, 1};
+    fixture.inputs.nanolathe_lighting = false;
+    for (const float height : {0.0F, 4.0F}) {
+        fixture.draws.sprites.clear();
+        fixture.draws.draws.clear();
+        fixture.draws.sprites.push_back({&frame, {16, 16}});
+        fixture.draws.sprites[0].world_position =
+            oa::present::scene::FixedPoint{16 * fixed, int32_t(height) * fixed, 16 * fixed};
+        fixture.draws.draws.push_back({oa::app::WorldDrawKind::lit_sprite, 0});
+        OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+        const float middle = (height - 16) * std::sqrt(0.5F);
+        std::array<float, 2> least{1000, 1000};
+        std::array<float, 2> most{-1000, -1000};
+        const auto first = fixture.scene.terrain_vertex_count;
+        OA_CHECK(fixture.scene.vertices.size() > first);
+        for (std::size_t at = first; at < fixture.scene.vertices.size(); ++at) {
+            const auto& vertex = fixture.scene.vertices[at];
+            const auto seen = seen_from_south(vertex);
+            least = {std::min(least[0], seen[0]), std::min(least[1], seen[1])};
+            most = {std::max(most[0], seen[0]), std::max(most[1], seen[1])};
+            OA_CHECK(vertex.height > 0 && vertex.height < 2);
+            OA_CHECK(vertex.opacity == 1);
+        }
+        OA_CHECK(std::abs(least[0] - 10) < tolerance && std::abs(most[0] - 22) < tolerance);
+        OA_CHECK(std::abs(least[1] - (middle - 6 * facing_height)) < tolerance);
+        OA_CHECK(std::abs(most[1] - (middle + 6 * facing_height)) < tolerance);
+    }
+    // No corner lies on the edge of the flash's place among the pictures, where
+    // the next picture's texels begin.
+    int places = 0;
+    for (const auto& [key, rect] : fixture.scene.materials) {
+        if (rect.width != 12 || rect.height != 12)
+            continue;
+        ++places;
+        for (std::size_t at = fixture.scene.terrain_vertex_count;
+             at < fixture.scene.vertices.size();
+             ++at) {
+            const float column = fixture.scene.vertices[at].u * fixture.scene.texture_width;
+            const float row = fixture.scene.vertices[at].v * fixture.scene.texture_height;
+            OA_CHECK(column > rect.x + 0.01F && column < rect.x + 11.99F);
+            OA_CHECK(row > rect.y + 0.01F && row < rect.y + 11.99F);
+        }
+    }
+    OA_CHECK(places == 1);
+    // The second flash of the same art, at the same place.
+    const auto start = fixture.scene.terrain_vertex_count;
+    const auto alone = fixture.scene.vertices;
+    fixture.draws.sprites.push_back(fixture.draws.sprites[0]);
+    fixture.draws.draws.push_back({oa::app::WorldDrawKind::lit_sprite, 1});
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    const auto count = alone.size() - start;
+    OA_CHECK(fixture.scene.vertices.size() == start + 2 * count);
+    for (std::size_t at = 0; at < count; ++at) {
+        const auto below = seen_from_south(fixture.scene.vertices[start + at]);
+        const auto above = seen_from_south(fixture.scene.vertices[start + count + at]);
+        OA_CHECK(std::abs(above[0] - below[0]) < tolerance);
+        OA_CHECK(std::abs(above[1] - below[1]) < tolerance);
+        OA_CHECK(above[2] > below[2] + 0.01F);
+    }
+    // A hill between the camera and the blast.
+    fixture.map.attributes[2].height = fixture.map.attributes[3].height = 40;
+    fixture.draws.sprites.resize(1);
+    fixture.draws.draws.resize(1);
+    fixture.draws.sprites[0].world_position =
+        oa::present::scene::FixedPoint{16 * fixed, 0, 1 * fixed};
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    bool lit = false;
+    for (std::size_t at = fixture.scene.terrain_vertex_count; at < fixture.scene.vertices.size();
+         ++at) {
+        const auto& vertex = fixture.scene.vertices[at];
+        lit = lit || vertex.opacity > 0.5F;
+        if (vertex.height > 6)
+            OA_CHECK(vertex.opacity == 0);
+    }
+    OA_CHECK(lit);
+}
+
+/// In a tilted view an explosion is whole and shows where it is: no part of
+/// its card lies in the ground, it is not moved up the picture, and the smoke
+/// drawn over it stays before it. At the map's edge it ends with the map.
+void explosions_whole_in_a_tilted_view() {
+    Fixture fixture;
+    constexpr int32_t fixed = 65536;
+    const auto frame = square_frame(8, ground_index);
+    fixture.inputs.view_direction = {0, 1, 1};
+    fixture.draws.sprites.push_back({&frame, {16, 16}});
+    fixture.draws.sprites.push_back({&frame, {16, 16}});
+    for (auto& sprite : fixture.draws.sprites)
+        sprite.world_position = oa::present::scene::FixedPoint{16 * fixed, 0, 16 * fixed};
+    auto& ball = fixture.draws.sprites[0];
+    ball.surface_effect = ball.explosion = true;
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    const auto start = fixture.scene.terrain_vertex_count;
+    OA_CHECK(fixture.scene.vertices.size() == start + 12);
+    const float middle = -16 * std::sqrt(0.5F);
+    for (std::size_t at = 0; at < 6; ++at) {
+        const auto& vertex = fixture.scene.vertices[start + at];
+        const auto fire = seen_from_south(vertex);
+        OA_CHECK(vertex.height >= 0);
+        OA_CHECK(std::abs(std::abs(fire[0] - 16) - 4) < tolerance);
+        OA_CHECK(std::abs(std::abs(fire[1] - middle) - 4 * facing_height) < tolerance);
+        const auto smoke = seen_from_south(fixture.scene.vertices[start + 6 + at]);
+        OA_CHECK(std::abs(smoke[1] - fire[1]) < tolerance && smoke[2] > fire[2]);
+    }
+    // The near edge of the map, whose foot shows at this height.
+    fixture.draws.sprites.resize(1);
+    fixture.draws.sprites[0].ends_with_map = true;
+    fixture.draws.sprites[0].world_position =
+        oa::present::scene::FixedPoint{16 * fixed, 0, 31 * fixed};
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    const float foot = -32 * std::sqrt(0.5F);
+    float top = -1000;
+    OA_CHECK(fixture.scene.vertices.size() > fixture.scene.terrain_vertex_count);
+    for (std::size_t at = fixture.scene.terrain_vertex_count; at < fixture.scene.vertices.size();
+         ++at) {
+        const auto seen = seen_from_south(fixture.scene.vertices[at]);
+        OA_CHECK(seen[1] >= foot - 0.01F);
+        top = std::max(top, seen[1]);
+    }
+    OA_CHECK(std::abs(top - (-31 * std::sqrt(0.5F) + 4 * facing_height)) < tolerance);
+}
+
+/// A destroyed tree's fire is as tall as it is painted and faces the camera,
+/// where the tree itself stands upright.
+void dying_features_face_the_camera() {
+    Fixture fixture;
+    constexpr int32_t fixed = 65536;
+    const auto frame = square_frame(8, ground_index);
+    fixture.inputs.view_direction = {1, 1, 0};
+    fixture.draws.sprites.push_back({&frame, {16, 16}});
+    auto& sprite = fixture.draws.sprites[0];
+    sprite.on_map = true;
+    sprite.world_position = oa::present::scene::FixedPoint{16 * fixed, 0, 16 * fixed};
+    const auto extent = [&] {
+        OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+        const float root = std::sqrt(0.5F);
+        std::array<float, 2> least{1000, 1000};
+        std::array<float, 2> most{-1000, -1000};
+        for (std::size_t at = fixture.scene.terrain_vertex_count;
+             at < fixture.scene.vertices.size();
+             ++at) {
+            const auto& vertex = fixture.scene.vertices[at];
+            const std::array seen{vertex.z, (vertex.height - vertex.x) * root};
+            for (std::size_t axis = 0; axis < seen.size(); ++axis) {
+                least[axis] = std::min(least[axis], seen[axis]);
+                most[axis] = std::max(most[axis], seen[axis]);
+            }
+        }
+        return std::array{most[0] - least[0], most[1] - least[1]};
+    };
+    // Seen from its side, an upright tree's card shows edge on.
+    OA_CHECK(extent()[0] < 1);
+    sprite.grounded = true;
+    const auto fire = extent();
+    OA_CHECK(std::abs(fire[0] - 8) < tolerance);
+    OA_CHECK(std::abs(fire[1] - 8 * facing_height) < tolerance);
+}
+
 /// Shadows preserve the cached image's coverage and obey both shadow settings.
 void cached_unit_shadows() {
     Fixture fixture;
@@ -12924,6 +13109,9 @@ int main() {
     spatial_particles();
     particle_screen_bounds();
     surface_explosions();
+    flash_lies_round_its_fireball();
+    explosions_whole_in_a_tilted_view();
+    dying_features_face_the_camera();
     model_face_winding();
     bounds_and_invalid_inputs();
     second_game_scene_tests();

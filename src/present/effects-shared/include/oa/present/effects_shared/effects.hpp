@@ -73,6 +73,8 @@ struct EffectItem {
     bool half{};
     /// The picture lies on the ground when the camera turns.
     bool terrain_decal{};
+    /// Nothing of the picture shows past the map's edges.
+    bool ends_with_map{};
     /// `world` is the picture's place in the world. A picture without one
     /// has only its `place` in the frame.
     bool in_world{true};

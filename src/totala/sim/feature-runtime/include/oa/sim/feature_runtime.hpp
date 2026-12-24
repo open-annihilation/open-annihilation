@@ -128,6 +128,15 @@ static_assert(offsetof(PlacedFeature, def_index) == 0x2c);
 static_assert(offsetof(PlacedFeature, spread_countdown) == 0x2e);
 static_assert(offsetof(PlacedFeature, state) == 0x2f);
 
+/// Tells whether a sprite feature's record plays its die pictures: it neither
+/// burns nor is reclaimed.
+///
+/// @param record the feature's record, which a feature at rest has none of
+/// @return true while the feature is destroyed
+[[nodiscard]] constexpr bool is_dying(const PlacedFeature& record) noexcept {
+    return (record.state & (state_burning | state_reclaimed)) == 0;
+}
+
 // The three intrusive lists threaded through the pool, whose heads are
 // Game.feature_active_head, feature_settled_head and feature_free_head.
 enum class FeatureList : uint8_t {

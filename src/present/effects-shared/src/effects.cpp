@@ -46,6 +46,7 @@ void append_picture(scene::Frame& frame, const EffectItem& item, const EffectTab
     sprite.opacity = item.opacity;
     sprite.surface_effect = item.surface_effect;
     sprite.explosion = item.explosion;
+    sprite.ends_with_map = item.ends_with_map;
     sprite.key = item.key;
     sprite.name = item.name;
     if (style != nullptr) {

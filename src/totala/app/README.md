@@ -2524,7 +2524,15 @@ prompts, Settings › Updates and the headers name one state with one size.
   point (`project_world_point`), as strongly as the Explosion flash
   setting asks, held to a mod's lower level
   (`view_rules::explosion_flash_drawn`, ui.explosion-flash); at Off none is
-  listed, and the frame is drawn as without flashes. A projectile of render
+  listed, and the frame is drawn as without flashes. No effect and no shot
+  shows on the black past the map: one whose place is there is not listed
+  (`shows_off_map`), and an effect's picture ends where the map does
+  (`SpriteDraw::ends_with_map`). A turned view draws a flash on the ground
+  along its camera's rays, round about the fireball, and moves each
+  explosion's card towards the camera, clear of the ground and of what
+  stands in it, where it shows in the same place (`step_effects`,
+  `renderer_live_scene.cpp`); the fire of a feature that is destroyed faces
+  the camera as an effect does. A projectile of render
   type 2 draws a lens among the other projectiles (`draw_world_lens`): the
   five by five map pixels at its centre spread out from it, read from the
   frame as it stood, as the game draws them. Its centre is raised by half
@@ -2936,7 +2944,9 @@ prompts, Settings › Updates and the headers name one state with one size.
   selection lines (`SpriteFrame`, `runtime_full_sprites.cpp`), each flash a
   quad from its lit cell (`DrawMode::lit`) drawn by the lighten blend, which
   makes what is under it one more than row/30 as bright, at half that
-  Reduced, each sprite a quad from its
+  Reduced, and where flashes overlap covers it with white instead
+  (`stacked_share`), so that they pale as the light table's do and leave no
+  rim of another colour, each sprite a quad from its
   cell on the sprite pages (`src/present/gpu-world`, keyed by the frame
   the planner drew from) drawn by premultiplied alpha, at a vertex alpha
   of one half where the planner blends it through the alpha table, so the
