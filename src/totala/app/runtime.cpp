@@ -2793,11 +2793,16 @@ void Runtime::rebuild_surface() {
         const auto frame = widget_gaf_frames_.find(name);
         const auto text_stage = widget_text_stages_.find(name);
         const auto sprite = widget_sprites_.find(name);
+        // Only a button with stages, or a control given a picture at run
+        // time, shows the frame of its number. Any other button shows its
+        // face by its condition: the open Options page's stays bright.
+        const bool own_frame =
+            frame != widget_gaf_frames_.end() &&
+            (button == nullptr || button->stages != 0 || sprite != widget_sprites_.end());
         presentation.push_back(
             {name,
              condition,
-             frame == widget_gaf_frames_.end() ? std::nullopt
-                                               : std::optional<std::size_t>(frame->second),
+             own_frame ? std::optional<std::size_t>(frame->second) : std::nullopt,
              text_stage == widget_text_stages_.end()
                  ? std::nullopt
                  : std::optional<std::size_t>(text_stage->second),

@@ -1477,8 +1477,10 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
             load(Screen::main_menu);
         return true;
     }
-    // Any other key may be the quick key of one of the panel's buttons.
-    return frontend_has_keyboard() && press_frontend_gui_action(key);
+    // Any other key may be the quick key of one of the panel's buttons, or the
+    // letter marked in a button's label.
+    return frontend_has_keyboard() &&
+           (press_frontend_label_letter(key) || press_frontend_gui_action(key));
 }
 
 bool Runtime::take_wheel_actions() {
@@ -1537,6 +1539,30 @@ bool Runtime::answer_menu_list_wheel(float wheel_y) {
             campaign_mission_first_visible_ = selected_mission_index_;
         select_frontend_list_row("Missions", selected_mission_index_);
         rebuild_surface();
+        return true;
+    }
+    return false;
+}
+
+bool Runtime::press_frontend_label_letter(const SDL_KeyboardEvent& key) {
+    if (key.repeat || (key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0 ||
+        key.key == SDLK_UNKNOWN || key.key >= SDLK_DELETE)
+        return false;
+    const auto typed = std::tolower(static_cast<int>(key.key));
+    const auto& gadgets = resources_.layout.gadgets;
+    for (const auto& gadget : gadgets) {
+        const auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields);
+        if (gadget.common.active == 0 || label == nullptr || label->quick_key == 0 ||
+            std::tolower(static_cast<unsigned char>(label->quick_key)) != typed)
+            continue;
+        const auto* linked = widget(label->link);
+        const auto* button = linked != nullptr
+                                 ? std::get_if<oa::ui::gui_layout::ButtonFields>(&linked->fields)
+                                 : nullptr;
+        if (button == nullptr || linked->common.active == 0 || button->grayed_out)
+            continue;
+        answered_key_ = static_cast<int32_t>(typed);
+        press_frontend_button(static_cast<std::size_t>(linked - gadgets.data()));
         return true;
     }
     return false;

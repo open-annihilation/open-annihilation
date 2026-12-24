@@ -13,6 +13,7 @@
 #include "oa/ui/frontend_renderer/gadget_draw.hpp"
 #include "oa/ui/frontend_renderer/main_menu_art.hpp"
 #include "oa/ui/frontend_renderer/scroll_bars.hpp"
+#include "oa/ui/gui_input/gadget_panel.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
 
 #include <algorithm>
@@ -1323,6 +1324,32 @@ translated_stage_caption(const ui::gui_layout::ButtonFields& button, std::size_t
     return data::languages::translation_of(staged_caption(button.text, stage));
 }
 
+namespace {
+
+// Gives each label linked to a control, from `first` on, the quick key its
+// caption gives it: the first letter no button and no other label holds. A
+// button with stages holds none, whatever its file names, as its label's
+// letter stands for it.
+void bind_label_quick_keys(std::vector<ui::gui_layout::Gadget>& gadgets, std::size_t first) {
+    for (auto index = first; index < gadgets.size(); ++index) {
+        auto* label = std::get_if<ui::gui_layout::LabelFields>(&gadgets[index].fields);
+        if (label == nullptr || label->link.empty())
+            continue;
+        label->quick_key = 0;
+        std::vector<int8_t> taken;
+        for (const auto& other : gadgets) {
+            if (const auto* button = std::get_if<ui::gui_layout::ButtonFields>(&other.fields);
+                button != nullptr && button->stages == 0)
+                taken.push_back(button->quick_key);
+            else if (const auto* held = std::get_if<ui::gui_layout::LabelFields>(&other.fields))
+                taken.push_back(held->quick_key);
+        }
+        label->quick_key = static_cast<int8_t>(ui::gui_input::free_quick_key(label->text, taken));
+    }
+}
+
+} // namespace
+
 void bind_screen_buttons(ScreenResources& resources, std::size_t first) {
     for (auto index = first; index < resources.layout.gadgets.size(); ++index) {
         auto& gadget = resources.layout.gadgets[index];
@@ -1335,8 +1362,20 @@ void bind_screen_buttons(ScreenResources& resources, std::size_t first) {
         } else if (gadget.common.type == ui::gui_layout::GadgetType::button) {
             gadget.common.foreground_color = 0;
             gadget.common.background_color = 0;
+            // A button with stages shows its caption at its left, before its
+            // lamps, wherever its file places it.
+            const auto* fields = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields);
+            const auto attributes = static_cast<uint32_t>(gadget.common.attributes);
+            if (fields != nullptr && fields->stages != 0 && !gadget.common.gaf_file &&
+                (attributes & ui::gui_layout::attribute::scroll_step_mask) == 0)
+                gadget.common.attributes = static_cast<int32_t>(
+                    (attributes & ~(ui::gui_layout::attribute::centered |
+                                    ui::gui_layout::attribute::right_aligned)) |
+                    ui::gui_layout::attribute::horizontal
+                );
         }
     }
+    bind_label_quick_keys(resources.layout.gadgets, first);
     fit_buttons_to_frames(resources, first);
 }
 

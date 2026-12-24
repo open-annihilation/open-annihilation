@@ -17224,6 +17224,19 @@ class Runtime final : public menu::Host,
     /// @return true when a list stepped
     bool answer_menu_list_wheel(float wheel_y);
 
+    /// Presses the button of the frontend screen whose label marks the letter
+    /// typed, as a left click released over it does.
+    ///
+    /// The letter is the quick key of an active label linked to a button, in
+    /// either case, such as the M of the skirmish setup's Mapping. It is asked
+    /// before the buttons' own quick keys, as a button with such a label shows
+    /// none. That letter with Ctrl, Alt or the system key down, or a held
+    /// key's repeat, presses nothing, nor does a grayed-out button.
+    ///
+    /// @param key the key pressed
+    /// @return true when the key pressed a button
+    bool press_frontend_label_letter(const SDL_KeyboardEvent& key);
+
     /// Presses the frontend screen's button whose quick key a key is, as a
     /// left click released over it does.
     ///

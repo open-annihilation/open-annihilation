@@ -146,7 +146,8 @@ struct LabelFields {
     std::string text;
     std::string link;
     /// The quick key of the control the label links to, underlined in the
-    /// label's text. The GUI never sets it; a screen does. 0 for none.
+    /// label's text. The GUI file never sets it; the panel's first draw or a
+    /// screen does. 0 for none.
     int8_t quick_key = 0;
     bool operator==(const LabelFields&) const = default;
 };

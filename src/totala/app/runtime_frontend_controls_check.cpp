@@ -828,6 +828,47 @@ void Runtime::check_frontend_controls() {
     snapshot("skirmish-rules");
     for (const auto& rule : rule_buttons)
         cycle_captions(rule.name);
+    // Each rule button's label marks a letter of its own under its words, and
+    // that letter presses the button, once round its stages.
+    for (const auto& rule : rule_buttons) {
+        const std::string name(rule.name);
+        auto& gadgets = resources_.layout.gadgets;
+        const auto linked = std::find_if(gadgets.begin(), gadgets.end(), [&](const auto& gadget) {
+            const auto* fields = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields);
+            return fields != nullptr && tdf_names_equal(fields->link, name);
+        });
+        require(linked != gadgets.end(), name + " has no label linked to it");
+        auto& label = std::get<oa::ui::gui_layout::LabelFields>(linked->fields);
+        const auto key = label.quick_key;
+        const auto marked = frame();
+        label.quick_key = 0;
+        rebuild_surface();
+        const auto unmarked = frame();
+        label.quick_key = key;
+        rebuild_surface();
+        const auto& place = linked->common;
+        const auto underlined =
+            changed_pixels(unmarked, marked, place.x, place.y, place.width, place.height + 4);
+        std::cout << "frontend controls check: '" << label.text << "' marks '"
+                  << (key != 0 ? static_cast<char>(key) : ' ') << "', " << underlined
+                  << " pixels under it\n";
+        expect(underlined != 0, "the label '" + label.text + "' marks no letter");
+        if (key == 0)
+            continue;
+        const auto typed = static_cast<SDL_Keycode>(std::tolower(static_cast<unsigned char>(key)));
+        const auto first = caption(name);
+        const auto stages =
+            std::get<oa::ui::gui_layout::ButtonFields>(gadget_named(name).fields).stages;
+        for (int8_t step = 0; step < stages; ++step) {
+            const auto shown = caption(name);
+            type_key(typed);
+            expect(
+                caption(name) != shown,
+                "the letter under '" + label.text + "' did not press " + name
+            );
+        }
+        expect(caption(name) == first, name + " did not come back to '" + first + "'");
+    }
 
     // The first rows' controls: each click changes the row's setting, and the
     // text or frame shown for it.
@@ -943,6 +984,23 @@ void Runtime::check_frontend_controls() {
         "NEWGAME.GUI opens showing '" + caption("Difficulty") + "' for difficulty " +
             std::to_string(preferences_.difficulty)
     );
+    {
+        // Its words stand at its left, as SKIRMISH.GUI's do: they are drawn
+        // within the first pixels of the button.
+        constexpr int32_t caption_start = 8;
+        auto& words = std::get<oa::ui::gui_layout::ButtonFields>(widget("Difficulty")->fields).text;
+        const auto worded = frame();
+        const auto kept = std::exchange(words, std::string());
+        rebuild_surface();
+        const auto bare = frame();
+        words = kept;
+        rebuild_surface();
+        const auto box = box_of("Difficulty");
+        const auto at_left = changed_pixels(bare, worded, box.x, box.y, caption_start, box.height);
+        std::cout << "frontend controls check: NEWGAME.GUI's Difficulty draws " << at_left
+                  << " pixels of its words at its left\n";
+        expect(at_left != 0, "NEWGAME.GUI's Difficulty does not show its words at its left");
+    }
     cycle_captions("Difficulty");
     for (std::size_t step = 0; step < kDifficultyCaptions.size(); ++step) {
         click("Difficulty");
@@ -1386,7 +1444,12 @@ void Runtime::check_frontend_controls() {
         std::cout << "frontend controls check: tab " << tab << " pressed "
                   << (pressed(tab) ? "yes" : "no") << ", " << pixels << " pixels drawn pressed\n";
         shows_tab(tab, "after " + std::string(tab) + " was clicked");
-        expect(pixels != 0, std::string(tab) + " is not drawn pressed after it was clicked");
+        // Its whole face brightens, not its words and its edge alone.
+        const auto face = box_of(tab);
+        expect(
+            pixels > static_cast<std::size_t>(face.width * face.height / 2),
+            std::string(tab) + " is not bright after it was clicked"
+        );
         park_pointer();
         snapshot("options-" + std::string(tab));
         if (tab == "VISUALS")

@@ -229,6 +229,90 @@ void test_first_draw_fits_buttons_to_frames() {
     CHECK(!oa::ui::gui_input::hit_test(menu, 2 + 8, 3 + 8).has_value());
 }
 
+// The first draw of a panel takes the caption of a button with stages to its
+// left, though NEWGAME's Difficulty asks for its middle, and leaves a plain
+// button's where its file has it. Each label linked to a control takes the
+// first letter of its caption no plain button and no other label holds, as
+// SKIRMISH's do: a button with stages holds none, whatever its file names.
+void test_first_draw_captions_and_label_keys() {
+    namespace gui = oa::ui::gui_layout;
+    namespace renderer = oa::ui::frontend_renderer;
+    constexpr uint8_t glyph_colour = 7;
+    constexpr uint8_t underline_entry = 2;
+    renderer::ScreenResources resources;
+    resources.background.width = 60;
+    resources.background.height = 80;
+    resources.background.rgb.assign(60U * 80U * 3U, 99);
+    for (std::size_t index = 0; index < 256; ++index)
+        resources.gui_palette[index * 4] = static_cast<uint8_t>(index);
+    resources.background.palette = resources.gui_palette;
+    oa::formats::fnt::Glyph glyph;
+    glyph.width = 3;
+    glyph.height = 4;
+    glyph.pixels.assign(12, glyph_colour);
+    glyph.coverage.assign(12, 1);
+    for (const char character : std::string_view("ILiMaS"))
+        resources.font.glyphs[static_cast<unsigned char>(character)] = glyph;
+    oa::ui::gui_layout::Gadget root;
+    root.common.type = gui::GadgetType::panel;
+    root.common.width = 60;
+    root.common.height = 80;
+    root.common.active = 1;
+    const auto add_button =
+        [&](std::string name, int16_t y, std::string text, char key, int stages) {
+            auto added = button(std::move(name), 5, y, 40, 10);
+            added.common.attributes = static_cast<int32_t>(gui::attribute::centered);
+            gui::ButtonFields fields;
+            fields.text = std::move(text);
+            fields.quick_key = static_cast<int8_t>(key);
+            fields.stages = static_cast<int8_t>(stages);
+            added.fields = std::move(fields);
+            resources.layout.gadgets.push_back(std::move(added));
+        };
+    const auto add_label = [&](int16_t y, std::string text, std::string link) {
+        gui::Gadget added;
+        added.common.type = gui::GadgetType::label;
+        added.common.name = "TEXT";
+        added.common.x = 5;
+        added.common.y = y;
+        added.common.width = 40;
+        added.common.height = 8;
+        added.common.active = 1;
+        added.common.attributes = static_cast<int32_t>(gui::attribute::horizontal);
+        added.fields = gui::LabelFields{"", std::move(text), std::move(link)};
+        resources.layout.gadgets.push_back(std::move(added));
+    };
+    resources.layout.gadgets = {root};
+    add_button("STAGED", 0, "I|a", 'M', 2);
+    add_button("PLAIN", 12, "S", 'S', 0);
+    add_label(24, "LL", "STAGED");
+    add_label(34, "Mi", "STAGED");
+    add_label(44, "SLi", "STAGED");
+    add_label(54, "aa", "");
+    renderer::bind_screen_buttons(resources, 0);
+
+    const auto key_of = [&](std::size_t index) {
+        return static_cast<char>(
+            std::get<gui::LabelFields>(resources.layout.gadgets[index].fields).quick_key
+        );
+    };
+    CHECK(key_of(3) == 'L');
+    CHECK(key_of(4) == 'M');
+    CHECK(key_of(5) == 'i');
+    CHECK(key_of(6) == '\0');
+
+    const auto drawn = renderer::render_screen(resources);
+    // Buttons are 40x10, text 6 high. At the left, the caption starts 3 in;
+    // the plain button's 3 wide one starts (39 - 3) / 2 + 1 in.
+    CHECK(red_at(drawn, 5 + 3, 1) == glyph_colour && red_at(drawn, 5 + 19, 1) != glyph_colour);
+    CHECK(red_at(drawn, 5 + 19, 13) == glyph_colour && red_at(drawn, 5 + 3, 13) != glyph_colour);
+    // Each key is underlined on the last of the label's six rows, over its
+    // own three columns: the first letter, or the third.
+    CHECK(red_at(drawn, 5, 29) == underline_entry && red_at(drawn, 8, 29) == 99);
+    CHECK(red_at(drawn, 11, 49) == underline_entry && red_at(drawn, 5, 49) == 99);
+    CHECK(red_at(drawn, 5, 59) == 99);
+}
+
 // An in-game panel holds commongui.gaf in its own archive and the side's
 // interface art shared (ARMOPT's buttons): a button without art of its own
 // draws BUTTONS0's frames from there. Off the pointer and under it, it shows
@@ -1783,6 +1867,7 @@ int main() {
     test_grayed_art_frame();
     test_art_keeps_frame_size();
     test_first_draw_fits_buttons_to_frames();
+    test_first_draw_captions_and_label_keys();
     test_default_art_in_panel_archive();
     test_missing_frames_draw_nothing();
     test_hold_button_takes_default_art();
