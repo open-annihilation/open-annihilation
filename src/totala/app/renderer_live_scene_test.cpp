@@ -863,13 +863,15 @@ void turned_cliff_art() {
 
 /// Two adjoining rises share one painted row. Give every row a distinct
 /// red value so a cut into the neighbouring sand shows up on either face.
-void continuous_bank() {
+void continuous_bank(
+    std::array<uint8_t, 3> heights, int first, int end, std::optional<uint8_t> shared_row = {}
+) {
     Fixture fixture;
     wide_terrain(fixture, 4, 8);
     auto& map = fixture.map;
     for (std::size_t i = 0; i < map.attributes.size(); ++i) {
         const auto row = i / map.attribute_width;
-        map.attributes[i].height = row <= 6 ? 48 : row == 7 ? 72 : 96;
+        map.attributes[i].height = heights[row <= 6 ? 0 : row == 7 ? 1 : 2];
     }
     for (std::size_t i = 0; i < map.tile_palette_indices.size(); ++i) {
         const auto tile_row = i / (tile_edge * tile_edge * map.tile_width);
@@ -890,17 +892,23 @@ void continuous_bank() {
         if (z <= 96 || z >= 128)
             continue;
         const auto red = triangle_color(scene, i)[0];
-        rock &= red >= 72 && red < 80;
+        rock &= red >= first && red < end;
         art += twice_texture_area(scene, i);
         for (const auto& point : face) {
+            // Check the ends of each fold as well as the triangle centre.
+            // A row has the same colour across the whole tile.
+            const auto x = static_cast<uint32_t>(point.terrain_x);
+            const auto y = static_cast<uint32_t>(point.v * scene.texture_height);
+            const auto offset = (static_cast<std::size_t>(y) * scene.texture_width + x) * 4;
+            const auto row = scene.texture_rgba.at(offset);
+            rock &= row >= first && row < end;
             if (point.z != 112 || point.x != 48)
                 continue;
             below |= z < 112;
             above |= z > 112;
-            const auto x = static_cast<uint32_t>(point.u * scene.texture_width);
-            const auto y = static_cast<uint32_t>(point.v * scene.texture_height);
-            const auto offset = (static_cast<std::size_t>(y) * scene.texture_width + x) * 4;
-            joined &= scene.texture_rgba.at(offset) == 76;
+            if (!shared_row)
+                shared_row = row;
+            joined &= row == *shared_row;
         }
     }
     OA_CHECK(below && above);
@@ -13389,7 +13397,9 @@ int main() {
     terrain_demand_storage_fallback();
     terrain_room_remembered();
     turned_cliff_art();
-    continuous_bank();
+    continuous_bank({48, 72, 96}, 72, 80, 76);
+    continuous_bank({48, 76, 104}, 72, 76);
+    continuous_bank({52, 76, 100}, 70, 78);
     isolated_summit();
     high_map_edge();
     moving_ground_detail();

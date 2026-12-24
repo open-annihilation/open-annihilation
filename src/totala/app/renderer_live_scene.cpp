@@ -1823,6 +1823,7 @@ struct GroundPoint {
     float brightness{1};
     float row_shift{};    ///< texture displacement on an exposed bank
     float drawn_height{}; ///< height after easing a high plain into the rim
+    float bank_offset{};  ///< shift to the centre of the available grain
 };
 
 /// A triangle clipped to a tile and a height band has at most nine corners.
@@ -1855,7 +1856,8 @@ GroundPolygon clip_ground_fixed(
                 std::lerp(previous.height, current.height, t),
                 std::lerp(previous.brightness, current.brightness, t),
                 std::lerp(previous.row_shift, current.row_shift, t),
-                std::lerp(previous.drawn_height, current.drawn_height, t)
+                std::lerp(previous.drawn_height, current.drawn_height, t),
+                std::lerp(previous.bank_offset, current.bank_offset, t)
             };
             auto& intersection = result.points[result.count - 1];
             (elevation ? intersection.height : horizontal ? intersection.x : intersection.y) = edge;
@@ -3243,10 +3245,10 @@ cliff_picture(const GroundSource& source, const FogCells& fog) {
 /// Measures the exposed bank around a shared height sample. Include
 /// both adjoining columns and a tile in either direction along the
 /// slope, so a small step on a shoulder does not interrupt the grain.
-float bank_reach(const GroundSource& source, float x, float z) {
+void bank_reach(const GroundSource& source, GroundPoint& point, float z) {
     const auto width = static_cast<int32_t>(source.map_width);
     const auto rows = static_cast<int32_t>(source.map_height);
-    const auto column = std::min(static_cast<int32_t>(x) / cell_edge, width - 1);
+    const auto column = std::min(static_cast<int32_t>(point.x) / cell_edge, width - 1);
     const auto row = std::min(static_cast<int32_t>(z) / cell_edge, rows - 1);
     int32_t steepest = 0;
     int32_t foot = 255, crest = 0, low = 255, high = 0;
@@ -3270,14 +3272,41 @@ float bank_reach(const GroundSource& source, float x, float z) {
     // A long, gentle incline can gain a tile in height without
     // losing even half of any cell's painting.
     if (steepest <= cell_edge || std::max(rise, crest - foot) < tile_edge)
-        return 0;
+        return;
     // Stay close to the painted rows of a smooth bank. On the side
     // of a peak or where less than a quarter of a tile remains painted,
     // sample a wider strip to replace the lost depth.
     constexpr float grain = cell_edge / 8.0F;
     constexpr int32_t steep = tile_edge * 3 / 2;
     const auto lost = high - low + std::max(0, rise - steep);
-    return std::min(3 * grain, grain + lost * height_lift);
+    point.row_shift = std::min(3 * grain, grain + lost * height_lift);
+
+    // Follow this rise only. Neighbouring columns tell us how much
+    // detail the bank needs, but their sand or water can start earlier.
+    const float across = std::min(1.0F, point.x / cell_edge - column);
+    const auto height = [&](int32_t r) {
+        const auto* line = source.heights.data() + static_cast<std::size_t>(r) * width;
+        return std::lerp(float(line[column]), float(line[std::min(column + 1, width - 1)]), across);
+    };
+    int32_t first = row, last = row;
+    while (first > 0 && height(first) > height(first - 1))
+        --first;
+    while (last + 1 < rows && height(last + 1) > height(last))
+        ++last;
+    if (z > last * cell_edge)
+        return;
+    const float top = first * cell_edge - height(first) * height_lift;
+    const float bottom = last * cell_edge - height(last) * height_lift;
+    // A hidden face with no painted depth still needs nearby grain.
+    if (bottom <= top)
+        return;
+    // Fit the whole fold between texel centres. Its centre and radius
+    // travel along the same edges when we cut at a height contour.
+    const float half = std::max(0.0F, (bottom - top - 1) / 2);
+    point.row_shift = std::min(point.row_shift, half);
+    const float middle = (top + bottom) / 2;
+    const float room = half - point.row_shift;
+    point.bank_offset = std::clamp(point.y, middle - room, middle + room) - point.y;
 }
 
 /// Clips a textured triangle to the tiles it samples.
@@ -3342,7 +3371,7 @@ void draw_bank(const GroundSource& source, const GroundPolygon& points, Draw& dr
             auto& point = strip.points[i];
             const float phase = (point.height - start - half) / half;
             const int32_t band = (start + half) / span;
-            point.row_shift *= band % 2 ? -phase : phase;
+            point.row_shift = point.bank_offset + point.row_shift * (band % 2 ? -phase : phase);
             point.y += point.row_shift;
         }
         for (std::size_t i = 2; i < strip.count; ++i) {
@@ -3511,8 +3540,8 @@ void draw_ground_rows(
                 // the map boundary or continues onto the rim.
                 if (backs && !extension && !draw.cliff && source.step == 1 &&
                     point.y >= cell_edge && point.y <= painted_end - cell_edge) {
-                    point.row_shift = bank_reach(source, v.x, v.z);
-                    bank |= point.row_shift > 0;
+                    bank_reach(source, point, v.z);
+                    bank |= point.row_shift > 0 || point.bank_offset != 0;
                 }
             }
             const auto& [a, b, c] = vertices;
