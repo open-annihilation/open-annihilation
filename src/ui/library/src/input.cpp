@@ -673,6 +673,16 @@ void focus_maps_search(ScreenState& state) {
     state.interaction.pointer_hid_ring = false;
 }
 
+/// Tells whether the open tab has neither a search nor another control to
+/// open on: Registries, and Active with no map installed to search.
+///
+/// @param library the model
+/// @return true for those tabs
+bool without_search(const Library& library) {
+    return library.tab == Tab::registries ||
+           (library.tab == Tab::active && active_setup(library).maps.empty());
+}
+
 /// Returns the first map link the pane shows, top to bottom and left to right.
 ///
 /// @param list the display list
@@ -924,11 +934,11 @@ show_tab(Library& library, ScreenState& state, const kit::DisplayList& list, Tab
     set_tab(library, tab);
     after_browsing(library, state, list);
     // The keys walking the tab strip stay on it. Otherwise the text focus
-    // goes to the tab's search, so the player can type at once; on the
-    // Registries tab, which has none, no focus shows until a key asks.
+    // goes to the tab's search, so the player can type at once; on a tab
+    // that has none, no focus shows until a key asks.
     if (tab_focused)
         state.interaction.focused = controls::tab_control(tab);
-    else if (tab == Tab::registries)
+    else if (without_search(library))
         state.interaction.focus_shown = false;
     else
         focus_tab_search(library, state);
@@ -2008,8 +2018,8 @@ account_question_text(Library& library, const ScreenState& state, std::string_vi
 
 } // namespace
 
-void focus_tab_search(const Library& library, ScreenState& state) noexcept {
-    if (library.tab == Tab::registries)
+void focus_tab_search(const Library& library, ScreenState& state) {
+    if (without_search(library))
         return;
     if (library.tab == Tab::games) {
         state.menu = MenuKind::none;
@@ -2703,10 +2713,10 @@ ScreenResult library_command(
             state.details_page = false;
             state.replay_page = false;
         }
-        if (active_shows(list))
-            focus_maps_search(state);
-        else
+        if (!active_shows(list))
             focus_search(state);
+        else if (kit::control_of(list, controls::active_search) != nullptr)
+            focus_maps_search(state);
         return redrawn();
     case ScreenCommand::next_tab:
     case ScreenCommand::previous_tab: {

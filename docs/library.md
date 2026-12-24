@@ -304,7 +304,7 @@ under them, so the maps pane keeps a row.
   lighter while the pointer rests on it. Choosing the link, with the
   pointer, Enter or a controller's A, opens the Maps tab with that pack
   selected and its row in view. When you have no map pack, the pane says
-  "No map packs are installed."
+  "No map packs are installed." and there is no search.
 
   The **MAPS** heading stays put, with a search field at its right,
   **Search maps**. Typing there leaves the maps whose name or pack name
@@ -316,7 +316,10 @@ under them, so the maps pane keeps a row.
 
 The badge, the title and the lines start at the top of each tile, with the
 same small padding above them and below the last line or, on a tile with a
-button, below **Change…** or **Unload mod**. A tile's lines stand a few
+button, below **Change…** or **Unload mod**. The button stands beside the
+words while the title is whole there, and under them otherwise; a title
+wider than its tile takes two or three lines, and "Built in" or "Playing" goes
+under a title that leaves it no room. A tile's lines stand a few
 points apart, as a setting's hint stands under its name. In a row, the two tiles share
 a title line and the same height, and so do maps in one row. Extra room
 stays under the shorter tile's lines. A minimap keeps its shape: it is
@@ -626,7 +629,10 @@ Windows, Linux and macOS the empty section also offers **Open a replay
 file…**, and so does the Imported filter while it shows nothing. It asks for
 a `.oademo` or a `.tad` file. iOS and Android have no such button. A filter,
 a kind or a search that shows nothing says so, and a search that matches
-nothing does not offer the button.
+nothing does not offer the button. In Kingdoms the words are "until you
+delete them.", since it removes no recording by itself, and the button asks
+for a `.tkd` file. Kingdoms has no replays on Core Prime, so its section has
+one list and no switch over it.
 
 **Opened from outside.** A `.oademo` or a `.tad` you double-click, choose
 with Open With, drop on the window, name on its own on the command line, or
@@ -690,8 +696,8 @@ The tabs are **Games**, **Active**, **Replays**, **Mods**, **Maps**, **Mutators*
 **Keys**, **Languages**, **Graphics**, **Updates** and **Registries**. Replays is third, under
 Active, with a film frame for its icon ([Replays](#replays)). Each tab after Active shows how many it
 lists under All, before a search or a tag, after its title: "Replays (28)", "Mods (11)", "Maps (2)",
-"Mutators (4)", "Brains (3)", "Keys (3)", "Languages (2)", "Graphics (1)", "Updates (2)", "Registries (2)". The
-count is drawn in the hint colour. The names are always the full ones. OA default is left out of the Keys count.
+"Mutators (4)", "Brains (3)", "Keys (4)", "Languages (2)", "Graphics (1)", "Updates (2)", "Registries (2)". The
+count is drawn in the hint colour. The names are always the full ones. OA default is one of the Keys counted.
 The open tab is a filled row with the lime bar. On a catalogue tab the search sits at the right of the heading row, at the control's height.
 When the tabs, filters and tags are taller than the list, the list scrolls, and the open tab is in view when it opens. The wheel over the list scrolls it.
 Where the widest tab's name does not fit beside its icon, the icons are left off and the names start where the icons were.

@@ -1021,7 +1021,8 @@ first, including rows the area does not show. The focus leaves that area only
 when nothing in it lies that way, and a move from outside never lands on a
 row the area hides. A control in no scroll area, such as a footer button or
 an entry of a section list, has no area of its own: every control that shows
-is searched at once. Given the scroll areas (`focus_toward` with `areas`),
+is searched at once. For a move out of an area, a control it shows in part
+lies where that part does. Given the scroll areas (`focus_toward` with `areas`),
 the arrows judge every control where it lies with the areas laid out whole:
 a row moved back by its area's offset, a control under an area's view moved
 down by its limit, every row a candidate whether its area shows it or not,

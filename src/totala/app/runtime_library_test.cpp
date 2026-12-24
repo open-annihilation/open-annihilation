@@ -503,10 +503,10 @@ library::Inputs fixture_inputs_of(const fs::path& mods, bool updates) {
     raider_facts.works_with.push_back({"ridge", {}, "Ridge"});
     inputs.listings.push_back(brain_listing("ridge-raider", "Ridge Raider", "1.0", raider_facts));
 
-    // Three key layouts, so the tab reads "Keys (3)". OA default is left out
-    // of that count. Grid is the layout in use. Lefty is installed and is
-    // not. Column is only a listing. None of them is an added package, and
-    // none of them is an update, so the OA button's counts stay as they are.
+    // Three key layouts and OA default, so the tab reads "Keys (4)". Grid is
+    // the layout in use. Lefty is installed and is not. Column is only a
+    // listing. None of them is an added package, and none of them is an
+    // update, so the OA button's counts stay as they are.
     library::KeyLayoutFacts grid_facts;
     grid_facts.own_changes = 2;
     grid_facts.tags = {"grid"};
@@ -1602,9 +1602,9 @@ void Runtime::check_library() {
                                               : &host.model.entries[host.model.visible.front()];
             require(
                 host.model.tab == library::Tab::keys && keys.has_value() &&
-                    keys->text == "Keys (3)" && first != nullptr &&
+                    keys->text == "Keys (4)" && first != nullptr &&
                     library::is_built_in_layout(first->id),
-                "the Keys tab does not read Keys (3) with OA default first" + on
+                "the Keys tab does not read Keys (4) with OA default first" + on
             );
             const std::optional<AutomationControl> built_in_row =
                 named("oa.library.row.oa-default");
@@ -1790,7 +1790,7 @@ void Runtime::check_library() {
                     change.has_value(),
                 "the Active KEYS tile does not name Grid Test" + on
             );
-            std::cout << "library check: the Keys tab reads Keys (3), USE asks where, lists what "
+            std::cout << "library check: the Keys tab reads Keys (4), USE asks where, lists what "
                          "moves and writes the preference, and the own changes are kept"
                       << on << '\n';
         }
@@ -2133,8 +2133,19 @@ void Runtime::check_library() {
             snapshot("spacing-active-" + size);
             {
                 // The line over a description is its players line, and the
-                // line over that its title, in the same column.
+                // line over that its title, in the same column. With a mod and
+                // every expansion missing, the tiles fill the page and the
+                // maps are a scroll away, so the page is scrolled to its end.
+                constexpr int32_t past_the_end = 10'000;
+                host.state.maps_scroll = past_the_end;
+                ++host.model_revision;
+                run_frame(running);
+                require(running, "a frame ended the run");
                 const kit::DisplayList list = shown_list();
+                host.state.maps_scroll = 0;
+                ++host.model_revision;
+                run_frame(running);
+                require(running, "a frame ended the run");
                 int tiles = 0;
                 for (const kit::Item& about_line : list.items) {
                     if (about_line.role != kit::Role::text || about_line.text != map_about)

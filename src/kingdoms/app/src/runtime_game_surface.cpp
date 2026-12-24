@@ -447,6 +447,9 @@ struct OaScreens::Parts {
     void scan_recordings();
     bool pump_recordings();
     void land_on_watched();
+    void choose_recording();
+    void take_recording();
+    void show_imported(const oa::data::replays::ImportResult& result);
     bool act_on_recordings(const library::ScreenResult& result);
     void ask_delete(const std::vector<std::string>& paths);
     void watch(const std::string& path);
@@ -2009,7 +2012,7 @@ void OaScreens::Parts::show_recordings() {
         prefs::load(runtime.preferences_file.value_or(prefs::default_file()))
     );
     replay_shelf::fill(library_host, source, shown);
-    shown.open_file = false;
+    shown.open_file = oa_layer::has_key_file_dialog();
     shown.export_offered = false;
     shown.core_prime_offered = false;
     library::update_replays(library_host.model);
@@ -2052,6 +2055,59 @@ void OaScreens::Parts::land_on_watched() {
     ++library_host.model_revision;
 }
 
+/// Asks for a recording with the system's dialog, and has the shelf's worker
+/// copy it into Recordings.
+void OaScreens::Parts::choose_recording() {
+    // A relay log is not offered: it is joined to the other logs beside it.
+    static constexpr std::array<SDL_DialogFileFilter, 1> kinds{{{"Replay", "tkd"}}};
+    const auto source = recordings();
+    SDL_Window* const window = layer->engine().window(this);
+    if (source.recordings.empty() || oa_layer::key_file_dialog_unanswered(false, window))
+        return;
+    oa_layer::FileQuestion question;
+    question.title =
+        library::action_text(library::Action::open_replay_file, library_host.model.text);
+    question.filters = kinds;
+    const auto picked = oa_layer::pick_file(window, question);
+    if (picked.failed)
+        replay_shelf::log("no file dialog: " + picked.error);
+    if (picked.failed || picked.cancelled)
+        return;
+    if (!replay_shelf::ask_import(library_host, source.recordings, picked.path, source.reader))
+        show_imported(
+            oa::data::replays::import_replay(source.recordings, picked.path, &source.reader)
+        );
+}
+
+/// Takes the copy the worker made of the recording the player chose.
+void OaScreens::Parts::take_recording() {
+    auto taken = replay_shelf::take_import(library_host, false);
+    // As for a read of the folder, a run without a window waits for its end.
+    while (!runtime.window && taken.busy) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        taken = replay_shelf::take_import(library_host, false);
+    }
+    if (taken.done)
+        show_imported(*taken.done);
+}
+
+/// Shows a recording opened from outside once it is in the folder, and says
+/// what became of it.
+///
+/// @param result the import
+void OaScreens::Parts::show_imported(const oa::data::replays::ImportResult& result) {
+    if (result.ok) {
+        landing = result.path;
+        watched_kept = false;
+        scan_recordings();
+        land_on_watched();
+    }
+    if (std::string told = replay_shelf::import_sentence(result); !told.empty())
+        show(
+            notice_of(std::string(interface_text("REPLAYS")), std::move(told)), "replay-import", {}
+        );
+}
+
 bool OaScreens::Parts::act_on_recordings(const library::ScreenResult& result) {
     if (!result.action)
         return false;
@@ -2070,6 +2126,9 @@ bool OaScreens::Parts::act_on_recordings(const library::ScreenResult& result) {
     case library::Action::open_replay_folder:
         if (const auto file = replay_shelf::replay_file(recordings_root(), result.replay))
             (void)open_folder(file->parent_path());
+        return true;
+    case library::Action::open_replay_file:
+        choose_recording();
         return true;
     case library::Action::turn_on_recording: {
         const auto file = runtime.preferences_file.value_or(prefs::default_file());
@@ -2592,6 +2651,7 @@ bool OaScreens::update() {
         if (games != parts.library_host.model.inputs.games)
             parts.read_library();
         (void)parts.pump_recordings();
+        parts.take_recording();
     }
     parts.pump_offers();
     parts.layer->tick();

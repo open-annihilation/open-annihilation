@@ -670,14 +670,6 @@ Replay read_replay(std::span<const uint8_t> bytes, FileKind kind) {
     return replay;
 }
 
-namespace {
-
-/// Tells which reader reads a file of a folder, by its name's ending.
-///
-/// @param name a file name or a path, '/' between folders
-/// @param reader the running game's reader; null is none
-/// @return `reader` for one of the reader's endings; without a reader, what
-///         file_kind_of says; nothing for any other name
 std::optional<FileKind> listed_kind_of(std::string_view name, const ReplayReader* reader) noexcept {
     if (reader == nullptr)
         return file_kind_of(name);
@@ -686,6 +678,8 @@ std::optional<FileKind> listed_kind_of(std::string_view name, const ReplayReader
             return FileKind::reader;
     return std::nullopt;
 }
+
+namespace {
 
 /// Drops the files a reader hides while another file of the same name is listed.
 ///

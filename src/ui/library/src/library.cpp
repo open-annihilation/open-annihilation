@@ -1898,8 +1898,7 @@ std::size_t filter_count(const Library& library, Filter filter) {
     for (std::size_t index = 0; index < kept.size(); ++index)
         if (kept[index] && !is_base_game(library.entries[index].id) &&
             !is_built_in_language(library.entries[index].id) &&
-            !is_built_in_brain(library.entries[index].id) &&
-            !is_built_in_layout(library.entries[index].id))
+            !is_built_in_brain(library.entries[index].id))
             ++packages;
     return packages;
 }

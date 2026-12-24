@@ -1113,12 +1113,17 @@ template <typename Place>
     const Control* origin = control_of(list, origin_id);
     if (origin == nullptr)
         return no_control;
-    const Rect from_rect = place(*origin);
     // A control in no scroll area has no area of its own to search first:
     // every control is outside it.
     const bool in_area = origin->group >= 0;
 
     const auto search = [&](bool same_group) noexcept -> ControlId {
+        // Outside its scroll area, a control the area shows in part lies where
+        // that part does, so what is under the area is still beyond it.
+        const auto lies = [&](const Control& control) noexcept {
+            return same_group || whole || !in_view(control) ? place(control) : press_area(control);
+        };
+        const Rect from_rect = lies(*origin);
         bool any = false;
         bool best_in_beam = false;
         int64_t best_rank = 0;
@@ -1150,7 +1155,7 @@ template <typename Place>
                 if (control == nullptr || !control->focusable || !control->enabled)
                     continue;
                 candidate = id;
-                to_rect = place(*control);
+                to_rect = lies(*control);
                 scroll_group = control->group;
                 visible = in_view(*control);
             }

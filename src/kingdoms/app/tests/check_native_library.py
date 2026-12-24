@@ -112,7 +112,7 @@ bindings:
 # Whole lines the game prints of the seeded packages.
 LINES = (
     "Library brains 1 tak-brain",
-    "Library keys 1 tak-keys",
+    "Library keys 2 tak-keys",
     "Library mutators 2 ta-range tak-range",
     "Library works-with Tak Ridge",
     "Library not-compatible ta-range",
@@ -121,7 +121,7 @@ LINES = (
 # The same lines while the mod is played.
 PLAYED_LINES = (
     "Library brains 2 ridge-brain tak-brain",
-    "Library keys 1 tak-keys",
+    "Library keys 2 tak-keys",
     "Library mutators 2 ta-range tak-range",
     "Library works-with Tak Ridge",
 )

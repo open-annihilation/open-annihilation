@@ -1207,6 +1207,28 @@ void a_greyed_card_fades_into_the_panel() {
     OA_CHECK(kit::hit(list, {20, 20}) == 3);
 }
 
+/// A button scrolled partly out of its pane lies where the rest of it shows:
+/// the arrows move from it to the footer's button beside its hidden part.
+void the_arrows_leave_a_button_that_shows_in_part() {
+    kit::DisplayList list;
+    kit::Control cut;
+    cut.id = 1;
+    cut.name = "pane.cut";
+    cut.rect = {10, 90, 60, 28};
+    cut.clip = {0, 0, 200, 100};
+    cut.enabled = true;
+    cut.focusable = true;
+    kit::Control close = cut;
+    close.id = 2;
+    close.name = "footer.close";
+    close.rect = {120, 104, 60, 28};
+    close.clip = {};
+    list.controls = {cut, close};
+    list.tab_order = {1, 2};
+    OA_CHECK(kit::focus_toward(list, 1, kit::Direction::down) == 2);
+    OA_CHECK(kit::focus_toward(list, 2, kit::Direction::up) == 1);
+}
+
 void the_arrows_move_through_a_grid_of_cards() {
     const std::vector<kit::Rect> cells = kit::card_cells({0, 0, 400, 400}, 6, 3);
     OA_CHECK(cells.size() == 6u);
@@ -1959,6 +1981,7 @@ int main() {
     cards_lie_in_a_grid();
     a_card_shows_its_placeholder_chips_and_lines();
     a_greyed_card_fades_into_the_panel();
+    the_arrows_leave_a_button_that_shows_in_part();
     the_arrows_move_through_a_grid_of_cards();
     a_hover_card_shows_its_header_rows_and_block();
     a_hover_card_points_its_arrow_from_each_side();

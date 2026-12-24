@@ -1850,7 +1850,7 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 /// latest published day, Installed those installed, playing or with an
 /// update, and Updates those with an update. Games and Active hold none. The
 /// base game entry, the built-in languages and the built-in computer player
-/// are never counted, on any tab or filter.
+/// are never counted, on any tab or filter. OA default is, where its row shows.
 ///
 /// @param library the Library
 /// @param filter the filter
@@ -1859,7 +1859,8 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 
 /// Counts what a tab lists under All, before the tag and the search, whichever tab is open.
 ///
-/// Mods, Maps, Mutators, Brains and Languages count their kind. Replays
+/// Mods, Maps, Mutators, Brains and Languages count their kind, and Keys its
+/// layouts, OA default among them. Replays
 /// counts this month's replays (replay_filter_count). Updates counts the
 /// updates that can be installed (update_count). Games and Active count none.
 /// Registries counts the registries listed, not the packages. The

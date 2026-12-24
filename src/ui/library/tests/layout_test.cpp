@@ -683,15 +683,16 @@ std::vector<const kit::Item*> title_lines_of(const kit::DisplayList& list, std::
     return lines;
 }
 
-/// Returns the smallest card face that holds a text item.
+/// Returns the smallest tile that holds a text item, by its outline: a tile's
+/// colours are the playing game's.
 ///
 /// @param list the display list
 /// @param text the item
-/// @return the face; null when none holds it
+/// @return the outline; null when none holds it
 const kit::Item* tile_around(const kit::DisplayList& list, const kit::Item& text) {
     const kit::Item* found = nullptr;
     for (const kit::Item& item : list.items) {
-        if (item.role != kit::Role::fill || item.colour != kit::colour::list_selected)
+        if (item.role != kit::Role::outline)
             continue;
         if (text.rect.x < item.rect.x || text.rect.y < item.rect.y)
             continue;
@@ -925,7 +926,7 @@ void check_frame(const fixture::NamedFrame& named) {
         // The page, once the maps are in it, holds four compact rows under the heading.
         OA_CHECK(
             first_map->clip.height >= kit::compact_metrics.control_height +
-                                          kit::compact_metrics.hint_gap +
+                                          kit::compact_metrics.space +
                                           4 * kit::compact_metrics.small_line
         );
     }
@@ -975,7 +976,7 @@ void check_frame(const fixture::NamedFrame& named) {
     const kit::Item* language_title = text_item(active_list, "Polski");
     const kit::Item* base_name = text_item(active_list, "Total Annihilation");
     if (mod_title != nullptr && mod_line != nullptr)
-        OA_CHECK(mod_title->rect.y == mod_line->rect.y + kit::metrics_of(frame.size_class).space);
+        OA_CHECK(mod_title->rect.y == mod_line->rect.y + kit::metrics_of(frame.size_class).row_gap);
     // Row one is the base game beside the language. Row two is the mod.
     if (base_name != nullptr && language_title != nullptr)
         OA_CHECK(base_name->rect.y == language_title->rect.y);
@@ -1057,7 +1058,7 @@ void check_frame(const fixture::NamedFrame& named) {
     if (atoll_tile != nullptr && ridge_tile != nullptr) {
         const int32_t side = metrics.list_row_badge + 2 * metrics.card_inset;
         const auto tile_height = [&](int32_t lines) {
-            return metrics.space + std::max(side, lines) + metrics.space;
+            return metrics.row_gap + std::max(side, lines) + metrics.row_gap;
         };
         // The players line hint_gap under the title's line, and a From line
         // a hint's step under the players line, as Settings spaces a row's
@@ -2525,7 +2526,13 @@ void active_base_game_is_a_tile() {
         OA_CHECK(mod != nullptr && mod->text == "No Mod");
         OA_CHECK(mod != nullptr && !mod->enabled && !mod->focusable);
         OA_CHECK(text_item(list, "No Mod") != nullptr);
-        OA_CHECK(text_item(list, "Total Annihilation as it was made") != nullptr);
+        // Its line is whole, on as many lines as the tile needs.
+        std::string about;
+        for (const kit::Item& item : list.items)
+            if (mod != nullptr && item.role == kit::Role::text && item.text != "No Mod" &&
+                item.font == kit::FontRole::small && kit::wholly_in(item.rect, mod->rect))
+                about += (about.empty() ? "" : " ") + item.text;
+        OA_CHECK(about.ends_with("Total Annihilation as it was made"));
         OA_CHECK(text_item(list, "Total Annihilation") != nullptr);
         OA_CHECK(text_item(list, "TA") != nullptr);
         const kit::Control* languages = fixture::named(list, "library.tab.languages");
@@ -2560,7 +2567,7 @@ void active_base_game_is_a_tile() {
         OA_CHECK(base != nullptr && base->text == "Total Annihilation · 3.1c");
         if (base != nullptr && game_title != nullptr)
             OA_CHECK(
-                game_title->rect.y == base->rect.y + kit::metrics_of(named.frame.size_class).space
+                game_title->rect.y == base->rect.y + kit::metrics_of(named.frame.size_class).row_gap
             );
         OA_CHECK(text_item(list, "No map packs are installed.") != nullptr);
         OA_CHECK(fixture::named(list, "library.active.map.1") == nullptr);
@@ -4772,8 +4779,10 @@ void locked_pill_shows_why() {
         OA_CHECK(padlock_count(list) == 1);
         std::string shown;
         for (const kit::Item& item : list.items) {
+            // The label ends where the page does; its lines are the whole reason.
             if (item.role != kit::Role::text || item.colour != kit::colour::lock ||
-                !kit::wholly_in(item.rect, lock->rect))
+                item.rect.y < lock->rect.y || item.rect.x < lock->rect.x ||
+                item.rect.x >= lock->rect.x + lock->rect.width)
                 continue;
             if (!shown.empty())
                 shown.push_back(' ');
@@ -6104,6 +6113,52 @@ lib::Library keys_library() {
     return library;
 }
 
+/// Returns words for a layout in use as wide as a row of the list.
+///
+/// @param english the English text
+/// @return the longer words, or the English
+std::string_view row_wide_in_use(void*, std::string_view english) {
+    return english == lib::words::chip_in_use ? "Used for every order given in every game this "
+                                                "computer plays, by whoever plays it "
+                                                "here, until another one is chosen"
+                                              : english;
+}
+
+/// Words for a layout in use that leave its name no room go under it, in its
+/// row and in its details, so a long translation cuts neither.
+void a_long_state_leaves_the_name_whole() {
+    lib::Inputs inputs;
+    inputs.engine = {0, 8, 0};
+    inputs.version_text = "v0.8.0";
+    lib::Library library;
+    library.text.shown = row_wide_in_use;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::keys);
+    lib::select(library, lib::built_in_layout_id());
+    lib::open_details(library);
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        if (named.frame.size_class == kit::SizeClass::compact)
+            continue;
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        const kit::ListRowLook* row = row_look_named(list, "library.row.oa-default");
+        OA_CHECK(row != nullptr && !row->chip && !row->tags.empty());
+        if (row != nullptr && !row->tags.empty())
+            OA_CHECK(row->tags.front().text == row_wide_in_use(nullptr, lib::words::chip_in_use));
+        OA_EXPECT_NONE(
+            fixture::outside_window(list, lib::window_size(named.frame)), named.name + " in use"
+        );
+        const kit::Item* name = text_item(list, "OA default");
+        const kit::Item* state = nullptr;
+        for (const kit::Item& item : list.items)
+            if (const auto* chip = std::get_if<kit::ChipLook>(&item.look);
+                chip != nullptr && chip->text == row_wide_in_use(nullptr, lib::words::chip_in_use))
+                state = &item;
+        OA_CHECK(name != nullptr && state != nullptr);
+        if (name != nullptr && state != nullptr)
+            OA_CHECK(state->rect.y >= name->rect.y + name->rect.height);
+    }
+}
+
 /// The Keys tab names its rows, its actions, the keyboard picture and the
 /// use question. Compact shows the rows and the tab on the list page, and
 /// the picture on the details page. Regular and Large show the picture in
@@ -6869,6 +6924,122 @@ void header_and_search_match_settings() {
             else
                 OA_CHECK(header->title == "OPEN ANNIHILATION" && header->second == "LIBRARY");
         }
+    }
+}
+
+/// Every section's heading, and the search on its row, stand as far under the
+/// header's line as Settings' headings do under theirs, at every size.
+void headings_stand_clear_of_the_header() {
+    constexpr int32_t settings_margin = 10;
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        lib::Library library = with_ridge();
+        for (const lib::Tab tab :
+             {lib::Tab::games,
+              lib::Tab::active,
+              lib::Tab::replays,
+              lib::Tab::mods,
+              lib::Tab::keys,
+              lib::Tab::updates,
+              lib::Tab::registries}) {
+            lib::set_tab(library, tab);
+            const kit::DisplayList list = laid_out(library, {}, named.frame);
+            int32_t header_bottom = 0;
+            const kit::Item* heading = nullptr;
+            for (const kit::Item& item : list.items) {
+                if (item.role == kit::Role::header)
+                    header_bottom = item.rect.y + item.rect.height;
+                if (item.role == kit::Role::heading && heading == nullptr)
+                    heading = &item;
+            }
+            OA_CHECK(header_bottom > 0 && heading != nullptr);
+            if (heading != nullptr)
+                OA_CHECK(heading->rect.y >= header_bottom + settings_margin);
+            if (const kit::Control* search = fixture::named(list, "library.search"))
+                OA_CHECK(search->rect.y >= header_bottom + settings_margin);
+        }
+    }
+}
+
+/// Active's tiles keep their words off their outline, stand clear of each
+/// other and of their headings, and show the game's name whole. With no map
+/// installed there is no maps search, and the tab opens with no focus.
+void active_tiles_have_room() {
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        const kit::Metrics& metrics = kit::metrics_of(named.frame.size_class);
+        lib::Inputs inputs = fixture::fixture_inputs();
+        inputs.map_packs.clear();
+        std::erase_if(inputs.installed, [](const lib::Installed& item) {
+            return item.kind == lib::Kind::map_pack;
+        });
+        inputs.games.rows[2].playing = true;
+        inputs.language = {};
+        lib::Library library;
+        lib::refresh(library, std::move(inputs));
+        lib::set_tab(library, lib::Tab::active);
+        OA_CHECK(lib::active_setup(library).maps.empty());
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), named.name + " tiles");
+        OA_EXPECT_NONE(meeting_controls(list), named.name + " tiles");
+        OA_EXPECT_NONE(order_problems(list), named.name + " tiles");
+
+        const std::vector<const kit::Item*> name =
+            title_lines_of(list, "Total Annihilation: Kingdoms");
+        OA_CHECK(!name.empty());
+        const kit::Item* tile = name.empty() ? nullptr : tile_around(list, *name.front());
+        const kit::Control* language = fixture::named(list, "library.active.language");
+        OA_CHECK(tile != nullptr);
+        OA_CHECK(language != nullptr);
+        // The language's name is whole, "Built in" beside it or under it.
+        OA_CHECK(text_item(list, "English") != nullptr);
+        if (tile != nullptr && language != nullptr) {
+            OA_CHECK(name.front()->rect.y - tile->rect.y > metrics.space);
+            OA_CHECK(language->rect.x - (tile->rect.x + tile->rect.width) >= metrics.row_gap);
+            const kit::Item* above = nullptr;
+            for (const kit::Item& item : list.items)
+                if (item.role == kit::Role::heading && item.rect.x == tile->rect.x &&
+                    item.rect.y < tile->rect.y)
+                    above = &item;
+            OA_CHECK(
+                above != nullptr &&
+                tile->rect.y - (above->rect.y + above->rect.height) >= metrics.space
+            );
+        }
+        OA_CHECK(fixture::named(list, "library.active.search") == nullptr);
+        lib::ScreenState state;
+        lib::focus_tab_search(library, state);
+        OA_CHECK(!state.interaction.focus_shown);
+        static_cast<void>(lib::library_command(library, state, list, lib::ScreenCommand::find));
+        OA_CHECK(!state.interaction.focus_shown);
+    }
+}
+
+/// A layout's keyboard lies on a face of another colour than its keys, with
+/// the card's colour nowhere against them.
+void keyboard_picture_stands_out() {
+    lib::Library library = keys_library();
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        lib::ScreenState state;
+        state.details_page = named.frame.size_class == kit::SizeClass::compact;
+        const kit::DisplayList list = laid_out(library, state, named.frame);
+        const kit::Control* picture = fixture::named(list, "library.keys.picture");
+        const kit::Item* keyboard = nullptr;
+        const kit::Item* board = nullptr;
+        for (const kit::Item& item : list.items) {
+            if (item.role == kit::Role::keyboard)
+                keyboard = &item;
+            if (item.role == kit::Role::fill && item.colour == kit::colour::list_selected &&
+                picture != nullptr && item.rect.x == picture->rect.x &&
+                item.rect.y == picture->rect.y)
+                board = &item;
+        }
+        OA_CHECK(keyboard != nullptr && board != nullptr);
+        if (keyboard == nullptr || board == nullptr)
+            continue;
+        OA_CHECK(keyboard->rect.x > board->rect.x && keyboard->rect.y > board->rect.y);
+        OA_CHECK(
+            keyboard->rect.x + keyboard->rect.width < board->rect.x + board->rect.width &&
+            keyboard->rect.y + keyboard->rect.height < board->rect.y + board->rect.height
+        );
     }
 }
 
@@ -9352,12 +9523,68 @@ void replays_without_core_prime_have_one_side() {
     library.inputs.replays.core_prime_offered = false;
     for (const fixture::NamedFrame& frame : fixture::frames()) {
         const kit::DisplayList list = laid_out(library, {}, frame.frame);
-        OA_CHECK(fixture::named(list, "library.replays.source.computer") != nullptr);
+        // One list, so nothing to switch: the menus take the first row.
+        OA_CHECK(fixture::named(list, "library.replays.source.computer") == nullptr);
         OA_CHECK(fixture::named(list, "library.replays.source.core-prime") == nullptr);
+        const kit::Control* search = fixture::named(list, "library.search");
+        const kit::Control* kinds = fixture::named(list, "library.replays.kind");
+        OA_CHECK(search != nullptr && kinds != nullptr);
+        if (search != nullptr && kinds != nullptr)
+            OA_CHECK(
+                kinds->rect.y - (search->rect.y + search->rect.height) <
+                kit::metrics_of(frame.frame.size_class).control_height
+            );
         for (const kit::Composite& composite : list.composites)
             for (const kit::ControlId part : composite.parts)
                 OA_CHECK(kit::control_of(list, part) != nullptr);
         OA_EXPECT_NONE(order_problems(list), "replays without Core Prime");
+    }
+}
+
+/// The film over an empty Replays section's words.
+///
+/// @param list the display list
+/// @return the picture; null when none is drawn
+const kit::Item* film_of(const kit::DisplayList& list) {
+    const kit::Control* status = fixture::named(list, "library.status");
+    if (status == nullptr)
+        return nullptr;
+    for (const kit::Item& item : list.items)
+        if (item.role == kit::Role::picture &&
+            item.rect.y + item.rect.height <= status->rect.y + status->rect.height &&
+            item.rect.x > status->rect.x &&
+            item.rect.x + item.rect.width < status->rect.x + status->rect.width)
+            return &item;
+    return nullptr;
+}
+
+/// With no replay, a game with Core Prime's replays and one without show the
+/// same film over the same words and offer Open a replay file; Browse Core
+/// Prime is one button more.
+void empty_replays_look_alike_with_and_without_core_prime() {
+    for (const fixture::NamedFrame& frame : fixture::frames()) {
+        lib::Library library = fixture::replay_library();
+        library.inputs.replays.rows.clear();
+        library.inputs.replays.open_file = true;
+        lib::update_replays(library);
+        lib::set_tab(library, lib::Tab::replays);
+        library.inputs.replays.core_prime_offered = true;
+        const kit::DisplayList both = laid_out(library, {}, frame.frame);
+        library.inputs.replays.core_prime_offered = false;
+        const kit::DisplayList alone = laid_out(library, {}, frame.frame);
+        for (const kit::DisplayList* list : {&both, &alone}) {
+            OA_EXPECT_NONE(fixture::texts_not_fitting(*list, fonts()), frame.name + " empty");
+            OA_EXPECT_NONE(meeting_controls(*list), frame.name + " empty");
+            OA_CHECK(fixture::named(*list, "library.action.open-replay-file") != nullptr);
+        }
+        OA_CHECK(fixture::named(both, "library.action.browse-core-prime") != nullptr);
+        OA_CHECK(fixture::named(alone, "library.action.browse-core-prime") == nullptr);
+        const kit::Item* film = film_of(both);
+        const kit::Item* other = film_of(alone);
+        OA_CHECK(film != nullptr && other != nullptr);
+        if (film != nullptr && other != nullptr &&
+            frame.frame.size_class != kit::SizeClass::compact)
+            OA_CHECK(film->rect.width == other->rect.width);
     }
 }
 
@@ -9368,7 +9595,9 @@ void composites_group_the_stops() {
     const std::vector<fixture::NamedFrame> frames = fixture::frames();
     lib::Library active_library = with_ridge();
     lib::set_tab(active_library, lib::Tab::active);
-    const kit::DisplayList active = laid_out(active_library, {}, frames[1].frame);
+    // A page tall enough to show the maps with their search and links.
+    const kit::Frame tall{{0, 0, 960, 900}, kit::SizeClass::large, 100};
+    const kit::DisplayList active = laid_out(active_library, {}, tall);
     std::vector<std::string> names;
     for (const kit::ControlId id : active.tab_order) {
         if (const kit::Control* control = kit::control_of(active, id))
@@ -9495,8 +9724,12 @@ int main() {
     mutators_tab_holds_its_invariants();
     brains_tab_holds_its_invariants();
     keys_tab_names_its_controls();
+    a_long_state_leaves_the_name_whole();
     shell_takes_kit_2_sizes();
     header_and_search_match_settings();
+    headings_stand_clear_of_the_header();
+    active_tiles_have_room();
+    keyboard_picture_stands_out();
     details_say_the_state_once();
     an_own_layouts_row_keeps_its_summary();
     a_shader_row_names_its_author_and_games();
@@ -9523,6 +9756,7 @@ int main() {
     composites_group_the_stops();
     replay_switch_and_core_filters_are_stops();
     replays_without_core_prime_have_one_side();
+    empty_replays_look_alike_with_and_without_core_prime();
     pressing_rows_selects_and_never_gets();
     the_title_bar_holds_a_close_mark();
     row_icons_are_get_and_update();

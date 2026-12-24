@@ -403,12 +403,13 @@ entry_row_shown(const Library& library, const kit::DisplayList& list, const Entr
 
 /// Focuses the Games entry on Games and the search where present: the maps search
 /// on the Active tab, the catalogue search on a catalogue tab. The Registries
-/// tab has no search, and the focus stays where it is. A host calls it as it
+/// tab, and the Active tab with no map installed, have no search, and the
+/// focus stays where it is. A host calls it as it
 /// opens the Library; a tab opened inside the Library does it itself.
 ///
 /// @param library the model, its tab open
 /// @param[in,out] state the screen's state; its focus changes
-void focus_tab_search(const Library& library, ScreenState& state) noexcept;
+void focus_tab_search(const Library& library, ScreenState& state);
 
 /// Returns the search field while it has the focus, over which a host keeps
 /// the system's text input started. On the Active tab that field is the maps

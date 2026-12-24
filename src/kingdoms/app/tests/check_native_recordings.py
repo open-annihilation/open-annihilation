@@ -13,6 +13,9 @@ its game and player, and says why the third cannot be watched.
 Watch leaves no Library over the battle, and Stop watching comes back to the
 recording that played. A log the player keeps stays kept once it has become a
 recording. Delete asks first and moves the file to the trash.
+
+An empty list offers Open a replay file. The recording chosen in the system's dialog
+is copied into the folder and is in the list.
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -47,7 +50,7 @@ NEWER = "The recording was made by a newer version of Open Annihilation."
 KEEP = (180, 383)
 DELETE = (263, 383)
 CONFIRM = (371, 281)
-SECOND_ROW = (380, 270)
+SECOND_ROW = (380, 248)
 # Noon today, so that This month lists every recording and no run crosses into
 # another day's group. The recording of a later version is a minute newer.
 NOON = int(time.mktime((*time.localtime()[:3], 12, 0, 0, 0, 0, -1)))
@@ -64,6 +67,16 @@ def expect(report, name, words, label):
     said = shown(report, name)
     if said is None or not said.startswith(words):
         sys.exit(f"{label}: {name} says {said!r}, not {words!r}\n{report}")
+
+
+def middle(report, name):
+    """The middle of a control in the last picture of the Library."""
+    last = report.rsplit("Dialog oa_library ", 1)[-1]
+    found = re.search(rf"^Dialog control {re.escape(name)} (\d+) (\d+) (\d+) (\d+)$", last, re.MULTILINE)
+    if found is None:
+        sys.exit(f"no control {name}\n{report}")
+    x, y, width, height = map(int, found.groups())
+    return x + width // 2, y + height // 2
 
 
 def recorded_today(source, version=None):
@@ -186,6 +199,50 @@ def check_refused(check, newer):
     expect(out, "library.tab.replays", "Replays (0)", "after Delete")
 
 
+def check_opened(check, home, game, newer):
+    """An empty list offers Open a replay file; the one chosen is copied and shown."""
+    label = "the empty list"
+    out, _ = check.game("empty", {}, OPEN_RECORDINGS, 14)
+    expect(out, "library.status", "No replays yet.", label)
+    expect(out, "library.action.open-replay-file", "Open a replay file", label)
+    open_file = middle(out, "library.action.open-replay-file")
+    if "library.replays.source." in out:
+        sys.exit(f"one list has a switch\n{out}")
+    # Elsewhere the system's own dialog asks, and nobody would answer it.
+    if not sys.platform.startswith("linux"):
+        return
+    for name, data in (("chosen", game), ("refused-file", newer)):
+        picked = home / f"{name}-picked"
+        picked.mkdir()
+        (picked / f"{name}.tkd").write_bytes(data)
+        # SDL asks for a file with the program zenity where it is told to.
+        asked = picked / "zenity"
+        asked.write_text(
+            f'#!/bin/sh\ncase " $* " in\n*" --version "*) echo 4.0.1 ;;\n'
+            f"*) echo '{picked / name}.tkd' ;;\nesac\n",
+            encoding="utf-8",
+        )
+        asked.chmod(0o755)
+        told = Check(
+            ["env", "SDL_FILE_DIALOG_DRIVER=zenity", f"PATH={picked}{os.pathsep}{os.environ['PATH']}",
+             *check.command],
+            home,
+        )
+        # Escape closes the notice of what became of it, and the list shows again.
+        events = [*OPEN_RECORDINGS, (11, click(*open_file)), (15, press_escape())]
+        out, folder = told.game(name, {}, events, 20)
+        copy = folder.parent / "Imported" / f"{name}.tkd"
+        if name == "chosen":
+            if not copy.exists() or copy.read_bytes() != bytes(data):
+                sys.exit(f"the chosen recording was not copied\n{out}")
+            require(out, ["Added abnar's terrace to Replays"], "the chosen recording")
+            expect(out, "library.row.replay.1", GAME_ROW, "the chosen recording")
+        else:
+            if copy.exists():
+                sys.exit(f"a recording that cannot be watched was copied\n{out}")
+            require(out, [NEWER], "the refused file")
+
+
 def main(argv):
     args = list(argv)
     if "--" not in args or "--home" not in args:
@@ -207,10 +264,11 @@ def main(argv):
             pool.submit(check_watch, check, game, newer),
             pool.submit(check_log, check, log),
             pool.submit(check_refused, check, newer),
+            pool.submit(check_opened, check, home, game, newer),
         ]
         for part in parts:
             part.result()
-    print("recordings check: listed, watched, kept, refused and deleted in the Library")
+    print("recordings check: listed, watched, kept, refused, deleted and opened in the Library")
     return 0
 
 

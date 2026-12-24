@@ -124,6 +124,8 @@ only `.oademo` and `.tad` files are listed.
   sentence that says so. It never throws. A long replay is read to its end a
   piece at a time and copied a piece at a time; a long `.oademo` whose
   recording holds sector 6 is cleaned as an export cleans it and written again.
+  With a game's own reader (`ReplayReader`) it takes that game's files alone
+  and copies them as they are.
 - `oa/data/replays/long_replay.hpp` reads and exports replays a piece at a
   time. `ReplayFile` gives a file as a replay's source, read at offsets, or as
   a recording read in order; `ReplayOutput` writes a replay at offsets, or

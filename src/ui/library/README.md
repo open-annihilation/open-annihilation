@@ -130,8 +130,8 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     offers Open in Brain Lab (off during a game). Keys lists OA default first
     (`@oa-default`), then every key layout the player has or a registry
     lists. OA default is not a package: it shows on Keys under All and
-    Installed only, and it is left out of every count. While it is the
-    layout in use it offers Edit keys…, and while it is not it offers Use.
+    Installed only, and it is counted there, so the count is the rows
+    listed. While it is the layout in use it offers Edit keys…, and while it is not it offers Use.
     Layouts made for the mod being played come next. A player's own
     changes are a line on the layout they sit on, not an entry. Use asks
     first (`open_key_use`), where first: every game or only the mod being
@@ -454,7 +454,8 @@ recording setting). Its state is `Library::replays` (`ReplayView`).
 A replay with a `title` shows it in place of its map, and one with a `refusal`
 shows that sentence as why it cannot be watched. A game that cannot export its
 recordings, or has none on Core Prime, clears `export_offered` or
-`core_prime_offered`, and the section leaves those controls out.
+`core_prime_offered`, and the section leaves those controls out; without
+Core Prime there is one list, so the switch over it goes too.
 
 - `Tab::replays` is second, after Active. It lists no package: `visible` is
   empty there and no entry is selected. `tab_count` counts this month's
@@ -660,8 +661,13 @@ recordings, or has none on Core Prime, clears `export_offered` or
     accent and lighter while hovered. A minimap is
     fitted in its square, centred, and the letterbox is the list's well
     colour. Badge, title and lines start
-    at the top of the tile, a space in from its edges, with the same space
-    below the last line or the button. A tile's lines are spaced as
+    at the top of the tile, `row_gap` in from its edges, with the same space
+    below the last line or the button. Tiles stand `row_gap` apart, a
+    heading a space over its tiles and two spaces under the group above.
+    Change… stands beside the words only while the title is whole there, and
+    a title wider than the tile takes up to three lines (`tile_form`). A pill the
+    title leaves no room for, such as a language's "Built in" at Compact, is
+    a line under it. A tile's lines are spaced as
     Settings spaces a row's label and its hints: a line in the small font
     `hint_gap` under the title, and each next one a hint's step under it
     (`hint_gap` at least on a map tile), and a pill on the title's line
@@ -751,7 +757,9 @@ recordings, or has none on Core Prime, clears `export_offered` or
     that row's right at `control_height` (28/34/38), as Settings' buttons
     are. Games, Active and Registries have no catalogue search, and their heading
     is one small line. The Active tab's maps search is also
-    `control_height`. Buttons are `control_height` (28/34/38) in the footer,
+    `control_height`, and is left out while no map is installed. The heading
+    row stands `heading_margin` (10) under the header's rule at every size,
+    as Settings' headings do. Buttons are `control_height` (28/34/38) in the footer,
     on the Updates line and over the Registries cards, and the footer
     itself, a rule and a band of `window_footer_height` (48) at Regular and
     Large, and at Compact the controls with a space above and below (36),
@@ -760,8 +768,7 @@ recordings, or has none on Core Prime, clears `export_offered` or
     `row_gap` apart. The header is Kit 2's window header
     (`window_header_height`, 36, through `HeaderLook::height`) at Regular
     and Large; Compact keeps the kit's Compact band (26), since ten points
-    more would cost its list a row and leave the Active page's lowest
-    controls over the footer's, where no arrow passes them.
+    more would cost its list a row.
   - The type, the rhythm, the chips and the buttons are Settings'. A
     button is one of Settings' buttons: its caption in the regular font,
     as wide as its words with two spaces either side and at least twice
@@ -1027,9 +1034,11 @@ recordings, or has none on Core Prime, clears `export_offered` or
   focus, over which a host keeps the system's text input started.
 - `focus_tab_search(library, state)` focuses the Games entry on opening,
   so Tab takes the first enabled action. The other sections focus the
-  catalogue search or the Active tab's maps search. Registries has none. A host calls it as it opens the Library; a tab
-  opened inside it, by the pointer, a finger, Ctrl+Tab or the controller,
-  does the same, while a key on a tab keeps the focus there.
+  catalogue search or the Active tab's maps search. Registries has none,
+  and neither has Active while no map is installed: no control is focused
+  there. A host calls it as it opens the Library; a tab opened inside it,
+  by the pointer, a finger, Ctrl+Tab or the controller, does the same,
+  while a key on a tab keeps the focus there.
 
 ## State
 

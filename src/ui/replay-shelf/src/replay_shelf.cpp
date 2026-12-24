@@ -10,6 +10,7 @@
 
 #include "oa/ui/replay_shelf/replay_shelf.hpp"
 
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/data/replays/interface_words.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/trash.hpp"
@@ -306,6 +307,7 @@ void replay_worker(void* argument) {
         bool importing = false;
         fs::path import_folder;
         fs::path import_source;
+        std::optional<replay_data::ReplayReader> import_reader;
         {
             base::threads::LockGuard guard(shelf.mutex);
             while (!shelf.stop && !shelf.due && !shelf.import_due)
@@ -318,6 +320,7 @@ void replay_worker(void* argument) {
                 shelf.import_running = true;
                 import_folder = shelf.import_recordings;
                 import_source = shelf.import_source;
+                import_reader = shelf.import_reader;
                 ++shelf.moves;
             } else {
                 shelf.due = false;
@@ -337,7 +340,9 @@ void replay_worker(void* argument) {
         if (importing) {
             replay_data::ImportResult result;
             try {
-                result = replay_data::import_replay(import_folder, import_source);
+                result = replay_data::import_replay(
+                    import_folder, import_source, import_reader ? &*import_reader : nullptr
+                );
             } catch (const std::exception& error) {
                 result.ok = false;
                 result.error = error.what();
@@ -911,13 +916,17 @@ bool reading(const oa::ui::oa_layer::LibraryHost& host) {
 }
 
 bool ask_import(
-    oa::ui::oa_layer::LibraryHost& host, const fs::path& recordings, const fs::path& file
+    oa::ui::oa_layer::LibraryHost& host,
+    const fs::path& recordings,
+    const fs::path& file,
+    std::optional<replay_data::ReplayReader> reader
 ) {
     Shelf& shelf = replay_shelf::shelf(host);
     {
         base::threads::LockGuard guard(shelf.mutex);
         shelf.import_recordings = recordings;
         shelf.import_source = file;
+        shelf.import_reader = std::move(reader);
         shelf.import_due = true;
         if (!start_replay_worker(shelf)) {
             shelf.import_due = false;
@@ -941,6 +950,21 @@ ImportTaken take_import(oa::ui::oa_layer::LibraryHost& host, bool blocked) {
         taken.busy = true;
     }
     return taken;
+}
+
+std::string import_sentence(const replay_data::ImportResult& result) {
+    if (result.ok && !result.copied)
+        return {};
+    std::string text(
+        oa::data::languages::interface_text(
+            result.ok ? replay_data::added_to_replays : std::string_view(result.sentence)
+        )
+    );
+    const std::string_view field = result.ok ? "{title}" : "{version}";
+    const std::string& value = result.ok ? result.title : result.version;
+    if (const std::size_t at = text.find(field); at != std::string::npos && !value.empty())
+        text.replace(at, field.size(), value);
+    return text;
 }
 
 } // namespace oa::ui::replay_shelf

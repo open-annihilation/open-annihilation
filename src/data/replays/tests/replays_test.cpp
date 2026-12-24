@@ -1214,6 +1214,54 @@ dirty_oademo(std::span<const uint8_t> recording, const oademo::Replay& replay) {
     return out.bytes;
 }
 
+/// Fills a replay of a made-up game whose files are its map's name, or
+/// "newer" for one it cannot play and nothing for one it cannot read.
+///
+/// @param file the file
+/// @param[in,out] replay the replay
+/// @return false for a file that cannot be read
+bool fill_made_up(void*, const fs::path& file, lib::Replay& replay) {
+    const std::vector<uint8_t> bytes = file_bytes(file);
+    replay.map.assign(bytes.begin(), bytes.end());
+    if (replay.map == "newer")
+        replay.refusal = "Made by a newer version.";
+    return !bytes.empty();
+}
+
+/// A game with a reader of its own has its recordings imported as they are:
+/// the same file is selected the second time, another of its name is numbered,
+/// and one it cannot play or read, or another game's, is refused uncopied.
+///
+/// @param scratch the scratch folder
+void a_games_own_recording_is_imported(const Scratch& scratch) {
+    const fs::path recordings = scratch.path() / "own" / "Recordings";
+    const fs::path sources = scratch.path() / "own" / "opened";
+    const lib::ReplayReader reader{nullptr, {".own"}, {}, &fill_made_up};
+    const auto write = [](const fs::path& file, std::string_view text) {
+        write_bytes(file, {reinterpret_cast<const uint8_t*>(text.data()), text.size()});
+    };
+    write(sources / "game.own", "Athri Cay");
+    const lib::ImportResult first = lib::import_replay(recordings, sources / "game.own", &reader);
+    OA_CHECK(first.ok && first.copied);
+    OA_CHECK(first.path == "Imported/game.own" && first.title == "Athri Cay");
+    OA_CHECK(file_bytes(recordings / "Imported" / "game.own") == file_bytes(sources / "game.own"));
+    const lib::ImportResult again = lib::import_replay(recordings, sources / "game.own", &reader);
+    OA_CHECK(again.ok && !again.copied && again.path == first.path);
+    write(sources / "game.own", "Abnar");
+    const lib::ImportResult other = lib::import_replay(recordings, sources / "game.own", &reader);
+    OA_CHECK(other.ok && other.copied && other.path == "Imported/game (2).own");
+
+    write(sources / "newer.own", "newer");
+    write(sources / "empty.own", "");
+    write(sources / "notes.txt", "Athri Cay");
+    const lib::ImportResult newer = lib::import_replay(recordings, sources / "newer.own", &reader);
+    OA_CHECK(!newer.ok && newer.sentence == "Made by a newer version.");
+    const lib::ImportResult empty = lib::import_replay(recordings, sources / "empty.own", &reader);
+    OA_CHECK(!empty.ok && empty.sentence == lib::file_unreadable);
+    OA_CHECK(!lib::import_replay(recordings, sources / "notes.txt", &reader).ok);
+    OA_CHECK(lib::list_folder(recordings, &reader).size() == 2);
+}
+
 /// A replay opened from outside is copied into Imported, sector 6 left out, and
 /// a second copy of the same recording is selected rather than written again.
 ///
@@ -1807,6 +1855,7 @@ int main() {
     kinds_register_by_id();
     days_group_a_list();
     an_opened_replay_is_imported(scratch);
+    a_games_own_recording_is_imported(scratch);
     retention_keeps_the_sides_of_each_span();
     exported_marks_follow_the_recording(scratch);
     an_exported_mark_keeps_a_replay_past_the_span(scratch);

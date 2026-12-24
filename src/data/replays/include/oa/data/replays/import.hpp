@@ -13,6 +13,8 @@
 
 namespace oa::data::replays {
 
+struct ReplayReader;
+
 /// What became of one replay opened from outside Recordings.
 struct ImportResult {
     /// The file was a replay this game keeps, whether or not a copy was written.
@@ -42,10 +44,18 @@ struct ImportResult {
 /// play, is refused with the sentence that says so. Any other file that does not
 /// parse is refused with `tad_unreadable`, `file_unreadable` or `file_too_large`.
 ///
+/// With the running game's reader, that game's files alone are taken: each is
+/// copied as it is, and one the reader says cannot be played is refused with
+/// the reader's own reason.
+///
 /// @param recordings the Recordings folder; `Imported` is made under it
 /// @param source the file that was opened
+/// @param reader the running game's reader; null takes `.oademo` and `.tad`
 /// @return what became of it; never throws
-[[nodiscard]] ImportResult
-import_replay(const std::filesystem::path& recordings, const std::filesystem::path& source);
+[[nodiscard]] ImportResult import_replay(
+    const std::filesystem::path& recordings,
+    const std::filesystem::path& source,
+    const ReplayReader* reader = nullptr
+);
 
 } // namespace oa::data::replays

@@ -317,6 +317,15 @@ struct ReplayReader {
     bool (*fill)(void* context, const std::filesystem::path& file, Replay& replay){};
 };
 
+/// Tells which reader reads a file of a folder, by its name's ending.
+///
+/// @param name a file name or a path, '/' between folders
+/// @param reader the running game's reader; null is none
+/// @return `reader` for one of the reader's endings; without a reader, what
+///         file_kind_of says; nothing for any other name
+[[nodiscard]] std::optional<FileKind>
+listed_kind_of(std::string_view name, const ReplayReader* reader) noexcept;
+
 /// Opens one file below Recordings and reads it.
 ///
 /// Fills `path`, `size` and `modified` from the file, then reads it as

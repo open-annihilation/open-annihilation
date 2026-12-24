@@ -46,6 +46,9 @@ namespace {
 
 // The Library's own sizes, from the design; every other size is a kit metric.
 
+/// The rows between the header's rule and the open section's heading, or the
+/// controls on its row: what Settings leaves above its own heading at every size.
+constexpr int32_t heading_margin = 10;
 /// The search field's width on the heading row, when the row has room.
 constexpr int32_t wide_search_width = 240;
 /// The Active tab's maps search, at the right of the MAPS heading, when the row has room.
@@ -1631,6 +1634,13 @@ kit::ListRowLook row_look(
                                                 {{"count", std::to_string(facts->own_changes)}}
                                             );
         std::vector<kit::ChipLook> kept;
+        // A state that leaves the name no room beside it leads the chips.
+        if (form == RowForm::large && look.chip.has_value() && !look.chip->icon.has_value() &&
+            width_of(building, kit::FontRole::regular, look.title) >
+                chip_line_room(building, look, row_width, row_height)) {
+            kept.push_back(std::move(*look.chip));
+            look.chip.reset();
+        }
         if (!made.empty())
             kept.push_back(tag_chip(made));
         if (!own.empty())
@@ -3647,10 +3657,23 @@ kit::KeyboardShape keyboard_shape_of(std::string_view keyboard, std::string_view
     return kit::KeyboardShape::ansi;
 }
 
+/// Appends a tile's face: the kit card's fill and its outline. Nothing
+/// here takes a press.
+///
+/// @param[in,out] building the layout
+/// @param rect the tile
+/// @param clip what drawing may touch
+void add_tile_face(Building& building, const kit::Rect& rect, const kit::Rect& clip) {
+    add_item(building.list, kit::Role::fill, rect, clip).colour = kit::colour::list_selected;
+    add_item(building.list, kit::Role::outline, rect, clip).colour = kit::colour::control_border;
+}
+
 /// Appends the keyboard picture of what a layout changes, and an area whose
 /// text names the keys it marks: the main block alone while every key it
-/// changes lies in that block, else the whole keyboard. Compact and the wide
-/// details both call this before the facts.
+/// changes lies in that block, else the whole keyboard. The keys' faces are
+/// the card's own colour, so the picture lies on a board, a tile's face, that
+/// they stand out from. Compact and the wide details both call this before
+/// the facts.
 ///
 /// @param[in,out] building the layout
 /// @param entry the entry
@@ -3724,10 +3747,13 @@ int32_t add_key_picture(
             key.cap.held = true;
         }
     const kit::Point unit = kit::keyboard_size(look);
-    const int32_t picture_width = width;
+    const int32_t margin = metrics.space;
+    const int32_t picture_width = std::max(width - 2 * margin, int32_t{1});
     const int32_t picture_height =
         unit.x > 0 ? std::max(picture_width * unit.y / unit.x, int32_t{1}) : int32_t{25};
-    const kit::Rect rect{left, top, picture_width, picture_height};
+    const kit::Rect board{left, top, width, picture_height + 2 * margin};
+    const kit::Rect rect{left + margin, top + margin, picture_width, picture_height};
+    add_tile_face(building, board, clip);
     const std::size_t first_item = building.list.items.size();
     const std::size_t first_control = building.list.controls.size();
     kit::add_keyboard(
@@ -3742,13 +3768,13 @@ int32_t add_key_picture(
     add_label(
         building.detail,
         controls::keys_picture,
-        kit::intersect(rect, clip),
+        kit::intersect(board, clip),
         unique_name(building, named("keys.picture")),
         named_keys,
         clip,
         controls::details_group
     );
-    return top + picture_height + metrics.paragraph_gap;
+    return board.y + board.height + metrics.paragraph_gap;
 }
 
 /// Tells whether a fact is the Rules fact.
@@ -4109,11 +4135,12 @@ int32_t add_details_content(
     const bool status_on_chip = !chip.icon && chip.text == status_words;
     const int32_t chip_width = tag_width(building, chip);
     const int32_t chip_tall = chip.icon ? metrics.state_icon_side : chip_height(metrics);
+    // A state in words that leaves the name no room goes under it.
+    const int32_t beside = text_width - chip_width - metrics.list_row_gap;
+    const bool under =
+        !chip.icon && width_of(building, kit::FontRole::regular, entry_name(entry)) > beside;
     const std::string name =
-        cut(building,
-            kit::FontRole::regular,
-            entry_name(entry),
-            text_width - chip_width - metrics.list_row_gap);
+        cut(building, kit::FontRole::regular, entry_name(entry), under ? text_width : beside);
     const int32_t name_width = width_of(building, kit::FontRole::regular, name);
     add_text(
         building,
@@ -4124,21 +4151,23 @@ int32_t add_details_content(
         kit::colour::text,
         view
     );
-    const kit::Rect chip_rect{
-        text_left + name_width + metrics.list_row_gap,
-        first + (metrics.regular_line - chip_tall) / 2,
-        chip_width,
-        chip_tall,
-    };
-    kit::add_chip(building.list, chip_rect, chip, kit::no_control, {});
-    building.list.items.back().clip = view;
     const std::vector<std::string> status =
         status_on_chip
             ? std::vector<std::string>{}
             : wrapped(building, kit::FontRole::small, status_words, text_width, wide_status_lines);
     const int32_t status_top = first + metrics.regular_line + metrics.hint_gap;
-    const int32_t status_bottom =
+    const int32_t lines_bottom =
         add_lines(building, status, text_left, status_top, text_width, status_colour(entry), view);
+    const int32_t chip_under = status.empty() ? status_top : lines_bottom + metrics.chip_gap;
+    const kit::Rect chip_rect{
+        under ? text_left : text_left + name_width + metrics.list_row_gap,
+        under ? chip_under : first + (metrics.regular_line - chip_tall) / 2,
+        under ? std::min(chip_width, text_width) : chip_width,
+        chip_tall,
+    };
+    kit::add_chip(building.list, chip_rect, chip, kit::no_control, {});
+    building.list.items.back().clip = view;
+    const int32_t status_bottom = under ? chip_rect.y + chip_rect.height : lines_bottom;
     // Automation reads the status where it is shown: the line, or the chip.
     add_label(
         building.detail,
@@ -4371,24 +4400,39 @@ int32_t active_badge_side(const kit::Metrics& metrics) {
 }
 
 /// Returns the points between an Active tile's edges and its badge, its
-/// words and its button: a space, as a list row keeps above and below its
-/// words at Compact, and Settings' row padding at Large.
+/// words and its button: a space and a half, as the rows of a window stand
+/// apart, so the words keep clear of the tile's outline.
 ///
 /// @param metrics the class's metrics
 /// @return the points
 int32_t tile_inset(const kit::Metrics& metrics) {
+    return metrics.row_gap;
+}
+
+/// Returns the points between two Active tiles, side by side or one under
+/// another.
+///
+/// @param metrics the class's metrics
+/// @return the points
+int32_t tile_gap(const kit::Metrics& metrics) {
+    return metrics.row_gap;
+}
+
+/// Returns the rows between an Active heading and its tiles: a space, less
+/// than the group above keeps, so the heading reads with what is under it.
+///
+/// @param metrics the class's metrics
+/// @return the rows, in points
+int32_t active_heading_gap(const kit::Metrics& metrics) {
     return metrics.space;
 }
 
-/// Appends a tile's face: the kit card's fill and its outline. Nothing
-/// here takes a press.
+/// Returns the rows between a group of Active tiles and the next heading.
 ///
-/// @param[in,out] building the layout
-/// @param rect the tile
-/// @param clip what drawing may touch
-void add_tile_face(Building& building, const kit::Rect& rect, const kit::Rect& clip) {
-    add_item(building.list, kit::Role::fill, rect, clip).colour = kit::colour::list_selected;
-    add_item(building.list, kit::Role::outline, rect, clip).colour = kit::colour::control_border;
+/// @param metrics the class's metrics
+/// @return the rows, in points
+int32_t active_group_gap(const kit::Metrics& metrics) {
+    return 2 * metrics.space;
 }
 
 /// One line of text on a tile.
@@ -4448,25 +4492,81 @@ first_tile_line_height(const Building& building, const std::vector<TileLine>& li
     return pill ? std::max(line, chip_height(metrics)) : line;
 }
 
-/// Tells whether an identity tile's button stands beside its words, as
-/// Settings' key layout card's buttons do: while the words keep
-/// least_beside_words beside it.
+/// The most lines an Active tile's title takes.
+constexpr std::size_t most_title_lines = 3;
+
+/// The most lines a line in the small font under that title takes.
+constexpr std::size_t most_tile_note_lines = 3;
+
+/// How an identity tile's words and button share its width.
+struct TileForm {
+    bool beside{};                 ///< the button stands beside the words
+    std::vector<TileLine> lines{}; ///< the lines, a title too wide for one split over several
+    std::string pill{};            ///< the pill on the title's line; empty for none there
+};
+
+/// Returns how an identity tile's words and button share its width. The
+/// button stands beside the words, as Settings' key layout card's buttons do,
+/// while the words keep least_beside_words beside it and the title fits
+/// there whole. A title too wide for a line with no button beside it takes
+/// up to most_title_lines, a line under it up to most_tile_note_lines, and a pill the
+/// title leaves no room for goes under it.
 ///
 /// @param building the layout
+/// @param lines the lines beside the badge, the title first
+/// @param pill the pill's words on the title's line; empty for none
 /// @param width the tile's width
 /// @param caption the button's words; empty for no button
 /// @param may_stand_beside false keeps the button under the words
-/// @return true beside, false under the words or with no button
-bool button_beside(
-    const Building& building, int32_t width, std::string_view caption, bool may_stand_beside
+/// @return where the button stands, and the lines as they are drawn
+TileForm tile_form(
+    const Building& building,
+    const std::vector<TileLine>& lines,
+    const std::string& pill,
+    int32_t width,
+    std::string_view caption,
+    bool may_stand_beside
 ) {
-    if (caption.empty() || !may_stand_beside)
-        return false;
     const kit::Metrics& metrics = *building.metrics;
-    const int32_t inset = tile_inset(metrics);
-    const int32_t words = width - 2 * inset - active_badge_side(metrics) - metrics.list_row_gap -
-                          button_width(building, caption) - button_spacing(metrics);
-    return words >= least_beside_words;
+    TileForm form{false, lines, pill};
+    int32_t pill_room = 0;
+    if (!pill.empty()) {
+        kit::PillLook look;
+        look.text = pill;
+        pill_room = pill_width_of(building, look) + metrics.list_row_gap;
+    }
+    const int32_t words =
+        width - 2 * tile_inset(metrics) - active_badge_side(metrics) - metrics.list_row_gap;
+    const int32_t title =
+        lines.empty() ? 0 : width_of(building, lines.front().font, lines.front().text);
+    if (!caption.empty() && may_stand_beside) {
+        const int32_t beside = words - button_width(building, caption) - button_spacing(metrics);
+        form.beside = beside >= least_beside_words && title + pill_room <= beside;
+    }
+    if (form.beside || words <= 0 || lines.empty())
+        return form;
+    // A pill wider than the line is left out, and the title has the line. A
+    // title that does not fit beside its pill takes the line too, and the
+    // pill's words follow it on a line of their own.
+    if (!pill.empty() && pill_room <= words && title > words - pill_room) {
+        form.pill.clear();
+        form.lines.insert(
+            form.lines.begin() + 1, TileLine{pill, kit::FontRole::small, kit::colour::hint}
+        );
+    }
+    std::vector<TileLine> split;
+    for (std::size_t index = 0; index < form.lines.size(); ++index) {
+        const TileLine& line = form.lines[index];
+        if (width_of(building, line.font, line.text) <= words) {
+            split.push_back(line);
+            continue;
+        }
+        const std::size_t most = index == 0 ? most_title_lines : most_tile_note_lines;
+        for (std::string& piece : wrapped(building, line.font, line.text, words, most))
+            split.push_back(TileLine{std::move(piece), line.font, line.ink});
+    }
+    form.lines = std::move(split);
+    return form;
 }
 
 /// Tells whether the lines after a tile's first fit beside its button
@@ -4498,27 +4598,29 @@ bool lines_fit_beside_button(
 /// it, else two spaces under every line.
 ///
 /// @param building the layout
-/// @param lines the lines beside the badge
-/// @param pill a pill stands on the first line
+/// @param tile_lines the lines beside the badge
+/// @param pill the pill's words on the first line; empty for none
 /// @param width the tile's width
 /// @param caption the button's words; empty for no button
 /// @param may_stand_beside false keeps the button at the bottom right
 /// @return the height, in points
 int32_t identity_tile_height(
     const Building& building,
-    const std::vector<TileLine>& lines,
-    bool pill,
+    const std::vector<TileLine>& tile_lines,
+    const std::string& pill,
     int32_t width,
     std::string_view caption,
     bool may_stand_beside
 ) {
     const kit::Metrics& metrics = *building.metrics;
     const int32_t inset = tile_inset(metrics);
-    const int32_t first_height = first_tile_line_height(building, lines, pill);
+    const auto [beside, lines, shown_pill] =
+        tile_form(building, tile_lines, pill, width, caption, may_stand_beside);
+    const int32_t first_height = first_tile_line_height(building, lines, !shown_pill.empty());
     const std::vector<int32_t> tops = tile_line_tops(building, lines, first_height);
     const int32_t side = active_badge_side(metrics);
     int32_t stack = std::max(side, tops.back());
-    if (!caption.empty() && !button_beside(building, width, caption, may_stand_beside)) {
+    if (!caption.empty() && !beside) {
         const int32_t words = width - 2 * inset - side - metrics.list_row_gap;
         if (lines_fit_beside_button(building, lines, words, caption))
             stack = std::max(stack, first_height + metrics.hint_gap + metrics.control_height);
@@ -4859,7 +4961,7 @@ void add_games(Building& building, const kit::Rect& area) {
 /// Appends an identity tile: a badge and lines from the top inset, a pill
 /// at the right of the title's line, and a button. As on Settings' key
 /// layout card, the button stands beside the words, centred on the badge,
-/// while the words keep their room (button_beside), and under them at the
+/// while the words keep their room (tile_form), and under them at the
 /// tile's bottom right otherwise. The label is the tile left of or above
 /// that button, so the two do not meet, and the label takes no press.
 ///
@@ -4867,7 +4969,7 @@ void add_games(Building& building, const kit::Rect& area) {
 /// @param tile the tile
 /// @param badge the badge; null for the letters
 /// @param letters the name the letters are taken from
-/// @param lines the lines beside the badge
+/// @param tile_lines the lines beside the badge
 /// @param pill the pill's words; empty for none
 /// @param pill_state the pill's colours
 /// @param button the tile holds a button
@@ -4885,7 +4987,7 @@ void add_identity_tile(
     const kit::Rect& tile,
     const Badge* badge,
     std::string_view letters,
-    const std::vector<TileLine>& lines,
+    const std::vector<TileLine>& tile_lines,
     const std::string& pill,
     kit::PillState pill_state,
     bool button,
@@ -4911,8 +5013,14 @@ void add_identity_tile(
             building, picture_of(badge), letters, {inner_left, inner_top, side, side}, clip
         );
     const bool has_button = button && !button_caption.empty();
-    const bool beside =
-        has_button && button_beside(building, tile.width, button_caption, may_stand_beside);
+    const auto [beside, lines, shown_pill] = tile_form(
+        building,
+        tile_lines,
+        pill,
+        tile.width,
+        has_button ? std::string_view(button_caption) : std::string_view{},
+        may_stand_beside
+    );
     const int32_t across = has_button ? std::min(
                                             button_width(building, button_caption),
                                             std::max(tile.width - 2 * inset, int32_t{0})
@@ -4924,9 +5032,9 @@ void add_identity_tile(
                                     : tile.x + tile.width - inset;
     const int32_t text_width = std::max(words_right - text_left, int32_t{0});
     const int32_t text_top = inner_top;
-    const int32_t first_height = first_tile_line_height(building, lines, !pill.empty());
+    const int32_t first_height = first_tile_line_height(building, lines, !shown_pill.empty());
     const int32_t pill_width = add_idle_pill(
-        building, {text_left, text_top, text_width, first_height}, pill, pill_state, clip
+        building, {text_left, text_top, text_width, first_height}, shown_pill, pill_state, clip
     );
     const int32_t first_room =
         pill_width > 0 ? std::max(text_width - pill_width - metrics.list_row_gap, int32_t{0})
@@ -5175,7 +5283,7 @@ int32_t identity_height(const Building& building, const IdentityTile& tile, int3
     return identity_tile_height(
         building,
         tile.lines,
-        !tile.pill.empty(),
+        tile.pill,
         width,
         tile.button ? std::string_view(tile.button_caption) : std::string_view{},
         tile.beside
@@ -5478,7 +5586,7 @@ int32_t place_compact_keys_line(
     add_label(
         building.detail, keys.id, kit::intersect(text_box, clip), keys.name, keys.read, clip, -1
     );
-    return top + row_height + metrics.paragraph_gap;
+    return top + row_height + active_group_gap(metrics);
 }
 
 /// Appends a heading of the Active tab, and returns the row under it.
@@ -5504,7 +5612,7 @@ int32_t add_active_heading(
         add_item(building.list, kit::Role::heading, {left, top, width, metrics.small_line}, clip);
     heading.text = drawn;
     heading.look = kit::HeadingLook{drawn};
-    return top + metrics.small_line + metrics.hint_gap;
+    return top + metrics.small_line + active_heading_gap(metrics);
 }
 
 /// Folds the Active tab's maps search, with spaces at either end left out.
@@ -5595,7 +5703,7 @@ MapGrid measure_map_grid(
     const bool one_line = building.size_class == kit::SizeClass::compact;
     MapGrid grid;
     grid.content_width = std::max(width, int32_t{0});
-    grid.gap = one_line ? 0 : metrics.card_gap;
+    grid.gap = one_line ? 0 : tile_gap(metrics);
     grid.columns =
         !one_line && building.size_class == kit::SizeClass::large && shown.size() > 1 ? 2 : 1;
     grid.left_width = grid.columns == 1 ? grid.content_width
@@ -5676,9 +5784,22 @@ void add_maps_search(Building& building, const kit::Rect& rect, const kit::Rect&
     tab_stop(building, added);
 }
 
+/// Returns the rows from the MAPS heading's top to the maps: the row the
+/// maps search shares with it, or the heading's line alone with no map to
+/// search.
+///
+/// @param metrics the class's metrics
+/// @param installed_count how many maps are installed
+/// @return the rows, in points
+int32_t maps_heading_span(const kit::Metrics& metrics, std::size_t installed_count) {
+    return (installed_count == 0 ? metrics.small_line : metrics.control_height) +
+           active_heading_gap(metrics);
+}
+
 /// Appends the MAPS heading and, at its right, the maps search, a control
 /// high as the other tabs' search is. While the search holds text, the count
-/// of tiles shown sits after the heading.
+/// of tiles shown sits after the heading. With no map installed there is
+/// nothing to search, and the heading stands alone.
 ///
 /// @param[in,out] building the layout
 /// @param left the row's left column
@@ -5700,6 +5821,12 @@ void add_maps_heading_row(
 ) {
     const Library& library = *building.library;
     const kit::Metrics& metrics = *building.metrics;
+    if (installed_count == 0) {
+        static_cast<void>(add_active_heading(
+            building, shown(library.text, words::active_heading_maps), left, top, width, clip
+        ));
+        return;
+    }
     const int32_t gap = metrics.list_row_gap;
     const std::string heading_words(shown(library.text, words::active_heading_maps));
     const int32_t heading_width = kit::tracked_width(
@@ -5751,6 +5878,15 @@ void add_maps_heading_row(
         add_maps_search(building, {field_x, top, field_width, metrics.control_height}, clip);
 }
 
+/// Returns the height of the tile the maps pane shows when it has no map to
+/// list: one line, with the other tiles' room around it.
+///
+/// @param metrics the class's metrics
+/// @return the height, in points
+int32_t maps_note_height(const kit::Metrics& metrics) {
+    return metrics.small_line + 2 * tile_inset(metrics);
+}
+
 /// Appends the line the maps pane shows when it has no tile.
 ///
 /// @param[in,out] building the layout
@@ -5766,10 +5902,9 @@ void add_maps_note(
     const kit::Rect& clip
 ) {
     const kit::Metrics& metrics = *building.metrics;
-    const int32_t inset = metrics.card_inset;
+    const int32_t inset = tile_inset(metrics);
     const int32_t inner = std::max(width - 2 * inset, int32_t{0});
-    const int32_t height = metrics.small_line + 2 * inset;
-    const kit::Rect tile{pane.x, pane.y, width, height};
+    const kit::Rect tile{pane.x, pane.y, width, maps_note_height(metrics)};
     add_tile_face(building, tile, clip);
     if (inner <= 0)
         return;
@@ -6100,21 +6235,6 @@ struct ExpansionWrap {
     bool hint{};
 };
 
-/// Returns the points between two expansion pills, side by side or one
-/// line under another: the kit's gap between chips, as a row's tags keep.
-/// Compact puts one pill on each line. With every built-in expansion those
-/// gaps set UNLOAD MOD over the footer, where no arrow can pass it, so the
-/// lines sit together.
-///
-/// @param building the layout
-/// @param pills how many pills are wrapping
-/// @return the points
-int32_t expansion_line_gap(const Building& building, std::size_t pills) {
-    if (building.size_class == kit::SizeClass::compact && pills > 6)
-        return 0;
-    return building.metrics->chip_gap;
-}
-
 /// Wraps the expansion pills into a width.
 ///
 /// @param building the layout
@@ -6126,7 +6246,7 @@ wrap_expansions(const Building& building, const ActiveContent& content, int32_t 
     const kit::Metrics& metrics = *building.metrics;
     ExpansionWrap wrap;
     const int32_t room = std::max(inner, int32_t{0});
-    const int32_t gap = expansion_line_gap(building, content.pills.size());
+    const int32_t gap = metrics.chip_gap;
     const int32_t pill_height = chip_height(metrics);
     ExpansionRow row;
     int32_t across = 0;
@@ -6157,7 +6277,7 @@ wrap_expansions(const Building& building, const ActiveContent& content, int32_t 
         wrap.rows.push_back(std::move(row));
     for (std::size_t row_index = 0; row_index < wrap.rows.size(); ++row_index) {
         if (row_index != 0)
-            wrap.rows_height += expansion_line_gap(building, content.pills.size());
+            wrap.rows_height += metrics.chip_gap;
         wrap.rows_height += wrap.rows[row_index].band;
     }
     wrap.hint = !content.hint.empty();
@@ -6264,7 +6384,7 @@ void place_expansions(
             const ExpansionPill& pill = content.pills[index];
             const int32_t width = row.widths[place];
             if (width <= 0 || index >= controls::most_expansions) {
-                column += width + expansion_line_gap(building, content.pills.size());
+                column += width + metrics.chip_gap;
                 continue;
             }
             const kit::ControlId id =
@@ -6309,9 +6429,9 @@ void place_expansions(
             control.focusable = pressable;
             control.enabled = pressable;
             tab_stop(building, control);
-            column += width + expansion_line_gap(building, content.pills.size());
+            column += width + metrics.chip_gap;
         }
-        row_y += band + expansion_line_gap(building, content.pills.size());
+        row_y += band + metrics.chip_gap;
     }
     // After the last row of pills, row_y is a line gap below it. The lock
     // and the hint each stand slider_gap below what is above them, as
@@ -6319,7 +6439,7 @@ void place_expansions(
     // hint's step apart (hint_step).
     bool placed = !wrap.rows.empty();
     if (placed)
-        row_y -= expansion_line_gap(building, content.pills.size());
+        row_y -= metrics.chip_gap;
     const int32_t step = hint_step(building);
     const std::vector<std::string> lock_lines =
         expansion_lock_lines(building, content.lock, inner_width);
@@ -6400,7 +6520,7 @@ int32_t place_fixed_identity(
     const IdentityTile base = base_tile(building, content);
     const IdentityTile language = language_tile(building, setup);
     const IdentityTile mod = mod_tile(building, setup);
-    const int32_t gap = metrics.card_gap;
+    const int32_t gap = tile_gap(metrics);
     const int32_t left_width = std::max((area.width - gap) / 2, int32_t{0});
     const int32_t right = area.x + left_width + gap;
     const int32_t right_width = std::max(area.x + area.width - right, int32_t{0});
@@ -6423,7 +6543,7 @@ int32_t place_fixed_identity(
     place_identity(building, base, {area.x, first, left_width, row1}, clip);
     place_identity(building, language, {right, first, right_width, row1}, clip);
 
-    top = first + row1 + metrics.paragraph_gap;
+    top = first + row1 + active_group_gap(metrics);
     const std::string expansions_heading = content.expansions_heading;
     const int32_t second =
         add_active_heading(building, expansions_heading, area.x, top, left_width, clip);
@@ -6443,7 +6563,7 @@ int32_t place_fixed_identity(
     place_identity(building, mod, {right, second, right_width, row2}, clip);
 
     const IdentityTile keys = keys_tile(building, setup);
-    const int32_t keys_top = second + row2 + metrics.paragraph_gap;
+    const int32_t keys_top = second + row2 + active_group_gap(metrics);
     const int32_t keys_heading = add_active_heading(
         building,
         shown(library.text, words::active_heading_keys),
@@ -6457,7 +6577,7 @@ int32_t place_fixed_identity(
     }
     const int32_t keys_height = identity_height(building, keys, area.width);
     place_identity(building, keys, {area.x, keys_heading, area.width, keys_height}, clip);
-    return keys_heading + keys_height + metrics.paragraph_gap;
+    return keys_heading + keys_height + active_group_gap(metrics);
 }
 
 /// Returns the row under the four tiles, measured without appending them.
@@ -6526,7 +6646,7 @@ void add_active(Building& building, const kit::Rect& area) {
         if (map_matches_query(setup.maps[index], query))
             matching.push_back(index);
 
-    const int32_t heading_span = metrics.control_height + metrics.hint_gap;
+    const int32_t heading_span = maps_heading_span(metrics, setup.maps.size());
     const int32_t full_bottom = measured_identity_bottom(building, setup, area);
     const int32_t pane_height = area.y + area.height - (full_bottom + heading_span);
     const bool page = pane_height < maps_rows_kept * metrics.small_line;
@@ -6538,7 +6658,7 @@ void add_active(Building& building, const kit::Rect& area) {
         const kit::Rect narrow{area.x, area.y, content_width, area.height};
         const int32_t identity_bottom = measured_identity_bottom(building, setup, narrow);
         const MapGrid grid = measure_map_grid(building, setup, matching, content_width);
-        const int32_t note_height = metrics.small_line + 2 * metrics.card_inset;
+        const int32_t note_height = maps_note_height(metrics);
         const int32_t maps_block = matching.empty() ? note_height : grid.height;
         const int32_t maps_height = heading_span + maps_block;
         const int32_t identity_span = identity_bottom - area.y;
@@ -7856,10 +7976,6 @@ void add_replays_empty(Building& building, const kit::Rect& area) {
         return used;
     };
     int32_t icon = std::min(3 * metrics.regular_line, std::max(area.height / 4, int32_t{0}));
-    // A second button takes the room the film would have used, so the empty
-    // section stays inside the window it already fitted with one button.
-    if (button_count > 1)
-        icon = std::max(icon - (metrics.row_gap + metrics.control_height), int32_t{0});
     while (icon > 0 && stack_height(icon) > area.height)
         icon = std::max(icon - metrics.regular_line, int32_t{0});
     const int32_t height = stack_height(icon);
@@ -8968,7 +9084,6 @@ replay_kind_caption(const Library& library, const std::vector<controls::MenuItem
 }
 
 /// Appends the switch over the replays list: On this computer, or On Core Prime.
-/// Where Core Prime's replays are not offered, On this computer stands alone.
 ///
 /// @param[in,out] building the layout
 /// @param row the switch's row
@@ -8990,8 +9105,6 @@ void add_replay_source(Building& building, const kit::Rect& row) {
         {},
         -1
     );
-    if (!library.inputs.replays.core_prime_offered)
-        return;
     add_button(
         building,
         building.top,
@@ -9222,10 +9335,12 @@ void add_replays(Building& building, const kit::Rect& area, const Window& window
     // The switch is the first row on both lists, so it stays under the pointer
     // that pressed it. Sign in or Sign out sits beside it when the three
     // captions fit, and on the next row when they do not. The kind and sort
-    // menus, or the planet field, follow.
+    // menus, or the planet field, follow. Where Core Prime's replays are not
+    // offered there is one list and nothing to switch, so the row is left out.
     const ReplayAccount account = replay_account(building, area.width);
     const int32_t source_gap = building.metrics->space;
-    if (account.beside) {
+    const bool switched = library.inputs.replays.core_prime_offered;
+    if (switched && account.beside) {
         const int32_t source_width = std::max(area.width - account.width - source_gap, int32_t{0});
         add_replay_source(building, {area.x, top, source_width, window.field_height});
         place_replay_account(
@@ -9233,10 +9348,11 @@ void add_replays(Building& building, const kit::Rect& area, const Window& window
             account,
             {area.x + area.width - account.width, top, account.width, window.field_height}
         );
-    } else {
+    } else if (switched) {
         add_replay_source(building, {area.x, top, area.width, window.field_height});
     }
-    top += window.field_height + window.gap;
+    if (switched)
+        top += window.field_height + window.gap;
     if (account.wanted && !account.beside) {
         const int32_t width =
             std::min(button_width(building, account.caption), std::max(area.width, int32_t{1}));
@@ -12911,7 +13027,7 @@ kit::DisplayList library_layout(
     // The Updates tab's line, count and UPDATE ALL, takes a row over its list.
     const bool updates_line = library.tab == Tab::updates;
     const int32_t updates_row = window.button_height + window.gap;
-    int32_t top = content.y;
+    int32_t top = content.y + heading_margin;
     const bool searched = catalogue || replays;
     const int32_t heading_height = searched ? window.field_height : building.metrics->small_line;
     add_section_heading(building, {content.x, top, content.width, heading_height}, searched);

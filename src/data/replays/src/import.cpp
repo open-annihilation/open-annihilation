@@ -800,9 +800,57 @@ ImportResult import_long(const fs::path& recordings, const fs::path& source, Fil
     return result;
 }
 
+/// Imports a recording of a game with a reader of its own, as it is.
+///
+/// @param recordings the Recordings folder
+/// @param source the file that was opened
+/// @param reader the game's reader
+/// @return what became of it
+ImportResult
+import_own(const fs::path& recordings, const fs::path& source, const ReplayReader& reader) {
+    const std::string name = oa::platform::path_to_utf8(source.filename());
+    if (!listed_kind_of(name, &reader))
+        return refuse(oademo::not_a_replay);
+    Replay replay;
+    replay.path = name;
+    replay.file = FileKind::reader;
+    ReplayFile file;
+    if (reader.fill == nullptr || !reader.fill(reader.context, source, replay) ||
+        !file.open(source))
+        return refuse(file_unreadable);
+    if (!replay.refusal.empty())
+        return refuse(replay.refusal);
+    const std::optional<std::string> digest = digest_in_pieces({}, file, 0);
+    if (!digest)
+        return refuse(file_unreadable);
+    ImportResult result;
+    result.sha256 = *digest;
+    result.title = replay.map.empty() ? stem_of(name) : replay.map;
+    for (const Listed& listed : list_folder(recordings, &reader)) {
+        ReplayFile there;
+        if (listed.size == file.size() && there.open(listed_file(recordings, listed)) &&
+            digest_in_pieces({}, there, 0) == digest) {
+            result.ok = true;
+            result.path = listed.path;
+            return result;
+        }
+    }
+    const auto write = [&file](const fs::path& temporary) {
+        return copy_in_pieces(temporary, {}, file, 0);
+    };
+    if (!place_import(recordings, name, write, result.path))
+        return refuse(replay_not_copied);
+    result.ok = true;
+    result.copied = true;
+    return result;
+}
+
 } // namespace
 
-ImportResult import_replay(const fs::path& recordings, const fs::path& source) {
+ImportResult
+import_replay(const fs::path& recordings, const fs::path& source, const ReplayReader* reader) {
+    if (reader != nullptr)
+        return import_own(recordings, source, *reader);
     const std::optional<FileKind> kind = file_kind_of(oa::platform::path_to_utf8(source));
     if (!kind)
         return refuse(oademo::not_a_replay);

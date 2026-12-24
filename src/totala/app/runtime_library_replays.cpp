@@ -530,34 +530,6 @@ std::string index_pass_content_stamp(Runtime& runtime);
 
 namespace {
 
-/// The catalogue's sentence with `{version}` filled.
-///
-/// @param result what the import said
-/// @return the sentence in the language shown
-std::string refusal_sentence(const replay_data::ImportResult& result) {
-    std::string text(oa::data::languages::interface_text(result.sentence));
-    if (result.version.empty())
-        return text;
-    const std::string field = "{version}";
-    const std::size_t at = text.find(field);
-    if (at != std::string::npos)
-        text.replace(at, field.size(), result.version);
-    return text;
-}
-
-/// The notice's paragraph when a replay was copied.
-///
-/// @param title the map's name
-/// @return the sentence in the language shown
-std::string added_sentence(std::string_view title) {
-    std::string text(oa::data::languages::interface_text(replay_data::added_to_replays));
-    const std::string field = "{title}";
-    const std::size_t at = text.find(field);
-    if (at != std::string::npos)
-        text.replace(at, field.size(), title);
-    return text;
-}
-
 /// Tells the player what became of a replay opened from outside.
 ///
 /// @param layer the OA layer
@@ -637,13 +609,13 @@ void Runtime::apply_opened_replay(
     }
     if (!result.ok) {
         replay_shelf::log("a replay was not imported: " + result.error);
-        show_replay_notice(oa_layer(), refusal_sentence(result));
+        show_replay_notice(oa_layer(), replay_shelf::import_sentence(result));
         return;
     }
     library_host().replay_shelf().land_path = result.path;
     open_library(library::Tab::replays);
     if (result.copied)
-        show_replay_notice(oa_layer(), added_sentence(result.title));
+        show_replay_notice(oa_layer(), replay_shelf::import_sentence(result));
     replay_shelf::log(
         std::string(result.copied ? "imported " : "selected ") + result.path + " (" + result.title +
         ")"

@@ -12,7 +12,7 @@ if(OA_BUILD_PLATFORM)
   target_compile_features(oa-ui-replay-shelf PUBLIC cxx_std_20)
   target_link_libraries(oa-ui-replay-shelf
     PUBLIC oa-data-replays oa-ui-library oa-ui-oa-layer oa-base-threads
-    PRIVATE oa-platform-shims)
+    PRIVATE oa-data-languages oa-platform-shims)
 
   if(BUILD_TESTING)
     # A bare Library host with no game behind it, over a scratch Recordings

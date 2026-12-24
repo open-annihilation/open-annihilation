@@ -47,7 +47,9 @@ struct Shelf {
     bool import_due{};                         ///< an import is asked for
     std::filesystem::path import_recordings{}; ///< the Recordings folder it copies into
     std::filesystem::path import_source{};     ///< the file it reads
-    bool import_running{};                     ///< an import is under way
+    /// Reads the file for the import. None takes `.oademo` and `.tad`.
+    std::optional<oa::data::replays::ReplayReader> import_reader{};
+    bool import_running{};                                        ///< an import is under way
     std::optional<oa::data::replays::ImportResult> import_done{}; ///< an import that ended
     std::vector<oa::data::replays::Replay> partial{}; ///< what the read under way has given so far
     std::size_t done{};                               ///< files the read under way has done
@@ -201,11 +203,14 @@ Removed remove(
 /// @param host the Library's host
 /// @param recordings the Recordings folder
 /// @param file the file to read
+/// @param reader the game's own reader, as Source::reader gives it; none takes
+///        `.oademo` and `.tad`
 /// @return false when the worker could not start; nothing is then asked for
 bool ask_import(
     oa::ui::oa_layer::LibraryHost& host,
     const std::filesystem::path& recordings,
-    const std::filesystem::path& file
+    const std::filesystem::path& file,
+    std::optional<oa::data::replays::ReplayReader> reader = std::nullopt
 );
 
 /// How an import stands.
@@ -220,6 +225,13 @@ struct ImportTaken {
 /// @param blocked the player cannot be told now: an ended import stays for a later call
 /// @return the import, or whether one is still to come
 ImportTaken take_import(oa::ui::oa_layer::LibraryHost& host, bool blocked);
+
+/// Returns what the player is told of an import that ended.
+///
+/// @param result the import
+/// @return why it was refused, or that the replay was added, in the language
+///         shown; empty when a replay already there was selected
+[[nodiscard]] std::string import_sentence(const oa::data::replays::ImportResult& result);
 
 /// Writes a line of the Replays section's to standard error, which the log keeps.
 ///

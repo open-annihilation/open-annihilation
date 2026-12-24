@@ -30,6 +30,10 @@ recordings of every mod, with the map, the players and the length. Choose one
 and press **Watch**. **Stop watching**, on the playback menu, comes back to it.
 `--play-demo FILE` plays one from the command line.
 
+While the list is empty, and under the **Imported** filter, **Open a replay file…**
+asks for a `.tkd` file from anywhere on your computer and copies it into
+**Recordings** › **Imported**.
+
 A recording is refused, with the reason, if its map is not installed, if it
 was played with another mod, or if a newer version of Open Annihilation made it.
 

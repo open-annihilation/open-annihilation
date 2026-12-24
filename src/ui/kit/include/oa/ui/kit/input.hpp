@@ -260,7 +260,9 @@ next_in_tab_order(const DisplayList& list, ControlId from, bool forward) noexcep
 /// smallest gap in the direction, then the smallest distance between centres
 /// across it, then the earlier in the declared order. With none in line, the
 /// smallest gap plus twice the gap across, a gap across of 0 when the spans
-/// meet, then the same ties. With no candidate the focus stays.
+/// meet, then the same ties. With no candidate the focus stays. For a
+/// move out of a scroll area, a control the area shows in part lies where
+/// that part does.
 ///
 /// A composite is one candidate. Its rectangle is the union of its parts,
 /// and the control returned is the part it lands on. Its parts are not

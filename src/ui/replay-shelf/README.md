@@ -47,7 +47,8 @@ each call:
   drops their rows, index entries and marks; a file the trash refuses stays.
   Neither fills the rows: the game does, since it adds its own to them.
 - `ask_import` and `take_import` copy a replay opened from outside into
-  Recordings on the same worker, ahead of a read.
+  Recordings on the same worker, ahead of a read. `import_sentence` is what
+  the player is told of it.
 - `reading(host)` is true until a read has ended and `pump` took it.
 
 A game's remaining code uses the same helpers, so there is one of each:

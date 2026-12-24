@@ -5084,9 +5084,11 @@ void test_keys() {
                                      "ridge-keys@fixture-core",
                                  })
     );
-    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == 5);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 5);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 3);
+    // The counts are the rows a player sees, OA default's among them.
+    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == library.visible.size());
+    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == 6);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 6);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 4);
     OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 1);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 2);
     lib::set_filter(library, lib::Filter::newest);
@@ -5371,7 +5373,7 @@ void test_keys() {
         OA_CHECK(again.has_value() && again->for_mod);
         lib::close_key_use(library);
     }
-    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == 5);
+    OA_CHECK(lib::tab_count(library, lib::Tab::keys) == 6);
 
     lib::set_tab(library, lib::Tab::active);
     lib::ActiveSetup playing = lib::active_setup(library);
