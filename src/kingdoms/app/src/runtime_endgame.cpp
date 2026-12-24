@@ -29,6 +29,27 @@ void begin_finish(Runtime& runtime, const MatchFinish& finish) {
     );
 }
 
+void finish_battle(Runtime& runtime, bool left) {
+    auto finish = take_battle_finish(*runtime.battle);
+    finish.left = left;
+    finish.desktop->move_pointer(runtime.battle_x, runtime.battle_y);
+    if (runtime.in_room) {
+        runtime.lan->leave();
+        runtime.finished_room = std::move(runtime.lan);
+        runtime.in_room = false;
+        runtime.in_multiplayer = false;
+        // A network battle can end behind a page that is still open.
+        runtime.options_dialog.reset();
+        runtime.information = false;
+    }
+    runtime.showing_battle = false;
+    runtime.in_setup = false;
+    runtime.sound->menu();
+    runtime.ground.pixels.clear();
+    runtime.covered_menu.reset();
+    begin_finish(runtime, finish);
+}
+
 void resume_finish(Runtime& runtime, const SkirmishFinish& position) {
     auto& store = *runtime.store;
     runtime.position = std::make_unique<SkirmishMatch>();

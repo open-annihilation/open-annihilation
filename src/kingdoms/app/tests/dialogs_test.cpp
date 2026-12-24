@@ -457,7 +457,8 @@ void scripts() {
           R"({"dialog":"","message":"Hi","steps":[]})",
           R"({"dialog":"ok","steps":[]})",
           R"({"dialog":"ok","message":42,"steps":[]})",
-          R"({"dialog":"ok","message":"Hi","language":0,"steps":[]})"})
+          R"({"dialog":"ok","message":"Hi","language":0,"steps":[]})",
+          R"({"battle_menu_preview":1,"steps":[]})"})
         OA_CHECK(!read_input_script(bad).problem.empty());
 }
 
@@ -2501,7 +2502,7 @@ void running(const fs::path& folder, const fs::path& scratch) {
     launch.input_events = scratch / "active.json";
     launch.snapshot = scratch / "active.ppm";
     // Park the cursor inside the panel so it covers none of the shaded pixels.
-    std::ofstream(launch.input_events) << R"({"steps":[
+    std::ofstream(launch.input_events) << R"({"battle_menu_preview":true,"steps":[
         {"frame":1,"events":[{"kind":"pointer_move","x":140,"y":305},
         {"kind":"key_down","scancode":59,"keycode":1073741883},
         {"kind":"pointer_move","x":320,"y":224}]},
@@ -2616,7 +2617,8 @@ void modal(const fs::path& folder, const fs::path& scratch) {
     launch.frame_limit = 6;
     launch.input_events = scratch / "events.json";
     launch.snapshot = scratch / "menu.ppm";
-    std::ofstream(launch.input_events) << R"({"dialog":"yesno","message":"A question","steps":[
+    std::ofstream(launch.input_events) << R"({"dialog":"yesno","message":"A question",
+        "battle_menu_preview":true,"steps":[
         {"frame":1,"events":[{"kind":"button_down","x":87,"y":432},{"kind":"button_up"}]},
         {"frame":2,"events":[{"kind":"pointer_move","x":140,"y":305},{"kind":"button_down"}]},
         {"frame":3,"events":[{"kind":"button_up"}]},

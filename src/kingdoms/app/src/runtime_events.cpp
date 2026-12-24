@@ -243,14 +243,18 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return true;
         }
         const bool to_room = runtime.match->room_asked();
-        if (!to_room && !runtime.match->finished())
+        const bool to_games = runtime.match->games_asked();
+        if (!to_room && !to_games && !runtime.match->finished())
             return changed;
         runtime.match.reset();
         runtime.battle.reset();
+        runtime.finished_room.reset();
         runtime.position.reset();
         runtime.frozen.reset();
         if (!open_main_menu(runtime, false))
             return false;
+        if (to_games)
+            return open_game_list(runtime);
         return !to_room || open_setup(runtime, kSkirmishScreen);
     }
     if (runtime.showing_battle && runtime.battle &&
@@ -277,7 +281,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (runtime.battle && !battle_menu_open(*runtime.battle) &&
             route_battle_touch(runtime, play))
             return true;
-        const bool held = runtime.battle && battle_menu_open(*runtime.battle);
+        const bool held = runtime.battle && battle_menu_in_front(*runtime.battle);
         // F1, the installed battle menu key, and Start open the menus, and so
         // does Escape with nothing left to take back. F2 is the installed
         // briefing key.
@@ -346,6 +350,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                     runtime.story->victory.reset();
                     return start_chapter(runtime);
                 }
+                if (runtime.in_room && !runtime.war_room_launch_active) {
+                    finish_battle(runtime, true);
+                    return true;
+                }
                 if (!return_from_battle(runtime))
                     return false;
                 if (action == BattleAction::restart)
@@ -357,7 +365,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                     close_panel(runtime);
                 return true;
             }
-            const bool opened = battle_menu_open(*runtime.battle);
+            const bool opened = battle_menu_in_front(*runtime.battle);
             if (action == BattleAction::exit_dialog) {
                 runtime.oa_screens->open_menu(
                     menus::resource(runtime.pause_mode, Destination::exit)
@@ -525,8 +533,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if ((runtime.covered_menu || runtime.paused) && !panel && (pause || resume))
         return follow_dialog(runtime, menus::dismissal(runtime.dialog));
-    if (!panel && (pause || (key && event.key == menu_keys::escape &&
-                             oa_screens.marks.menu().focus < 0 && oa_screens.escape_opens_menu())))
+    // With no battle on there is no battle menu, unless the caller or the
+    // input script supplies one.
+    const bool battle_session =
+        runtime.binding || runtime.saves || runtime.script.battle_menu_preview;
+    if (battle_session && !panel &&
+        (pause || (key && event.key == menu_keys::escape && oa_screens.marks.menu().focus < 0 &&
+                   oa_screens.escape_opens_menu())))
         return open_pause(runtime);
     if (const auto taken = take_room_slider(runtime, event))
         return *taken;

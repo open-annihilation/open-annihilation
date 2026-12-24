@@ -167,7 +167,7 @@ BattleDesktop& ui_build_ingame_menu(
 /// @param[in,out] hooks screen and widget owners
 void ui_cycle_panel(const char* file, KingdomsGame& game, ActionHooks& hooks);
 
-/// The match services the diplomacy rows read. Each one reached must be bound.
+/// The match services the rows of Diplomacy and Control read. Each one reached must be bound.
 struct AllianceHooks {
     void* context{};
     /// Returns the setup block a player's information reference names.
@@ -206,6 +206,28 @@ void ui_bind_alliance_toggles(
     Diplomacy& dialog,
     const KingdomsGame& game,
     const console::ConsoleDialog& console,
+    const gui::DesktopRecords& records,
+    const frontend::screens::ScreenHooks& screen,
+    const AllianceHooks& hooks
+);
+
+/// Fills the host's Control rows, one numbered group per player who can be put out.
+///
+/// Rows follow seat order and hold every seated player but a host, the ones
+/// whose setup is marked open too; at most eight rows are filled, and groups 0
+/// to 6 past the filled rows are hidden. Each row shows the side logo in the
+/// player's colour and the name. The dialog keeps the local player's watching
+/// flag and the count of the listed players, and the queue starts empty.
+/// @param[in,out] dialog loaded dialog; its watching flag, count and rows change
+/// @param game seats, sides and the local player
+/// @param[out] queue the players Ok will ask about
+/// @param records the dialog's windows
+/// @param screen text lock and caption services
+/// @param hooks player information and pictures
+void ui_bind_watcher_row(
+    ControlDialog& dialog,
+    const KingdomsGame& game,
+    BootQueue& queue,
     const gui::DesktopRecords& records,
     const frontend::screens::ScreenHooks& screen,
     const AllianceHooks& hooks

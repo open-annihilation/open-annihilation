@@ -49,7 +49,7 @@ target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-frame-stats-text oa-u
   oa-ui-decoded)
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
-  src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/match_turned.cpp src/renderer_ladder.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
+  src/leader_board.cpp src/widget_desk.cpp src/network_box.cpp src/diplomacy.cpp src/control_box.cpp src/match_display.cpp src/match_picture.cpp src/match_turned.cpp src/renderer_ladder.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp
   src/brain_order.cpp src/brain_play.cpp src/pad_menus.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
@@ -406,7 +406,7 @@ if(BUILD_TESTING)
     oa-kingdoms-media-video oa-kingdoms-netgame-control oa-kingdoms-netgame-records
     oa-kingdoms-netgame-match-status oa-kingdoms-sim-combat oa-kingdoms-sim-core
     oa-kingdoms-sim-scenario oa-kingdoms-data-languages oa-kingdoms-present-surface
-    oa-kingdoms-session-recording oa-formats-hpi oa-base-bytes oa-test-game-data
+    oa-kingdoms-session-recording oa-kingdoms-ui-language oa-formats-hpi oa-base-bytes oa-test-game-data
     oa-test-support oa-options
     oa-kingdoms-ui-frontend oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign
     oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-multiplayer
@@ -1291,6 +1291,16 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-lan-captures)
       set_tests_properties(native-kingdoms-lan-captures PROPERTIES TIMEOUT 400)
     endif()
+    # A network battle's menu, Control, statistics and the list of games after it.
+    if(UNIX)
+      oa_add_kingdoms_native_check(native-kingdoms-network-menu ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_network_menu.py"
+        --scratch "${oa_kingdoms_checks}/network-menu"
+        -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    endif()
+    if(TEST native-kingdoms-network-menu)
+      set_tests_properties(native-kingdoms-network-menu PROPERTIES TIMEOUT 400)
+    endif()
     # The same two games, each clicking its monarch and ordering it to open
     # ground, first headless and then in a window on the dummy driver: the
     # click selects and orders in both, and each order moves the monarch's
@@ -1305,7 +1315,7 @@ if(BUILD_TESTING)
     oa_kingdoms_hosting_checks(native-kingdoms-lan-match native-kingdoms-lan-computers
       native-kingdoms-lan-beaten
       native-kingdoms-lan-failure native-kingdoms-lan-players native-kingdoms-lan-captures
-      native-kingdoms-headless-click)
+      native-kingdoms-headless-click native-kingdoms-network-menu)
 
     # Actual placement comes from the seeded pool and the filtered unit table.
     # A separate ground capture remains available before battle composition.
@@ -3491,12 +3501,17 @@ Ticks run: 1470 of 1470.
     # the pointer just before their last frame, so that frame differs from
     # the one before it and its snapshot is the last frame's.
     function(oa_kingdoms_input_check name frames picture)
-      cmake_parse_arguments(PARSE_ARGV 3 check "HEADLESS" "" "OUTPUT;STEPS;ARGS")
+      cmake_parse_arguments(PARSE_ARGV 3 check "HEADLESS;PREVIEW" "" "OUTPUT;STEPS;ARGS")
       # A value given in parts is one text: the parts hold no list separator.
       string(REPLACE ";" "" steps "${check_STEPS}")
       string(REPLACE ";" "" output "${check_OUTPUT}")
       set(input "${oa_kingdoms_checks}/${name}.json")
-      file(WRITE "${input}" "{\"steps\": [${steps}]}\n")
+      # PREVIEW lets F2 show the battle menu's panels with no battle on.
+      set(preview "")
+      if(check_PREVIEW)
+        set(preview "\"battle_menu_preview\": true, ")
+      endif()
+      file(WRITE "${input}" "{${preview}\"steps\": [${steps}]}\n")
       set(shot "${oa_kingdoms_checks}/${name}.ppm")
       if(picture STREQUAL "absent")
         set(expect --absent "${shot}")
@@ -3613,7 +3628,7 @@ Ticks run: 1470 of 1470.
       "{\"frame\":8,\"events\":[{\"kind\":\"button_down\",\"x\":500,\"y\":368},{\"kind\":\"button_up\"}]}, "
       "{\"frame\":9,\"events\":[{\"kind\":\"pointer_move\",\"x\":320,\"y\":300}]}")
     oa_kingdoms_input_check(menu-pause-options 10 4b59fc9f2d6cc8bf4f66166e9c1354627778e99bef4c4302f448d74dc44c497d
-      HEADLESS OUTPUT "OA screen f2menusingleplayer\nGame information preview page gamesettings\n"
+      HEADLESS PREVIEW OUTPUT "OA screen f2menusingleplayer\nGame information preview page gamesettings\n"
       "Game information closed\nOptions page interfaceoptions\nOptions cancelled\n"
       "OA screen mainmenu1\n"
       STEPS

@@ -1,0 +1,190 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "network_box.hpp"
+
+#include "campaign.hpp"
+#include "widget_shift.hpp"
+#include "oa/kingdoms/app/menu_input.hpp"
+#include "oa/kingdoms/ui/frontend/profiles.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/gui/window_record.hpp"
+#include "oa/kingdoms/ui/language.hpp"
+
+#include <sstream>
+
+namespace oa::kingdoms::app {
+namespace {
+namespace gui = ui::gui;
+namespace menus = ui::ingame_menus;
+using formats::gui::Kind;
+using formats::gui::Widget;
+
+/// A check box's resting states: clear and ticked. Greyed is 0.
+constexpr int32_t box_clear = 3;
+constexpr int32_t box_ticked = 4;
+} // namespace
+
+void centre_in_battlefield(Widget& root, int32_t width, int32_t height) {
+    KingdomsWindow window{};
+    window.width = root.width;
+    window.height = root.height;
+    ui::frontend::profiles::WindowHooks place{};
+    place.move = [](void*, KingdomsWindow& w, int32_t x, int32_t y) {
+        w.left = x;
+        w.top = y;
+    };
+    ui::frontend::profiles::ui_center_in_play_area(window, {width, height}, place);
+    shift_widget(root, window.left - root.x, window.top - root.y);
+}
+
+std::string read_network_box(
+    const AssetStore& store, const char* file, int32_t width, int32_t height, Widget& root
+) {
+    if (auto problem = read_panel(store, file, root); !problem.empty())
+        return problem;
+    gui::panel::word_captions(root, [](const char* id) {
+        return ui::language::wording(nullptr, id);
+    });
+    centre_in_battlefield(root, width, height);
+    return {};
+}
+
+NetworkBox::~NetworkBox() = default;
+
+std::string NetworkBox::load(
+    const AssetStore& store, const char* file, int32_t width, int32_t height, uint32_t record_bytes
+) {
+    if (auto problem = read_network_box(store, file, width, height, root_); !problem.empty())
+        return problem;
+    desk_ = std::make_unique<WidgetDesk>(root_, width, height, record_bytes);
+    desk_->resolve_outside(this, [](void* context, oa_ref32 ref) -> uint8_t* {
+        const auto& players = static_cast<NetworkBox*>(context)->players_;
+        return reinterpret_cast<uint8_t*>(&players.info(players.context, ref));
+    });
+    const auto records = desk_->records();
+    toolkit_ = records.hooks;
+    widgets_.store = records.store;
+    widgets_.toolkit = &toolkit_;
+    widgets_.desktop = records.desktop;
+    screen_.context = this;
+    screen_.text_lock = [](void*) -> oa_ref32 { return 0; };
+    screen_.text_acquire = [](void*, oa_ref32) {};
+    screen_.text_release = [](void*, oa_ref32) {};
+    screen_.set_caption = [](void* context, KingdomsWindow& w, const char* text, int32_t flags) {
+        const auto desk = static_cast<NetworkBox*>(context)->desk_->records();
+        gui::gui_set_state_text(desk, w, w.state_index, text, flags);
+    };
+    return {};
+}
+
+menus::AllianceHooks NetworkBox::row_hooks() {
+    menus::AllianceHooks rows{};
+    rows.context = this;
+    rows.info = [](void* context, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+        const auto& players = static_cast<NetworkBox*>(context)->players_;
+        return players.info(players.context, ref);
+    };
+    rows.frame_id =
+        [](void* context, const char* file, const char* sequence, int32_t frame, int32_t flags) {
+            return static_cast<NetworkBox*>(context)->desk_->picture(file, sequence, frame, flags);
+        };
+    return rows;
+}
+
+menus::ActionHooks NetworkBox::action_hooks(void* context) {
+    return {context, widgets_, screen_, state_, dialogs_};
+}
+
+std::string NetworkBox::draw(
+    AssetStore& store, present::surface::Frame& frame, PictureCache& cache, const Dim& dim
+) {
+    dim();
+    return draw_box(store, frame, cache);
+}
+
+std::string
+NetworkBox::draw_box(AssetStore& store, present::surface::Frame& frame, PictureCache& cache) {
+    if (auto problem = draw_panel(store, root_, frame, cache); !problem.empty())
+        return problem;
+    Widget shown = root_;
+    shown.children.clear();
+    WidgetDesk::flatten(shown, root_);
+    return draw_controls(store, shown, frame, cache).problem;
+}
+
+std::string NetworkBox::take(const MenuEvent& event) {
+    if (event.kind == MenuEvent::Kind::press && !event.right)
+        return press(event.x, event.y);
+    if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape && !event.repeat)
+        return escape();
+    return {};
+}
+
+std::string NetworkBox::press(int32_t x, int32_t y) {
+    const auto ref = desk_->control_at(x, y);
+    const auto* item = ref ? desk_->widget(ref) : nullptr;
+    if (!item || ref == desk_->root())
+        return {};
+    auto& w = desk_->window(ref);
+    const auto records = desk_->records();
+    const gui::ToolkitAccess access(records.store, records.hooks, records.desktop);
+    if (item->kind == Kind::check_box) {
+        if (w.state_index == box_clear || w.state_index == box_ticked)
+            gui::toolkit_ops::window_set_state(
+                &w, w.state_index == box_clear ? box_ticked : box_clear, access
+            );
+    } else if (item->kind == Kind::button) {
+        run_button(ref);
+    } else {
+        return {};
+    }
+    desk_->apply();
+    return item->name.text;
+}
+
+std::string NetworkBox::escape() {
+    for (const auto& child : root_.children) {
+        if (child.kind != Kind::button || !same_name(child.name.text, root_.escape_key))
+            continue;
+        const auto button =
+            desk_->control_at(child.x + child.width / 2, child.y + child.height / 2);
+        if (!button || desk_->widget(button) != &child)
+            return {};
+        run_button(button);
+        desk_->apply();
+        return child.name.text;
+    }
+    return {};
+}
+
+bool NetworkBox::closed() {
+    return desk_->window(desk_->root()).close != 0;
+}
+
+std::string NetworkBox::describe() const {
+    std::ostringstream line;
+    line << title_ << " at " << root_.x << ',' << root_.y << ':';
+    for (const auto& button : root_.children)
+        if (button.kind == Kind::button)
+            line << ' ' << button.name.text << '@' << button.x + button.width / 2 << ','
+                 << button.y + button.height / 2;
+    for (const auto& row : root_.children) {
+        if (row.kind != Kind::group_box || row.name.text.size() != 1 || !row.enabled)
+            continue;
+        line << " [" << row.name.text;
+        for (const auto& child : row.children) {
+            if (child.kind == Kind::check_box)
+                line << ' ' << child.name.text << '@' << child.x + child.width / 2 << ','
+                     << child.y + child.height / 2 << '=' << child.state;
+            if (child.name.text == "PlayerName" && child.state >= 0 &&
+                static_cast<size_t>(child.state) < child.texts.size())
+                line << ' ' << child.texts[static_cast<size_t>(child.state)].text.text;
+        }
+        line << ']';
+    }
+    return line.str();
+}
+
+} // namespace oa::kingdoms::app

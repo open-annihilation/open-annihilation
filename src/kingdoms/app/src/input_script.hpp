@@ -91,6 +91,8 @@ struct SkirmishSides {
 struct InputScript {
     /// Which of the two installed main menus opens.
     bool earlier_menu{false};
+    /// F2 at the main menu shows a battle menu with no battle under it, for a check of its panels.
+    bool battle_menu_preview{false};
     /// Installed setup screen requested at the start of the run.
     std::string setup{};
     /// Optional final positions to resume at the skirmish finish wait.

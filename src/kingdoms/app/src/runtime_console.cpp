@@ -7,6 +7,7 @@
 #include "match_setup.hpp"
 
 #include "campaign.hpp"
+#include "control_box.hpp"
 #include "diplomacy.hpp"
 #include "runtime_camera.hpp"
 #include "terrain.hpp"
@@ -22,6 +23,7 @@
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/data/defs_units/categories.hpp"
 #include "oa/kingdoms/data/defs_units/expression.hpp"
+#include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/kingdoms/netgame/match_status/reports.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/netgame/records/directed_records.hpp"
@@ -320,18 +322,25 @@ void choose_battle_recipients(Setup& state) {
     state.console_recipients = true;
 }
 
-/// Opens the diplomacy dialog in a network battle; any other battle has none.
-void battle_open_diplomacy(ui::console::CommandContext& command) {
+/// Reads the match's player information for a network box.
+PlayerInfoSource player_info_source(Setup& state) {
+    return {&state, [](void* owner, oa_ref32 ref) -> KingdomsPlayerInfo& {
+                return *player_info(owner, ref);
+            }};
+}
+
+} // namespace
+
+namespace match_calls {
+
+void open_diplomacy(Setup& state) {
     constexpr int32_t network = 3;
-    auto& state = match(command.hooks.context);
-    if (state.hooks.session_kind(&state, state.game.mission) != network || state.diplomacy)
+    if (state.hooks.session_kind(&state, state.game.mission) != network || state.network_box())
         return;
     choose_battle_recipients(state);
     DiplomacyServices services{};
+    services.players = player_info_source(state);
     services.context = &state;
-    services.info = [](void* owner, oa_ref32 ref) -> KingdomsPlayerInfo& {
-        return *player_info(owner, ref);
-    };
     services.share_units = [](void* owner, uint8_t seat) {
         battle_share_units(match(owner), seat);
     };
@@ -344,7 +353,6 @@ void battle_open_diplomacy(ui::console::CommandContext& command) {
         *state.catalogue.files,
         frame.width(),
         frame.height(),
-        battle_screen_area(state).x2 - battle_screen_area(state).x1,
         state.game,
         state.console,
         services,
@@ -355,6 +363,35 @@ void battle_open_diplomacy(ui::console::CommandContext& command) {
     *state.report << "Diplomacy opened at tick " << state.game.sim_tick << ". "
                   << state.diplomacy->describe() << '\n';
 }
+
+bool may_control(Setup& state) {
+    const auto& seat = state.game.players[state.game.local_seat];
+    return state.room && seat.occupied && player_info(&state, seat.player_info)->host != 0 &&
+           netgame::launch::net_get_online_launch_block()->tournament == 0;
+}
+
+void open_control(Setup& state) {
+    if (!may_control(state) || state.network_box())
+        return;
+    const auto& frame = state.software->frame;
+    std::string problem;
+    state.control = ControlScreen::open(
+        *state.catalogue.files,
+        frame.width(),
+        frame.height(),
+        state.room->session(),
+        player_info_source(state),
+        problem
+    );
+    if (!state.control)
+        throw std::runtime_error(problem);
+    *state.report << "Control opened at tick " << state.game.sim_tick << ". "
+                  << state.control->describe() << '\n';
+}
+
+} // namespace match_calls
+
+namespace {
 
 /// Raises or lowers the game speed by one step and tells the other players.
 ///
@@ -815,7 +852,7 @@ bool console_line_open(const Setup& state) {
 }
 
 void open_console_line(Setup& state) {
-    if (state.diplomacy || state.pause_menu)
+    if (state.network_box() || state.pause_menu)
         return;
     if (console_line_open(state)) {
         focus_console_edit(state);
@@ -1099,6 +1136,9 @@ void bind_battle_commands(Setup& setup) {
     bind_command(
         setup, "F2Menu", [](console::CommandContext& command, const console::CommandLine&) {
             auto& active = match(command.hooks.context);
+            // A network box keeps the menu it covers, or opens none.
+            if (active.network_box())
+                return;
             auto& root = active.pause_root;
             root = formats::gui::Widget{};
             const auto* screen = active.chapter ? "f2menusingleplayer"
@@ -1114,8 +1154,12 @@ void bind_battle_commands(Setup& setup) {
                 active.rules,
                 *command.desktop,
                 active.software->frame,
-                !active.room,
-                !active.room
+                BattleMenuButtons{
+                    .save = !active.room,
+                    .load = !active.room,
+                    .diplomacy = active.room != nullptr,
+                    .control = may_control(active)
+                }
             );
             if (active.pause_menu) {
                 active.pause_shift = {root.x - left, root.y - top};
@@ -1167,7 +1211,7 @@ void bind_battle_commands(Setup& setup) {
     );
     bind_command(
         setup, "DiplomacyMenu", [](console::CommandContext& command, const console::CommandLine&) {
-            battle_open_diplomacy(command);
+            open_diplomacy(match(command.hooks.context));
         }
     );
     bind_command(

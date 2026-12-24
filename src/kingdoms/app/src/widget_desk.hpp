@@ -59,6 +59,12 @@ class WidgetDesk {
         outside_ = bytes;
     }
 
+    /// Receives what the game's routines tell a window of this desk.
+    void on_notice(void* context, void (*notice)(void*, oa_ref32, const ui::gui::WindowNotify&)) {
+        notice_context_ = context;
+        notice_ = notice;
+    }
+
     /// Copies what the routines changed back to the widgets.
     void apply();
     /// The enabled control drawn at a point, deepest first, or 0.
@@ -86,6 +92,8 @@ class WidgetDesk {
     ui::gui::ToolkitHooks hooks_{};
     void* outside_context_{};
     uint8_t* (*outside_)(void*, oa_ref32){};
+    void* notice_context_{};
+    void (*notice_)(void*, oa_ref32, const ui::gui::WindowNotify&){};
 
     /// The byte a reference names: in the arena, or a match record below it.
     uint8_t* at(oa_ref32 reference);

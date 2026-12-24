@@ -572,9 +572,9 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         if (auto problem = draw_centred("pausedtext"); !problem.empty())
             return problem;
     }
-    if (setup.diplomacy) {
-        dim_under(BattleBox::diplomacy);
-        if (auto problem = setup.diplomacy->draw(store, frame, cache); !problem.empty())
+    if (setup.diplomacy && !setup.pause_menu) {
+        const auto dim = [&] { dim_under(BattleBox::diplomacy); };
+        if (auto problem = setup.diplomacy->draw(store, frame, cache, dim); !problem.empty())
             return problem;
     }
     if (setup.room) {
@@ -590,17 +590,27 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             return problem;
     }
     if (setup.pause_menu && !setup.pause_covered) {
-        dim_under(BattleBox::menu);
-        auto& menu = setup.exit_menu ? setup.exit_root : setup.pause_root;
-        auto& dialog = setup.exit_menu ? setup.exit_menu : setup.pause_menu;
-        dialog->build_states(menu);
-        dialog->apply_help(
-            menu, data::languages::translate(&setup.battle_labels, dialog->help_text().c_str())
-        );
-        if (auto problem = draw_panel(store, menu, frame, cache); !problem.empty())
-            return problem;
-        if (auto drawn = draw_controls(store, menu, frame, cache); !drawn.problem.empty())
-            return drawn.problem;
+        const auto dim = [&] { dim_under(BattleBox::menu); };
+        // Diplomacy takes the menu's place. Control stands in front of it, and
+        // the front box dims the menu together with the battle.
+        if (!setup.diplomacy) {
+            if (!setup.control)
+                dim();
+            auto& menu = setup.exit_menu ? setup.exit_root : setup.pause_root;
+            auto& dialog = setup.exit_menu ? setup.exit_menu : setup.pause_menu;
+            dialog->build_states(menu);
+            dialog->apply_help(
+                menu, data::languages::translate(&setup.battle_labels, dialog->help_text().c_str())
+            );
+            if (auto problem = draw_panel(store, menu, frame, cache); !problem.empty())
+                return problem;
+            if (auto drawn = draw_controls(store, menu, frame, cache); !drawn.problem.empty())
+                return drawn.problem;
+        }
+        if (auto* box = setup.network_box()) {
+            if (auto problem = box->draw(store, frame, cache, dim); !problem.empty())
+                return problem;
+        }
     }
     dim_under(BattleBox::typed_line);
     if (auto problem = draw_open_console(setup, store); !problem.empty())

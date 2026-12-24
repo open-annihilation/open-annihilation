@@ -359,6 +359,8 @@ struct Runtime {
 
     Extension online_table{};
     std::unique_ptr<LanRoom> lan{};
+    /// The room of a network battle whose statistics show. The match's records are its own.
+    std::unique_ptr<LanRoom> finished_room{};
     /// The network room's unit slider while the host holds it, or the bar of the
     /// room's chat list with the list. Its controls are the panel's own, so a panel that
     /// opens lets go of it first.

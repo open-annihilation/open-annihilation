@@ -22,6 +22,7 @@
 
 #include "campaign.hpp"
 #include "campaign_save.hpp"
+#include "control_box.hpp"
 #include "diplomacy.hpp"
 #include "game_sound.hpp"
 #include "lan.hpp"
@@ -1198,6 +1199,14 @@ struct Setup {
     LeaderBoardScreen leader_board{};
     /// The diplomacy dialog of a network battle, while it is open.
     std::unique_ptr<DiplomacyScreen> diplomacy{};
+    /// The host's control dialog, over the battle menu it was opened from.
+    std::unique_ptr<ControlScreen> control{};
+
+    /// @return the open one of the two, or null
+    [[nodiscard]] NetworkBox* network_box() const {
+        return diplomacy ? static_cast<NetworkBox*>(diplomacy.get()) : control.get();
+    }
+
     /// The console's chat recipients, which the diplomacy dialog shows and sets.
     ui::console::ConsoleDialog console{};
     bool console_recipients{};
@@ -1212,8 +1221,8 @@ struct Setup {
     };
 
     ConsoleLine console_line{};
-    /// The release of the press that closed the dialog still belongs to it.
-    bool diplomacy_release{};
+    /// The release of the press that closed a network box still belongs to it.
+    bool network_box_release{};
     tick::MissionSetup load{
         selected,
         schema,
@@ -2573,6 +2582,18 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
 ///
 /// It has the keyboard, and the unit card is empty under it.
 [[nodiscard]] bool dialog_open(const Setup& state);
+
+/// Opens the diplomacy dialog in a network battle; any other battle has none.
+/// @param[in,out] state the match; nothing changes while a network box is open
+void open_diplomacy(Setup& state);
+
+/// Tells whether the local player may put others out of the battle: the host
+/// may, outside a tournament.
+[[nodiscard]] bool may_control(Setup& state);
+
+/// Opens the host's control dialog; a player who may not use it has none.
+/// @param[in,out] state the match; nothing changes while a network box is open
+void open_control(Setup& state);
 
 /// Says what is open in the battle, which a key binding's contexts are tested by.
 [[nodiscard]] oa::ui::key_bindings::Contexts key_contexts(const Setup& state);

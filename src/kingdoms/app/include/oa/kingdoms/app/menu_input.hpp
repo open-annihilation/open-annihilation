@@ -104,6 +104,14 @@ class GameSound;
 [[nodiscard]] bool
 chooser_message(const MenuEvent& event, bool& dragging, ui::gui::WindowMessage& message);
 
+/// The buttons of the battle menu that only some matches give. The others are greyed.
+struct BattleMenuButtons {
+    bool save{};      ///< the match accepts Save Game
+    bool load{};      ///< the match accepts Load Game
+    bool diplomacy{}; ///< a network battle
+    bool control{};   ///< the player may put others out of the battle
+};
+
 /// The key codes the menu reads.
 namespace menu_keys {
 /// The Enter key.
@@ -390,8 +398,7 @@ class MenuInput {
     /// @param[in,out] settings current match rules
     /// @param[in,out] desktop input and display services for the current gesture
     /// @param frame full battle frame
-    /// @param saving the match accepts Save Game
-    /// @param loading the match accepts Load Game
+    /// @param buttons the buttons this match gives besides Options, Game Information, Exit and Resume
     /// @return the active dialog, or empty if another screen blocks it
     [[nodiscard]] std::unique_ptr<MenuInput> open_battle_menu(
         formats::gui::Widget& root,
@@ -399,8 +406,7 @@ class MenuInput {
         KingdomsMatchSettings& settings,
         ui::hud::Desktop& desktop,
         const present::surface::Frame& frame,
-        bool saving = false,
-        bool loading = false
+        const BattleMenuButtons& buttons
     );
 
     /// Suspends the selection display for the open dialog or restores it on close.

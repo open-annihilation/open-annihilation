@@ -150,6 +150,11 @@ void WidgetDesk::bind() {
                (kind == Kind::check_box && same_name(name, "CheckBox")) ||
                (kind == Kind::button && same_name(name, "Button")) || same_name(name, "Window");
     };
+    hooks_.notify = [](void* p, oa_ref32 ref, const gui::WindowNotify* note) {
+        const auto& self = *static_cast<WidgetDesk*>(p);
+        if (self.notice_ && note)
+            self.notice_(self.notice_context_, ref, *note);
+    };
     hooks_.create_text = [](void* p, const char* text, int32_t style) {
         auto& texts = static_cast<WidgetDesk*>(p)->texts_;
         texts.emplace_back(text, style);

@@ -677,7 +677,8 @@ struct Journey {
             launch.snapshot = folder / "screen.ppm";
         launch.frame_limit = frame + 1;
         launch.input_events = folder / "actions.json";
-        std::ofstream(launch.input_events) << R"({"steps":[)" << steps.str() << "]}";
+        std::ofstream(launch.input_events)
+            << R"({"battle_menu_preview":true,"steps":[)" << steps.str() << "]}";
         std::ostringstream report;
         auto* previous = std::cout.rdbuf(report.rdbuf());
         std::ostringstream errors;

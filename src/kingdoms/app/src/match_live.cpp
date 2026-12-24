@@ -114,6 +114,10 @@ bool battle_dimmed(const LiveBattle& battle) {
            match_calls::front_battle_box(*battle.state) != match_calls::BattleBox::none;
 }
 
+bool battle_menu_in_front(const LiveBattle& battle) {
+    return battle_menu_open(battle) && !battle.state->network_box();
+}
+
 const KingdomsGame* battle_game(const LiveBattle& battle) {
     return battle.state ? &battle.state->game : nullptr;
 }
@@ -137,6 +141,8 @@ std::span<const formats::gui::Widget> battle_panels(const LiveBattle& battle, bo
     over = state.aims || (state.pause_menu && !state.pause_covered);
     if (state.aims)
         return {&state.aims->root, 1};
+    if (over && state.network_box())
+        return {&state.network_box()->root(), 1};
     if (over)
         return {state.exit_menu ? &state.exit_root : &state.pause_root, 1};
     return state.drawn_panels;

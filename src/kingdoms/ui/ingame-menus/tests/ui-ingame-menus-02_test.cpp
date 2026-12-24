@@ -8,9 +8,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -2932,6 +2935,464 @@ inline constexpr SaveEditCall save_edit_calls[] = {
 };
 
 // End of reference cases rvvpyhywkr.
+// Reference cases, generated: set rqqxhmzkqj, 5 cases. Do not edit by hand.
+enum WatchersBuffer : int8_t {
+    watchers_panel,
+    watchers_game,
+    watchers_info,
+    watchers_groups,
+    watchers_icons,
+    watchers_names,
+    watchers_methods,
+    watchers_watching
+};
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WatchersRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WatchersCase {
+    const char* name{};
+    WatchersRef self{};
+    WatchersRef game_info0{};
+    WatchersRef game_info1{};
+    WatchersRef game_info2{};
+    WatchersRef game_info3{};
+    WatchersRef game_info4{};
+    WatchersRef game_info5{};
+    WatchersRef game_info6{};
+    WatchersRef game_info7{};
+    WatchersRef game_info8{};
+    WatchersRef game_info9{};
+    WatchersRef names_calls0{};
+    WatchersRef names_calls1{};
+    WatchersRef names_calls2{};
+    WatchersRef names_calls3{};
+    WatchersRef names_calls4{};
+    WatchersRef names_calls5{};
+    WatchersRef names_calls6{};
+    WatchersRef names_calls7{};
+    uint32_t methods_caption{};
+    WatchersRef match_ref{};
+    uint32_t queue0{};
+    uint32_t queue1{};
+    uint32_t queue2{};
+    bool queue0_written{};
+    uint32_t queue0_after{};
+    bool queue1_written{};
+    uint32_t queue1_after{};
+    bool queue2_written{};
+    uint32_t queue2_after{};
+    /// Index into watchers_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+    /// Index into watchers_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr WatchersCase watchers_cases[] = {
+    {"host",
+     {watchers_panel, 0},
+     {watchers_info, 0},
+     {watchers_info, 160},
+     {watchers_info, 320},
+     {watchers_info, 480},
+     {watchers_info, 640},
+     {watchers_info, 800},
+     {watchers_info, 960},
+     {watchers_info, 1120},
+     {watchers_info, 1280},
+     {watchers_info, 1440},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     15642640u,
+     {watchers_game, 0},
+     858927408u,
+     858927408u,
+     858927408u,
+     true,
+     0u,
+     true,
+     0u,
+     true,
+     858927360u,
+     0,
+     9,
+     0,
+     35},
+    {"mixed",
+     {watchers_panel, 0},
+     {watchers_info, 0},
+     {watchers_info, 160},
+     {watchers_info, 320},
+     {watchers_info, 480},
+     {watchers_info, 640},
+     {watchers_info, 800},
+     {watchers_info, 960},
+     {watchers_info, 1120},
+     {watchers_info, 1280},
+     {watchers_info, 1440},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     15642640u,
+     {watchers_game, 0},
+     0u,
+     0u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     9,
+     8,
+     35,
+     39},
+    {"full",
+     {watchers_panel, 0},
+     {watchers_info, 0},
+     {watchers_info, 160},
+     {watchers_info, 320},
+     {watchers_info, 480},
+     {watchers_info, 640},
+     {watchers_info, 800},
+     {watchers_info, 960},
+     {watchers_info, 1120},
+     {watchers_info, 1280},
+     {watchers_info, 1440},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     15642640u,
+     {watchers_game, 0},
+     0u,
+     0u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     17,
+     9,
+     74,
+     53},
+    {"missing",
+     {watchers_panel, 0},
+     {watchers_info, 0},
+     {watchers_info, 160},
+     {watchers_info, 320},
+     {watchers_info, 480},
+     {watchers_info, 640},
+     {watchers_info, 800},
+     {watchers_info, 960},
+     {watchers_info, 1120},
+     {watchers_info, 1280},
+     {watchers_info, 1440},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     15642640u,
+     {watchers_game, 0},
+     0u,
+     0u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     26,
+     3,
+     127,
+     24},
+    {"alone",
+     {watchers_panel, 0},
+     {watchers_info, 0},
+     {watchers_info, 160},
+     {watchers_info, 320},
+     {watchers_info, 480},
+     {watchers_info, 640},
+     {watchers_info, 800},
+     {watchers_info, 960},
+     {watchers_info, 1120},
+     {watchers_info, 1280},
+     {watchers_info, 1440},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     {watchers_methods, 0},
+     15642640u,
+     {watchers_game, 0},
+     0u,
+     0u,
+     0u,
+     false,
+     0,
+     false,
+     0,
+     false,
+     0,
+     29,
+     8,
+     151,
+     23},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct WatchersChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr WatchersChange watchers_changes[] = {
+    {watchers_panel, 161, 0x01},  {watchers_panel, 162, 0x03},  {watchers_groups, 20, 0x01},
+    {watchers_groups, 148, 0x01}, {watchers_groups, 276, 0x01}, {watchers_groups, 404, 0x00},
+    {watchers_groups, 532, 0x00}, {watchers_groups, 660, 0x00}, {watchers_groups, 788, 0x00},
+    {watchers_panel, 162, 0x05},  {watchers_groups, 20, 0x01},  {watchers_groups, 148, 0x01},
+    {watchers_groups, 276, 0x01}, {watchers_groups, 404, 0x01}, {watchers_groups, 532, 0x00},
+    {watchers_groups, 660, 0x00}, {watchers_groups, 788, 0x00}, {watchers_panel, 162, 0x0a},
+    {watchers_groups, 20, 0x01},  {watchers_groups, 148, 0x01}, {watchers_groups, 276, 0x01},
+    {watchers_groups, 404, 0x01}, {watchers_groups, 532, 0x01}, {watchers_groups, 660, 0x01},
+    {watchers_groups, 788, 0x01}, {watchers_groups, 916, 0x01}, {watchers_panel, 162, 0x05},
+    {watchers_groups, 20, 0x01},  {watchers_groups, 148, 0x01}, {watchers_panel, 162, 0x01},
+    {watchers_groups, 20, 0x00},  {watchers_groups, 148, 0x00}, {watchers_groups, 276, 0x00},
+    {watchers_groups, 404, 0x00}, {watchers_groups, 532, 0x00}, {watchers_groups, 660, 0x00},
+    {watchers_groups, 788, 0x00},
+};
+
+enum WatchersCalled : uint8_t {
+    watchers_calls_find,
+    watchers_calls_state,
+    watchers_calls_lock,
+    watchers_calls_acquire,
+    watchers_calls_release,
+    watchers_calls_frame,
+    watchers_calls_image,
+    watchers_calls_caption
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct WatchersCall {
+    WatchersCalled called{};
+    uint8_t argument_count{};
+    WatchersRef arguments[4]{};
+    WatchersRef result{};
+};
+
+inline constexpr WatchersCall watchers_calls[] = {
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-3, 0}, {-3, 0}}, {watchers_watching, 0}},
+    {watchers_calls_state, 2, {{watchers_watching, 0}, {-1, 4}}, {-1, 0}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_acquire, 1, {{-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 0}, {-3, 0}, {-3, 0}}, {watchers_icons, 0}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 6}, {-1, 18}}, {-1, 700}},
+    {watchers_calls_image, 3, {{watchers_icons, 0}, {-1, 1}, {-1, 700}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 0}, {-3, 0}, {-3, 0}}, {watchers_names, 0}},
+    {watchers_calls_caption, 3, {{watchers_names, 0}, {watchers_game, 9576}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 128}},
+    {watchers_calls_find, 3, {{watchers_groups, 128}, {-3, 0}, {-3, 0}}, {watchers_icons, 128}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 9}, {-1, 18}}, {-1, 701}},
+    {watchers_calls_image, 3, {{watchers_icons, 128}, {-1, 1}, {-1, 701}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 128}, {-3, 0}, {-3, 0}}, {watchers_names, 128}},
+    {watchers_calls_caption, 3, {{watchers_names, 128}, {watchers_game, 9848}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 256}},
+    {watchers_calls_find, 3, {{watchers_groups, 256}, {-3, 0}, {-3, 0}}, {watchers_icons, 256}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 11}, {-1, 18}}, {-1, 702}},
+    {watchers_calls_image, 3, {{watchers_icons, 256}, {-1, 1}, {-1, 702}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 256}, {-3, 0}, {-3, 0}}, {watchers_names, 256}},
+    {watchers_calls_caption, 3, {{watchers_names, 256}, {watchers_game, 10120}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 512}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 640}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 768}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_release, 1, {{-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-3, 0}, {-3, 0}}, {watchers_watching, 0}},
+    {watchers_calls_state, 2, {{watchers_watching, 0}, {-1, 3}}, {-1, 0}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_acquire, 1, {{-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 0}, {-3, 0}, {-3, 0}}, {watchers_icons, 0}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 4}, {-1, 18}}, {-1, 700}},
+    {watchers_calls_image, 3, {{watchers_icons, 0}, {-1, 1}, {-1, 700}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 0}, {-3, 0}, {-3, 0}}, {watchers_names, 0}},
+    {watchers_calls_caption, 3, {{watchers_names, 0}, {watchers_game, 9304}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 128}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 128}},
+    {watchers_calls_find, 3, {{watchers_groups, 128}, {-3, 0}, {-3, 0}}, {watchers_icons, 128}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 3}, {-1, 18}}, {-1, 701}},
+    {watchers_calls_image, 3, {{watchers_icons, 128}, {-1, 1}, {-1, 701}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 128}, {-3, 0}, {-3, 0}}, {watchers_names, 128}},
+    {watchers_calls_caption, 3, {{watchers_names, 128}, {watchers_game, 9848}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 256}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 256}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 256}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 256}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 256}},
+    {watchers_calls_find, 3, {{watchers_groups, 256}, {-3, 0}, {-3, 0}}, {watchers_icons, 256}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 7}, {-1, 18}}, {-1, 702}},
+    {watchers_calls_image, 3, {{watchers_icons, 256}, {-1, 1}, {-1, 702}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 256}, {-3, 0}, {-3, 0}}, {watchers_names, 256}},
+    {watchers_calls_caption, 3, {{watchers_names, 256}, {watchers_game, 11208}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_groups, 384}, {-3, 0}, {-3, 0}}, {watchers_icons, 384}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 10}, {-1, 18}}, {-1, 703}},
+    {watchers_calls_image, 3, {{watchers_icons, 384}, {-1, 1}, {-1, 703}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 384}, {-3, 0}, {-3, 0}}, {watchers_names, 384}},
+    {watchers_calls_caption, 3, {{watchers_names, 384}, {watchers_game, 11752}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 512}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 640}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 768}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_release, 1, {{-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-3, 0}, {-3, 0}}, {-1, 0}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_acquire, 1, {{-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 0}, {-3, 0}, {-3, 0}}, {watchers_icons, 0}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 2}, {-1, 18}}, {-1, 700}},
+    {watchers_calls_image, 3, {{watchers_icons, 0}, {-1, 1}, {-1, 700}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 0}, {-3, 0}, {-3, 0}}, {watchers_names, 0}},
+    {watchers_calls_caption, 3, {{watchers_names, 0}, {watchers_game, 9304}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 128}},
+    {watchers_calls_find, 3, {{watchers_groups, 128}, {-3, 0}, {-3, 0}}, {watchers_icons, 128}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 3}, {-1, 18}}, {-1, 701}},
+    {watchers_calls_image, 3, {{watchers_icons, 128}, {-1, 1}, {-1, 701}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 128}, {-3, 0}, {-3, 0}}, {watchers_names, 128}},
+    {watchers_calls_caption, 3, {{watchers_names, 128}, {watchers_game, 9576}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 256}},
+    {watchers_calls_find, 3, {{watchers_groups, 256}, {-3, 0}, {-3, 0}}, {watchers_icons, 256}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 4}, {-1, 18}}, {-1, 702}},
+    {watchers_calls_image, 3, {{watchers_icons, 256}, {-1, 1}, {-1, 702}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 256}, {-3, 0}, {-3, 0}}, {watchers_names, 256}},
+    {watchers_calls_caption, 3, {{watchers_names, 256}, {watchers_game, 9848}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_groups, 384}, {-3, 0}, {-3, 0}}, {watchers_icons, 384}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 5}, {-1, 18}}, {-1, 703}},
+    {watchers_calls_image, 3, {{watchers_icons, 384}, {-1, 1}, {-1, 703}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 384}, {-3, 0}, {-3, 0}}, {watchers_names, 384}},
+    {watchers_calls_caption, 3, {{watchers_names, 384}, {watchers_game, 10120}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 512}},
+    {watchers_calls_find, 3, {{watchers_groups, 512}, {-3, 0}, {-3, 0}}, {watchers_icons, 512}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 6}, {-1, 18}}, {-1, 704}},
+    {watchers_calls_image, 3, {{watchers_icons, 512}, {-1, 1}, {-1, 704}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 512}, {-3, 0}, {-3, 0}}, {watchers_names, 512}},
+    {watchers_calls_caption, 3, {{watchers_names, 512}, {watchers_game, 10392}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 640}},
+    {watchers_calls_find, 3, {{watchers_groups, 640}, {-3, 0}, {-3, 0}}, {watchers_icons, 640}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 7}, {-1, 18}}, {-1, 705}},
+    {watchers_calls_image, 3, {{watchers_icons, 640}, {-1, 1}, {-1, 705}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 640}, {-3, 0}, {-3, 0}}, {watchers_names, 640}},
+    {watchers_calls_caption, 3, {{watchers_names, 640}, {watchers_game, 10664}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 768}},
+    {watchers_calls_find, 3, {{watchers_groups, 768}, {-3, 0}, {-3, 0}}, {watchers_icons, 768}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 8}, {-1, 18}}, {-1, 706}},
+    {watchers_calls_image, 3, {{watchers_icons, 768}, {-1, 1}, {-1, 706}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 768}, {-3, 0}, {-3, 0}}, {watchers_names, 768}},
+    {watchers_calls_caption, 3, {{watchers_names, 768}, {watchers_game, 10936}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 896}},
+    {watchers_calls_find, 3, {{watchers_groups, 896}, {-3, 0}, {-3, 0}}, {watchers_icons, 896}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 9}, {-1, 18}}, {-1, 707}},
+    {watchers_calls_image, 3, {{watchers_icons, 896}, {-1, 1}, {-1, 707}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 896}, {-3, 0}, {-3, 0}}, {watchers_names, 896}},
+    {watchers_calls_caption, 3, {{watchers_names, 896}, {watchers_game, 11208}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_release, 1, {{-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-3, 0}, {-3, 0}}, {watchers_watching, 0}},
+    {watchers_calls_state, 2, {{watchers_watching, 0}, {-1, 3}}, {-1, 0}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_acquire, 1, {{-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 0}, {-3, 0}, {-3, 0}}, {watchers_icons, 0}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 2}, {-1, 18}}, {-1, 700}},
+    {watchers_calls_image, 3, {{watchers_icons, 0}, {-1, 1}, {-1, 700}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 0}, {-3, 0}, {-3, 0}}, {watchers_names, 0}},
+    {watchers_calls_caption, 3, {{watchers_names, 0}, {watchers_game, 9304}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 128}},
+    {watchers_calls_find, 3, {{watchers_groups, 128}, {-3, 0}, {-3, 0}}, {watchers_icons, 128}},
+    {watchers_calls_frame, 4, {{-3, 0}, {-2, 0}, {-1, 3}, {-1, 18}}, {-1, 701}},
+    {watchers_calls_image, 3, {{watchers_icons, 128}, {-1, 1}, {-1, 701}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_groups, 128}, {-3, 0}, {-3, 0}}, {watchers_names, 128}},
+    {watchers_calls_caption, 3, {{watchers_names, 128}, {watchers_game, 9576}, {-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {-1, 0}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_release, 1, {{-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-3, 0}, {-3, 0}}, {watchers_watching, 0}},
+    {watchers_calls_state, 2, {{watchers_watching, 0}, {-1, 3}}, {-1, 0}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_acquire, 1, {{-1, 1}}, {-1, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 0}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 128}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 256}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 384}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 512}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 640}},
+    {watchers_calls_find, 3, {{watchers_panel, 0}, {-2, 0}, {-3, 0}}, {watchers_groups, 768}},
+    {watchers_calls_lock, 0, {}, {-1, 1}},
+    {watchers_calls_release, 1, {{-1, 1}}, {-1, 0}},
+};
+
+// End of reference cases rqqxhmzkqj.
 template <class Case, class Changes, class T>
 T changed(const Case& c, const Changes& changes, int buffer, T before) {
     auto* data = reinterpret_cast<uint8_t*>(&before);
@@ -3433,6 +3894,217 @@ void check_boots() {
         }
         menus::ui_checked_boot_seats(root, *f.game, queue, f.hooks);
         OA_CHECK(f.matched == matches);
+        check_queue(c, queue);
+    }
+}
+
+/// One seat of a Control case. The rest of its record is the same in every case.
+struct ControlSeat {
+    uint8_t occupied{};
+    uint8_t status{};
+    uint8_t index{};
+    uint32_t units_built{};
+    uint16_t unit_limit{};
+    uint8_t side{};
+    uint8_t colour{};
+    uint8_t host{};
+    uint8_t flags{};
+    uint8_t flags_hi{};
+};
+
+/// The seats and the number of rows each recorded case was given.
+struct ControlInput {
+    uint8_t local{};
+    int rows{7};
+    bool watching{true};
+    std::vector<ControlSeat> seats;
+};
+
+ControlInput control_input(std::string_view name) {
+    constexpr uint8_t here = 1, away = 2, guest = 3;
+    if (name == "host")
+        return {
+            .seats = {
+                {1, here, 0, 0, 40, 0, 0, 1, 1, 0},
+                {1, guest, 1, 0, 40, 1, 4},
+                {1, away, 2, 9, 40, 2, 7},
+                {1, guest, 3, 0, 40, 4, 9, 0, 0, 1}
+            }
+        };
+    if (name == "mixed")
+        return {
+            .local = 2,
+            .seats = {
+                {1, here, 0, 0, 40, 3, 2},
+                {0, guest, 1, 0, 40},
+                {1, guest, 2, 0, 40, 1, 1},
+                {1, 4, 3, 0, 40},
+                {1, guest, 10, 0, 40},
+                {1, guest, 5, 5, 0},
+                {1, guest, 6, 0, 40, 2, 6, 1},
+                {1, guest, 7, 0, 0, 4, 5},
+                {1, 0, 8, 0, 40},
+                {1, away, 9, 0, 40, 3, 8}
+            }
+        };
+    if (name == "alone")
+        return {.seats = {{1, here, 0, 0, 40, 0, 0, 1}}};
+    ControlInput all;
+    const bool full = name == "full";
+    all.local = full ? 4 : 1;
+    all.rows = full ? 9 : 2;
+    all.watching = !full;
+    for (uint8_t i = 0; i < (full ? 10 : 5); ++i)
+        all.seats.push_back({1, guest, i, 0, 40, static_cast<uint8_t>(full ? i % 5 : 1), i});
+    return all;
+}
+
+void check_control_rows() {
+    constexpr const char* sides[] = {"ara", "tar", "ver", "zon", "cre"};
+    for (const auto& c : watchers_cases) {
+        Fixture f;
+        const auto input = control_input(c.name);
+        f.game->local_seat = input.local;
+        for (size_t i = 0; i < std::size(sides); ++i)
+            std::strcpy(f.game->sides[i].nameprefix, sides[i]);
+        for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
+            auto& p = f.game->players[i];
+            p.player_info = f.bind(&f.info[i]);
+            p.index = static_cast<uint8_t>(i);
+            if (i >= input.seats.size())
+                continue;
+            const auto& given = input.seats[i];
+            p.occupied = given.occupied;
+            p.status = given.status;
+            p.index = given.index;
+            p.units_built = given.units_built;
+            p.unit_limit = given.unit_limit;
+            std::snprintf(p.name, sizeof p.name, "Player%zu", i);
+            auto& info = f.info[i];
+            info.side = given.side;
+            info.colour = given.colour;
+            info.host = given.host;
+            info.flags = given.flags;
+            info.flags_hi = given.flags_hi;
+        }
+
+        menus::ControlDialog dialog{};
+        auto& root = dialog.dialog.help.window;
+        f.bind(&root);
+        KingdomsWindow watching{};
+        if (input.watching) {
+            f.child(root, watching, "Watching", "CheckBox");
+            watching.state_count = 5;
+        }
+        std::array<std::array<int32_t, 2>, 9> faces{};
+        for (int i = 0; i < input.rows; ++i) {
+            auto& row = f.groups[static_cast<size_t>(i)];
+            row.enabled = 5;
+            f.child(root, row, std::to_string(i), "GroupBox");
+            auto& icon = f.boxes[static_cast<size_t>(i)][0];
+            f.child(row, icon, "PlayerIcon", "Static");
+            auto& face = faces[static_cast<size_t>(i)];
+            face = {-1, -1};
+            icon.state_count = 2;
+            icon.frame_begin = f.bind(face.data());
+            f.addresses[icon.frame_begin + 4] = reinterpret_cast<uint8_t*>(&face[1]);
+            f.child(row, f.boxes[static_cast<size_t>(i)][1], "PlayerName", "Static");
+        }
+
+        struct Shown {
+            Fixture& f;
+            std::vector<std::string> pictures{};
+            std::vector<int64_t> captions{};
+        } shown{f};
+
+        menus::AllianceHooks hooks{};
+        hooks.context = &shown;
+        hooks.info = [](void* p, oa_ref32 ref) -> const KingdomsPlayerInfo& {
+            return *reinterpret_cast<KingdomsPlayerInfo*>(
+                static_cast<Shown*>(p)->f.addresses.at(ref)
+            );
+        };
+        hooks.frame_id =
+            [](void* p, const char* file, const char* sequence, int32_t frame, int32_t flags) {
+                OA_CHECK(file == "teamlogos.gaf"sv);
+                auto& found = static_cast<Shown*>(p)->pictures;
+                found.push_back(
+                    std::string(sequence) + ' ' + std::to_string(frame) + ' ' +
+                    std::to_string(flags)
+                );
+                return static_cast<int32_t>(699 + found.size());
+            };
+        f.toolkit.add_image = [](void*, int32_t) {};
+        f.screens.context = &shown;
+        f.screens.text_lock = [](void*) -> oa_ref32 { return 1; };
+        f.screens.text_acquire = [](void* p, oa_ref32) { ++static_cast<Shown*>(p)->f.depth; };
+        f.screens.text_release = [](void* p, oa_ref32) { --static_cast<Shown*>(p)->f.depth; };
+        f.screens.set_caption = [](void* p, KingdomsWindow& w, const char* text, int32_t style) {
+            auto& at = *static_cast<Shown*>(p);
+            at.captions.push_back(at.f.refs.at(&w));
+            at.captions.push_back(text - reinterpret_cast<const char*>(at.f.game.get()));
+            at.captions.push_back(style);
+        };
+
+        std::vector<std::string> pictures;
+        std::vector<int64_t> captions;
+        std::map<int64_t, int32_t> images;
+        int32_t state = 0;
+        for (const auto& call : calls_for(c, watchers_calls)) {
+            const auto& args = call.arguments;
+            if (call.called == watchers_calls_state)
+                state = static_cast<int32_t>(args[1].offset);
+            if (call.called == watchers_calls_frame)
+                pictures.push_back(
+                    ' ' + std::to_string(args[2].offset) + ' ' + std::to_string(args[3].offset)
+                );
+            if (call.called == watchers_calls_image) {
+                OA_CHECK(args[1].offset == 1);
+                images[args[0].offset / 128] = static_cast<int32_t>(args[2].offset);
+            }
+            if (call.called == watchers_calls_caption) {
+                const auto row = static_cast<size_t>(args[0].offset / 128);
+                captions.push_back(f.refs.at(&f.boxes[row][1]));
+                captions.push_back(args[1].offset);
+                captions.push_back(args[2].offset);
+            }
+        }
+
+        menus::BootQueue queue{};
+        const uint32_t before[] = {c.queue0, c.queue1, c.queue2};
+        std::memcpy(queue.seats, before, sizeof before);
+        const gui::DesktopRecords records{f.widgets.store, f.toolkit, 0};
+        menus::ui_bind_watcher_row(dialog, *f.game, queue, records, f.screens, hooks);
+
+        OA_CHECK(f.depth == 0);
+        OA_CHECK(watching.state_index == state);
+        OA_CHECK(shown.captions == captions);
+        OA_CHECK(shown.pictures.size() == pictures.size());
+        for (size_t i = 0; i < std::min(shown.pictures.size(), pictures.size()); ++i) {
+            // The picture's sequence is named after the side of the seat whose name the row shows.
+            const auto seat =
+                (static_cast<size_t>(captions[3 * i + 1]) - offsetof(KingdomsGame, players)) /
+                sizeof(KingdomsPlayer);
+            OA_CHECK(
+                shown.pictures[i] ==
+                sides[input.seats[seat].side] + std::string("team") + pictures[i]
+            );
+        }
+        for (int64_t i = 0; i < input.rows; ++i)
+            OA_CHECK(faces[static_cast<size_t>(i)][1] == (images.contains(i) ? images[i] : -1));
+        std::array<uint8_t, 9> enabled{};
+        enabled.fill(5);
+        std::array<uint8_t, sizeof dialog.watcher> watcher{};
+        for (const auto& change :
+             std::span(watchers_changes).subspan(c.first_change, c.change_count)) {
+            if (change.buffer == watchers_groups)
+                enabled.at(change.offset / 128) = change.value;
+            else
+                watcher.at(change.offset - offsetof(menus::ControlDialog, watcher)) = change.value;
+        }
+        for (int i = 0; i < input.rows; ++i)
+            OA_CHECK(f.groups[static_cast<size_t>(i)].enabled == enabled[static_cast<size_t>(i)]);
+        OA_CHECK(std::ranges::equal(dialog.watcher, watcher));
         check_queue(c, queue);
     }
 }
@@ -4003,6 +4675,7 @@ int main() {
     check_close<menus::ChooseExitMenu>(exit_menu_cases, exit_menu_changes, exit_menu_calls);
     check_dialogs();
     check_boots();
+    check_control_rows();
     check_buttons();
     check_control();
     check_watch();

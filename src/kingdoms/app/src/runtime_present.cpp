@@ -892,20 +892,12 @@ bool step_game(void* context) {
     // game information.
     runtime.options_dialog.reset();
     runtime.information = false;
-    if (runtime.in_room) {
-        if (!return_from_battle(runtime)) {
-            runtime.failed = true;
-            return false;
-        }
-    } else {
-        const auto finish = take_battle_finish(*runtime.battle);
-        finish.desktop->move_pointer(runtime.battle_x, runtime.battle_y);
-        runtime.showing_battle = false;
-        runtime.in_setup = false;
-        runtime.sound->menu();
-        runtime.ground.pixels.clear();
-        runtime.covered_menu.reset();
-        begin_finish(runtime, finish);
+    // The War Room shows the result of a battle it launched.
+    if (!runtime.war_room_launch_active) {
+        finish_battle(runtime, false);
+    } else if (!return_from_battle(runtime)) {
+        runtime.failed = true;
+        return false;
     }
     if (!compose_menu(runtime) || !draw_pointer(runtime)) {
         runtime.failed = true;

@@ -44,7 +44,7 @@ oa::ui::engine_settings::EscapeState escape_state(Setup& state) {
     visit_selected(state, [&](const KingdomsUnit&) { selected = true; });
     return {
         // An open console line is a panel Escape closes before it opens the menu.
-        .panel_open = state.diplomacy != nullptr || console_line_open(state),
+        .panel_open = state.network_box() != nullptr || console_line_open(state),
         .order_armed = state.game.order_mode != normal_order,
         .selected = selected
     };
@@ -124,31 +124,38 @@ void run_battle_key(Setup& state, int32_t code, std::string_view commands = {}) 
     }
 }
 
-/// Reports what a press in the diplomacy dialog did, and drops a closed dialog.
-/// @param[in,out] state the battle whose dialog is open
-/// @param name the control pressed, empty for none
-/// @return whether the press closed it
-bool finish_diplomacy_press(Setup& state, const std::string& name) {
+/// Gives an event to the open network box, reports the control it pressed and
+/// drops a box that closed.
+/// @param[in,out] state the battle whose box is open
+/// @param event the event
+void take_network_box_input(Setup& state, const MenuEvent& event) {
+    auto& box = *state.network_box();
+    const auto name = box.take(event);
     if (!name.empty())
-        *state.report << "Diplomacy " << name << " at tick " << state.game.sim_tick << ". "
-                      << state.diplomacy->describe() << '\n';
-    if (!state.diplomacy->closed())
-        return false;
+        *state.report << box.title() << ' ' << name << " at tick " << state.game.sim_tick << ". "
+                      << box.describe() << '\n';
+    if (!box.closed())
+        return;
+    state.network_box_release = event.kind == MenuEvent::Kind::press;
+    *state.report << box.title() << " closed at tick " << state.game.sim_tick << ".\n";
     state.diplomacy.reset();
-    *state.report << "Diplomacy closed at tick " << state.game.sim_tick << ".\n";
-    return true;
+    state.control.reset();
 }
 
-/// Takes back one thing: the diplomacy dialog, the armed order or the selection.
+/// Takes the release of the press that closed a network box.
+/// @return whether the event was that release
+bool take_network_box_release(Setup& state, const MenuEvent& event) {
+    return event.kind == MenuEvent::Kind::release &&
+           std::exchange(state.network_box_release, false);
+}
+
+/// Takes back one thing: the console line, the armed order or the selection.
 void apply_battle_escape(Setup& state) {
     using Step = oa::ui::engine_settings::EscapeStep;
     const auto tick = state.game.sim_tick;
     switch (oa::ui::engine_settings::escape_step(escape_state(state), false)) {
     case Step::close_panel:
-        if (state.diplomacy)
-            (void)finish_diplomacy_press(state, state.diplomacy->escape(state.game, state.console));
-        else
-            close_console_line(state);
+        close_console_line(state);
         break;
     case Step::cancel_order:
         run_battle_key(state, menu_keys::escape);
@@ -265,7 +272,7 @@ void take_battle_key(Setup& state, const MenuEvent& event, BattleAction& chosen)
 namespace match_calls {
 
 bool dialog_open(const Setup& state) {
-    return state.pause_menu != nullptr || state.aims || state.diplomacy != nullptr ||
+    return state.pause_menu != nullptr || state.aims || state.network_box() != nullptr ||
            console_line_open(state);
 }
 
@@ -361,22 +368,14 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     }
     if (take_camera_input(state, event))
         return;
-    if (state.diplomacy_release && event.kind == MenuEvent::Kind::release) {
-        state.diplomacy_release = false;
+    if (take_network_box_release(state, event))
         return;
-    }
+    // An open box takes the pointer and the keys.
+    if (state.network_box())
+        return take_network_box_input(state, event);
     if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape) {
         if (!event.repeat)
             apply_battle_escape(state);
-        return;
-    }
-    // The diplomacy dialog takes the pointer while it is open.
-    if (state.diplomacy) {
-        if (event.kind == MenuEvent::Kind::press && !event.right) {
-            const auto name = state.diplomacy->press(event.x, event.y, game, state.console);
-            if (finish_diplomacy_press(state, name))
-                state.diplomacy_release = true;
-        }
         return;
     }
     if (state.room && state.room->handle_reject_input(event))
@@ -616,9 +615,13 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
     record_input(state, event);
     auto action = BattleAction::none;
     if (state.pause_menu) {
-        auto& dialog = state.exit_menu ? state.exit_menu : state.pause_menu;
-        if (!event.right)
-            action = dialog->battle_menu_input(event);
+        // A box the menu opened takes every event until it closes.
+        if (take_network_box_release(state, event)) {
+        } else if (state.network_box())
+            take_network_box_input(state, event);
+        else if (!event.right)
+            action =
+                (state.exit_menu ? state.exit_menu : state.pause_menu)->battle_menu_input(event);
         if (action == BattleAction::exit_dialog) {
             state.exit_menu = state.pause_menu->open_exit_menu(
                 *state.catalogue.files,
@@ -631,6 +634,10 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
                           << " opened at tick " << state.game.sim_tick << ".\n";
         } else if (action == BattleAction::cancel) {
             state.exit_menu.reset();
+        } else if (action == BattleAction::diplomacy) {
+            open_diplomacy(state);
+        } else if (action == BattleAction::control) {
+            open_control(state);
         } else if (
             action != BattleAction::none && action != BattleAction::options &&
             action != BattleAction::save && action != BattleAction::load &&

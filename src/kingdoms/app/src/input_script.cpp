@@ -44,6 +44,12 @@ InputScript read_input_script(std::string_view text) {
             return refused("The input file names an unavailable menu.");
         script.earlier_menu = *name == "mainmenu";
     }
+    if (const auto* preview = parsed->find("battle_menu_preview")) {
+        const auto wanted = preview->boolean();
+        if (!wanted)
+            return refused("The input file's battle_menu_preview must be true or false.");
+        script.battle_menu_preview = *wanted;
+    }
     if (const auto* match = parsed->find("skirmish")) {
         const auto* side = match->find("side");
         const auto units = [match](const char* key) {

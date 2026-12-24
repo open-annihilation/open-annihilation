@@ -148,6 +148,10 @@ class LanRoom {
     /// Closes the room and releases both network endpoints.
     ~LanRoom();
 
+    /// Leaves the session and ends its recording. The other machines hear that
+    /// this player has gone. The match's records stay until the room is released.
+    void leave();
+
     /// Names this machine's player and, for a host, the game, before opening a room.
     /// A joiner given a game name joins only that game.
     /// @param player the player's name, empty for the default
@@ -368,6 +372,9 @@ class LanRoom {
     [[nodiscard]] std::string player_name(uint32_t seat) const;
     /// Requests a start once the guest has confirmed both seats.
     [[nodiscard]] bool start_host();
+    /// @return the match with the room's own delivery services, which send and
+    ///     apply the setups and rejections of the battle menu
+    [[nodiscard]] netgame::records::Session& session();
     /// @return the shared mission, player records and delivery services
     [[nodiscard]] MatchState& state();
     /// @return game rules chosen by the host, with the sides of both seats

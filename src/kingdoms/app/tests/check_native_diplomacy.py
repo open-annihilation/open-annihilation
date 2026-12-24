@@ -106,19 +106,19 @@ def main():
     if len(sys.argv) != 2:
         sys.exit("usage: check_native_diplomacy.py GAME")
     game = sys.argv[1]
-    plan = [[100, key(100, 7)], [105, click(204, 162)], [107, click(421, 162)],
-            [110, click(436, 374)], [115, key(100, 7)], [118, key(27, 41)]]
+    plan = [[100, key(100, 7)], [105, click(205, 138)], [107, click(422, 138)],
+            [110, click(437, 350)], [115, key(100, 7)], [118, key(27, 41)]]
     with tempfile.TemporaryDirectory(prefix="oa-kingdoms-diplomacy-") as scratch:
         logs = play(game, Path(scratch) / "match", plan)
     host, join = logs
     ran = f"Ticks run: {TICKS} of {TICKS}."
     for fact in (
-        "Diplomacy opened at tick 99. Diplomacy at 12,68: Cancel@75,374 Ok@436,374 [0 Join "
-        "ShareUnits@367,162=3 ShareMapAndLOS@421,162=0 Chat@204,162=4 AutoShareMana@314,162=0]",
-        "Diplomacy Chat at tick 104. Diplomacy at 12,68: Cancel@75,374 Ok@436,374 [0 Join "
-        "ShareUnits@367,162=3 ShareMapAndLOS@421,162=0 Chat@204,162=3 AutoShareMana@314,162=0]",
-        "Diplomacy ShareMapAndLOS at tick 106. Diplomacy at 12,68: Cancel@75,374 Ok@436,374 [0 "
-        "Join ShareUnits@367,162=3 ShareMapAndLOS@421,162=0 Chat@204,162=3",
+        "Diplomacy opened at tick 99. Diplomacy at 13,44: Cancel@76,350 Ok@437,350 [0 Join "
+        "ShareUnits@368,138=3 ShareMapAndLOS@422,138=0 Chat@205,138=4 AutoShareMana@315,138=0]",
+        "Diplomacy Chat at tick 104. Diplomacy at 13,44: Cancel@76,350 Ok@437,350 [0 Join "
+        "ShareUnits@368,138=3 ShareMapAndLOS@422,138=0 Chat@205,138=3 AutoShareMana@315,138=0]",
+        "Diplomacy ShareMapAndLOS at tick 106. Diplomacy at 13,44: Cancel@76,350 Ok@437,350 [0 "
+        "Join ShareUnits@368,138=3 ShareMapAndLOS@422,138=0 Chat@205,138=3",
         "Diplomacy Ok at tick 109.", "Sight withheld from seat 1 at tick 109.",
         "Diplomacy closed at tick 109.", "Diplomacy opened at tick 114.",
         "Diplomacy Cancel at tick 117.", "Diplomacy closed at tick 117.", ran,

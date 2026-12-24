@@ -22,7 +22,11 @@ enum class BattleAction : uint8_t {
     quit,
     restart,
     /// The briefing key opens the mission's game information.
-    information
+    information,
+    /// The menu's button opens the diplomacy dialog of a network battle.
+    diplomacy,
+    /// The menu's button opens the host's control dialog.
+    control
 };
 
 /// One pointer or key event, in the menu's 640x480 coordinates.

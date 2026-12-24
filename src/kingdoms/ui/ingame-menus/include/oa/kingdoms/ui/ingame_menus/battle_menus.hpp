@@ -192,6 +192,10 @@ struct MenuHooks {
     void (*open_options)(void*){};
     /// Asks the host to open Game Information over the menu. Null opens it here.
     void (*open_information)(void*){};
+    /// Asks the host to open Diplomacy in place of the menu. Null opens it here.
+    void (*open_diplomacy)(void*){};
+    /// Asks the host to open Control over the menu. Null opens it here.
+    void (*open_control)(void*){};
 };
 
 /// Live battle, screen services, and the flags shared with the closing handlers.

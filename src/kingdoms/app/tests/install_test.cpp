@@ -813,7 +813,7 @@ void options_profile(const std::filesystem::path& folder) {
                     bool headless = true,
                     bool user_profile = false) {
         std::filesystem::remove(snapshot);
-        std::ofstream(events) << "{\"steps\":[" << steps << "]}";
+        std::ofstream(events) << "{\"battle_menu_preview\":true,\"steps\":[" << steps << "]}";
         oa::app::GameStartFacts facts;
         facts.folder = folder;
         facts.command_words = std::span{words}.first(user_profile ? 2 : words.size());
@@ -1842,6 +1842,7 @@ void movie_handoffs(const std::filesystem::path& folder, const std::filesystem::
         run.headless = true;
         run.skip_intro = true;
         run.script.earlier_menu = earlier;
+        run.script.battle_menu_preview = earlier;
         auto hooks = run.game_hooks();
         if (!hooks.create(hooks.context)) {
             OA_CHECK(false);

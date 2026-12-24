@@ -46,8 +46,9 @@ chapter or room. To enable the remaining buttons the desktop supplies
 While F2 is open the shell keeps the loaded battle, covers its last frame
 and stops stepping it. Resume restores the same match. The command-line
 start still needs the information and alliance services and a
-saved-game session for skirmish and network games. Its main menu can preview
-the installed panels. The pointer selects a preview only in that mode.
+saved-game session for skirmish and network games. With no battle on, F2 opens
+nothing. An input script's `battle_menu_preview` lets the main menu show the
+installed panels, and the pointer selects one only in that mode.
 A preview cannot resume, restart or surrender a battle.
 
 `kingdoms-ui-screens-ingame-menus` checks the binding and Settings.

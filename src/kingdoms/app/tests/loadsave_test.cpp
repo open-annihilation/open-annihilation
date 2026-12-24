@@ -222,7 +222,7 @@ void requests(const fs::path& installed) {
         received.clear();
         std::ofstream events(launch.input_events);
         events
-            << R"({"steps":[{"frame":2,"events":[{"kind":"pointer_move","x":121,"y":298},{"kind":"key_down","scancode":59,"keycode":1073741883},{"kind":"key_up","scancode":59,"keycode":1073741883}]},{"frame":3,"events":[{"kind":"pointer_move","x":)"
+            << R"({"battle_menu_preview":true,"steps":[{"frame":2,"events":[{"kind":"pointer_move","x":121,"y":298},{"kind":"key_down","scancode":59,"keycode":1073741883},{"kind":"key_up","scancode":59,"keycode":1073741883}]},{"frame":3,"events":[{"kind":"pointer_move","x":)"
             << button
             << R"(,"y":139},{"kind":"button_down"},{"kind":"button_up"}]},{"frame":4,"events":[)"
             << keys << "]}]}";

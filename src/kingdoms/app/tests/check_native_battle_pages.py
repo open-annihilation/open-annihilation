@@ -26,6 +26,7 @@ from battle_steps import check, click, darien_steps, key
 from check_native_skirmish import fixed_start
 from kingdoms_lan import fail
 
+PROCEED = click(552, 432)       # on the statistics
 MENU = key(1073741882, 58)      # F1 is F2Menu
 BRIEFING = key(1073741883, 59)  # F2 is Briefing
 FULL_MAP = key(9, 43)           # Tab is fsr
@@ -207,10 +208,11 @@ def paused_for(command, pair, side):
 def ended_behind_page(command, pair):
     """The battle ends while the host reads Game Information; the next one's Options are Options."""
     start = lan.ACT + 3000  # long after the monarch's countdown and the result
-    host = {lan.ACT: BRIEFING, start: ESCAPE}
+    host = {lan.ACT: BRIEFING, start: PROCEED, start + 30: ESCAPE}
     host |= {start + 60 * at: step for at, step in enumerate(fixed_start(), 1) if step}
     host |= {start + 1200: MENU, start + 1260: OPTIONS, start + 1320: ESCAPE}
-    facts = ("Game information page ", "Victory at tick ", "Multiplayer screen selectgame",
+    facts = ("Game information page ", "Victory at tick ", "Opened guis/Victory",
+             "Multiplayer screen selectgame",
              "Skirmish battle at tick ", "F2Menu at ", "Options page ")
     closed = re.compile("^(Options cancelled|Game information closed)$", re.M)
 

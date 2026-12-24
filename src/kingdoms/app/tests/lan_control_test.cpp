@@ -17,6 +17,7 @@
 #include "match_keys.hpp"
 #include "match_state.hpp"
 #include "menu_controls.hpp"
+#include "network_box.hpp"
 #include "skirmish.hpp"
 #include "stand_in_menu.hpp"
 #include "terrain.hpp"
@@ -26,6 +27,7 @@
 #include "oa/base/bytes.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/netgame/control.hpp"
 #include "oa/kingdoms/netgame/match_status/reports.hpp"
@@ -889,6 +891,50 @@ void test_end_of_game_and_scores(
     // Verify clear_team cleared seat 1's team mark and rebuilt seat 0's alliance row.
     OA_CHECK(phases::info_alliance_mark(app::LoadProbe::info(f_lose.room, 1)).mark == 4);
     OA_CHECK(gl.players[0].allied[1] == 0);
+}
+
+/// The words a control shows, and those of every control inside it.
+void captions(const oa::formats::gui::Widget& widget, std::vector<std::string>& found) {
+    for (const auto& line : widget.texts)
+        found.push_back(line.text.text);
+    for (const auto& child : widget.children)
+        captions(child, found);
+}
+
+/// Diplomacy and Control read whole words and stand in the middle of the battlefield.
+/// The places at 640x480 are the original's own.
+void test_network_boxes_on_installed_game_screens() {
+    const auto game_dir = oa::test::kingdoms_game_directory();
+    if (game_dir.empty())
+        return;
+    oa::AssetStore store(game_dir);
+    (void)store.discover(oa::kingdoms_discovery_plan());
+    oa::kingdoms::ui::language::bind_files(&store);
+
+    struct Place {
+        const char* file;
+        int32_t width, height, x, y;
+    };
+
+    for (const auto& place :
+         {Place{"diplomacy", 640, 480, 13, 44},
+          {"diplomacy", 1920, 1080, 653, 344},
+          {"diplomacy", 2560, 1080, 973, 344},
+          {"multiplayercontrol", 640, 480, 124, 44},
+          {"multiplayercontrol", 1920, 1080, 764, 344},
+          {"multiplayercontrol", 2560, 1080, 1084, 344}}) {
+        oa::formats::gui::Widget root;
+        OA_CHECK(app::read_network_box(store, place.file, place.width, place.height, root).empty());
+        OA_CHECK(root.x == place.x && root.y == place.y);
+        std::vector<std::string> words;
+        captions(root, words);
+        OA_CHECK(!words.empty() && std::ranges::none_of(words, [](const std::string& word) {
+            return word.find('_') != std::string::npos;
+        }));
+        if (place.file == std::string_view("diplomacy"))
+            OA_CHECK(std::ranges::find(words, "Units") != words.end());
+    }
+    oa::kingdoms::ui::language::bind_files(nullptr);
 }
 
 void test_reject_dialog_on_installed_game_screen() {
@@ -2584,6 +2630,7 @@ int main(int argc, char** argv) {
 
     test_pause_and_speed(artwork, labels);
     test_end_of_game_and_scores(artwork, labels);
+    test_network_boxes_on_installed_game_screens();
     test_reject_dialog_on_installed_game_screen();
     test_spawn_on_a_slot_whose_death_was_lost(artwork, labels);
     test_links_and_places_name_any_players_unit(artwork, labels);

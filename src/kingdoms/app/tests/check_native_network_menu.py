@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A network battle's menu, its statistics and the list of games after it.
+
+Each scene is a host and a guest who meet through the installed menus.
+
+- Menu: the Diplomacy button opens the box the D key opens, over the menu, and
+  Escape goes back to the menu. The guest's Control button opens nothing.
+- Control: the host opens Control from the menu, lights the guest's lamp,
+  presses Ok and answers Yes. The guest is put out of the battle. The host's
+  battle goes on to its victory.
+- Three: the same with two guests. The one put out sees the statistics, and the
+  host and the other guest play on.
+- Leave: the guest leaves with Exit and Main Menu. It sees the statistics at
+  once and the host sees its own after its victory. Proceed goes to the list
+  of games on both sides, and Host Game there still opens a room.
+- Lost: the guest's monarch destroys itself. Both see the statistics, and the
+  recording is named after the map as the room shows it.
+"""
+
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import re
+import shutil
+import sys
+
+import check_native_lan_captures as lan
+from kingdoms_lan import HOST_BUTTONS, click, key, text_of
+
+MENU, DIPLOMACY_KEY, ESCAPE = key((58, 1073741882)), key((7, 100)), key((41, 27))
+# The battle menu's buttons, with the menu in the middle of a 512 by 432 battlefield.
+EXIT, DIPLOMACY, CONTROL = click(256, 205), click(340, 205), click(424, 205)
+LEAVE = click(301, 201)  # Main Menu, in the middle of the exit menu
+BOOT, OK, YES = click(323, 112), click(336, 350), click(438, 284)
+PROCEED = click(552, 432)
+HOST_GAME = click(*HOST_BUTTONS[1])
+VICTORY, DEFEAT = "^Opened guis/Victory[A-Z]*.gui", "^Opened guis/Defeat.gui"  # each side has its own victory
+LIST = "Multiplayer screen selectgame"
+AFTER = 3600  # frames from the battle's end to the press on Proceed, for the result to stand
+
+
+def ordered(path, facts):
+    """The first fact a log does not have after the ones before it, or nothing."""
+    text, place = text_of(path), 0
+    for fact in facts:
+        found = re.compile(fact, re.M).search(text, place)
+        if not found:
+            return fact
+        place = found.end()
+    return ""
+
+
+def at(first, *presses, apart=60):
+    return {first + apart * step: events for step, events in enumerate(presses)}
+
+
+def scene(command, scratch, pair, host, guest, host_facts, guest_facts, never=((), ())):
+    """Plays one battle until both logs have their facts in order."""
+    problem, paths = lan.battle(
+        command, scratch, pair,
+        lambda *logs: not any(map(ordered, logs, (host_facts, guest_facts))), host, guest,
+    )  # fmt: skip
+    if problem:
+        missing = [ordered(path, facts) for path, facts in zip(paths, (host_facts, guest_facts))]
+        return f"{problem}; missing {missing}", paths
+    for path, words in zip(paths, never):
+        for word in words:
+            if re.search(word, text_of(path), re.M):
+                return f"{path.stem} should not have {word!r}", paths
+    return "", paths
+
+
+def menu(command, scratch, pair):
+    box = r"Diplomacy opened at tick \d+\. (Diplomacy at 13,44: .*)$"
+    facts = ("^F2Menu at ", box, "^Diplomacy Cancel at ", "^Diplomacy closed at ", "^F2Menu closed",
+             box, "^Diplomacy closed at ")  # fmt: skip
+    steps = at(lan.ACT, MENU, DIPLOMACY, ESCAPE, ESCAPE, DIPLOMACY_KEY, ESCAPE)
+    # The guest's grey button takes no press, and the menu under it still closes.
+    guest = at(lan.ACT, MENU, CONTROL, ESCAPE)
+    problem, paths = scene(command, scratch, pair, steps, guest, facts,
+                           ("^F2Menu at ", "^F2Menu closed"), ((), ("^Control opened",)))  # fmt: skip
+    if problem:
+        return problem, paths
+    first, second = re.findall(box, text_of(paths[0]), re.M)
+    if first != second:
+        return f"the button opens {first}, and the key {second}", paths
+    return "", paths
+
+
+def control(command, scratch, pair):
+    steps = at(lan.ACT, MENU, CONTROL, BOOT, OK, YES)
+    host = ("^Control opened at tick .*Control at 124,44: ", "^Control BootPlayer at ",
+            '^Control Ok at .* asks "', "^Control Yes at ", "^Victory at tick ",
+            VICTORY)  # fmt: skip
+    return scene(command, scratch, pair, steps, None, host, ("^Defeat at tick ", DEFEAT))
+
+
+def three(command, scratch, pair):
+    """The host puts the first of two guests out, and plays on with the other."""
+    steps = at(lan.ACT, MENU, CONTROL, BOOT, OK, YES, ESCAPE)
+    dropped = re.compile(r"^Kingdoms dropped player guest at tick (\d+)\.$", re.M)
+
+    def ticks_after(path):
+        """The ticks a game has played since a player was put out, or none."""
+        text = text_of(path)
+        gone, ticks = dropped.search(text), lan.TICK.findall(text)
+        return int(ticks[-1]) - int(gone[1]) if gone and ticks else 0
+
+    def finished(host, *guests):
+        out = [path for path in guests if re.search(DEFEAT, text_of(path), re.M)]
+        return len(out) == 1 and all(ticks_after(path) >= 300 for path in (host, *guests) if path not in out)
+
+    problem, paths = lan.battle(command, scratch, pair, finished, steps, None, more_guests=(None,))
+    if problem:
+        return problem, paths
+    if not re.search(r"^Control opened at tick .* \[0 guest .*\[1 guest ", text_of(paths[0]), re.M):
+        return "Control does not list both guests", paths
+    if any(re.search("^(Victory|Defeat) at tick ", text_of(path), re.M) for path in paths
+           if not re.search(DEFEAT, text_of(path), re.M)):
+        return "the battle ended for a player who was not put out", paths
+    return "", paths
+
+
+def leave(command, scratch, pair):
+    steps = at(lan.ACT, MENU, EXIT, LEAVE)
+    guest = steps | at(lan.ACT + 600, PROCEED, HOST_GAME)
+    host = at(lan.ACT + AFTER, PROCEED, HOST_GAME)
+    after = ("^Opened the list of games", f"^{LIST}", "^Multiplayer screen (?!selectgame)")
+    return scene(command, scratch, pair, host, guest,
+                 ("^Victory at tick ", VICTORY, *after),
+                 (DEFEAT, *after))  # fmt: skip
+
+
+def lost(command, scratch, pair):
+    guest = at(lan.ACT, lan.with_ctrl(lan.MONARCH), lan.with_ctrl(lan.DESTRUCT))
+    # The recording's name has the map's as the room shows it.
+    recorded = r"^This game is being recorded as [0-9 -]+ Abnar's Terrace\.$"
+    return scene(command, scratch, pair, None, guest,
+                 (recorded, "^Victory at tick ", VICTORY),
+                 ("^Defeat at tick ", DEFEAT),
+                 ((f"^{LIST}[^$]*{LIST}",), ()))  # fmt: skip
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--scratch", type=Path, required=True)
+    parser.add_argument("game", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    command = args.game[1:] if args.game[:1] == ["--"] else args.game
+    if not command:
+        sys.exit("give the game after --")
+    shutil.rmtree(args.scratch, ignore_errors=True)
+    scenes = {"menu": menu, "control": control, "leave": leave, "lost": lost, "three": three}
+    # Only Linux gives each game an address of its own.
+    with ThreadPoolExecutor(len(scenes) if sys.platform.startswith("linux") else 1) as pool:
+        runs = {name: pool.submit(part, command, args.scratch / name, pair)
+                for pair, (name, part) in enumerate(scenes.items(), 8)}  # fmt: skip
+        results = {name: run.result() for name, run in runs.items()}
+    for name, (problem, paths) in results.items():
+        print(f"{name}: {problem or 'as it should be'}")
+        for path in paths if problem else ():
+            lines = [line for line in text_of(path).splitlines() if " frame " not in line]
+            print(f"--- {path}\n" + "\n".join(lines[-40:]))
+    if any(problem for problem, _paths in results.values()):
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

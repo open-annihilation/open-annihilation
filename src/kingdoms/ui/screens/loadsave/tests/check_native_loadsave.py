@@ -62,7 +62,7 @@ def run(game, scene, confirm, extra=(), second_save=False, pair=(), user_folder=
             journey.append(dict(frame=len(journey) + 2, events=step))
         if confirm:
             journey.append(dict(frame=len(journey) + 2, events=key(40, 13)))
-        script.write_text(json.dumps(dict(steps=journey)))
+        script.write_text(json.dumps(dict(battle_menu_preview=True, steps=journey)))
         preferences = native_offline.ensure(home / "preferences.conf")
         result = subprocess.run(
             [game, "--game", "kingdoms", "--skip-intro", "--mute", "--headless-check",

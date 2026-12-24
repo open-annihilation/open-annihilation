@@ -17,8 +17,8 @@ from two copies of the original game doing the same thing:
   the result has stood, each game asks for the other's scores (record 0x24 with
   its first flag set) and answers the other with record 0x25, until one has
   heard that its own were heard (0x25 with both flags) and leaves. Neither sends
-  a finish record (0x2a). Both matches end with their result, back at the list
-  of games, whichever left first.
+  a finish record (0x2a). Both matches end with their result and its statistics,
+  whichever left first.
 - Map: the host chooses a map package the guest does not have. The guest's room
   says so once; the guest answers the message and readies. After the unit
   names the guest asks for it by its file name (record 0x2e, part 1). The host
@@ -86,19 +86,23 @@ def linked_game(folder, *packages, without=()):
 
 
 def battle(command, scratch, pair, finished, host_steps=None, guest_steps=None, games=(None, None),
-           lengths=(MANY_FRAMES, MANY_FRAMES), arguments=((), ())):
+           lengths=(MANY_FRAMES, MANY_FRAMES), arguments=((), ()), more_guests=()):
     """Plays one battle until finished(host, guest) is true; returns a problem and the logs.
 
     lengths, in frames, and arguments are the host's, then the guest's.
+    more_guests holds the steps of each guest after the first, whose addresses
+    are those of the pairs after this one.
     """
-    host_address, guest_address = addresses(pair)
+    extra = len(more_guests)
+    host_address, *guest_addresses = addresses(pair, 2 + extra)
     running, paths = [], []
     try:
-        for name, steps, game, length, more in zip(
-                ("host", "join"), (host_steps, guest_steps), games, lengths, arguments):
-            environment = {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": host_address}
-            if name == "join":
-                environment["OA_KINGDOMS_BIND_ADDRESS"] = guest_address
+        for name, address, steps, game, length, more in zip(
+                ("host", "join", *(f"join-{number}" for number in range(2, 2 + extra))),
+                (host_address, *guest_addresses), (host_steps, guest_steps, *more_guests),
+                (*games, *[None] * extra), (*lengths, *[MANY_FRAMES] * extra), (*arguments, *[()] * extra)):
+            environment = {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": address}
+            if name != "host":
                 environment["OA_KINGDOMS_JOIN_ADDRESS"] = host_address
             if game:
                 environment["OA_KINGDOMS_GAME_DIR"] = str(game)
@@ -154,7 +158,7 @@ def defeat(command, scratch, pair):
         return any(re.match(f"(?:2401[0-9a-f]{{48}}|250[01]0[01])*{record}", frame) for frame in frames(path))
 
     def over(path, result):
-        return re.search(f"^{result} at tick .*^Multiplayer screen selectgame$", text_of(path), re.M | re.S)
+        return re.search(f"^{result} at tick .*^Opened guis/{result}[A-Z]*.gui$", text_of(path), re.M | re.S)
 
     def ended(host, guest):
         return over(host, "Victory") and over(guest, "Defeat")

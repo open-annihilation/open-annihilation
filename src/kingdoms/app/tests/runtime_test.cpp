@@ -1664,7 +1664,7 @@ void pause_uses_its_own_panel() {
     const auto shot = root / "paused.ppm";
     write_bytes(
         input,
-        R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]}]})"
+        R"({"battle_menu_preview":true,"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]}]})"
     );
     std::string out;
     std::string err;
@@ -1692,6 +1692,16 @@ void pause_uses_its_own_panel() {
     OA_CHECK(snapshot_pixel(pixels, 8, 4) == red);
     OA_CHECK(snapshot_pixel(pixels, 4, 8) != red);
 
+    // With no battle on, F2, Start and Escape open no battle menu, though its panel is there.
+    write_bytes(
+        input,
+        R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
+        R"({"frame":2,"events":[{"kind":"pad_down","button":"start"},{"kind":"pad_up","button":"start"}]},)"
+        R"({"frame":3,"events":[{"kind":"key_down","scancode":41,"keycode":27}]}]})"
+    );
+    OA_CHECK(run_input(root, true, 3, {}, input, out, err) == 0);
+    OA_CHECK(out.find("OA screen f2menu") == std::string::npos);
+
     // A button named like a main-menu choice belongs to the covering
     // desktop. Its activation must not open a movie over the pause menu.
     auto covered = picture_menu_text(0, 0, 640, 480, 1, "Knobs.gaf", "Knob");
@@ -1700,7 +1710,7 @@ void pause_uses_its_own_panel() {
     write_bytes(pause, covered);
     write_bytes(
         input,
-        R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
+        R"({"battle_menu_preview":true,"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
         R"({"frame":2,"events":[{"kind":"pointer_move","x":159,"y":107},{"kind":"button_down"}]}]})"
     );
     OA_CHECK(run_input(root, true, 2, shot, input, out, err) == 0);
@@ -1730,7 +1740,7 @@ void pause_uses_its_own_panel() {
         window("ExitMenu", 640, 480, 1) + " " +
             button_control("ExitToWindows", 20, 8, 3, 2, "Knobs.gaf", "Knob")
     );
-    write_bytes(input, R"({"steps":[{"frame":1,"events":[
+    write_bytes(input, R"({"battle_menu_preview":true,"steps":[{"frame":1,"events":[
         {"kind":"key_down","scancode":59,"keycode":1073741883},
         {"kind":"pointer_move","x":5,"y":9},
         {"kind":"finger_down","x":5,"y":9},{"kind":"finger_up","x":5,"y":9},
@@ -2126,7 +2136,7 @@ void startup_and_hover() {
     );
     write_bytes(
         script,
-        R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
+        R"({"battle_menu_preview":true,"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
         R"({"frame":2,"events":[{"kind":"pointer_move","x":320,"y":300}]}]})"
     );
     (void)play(3);
@@ -2322,7 +2332,8 @@ void installation_notices() {
     );
     write_bytes(
         input,
-        R"({"steps":[{"frame":1,"events":[{"kind":"key_down","scancode":43,"keycode":9},)"
+        R"({"battle_menu_preview":true,"steps":[)"
+        R"({"frame":1,"events":[{"kind":"key_down","scancode":43,"keycode":9},)"
         R"({"kind":"key_down","scancode":41,"keycode":27}]},)"
         R"({"frame":2,"events":[{"kind":"key_down","scancode":41,"keycode":27}]}]})"
     );
@@ -2353,7 +2364,7 @@ void the_library_switches_the_game() {
     write_bytes(root / "guis" / "f2menusingleplayer.gui", panel);
     write_bytes(
         input,
-        R"({"menu":"mainmenu","steps":[)"
+        R"({"menu":"mainmenu","battle_menu_preview":true,"steps":[)"
         R"({"frame":2,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},)"
         R"({"frame":3,"events":[{"kind":"finger_down","x":94,"y":212},)"
         R"({"kind":"finger_up","x":94,"y":212}]},)"

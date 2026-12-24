@@ -29,7 +29,6 @@ KEYS = {
 }
 PAD = {"left": "left", "right": "right", "accept": "a", "cancel": "b", "pause": "start"}
 GAMES = "oa_library"
-PAUSED = "oa_settings"
 LOCKED = GAMES + " The command line chose this run's game."
 
 
@@ -59,17 +58,12 @@ def play(game, menu, device, locked):
         if screen:
             expect.append(screen)
 
+    # With no battle on, F2 and a pad's Start open no battle menu, wherever the pointer is.
+    for x, y in ((320, 300), (121, 298), (518, 300)):
+        step([dict(kind="pointer_move", x=x, y=y)] + tap(device, "pause"))
+        step([])
     # The touch points are the corners of the icons, and the points just
-    # outside them, which press nothing. Settings must return to the same F2 menu.
-    # Start on a pad presses the default button, as on Total Annihilation's
-    # menus, so only F2 opens these.
-    pauses = (("singleplayer", 320, 300), ("skirmish", 121, 298), ("multiplayer", 518, 300))
-    for kind, x, y in pauses if device != "pad" else ():
-        pause = "f2menu" + kind
-        step([dict(kind="pointer_move", x=x, y=y)] + tap(device, "pause"), pause)
-        step(choose(device, "right", (70, 188) if kind == "skirmish" else (117, 235)), PAUSED)
-        step(tap(device, "cancel", (454, 377)), pause)
-        step(tap(device, "cancel", (450, 212)), menu)
+    # outside them, which press nothing.
 
     # The pad's focus walks the menu's own controls, then the marks, so from
     # none the last mark is one step back and the Library two.

@@ -409,7 +409,10 @@ struct LanRoom::Room : MatchState {
         }
     }
 
-    ~Room() {
+    ~Room() { leave(); }
+
+    /// Leaves the session; a second call does nothing.
+    void leave() {
         // The recording ends with the battle as it stood, before the end of
         // every unit that still lived, which the battle queued as it went.
         if (recorder)
@@ -420,6 +423,9 @@ struct LanRoom::Room : MatchState {
             if (pace == LanPace::live)
                 flush();
             sock::host_close(&socket);
+            connected = false;
+            // What the match still sends while it is taken down has nobody to reach.
+            peers_gone = true;
         }
     }
 
@@ -2405,6 +2411,10 @@ LanRoom::LanRoom(bool hosting, std::ostream& output)
 
 LanRoom::~LanRoom() = default;
 
+void LanRoom::leave() {
+    room->leave();
+}
+
 void LanRoom::set_loadout(
     const oa::data::mod_profile::ModProfile* profile,
     std::span<const oa::data::mutators::ResolvedMutator> mutators,
@@ -2980,6 +2990,10 @@ KingdomsMatchSettings host_settings(const KingdomsPlayerInfo& host) {
     rules.option_low = (host.flags & OA_KINGDOMS_INFO_LOW_OPTION) != 0;
     rules.option_high = (host.flags & OA_KINGDOMS_INFO_HIGH_OPTION) != 0;
     return rules;
+}
+
+netgame::records::Session& LanRoom::session() {
+    return room->match;
 }
 
 MatchState& LanRoom::state() {

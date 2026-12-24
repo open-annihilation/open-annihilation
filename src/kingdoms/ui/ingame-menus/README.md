@@ -35,6 +35,12 @@ a player the local player is not allied with, or while either setup is marked
 open, which also greys ShareUnits. `ui_count_listed_players` gives the count
 the dialog keeps. `AllianceHooks` supplies player information and pictures.
 
+`ui_bind_watcher_row` fills the host's Control box in the same way, one group
+per seated player who is not a host, with an empty boot queue. The application
+shows Diplomacy, Control and Game Information itself: `MenuHooks::open_diplomacy`,
+`open_control` and `open_information` take the button's place, and a null hook
+opens the box here.
+
 `ui_prepare_save_load_list` uses a campaign subdirectory in single player.
 `ui_refresh_save_load_list` fills the list, labels and radar in order. An
 empty list clears the labels and hides the radar. Selection zero is the first
@@ -43,7 +49,7 @@ dimensions and enough 16-bit samples in the blob. `ui_commit_save_name`
 handles selection, deletion, saving, loading and cancellation.
 
 The battle owner still needs to bind the HUD command and desktop actions,
-campaign text, diplomacy and watcher controls, screen templates, file list
+campaign text, screen templates, file list
 and save operations. An unset required call stops with its name.
 `kingdoms-ui-ingame-menus` checks the screens with an in-memory desktop,
 settings, button notifications, save banks and image handlers.

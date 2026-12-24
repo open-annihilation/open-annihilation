@@ -238,10 +238,14 @@ void ui_destroy_f2_menu(BattleMenu& menu, Menus& m) {
 
 BattleMenu* ui_bind_pause_menu(BattleMenu& menu, const Click& click, Menus& m) {
     if (clicked(m, click, "Control")) {
-        if (auto* d = create<ControlDialog>(m))
+        if (m.hooks.open_control)
+            m.hooks.open_control(m.hooks.context);
+        else if (auto* d = create<ControlDialog>(m))
             ui_open_multiplayer_control(*d, m);
     } else if (clicked(m, click, "Diplomacy")) {
-        if (auto* d = create<Diplomacy>(m))
+        if (m.hooks.open_diplomacy)
+            m.hooks.open_diplomacy(m.hooks.context);
+        else if (auto* d = create<Diplomacy>(m))
             ui_open_diplomacy(*d, m);
     } else if (clicked(m, click, "LoadGame")) {
         need(m.hooks.choose_save, "choose save")(m.hooks.context, load_mode);

@@ -245,12 +245,11 @@ bool connection_error(Runtime& runtime, std::string problem) {
         runtime.pending.emplace_back(runtime.opponents->notice());
         return true;
     }
-    runtime.pending.push_back(std::move(problem));
-    if (!open_panel(runtime, "selectgame"))
+    if (!open_game_list(runtime))
         return false;
-    for (auto& control : runtime.panel_root.children)
-        if (same_name(control.name.text, "GameStatus"))
-            ui::gui::panel::caption_existing(control, "Disconnected");
+    if (runtime.opponents)
+        runtime.opponents->refuse(problem);
+    runtime.pending.push_back(std::move(problem));
     return true;
 }
 
@@ -259,7 +258,7 @@ bool connection_error(Runtime& runtime, std::string problem) {
 namespace {
 
 /// Opens the password prompt for a locked game chosen on the plain game list,
-/// which is the one shown after a room or a battle ends.
+/// which a scripted match shows in place of the connection screens.
 bool ask_password(Runtime& runtime, const ui::frontend::messages::ListedGame& game) {
     runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
     auto& screens = *runtime.opponents;
@@ -295,7 +294,8 @@ void open_recording(Runtime& runtime, LanRoom& lan) {
     const auto& asked = runtime.recording_name;
     const auto name = oa::app::recording_file_name(
         asked.empty() ? oa::app::local_time_text("%Y-%m-%d %H%M") : std::string{},
-        asked.empty() ? std::string_view(lan.host_info().map_name) : std::string_view(asked),
+        asked.empty() ? setup::titled_map_name(setup::shown_map_name(lan.host_info().map_name))
+                      : asked,
         oa::kingdoms::session::recorder::extension
     );
     const auto free =
@@ -1073,15 +1073,20 @@ void open_connection_screens(Runtime& runtime) {
     }
 }
 
+bool open_game_list(Runtime& runtime) {
+    if (!open_panel(runtime, "selectgame"))
+        return false;
+    open_connection_screens(runtime);
+    return true;
+}
+
 void leave_panel(Runtime& runtime) {
     if (!runtime.war_room_launch_active) {
         // A player who leaves a room chooses another game.
         const bool room = runtime.in_room && !runtime.match_ticks;
         if (room)
             runtime.lan.reset();
-        if (room && open_panel(runtime, "selectgame"))
-            open_connection_screens(runtime);
-        else
+        if (!room || !open_game_list(runtime))
             close_panel(runtime);
         return;
     }

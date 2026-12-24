@@ -885,8 +885,7 @@ struct MenuInput::Records {
         KingdomsGame& game,
         KingdomsMatchSettings& settings,
         const present::surface::Frame& frame,
-        bool saving = false,
-        bool loading = false
+        const BattleMenuButtons& buttons = {}
     ) {
         auto& window = record<frontend::LeaveDialog>(this->panel).dialog.help.window;
         battle_game = &game;
@@ -918,8 +917,10 @@ struct MenuInput::Records {
             if (!battle_cursor && child.kind == formats::gui::Kind::button &&
                 !same_name(child.name.text, "Resume") && !same_name(child.name.text, "Exit") &&
                 !same_name(child.name.text, "Options") && !same_name(child.name.text, "GameInfo") &&
-                !(saving && same_name(child.name.text, "SaveGame")) &&
-                !(loading && same_name(child.name.text, "LoadGame"))) {
+                !(buttons.save && same_name(child.name.text, "SaveGame")) &&
+                !(buttons.load && same_name(child.name.text, "LoadGame")) &&
+                !(buttons.diplomacy && same_name(child.name.text, "Diplomacy")) &&
+                !(buttons.control && same_name(child.name.text, "Control"))) {
                 gui::toolkit_ops::window_set_state(&button, 0, access);
                 button.hittable = 0;
             }
@@ -1268,6 +1269,12 @@ struct MenuInput::Records {
             };
             actions.open_information = [](void* owner) {
                 static_cast<Records*>(owner)->battle_action = BattleAction::information;
+            };
+            actions.open_diplomacy = [](void* owner) {
+                static_cast<Records*>(owner)->battle_action = BattleAction::diplomacy;
+            };
+            actions.open_control = [](void* owner) {
+                static_cast<Records*>(owner)->battle_action = BattleAction::control;
             };
             actions.open_exit = [](void* owner, const char* file) {
                 auto& records = *static_cast<Records*>(owner);
@@ -2396,8 +2403,7 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
     KingdomsMatchSettings& settings,
     ui::hud::Desktop& desktop,
     const present::surface::Frame& frame,
-    bool saving,
-    bool loading
+    const BattleMenuButtons& buttons
 ) {
     namespace menus = ui::ingame_menus;
     auto& owner = *records_;
@@ -2408,11 +2414,10 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
         KingdomsMatchSettings& settings;
         ui::hud::Desktop& desktop;
         const present::surface::Frame& frame;
-        bool saving;
-        bool loading;
+        const BattleMenuButtons& buttons;
         GameSound* playback;
         std::unique_ptr<MenuInput> result{};
-    } request{root, game, settings, desktop, frame, saving, loading, owner.playback};
+    } request{root, game, settings, desktop, frame, buttons, owner.playback};
 
     gui::WidgetHooks widgets{};
     widgets.context = &owner;
@@ -2438,7 +2443,7 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
             throw std::runtime_error("The battle menu has no F2Menu dialog.");
         open.result = std::make_unique<MenuInput>(panel, nullptr, nullptr, open.playback);
         auto& r = *open.result->records_;
-        r.place_dialog(panel, open.game, open.settings, open.frame, open.saving, open.loading);
+        r.place_dialog(panel, open.game, open.settings, open.frame, open.buttons);
         ui::hud::cancel_hud_drag(&open.game, 0, open.desktop.hooks);
     };
     menus::ui_lookup_ingame_dialogs(lookup);

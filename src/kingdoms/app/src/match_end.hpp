@@ -51,6 +51,9 @@ class MatchEnd {
     /// True when Proceed has closed a skirmish's result panel, which goes back to its room.
     [[nodiscard]] bool room_asked() const { return room.current && result_closed(); }
 
+    /// True when Proceed has closed a network battle's result panel, which goes back to the list of games.
+    [[nodiscard]] bool games_asked() const { return games_listed && result_closed(); }
+
     /// The cursor for the pointer: an hourglass under "Victory" and "Defeat", then the arrow.
     [[nodiscard]] std::string_view cursor() const;
 
@@ -137,6 +140,7 @@ class MatchEnd {
     sim::core::commands::GameSpeed speed{};
     std::exception_ptr problem{};
     bool main_menu{};
+    bool games_listed{};
     Campaign* story{};
     std::filesystem::path profiles{};
     std::string progress_player{};

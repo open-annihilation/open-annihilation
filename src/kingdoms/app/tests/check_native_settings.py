@@ -282,7 +282,6 @@ CONTROLS = "settings.nav.controls"
 EDITOR = [*key(9, 43), *key(9, 43), *key(32, 44)]
 TWEAKS = "settings.nav.common"
 KEYS = "settings.common.keys.change"
-F2 = key(1073741883, 59)
 FRAME = "settings.window-frame"
 FRAME_KEY = '"open-annihilation.window-frame"'
 FONTS_ON = '"open-annihilation.modern-fonts" "1"'
@@ -299,7 +298,6 @@ def places(size):
         "main menu": ([], GEAR, "mainmenu1"),
         "battle menu": ([*battle, F1], SHORTCUT, "f2menuskirmish"),
         "exit panel": ([*battle, *leave[:2]], SHORTCUT, "singleplayerexitmenu"),
-        "preview": ([F2], SHORTCUT, "f2menusingleplayer"),
     }
 
 
@@ -395,7 +393,7 @@ def check_surface(game, keep, window):
     ways = [(check_place, where) for where in places(window.pixels)]
     ways.append((check_scales,))
     if window is WINDOWS[0]:
-        ways.append((check_place, "preview", "--headless-check"))
+        ways.append((check_place, "main menu", "--headless-check"))
     with ThreadPoolExecutor(max_workers=2) as pool:
         parts = [pool.submit(part, game, keep, window, *more) for part, *more in ways]
     return [part.exception() for part in parts if part.exception()]

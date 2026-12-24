@@ -97,12 +97,21 @@ MatchEnd::MatchEnd(
     room_hooks.fill_options = [](void* c, netgame::lobby::BattleRoomMenu&, std::iostream&) {
         from(c).reports.emplace_back("Opened the skirmish room.");
     };
+    // The connection screen opens the list of games itself, so no room is made for it here.
+    lobby.context = this;
+    lobby.play.store.context = this;
+    lobby.play.store.allocate = [](void* c, uint32_t) -> oa_ref32 {
+        auto& self = from(c);
+        self.games_listed = true;
+        self.reports.emplace_back("Opened the list of games.");
+        return 0;
+    };
     story = campaign;
     profiles = profile_root;
     if (story)
         bind_campaign();
     // A live battle has already held its last picture for the finish wait.
-    if (game.finish_clock >= 0) {
+    if (battle.left || game.finish_clock >= 0) {
         open_results();
         return;
     }
@@ -304,6 +313,8 @@ void MatchEnd::bind_screens() {
         return new (from(c).bytes(from(c).allocate(size))) screens::HelpPrefix{};
     };
     screens.choose_skirmish = [](void* c, screens::HelpPrefix&) { from(c).main_menu = true; };
+    // A battle the War Room launched goes back there and shows no result panel.
+    screens.launched_online = [](void*) -> decltype(screens.launched_online(nullptr)) { return 0; };
     screens.windows.context = this;
     screens.windows.panel = [](void* c, const char*, const char*) { return from(c).playfield; };
     screens.windows.move = [](void*, KingdomsWindow& w, int32_t x, int32_t y) {

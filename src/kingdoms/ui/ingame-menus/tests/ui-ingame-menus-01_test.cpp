@@ -10,6 +10,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -3981,15 +3982,20 @@ void check_battle() {
     }
 }
 
-/// A host that shows Game Information itself is asked for it, and no page opens here.
-void check_information_host() {
-    Fixture f;
-    f.names[17] = "GameInfo";
-    f.hooks.open_information = [](void* owner) { ++static_cast<Fixture*>(owner)->opened; };
-    ui_bind_pause_menu(f.menu, {1, 17}, f.menus);
-    OA_CHECK(f.opened == 1);
-    OA_CHECK(!f.menus.info_open && f.sizes.empty());
-    OA_CHECK(!f.menu.dialog.help.window.close);
+/// A host that shows these boxes itself is asked for them, and none opens here.
+void check_host_boxes() {
+    for (const auto& [name, hook] :
+         {std::pair{"GameInfo", &MenuHooks::open_information},
+          {"Diplomacy", &MenuHooks::open_diplomacy},
+          {"Control", &MenuHooks::open_control}}) {
+        Fixture f;
+        f.names[17] = name;
+        f.hooks.*hook = [](void* owner) { ++static_cast<Fixture*>(owner)->opened; };
+        ui_bind_pause_menu(f.menu, {1, 17}, f.menus);
+        OA_CHECK(f.opened == 1);
+        OA_CHECK(!f.menus.info_open && !f.menus.control_open && f.sizes.empty());
+        OA_CHECK(!f.menu.dialog.help.window.close);
+    }
 }
 
 void check_information() {
@@ -4447,7 +4453,7 @@ int main() {
     check_find();
     check_battle();
     check_information();
-    check_information_host();
+    check_host_boxes();
     check_settings();
     check_chooser();
     check_summary();

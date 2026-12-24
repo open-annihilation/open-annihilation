@@ -87,7 +87,7 @@ bool return_from_battle(Runtime& runtime) {
         }
         runtime.lan.reset();
         runtime.in_room = false;
-        return open_panel(runtime, "selectgame");
+        return open_game_list(runtime);
     }
     if (!runtime.story) {
         runtime.oa_screens->open_menu("battlemenusingle");

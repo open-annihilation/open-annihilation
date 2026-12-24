@@ -599,8 +599,12 @@ bool open_panel(
     oa::formats::gui::Widget* prepared = nullptr
 );
 
-/// Only the preview uses the play button under the pointer to select a panel.
+/// Opens the battle menu. Only an input script's preview uses the play button under the pointer to select a panel.
 bool open_pause(Runtime& runtime);
+
+/// Opens the list of games as Play an Opponent does.
+/// @return false when the list cannot be drawn
+bool open_game_list(Runtime& runtime);
 
 /// Restores the main menu after Previous or Resume.
 void close_panel(Runtime& runtime);
@@ -835,6 +839,14 @@ void write_problem(const std::string& problem);
 
 /// Keeps the match owner alive through scoring and the next screen selection.
 void begin_finish(Runtime& runtime, const MatchFinish& finish);
+
+/// Ends the running battle on its last picture and opens its statistics.
+///
+/// A network battle leaves its session first, so nobody waits for this machine
+/// while the player reads.
+/// @param[in,out] runtime the run, whose battle stays loaded under the statistics
+/// @param left whether the player left a battle that was not decided
+void finish_battle(Runtime& runtime, bool left);
 
 /// The input file supplies observed standings. Draw the installed map once
 /// for runs without a running match's last frame.
