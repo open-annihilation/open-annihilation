@@ -117,6 +117,17 @@ constexpr std::array kGamepad{
     line(15.5, 11, 15.5, 11),
     line(17.5, 13, 17.5, 13),
 };
+/// Sound: a loudspeaker and two waves.
+constexpr std::array kSpeaker{
+    line(3, 9, 7, 9),
+    line(7, 9, 12, 5),
+    line(12, 5, 12, 19),
+    line(12, 19, 7, 15),
+    line(7, 15, 3, 15),
+    line(3, 15, 3, 9),
+    arc(12, 12, 4.5, -kPi / 4, kPi / 4),
+    arc(12, 12, 8.5, -kPi / 4, kPi / 4),
+};
 /// Graphics: a monitor on its stand.
 constexpr std::array kMonitor{
     box(2, 3, 20, 14, 2),
@@ -270,6 +281,8 @@ std::span<const Shape> shapes_of(Page page) noexcept {
         return kArchive;
     case Page::common_tweaks:
         return kSliders;
+    case Page::sound:
+        return kSpeaker;
     case Page::developer:
         return kBrackets;
     case Page::mod_guard:

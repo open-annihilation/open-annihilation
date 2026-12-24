@@ -29,8 +29,7 @@ namespace kit = oa::ui::kit;
 /// The narrowest the key layout card's words may be with its buttons beside
 /// them; narrower, the buttons stand under the words.
 constexpr int32_t kLeastBesideWords = 120;
-/// The practice pad's column beside Accessibility's rows at Regular and at Large.
-constexpr std::array<int32_t, 3> kPadColumns{0, 200, 260};
+
 /// The rows between a card's lines that belong together.
 constexpr int32_t kLineGap = 2;
 
@@ -236,7 +235,7 @@ KeyCard key_card(
     const TextWidth& regular,
     const TextWidth& small
 ) {
-    const kit::Metrics& metrics = kit::metrics_of(sized.size_class);
+    const kit::Metrics& metrics = geometry::control_metrics(sized);
     const int32_t inset = metrics.space * 2;
     const int32_t gap = metrics.space * 2;
     const int32_t tile_side = metrics.row_height;
@@ -318,9 +317,11 @@ KeyCard key_card(
         y
     );
 
+    // Buttons that do not fit side by side stand one over the other.
+    const bool stacked = change_width > 0 && buttons > right - card.card.x - inset;
     int32_t bottom = std::max(y, top + inset + tile_side);
     if (!beside)
-        bottom = y + gap + button_height;
+        bottom = y + gap + button_height + (stacked ? metrics.space + button_height : 0);
     card.height = bottom + inset - top;
     card.card.height = card.height;
     card.tile = {
@@ -331,7 +332,10 @@ KeyCard key_card(
     };
     const int32_t button_top = beside ? top + (card.height - button_height) / 2 : y + gap;
     card.edit = {right - edit_width, button_top, edit_width, button_height};
-    if (change_width > 0)
+    if (stacked) {
+        card.change = {right - change_width, button_top, change_width, button_height};
+        card.edit.y += button_height + metrics.space;
+    } else if (change_width > 0)
         card.change = {card.edit.x - gap - change_width, button_top, change_width, button_height};
     return card;
 }
@@ -347,7 +351,7 @@ UpdateCard update_card(
     const TextWidth& regular,
     const TextWidth& small
 ) {
-    const kit::Metrics& metrics = kit::metrics_of(sized.size_class);
+    const kit::Metrics& metrics = geometry::control_metrics(sized);
     const int32_t inset = metrics.space * 2;
     const int32_t gap = metrics.space * 2;
     const UpdatesOffer& offer = dialog.updates;
@@ -438,11 +442,6 @@ UpdateCard update_card(
     return card;
 }
 
-int32_t pad_column(const geometry::Sizes& sized) noexcept {
-    const auto index = static_cast<std::size_t>(sized.size_class);
-    return index < kPadColumns.size() ? kPadColumns[index] : 0;
-}
-
 Pad practice_pad(
     const Dialog& dialog,
     const geometry::Sizes& sized,
@@ -452,7 +451,7 @@ Pad practice_pad(
     const TextWidth& regular,
     const TextWidth& small
 ) {
-    const kit::Metrics& metrics = kit::metrics_of(sized.size_class);
+    const kit::Metrics& metrics = geometry::control_metrics(sized);
     const PracticePad& state = dialog.practice;
     const EngineSettings& on = dialog.chosen;
     const int32_t inset = metrics.space * 2;

@@ -249,9 +249,8 @@ def saved_settings(game):
     left = tap("key", "left")
     # Tab from the section entry to the first Graphics row.
     renderer = graphics + tab
-    # Pass the key layout's two buttons, adjust both volumes, and silence the
-    # music and spoken acknowledgements.
-    sound = controls + tab * 3 + right + tab + left + tab + left + tab + left
+    # Adjust both volumes, and silence the music and spoken acknowledgements.
+    sound = click(135, 182) + tab + right + tab + left + tab + left + tab + left
     # The renderer and the unit limit are choices both games share, so neither may
     # change here.
     other = '"open-annihilation.unit-limit" "1000"'
@@ -270,7 +269,7 @@ def saved_settings(game):
         page_down = key(1073741902, 78)
         page_up = key(1073741899, 75)
         check(command, "keyboard navigation in Controls",
-              [back_tab, space, controls, space, page_down, page_up, controls + tab * 7 + left,
+              [back_tab, space, controls, space, page_down, page_up, controls + tab * 3 + left,
                click(518, 377)],
               None, "OA screen oa_settings", "OA screen mainmenu1", preferences_file=prefs)
         check(command, "accept controls and graphics",
@@ -448,20 +447,19 @@ def skirmish(game):
     # Sound and the renderer stay on the shared pages. Save and Load are in the
     # menu, so these presses hit the rows instead of walking them with Tab.
     settings = click(76, 278)
-    # One turn of the wheel brings the effects slider into view.
-    over_settings = [dict(kind="pointer_move", x=333, y=242), dict(kind="wheel", dx=0, dy=-1)]
+    sound, graphics = click(135, 182), click(135, 166)
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
         check(command, "change sound and renderer from the battle menu",
-              [enter, click(563, 432), pause, settings, over_settings, click(400, 282), click(135, 166),
-               click(435, 202), click(518, 377), leave, restart],
+              [enter, click(563, 432), pause, settings, sound, click(400, 174), graphics,
+               click(362, 205), click(518, 377), leave, restart],
               None, "OA screen oa_settings", "OA screen f2menuskirmish",
               "F2Menu closed at tick 1.", "Renderer: hardware-2d (", preferences_file=prefs)
         saved = prefs.read_text(encoding="utf-8")
         if r'"SoundOptions\\SoundVolume" "56"' not in saved:
             sys.exit(f"Missing accepted effects volume in {saved}")
         check(command, "cancel settings during a chapter",
-              [*darien_steps(), chapter, pause, settings, over_settings, click(260, 327), cancel, cancel,
+              [*darien_steps(), chapter, pause, settings, sound, click(260, 174), cancel, cancel,
                pause, leave, main_menu],
               None, "OA screen oa_settings", "OA screen f2menusingleplayer",
               "F2Menu closed at tick 1.", "F2Menu closed at tick 2.", "OA screen mainmenu1",
@@ -547,9 +545,9 @@ def one_dialog(game):
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
     # The pointer ends outside the dialog, since each screen draws its own.
     aside = [dict(kind="pointer_move", x=5, y=5)]
-    language = click(153, 223)
+    language = click(153, 242)
     shown = {}
-    for page, steps in (("controls", []), ("language list", [language, click(338, 195)])):
+    for page, steps in (("controls", []), ("language list", [language, click(338, 205)])):
         for entry, opening in zip(("mainmenu1", "f2menuskirmish"), dialog_steps()):
             taken = []
             check(command, f"{page} from {entry}", [*opening, *steps, aside, []],
@@ -576,7 +574,7 @@ def one_dialog(game):
     # reads differently when Settings opens again.
     gear, accept = dialog_steps()[0], click(518, 377)
     again = {}
-    for chosen, steps in (("no change", []), ("German", [click(338, 195), click(277, 244)])):
+    for chosen, steps in (("no change", []), ("German", [click(338, 205), click(277, 260)])):
         taken = []
         check(command, f"Settings again after {chosen}",
               [*gear, language, *steps, accept, click(604, 36), click(135, 121), aside, []],
@@ -607,14 +605,14 @@ def kingdoms_keys(game):
 
     box = (270, 195, 280, 55)
     digest = region_digest(taken[0], 640, *box)
-    expected = "04b89f99df08bcafd88b17b3d8eb684fdb294097c34471ae13a3c513290586ab"
+    expected = "a8d4c826e44fbce2b8f4a02c0d9247a1486235569711638143806da9b79718ab"
     if digest != expected:
         sys.exit(f"Settings Controls card at {box} has digest {digest}, expected {expected}")
     check(command, "Edit keys from Settings", [*gear, controls, click(497, 214), []],
           None, ordered=["OA screen oa_settings", "OA screen oa_key-editor"])
     # The controller adds a section, and Common Tweaks stays the last one.
     check(command, "Kingdoms key bindings from Settings",
-          [*gear, scrolled(153, 229, -9), click(153, 336), click(520, 208), []],
+          [*gear, scrolled(153, 229, -9), click(153, 336), click(520, 223), []],
           None, "OA screen oa_settings", "Options page keybindings")
     print("Settings offers the key editor and Kingdoms' own key bindings page")
 
@@ -678,14 +676,14 @@ def shared_choices(game):
     gear, battle = dialog_steps()
 
     def choose_language(y):
-        return [click(153, 223), click(338, 195), click(277, y), click(518, 377)]
+        return [click(153, 242), click(338, 205), click(277, y), click(518, 377)]
 
     # Left-handed is the fourth row from the end of Controller.
     wheel = [dict(kind="pointer_move", x=333, y=242)]
     wheel += [dict(kind="wheel", dx=0, dy=-1)] * 40 + [dict(kind="wheel", dx=0, dy=1)]
     over_battle = [dict(kind="pointer_move", x=121, y=298)]
-    steps = [*gear, click(153, 159), wheel, click(537, 154), *choose_language(276), over_battle, [],
-             *battle[1:], *choose_language(244), click(256, 204), click(256, 200), over_battle, [],
+    steps = [*gear, click(153, 159), wheel, click(537, 162), *choose_language(292), over_battle, [],
+             *battle[1:], *choose_language(260), click(256, 204), click(256, 200), over_battle, [],
              click(544, 36), click(505, 150)]
     expected = ["OA screen oa_settings", "Interface language french", "Help line: Escarmouche",
                 "OA screen f2menuskirmish", "OA screen oa_settings", "Interface language german",

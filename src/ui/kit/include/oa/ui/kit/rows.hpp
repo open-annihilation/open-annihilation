@@ -1026,10 +1026,16 @@ struct RowPlacement {
     bool tall{};
     ControlId first_control{}; ///< the first row's control number; each next row's is one more
     /// 0 keeps a switch, a level strip and a drop-down at regular_line.
-    /// Above 0, those three take this height. A button, a link and a slider's
-    /// track stay as they are. Settings sets it from the size class in the
-    /// modern look at Regular and Large.
+    /// Above 0, those three take this height, and so does a button while
+    /// text_beside is set. A link and a slider's track stay as they are.
+    /// Settings sets it from the size class in the modern look.
     int32_t control_height{};
+    /// Every hint stands hint_gap under its label, and every control on a
+    /// line of its own control_gap under the hint. A control on the label
+    /// line stands beside the label and its hint, which keep the room left of
+    /// it; one that does not fit there stands under the hint, as a drop-down
+    /// does. False places a hint under the label line's control.
+    bool text_beside{};
     /// 0 keeps a text field at field_height. Above 0, the field takes this height.
     int32_t field_height{};
     /// A value row may give its button more room for a finger.
@@ -1061,6 +1067,10 @@ struct PlacedRows {
     int32_t left{};              ///< the rows' first column
     int32_t right{};             ///< the column just right of the rows
 };
+
+/// The rows between a hint and the control on the line under it, while
+/// RowPlacement::text_beside is set.
+inline constexpr int32_t control_gap = 8;
 
 /// Places a column of rows as the settings dialog places a section's rows.
 ///
@@ -1099,6 +1109,13 @@ struct PlacedRows {
 /// lock on that line match it; a lock that dropped under the label stays
 /// regular_line, and the hints start under whichever of those extends lower.
 /// A button stays regular_line. row_padding follows the last part.
+///
+/// With text_beside, the label and its hint are one block beside a control
+/// on the label line, the lower of the two centred on the taller, so that a
+/// hint stands hint_gap under its label on every row; the hint keeps the
+/// label's room, which the caller broke its lines for. A control that stands
+/// below, a slider and a drop-down follow the hint control_gap under it, and
+/// a button takes the control height.
 ///
 /// @param views the rows, top to bottom
 /// @param placement where the column lies

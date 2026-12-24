@@ -840,6 +840,39 @@ void every_kind_lies_by_the_rows_rules() {
     OA_CHECK(saw_button);
 }
 
+/// With text_beside every hint stands hint_gap under its label, whatever
+/// control the row has, and a control on a line of its own control_gap under
+/// the hint; a button is as tall as the column's other controls.
+void hints_stand_one_gap_from_their_label_and_control() {
+    kit::RowPlacement column = dialog_column(false);
+    column.control_height = 28;
+    column.text_beside = true;
+    const kit::PlacedRows placed = kit::place_rows(views_of(kEveryKind, Sample{}), column);
+    int beside = 0;
+    int under = 0;
+    for (const kit::PlacedRow& row : placed.rows) {
+        if (row.hints.empty() || row.label.width <= 0)
+            continue;
+        const kit::Rect& last = row.hints.back();
+        const bool one_gap =
+            row.hints.front().y == row.label.y + row.label.height + kit::compact_metrics.hint_gap;
+        OA_CHECK(one_gap);
+        if (!one_gap)
+            std::fprintf(stderr, "row %s: its hint is not under its label\n", row.view.id.c_str());
+        if (row.control_area.width <= 0)
+            continue;
+        if (row.control_area.y >= last.y + last.height) {
+            ++under;
+            OA_CHECK(row.control_area.y - (last.y + last.height) >= kit::control_gap);
+        } else {
+            ++beside;
+            OA_CHECK(row.control_area.height == 28);
+        }
+        OA_CHECK(row.control_area.y + row.control_area.height <= row.top + row.height);
+    }
+    OA_CHECK(beside > 0 && under > 0);
+}
+
 // ---- Scroll ----
 
 /// The rows scroll as the dialog's section does. The content's heights and
@@ -1918,6 +1951,7 @@ void a_heading_names_the_rows_under_it() {
 
 int main() {
     every_kind_lies_by_the_rows_rules();
+    hints_stand_one_gap_from_their_label_and_control();
     a_heading_names_the_rows_under_it();
     rows_shaped_as_controls_lie_where_the_dialog_places_them();
     rows_shaped_as_graphics_lie_where_the_dialog_places_them();

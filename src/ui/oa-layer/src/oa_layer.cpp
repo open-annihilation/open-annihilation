@@ -1101,6 +1101,9 @@ struct OaLayer::SettingsScreen final : LayerScreen {
         if (!in_match_) {
             if (view.match || layer_.place() != GamePlace::main_menu)
                 return {};
+            // On a phone the whole room, with square corners.
+            if (view.phone)
+                return centred_placement(view, view.frame.area.width, view.frame.area.height);
             // At the view's class (lay_out), centred at its scale.
             const kit::Metrics& sized = kit::metrics_of(front_class(view));
             LayerPlacement placed =
@@ -1110,6 +1113,10 @@ struct OaLayer::SettingsScreen final : LayerScreen {
         }
         if (!view.match || view.match_layout == nullptr)
             return {};
+        if (view.phone) {
+            const auto place = window_placement::phone_window(*view.match_layout);
+            return {place.shown, place.size.x, place.size.y, place.scale_percent, 0};
+        }
         // At its own class (lay_out) and scale, which input maps back by.
         const MatchDialogPlace place = OaLayer::match_dialog(
             *view.match_layout, view.interface_percent, view.fit_safe_area, view.window_size
@@ -1162,8 +1169,15 @@ struct OaLayer::SettingsScreen final : LayerScreen {
                                                           )
                                                               .size_class
                                                         : front_class(view);
-            if (dialog->size_class != size_class) {
+            kit::Point phone_room{};
+            if (view.phone && in_match_)
+                phone_room = window_placement::phone_window(*view.match_layout).size;
+            else if (view.phone)
+                phone_room = {view.frame.area.width, view.frame.area.height};
+            if (dialog->size_class != size_class || dialog->phone_room.x != phone_room.x ||
+                dialog->phone_room.y != phone_room.y) {
                 dialog->size_class = size_class;
+                dialog->phone_room = phone_room;
                 ++revision_;
             }
         }
@@ -2910,6 +2924,7 @@ LayerView OaLayer::view() const {
             return seen;
         const layout::MatchLayout& laid_out = *seen.match_layout;
         seen.fit_safe_area = match_fits_safe_area();
+        seen.phone = seen.fit_safe_area;
         const auto safe = match_safe_area(laid_out);
         seen.frame.area = {safe.x, safe.y, safe.width, safe.height};
         seen.frame.size_class = kit::SizeClass::compact;
@@ -2990,6 +3005,8 @@ LayerView OaLayer::view() const {
     seen.frame.size_class = window_placement::class_under(
         seen.window_size, seen.frame.size_class, seen.frame.area.width, seen.frame.area.height
     );
+    seen.phone = engine_says(engine_.touch_controls_active) &&
+                 window_placement::phone_room(seen.frame.area.width, seen.frame.area.height);
     return seen;
 }
 

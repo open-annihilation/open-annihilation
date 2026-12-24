@@ -322,6 +322,15 @@ void push_frame(
     );
 }
 
+/// Returns the font of a row's button: the regular font on a button that
+/// took a control's height, as a window's own buttons have.
+///
+/// @param area the button
+/// @return its caption's font
+[[nodiscard]] FontRole button_font(const Rect& area) noexcept {
+    return area.height >= compact_metrics.control_height ? FontRole::regular : FontRole::small;
+}
+
 /// Appends a row's control as it looks, and a slider's or a row's value.
 ///
 /// @param[in,out] list the display list
@@ -410,6 +419,7 @@ void push_control(
         look.hovered = hovered;
         look.held = held;
         look.enabled = view.enabled;
+        look.font = button_font(area);
         look_state.pressed = held;
         push_item(list, Role::button, area, control, look.caption, look_state, look, clip);
         break;
@@ -427,6 +437,7 @@ void push_control(
             look.hovered = button_hovered;
             look.held = button_held;
             look.enabled = view.enabled;
+            look.font = button_font(area);
             State button_state = look_state;
             button_state.hovered = button_hovered;
             button_state.pressed = button_held;
@@ -878,8 +889,11 @@ PlacedRows place_rows(std::span<const RowView> views, const RowPlacement& placem
         // that stays. A slider's track, a drop-down and a text field stay
         // on a line of their own either way. A lock never hides a control,
         // and a label is never narrowed below its text to make room for a lock.
-        const bool drop_line = view.control_below && control_width > 0;
-        const bool on_label = control_width > 0 && !drop_line && view.kind != RowKind::link;
+        const bool dropped_control = view.control_below && control_width > 0;
+        // With text_beside the control that does not fit follows the hint.
+        const bool under_hint = placement.text_beside && dropped_control;
+        const bool drop_line = !placement.text_beside && dropped_control;
+        const bool on_label = control_width > 0 && !dropped_control && view.kind != RowKind::link;
         bool lock_below = locked && view.lock_below;
         // No measured lock: decide from the estimate. A control on the label
         // line counts, with the gap before it. A slider, a drop-down, a text
@@ -907,13 +921,21 @@ PlacedRows place_rows(std::span<const RowView> views, const RowPlacement& placem
             }
             lock_width = std::min(dropped, std::max(width, int32_t{1}));
         }
-        // A switch and a level strip grow with the class. A button keeps
-        // the regular line unless its page asks for a larger touch target.
-        const bool grows = view.kind == RowKind::toggle || view.kind == RowKind::levels;
+        // A switch and a level strip grow with the class, and with
+        // text_beside a button does. Otherwise a button keeps the regular
+        // line unless its page asks for a larger touch target.
+        const bool is_button =
+            view.kind == RowKind::value_and_button || view.kind == RowKind::buttons;
+        const bool grows = view.kind == RowKind::toggle || view.kind == RowKind::levels ||
+                           (placement.text_beside && is_button);
         const int32_t grown = placement.control_height > 0 ? placement.control_height : line_height;
-        const int32_t control_line = view.kind == RowKind::value_and_button
-                                         ? std::max(line_height, placement.minimum_button_height)
-                                         : (grows ? grown : line_height);
+        int32_t control_line = grows ? grown : line_height;
+        if (view.kind == RowKind::value_and_button)
+            control_line = std::max(control_line, placement.minimum_button_height);
+        // On a phone a link and a slider are as tall as a finger needs too.
+        const bool finger = placement.text_beside && grown >= touch_target;
+        const int32_t link_line = finger ? grown : line_height;
+        const int32_t slider_line = finger ? grown : kMetrics.slider_line_height;
         const int32_t label_line = on_label && grows ? grown : line_height;
         int32_t control_top = label_top;
         if (drop_line) {
@@ -957,7 +979,7 @@ PlacedRows place_rows(std::span<const RowView> views, const RowPlacement& placem
             const int32_t room = label_right - placement.left;
             const int32_t link_columns =
                 view.control_width > 0 ? std::min(view.control_width, room) : room;
-            row.control_area = {placement.left, label_top, link_columns, line_height};
+            row.control_area = {placement.left, label_top, link_columns, link_line};
         } else {
             row.label = {placement.left, label_top, label_right - placement.left, label_line};
         }
@@ -968,11 +990,56 @@ PlacedRows place_rows(std::span<const RowView> views, const RowPlacement& placem
             if (wrapped > row.label.height)
                 row.label.height = wrapped;
         }
+        // The label and what stands under it, one block beside the control.
+        const int32_t hint_count = static_cast<int32_t>(view.hints.size());
+        const int32_t hint_step =
+            kMetrics.small_line + (placement.tall ? kMetrics.tall_hint_line_gap : 0);
+        const bool beside = placement.text_beside && on_label && (hint_count > 0 || lock_below);
+        if (beside) {
+            const int32_t lines = std::max(static_cast<int32_t>(view.label_lines.size()), 1);
+            const int32_t words =
+                view.label.empty() && view.value.empty() ? 0 : lines * line_height;
+            int32_t block = words;
+            if (lock_below)
+                block += (block > 0 ? kMetrics.hint_gap : 0) + line_height;
+            if (hint_count > 0)
+                block += (block > 0 ? kMetrics.hint_gap : 0) + (hint_count - 1) * hint_step +
+                         kMetrics.small_line;
+            const int32_t tallest = std::max(block, control_line);
+            const int32_t text_top = label_top + (tallest - block) / 2;
+            row.control_area.y = label_top + (tallest - control_line) / 2;
+            row.label.y = text_top;
+            row.label.height = words;
+            int32_t next = text_top + words;
+            if (lock_below) {
+                row.lock_area.y = next + (words > 0 ? kMetrics.hint_gap : 0);
+                next = row.lock_area.y + row.lock_area.height;
+            } else if (locked) {
+                row.lock_area.y = text_top;
+                row.lock_area.height = line_height;
+            }
+            const int32_t text_right = row.control_area.x - kMetrics.label_gap;
+            for (int32_t line = 0; line < hint_count; ++line) {
+                const int32_t hint_top =
+                    next + (next > text_top ? kMetrics.hint_gap : 0) + line * hint_step;
+                row.hints.push_back(
+                    {placement.left,
+                     hint_top,
+                     std::max(text_right - placement.left, int32_t{1}),
+                     kMetrics.small_line}
+                );
+            }
+            if (view.kind == RowKind::value_and_button)
+                row.value = row.label;
+            row.height = 1 + 2 * placement.row_padding + tallest + kMetrics.hint_gap;
+            top += row.height;
+            continue;
+        }
         // Hints follow whichever of the label, a lock and a control on these
         // lines extends lowest. With every part regular_line high this is the
         // old followed + line_height.
         int32_t occupied = label_top;
-        occupied += view.kind == RowKind::link ? line_height : row.label.height;
+        occupied += view.kind == RowKind::link ? link_line : row.label.height;
         if (has_area(row.lock_area))
             occupied = std::max(occupied, row.lock_area.y + row.lock_area.height);
         if (has_area(row.control_area) && view.kind != RowKind::link)
@@ -984,9 +1051,21 @@ PlacedRows place_rows(std::span<const RowView> views, const RowPlacement& placem
             row.hints.push_back({placement.left, bottom, width, kMetrics.small_line});
             bottom += kMetrics.small_line;
         }
+        const int32_t under_gap = placement.text_beside ? control_gap : kMetrics.slider_gap;
+        if (under_hint) {
+            // At the left, as a drop-down's field is; a button keeps the right
+            // where a value shares its line.
+            bottom += under_gap;
+            const int32_t wide = std::min(control_width, width);
+            // A switch keeps the column of the others.
+            const bool at_right = !view.value.empty() || view.kind == RowKind::toggle;
+            const int32_t left = at_right ? placement.right - wide : placement.left;
+            row.control_area = {left, bottom, wide, control_line};
+            bottom += control_line;
+        }
         switch (view.kind) {
         case RowKind::slider: {
-            bottom += kMetrics.slider_gap;
+            bottom += under_gap;
             const int32_t wanted =
                 view.value_columns > 0 ? view.value_columns : kMetrics.slider_value_width;
             const int32_t room = std::max(width - kMetrics.slider_value_gap, int32_t{1});
@@ -996,17 +1075,17 @@ PlacedRows place_rows(std::span<const RowView> views, const RowPlacement& placem
                 placement.left,
                 bottom,
                 std::max(value_left - kMetrics.slider_value_gap - placement.left, int32_t{0}),
-                kMetrics.slider_line_height
+                slider_line
             };
-            row.value = {value_left, bottom, value_width, kMetrics.slider_line_height};
-            bottom += kMetrics.slider_line_height;
+            row.value = {value_left, bottom, value_width, slider_line};
+            bottom += slider_line;
             break;
         }
         case RowKind::choice:
         case RowKind::text_field: {
             // A drop-down's field and a text field stand on their own line,
             // as a slider's track does.
-            bottom += kMetrics.slider_gap;
+            bottom += under_gap;
             const int32_t field_height =
                 view.kind == RowKind::choice
                     ? grown
@@ -1026,13 +1105,13 @@ PlacedRows place_rows(std::span<const RowView> views, const RowPlacement& placem
             // control's line, ending label_gap before the button. The lock
             // stays on the label line unless it has dropped under the label.
             // An empty label leaves the value the first line.
-            if (drop_line && !view.label.empty() && has_area(row.control_area)) {
+            if (dropped_control && !view.label.empty() && has_area(row.control_area)) {
                 const int32_t value_right = row.control_area.x - kMetrics.label_gap;
                 row.value = {
                     placement.left,
                     row.control_area.y,
                     std::max(value_right - placement.left, int32_t{0}),
-                    line_height
+                    under_hint ? control_line : line_height
                 };
             } else {
                 row.value = row.label;

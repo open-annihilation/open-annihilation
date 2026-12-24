@@ -416,6 +416,44 @@ kit::Viewport match_viewport(
     return canvas;
 }
 
+bool phone_room(int32_t width_points, int32_t height_points) noexcept {
+    const kit::Metrics& compact = kit::compact_metrics;
+    return width_points >= compact.dialog_width && height_points >= compact.dialog_height &&
+           height_points < kit::regular_metrics.dialog_height &&
+           int64_t{width_points} * 10 >= int64_t{height_points} * 16;
+}
+
+PhonePlace phone_window(const layout::MatchLayout& match_layout) noexcept {
+    const kit::Metrics& compact = kit::compact_metrics;
+    PhonePlace place;
+    place.shown = match_safe_area(match_layout);
+    const double density = std::max(static_cast<double>(match_layout.px_per_point), 1.0);
+    const double scale = std::min(
+        {density,
+         static_cast<double>(place.shown.width) / compact.dialog_width,
+         static_cast<double>(place.shown.height) / compact.dialog_height}
+    );
+    if (scale <= 0.0) {
+        place.size = {compact.dialog_width, compact.dialog_height};
+        return place;
+    }
+    const auto points = [scale](int32_t pixels, int32_t least) {
+        return std::max(static_cast<int32_t>(std::floor(pixels / scale)), least);
+    };
+    place.size = {
+        points(place.shown.width, compact.dialog_width),
+        points(place.shown.height, compact.dialog_height)
+    };
+    const auto whole = static_cast<int32_t>(scale);
+    place.scale_percent = 0;
+    if (static_cast<double>(whole) == scale) {
+        place.scale_percent = whole * 100;
+        place.shown.width = place.size.x * whole;
+        place.shown.height = place.size.y * whole;
+    }
+    return place;
+}
+
 MatchDialogPlace match_window(
     const layout::MatchLayout& match_layout, int32_t interface_percent, WindowSize size, bool fit
 ) noexcept {

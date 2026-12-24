@@ -77,21 +77,20 @@ constexpr std::array<Setting, 15> kControlsRows{
     Setting::focus_lost,
     Setting::group_keys_centre,
 };
-/// Keep the two key rows first and the camera controls below the game preferences.
+/// Controls in a game whose mouse can give orders with either button
+/// (Dialog::game_controls): that switch after the two key rows, over the
+/// camera's.
 constexpr auto kControlsWithGameOptions = [] {
-    constexpr std::array extra{
-        Setting::effects_volume,
-        Setting::music_volume,
-        Setting::music_enabled,
-        Setting::unit_speech,
-        Setting::left_click_orders
-    };
-    std::array<Setting, kControlsRows.size() + extra.size()> rows{};
+    std::array<Setting, kControlsRows.size() + 1> rows{};
     auto at = std::copy_n(kControlsRows.begin(), 2, rows.begin());
-    at = std::copy(extra.begin(), extra.end(), at);
+    *at++ = Setting::left_click_orders;
     std::copy(kControlsRows.begin() + 2, kControlsRows.end(), at);
     return rows;
 }();
+/// Sound's rows: how loud the effects and the music are, then what plays.
+constexpr std::array<Setting, 4> kSoundRows{
+    Setting::effects_volume, Setting::music_volume, Setting::music_enabled, Setting::unit_speech
+};
 
 /// Controls while a mod is played: Key layout with that mod under Key layout.
 constexpr std::array<Setting, 16> kControlsModRows{
@@ -124,20 +123,20 @@ constexpr std::array<Setting, 7> kEngineLimitsRows{
     Setting::weapon_types,
     Setting::sides,
 };
-/// Graphics' rows, in six sections under their headings: the renderer
-/// and what it draws with, the window and its frames, the turned view,
+/// Graphics' rows, in six groups: the renderer and what it draws
+/// with under the section's own heading, then under a heading each the window and its frames, the turned view,
 /// how units are drawn, the light and fog effects, and the water's.
-constexpr std::array<Setting, 30> kGraphicsRows{
-    Setting::graphics_mode_heading, Setting::renderer,           Setting::graphics_card,
-    Setting::anti_aliasing,         Setting::display_heading,    Setting::screen_size,
-    Setting::native_density,        Setting::max_frame_rate,     Setting::vertical_sync,
-    Setting::smooth_motion,         Setting::camera_heading,     Setting::allow_full_3d,
-    Setting::unlocked_camera,       Setting::units_heading,      Setting::zoomed_out_units,
-    Setting::zoomed_out_after,      Setting::lighter_far_units,  Setting::new_unit_shadows,
-    Setting::effects_heading,       Setting::explosion_flash,    Setting::fog_of_war,
-    Setting::weapon_lighting,       Setting::nanolathe_lighting, Setting::wreck_glow,
-    Setting::heat_distortion,       Setting::water_heading,      Setting::water_ripples,
-    Setting::coastal_waves,         Setting::underwater_shimmer, Setting::naval_reflections,
+constexpr std::array<Setting, 29> kGraphicsRows{
+    Setting::renderer,           Setting::graphics_card,     Setting::anti_aliasing,
+    Setting::display_heading,    Setting::screen_size,       Setting::native_density,
+    Setting::max_frame_rate,     Setting::vertical_sync,     Setting::smooth_motion,
+    Setting::camera_heading,     Setting::allow_full_3d,     Setting::unlocked_camera,
+    Setting::units_heading,      Setting::zoomed_out_units,  Setting::zoomed_out_after,
+    Setting::lighter_far_units,  Setting::new_unit_shadows,  Setting::effects_heading,
+    Setting::explosion_flash,    Setting::fog_of_war,        Setting::weapon_lighting,
+    Setting::nanolathe_lighting, Setting::wreck_glow,        Setting::heat_distortion,
+    Setting::water_heading,      Setting::water_ripples,     Setting::coastal_waves,
+    Setting::underwater_shimmer, Setting::naval_reflections,
 };
 /// Graphics while packs are installed for the game in play: its rows, then
 /// GRAPHICS PACKS and a switch for each pack. section_settings cuts it to
@@ -359,37 +358,57 @@ constexpr std::span<const Setting> kSystemRows = file_types_switchable
 
 /// What each section shows, in Page's order.
 constexpr std::array<std::span<const Setting>, page_count> kPageRows{
-    kControlsRows,   kEngineLimitsRows,  kLanguageRows,
-    kGraphicsRows,   kUserInterfaceRows, kTouchRows,
-    kControllerRows, kDeveloperRows,     kGameFilesRows,
-    kDownloadsRows,  kSystemRows,        {},
-    kUpdatesRows,    kAccessibilityRows, kReplaysRows,
-    kModKeysRows,    kModPatrolRows,     kModGuardRows,
-    kModToolsRows,   kModChatRows,       {},
+    kControlsRows,      kEngineLimitsRows,
+    kLanguageRows,      kGraphicsRows,
+    kUserInterfaceRows, kTouchRows,
+    kControllerRows,    kDeveloperRows,
+    kGameFilesRows,     kDownloadsRows,
+    kSystemRows,        {},
+    kUpdatesRows,       kAccessibilityRows,
+    kReplaysRows,       kSoundRows,
+    kModKeysRows,       kModPatrolRows,
+    kModGuardRows,      kModToolsRows,
+    kModChatRows,       {},
 };
 /// Each section's name, as its list entry shows it, in Page's order.
 constexpr std::array<std::string_view, page_count> kPageNames{
-    "Controls", "Engine Limits", "Language & Text", "Graphics",      "User Interface",
-    "Touch",    "Controller",    "Developer",       "Game files",    "Downloads",
-    "System",   "Game Content",  "Updates",         "Accessibility", "Replays",
-    "Keys",     "Patrolling",    "Guarding",        "Build tools",   "Snap & chat",
-    "",
+    "Controls",   "Engine Limits", "Language & Text", "Graphics",  "User Interface", "Touch",
+    "Controller", "Developer",     "Game files",      "Downloads", "System",         "Game Content",
+    "Updates",    "Accessibility", "Replays",         "Sound",     "Keys",           "Patrolling",
+    "Guarding",   "Build tools",   "Snap & chat",     "",
 };
 /// Each section's heading, in capitals, in Page's order.
 constexpr std::array<std::string_view, page_count> kPageHeadings{
-    "CONTROLS", "ENGINE LIMITS",       "LANGUAGE & TEXT",   "GRAPHICS",      "USER INTERFACE",
-    "TOUCH",    "CONTROLLER",          "DEVELOPER",         "GAME FILES",    "DOWNLOADS",
-    "SYSTEM",   "GAME CONTENT",        "UPDATES",           "ACCESSIBILITY", "REPLAYS",
-    "MOD KEYS", "PATROLLING BUILDERS", "GUARDING BUILDERS", "BUILD TOOLS",   "SNAP & CHAT",
+    "CONTROLS",
+    "ENGINE LIMITS",
+    "LANGUAGE & TEXT",
+    "GRAPHICS",
+    "USER INTERFACE",
+    "TOUCH",
+    "CONTROLLER",
+    "DEVELOPER",
+    "GAME FILES",
+    "DOWNLOADS",
+    "SYSTEM",
+    "GAME CONTENT",
+    "UPDATES",
+    "ACCESSIBILITY",
+    "REPLAYS",
+    "SOUND",
+    "MOD KEYS",
+    "PATROLLING BUILDERS",
+    "GUARDING BUILDERS",
+    "BUILD TOOLS",
+    "SNAP & CHAT",
     "",
 };
 /// Each section's automation word, in kebab case, in Page's order.
 /// Engine Limits' word is engine-limits; its enumerator stays common_tweaks.
 constexpr std::array<std::string_view, page_count> kPageWords{
-    "controls",   "engine-limits", "language",   "graphics",  "user-interface", "touch",
-    "controller", "developer",     "game-files", "downloads", "system",         "game-content",
-    "updates",    "accessibility", "replays",    "mod-keys",  "mod-patrol",     "mod-guard",
-    "mod-tools",  "mod-chat",      "registered",
+    "controls",   "engine-limits", "language",   "graphics",   "user-interface", "touch",
+    "controller", "developer",     "game-files", "downloads",  "system",         "game-content",
+    "updates",    "accessibility", "replays",    "sound",      "mod-keys",       "mod-patrol",
+    "mod-guard",  "mod-tools",     "mod-chat",   "registered",
 };
 static_assert(
     static_cast<std::size_t>(Page::registered) + 1 == page_count,
@@ -1742,8 +1761,7 @@ std::string max_zoom_out_hint(const SettingsModel& model, std::size_t line) {
     switch (model.settings->max_zoom_out) {
     case ZoomOutLimit::automatic:
         return line_of(
-            {"As far as the view always went: 1/6 of normal size with a 3D renderer, else 1/2."},
-            line
+            {"Zooms out to 1/6 of normal size with a 3D renderer, or to 1/2 without one."}, line
         );
     case ZoomOutLimit::whole_map:
         return line_of(
@@ -2140,7 +2158,7 @@ std::string developer_mode_hint(const SettingsModel& model, std::size_t line) {
         return {};
     if (model.dialog != nullptr && model.dialog->without_hacks)
         return "The Library reads unsigned registries on this computer while on.";
-    return "Your changes to the profile's hacks apply while on.";
+    return "Your own changes to the mod apply while this is on.";
 }
 
 /// Returns a line of One-finger drag's hint, by the way chosen.
@@ -2385,10 +2403,13 @@ constexpr Spec linear(std::string_view id, std::string_view label, Hint hint) no
     );
 }
 
-/// Express the saved level in the game's own scale.
-template <uint32_t EngineSettings::* Field>
+/// Returns a volume as a percentage of the loudest its game plays.
+///
+/// @param model the model
+/// @return "0%" to "100%"
+template <uint32_t EngineSettings::* Field, uint32_t Loudest>
 std::string sound_level(const SettingsModel& model) {
-    return std::to_string(model.settings->*Field);
+    return std::to_string((model.settings->*Field * 100 + Loudest / 2) / Loudest) + "%";
 }
 
 /// Returns an effect intensity as a percentage, including its Off endpoint.
@@ -2412,18 +2433,28 @@ constexpr Spec game_files_summary_row() noexcept {
     return changing(spec, &game_files_summary_hint, &lines<2>);
 }
 
-/// Returns UI kit gallery's hint as shown, broken into lines between words
-/// as wide as the dialog's class lets a line be.
+/// Returns a hint as shown. The classic look's is broken into lines between
+/// words as wide as the dialog's class lets a line be. The modern look's row
+/// wraps the whole sentence to its own width, so it stays one line here.
 ///
 /// @param model the model
+/// @param hint the hint, in English
+/// @param most the most lines it takes in the classic look
 /// @return the lines; at least one
-std::vector<std::string> kit_gallery_hint_lines(const SettingsModel& model) {
-    std::vector<std::string> broken = break_lines(
-        shown_text(kit_gallery_hint_text), line_characters(model), kit_gallery_hint_most_lines
-    );
+std::vector<std::string>
+hint_as_lines(const SettingsModel& model, std::string_view hint, std::size_t most) {
+    const std::string shown{shown_text(hint)};
+    if (model.dialog != nullptr && tall_controls(*model.dialog))
+        return {shown};
+    std::vector<std::string> broken = break_lines(shown, line_characters(model), most);
     if (broken.empty())
         broken.emplace_back();
     return broken;
+}
+
+/// Returns UI kit gallery's hint's lines.
+std::vector<std::string> kit_gallery_hint_lines(const SettingsModel& model) {
+    return hint_as_lines(model, kit_gallery_hint_text, kit_gallery_hint_most_lines);
 }
 
 /// Returns a line of UI kit gallery's hint.
@@ -2444,15 +2475,9 @@ constexpr std::string_view welcome_setup_hint_text =
 /// The most lines Welcome setup's hint takes.
 constexpr std::size_t welcome_setup_hint_most_lines = 2;
 
-/// Returns Welcome setup's hint as shown, broken into lines between words
-/// as wide as the dialog's class lets a line be.
+/// Returns Welcome setup's hint's lines.
 std::vector<std::string> welcome_setup_hint_lines(const SettingsModel& model) {
-    std::vector<std::string> broken = break_lines(
-        shown_text(welcome_setup_hint_text), line_characters(model), welcome_setup_hint_most_lines
-    );
-    if (broken.empty())
-        broken.emplace_back();
-    return broken;
+    return hint_as_lines(model, welcome_setup_hint_text, welcome_setup_hint_most_lines);
 }
 
 /// Returns a line of Welcome setup's hint.
@@ -3257,7 +3282,7 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .copy = &copy_field<&E::language>},
     {.setting = S::modern_fonts,
      .spec = kit::toggle("modern-fonts", "Use modern fonts for game text", &engine_flag<&E::modern_fonts>, &set_modern_fonts,
-                         {"Modern fonts for in-game text, including internationalization."}),
+                         {"Clearer letters for the game's text. They can show every language."}),
      .lock = &Locks::modern_fonts},
     {.setting = S::text_outline,
      .spec = engine_switch<&E::text_outline>("text-outline", "Font outline",
@@ -3741,8 +3766,6 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
     {.setting = S::graphics_card,
      .spec = graphics_card_row(),
      .lock = &Locks::graphics_card},
-    {.setting = S::graphics_mode_heading,
-     .spec = kit::heading<SettingsModel>("graphics-mode", "GRAPHICS MODE")},
     {.setting = S::display_heading,
      .spec = kit::heading<SettingsModel>("display", "DISPLAY")},
     {.setting = S::camera_heading,
@@ -3773,11 +3796,11 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
           "the game draws it.",
           {}})},
     {.setting = S::effects_volume,
-     .spec = linear<Linear<uint32_t, &E::effects_volume, 0, 64, 1>, &sound_level<&E::effects_volume>>(
-         "effects-volume", "Sound effects", {"0 to 64.", {}})},
+     .spec = linear<Linear<uint32_t, &E::effects_volume, 0, 64, 1>, &sound_level<&E::effects_volume, 64>>(
+         "effects-volume", "Sound effects", {})},
     {.setting = S::music_volume,
-     .spec = linear<Linear<uint32_t, &E::music_volume, 0, 127, 1>, &sound_level<&E::music_volume>>(
-         "music-volume", "Music volume", {"0 to 127.", {}})},
+     .spec = linear<Linear<uint32_t, &E::music_volume, 0, 127, 1>, &sound_level<&E::music_volume, 127>>(
+         "music-volume", "Music volume", {})},
     {.setting = S::music_enabled,
      .spec = engine_switch<&E::music_enabled>("music-enabled", "Play music", {})},
     {.setting = S::unit_speech,
@@ -3953,7 +3976,6 @@ constexpr std::array<std::string_view, kSettingCount> kSettingNames{
     "frame-graph",
     "enhanced-mode",
     "graphics-card",
-    "graphics-mode",
     "display",
     "camera",
     "units",

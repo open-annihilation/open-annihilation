@@ -64,6 +64,9 @@ The dialog's header badge is those gears, on the main menu and in a
 match. Notices, prompts and the other OA headers keep the app icon, the
 plates alone.
 
+On a phone the settings fill the screen, and everything you touch is large
+enough for a finger.
+
 A game played alone stays paused while the settings are open. A
 multiplayer game keeps running, and the dialog's header says so in amber:
 "Shared game - still running".
@@ -73,14 +76,15 @@ between two, each section with a small picture beside its name:
 
 - what you play with: Controls and Accessibility, then Touch while the
   game has touch controls, and Controller once a gamepad has been used;
-- how the game looks: Graphics, User Interface, and Language & Text;
+- how the game looks: Graphics, User Interface, and Language & Text, with
+  Sound after Graphics in Kingdoms;
 - what the game holds and fetches: Game files in the main menu on an
   iPhone or an iPad, then Downloads, Updates, Game Content and Replays;
 - the computer and the engine: Engine Limits, System and Developer.
 
-At Regular and Large every section fits, except in a dialog that lists
-Touch, Controller and Game files all together, where the list scrolls a
-little. At Compact, the smallest layout ([Interface size](#user-interface)),
+At Regular and Large every section fits, except in the Classic look or
+where a dialog lists Touch, Controller and Game files all together, where
+the list scrolls a little. At Compact, the smallest layout ([Interface size](#user-interface)),
 the list scrolls, a thin bar at its right shows where it is, and the open
 section's entry stays in view; Developer, at the foot, shows as the list
 scrolls to it. Where a section's name in
@@ -160,7 +164,11 @@ density when the next window opens. Until you choose a
 Settings an earlier version kept for Kingdoms alone are moved the first time
 this one starts. A choice Total Annihilation already has is left as it is.
 
-Under **Controls**, scroll past **Unit speech** to **Left-click orders**.
+Kingdoms has a **Sound** section, after Graphics: **Sound effects** and
+**Music volume**, each from 0 to 100%, **Play music** and **Unit speech**.
+You hear a volume as you move it; **Cancel** puts it back.
+
+Under **Controls**, **Left-click orders** says which button gives orders.
 Turn it off to give orders with the right mouse button. Left-click still
 selects a unit. **OK** applies the choice to the current battle and saves
 it for the next one. **Edit keys…** opens the [key editor](keys.md), whose
@@ -196,7 +204,7 @@ keep it. A row's hint says when a setting takes effect later instead:
   alone the mod you play, which changes only in the Library, the changes
   Developer Mode keeps for the standard hacks, and
   any setting that is locked. It also has the graphics card tried afresh (see
-  [Renderer](#graphics-mode)), turns every install ID in Downloads
+  [Renderer](#renderer)), turns every install ID in Downloads
   back on and sets Check for content updates to Automatically; the
   registries stay as they are. Cancel still puts everything back.
 
@@ -558,13 +566,14 @@ the game draws its text and how the modern fonts draw it.
 
 ## Graphics
 
-![The top of the Graphics section: the Graphics mode heading, Renderer at Full 3D with its status, Graphics card Automatic and Enhanced anti-aliasing Off.](images/settings/graphics-1.png)
+![The top of the Graphics section: Renderer at Full 3D with its status, Graphics card Automatic and Enhanced anti-aliasing Off.](images/settings/graphics-1.png)
 
-The section is in six parts, each under its heading: Graphics mode, Display,
-Camera, Units, Effects and Water. A seventh, Graphics packs, follows them
-while a graphics pack is installed for the game you are playing.
+The section starts with what draws the game. Five parts follow, each under
+its heading: Display, Camera, Units, Effects and Water. Another, Graphics
+packs, follows them while a graphics pack is installed for the game you are
+playing.
 
-### Graphics mode
+### Renderer
 
 What draws the game, on which graphics card, and how smooth unit edges are.
 
@@ -1013,7 +1022,7 @@ it holds for Total Annihilation and Kingdoms alike.
 | Graphics packs | [A switch for each pack](#graphics-packs), `open-annihilation.graphics-pack.<id>`. On | An eighth of the computer's memory for all packs together, at most 512 MiB: 32 MiB of 256 MiB, 128 MiB of 1 GiB, 512 MiB from 4 GiB. A single picture or model is at most 256 MiB | The game's own picture or model. A pack that is off is not read. A file with no room left is not read either, and the log names it |
 | Shader packages | `open-annihilation.shader-packages`, 1 or 0. On | 256 KiB of source for each shader, and one more draw for each unit it takes. Full 3D only | The unit's usual look. A shader the card refuses does the same. Kingdoms runs them while the camera is turned or zoomed in, and draws the usual look from straight above |
 | Sun shadows | [Sun shadows](#units), `open-annihilation.sun-shadows`, 1 or 0. Full 3D only | A mask of 128 by 128 cells, 64 KiB, and 256 units, buildings and features casting on it | The game's own shadows |
-| Enhanced anti-aliasing, Full 3D | [Enhanced anti-aliasing](#graphics-mode), `open-annihilation.anti-aliasing`. Off | 4 bytes for each sample: 127 MiB of the card's memory for a 1920 by 1080 battlefield at 4x, and a quarter more zoomed out. The card's largest texture and the computer's free memory set the limit. The turned view takes at most 4,096 by 4,096 samples, with a depth of 4 bytes for each besides: 2x for that battlefield | The next level down that fits, to Off. The setting's hint says when fewer samples are drawn |
+| Enhanced anti-aliasing, Full 3D | [Enhanced anti-aliasing](#renderer), `open-annihilation.anti-aliasing`. Off | 4 bytes for each sample: 127 MiB of the card's memory for a 1920 by 1080 battlefield at 4x, and a quarter more zoomed out. The card's largest texture and the computer's free memory set the limit. The turned view takes at most 4,096 by 4,096 samples, with a depth of 4 bytes for each besides: 2x for that battlefield | The next level down that fits, to Off. The setting's hint says when fewer samples are drawn |
 | Unit supersampling, Software and Hardware 2D | The same setting. Off | 16,777,216 samples for one unit. The time grows with the samples: 4x draws 16 for each pixel | The highest level that fits the unit, to Off. Kingdoms draws its units without it in these renderers |
 | Terrain of larger maps | None. The limit follows the computer | Kingdoms' ground: a sixty-fourth of the computer's memory, at most 192 MiB, which is 4 MiB of 256 MiB. A graphics pack's picture of a whole map: 192 MiB, in either game | Kingdoms drops ground that is out of view and loads it again when it is seen. A pack's picture is kept at a lower scale, or the map keeps its own ground |
 
@@ -1560,10 +1569,13 @@ last check said. A bundle that is not in the copy says "Installed" when the
 game plays it from the folder it was installed in, as the Library does, and
 "not added" when it is in neither. A bundle whose files differ is marked.
 
-OA plays from its own copy in Documents › Open Annihilation. The
-installation is not used or changed.
+**Game folder**, the first row, names the folder the game you are playing
+reads its files from. That is OA's own copy, in Documents › Open
+Annihilation, and then the installation is not used or changed; or the
+folder you chose, whose files OA plays where they are and does not change.
+The buttons under the list act on OA's own copy:
 
-- **Check again** reads the copy on its own and the row shows "Checking…
+- **Check the files**: **Check again** reads the copy on its own and the row shows "Checking…
   N%" until the result replaces it. The dialog stays open and keeps drawing.
   The result is the one the presence record and the Boneyards entry read
   until the next start.
@@ -1577,11 +1589,11 @@ installation is not used or changed.
   and checks the copy again. A phone or a tablet has no trash, so it asks
   "Delete rev31.gp3? This system has no trash." with **Delete**. A file
   that cannot be moved stays, and the page says why.
-- **Copy again from…** asks for a folder or an installer and copies from
+- **Copy the files**: **Copy again from…** asks for a folder or an installer and copies from
   it into the same folders. The bundle's row shows how far the copy has
   got, its bar, and Cancel. Cancel leaves the copy that was already there.
   The dialog stays open and keeps drawing.
-- **Open folder** opens the Games folder in the system's file manager.
+- **Show the files**: **Open folder** opens the Games folder in the system's file manager.
 
 ## Replays
 
@@ -1770,11 +1782,10 @@ Open Annihilation no longer offers, is not listed, and a change to one kept
 from an earlier build is left out. **Show Active Only**
 shows only the hacks that are on, and **Restore profile values** clears
 every change. Developer Mode keeps its changes for each mod apart. Restore
-defaults turns it off but keeps the changes. At Regular and Large the list
-scrolls in a view of its own under the five rows. At Compact the whole
-section scrolls as one: the five rows, then the list, then Show Active
-Only and Restore profile values, and the arrow keys walk from the rows
-into the list and on to those two.
+defaults turns it off but keeps the changes. The whole section scrolls as
+one: the five rows, then the list, then Show Active Only and Restore
+profile values, and the arrow keys walk from the rows into the list and on
+to those two.
 
 The hacks themselves are described in [Mod support](mods/README.md):
 [Developer Mode](mods/README.md#developer-mode) in full,

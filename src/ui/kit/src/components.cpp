@@ -1958,6 +1958,23 @@ Colour mark_border(const ButtonLook& look) noexcept {
     return look.enabled && look.hovered ? colour::control_hover : colour::control_border;
 }
 
+/// Returns where a button's mark is drawn: two points inside the button. A
+/// button as large as a finger needs keeps the mark half as large, in its
+/// middle.
+///
+/// @param area the button
+/// @return the mark's square; empty when the button has no room for it
+Rect mark_place(const Rect& area) noexcept {
+    constexpr int32_t inset = 2;
+    int32_t across = std::max(area.width - 2 * inset, int32_t{0});
+    int32_t down = std::max(area.height - 2 * inset, int32_t{0});
+    if (area.height >= touch_target) {
+        across = std::min(across, touch_target / 2);
+        down = std::min(down, touch_target / 2);
+    }
+    return {area.x + (area.width - across) / 2, area.y + (area.height - down) / 2, across, down};
+}
+
 /// Draws a refresh arrow in a button: the quiet look's face while the pointer
 /// is over an enabled button, the plain look's disabled face while it cannot
 /// be pressed, and the arrow in the text colour while it turns. A check eases
@@ -1974,13 +1991,7 @@ void draw_refresh_button(const Canvas& canvas, const Rect& area, const ButtonLoo
         canvas, area, control_radius_for(area.height), colours.face, mark_border(look)
     );
     const Colour ink = !look.enabled && !look.turning ? colour::switch_idle : colour::text;
-    constexpr int32_t inset = 2;
-    const Rect icon{
-        area.x + inset,
-        area.y + inset,
-        std::max(area.width - 2 * inset, int32_t{0}),
-        std::max(area.height - 2 * inset, int32_t{0}),
-    };
+    const Rect icon = mark_place(area);
     if (icon.width <= 0 || icon.height <= 0)
         return;
     const Point pixels = covered_pixels(canvas, icon);
@@ -2014,13 +2025,7 @@ void draw_close_button(const Canvas& canvas, const Rect& area, const ButtonLook&
         canvas, area, control_radius_for(area.height), colours.face, mark_border(look)
     );
     const Colour ink = look.enabled ? colour::text : colour::switch_idle;
-    constexpr int32_t inset = 2;
-    const Rect icon{
-        area.x + inset,
-        area.y + inset,
-        std::max(area.width - 2 * inset, int32_t{0}),
-        std::max(area.height - 2 * inset, int32_t{0}),
-    };
+    const Rect icon = mark_place(area);
     if (icon.width <= 0 || icon.height <= 0)
         return;
     draw_kept_icon(canvas, icon, IconFamily::close, 0, ink, [](Point pixels) {
@@ -2327,12 +2332,18 @@ level_at(const Rect& area, std::size_t levels, int32_t level_width, int32_t colu
 void draw_slider(const Canvas& canvas, const Rect& area, const SliderLook& look) {
     if (!drawable(canvas))
         return;
+    // A slider as tall as a finger needs draws its line down its middle.
+    Rect line = area;
+    if (line.height >= touch_target) {
+        line.y += (line.height - compact_metrics.slider_line_height) / 2;
+        line.height = compact_metrics.slider_line_height;
+    }
     const Rect track{
-        area.x, area.y + compact_metrics.track_offset, area.width, compact_metrics.track_height
+        line.x, line.y + compact_metrics.track_offset, line.width, compact_metrics.track_height
     };
     const int32_t track_radius = track.height / 2;
     fill_round_rect(canvas, track, track_radius, colour::control_border);
-    const int32_t knob = knob_column(area, look.stop, look.stops);
+    const int32_t knob = knob_column(line, look.stop, look.stops);
     if (knob > track.x)
         fill_round_rect(
             canvas,
@@ -2340,13 +2351,13 @@ void draw_slider(const Canvas& canvas, const Rect& area, const SliderLook& look)
             track_radius,
             look.locked ? colour::control_hover : colour::accent
         );
-    const int32_t travel = area.width - compact_metrics.knob_width;
+    const int32_t travel = line.width - compact_metrics.knob_width;
     if (look.stops > 1 && travel / (look.stops - 1) >= compact_metrics.least_stop_spacing) {
         for (int32_t index = 0; index < look.stops; ++index) {
             fill_rect(
                 canvas,
-                {knob_column(area, index, look.stops),
-                 area.y + compact_metrics.stop_offset,
+                {knob_column(line, index, look.stops),
+                 line.y + compact_metrics.stop_offset,
                  1,
                  compact_metrics.stop_height},
                 colour::control_border
@@ -2355,7 +2366,7 @@ void draw_slider(const Canvas& canvas, const Rect& area, const SliderLook& look)
     }
     const Rect knob_rect{
         knob - compact_metrics.knob_width / 2,
-        area.y,
+        line.y,
         compact_metrics.knob_width,
         compact_metrics.knob_height
     };
@@ -2581,27 +2592,28 @@ void draw_choice_menu(const Canvas& canvas, const Rect& menu, const ChoiceMenuLo
     }
 }
 
-int32_t shown_choices(std::size_t choices) noexcept {
-    const auto most = static_cast<std::size_t>(compact_metrics.most_shown_choices);
+int32_t shown_choices(std::size_t choices, const MenuRows& rows) noexcept {
+    const auto most = static_cast<std::size_t>(std::max(rows.most, int32_t{1}));
     return static_cast<int32_t>(std::min(choices, most));
 }
 
-Rect choice_menu(const Rect& field, std::size_t choices, int32_t footer_line) noexcept {
-    const int32_t height = shown_choices(choices) * compact_metrics.choice_item_height + 2;
+Rect choice_menu(
+    const Rect& field, std::size_t choices, int32_t footer_line, const MenuRows& rows
+) noexcept {
+    const int32_t height = shown_choices(choices, rows) * rows.height + 2;
     int32_t top = field.y + field.height;
-    const int32_t body_top = compact_metrics.edge + compact_metrics.header_height + 1;
+    // Items a finger touches stand under a header as tall as they are.
+    const int32_t header = std::max(
+        compact_metrics.header_height, rows.height >= touch_target ? rows.height : int32_t{0}
+    );
+    const int32_t body_top = compact_metrics.edge + header + 1;
     if (top + height > footer_line)
         top = std::max(field.y - height, body_top);
     return {field.x, top, field.width, height};
 }
 
-Rect choice_item(const Rect& menu, int32_t place) noexcept {
-    return {
-        menu.x + 1,
-        menu.y + 1 + place * compact_metrics.choice_item_height,
-        menu.width - 2,
-        compact_metrics.choice_item_height
-    };
+Rect choice_item(const Rect& menu, int32_t place, const MenuRows& rows) noexcept {
+    return {menu.x + 1, menu.y + 1 + place * rows.height, menu.width - 2, rows.height};
 }
 
 namespace {

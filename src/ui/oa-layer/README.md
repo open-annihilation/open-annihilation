@@ -61,7 +61,9 @@ Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
   SDL's `SDL_FILE_DIALOG_DRIVER` (`zenity` or `portal`, on Linux) names the
   program that asks, also for a run without a window.
 - `oa/ui/oa_layer/window_placement.hpp`: where the windows that move are kept,
-  and the class and scale of the in-match Settings.
+  and the class and scale of the in-match Settings. `phone_room` tells a
+  phone's room from its size, and `phone_window` is the place Settings and the
+  Library take in a match there: the whole safe area (`LayerView::phone`).
 - `oa/ui/oa_layer/overlays.hpp`: the places Arrange overlays gives the
   overlays of a match.
 - `oa/ui/oa_layer/family_ring.hpp`: the pixels of the kit's focus ring round a

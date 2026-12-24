@@ -20,27 +20,37 @@ namespace oa::ui::engine_settings::content {
 
 namespace {
 
-/// How wide each button is, so "Copiar otra vez desde…" fits the compact column.
-constexpr int32_t kButtonWidth = 220;
+/// How wide each button is at least; one with a longer caption fits it.
+constexpr int32_t kButtonWidth = 120;
 
 /// How wide Cancel is, so "Abbrechen" fits.
 constexpr int32_t kCancelWidth = 140;
 
-/// The sentence under the heading, looked up whole.
+/// The sentence under the folder while the game plays from the player's copy.
+constexpr std::string_view kOwnCopy =
+    "This is OA's own copy. The installation is not used or changed.";
+/// The sentence while it plays from a folder the player chose.
+constexpr std::string_view kChosenFolder =
+    "OA plays the files where they are and does not change them.";
+/// The sentence where the host knows of no folder, looked up whole.
 constexpr std::string_view kIntro =
     "OA plays from its own copy in Documents ›\u00a0Open Annihilation. "
     "The installation is not used or changed.";
 
-/// Makes a button row with an empty label, so the caption does not meet it.
+/// Makes a row with a button at its right.
 ///
 /// @param id the row's word
 /// @param button the button's word
-/// @param caption the caption, in English
+/// @param caption the button's caption, in English
+/// @param label the row's name, in English; empty for a row of a line alone
 /// @return the view
-kit::RowView button_row(std::string id, std::string button, std::string_view caption) {
+kit::RowView button_row(
+    std::string id, std::string button, std::string_view caption, std::string_view label = {}
+) {
     kit::RowView view;
     view.kind = kit::RowKind::value_and_button;
     view.id = std::move(id);
+    view.label = geometry::shown_text(label);
     view.button_ids.push_back(std::move(button));
     view.buttons.emplace_back(geometry::shown_text(caption));
     view.control_width = kButtonWidth;
@@ -54,7 +64,8 @@ geometry::Rows place(
     const Locks& locks,
     const geometry::TextWidth& width,
     kit::PlacedRows* placed,
-    const geometry::Sizes* sizes
+    const geometry::Sizes* sizes,
+    const geometry::TextWidth* regular
 ) {
     static_cast<void>(locks);
     std::vector<kit::RowView> views;
@@ -65,7 +76,13 @@ geometry::Rows place(
     // than the estimate keeps within the section. A no-break space, as in
     // Documents ›\u00a0Open Annihilation, is no place to break, and is
     // measured with the words it joins.
-    const std::string intro(geometry::shown_text(kIntro));
+    // It stands under the folder the game really plays from, by name.
+    const bool named = !dialog.game_content_folder.empty();
+    const std::string intro(
+        geometry::shown_text(
+            !named ? kIntro : (dialog.game_content_own_copy ? kOwnCopy : kChosenFolder)
+        )
+    );
     // The rows lie where the dialog places every section's, in the sizes a
     // language's wide section names fit.
     const geometry::Sizes& sized = sizes != nullptr ? *sizes : geometry::sizes_of(dialog);
@@ -74,11 +91,19 @@ geometry::Rows place(
             ? static_cast<int32_t>(sized.hint_line_characters) * estimated_character_width
             : sized.content_width;
     std::vector<std::string> lines = kit::wrap(intro, std::max(room, int32_t{1}), width);
-    if (lines.size() > 1 + geometry::most_row_lines)
-        lines.resize(1 + geometry::most_row_lines);
+    const std::size_t most_lines =
+        named ? geometry::most_row_lines - 1 : 1 + geometry::most_row_lines;
+    if (lines.size() > most_lines)
+        lines.resize(most_lines);
     kit::RowView lead;
     lead.kind = kit::RowKind::text;
     lead.id = "plays-from";
+    if (named) {
+        lead.label = geometry::shown_text("Game folder");
+        lead.hints.emplace_back(
+            geometry::shown_text(path_tail(dialog.game_content_folder, room, width))
+        );
+    }
     // Every line is drawn in the hint's font, which the lines were broken for.
     for (std::string& line : lines)
         lead.hints.push_back(std::move(line));
@@ -92,6 +117,7 @@ geometry::Rows place(
             view.button_ids.emplace_back("cancel-copy");
             view.buttons.emplace_back(geometry::shown_text("Cancel"));
             view.control_width = kCancelWidth;
+            geometry::fit_measured(view, sized.content_width, width, regular, dialog);
         } else {
             view.kind = kit::RowKind::text;
         }
@@ -114,7 +140,9 @@ geometry::Rows place(
     for (std::size_t index = 0; index < dialog.game_content_strays.size(); ++index) {
         kit::RowView view = button_row("stray-" + std::to_string(index), "remove-stray", "Remove…");
         // The sentence breaks where the intro's does, beside the button.
-        const int32_t beside = std::max(room - kButtonWidth, int32_t{1});
+        geometry::fit_measured(view, sized.content_width, width, regular, dialog);
+        const int32_t beside =
+            std::max(room - view.control_width - geometry::label_gap, int32_t{1});
         std::vector<std::string> said =
             kit::wrap(dialog.game_content_strays[index].line, beside, width);
         if (said.size() > geometry::most_row_lines)
@@ -124,9 +152,13 @@ geometry::Rows place(
         views.push_back(std::move(view));
     }
 
-    views.push_back(button_row("content-check", "check-again", "Check again"));
-    views.push_back(button_row("content-copy", "copy-again", "Copy again from…"));
-    views.push_back(button_row("content-open", "open-folder", "Open folder"));
+    for (kit::RowView view :
+         {button_row("content-check", "check-again", "Check again", "Check the files"),
+          button_row("content-copy", "copy-again", "Copy again from…", "Copy the files"),
+          button_row("content-open", "open-folder", "Open folder", "Show the files")}) {
+        geometry::fit_measured(view, sized.content_width, width, regular, dialog);
+        views.push_back(std::move(view));
+    }
 
     kit::RowPlacement placement;
     placement.left = sized.content_left;
@@ -135,7 +167,7 @@ geometry::Rows place(
     placement.row_padding = geometry::row_padding;
     placement.tall = false;
     placement.first_control = first_row_control;
-    geometry::modern_control_heights(placement, dialog, sized.size_class);
+    geometry::modern_control_heights(placement, dialog, sized);
     kit::PlacedRows kit_rows = kit::place_rows(views, placement);
 
     geometry::Rows rows;

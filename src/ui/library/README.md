@@ -534,7 +534,9 @@ Core Prime there is one list, so the switch over it goes too.
 
 - `library_layout(library, state, frame, fonts)` returns the display list of
   the Library in a frame's window (`window_size`: 480 by 324, 720 by 486 or
-  960 by 600 points, never larger than the frame), from its top left corner:
+  960 by 600 points, never larger than the frame, and the whole area of a
+  phone's, `Frame::phone`, whose buttons, rows, tabs and menu items are
+  `kit::touch_target` high), from its top left corner:
   - **Games** (`library.tab.games`) lists Total Annihilation, its demo,
     Total Annihilation: Kingdoms and its demo. Each card puts the game's
     name above the state and any known version. The running game has

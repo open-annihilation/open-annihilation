@@ -73,7 +73,7 @@ struct Expected {
 // choices are those of a dialog of the engine's settings opened over the
 // defaults: Language offers System default and the built-in languages.
 // clang-format off
-constexpr std::array<Expected, 175> kExpected{{
+constexpr std::array<Expected, 174> kExpected{{
     {Setting::path_search, RowKind::slider, "Pathfinding cycles", 1, 1, 8, 0, 0, false, Lock::in_game, &Locks::path_search},
     {Setting::wheel_zoom, RowKind::toggle, "Mouse wheel zoom", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::max_zoom_out, RowKind::choice, "Maximum zoom out", 1, 1, 7, 200, 0, false, Lock::none, nullptr},
@@ -222,7 +222,6 @@ constexpr std::array<Expected, 175> kExpected{{
     {Setting::frame_graph, RowKind::levels, "Performance graph", 1, 1, 4, 31, 4, false, Lock::none, nullptr},
     {Setting::enhanced_mode, RowKind::toggle, "Enhanced Mode", 1, 1, 0, 0, 0, false, Lock::in_game, &Locks::enhanced_mode},
     {Setting::graphics_card, RowKind::choice, "Graphics card", 1, 1, 3, 200, 0, false, Lock::none, &Locks::graphics_card},
-    {Setting::graphics_mode_heading, RowKind::heading, "GRAPHICS MODE", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::display_heading, RowKind::heading, "DISPLAY", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::camera_heading, RowKind::heading, "CAMERA", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::units_heading, RowKind::heading, "UNITS", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
@@ -231,8 +230,8 @@ constexpr std::array<Expected, 175> kExpected{{
     {Setting::play_any_game, RowKind::toggle, "Show Play Any Game", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::cursor_size, RowKind::choice, "Cursor size", 1, 1, 5, 200, 0, false, Lock::none, nullptr},
     {Setting::hardware_cursor, RowKind::toggle, "Hardware cursor", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::effects_volume, RowKind::slider, "Sound effects", 1, 1, 65, 0, 0, false, Lock::none, nullptr},
-    {Setting::music_volume, RowKind::slider, "Music volume", 1, 1, 128, 0, 0, false, Lock::none, nullptr},
+    {Setting::effects_volume, RowKind::slider, "Sound effects", 0, 0, 65, 0, 0, false, Lock::none, nullptr},
+    {Setting::music_volume, RowKind::slider, "Music volume", 0, 0, 128, 0, 0, false, Lock::none, nullptr},
     {Setting::music_enabled, RowKind::toggle, "Play music", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::unit_speech, RowKind::toggle, "Unit speech", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::left_click_orders, RowKind::toggle, "Left-click orders", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
@@ -781,7 +780,11 @@ std::vector<int32_t> with_footer_and_list(std::vector<int32_t> rows) {
     order.reserve(rows.size() + 5);
     order.push_back(settings::section_list_control);
     order.insert(order.end(), rows.begin(), rows.end());
-    for (const int32_t control : {15, 16, 17, settings::close_x_control})
+    for (const int32_t control :
+         {settings::restore_control,
+          settings::cancel_control,
+          settings::ok_control,
+          settings::close_x_control})
         order.push_back(control);
     return order;
 }
@@ -794,14 +797,13 @@ void tab_follows_the_dialogs_focus_order() {
         engine_dialog_of({}, settings::Page::controls, true, true, true);
     OA_CHECK(
         tab_order(controls) ==
-        with_footer_and_list({19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 32, 33})
+        with_footer_and_list({20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 34})
     );
     settings::Dialog linked = controls;
     linked.library_link = true;
     OA_CHECK(
         tab_order(linked) == with_footer_and_list(
                                  {settings::change_layout_control,
-                                  19,
                                   20,
                                   21,
                                   22,
@@ -813,8 +815,9 @@ void tab_follows_the_dialogs_focus_order() {
                                   28,
                                   29,
                                   30,
-                                  32,
-                                  33}
+                                  31,
+                                  33,
+                                  34}
                              )
     );
     // Accessibility: the section list, then every row, Bounce keys included,
@@ -827,23 +830,23 @@ void tab_follows_the_dialogs_focus_order() {
     // Colour vision and Shape cues, then Screen reader through Always show
     // focus. The preview row takes a number and no Tab stop. Overlay places
     // stays out until Move overlays is on.
-    OA_CHECK(tab_order(accessibility) == with_footer_and_list({19, 20, 22, 23, 24, 25, 26,
-                                                               27, 28, 29, 30, 31, 32, 33,
-                                                               34, 35, 36, 37, 38, 39, 40}));
+    OA_CHECK(tab_order(accessibility) == with_footer_and_list({20, 21, 23, 24, 25, 26, 27,
+                                                               28, 29, 30, 31, 32, 33, 34,
+                                                               35, 36, 37, 38, 39, 40, 41}));
     accessibility.chosen.move_overlays = true;
-    OA_CHECK(tab_order(accessibility) == with_footer_and_list({19, 20, 22, 23, 24, 25, 26, 27,
-                                                               28, 29, 30, 31, 32, 33, 34, 35,
-                                                               36, 37, 38, 39, 40, 41}));
+    OA_CHECK(tab_order(accessibility) == with_footer_and_list({20, 21, 23, 24, 25, 26, 27, 28,
+                                                               29, 30, 31, 32, 33, 34, 35, 36,
+                                                               37, 38, 39, 40, 41, 42}));
     accessibility.chosen.move_overlays = false;
     accessibility.chosen.sticky_modifiers = true;
     OA_CHECK(
         tab_order(accessibility) ==
         with_footer_and_list(
-            {19, 20, 22, 23, 24, 25, 26, 27, 28, 29, 30,
-             31, 32, 33, 34, 35, 36, 37, 38, 39, 40, settings::helpers_off_control}
+            {20, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31,
+             32, 33, 34, 35, 36, 37, 38, 39, 40, 41, settings::helpers_off_control}
         )
     );
-    // Graphics: the section list, then the rows. The six headings take no
+    // Graphics: the section list, then the rows. The five headings take no
     // stop, and with Software 3D camera, Unlocked camera and the water's
     // sliders stay locked.
     settings::Dialog graphics = controls;
@@ -862,10 +865,10 @@ void tab_follows_the_dialogs_focus_order() {
     developer.page = settings::Page::developer;
     developer.chosen.developer_mode = true;
     developer.developer.areas_open[0] = 1;
-    OA_CHECK(tab_order(developer) == with_footer_and_list({19, 20, 21, 22, 23, 26, 27, 28, 29,
-                                                           30, 31, 32, 33, 34, 35, 36, 37, 38,
-                                                           39, 40, 41, 42, 43, 44, 45, 46, 47,
-                                                           48, 49, 50, 51, 52, 24, 25}));
+    OA_CHECK(tab_order(developer) == with_footer_and_list({20, 21, 22, 23, 24, 27, 28, 29, 30,
+                                                           31, 32, 33, 34, 35, 36, 37, 38, 39,
+                                                           40, 41, 42, 43, 44, 45, 46, 47, 48,
+                                                           49, 50, 51, 52, 53, 25, 26}));
 }
 
 void updates_names_its_ways() {
@@ -1263,7 +1266,7 @@ settings::DialogAction space_on(settings::Dialog& dialog, std::size_t row) {
 /// named by the pack and its version, On until the player turns it off.
 void graphics_lists_a_switch_for_each_installed_pack() {
     const std::size_t own = settings::page_settings(settings::Page::graphics).size();
-    OA_CHECK(own == 30);
+    OA_CHECK(own == 29);
 
     // No pack, as when the only pack installed is for the other game: the
     // host lists none.

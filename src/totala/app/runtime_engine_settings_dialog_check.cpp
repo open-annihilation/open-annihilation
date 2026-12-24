@@ -151,12 +151,12 @@ constexpr std::array<WindowLayout, 5> kWindowLayouts{{
 }};
 static_assert(kWindowLayouts.size() == kWindowSizes.size(), "one layout for each window size");
 
-/// Graphics' scroll limit at Compact: its thirty rows in six sections under
-/// their headings, after Menu scaling, Window frame, HUD scaling and
+/// Graphics' scroll limit at Compact: its twenty-nine rows, five of them
+/// headings, after Menu scaling, Window frame, HUD scaling and
 /// Interface size left for User Interface.
-constexpr int32_t kGraphicsScrollLimit = 1389;
+constexpr int32_t kGraphicsScrollLimit = 1354;
 /// Graphics' scroll limit at Large, whose taller view holds more of its rows.
-constexpr int32_t kGraphicsLargeScrollLimit = 1015;
+constexpr int32_t kGraphicsLargeScrollLimit = 980;
 /// Interface size's place on User Interface, from the section's first row.
 constexpr int32_t kInterfaceSizeRow = 3;
 /// The most pages down that bring Interface size's row into view on User
@@ -275,6 +275,8 @@ std::string_view page_slug(settings::Page page) {
         return "updates";
     case settings::Page::accessibility:
         return "accessibility";
+    case settings::Page::sound:
+        return "sound";
     case settings::Page::replays:
         return "replays";
     case settings::Page::mod_keys:
@@ -402,8 +404,6 @@ std::string_view label_of(settings::Setting setting) {
         return "Renderer";
     case settings::Setting::graphics_card:
         return "Graphics card";
-    case settings::Setting::graphics_mode_heading:
-        return "GRAPHICS MODE";
     case settings::Setting::display_heading:
         return "DISPLAY";
     case settings::Setting::camera_heading:
@@ -1260,7 +1260,7 @@ void Runtime::check_engine_settings_dialog() {
             "Graphics at its top does not show the renderer's status"
         );
     }
-    focus(settings::first_row_control + 7, "Maximum frame rate");
+    focus(settings::first_row_control + 6, "Maximum frame rate");
     tap(SDLK_LEFT);
     chosen.max_frame_rate = kChosenFrameRate;
     expect("Maximum frame rate one stop down");
@@ -1269,8 +1269,8 @@ void Runtime::check_engine_settings_dialog() {
             options_.max_frames_per_second == kChosenFrameRate,
             "Maximum frame rate did not set the frame rate"
         );
-    focus(settings::first_row_control + 3, "Enhanced anti-aliasing");
-    click(settings::first_row_control + 3, "4x", "Enhanced anti-aliasing's 4x");
+    focus(settings::first_row_control + 2, "Enhanced anti-aliasing");
+    click(settings::first_row_control + 2, "4x", "Enhanced anti-aliasing's 4x");
     chosen.anti_aliasing = kChosenAntiAliasing;
     expect("Enhanced anti-aliasing at 4x");
     require(
@@ -1293,7 +1293,7 @@ void Runtime::check_engine_settings_dialog() {
             std::find(offered.begin(), offered.end(), kChosenScreenSize) != offered.end(),
             "the display does not offer 1280x720"
         );
-        focus(settings::first_row_control + 5, "Screen size");
+        focus(settings::first_row_control + 4, "Screen size");
         for (std::size_t step = 0; step <= offered.size(); ++step)
             tap(SDLK_RIGHT);
         shown_screen_size = offered.back();
@@ -1350,10 +1350,10 @@ void Runtime::check_engine_settings_dialog() {
     );
     if (vertical_sync) {
         require(!renderer_waits(sdl_.renderer), "the renderer waits for the display at Off");
-        focus(settings::first_row_control + 8, "Vertical sync");
+        focus(settings::first_row_control + 7, "Vertical sync");
         const auto vsync_parts = settings::dialog_layout(*dialog);
         require(
-            find_part(vsync_parts, settings::first_row_control + 8, "Off") != nullptr,
+            find_part(vsync_parts, settings::first_row_control + 7, "Off") != nullptr,
             "the focus on Vertical sync did not scroll Graphics to show it"
         );
         tap(SDLK_RIGHT);
@@ -1398,8 +1398,8 @@ void Runtime::check_engine_settings_dialog() {
     );
     // Smooth motion: Off draws the next frame, and every frame after it, at
     // the latest tick (present_frame_between_ticks), and its hint says so.
-    focus(settings::first_row_control + 9, "Smooth motion");
-    click(settings::first_row_control + 9, "Off", "Smooth motion's Off");
+    focus(settings::first_row_control + 8, "Smooth motion");
+    click(settings::first_row_control + 8, "Off", "Smooth motion's Off");
     chosen.smooth_motion = false;
     expect("Smooth motion Off");
     require(
@@ -1414,8 +1414,8 @@ void Runtime::check_engine_settings_dialog() {
     // Native pixel density: On is kept for the next start, and the window
     // keeps the density it opened at.
     const bool dense = native_density_window();
-    focus(settings::first_row_control + 6, "Native pixel density");
-    click(settings::first_row_control + 6, "On", "Native pixel density's On");
+    focus(settings::first_row_control + 5, "Native pixel density");
+    click(settings::first_row_control + 5, "On", "Native pixel density's On");
     chosen.native_density = true;
     expect("Native pixel density On");
     require(
@@ -1427,8 +1427,8 @@ void Runtime::check_engine_settings_dialog() {
         "Native pixel density On changed the open window, or does not say when it applies"
     );
     // Explosion flash: Reduced is the level the next frame draws.
-    focus(settings::first_row_control + 19, "Explosion flash");
-    click(settings::first_row_control + 19, "Reduced", "Explosion flash's Reduced");
+    focus(settings::first_row_control + 18, "Explosion flash");
+    click(settings::first_row_control + 18, "Reduced", "Explosion flash's Reduced");
     chosen.explosion_flash = settings::ExplosionFlash::reduced;
     expect("Explosion flash Reduced");
     require(
@@ -1436,8 +1436,8 @@ void Runtime::check_engine_settings_dialog() {
         "Explosion flash Reduced is not the level the frames draw"
     );
     // Fog of War: Classic is the fog the next frame draws, and its hint says so.
-    focus(settings::first_row_control + 20, "Fog of War");
-    click(settings::first_row_control + 20, "Classic", "Fog of War's Classic");
+    focus(settings::first_row_control + 19, "Fog of War");
+    click(settings::first_row_control + 19, "Classic", "Fog of War's Classic");
     chosen.fog_of_war = settings::FogOfWar::classic;
     expect("Fog of War Classic");
     require(
@@ -1751,7 +1751,7 @@ void Runtime::check_engine_settings_dialog() {
     // Restore defaults resets every setting at once, Cancel undoes it, and
     // OK after it erases every key it reset.
     open("for Restore defaults");
-    click(settings::restore_control, "RESTORE DEFAULTS", "Restore defaults");
+    click(settings::restore_control, "Restore defaults", "Restore defaults");
     // Screen size, applied when OK is pressed, stays as it was until then.
     auto restored_now = defaults;
     restored_now.screen_size = chosen.screen_size;
@@ -1776,7 +1776,7 @@ void Runtime::check_engine_settings_dialog() {
         "Escape after Restore defaults did not put Vertical sync back"
     );
     open("for Restore defaults and OK");
-    click(settings::restore_control, "RESTORE DEFAULTS", "Restore defaults");
+    click(settings::restore_control, "Restore defaults", "Restore defaults");
     tap(SDLK_RETURN);
     require(
         engine_settings_dialog() == nullptr && same_settings(engine_settings(), defaults),
@@ -1985,7 +1985,7 @@ void Runtime::check_engine_settings_dialog() {
         // Restore defaults and OK leave no key of the settings behind, and the
         // list opens closed again.
         open("after Developer Mode");
-        click(settings::restore_control, "RESTORE DEFAULTS", "Restore defaults");
+        click(settings::restore_control, "Restore defaults", "Restore defaults");
         tap(SDLK_RETURN);
         require(
             engine_keys(oa::platform::preferences::load(preference_path_)).empty() &&

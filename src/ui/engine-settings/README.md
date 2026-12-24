@@ -49,8 +49,7 @@ the locks a running game puts on them (`settings_locks`).
 | | Font shadow | Off, On | On | `open-annihilation.text-shadow` |
 | | Game text background | Off, On | Off | `open-annihilation.text-background` |
 | | Enable Unicode Multiplayer Chat; On, locked, while a language whose pack asks for it is chosen | Off, On | Off | `open-annihilation.unicode-chat` |
-| Graphics | Graphics mode: the heading of the renderer's rows. It keeps no setting, nor do the five headings after it | | | |
-| | Renderer: what draws the game; its two hint lines are its status, saying which renderer is in use and, if not the one chosen, why | Software, Hardware 2D, Full 3D; of them, those the game draws with (`Dialog::offered_renderers`) | Full 3D with the player's own preferences file on every machine; Software with `--preferences-file` | `open-annihilation.renderer` (`software`, `hardware-2d` or `full-3d`; `legacy-3d`, a renderer of earlier versions, reads as `full-3d`); without it, `open-annihilation.hardware-acceleration`'s `off`, `basic` or `full` reads as Software, Hardware 2D or Full 3D |
+| Graphics, whose rows after Enhanced anti-aliasing stand under five headings that keep no setting | Renderer: what draws the game; its two hint lines are its status, saying which renderer is in use and, if not the one chosen, why | Software, Hardware 2D, Full 3D; of them, those the game draws with (`Dialog::offered_renderers`) | Full 3D with the player's own preferences file on every machine; Software with `--preferences-file` | `open-annihilation.renderer` (`software`, `hardware-2d` or `full-3d`; `legacy-3d`, a renderer of earlier versions, reads as `full-3d`); without it, `open-annihilation.hardware-acceleration`'s `off`, `basic` or `full` reads as Software, Hardware 2D or Full 3D |
 | | Graphics card, from the next start: the card the game asks the system for; its hint names the cards the host found (`set_graphics_cards`), and with one card the row is locked with its name | Automatic, Power saving, High performance | Automatic | `open-annihilation.graphics-card` (`automatic`, `power-saving` or `high-performance`) |
 | | Enhanced anti-aliasing | Off, 2×, 4×, 8×, 16×; a stored level between reads as the one below it, a stored 3 as 2× | Off, a Raspberry Pi and a light machine included | `open-annihilation.anti-aliasing` |
 | | Display: the heading of the window's and the frames' rows | | | |
@@ -588,7 +587,8 @@ selected, laid out on Kit 2 ([Sizes](#sizes)):
 - the sections down the left in four groups, a hairline between two: what
   the player plays with (Controls, Accessibility, Touch while the game has
   touch controls, Controller once a gamepad has sent input), how the game
-  looks (Graphics, User Interface, Language & Text), what it holds and
+  looks and sounds (Graphics, Sound in a game whose own options the settings
+  hold, User Interface, Language & Text), what it holds and
   fetches (Game files where the host lists it, Downloads, Updates, Game
   Content, Replays), and the machine and the engine (Engine Limits, System,
   Developer); each entry a line icon (`src/section_icons.cpp`) and its
@@ -606,8 +606,7 @@ selected, laid out on Kit 2 ([Sizes](#sizes)):
   choice, and Button prompts): a field showing the choice, with an arrow at
   its right; a text row shows only text under its label (Where the files
   are, and Controller's Steam Input notice of up to four lines);
-- the footer, Kit 2's band: RESTORE DEFAULTS at its left, in the small
-  font's tracked capitals as a window's own action keeps them, then how
+- the footer, Kit 2's band: Restore defaults at its left, a button like Cancel, then how
   many settings the dialog shows changed ("1 setting changed", "{count}
   settings changed", `changed_settings_count`; nothing while none did),
   right against Cancel and OK.
@@ -647,28 +646,29 @@ focus, and a press on it leaves the focus where it is. While a press is held
 the wheel and the scroll keys do nothing, so only a drag of the scroll bar
 scrolls then. No scroll changes a setting or moves the focus.
 
-Controls are numbered: the sections' entries 0 to 14, each its place among
+Controls are numbered: the sections' entries 0 to 15, each its place among
 the sections with Touch, Controller, Game files, Downloads, System, Game
-Content, Updates, Accessibility and Replays whether or not the first three
-are listed (Touch 5, Controller 6, Developer 7, Game files 8, Downloads 9,
-System 10, Game Content 11, Updates 12, Accessibility 13, Replays 14, so a
+Content, Updates, Accessibility, Replays and Sound whether or not the first
+three and Sound are listed (Touch 5, Controller 6, Developer 7, Game files 8, Downloads 9,
+System 10, Game Content 11, Updates 12, Accessibility 13, Replays 14, Sound 15, so a
 dialog without Touch has no control 5, one without Controller no control 6,
 and one without Game files no control 8). Touch, Controller and Developer
 keep their numbers in every dialog (a mod's options' 0 to 4). Restore
-defaults is 15, Cancel 16, OK 17, the scroll bar 18, and the open section's
-rows from 19, with no upper end. The list draws its entries by their place
+defaults is 16, Cancel 17, OK 18, the scroll bar 19, and the open section's
+rows from 20, with no upper end. The list draws its entries by their place
 in the list it shows, and the focus walks that list. Downloads, Updates,
 Game Content, Replays, System and Accessibility are always in that list. The
 list stands in four groups, a hairline between each: Controls,
-Accessibility, Touch and Controller; Graphics, User Interface and Language &
-Text; Game files, Downloads, Updates, Game Content and Replays; Engine
+Accessibility, Touch and Controller; Graphics, Sound, User Interface and
+Language & Text; Game files, Downloads, Updates, Game Content and Replays; Engine
 Limits, System and Developer (`geometry::nav_group`, `nav_layout`). Each entry draws its icon
 (`section_icons.cpp`) left of its name, lit while the entry is open or
 under the pointer; where a section's name in the language needs the
 icons' room, the list draws its names without icons, from the icons'
 column, and grows only for what is still missing (`fitted_sizes`). Updates shows `Dialog::updates_badge`, the host's short
 word for an update under way, at its right where the name still fits
-whole. At Compact a list of twelve entries or more is taller than the rail
+whole. In the modern look a list that would scroll by little draws its
+entries closer together and stands whole (`fitted_nav`). At Compact a list of twelve entries or more is taller than the rail
 and scrolls by the wheel, the open entry (or the focused one) kept in view;
 a thin bar between the entries and the list's rule shows that it scrolls,
 its thumb where the list is scrolled to (`nav_bar`).
@@ -692,6 +692,11 @@ by one, and the focus with its row. Its rows: Scheme, Right trackpad,
 Pointer speed, Pointer acceleration, Trackpad glide, Right stick, Magnetism
 (stick pointer), Gyro pointer, Gyro speed, Haptics, Button prompts,
 Left-handed, then Touch's own Control size, Hold delay and QUEUE and ADD.
+
+The Sound section is listed only for a game whose own options the settings
+hold (`Dialog::game_controls`, Kingdoms): after Graphics, with the volumes
+of the effects and the music, in percent, Play music and Unit speech. The
+game keeps its own numbers, 0 to 64 and 0 to 127; the rows' stops are those.
 
 The Game files section is listed, between Controller (or Touch, or User
 Interface) and Downloads, only where the host says so (`Dialog::game_files`, given to
@@ -883,8 +888,8 @@ dialog open; Tab and Shift+Tab close it and move the focus.
 
 The arrows move the focus by where the controls lie, by the kit's rule
 (`kit::focus_toward`; see [the kit](../kit/README.md)): a control in line
-with the focused one comes first, then the nearest. The open section's rows
-and Developer's list are each a scroll area, searched first from
+with the focused one comes first, then the nearest. The open section's rows,
+Developer's list among them, are a scroll area, searched first from
 a control inside it, rows it does not show included; a move from outside it
 never lands on a row it hides. The sections' entries and the footer lie in
 no scroll area. A row's control lies across the section at its control's
@@ -914,7 +919,8 @@ game.", or "Applies with {mod} only." while the mod played chooses its own,
 `Dialog::key_layout_mod_only`) and how a match shows the keys ("Ctrl+/ in a
 match shows the keys.", Cmd on a Mac). Its buttons, Change layout… and Edit
 keys…, stand right of the words while the words keep at least 120 points,
-and under them where they do not. Change layout… shows only where the
+and under them where they do not, one over the other where they do not fit
+side by side. Change layout… shows only where the
 Library opens over the dialog (`Dialog::library_link`) and opens it on Keys
 (`change_layout_control`); Edit keys… is the row's own control and returns
 `DialogAction::edit_keys`. The host fills the name, the count and where it
@@ -937,8 +943,8 @@ on this computer.
 ### The practice pad
 
 Accessibility shows a pad (`cards::practice_pad`) where the player tries
-the helpers the section shows: in a column right of the rows at Regular and
-Large (200 and 260 points), and under the last row at Compact. It has the
+the helpers the section shows, under the last row, so that the rows keep the
+section's whole width. It has the
 eyebrow "Try it here", what to try with the helpers that are on (Sticky
 modifiers: "Tap Shift, then press A."), a well with the keys held, latched
 or locked as keycaps, what the last key did (latched, locked, let go,
@@ -996,10 +1002,13 @@ nothing larger fits and the section list needs its room, and Kit 2's 36
 points at Regular and Large (`Sizes::header_height`, given to the kit as
 `HeaderLook::height`); the heading and the first row follow it
 (`Sizes::body_top`, `Sizes::first_row_top`). Every other
-size is the same in all three classes: rows keep their height, and text,
-switches, strips, drop-down fields, buttons and the slider's line keep
-theirs, so a larger dialog shows more rows and scrolls less
-(`scroll_limit`). The content column starts right of the section list and
+size is the same in all three classes in the classic look: rows keep their
+height, and text, switches, strips, drop-down fields, buttons and the
+slider's line keep theirs, so a larger dialog shows more rows and scrolls
+less (`scroll_limit`). In the modern look every section's switches, strips,
+fields and buttons are the class's `control_height`, a hint stands
+`hint_gap` under its label on every row, and a control on a line of its own
+`kit::control_gap` under the hint (`modern_control_heights`). The content column starts right of the section list and
 ends the padding short of the right edge; a section's rows and Developer's
 list take its width, a slider's track running across it, and
 the body between the header's and the footer's rules. The header's mark,
@@ -1011,6 +1020,12 @@ break at the class's characters. A drop-down's open list opens over its
 field when it would pass the class's footer line. A notice's or a prompt's
 text wraps at the class's width, through the kit's one wrap, and its
 buttons keep their sizes.
+
+On a phone the host gives the room the dialog fills (`Dialog::phone_room`),
+in either look: the dialog is as large as that room, and its entries, rows,
+buttons, sliders and open lists are laid out with `kit::phone_metrics`, so
+that nothing a finger touches is lower than `kit::touch_target`, 44 points.
+The header is 36 points high, for its close mark is as large.
 
 The OA layer takes the class and the scale from the window
 (`kit::layer_viewport`): the Interface size's whole step, or with Auto the
@@ -1148,17 +1163,16 @@ the section at its control's line, and its clip, the view narrowed to the
 control's columns, keeps a press to the control where the view shows it.
 The controls that take Left and Right as steps say so (`Control::steps`):
 the rows' switches, strips, sliders and drop-downs, Your files, Developer's
-list's rows and Show Active Only. The scroll groups are the section's rows
-(`section_group`) and Developer's list (`developer_list_group`); the
-entries, the footer, Show Active Only and Restore profile values are in
-none.
+list's rows and Show Active Only. The scroll group is the section's rows
+(`section_group`), with Developer's list, Show Active Only and Restore
+profile values; the entries and the footer are in none.
 
 The names: a registered page's entry is `settings.nav.<id>`, its id as
 registered (`settings.nav.check.page`), and its rows `settings.<id>.<row>`
 (`settings.check.page.toggle`, whose halves are `.off` and `.on`). The
 engine's section entries are `settings.nav.<page>` (`controls`,
 `engine-limits`, `language`, `graphics`, `user-interface`, `touch`, `controller`,
-`developer`, `game-files`, `mod-keys`, `mod-patrol`, `mod-guard`,
+`developer`, `game-files`, `sound`, `mod-keys`, `mod-patrol`, `mod-guard`,
 `mod-tools`, `mod-chat`); `settings.restore-defaults`, `settings.cancel`,
 `settings.ok` and `settings.scroll-bar`; each row `settings.<row>`, its
 setting's name (`settings.vertical-sync`), Manage…
@@ -1212,19 +1226,9 @@ dialog's own fonts, colours, switches and sliders:
   that **Update channel**, a strip of Stable and Testing with its hint
   "Testing builds come first and may be unfinished.", which takes changes
   whatever Developer Mode is: five rows
-  with half the clear pixels of a section's rows round them, so that the
-  list has room; at Regular and Large they never scroll. Each takes a label line and one hint
-  line, but the gallery's hint takes two at Compact, where its line holds
-  fewer characters: the list starts 51 points lower than with two rows at
-  Compact, and 39 at Regular and Large, for the gallery, and Performance
-  graph's and Update channel's rows lower again (`developer_rule_for`). Where the
-  rows end lower still, as in a language whose hints take more lines or
-  while hints lie further apart in the modern fonts, the list starts under
-  them (`developer_list_scroll`);
+  with half the clear pixels of a section's rows round them;
 - under them, the list of every standard hack of the registry
-  (`oa::data::mod_profile::standard_hacks`), at Regular and Large in a
-  view of its own that scrolls as a long section does, with its scroll bar
-  in the margin, and
+  (`oa::data::mod_profile::standard_hacks`), from the line under them, with
   two levels of parts that open and close, every one closed at first: an
   area of the registry (`developer_areas`; its title, such as "Interface",
   and how many of its hacks are on), and under it each hack: its title,
@@ -1235,16 +1239,17 @@ dialog's own fonts, colours, switches and sliders:
   follow their titles alphabetically as the language shown writes them;
   the titles are the registry's, in English, and pass through the
   interface catalogue like the dialog's other words;
-- at its foot, which at Regular and Large never scrolls, **Show Active
+- under the list's last row, **Show Active
   Only (X/Y)**, a switch that shows only the hacks that are on and the
   areas that hold one, X the hacks on as the section shows them and Y every
   standard hack (89), and **Restore profile values**, which clears every
   override.
 
-At Compact Developer scrolls as one (`developer_scrolls_as_one`): its
-five rows, the list from the line under them, then Show Active Only and
-Restore profile values under the list's last row, all in the section's
-own view with the section's scroll bar, as a long section scrolls. The
+Developer scrolls as one at every size: its five rows, the list, then Show
+Active Only and Restore profile values, all in the section's own view with
+the section's one scroll bar, as a long section scrolls. In the modern look
+the list's names are drawn in the rows' own font and its switches are as
+tall as theirs (`ListSizes`). The
 focus walks from the rows into the list and on to Show Active Only, each
 scrolled the least that shows it whole; Page Down, End, the wheel and the
 scroll bar move all of it.
@@ -1303,7 +1308,7 @@ Update channel, the
 list's rows, Show Active Only and,
 while Developer Mode is on, Restore profile values, then the footer's
 buttons and the sections. Down from the list's last row reaches Show Active
-Only, and Down from there OK, under it.
+Only, and Down from there Restore profile values, under it.
 
 ## Graphics packs
 
@@ -1581,6 +1586,13 @@ kit finds no fault in the names, each matches `^oa(\.[a-z0-9-]+)+$`, is
 at most 120 bytes and like no other ignoring case, and the names a journey
 presses (`oa.settings.wheel-zoom.off`, `oa.settings.max-zoom-out.whole-map`,
 `oa.settings.user-folder.saves`, the footer's and others) are among them.
+
+`ui-engine-settings-look` holds the modern look's rules at every size class:
+one kind of button, each in a named row; Game Content's folder; one gap
+between a hint, its label and its control, and a hint wrapped only by its
+row; one heading a group; one scroll on Developer; Accessibility's rows as
+wide as every section's; Sound's rows in percent; and a phone's dialog that
+fills its room with controls at least `kit::touch_target` high.
 
 `ui-engine-settings-pixels` and `ui-engine-settings-pixels-data` hold the
 dialog, its notices, its prompts and the OA button to the pictures they

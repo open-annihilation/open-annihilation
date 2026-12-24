@@ -1223,6 +1223,51 @@ void the_modern_look_draws_in_barlow() {
     );
 }
 
+/// Checks that a space is never narrower than its font draws it, at every
+/// size and scale, so that two words do not read as one: the largest size
+/// the fonts draw gives the space's own width.
+void a_space_is_as_wide_as_its_font_draws_it() {
+    auto stack = text_font::FontStack::open(text_font::bundled_font_directory());
+    OA_CHECK(stack != nullptr);
+    if (!stack)
+        return;
+    int32_t rounded_up = 0;
+    for (const kit::SizeClass size_class :
+         {kit::SizeClass::compact, kit::SizeClass::regular, kit::SizeClass::large}) {
+        for (const kit::FontRole role : {kit::FontRole::regular, kit::FontRole::small}) {
+            for (const bool tracked : {false, true}) {
+                const kit::ModernType type = kit::modern_type(role, tracked, size_class);
+                text_font::Style largest{};
+                largest.family = type.family;
+                largest.weight = type.weight;
+                largest.rendering = text_font::Rendering::antialiased;
+                largest.pixel_size = text_font::max_pixel_size;
+                const auto own = stack->layout(" ", largest);
+                OA_CHECK(own.has_value() && own->size() == 1);
+                if (!own || own->size() != 1)
+                    continue;
+                const int32_t space = kit::modern_width(*stack, "a b", type, 0) -
+                                      kit::modern_width(*stack, "a", type, 0) -
+                                      kit::modern_width(*stack, "b", type, 0);
+                OA_CHECK(space * text_font::max_pixel_size >= own->front().advance * type.points);
+                if (own->front().advance * type.points % text_font::max_pixel_size != 0)
+                    ++rounded_up;
+                // The second word starts where the measure says, at each scale.
+                for (const int32_t percent : {150, 200}) {
+                    const kit::ModernLine line = kit::modern_line(*stack, "a b", type, 0, percent);
+                    OA_CHECK(line.glyphs.size() == 3);
+                    if (line.glyphs.size() == 3)
+                        OA_CHECK(
+                            line.glyphs[2].pen ==
+                            (kit::modern_width(*stack, "a ", type, 0) * percent + 50) / 100
+                        );
+                }
+            }
+        }
+    }
+    OA_CHECK(rounded_up > 0);
+}
+
 /// Checks that the modern look takes its fonts' size class: each role's
 /// type at that class's steps on the type scale, the measure, the capitals
 /// and a drawn line growing with it, and the classic look the same at every
@@ -1544,6 +1589,7 @@ int main() {
     the_measure_uses_its_hooks();
     a_text_wider_than_its_box_or_across_another_is_recorded();
     the_modern_look_draws_in_barlow();
+    a_space_is_as_wide_as_its_font_draws_it();
     the_modern_look_takes_the_class_steps();
     the_modern_header_takes_its_words_width();
     the_classic_header_clears_a_wide_title();

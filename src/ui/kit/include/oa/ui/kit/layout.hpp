@@ -202,7 +202,18 @@ struct Frame {
     /// default, turns a carousel and pulses a call to action. On, the
     /// carousel slides flat and the call to action holds a steady ring.
     bool reduced_motion{false};
+    /// The area is a phone's: a window fills it, and its controls are as tall
+    /// as a finger needs (phone_metrics).
+    bool phone{false};
 };
+
+/// Returns the metrics a window is laid out with in a frame.
+///
+/// @param frame the frame
+/// @return its class's metrics, or a phone's
+[[nodiscard]] constexpr const Metrics& metrics_in(const Frame& frame) noexcept {
+    return frame.phone ? phone_metrics : metrics_of(frame.size_class);
+}
 
 /// Returns the frame of a viewport.
 ///

@@ -307,9 +307,38 @@ bool installed_elsewhere(const oa::data::content_bundles::Bundle& bundle) {
     return false;
 }
 
+/// Names the folder the game in play reads its files from, and whether it is
+/// the player's own copy. It stays unnamed where no shell knows of one.
+///
+/// @param[in,out] dialog the dialog
+/// @param content what the page lists
+void name_played_folder(settings::Dialog& dialog, const ManagedContent& content) {
+    dialog.game_content_folder.clear();
+    dialog.game_content_own_copy = true;
+    const auto& hooks = oa::ui::game_switch::switch_hooks();
+    if (hooks.installed == nullptr)
+        return;
+    const GameRow& row = game_row(content.game);
+    fs::path folder = hooks.installed(hooks.context, row.full);
+    if (folder.empty())
+        folder = hooks.installed(hooks.context, row.demo);
+    if (folder.empty())
+        return;
+    std::error_code error;
+    const fs::path played = fs::weakly_canonical(folder, error);
+    if (!error)
+        folder = played;
+    dialog.game_content_folder = oa::platform::path_to_utf8(folder.lexically_normal());
+    const fs::path copies =
+        content.folder.empty() ? fs::path{} : fs::weakly_canonical(content.folder, error);
+    const fs::path inside = copies.empty() ? fs::path{} : folder.lexically_relative(copies);
+    dialog.game_content_own_copy = !inside.empty() && *inside.begin() != "..";
+}
+
 /// Lists every bundle with its size. An empty folder says nothing is copied.
 /// A folder that has a copy says the check is starting, and does not hash.
 void lay_game_content(settings::Dialog& dialog, const ManagedContent& content) {
+    name_played_folder(dialog, content);
     const bool look = !content.folder.empty();
     const std::string waiting = checking_line(0, 0);
     dialog.game_content.clear();

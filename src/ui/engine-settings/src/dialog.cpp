@@ -62,8 +62,10 @@ struct EnginePageList {
 /// @param touch the dialog lists Touch
 /// @param controller the dialog lists Controller
 /// @param game_files the dialog lists Game files
+/// @param sound the dialog lists Sound
 /// @return the sections
-constexpr EnginePageList engine_page_list(bool touch, bool controller, bool game_files) noexcept {
+constexpr EnginePageList
+engine_page_list(bool touch, bool controller, bool game_files, bool sound) noexcept {
     EnginePageList list{};
     const auto add = [&list](Page page) { list.pages[list.count++] = page; };
     add(Page::controls);
@@ -72,8 +74,11 @@ constexpr EnginePageList engine_page_list(bool touch, bool controller, bool game
         add(Page::touch);
     if (controller)
         add(Page::controller);
-    for (const Page page : {Page::graphics, Page::user_interface, Page::language})
-        add(page);
+    add(Page::graphics);
+    if (sound)
+        add(Page::sound);
+    add(Page::user_interface);
+    add(Page::language);
     if (game_files)
         add(Page::game_files);
     for (const Page page :
@@ -93,24 +98,23 @@ constexpr EnginePageList engine_page_list(bool touch, bool controller, bool game
 /// @param touch the dialog lists Touch
 /// @param controller the dialog lists Controller
 /// @param game_files the dialog lists Game files
-/// @return 0 to 7: Touch adds 1, Controller 2 and Game files 4
+/// @param sound the dialog lists Sound
+/// @return 0 to 15: Touch adds 1, Controller 2, Game files 4 and Sound 8
 constexpr std::size_t
-engine_page_list_index(bool touch, bool controller, bool game_files) noexcept {
-    return (touch ? 1U : 0U) + (controller ? 2U : 0U) + (game_files ? 4U : 0U);
+engine_page_list_index(bool touch, bool controller, bool game_files, bool sound) noexcept {
+    return (touch ? 1U : 0U) + (controller ? 2U : 0U) + (game_files ? 4U : 0U) + (sound ? 8U : 0U);
 }
 
 /// Every list of the engine's sections, by engine_page_list_index.
-constexpr std::array<EnginePageList, 8> kEnginePageLists{
-    engine_page_list(false, false, false),
-    engine_page_list(true, false, false),
-    engine_page_list(false, true, false),
-    engine_page_list(true, true, false),
-    engine_page_list(false, false, true),
-    engine_page_list(true, false, true),
-    engine_page_list(false, true, true),
-    engine_page_list(true, true, true),
-};
-static_assert(kEnginePageLists.front().count == 12, "twelve sections without the optional three");
+constexpr auto kEnginePageLists = [] {
+    std::array<EnginePageList, 16> lists{};
+    for (std::size_t index = 0; index < lists.size(); ++index)
+        lists[index] = engine_page_list(
+            (index & 1U) != 0, (index & 2U) != 0, (index & 4U) != 0, (index & 8U) != 0
+        );
+    return lists;
+}();
+static_assert(kEnginePageLists.front().count == 12, "twelve sections without the optional four");
 static_assert(
     kEnginePageLists.back().count == most_listed_pages,
     "the longest list holds the most sections a dialog lists"
@@ -122,7 +126,7 @@ constexpr std::array<Page, 1> kLanguageTextPages{Page::language};
 /// ends with Engine Limits, System and Developer, and holds the sections'
 /// entry numbers as they were before the groups: Touch 5, Controller 6,
 /// Developer 7, Game files 8, Downloads 9, System 10, Game Content 11,
-/// Updates 12, Accessibility 13 and Replays 14.
+/// Updates 12, Accessibility 13, Replays 14 and Sound 15.
 ///
 /// @return true when those hold
 constexpr bool entries_follow_the_list() noexcept {
@@ -130,7 +134,8 @@ constexpr bool entries_follow_the_list() noexcept {
         page_control(Page::developer) != 7 || page_control(Page::game_files) != 8 ||
         page_control(Page::downloads) != 9 || page_control(Page::system) != 10 ||
         page_control(Page::game_content) != 11 || page_control(Page::updates) != 12 ||
-        page_control(Page::accessibility) != 13 || page_control(Page::replays) != 14)
+        page_control(Page::accessibility) != 13 || page_control(Page::replays) != 14 ||
+        page_control(Page::sound) != 15)
         return false;
     for (const EnginePageList& listed : kEnginePageLists) {
         if (listed.count < 12 || listed.pages[0] != Page::controls ||
@@ -176,17 +181,29 @@ int32_t estimated_width(std::string_view text) {
     return static_cast<int32_t>(oa::ui::kit::character_count(text)) * estimated_character_width;
 }
 
-SourceRect folder_button(const SourceRect& area, std::size_t index) noexcept {
+SourceRect folder_button(
+    const SourceRect& area,
+    std::size_t index,
+    const std::array<int32_t, folder_button_count>& widths
+) noexcept {
+    const auto width_of = [&widths](std::size_t at) {
+        return widths[at] > 0 ? widths[at] : folder_button_widths[at];
+    };
     int32_t left = area.x;
     for (std::size_t before = 0; before < index && before < folder_button_count; ++before)
-        left += folder_button_widths[before] + folder_button_gap;
-    const int32_t width = index < folder_button_count ? folder_button_widths[index] : 0;
+        left += width_of(before) + folder_button_gap;
+    const int32_t width = index < folder_button_count ? width_of(index) : 0;
     return {left, area.y, width, area.height};
 }
 
-std::size_t folder_button_at(const SourceRect& area, int32_t x, int32_t y) noexcept {
+std::size_t folder_button_at(
+    const SourceRect& area,
+    int32_t x,
+    int32_t y,
+    const std::array<int32_t, folder_button_count>& widths
+) noexcept {
     for (std::size_t index = 0; index < folder_button_count; ++index) {
-        const SourceRect button = folder_button(area, index);
+        const SourceRect button = folder_button(area, index, widths);
         if (x >= button.x && y >= button.y && x < button.x + button.width &&
             y < button.y + button.height)
             return index;
@@ -266,8 +283,9 @@ bool left_out(const Dialog& dialog, Setting setting) noexcept {
 }
 
 std::vector<Page> listed_pages(const Dialog& dialog) {
-    const auto every =
-        dialog_pages(dialog.kind, dialog.touch, dialog.game_files, dialog.controller);
+    const auto every = dialog_pages(
+        dialog.kind, dialog.touch, dialog.game_files, dialog.controller, dialog.game_controls
+    );
     std::vector<Page> listed(every.begin(), every.end());
     if (left_out(dialog, Setting::update_channel))
         std::erase(listed, Page::updates);
@@ -317,13 +335,25 @@ void wrap_hints(kit::RowView& shown, int32_t width, const TextWidth& measure, bo
     shown.notices = std::move(notices);
 }
 
+/// Returns the room a caption keeps in its segment or its button, both sides
+/// together: 4 points a side in the classic look, 8 in the modern one.
+///
+/// @param dialog the dialog
+/// @return the room, in points
+static int32_t word_room(const Dialog& dialog) noexcept {
+    return tall_controls(dialog) ? 16 : 8;
+}
+
 /// Widens a level strip or a drop-down to its widest caption when a real font
 /// measures it wider than the class's box, and keeps it inside the section.
 ///
 /// @param[in,out] shown the row
 /// @param available_width the section's width
 /// @param measure a text's width in the small font
-void fit_control(kit::RowView& shown, int32_t available_width, const TextWidth& measure) {
+/// @param dialog the dialog, whose look decides the room round a word
+void fit_control(
+    kit::RowView& shown, int32_t available_width, const TextWidth& measure, const Dialog& dialog
+) {
     if (estimated_measure(measure) || shown.captions.empty() || available_width <= 0)
         return;
     if (shown.kind != kit::RowKind::levels && shown.kind != kit::RowKind::choice)
@@ -333,13 +363,46 @@ void fit_control(kit::RowView& shown, int32_t available_width, const TextWidth& 
         widest = std::max(widest, measure(caption));
     if (shown.kind == kit::RowKind::levels) {
         const int32_t count = std::max(shown.count, int32_t{1});
-        const int32_t segment = widest + 8;
+        const int32_t segment = widest + word_room(dialog);
         const int32_t cap = std::max(shown.control_width, (available_width - 48) / count);
         shown.control_width = std::min(std::max(shown.control_width, segment), cap);
         return;
     }
     shown.control_width =
         std::min(std::max(shown.control_width, widest + 16), std::max(available_width, int32_t{1}));
+}
+
+int32_t
+hint_room(kit::RowView& shown, int32_t available_width, int32_t room, const Dialog& dialog) {
+    if (!tall_controls(dialog) || shown.control_below || shown.hints.empty())
+        return room;
+    int32_t control = 0;
+    switch (shown.kind) {
+    case kit::RowKind::toggle:
+        control = std::max(oa::ui::kit::compact_metrics.switch_width, shown.control_width);
+        break;
+    case kit::RowKind::levels:
+        control = shown.count * shown.control_width + 2;
+        break;
+    case kit::RowKind::value_and_button:
+        control = shown.control_width > 0 ? shown.control_width
+                                          : oa::ui::kit::compact_metrics.button_row_width;
+        break;
+    case kit::RowKind::buttons:
+        for (const int32_t width : shown.button_widths)
+            control += (control > 0 ? folder_button_gap : 0) + width;
+        if (control == 0)
+            control = folder_buttons_width;
+        break;
+    default:
+        return room;
+    }
+    const int32_t taken = control + label_gap;
+    if ((available_width - taken) * 5 < available_width * 2) {
+        shown.control_below = true;
+        return room;
+    }
+    return std::max(room - taken, int32_t{1});
 }
 
 /// Breaks an unlocked switch caption that is wider than the whole line into
@@ -393,10 +456,18 @@ wrap_switch_caption(kit::RowView& shown, int32_t available_width, const TextWidt
 /// @param small a text's width in the small font
 /// @param regular a text's width in the regular font; null keeps the label's line
 void fit_measured(
-    kit::RowView& shown, int32_t available_width, const TextWidth& small, const TextWidth* regular
+    kit::RowView& shown,
+    int32_t available_width,
+    const TextWidth& small,
+    const TextWidth* regular,
+    const Dialog& dialog
 ) {
     if (estimated_measure(small) || available_width <= 0)
         return;
+    // The modern look's buttons read in the regular font, and every word in
+    // a button or a segment keeps its room on both sides.
+    const int32_t word_columns = word_room(dialog);
+    const TextWidth& button_words = tall_controls(dialog) && regular != nullptr ? *regular : small;
     if (shown.kind == kit::RowKind::toggle && !shown.captions.empty()) {
         int32_t half = 0;
         for (const std::string& caption : shown.captions)
@@ -409,11 +480,13 @@ void fit_measured(
             const int32_t metric = at < folder_button_widths.size()
                                        ? folder_button_widths[at]
                                        : oa::ui::kit::compact_metrics.button_width;
-            shown.button_widths.push_back(std::max(metric, small(shown.buttons[at]) + 8));
+            shown.button_widths.push_back(
+                std::max(metric, button_words(shown.buttons[at]) + word_columns)
+            );
         }
     }
     if (shown.kind == kit::RowKind::value_and_button && !shown.buttons.empty()) {
-        const int32_t wanted = small(shown.buttons.front()) + 8;
+        const int32_t wanted = button_words(shown.buttons.front()) + word_columns;
         if (wanted > shown.control_width)
             shown.control_width = wanted;
     }
@@ -483,7 +556,7 @@ void fit_measured(
     if (shown.kind == kit::RowKind::levels && shown.count > 0 && !shown.control_below) {
         int32_t least = 1;
         for (const std::string& caption : shown.captions)
-            least = std::max(least, small(caption) + 8);
+            least = std::max(least, small(caption) + word_columns);
         // Beside the label only. The lock drops under the label when it
         // does not fit, and never narrows the strip. A caption that does not
         // fit beside the label takes the line under it.
@@ -577,13 +650,12 @@ kit::RowView row_view(
     }
     if (setting == Setting::language)
         shown.value = language_closed_field(dialog, std::move(shown.value));
-    const int32_t hint_room = estimated_measure(small_width)
-                                  ? static_cast<int32_t>(sizes_of(dialog).hint_line_characters) *
-                                        kit::estimated_character_width
-                                  : available_width;
-    wrap_hints(shown, hint_room, small_width, hint_is_path(setting));
-    fit_control(shown, available_width, small_width);
-    fit_measured(shown, available_width, small_width, regular_width);
+    const int32_t section_room = estimated_measure(small_width)
+                                     ? static_cast<int32_t>(sizes_of(dialog).hint_line_characters) *
+                                           kit::estimated_character_width
+                                     : available_width;
+    fit_control(shown, available_width, small_width, dialog);
+    fit_measured(shown, available_width, small_width, regular_width, dialog);
     // Without a real font, the class's boxes stay. A switch caption wider than
     // the whole line still wraps, so each line fits its box, and one that
     // fits the whole line still drops the switch under it.
@@ -595,6 +667,15 @@ kit::RowView row_view(
                                                                            : estimated;
         wrap_switch_caption(shown, available_width, caption_measure);
     }
+    const int32_t room = hint_room(shown, available_width, section_room, dialog);
+    if (hint_is_path(setting) && room < section_room && !shown.hints.empty()) {
+        // The folder's name keeps to the columns beside its buttons.
+        const std::string path = row_hint(dialog, setting, 0).text;
+        shown.hints.front() = path.empty()
+                                  ? std::string()
+                                  : std::string(shown_text(path_tail(path, room, small_width)));
+    }
+    wrap_hints(shown, room, small_width, hint_is_path(setting));
     return shown;
 }
 
@@ -614,20 +695,15 @@ Rows place_section(
     if (page == Page::updates)
         return updates::place(dialog, locks, small_width, placed, &sized_here, regular_width);
     if (page == Page::game_content)
-        return content::place(dialog, locks, small_width, placed, &sized_here);
+        return content::place(dialog, locks, small_width, placed, &sized_here, regular_width);
     const auto settings = section_settings(page, section, row_context(dialog));
     const bool own_section = section != nullptr && section->settings != nullptr;
     const Sizes& sized = sized_here;
-    // Accessibility's practice pad stands in a column right of its rows
-    // where the section is wide enough, and follows them where it is not.
+    // Accessibility's practice pad follows its rows, which take the
+    // section's whole width as every other section's do.
     const bool with_pad = page == Page::accessibility && !own_section &&
                           dialog.kind == DialogKind::engine &&
                           !left_out(dialog, Setting::slow_keys);
-    const int32_t pad_column = with_pad ? cards::pad_column(sized) : 0;
-    const int32_t column_gap = kit::metrics_of(sized.size_class).space * 3;
-    const int32_t rows_right =
-        pad_column > 0 ? sized.content_right - pad_column - column_gap : sized.content_right;
-    const int32_t rows_width = rows_right - sized.content_left;
     std::vector<kit::RowView> views;
     std::vector<Lock> row_locks;
     std::vector<bool> statuses;
@@ -641,7 +717,7 @@ Rows place_section(
             row_locks.back(),
             statuses.back(),
             small_width,
-            rows_width,
+            sized.content_width,
             regular_width
         ));
     }
@@ -649,14 +725,14 @@ Rows place_section(
     // words are drawn in the modern fonts, a hint's lines lie further apart.
     kit::RowPlacement placement;
     placement.left = sized.content_left;
-    placement.right = rows_right;
+    placement.right = sized.content_right;
     placement.first_top = sized.first_row_top;
     placement.row_padding =
         page == Page::developer && !own_section ? developer_row_padding : row_padding;
     placement.tall = oa::data::languages::interface_language().needs !=
                      oa::data::languages::TextNeeds::game_fonts;
     placement.first_control = first_row_control;
-    modern_control_heights(placement, dialog, sized.size_class);
+    modern_control_heights(placement, dialog, sized);
     kit::PlacedRows kit_rows = kit::place_rows(views, placement);
     const TextWidth regular = regular_width != nullptr && !estimated_measure(*regular_width)
                                   ? *regular_width
@@ -712,6 +788,10 @@ Rows place_section(
         for (std::size_t line = 0; line < row.hint_lines; ++line)
             row.hints[line] = placed_row.hints[line];
         row.control_area = placed_row.control_area;
+        const std::size_t measured =
+            std::min(placed_row.view.button_widths.size(), row.button_widths.size());
+        for (std::size_t button = 0; button < measured; ++button)
+            row.button_widths[button] = placed_row.view.button_widths[button];
         // Only a slider shows a value of its own beside its control. A text
         // row's value shares the label line; the layout gives it the right
         // of that line, so the label and the value do not overlap.
@@ -732,17 +812,19 @@ Rows place_section(
         }
     }
     if (with_pad) {
-        // Right of the rows from the section's top, or under the last row;
-        // either way the section's content reaches the pad's foot.
+        // Under the last row; the section's content reaches the pad's foot.
         const int32_t margin = kit::metrics_of(sized.size_class).space * 2;
-        const int32_t left = pad_column > 0 ? sized.content_right - pad_column : sized.content_left;
-        const int32_t top =
-            pad_column > 0 ? sized.first_row_top + margin : kit_rows.bottom + margin;
-        const int32_t width = pad_column > 0 ? pad_column : sized.content_width;
-        const cards::Pad pad =
-            cards::practice_pad(dialog, sized, left, top, width, regular, small_width);
+        const cards::Pad pad = cards::practice_pad(
+            dialog,
+            sized,
+            sized.content_left,
+            kit_rows.bottom + margin,
+            sized.content_width,
+            regular,
+            small_width
+        );
         rows.pad = pad.card;
-        rows.bottom = std::max(rows.bottom, pad.card.y + pad.card.height + margin);
+        rows.bottom = pad.card.y + pad.card.height + margin;
     }
     if (placed != nullptr)
         *placed = std::move(kit_rows);
@@ -870,14 +952,9 @@ void grow_list(Sizes& sized, int32_t extra) {
     sized.view_clip.x += extra;
     sized.view_clip.width -= extra;
     sized.section_scroll.view = sized.view;
-    sized.developer_view.x += extra;
-    sized.developer_view.width -= extra;
-    sized.developer_view_clip.x += extra;
-    sized.developer_view_clip.width -= extra;
     sized.active_only_label.x += extra;
     sized.active_only_label.width -= extra;
     sized.restore_profile_button.x += extra;
-    sized.developer_scroll.view = sized.developer_view;
 }
 
 /// Grows a button toward a column it must stay short of.
@@ -886,7 +963,7 @@ void grow_list(Sizes& sized, int32_t extra) {
 /// @param text_width the caption's width
 /// @param stop the column the button's right must stay short of
 void grow_button(SourceRect& button, int32_t text_width, int32_t stop) {
-    const int32_t wanted = text_width + 8;
+    const int32_t wanted = text_width + 16;
     if (wanted <= button.width)
         return;
     const int32_t room = stop - oa::ui::kit::compact_metrics.button_gap - button.x;
@@ -905,8 +982,9 @@ Sizes fitted_sizes(const Dialog& dialog, const TextWidth* regular, const TextWid
     int32_t text_room = sized.list_item_width - sized.nav.text_left - list_text_margin;
     if (widest > text_room) {
         // A section name that does not fit beside the icons takes their room:
-        // the list then draws its names without icons, from the icons' column.
-        sized.nav.text_left = sized.nav.icon_left;
+        // the list then draws its names without icons, from the icons' column
+        // or, where that is nearer, clear of the open section's marker.
+        sized.nav.text_left = std::max(sized.nav.icon_left, list_bare_text_offset);
         sized.nav.icon_side = 0;
         text_room = sized.list_item_width - sized.nav.text_left - list_text_margin;
     }
@@ -924,9 +1002,6 @@ Sizes fitted_sizes(const Dialog& dialog, const TextWidth* regular, const TextWid
     const int32_t space = kit::metrics_of(dialog.size_class).space;
     const auto footer_width = [&](std::string_view caption) {
         return (*regular)(std::string(shown_text(caption))) + 4 * space;
-    };
-    const auto restore_width = [&](std::string_view caption) {
-        return (*small)(std::string(shown_text(caption))) + 4 * space;
     };
     const auto grow_left = [](SourceRect& button, int32_t wanted, int32_t stop) {
         const int32_t room = std::max(button.x - stop, int32_t{0});
@@ -946,7 +1021,7 @@ Sizes fitted_sizes(const Dialog& dialog, const TextWidth* regular, const TextWid
         footer_width(cancel_text),
         sized.restore_button.x + sized.restore_button.width + 2 * space
     );
-    const int32_t restore_wanted = restore_width(restore_text);
+    const int32_t restore_wanted = footer_width(restore_text);
     if (restore_wanted > sized.restore_button.width)
         sized.restore_button.width = std::min(
             restore_wanted,
@@ -961,7 +1036,7 @@ Sizes fitted_sizes(const Dialog& dialog, const TextWidth* regular, const TextWid
         std::max(sized.cancel_button.x - 3 * space - count_left, int32_t{0});
     grow_button(
         sized.restore_profile_button,
-        (*small)(std::string(shown_text(restore_profile_text))),
+        (tall_controls(dialog) ? *regular : *small)(std::string(shown_text(restore_profile_text))),
         sized.content_right
     );
     const int32_t half = std::max(
@@ -998,9 +1073,6 @@ ScrolledRows open_rows(
         regular_width
     );
     if (developer_page(dialog)) {
-        // Developer's rows stay at its top; its list scrolls under them in a
-        // view of its own, with the end gap under its last row.
-        open.area = developer_list_scroll(dialog, small_width, &sized, regular_width);
         int32_t switch_columns = 0;
         if (small_width != nullptr && !estimated_measure(*small_width)) {
             const int32_t half = std::max(
@@ -1015,20 +1087,9 @@ ScrolledRows open_rows(
             regular_width != nullptr && !estimated_measure(*regular_width) ? regular_width
                                                                            : nullptr;
         open.list = place_list(dialog, 0, switch_columns, measured_small, measured_regular, &sized);
-        if (!developer_scrolls_as_one(dialog)) {
-            open.content_height = open.list.bottom + end_gap - open.area.view.y;
-            open.limit = std::max(open.content_height - open.area.view.height, int32_t{0});
-            open.scroll =
-                std::clamp(dialog.scroll[scroll_index(dialog.page)], int32_t{0}, open.limit);
-            scroll_list(open.list, open.scroll);
-            open.footer_rule = sized.developer_footer_rule;
-            open.active_only_label = sized.active_only_label;
-            open.active_only_switch = sized.active_only_switch;
-            open.restore_profile_button = sized.restore_profile_button;
-            return open;
-        }
-        // Scrolling as one: the footer follows the list, its line where the
-        // list ends, and the rows, the list and the footer move together.
+        // The section has one scroll: the footer follows the list, its line
+        // where the list ends, and the rows, the list and the footer move
+        // together.
         open.footer_rule = open.list.bottom;
         const int32_t label_top = open.footer_rule + developer_footer_gap;
         open.active_only_label = sized.active_only_label;
@@ -1036,7 +1097,8 @@ ScrolledRows open_rows(
         open.active_only_switch = sized.active_only_switch;
         open.active_only_switch.y = label_top;
         open.restore_profile_button = sized.restore_profile_button;
-        open.restore_profile_button.y = label_top + label_line_height + developer_footer_gap;
+        open.restore_profile_button.y =
+            label_top + open.active_only_switch.height + developer_footer_gap;
         open.content_height = open.restore_profile_button.y + open.restore_profile_button.height +
                               end_gap - open.area.view.y;
         open.limit = std::max(open.content_height - open.area.view.height, int32_t{0});
@@ -1045,7 +1107,7 @@ ScrolledRows open_rows(
         return open;
     }
     open.content_height = content_height(open.rows, 0, sized.first_row_top);
-    open.limit = scroll_limit(open.content_height, dialog.size_class);
+    open.limit = std::max(open.content_height - open.area.view.height, int32_t{0});
     // While the dialog's words are drawn in the modern fonts, whose
     // ideographs fill a hint line from its top row, the view's top edge
     // cuts no hint line at the end of the scroll, of which a sliver would
@@ -1093,38 +1155,6 @@ NavBar nav_bar(const NavLayout& layout, const Sizes& sized, int32_t scroll) noex
     return bar;
 }
 
-ScrollArea developer_list_scroll(
-    const Dialog& dialog,
-    const TextWidth* small_width,
-    const Sizes* sizes,
-    const TextWidth* regular_width
-) {
-    const Sizes& sized = sizes != nullptr ? *sizes : sizes_of(dialog);
-    if (developer_scrolls_as_one(dialog))
-        return sized.section_scroll;
-    const TextWidth& measure = small_width != nullptr ? *small_width : estimated_width;
-    ScrollArea area = sized.developer_scroll;
-    const Rows rows = place_section(
-        dialog,
-        Page::developer,
-        shown_locks(dialog),
-        dialog.section_hooks,
-        measure,
-        nullptr,
-        &sized,
-        regular_width
-    );
-    const int32_t lower = std::clamp(
-        rows.bottom - sized.developer_list_rule, int32_t{0}, sized.developer_view.height
-    );
-    for (SourceRect* rect : {&area.view, &area.well, &area.hit}) {
-        rect->y += lower;
-        rect->height -= lower;
-    }
-    area.page_step = std::max(area.page_step - lower, hint_line_height);
-    return area;
-}
-
 int32_t developer_list_top(
     const Dialog& dialog,
     const TextWidth* small_width,
@@ -1132,8 +1162,6 @@ int32_t developer_list_top(
     const TextWidth* regular_width
 ) {
     const Sizes& sized = sizes != nullptr ? *sizes : sizes_of(dialog);
-    if (!developer_scrolls_as_one(dialog))
-        return developer_list_scroll(dialog, small_width, &sized, regular_width).view.y;
     const Rows rows = place_section(
         dialog,
         Page::developer,
@@ -1216,6 +1244,7 @@ NavGroup nav_group(Page page) noexcept {
     case Page::controller:
         return NavGroup::play;
     case Page::graphics:
+    case Page::sound:
     case Page::user_interface:
     case Page::language:
         return NavGroup::look;
@@ -1240,9 +1269,45 @@ NavGroup nav_group(Page page) noexcept {
     return NavGroup::play;
 }
 
+/// Returns the section list's sizes, its entries drawn closer together where
+/// the modern look's list would scroll by little and then stands whole.
+///
+/// @param dialog the dialog
+/// @param sized its sizes
+/// @return the list's sizes
+static NavMetrics fitted_nav(const Dialog& dialog, const Sizes& sized) {
+    NavMetrics nav = sized.nav;
+    if (dialog.chosen.look != Look::modern || sized.phone || dialog.kind != DialogKind::engine)
+        return nav;
+    const std::vector<Page> pages = listed_pages(dialog);
+    int32_t entries = 0;
+    int32_t between = 0;
+    for (std::size_t at = 0; at < pages.size(); ++at) {
+        ++entries;
+        if (at > 0)
+            between += nav_group(pages[at]) != nav_group(pages[at - 1]) ? 1 + 2 * nav.rule_margin
+                                                                        : nav.entry_gap;
+    }
+    // Each owner's pages stand on a rule of their own under the owner's name.
+    std::string_view owner;
+    for (const auto& registered : dialog.registered_pages) {
+        ++entries;
+        between += nav.entry_gap;
+        if (owner != registered.owner)
+            between += 1 + 2 * nav.rule_margin + kit::metrics_of(dialog.size_class).small_line;
+        owner = registered.owner;
+    }
+    const int32_t room = sized.footer_rule_row - sized.body_top - 2 * nav.margin - between;
+    // An entry keeps its words' line and two points over and under it.
+    const int32_t least = kit::metrics_of(sized.size_class).small_line + 4;
+    if (entries > 0 && entries * nav.entry_height > room && room / entries >= least)
+        nav.entry_height = room / entries;
+    return nav;
+}
+
 NavLayout nav_layout(const Dialog& dialog, const Sizes* sizes) {
     const Sizes& sized = sizes != nullptr ? *sizes : sizes_of(dialog);
-    const NavMetrics& nav = sized.nav;
+    const NavMetrics nav = fitted_nav(dialog, sized);
     NavLayout layout;
     layout.area = {edge, sized.body_top, sized.list_width, sized.footer_rule_row - sized.body_top};
     const int32_t first_top = sized.body_top + nav.margin;
@@ -1601,7 +1666,7 @@ void hover_again(Dialog& dialog) {
 }
 
 /// Scrolls the open section to an offset, moving its placed rows with it;
-/// on Developer, its list alone. No scroll changes a setting or moves the
+/// on Developer, its list and the list's footer too. No scroll changes a setting or moves the
 /// focus.
 ///
 /// @param[in,out] dialog the dialog
@@ -1614,13 +1679,10 @@ DialogAction scroll_to(Dialog& dialog, layout::ScrolledRows& open, int32_t offse
     dialog.scroll[layout::scroll_index(dialog.page)] = next;
     if (next == open.scroll)
         return DialogAction::none;
-    if (layout::developer_scrolls_as_one(dialog))
+    if (layout::developer_page(dialog))
         layout::scroll_developer(open, next - open.scroll);
-    else {
-        if (!layout::developer_page(dialog))
-            layout::scroll_rows(open.rows, next - open.scroll);
-        layout::scroll_list(open.list, next - open.scroll);
-    }
+    else
+        layout::scroll_rows(open.rows, next - open.scroll);
     open.scroll = next;
     hover_again(dialog);
     return DialogAction::redraw;
@@ -1665,10 +1727,10 @@ DialogAction show_row(Dialog& dialog, layout::ScrolledRows& open, int32_t contro
         dialog.scroll[static_cast<std::size_t>(Page::registered)] = next;
         return next == content.offset ? DialogAction::none : DialogAction::redraw;
     }
-    // Where Developer scrolls as one, a row, a row of its list, Show Active
-    // Only and Restore profile values each scroll the least that shows them
-    // whole, the line over a row included.
-    if (layout::developer_scrolls_as_one(dialog)) {
+    // On Developer a row, a row of its list, Show Active Only and Restore
+    // profile values each scroll the least that shows them whole, the line
+    // over a row included.
+    if (layout::developer_page(dialog)) {
         layout::SourceRect shown{};
         if (control == active_only_control)
             shown = open.active_only_switch;
@@ -1688,12 +1750,6 @@ DialogAction show_row(Dialog& dialog, layout::ScrolledRows& open, int32_t contro
             next -= seen.y - shown.y;
         return scroll_to(dialog, open, next);
     }
-    // Developer's rows and its footer's switch and button stay where they
-    // are; its list's rows scroll.
-    if (layout::developer_page(dialog))
-        return control < first_hack_list_control
-                   ? DialogAction::none
-                   : scroll_to(dialog, open, layout::list_scroll_showing(open, control));
     return scroll_to(
         dialog,
         open,
@@ -1889,6 +1945,8 @@ kit::PlacedRow placed_row(const layout::Row& row, const layout::SettingsModel& m
     if (spec.kind == kit::RowKind::levels && row.control_area.width > 2)
         if (const int32_t levels = kit::row_count(spec, model); levels > 0)
             placed.view.control_width = (row.control_area.width - 2) / levels;
+    if (spec.kind == kit::RowKind::buttons && row.button_widths.front() > 0)
+        placed.view.button_widths.assign(row.button_widths.begin(), row.button_widths.end());
     return placed;
 }
 
@@ -1967,9 +2025,9 @@ std::optional<OpenList> open_list(const Dialog& dialog, const layout::ScrolledRo
         return OpenList{
             nullptr,
             found->row,
-            layout::choice_list(found->area, choices, dialog.size_class),
+            layout::choice_list(found->area, choices, sized),
             choices,
-            layout::shown_choices(choices)
+            layout::shown_choices(choices, sized)
         };
     }
     const layout::Row* row = row_of(open.rows, dialog.open_list);
@@ -1987,12 +2045,13 @@ std::optional<OpenList> open_list(const Dialog& dialog, const layout::ScrolledRo
             : static_cast<std::size_t>(kit::row_count(
                   layout::row_spec(row->setting), layout::reading(dialog.chosen, dialog)
               ));
+    const layout::Sizes sized = layout::sizes_of(dialog);
     return OpenList{
         row,
         nullptr,
-        layout::choice_list(row->control_area, choices, dialog.size_class),
+        layout::choice_list(row->control_area, choices, sized),
         choices,
-        layout::shown_choices(choices)
+        layout::shown_choices(choices, sized)
     };
 }
 
@@ -2046,12 +2105,13 @@ DialogAction open_choices(Dialog& dialog, const layout::Row& row) {
     const auto choices = downloads_choice ? static_cast<std::size_t>(downloads::choice_count())
                          : updates_choice ? static_cast<std::size_t>(updates::choice_count(row))
                                           : static_cast<std::size_t>(kit::row_count(spec, model));
+    const layout::Sizes sized = layout::sizes_of(dialog);
     const OpenList list{
         &row,
         nullptr,
-        layout::choice_list(row.control_area, choices, dialog.size_class),
+        layout::choice_list(row.control_area, choices, sized),
         choices,
-        layout::shown_choices(choices)
+        layout::shown_choices(choices, sized)
     };
     dialog.open_list = row.control;
     dialog.list_pressed = -1;
@@ -2709,7 +2769,7 @@ std::string_view page_word(Page page) noexcept {
 }
 
 std::span<const Page>
-dialog_pages(DialogKind kind, bool touch, bool game_files, bool controller) noexcept {
+dialog_pages(DialogKind kind, bool touch, bool game_files, bool controller, bool sound) noexcept {
     switch (kind) {
     case DialogKind::engine:
         break;
@@ -2718,8 +2778,9 @@ dialog_pages(DialogKind kind, bool touch, bool game_files, bool controller) noex
     case DialogKind::language_text:
         return layout::kLanguageTextPages;
     }
-    const layout::EnginePageList& list =
-        layout::kEnginePageLists[layout::engine_page_list_index(touch, controller, game_files)];
+    const layout::EnginePageList& list = layout::kEnginePageLists[layout::engine_page_list_index(
+        touch, controller, game_files, sound
+    )];
     return std::span<const Page>(list.pages.data(), list.count);
 }
 
@@ -2986,7 +3047,7 @@ DialogAction dialog_pointer_move(Dialog& dialog, int32_t x, int32_t y) {
     const layout::Row* buttons = row_of(open.rows, hovered);
     const std::size_t button =
         buttons != nullptr && layout::kind_of(buttons->setting) == kit::RowKind::buttons
-            ? layout::folder_button_at(buttons->control_area, x, y)
+            ? layout::folder_button_at(buttons->control_area, x, y, buttons->button_widths)
             : folder_button_count;
     if (hovered == dialog.hovered && button == dialog.folder_hovered)
         return finish(DialogAction::none);
@@ -3074,7 +3135,8 @@ DialogAction dialog_pointer_down(Dialog& dialog, int32_t x, int32_t y) {
     // A press on Your files holds the button under it.
     if (row != nullptr && row->content < 0 && row->downloads < 0 && row->updates < 0 &&
         layout::kind_of(row->setting) == kit::RowKind::buttons)
-        dialog.folder_hovered = layout::folder_button_at(row->control_area, x, y);
+        dialog.folder_hovered =
+            layout::folder_button_at(row->control_area, x, y, row->button_widths);
     return DialogAction::redraw;
 }
 
@@ -3167,7 +3229,8 @@ DialogAction dialog_pointer_up(Dialog& dialog, int32_t x, int32_t y) {
     if (spec.kind == kit::RowKind::buttons) {
         // A release over the button the press held opens its folder.
         const std::size_t held = dialog.folder_hovered;
-        const std::size_t button = layout::folder_button_at(row->control_area, x, y);
+        const std::size_t button =
+            layout::folder_button_at(row->control_area, x, y, row->button_widths);
         dialog.folder_hovered = button;
         if (button == folder_button_count || button != held)
             return DialogAction::redraw;
@@ -3500,7 +3563,7 @@ int32_t scroll_limit(const Dialog& dialog) {
 }
 
 bool dialog_contains(const Dialog& dialog, int32_t x, int32_t y) noexcept {
-    const layout::Sizes& sized = layout::sizes_of(dialog);
+    const layout::Sizes sized = layout::sizes_of(dialog);
     return x >= 0 && y >= 0 && x < sized.dialog_width && y < sized.dialog_height;
 }
 
@@ -3580,9 +3643,7 @@ void developer_layout(
             break;
         }
     }
-    // The list's footer: still at the section's foot, or, where Developer
-    // scrolls as one, under the list and listed where the view shows it whole.
-    const bool as_one = layout::developer_scrolls_as_one(dialog);
+    // The list's footer, under the list and listed where the view shows it whole.
     std::vector<LayoutPart> footer;
     footer.push_back(
         LayoutPart{
@@ -3604,7 +3665,7 @@ void developer_layout(
         LayoutPart{
             open.restore_profile_button,
             std::string(layout::shown_text(layout::restore_profile_text)),
-            DialogFont::small,
+            layout::tall_controls(dialog) ? DialogFont::regular : DialogFont::small,
             0,
             developer::restore_profile_enabled(dialog) ? restore_profile_control : no_control
         }
@@ -3613,7 +3674,7 @@ void developer_layout(
         if (wholly_in(part.rect, open.area.view))
             parts.push_back(std::move(part));
     for (LayoutPart& part : footer)
-        if (!as_one || wholly_in(part.rect, open.area.view))
+        if (wholly_in(part.rect, open.area.view))
             parts.push_back(std::move(part));
 }
 
@@ -3661,13 +3722,21 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
     // shared game's note.
     control_part(sized.header_mark, no_control);
     const int32_t title_left = sized.header_mark.x + sized.header_mark.width + layout::header_gap;
+    // The second word follows the first ones at the header's gap.
+    const int32_t title_columns = fonts != nullptr ? kit::tracked_width(
+                                                         *fonts,
+                                                         DialogFont::regular,
+                                                         layout::shown_text(layout::title_text),
+                                                         layout::heading_tracking
+                                                     )
+                                                   : layout::title_width;
     text_part(
-        {title_left, layout::header_top, layout::title_width, sized.header_height},
+        {title_left, layout::header_top, title_columns, sized.header_height},
         layout::title_text,
         DialogFont::regular,
         layout::heading_tracking
     );
-    const int32_t suffix_left = title_left + layout::title_width + layout::header_gap;
+    const int32_t suffix_left = title_left + title_columns + layout::header_gap;
     int32_t suffix_width = layout::title_suffix_width;
     if (fonts != nullptr) {
         const int32_t tracked = dialog_text_width(
@@ -3777,8 +3846,7 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
         };
     if (dialog.page == Page::registered)
         append_registered_content(dialog, parts, &sized, fonts);
-    // Every other section's rows as they are drawn, from their row specs:
-    // Developer's stay at its top while its list scrolls.
+    // Every other section's rows as they are drawn, from their row specs.
     oa::ui::kit::PlacedRows placed;
     static_cast<void>(layout::place_section(
         dialog,
@@ -3790,11 +3858,7 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
         &sized,
         fonts != nullptr ? &text_width : nullptr
     ));
-    oa::ui::kit::scroll(
-        placed,
-        layout::developer_page(dialog) && !layout::developer_scrolls_as_one(dialog) ? 0
-                                                                                    : open.scroll
-    );
+    oa::ui::kit::scroll(placed, open.scroll);
     const layout::SettingsModel model = layout::reading(dialog.chosen, dialog);
     for (std::size_t index = 0; index < placed.rows.size() && index < open.rows.rows.size();
          ++index) {
@@ -4113,7 +4177,8 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
             const int32_t item = dialog.list_first + shown;
             if (item >= static_cast<int32_t>(list->choices))
                 break;
-            const layout::SourceRect box = layout::choice_item(list->rect, shown);
+            const layout::SourceRect box =
+                layout::choice_item(list->rect, shown, layout::sizes_of(dialog));
             if (list->registered != nullptr) {
                 parts.push_back(
                     LayoutPart{

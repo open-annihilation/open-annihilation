@@ -37,7 +37,8 @@ row for, leave it alone.
 
 With --rows the check is of what the rows say and do: the game's files over
 Game Content's buttons, the rows Kingdoms leaves out, the Classic look in the
-game's own fonts, and a language that shows as it is chosen.
+game's own fonts, a language that shows as it is chosen, and a phone's window,
+which Settings fills over a battle.
 """
 
 import argparse
@@ -548,11 +549,31 @@ def check_sections(game, keep):
             print(f"{shown.name}: {len(controls)} controls")
 
 
+def check_phone(game, keep):
+    """Over a battle in a phone's window, worked with a finger, Settings fills the window."""
+    width, height = 852, 393
+    touch = [{"kind": kind, "x": 2, "y": 2, "space": "window"} for kind in ("finger_down", "finger_up")]
+    with tempfile.TemporaryDirectory() as folder:
+        player = Player(game, folder, keep, "phone")
+        shown = player.play("battle", [*SKIRMISH, None, touch, SHORTCUT, None],
+                            "--resolution", f"{width}x{height}")
+        if shown.screens[-1] != "oa_settings":
+            shown.fail(f"the shortcut opened no Settings: {shown.screens}")
+        x, y, wide, high = shown.controls["settings.close-x"]
+        if x + wide < width - 24 or y > 24 or min(wide, high) < 44:
+            shown.fail(f"Settings leaves room round it: its close button is at {(x, y, wide, high)}")
+        for name in (OK, CANCEL, LANGUAGE):
+            if shown.controls[name][3] < 44:
+                shown.fail(f"{name} is too low for a finger: {shown.controls[name]}")
+        print(f"{shown.name}: Settings fills the window")
+
+
 def row_parts(options):
     """What the rows say and do, three at a time."""
     with ThreadPoolExecutor(max_workers=3) as pool:
         parts = [pool.submit(part, options.game, options.keep)
-                 for part in (check_renderer_line, check_content, check_look, check_language, check_sections)]
+                 for part in (check_renderer_line, check_content, check_look, check_language, check_sections,
+                              check_phone)]
     return [part.exception() for part in parts if part.exception()]
 
 

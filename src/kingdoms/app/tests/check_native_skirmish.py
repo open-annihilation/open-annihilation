@@ -109,11 +109,10 @@ def controls(command):
 
     check_secondary_move("secondary move", [],
                          preferences={r"InterfaceOptions\UseLeftClickIface": 0})
-    # Open Settings from the F1 menu with the king selected, scroll down in Controls, turn
-    # off Left-click orders and accept. Escape resumes the same battle.
+    # Open Settings from the F1 menu with the king selected, turn off Left-click orders in
+    # Controls and accept. Escape resumes the same battle.
     # The first run reads where the row and OK are, so rows added or left out above do not matter.
-    settings = [key(1073741882, 58), click(76, 278),
-                click(412, 290)[:1] + [dict(kind="wheel", dx=0, dy=-9)]]
+    settings = [key(1073741882, 58), click(76, 278)]
     os.environ["OA_NOTE_LIBRARY"] = "1"
     pictures = []
     report = check(command, "order button's place", king + settings + [None], None,
@@ -984,7 +983,7 @@ def custom_key(command):
     move = key(109, 16)
     bind = key(98, 5)
     # Common Tweaks, the last of the sections, then its last row's button.
-    open_entry = scrolled(153, 229, -9) + click(153, 336) + click(520, 208)
+    open_entry = scrolled(153, 229, -9) + click(153, 336) + click(520, 223)
     change = [None, click(604, 36), open_entry, move, bind, enter, None]
     with tempfile.TemporaryDirectory() as folder:
         player = Path(folder) / "player"

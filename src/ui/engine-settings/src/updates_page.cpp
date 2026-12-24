@@ -615,9 +615,11 @@ geometry::Rows place(
         const RowModel model{const_cast<Dialog*>(&dialog), index};
         const kit::RowSpec<RowModel> spec = spec_for(model);
         kit::RowView shown = kit::view_of(spec, model, &geometry::shown_text);
-        wrap_shown_hints(shown, room, measure);
-        geometry::fit_control(shown, sized.content_width, measure);
-        geometry::fit_measured(shown, sized.content_width, measure, regular);
+        geometry::fit_control(shown, sized.content_width, measure, dialog);
+        geometry::fit_measured(shown, sized.content_width, measure, regular, dialog);
+        wrap_shown_hints(
+            shown, geometry::hint_room(shown, sized.content_width, room, dialog), measure
+        );
         row_views.push_back(std::move(shown));
     }
 
@@ -629,7 +631,7 @@ geometry::Rows place(
     placement.tall = oa::data::languages::interface_language().needs !=
                      oa::data::languages::TextNeeds::game_fonts;
     placement.first_control = first_row_control;
-    geometry::modern_control_heights(placement, dialog, sized.size_class);
+    geometry::modern_control_heights(placement, dialog, sized);
     kit::PlacedRows kit_rows = kit::place_rows(row_views, placement);
     // The card stands over the first row: the row takes the card's height,
     // the rows under it move down by as much, and its control is the card's

@@ -92,6 +92,9 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
     screens' own layouts (Settings, the Library, the key editor, the
     pickers) are built on those sizes and do not hold Kit 2's yet: each
     moves to Kit 2's sizes as its shell is rebuilt.
+  - `phone_metrics`: Compact's text and spacing for a window that fills a
+    phone's room (`Frame::phone`, `metrics_in`), with everything a finger
+    touches at least `touch_target`, 44 points, high.
 - `state_colours.hpp`: ok, caution, danger and information, and their
   tinted fills. With colour vision off they are the tokens above. A mode
   substitutes that mode's kit colours. Chips, pills, callouts, line marks,

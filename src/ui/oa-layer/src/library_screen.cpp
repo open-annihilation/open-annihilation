@@ -189,6 +189,10 @@ LayerPlacement LibraryScreen::placement(const LayerView& view) const {
     const kit::Frame frame = frame_for(view);
     const kit::Point size = library::window_size(frame);
     if (stands_as_settings(view)) {
+        if (view.phone) {
+            const auto place = window_placement::phone_window(*view.match_layout);
+            return {place.shown, size.x, size.y, place.scale_percent};
+        }
         const MatchDialogPlace place = match_place(view);
         return {place.shown, size.x, size.y, place.scale_percent};
     }
@@ -206,8 +210,16 @@ MatchDialogPlace LibraryScreen::match_place(const LayerView& view) {
 }
 
 kit::Frame LibraryScreen::frame_for(const LayerView& view) const {
+    kit::Frame phone = view.frame;
+    phone.phone = view.phone && (!view.match || stands_as_settings(view));
     if (!stands_as_settings(view))
-        return view.frame;
+        return phone;
+    if (view.phone) {
+        const auto place = window_placement::phone_window(*view.match_layout);
+        phone.area = {0, 0, place.size.x, place.size.y};
+        phone.scale_percent = place.scale_percent == 0 ? 100 : place.scale_percent;
+        return phone;
+    }
     const MatchDialogPlace place = match_place(view);
     const kit::Metrics& sized = kit::metrics_of(place.size_class);
     kit::Frame frame = view.frame;
@@ -225,7 +237,7 @@ void LibraryScreen::lay_out(const LayerView& view) {
     const kit::Frame frame = frame_for(view);
     if (laid_out_ && frame.area.width == frame_.area.width &&
         frame.area.height == frame_.area.height && frame.size_class == frame_.size_class &&
-        frame.scale_percent == frame_.scale_percent)
+        frame.scale_percent == frame_.scale_percent && frame.phone == frame_.phone)
         return;
     frame_ = frame;
     as_settings_ = stands_as_settings(view);

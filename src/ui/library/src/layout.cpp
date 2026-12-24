@@ -392,6 +392,7 @@ struct Window {
     /// buttons and fields have it.
     int32_t field_height{};
     int32_t header_height{}; ///< the header's band: Kit 2's window header, Compact's at Compact
+    int32_t header_button{}; ///< a side of the header's refresh and close buttons
 };
 
 /// Returns the window's rows and columns for a frame, as the settings
@@ -400,7 +401,7 @@ struct Window {
 /// @param frame the frame
 /// @return the window
 Window window_of(const kit::Frame& frame) {
-    const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
+    const kit::Metrics& metrics = kit::metrics_in(frame);
     const bool compact = frame.size_class == kit::SizeClass::compact;
     const kit::Point size = window_size(frame);
     Window window;
@@ -425,6 +426,9 @@ Window window_of(const kit::Frame& frame) {
     // Active page's lowest controls over the footer's, where no arrow
     // passes them.
     window.header_height = compact ? metrics.header_height : metrics.window_header_height;
+    window.header_button = metrics.button_height >= kit::touch_target
+                               ? kit::touch_target
+                               : kit::compact_metrics.button_height;
     window.body_top = metrics.edge + window.header_height + 1;
     window.footer_rule = size.y - metrics.edge - window.footer_height - 1;
     window.footer_top = window.footer_rule + 1;
@@ -1277,8 +1281,12 @@ int32_t row_height(const Building& building, RowForm form) {
     const kit::RowSpacing spacing = row_spacing(building);
     // The title's line and a line under it, the gap between them, and the
     // padding above and below the words.
-    const int32_t two_lines = metrics.regular_line + spacing.title_gap + metrics.small_line +
-                              2 * row_padding_of(building);
+    int32_t two_lines = metrics.regular_line + spacing.title_gap + metrics.small_line +
+                        2 * row_padding_of(building);
+    // On a phone a row holds its button at the height a finger needs.
+    if (metrics.control_height >= kit::touch_target)
+        two_lines =
+            std::max(two_lines, metrics.control_height + 2 * kit::compact_metrics.list_row_inset);
     switch (form) {
     case RowForm::compact:
         return std::max({metrics.short_list_row_height, metrics.row_height, two_lines});
@@ -1829,7 +1837,7 @@ void add_header(
 /// @return the button
 kit::Rect header_close_rect(const Window& window) {
     const kit::Metrics& compact = kit::compact_metrics;
-    const int32_t side = compact.button_height;
+    const int32_t side = window.header_button;
     return {
         window.width - compact.edge - compact.padding - side,
         compact.edge + (window.header_height - side) / 2,
@@ -1854,10 +1862,11 @@ kit::Rect header_refresh_rect(const Window& window) {
 /// offline mark.
 ///
 /// @param building the layout
+/// @param window the window
 /// @return the columns, inside the header's padding
-int32_t header_reserve(const Building& building) {
+int32_t header_reserve(const Building& building, const Window& window) {
     const kit::Metrics& compact = kit::compact_metrics;
-    int32_t reserve = 2 * (compact.button_height + compact.header_gap);
+    int32_t reserve = 2 * (window.header_button + compact.header_gap);
     if (building.library->inputs.offline) {
         const std::string_view mark = shown(building.library->text, words::offline_mark);
         reserve += width_of(building, kit::FontRole::small, mark) + compact.header_gap;
@@ -1967,7 +1976,7 @@ void add_library_header(
     std::string_view second,
     std::string_view version
 ) {
-    add_header(building, window, title, second, version, header_reserve(building));
+    add_header(building, window, title, second, version, header_reserve(building, window));
     if (!building.library->inputs.games.only_section) {
         add_offline_mark(building, window);
         add_refresh_button(building, window);
@@ -1999,7 +2008,8 @@ bool header_holds(
     const int32_t needed = compact.padding + compact.mark_side + compact.header_gap + width(title) +
                            compact.header_gap + width(second) + compact.header_gap +
                            width_of(building, kit::FontRole::small, version);
-    return needed <= window.width - compact.edge - compact.padding - header_reserve(building);
+    return needed <=
+           window.width - compact.edge - compact.padding - header_reserve(building, window);
 }
 
 /// Returns a tab's title, with its count in brackets after each tab except Games and Active.
@@ -2262,15 +2272,19 @@ constexpr int32_t details_floor = 280;
 /// Returns the section list's sizes at a class.
 ///
 /// @param size_class the class
+/// @param sized the window's metrics, whose rows an entry is never lower than on a phone
 /// @return the sizes
-SectionNav section_nav_of(kit::SizeClass size_class) {
+SectionNav section_nav_of(kit::SizeClass size_class, const kit::Metrics& sized) {
     static constexpr std::array<SectionNav, 3> metrics{{
         {19, 0, 3, 6, 7, 9, 19},
         {25, 1, 3, 6, 12, 14, 33},
         {32, 1, 5, 10, 14, 16, 38},
     }};
     const auto index = static_cast<std::size_t>(size_class);
-    return index < metrics.size() ? metrics[index] : metrics.back();
+    SectionNav nav = index < metrics.size() ? metrics[index] : metrics.back();
+    if (sized.control_height >= kit::touch_target)
+        nav.entry_height = std::max(nav.entry_height, kit::touch_target);
+    return nav;
 }
 
 /// Drops the icons when the widest tab's word does not fit beside them, as
@@ -2397,7 +2411,7 @@ void add_section_nav(Building& building, const kit::Rect& column) {
     const Library& library = *building.library;
     const ScreenState& state = *building.state;
     const kit::Metrics& metrics = *building.metrics;
-    SectionNav nav = section_nav_of(building.size_class);
+    SectionNav nav = section_nav_of(building.size_class, *building.metrics);
     // Settings' list_item_left is edge + 6. The face starts on the window's
     // edge, so an entry starts six columns in and keeps six clear of the rule.
     const int32_t entry_width = std::max(column.width - 12, int32_t{0});
@@ -6385,6 +6399,16 @@ std::string fit_pill_text(
     return fitted;
 }
 
+/// Returns an expansion pill's height: a chip's, or on a phone what a finger
+/// needs, as every pill there is pressed.
+///
+/// @param metrics the metrics
+/// @return the height, in points
+int32_t expansion_pill_height(const kit::Metrics& metrics) {
+    return metrics.filter_chip_height >= kit::touch_target ? metrics.filter_chip_height
+                                                           : chip_height(metrics);
+}
+
 /// One row of expansion pills, measured before it is placed.
 struct ExpansionRow {
     std::vector<std::size_t> indexes{};
@@ -6411,7 +6435,7 @@ wrap_expansions(const Building& building, const ActiveContent& content, int32_t 
     ExpansionWrap wrap;
     const int32_t room = std::max(inner, int32_t{0});
     const int32_t gap = metrics.chip_gap;
-    const int32_t pill_height = chip_height(metrics);
+    const int32_t pill_height = expansion_pill_height(metrics);
     ExpansionRow row;
     int32_t across = 0;
     for (std::size_t index = 0; index < content.pills.size(); ++index) {
@@ -6516,7 +6540,7 @@ int32_t expansions_height(
     if (!hint_lines.empty())
         stack += (placed ? metrics.slider_gap : 0) + hint_lines_height(building, hint_lines.size());
     if (reserve_button)
-        stack += std::max(metrics.control_height - chip_height(metrics), int32_t{0});
+        stack += std::max(metrics.control_height - expansion_pill_height(metrics), int32_t{0});
     return stack + 2 * inset;
 }
 
@@ -6539,7 +6563,7 @@ void place_expansions(
     const int32_t inner_width = std::max(tile.width - 2 * inset, int32_t{0});
     const ExpansionWrap wrap = wrap_expansions(building, content, inner_width);
     int32_t row_y = tile.y + inset;
-    const int32_t pill_height = chip_height(metrics);
+    const int32_t pill_height = expansion_pill_height(metrics);
     for (const ExpansionRow& row : wrap.rows) {
         int32_t column = inner_left;
         const int32_t band = std::max(row.band, pill_height);
@@ -6981,9 +7005,18 @@ void add_key_button(
     kit::add_chip(building.list, rect, look, id, unique_name(building, std::move(name)));
     building.list.items.back().clip = clip;
     move_controls(building.list, before, building.detail);
-    building.detail.back().clip = clip;
-    building.detail.back().group = controls::details_group;
-    tab_stop(building, building.detail.back());
+    kit::Control& key = building.detail.back();
+    key.clip = clip;
+    key.group = controls::details_group;
+    // A finger reaches the small icon through the room round it.
+    if (building.metrics->control_height >= kit::touch_target)
+        key.rect = {
+            rect.x + (rect.width - kit::touch_target) / 2,
+            rect.y + (rect.height - kit::touch_target) / 2,
+            kit::touch_target,
+            kit::touch_target,
+        };
+    tab_stop(building, key);
 }
 
 /// Appends the Registries tab's parts, scrolled up by an offset: one card
@@ -7089,7 +7122,10 @@ add_registries_content(Building& building, const kit::Rect& view, int32_t width,
             turning_x = toggle_x + switch_columns + metrics.button_gap;
             refresh_x = text_left;
         }
-        const kit::Rect toggle{toggle_x, cluster_top, switch_columns, metrics.regular_line};
+        const int32_t toggle_height = metrics.button_height >= kit::touch_target
+                                          ? metrics.button_height
+                                          : metrics.regular_line;
+        const kit::Rect toggle{toggle_x, cluster_top, switch_columns, toggle_height};
         const kit::Rect refresh_rect{refresh_x, cluster_top, refresh_width, metrics.button_height};
         kit::Rect turning_rect{};
         if (show_mark)
@@ -9930,8 +9966,10 @@ void add_open_menu(Building& building, int32_t footer_line) {
     const OpenMenu& menu_open = *building.open;
     const kit::Metrics& metrics = *building.metrics;
     const auto count = static_cast<int32_t>(menu_open.items.size());
-    const kit::Rect menu = kit::choice_menu(menu_open.field, menu_open.items.size(), footer_line);
-    const int32_t shown_count = kit::shown_choices(menu_open.items.size());
+    const kit::MenuRows rows{metrics.choice_item_height, building.state->menu_most};
+    const kit::Rect menu =
+        kit::choice_menu(menu_open.field, menu_open.items.size(), footer_line, rows);
+    const int32_t shown_count = kit::shown_choices(menu_open.items.size(), rows);
     const int32_t first = std::clamp(
         building.state->menu_first, int32_t{0}, std::max(count - shown_count, int32_t{0})
     );
@@ -9941,6 +9979,8 @@ void add_open_menu(Building& building, int32_t footer_line) {
     look.chosen = menu_open.chosen;
     look.marked = building.state->menu_marked;
     look.focus_shown = kit::focus_ring_visible(building.state->interaction);
+    if (rows.height != kit::compact_metrics.choice_item_height)
+        look.row_height = rows.height;
     // A menu with a heading names each row: a heading is a divider, which
     // takes no press and no name.
     const bool headed = std::any_of(
@@ -9958,7 +9998,7 @@ void add_open_menu(Building& building, int32_t footer_line) {
         }
     for (int32_t place = 0; place < shown_count && first + place < count; ++place) {
         const controls::MenuItem& item = menu_open.items[static_cast<std::size_t>(first + place)];
-        const kit::Rect box = kit::choice_item(menu, place);
+        const kit::Rect box = kit::choice_item(menu, place, rows);
         look.shown.push_back(
             cut(building,
                 kit::FontRole::regular,
@@ -9997,7 +10037,8 @@ Building start(
     building.library = &library;
     building.state = &state;
     building.fonts = &fonts;
-    building.metrics = &kit::metrics_of(frame.size_class);
+    building.metrics = &kit::metrics_in(frame);
+    state.menu_most = frame.phone ? kit::phone_menu.most : kit::MenuRows{}.most;
     building.size_class = frame.size_class;
     building.scale_percent = frame.scale_percent > 0 ? frame.scale_percent : 100;
     library.scaled_badge_pixels.clear();
@@ -13060,6 +13101,9 @@ clipped_extent(const kit::DisplayList& display, const kit::Rect& view, std::size
 } // namespace controls
 
 kit::Point window_size(const kit::Frame& frame) noexcept {
+    // On a phone the window is the whole room.
+    if (frame.phone && frame.area.width > 0 && frame.area.height > 0)
+        return {frame.area.width, frame.area.height};
     const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
     kit::Point size{metrics.dialog_width, metrics.dialog_height};
     if (frame.area.width > 0)

@@ -55,6 +55,9 @@ top right of the menu. The Library opens on **Games**, and its other
 sections hold what is made for Kingdoms
 ([in Kingdoms](#downloads-in-kingdoms)). The gears beside it open [Settings](settings.md).
 
+On a phone the Library fills the screen, and everything you touch is large
+enough for a finger.
+
 To switch between the two games, open the Library from either game's main
 menu and choose **Play** beside the other one in [Games](#games).
 

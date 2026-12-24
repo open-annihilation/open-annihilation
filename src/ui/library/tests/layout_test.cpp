@@ -9850,7 +9850,55 @@ void a_registry_card_has_room() {
     }
 }
 
+/// A phone's window is the whole room, and everything in it that is pressed
+/// is as tall as a finger needs, on every tab and with a drop-down open.
+void a_phones_window_fills_its_room_with_controls_a_finger_can_touch() {
+    kit::Frame frame;
+    frame.area = {0, 0, 852, 393};
+    frame.size_class = kit::SizeClass::compact;
+    frame.phone = true;
+    const kit::Point size = lib::window_size(frame);
+    OA_CHECK(size.x == frame.area.width && size.y == frame.area.height);
+    for (const lib::Tab tab :
+         {lib::Tab::games,
+          lib::Tab::active,
+          lib::Tab::replays,
+          lib::Tab::mods,
+          lib::Tab::maps,
+          lib::Tab::mutators,
+          lib::Tab::brains,
+          lib::Tab::keys,
+          lib::Tab::languages,
+          lib::Tab::graphics,
+          lib::Tab::updates,
+          lib::Tab::registries}) {
+        lib::Library library = with_ridge();
+        lib::set_tab(library, tab);
+        for (const lib::MenuKind menu :
+             {lib::MenuKind::none, lib::MenuKind::replay_sort, lib::MenuKind::replay_kind}) {
+            lib::ScreenState state;
+            state.menu = menu;
+            for (const kit::Control& control : laid_out(library, state, frame).controls) {
+                if (control.kind == kit::ControlKind::scroll_bar ||
+                    control.kind == kit::ControlKind::area)
+                    continue;
+                const bool tall = control.rect.height >= kit::touch_target;
+                OA_CHECK(tall);
+                if (!tall)
+                    std::fprintf(
+                        stderr,
+                        "tab %d: %s is %d points high\n",
+                        static_cast<int>(tab),
+                        control.name.c_str(),
+                        static_cast<int>(control.rect.height)
+                    );
+            }
+        }
+    }
+}
+
 int main() {
+    a_phones_window_fills_its_room_with_controls_a_finger_can_touch();
     every_tab_has_an_icon_of_its_own();
     a_list_fills_its_pane();
     a_rows_get_is_a_button();

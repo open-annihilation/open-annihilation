@@ -1405,7 +1405,7 @@ void updates_follow_the_shells_check() {
     OA_CHECK((check.places.back() == std::pair{false, false}));
     OA_CHECK(run.probe.press("settings.nav.updates"));
     OA_CHECK(run.probe.shows("9.9.9 is out"));
-    OA_CHECK(run.probe.shows("at every start and every"));
+    OA_CHECK(run.probe.shows("at every start"));
     OA_CHECK(run.probe.control("settings.update-check").has_value());
     OA_CHECK(run.probe.choose("settings.update-check", "never"));
     OA_CHECK(!run.probe.shows("at every start"));
@@ -1460,6 +1460,8 @@ void cancel_puts_the_sound_back() {
     const auto before = options.preference_entries();
     OA_CHECK(run.screens.open_settings());
     OA_CHECK(run.probe.press("settings.nav.controls"));
+    OA_CHECK(!run.probe.control("settings.effects-volume").has_value());
+    OA_CHECK(run.probe.press("settings.nav.sound"));
     (void)run.probe.key(keys::tab);
     OA_CHECK(run.probe.press("settings.effects-volume"));
     OA_CHECK(run.probe.key(keys::left));

@@ -37,7 +37,7 @@ constexpr int32_t kPad = 6;
 constexpr int32_t kMinTrack = 64;
 /// The most rows the size row's reason wraps to. A longer reason ends in
 /// an ellipsis on the last of them.
-constexpr std::size_t kSizeReasonRows = 4;
+constexpr std::size_t kSizeReasonRows = 5;
 
 /// A locked control's value, with its reason where it has one.
 ///

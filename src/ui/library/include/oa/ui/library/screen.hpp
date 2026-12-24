@@ -123,6 +123,9 @@ struct ScreenState {
     int32_t bar_grab{};            ///< where on the thumb the pointer took hold, from its top
     MenuKind menu{MenuKind::none}; ///< the open drop-down
     int32_t menu_first{};          ///< the open drop-down's first item shown, from 0
+    /// The most items an open drop-down shows at once. The layout writes it:
+    /// a phone's window holds fewer.
+    mutable int32_t menu_most{kit::MenuRows{}.most};
     int32_t menu_marked{}; ///< the open drop-down's item the keys or the pointer mark, from 0
     /// Compact shows the selected entry's details page. It shows while this
     /// and the model's details_open are both set: a refresh that closes the

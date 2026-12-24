@@ -117,22 +117,6 @@
 	it=*** {units} è diverso sulla macchina di {player} e non si può costruire in questa battaglia.;
 	}
 
-[0 to 127.]
-	{
-	de=0 bis 127.;
-	fr=De 0 à 127.;
-	es=De 0 a 127.;
-	it=Da 0 a 127.;
-	}
-
-[0 to 64.]
-	{
-	de=0 bis 64.;
-	fr=De 0 à 64.;
-	es=De 0 a 64.;
-	it=Da 0 a 64.;
-	}
-
 [1 other unit]
 	{
 	de=1 weitere Einheit;
@@ -2493,12 +2477,12 @@
 	it=Gli archivi sono sparsi nella cartella di Open Annihilation. Riunirli in Total Annihilation?;
 	}
 
-[As far as the view always went: 1/6 of normal size with a 3D renderer, else 1/2.]
+[Zooms out to 1/6 of normal size with a 3D renderer, or to 1/2 without one.]
 	{
-	de=So weit, wie die Ansicht immer ging: 1/6 der normalen Größe mit einem 3D-Renderer, sonst 1/2.;
-	fr=Aussi loin que la vue allait toujours : 1/6 de la taille normale avec un moteur de rendu 3D, sinon 1/2.;
-	es=Tan lejos como la vista siempre llegaba: 1/6 del tamaño normal con un renderizador 3D, si no 1/2.;
-	it=Fin dove la vista arrivava sempre: 1/6 della dimensione normale con un renderer 3D, altrimenti 1/2.;
+	de=Zoomt bis auf 1/6 der normalen Größe mit einem 3D-Renderer, ohne einen bis auf 1/2.;
+	fr=Dézoome jusqu'à 1/6 de la taille normale avec un moteur de rendu 3D, ou jusqu'à 1/2 sans lui.;
+	es=Aleja hasta 1/6 del tamaño normal con un renderizador 3D, o hasta 1/2 sin él.;
+	it=Rimpicciolisce fino a 1/6 della dimensione normale con un renderer 3D, o a 1/2 senza.;
 	}
 
 [Asks for]
@@ -5331,14 +5315,6 @@
 	fr=GRAPHISMES;
 	es=GRÁFICOS;
 	it=GRAFICA;
-	}
-
-[GRAPHICS MODE]
-	{
-	de=GRAFIKMODUS;
-	fr=MODE GRAPHIQUE;
-	es=MODO GRÁFICO;
-	it=MODALITÀ GRAFICA;
 	}
 
 [GRAPHICS PACK INSTALLED]
@@ -8325,12 +8301,12 @@
 	it=Modelli finché un'unità di dimensioni medie è almeno il 20% più grande di un punto. Punti riducendo ancora lo zoom.;
 	}
 
-[Modern fonts for in-game text, including internationalization.]
+[Clearer letters for the game's text. They can show every language.]
 	{
-	de=Moderne Schriften für Text im Spiel, einschließlich Internationalisierung.;
-	fr=Polices modernes pour le texte en jeu, y compris l'internationalisation.;
-	es=Fuentes modernas para el texto del juego, incluida la internacionalización.;
-	it=Font moderni per il testo di gioco, inclusa l'internazionalizzazione.;
+	de=Klarere Buchstaben für den Text im Spiel. Sie zeigen jede Sprache.;
+	fr=Des lettres plus nettes pour le texte du jeu. Elles affichent toutes les langues.;
+	es=Letras más claras para el texto del juego. Muestran todos los idiomas.;
+	it=Lettere più chiare per il testo del gioco. Mostrano tutte le lingue.;
 	}
 
 [Modifier]
@@ -10637,12 +10613,12 @@
 	it=RIAVVIA ORA;
 	}
 
-[RESTORE DEFAULTS]
+[Restore defaults]
 	{
-	de=ZURÜCKSETZEN;
-	fr=RESTAURER LES VALEURS PAR DÉFAUT;
-	es=RESTAURAR VALORES PREDETERMINADOS;
-	it=RIPRISTINA I PREDEFINITI;
+	de=Zurücksetzen;
+	fr=Restaurer les valeurs par défaut;
+	es=Restaurar valores predeterminados;
+	it=Ripristina i predefiniti;
 	}
 
 [ROLL BACK MOD]
@@ -15861,12 +15837,12 @@
 	it=La Biblioteca legge le fonti non firmate su questo computer mentre è attivo.;
 	}
 
-[Your changes to the profile's hacks apply while on.]
+[Your own changes to the mod apply while this is on.]
 	{
-	de=Deine Änderungen an den Varianten des Profils gelten, solange es an ist.;
-	fr=Tes changements aux variantes du profil s'appliquent tant qu'il est actif.;
-	es=Tus cambios a las variantes del perfil se aplican mientras está activo.;
-	it=Le tue modifiche alle varianti del profilo valgono mentre è attivo.;
+	de=Deine eigenen Änderungen am Mod gelten, solange dies an ist.;
+	fr=Tes propres changements au mod s'appliquent tant que ceci est activé.;
+	es=Tus propios cambios al mod se aplican mientras esto está activado.;
+	it=Le tue modifiche alla mod valgono finché questa opzione è attiva.;
 	}
 
 [Your files]
@@ -19523,6 +19499,70 @@
 	fr=Ouvrir le dossier;
 	es=Abrir carpeta;
 	it=Apri cartella;
+	}
+
+[This is OA's own copy. The installation is not used or changed.]
+	{
+	de=Das ist die eigene Kopie von OA. Die Installation wird nicht benutzt und nicht verändert.;
+	fr=C'est la propre copie d'OA. L'installation n'est ni utilisée ni modifiée.;
+	es=Es la copia propia de OA. La instalación no se usa ni se cambia.;
+	it=È la copia di OA. L'installazione non si usa e non si cambia.;
+	}
+
+[OA plays the files where they are and does not change them.]
+	{
+	de=OA benutzt die Dateien, wo sie sind, und verändert sie nicht.;
+	fr=OA utilise les fichiers là où ils sont et ne les modifie pas.;
+	es=OA usa los archivos donde están y no los cambia.;
+	it=OA usa i file dove sono e non li cambia.;
+	}
+
+[Game folder]
+	{
+	de=Spielordner;
+	fr=Dossier du jeu;
+	es=Carpeta del juego;
+	it=Cartella del gioco;
+	}
+
+[Check the files]
+	{
+	de=Dateien prüfen;
+	fr=Vérifier les fichiers;
+	es=Comprobar los archivos;
+	it=Controlla i file;
+	}
+
+[Copy the files]
+	{
+	de=Dateien kopieren;
+	fr=Copier les fichiers;
+	es=Copiar los archivos;
+	it=Copia i file;
+	}
+
+[Show the files]
+	{
+	de=Dateien anzeigen;
+	fr=Afficher les fichiers;
+	es=Mostrar los archivos;
+	it=Mostra i file;
+	}
+
+[Sound]
+	{
+	de=Ton;
+	fr=Son;
+	es=Sonido;
+	it=Audio;
+	}
+
+[SOUND]
+	{
+	de=TON;
+	fr=SON;
+	es=SONIDO;
+	it=AUDIO;
 	}
 
 [OA plays from its own copy in Documents › Open Annihilation. The installation is not used or changed.]
@@ -27268,7 +27308,7 @@
 	{
 	de=Nahkampfeinheiten auswählen;
 	fr=Sélectionner les unités de mêlée;
-	es=Seleccionar unidades cuerpo a cuerpo;
+	es=Seleccionar unidades de melé;
 	it=Seleziona unità da mischia;
 	}
 

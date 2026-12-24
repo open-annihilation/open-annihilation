@@ -1064,9 +1064,9 @@
 	zh-Hans=自定义;
 	}
 
-[Your changes to the profile's hacks apply while on.]
+[Your own changes to the mod apply while this is on.]
 	{
-	zh-Hans=开启时，你对配置中修改项的更改生效。;
+	zh-Hans=开启时，你自己对模组的更改生效。;
 	}
 
 [Frame and tick times over the battlefield.]
@@ -1844,7 +1844,7 @@
 	zh-Hans=多人游戏 - 仍在进行;
 	}
 
-[RESTORE DEFAULTS]
+[Restore defaults]
 	{
 	zh-Hans=恢复默认设置;
 	}

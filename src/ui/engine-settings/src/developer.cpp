@@ -937,7 +937,7 @@ void place_text(
 ///
 /// @param[in,out] row the row
 /// @param[in,out] switch_rect the switch
-/// @param small_width a text's width in the small font; null leaves the row
+/// @param small_width a text's width in the list's names' font; null leaves the row
 void drop_switch_under_name(
     geometry::ListRow& row,
     geometry::SourceRect& switch_rect,
@@ -1007,14 +1007,11 @@ geometry::ListRow& place_toggle(
     row.kind = geometry::ListRowKind::toggle;
     row.control = control++;
     row.top = top;
-    row.height = geometry::list_toggle_height;
+    row.height = sized.list.toggle_height;
     row.text = std::move(text);
-    row.control_area = {
-        sized.content_right - columns, top + 2, columns, geometry::label_line_height
-    };
-    row.label = {
-        left, top + 2, row.control_area.x - geometry::label_gap - left, geometry::label_line_height
-    };
+    const int32_t line = sized.list.control_height;
+    row.control_area = {sized.content_right - columns, top + 2, columns, line};
+    row.label = {left, top + 2, row.control_area.x - geometry::label_gap - left, line};
     drop_switch_under_name(row, row.control_area, small_width);
     return row;
 }
@@ -1040,16 +1037,18 @@ geometry::ListRow& place_slider(
     row.kind = geometry::ListRowKind::slider;
     row.control = control++;
     row.top = top;
-    row.height = geometry::list_slider_height;
+    const int32_t name_height = sized.list.name_height;
+    const int32_t track_top = top + 2 + name_height + 2;
+    const int32_t track_height =
+        sized.phone ? sized.list.control_height : geometry::slider_line_height;
+    row.height = track_top + track_height + 2 - top;
     const int32_t width = sized.content_right - left;
     const int32_t name_width =
         std::min(static_cast<int32_t>(text.size()) * name_character_columns, width * 2 / 3);
-    row.label = {left, top + 2, name_width, geometry::hint_line_height};
+    row.label = {left, top + 2, name_width, name_height};
     const int32_t value_left = left + name_width + geometry::label_gap;
-    row.value = {value_left, top + 2, sized.content_right - value_left, geometry::hint_line_height};
-    row.control_area = {
-        left, top + 2 + geometry::hint_line_height + 2, width, geometry::slider_line_height
-    };
+    row.value = {value_left, top + 2, sized.content_right - value_left, name_height};
+    row.control_area = {left, track_top, width, track_height};
     row.text = std::move(text);
     return row;
 }
@@ -1087,25 +1086,22 @@ void place_hack(
         header.area = area;
         header.hack = hack;
         header.top = top;
-        header.height = geometry::list_header_height;
+        // The switch stands two rows under the header's line in the classic
+        // look, and takes the modern look's whole row but its line.
+        const int32_t line = sized.list.control_height;
+        header.height = std::max(sized.list.header_height, line + 4);
         header.text = std::string(entry.title);
         header.arrow = {
             sized.content_left + geometry::hack_arrow_offset,
-            top + (geometry::list_header_height - geometry::arrow_side) / 2,
+            top + (header.height - geometry::arrow_side) / 2,
             geometry::arrow_side,
             geometry::arrow_side
         };
         const int32_t columns = switch_columns > 0 ? switch_columns : geometry::switch_width;
-        header.toggle = {
-            sized.content_right - columns, top + 2, columns, geometry::label_line_height
-        };
+        header.toggle = {sized.content_right - columns, top + 2, columns, line};
         const int32_t left = sized.content_left + geometry::hack_text_offset;
-        header.label = {
-            left, top + 2, header.toggle.x - geometry::label_gap - left, geometry::label_line_height
-        };
-        header.control_area = {
-            sized.content_left, top, sized.content_width, geometry::list_header_height
-        };
+        header.label = {left, top + 2, header.toggle.x - geometry::label_gap - left, line};
+        header.control_area = {sized.content_left, top, sized.content_width, header.height};
         header.open = is_open(dialog.developer.hacks_open, hack);
         header.on = state.on;
         header.locked = !editable || (!entry.implemented && !state.on);
@@ -1116,7 +1112,7 @@ void place_hack(
     }
     top += geometry::list_body_gap;
     place_text(sized, list, ListRowKind::id, area, hack, std::string(entry.id), top);
-    for (std::string& line : geometry::summary_lines(entry.summary))
+    for (std::string& line : geometry::summary_lines(entry.summary, sized.list.summary_characters))
         place_text(sized, list, ListRowKind::text, area, hack, std::move(line), top);
     if (entry.scope == registry::Scope::sim)
         place_text(
@@ -1286,10 +1282,6 @@ bool developer_page(const Dialog& dialog) noexcept {
            !dialog.without_hacks;
 }
 
-bool developer_scrolls_as_one(const Dialog& dialog) noexcept {
-    return developer_page(dialog) && dialog.size_class == oa::ui::kit::SizeClass::compact;
-}
-
 List place_list(
     const Dialog& dialog,
     int32_t scroll,
@@ -1300,6 +1292,8 @@ List place_list(
 ) {
     List list{};
     const Sizes& sized = sizes != nullptr ? *sizes : sizes_of(dialog);
+    const TextWidth* const names =
+        sized.list.regular_names && regular_width != nullptr ? regular_width : small_width;
     const std::vector<HackState> shown = shown_hacks(dialog);
     const auto& areas = gathered_areas();
     // Under the measured rows, not the class's rule, or a longer translation
@@ -1319,11 +1313,12 @@ List place_list(
         header.area = area;
         header.hack = group.hacks.front();
         header.top = top;
-        header.height = list_header_height;
+        header.height = sized.list.header_height;
+        const int32_t line = header.height - 4;
         header.text = std::string(group.title);
         header.arrow = {
             sized.content_left + area_arrow_offset,
-            top + (list_header_height - arrow_side) / 2,
+            top + (header.height - arrow_side) / 2,
             arrow_side,
             arrow_side
         };
@@ -1343,9 +1338,9 @@ List place_list(
             sized.content_left + area_text_offset,
             top + 2,
             std::max(sized.content_width - area_text_offset - count_width - label_gap, int32_t{0}),
-            label_line_height
+            line
         };
-        header.value = {sized.content_right - count_width, top + 2, count_width, label_line_height};
+        header.value = {sized.content_right - count_width, top + 2, count_width, line};
         // A translated area name that does not fit beside the count takes the
         // line, and the count stands under it.
         if (regular_width != nullptr) {
@@ -1365,9 +1360,7 @@ List place_list(
         for (const std::size_t hack : shown_hack_order(group)) {
             if (dialog.developer.active_only && !shown[hack].on)
                 continue;
-            place_hack(
-                dialog, shown, area, hack, list, top, control, switch_columns, small_width, sized
-            );
+            place_hack(dialog, shown, area, hack, list, top, control, switch_columns, names, sized);
         }
     }
     list.bottom = top;
@@ -1389,25 +1382,6 @@ void scroll_list(List& list, int32_t by) noexcept {
         lift(row.arrow);
     }
     list.bottom -= by;
-}
-
-int32_t list_scroll_showing(const ScrolledRows& open, int32_t control) noexcept {
-    const auto& rows = open.list.rows;
-    const auto found = std::find_if(rows.begin(), rows.end(), [control](const ListRow& row) {
-        return row.control == control;
-    });
-    if (found == rows.end())
-        return open.scroll;
-    // The row's top may come up to the view's first row, its bottom down to
-    // the view's last, and for the last row the list's end; a row taller
-    // than the view shows its top.
-    const SourceRect& seen = open.area.view;
-    const int32_t top = found->top + open.scroll;
-    const int32_t highest = top - seen.y;
-    const int32_t lowest =
-        found + 1 == rows.end() ? open.limit : top + found->height - (seen.y + seen.height);
-    const int32_t scroll = std::min(std::max(open.scroll, lowest), highest);
-    return std::clamp(scroll, int32_t{0}, open.limit);
 }
 
 const ListRow* list_row(const List& list, int32_t control) noexcept {
@@ -1456,7 +1430,7 @@ std::string ascii_text(std::string_view text) {
     return written;
 }
 
-std::vector<std::string> summary_lines(std::string_view summary) {
+std::vector<std::string> summary_lines(std::string_view summary, std::size_t characters) {
     const std::string text = ascii_text(summary);
     std::vector<std::string> lines;
     // A summary with Chinese, Japanese or Korean characters breaks where the
@@ -1466,8 +1440,8 @@ std::vector<std::string> summary_lines(std::string_view summary) {
     // line.
     if (oa::base::text::has_wide_script(text)) {
         std::string_view rest = text;
-        const auto fits = [](std::string_view start) {
-            return start.size() <= summary_line_characters;
+        const auto fits = [characters](std::string_view start) {
+            return start.size() <= characters;
         };
         for (;;) {
             while (!rest.empty() && rest.front() == ' ')
@@ -1489,10 +1463,10 @@ std::vector<std::string> summary_lines(std::string_view summary) {
         const std::size_t end = std::min(text.find(' ', at), text.size());
         std::string_view word = std::string_view{text}.substr(at, end - at);
         at = end;
-        while (word.size() > summary_line_characters) {
-            const std::size_t slash = word.rfind('/', summary_line_characters - 1);
+        while (word.size() > characters) {
+            const std::size_t slash = word.rfind('/', characters - 1);
             const std::size_t cut =
-                slash == std::string_view::npos || slash == 0 ? summary_line_characters : slash + 1;
+                slash == std::string_view::npos || slash == 0 ? characters : slash + 1;
             words.emplace_back(word.substr(0, cut));
             word.remove_prefix(cut);
         }
@@ -1501,7 +1475,7 @@ std::vector<std::string> summary_lines(std::string_view summary) {
     }
     std::string line;
     for (const std::string& word : words) {
-        if (!line.empty() && line.size() + 1 + word.size() > summary_line_characters) {
+        if (!line.empty() && line.size() + 1 + word.size() > characters) {
             lines.push_back(std::move(line));
             line.clear();
         }

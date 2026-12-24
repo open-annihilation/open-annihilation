@@ -529,6 +529,18 @@ bool menu_item_control(kit::ControlId id) {
     return id >= controls::first_menu_item && id < controls::first_active_map;
 }
 
+/// Returns how many items an open drop-down shows at once.
+///
+/// @param state the screen's state, which knows how many the window holds
+/// @param count the items it offers
+/// @return the items shown
+int32_t shown_items(const ScreenState& state, int32_t count) {
+    return kit::shown_choices(
+        static_cast<std::size_t>(std::max(count, int32_t{0})),
+        {kit::compact_metrics.choice_item_height, state.menu_most}
+    );
+}
+
 /// Moves the drop-down's mark, keeping it among the items shown. A heading
 /// is never marked: the mark goes on past it the way it was moving, or back
 /// when no item lies past it.
@@ -540,7 +552,7 @@ void mark_item(ScreenState& state, const std::vector<controls::MenuItem>& items,
     const auto count = static_cast<int32_t>(items.size());
     if (count <= 0)
         return;
-    const int32_t shown_count = kit::shown_choices(static_cast<std::size_t>(count));
+    const int32_t shown_count = shown_items(state, count);
     const int32_t way = marked < state.menu_marked ? -1 : 1;
     marked = std::clamp(marked, int32_t{0}, count - 1);
     const auto heading = [&items](int32_t place) {
@@ -1624,7 +1636,7 @@ std::optional<ScreenResult>
 menu_key(Library& library, ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
     const std::vector<controls::MenuItem> items = controls::menu_items(library, state.menu);
     const auto count = static_cast<int32_t>(items.size());
-    const int32_t page = kit::shown_choices(static_cast<std::size_t>(std::max(count, int32_t{0})));
+    const int32_t page = shown_items(state, count);
     switch (pressed) {
     case kit::Key::escape:
         state.menu = MenuKind::none;
@@ -2584,8 +2596,7 @@ ScreenResult library_wheel(
                 return {};
             const auto count =
                 static_cast<int32_t>(controls::menu_items(library, state.menu).size());
-            const int32_t shown_count =
-                kit::shown_choices(static_cast<std::size_t>(std::max(count, int32_t{0})));
+            const int32_t shown_count = shown_items(state, count);
             const int32_t first = std::clamp(
                 state.menu_first - static_cast<int32_t>(std::lround(notches)),
                 int32_t{0},

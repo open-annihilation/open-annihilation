@@ -334,11 +334,11 @@ def play(renderer, backend, *args):
         # The battle menu uses the shared settings pages. Save and Load sit in that
         # menu, so the renderer row is pressed directly rather than reached by Tab.
         def switch(button):
-            graphics = [key(1073741882, 58), click(76, 278), click(135, 166), click(button, 202)]
+            graphics = [key(1073741882, 58), click(76, 278), click(135, 166), click(button, 205)]
             return king + graphics + [click(518, 377), key(27, 41), click(320, 185)] + [None] * 100
 
-        to_software = switch(355), "full-3d"
-        steps, source = to_software if renderer == "software" else (switch(516), "software")
+        to_software = switch(279), "full-3d"
+        steps, source = to_software if renderer == "software" else (switch(444), "software")
         switched = run("change renderer in play", steps,
                        "e1ec2d7a0c7e0198774bfa0b8628a49c6a4d69fd2523743f1613f5b3cb29a6d7",
                        "F2Menu closed at tick 5.", "arrived at tick 47", "Tick 100: state 891be1fa",

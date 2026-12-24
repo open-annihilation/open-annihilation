@@ -171,8 +171,9 @@ modern_type(TextLevel level, SizeClass size_class = SizeClass::compact) noexcept
 }
 
 /// Returns a line's width in the modern look: each character's advance at
-/// a scale of 1, and the tracking after each character but the last. The
-/// line is as wide in points at every scale it is drawn at (modern_line).
+/// a scale of 1, and the tracking after each character but the last. A space
+/// is never narrower than the font's own. The line is as wide in points at
+/// every scale it is drawn at (modern_line).
 ///
 /// @param fonts the modern look's stack
 /// @param text the text, in UTF-8
@@ -197,7 +198,7 @@ struct ModernGlyph {
 struct ModernLine {
     int32_t width{}; ///< points, as modern_width gives it
     /// Its characters, or the whole line as one where nothing needs them
-    /// apart: at a scale of 1 without tracking.
+    /// apart: at a scale of 1 without tracking or a widened space.
     std::vector<ModernGlyph> glyphs{};
 };
 

@@ -318,6 +318,36 @@ enum class DragStep : uint8_t {
 DragStep
 drag_move(TitleDrag& drag, const WindowRoom& room, oa::ui::kit::Point at, uint64_t now_ms) noexcept;
 
+/// Tells whether a room is a phone's held on its side: too low for more than
+/// Compact, and at least 1.6 times as wide as it is high. Settings and the
+/// Library fill such a room when the game has touch controls.
+///
+/// @param width_points the room's width, in points
+/// @param height_points the room's height, in points
+/// @return true for a phone's room that holds Compact's dialog
+[[nodiscard]] bool phone_room(int32_t width_points, int32_t height_points) noexcept;
+
+/// Where a window that fills a phone's safe area shows in a match, and the
+/// points it is laid out in (phone_window).
+struct PhonePlace {
+    /// The window's rectangle on the match's canvas, in its pixels.
+    oa::ui::display_layout::Rect shown{};
+    /// The window's own size, in points: never less than Compact's dialog.
+    oa::ui::kit::Point size{};
+    /// The scale it is drawn at, in percent; 0 where it is drawn at 1× and
+    /// fitted to its place.
+    int32_t scale_percent{100};
+};
+
+/// Returns where Settings and the Library show in a match on a phone: the
+/// whole safe area, a point as many pixels as the display's density says,
+/// or fewer where the area would not hold Compact's dialog.
+///
+/// @param match_layout the match's layout
+/// @return the place
+[[nodiscard]] PhonePlace
+phone_window(const oa::ui::display_layout::MatchLayout& match_layout) noexcept;
+
 /// Returns the safe area of a match's canvas.
 ///
 /// @param match_layout the match's layout

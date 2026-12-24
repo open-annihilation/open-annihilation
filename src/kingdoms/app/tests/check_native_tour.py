@@ -394,15 +394,18 @@ def check_again(command, keep):
         return play(command, keep, WINDOWS[0], name, steps, **start)
 
     done = {"options": (), "stored": profile(TOTALA, KINGDOMS)}
-    pages = run("again: settings", GEAR, **done)
+    # System is near the end of the section list, which scrolls.
+    entry = run("again: settings", GEAR, **done).press("settings.nav.controls")
+    to_the_end = entry[:1] + [{"kind": "wheel", "dx": 0, "dy": -9}]
+    pages = run("again: the end of the sections", GEAR, to_the_end, **done)
     system = pages.press("settings.nav.system")
-    page = run("again: system", GEAR, system, **done)
+    page = run("again: system", GEAR, to_the_end, system, **done)
     # The row's hint names the tour's steps.
     if HINT not in " ".join(page.lines):
         page.fail(f"Welcome setup's hint is not {HINT!r}")
     # The row's button is at its right.
     show = page.press("settings.first-run", from_right=20)
-    accepted = run("again: show", GEAR, system, show, page.press("settings.ok"), [], **done)
+    accepted = run("again: show", GEAR, to_the_end, system, show, page.press("settings.ok"), [], **done)
     accepted.require(screens=["oa_settings", "mainmenu1", "oa_first_run"],
                      tour=["not showing: done", LANGUAGE])
     require_marks(accepted, TOTALA, absent=[KINGDOMS])

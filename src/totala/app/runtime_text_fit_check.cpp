@@ -1560,8 +1560,9 @@ void Runtime::check_text_fit() {
     };
 
     const auto walk_settings = [&](settings::Dialog& dialog, std::string_view prefix) {
-        const auto pages =
-            settings::dialog_pages(dialog.kind, dialog.touch, dialog.game_files, dialog.controller);
+        const auto pages = settings::dialog_pages(
+            dialog.kind, dialog.touch, dialog.game_files, dialog.controller, dialog.game_controls
+        );
         for (const settings::Page page : pages) {
             dialog.page = page;
             dialog.open_list = settings::no_control;

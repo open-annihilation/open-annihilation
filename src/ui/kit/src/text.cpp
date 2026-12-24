@@ -59,6 +59,48 @@ text_font::Style modern_style(const ModernType& type, int32_t scale_percent) {
     return style;
 }
 
+/// Places a line's characters in the modern look at a scale of 1, with every
+/// space at least as wide as its font draws it. A character's advance is a
+/// whole pixel, and the nearest one makes a small type's space narrower than
+/// the font's own, so that two words read as one: a space rounds up.
+///
+/// @param fonts the modern look's stack
+/// @param text the text, in UTF-8
+/// @param type its type
+/// @param[out] widened the pixels the spaces gained
+/// @return the characters, in order; empty for text the stack refuses
+std::vector<text_font::Placement> placed_line(
+    text_font::FontStack& fonts, std::string_view text, const ModernType& type, int32_t& widened
+) {
+    widened = 0;
+    text_font::Style style = modern_style(type, 100);
+    auto placed = fonts.layout(text, style);
+    if (!placed)
+        return {};
+    const auto is_space = [](const text_font::Placement& placement) {
+        return placement.character == U' ' || placement.character == U'\u00a0';
+    };
+    if (std::none_of(placed->begin(), placed->end(), is_space))
+        return std::move(*placed);
+    // The space's own width, from the largest size the fonts draw.
+    const int32_t points = style.pixel_size;
+    style.family = fonts.line_family(text, style);
+    style.pixel_size = text_font::max_pixel_size;
+    const auto largest = fonts.layout(" ", style);
+    if (!largest || largest->empty())
+        return std::move(*placed);
+    const int32_t whole = (largest->front().advance * points + text_font::max_pixel_size - 1) /
+                          text_font::max_pixel_size;
+    for (text_font::Placement& placement : *placed) {
+        placement.pen += widened;
+        if (!is_space(placement) || placement.advance >= whole)
+            continue;
+        widened += whole - placement.advance;
+        placement.advance = whole;
+    }
+    return std::move(*placed);
+}
+
 /// Lays a modern line's characters into a surface at a whole scale, each
 /// pixel blended with the colour by its coverage, within the placement's
 /// clip.
@@ -302,11 +344,12 @@ int32_t modern_width(
 ) {
     if (text.empty())
         return 0;
-    const auto placed = fonts.layout(text, modern_style(type, 100));
-    if (!placed || placed->empty())
+    int32_t widened = 0;
+    const auto placed = placed_line(fonts, text, type, widened);
+    if (placed.empty())
         return 0;
-    const auto gaps = static_cast<int32_t>(placed->size()) - 1;
-    return placed->back().pen + placed->back().advance + tracking * gaps;
+    const auto gaps = static_cast<int32_t>(placed.size()) - 1;
+    return placed.back().pen + placed.back().advance + tracking * gaps;
 }
 
 ModernLine modern_line(
@@ -321,13 +364,15 @@ ModernLine modern_line(
         return line;
     const int32_t percent = std::clamp(scale_percent, int32_t{1}, most_scale_percent);
     const text_font::Style measured = modern_style(type, 100);
-    const auto placed = fonts.layout(text, measured);
-    if (!placed || placed->empty())
+    int32_t widened = 0;
+    const auto placed = placed_line(fonts, text, type, widened);
+    if (placed.empty())
         return line;
-    const auto gaps = static_cast<int32_t>(placed->size()) - 1;
-    line.width = placed->back().pen + placed->back().advance + tracking * gaps;
-    // At a scale of 1 without tracking the line's own pens are its glyphs'.
-    if (percent == 100 && tracking == 0) {
+    const auto gaps = static_cast<int32_t>(placed.size()) - 1;
+    line.width = placed.back().pen + placed.back().advance + tracking * gaps;
+    // At a scale of 1 without tracking the line's own pens are its glyphs',
+    // unless a space was widened.
+    if (percent == 100 && tracking == 0 && widened == 0) {
         if (auto whole = fonts.draw(text, measured))
             line.glyphs.push_back({std::move(*whole), 0});
         return line;
@@ -335,15 +380,15 @@ ModernLine modern_line(
     text_font::Style drawn = modern_style(type, percent);
     // Each character alone is drawn in the family the whole line takes.
     drawn.family = fonts.line_family(text, measured);
-    line.glyphs.reserve(placed->size());
-    for (std::size_t index = 0; index < placed->size();) {
-        const text_font::Placement& placement = (*placed)[index];
+    line.glyphs.reserve(placed.size());
+    for (std::size_t index = 0; index < placed.size();) {
+        const text_font::Placement& placement = placed[index];
         // Letters that are shaped together are drawn together: apart, they
         // would neither join nor stand in their places.
         std::size_t next = index + 1;
-        while (next < placed->size() && (*placed)[next].joined)
+        while (next < placed.size() && placed[next].joined)
             ++next;
-        const std::size_t end = next < placed->size() ? (*placed)[next].start : text.size();
+        const std::size_t end = next < placed.size() ? placed[next].start : text.size();
         auto coverage = fonts.draw(text.substr(placement.start, end - placement.start), drawn);
         const int32_t pen = placement.pen + tracking * static_cast<int32_t>(index);
         index = next;

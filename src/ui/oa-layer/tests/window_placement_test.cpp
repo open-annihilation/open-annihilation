@@ -397,6 +397,32 @@ void the_match_measures_the_whole_window() {
     OA_CHECK(rect_is(places::match_safe_area(phone), 118, 0, 1468, 744));
 }
 
+/// Checks that Settings and the Library fill a phone's room: which rooms are
+/// a phone's, and the place and points of the window in a match.
+void a_phones_window_fills_its_room() {
+    OA_CHECK(places::phone_room(852, 393));
+    OA_CHECK(places::phone_room(667, 375));
+    // A computer's window, a tablet's, one too small for Compact's dialog.
+    OA_CHECK(!places::phone_room(640, 480));
+    OA_CHECK(!places::phone_room(1280, 720));
+    OA_CHECK(!places::phone_room(1024, 768));
+    OA_CHECK(!places::phone_room(568, 320));
+
+    // Two pixels a point: the whole safe area, at a scale of 2.
+    const layout::MatchLayout phone = layout::make_phone_layout(1704, 786, 2.0, {118, 0, 118, 42});
+    const places::PhonePlace place = places::phone_window(phone);
+    OA_CHECK(rect_is(place.shown, 118, 0, 1468, 744));
+    OA_CHECK(place.size.x == 734 && place.size.y == 372);
+    OA_CHECK(place.scale_percent == 200);
+    // A density that would leave too few points for Compact's dialog: the
+    // window still fills the area, in the points Compact needs.
+    const layout::MatchLayout dense = layout::make_phone_layout(1704, 786, 3.0, {118, 0, 118, 42});
+    const places::PhonePlace held = places::phone_window(dense);
+    OA_CHECK(rect_is(held.shown, 118, 0, 1468, 744));
+    OA_CHECK(held.size.x >= 480 && held.size.y == 324);
+    OA_CHECK(held.scale_percent == 0);
+}
+
 } // namespace
 
 int main() {
@@ -408,5 +434,6 @@ int main() {
     a_drag_and_a_key_move_the_window();
     a_finger_holds_the_title_before_it_drags();
     the_match_measures_the_whole_window();
+    a_phones_window_fills_its_room();
     return oa::test::check_exit_status();
 }

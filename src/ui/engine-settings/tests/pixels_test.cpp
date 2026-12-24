@@ -157,6 +157,8 @@ std::string_view page_slug(Page page) {
         return "accessibility";
     case Page::replays:
         return "replays";
+    case Page::sound:
+        return "sound";
     case Page::mod_keys:
         return "mod-keys";
     case Page::mod_patrol:

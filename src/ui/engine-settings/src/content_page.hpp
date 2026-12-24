@@ -29,13 +29,16 @@ namespace oa::ui::engine_settings::content {
 /// @param[out] placed the kit's rows, when not null
 /// @param sizes the sizes the rows are placed in, as a language's wide
 ///        section names fit them; null for the class's own
+/// @param regular a text's width in the buttons' font; null leaves each
+///        button its least width
 /// @return the rows
 [[nodiscard]] geometry::Rows place(
     const Dialog& dialog,
     const Locks& locks,
     const geometry::TextWidth& width,
     oa::ui::kit::PlacedRows* placed,
-    const geometry::Sizes* sizes = nullptr
+    const geometry::Sizes* sizes = nullptr,
+    const geometry::TextWidth* regular = nullptr
 );
 
 /// Returns what one of the buttons asks for.

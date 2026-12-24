@@ -364,11 +364,23 @@ void draw_choice(const Canvas& canvas, const Rect& field, const ChoiceLook& look
 /// @param look the items on screen, the chosen one and the marked one
 void draw_choice_menu(const Canvas& canvas, const Rect& menu, const ChoiceMenuLook& look);
 
+/// The rows of a drop-down's open menu: an item's height, and the most items
+/// shown at once.
+struct MenuRows {
+    int32_t height{compact_metrics.choice_item_height}; ///< an item's height, in points
+    int32_t most{compact_metrics.most_shown_choices};   ///< the most items shown at once
+};
+
+/// A phone's menu: items a finger can touch, and as many as its body holds
+/// beside the field.
+inline constexpr MenuRows phone_menu{touch_target, 5};
+
 /// Returns how many items an open menu shows at once.
 ///
 /// @param choices the choices it offers
-/// @return at most the compact most_shown_choices
-[[nodiscard]] int32_t shown_choices(std::size_t choices) noexcept;
+/// @param rows the menu's rows
+/// @return at most the rows' most
+[[nodiscard]] int32_t shown_choices(std::size_t choices, const MenuRows& rows = {}) noexcept;
 
 /// The settings dialog's footer line at Compact: the row choice_menu keeps
 /// a menu above unless it is given another.
@@ -383,17 +395,22 @@ inline constexpr int32_t compact_footer_line =
 /// @param choices the choices it offers
 /// @param footer_line the row of the screen's footer line: the settings
 ///     dialog's at its size class, Compact's when not given
+/// @param rows the menu's rows
 /// @return the menu's rectangle
 [[nodiscard]] Rect choice_menu(
-    const Rect& field, std::size_t choices, int32_t footer_line = compact_footer_line
+    const Rect& field,
+    std::size_t choices,
+    int32_t footer_line = compact_footer_line,
+    const MenuRows& rows = {}
 ) noexcept;
 
 /// Returns one shown item's rectangle in an open menu.
 ///
 /// @param menu the menu
 /// @param place the item's place among those shown, from 0
+/// @param rows the menu's rows
 /// @return the item's rectangle, inside the menu's border
-[[nodiscard]] Rect choice_item(const Rect& menu, int32_t place) noexcept;
+[[nodiscard]] Rect choice_item(const Rect& menu, int32_t place, const MenuRows& rows = {}) noexcept;
 
 /// One shown item's rectangle when the menu names a row height. A look with
 /// no row height is choice_item. A heading that is not the menu's first item

@@ -1241,6 +1241,16 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         const double per_pixel = canvas_per_pixel > 0.0 ? canvas_per_pixel : 1.0;
         return std::max(int32_t{1}, static_cast<int32_t>(std::lround(canvas / per_pixel)));
     };
+    engine.touch_phone_class = [](void* context) {
+        layout::MatchLayout laid{};
+        if (!of(context).lay_out(laid))
+            return false;
+        const auto points = [&laid](int32_t pixels) {
+            return static_cast<int>(pixels / std::max(laid.px_per_point, 0.001));
+        };
+        return oa::ui::touch_hud::classify_device(points(laid.width), points(laid.height)) ==
+               oa::ui::touch_hud::DeviceClass::phone;
+    };
     engine.preferences = [](void* context) { return &of(context).preferences; };
     engine.write_preferences = [](void* context) { of(context).write_preferences(); };
     oa::app::bind_settings_services<&Parts::servers_of>(engine);

@@ -1024,6 +1024,28 @@ enum class SizeClass : uint8_t {
     return compact_metrics;
 }
 
+/// The least height, in points, of what a finger touches on a phone.
+inline constexpr int32_t touch_target = 44;
+
+/// Metrics on a phone: Compact's text and spacing with its controls, rows,
+/// fields and tabs touch_target points high, for a window that takes the
+/// phone's whole room.
+inline constexpr Metrics phone_metrics = [] {
+    Metrics sized = compact_metrics;
+    sized.control_height = touch_target;
+    sized.button_height = touch_target;
+    sized.row_height = touch_target;
+    sized.text_field_height = touch_target;
+    sized.tab_strip_height = touch_target;
+    sized.filter_chip_height = touch_target;
+    sized.short_list_row_height = touch_target;
+    sized.choice_item_height = touch_target;
+    sized.header_height = touch_target;
+    sized.window_header_height = touch_target;
+    sized.window_footer_height = touch_target + 2 * compact_metrics.space;
+    return sized;
+}();
+
 /// Returns the radius of a control's corners from its height: the radius
 /// of the class whose controls are that tall, and for a control shorter
 /// than Compact's, Compact's radius in proportion, at least 2 points.

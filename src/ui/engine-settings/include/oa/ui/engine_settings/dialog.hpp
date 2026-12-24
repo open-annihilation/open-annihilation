@@ -118,6 +118,11 @@ enum class Page : uint8_t {
     /// Limits. Its number follows Accessibility's, so every section before it
     /// keeps its own, and the mod options' sections count from their own first.
     replays,
+    /// Sound: the volumes of the effects and the music, whether the music
+    /// plays and whether the units speak. Listed after Graphics, only for a
+    /// game whose own options the settings hold (Dialog::game_controls). Its
+    /// number follows Replays', so every section before it keeps its own.
+    sound,
     mod_keys,   ///< the mod's keys
     mod_patrol, ///< what patrolling builders do
     mod_guard,  ///< what guarding builders do
@@ -129,13 +134,13 @@ enum class Page : uint8_t {
 };
 
 /// The number of sections, of every kind of dialog, counting Downloads,
-/// Updates, Accessibility, Replays, Game Content, System and the registered
-/// page.
-inline constexpr std::size_t page_count = 21;
-/// The most sections a dialog lists: the engine's settings' fifteen with
-/// Touch, Controller and Game files, twelve without them; a mod's options have
-/// five.
-inline constexpr std::size_t most_listed_pages = 15;
+/// Updates, Accessibility, Replays, Sound, Game Content, System and the
+/// registered page.
+inline constexpr std::size_t page_count = 22;
+/// The most sections a dialog lists: the engine's settings' sixteen with
+/// Touch, Controller, Game files and Sound, twelve without them; a mod's
+/// options have five.
+inline constexpr std::size_t most_listed_pages = 16;
 /// Windows and Linux register the eight file types at run time, and macOS
 /// chooses whether this copy is the default opener of each, so System lists
 /// a switch for each. iOS takes the types from the app and has no way to
@@ -170,14 +175,20 @@ enum class DialogKind : uint8_t {
 /// @param controller a gamepad has sent input in this run
 ///     (Dialog::controller), so that the engine's settings list Controller
 ///     after Touch and before Game files and Developer
+/// @param sound the settings hold the game's own sound options
+///     (Dialog::game_controls), so that they list Sound after Graphics
 /// @return twelve sections for the engine's settings (Controls, Common
 ///     Tweaks, Language & Text, Graphics, User Interface, Accessibility,
 ///     Downloads, Updates, Game Content, Replays, System and Developer), one
-///     more for each of Touch, Controller and Game files listed, fifteen with
-///     all three; five for a mod's options and one for Language & Text
+///     more for each of Touch, Controller, Game files and Sound listed,
+///     sixteen with all four; five for a mod's options and one for Language & Text
 ///     alone, whatever the others say
 [[nodiscard]] std::span<const Page> dialog_pages(
-    DialogKind kind, bool touch = false, bool game_files = false, bool controller = false
+    DialogKind kind,
+    bool touch = false,
+    bool game_files = false,
+    bool controller = false,
+    bool sound = false
 ) noexcept;
 
 /// Returns a section's word: its name in kebab case, the same in every
@@ -461,13 +472,12 @@ enum class Setting : uint8_t {
     /// performance, from the next start; locked with the card's name where
     /// the host reports one card
     graphics_card,
-    graphics_mode_heading, ///< Graphics mode: the heading over the renderer's rows
-    display_heading,       ///< Display: the heading over the window's and frames' rows
-    camera_heading,        ///< Camera: the heading over the turned view's rows
-    units_heading,         ///< Units: the heading over how units are drawn
-    effects_heading,       ///< Effects: the heading over the light and fog effects
-    water_heading,         ///< Water: the heading over the water's effects
-    play_any_game,         ///< Show Play Any Game: a switch
+    display_heading, ///< Display: the heading over the window's and frames' rows
+    camera_heading,  ///< Camera: the heading over the turned view's rows
+    units_heading,   ///< Units: the heading over how units are drawn
+    effects_heading, ///< Effects: the heading over the light and fog effects
+    water_heading,   ///< Water: the heading over the water's effects
+    play_any_game,   ///< Show Play Any Game: a switch
     /// Cursor size: a drop-down of 100%, 150%, 200%, 300% and 400%
     cursor_size,
     /// Hardware cursor: a switch, User Interface's last row
@@ -1583,6 +1593,11 @@ struct Dialog {
     /// the room it has; the scroll offsets are held to the class's limits
     /// wherever they are used.
     oa::ui::kit::SizeClass size_class{oa::ui::kit::SizeClass::compact};
+    /// The room on a phone the dialog fills, in its own points, as the host
+    /// measures it before each layout: each control is then as tall as a
+    /// finger needs (oa::ui::kit::touch_target). Zero lays the dialog out at
+    /// its size class.
+    oa::ui::kit::Point phone_room{};
     /// The fonts the host draws the dialog in, at the type of the class they
     /// carry. The pointer, a finger, the keys and the wheel find every
     /// control where these fonts place it, as the drawing does, and
@@ -1626,6 +1641,11 @@ struct Dialog {
     /// the bundles with REMOVE…, in the check's order. The host fills it
     /// with the bundles.
     std::vector<GameContentStray> game_content_strays;
+    /// The folder the game in play reads its files from, in UTF-8, for Game
+    /// Content's first row; empty where the host knows of none.
+    std::string game_content_folder{};
+    /// That folder is the player's own copy, not one the player chose.
+    bool game_content_own_copy{true};
     /// The stray whose REMOVE… was pressed, as an index into
     /// game_content_strays; -1 when none was.
     int32_t stray_pressed{-1};

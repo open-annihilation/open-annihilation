@@ -42,7 +42,7 @@ namespace {
 /// sections under their headings, now that User Interface holds Menu
 /// scaling, Window frame, HUD scaling and Interface size. The dialog check
 /// pins the same end.
-constexpr int32_t kMatchGraphicsEnd = 1389;
+constexpr int32_t kMatchGraphicsEnd = 1354;
 /// The rows Graphics moves at a time while the check looks for a row's lock.
 constexpr int32_t kLockSearchStep = 60;
 
@@ -1045,7 +1045,7 @@ void Runtime::check_engine_settings_in_match() {
                 const auto strip_layout = settings::dialog_layout(*dialog);
                 const settings::LayoutPart* segment = nullptr;
                 for (const auto& part : strip_layout)
-                    if (part.control == settings::first_row_control + 1 && part.text == caption)
+                    if (part.control == settings::first_row_control && part.text == caption)
                         segment = &part;
                 require(
                     segment != nullptr, "Renderer's " + std::string(caption) + " does not show" + on
@@ -1144,7 +1144,7 @@ void Runtime::check_engine_settings_in_match() {
         show_page(settings::Page::graphics, " for the Screen size");
         // Screen size, the Display section's first row.
         for (int press = 0;
-             press < 16 && engine_settings_dialog()->focused != settings::first_row_control + 5;
+             press < 16 && engine_settings_dialog()->focused != settings::first_row_control + 4;
              ++press)
             tap_key(SDLK_DOWN, SDL_KMOD_NONE);
         for (int press = 0;

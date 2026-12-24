@@ -87,7 +87,8 @@ std::string stored(const oa::platform::preferences::Values& values, std::string_
 /// @param control the row's control
 void open_registered_list(Dialog& dialog, const kit::PreferenceRow& row, int32_t control) {
     const int32_t count = kit::row_count(row, dialog.registered_values);
-    const int32_t shown = geometry::shown_choices(static_cast<std::size_t>(count));
+    const int32_t shown =
+        geometry::shown_choices(static_cast<std::size_t>(count), geometry::sizes_of(dialog));
     dialog.open_list = control;
     dialog.list_pressed = -1;
     dialog.list_marked = kit::row_index(row, dialog.registered_values);
@@ -157,14 +158,15 @@ registered_content(const Dialog& dialog, const geometry::Sizes* sizes, const Dia
     for (std::size_t index = 0; index < page->row_count; ++index) {
         kit::RowView view =
             kit::view_of(page->rows[index], dialog.registered_values, &geometry::shown_text);
-        if (view.hint_is_path && !view.hints.empty())
-            view.hints.front() = path_tail(view.hints.front(), room, small);
-        geometry::wrap_hints(view, room, small, view.hint_is_path);
         // A choice that names no width has the box of every other section's.
         if (view.kind == kit::RowKind::choice && view.control_width == 0)
             view.control_width = std::min(geometry::wide_choice_width, sized.content_width);
-        geometry::fit_control(view, sized.content_width, small);
-        geometry::fit_measured(view, sized.content_width, small, &regular);
+        geometry::fit_control(view, sized.content_width, small, dialog);
+        geometry::fit_measured(view, sized.content_width, small, &regular, dialog);
+        const int32_t hint_columns = geometry::hint_room(view, sized.content_width, room, dialog);
+        if (view.hint_is_path && !view.hints.empty())
+            view.hints.front() = path_tail(view.hints.front(), hint_columns, small);
+        geometry::wrap_hints(view, hint_columns, small, view.hint_is_path);
         views.push_back(std::move(view));
     }
     const bool tall = oa::data::languages::interface_language().needs !=
@@ -177,7 +179,7 @@ registered_content(const Dialog& dialog, const geometry::Sizes* sizes, const Dia
     placement.tall = tall;
     placement.first_control = first_row_control;
     placement.minimum_button_height = page->minimum_height;
-    geometry::modern_control_heights(placement, dialog, sized.size_class);
+    geometry::modern_control_heights(placement, dialog, sized);
     kit::PlacedRows placed = kit::place_rows(views, placement);
     content.scroll = kit::rows_scroll(
         placed,

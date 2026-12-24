@@ -410,7 +410,7 @@ inline constexpr std::string_view interface_words[] = {
     "Replace",
     "REPLACE MOD",
     "RESTART NOW",
-    "RESTORE DEFAULTS",
+    "Restore defaults",
     "Restore profile values",
     "ROLL BACK MOD",
     "Reduced",

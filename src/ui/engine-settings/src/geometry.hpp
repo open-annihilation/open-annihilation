@@ -78,6 +78,9 @@ inline constexpr int32_t list_marker_offset = 5;
 inline constexpr int32_t list_marker_width = 2;
 /// The selected entry's marker's height.
 inline constexpr int32_t list_marker_height = 8;
+/// The nearest a section's name stands to its entry's left without an icon:
+/// three points right of the marker.
+inline constexpr int32_t list_bare_text_offset = list_marker_offset + list_marker_width + 3;
 /// The columns an entry keeps clear right of its text.
 inline constexpr int32_t list_text_margin = 4;
 /// The columns between the list's sides and a rule between its groups.
@@ -319,57 +322,10 @@ inline constexpr std::string_view kit_gallery_hint_text =
 /// The most lines UI kit gallery's hint takes.
 inline constexpr std::size_t kit_gallery_hint_most_lines = 2;
 
-/// Counts the lines a text of single-byte characters takes broken between
-/// words into lines of at most a number of characters, as break_lines
-/// breaks such a text: at its last space where a word would pass the line's
-/// end, a word longer than a line cut there.
-///
-/// @param text the text, of single-byte characters and no location mark
-/// @param characters the most characters a line holds, 1 or more
-/// @return the lines; 0 for a text of spaces alone
-[[nodiscard]] constexpr std::size_t
-lines_between_words(std::string_view text, std::size_t characters) noexcept {
-    characters = characters > 0 ? characters : 1;
-    std::size_t lines = 0;
-    std::size_t start = 0;
-    while (start < text.size()) {
-        while (start < text.size() && text[start] == ' ')
-            ++start;
-        if (start >= text.size())
-            break;
-        std::size_t end = start + characters < text.size() ? start + characters : text.size();
-        if (end < text.size() && text[end] != ' ') {
-            const std::size_t space = text.substr(start, end - start).rfind(' ');
-            if (space != std::string_view::npos && space > 0)
-                end = start + space;
-        }
-        ++lines;
-        start = end;
-    }
-    return lines;
-}
-
-/// Returns the row of the line over Developer's list at a size class: under
-/// its rows, each a label line and one hint line, but UI kit gallery's,
-/// whose hint in English takes as many lines as the class's lines hold.
-/// Where the rows end lower still, as in another language or in the modern
-/// fonts, the list starts under them (developer_list_scroll).
-///
-/// @param hint_line_characters the most characters a hint line holds at the class
-/// @return the row
-[[nodiscard]] constexpr int32_t developer_rule_for(std::size_t hint_line_characters) noexcept {
-    std::size_t gallery_lines = lines_between_words(kit_gallery_hint_text, hint_line_characters);
-    gallery_lines = gallery_lines < 1 ? 1 : gallery_lines;
-    gallery_lines =
-        gallery_lines > kit_gallery_hint_most_lines ? kit_gallery_hint_most_lines : gallery_lines;
-    return first_row_top + developer_row_count * developer_row_height +
-           static_cast<int32_t>(gallery_lines - 1) * hint_line_height;
-}
-
 /// The rows between the footer's line, its two rows and the dialog's footer.
 inline constexpr int32_t developer_footer_gap = 4;
 /// Restore profile values' width.
-inline constexpr int32_t restore_profile_width = 142;
+inline constexpr int32_t restore_profile_width = 160;
 
 /// The parts of the dialog that move with its size class, in points from its
 /// top left corner: its size, its padding and its section list's width
@@ -378,10 +334,26 @@ inline constexpr int32_t restore_profile_width = 142;
 /// right of the section list and ends the padding short of the right edge;
 /// the body is the height between the header's line and the footer's. Rows,
 /// texts and controls keep their sizes, so a larger class shows more rows.
+/// The heights of Developer's list's rows, and the font of its names.
+struct ListSizes {
+    int32_t header_height{20};  ///< an area's or a hack's header
+    int32_t toggle_height{20};  ///< a parameter's switch's row
+    int32_t control_height{16}; ///< a switch
+    int32_t name_height{12};    ///< a slider's name and value
+    /// The most characters a line of a hack's summary holds, broken between
+    /// words: what fits the columns under a hack in the small font.
+    std::size_t summary_characters{45};
+    /// A hack's and a parameter's names are drawn in the regular font.
+    bool regular_names{};
+};
+
 struct Sizes {
     oa::ui::kit::SizeClass size_class{}; ///< the class these are the sizes of
-    int32_t dialog_width{};              ///< the dialog's width
-    int32_t dialog_height{};             ///< the dialog's height
+    /// The dialog fills a phone's room (Dialog::phone_room): what a finger
+    /// touches is kit::touch_target high.
+    bool phone{};
+    int32_t dialog_width{};  ///< the dialog's width
+    int32_t dialog_height{}; ///< the dialog's height
     /// the space between a panel's edge and what it holds: Kit 2's window
     /// padding (kit::Metrics::window_padding)
     int32_t padding{};
@@ -434,29 +406,32 @@ struct Sizes {
     /// lines, so that what showed at one edge still shows at the other.
     int32_t page_step{};
     ScrollArea section_scroll{}; ///< where a section's rows scroll
-    /// The row of the line over Developer's list, under its rows (developer_rule_for).
-    int32_t developer_list_rule{};
-    int32_t developer_footer_rule{}; ///< the row of the line over the footer under Developer's list
-    SourceRect developer_view{}; ///< the view Developer's list scrolls in, between its two lines
-    SourceRect developer_view_clip{};    ///< what Developer's list is drawn clipped to
-    SourceRect active_only_label{};      ///< Show Active Only's label, in Developer's footer
-    SourceRect active_only_switch{};     ///< Show Active Only's switch, at the footer's right
+    ListSizes list{};            ///< Developer's list's rows
+    /// Show Active Only's label, under Developer's list. Its row, and the
+    /// next two parts', is where the list ends (open_rows).
+    SourceRect active_only_label{};
+    SourceRect active_only_switch{};     ///< Show Active Only's switch, at the section's right
     SourceRect restore_profile_button{}; ///< Restore profile values, under Show Active Only
-    ScrollArea developer_scroll{};       ///< where Developer's list scrolls
 };
 
 /// Works out the dialog's sizes at a size class from the class's metrics.
 ///
 /// @param size_class the class
+/// @param phone the whole room of a phone the dialog fills, in points; with
+///     no width, the class's own dialog
 /// @return its sizes; Compact's are 0.7.3's
-[[nodiscard]] constexpr Sizes make_sizes(oa::ui::kit::SizeClass size_class) noexcept {
-    const oa::ui::kit::Metrics& metrics = oa::ui::kit::metrics_of(size_class);
+[[nodiscard]] constexpr Sizes
+make_sizes(oa::ui::kit::SizeClass size_class, oa::ui::kit::Point phone = {}) noexcept {
+    const bool on_phone = phone.x > 0 && phone.y > 0;
+    const oa::ui::kit::Metrics& metrics =
+        on_phone ? oa::ui::kit::phone_metrics : oa::ui::kit::metrics_of(size_class);
     Sizes sized{};
     sized.size_class = size_class;
-    sized.dialog_width = metrics.dialog_width;
-    sized.dialog_height = metrics.dialog_height;
+    sized.phone = on_phone;
+    sized.dialog_width = on_phone ? phone.x : metrics.dialog_width;
+    sized.dialog_height = on_phone ? phone.y : metrics.dialog_height;
     sized.padding = metrics.window_padding;
-    sized.header_height = size_class == oa::ui::kit::SizeClass::compact
+    sized.header_height = size_class == oa::ui::kit::SizeClass::compact && !on_phone
                               ? header_height
                               : metrics.window_header_height;
     sized.body_top = header_top + sized.header_height + 1;
@@ -468,8 +443,16 @@ struct Sizes {
         header_mark.height
     };
     sized.nav = nav_metrics[std::min(static_cast<std::size_t>(size_class), nav_metrics.size() - 1)];
+    if (on_phone)
+        sized.nav.entry_height = oa::ui::kit::touch_target;
     sized.list_width = metrics.nav_width + sized.nav.extra_width;
     sized.hint_line_characters = static_cast<std::size_t>(metrics.hint_line_characters);
+    // The wider column holds as many more characters as it is wider.
+    if (on_phone)
+        sized.hint_line_characters += static_cast<std::size_t>(
+            std::max(phone.x - metrics.dialog_width, int32_t{0}) /
+            oa::ui::kit::estimated_character_width
+        );
     sized.footer_height = metrics.window_footer_height;
     sized.footer_button_height = metrics.control_height;
     sized.footer_rule_row = sized.dialog_height - edge - sized.footer_height - 1;
@@ -479,9 +462,10 @@ struct Sizes {
     sized.content_right = sized.dialog_width - edge - sized.padding;
     sized.content_width = sized.content_right - sized.content_left;
     sized.list_item_width = sized.list_width - 12;
-    sized.version_right = sized.dialog_width - edge - oa::ui::kit::compact_metrics.padding -
-                          oa::ui::kit::compact_metrics.button_height -
-                          oa::ui::kit::compact_metrics.header_gap;
+    sized.version_right =
+        sized.dialog_width - edge - oa::ui::kit::compact_metrics.padding -
+        (on_phone ? oa::ui::kit::touch_target : oa::ui::kit::compact_metrics.button_height) -
+        oa::ui::kit::compact_metrics.header_gap;
     sized.heading = {
         sized.content_left,
         sized.body_top + (heading_top - body_top),
@@ -541,51 +525,17 @@ struct Sizes {
     sized.scroll_hit = {sized.content_right, sized.view.y, sized.padding, sized.view.height};
     sized.page_step = sized.view.height - 3 * hint_line_height;
     sized.section_scroll = {sized.view, sized.scroll_well, sized.scroll_hit, sized.page_step};
-    sized.developer_list_rule =
-        developer_rule_for(sized.hint_line_characters) + (sized.first_row_top - first_row_top);
-    sized.developer_footer_rule = sized.footer_rule_row - 2 - button_height - developer_footer_gap -
-                                  label_line_height - developer_footer_gap;
-    sized.developer_view = {
-        sized.content_left,
-        sized.developer_list_rule + 1,
-        sized.content_width,
-        sized.developer_footer_rule - sized.developer_list_rule - 1
-    };
-    sized.developer_view_clip = {
-        sized.developer_view.x - focus_inset,
-        sized.developer_view.y,
-        sized.developer_view.width + 2 * focus_inset,
-        sized.developer_view.height
-    };
     sized.active_only_label = {
         sized.content_left,
-        sized.developer_footer_rule + developer_footer_gap,
+        sized.view.y,
         sized.content_width - switch_width - label_gap,
         label_line_height
     };
     sized.active_only_switch = {
-        sized.content_right - switch_width,
-        sized.developer_footer_rule + developer_footer_gap,
-        switch_width,
-        label_line_height
+        sized.content_right - switch_width, sized.view.y, switch_width, label_line_height
     };
     sized.restore_profile_button = {
-        sized.content_left,
-        sized.active_only_label.y + label_line_height + developer_footer_gap,
-        restore_profile_width,
-        button_height
-    };
-    sized.developer_scroll = {
-        sized.developer_view,
-        {sized.scroll_well.x,
-         sized.developer_view.y,
-         sized.scroll_well.width,
-         sized.developer_view.height},
-        {sized.scroll_hit.x,
-         sized.developer_view.y,
-         sized.scroll_hit.width,
-         sized.developer_view.height},
-        sized.developer_view.height - 3 * hint_line_height,
+        sized.content_left, sized.view.y, restore_profile_width, button_height
     };
     return sized;
 }
@@ -607,30 +557,61 @@ inline constexpr std::array<Sizes, 3> class_sizes{
     return class_sizes[index < class_sizes.size() ? index : 0];
 }
 
+/// Tells whether the dialog's rows have the modern look's controls: each as
+/// tall as its class's, with a hint always as far under its label. A phone's
+/// have them in either look, since a finger touches them.
+///
+/// @param dialog the dialog
+/// @return true in the modern look, and on a phone
+[[nodiscard]] inline bool tall_controls(const Dialog& dialog) noexcept {
+    return dialog.chosen.look == Look::modern || dialog.phone_room.x > 0;
+}
+
+/// Returns the metrics the dialog's controls are sized by.
+///
+/// @param sized the dialog's sizes
+/// @return its class's, or a phone's
+[[nodiscard]] constexpr const oa::ui::kit::Metrics& control_metrics(const Sizes& sized) noexcept {
+    return sized.phone ? oa::ui::kit::phone_metrics : oa::ui::kit::metrics_of(sized.size_class);
+}
+
 /// Returns the dialog's sizes at the size class it is laid out at
-/// (Dialog::size_class).
+/// (Dialog::size_class), or in the phone's room it fills (Dialog::phone_room).
 ///
 /// @param dialog the dialog
 /// @return its sizes
-[[nodiscard]] inline const Sizes& sizes_of(const Dialog& dialog) noexcept {
-    return sizes_of(dialog.size_class);
+[[nodiscard]] inline Sizes sizes_of(const Dialog& dialog) noexcept {
+    Sizes sized = dialog.phone_room.x > 0 && dialog.phone_room.y > 0
+                      ? make_sizes(dialog.size_class, dialog.phone_room)
+                      : sizes_of(dialog.size_class);
+    if (tall_controls(dialog)) {
+        const int32_t control = control_metrics(sized).control_height;
+        sized.list = {
+            control, control + 4, control, label_line_height, sized.hint_line_characters - 4, true
+        };
+        sized.active_only_label.height = control;
+        sized.active_only_switch.height = control;
+        sized.restore_profile_button.height = control;
+    }
+    return sized;
 }
 
-/// Gives a settings column the size class's control and field heights in the
-/// modern look at Regular and Large. Classic, and Compact in either look,
-/// keep the heights place_rows uses when these are 0.
+/// Gives a settings column the size class's control and field heights, and
+/// one place for every hint, in the modern look and on a phone. Classic
+/// keeps the heights place_rows uses when these are 0.
 ///
 /// @param[in,out] placement the column
 /// @param dialog the dialog, whose look decides
-/// @param size_class the class the dialog is laid out at
+/// @param sized the sizes the dialog is laid out at
 inline void modern_control_heights(
-    oa::ui::kit::RowPlacement& placement, const Dialog& dialog, oa::ui::kit::SizeClass size_class
+    oa::ui::kit::RowPlacement& placement, const Dialog& dialog, const Sizes& sized
 ) noexcept {
-    if (dialog.chosen.look != Look::modern || size_class == oa::ui::kit::SizeClass::compact)
+    if (!tall_controls(dialog))
         return;
-    const oa::ui::kit::Metrics& metrics = oa::ui::kit::metrics_of(size_class);
+    const oa::ui::kit::Metrics& metrics = control_metrics(sized);
     placement.control_height = metrics.control_height;
     placement.field_height = metrics.text_field_height;
+    placement.text_beside = true;
 }
 
 /// The dialog's sizes at Compact: 0.7.3's. The names below are its parts at
@@ -678,34 +659,12 @@ inline constexpr SourceRect scroll_well = compact_sizes.scroll_well;
 inline constexpr SourceRect scroll_hit = compact_sizes.scroll_hit;
 /// The rows Page Up and Page Down scroll, at Compact.
 inline constexpr int32_t page_step = compact_sizes.page_step;
-/// Where a section's rows scroll at Compact; Developer's list scrolls in
-/// developer_scroll.
+/// Where a section's rows scroll at Compact.
 inline constexpr ScrollArea section_scroll = compact_sizes.section_scroll;
-/// The row of the line over Developer's list, under its rows, at Compact.
-inline constexpr int32_t developer_list_rule = compact_sizes.developer_list_rule;
-/// The row of the line over the footer under Developer's list, at Compact.
-inline constexpr int32_t developer_footer_rule = compact_sizes.developer_footer_rule;
-/// The view Developer's list scrolls in, between the two lines, at Compact.
-inline constexpr SourceRect developer_view = compact_sizes.developer_view;
-/// What Developer's list is drawn clipped to, at Compact.
-inline constexpr SourceRect developer_view_clip = compact_sizes.developer_view_clip;
-/// Show Active Only's label, in the footer, at Compact.
-inline constexpr SourceRect active_only_label = compact_sizes.active_only_label;
-/// Show Active Only's switch, at the footer's right, at Compact.
-inline constexpr SourceRect active_only_switch = compact_sizes.active_only_switch;
-/// Restore profile values, under Show Active Only, at Compact.
-inline constexpr SourceRect restore_profile_button = compact_sizes.restore_profile_button;
-/// Where Developer's list scrolls, at Compact.
-inline constexpr ScrollArea developer_scroll = compact_sizes.developer_scroll;
-
-/// An area's or a hack's header in the list: its height.
-inline constexpr int32_t list_header_height = 20;
+/// An area's or a hack's header in the list, in the classic look: its height.
+inline constexpr int32_t list_header_height = ListSizes{}.header_height;
 /// A line of text under a hack (its summary, its scope, a note): its height.
 inline constexpr int32_t list_text_height = hint_line_height;
-/// A parameter's switch row: its height.
-inline constexpr int32_t list_toggle_height = 20;
-/// A parameter's slider row, its name and value over the slider: its height.
-inline constexpr int32_t list_slider_height = 2 + hint_line_height + 2 + slider_line_height + 2;
 /// The line naming a set or a list over its items: its height.
 inline constexpr int32_t list_heading_height = hint_line_height + 2;
 /// The rows over a hack's first line of text, and under its last row.
@@ -724,10 +683,6 @@ inline constexpr int32_t item_text_offset = 28;
 inline constexpr int32_t arrow_side = 5;
 /// The columns an area's count of hacks that are on keeps, at the row's right.
 inline constexpr int32_t area_count_width = 80;
-/// The most characters a line of a hack's summary holds, broken between
-/// words: what fits the columns under a hack in the small font.
-inline constexpr std::size_t summary_line_characters = 45;
-
 /// A drop-down's field: its width. It stands on its own line under the
 /// hint, as a slider's track does.
 inline constexpr int32_t choice_width = 200;
@@ -799,6 +754,9 @@ struct Row {
     /// clears it: the control stays and is drawn faded.
     SourceRect control_area{};
     SourceRect value{}; ///< a slider's value; empty for the others
+    /// Your files' buttons' widths, as they were measured for their words; 0
+    /// for the class's.
+    std::array<int32_t, folder_button_count> button_widths{};
 };
 
 /// The text the dialog shows for one of its own words: the interface
@@ -885,8 +843,7 @@ struct List {
 
 /// The open section's rows placed at its scroll offset, and the offset's range.
 struct ScrolledRows {
-    /// Placed `scroll` rows higher than at the section's top; Developer's
-    /// stay at its top, over its list.
+    /// Placed `scroll` rows higher than at the section's top.
     Rows rows;
     List list;                       ///< Developer's list, placed `scroll` rows higher
     ScrollArea area{section_scroll}; ///< where they scroll
@@ -894,10 +851,7 @@ struct ScrolledRows {
     int32_t limit{};                 ///< the most the section scrolls; 0 when its rows fit the view
     int32_t content_height{}; ///< rows from the first row's line to the end gap under the last
     /// Developer's footer as drawn: Show Active Only's label and switch and
-    /// Restore profile values, `scroll` rows higher. At the foot of the
-    /// section, still, where Developer's list scrolls under its rows; under
-    /// the list, moving with them, where Developer scrolls as one
-    /// (developer_scrolls_as_one).
+    /// Restore profile values, under the list and `scroll` rows higher.
     SourceRect active_only_label{};
     SourceRect active_only_switch{};     ///< Show Active Only's switch
     SourceRect restore_profile_button{}; ///< Restore profile values
@@ -1058,6 +1012,14 @@ void set_strip_level(EngineSettings& settings, Setting setting, std::size_t leve
 /// @param index the choice, clamped to the drop-down's
 void set_choice(Dialog& dialog, Setting setting, std::size_t index);
 
+/// Returns the rows of a drop-down's open list: Compact's, or a phone's.
+///
+/// @param sized the sizes the dialog is laid out at
+/// @return the rows
+[[nodiscard]] constexpr oa::ui::kit::MenuRows menu_rows(const Sizes& sized) noexcept {
+    return sized.phone ? oa::ui::kit::phone_menu : oa::ui::kit::MenuRows{};
+}
+
 /// Returns where a drop-down's open list lies: under its field, its left
 /// edge with the field's, as wide as the field and as tall as the items it
 /// shows, at most most_shown_choices, with a one-pixel border; over the
@@ -1065,31 +1027,33 @@ void set_choice(Dialog& dialog, Setting setting, std::size_t index);
 ///
 /// @param field the drop-down's field
 /// @param choices the choices it offers
-/// @param size_class the size class the dialog is laid out at, whose footer's line it keeps above
+/// @param sized the sizes the dialog is laid out at, whose footer's line it keeps above
 /// @return the list's rectangle
 [[nodiscard]] inline SourceRect choice_list(
-    const SourceRect& field,
-    std::size_t choices,
-    oa::ui::kit::SizeClass size_class = oa::ui::kit::SizeClass::compact
+    const SourceRect& field, std::size_t choices, const Sizes& sized = compact_sizes
 ) noexcept {
-    return oa::ui::kit::choice_menu(field, choices, sizes_of(size_class).footer_rule_row);
+    return oa::ui::kit::choice_menu(field, choices, sized.footer_rule_row, menu_rows(sized));
 }
 
 /// Returns how many items an open list shows at once.
 ///
 /// @param choices the choices it offers
-/// @return at most most_shown_choices
-[[nodiscard]] inline int32_t shown_choices(std::size_t choices) noexcept {
-    return oa::ui::kit::shown_choices(choices);
+/// @param sized the sizes the dialog is laid out at
+/// @return at most most_shown_choices, or a phone's fewer
+[[nodiscard]] inline int32_t
+shown_choices(std::size_t choices, const Sizes& sized = compact_sizes) noexcept {
+    return oa::ui::kit::shown_choices(choices, menu_rows(sized));
 }
 
 /// Returns one shown item's rectangle in an open list.
 ///
 /// @param list the list (choice_list)
 /// @param shown the item's place among those shown, from 0
+/// @param sized the sizes the dialog is laid out at
 /// @return the item's rectangle, inside the list's border
-[[nodiscard]] inline SourceRect choice_item(const SourceRect& list, int32_t shown) noexcept {
-    return oa::ui::kit::choice_item(list, shown);
+[[nodiscard]] inline SourceRect
+choice_item(const SourceRect& list, int32_t shown, const Sizes& sized = compact_sizes) noexcept {
+    return oa::ui::kit::choice_item(list, shown, menu_rows(sized));
 }
 
 /// The columns between two of Your files' buttons.
@@ -1105,17 +1069,28 @@ inline constexpr int32_t folder_buttons_width = folder_button_widths[0] + folder
 ///
 /// @param area the row's control area: the buttons together
 /// @param index the button, from 0 at the left
+/// @param widths the buttons' measured widths; 0 for the class's
 /// @return its rectangle
-[[nodiscard]] SourceRect folder_button(const SourceRect& area, std::size_t index) noexcept;
+[[nodiscard]] SourceRect folder_button(
+    const SourceRect& area,
+    std::size_t index,
+    const std::array<int32_t, folder_button_count>& widths = {}
+) noexcept;
 
 /// Returns the button of Your files under a point.
 ///
 /// @param area the row's control area
 /// @param x the point's column
 /// @param y the point's row
+/// @param widths the buttons' measured widths; 0 for the class's
 /// @return the button, from 0 at the left; folder_button_count for none,
 ///     as between two buttons
-[[nodiscard]] std::size_t folder_button_at(const SourceRect& area, int32_t x, int32_t y) noexcept;
+[[nodiscard]] std::size_t folder_button_at(
+    const SourceRect& area,
+    int32_t x,
+    int32_t y,
+    const std::array<int32_t, folder_button_count>& widths = {}
+) noexcept;
 
 /// Tells whether a switch setting is On, as its row reads it: each switch's
 /// row binds its own value, so a new switch is added in one place.
@@ -1231,7 +1206,26 @@ void wrap_hints(oa::ui::kit::RowView& shown, int32_t width, const TextWidth& mea
 /// @param[in,out] shown the row
 /// @param available_width the section's width
 /// @param measure a text's width in the small font
-void fit_control(oa::ui::kit::RowView& shown, int32_t available_width, const TextWidth& measure);
+/// @param dialog the dialog, whose look decides the room round a word
+void fit_control(
+    oa::ui::kit::RowView& shown,
+    int32_t available_width,
+    const TextWidth& measure,
+    const Dialog& dialog
+);
+
+/// Returns the room a row's hint is broken into lines for. With the modern
+/// look's controls a hint stands beside a control on the label line, in the
+/// label's columns; a control that would leave it less than two fifths of the
+/// section, such as a long strip of levels, drops under the hint instead.
+///
+/// @param[in,out] shown the row, its control already fitted to its captions
+/// @param available_width the section's width
+/// @param room the room of a hint across the whole section
+/// @param dialog the dialog
+/// @return the hint's room
+[[nodiscard]] int32_t
+hint_room(oa::ui::kit::RowView& shown, int32_t available_width, int32_t room, const Dialog& dialog);
 
 /// Widens a row's button, switch and lock to their captions, and moves what
 /// does not fit beside the label under it.
@@ -1244,7 +1238,8 @@ void fit_measured(
     oa::ui::kit::RowView& shown,
     int32_t available_width,
     const TextWidth& small,
-    const TextWidth* regular
+    const TextWidth* regular,
+    const Dialog& dialog
 );
 
 /// Returns a setting's row as the dialog shows it, read from its row spec:
@@ -1421,8 +1416,6 @@ struct ShownSection {
 /// The scroll group of the open section's rows. The arrows move the focus
 /// within a control's own group first (kit::focus_toward).
 inline constexpr int32_t section_group = 0;
-/// The scroll group of Developer's list.
-inline constexpr int32_t developer_list_group = 1;
 
 /// The control of an open drop-down list's first item: the items count down
 /// from it, under no_control, by their places in the list.
@@ -1452,17 +1445,6 @@ inline constexpr int32_t first_menu_item_control = no_control - 1;
 /// @return true while it shows the list
 [[nodiscard]] bool developer_page(const Dialog& dialog) noexcept;
 
-/// Tells whether Developer scrolls as one: its rows, its list, Show Active
-/// Only and Restore profile values in the section's own view, one under the
-/// other, at Compact, where a list of its own under the rows would show
-/// only a row or two. At Regular and Large the rows stay at the top, the
-/// list scrolls in a view of its own under them and the footer stays at the
-/// section's foot.
-///
-/// @param dialog the dialog
-/// @return true on Developer at Compact
-[[nodiscard]] bool developer_scrolls_as_one(const Dialog& dialog) noexcept;
-
 /// Places Developer's list: the areas, and under each open one its
 /// hacks, and under each open hack its summary, its scope, its notes and its
 /// parameters, as Show Active Only filters them.
@@ -1482,26 +1464,6 @@ inline constexpr int32_t first_menu_item_control = no_control - 1;
     const TextWidth* small_width = nullptr,
     const TextWidth* regular_width = nullptr,
     const Sizes* sizes = nullptr
-);
-
-/// Returns where Developer's list scrolls: its size class's
-/// (Sizes::developer_scroll), whose top is the row under the class's
-/// developer_list_rule, moved down to the row under Developer's rows
-/// wherever they end lower, as in a language whose hints take more lines or
-/// while a hint's lines lie further apart in the modern fonts. Its height,
-/// its well and the margin a press holds the bar in shrink by as much, and
-/// its page step.
-///
-/// Where Developer scrolls as one (developer_scrolls_as_one) it is the
-/// section's own (Sizes::section_scroll).
-///
-/// @param dialog the dialog, on Developer
-/// @return the view, the well, the margin and the page step
-[[nodiscard]] ScrollArea developer_list_scroll(
-    const Dialog& dialog,
-    const TextWidth* small_width = nullptr,
-    const Sizes* sizes = nullptr,
-    const TextWidth* regular_width = nullptr
 );
 
 /// Returns the row Developer's list starts at, unscrolled: the row under
@@ -1525,20 +1487,11 @@ inline constexpr int32_t first_menu_item_control = no_control - 1;
 /// @param by the rows it moves up; negative moves it down
 void scroll_list(List& list, int32_t by) noexcept;
 
-/// Moves Developer's rows, its list and its footer up together, as where
-/// Developer scrolls as one (developer_scrolls_as_one).
+/// Moves Developer's rows, its list and its footer up together.
 ///
 /// @param[in,out] open Developer's rows, list and footer
 /// @param by the rows they move up; negative moves them down
 void scroll_developer(ScrolledRows& open, int32_t by) noexcept;
-
-/// Returns the offset nearest the open one that shows one of the list's
-/// rows whole.
-///
-/// @param open Developer's list (open_rows)
-/// @param control the row's control
-/// @return the offset, 0 to the list's limit; the open one for no such row
-[[nodiscard]] int32_t list_scroll_showing(const ScrolledRows& open, int32_t control) noexcept;
 
 /// Returns the row of a list's control.
 ///
@@ -1556,8 +1509,10 @@ void scroll_developer(ScrolledRows& open, int32_t by) noexcept;
 /// character.
 ///
 /// @param summary the summary, UTF-8
+/// @param characters the most characters a line holds (ListSizes)
 /// @return the lines, in order
-[[nodiscard]] std::vector<std::string> summary_lines(std::string_view summary);
+[[nodiscard]] std::vector<std::string>
+summary_lines(std::string_view summary, std::size_t characters = ListSizes{}.summary_characters);
 
 /// Returns a text in the characters the game's fonts hold: a degree sign,
 /// a middle dot, a multiplication sign and a plus-minus sign as " degrees",
@@ -1957,7 +1912,7 @@ inline constexpr std::string_view user_folder_hint_text =
 /// What the header says while a shared game keeps running.
 inline constexpr std::string_view shared_game_text = "Shared game - still running";
 /// Restore defaults' caption.
-inline constexpr std::string_view restore_text = "RESTORE DEFAULTS";
+inline constexpr std::string_view restore_text = "Restore defaults";
 /// Cancel's caption.
 inline constexpr std::string_view cancel_text = "Cancel";
 /// OK's caption.
@@ -1978,12 +1933,14 @@ inline constexpr int32_t version_gap = 8;
 inline constexpr std::string_view close_x_text = "Close";
 
 /// Returns the header's close mark, the same square at every size class,
-/// in the place a window keeps for its close button.
+/// in the place a window keeps for its close button. A phone's is
+/// kit::touch_target across.
 ///
 /// @param sized the dialog's sizes
 /// @return the button
 [[nodiscard]] constexpr SourceRect header_close_button(const Sizes& sized) noexcept {
-    const int32_t side = oa::ui::kit::compact_metrics.button_height;
+    const int32_t side =
+        sized.phone ? oa::ui::kit::touch_target : oa::ui::kit::compact_metrics.button_height;
     return {
         sized.dialog_width - edge - oa::ui::kit::compact_metrics.padding - side,
         header_top + (sized.header_height - side) / 2,

@@ -114,6 +114,10 @@ struct LayerView {
     /// side column's scale: the touch controls are on and the window is
     /// phone class.
     bool fit_safe_area{};
+    /// Settings and the Library fill the whole room, their controls as tall
+    /// as a finger needs: the touch controls are on, and the front end's room
+    /// is a phone's (window_placement::phone_room) or fit_safe_area is set.
+    bool phone{};
     /// The room the screens have, in points, with its size class and scale.
     /// On the front end: the window's canvas less its safe insets while the
     /// game has touch controls, divided by the scale (kit::frame_of), its
