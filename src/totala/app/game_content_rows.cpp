@@ -319,9 +319,12 @@ void name_played_folder(settings::Dialog& dialog, const ManagedContent& content)
     if (hooks.installed == nullptr)
         return;
     const GameRow& row = game_row(content.game);
-    fs::path folder = hooks.installed(hooks.context, row.full);
+    // The demo may run while the full game is installed too.
+    const auto games = oa::ui::game_switch::current_games();
+    const bool demo = games.rows[static_cast<std::size_t>(row.demo)].playing;
+    fs::path folder = hooks.installed(hooks.context, demo ? row.demo : row.full);
     if (folder.empty())
-        folder = hooks.installed(hooks.context, row.demo);
+        folder = hooks.installed(hooks.context, demo ? row.full : row.demo);
     if (folder.empty())
         return;
     std::error_code error;

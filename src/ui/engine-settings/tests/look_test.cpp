@@ -178,7 +178,7 @@ void every_hint_stands_as_far_from_its_label_and_its_control() {
                 const bool under = row.control_area.y >= last.y + last.height;
                 const bool control_gap =
                     !under || row.control_area.width <= 0 ||
-                    row.control_area.y - (last.y + last.height) >= kit::control_gap;
+                    row.control_area.y - (last.y + last.height) == kit::control_gap;
                 OA_CHECK(control_gap);
                 if (!label_gap || !control_gap)
                     std::cerr << "class " << static_cast<int>(size_class) << " section "
@@ -362,6 +362,19 @@ void the_section_list_stands_whole_where_it_nearly_fits() {
         settings::set_dialog_size_class(dialog, size_class);
         const auto nav = geometry::nav_layout(dialog);
         OA_CHECK(nav.limit == 0);
+    }
+    // The game's own three pages stand under its name. Compact has no room for
+    // so many and scrolls.
+    std::vector<settings::RegisteredPage> own(3);
+    for (std::size_t at = 0; at < own.size(); ++at) {
+        own[at].id = "own-" + std::to_string(at);
+        own[at].title = "Own";
+        own[at].owner = "Kingdoms";
+    }
+    settings::set_registered_pages(dialog, own, {});
+    for (const kit::SizeClass size_class : {kit::SizeClass::regular, kit::SizeClass::large}) {
+        settings::set_dialog_size_class(dialog, size_class);
+        OA_CHECK(geometry::nav_layout(dialog).limit == 0);
     }
 }
 

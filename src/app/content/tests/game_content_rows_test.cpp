@@ -3,7 +3,8 @@
 
 // What Settings' Game Content says of a bundle the player's copy does not
 // hold: "Installed" when the game plays it from the folder it was found in, as
-// the Library says, and "not added" when no folder has it.
+// the Library says, and "not added" when no folder has it. The page also names
+// the folder the game in play reads, the demo's while the demo is played.
 #include "game_content_rows.hpp"
 #include "startup_stand_ins.hpp"
 
@@ -31,6 +32,8 @@ namespace settings = oa::ui::engine_settings;
 struct Found {
     fs::path kingdoms{};
     fs::path totala{};
+    fs::path demo{};              ///< Total Annihilation's demo
+    Slot playing{Slot::kingdoms}; ///< what runs
 };
 
 /// Binds a shell that found the games in some folders.
@@ -43,7 +46,15 @@ void bind(Found& found) {
         const auto& places = *static_cast<const Found*>(context);
         if (slot == Slot::kingdoms)
             return places.kingdoms;
+        if (slot == Slot::totala_demo)
+            return places.demo;
         return slot == Slot::totala ? places.totala : fs::path{};
+    };
+    hooks.read = [](void* context) {
+        oa::ui::library::Games games;
+        const Slot playing = static_cast<const Found*>(context)->playing;
+        games.rows[static_cast<std::size_t>(playing)].playing = true;
+        return games;
     };
     oa::ui::game_switch::set_switch_hooks(hooks);
 }
@@ -131,9 +142,45 @@ void a_bundle_the_game_plays_is_installed() {
     fs::remove_all(root);
 }
 
+/// The page names the folder the game in play was found in, and says whether
+/// it is the player's own copy.
+void the_page_names_the_folder_in_play() {
+    const fs::path root =
+        fs::weakly_canonical(oa::test::make_scratch_directory("game-content-folder"));
+    const fs::path player = root / "player";
+    const Options options;
+    const auto content = managed_content_of(GameId::totala, player, options);
+    OA_CHECK(!content.folder.empty());
+    const fs::path copy = content.folder / "totala";
+    for (const fs::path& folder : {root / "full", root / "demo", copy})
+        fs::create_directories(folder);
+    Found found;
+    found.totala = root / "full";
+    found.demo = root / "demo";
+    bind(found);
+    const auto named = [&content](const fs::path& folder, bool own) {
+        settings::Dialog dialog;
+        fill_game_content(dialog, content);
+        finish_game_content();
+        OA_CHECK(dialog.game_content_folder == oa::platform::path_to_utf8(folder));
+        OA_CHECK(dialog.game_content_own_copy == own);
+    };
+    found.playing = Slot::totala;
+    named(root / "full", false);
+    // The demo runs with the full game installed beside it.
+    found.playing = Slot::totala_demo;
+    named(root / "demo", false);
+    found.playing = Slot::totala;
+    found.totala = copy;
+    named(copy, true);
+    oa::ui::game_switch::set_switch_hooks({});
+    fs::remove_all(root);
+}
+
 } // namespace
 
 int main() {
     a_bundle_the_game_plays_is_installed();
+    the_page_names_the_folder_in_play();
     return oa::test::check_exit_status();
 }

@@ -843,6 +843,30 @@ int32_t pill_width_of(const Building& building, const kit::PillLook& look) {
            icons_room + icons * icon_inset;
 }
 
+/// Returns the height of a pill that is pressed, an expansion's or a tag's in
+/// the details: a chip's, or on a phone what a finger needs.
+///
+/// @param metrics the metrics
+/// @return the height, in points
+int32_t pressed_pill_height(const kit::Metrics& metrics) {
+    return metrics.filter_chip_height >= kit::touch_target ? metrics.filter_chip_height
+                                                           : chip_height(metrics);
+}
+
+/// Returns the width of a pill that is pressed: its own, or on a phone at
+/// least what a finger needs.
+///
+/// @param building the layout
+/// @param look the pill
+/// @param sides the columns it takes over its own width
+/// @return the width, in points
+int32_t pressed_pill_width(const Building& building, const kit::PillLook& look, int32_t sides) {
+    const int32_t width = pill_width_of(building, look) + sides;
+    return building.metrics->filter_chip_height >= kit::touch_target
+               ? std::max(width, kit::touch_target)
+               : width;
+}
+
 /// Returns a tag chip's width in a row: its state icon's side, or its words
 /// with a chip's side either side of them, as the kit's row draws it with
 /// the Library's spacing (row_spacing).
@@ -2663,7 +2687,7 @@ int32_t add_filter_row(
         look.hovered = hovered(building, pill.id);
         look.focused = focused(building, pill.id);
         const int32_t sides = metrics.space;
-        const kit::Rect rect = place(pill_width_of(building, look) + sides);
+        const kit::Rect rect = place(pressed_pill_width(building, look, sides));
         look.text =
             cut(building, kit::FontRole::small, pill.caption, rect.width - 2 * chip_side(metrics));
         const std::size_t before = building.list.controls.size();
@@ -4228,7 +4252,7 @@ int32_t add_detail_tags(
     if (tags == nullptr || tags->empty() || width <= 0)
         return top;
     const kit::Metrics& metrics = *building.metrics;
-    const int32_t height = chip_height(metrics);
+    const int32_t height = pressed_pill_height(metrics);
     int32_t x = left;
     int32_t y = top;
     const std::size_t count = std::min(tags->size(), controls::most_detail_tags);
@@ -4246,7 +4270,7 @@ int32_t add_detail_tags(
         const kit::ControlId id = controls::first_detail_tag + static_cast<kit::ControlId>(index);
         look.hovered = hovered(building, id);
         look.focused = focused(building, id);
-        const int32_t across = pill_width_of(building, look);
+        const int32_t across = pressed_pill_width(building, look, 0);
         if (index > 0 && x > left && x + across > left + width) {
             x = left;
             y += height + metrics.chip_gap;
@@ -6399,16 +6423,6 @@ std::string fit_pill_text(
     return fitted;
 }
 
-/// Returns an expansion pill's height: a chip's, or on a phone what a finger
-/// needs, as every pill there is pressed.
-///
-/// @param metrics the metrics
-/// @return the height, in points
-int32_t expansion_pill_height(const kit::Metrics& metrics) {
-    return metrics.filter_chip_height >= kit::touch_target ? metrics.filter_chip_height
-                                                           : chip_height(metrics);
-}
-
 /// One row of expansion pills, measured before it is placed.
 struct ExpansionRow {
     std::vector<std::size_t> indexes{};
@@ -6435,7 +6449,7 @@ wrap_expansions(const Building& building, const ActiveContent& content, int32_t 
     ExpansionWrap wrap;
     const int32_t room = std::max(inner, int32_t{0});
     const int32_t gap = metrics.chip_gap;
-    const int32_t pill_height = expansion_pill_height(metrics);
+    const int32_t pill_height = pressed_pill_height(metrics);
     ExpansionRow row;
     int32_t across = 0;
     for (std::size_t index = 0; index < content.pills.size(); ++index) {
@@ -6540,7 +6554,7 @@ int32_t expansions_height(
     if (!hint_lines.empty())
         stack += (placed ? metrics.slider_gap : 0) + hint_lines_height(building, hint_lines.size());
     if (reserve_button)
-        stack += std::max(metrics.control_height - expansion_pill_height(metrics), int32_t{0});
+        stack += std::max(metrics.control_height - pressed_pill_height(metrics), int32_t{0});
     return stack + 2 * inset;
 }
 
@@ -6563,7 +6577,7 @@ void place_expansions(
     const int32_t inner_width = std::max(tile.width - 2 * inset, int32_t{0});
     const ExpansionWrap wrap = wrap_expansions(building, content, inner_width);
     int32_t row_y = tile.y + inset;
-    const int32_t pill_height = expansion_pill_height(metrics);
+    const int32_t pill_height = pressed_pill_height(metrics);
     for (const ExpansionRow& row : wrap.rows) {
         int32_t column = inner_left;
         const int32_t band = std::max(row.band, pill_height);

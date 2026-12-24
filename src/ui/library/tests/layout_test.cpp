@@ -9851,7 +9851,8 @@ void a_registry_card_has_room() {
 }
 
 /// A phone's window is the whole room, and everything in it that is pressed
-/// is as tall as a finger needs, on every tab and with a drop-down open.
+/// is as tall and as wide as a finger needs, on every tab, with a drop-down
+/// open and in an entry's details.
 void a_phones_window_fills_its_room_with_controls_a_finger_can_touch() {
     kit::Frame frame;
     frame.area = {0, 0, 852, 393};
@@ -9874,26 +9875,36 @@ void a_phones_window_fills_its_room_with_controls_a_finger_can_touch() {
           lib::Tab::registries}) {
         lib::Library library = with_ridge();
         lib::set_tab(library, tab);
-        for (const lib::MenuKind menu :
-             {lib::MenuKind::none, lib::MenuKind::replay_sort, lib::MenuKind::replay_kind}) {
-            lib::ScreenState state;
-            state.menu = menu;
+        const auto check = [&](const lib::ScreenState& state) {
             for (const kit::Control& control : laid_out(library, state, frame).controls) {
                 if (control.kind == kit::ControlKind::scroll_bar ||
                     control.kind == kit::ControlKind::area)
                     continue;
-                const bool tall = control.rect.height >= kit::touch_target;
-                OA_CHECK(tall);
-                if (!tall)
+                const bool holds = control.rect.height >= kit::touch_target &&
+                                   control.rect.width >= kit::touch_target;
+                OA_CHECK(holds);
+                if (!holds)
                     std::fprintf(
                         stderr,
-                        "tab %d: %s is %d points high\n",
+                        "tab %d: %s is %d by %d points\n",
                         static_cast<int>(tab),
                         control.name.c_str(),
+                        static_cast<int>(control.rect.width),
                         static_cast<int>(control.rect.height)
                     );
             }
+        };
+        for (const lib::MenuKind menu :
+             {lib::MenuKind::none, lib::MenuKind::replay_sort, lib::MenuKind::replay_kind}) {
+            lib::ScreenState state;
+            state.menu = menu;
+            check(state);
         }
+        // The chosen entry's details, with its tags.
+        library.details_open = true;
+        lib::ScreenState details;
+        details.details_page = true;
+        check(details);
     }
 }
 

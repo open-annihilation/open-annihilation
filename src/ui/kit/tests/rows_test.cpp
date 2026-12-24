@@ -863,7 +863,7 @@ void hints_stand_one_gap_from_their_label_and_control() {
             continue;
         if (row.control_area.y >= last.y + last.height) {
             ++under;
-            OA_CHECK(row.control_area.y - (last.y + last.height) >= kit::control_gap);
+            OA_CHECK(row.control_area.y - (last.y + last.height) == kit::control_gap);
         } else {
             ++beside;
             OA_CHECK(row.control_area.height == 28);
