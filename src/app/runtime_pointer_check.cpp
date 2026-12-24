@@ -1942,7 +1942,21 @@ void Runtime::check_pointer_picks() {
             game.cursor_feature >= OA_PLOT_FEATURE_RESERVED,
         "found no open ground beside the unit info panel"
     );
+    // Over the panel the cursor is the arrow, whatever the battlefield behind it holds; with MOVE
+    // armed, the open ground beside the panel shows the Move cursor.
     open_info_with_commander();
+    match_command_ = MatchCommand::move;
+    move_to(beside_info_x, beside_info_y);
+    require_pick(
+        shown_match_cursor() == static_cast<uint8_t>(input::OrderCursor::move),
+        "with MOVE armed, open ground beside the unit info panel does not show the Move cursor"
+    );
+    move_to(static_cast<float>(info_area->x + 2), static_cast<float>(info_area->y + 2));
+    require_pick(
+        shown_match_cursor() == static_cast<uint8_t>(input::OrderCursor::normal),
+        "the cursor over the unit info panel is not the arrow"
+    );
+    match_command_ = MatchCommand::none;
     click(
         SDL_BUTTON_RIGHT, static_cast<float>(info_area->x + 2), static_cast<float>(info_area->y + 2)
     );
