@@ -1141,6 +1141,52 @@ def install_from_switcher(game):
     print("Install asks for the missing game alone, Cancel keeps the running one, and Next plays it")
 
 
+def added_game_keeps_answers(game):
+    """Total Annihilation is added to Kingdoms. Next in both welcomes changes no answer."""
+    import check_native_automation as automation
+    import check_native_automation_settings as ta_settings
+
+    kept = ['"open-annihilation.language" "system"',
+            '"open-annihilation.install-id.coreprime" "off"',
+            '"open-annihilation.update-check" "when-asked"',
+            '"open-annihilation.content-updates" "never"']
+    names = [line.split(" ")[0] for line in kept]
+    with tempfile.TemporaryDirectory() as home:
+        root, env, prefs = fresh_home(home)
+        located = env.pop("OA_GAME_DIR")
+        header = native_offline.preferences_text().splitlines()[0]
+        prefs.write_text("\n".join([header, *kept, '"open-annihilation.last-game" "kingdoms"\n']),
+                         encoding="utf-8")
+        script = root / "input.json"
+        tab, press = tap("key", "tab"), tap("key", "accept")
+        # Each step of Kingdoms' welcome opens on its choice, and Return goes on.
+        steps = [press] * 3 + [tap("touch", "accept", (544, 36)), tap("touch", "accept", (505, 150))]
+        script.write_text(json.dumps(dict(
+            setup=dict(events=press + tab * 4 + press, locate=[located]),
+            steps=[dict(frame=frame, events=events) for frame, events in enumerate(steps, 5)]
+        )), encoding="utf-8")
+        command = [game, "--game-dir", env["OA_KINGDOMS_GAME_DIR"], "--skip-intro", "--mute",
+                   "--first-run", "--resolution", "640x480", "--preferences-file", str(prefs),
+                   "--user-folder", str(root / "player"), "--input-events", str(script)]
+        with driven_run(command, root, env, "An added game") as (client, lines):
+            # The step opens with the focus on the choice that is made.
+            choice = ta_settings.wait_control(client, "oa.first-run.online.not-now")
+            if not choice.get("focused"):
+                raise automation.AutomationFailure(f"The step did not open on Not now: {choice}")
+            ta_settings.click(client, "oa.first-run.online.next")
+            ta_settings.wait_control(client, "oa.first-run.buttons.start")
+            in_order("".join(lines), ["first-run: showing step language",
+                                      "first-run: showing step online",
+                                      "first-run: showing step buttons", "OA setup game 1 of 2",
+                                      "first-run: showing step online",
+                                      "first-run: showing step buttons"], "An added game")
+        saved = prefs.read_text(encoding="utf-8").splitlines()
+        left = [line for line in saved if line.split(" ")[0] in names]
+        if sorted(left) != sorted(kept):
+            sys.exit(f"An added game: Next stored {left} over {kept}")
+    print("A game that is added keeps the answers the first one's player gave")
+
+
 def main():
     """Use SDL for the locked run and headless dispatch for a full switch."""
     locked = "--locked" in sys.argv
@@ -1157,6 +1203,7 @@ def main():
         copy_kingdoms(sys.argv[1])
         install_copies(sys.argv[1])
         install_from_switcher(sys.argv[1])
+        added_game_keeps_answers(sys.argv[1])
         shared_choices(sys.argv[1])
     demo = os.environ.get("OA_KINGDOMS_DEMO_DIR")
     if not locked and demo and (Path(demo) / "demo.hpi").is_file():

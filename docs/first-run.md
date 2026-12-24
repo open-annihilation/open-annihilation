@@ -118,7 +118,9 @@ carousel, a download's status, the step line, and **Skip** or **Quit**,
 **Back** and **Next**. Turning to a language the game cannot read yet
 puts those words back in the language in use, and nothing is downloaded
 just to preview one. The other two steps stay in the language in use
-until the player chooses. Choosing a built-in language, or
+until the player chooses. **Next** on the language in use keeps the
+stored one, such as System default; with none stored, it stores that
+language. Choosing a built-in language, or
 an installed one the game can show, switches at once and the whole game
 is drawn again in that language. The carousel is a ring: left from the
 first card goes to the last, and right from the last goes to the first,
@@ -388,10 +390,14 @@ lines, and what the install ID is, as
 - Get language packs, mods and map packs from Core Prime.
 - OA checks for updates when it starts and when the Library opens.
 
-**Turn on online features** is selected to start with. **Next** then leaves
-Check for content updates at Automatically, sets Check for updates to
-Automatically, and leaves Core Prime's install ID on. It does not make an
-ID: the next download does.
+The step opens on the stored answer, in both games. It is **Not now** when
+Check for content updates is Never or Core Prime's install ID is off, and
+**Turn on online features** otherwise, as for a player who has never
+answered. **Next** on that answer stores nothing, so what
+[Settings](settings.md) holds, such as Check for updates at Only when I
+ask, stays. **Turn on online features**, chosen over Not now, sets Check for
+content updates and Check for updates to Automatically, and turns Core
+Prime's install ID on. It does not make an ID: the next download does.
 **Not now** sets Check for content updates to Never, sets Check for updates
 to Never, and turns Core Prime's install ID off, which forgets an ID a
 language pack made on the first step. Built-in languages, and files you

@@ -144,6 +144,49 @@ void a_card_follows_its_download() {
     OA_CHECK(shown().pack == PackState::offline);
 }
 
+/// Next stores the language the player turned to. On the card the step opened
+/// on it stores one only when none is stored yet.
+void next_stores_a_language_that_was_chosen() {
+    first_run::Session session;
+    oa::platform::preferences::Values values;
+    const auto open = [&session](std::string_view shown) {
+        const std::vector offered{pack("xa", "Plain", true)};
+        content::show_language_cards(
+            session,
+            content::language_cards({.shown = shown, .offered = offered}),
+            CatalogueNote::none,
+            true
+        );
+    };
+    const auto stores = [&] {
+        const auto* card = content::language_to_store(session, values);
+        return card != nullptr ? card->tag : std::string();
+    };
+    OA_CHECK(stores().empty());
+    open("de");
+    OA_CHECK(stores() == "de");
+    // The system's language stays the system's, and a language this run does
+    // not show stays stored.
+    for (const char* stored : {"system", "de", "zh-Hans"}) {
+        values["open-annihilation.language"] = stored;
+        OA_CHECK(stores().empty());
+    }
+    session.carousel.selected = 0;
+    OA_CHECK(stores() == "en");
+    // The last card is a pack that is not installed.
+    session.carousel.selected = static_cast<int32_t>(session.model.cards.size()) - 1;
+    OA_CHECK(stores().empty());
+    // The language in use has no card, so the step opened on the first.
+    session = {};
+    open("zh-Hans");
+    OA_CHECK(stores().empty());
+    session.carousel.selected = 1;
+    OA_CHECK(stores() == "de");
+    values["open-annihilation.language"] = " ";
+    session.carousel.selected = 0;
+    OA_CHECK(stores() == "en");
+}
+
 /// The first cards put the language in use in the middle. Later the card the
 /// player turned to stays there, whatever comes before it.
 void the_card_in_the_middle_stays() {
@@ -182,5 +225,6 @@ int main() {
     a_game_is_offered_what_it_can_draw();
     a_card_follows_its_download();
     the_card_in_the_middle_stays();
+    next_stores_a_language_that_was_chosen();
     return oa::test::check_exit_status();
 }

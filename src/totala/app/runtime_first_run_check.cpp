@@ -6,7 +6,8 @@
 // (missing, then Retry), quits, and shows again because the welcome was not
 // recorded. The second walk stays in
 // Deutsch, copies a small fixture install into the player's folder, checks
-// it, then applies both online choices. The pack cannot be signed as Core
+// it, then applies both online choices. Then SHOW AGAIN brings the welcome
+// back over several stored answers, which Next on every step keeps. The pack cannot be signed as Core
 // Prime, so the registry is the made-up one Ridge and the setup reads it
 // only while this check runs. The named game folder is not copied.
 //
@@ -22,6 +23,7 @@
 #include "oa/app/content/settings.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/runtime.hpp"
+#include "oa/app/update/check.hpp"
 #include "oa/base/sha256.hpp"
 #include "oa/base/signing/ed25519.hpp"
 #include "oa/data/catalogue/check.hpp"
@@ -775,6 +777,68 @@ void Runtime::check_first_run() {
         setup() == nullptr && oa_layer().waiting(kScreen) == nullptr,
         "the setup showed again after it was finished"
     );
+
+    // Next on every step keeps each stored answer. The game shows Deutsch, so
+    // the language in the middle is not the one the second and third store.
+    struct Stored {
+        std::string_view language;
+        std::string_view content_updates;
+        std::string_view install_id;
+        std::string_view update_check;
+        bool online;
+    };
+
+    constexpr std::array stored_answers{
+        Stored{"de", "never", "off", "never", false},
+        Stored{"system", "library", "", "when-asked", true},
+        Stored{"zh-Hans", "library", "", "never", true},
+        Stored{"de", "never", "", "when-asked", false},
+        Stored{"de", "library", "off", "when-asked", false},
+        Stored{"de", "", "", "", true},
+    };
+    const std::string install_id = content::install_id_key("coreprime");
+    // SHOW AGAIN is a player's own welcome, with neither the game's steps nor
+    // the check's registry.
+    options_.check_first_run = false;
+    for (const Stored& answers : stored_answers) {
+        const std::array<std::pair<std::string_view, std::string_view>, 4> kept{{
+            {settings::key::language, answers.language},
+            {content::content_updates_key, answers.content_updates},
+            {install_id, answers.install_id},
+            {settings::key::update_check, answers.update_check},
+        }};
+        for (const auto& [key, value] : kept) {
+            preference_values_.erase(std::string(key));
+            if (!value.empty())
+                preference_values_[std::string(key)] = std::string(value);
+        }
+        forget_first_run();
+        options_.first_run = true;
+        const auto deadline = std::chrono::steady_clock::now() + kWait;
+        while (setup() == nullptr) {
+            require(!deadline_passed(deadline), "SHOW AGAIN did not show the welcome");
+            pump();
+        }
+        click("first-run.language.next");
+        const std::optional<kit::Control> on = control_named("first-run.online.on");
+        const std::optional<kit::Control> off = control_named("first-run.online.not-now");
+        require(on.has_value() && off.has_value(), "the welcome's online step did not show");
+        require(
+            on->checked == answers.online && off->checked != answers.online,
+            "the online step did not open on the stored answer"
+        );
+        click("first-run.online.next");
+        click("first-run.buttons.start");
+        options_.first_run = false;
+        require(setup() == nullptr, "Start playing left the welcome showing");
+        for (const auto& [key, value] : kept)
+            require(
+                preference(key) == value,
+                "Next stored \"" + preference(key) + "\" over \"" + std::string(value) + "\" as " +
+                    std::string(key)
+            );
+    }
+    std::cout << "first-run check: Next kept every stored answer" << std::endl;
     std::cout << "first-run check: passed\n" << std::flush;
 }
 

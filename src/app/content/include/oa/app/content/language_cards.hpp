@@ -133,6 +133,21 @@ bool show_language_cards(
 [[nodiscard]] const ui::first_run::Card*
 centred_language(const ui::first_run::Session& session) noexcept;
 
+/// Returns the language Next on the language step stores, for either game.
+///
+/// Next on the card the step opened on is no choice once a language is
+/// stored: the system's stays the system's, and one this run or this game
+/// cannot show is kept. That card is the language in use, or the first card
+/// when the step lists none in use. With none stored, Next stores it.
+///
+/// @param session the setup
+/// @param values the preference values
+/// @return the card; null when Next stores none, as for a pack that is not
+///     installed
+[[nodiscard]] const ui::first_run::Card* language_to_store(
+    const ui::first_run::Session& session, const platform::preferences::Values& values
+);
+
 /// Stops the download of the card in the middle.
 ///
 /// @param[in,out] downloads the queue

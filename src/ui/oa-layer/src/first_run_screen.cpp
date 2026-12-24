@@ -124,6 +124,7 @@ bool replace(Kept& kept, const Value& value) {
 FirstRunScreen::FirstRunScreen(const OaLayer& layer, first_run::Model opening, Host host)
     : layer_(layer), host_(std::move(host)), ticked_(now()) {
     session_.model = std::move(opening);
+    online_kept_ = session_.model.online_on;
     session_.by_keys = session_.model.opened_by_key;
     session_.model.sample_text = oa::ui::library::TextHooks{nullptr, sample_word};
     session_.model.sample_games = oa::ui::game_switch::current_games();
@@ -301,9 +302,10 @@ void FirstRunScreen::move_to(first_run::Step next, bool back) {
 
 bool FirstRunScreen::advance() {
     auto& model = session_.model;
-    if (model.step == first_run::Step::online)
-        host_.choose_online(model.online_on);
-    else if (
+    if (model.step == first_run::Step::online) {
+        if (replace(online_kept_, model.online_on))
+            host_.choose_online(model.online_on);
+    } else if (
         model.step != first_run::Step::buttons && host_.leave_step && !host_.leave_step(session_)
     )
         return false;

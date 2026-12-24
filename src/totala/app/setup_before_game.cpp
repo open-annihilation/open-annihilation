@@ -2897,7 +2897,8 @@ SetupBefore run_setup_before_game(
             break;
         case first_run::Ask::advance:
             if (session.model.step == first_run::Step::language) {
-                apply_selected_language(session, options, shown_tag);
+                if (content::language_to_store(session, offers.values) != nullptr)
+                    apply_selected_language(session, options, shown_tag);
                 if (offers.downloads)
                     offers.downloads->set_language(shown_tag);
                 session.model.step = first_run::Step::game;

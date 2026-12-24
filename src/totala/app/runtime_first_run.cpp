@@ -456,11 +456,9 @@ class FirstRunHost::Pages {
     bool leave_step(first_run::Session& session) {
         switch (session.model.step) {
         case first_run::Step::language: {
-            if (const first_run::Card* card = content::centred_language(session)) {
-                const languages::Language* known = languages::find_by_tag(card->tag);
-                if (known != nullptr && languages::playable(*known))
-                    switch_language(runtime_, card->tag);
-            }
+            if (const first_run::Card* card =
+                    content::language_to_store(session, runtime_.preference_values_))
+                switch_language(runtime_, card->tag);
             return true;
         }
         case first_run::Step::game:
@@ -606,6 +604,7 @@ class FirstRunHost::Pages {
 std::unique_ptr<FirstRunScreen> FirstRunHost::make_screen(Runtime& runtime, first_run::Step step) {
     first_run::Model opening;
     opening.step = step;
+    opening.online_on = content::online_features_on(runtime.preference_values_);
     // The check walks all five steps on this screen. A staged game or
     // copying step is part of that walk too. Anything else follows the
     // walk this start is on: the welcome, or the setup after a copy.

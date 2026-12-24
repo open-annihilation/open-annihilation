@@ -15,7 +15,8 @@ tour. A language chosen on the first step is the game's from there on, and so
 is a pack that a registry on 127.0.0.1 serves, once it has arrived. Until
 then the language step takes no press on Next. With online features turned off
 the language step says that packs stay offline. SHOW AGAIN in Settings brings
-the tour back.
+the tour back. Next on every step keeps each answer that is stored, as the
+first game's welcome left it for the game that is added later.
 """
 
 import argparse
@@ -46,6 +47,10 @@ FORCED = ("--first-run",)
 TOTALA = '"open-annihilation.first-run" "done"'
 KINGDOMS = '"open-annihilation.kingdoms.first-run" "done"'
 GERMAN_STORED = '"open-annihilation.language" "de"'
+# The preferences the steps store, and a profile's first line.
+ANSWERS = ("open-annihilation.language", "open-annihilation.content-updates",
+           "open-annihilation.install-id.coreprime", "open-annihilation.update-check")
+HEADER = native_offline.preferences_text().splitlines()[0]
 CHOSEN = "first-run.language.next"
 GERMAN = "first-run.language.card.de"
 CHOOSE_IN_GERMAN = "Wähle deine Sprache."
@@ -280,13 +285,6 @@ def check_ways(command, keep):
                     tour=[LANGUAGE, ONLINE])
     require_marks(skipped, TOTALA, KINGDOMS, '"open-annihilation.update-check" "never"')
 
-    # Next stores the whole choice where only part of it was stored.
-    partly = run("ways: partly on", chosen, online.press(NEXT), stored="".join(
-        (native_offline.preferences_text("library"), TOTALA, "\n")))
-    partly.require(tour=[LANGUAGE, ONLINE, BUTTONS])
-    require_marks(partly, '"open-annihilation.content-updates" "automatically"',
-                  '"open-annihilation.update-check" "automatically"')
-
     # Escape and Back have nothing to go back to on the first step, and Escape ends the last.
     walk = [ESCAPE, language.press(BACK_OF_LANGUAGE), chosen, online.press(NEXT)]
     last = run("ways: keys", *walk, ESCAPE)
@@ -299,6 +297,40 @@ def check_ways(command, keep):
     first.require(screens=["oa_first_run"], tour=[LANGUAGE, ONLINE, LANGUAGE])
     entered = run("ways: enter", *walk, ENTER)
     entered.require(screens=["oa_first_run", "mainmenu1"], tour=last.tour)
+
+
+def answers(language, content, install_id, update):
+    """The lines that store these answers of the welcome; None stores none."""
+    kept = zip(ANSWERS, (language, content, install_id, update))
+    return [f'"{name}" "{value}"' for name, value in kept if value is not None]
+
+
+# What a player may have stored before the welcome shows, none of it what a
+# first start has. The pack is not installed, so the game shows English.
+KEPT = (answers("de", "never", "off", "when-asked"),
+        answers("system", "library", None, "when-asked"),
+        answers(PACK, "library", None, "never"),
+        answers("en", "never", None, "when-asked"),
+        answers("de", "library", "off", "never"))
+
+
+def check_kept(command, keep, stored):
+    """Next on every step, over these stored answers."""
+    def run(name, *steps):
+        return play(command, keep, WINDOWS[0], f"kept, {name}, {' '.join(stored)}", steps,
+                    stored="\n".join((HEADER, TOTALA, *stored)) + "\n")
+
+    walk = [run("language").press(CHOSEN)]
+    walk.append(run("online", *walk).press(NEXT))
+    walk.append(run("buttons", *walk).press(START))
+    ended = run("end", *walk)
+    ended.require(screens=["oa_first_run", "mainmenu1"], tour=[LANGUAGE, ONLINE, BUTTONS])
+    require_marks(ended, TOTALA, KINGDOMS)
+    left = [line for line in ended.stored.splitlines()
+            if line.split(" ")[0].strip('"') in ANSWERS]
+    if sorted(left) != sorted(stored):
+        ended.fail(f"Next stored {left} over {stored}")
+    print(f"{ended.name}: Next kept every answer")
 
 
 def check_language(command, keep):
@@ -325,8 +357,11 @@ def check_language(command, keep):
 
 def check_online_off(command, keep):
     """Not now on online features, and what the language step then says of packs."""
+    # Content updates at the Library's opening are online features turned on.
+    stored = native_offline.preferences_text("library") + TOTALA + "\n"
+
     def run(name, *steps):
-        return play(command, keep, WINDOWS[0], name, steps)
+        return play(command, keep, WINDOWS[0], name, steps, stored=stored)
 
     language = run("off: language")
     walk = [language.press(CHOSEN)]
@@ -425,6 +460,8 @@ def main():
                   for window in WINDOWS]
         checks += [pool.submit(check, options.command, options.keep)
                    for check in (check_ways, check_language, check_online_off, check_again)]
+        checks += [pool.submit(check_kept, options.command, options.keep, stored)
+                   for stored in KEPT]
         if options.tool:
             checks.append(pool.submit(check_pack, options.command, options.keep, options.tool))
         for check in checks:

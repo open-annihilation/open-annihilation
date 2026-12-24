@@ -238,6 +238,20 @@ const first_run::Card* centred_language(const first_run::Session& session) noexc
                : nullptr;
 }
 
+const first_run::Card*
+language_to_store(const first_run::Session& session, const platform::preferences::Values& values) {
+    const auto& cards = session.model.cards;
+    const first_run::Card* const card = centred_language(session);
+    if (card == nullptr || card->kind == first_run::CardKind::pack)
+        return nullptr;
+    const bool in_use = std::ranges::any_of(cards, &first_run::Card::current);
+    const bool opened_on = in_use ? card->current : card == &cards.front();
+    const auto stored = values.find(std::string(settings::key::language));
+    const bool answered =
+        stored != values.end() && !settings::language_notice_trim(stored->second).empty();
+    return opened_on && answered ? nullptr : card;
+}
+
 bool show_language_cards(
     first_run::Session& session,
     std::vector<first_run::Card> cards,

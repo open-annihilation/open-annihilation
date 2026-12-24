@@ -28,7 +28,8 @@ class FirstRunScreen final : public LayerScreen {
     /// What the setup asks of the game under it. A game without steps of its
     /// own leaves every member but choose_online and finish unset.
     struct Host {
-        /// Next kept this choice of online features.
+        /// Next kept this choice of online features, which is not the one the
+        /// setup opened on or was last told here. Next on that one stores nothing.
         std::function<void(bool on)> choose_online{};
         /// Skip, or the last step's button, ended the setup.
         std::function<void()> finish{};
@@ -64,8 +65,8 @@ class FirstRunScreen final : public LayerScreen {
     /// Makes the setup.
     ///
     /// @param layer the layer it is pushed on, which outlives it
-    /// @param opening the walk, the step it opens on, and what else the game
-    ///     chose before it opened
+    /// @param opening the walk, the step it opens on, the online features
+    ///     choice that is stored, and what else the game chose before it opened
     /// @param host what it asks of the game; choose_online and finish set
     FirstRunScreen(const OaLayer& layer, oa::ui::first_run::Model opening, Host host);
 
@@ -238,6 +239,7 @@ class FirstRunScreen final : public LayerScreen {
     const oa::ui::kit::Fonts* fonts_{};    ///< the fonts it was laid out in
     /// The step last laid out.
     oa::ui::first_run::Step laid_step_{oa::ui::first_run::Step::language};
+    bool online_kept_{};   ///< the online features choice that is stored
     uint64_t ticked_{};    ///< the clock at the last tick
     uint32_t waited_ms_{}; ///< time since the step was last laid out
     uint64_t revision_{};  ///< counts the layouts

@@ -2955,8 +2955,7 @@ void OaScreens::open_tour(const prefs::Values& stored) {
     host.finish = [&parts] { parts.tour_answer.finished = true; };
     host.fill = [&parts](first_run::Session& session) { return parts.fill_languages(session); };
     host.leave_step = [&parts](first_run::Session& session) {
-        const auto* card = content::centred_language(session);
-        if (card != nullptr && card->kind != first_run::CardKind::pack)
+        if (const auto* card = content::language_to_store(session, parts.tour_stored))
             parts.tour_answer.language = card->tag;
         return true;
     };
