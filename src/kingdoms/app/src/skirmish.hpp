@@ -191,6 +191,11 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
 
+/// Tells whether a box of the battle's own has dimmed its picture.
+/// @param battle active match
+/// @return true while its menu, aims, diplomacy, late player or typed line is showing
+[[nodiscard]] bool battle_dimmed(const LiveBattle& battle);
+
 /// Returns the running match's record.
 /// @param battle active battle
 /// @return the record, or null before the battle has loaded

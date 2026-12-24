@@ -81,7 +81,6 @@ std::string draw_aims(Setup& state, AssetStore& store) {
     if (placed.width != frame.width() || placed.height != frame.height())
         if (auto problem = place_aims(state, store); !problem.empty())
             return problem;
-    state.software->dim(state.picture != nullptr);
     return draw_controls(store, state.aims->root, frame, state.panel_pictures).problem;
 }
 

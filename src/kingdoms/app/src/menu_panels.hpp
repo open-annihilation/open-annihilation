@@ -8,11 +8,25 @@
 
 #include <map>
 #include <optional>
+#include <string>
+#include <string_view>
 
 namespace oa::kingdoms::app {
 
 struct Campaign;
 class GameSound;
+
+/// The group of the options that belongs to the Boneyards.
+inline constexpr std::string_view boneyards_options = "Boneyards";
+
+/// The words the list of games shows about the Boneyards, once.
+struct Promotion {
+    std::string text{};
+    int32_t x{}, y{}; ///< the point the words are about
+    int32_t width{};
+    std::string option{}; ///< the option in `boneyards_options` that says they were shown
+    std::string value{};  ///< its value from then on
+};
 
 /// Owns the front end between visits to the menu. Records stay live while
 /// the destination's desktop is handling input.
@@ -43,6 +57,8 @@ class MenuPanels final : public menu::MenuSession {
     void exit_front() override;
     std::optional<formats::gui::Widget> root{};
     std::string problem{};
+    /// What the list of games opened last has to say; empty once it was shown.
+    std::optional<Promotion> promotion{};
 
   private:
 

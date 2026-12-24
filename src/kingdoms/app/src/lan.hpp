@@ -421,7 +421,7 @@ class LanRoom {
     [[nodiscard]] bool reject_dialog_open() const;
     /// @return current caption in the open reject dialogue's Message child, or empty
     [[nodiscard]] std::string reject_dialog_message() const;
-    /// Draws the open reject dialogue over the battle frame.
+    /// Draws the open reject dialogue over the battle frame, which the battle has dimmed.
     /// @param store mounted game archives for panels and fonts
     /// @param[in,out] frame destination frame
     /// @param[in,out] cache picture and font cache

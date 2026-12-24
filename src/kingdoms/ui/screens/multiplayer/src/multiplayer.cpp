@@ -9,7 +9,6 @@
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/netgame/records/setup_records.hpp"
 #include "oa/kingdoms/netgame/transport/receive.hpp"
-#include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/frontend.hpp"
 #include "oa/kingdoms/ui/gui/anim_controls.hpp"
@@ -19,6 +18,7 @@
 #include "oa/kingdoms/ui/ingame_menus.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/language.hpp"
+#include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 #include "oa/base/text.hpp"
 #include "oa/base/text/line_break.hpp"
@@ -367,6 +367,7 @@ struct Screens::State {
     ~State() { data::languages::translation_table_free(&translations); }
 
     std::string message, value, recording_name;
+    std::optional<Hint> hint{}; ///< what the connection screen says until the first press or key
     int32_t message_kind{};
     messages::GameListReply reply{};
     std::size_t saved_focus{absent};
@@ -693,7 +694,7 @@ struct Screens::State {
             state.field = s;
             return state.field == "Join" ? &state.join : &state.summary;
         };
-        hooks.state_text = [](void* p, KingdomsStatic&, int32_t, const char* text, int32_t) {
+        hooks.state_text = [](void* p, KingdomsStatic&, int32_t, const char* text, int32_t place) {
             auto& s = self(p);
             auto& root = s.layers.front();
             auto* games = find(root, "GameList");
@@ -704,7 +705,7 @@ struct Screens::State {
             const int row = static_cast<int>(s.entries.size());
             auto& cell = games->children.emplace_back(*source);
             cell.y = games->y + row * line->height;
-            caption(cell, text);
+            caption(cell, text, place);
         };
         hooks.append = [](void* p, KingdomsListBox& box, std::unique_ptr<KingdomsGroupBox> group) {
             self(p).entries.push_back(std::move(group));
@@ -716,9 +717,17 @@ struct Screens::State {
             if (auto* w = find(self(p).layers.front(), "Join"))
                 w->state = state;
         };
-        hooks.caption = [](void* p, KingdomsStatic&, const char* text, int32_t) {
+        hooks.caption = [](void* p, KingdomsStatic&, const char* text, int32_t place) {
             auto& s = self(p);
-            s.label(s.field, text);
+            auto* line = find(s.layers.front(), s.field);
+            if (line && s.field == "MapName")
+                caption(
+                    *line,
+                    screens_skirmish::titled_map_name(screens_skirmish::shown_map_name(text)),
+                    place
+                );
+            else if (line)
+                caption(*line, text, place);
         };
         hooks.press = [](void* p, KingdomsButton&, uint32_t code, int32_t, int32_t) {
             if (code == 200)
@@ -1646,6 +1655,7 @@ Screens::~Screens() = default;
 bool Screens::open(std::string_view id) {
     auto& s = *state_;
     s.stop_scrolling();
+    s.hint.reset();
     Widget root;
     const auto online_screen = std::ranges::find(session_screens, id, &OnlineScreen::id);
     const bool dialogue = online_screen != std::end(session_screens);
@@ -1705,6 +1715,9 @@ bool Screens::open(std::string_view id) {
             s.chat_list.rows_at_bottom = s.chat_list.hide_selection = 1;
         }
         for (auto& w : root.children) {
+            // The screens choose this shade for their lists, whatever the file names.
+            if (w.kind == Kind::list_box && w.selected_colour.kind == 3)
+                w.selected_colour = {3, {190, 175, 90, 100}};
             if (w.kind != Kind::static_widget)
                 continue;
             // The row templates provide positions and fonts, never a live row.
@@ -1905,6 +1918,15 @@ std::span<const Widget> Screens::controls() const {
 
 std::span<const Widget> Screens::panels() const {
     return state_->layers;
+}
+
+void Screens::show_hint(Hint hint) {
+    hint.text = state_->translated(hint.text);
+    state_->hint = std::move(hint);
+}
+
+const Hint* Screens::hint() const {
+    return state_->hint ? &*state_->hint : nullptr;
 }
 
 std::string_view Screens::notice() const {
@@ -2354,6 +2376,8 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
         s.scrolling.reset();
         return Action::none;
     }
+    if (down)
+        s.hint.reset();
     hover(x, y);
     s.held_button = down ? s.hovered_button : "";
     std::size_t hit = absent;
@@ -2419,6 +2443,8 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
 Action Screens::key(int32_t code) {
     constexpr int enter = 13, escape = 27, tab = 9, up = 0x40000052, down = 0x40000051;
     auto& s = *state_;
+    if (std::exchange(s.hint, std::nullopt) && code == escape)
+        return Action::none;
     if (s.on_message())
         return press(s.message_key(code));
     if (auto* shown = s.on_dialogue() ? s.dialogue() : nullptr) {
@@ -2695,20 +2721,21 @@ void Screens::draw_pictures(const Widget& panel, present::surface::Frame& frame,
 }
 
 void Screens::draw(present::surface::Frame& frame) const {
-    const bool modal =
-        current() == host || current() == address || current() == password || current() == search;
-    if (modal || current() == connection)
+    if (state_->screen == connection ||
+        std::ranges::find(state_->parents, connection) != state_->parents.end())
         draw_recordings_button(
             frame, state_->hovered_button == "Recordings", state_->held_button == "Recordings"
         );
-    if (modal) {
-        constexpr uint16_t black = 0x8000;
-        present::blit::Draw shade{};
-        shade.dest_right = frame.width();
-        shade.dest_bottom = frame.height();
-        shade.blend = present::blit::Blend::average;
-        present::blit::scale_picture(frame, {1, 1, &black}, shade);
-    }
+}
+
+const Widget* Screens::front_box() const {
+    auto& s = *state_;
+    if (s.layers.size() < 2 || s.screen == leaderboard)
+        return nullptr;
+    const auto& under = s.layers.front();
+    const auto& box = s.active();
+    const bool covers = box.width >= under.width && box.height >= under.height;
+    return covers ? nullptr : &box;
 }
 
 } // namespace oa::kingdoms::ui::screens_multiplayer

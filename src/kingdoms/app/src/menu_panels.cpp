@@ -52,6 +52,7 @@ struct Panel {
     std::string_view chooser_file{};
     oa_ref32 chooser{};
     std::string favorite_campaign{};
+    std::optional<Promotion> promotion{};
 
     static Panel& get(void* context) { return *static_cast<Panel*>(context); }
 
@@ -172,10 +173,10 @@ struct Panel {
         auto& brushes = hooks.brushes;
         brushes.context = this;
         brushes.set_highlight = [](void* p, KingdomsListBox&, ui::gui::ListColour colour) {
-            get(p).selection = {3, {colour.alpha, colour.red, colour.green, colour.blue}};
+            get(p).selection = {3, {colour.red, colour.green, colour.blue, colour.alpha}};
         };
         brushes.set_focused_highlight = [](void* p, KingdomsListBox&, ui::gui::ListColour colour) {
-            get(p).focus_selection = {3, {colour.alpha, colour.red, colour.green, colour.blue}};
+            get(p).focus_selection = {3, {colour.red, colour.green, colour.blue, colour.alpha}};
         };
     }
 
@@ -305,20 +306,41 @@ struct Panel {
                 get(p).window(dialog->game_list).enabled = static_cast<uint8_t>(flag);
         };
         hooks.tint_back = [](void* p, int32_t r, int32_t g, int32_t b, int32_t a) {
-            get(p).selection = {3, {a, r, g, b}};
+            get(p).selection = {3, {r, g, b, a}};
         };
         hooks.tint_front = [](void* p, int32_t r, int32_t g, int32_t b, int32_t a) {
-            get(p).focus_selection = {3, {a, r, g, b}};
+            get(p).focus_selection = {3, {r, g, b, a}};
         };
         hooks.apply_name = [](void* p, front::SelectGame*, const char* text) {
             get(p).player = text;
         };
         hooks.refresh_games = [](void* p, front::SelectGame*) { get(p).listing = true; };
         hooks.directplay_current = [](void*) -> uint8_t { return 0; };
-        // Keep the online promotion out of the local browser.
-        hooks.read_highlight = [](void*, const char*, char* text, int32_t length) {
-            if (length > 0)
-                std::snprintf(text, static_cast<std::size_t>(length), "1");
+        hooks.read_highlight = [](void* p, const char* name, char* text, int32_t length) {
+            const auto stored = get(p).preferences.text(boneyards_options, name);
+            if (stored && length > 0)
+                std::snprintf(text, static_cast<std::size_t>(length), "%s", stored->c_str());
+        };
+        hooks.write_highlight = [](void* p, const char*, const char* name, const char* value) {
+            auto& promotion = get(p).promotion.emplace();
+            promotion.option = name;
+            promotion.value = value;
+        };
+        hooks.show_promo = [](void* p,
+                              oa_ref32,
+                              const char* text,
+                              int32_t x,
+                              int32_t y,
+                              int32_t width,
+                              int32_t,
+                              int32_t) {
+            auto& promotion = get(p).promotion;
+            if (!promotion)
+                return;
+            promotion->text = text;
+            promotion->x = x;
+            promotion->y = y;
+            promotion->width = width;
         };
         fill(screen.window, root);
         front::ui_fill_boneyards_play_dialog(screen, 0, 0, "", "", 0, hooks);
@@ -548,6 +570,7 @@ void MenuPanels::open(menu::Destination target, void* storage, int32_t mode, uin
     state.panel.reset();
     root.reset();
     problem.clear();
+    promotion.reset();
     const auto file = state.store.read_if_present(path);
     if (!file)
         return;
@@ -584,6 +607,7 @@ void MenuPanels::open(menu::Destination target, void* storage, int32_t mode, uin
         break;
     case menu::Destination::opponent:
         panel.opponent(*std::construct_at(static_cast<front::SelectGame*>(storage)));
+        promotion = std::move(panel.promotion);
         break;
     case menu::Destination::options:
         if (panel.find("Interface"))

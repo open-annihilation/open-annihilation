@@ -209,6 +209,13 @@ void fill_list(
     const Session& session
 );
 
+/// A few words beside a button of the connection screen.
+struct Hint {
+    std::string text{};
+    int32_t x{}, y{}; ///< the point the words are about, in screen pixels
+    int32_t width{};  ///< width of their box in pixels
+};
+
 /// Owns a visit to the multiplayer screens. The installation and the session's
 /// borrowed records must outlive the visit.
 class Screens {
@@ -231,6 +238,17 @@ class Screens {
     [[nodiscard]] std::span<const formats::gui::Widget> controls() const;
     /// Returns the visible panels from back to front in screen coordinates.
     [[nodiscard]] std::span<const formats::gui::Widget> panels() const;
+    /// Returns the box that dims everything beneath it: the one in front, while
+    /// it leaves some of the screen behind it in view. Null when there is none.
+    /// The panels beneath it do not dim each other.
+    [[nodiscard]] const formats::gui::Widget* front_box() const;
+    /// Shows a hint on the connection screen, in the player's language. The
+    /// next press or key closes it and then does its own work, except that
+    /// Escape only closes the hint.
+    /// @param hint the words in English, and their place
+    void show_hint(Hint hint);
+    /// Returns the hint that is showing, or null.
+    [[nodiscard]] const Hint* hint() const;
     /// Returns the latest notice, or an empty string.
     [[nodiscard]] std::string_view notice() const;
     /// Tells whether the War Room is showing, under a dialogue or not.
@@ -291,7 +309,8 @@ class Screens {
     /// @param code character or navigation key
     /// @return the requested session action
     Action key(int32_t code);
-    /// Paints the connection controls and shades the list behind modal dialogs.
+    /// Paints the Recordings button of the connection screen, which stays under
+    /// every box over that screen.
     /// @param[in,out] frame the composed screen
     void draw(present::surface::Frame& frame) const;
     /// Paints the War Room dialogue's pictures over the controls they cover,

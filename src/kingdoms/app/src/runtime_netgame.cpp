@@ -1060,6 +1060,16 @@ void open_connection_screens(Runtime& runtime) {
         // Leave the panel up so the key that follows can return to the menu.
         runtime.opponents.reset();
         runtime.pending.emplace_back("This installation has no connection screen.");
+        return;
+    }
+    if (!runtime.panels)
+        return;
+    if (auto promotion = std::exchange(runtime.panels->promotion, std::nullopt)) {
+        runtime.options.set_text(boneyards_options, promotion->option, promotion->value);
+        save_game_options(runtime);
+        runtime.opponents->show_hint(
+            {std::move(promotion->text), promotion->x, promotion->y, promotion->width}
+        );
     }
 }
 

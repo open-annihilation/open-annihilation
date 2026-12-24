@@ -442,6 +442,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         // The window gives the letters of these keys as typed text.
         if (key && typing && runtime.window && screens.takes_text())
             return false;
+        // A held Tab goes one entry on, and does not run past the next.
+        if (key && event.key == menu_keys::tab && event.repeat)
+            return false;
         if (key) {
             constexpr int32_t shift = 0x198;
             action = screens.key(

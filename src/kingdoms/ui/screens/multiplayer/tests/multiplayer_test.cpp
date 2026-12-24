@@ -1224,17 +1224,6 @@ void navigation(oa::AssetStore& store) {
             const auto& ok = screens.controls()[index_of(screens, "Ok")];
             OA_CHECK(ok.x == 381 && ok.y == 266);
         }
-        if (id == "entertcpipaddress" || id == "hostgame" || id == "entergamepassword" ||
-            id == "searchmessage") {
-            present::surface::Frame frame(640, 480);
-            frame.pixels()[0] = 0x8841;
-            frame.pixels()[1] = 0x8000;
-            frame.pixels()[6] = 0x8000;
-            frame.pixels()[7] = 0x8841;
-            screens.draw(frame);
-            OA_CHECK(frame.pixels()[0] == 0x0420 && frame.pixels()[1] == 0);
-            OA_CHECK(frame.pixels()[6] == 0x8000 && frame.pixels()[7] == 0x0420);
-        }
         for (std::size_t i = 0; i < count && i < screens.controls().size(); ++i) {
             const auto w = screens.controls()[i];
             const std::string& name = w.name.text;
@@ -1429,7 +1418,7 @@ void search_and_join(oa::AssetStore& store) {
     protect(games[2]);
     std::memcpy(games[2].game, "Night", 6);
     std::memcpy(games[2].host, "Bea", 4);
-    std::memcpy(games[2].map, "Cay", 4);
+    std::strcpy(games[2].map, "abnar's terrace");
     std::string recorded;
     auto naming = settings();
     naming.context = &recorded;
@@ -1452,7 +1441,25 @@ void search_and_join(oa::AssetStore& store) {
     OA_CHECK(s.controls()[index_of(s, "Game")].texts.at(1).text.text == "");
     OA_CHECK(tap(s, 100, 151) == Action::none);
     OA_CHECK(s.controls()[index_of(s, "Game")].texts.at(1).text.text == "Night");
-    OA_CHECK(s.controls()[index_of(s, "MapName")].texts.at(1).text.text == "Cay");
+    // Every value starts at the left of its place, beside its heading, and the
+    // map is titled as the room titles it.
+    for (const char* value :
+         {"Game",
+          "Host",
+          "MapName",
+          "MonarchDeath",
+          "LOS",
+          "Mapping",
+          "NumPlayers",
+          "GameStatus",
+          "ScriptedStatus",
+          "CreonAllowed"})
+        OA_CHECK(s.controls()[index_of(s, value)].texts.at(1).alignment == 1);
+    OA_CHECK(s.controls()[index_of(s, "MapName")].texts.at(1).text.text == "Abnar's Terrace");
+    // The chosen row's olive shade, in red, green, blue and opacity.
+    constexpr int32_t olive[]{190, 175, 90, 100};
+    const auto& shade = s.controls()[index_of(s, "GameList")].selected_colour;
+    OA_CHECK(shade.kind == 3 && std::ranges::equal(shade.component, olive));
     OA_CHECK(click(s, "GameList", true) == Action::none);
     OA_CHECK(s.current() == "entergamepassword");
     OA_CHECK(s.key(13) == Action::none);
@@ -3406,6 +3413,12 @@ void hosting(oa::AssetStore& store) {
     read_notice(s, "YOU_MUST_ENTER_A_GAME_NAME");
     type(s, "Rainy");
     OA_CHECK(s.key(8) == Action::none);
+    // Tab goes Player Name, Game Name, Password, and round again.
+    OA_CHECK(s.key(9) == Action::none && caret_of("GamePassword") == 0u);
+    OA_CHECK(s.key(9) == Action::none);
+    OA_CHECK(caret_of("PlayerName") == 4u && !caret_of("GameName"));
+    OA_CHECK(s.key(9) == Action::none);
+    OA_CHECK(caret_of("GameName") == 4u && !caret_of("GamePassword"));
     OA_CHECK(s.key(9) == Action::none);
     type(s, "May");
     OA_CHECK(s.key(13) == Action::host);
@@ -3465,6 +3478,73 @@ void recordings(oa::AssetStore& store) {
     OA_CHECK(alone.current() == "selectgame" && opened == 2);
 }
 
+/// Every box over the connection screen and the War Room dims what is beneath
+/// it, the one in front alone, and the Recordings button stays under them all.
+void boxes_over_the_connection_screen(oa::AssetStore& store) {
+    Screens s(store);
+    const auto button = [&] {
+        present::surface::Frame frame(640, 480);
+        s.draw(frame);
+        return std::vector(frame.pixels(), frame.pixels() + frame.pixel_count());
+    };
+    OA_CHECK(s.front_box() == nullptr);
+    const auto shown = button();
+    OA_CHECK(std::ranges::any_of(shown, [](uint16_t pixel) { return pixel != 0; }));
+    for (const char* box :
+         {"hostgame", "entertcpipaddress", "entergamepassword", "searchmessage"}) {
+        OA_CHECK(s.open(box));
+        OA_CHECK(s.front_box() == &s.panels().back() && s.panels().size() == 2);
+        OA_CHECK(button() == shown);
+    }
+    // A message over the box for hosting a game is in front of both.
+    OA_CHECK(s.open("hostgame") && s.key(13) == Action::none);
+    OA_CHECK(s.current() == "ok" && s.panels().size() == 3);
+    OA_CHECK(s.front_box() == &s.panels().back());
+    OA_CHECK(button() == shown);
+    OA_CHECK(s.key(13) == Action::none && s.key(27) == Action::none);
+    OA_CHECK(s.current() == "selectgame" && s.front_box() == nullptr);
+
+    NamedDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<NamedDialogue*>(context);
+    };
+    Screens war_room(store, session);
+    OA_CHECK(click(war_room, "Boneyards") == Action::online);
+    dialogue.name = "byeditregistrationdialogue";
+    OA_CHECK(war_room.update() && war_room.current() == dialogue.name);
+    OA_CHECK(war_room.front_box() == &war_room.panels().back());
+    dialogue.notice = {"The gates are shut.", false};
+    OA_CHECK(war_room.update() && war_room.current() == "ok");
+    OA_CHECK(war_room.front_box() == &war_room.panels().back());
+}
+
+/// The hint goes at the first press or key, which then does its own work.
+/// Escape only closes it.
+void connection_hint(oa::AssetStore& store) {
+    const mp::Hint words{"Prove it.", 454, 57, 175};
+    Screens s(store, settings());
+    OA_CHECK(s.hint() == nullptr);
+    const auto name = [&] { return s.controls()[index_of(s, "Name")].edit_text.text; };
+    const auto before = name();
+    s.show_hint(words);
+    OA_CHECK(s.hint() != nullptr && s.hint()->text == words.text && s.hint()->x == words.x);
+    s.hover(300, 200);
+    OA_CHECK(s.hint() != nullptr);
+    OA_CHECK(s.key('x') == Action::none);
+    OA_CHECK(s.hint() == nullptr && name() == before + "x");
+
+    s.show_hint(words);
+    OA_CHECK(s.key(27) == Action::none);
+    OA_CHECK(s.hint() == nullptr && s.current() == "selectgame");
+    OA_CHECK(s.key(27) == Action::main_menu);
+
+    s.show_hint(words);
+    OA_CHECK(tap(s, 488, 418) == Action::none);
+    OA_CHECK(s.hint() == nullptr && s.current() == "hostgame");
+}
+
 /// Plays a sequence of input frames through the same driver as a headless game.
 struct Journey {
     std::vector<std::string> frames;
@@ -3490,7 +3570,8 @@ struct Journey {
 
     void key(int code) {
         frames.push_back(
-            R"({"kind":"key_down","scancode":4,"keycode":)" + std::to_string(code) + "}"
+            R"({"kind":"key_down","scancode":4,"keycode":)" + std::to_string(code) +
+            R"(},{"kind":"key_up","scancode":4,"keycode":)" + std::to_string(code) + "}"
         );
     }
 
@@ -3878,7 +3959,7 @@ void multiplayer_journey() {
     host.tap(488, 418);
     host.key(13);
     host.type("  +WhIsPeR bea private\r+page bea hi\r  +P bea hi\r   \r.record friday\r");
-    host.key(0x400000e1);
+    host.frames.emplace_back(R"({"kind":"key_down","scancode":225,"keycode":1073742049})");
     host.key('=');
     host.frames.emplace_back(R"({"kind":"key_up","scancode":225,"keycode":1073742049})");
     host.type("whisper bea private\r");
@@ -4251,6 +4332,8 @@ int main(int argc, char** argv) {
         battle_controls(store);
         hosting(store);
         recordings(store);
+        boxes_over_the_connection_screen(store);
+        connection_hint(store);
         from_main_menu();
 #if defined(__linux__)
         interactive_lan();

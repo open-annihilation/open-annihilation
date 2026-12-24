@@ -607,8 +607,8 @@ void panel_constructors_and_movie_pauses() {
                 OA_CHECK((controls[1].active != 0) == focused);
                 const auto& tint = controls[1].selected_colour;
                 OA_CHECK(tint.kind == 3);
-                OA_CHECK(tint.component[0] == 100 && tint.component[1] == 190);
-                OA_CHECK(tint.component[2] == 175 && tint.component[3] == 90);
+                OA_CHECK(tint.component[0] == 190 && tint.component[1] == 175);
+                OA_CHECK(tint.component[2] == 90 && tint.component[3] == 100);
                 OA_CHECK(!controls[2].hittable && !controls[2].enabled);
             }
         }

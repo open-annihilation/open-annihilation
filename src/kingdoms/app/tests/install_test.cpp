@@ -742,6 +742,7 @@ void navigate(const std::filesystem::path& folder, const char* menu) {
     click(121, 298);
     escape();
     click(518, 300);
+    escape(); // The first visit's hint.
     escape();
     click(159, 107, true);
     click(320, 300, true);

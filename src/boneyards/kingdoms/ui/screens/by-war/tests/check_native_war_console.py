@@ -17,7 +17,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[7] / "src/kingdoms/app/tests"))
-from battle_steps import check, click, key, secondary  # noqa: E402
+from battle_steps import check, click, dimmed, key, secondary  # noqa: E402
 
 NAME = "native-kingdoms-war-console"
 ENTER = key(13, 40)
@@ -27,6 +27,11 @@ ESCAPE = key(27, 41)
 def in_entry(place):
     """Tells whether a pixel is in the chat's entry, whose caret goes when a dialogue opens."""
     return 46 <= place % 640 < 376 and 356 <= place // 640 < 385
+
+
+def under_pointer(place):
+    """Tells whether a pixel is in the lower left corner, where the pointer rests at full light."""
+    return place % 640 < 32 and place // 640 >= 470
 
 
 def changed(before, after, beside=None):
@@ -83,12 +88,12 @@ def main():
     if console == picture("sorted", [ESCAPE, typed, ENTER]):
         sys.exit(f"{NAME}: the command left the console as it was")
     # A person's profile stands over the console and takes the input until it
-    # closes. The right button does nothing there, not even on its Okay.
+    # closes, and dims it. The right button does nothing there, not even on its Okay.
     away = [{"kind": "pointer_move", "x": 5, "y": 475}]
     alone = picture("alone", [ESCAPE, away])
     profile = [ESCAPE, secondary(470, 150), click(530, 162), away, None]
     over = picture("profile", profile, "Multiplayer screen byviewprofiledialogue")
-    box = changed(alone, over, in_entry)
+    box = changed(dimmed(alone), over, lambda place: in_entry(place) or under_pointer(place))
     if box is None or box[0] < 79 or box[1] < 70 or box[2] >= 565 or box[3] >= 414:
         sys.exit(f"{NAME}: the profile changed {box}, not only its own place")
     if over != picture("profile-typed", profile + [typed, secondary(503, 378), away]):

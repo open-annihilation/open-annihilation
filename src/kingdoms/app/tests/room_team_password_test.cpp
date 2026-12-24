@@ -131,6 +131,18 @@ std::size_t seat_team_control(const screens::Screens& screen, uint32_t wanted_se
     return controls.size();
 }
 
+/// The key presses that type a text. Each key is let go, so none is held.
+std::string typed(std::string_view text) {
+    std::string keys;
+    for (const char letter : text) {
+        const auto code = std::to_string(static_cast<int>(letter));
+        keys += (keys.empty() ? "" : ",") +
+                (R"({"kind":"key_down","scancode":4,"keycode":)" + code +
+                 R"(},{"kind":"key_up","scancode":4,"keycode":)" + code + "}");
+    }
+    return keys;
+}
+
 void type(screens::Screens& screen, std::string_view text) {
     for (char ch : text)
         OA_CHECK(screen.key(ch) == screens::Action::none);
@@ -891,14 +903,7 @@ void app_run_locked_room_team_change(const std::filesystem::path& installed) {
                 << R"({"frame":1,"events":[{"kind":"pointer_move","x":518,"y":300},{"kind":"button_down","x":518,"y":300},{"kind":"button_up","x":518,"y":300}]},)"
                 << R"({"frame":2,"events":[{"kind":"pointer_move","x":488,"y":418},{"kind":"button_down","x":488,"y":418},{"kind":"button_up","x":488,"y":418}]},)"
                 << R"({"frame":3,"events":[)";
-            const std::string form = "host\tlocked\tsecret\r";
-            for (std::size_t i = 0; i < form.size(); ++i) {
-                if (i)
-                    out << ',';
-                out << R"({"kind":"key_down","scancode":4,"keycode":)" << static_cast<int>(form[i])
-                    << "}";
-            }
-            out << R"(]},)"
+            out << typed("host\tlocked\tsecret\r") << R"(]},)"
                 << R"({"frame":180,"events":[{"kind":"pointer_move","x":347,"y":71},{"kind":"button_down","x":347,"y":71},{"kind":"button_up","x":347,"y":71}]})";
             out << "]}";
         }
@@ -1029,15 +1034,6 @@ std::string click(int x, int y) {
     const auto at = R"(,"x":)" + std::to_string(x) + R"(,"y":)" + std::to_string(y) + "}";
     return R"({"kind":"pointer_move")" + at + R"(,{"kind":"button_down")" + at +
            R"(,{"kind":"button_up")" + at;
-}
-
-/// The key presses that type a text.
-std::string typed(std::string_view text) {
-    std::string keys;
-    for (const char letter : text)
-        keys += (keys.empty() ? "" : ",") + (R"({"kind":"key_down","scancode":4,"keycode":)" +
-                                             std::to_string(static_cast<int>(letter)) + "}");
-    return keys;
 }
 
 /// Room lines as a window gives them: the text, then the Enter key after each.

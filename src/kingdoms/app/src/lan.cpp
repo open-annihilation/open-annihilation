@@ -3269,7 +3269,6 @@ std::string LanRoom::draw_reject_dialog(
 ) {
     if (!room->reject_dialog)
         return {};
-    dim_frame(frame);
     auto& root = room->reject_dialog->root;
     if (auto problem = draw_panel(store, root, frame, cache); !problem.empty())
         return problem;

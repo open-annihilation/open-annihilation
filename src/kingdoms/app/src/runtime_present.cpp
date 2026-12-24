@@ -122,10 +122,56 @@ void draw_game_selection(Frame& frame, const formats::gui::Widget& box) {
     if (top < box.y || top + height > box.y + box.height)
         return;
     // Older lists use the selection brush from gui_list_box_stream_read.
-    constexpr int defaults[] = {158, 110, 45, 75};
-    const auto* colour = box.selected_colour.kind == 3 ? box.selected_colour.component : defaults;
-    const int32_t mark[]{colour[0], colour[1], colour[2], colour[3]};
-    fill_rectangle(frame, box.x, top, box.width, height, mark);
+    std::array<int32_t, 4> mark{158, 110, 45, 75};
+    if (box.selected_colour.kind == 3)
+        std::ranges::copy(box.selected_colour.component, mark.begin());
+    fill_brush(frame, box.x, top, box.width, height, mark);
+}
+
+/// Draws the connection screen's hint on a dark patch, left of the point it is
+/// about and above it.
+///
+/// @param[in,out] runtime the run, with the frame being composed
+/// @param hint the words, in the player's language
+/// @return false when the words cannot be drawn
+bool draw_hint(Runtime& runtime, const multiplayer::Hint& hint) {
+    constexpr int32_t gap_x = 30, gap_y = 50, row = 17, under_rows = 9;
+    constexpr int32_t text_inset = 20, indent = 10, text_x = 6, text_y = 3, left = 1;
+    constexpr std::array<int32_t, 4> patch{0, 0, 0, 200}, edge{99, 82, 66, 200};
+    auto& frame = *runtime.composed;
+    formats::gui::Widget words;
+    // Every line after the first stands further in, and keeps as much free on its right.
+    std::string rest = hint.text;
+    while (!rest.empty()) {
+        auto& line = words.children.emplace_back();
+        const bool first = words.children.size() == 1;
+        line.kind = formats::gui::Kind::static_widget;
+        line.enabled = 1;
+        line.font.name.text = "b_times new roman (100).gaf";
+        line.width = hint.width - text_inset - (first ? 0 : 2 * indent);
+        line.height = row;
+        line.x = hint.x - gap_x - hint.width + text_x + (first ? 0 : indent);
+        line.y = hint.y - gap_y + text_y + static_cast<int32_t>(words.children.size() - 1) * row;
+        wrap_caption(*runtime.store, frame, runtime.pictures, line, rest);
+        const auto end = rest.find('\n');
+        auto& caption = line.texts.emplace_back();
+        caption.alignment = left;
+        caption.text.text = rest.substr(0, end);
+        caption.text.length = static_cast<int32_t>(caption.text.text.size());
+        rest = end == std::string::npos ? std::string{} : rest.substr(end + 1);
+        std::ranges::replace(rest, '\n', ' ');
+    }
+    const int32_t x = hint.x - gap_x - hint.width, y = hint.y - gap_y;
+    const int32_t height = static_cast<int32_t>(words.children.size()) * row + under_rows;
+    fill_brush(frame, x, y, hint.width, height, patch);
+    fill_brush(frame, x, y, hint.width, 1, edge);
+    fill_brush(frame, x, y + height, hint.width + 1, 1, edge);
+    fill_brush(frame, x, y + 1, 1, height - 1, edge);
+    fill_brush(frame, x + hint.width, y, 1, height, edge);
+    auto drawn = draw_controls(*runtime.store, words, frame, runtime.pictures);
+    if (!drawn.problem.empty())
+        fail(runtime, std::move(drawn.problem));
+    return runtime.problem.empty();
 }
 
 /// Draws the rows of a list box that are in view.
@@ -317,8 +363,11 @@ bool compose_menu(Runtime& runtime) {
     if (runtime.opponents) {
         runtime.composed = *runtime.background_frame;
         const auto panels = runtime.opponents->panels();
+        const auto* front = runtime.opponents->front_box();
         for (const auto& source : panels) {
             auto panel = source;
+            if (&source == front)
+                dim_frame(*runtime.composed);
             // Embedded pages can have controls over their parent's picture.
             if (panel.state >= 0 && static_cast<std::size_t>(panel.state) < panel.frames.size() &&
                 !panel.frames[panel.state].gaf.text.empty()) {
@@ -388,7 +437,8 @@ bool compose_menu(Runtime& runtime) {
                 runtime.opponents->draw(*runtime.composed);
             runtime.opponents->draw_pictures(source, *runtime.composed);
         }
-        return true;
+        const auto* hint = runtime.opponents->hint();
+        return hint == nullptr || draw_hint(runtime, *hint);
     }
     // A battle dialog owns the menu until the match resumes. The setup panel
     // stays loaded behind it and has a different control count. A main-menu

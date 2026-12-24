@@ -14,7 +14,12 @@ track repeats it and dragging the thumb keeps capture outside the list.
 Page Up and Page Down also move the selected game.
 Captions, help lines and prompts are in the interface language. The connection
 screen and the dialogs over it show the help text of the control under the
-pointer, each on its own help line. Accepting an
+pointer, each on its own help line. The values under Game Information start
+at the left, beside their headings, and a map's name has its capitals
+(`screens_skirmish::titled_map_name`). `front_box` names the box that dims
+what is behind it: the front one of several, once, and not one that covers
+the whole screen. `show_hint` lays a hint beside a control until the next key
+or press. Escape then closes only the hint. Accepting an
 offline connection continues online. Acknowledging a failed join searches again.
 
 The War Room's dialogues open over its first console. `Session::war_room_dialogue`

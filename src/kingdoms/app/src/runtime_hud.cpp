@@ -188,7 +188,6 @@ void draw_frame_rate_meter(Setup& setup) {
 std::string draw_open_console(Setup& setup, AssetStore& store) {
     if (!console_line_open(setup) || !setup.software)
         return {};
-    setup.software->dim(setup.picture != nullptr);
     return draw_controls(
                store,
                setup.console_line.root,
@@ -203,6 +202,18 @@ std::string draw_open_console(Setup& setup, AssetStore& store) {
 } // namespace
 
 namespace match_calls {
+
+BattleBox front_battle_box(const Setup& state) {
+    if (console_line_open(state))
+        return BattleBox::typed_line;
+    if (state.pause_menu)
+        return BattleBox::menu;
+    if (state.room && state.room->reject_dialog_open())
+        return BattleBox::late_player;
+    if (state.diplomacy)
+        return BattleBox::diplomacy;
+    return state.aims ? BattleBox::aims : BattleBox::none;
+}
 
 sim::core::phases::PhaseClockHooks profile_clock(Setup& setup) {
     sim::core::phases::PhaseClockHooks clock{};
@@ -545,8 +556,16 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             *setup.report << line << '\n';
         return std::move(drawn.problem);
     };
+    // Only the box in front dims, over the battle and every box beneath it. A
+    // page over the whole battle dims all of this itself.
+    const BattleBox front = setup.pause_covered ? BattleBox::none : front_battle_box(setup);
+    const auto dim_under = [&](BattleBox box) {
+        if (box == front)
+            setup.software->dim(setup.picture != nullptr);
+    };
     // The aims say that the battle is paused in words of their own.
     if (setup.aims) {
+        dim_under(BattleBox::aims);
         if (auto problem = draw_aims(setup, store); !problem.empty())
             return problem;
     } else if (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) {
@@ -554,10 +573,12 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             return problem;
     }
     if (setup.diplomacy) {
+        dim_under(BattleBox::diplomacy);
         if (auto problem = setup.diplomacy->draw(store, frame, cache); !problem.empty())
             return problem;
     }
     if (setup.room) {
+        dim_under(BattleBox::late_player);
         if (auto problem = setup.room->draw_reject_dialog(store, frame, cache); !problem.empty())
             return problem;
     }
@@ -569,7 +590,7 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             return problem;
     }
     if (setup.pause_menu && !setup.pause_covered) {
-        setup.software->dim(setup.picture != nullptr);
+        dim_under(BattleBox::menu);
         auto& menu = setup.exit_menu ? setup.exit_root : setup.pause_root;
         auto& dialog = setup.exit_menu ? setup.exit_menu : setup.pause_menu;
         dialog->build_states(menu);
@@ -581,6 +602,7 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         if (auto drawn = draw_controls(store, menu, frame, cache); !drawn.problem.empty())
             return drawn.problem;
     }
+    dim_under(BattleBox::typed_line);
     if (auto problem = draw_open_console(setup, store); !problem.empty())
         return problem;
     draw_frame_rate_meter(setup);

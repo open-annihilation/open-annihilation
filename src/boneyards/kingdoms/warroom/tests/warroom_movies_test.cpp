@@ -156,8 +156,14 @@ void check_replay(const std::filesystem::path& folder, const std::string& sessio
     wait(steps, 2);
     const Run after = play(folder, steps, session, kFetched, movie_clock);
     check_told(after, kToViewer + "Multiplayer screen bywarconsole\n");
-    // Under the viewer stood the console alone, with nothing of the movies.
-    OA_CHECK(rows_of(viewer, 426, kRows) == rows_of(after, 426, kRows));
+    // Under the viewer stood the console alone, at half its light, with
+    // nothing of the movies.
+    std::string under(rows_of(after, 426, kRows));
+    for (auto& level : under) {
+        const auto half = static_cast<unsigned>(static_cast<unsigned char>(level) >> 4);
+        level = static_cast<char>(half << 3 | half >> 2);
+    }
+    OA_CHECK(rows_of(viewer, 426, kRows) == under);
 }
 
 } // namespace

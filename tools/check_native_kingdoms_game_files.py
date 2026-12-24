@@ -54,7 +54,8 @@ def multiplayer(command, home, env, source, menu):
     modules = [path.name for path in copy.rglob("*") if path.suffix.lower() == ".icd"]
     if modules:
         sys.exit(f"The copy holds module files: {modules}")
-    opponent = {2: click(*HOST_BUTTONS[0])}
+    # A player's first visit shows a hint over the list; a press on the empty edge closes it.
+    opponent = {2: click(*HOST_BUTTONS[0]), 3: click(5, 5)}
     text, games = play(command, home, env, "selectgame", opponent, 4)
     require_in_order(text, ["Opened guis/selectgame.gui", "Multiplayer screen selectgame"])
     _, expected = play([*command, "--game-dir", source], home, env, "source-selectgame", opponent, 4)

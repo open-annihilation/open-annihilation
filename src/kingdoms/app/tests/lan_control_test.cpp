@@ -978,9 +978,9 @@ void test_reject_dialog_on_installed_game_screen() {
     });
     OA_CHECK(message_count == 1);
     OA_CHECK(button_count == 1);
-    // The picture around the window is drawn at half strength. The original program's white
-    // line under its open window reads 123 of 255 in a capture: 15 of 31 in each channel.
-    OA_CHECK(frame.pixels()[0] == ((15 << 10) | (15 << 5) | 15));
+    // The window leaves the picture around it alone. The battle dims that, once
+    // for all its boxes.
+    OA_CHECK(frame.pixels()[0] == white);
     frame.pixels()[0] = 0;
     bool any_pixel = false;
     for (int32_t y = 0; y < frame.height() && !any_pixel; ++y) {
@@ -2327,20 +2327,36 @@ void test_live_battle_with_a_silent_guest() {
     OA_CHECK(host.play(2, [&] { return (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) == 0; }));
     OA_CHECK(host.white_line_pixels() == 0);
 
+    // Diplomacy dims the battle behind it once, and so does a line being typed.
+    const auto corner = [&] { return host.frame->pixels()[470 * host.frame->stride() + 300]; };
+    const uint16_t bright = corner();
+    const auto half = static_cast<uint16_t>((bright >> 1) & 0x3def);
+    OA_CHECK((bright & 0x7fff) != 0);
+    app::MenuEvent key{};
+    key.kind = app::MenuEvent::Kind::key;
+    const int32_t diplomacy = app::installed_key_for_command(*host.battle, "DiplomacyMenu");
+    for (const int32_t open : {diplomacy, app::menu_keys::enter}) {
+        OA_CHECK(!app::battle_dimmed(*host.battle));
+        key.key = open;
+        (void)app::battle_input(*host.battle, key, host.messages);
+        OA_CHECK(app::battle_dimmed(*host.battle));
+        OA_CHECK(host.play(2, [&] { return corner() == half; }));
+        key.key = app::menu_keys::escape;
+        (void)app::battle_input(*host.battle, key, host.messages);
+        OA_CHECK(host.play(2, [&] { return corner() == bright; }));
+    }
+
     // 450 ticks behind: the battle says whom it waits for. Only the host's tick is moved on.
     // The original's "Slowing down to wait for Host" has 596 white pixels.
     game.sim_tick += 460;
     OA_CHECK(host.play(2, [&] { return host.white_line_pixels() == 596; }));
-    const auto corner = [&] { return host.frame->pixels()[470 * host.frame->stride() + 300]; };
-    const uint16_t bright = corner();
 
     // 31 seconds without a word: the window opens, over a picture at half strength.
     OA_CHECK(!host_room.reject_dialog_open());
     game.players[1].clock_sample -= 31 * 30;
     OA_CHECK(host.play(2, [&] { return host_room.reject_dialog_open(); }));
     OA_CHECK(host.play(1, [&] { return host.white_line_pixels() == 0; }));
-    OA_CHECK((bright & 0x7fff) != 0);
-    OA_CHECK(corner() == ((bright >> 1) & 0x3def));
+    OA_CHECK(corner() == half);
     // The frame of the original's window, from a capture: its top two rows and its left column.
     const auto shown = [&](int32_t x, int32_t y) {
         return host.frame->pixels()[y * host.frame->stride() + x] & 0x7fff;

@@ -155,6 +155,13 @@ def measured_run(command, name, home, script, frames, *facts):
     return report, usage.ru_maxrss, private
 
 
+def dimmed(picture):
+    """A snapshot's bytes at half their light, as a box in front leaves what is behind it."""
+    head = picture[:len(picture) - len(picture.split(b"\n", 3)[-1])]
+    halves = [value >> 4 for value in range(256)]
+    return head + picture[len(head):].translate(bytes(half << 3 | half >> 2 for half in halves))
+
+
 def check(command, name, steps, digest, *facts, moves=(), display=None, turned=False, snapshot=False,
           region=None, preferences=None, preferences_file=None, size=(640, 480), menu=None,
           timeout=60, pixel=None, without=(), extra=(), label_box=None, profile_home=None,

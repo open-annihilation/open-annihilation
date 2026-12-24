@@ -109,6 +109,11 @@ bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;
 }
 
+bool battle_dimmed(const LiveBattle& battle) {
+    return battle.state &&
+           match_calls::front_battle_box(*battle.state) != match_calls::BattleBox::none;
+}
+
 const KingdomsGame* battle_game(const LiveBattle& battle) {
     return battle.state ? &battle.state->game : nullptr;
 }

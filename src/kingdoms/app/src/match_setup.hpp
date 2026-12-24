@@ -3249,6 +3249,14 @@ struct BattleGesture {
 /// The battle's console line is open and taking text.
 [[nodiscard]] bool console_line_open(const Setup& state);
 
+/// A box over the battle that dims what is beneath it, from back to front.
+enum class BattleBox : uint8_t { none, aims, diplomacy, late_player, menu, typed_line };
+
+/// Returns the box in front of the others, the only one of them that dims.
+/// @param state the match
+/// @return the box, or none while the battle shows without one
+[[nodiscard]] BattleBox front_battle_box(const Setup& state);
+
 /// Loads the console dialog, places it on the bottom edge and focuses its edit.
 void open_console_line(Setup& state);
 

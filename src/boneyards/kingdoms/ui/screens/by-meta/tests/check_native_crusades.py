@@ -36,7 +36,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[7] / "src/kingdoms/app/tests"))
-from battle_steps import check, click, key, secondary  # noqa: E402
+from battle_steps import check, click, dimmed, key, secondary  # noqa: E402
 from check_native_start import region_digest  # noqa: E402
 from kingdoms_lan import type_keys  # noqa: E402
 
@@ -281,8 +281,8 @@ def main():
         check(run, NAME, [*enter, *steps, None, None], None,
               extra=["--boneyards-replay", replay], snapshot=True,
               pictures=pictures, timeout=90)
-        return [region_digest(pictures[0], PICTURE_WIDTH, *box)
-                for box in REGIONS]
+        return [*(region_digest(pictures[0], PICTURE_WIDTH, *box) for box in REGIONS),
+                region_digest(dimmed(pictures[0]), PICTURE_WIDTH, *BESIDE)]
 
     away = rest(300, 100)
     crusade = [*ALTUS_BATTLES, PEOPLE, away, None]
@@ -370,7 +370,8 @@ def main():
     for name in ("overview", "details", "held", "forming"):
         if seen[f"other {name}"][5] == pages[name]:
             sys.exit(f"{NAME}: the {name} page does not show what the service answers")
-    if seen["overview"][6] != seen["middle"][6]:
+    # The page dims what is beside it, and leaves it otherwise as it was.
+    if seen["overview"][6] != seen["middle"][-1]:
         sys.exit(f"{NAME}: the page is drawn over the map beside it")
     if seen["details"][7] == seen["passage"][7]:
         sys.exit(f"{NAME}: the page does not draw the territory's map")
