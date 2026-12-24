@@ -2525,15 +2525,17 @@ void Runtime::run_battle_benchmark() {
         );
         std::fflush(stdout);
         for (std::size_t tick = 0; tick < report.measured_ticks; ++tick) {
-            const auto cpu_started = sample_thread_cpu ? benchmark_timing::thread_cpu_nanoseconds()
-                                                       : std::optional<uint64_t>{};
+            std::optional<uint64_t> cpu_started;
+            if (sample_thread_cpu)
+                cpu_started = benchmark_timing::thread_cpu_nanoseconds();
             const auto started = BenchClock::now();
             tick_profile.begin();
             step_match_simulation();
             tick_profile.mark(OA_PROFILE_MISC);
             const auto wall_elapsed = static_cast<uint64_t>(elapsed_ns(started));
-            const auto cpu_finished = sample_thread_cpu ? benchmark_timing::thread_cpu_nanoseconds()
-                                                        : std::optional<uint64_t>{};
+            std::optional<uint64_t> cpu_finished;
+            if (sample_thread_cpu)
+                cpu_finished = benchmark_timing::thread_cpu_nanoseconds();
             samples.push_back(wall_elapsed);
             if (sample_thread_cpu) {
                 if (cpu_started && cpu_finished && *cpu_finished >= *cpu_started) {

@@ -303,7 +303,9 @@ std::string step_battle(
     // is asked before it.
     using oa::ui::engine_settings::Renderer;
     auto* const ground = battle.ground;
-    const auto asked = ground ? ground->renderer() : std::nullopt;
+    std::optional<Renderer> asked;
+    if (ground)
+        asked = ground->renderer();
     // The window's renderer is settled first: the card opens on it.
     if (ground && ground->card.follow)
         ground->card.follow(
