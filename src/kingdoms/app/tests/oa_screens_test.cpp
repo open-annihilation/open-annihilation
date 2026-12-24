@@ -28,6 +28,8 @@
 #include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
 
+#include <SDL3/SDL.h>
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -855,6 +857,117 @@ void edit_keys_changes_the_players_layout() {
     OA_CHECK(!run.screens.modal());
 }
 
+/// A captured key and a pasted layout both offer a clash with Move. Only
+/// the marked confirmation may change Stop or settle the draft.
+void keys_ask_before_changing_a_binding() {
+    Shell shell("oa-screens-key-questions", {});
+    app::Launch launch;
+    launch.preferences_file = shell.profile;
+    launch.user_folder = shell.files;
+    Run run;
+    run.runtime.launch = &launch;
+    run.runtime.preferences_file = shell.profile;
+    run.runtime.screen.width = 1280;
+    run.runtime.screen.height = 720;
+    run.runtime.folder = shell.folder;
+    const auto& probe = run.probe;
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(probe.press("settings.nav.controls"));
+    OA_CHECK(probe.press("settings.key-layout.edit"));
+    OA_CHECK(probe.press("key-editor.row.order.stop"));
+    const auto stop = [&] { return run.control("key-editor.detail.chord.1").text; };
+    const auto capture_move = [&] {
+        OA_CHECK(probe.key('m'));
+        OA_CHECK(probe.press("key-editor.capture.ok"));
+        OA_CHECK(run.marked("key-editor.clash.another"));
+    };
+    OA_CHECK(stop() == "S");
+    OA_CHECK(probe.press("key-editor.detail.chord.1"));
+    capture_move();
+    OA_CHECK(probe.key(' '));
+    OA_CHECK(probe.control("key-editor.capture").has_value());
+    capture_move();
+    run.walk("key-editor.clash.another", "key-editor.clash.cancel");
+    OA_CHECK(probe.key(keys::right));
+    OA_CHECK(run.marked("key-editor.clash.cancel"));
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(stop() == "S" && !run.control("key-editor.undo").enabled);
+
+    OA_CHECK(probe.press("key-editor.detail.chord.1"));
+    capture_move();
+    OA_CHECK(probe.key(keys::up));
+    OA_CHECK(run.marked("key-editor.clash.swap"));
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(run.checked("key-editor.clash.swap"));
+    OA_CHECK(probe.key(keys::left));
+    OA_CHECK(run.marked("key-editor.clash.replace"));
+    OA_CHECK(probe.key(keys::left));
+    OA_CHECK(run.marked("key-editor.clash.confirm"));
+    OA_CHECK(probe.key(' '));
+    OA_CHECK(stop() == "M");
+    OA_CHECK(probe.press("key-editor.undo"));
+    OA_CHECK(stop() == "S");
+
+    // An empty source replaces the picker with only Cancel enabled.
+    OA_CHECK(probe.press("key-editor.more"));
+    OA_CHECK(probe.press("key-editor.import"));
+    OA_CHECK(probe.press("key-editor.import.from.tdraw"));
+    OA_CHECK(!run.control("key-editor.import.apply").enabled);
+    run.walk("key-editor.import.cancel", "key-editor.import.cancel");
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(stop() == "S" && !run.control("key-editor.undo").enabled);
+
+    // Keep the check's clipboard private to the dummy video driver.
+    OA_CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+    OA_CHECK(SDL_InitSubSystem(SDL_INIT_VIDEO));
+    const auto paste = [&] {
+        OA_CHECK(probe.press("key-editor.more"));
+        OA_CHECK(probe.key(keys::end));
+        OA_CHECK(probe.press("key-editor.paste"));
+        OA_CHECK(run.marked("key-editor.paste.cancel"));
+    };
+    OA_CHECK(SDL_SetClipboardText("Not a layout"));
+    paste();
+    run.walk("key-editor.paste.cancel", "key-editor.paste.cancel");
+    OA_CHECK(probe.key(' '));
+    OA_CHECK(stop() == "S");
+
+    OA_CHECK(SDL_SetClipboardText("order.stop: [M]\n"));
+    paste();
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(stop() == "S" && !run.control("key-editor.undo").enabled);
+    paste();
+    run.walk("key-editor.paste.cancel", "key-editor.paste.apply");
+    OA_CHECK(probe.key(keys::down));
+    OA_CHECK(run.marked("key-editor.paste.apply"));
+    OA_CHECK(probe.key(' '));
+    // Paste holds the claim until Settle. Move still has M and Stop still has S.
+    OA_CHECK(stop() == "S" && !run.control("key-editor.save").enabled);
+    OA_CHECK(probe.press("key-editor.row.order.move"));
+    OA_CHECK(run.control("key-editor.detail.chord.1").text == "M");
+    OA_CHECK(probe.press("key-editor.card.settle"));
+    run.walk("key-editor.clash.another", "key-editor.clash.cancel");
+    OA_CHECK(probe.key(keys::tab));
+    OA_CHECK(probe.key(' '));
+    OA_CHECK(probe.press("key-editor.row.order.stop"));
+    OA_CHECK(stop() == "S" && !run.control("key-editor.save").enabled);
+    // Stop cannot change a chord it does not yet hold. Cancel comes first.
+    OA_CHECK(probe.press("key-editor.card.settle"));
+    OA_CHECK(!probe.control("key-editor.clash.another"));
+    run.walk("key-editor.clash.cancel", "key-editor.clash.confirm");
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(stop() == "S" && !run.control("key-editor.save").enabled);
+    OA_CHECK(probe.press("key-editor.card.settle"));
+    OA_CHECK(run.marked("key-editor.clash.cancel"));
+    OA_CHECK(probe.key(keys::down));
+    OA_CHECK(run.marked("key-editor.clash.confirm"));
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(stop() == "S" && run.control("key-editor.detail.chord.2").text == "M");
+    OA_CHECK(run.control("key-editor.save").enabled);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+}
+
 /// Switching layouts asks about the unsaved copy on the menu and in battle.
 void switching_layouts_with_edits() {
     for (bool battle : {false, true}) {
@@ -1622,6 +1735,7 @@ int main() {
     developer_mode_is_kept_apart();
     links_open_their_library_tab();
     edit_keys_changes_the_players_layout();
+    keys_ask_before_changing_a_binding();
     switching_layouts_with_edits();
     edit_keys_lists_kingdoms_commands();
     a_held_escape_leaves_the_capture_open();

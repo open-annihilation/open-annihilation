@@ -2025,9 +2025,10 @@ fight, framed off the player's camera, and sends a request to close the
 window. The question shows over photo mode: Yes and No are in the
 automation tree, and the frame changes where they are. A photo taken while
 it asks is the photo taken before, and a second request asks no second
-question. No, clicked, and Escape go back to photo mode with the same
-layout, camera, zoom, tick, freeze and panel. Yes, clicked, leaves the match
-and ends the run.
+question. Tab and the arrows move the mark from Yes to No and back.
+Escape, Y, N and Q leave the question open. Enter on No returns to photo
+mode with the same layout, camera, zoom, tick, freeze and panel. On a new
+request Space on Yes leaves the match and ends the run.
 `native-photo-replay` (`--check-photo replay`, with `--play-demo` naming
 fixture recording 720, `720 - Show Down - NJ_THUG, Screamer.tad`) seeks to
 a tick, opens photo mode from the playback bar, steps three ticks forward

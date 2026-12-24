@@ -491,6 +491,15 @@ struct ScreenState {
     std::vector<ImportOffer> import_offers{}; ///< the files the host found
     int32_t import_chosen{-1};                ///< which offer is open; -1 is none
     bool import_eye{false};                   ///< the mod has Ctrl+F2 keys to offer
+
+    /// Identifies prompts that take only navigation and an explicit answer.
+    ///
+    /// @return true for a question, including the preview after choosing an import source
+    [[nodiscard]] bool confirmation() const noexcept {
+        return prompt == Prompt::leave || prompt == Prompt::clash || prompt == Prompt::paste ||
+               (prompt == Prompt::import &&
+                (import_chosen >= 0 || importing.found > 0 || !importing.rows.empty()));
+    }
 };
 
 /// The name of one list row. An action id that would make

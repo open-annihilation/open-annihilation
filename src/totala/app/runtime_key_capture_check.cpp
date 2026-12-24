@@ -284,7 +284,7 @@ void Runtime::check_key_capture() {
         if (named("oa.key-editor.capture.cancel").has_value())
             click_named("oa.key-editor.capture.cancel");
         else if (named("oa.key-editor.clash.cancel").has_value())
-            click_named("oa.key-editor.clash.cancel");
+            answer_question_by_key(*this, oa_layer(), "key-editor.clash.cancel", SDLK_SPACE);
         else if (named("oa.key-editor.find-key.close").has_value())
             click_named("oa.key-editor.find-key.close");
         require(
@@ -403,7 +403,13 @@ void Runtime::check_key_capture() {
             "the clash prompt does not name Select builders"
         );
         snapshot("key-clash", window);
+        check_answer_ring(oa_layer(), "key-editor.clash.another");
         cancel_prompt();
+        require(
+            require_named("oa.key-editor.detail.chord.1", "Select all lost its key").text ==
+                "Ctrl+A",
+            "Cancel changed Select all"
+        );
         close_editor();
         leave_match();
     }
@@ -455,7 +461,15 @@ void Runtime::check_key_capture() {
     require(named("oa.key-editor.clash.swap").has_value(), "Swap them is not shown");
     snapshot("key-clash", kLarge);
     note("choosing Swap them changes nothing until its button");
-    click_named("oa.key-editor.clash.swap");
+    check_answer_ring(oa_layer(), "key-editor.clash.another");
+    PadAccess::send_key(*this, SDLK_RETURN);
+    require(named("oa.key-editor.capture").has_value(), "Choose another key did not listen");
+    chord(SDLK_B, SDL_KMOD_CTRL, SDLK_LCTRL);
+    PadAccess::send_key(*this, SDLK_RETURN);
+    check_answer_ring(oa_layer(), "key-editor.clash.another");
+    PadAccess::send_key(*this, SDLK_UP);
+    check_answer_ring(oa_layer(), "key-editor.clash.swap");
+    PadAccess::send_key(*this, SDLK_SPACE);
     require(named("oa.key-editor.clash").has_value(), "choosing Swap them closed the question");
     require(
         require_named("oa.key-editor.clash.confirm", "the confirm button is not shown").text ==
@@ -463,7 +477,11 @@ void Runtime::check_key_capture() {
         "the confirm button is not Swap them"
     );
     note("Swap them gives Select all Ctrl+B and Select builders Ctrl+A");
-    click_named("oa.key-editor.clash.confirm");
+    PadAccess::send_key(*this, SDLK_LEFT);
+    check_answer_ring(oa_layer(), "key-editor.clash.replace");
+    PadAccess::send_key(*this, SDLK_LEFT);
+    check_answer_ring(oa_layer(), "key-editor.clash.confirm");
+    PadAccess::send_key(*this, SDLK_RETURN);
     require(!named("oa.key-editor.clash").has_value(), "Swap them left the question open");
     clear_search();
     type_search("select.all");
@@ -536,7 +554,10 @@ void Runtime::check_key_capture() {
             "a move over the question took " + step_time_text(slowest_move)
         );
     }
-    cancel_prompt();
+    // A pointer move hides the opening ring. Right shows it on Cancel.
+    PadAccess::send_key(*this, SDLK_RIGHT);
+    check_answer_ring(oa_layer(), "key-editor.clash.cancel");
+    PadAccess::send_key(*this, SDLK_RETURN);
 
     note(
         "Escape held 1100 ms for Attack offers the clash with Back, and its repeats close nothing"
@@ -687,8 +708,12 @@ void Runtime::check_key_capture() {
     require(named("oa.key-editor.clash.another").has_value(), "Choose another key is not shown");
     require(!named("oa.key-editor.row.select.all").has_value(), "the list did not open on Clashes");
     note("Keep it for Attack enables Save changes");
-    click_named("oa.key-editor.card.keep-here");
-    click_named("oa.key-editor.clash.confirm");
+    check_answer_ring(oa_layer(), "key-editor.clash.another");
+    answer_question_by_key(*this, oa_layer(), "key-editor.clash.cancel");
+    require(named("oa.key-editor.card.settle").has_value(), "Cancel settled the clash");
+    click_named("oa.key-editor.card.settle");
+    check_answer_ring(oa_layer(), "key-editor.clash.another");
+    answer_question_by_key(*this, oa_layer(), "key-editor.clash.confirm", SDLK_SPACE);
     require(!named("oa.key-editor.clash").has_value(), "the confirm button left the question open");
     require(
         require_named("oa.key-editor.save", "Save changes is not shown").enabled,

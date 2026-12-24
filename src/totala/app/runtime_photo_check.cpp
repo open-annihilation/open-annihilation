@@ -7393,23 +7393,6 @@ void Runtime::check_photo_close() {
         fail("no " + std::string(suffix) + " in the automation tree:" + names);
         return {};
     };
-    const auto click = [&](const AutomationControl& control) {
-        const layout::Point pixel{
-            control.window_x + control.window_width / 2,
-            control.window_y + control.window_height / 2
-        };
-        for (const SDL_EventType type :
-             {SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
-            SDL_Event event = window_pointer_event(
-                sdl_.window,
-                sdl_.renderer,
-                type,
-                pixel,
-                type == SDL_EVENT_MOUSE_MOTION ? uint8_t{0} : uint8_t{SDL_BUTTON_LEFT}
-            );
-            dispatch(event);
-        }
-    };
     const auto tap = [&](SDL_Scancode scancode) {
         SDL_Event event{};
         event.key.windowID = SDL_GetWindowID(sdl_.window);
@@ -7456,7 +7439,8 @@ void Runtime::check_photo_close() {
     const bool kept_frozen = photo_frozen();
     const uint32_t kept_tick = match_->state().game.tick;
     const auto as_it_was = [&](std::string_view after) {
-        require(photo_mode() && !photo_asks(), std::string(after) + " left the question open");
+        require(!exit_requested_ && match_ != nullptr, std::string(after) + " ended the match");
+        require(photo_mode(), std::string(after) + " left photo mode");
         require(
             match_layout_.width == kept_layout.width &&
                 match_layout_.height == kept_layout.height &&
@@ -7517,22 +7501,32 @@ void Runtime::check_photo_close() {
         require(asked_twice == 1, "a second request asked again");
     }
 
-    // No, clicked, goes back to photo mode as it was.
-    click(no);
+    const auto marked = [&](std::string_view name) {
+        as_it_was(name);
+        require(photo_asks(), "a key dismissed the quit question");
+        check_answer_ring(oa_layer(), name);
+    };
+    marked("photo-close.yes");
+    tap(SDL_SCANCODE_TAB);
+    marked("photo-close.no");
+    for (const auto key : {SDL_SCANCODE_ESCAPE, SDL_SCANCODE_Y, SDL_SCANCODE_N, SDL_SCANCODE_Q}) {
+        tap(key);
+        marked("photo-close.no");
+    }
+    tap(SDL_SCANCODE_LEFT);
+    marked("photo-close.yes");
+    tap(SDL_SCANCODE_DOWN);
+    marked("photo-close.no");
+    tap(SDL_SCANCODE_RETURN);
+    require(!photo_asks(), "No left the question open");
     as_it_was("No");
-    require(!exit_requested_ && match_ != nullptr, "No ended the match");
     require(shoot().rows == before_photo.rows, "the photo after No is not the one before");
 
-    // So does Escape, which leaves photo mode open.
+    // Reopening starts on Yes again. Space accepts it without moving the mark.
     ask();
-    tap(SDL_SCANCODE_ESCAPE);
-    as_it_was("Escape");
-
-    // Yes, clicked, leaves the match and ends the run.
-    ask();
-    const AutomationControl leave = answer_named("photo-close.yes");
+    marked("photo-close.yes");
     remove_saved_pictures(photo_shots_folder());
-    click(leave);
+    tap(SDL_SCANCODE_SPACE);
     require(exit_requested_, "Yes did not end the run");
     require(!photo_mode() && match_ == nullptr, "Yes did not leave the match");
     std::printf("photo close: ok\n");

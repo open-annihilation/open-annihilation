@@ -2287,20 +2287,6 @@ bool letter_choice(const Editor& editor, const keys::Chord& chord) {
     return keys::on_keyboard(trial, editor.keyboard());
 }
 
-/// True when an action holds a chord, as a player would call it the same key.
-///
-/// @param editor the bindings and the keyboard
-/// @param id the action
-/// @param chord the chord
-/// @return true when one of its chords matches
-bool holds_chord(const Editor& editor, std::string_view id, const keys::Chord& chord) {
-    for (const ChordDetail& one : editor.details(id).chords) {
-        if (chords_match(one.chord, chord, editor.keyboard(), editor.platform()))
-            return true;
-    }
-    return false;
-}
-
 /// One button of a prompt.
 struct PromptButton {
     kit::ControlId id{kit::no_control}; ///< its number
@@ -2319,6 +2305,42 @@ struct ExchangeButton {
     bool accent{false};                 ///< the filled style
     bool enabled{true};                 ///< a press does something
 };
+
+/// Draws a prompt button and gives each enabled answer a stop in Tab order.
+///
+/// @param[in,out] list the prompt's drawing and controls
+/// @param state the editor's focus and pointer
+/// @param fonts the fonts used to fit the caption
+/// @param rect the button's face in points
+/// @param button the choice to draw
+/// @param style the face to use for this choice
+/// @param show_focus whether the prompt shows a ring on its focused button
+template <typename Button>
+void add_prompt_button(
+    kit::DisplayList& list,
+    const ScreenState& state,
+    const kit::Fonts& fonts,
+    kit::Rect rect,
+    const Button& button,
+    kit::ButtonStyle style,
+    bool show_focus
+) {
+    kit::ButtonLook look;
+    look.caption = kit::cut_to_width(fonts, kit::FontRole::small, button.caption, rect.width);
+    look.style = style;
+    look.enabled = button.enabled;
+    look.hovered = hot(state, button.id);
+    look.held = held(state, button.id);
+    kit::add_button(list, rect, look, button.id, button.name);
+    if (!button.enabled) {
+        if (!list.controls.empty())
+            list.controls.back().focusable = false;
+        return;
+    }
+    list.tab_order.push_back(button.id);
+    if (show_focus && focused_on(state, button.id))
+        kit::add_focus_ring(list, rect, true);
+}
 
 /// An action's name as the list names it: its details' name, else the
 /// registry's, else its id, which only an action this version does not know
@@ -2518,21 +2540,11 @@ kit::DisplayList exchange_prompt(
             const kit::Rect rect{cursor, row, width, button_h};
             if (rect.width <= 0)
                 continue;
-            kit::ButtonLook look;
-            look.caption =
-                kit::cut_to_width(fonts, kit::FontRole::small, button.caption, rect.width);
             // A button that cannot be pressed keeps no accent, as the
             // capture's does, so it does not read as the one to press.
-            look.style = button.accent && button.enabled ? kit::ButtonStyle::accent
-                                                         : kit::ButtonStyle::plain;
-            look.enabled = button.enabled;
-            look.hovered = hot(state, button.id);
-            look.held = held(state, button.id);
-            kit::add_button(list, rect, look, button.id, button.name);
-            if (!list.controls.empty() && !button.enabled)
-                list.controls.back().focusable = false;
-            else if (button.enabled)
-                list.tab_order.push_back(button.id);
+            const auto style = button.accent && button.enabled ? kit::ButtonStyle::accent
+                                                               : kit::ButtonStyle::plain;
+            add_prompt_button(list, state, fonts, rect, button, style, state.confirmation());
             cursor += width + gap;
         }
         return first;
@@ -3464,9 +3476,7 @@ kit::DisplayList exchange_prompt(
     }
 
     title(words::import_title);
-    const bool showing =
-        state.import_chosen >= 0 || state.importing.found > 0 || !state.importing.rows.empty();
-    if (!showing) {
+    if (!state.confirmation()) {
         y += wrapped(
             y,
             show(editor.text(), words::nothing_until_apply),
@@ -3852,22 +3862,10 @@ kit::DisplayList prompt_layout(
             const kit::Rect rect{cursor, row, width, metrics.control_height};
             if (rect.width <= 0)
                 continue;
-            kit::ButtonLook look;
-            look.caption =
-                kit::cut_to_width(fonts, kit::FontRole::small, button.caption, rect.width);
-            look.style = button.accent  ? kit::ButtonStyle::accent
-                         : button.quiet ? kit::ButtonStyle::quiet
-                                        : kit::ButtonStyle::plain;
-            look.enabled = button.enabled;
-            look.hovered = hot(state, button.id);
-            look.held = held(state, button.id);
-            kit::add_button(list, rect, look, button.id, button.name);
-            if (button.enabled && focused_on(state, button.id))
-                kit::add_focus_ring(list, rect, true);
-            if (!list.controls.empty() && !button.enabled)
-                list.controls.back().focusable = false;
-            else if (button.enabled)
-                list.tab_order.push_back(button.id);
+            const auto style = button.accent  ? kit::ButtonStyle::accent
+                               : button.quiet ? kit::ButtonStyle::quiet
+                                              : kit::ButtonStyle::plain;
+            add_prompt_button(list, state, fonts, rect, button, style, true);
             cursor += width + gap;
         }
         return first;
@@ -4452,6 +4450,8 @@ kit::DisplayList prompt_layout(
             control.kind = kit::ControlKind::list_item;
             control.text = said;
             list.controls.push_back(std::move(control));
+            if (focused_on(state, outcome.id))
+                kit::add_focus_ring(list, card, true);
             list.tab_order.push_back(outcome.id);
             y += card_h + metrics.space;
         }
@@ -4515,7 +4515,8 @@ kit::DisplayList prompt_layout(
             std::move(spoken)
         );
         gap_after();
-        const bool can_choose_another = !state.settling || holds_chord(editor, here, clash_chord);
+        const bool can_choose_another =
+            !state.settling || index_of_chord(editor, here, clash_chord).has_value();
         if (can_choose_another) {
             PromptButton another;
             another.id = controls::clash_another;
@@ -4802,6 +4803,7 @@ kit::DisplayList prompt_layout(
         footer_hint = show(editor.text(), words::escape_hint);
     }
 
+    const auto before_footer = list.tab_order.size();
     int32_t footer_y = y;
     if (footer_y + metrics.control_height + pad > window.height)
         footer_y = std::max(window.height - pad - metrics.control_height, int32_t{0});
@@ -4817,6 +4819,14 @@ kit::DisplayList prompt_layout(
     }
     const int32_t buttons_x =
         place_buttons(left_x, footer_y, column_x + column_w - left_x, footer, true);
+    // Start with the answers. The outcome cards follow Confirm so they
+    // stay reachable in either direction without changing the draft.
+    if (state.prompt == Prompt::clash)
+        std::rotate(
+            list.tab_order.begin(),
+            list.tab_order.begin() + static_cast<std::ptrdiff_t>(before_footer),
+            list.tab_order.end()
+        );
     const int32_t hint_w = buttons_x - metrics.button_gap - left_x;
     if (!footer_hint.empty() && hint_w > 24) {
         // A hint wider than its room takes as many lines as the buttons'

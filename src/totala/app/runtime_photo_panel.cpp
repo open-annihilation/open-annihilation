@@ -1192,8 +1192,7 @@ void Runtime::ask_photo_close(std::string asked) {
     question.buttons.push_back(
         {std::string(oa::data::languages::interface_text("No")), false, "no"}
     );
-    // Y and Enter answer Yes, as the match's own question asked by a close
-    // request does; Escape and N answer No.
+    // Enter and Space press the marked answer. Controller Back chooses No.
     question.primary_button = 0;
     question.cancel_button = 1;
     question.marked = 0;

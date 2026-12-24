@@ -181,8 +181,6 @@ bool in_keyboard_well(const kit::DisplayList& list, kit::Point at);
 int32_t keyboard_scroll_limit(const kit::DisplayList& list);
 EditorResult finish_apply(Editor& editor, ScreenState& state, ClashChoice choice);
 EditorResult press_ok(Editor& editor, ScreenState& state);
-std::optional<std::size_t>
-index_of_chord(const Editor& editor, std::string_view id, const keys::Chord& chord);
 
 /// The first details control in Tab's order.
 ///
@@ -2242,11 +2240,11 @@ EditorResult press_ok(Editor& editor, ScreenState& state) {
         if (state.pending_clash.a != state.capture.action &&
             state.pending_clash.b == state.capture.action)
             std::swap(state.pending_clash.a, state.pending_clash.b);
-        state.prompt = Prompt::clash;
+        open_prompt(state, Prompt::clash);
         state.settling = false;
         state.outcome = 0;
         state.outcomes = clash_outcomes(editor, state);
-        focus_on(state, controls::clash_confirm);
+        focus_on(state, controls::clash_another);
         return redrawn();
     }
     if (state.capture.state != CaptureState::complete)
@@ -2291,7 +2289,11 @@ EditorResult open_settle(Editor& editor, ScreenState& state) {
     state.settling = true;
     state.outcome = 0;
     state.outcomes = clash_outcomes(editor, state);
-    focus_on(state, controls::clash_confirm);
+    focus_on(
+        state,
+        index_of_chord(editor, clash->a, clash->chord) ? controls::clash_another
+                                                       : controls::clash_cancel
+    );
     return redrawn();
 }
 
@@ -2337,26 +2339,6 @@ EditorResult choose_found(Editor& editor, ScreenState& state, std::size_t index)
     state.list_scroll = 0;
     focus_on(state, controls::list);
     return redrawn();
-}
-
-/// The place of a chord among an action's chords.
-///
-/// @param editor the keyboard
-/// @param id the action
-/// @param chord the chord
-/// @return the place, from 0, or nothing
-std::optional<std::size_t>
-index_of_chord(const Editor& editor, std::string_view id, const keys::Chord& chord) {
-    const Details action = editor.details(id);
-    const keys::KeyboardMap& board = editor.keyboard();
-    for (std::size_t at = 0; at < action.chords.size(); ++at) {
-        if (keys::same_key(action.chords[at].chord, chord, &board))
-            return at;
-        const std::optional<keys::Chord> paired = paired_chord(chord, editor.platform());
-        if (paired && keys::same_key(action.chords[at].chord, *paired, &board))
-            return at;
-    }
-    return std::nullopt;
 }
 
 /// The chord's button number for a platform button. SDL's right and middle
@@ -2565,7 +2547,8 @@ EditorResult editor_pointer(
 EditorResult
 editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
     if (state.prompt != Prompt::none) {
-        if (pressed == kit::Key::escape && state.prompt != Prompt::leave) {
+        const bool question = state.confirmation();
+        if (pressed == kit::Key::escape && !question) {
             close_prompt(state);
             return redrawn();
         }
@@ -2590,11 +2573,9 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
                 return {};
             }
         }
-        // The answers form a single row. Both axes wrap in the same
-        // order as Tab, including when a clash leaves Save out.
-        const auto outcome = state.prompt == Prompt::leave
-                                 ? kit::question_control_key(state.interaction, list, pressed)
-                                 : kit::key(state.interaction, list, pressed);
+        // Both axes follow Tab through the answers and any outcome cards.
+        const auto outcome = question ? kit::question_control_key(state.interaction, list, pressed)
+                                      : kit::key(state.interaction, list, pressed);
         if (outcome.result == kit::KeyResult::redraw)
             return redrawn();
         if (outcome.result == kit::KeyResult::to_control)

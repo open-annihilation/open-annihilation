@@ -1455,7 +1455,9 @@ class KeyEditorScreen final : public LayerScreen {
         // opening focus first, then lay out again when that moved it.
         const kit::ControlId was_focused = state_.interaction.focused;
         const bool was_shown = state_.interaction.focus_shown;
-        kit::focus_opened(state_.interaction, list_, layer().always_show_focus());
+        kit::focus_opened(
+            state_.interaction, list_, state_.confirmation() || layer().always_show_focus()
+        );
         if (state_.interaction.focused != was_focused ||
             state_.interaction.focus_shown != was_shown)
             list_ = editor::editor_layout(editor_, state_, frame_, *fonts);
@@ -1751,6 +1753,7 @@ class KeyEditorScreen final : public LayerScreen {
         state_.import_chosen = 0;
         state_.exchange_scroll = 0;
         state_.prompt = editor::Prompt::import;
+        state_.interaction = {};
     }
 
     /// Reads the source the import prompt named.
@@ -1879,6 +1882,7 @@ class KeyEditorScreen final : public LayerScreen {
         state_.exchange_scroll = 0;
         state_.prompt_opener = state_.interaction.focused;
         state_.prompt = editor::Prompt::paste;
+        state_.interaction = {};
     }
 
     KeyEditorHost host_;          ///< what the game does for the editor

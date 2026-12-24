@@ -562,7 +562,7 @@ void Runtime::check_key_share() {
             !named("oa.key-editor.paste.apply").has_value(),
             "PASTE offers Apply for a text that is no key layout"
         );
-        click_named("oa.key-editor.paste.cancel");
+        answer_question_by_key(*this, oa_layer(), "key-editor.paste.cancel", SDLK_SPACE);
         require(!named("oa.key-editor.paste.cancel").has_value(), "PASTE stayed open");
         require(stage_clipboard_text(kPasteText), "the clipboard was not set");
     };
@@ -573,6 +573,14 @@ void Runtime::check_key_share() {
         if (named("oa.key-editor.search").has_value())
             click_named("oa.key-editor.list");
         require(stage_clipboard_text(kPasteText), "the clipboard was not set");
+        press_named("oa.key-editor.paste");
+        check_answer_ring(oa_layer(), "key-editor.paste.cancel");
+        PadAccess::send_key(*this, SDLK_SPACE);
+        require(!named("oa.key-editor.paste.apply"), "Cancel left the paste open");
+        require(
+            !require_named("oa.key-editor.undo", "Undo is missing").enabled,
+            "Cancel edited the draft"
+        );
         note("PASTE previews three rows, one clash and one unknown");
         key_event(SDL_EVENT_KEY_DOWN, kPasteKey, kPasteModifier);
         key_event(SDL_EVENT_KEY_DOWN, SDLK_V, kPasteModifier);
@@ -610,7 +618,7 @@ void Runtime::check_key_share() {
         const AutomationControl apply =
             require_named("oa.key-editor.paste.apply", "APPLY is not shown");
         require(apply.enabled && apply.text.find('3') != std::string::npos, "APPLY 3 is not shown");
-        click_named("oa.key-editor.paste.apply");
+        answer_question_by_key(*this, oa_layer(), "key-editor.paste.apply");
         require(!named("oa.key-editor.paste.apply").has_value(), "APPLY left the paste open");
         require(
             !require_named("oa.key-editor.save", "SAVE is not shown").enabled,
@@ -633,8 +641,9 @@ void Runtime::check_key_share() {
             frames(1);
         }
         click_named("oa.key-editor.card.settle");
-        click_named("oa.key-editor.card.keep-here");
-        click_named("oa.key-editor.clash.confirm");
+        require(!named("oa.key-editor.clash.another"), "Select all already holds Ctrl+B");
+        check_answer_ring(oa_layer(), "key-editor.clash.cancel");
+        answer_question_by_key(*this, oa_layer(), "key-editor.clash.confirm", SDLK_SPACE);
         require(
             require_named("oa.key-editor.save", "SAVE is not shown after the card").enabled,
             "SAVE stayed held after the card"
@@ -651,7 +660,7 @@ void Runtime::check_key_share() {
         require(named("oa.key-editor.import.cancel").has_value(), "IMPORT did not open");
         snapshot("key-import", window);
         if (!keep) {
-            click_named("oa.key-editor.import.cancel");
+            answer_question_by_key(*this, oa_layer(), "key-editor.import.cancel", SDLK_SPACE);
             require(!named("oa.key-editor.import.cancel").has_value(), "IMPORT stayed open");
             return;
         }
@@ -672,7 +681,7 @@ void Runtime::check_key_share() {
         require(
             apply.enabled && apply.text.find('1') != std::string::npos, "IMPORT 1 is not shown"
         );
-        click_named("oa.key-editor.import.apply");
+        answer_question_by_key(*this, oa_layer(), "key-editor.import.apply");
         require(!named("oa.key-editor.import.apply").has_value(), "IMPORT left the prompt open");
         click_named("oa.key-editor.save");
         require(oa_layer().find(editor::screen_name) == nullptr, "SAVE did not close the editor");
@@ -736,7 +745,7 @@ void Runtime::check_key_share() {
         require(named("oa.key-editor.paste.apply").has_value(), "PASTE did not open " + where);
         snapshot("key-paste", window, tag);
         check_fit("PASTE " + where);
-        click_named("oa.key-editor.paste.apply");
+        answer_question_by_key(*this, oa_layer(), "key-editor.paste.apply");
         require(!named("oa.key-editor.paste.apply").has_value(), "APPLY left the paste open");
         press_named("oa.key-editor.share");
         require(named("oa.key-editor.share.close").has_value(), "SHARE did not open " + where);
@@ -764,7 +773,7 @@ void Runtime::check_key_share() {
             !named("oa.key-editor.paste.apply").has_value(),
             "PASTE offers Apply for a text that is no key layout " + where
         );
-        click_named("oa.key-editor.paste.cancel");
+        answer_question_by_key(*this, oa_layer(), "key-editor.paste.cancel", SDLK_SPACE);
         require(stage_clipboard_text(kPasteText), "the clipboard was not set");
         close_editor();
     };

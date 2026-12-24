@@ -1,8 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Clone's and Rename and Describe's answer. The layout draws the question
-// from it and the input applies it, so both read the name the same way.
+// The layout and the input agree on the choices a question offers.
 #pragma once
 
 #include "oa/ui/key_editor/model.hpp"
@@ -10,10 +9,28 @@
 #include "oa/ui/key_editor/text.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 
 namespace oa::ui::key_editor {
+
+/// Finds the chord Choose another key can replace on a draft clash.
+///
+/// @param editor the bindings and keyboard
+/// @param id the action
+/// @param chord the key in use
+/// @return the position from zero, or nothing when the action lacks the chord
+[[nodiscard]] inline std::optional<std::size_t> index_of_chord(
+    const Editor& editor, std::string_view id, const oa::ui::key_bindings::Chord& chord
+) {
+    const Details action = editor.details(id);
+    for (std::size_t at = 0; at < action.chords.size(); ++at) {
+        if (chords_match(action.chords[at].chord, chord, editor.keyboard(), editor.platform()))
+            return at;
+    }
+    return std::nullopt;
+}
 
 /// The longest name the question takes, in bytes, as the model does.
 inline constexpr std::size_t layout_name_limit = 60;
