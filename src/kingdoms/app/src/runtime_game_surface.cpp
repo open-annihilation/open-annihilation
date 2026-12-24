@@ -83,6 +83,11 @@ using Action = game_switch::Action;
 /// The layer's name of the Settings screen.
 constexpr std::string_view settings_screen_name = "settings";
 
+/// The installed battle menus leave this strip of parchment below
+/// Options and above HelpText. The usual settings square is taller.
+constexpr int32_t options_bottom = 111 + 56;
+constexpr int32_t help_top = 213;
+
 /// The rows of Settings that do nothing in Kingdoms: the battle's panels have
 /// one size, its picture has none of the other game's effects, its keys take
 /// no helpers, and its texts have their own fonts. A row goes from this list
@@ -1149,7 +1154,13 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
         // An exit panel has no such button, and a dialog of the game covers it.
         if (parts.runtime.chooser || parts.runtime.options_dialog)
             return layout::Rect{};
-        return parts.on_canvas(parts.marks.place(Action::open_settings));
+        auto square = parts.marks.place(Action::open_settings);
+        if (parts.runtime.battle && square.height > 0) {
+            const int32_t side = std::min(square.height, help_top - options_bottom);
+            square.x += (square.width - side) / 2;
+            square.width = square.height = side;
+        }
+        return parts.on_canvas(square);
     };
     game.settings_facts = [](void* context, oa::app::SettingsFacts& facts) {
         const Parts& parts = of(context);
@@ -2496,6 +2507,10 @@ OaScreens::OaScreens(Runtime& runtime)
 OaScreens::~OaScreens() = default;
 
 void OaScreens::open_menu(const char* menu, kit::Point shift) {
+    // Raise Settings from the line of Resume to just below Options.
+    constexpr int32_t settings_top = 188;
+    if (parts_->runtime.battle && game_switch::f2_menu(menu))
+        shift.y -= settings_top - options_bottom;
     marks.open(menu, shift);
     parts_->switching = false;
     if (layer_->settings_dialog() == nullptr)
@@ -2708,8 +2723,17 @@ bool OaScreens::take_pad_action(oa::ui::pad_controls::Action action) {
 bool OaScreens::hover(const MenuEvent& event) {
     Parts& parts = *parts_;
     const bool in_match = parts.in_match();
-    if (in_match)
-        (void)parts.layer->take_input(parts.input_of(event));
+    if (in_match) {
+        const auto input = parts.input_of(event);
+        (void)parts.layer->take_input(input);
+        // Use the fitted square's edge for its hint as well as its presses.
+        if (parts.runtime.battle && !parts.layer->covers_pointer(input.x, input.y)) {
+            const bool moved = marks.focused(Action::open_settings);
+            marks.leave();
+            parts.mark_focus();
+            return moved;
+        }
+    }
     if (!in_match && !parts.main_marks_shown())
         return false;
     // The pointer takes the focus from the pill as it does from the buttons.

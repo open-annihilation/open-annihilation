@@ -503,11 +503,10 @@ std::string check_match(
     ui::frontend::LoadStageMarks stages{.map = complete, .terrain = complete, .map_data = complete};
     const auto update_loading = [&] {
         loading.update(game, stages);
-        if (story) {
+        if (story)
             story->journal.root = loading.panel();
-            if (story->present_loading)
-                story->present_loading(loading_frame);
-        }
+        if (picture && picture->present_loading)
+            picture->present_loading(loading_frame);
     };
     update_loading();
     const int32_t initial_percent = loading.percent;
@@ -818,6 +817,11 @@ std::string check_match(
     }
     uint32_t local_slot = 0;
     const auto pending = ui_start_match_loading(*setup, out);
+    // The match loader has now finished the textures, mission tables and starts.
+    if (pending.empty() && picture && picture->present_loading) {
+        stages.textures = game.texture_percent;
+        update_loading();
+    }
     if (setup->resume_loaded && !setup->load_failure.empty())
         return std::string(setup->load_failure);
     if (lan) {

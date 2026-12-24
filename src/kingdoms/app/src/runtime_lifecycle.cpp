@@ -209,6 +209,10 @@ bool create_game(void* context) {
             runtime.sound->prepare_menu();
         }
         runtime.ground.card = runtime.window->card();
+        runtime.ground.present_loading = [&runtime](const Frame& frame) {
+            runtime.pace.sample();
+            runtime.window->present(frame, true, nullptr);
+        };
         // A battle can start before the first events are read.
         follow_window(runtime);
         // A notice composed before the window opened is in the menu's picture:

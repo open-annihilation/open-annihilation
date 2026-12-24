@@ -136,20 +136,6 @@ bool compose_adventure(Runtime& runtime) {
             }
         }
     }
-    if (runtime.story->reading) {
-        auto& briefing = runtime.story->briefing;
-        const auto bottom = (frame.height() + briefing.height) / 2;
-        for (int y = 0; y < std::min(frame.height(), bottom); ++y)
-            for (int x = 0; x < frame.width(); ++x) {
-                auto& pixel = frame.pixels()[y * frame.stride() + x];
-                pixel = static_cast<uint16_t>((pixel >> 2) & 0x1ce7);
-            }
-        auto overlay = draw_controls(*runtime.store, briefing, frame, runtime.pictures);
-        if (!overlay.problem.empty()) {
-            fail(runtime, std::move(overlay.problem));
-            return false;
-        }
-    }
     return true;
 }
 
@@ -213,7 +199,6 @@ void bind_adventure(Runtime& runtime) {
 
 bool show_chapter(Runtime& runtime) {
     auto& story = *runtime.story;
-    story.reading = false;
     if (auto error = story.read_orders(*runtime.store); !error.empty()) {
         // A bad chapter leaves the book open for Change User or a different page.
         story.mission_path.clear();
@@ -498,7 +483,6 @@ bool start_chapter(
 
 bool adventure_input(Runtime& runtime, const MenuEvent& event) {
     auto& state = runtime.story->journal;
-    auto& story = *runtime.story;
     const auto before = state.screen;
     const auto mission = std::string(state.mission());
     const bool key = event.kind == MenuEvent::Kind::key;
@@ -519,33 +503,6 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
         (event.key == menu_keys::left_shift || event.key == menu_keys::right_shift)) {
         state.shift = key;
         return false;
-    }
-    if (before == Screen::book) {
-        bool picture = false;
-        for (const auto& field : state.root.children)
-            if (same_name(field.name.text, "ChapterImage") && event.x >= field.x &&
-                event.x - field.x < field.width && event.y >= field.y &&
-                event.y - field.y < field.height)
-                picture = true;
-        if (!story.mission_path.empty() &&
-            ((picture && event.kind == Event::press) || (key && event.key == 'b'))) {
-            if (key)
-                state.key(event.key);
-            story.reading = !story.reading;
-            story.notice.clear();
-            if (story.reading)
-                runtime.pending.push_back(story.orders);
-            return true;
-        }
-        if (escape && story.reading) {
-            story.reading = false;
-            return true;
-        }
-        if (key || event.kind == Event::press)
-            story.reading = false;
-        if (!story.mission_path.empty() && !story.reading && event.kind == Event::move &&
-            state.playable())
-            story.notice = picture ? "Click to read briefing" : "";
     }
     if (before == Screen::loading &&
         (escape || (key && event.key == menu_keys::enter) || event.kind == Event::press))

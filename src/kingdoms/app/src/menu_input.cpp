@@ -3087,16 +3087,14 @@ void MenuInput::update_unit_menu(
                 );
             }
 
-            if (playfield) {
-                auto& screen = host_records.record<KingdomsWindow>(host_records.panel);
-                ui::hud::info_desktop_help(screen, inspected, game, windows, info);
-                if (screen.help_text >= 0) {
-                    const auto& stored =
-                        host_records.helps.at(static_cast<size_t>(screen.help_text)).text.text;
-                    host_records.help_text = cross_platform_caption(
-                        ui::language::wording(&host_records.wording, stored.c_str())
-                    );
-                }
+            auto& screen = host_records.record<KingdomsWindow>(host_records.panel);
+            ui::hud::info_desktop_help(screen, inspected, game, windows, info);
+            if (screen.help_text >= 0) {
+                const auto& stored =
+                    host_records.helps.at(static_cast<size_t>(screen.help_text)).text.text;
+                host_records.help_text = cross_platform_caption(
+                    ui::language::wording(&host_records.wording, stored.c_str())
+                );
             }
             auto resources = info;
             resources.card = card;

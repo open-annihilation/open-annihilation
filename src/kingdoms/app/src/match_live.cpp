@@ -210,8 +210,9 @@ void cover_battle(LiveBattle& battle, bool covered) {
     state.game.last_clock = display_clock(state);
 }
 
-void hide_battle_menu(LiveBattle& battle, bool hidden) {
+void hide_battle_menu(LiveBattle& battle, bool hidden, std::string help) {
     battle.state->pause_covered = hidden;
+    battle.state->pause_help = std::move(help);
 }
 
 std::optional<int32_t> match_weapon_range(const LiveBattle& battle, const char* unitname) {

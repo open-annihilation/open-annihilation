@@ -187,6 +187,24 @@ void boxes_stand_beside_the_panel_over_a_dimmed_battle() {
     const auto menu = part_of(*play.run.frame, above_boxes);
 
     const auto [dx, dy] = battle_menu_shift(*play.run.battle);
+    // The settings square starts immediately below Options. Its hint
+    // belongs in the same strip as the five installed buttons' hints.
+    const auto& marks = play.run.oa_screens->marks;
+    const auto square = marks.place(oa::ui::game_switch::Action::open_settings);
+    constexpr Area strip{137, 279, 238, 35};
+    OA_CHECK(square.y == dy + 111 + 56);
+    const auto blank = part_of(*play.run.frame, strip);
+    play.run.cinema.input.push_back({MenuEvent::Kind::move, 76, 255});
+    OA_CHECK(play.hooks.receive_input(&play.run));
+    play.steps(2);
+    OA_CHECK(marks.help_text({}) == "Open Annihilation settings");
+    OA_CHECK(brightness(part_of(*play.run.frame, strip)) > brightness(blank));
+    // The stone beside the help strip has no button, even on its first row.
+    play.run.cinema.input.push_back({MenuEvent::Kind::move, 76, strip.y});
+    OA_CHECK(play.hooks.receive_input(&play.run));
+    play.steps(2);
+    OA_CHECK(part_of(*play.run.frame, strip) == blank);
+
     play.click(106 + dx, 139 + dy);
     play.steps(2);
     OA_CHECK(play.run.options_dialog != nullptr);
@@ -374,6 +392,22 @@ void card_and_presses_follow_the_bar() {
         };
         const int32_t card = std::max((width - panel_width - 453) / 2, int32_t{59}) - 59;
         const int32_t panel = width - 640;
+        // Both lines of the mana box are lit on entry and on the small
+        // map. The stone between the controls takes the hint away.
+        const auto mana_box = [&] {
+            OA_CHECK(brightness(place({534, 400, 88, 13}, panel)) > 0);
+            OA_CHECK(brightness(place({534, 414, 88, 14}, panel)) > 0);
+        };
+        mana_box();
+        play.run.cinema.input.push_back({MenuEvent::Kind::move, panel + 551, 40});
+        OA_CHECK(play.hooks.receive_input(&play.run));
+        play.steps(2);
+        mana_box();
+        play.run.cinema.input.push_back({MenuEvent::Kind::move, panel + 593, height - 315});
+        OA_CHECK(play.hooks.receive_input(&play.run));
+        play.steps(2);
+        OA_CHECK(brightness(place({534, 400, 88, 28}, panel)) == 0);
+
         const auto empty = place(portrait, card);
         // Ctrl+A selects the monarch, who stands elsewhere at each size.
         play.control('a');

@@ -96,7 +96,7 @@ def main(command):
     """Use fresh profiles so that no test relies on another's progress."""
     door, player, ok, start = darien_steps()
     back = click(78, 432)
-    read = click(425, 215)
+    illustration = click(425, 215)
     darien = [door, player, ok]
     iron = [door, player + click(368, 236), ok]
     walk = "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4"
@@ -148,9 +148,11 @@ def main(command):
     if "OA screen bod" in report:
         sys.exit("Accepted an empty player")
     # The accepted player's name and earned page limits remain on the book,
-    # including under the reading overlay and after a switch, cancel or defeat.
-    check(command, "Darien", darien, "23930748dc4766a18d184e033f28b10a2e0c8ace450983363d0b6c0a4edab856", "Book of Darien, chapter 1: All Hell Broken Loose")
-    check(command, "Iron", iron, "14fda60e2f9a0d115dd68f57e8e15b8fc61a3e07f245c30f773ec816ee17ac3e", "The Iron Plague, chapter 1: Blood and Gold")
+    # including after a switch, cancel or defeat.
+    darien_book = "23930748dc4766a18d184e033f28b10a2e0c8ace450983363d0b6c0a4edab856"
+    iron_book = "14fda60e2f9a0d115dd68f57e8e15b8fc61a3e07f245c30f773ec816ee17ac3e"
+    check(command, "Darien", darien, darien_book, "Book of Darien, chapter 1: All Hell Broken Loose")
+    check(command, "Iron", iron, iron_book, "The Iron Plague, chapter 1: Blood and Gold")
     # Hover and double-click the unavailable row. OK must still choose Darien.
     missing = [door, player + click(368, 236) + click(368, 236)]
     report = check_name(command, "missing expansion", missing,
@@ -162,7 +164,7 @@ def main(command):
     if "The Iron Plague: 25 chapters" in report or "OA screen bod" in report:
         sys.exit("An unavailable campaign was listed as playable or accepted")
     check(command, "base book", missing + [ok],
-          "23930748dc4766a18d184e033f28b10a2e0c8ace450983363d0b6c0a4edab856",
+          darien_book,
           "Book of Darien, chapter 1: All Hell Broken Loose",
           preferences={"PretendNoExpansion": 1,
                        "IronPlagueNoticeFolder": os.environ["OA_KINGDOMS_GAME_DIR"]})
@@ -170,34 +172,34 @@ def main(command):
     change = click(143, 431)
     switch = darien + [change, click(368, 215), key(1073741905, 81), ok]
     check(command, "switch to Iron", switch,
-          "14fda60e2f9a0d115dd68f57e8e15b8fc61a3e07f245c30f773ec816ee17ac3e",
+          iron_book,
           "All Hell Broken Loose\nChapter takmission01_mt\nOA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nThe Iron Plague, chapter 1")
     check(command, "switch back to Darien", switch + [change, click(368, 236), key(1073741906, 82), ok],
-          "23930748dc4766a18d184e033f28b10a2e0c8ace450983363d0b6c0a4edab856",
+          darien_book,
           "Blood and Gold\nChapter takx01_dh\nOA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nBook of Darien, chapter 1")
-    check(command, "keyboard briefing", darien + [[read[0]], key(98, 5)],
-          "eb5aefc4b750b35c3d8704e64f45480d025bf53e527bca40097b0fd41939fc7c",
-          "Protect Emen at all costs.")
     check(command, "cancel", darien + [click(143, 431), click(368, 236), click(140, 372)],
           "0481eeac2178686992d563192f974749cec02d3ba169cb0b63be83a740ff8cfb", "OA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nBook of Darien, chapter 1")
     preview = darien + [key(1073741903, 79), click(562, 431)]
     report = check(command, "locked preview", preview, "3836ef5afb165d9736538039240cd7d18b9a7571877e02294a950e7bfc647bc6", "chapter 2: Victims, Not Victors")
     if "Campaign mission:" in report:
         sys.exit("Preview started a locked mission")
+    # The chapter picture and the keyboard leave the same book visible.
+    # Return the pointer to its position on entry for the two pinned book pictures.
     for steps, title, digest, orders in (
-        (darien, "Darien briefing", "eb5aefc4b750b35c3d8704e64f45480d025bf53e527bca40097b0fd41939fc7c", "Get Emen to the well on the East side of town."),
-        (iron, "Iron briefing", "2185c5876953f7da9f523803b42bfb89fc775c4b40a0b206542e276cf3649549", "The Cult of Lokken ship cannot be destroyed."),
+        (darien, "Darien", darien_book, "Get Emen to the well on the East side of town."),
+        (iron, "Iron", iron_book, "The Cult of Lokken ship cannot be destroyed."),
     ):
-        report = check(command, title, steps + [read], digest, orders)
-        if "Loading:" in report:
-            sys.exit("Preview started the match")
+        for name, action in (("picture", illustration), ("B", key(98, 5)), ("F2", key(1073741883, 59))):
+            report = check(command, f"{title} {name}", steps + [action, [ok[0]]], digest, "OA screen bod")
+            if "Loading:" in report or orders in report:
+                sys.exit(f"{title} {name} started the match or showed orders over the book")
     check([*command, "--match-ticks", "1", "--seed", "7"], "Darien one tick",
           darien + [start], None, "Requested match seed: 7", "Mission started. Live units: 62.",
           "Ticks run: 1 of 1.")
     # Both chapters open by themselves and wait at tick 0 under their aims.
     started = ("Loading: Walk, 200 units per seat", "Match phase: 3", "Ready for play.",
                "Loading screen: 41% to 75%, movie picture 154 of 234")
-    darien_start = check(command, "Darien start", darien + [start, [read[0]]],
+    darien_start = check(command, "Darien start", darien + [start, [illustration[0]]],
           "706e02db58eca7444736a244ab98929539412af4ae82b49dd3beb4e20e13e2d0",
           "Mission objectives: 1 victory, 1 defeat.", "MoveUnitToRadius NPCEMEN at 130,76 radius 15",
           "Campaign file: camps/book of darien.tdf",
@@ -212,7 +214,7 @@ def main(command):
           "ARASWORD #4 XYZ 72351744,5242880,183500800 facing 55523 health 2500", *started)
     if len(re.findall(r"^LIVE slot [0-9]+ TARZOM ", darien_start, re.MULTILINE)) != 50:
         sys.exit("Darien's Taros placements differ")
-    iron_start = check(command, "Iron start", iron + [start, [read[0]]],
+    iron_start = check(command, "Iron start", iron + [start, [illustration[0]]],
           "1fd18cd2db38b989be96a657e8a9ae51d8b2586ae2d000e9f5588497f1eaa98c",
           "Mission objectives: 1 victory, 1 defeat.", "KillAllOfType VERTRANS", "AllUnitsKilledOfType TARCSHIP",
           "Campaign file: camps/the iron plague.tdf", "Mission description: Destroy Verunan ships",
@@ -356,7 +358,7 @@ def main(command):
     with tempfile.TemporaryDirectory() as folder:
         traces = []
         # Return the pointer to the same point as in the opening book check.
-        for mode, digest in (("display", "23930748dc4766a18d184e033f28b10a2e0c8ace450983363d0b6c0a4edab856"),
+        for mode, digest in (("display", darien_book),
                              ("no snapshot", None)):
             trace = Path(folder) / (mode + ".oat")
             # The window must outlast the walk, the fight at the rocks and the banner.

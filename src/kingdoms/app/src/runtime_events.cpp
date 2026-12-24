@@ -659,11 +659,6 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         runtime.game = std::make_unique<KingdomsGame>();
         runtime.story = std::make_unique<Campaign>(*runtime.store, *runtime.game);
         runtime.story->moves = runtime.script.moves;
-        if (runtime.window)
-            runtime.story->present_loading = [&runtime](const Frame& frame) {
-                runtime.pace.sample();
-                runtime.window->present(frame, true, nullptr);
-            };
         auto& options = runtime.options;
         if (runtime.headless && !runtime.preferences_file) {
             namespace prefs = oa::platform::preferences;

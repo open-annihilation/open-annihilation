@@ -1204,6 +1204,8 @@ struct Setup {
     std::unique_ptr<MenuInput> pause_menu{};
     /// Another box lies over the menu, which is then not drawn.
     bool pause_covered{};
+    /// Help from the settings button in the battle menu.
+    std::string pause_help{};
     formats::gui::Widget pause_root{};
     std::pair<int32_t, int32_t> pause_shift{};
     std::unique_ptr<MenuInput> exit_menu{};
@@ -2446,7 +2448,8 @@ void display_unit(Setup& active, const KingdomsUnit& unit);
 void refresh_unit_panel(void* owner);
 
 /// Updates the interactive command panel from the latest selection and spell costs.
-void refresh_battle_controls(Setup& setup, formats::gui::Widget& root);
+/// @return whether the desktop supplies the panel's default help
+bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root);
 
 /// The active buttons belong to the selection on the last completed frame.
 std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui::Widget& root);

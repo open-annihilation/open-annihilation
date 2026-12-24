@@ -875,9 +875,18 @@ struct Chooser::State {
                     auto* row = toolkit.child_at(&box.window, i + 1);
                     if (!row->enabled)
                         continue;
-                    auto label = child(rows.at(static_cast<size_t>(i)), "FileName");
+                    auto& group = rows.at(static_cast<size_t>(i));
+                    auto label = child(group, "FileName");
                     label.y = row->top;
                     label.active = i == box.selection;
+                    if (label.active) {
+                        // The shade spans the row. Its caption has an inset on each side.
+                        auto& selected = shown.children.emplace_back(group);
+                        selected.children.clear();
+                        selected.y = row->top;
+                        selected.active = 1;
+                        selected.hittable = 0;
+                    }
                     shown.children.push_back(std::move(label));
                 }
                 const auto& bar = child(item, "slider");

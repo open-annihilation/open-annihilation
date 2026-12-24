@@ -166,7 +166,15 @@ void play_again(Play& play) {
     const std::string side =
         run.setup_battle->game.sides[run.setup_battle->info[0].side].nameprefix;
     run.pending.clear();
+    // The last stretch of the bar fills before the room gives way to the battle.
+    std::vector<uint16_t> bar;
+    run.ground.present_loading = [&](const auto& frame) {
+        OA_CHECK(!run.showing_battle);
+        bar.push_back(frame.pixels()[448 * frame.stride() + 605]);
+    };
     play.click(kPlayX, kPlayY);
+    run.ground.present_loading = {};
+    OA_CHECK(bar.size() > 1 && bar.front() != bar.back());
     OA_CHECK(run.showing_battle && run.battle);
     OA_CHECK(play.saw("Terrain: Adamantine Gate, 192x192 cells"));
     OA_CHECK(play.saw("Seat 0 (local, " + side + ")"));

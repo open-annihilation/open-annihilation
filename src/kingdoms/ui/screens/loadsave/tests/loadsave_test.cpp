@@ -1248,11 +1248,19 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
     const int32_t top = loading ? 89 : 152;
     const int32_t bottom = loading ? 284 : 281;
     const int32_t page = loading ? 9 : 6;
-    const auto visible = [](const Widget& panel, int highlight) {
+    const auto visible = [loading](const Widget& panel, int highlight) {
         std::vector<std::string> names;
         int buttons = 0;
+        int bands = 0;
         for (const auto& row : panel.children) {
+            if (row.kind == Kind::group_box && row.active) {
+                ++bands;
+                OA_CHECK(row.x == 129);
+                OA_CHECK(row.width == (loading ? 192 : 189));
+                OA_CHECK(row.y == (loading ? 131 + highlight * 20 : 194 + highlight * 19));
+            }
             if (row.name.text == "FileName") {
+                OA_CHECK(row.x == 135);
                 OA_CHECK((row.active != 0) == (static_cast<int>(names.size()) == highlight));
                 names.push_back(row.texts.at(static_cast<size_t>(row.state)).text.text);
             }
@@ -1263,6 +1271,7 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
             }
         }
         OA_CHECK(buttons == 3);
+        OA_CHECK(bands == (highlight < 0 ? 0 : 1));
         return names;
     };
     OA_CHECK(visible(shown, 0).size() == static_cast<size_t>(page));

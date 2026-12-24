@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <iosfwd>
 #include <optional>
 #include <span>
@@ -134,6 +135,8 @@ struct GroundPicture {
     std::optional<uint8_t> left_click_orders{};
     /// The key layout the command line chose for the run. Null for none.
     const RunKeys* run_keys{};
+    /// Present each stage during synchronous setup. Empty in a headless run.
+    std::function<void(const present::surface::Frame&)> present_loading{};
 
     /// Returns the renderer asked for.
     ///

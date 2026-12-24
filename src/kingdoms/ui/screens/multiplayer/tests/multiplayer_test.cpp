@@ -3939,6 +3939,9 @@ void game_list(oa::AssetStore& store) {
     Screens s(store, session);
     for (auto key : {"GameName", "HostName"})
         OA_CHECK(displays(s.controls()[index_of(s, key)], ""));
+    s.discovered(std::span(visitor.games).first(1));
+    OA_CHECK(s.controls()[index_of(s, "sbutton")].y == 324);
+    OA_CHECK(s.controls()[index_of(s, "slider")].state == 0);
     s.discovered(visitor.games);
     const auto& box = s.controls()[index_of(s, "GameList")];
     const auto& slider = s.controls()[index_of(s, "slider")];

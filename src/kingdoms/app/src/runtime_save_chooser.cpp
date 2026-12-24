@@ -83,29 +83,23 @@ bool draw_chooser(Runtime& runtime, Frame& frame) {
         auto radar = runtime.chooser->radar();
         const auto stride = runtime.chooser->radar_width();
         for (const auto& item : panel.children) {
-            const bool map = item.name.text == "RadarView" && !radar.empty();
-            if (!map && !(item.name.text == "FileName" && item.active))
+            if (item.kind == formats::gui::Kind::group_box && item.active)
+                highlight_row(frame, item.x, item.width, item);
+            if (item.name.text != "RadarView" || radar.empty())
                 continue;
+            const auto pitch = static_cast<size_t>(stride);
+            const auto rows = radar.size() / pitch;
             for (int y = 0; y < item.height; ++y) {
+                const auto row = static_cast<size_t>(y) * rows / static_cast<size_t>(item.height);
                 for (int x = 0; x < item.width; ++x) {
                     const int px = x + item.x, py = y + item.y;
                     if (px < 0 || px >= frame.width() || py < 0 || py >= frame.height())
                         continue;
                     auto& dest =
                         frame.pixels()[static_cast<std::ptrdiff_t>(py) * frame.stride() + px];
-                    if (map) {
-                        const auto pitch = static_cast<size_t>(stride);
-                        const auto row = static_cast<size_t>(y) * (radar.size() / pitch) /
-                                         static_cast<size_t>(item.height);
-                        dest = radar
-                            [row * pitch +
-                             static_cast<size_t>(x) * pitch / static_cast<size_t>(item.width)];
-                    } else {
-                        const auto colour = present::palette::pack_opaque(190, 175, 90);
-                        dest = static_cast<uint16_t>(
-                            ((dest >> 1) & 0x3def) + ((colour >> 1) & 0x3def)
-                        );
-                    }
+                    const auto column =
+                        static_cast<size_t>(x) * pitch / static_cast<size_t>(item.width);
+                    dest = radar[row * pitch + column];
                 }
             }
         }

@@ -202,7 +202,6 @@ std::string Campaign::open(
     if (!journal.problem.empty())
         return journal.problem;
     const auto& labels = journal.captions();
-    chapter_label = languages::translate(&labels, "CHAPTER");
     const bool expansion = journal.expansion_available();
     books.clear();
     for (const auto& row : journal.choice.campaigns) {
@@ -467,27 +466,6 @@ std::string Campaign::read_orders(const AssetStore& store) try {
     mission.briefing = message ? 1 : 0;
     orders = message ? message : "";
     std::erase(orders, '\r');
-    if (auto problem = read_panel(store, "briefing", briefing); !problem.empty())
-        return problem;
-    const auto left = (journal.book.width - briefing.width) / 2;
-    const auto top = (journal.book.height - briefing.height) / 2;
-    for (auto& field : briefing.children) {
-        if (same_name(field.name.text, "Static0"))
-            ui::gui::panel::caption_existing(field, "Briefing");
-        if (same_name(field.name.text, "Line0"))
-            ui::gui::panel::caption_existing(field, chapter_label + " " + std::to_string(page));
-        if (same_name(field.name.text, "Line1"))
-            ui::gui::panel::caption_existing(field, book().titles.at(page - 1));
-        if (same_name(field.name.text, "Line2")) {
-            constexpr int32_t wrap_left = 21;
-            field.height = briefing.height - field.y;
-            for (auto& line : field.texts)
-                line.alignment = wrap_left;
-            ui::gui::panel::caption_existing(field, orders.empty() ? "No briefing found." : orders);
-        }
-        field.x += left;
-        field.y += top;
-    }
     return {};
 } catch (const std::runtime_error& error) {
     return error.what();

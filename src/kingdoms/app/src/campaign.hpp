@@ -117,15 +117,10 @@ struct Campaign {
     std::optional<bool> victory{};
     /// Last dialog picture, retained while a briefing covers the loaded chapter.
     std::optional<present::surface::Frame> loading_picture{};
-    /// Present each stage during synchronous setup. Empty in a headless run.
-    std::function<void(const present::surface::Frame&)> present_loading{};
     /// Proceed after a defeat has shown the chapter's films for the next load.
     bool films_shown{};
-    std::string chapter_label{};
     std::string mission_path{};
     sim::scenario::mission_state::Mission mission{};
-    formats::gui::Widget briefing{};
-    bool reading{};
     std::string orders{};
     std::string notice{};
 
@@ -176,7 +171,7 @@ struct Campaign {
     [[nodiscard]] std::optional<ChapterLocation>
     find_chapter(const AssetStore& store, std::string_view file, std::string_view title) const;
 
-    /// Resolves the chapter's files and fills the briefing controls.
+    /// Resolves the chapter's files and reads the orders for the battle.
     /// @param store mounted game files
     /// @return error text, empty on success
     std::string read_orders(const AssetStore& store);

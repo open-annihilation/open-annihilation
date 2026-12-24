@@ -1524,14 +1524,16 @@ void chapter_movie(const std::filesystem::path& folder) {
         const char* labels[] = {"LOAD_MAPDATA", "LOAD_UNITS", "LOAD_FEATURES", "LOAD_MOVEINFO"};
         size_t step = 0;
         std::vector<uint16_t> last;
-        run.story->present_loading = [&](const auto& frame) {
-            OA_CHECK(step < std::size(stages_cases));
-            if (step >= std::size(stages_cases))
-                return;
+        run.ground.present_loading = [&](const auto& frame) {
             const auto& journal = run.story->journal;
-            const auto percent = stages_cases[step].result;
+            const bool ready = step == std::size(stages_cases);
+            OA_CHECK(step <= std::size(stages_cases));
+            if (step > std::size(stages_cases))
+                return;
+            const auto percent = ready ? 100 : stages_cases[step].result;
+            const char* label = ready ? "LOAD_MOVEINFO" : labels[step];
             std::string status =
-                oa::kingdoms::data::languages::translate(&journal.captions(), labels[step]);
+                oa::kingdoms::data::languages::translate(&journal.captions(), label);
             status += ":  100%";
             int hidden = 0;
             bool text = false, number = false, bar = false, name = false;
@@ -1569,7 +1571,7 @@ void chapter_movie(const std::filesystem::path& folder) {
             OA_CHECK(hooks.receive_input(hooks.context));
         };
         play();
-        OA_CHECK(step == 4 && run.match_completed && run.battle);
+        OA_CHECK(step == 5 && run.match_completed && run.battle);
         OA_CHECK(std::any_of(run.pending.begin(), run.pending.end(), [](const auto& report) {
             return report.find("Loading: a, 200 units per seat") != std::string::npos;
         }));
@@ -1619,21 +1621,18 @@ void chapter_movie(const std::filesystem::path& folder) {
         OA_CHECK(
             run.story->journal.mission() == "takmission01_mt" && run.story->journal.player() == "a"
         );
-        // Hovering offers the briefing only while its picture is uncovered.
-        const auto hover = [&] {
-            run.cinema.input = {{Kind::move, 425, 215}};
-            OA_CHECK(hooks.receive_input(hooks.context));
-        };
-        hover();
-        OA_CHECK(run.story->notice == "Click to read briefing");
-        press('b');
-        hover();
-        OA_CHECK(run.story->reading && run.story->notice.empty());
-        press(menu_keys::escape);
-        OA_CHECK(!run.story->reading);
+        // The illustration offers no action and the orders wait for Play.
+        run.pending.clear();
+        run.cinema.input = {{Kind::move, 425, 215}};
+        OA_CHECK(hooks.receive_input(hooks.context));
+        OA_CHECK(run.story->notice.empty());
+        run.cinema.input = {{Kind::press, 425, 215}, {Kind::release, 425, 215}};
+        OA_CHECK(hooks.receive_input(hooks.context));
+        OA_CHECK(run.story->journal.screen == Screen::book);
+        OA_CHECK(std::ranges::find(run.pending, run.story->orders) == run.pending.end());
 
         // A bounded capture ends on the battlefield, with no loading panel to restore.
-        run.story->present_loading = {};
+        run.ground.present_loading = {};
         run.match_ticks = 1;
         run.snapshot = home / "battle.ppm";
         play();

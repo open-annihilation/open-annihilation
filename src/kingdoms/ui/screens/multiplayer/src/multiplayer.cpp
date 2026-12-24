@@ -937,6 +937,13 @@ struct Screens::State {
         rows.last_visible = box.last_row;
         box.selection = rows.selection;
         place_slider(root, hidden, top);
+        // The game list parks its disabled thumb against the lower arrow.
+        if (!hidden) {
+            auto* thumb = find(root, "sbutton");
+            const auto* arrow = find(root, "decbutton");
+            if (thumb && arrow)
+                thumb->y = arrow->y - thumb->height;
+        }
     }
 
     /// A pointer or arrow keeps the current page until the selection leaves it.

@@ -2235,6 +2235,11 @@ struct LiveSide {
     void load(app::LanRoom& room) {
         battle = app::begin_battle();
         ground.viewport = {640, 480};
+        std::vector<uint16_t> bar;
+        ground.present_loading = [&](const auto& loading) {
+            OA_CHECK(loading.width() == 640 && loading.height() == 480);
+            bar.push_back(loading.pixels()[448 * loading.stride() + 605]);
+        };
         problem = app::check_terrain(
             keyboard,
             store,
@@ -2253,6 +2258,8 @@ struct LiveSide {
             nullptr,
             &room
         );
+        ground.present_loading = {};
+        OA_CHECK(bar.size() > 1 && bar.front() != bar.back());
         if (problem.empty() && !frame)
             frame.emplace(640, 480);
     }

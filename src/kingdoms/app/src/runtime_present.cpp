@@ -819,7 +819,12 @@ bool step_game(void* context) {
     std::optional<bool> skirmish_result;
     auto& result = runtime.story ? runtime.story->victory : skirmish_result;
     ready_battle_input(runtime);
-    hide_battle_menu(*runtime.battle, runtime.chooser || runtime.options_dialog);
+    const auto& marks = runtime.oa_screens->marks;
+    hide_battle_menu(
+        *runtime.battle,
+        runtime.chooser || runtime.options_dialog,
+        marks.in_battle() ? marks.help_text({}) : std::string{}
+    );
     set_battle_frame_stats(*runtime.battle, runtime.frame_stats);
     const uint64_t step_began = oa::app::frame_pacing::steady_now_ns();
     auto problem = step_battle(

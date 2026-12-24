@@ -286,7 +286,8 @@ void cover_battle(LiveBattle& battle, bool covered);
 ///
 /// @param[in,out] battle active match
 /// @param hidden true while the other box is open
-void hide_battle_menu(LiveBattle& battle, bool hidden);
+/// @param help hint for the focused settings button, empty for the installed buttons
+void hide_battle_menu(LiveBattle& battle, bool hidden, std::string help);
 
 /// Chooses what a press of Escape does in the battle on screen.
 /// @param battle active match

@@ -279,7 +279,7 @@ void refresh_unit_panel(void* owner) {
         *setup.report << "Selected local units: " << selection.count << ".\n";
 }
 
-void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
+bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     const auto& game = setup.game;
     ui::hud::InfoHooks info{};
     info.context = setup.status.hooks.context;
@@ -354,6 +354,17 @@ void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
          setup.panel_pictures},
         setup.sound_device
     );
+    // The desktop owns the hint until the pointer reaches a panel. The
+    // small map keeps it too, without picking a feature on the field.
+    if (covered)
+        return false;
+    if (!setup.pointer_received)
+        return setup.presenting && !setup.chapter;
+    if (playfield || !setup.battle_map)
+        return playfield;
+    return static_cast<uint8_t>(
+               on_battle_radar(&setup, *setup.battle_map, game.mouse_x, game.mouse_y)
+           ) != 0;
 }
 
 std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui::Widget& root) {
@@ -362,7 +373,7 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
             return problem;
     }
     root = *setup.panel_root;
-    refresh_battle_controls(setup, root);
+    const bool desktop = refresh_battle_controls(setup, root);
     auto& frame = setup.software->frame;
     auto& cache = setup.panel_pictures;
     const auto& selection = setup.panel_selection;
@@ -400,11 +411,11 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
                 help = data::languages::translate(&setup.battle_labels, key.c_str());
         }
     }
+    if (help.empty() && desktop)
+        help = setup.battle_controls->help_text();
     for (auto& panel : root.children) {
         if (same_name(panel.name.text, "UnitMenu")) {
-            setup.battle_controls->apply_help(
-                panel, help.empty() ? setup.battle_controls->help_text() : help
-            );
+            setup.battle_controls->apply_help(panel, help);
         } else if (same_name(panel.name.text, "BuildMenu") && setup.build_buttons) {
             if (changed)
                 setup.build_panel = panel;
@@ -599,8 +610,12 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             auto& menu = setup.exit_menu ? setup.exit_root : setup.pause_root;
             auto& dialog = setup.exit_menu ? setup.exit_menu : setup.pause_menu;
             dialog->build_states(menu);
+            const auto& hint = setup.pause_help;
             dialog->apply_help(
-                menu, data::languages::translate(&setup.battle_labels, dialog->help_text().c_str())
+                menu,
+                hint.empty()
+                    ? data::languages::translate(&setup.battle_labels, dialog->help_text().c_str())
+                    : hint
             );
             if (auto problem = draw_panel(store, menu, frame, cache); !problem.empty())
                 return problem;

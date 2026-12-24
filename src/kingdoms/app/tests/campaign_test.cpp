@@ -780,15 +780,21 @@ void check_book_fields() {
 
 void check_missions() {
     using namespace oa::kingdoms;
-    oa::AssetStore store(oa::test::require_kingdoms_game_directory("campaign journal"));
+    const auto folder = oa::test::require_kingdoms_game_directory("campaign journal");
+    const auto home = oa::test::make_scratch_directory("campaign-catalogue");
+    // Browsing a book needs the mission text, but only the battle opens the briefing panel.
+    std::filesystem::create_directory(home / "guis");
+    std::ofstream(home / "guis" / "briefing.gui") << " ";
+    oa::AssetStore store(std::vector<std::filesystem::path>{home, folder});
     store.discover(oa::kingdoms_discovery_plan());
     auto game = std::make_unique<KingdomsGame>();
     app::Campaign story(store, *game);
     auto& journal = story.journal;
     ui::screens_campaign::Progress progress;
-    const auto home = oa::test::make_scratch_directory("campaign-catalogue");
+    OA_CHECK(store.file_size("guis/briefing.gui") == 1);
     std::vector<std::string> reports;
-    OA_CHECK(story.open(store, reports, home, {.progress = &progress}).empty());
+    std::filesystem::create_directory(home / "players");
+    OA_CHECK(story.open(store, reports, home / "players", {.progress = &progress}).empty());
     OA_CHECK(story.books.size() == 2 && reports.size() == 75);
     if (story.books.size() != 2)
         return;
@@ -820,14 +826,14 @@ void check_missions() {
         for (int i = 0; i < count; ++i) {
             OA_CHECK(story.read_orders(store).empty());
             OA_CHECK(journal.playable() == (i == 0));
-            const auto& fields = story.briefing.children;
+            const auto& fields = journal.root.children;
             const auto line = std::find_if(fields.begin(), fields.end(), [](const auto& field) {
-                return field.name.text == "Line0";
+                return field.name.text == "ChapterNumber";
             });
             OA_CHECK(line != fields.end());
             if (line != fields.end()) {
                 const auto& label = line->texts.at(static_cast<size_t>(line->state)).text;
-                OA_CHECK(label.text == "Chapter " + std::to_string(i + 1));
+                OA_CHECK(label.text == std::to_string(i + 1));
             }
             const auto& mission = story.mission;
             OA_CHECK(mission.header.kind == 1 && mission.mission_index == i);
