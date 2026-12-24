@@ -105,6 +105,9 @@ struct LiveCounts {
     /// reduced from; 1 for one drawn straight.
     uint32_t supersample{1};
     uint32_t shaded{}; ///< units an installed graphics pack's shader drew
+    /// The times the pictures the match draws from have all been packed again
+    /// since it began, each a pause.
+    uint64_t repacks{};
     /// The processor drew it, in the order the scene lists its triangles, for
     /// a check on a machine without a graphics device.
     bool by_processor{};
@@ -112,6 +115,30 @@ struct LiveCounts {
     /// `pixels` was not written: LivePictureHooks::texture gives it.
     bool on_card{};
 };
+
+/// The frames a check of a camera that stops moves it for, and the frames it
+/// then rests: more than the scene waits before it takes the camera for
+/// settled.
+inline constexpr int camera_stop_moves = 4;
+inline constexpr int camera_stop_rests = 13;
+
+/// Where such a check has the camera come to rest, or on its way there.
+///
+/// @param stop which of its stops, from 0
+/// @param moves_left how many moves before it stops, fewer than
+///     camera_stop_moves
+/// @return the turn, from -180 to 180, and the tilt, in degrees: never the
+///     view from above
+[[nodiscard]] constexpr std::array<float, 2> camera_stop(int stop, int moves_left = 0) noexcept {
+    constexpr std::array<float, 3> tilts{0.0F, -38.0F, 17.0F};
+    constexpr int apart = 37;
+    constexpr int step = 3;
+    const int turn = ((stop + 1) * apart - moves_left * step) % 360;
+    return {
+        static_cast<float>(turn < 180 ? turn : turn - 360) + 0.5F,
+        tilts[static_cast<std::size_t>(stop) % tilts.size()]
+    };
+}
 
 /// Why no picture was drawn.
 enum class LiveStop : uint8_t {

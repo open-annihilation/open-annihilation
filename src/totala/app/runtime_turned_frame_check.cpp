@@ -9,6 +9,7 @@
 
 #include "engine_settings_state.hpp"
 #include "oa/app/app.hpp"
+#include "oa/app/shell/live_picture.hpp"
 #include "oa/platform/system.hpp"
 
 #include <SDL3/SDL.h>
@@ -19,12 +20,27 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
 
 namespace oa::app {
+
+namespace {
+
+/// @return a picture's digest, which any changed pixel changes
+uint64_t digest_of(std::span<const uint8_t> samples) {
+    uint64_t digest = 0xcbf29ce484222325ULL;
+    for (const uint8_t sample : samples) {
+        digest ^= sample;
+        digest *= 0x100000001b3ULL;
+    }
+    return digest;
+}
+
+} // namespace
 
 int Runtime::check_turned_frame() {
     const auto require = [](bool met, const std::string& what) {
@@ -53,11 +69,7 @@ int Runtime::check_turned_frame() {
     render_match_surface();
     require(live_renderer_active() && !live_renderer_failed(), "the turned view was not drawn");
 
-    uint64_t digest = 0xcbf29ce484222325ULL;
-    for (const uint8_t sample : match_world_cpu_.rgb) {
-        digest ^= sample;
-        digest *= 0x100000001b3ULL;
-    }
+    const uint64_t digest = digest_of(match_world_cpu_.rgb);
     const auto angles = live_camera_angles();
     std::cout << "turned frame: " << match_world_cpu_.width << 'x' << match_world_cpu_.height
               << " yaw " << angles[0] << " pitch " << angles[1] << " zoom " << match_zoom()
@@ -152,6 +164,40 @@ int Runtime::check_full_turn(std::string_view map) {
         least_match_zoom(),
         most_match_zoom()
     );
+    const auto draw_at = [&](float yaw, float pitch) {
+        match_zoom_ = match_zoom_target_ = zoom;
+        require(turn_live_camera(yaw, pitch), "the camera did not turn");
+        place_match_view(
+            middle_x - visible_map_width() / 2.0, middle_z - visible_map_height() / 2.0
+        );
+        render_match_surface();
+        require(!live_renderer_failed(), "the turned view failed");
+    };
+
+    // OA_CAMERA_STOPS is a number of times to move the camera a little and
+    // let it rest, instead of turning it all the way round.
+    const auto asked_stops = oa::platform::environment_value("OA_CAMERA_STOPS");
+    const int stops = asked_stops ? std::atoi(asked_stops->c_str()) : 0;
+    if (stops > 0) {
+        const uint64_t before = live_repacks();
+        for (int stop = 0; stop < stops; ++stop) {
+            for (int moving = camera_stop_moves; moving-- != 0;) {
+                const auto [yaw, pitch] = camera_stop(stop, moving);
+                draw_at(yaw, pitch);
+            }
+            const auto [yaw, pitch] = camera_stop(stop);
+            const uint64_t moved = live_repacks();
+            for (int resting = 0; resting < camera_stop_rests; ++resting)
+                draw_at(yaw, pitch);
+            std::cout << "camera stop " << stop << ": " << live_repacks() - moved
+                      << " repacks, picture " << std::hex << digest_of(match_world_cpu_.rgb)
+                      << std::dec << '\n';
+        }
+        std::cout << "camera stops: " << map << " zoom " << zoom << ", " << units << " units, "
+                  << stops << " stops, " << live_repacks() - before << " repacks\n";
+        return 0;
+    }
+
     constexpr std::array pitches{0.0F, -38.0F, 17.0F};
     constexpr int step = 15;
     std::size_t frames = 0;
@@ -160,13 +206,7 @@ int Runtime::check_full_turn(std::string_view map) {
         for (int angle = step; angle <= 360; angle += step) {
             // Half a degree on, so that no frame asks for the classic view.
             const float yaw = static_cast<float>(angle < 180 ? angle : angle - 360) + 0.5F;
-            match_zoom_ = match_zoom_target_ = zoom;
-            require(turn_live_camera(yaw, pitch), "the camera did not turn");
-            place_match_view(
-                middle_x - visible_map_width() / 2.0, middle_z - visible_map_height() / 2.0
-            );
-            render_match_surface();
-            require(!live_renderer_failed(), "the turned view failed");
+            draw_at(yaw, pitch);
             ++frames;
             const auto drawn = live_camera_angles();
             if (live_picture_built_at(yaw, pitch, zoom))

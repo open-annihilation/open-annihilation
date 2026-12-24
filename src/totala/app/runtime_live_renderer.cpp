@@ -811,6 +811,13 @@ bool Runtime::live_picture_built_at(float yaw_degrees, float pitch_degrees, floa
     return built;
 }
 
+uint64_t Runtime::live_repacks() {
+    uint64_t repacks = 0;
+    if (live_renderer_)
+        live_renderer_->turned([&](auto& parts) { repacks = parts.scene.repacks; });
+    return repacks;
+}
+
 bool Runtime::live_renderer_failed() const noexcept {
     return live_renderer_ && live_renderer_->failed;
 }

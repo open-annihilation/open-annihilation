@@ -2092,6 +2092,12 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_full_turn.py"
           $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
         set_tests_properties(native-live-full-turn PROPERTIES TIMEOUT 300 PROCESSORS 5)
+        # A camera that stops over a crowded map packs its pictures afresh
+        # once at the most.
+        add_test(NAME native-live-camera-stops COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_full_turn.py"
+          $<TARGET_FILE:oa-game> "${OA_GAME_DIR}" stops)
+        set_tests_properties(native-live-camera-stops PROPERTIES TIMEOUT 300 PROCESSORS 3)
       endif()
       add_test(NAME native-renderer-proof COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --check-renderer-proof --snapshot "${CMAKE_CURRENT_BINARY_DIR}/native-checks/renderer-proof"

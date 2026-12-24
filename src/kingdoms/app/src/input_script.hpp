@@ -113,6 +113,9 @@ struct InputScript {
     bool from_above{};
     /// Turn the view all the way round after the last frame, at this zoom.
     std::optional<float> full_turn{};
+    /// Instead of all the way round, move that view a little and let it rest,
+    /// so many times.
+    int camera_stops{};
     /// Add visible local units to the selection before drawing the last frame.
     bool select_visible{};
     /// The steps, their frames rising.

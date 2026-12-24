@@ -50,6 +50,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <unordered_set>
 
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -674,6 +675,21 @@ void reserve_room(std::vector<Item>& list, std::size_t count) {
         list.reserve(count + count / 4);
 }
 
+/// Grows a list a share of the way to the items it is about to be filled
+/// with, so that the frame that fills it need not find memory for them all.
+///
+/// @param[in,out] list the list; what it holds is not kept
+/// @param count the items expected
+template <typename Item>
+void grow_towards(std::vector<Item>& list, std::size_t count) {
+    constexpr std::size_t shares = 4;
+    if (list.capacity() < count)
+        list.clear();
+    reserve_room(list, count);
+    if (list.size() < count)
+        list.resize(std::min(count, list.size() + count / shares + 1));
+}
+
 /// Adds a triangle fan after checking the frame's memory budget.
 void polygon(Scene& scene, std::span<const Vertex> vertices) {
     if (vertices.size() < 3)
@@ -987,6 +1003,138 @@ uint32_t packed_edge(const Scene& scene, uint32_t edge) {
     return (edge + (1U << scene.coarseness) - 1) >> scene.coarseness;
 }
 
+/// The place where the atlas's rows take the next picture.
+struct Shelf {
+    uint32_t x{};
+    uint32_t y{};
+    uint32_t row_height{};
+
+    /// Moves to the next row where the picture is too wide for this one.
+    ///
+    /// @param width the picture's width in the atlas
+    /// @param height its height
+    /// @param across the atlas's width
+    /// @param rows the rows it may take
+    /// @return false where the rows have no room for it
+    [[nodiscard]] bool fits(uint32_t width, uint32_t height, uint32_t across, uint32_t rows) {
+        if (x + width > across) {
+            x = 0;
+            y += row_height;
+            row_height = 0;
+        }
+        return y + height <= rows;
+    }
+
+    /// Takes the picture that fits.
+    void take(uint32_t width, uint32_t height) {
+        x += width;
+        row_height = std::max(row_height, height);
+    }
+};
+
+/// Copies pictures on the drawing threads, a band of them at a time.
+///
+/// @param pool the drawing threads
+/// @param count the pictures
+/// @param copy copies the picture of an index, which no other writes
+template <typename Copy>
+void run_copies(platform::job_pool::Pool* pool, std::size_t count, Copy&& copy) {
+    constexpr uint32_t band_pictures = 32;
+    platform::job_pool::run_bands(
+        pool,
+        platform::job_pool::bands_of_rows(static_cast<uint32_t>(count), band_pictures),
+        [&](uint32_t band) {
+            const std::size_t first = std::size_t{band} * band_pictures;
+            const std::size_t last = std::min(count, first + band_pictures);
+            for (std::size_t index = first; index < last; ++index)
+                copy(index);
+        }
+    );
+}
+
+/// Takes the texels of the pictures the last frame drew with
+/// (Scene::last_used) from the atlas about to be emptied, once a build.
+///
+/// @param[in,out] scene the atlas
+/// @param pool the drawing threads
+void hold_texels(Scene& scene, platform::job_pool::Pool* pool) {
+    auto& held = scene.held_texels;
+    if (held.taken)
+        return;
+    held.taken = true;
+    held.coarseness = scene.coarseness;
+    std::vector<std::pair<AtlasRect, std::size_t>> copies;
+    std::size_t bytes = 0;
+    for (const auto& use : scene.last_used) {
+        const bool installed =
+            use.kind == MaterialUseKind::installed || use.kind == MaterialUseKind::needed;
+        const auto& packed = installed ? scene.installed_faces : scene.materials;
+        auto found = packed.find(use.digest);
+        if (found == packed.end()) {
+            // One of the last frame's own, in its rows.
+            found = held.frame_materials.find(use.digest);
+            if (use.kind != MaterialUseKind::effect || found == held.frame_materials.end())
+                continue;
+        }
+        const auto& rect = found->second;
+        if (rect.width != 0 &&
+            (installed ? held.installed_faces : held.materials)
+                .try_emplace(use.digest, HeldTexels::Place{bytes, rect.width, rect.height})
+                .second) {
+            copies.emplace_back(rect, bytes);
+            bytes += static_cast<std::size_t>(rect.width) * rect.height * channels;
+        }
+    }
+    held.texels = std::make_shared_for_overwrite<uint8_t[]>(bytes);
+    run_copies(pool, copies.size(), [&](std::size_t index) {
+        const auto& [rect, first] = copies[index];
+        const std::size_t row_bytes = static_cast<std::size_t>(rect.width) * channels;
+        for (uint32_t row = 0; row < rect.height; ++row)
+            std::memcpy(
+                held.texels.get() + first + row * row_bytes,
+                scene.texture_rgba.data() +
+                    (static_cast<std::size_t>(rect.y + row) * scene.texture_width + rect.x) *
+                        channels,
+                row_bytes
+            );
+    });
+}
+
+/// @param scene the atlas
+/// @param installed the picture is one of Scene::installed_faces
+/// @param digest its key there, or among Scene::materials
+/// @param width its width in the atlas
+/// @param height its height there
+/// @return the texels it had before the atlas was emptied (hold_texels), or
+///     null where they were not held, or are held at another size
+const uint8_t*
+texels_held(const Scene& scene, bool installed, uint64_t digest, uint32_t width, uint32_t height) {
+    const auto& held = scene.held_texels;
+    if (!held.taken || held.coarseness != scene.coarseness)
+        return nullptr;
+    const auto& places = installed ? held.installed_faces : held.materials;
+    const auto found = places.find(digest);
+    if (found == places.end() || found->second.width != width || found->second.height != height)
+        return nullptr;
+    return held.texels.get() + found->second.first;
+}
+
+/// Puts a picture's held texels back into the atlas.
+///
+/// @param[in,out] scene the atlas
+/// @param texels the texels (texels_held)
+/// @param rect the picture's new place
+void put_back_texels(Scene& scene, const uint8_t* texels, const AtlasRect& rect) {
+    const std::size_t row_bytes = static_cast<std::size_t>(rect.width) * channels;
+    for (uint32_t row = 0; row < rect.height; ++row)
+        std::memcpy(
+            scene.texture_rgba.data() +
+                (static_cast<std::size_t>(rect.y + row) * scene.texture_width + rect.x) * channels,
+            texels + row * row_bytes,
+            row_bytes
+        );
+}
+
 /// Where a picture's texels are written.
 struct TexelRows {
     uint8_t* first{};        ///< its first texel
@@ -1240,6 +1388,30 @@ void write_material(
 
 std::optional<AtlasRect> material_square(Scene& scene, uint32_t width, uint32_t height);
 
+/// Notes a picture placed in the material rows, whose texels are written
+/// apart.
+///
+/// @param[in,out] scene the atlas
+/// @param shelf the rows as found for the picture (Shelf::fits), before it
+///     is taken
+/// @param rect the picture's place in them
+/// @param kind which persistent material the timers count
+void take_rows(Scene& scene, Shelf shelf, const AtlasRect& rect, bench_timers::MaterialKind kind) {
+    const uint32_t rows_before = scene.next_y + scene.row_height;
+    shelf.take(rect.width, rect.height);
+    scene.next_x = shelf.x;
+    scene.next_y = shelf.y;
+    scene.row_height = shelf.row_height;
+    const uint32_t rows_after = shelf.y + shelf.row_height;
+    const uint32_t rows = rows_after - std::min(rows_before, rows_after);
+    const uint64_t area = uint64_t{rect.width} * rect.height;
+    scene.packed_material_area += area;
+    scene.packed_material_rows += rows;
+    bench_timers::count_persistent_material(kind, area, uint64_t{rows} * scene.texture_width);
+    ++scene.texture_revision;
+    note_rows(scene, scene.atlas_update.first_row, scene.atlas_update.end_row, rect);
+}
+
 /// Places one picture in the material rows, or in a terrain square where a
 /// moving camera's frame finds the rows full (Scene::moving_packing).
 ///
@@ -1276,18 +1448,10 @@ std::optional<AtlasRect> place_kept_material(
         refuse(true);
         return std::nullopt;
     }
-    uint32_t row_x = scene.next_x;
-    uint32_t row_y = scene.next_y;
-    uint32_t row_height = scene.row_height;
-    const uint32_t rows_before = scene.next_y + scene.row_height;
-    if (row_x + width > scene.texture_width) {
-        row_x = 0;
-        row_y += row_height;
-        row_height = 0;
-    }
+    Shelf shelf{scene.next_x, scene.next_y, scene.row_height};
     // Past the rows, a moving camera's material takes a terrain square.
     std::optional<AtlasRect> square;
-    if (row_y + height > kept_rows(scene)) {
+    if (!shelf.fits(width, height, scene.texture_width, kept_rows(scene))) {
         if (scene.moving_packing)
             square = material_square(scene, width, height);
         if (!square) {
@@ -1295,27 +1459,22 @@ std::optional<AtlasRect> place_kept_material(
             return std::nullopt;
         }
     }
-    const AtlasRect rect{square ? square->x : row_x, square ? square->y : row_y, width, height};
-    write(rect);
+    const AtlasRect rect{square ? square->x : shelf.x, square ? square->y : shelf.y, width, height};
+    if (const auto* held =
+            texels_held(scene, &kept == &scene.installed_faces, digest, width, height))
+        put_back_texels(scene, held, rect);
+    else
+        write(rect);
     kept.emplace(digest, rect);
-    scene.packed_material_area += uint64_t{width} * height;
-    const uint32_t rows_after =
-        square ? scene.next_y + scene.row_height : row_y + std::max(row_height, height);
-    scene.packed_material_rows += rows_after - std::min(rows_before, rows_after);
-    bench_timers::count_persistent_material(
-        kind,
-        uint64_t{width} * height,
-        uint64_t{rows_after - std::min(rows_before, rows_after)} * scene.texture_width
-    );
-    ++scene.texture_revision;
-    if (square) {
-        scene.atlas_update.regions.push_back({rect.x, rect.y, rect.width, rect.height});
+    if (!square) {
+        take_rows(scene, shelf, rect, kind);
         return rect;
     }
-    scene.next_x = row_x + width;
-    scene.next_y = row_y;
-    scene.row_height = std::max(row_height, height);
-    note_rows(scene, scene.atlas_update.first_row, scene.atlas_update.end_row, rect);
+    const uint64_t area = uint64_t{width} * height;
+    scene.packed_material_area += area;
+    bench_timers::count_persistent_material(kind, area, 0);
+    ++scene.texture_revision;
+    scene.atlas_update.regions.push_back({rect.x, rect.y, rect.width, rect.height});
     return rect;
 }
 
@@ -1357,8 +1516,11 @@ AtlasRect material(
         flash_strength,
         alpha_coverage
     );
-    if (const auto found = scene.materials.find(digest); found != scene.materials.end())
+    const MaterialUse use{digest, width, height, MaterialUseKind::palette};
+    if (const auto found = scene.materials.find(digest); found != scene.materials.end()) {
+        pass.list.used.push_back(use);
         return found->second;
+    }
     if (!pass.packing)
         throw Unpacked();
     const auto placed = place_kept_material(
@@ -1398,6 +1560,7 @@ AtlasRect material(
             throw AtlasFull(packed_edge(scene, height));
         }
     );
+    pass.list.used.push_back(use);
     return placed.value();
 }
 
@@ -1434,6 +1597,27 @@ uint64_t frame_material_digest(
     );
 }
 
+/// Writes a shadow's texels: black, covering as its coverage says.
+///
+/// @param[in,out] scene the atlas
+/// @param rect the shadow's place
+/// @param width its own width
+/// @param height its height
+/// @param coverage where it covers, or how much
+/// @param alpha_coverage the coverage is an alpha
+void write_shadow_texels(
+    Scene& scene,
+    const AtlasRect& rect,
+    uint32_t width,
+    uint32_t height,
+    std::span<const uint8_t> coverage,
+    bool alpha_coverage
+) {
+    write_picture(scene, rect, width, height, !alpha_coverage, [&](const TexelRows& target) {
+        write_black(target, width, height, coverage, coverage, -1, alpha_coverage);
+    });
+}
+
 /// Writes a frame's own material into the rows kept for them, noting its
 /// rows among those the frame uploads.
 ///
@@ -1451,9 +1635,7 @@ void write_frame_material(
     std::span<const uint8_t> coverage,
     bool alpha_coverage
 ) {
-    write_picture(scene, rect, width, height, !alpha_coverage, [&](const TexelRows& target) {
-        write_black(target, width, height, coverage, coverage, -1, alpha_coverage);
-    });
+    write_shadow_texels(scene, rect, width, height, coverage, alpha_coverage);
     ++scene.texture_revision;
     note_rows(scene, scene.atlas_update.frame_first_row, scene.atlas_update.frame_end_row, rect);
 }
@@ -2053,49 +2235,74 @@ void terrain_texels(
     for (uint32_t variant = 0; variant < 2; ++variant) {
         const auto& colours = variant == 0 ? palette : grey;
         const uint32_t origin = variant * detail;
-        for (std::size_t pixel = 0; pixel < tile_pixels; ++pixel) {
-            const uint8_t* const colour =
-                covering != nullptr ? covering + pixel * channels
-                                    : colours.data() + static_cast<std::size_t>(pixels[pixel]) *
-                                                           palette_entry_bytes;
-            for (uint32_t channel = 0; channel < 3; ++channel)
-                sums[pixel * channels + channel] =
-                    fog == Fog::black ? uint32_t{0} : colour[channel];
-            sums[pixel * channels + 3] = 255;
+        const auto colour_at = [&](std::size_t pixel) {
+            return covering != nullptr ? covering + pixel * channels
+                                       : colours.data() + static_cast<std::size_t>(pixels[pixel]) *
+                                                              palette_entry_bytes;
+        };
+        // The sums hold blocks of 2^shift pixels, blocks of them across: of a
+        // pixel each, or of four where every level is of larger blocks.
+        const bool halved = detail <= tile_edge / 2;
+        auto blocks = static_cast<uint32_t>(halved ? tile_edge / 2 : tile_edge);
+        uint32_t shift = halved ? 2 : 0;
+        if (fog == Fog::black) {
+            for (std::size_t block = 0; block < std::size_t{blocks} * blocks; ++block) {
+                std::fill_n(&sums[block * channels], 3, 0);
+                sums[block * channels + 3] = uint32_t{255} << shift;
+            }
+        } else if (halved) {
+            for (std::size_t y = 0; y < blocks; ++y)
+                for (std::size_t x = 0; x < blocks; ++x) {
+                    const std::size_t pixel = (2 * y * tile_edge) + 2 * x;
+                    const auto* const a = colour_at(pixel);
+                    const auto* const b = colour_at(pixel + 1);
+                    const auto* const c = colour_at(pixel + tile_edge);
+                    const auto* const d = colour_at(pixel + tile_edge + 1);
+                    auto* const sum = &sums[(y * blocks + x) * channels];
+                    for (uint32_t channel = 0; channel < 3; ++channel)
+                        sum[channel] = uint32_t{a[channel]} + b[channel] + c[channel] + d[channel];
+                    sum[3] = uint32_t{255} << shift;
+                }
+        } else {
+            for (std::size_t pixel = 0; pixel < tile_pixels; ++pixel) {
+                std::copy_n(colour_at(pixel), 3, &sums[pixel * channels]);
+                sums[pixel * channels + 3] = 255;
+            }
         }
-        // The sums hold blocks of factor pixels a side, blocks of them across.
-        auto blocks = static_cast<uint32_t>(tile_edge);
-        uint32_t factor = 1;
         uint32_t row = 0;
         for (uint32_t level = detail; level != 0; level /= 2) {
             while (blocks > level) {
                 const uint32_t half = blocks / 2;
+                const std::size_t across = static_cast<std::size_t>(blocks) * channels;
                 for (uint32_t y = 0; y < half; ++y)
-                    for (uint32_t x = 0; x < half; ++x)
-                        for (uint32_t channel = 0; channel < channels; ++channel) {
-                            const auto at = [&](uint32_t column, uint32_t line) {
-                                return sums
-                                    [(static_cast<std::size_t>(line) * blocks + column) * channels +
-                                     channel];
-                            };
-                            // Written in place: block (x, y) lies at or before
-                            // the four it is summed from.
-                            sums[(static_cast<std::size_t>(y) * half + x) * channels + channel] =
-                                at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) +
-                                at(2 * x + 1, 2 * y + 1);
-                        }
+                    for (uint32_t x = 0; x < half; ++x) {
+                        const uint32_t* const from =
+                            &sums[2 * y * across + std::size_t{2} * x * channels];
+                        std::array<uint32_t, channels> sum;
+                        for (uint32_t channel = 0; channel < channels; ++channel)
+                            sum[channel] = from[channel] + from[channels + channel] +
+                                           from[across + channel] +
+                                           from[across + channels + channel];
+                        // Written in place: block (x, y) lies at or before
+                        // the four it is summed from.
+                        std::copy_n(
+                            sum.data(),
+                            channels,
+                            &sums[(static_cast<std::size_t>(y) * half + x) * channels]
+                        );
+                    }
                 blocks = half;
-                factor *= 2;
+                shift += 2;
             }
-            const uint32_t count = factor * factor;
+            const uint32_t half_block = (uint32_t{1} << shift) / 2;
             for (uint32_t y = 0; y < level; ++y)
                 for (uint32_t x = 0; x < level; ++x) {
                     auto* out = pixel_at(origin + x, row + y);
                     for (uint32_t channel = 0; channel < channels; ++channel)
                         out[channel] = static_cast<uint8_t>(
                             (sums[(static_cast<std::size_t>(y) * level + x) * channels + channel] +
-                             count / 2) /
-                            count
+                             half_block) >>
+                            shift
                         );
                 }
             row += level;
@@ -2835,7 +3042,9 @@ uint64_t new_ground_revision() {
 
 /// Keeps exact coordinate bits while their newly generated ground is still hot.
 /// A failed optional allocation leaves every query on its original vertex span.
-void remember_ground_points(Scene& scene, std::span<const Vertex> ground, uint64_t revision) {
+void remember_ground_points(
+    const Inputs& in, Scene& scene, std::span<const Vertex> ground, uint64_t revision
+) {
     scene.ground_points_revision = 0;
     auto& points = scene.ground_points;
     if (revision == 0 || ground.size() > maximum_vertices)
@@ -2854,11 +3063,20 @@ void remember_ground_points(Scene& scene, std::span<const Vertex> ground, uint64
         std::vector<GroundCoordinate>().swap(points);
         return;
     }
-    for (std::size_t index = 0; index < ground.size(); ++index) {
-        std::memcpy(&points[index].x, &ground[index].x, sizeof(float));
-        std::memcpy(&points[index].z, &ground[index].z, sizeof(float));
-        std::memcpy(&points[index].height, &ground[index].height, sizeof(float));
-    }
+    constexpr uint32_t band_points = 16'384;
+    platform::job_pool::run_bands(
+        in.pool,
+        platform::job_pool::bands_of_rows(static_cast<uint32_t>(ground.size()), band_points),
+        [&](uint32_t band) {
+            const std::size_t first = std::size_t{band} * band_points;
+            const std::size_t last = std::min(ground.size(), first + band_points);
+            for (std::size_t index = first; index < last; ++index) {
+                std::memcpy(&points[index].x, &ground[index].x, sizeof(float));
+                std::memcpy(&points[index].z, &ground[index].z, sizeof(float));
+                std::memcpy(&points[index].height, &ground[index].height, sizeof(float));
+            }
+        }
+    );
     scene.ground_points_revision = revision;
 }
 
@@ -3676,17 +3894,17 @@ void place_ground_bands(
     const auto atlas_height = scene.texture_height;
     std::vector<std::size_t> starts(bands.size() + 1);
     for (std::size_t index = 0; index < bands.size(); ++index) {
-        auto& band = bands[index];
-        band.squares.resize(band.tiles.size());
-        for (std::size_t tile = 0; tile < band.tiles.size(); ++tile)
-            band.squares[tile] = squares.at(band.tiles[tile]);
-        starts[index + 1] = starts[index] + band.vertices.size();
+        bands[index].squares.resize(bands[index].tiles.size());
+        starts[index + 1] = starts[index] + bands[index].vertices.size();
     }
     reserve_room(vertices, starts.back());
     vertices.resize(starts.back());
     platform::job_pool::run_bands(
         in.pool, static_cast<uint32_t>(bands.size()), [&](uint32_t index) {
-            const auto& band = bands[index];
+            auto& band = bands[index];
+            for (std::size_t tile = 0; tile < band.tiles.size(); ++tile)
+                if (const auto found = squares.find(band.tiles[tile]); found != squares.end())
+                    band.squares[tile] = found->second;
             auto listed = vertices.begin() + static_cast<std::ptrdiff_t>(starts[index]);
             for (auto vertex : band.vertices) {
                 place_in_square(
@@ -3722,6 +3940,21 @@ std::size_t terrain_row_squares(const Scene& scene, uint32_t left_rows) {
     return squares;
 }
 
+/// @param bands a ground's bands
+/// @return the tiles they draw, each once, in the order they are first drawn
+std::vector<uint64_t> tiles_in_order(std::span<const GroundBand> bands) {
+    std::unordered_set<uint64_t> found;
+    std::vector<uint64_t> order;
+    for (const auto& band : bands)
+        for (const uint64_t key : band.tiles)
+            if (found.insert(key).second)
+                order.push_back(key);
+    return order;
+}
+
+void foresee_full(Scene& scene, const TerrainPlan& plan, std::span<const uint64_t> tiles);
+void pack_foreseen(const Inputs& in, Scene& scene);
+
 /// Packs the tiles a ground's bands draw, as drawing them row after row
 /// packs them, and lists the bands' vertices, each placed in its tile's
 /// square.
@@ -3741,6 +3974,7 @@ std::size_t terrain_row_squares(const Scene& scene, uint32_t left_rows) {
 /// @param[in,out] scene the atlas and terrain materials
 /// @param plan the square of each tile
 /// @param[in,out] bands the ground's bands, drawn
+/// @param order their tiles (tiles_in_order)
 /// @param moving the ground is a moving camera's, which replaces the kept ground
 /// @param leave_room a moving camera's ground leaves room for the grounds
 ///     packed ahead of it however much room it found
@@ -3752,16 +3986,15 @@ std::vector<std::pair<uint64_t, AtlasRect>> pack_ground_tiles(
     Scene& scene,
     const TerrainPlan& plan,
     std::span<GroundBand> bands,
+    std::span<const uint64_t> order,
     bool moving,
     bool leave_room,
     std::vector<Vertex>& vertices
 ) {
-    std::unordered_map<uint64_t, AtlasRect> squares;
-    std::vector<uint64_t> order;
-    for (const auto& band : bands)
-        for (const uint64_t key : band.tiles)
-            if (squares.emplace(key, AtlasRect{}).second)
-                order.push_back(key);
+    if (scene.foresees)
+        foresee_full(scene, plan, order);
+    if (scene.next_x == 0 && scene.next_y == 0 && scene.terrain_materials.empty())
+        ++scene.repacks;
     std::optional<MovingRoom> room;
     if (moving) {
         room.emplace(MovingRoom{plan, order});
@@ -3814,15 +4047,46 @@ std::vector<std::pair<uint64_t, AtlasRect>> pack_ground_tiles(
                     &fills
                 );
         }
+    } catch (const AtlasFull&) {
+        // The atlas is emptied and the tiles packed again, unless the frame
+        // is given up.
+        if (scene.last_attempt)
+            write_terrain_fills(in, scene, fills);
+        throw;
     } catch (...) {
         write_terrain_fills(in, scene, fills);
         throw;
     }
     write_terrain_fills(in, scene, fills);
+    std::unordered_map<uint64_t, AtlasRect> squares;
+    squares.reserve(order.size());
     for (const uint64_t key : order)
-        squares[key] = scene.terrain_materials.at(key).rectangle;
+        squares.emplace(key, scene.terrain_materials.at(key).rectangle);
     place_ground_bands(in, scene, bands, squares, vertices);
     return {squares.begin(), squares.end()};
+}
+
+/// Draws a ground's bands (Scene::ground_bands), unless they already hold it:
+/// a frame tried again, or one whose bands were drawn by the frame before,
+/// draws the same, since only its tiles' squares differ, which the bands do
+/// not hold.
+///
+/// @param in the frame
+/// @param[in,out] scene the bands
+/// @param draw the ground
+void draw_bands(const Inputs& in, Scene& scene, const GroundDraw& draw) {
+    auto& bands = scene.ground_bands;
+    auto& drawn = scene.drawn_bands;
+    const auto& source = draw.source;
+    if (drawn.held && drawn.crop == source.crop &&
+        drawn.clip_projection == source.clip_projection && drawn.margin == draw.margin)
+        return;
+    drawn.held = false;
+    plan_ground_bands(source, bands);
+    platform::job_pool::run_bands(in.pool, static_cast<uint32_t>(bands.size()), [&](uint32_t band) {
+        draw_ground_band(draw, bands[band], false);
+    });
+    drawn = {source.crop, source.clip_projection, draw.margin, tiles_in_order(bands), true};
 }
 
 /// Draws a frame's ground (draw_ground_rows) in bands on the drawing
@@ -3853,10 +4117,8 @@ std::vector<std::pair<uint64_t, AtlasRect>> draw_ground(
 ) {
     scene.ground_pass = ++scene.terrain_passes;
     auto& bands = scene.ground_bands;
-    plan_ground_bands(draw.source, bands);
-    platform::job_pool::run_bands(in.pool, static_cast<uint32_t>(bands.size()), [&](uint32_t band) {
-        draw_ground_band(draw, bands[band], false);
-    });
+    auto& drawn = scene.drawn_bands;
+    draw_bands(in, scene, draw);
     std::size_t listed = 0;
     bool whole = true;
     for (const auto& band : bands) {
@@ -3864,6 +4126,7 @@ std::vector<std::pair<uint64_t, AtlasRect>> draw_ground(
         whole = whole && !band.overflow && !band.failure;
     }
     if (!whole || listed > maximum_vertices) {
+        drawn.held = false;
         vertices.clear();
         PackingTiles tiles(in, scene, plan, draw, vertices);
         std::vector<std::array<float, 2>> samples;
@@ -3873,7 +4136,7 @@ std::vector<std::pair<uint64_t, AtlasRect>> draw_ground(
         );
         return {tiles.tiles().begin(), tiles.tiles().end()};
     }
-    return pack_ground_tiles(in, scene, plan, bands, moving, leave_room, vertices);
+    return pack_ground_tiles(in, scene, plan, bands, drawn.tiles, moving, leave_room, vertices);
 }
 
 /// The frames the ground drawn ahead of a moving camera (GroundAhead) is
@@ -4096,8 +4359,11 @@ void pack_ground_ahead(const Inputs& in, Scene& scene, const TerrainPlan& plan) 
     write_terrain_fills(in, scene, fills);
     ahead.next_unpack = room.next_tile;
     if (ahead.bands_drawn < ahead.bands.size() || ahead.tiles_packed < ahead.order.size() ||
-        !ahead.unpacked.empty())
+        !ahead.unpacked.empty()) {
+        // It will hold about as much as the ground it replaces.
+        grow_towards(ahead.vertices, scene.ground_vertices.size());
         return;
+    }
     for (auto& [key, square] : ahead.squares) {
         const auto cached = scene.terrain_materials.find(key);
         if (cached == scene.terrain_materials.end()) {
@@ -4204,13 +4470,20 @@ void take_ground_ahead(const Inputs& in, Scene& scene, const TerrainPlan& plan) 
     scene.ground_points_revision = 0;
     scene.ground_revision = new_ground_revision();
     auto drawn = pack_ground_tiles(
-        in, scene, plan, ahead.bands, true, ahead.packed_late, scene.ground_vertices
+        in,
+        scene,
+        plan,
+        ahead.bands,
+        tiles_in_order(ahead.bands),
+        true,
+        ahead.packed_late,
+        scene.ground_vertices
     );
     scene.ground_tiles = std::move(drawn);
     scene.ground_kept = true;
     scene.kept_ground_revision = scene.ground_revision;
     scene.terrain_vertex_count = scene.ground_vertices.size();
-    remember_ground_points(scene, scene.ground_vertices, scene.ground_revision);
+    scene.ground_points_due = true;
 }
 
 /// Emits the frame's ground (draw_ground), or takes a kept ground: the kept
@@ -4266,6 +4539,8 @@ bool terrain(
     auto& source = scene.ground_source;
     const auto crop = terrain_crop(in);
     const bool same_source = note_ground_source(source, in, scene, step);
+    if (!same_source)
+        scene.drawn_bands.held = false;
     const bool same_picture = ground_covers(source, in, crop, plan.holding);
     // A moving camera's ground reaches beyond the picture for the frames
     // after it.
@@ -4304,6 +4579,17 @@ bool terrain(
         if (ahead.active && ahead.bands_drawn != 0 && !ahead.placed && !ahead.packed_late)
             pack_ground_ahead(in, scene, plan);
         ahead.send_rest = ahead.active && moving && kept_ground_runs_out(in, scene, motion);
+        // The next frame takes a camera still at rest for settled, and draws
+        // its ground no wider than its picture: the bands of that one now.
+        if (camera_still && scene.camera_settling_frames == 1 && source.picture_margin != 0) {
+            GroundSource settled = source;
+            settled.crop = {crop.left, crop.top, crop.right, crop.bottom};
+            settled.clip_projection = in.clip_projection;
+            settled.clip_width = in.clip_width;
+            settled.clip_height = in.clip_height;
+            settled.picture_margin = 0;
+            draw_bands(in, scene, ground_draw(settled));
+        }
         if (moving)
             plan_ground_ahead(in, scene, motion);
         return true;
@@ -4347,7 +4633,7 @@ bool terrain(
     scene.ground_kept = true;
     scene.kept_ground_revision = scene.ground_revision;
     scene.terrain_vertex_count = scene.ground_vertices.size();
-    remember_ground_points(scene, scene.ground_vertices, scene.ground_revision);
+    scene.ground_points_due = true;
     return true;
 }
 
@@ -7672,6 +7958,7 @@ card_table(ModelCards& cards, uint32_t type, std::size_t slots, uint8_t team, ui
 /// @param digest the atlas key of the unlit face, the sun, the surface and the
 ///     team, and of what becomes of the alpha where that is not as stored
 /// @param alpha what becomes of each texel's alpha
+/// @param use what the frame does without the picture
 /// @return the rectangle, or null when the picture cannot be packed
 std::optional<AtlasRect> replacement_material(
     Pass& pass,
@@ -7679,7 +7966,8 @@ std::optional<AtlasRect> replacement_material(
     uint32_t height,
     std::span<const uint8_t> pixels,
     uint64_t digest,
-    PackedAlpha alpha = PackedAlpha::stored
+    PackedAlpha alpha = PackedAlpha::stored,
+    MaterialUseKind use = MaterialUseKind::installed
 ) {
     auto& scene = pass.scene;
     if (width == 0)
@@ -7691,10 +7979,14 @@ std::optional<AtlasRect> replacement_material(
     const std::size_t bytes = static_cast<std::size_t>(width) * height * channels;
     if (pixels.size() < bytes)
         return std::nullopt;
-    if (const auto found = scene.installed_faces.find(digest); found != scene.installed_faces.end())
+    if (const auto found = scene.installed_faces.find(digest);
+        found != scene.installed_faces.end()) {
+        pass.list.used.push_back({digest, width, height, use});
         return found->second.width == 0 ? std::nullopt : std::optional<AtlasRect>{found->second};
+    }
     if (!pass.packing)
         throw Unpacked();
+    pass.list.used.push_back({digest, width, height, use});
     // A picture that does not fit is remembered empty, so a pass that may
     // not pack falls back to the palette frame instead of waiting for it.
     return place_kept_material(
@@ -7807,9 +8099,12 @@ std::optional<AtlasRect> installed_face(
             const auto kept = pass.scene.installed_faces.find(place);
             if (cached != materials.replacements.end())
                 replaced = cached->second;
-            else if (kept != pass.scene.installed_faces.end() && kept->second.width)
+            else if (kept != pass.scene.installed_faces.end() && kept->second.width) {
+                pass.list.used.push_back(
+                    {place, picture.width, picture.height, MaterialUseKind::installed}
+                );
                 replaced = materials.replacements.emplace(place, kept->second).first->second;
-            else {
+            } else {
                 std::vector<uint8_t> lit_storage;
                 std::span<const uint8_t> palette;
                 palette = materials.colours.palette;
@@ -7889,7 +8184,9 @@ std::optional<AtlasRect> own_picture_place(
         uint64_t digest = mix_word(mix_word(mix_word(hash_start, kept_texels), width), height);
         digest = mix_word(mix_bytes(digest, texels), static_cast<uint64_t>(alpha));
         const bool left_out = pass.scene.installed_faces.contains(digest);
-        place = replacement_material(pass, width, height, texels, digest, alpha);
+        place = replacement_material(
+            pass, width, height, texels, digest, alpha, MaterialUseKind::needed
+        );
         if (!place && !left_out && !pass.scene.last_attempt)
             throw AtlasFull(packed_edge(pass.scene, height));
     }
@@ -8814,9 +9111,10 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 width, height, pixels, {}, transparent, Fog::seen, false, FlashStrength::full, false
             );
         const uint64_t digest = mix_word(*entry.content, colours.shade_digests[row]);
-        if (const auto found = scene.materials.find(digest); found != scene.materials.end())
+        if (const auto found = scene.materials.find(digest); found != scene.materials.end()) {
+            pass.list.used.push_back({digest, width, height, MaterialUseKind::palette});
             rect = found->second;
-        else
+        } else
             rect = material(
                 pass, colours.shade_palettes[row], width, height, pixels, {}, transparent, Fog::seen
             );
@@ -10436,7 +10734,9 @@ packed_material(const Inputs& in, Pass& pass, const present::scene::PackedPictur
         static_cast<uint32_t>(picture.width),
         static_cast<uint32_t>(picture.height),
         pixels,
-        digest
+        digest,
+        PackedAlpha::stored,
+        MaterialUseKind::needed
     );
     // The sprite has no other picture to show: the frame makes room for it.
     if (!place && !left_out && !scene.last_attempt)
@@ -10504,8 +10804,44 @@ bool sprite_drawn(const Inputs& in, const SpriteDraw& sprite, bool light_mask, b
 /// Keeps one immutable lookup for each eligible frame and light-mask variant.
 struct PreparedEffectMaterial {
     bool visited{};
+    uint64_t digest{};
     std::optional<AtlasRect> rectangle{};
 };
+
+/// Packs a colored effect among the frame's own materials, noting the room
+/// it asks for whether or not their rows hold it.
+///
+/// @param[in,out] pass the pass that packs
+/// @param[in,out] frame the frame's own materials packed so far
+/// @param[in,out] wanted where the rows would take it had they room for all
+/// @param digest the effect's digest
+/// @param width its width
+/// @param height its height
+/// @param[out] written its texels are to be written (frame_rectangle)
+/// @return its place, or none where the rows cannot hold it
+std::optional<AtlasRect> frame_effect(
+    Pass& pass,
+    FramePacking& frame,
+    Shelf& wanted,
+    uint64_t digest,
+    uint32_t width,
+    uint32_t height,
+    bool& written
+) {
+    const auto& scene = pass.scene;
+    const uint32_t packed_width = packed_edge(scene, width);
+    const uint32_t packed_height = packed_edge(scene, height);
+    const uint64_t area = uint64_t{packed_width} * packed_height;
+    frame.material_area += area;
+    frame.effect_area += area;
+    std::ignore = wanted.fits(packed_width, packed_height, scene.texture_width, 0);
+    wanted.take(packed_width, packed_height);
+    frame.row_demand = std::max(frame.row_demand, wanted.y + wanted.row_height);
+    const auto place = frame_rectangle(pass, frame, digest, width, height, written);
+    if (!place)
+        frame.spilled_area += area;
+    return place;
+}
 
 /// Packs world effects beside unit shadows before any sprite worker reads the atlas.
 /// @param in the frame's immutable draw list and art
@@ -10519,9 +10855,12 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
     auto& rectangles = passes.effect_materials;
     const auto& sprites = in.frame->sprites;
     rectangles.clear();
+    passes.effect_digests.clear();
+    passes.effects_wanted.clear();
     if (sprites.size() > maximum_effect_draws)
         return false;
     rectangles.resize(sprites.size());
+    passes.effect_digests.resize(sprites.size());
     std::vector<bool> lights(sprites.size());
     for (const auto& draw : in.frame->draws)
         if (draw.kind == present::scene::DrawKind::lit_sprite && draw.index < lights.size())
@@ -10532,9 +10871,7 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
         prepared;
     std::unordered_map<uint64_t, std::optional<AtlasRect>> digests;
     auto& frame = passes.frame;
-    uint32_t wanted_x = frame.next_x;
-    uint32_t wanted_y = frame.next_y;
-    uint32_t wanted_height = frame.row_height;
+    Shelf wanted{frame.next_x, frame.next_y, frame.row_height};
     Pass pass{scene, passes.effect_packing, false, 0};
     bool ready_prefix = true;
     bool surface_query = false;
@@ -10587,6 +10924,10 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
                 in.frame->flash_strength,
                 false
             );
+            cached.digest = digest;
+            passes.effects_wanted.push_back(
+                {digest, art.width, art.height, MaterialUseKind::effect}
+            );
             if (const auto scene_found = scene.materials.find(digest);
                 scene_found != scene.materials.end()) {
                 // Retain already cached art without moving its texels. New
@@ -10602,61 +10943,45 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
             ) {
                 cached.rectangle = digest_found->second;
             } else {
-                const uint32_t packed_width = packed_edge(scene, art.width);
-                const uint32_t packed_height = packed_edge(scene, art.height);
-                const uint64_t area = uint64_t{packed_width} * packed_height;
-                frame.material_area += area;
-                frame.effect_area += area;
-                if (wanted_x + packed_width > scene.texture_width) {
-                    wanted_x = 0;
-                    wanted_y += wanted_height;
-                    wanted_height = 0;
-                }
-                wanted_x += packed_width;
-                wanted_height = std::max(wanted_height, packed_height);
-                frame.row_demand = std::max(frame.row_demand, wanted_y + wanted_height);
                 bool written{};
                 cached.rectangle =
-                    frame_rectangle(pass, frame, digest, art.width, art.height, written);
-                if (cached.rectangle) {
-                    if (written) {
-                        write_picture(
-                            scene,
-                            *cached.rectangle,
-                            art.width,
-                            art.height,
-                            !light,
-                            [&](const TexelRows& target) {
-                                write_material(
-                                    target,
-                                    art.width,
-                                    art.height,
-                                    palette,
-                                    art.pixels,
-                                    coverage,
-                                    art.transparency_index,
-                                    Fog::seen,
-                                    light,
-                                    in.frame->flash_strength,
-                                    false
-                                );
-                            }
-                        );
-                        ++scene.texture_revision;
-                        note_rows(
-                            scene,
-                            scene.atlas_update.frame_first_row,
-                            scene.atlas_update.frame_end_row,
-                            *cached.rectangle
-                        );
-                    }
-                } else {
-                    frame.spilled_area += area;
+                    frame_effect(pass, frame, wanted, digest, art.width, art.height, written);
+                if (cached.rectangle && written) {
+                    write_picture(
+                        scene,
+                        *cached.rectangle,
+                        art.width,
+                        art.height,
+                        !light,
+                        [&](const TexelRows& target) {
+                            write_material(
+                                target,
+                                art.width,
+                                art.height,
+                                palette,
+                                art.pixels,
+                                coverage,
+                                art.transparency_index,
+                                Fog::seen,
+                                light,
+                                in.frame->flash_strength,
+                                false
+                            );
+                        }
+                    );
+                    ++scene.texture_revision;
+                    note_rows(
+                        scene,
+                        scene.atlas_update.frame_first_row,
+                        scene.atlas_update.frame_end_row,
+                        *cached.rectangle
+                    );
                 }
                 digests.emplace(digest, cached.rectangle);
             }
         }
         rectangles[index] = cached.rectangle;
+        passes.effect_digests[index] = cached.digest;
         if (standing && ready_prefix) {
             if (!cached.rectangle)
                 ready_prefix = false;
@@ -11213,9 +11538,14 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
             if (!cached)
                 continue;
         }
-        if (!cached && sprite.world_position && !sprite.on_map && !sprite.shadow &&
-            index < scene.passes.effect_materials.size())
+        const uint64_t effect = !cached && sprite.world_position && !sprite.on_map &&
+                                        !sprite.shadow &&
+                                        index < scene.passes.effect_materials.size()
+                                    ? scene.passes.effect_digests[index]
+                                    : 0;
+        if (effect != 0)
             cached = scene.passes.effect_materials[index];
+        const bool prepared_effect = cached && effect != 0;
         if (!cached)
             cached = material(
                 pass,
@@ -11234,6 +11564,14 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                 : sprite.world_position && !sprite.on_map ? bench_timers::MaterialKind::effect
                                                           : bench_timers::MaterialKind::scenery
             );
+        // Whether the frame's rows held the effect or not, they may in the
+        // frame that asks for it again.
+        if (prepared_effect)
+            pass.list.used.push_back(
+                {effect, sprite.frame->width, sprite.frame->height, MaterialUseKind::effect}
+            );
+        else if (effect != 0)
+            pass.list.used.back().kind = MaterialUseKind::effect;
         const auto rect = *cached;
         // How much of what is behind it the picture covers: its own strength,
         // or half for one mixed with what is under it where the game gives
@@ -11685,6 +12023,7 @@ void clear_list(PassList& list, std::size_t end) {
     list.draw_ranges = 0;
     clear_cards(list.cards);
     list.failure = nullptr;
+    list.used.clear();
     list.nanoseconds = 0;
     list.materials_packed = 0;
     list.texels_packed = 0;
@@ -11856,8 +12195,10 @@ uint64_t finish_ground_ahead_cut(const Inputs& in, GroundAhead& ahead, const Ahe
     ahead.cut_queue.erase(
         ahead.cut_queue.begin(), ahead.cut_queue.begin() + static_cast<std::ptrdiff_t>(share.count)
     );
-    if (!ahead.cut_queue.empty())
+    if (!ahead.cut_queue.empty()) {
+        grow_towards(ahead.cut_vertices, ahead.vertices.size());
         return nanoseconds;
+    }
     const std::size_t bands =
         (ahead.vertices.size() / 3 + ground_band_triangles - 1) / ground_band_triangles;
     const auto cut_bands = std::span(ahead.cut_bands).first(bands);
@@ -11948,6 +12289,8 @@ void take_list(
         list.stopped = end;
         list.nanoseconds += pass_clock(timing) - start;
     }
+    auto& used = scene.passes.used;
+    used.insert(used.end(), list.used.begin(), list.used.end());
     listed += list.vertices.size();
 }
 
@@ -12042,24 +12385,13 @@ void write_frame_materials(const Inputs& in, Scene& scene) {
             const std::size_t last = std::min(writes.size(), first + frame_write_band);
             for (std::size_t index = first; index < last; ++index) {
                 const auto& write = writes[index];
-                const auto coverage = texels(write);
-                write_picture(
+                write_shadow_texels(
                     scene,
                     write.rectangle,
                     write.width,
                     write.height,
-                    !write.alpha_coverage,
-                    [&](const TexelRows& target) {
-                        write_black(
-                            target,
-                            write.width,
-                            write.height,
-                            coverage,
-                            coverage,
-                            -1,
-                            write.alpha_coverage
-                        );
-                    }
+                    texels(write),
+                    write.alpha_coverage
                 );
             }
         }
@@ -12338,7 +12670,7 @@ void trim_parallel_model_lists(const ParallelModelRange& range, bool release = f
         };
         const auto& cards = list.cards;
         const bool bounded =
-            !release && holds(list.vertices) && holds(list.unit_ranges) &&
+            !release && holds(list.vertices) && holds(list.unit_ranges) && holds(list.used) &&
             holds(list.translucent_vertices) && holds(list.translucent_ranges) &&
             holds(list.cut_vertices) && holds(cards.instances) && holds(cards.positions) &&
             holds(cards.root_prefix_points) && holds(cards.root_prefix_poses) &&
@@ -12436,6 +12768,7 @@ bool models_with_parallel_range(
                         ))
                         return serial_retry();
                 }
+                pass.list.used.insert(pass.list.used.end(), from.used.begin(), from.used.end());
                 pass.list.drawn += from.drawn;
                 pass.list.nano_particles += from.nano_particles;
                 add_body_counts(pass.list.body_lod_counts, from.body_lod_counts);
@@ -12496,6 +12829,8 @@ bool models_with_parallel_range(
 void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ahead_bands) {
     auto& passes = scene.passes;
     passes.ground_indices = {};
+    passes.used.clear();
+    scene.held_texels.frame_materials.clear();
     scene.model_work_counts = {};
     const auto& draws = *in.frame;
     const std::size_t model_draws = draws.meshes.size() + draws.unit_markers.size();
@@ -12511,6 +12846,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     PaletteBytes marker_palette{};
     marker_palette[0] = marker_palette[1] = marker_palette[2] = 255;
     std::optional<AtlasRect> marker_white;
+    uint64_t marker_digest{};
     constexpr std::size_t markers_per_band = 512;
     std::size_t marker_bands = 0;
     if (in.pool != nullptr && !scene.unit_detail_active && scene.unit_marker_radius > 0) {
@@ -12518,7 +12854,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
             std::min<std::size_t>(in.pool->threads(), draws.unit_markers.size() / markers_per_band);
         if (marker_bands > 1) {
             constexpr std::array<uint8_t, 1> pixel{0};
-            const auto digest = material_digest(
+            marker_digest = material_digest(
                 scene,
                 marker_palette,
                 1,
@@ -12531,7 +12867,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
                 FlashStrength::full,
                 false
             );
-            if (const auto found = scene.materials.find(digest); found != scene.materials.end())
+            if (const auto found = scene.materials.find(marker_digest);
+                found != scene.materials.end())
                 marker_white = found->second;
         }
     }
@@ -12590,6 +12927,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
                                                       ground_band_triangles
                                                 : 0;
     times.shadow_bands = (draws.meshes.size() + shadow_band_draws - 1) / shadow_band_draws;
+    passes.shadow_bands_read = times.shadow_bands;
     const std::size_t ground_bands = times.ground_bands;
     const std::size_t shadow_bands = times.shadow_bands;
     if (passes.ground.size() < ground_bands)
@@ -12616,6 +12954,10 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     if (ground_bands != 0)
         passes.ground_source = 0;
     const auto ahead_cut = plan_ground_ahead_cut(scene.ground_ahead, plots);
+    // A ground cut now is remembered as cut.
+    if (scene.ground_points_due && ground_bands == 0)
+        remember_ground_points(in, scene, scene.ground_vertices, source);
+    scene.ground_points_due = false;
     times.foundations += pass_clock(timing) - start;
     // The terrain's cut, the shadows read from the units' pictures, and the
     // cut of the ground drawn ahead.
@@ -12716,29 +13058,31 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     frame.row_demand = 0;
     frame.aircraft_shadows.clear();
     passes.frame_writes.clear();
-    std::size_t stop_band = shadow_bands;
+    // The first shadow not packed.
+    std::size_t stop_band{};
     std::size_t stop_shadow{};
-    {
+    const auto pack_shadow_bands = [&] {
         Pass packing{scene, passes.shadow_packing, false, 0};
-        for (std::size_t band = 0; band < shadow_bands; ++band) {
-            auto& shadow = passes.shadow_bands[band];
-            const std::size_t packed = shadow.failure ? 0
-                                                      : pack_shadows(
-                                                            packing,
-                                                            frame,
-                                                            shadow,
-                                                            band,
-                                                            0,
-                                                            shadow.pictures.size(),
-                                                            &passes.frame_writes
-                                                        );
-            if (shadow.failure || packed < shadow.pictures.size()) {
-                stop_band = band;
-                stop_shadow = packed;
-                break;
-            }
+        while (stop_band < shadow_bands) {
+            auto& shadow = passes.shadow_bands[stop_band];
+            if (shadow.failure)
+                return;
+            stop_shadow = pack_shadows(
+                packing,
+                frame,
+                shadow,
+                stop_band,
+                stop_shadow,
+                shadow.pictures.size(),
+                &passes.frame_writes
+            );
+            if (stop_shadow < shadow.pictures.size())
+                return;
+            ++stop_band;
+            stop_shadow = 0;
         }
-    }
+    };
+    pack_shadow_bands();
     passes.shadow_packing.nanoseconds += pass_clock(timing) - start;
     start = pass_clock(timing);
     // A large, actually queried cold ground can list its independent bounds
@@ -12765,6 +13109,14 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         }
     }
     passes.effect_packing.nanoseconds += pass_clock(timing) - start;
+    // The pictures foreseen, once the effects are measured, and with them
+    // the shadows left.
+    if (scene.foresees) {
+        start = pass_clock(timing);
+        pack_foreseen(in, scene);
+        pack_shadow_bands();
+        passes.shadow_packing.nanoseconds += pass_clock(timing) - start;
+    }
     // Every pass at once, the longest first, then the ground ahead.
     const auto shadows_drawn = [&](std::size_t band) {
         return band < stop_band    ? passes.shadow_bands[band].pictures.size()
@@ -12783,13 +13135,49 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
         pass.shared_ground = &standing_ground;
         pass.ground_lock = &standing_ground_lock;
     };
-    const auto bands = static_cast<uint32_t>(pass_bands + marker_bands + ahead_bands);
+    // The ground listed beside the passes, a band of its vertices at a time.
+    constexpr std::size_t listing_vertices = ground_band_triangles * 3;
+    std::size_t listing_bands{};
+    if (list_ground_beside) {
+        start = pass_clock(timing);
+        // The ground the last frame listed, when it is this one: a cut
+        // kept, or a kept ground no plot cuts. One cut now is new.
+        const uint64_t listing = cut_before ? scene.cut_revision
+                                 : cut_now  ? 0
+                                            : scene.ground_revision;
+        if (listing == 0 || listing != scene.listed_ground_revision ||
+            scene.listed_ground_count != cut_ground.size() ||
+            scene.vertices.size() < cut_ground.size())
+            listing_bands = (cut_ground.size() + listing_vertices - 1) / listing_vertices;
+        reserve_room(scene.vertices, cut_ground.size());
+        scene.vertices.resize(cut_ground.size());
+        scene.listed_ground_revision = listing;
+        scene.listed_ground_count = cut_ground.size();
+        times.ground_listing = pass_clock(timing) - start;
+    }
+    const auto list_ground_band = [&](std::size_t band) {
+        if (band >= listing_bands)
+            return;
+        const auto listed_band = cut_ground.subspan(
+            band * listing_vertices,
+            std::min(listing_vertices, cut_ground.size() - band * listing_vertices)
+        );
+        std::ranges::copy(
+            listed_band,
+            scene.vertices.begin() + static_cast<std::ptrdiff_t>(band * listing_vertices)
+        );
+    };
+    const auto first_listing_band = static_cast<uint32_t>(pass_bands + marker_bands + ahead_bands);
+    const auto bands =
+        static_cast<uint32_t>(first_listing_band + std::max<std::size_t>(listing_bands, 1) - 1);
     auto& ahead = scene.ground_ahead;
     const auto ahead_draw = ground_draw(ahead.source);
     const std::size_t first_ahead = ahead.bands_drawn;
     const auto marker_control = base::float_precision::save_float_control();
     platform::job_pool::run_bands(in.pool, bands, [&](uint32_t band) {
-        if (band >= pass_bands + marker_bands) {
+        if (band >= first_listing_band) {
+            list_ground_band(band - first_listing_band + 1);
+        } else if (band >= pass_bands + marker_bands) {
             draw_ground_band(
                 ahead_draw, ahead.bands[first_ahead + band - pass_bands - marker_bands], timing
             );
@@ -12823,23 +13211,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
                 sprites(in, pass, false, index * ground_card_band_draws, end);
             });
         } else if (band == 3) {
-            if (!list_ground_beside)
-                return;
-            const uint64_t began = pass_clock(timing);
-            // The ground the last frame listed, when it is this one: a cut
-            // kept, or a kept ground no plot cuts. One cut now is new.
-            const uint64_t listing = cut_before ? scene.cut_revision
-                                     : cut_now  ? 0
-                                                : scene.ground_revision;
-            if (listing == 0 || listing != scene.listed_ground_revision ||
-                scene.listed_ground_count != cut_ground.size() ||
-                scene.vertices.size() < cut_ground.size())
-                scene.vertices.assign(cut_ground.begin(), cut_ground.end());
-            else
-                scene.vertices.resize(cut_ground.size());
-            scene.listed_ground_revision = listing;
-            scene.listed_ground_count = cut_ground.size();
-            times.ground_listing = pass_clock(timing) - began;
+            // The first of the ground's listing, whose others come last.
+            list_ground_band(0);
         } else if (band == 2 || band >= first_card_band) {
             const std::size_t index = band == 2 ? 0 : band - first_card_band + 1;
             auto& list = passes.ground_cards[index];
@@ -12887,6 +13260,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     }
     // The shadows: their bands as drawn, then the frame's own materials as
     // packed, then the shadows from the one that stopped the packing.
+    passes.used.push_back({0, 0, 0, MaterialUseKind::shadows});
     std::size_t shadows_listed = listed;
     for (std::size_t band = 0; band < shadow_bands; ++band) {
         const auto& list = passes.shadows[band];
@@ -12965,7 +13339,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
             scene.cut_plots = std::move(plots.plots);
             scene.cut_source = source;
             scene.cut_revision = scene.ground_revision;
-            remember_ground_points(scene, scene.cut_ground, scene.cut_revision);
+            remember_ground_points(in, scene, scene.cut_ground, scene.cut_revision);
         }
         times.foundations += pass_clock(timing) - start;
     }
@@ -12977,6 +13351,8 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
             }
         );
         listed += passes.models.cards.vertices;
+        if (marker_bands != 0)
+            passes.used.push_back({marker_digest, 1, 1, MaterialUseKind::palette});
         for (std::size_t band = 0; band < marker_bands; ++band) {
             const auto end =
                 draws.meshes.size() + draws.unit_markers.size() * (band + 1) / marker_bands;
@@ -13167,6 +13543,213 @@ void card_ground(Scene& scene) {
     card.next_count =
         ahead.send_rest ? next.size() - ahead.sent : std::min(share, next.size() - ahead.sent);
     ahead.sent += card.next_count;
+}
+
+/// A picture that goes below the ground in an emptied atlas, as the last
+/// frame tells it (foresee_pictures).
+struct ForeseenPicture {
+    uint64_t digest{};
+    bool installed{}; ///< one of Scene::installed_faces, else of Scene::materials
+    AtlasRect rect{};
+    Shelf shelf{};                 ///< the rows it was found in, before it takes its place
+    const ShadowBand* band{};      ///< for a shadow, the band that holds its coverage
+    const ShadowPicture* shadow{}; ///< and the shadow
+};
+
+/// Finds the places of the pictures a frame's passes will ask for, from
+/// those the last frame drew (Scene::last_used): the shadows and the effects
+/// in the frame's own rows, and the rest, with what those rows cannot hold,
+/// below the ground in the order the passes ask for them.
+///
+/// @param scene the atlas; only the frame's own materials measured
+///     (PassLists::frame) are written, before it throws
+/// @param rows the rows below the ground
+/// @param place takes each picture below the ground, given its
+///     ForeseenPicture, and returns false to be given no more
+/// @throws AtlasFull as the passes would throw it, with the frame's own
+///     materials measured as they would have left them
+template <typename Place>
+void foresee_pictures(Scene& scene, Shelf rows, Place&& place) {
+    auto& passes = scene.passes;
+    std::unordered_set<uint64_t> materials;
+    std::unordered_set<uint64_t> installed_faces;
+    FramePacking frame;
+    PassList counts;
+    Pass pass{scene, counts, false, 0};
+    bool written{};
+    bool wanted_more = true;
+    // Whether the picture has its place, now or before.
+    const auto keep = [&](const MaterialUse& use,
+                          const ShadowBand* band = nullptr,
+                          const ShadowPicture* shadow = nullptr) {
+        const bool installed =
+            use.kind == MaterialUseKind::installed || use.kind == MaterialUseKind::needed;
+        if (!(installed ? installed_faces : materials).insert(use.digest).second)
+            return true;
+        const uint32_t width = packed_edge(scene, use.width);
+        const uint32_t height = packed_edge(scene, use.height);
+        if (width > scene.texture_width ||
+            !rows.fits(width, height, scene.texture_width, kept_rows(scene)))
+            return false;
+        wanted_more = place(
+            ForeseenPicture{
+                use.digest, installed, {rows.x, rows.y, width, height}, rows, band, shadow
+            }
+        );
+        rows.take(width, height);
+        return true;
+    };
+    const auto refuse = [&](const MaterialUse& use) {
+        passes.frame.material_area = frame.material_area;
+        passes.frame.row_demand = frame.row_demand;
+        throw AtlasFull(packed_edge(scene, use.height));
+    };
+    // The shadows as far as the first the frame's rows cannot hold, then the
+    // effects, then, in their place among the passes, the shadows left.
+    std::unordered_set<uint64_t> aircraft;
+    std::size_t next_shadow = 0;
+    const auto shadows = [&](bool spill) {
+        std::size_t index = 0;
+        for (std::size_t band = 0; band < passes.shadow_bands_read; ++band)
+            for (const auto& picture : passes.shadow_bands[band].pictures) {
+                if (index++ < next_shadow)
+                    continue;
+                if ((!picture.soft || !aircraft.contains(picture.aircraft_key)) &&
+                    !frame.materials.contains(picture.digest)) {
+                    const uint64_t area = uint64_t{packed_edge(scene, picture.width)} *
+                                          packed_edge(scene, picture.height);
+                    frame.material_area += area;
+                    if (!frame_rectangle(
+                            pass, frame, picture.digest, picture.width, picture.height, written
+                        )) {
+                        if (!spill) {
+                            frame.material_area -= area;
+                            return;
+                        }
+                        const MaterialUse use{
+                            picture.digest, picture.width, picture.height, MaterialUseKind::palette
+                        };
+                        if (!keep(use, &passes.shadow_bands[band], &picture))
+                            refuse(use);
+                        if (!wanted_more)
+                            return;
+                    }
+                }
+                if (picture.soft)
+                    aircraft.insert(picture.aircraft_key);
+                next_shadow = index;
+            }
+    };
+    shadows(false);
+    Shelf wanted{frame.next_x, frame.next_y, frame.row_height};
+    std::unordered_set<uint64_t> effects;
+    for (const auto& use : passes.effects_wanted)
+        if (!frame.materials.contains(use.digest) && effects.insert(use.digest).second)
+            std::ignore =
+                frame_effect(pass, frame, wanted, use.digest, use.width, use.height, written);
+    for (const auto& use : scene.last_used) {
+        if (use.kind == MaterialUseKind::shadows)
+            shadows(true);
+        else if (use.kind != MaterialUseKind::effect || !frame.materials.contains(use.digest)) {
+            if (!keep(use)) {
+                // A face takes a picture of the game's own instead, which the
+                // last frame does not name.
+                if (use.kind == MaterialUseKind::installed)
+                    return;
+                refuse(use);
+            }
+        }
+        if (!wanted_more)
+            return;
+    }
+}
+
+/// Tells before anything is packed that a frame will not fit an emptied
+/// atlas, by finding places alone: the ground's squares, then the pictures
+/// the last frame drew (foresee_pictures).
+///
+/// @param[in,out] scene the atlas, empty
+/// @param plan the square of each tile
+/// @param tiles the tiles the ground draws, each once
+/// @throws AtlasFull as the ground or the passes would throw it
+void foresee_full(Scene& scene, const TerrainPlan& plan, std::span<const uint64_t> tiles) {
+    // How many squares of each edge are taken, the largest first: four of
+    // one edge are a square of the edge above split (take_terrain_square),
+    // and only full ones take the rows.
+    std::array<std::size_t, 4> squares{};
+    for (const uint64_t key : tiles)
+        ++squares.at(
+            static_cast<std::size_t>(std::countr_zero(full_terrain_square / plan.packed(key)))
+        );
+    for (std::size_t size = squares.size(); --size != 0;)
+        squares[size - 1] += (squares[size] + 3) / 4;
+    Shelf rows{scene.next_x, scene.next_y, scene.row_height};
+    for (std::size_t square = 0; square < squares[0]; ++square) {
+        if (!rows.fits(
+                full_terrain_square, full_terrain_square, scene.texture_width, kept_rows(scene)
+            ))
+            throw AtlasFull();
+        rows.take(full_terrain_square, full_terrain_square);
+    }
+    foresee_pictures(scene, rows, [](const ForeseenPicture&) { return true; });
+}
+
+/// Packs the pictures the last frame drew below the ground of an emptied
+/// atlas, in the places the passes would give them, so that the passes find
+/// them and run at once rather than each packing its own in turn. It stops
+/// at the first whose texels are not at hand, which its pass packs.
+///
+/// @param in the frame, its shadows read
+/// @param[in,out] scene the atlas, its ground packed
+/// @throws AtlasFull as the passes would throw it
+void pack_foreseen(const Inputs& in, Scene& scene) {
+    std::vector<std::pair<ForeseenPicture, const uint8_t*>> pictures;
+    foresee_pictures(
+        scene, {scene.next_x, scene.next_y, scene.row_height}, [&](const ForeseenPicture& picture) {
+            const auto& rect = picture.rect;
+            const auto* held =
+                picture.shadow != nullptr
+                    ? nullptr
+                    : texels_held(
+                          scene, picture.installed, picture.digest, rect.width, rect.height
+                      );
+            if (picture.shadow == nullptr && held == nullptr)
+                return false;
+            (picture.installed ? scene.installed_faces : scene.materials)
+                .emplace(picture.digest, rect);
+            // The shadows are measured with the frame's own materials, not
+            // twice (frame_material).
+            const uint64_t packed = scene.packed_material_area;
+            take_rows(
+                scene,
+                picture.shelf,
+                rect,
+                picture.shadow != nullptr ? bench_timers::MaterialKind::shadow
+                                          : bench_timers::MaterialKind::surface
+            );
+            if (picture.shadow != nullptr)
+                scene.packed_material_area = packed;
+            pictures.emplace_back(picture, held);
+            return true;
+        }
+    );
+    run_copies(in.pool, pictures.size(), [&](std::size_t index) {
+        const auto& [picture, held] = pictures[index];
+        if (held != nullptr) {
+            put_back_texels(scene, held, picture.rect);
+            return;
+        }
+        const auto& shadow = *picture.shadow;
+        write_shadow_texels(
+            scene,
+            picture.rect,
+            shadow.width,
+            shadow.height,
+            std::span<const uint8_t>(picture.band->texels)
+                .subspan(shadow.texels, static_cast<std::size_t>(shadow.width) * shadow.height),
+            shadow.soft
+        );
+    });
 }
 
 /// Gives the frame's own materials more rows (Scene::frame_rows) when some
@@ -13388,7 +13971,9 @@ namespace {
 /// written here by the attempts before and never sent (note_rows).
 ///
 /// @param[in,out] scene the atlas, left at its largest
-void empty_atlas(Scene& scene) {
+/// @param pool the drawing threads
+void empty_atlas(Scene& scene, platform::job_pool::Pool* pool) {
+    hold_texels(scene, pool);
     scene.texture_width = maximum_atlas_edge;
     scene.texture_height = maximum_atlas_edge;
     auto& update = scene.atlas_update;
@@ -13462,6 +14047,16 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
     scene.out_of_room = false;
     scene.frame_palette = nullptr;
     scene.terrain_demand_hits = 0;
+
+    struct TexelsLease {
+        HeldTexels& held;
+
+        ~TexelsLease() { held = {}; }
+    } texels_lease{scene.held_texels};
+
+    scene.held_texels.frame_materials = std::move(scene.frame.materials);
+    scene.frame.materials.clear();
+
     try {
         if (inputs.terrain == nullptr || inputs.palette == nullptr || inputs.frame == nullptr ||
             (!inputs.planned.empty() && inputs.planned.size() != inputs.frame->meshes.size()))
@@ -13531,13 +14126,13 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         const bool finer = scene.coarseness != 0 && scene.camera_settling_frames == 0 &&
                            !scene.finer_refused && may_try;
         if (finer) {
+            empty_atlas(scene, inputs.pool);
             --scene.coarseness;
             scene.material_area *= 4;
             scene.material_rows *= 4;
             scene.last_frame_material_area *= 4;
             scene.moving_packing = false;
             scene.ground_ahead.active = false;
-            empty_atlas(scene);
         }
         const uint32_t first_coarseness = scene.coarseness;
         uint64_t starting_room = atlas_area - std::min(atlas_area, material_room(scene));
@@ -13580,6 +14175,8 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         bool contained_ground_retried = false;
         for (uint32_t attempt = 0; attempt < attempts;) {
             scene.last_attempt = attempt + 1 == attempts && scene.coarseness == coarsest_pictures;
+            scene.foresees = emptied && camera_known && !camera_moved && !holding &&
+                             !scene.last_attempt && !scene.last_used.empty();
             // The ground listed from a kept ground stays at the head of the
             // vertices for a frame that lists the same (run_passes).
             if (scene.listed_ground_revision != 0)
@@ -13670,6 +14267,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                     scene.material_rows = scene.packed_material_rows;
                 }
                 scene.last_frame_material_area = scene.frame.material_area;
+                std::swap(scene.last_used, scene.passes.used);
                 if (room < starting_room) {
                     scene.terrain_room = room;
                     scene.terrain_room_tiles = demand.size();
@@ -13720,7 +14318,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                     if (scene.coarseness == coarsest_pictures)
                         throw;
                     coarsen_pictures(scene);
-                    empty_atlas(scene);
+                    empty_atlas(scene, inputs.pool);
                     attempt = 1;
                     emptied = true;
                     frame_rows_released = false;
@@ -13793,7 +14391,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                 }
                 plan.exact = scene.moving_packing;
                 emptied = true;
-                empty_atlas(scene);
+                empty_atlas(scene, inputs.pool);
             }
         }
         if (finer) {
@@ -13822,6 +14420,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         scene.frame_palette = nullptr;
         scene.card_ground = {};
         scene.out_of_room = dynamic_cast<const OutOfRoom*>(&exception) != nullptr;
+        scene.last_used.clear();
         scene.listed_ground_revision = 0;
         scene.vertices.clear();
         scene.unit_ranges.clear();

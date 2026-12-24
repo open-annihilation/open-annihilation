@@ -66,7 +66,7 @@ Set `"tile_edges":true` with `--check-live-renderer` for the pixels of the turne
 
 Set `"from_above":true` with `--check-live-renderer` to leave the view unturned. With `SDL_VIDEO_DRIVER=offscreen` the run then reaches a graphics card, and a graphics pack's shader draws its units in the view from above. The report names that picture on its `View from above:` line, as it names a turned one on `Turned view:`.
 
-Set `"full_turn":50` to turn the view all the way round once the last frame is drawn, at that zoom in percent, held within the player's limits. It draws 72 frames at three tilts, with one of every unit type about the middle of the view, and the report's `Full turn:` line says how many frames did not show the angle and the zoom asked for. `kingdoms-present-live-full-turn` runs it on crowded maps.
+Set `"full_turn":50` to turn the view all the way round once the last frame is drawn, at that zoom in percent, held within the player's limits. It draws 72 frames at three tilts, with one of every unit type about the middle of the view, and the report's `Full turn:` line says how many frames did not show the angle and the zoom asked for. `kingdoms-present-live-full-turn` runs it on crowded maps. Add `"camera_stops":10` to move the view a little and let it rest that many times instead, from 1 to 100: a `Camera stop` line gives each rest's picture as a digest and how often its pictures were packed afresh, each a pause. `kingdoms-present-live-camera-stops` holds that to once a stop.
 
 A timed move can name a product to order construction at the cell. For example,
 `{"steps":[],"moves":[{"tick":1,"slot":127,"x":42,"z":190,"build":"ARAWALL"}]}`

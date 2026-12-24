@@ -1908,6 +1908,99 @@ void emptied_atlas_uploads_packed_rows() {
     }
 }
 
+/// A camera that comes to rest over a crowded view packs the atlas once,
+/// however many sizes it passes over first, and draws what it would have
+/// drawn by packing for each of them in turn.
+void rest_packs_a_full_atlas_once() {
+    constexpr int32_t edge = 512;
+    constexpr std::size_t pictures = 70;
+    constexpr std::size_t effects = 12;
+    constexpr int settling = 12;
+    Fixture crowded;
+    wide_terrain(crowded, 40, 40);
+    crowded.inputs.clip_width = crowded.inputs.clip_height = 40 * tile_edge;
+    std::vector<oa::formats::gaf::RenderedFrame> frames(pictures + effects);
+    for (std::size_t index = 0; index < frames.size(); ++index) {
+        const bool effect = index >= pictures;
+        auto& frame = frames[index];
+        frame.width = frame.height = effect ? 40 + static_cast<int32_t>(index) : edge;
+        const auto texels = static_cast<std::size_t>(frame.width) * frame.height;
+        frame.pixels.resize(texels);
+        for (std::size_t texel = 0; texel < texels; ++texel)
+            frame.pixels[texel] =
+                static_cast<uint8_t>(wide_first_colour + (index + texel / 7) % wide_colours);
+        frame.coverage.assign(texels, 1);
+        const auto at = static_cast<int32_t>(index) * 8;
+        crowded.draws.sprites.push_back({&frame, {at, at}});
+        if (effect)
+            crowded.draws.sprites.back().world_position =
+                oa::present::scene::FixedPoint{at * 65536, 0, at * 65536};
+        crowded.draws.draws.push_back(
+            {effect ? oa::app::WorldDrawKind::lit_sprite : oa::app::WorldDrawKind::sprite,
+             static_cast<uint32_t>(index)}
+        );
+    }
+    // The same frames for a scene that never knows what its last one drew.
+    auto& scene = crowded.scene;
+    live::Scene plain;
+    const auto draw = [&] {
+        plain.last_used.clear();
+        std::string error;
+        OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
+        OA_CHECK(live::build(crowded.inputs, plain, error));
+    };
+    const auto same_picture = [&scene, &plain](const auto& ours, const auto& theirs) {
+        if (ours.width != theirs.width || ours.height != theirs.height)
+            return false;
+        for (uint32_t row = 0; row < ours.height; ++row) {
+            const auto texels = [row](const live::Scene& atlas, const auto& rect) {
+                return std::span<const uint8_t>(atlas.texture_rgba)
+                    .subspan(
+                        (std::size_t{rect.y + row} * atlas.texture_width + rect.x) * 4,
+                        std::size_t{rect.width} * 4
+                    );
+            };
+            if (!std::ranges::equal(texels(scene, ours), texels(plain, theirs)))
+                return false;
+        }
+        return true;
+    };
+    draw();
+    const float across = crowded.inputs.clip_projection[3];
+    uint64_t most = 0;
+    for (int stop = 1; stop <= 3; ++stop) {
+        crowded.inputs.clip_projection[3] = across + 0.125F * static_cast<float>(stop);
+        // Every stop tries the larger pictures again.
+        scene.finer_wait_frames = plain.finer_wait_frames = 0;
+        draw();
+        const uint64_t moved = scene.repacks;
+        const uint64_t plain_moved = plain.repacks;
+        for (int frame = 0; frame < settling; ++frame)
+            draw();
+        OA_CHECK(scene.repacks == moved + 1);
+        most = std::max(most, plain.repacks - plain_moved);
+        // Packed alike, and measured alike for the frames after.
+        OA_CHECK(scene.coarseness == 1 && plain.coarseness == 1);
+        OA_CHECK(scene.frame_rows == plain.frame_rows);
+        OA_CHECK(scene.material_area == plain.material_area);
+        OA_CHECK(scene.material_rows == plain.material_rows);
+        OA_CHECK(scene.last_frame_material_area == plain.last_frame_material_area);
+        OA_CHECK(scene.next_x == plain.next_x && scene.next_y == plain.next_y);
+        OA_CHECK(scene.vertices.size() == plain.vertices.size());
+        OA_CHECK(scene.materials.size() == plain.materials.size());
+        for (const auto& [digest, rect] : plain.materials) {
+            const auto ours = scene.materials.find(digest);
+            OA_CHECK(ours != scene.materials.end() && same_picture(ours->second, rect));
+        }
+        OA_CHECK(
+            std::ranges::equal(scene.vertices, plain.vertices, [](const auto& a, const auto& b) {
+                return a.x == b.x && a.z == b.z && a.height == b.height && a.u == b.u && a.v == b.v;
+            })
+        );
+    }
+    OA_CHECK(most > 1);
+}
+
 /// Pictures of more texels than the atlas holds are packed at half their
 /// edges, over the same places and in the same colours, and the frame is
 /// drawn. They stay so while the camera does, and are whole again once fewer
@@ -12757,6 +12850,7 @@ int main() {
     atlas_repack_rows();
     emptied_atlas_uploads_packed_rows();
     pictures_beyond_atlas();
+    rest_packs_a_full_atlas_once();
     terrain_material_repack();
     planned_model_visibility();
     directional_preview_scan();

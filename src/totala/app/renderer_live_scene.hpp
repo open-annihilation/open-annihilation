@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <deque>
 #include <exception>
+#include <memory>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -481,6 +482,55 @@ struct FrameWrite {
     bool alpha_coverage{};
 };
 
+/// How a pass came by a picture it draws with (MaterialUse).
+enum class MaterialUseKind : uint8_t {
+    palette,   ///< one of Scene::materials
+    installed, ///< one of Scene::installed_faces, which a face can do without
+    needed,    ///< one of Scene::installed_faces, which the frame makes room for
+    effect,    ///< a colored effect, among the frame's own where its rows hold it
+    shadows,   ///< no picture: here the units' shadows are packed
+};
+
+/// A picture a pass drew with, at its own size.
+struct MaterialUse {
+    uint64_t digest{}; ///< its key among the pictures of its kind
+    uint32_t width{};
+    uint32_t height{};
+    MaterialUseKind kind{};
+};
+
+/// The texels of the pictures a frame is expected to draw, taken from the
+/// atlas before it is emptied, to be put back rather than made again. They
+/// last for one build.
+struct HeldTexels {
+    /// Where a picture's rows start in texels, and its size in the atlas.
+    struct Place {
+        std::size_t first{};
+        uint32_t width{};
+        uint32_t height{};
+    };
+
+    std::unordered_map<uint64_t, Place> materials{};
+    std::unordered_map<uint64_t, Place> installed_faces{};
+    /// The places of the last frame's own materials, until this one writes
+    /// its own there.
+    std::unordered_map<uint64_t, AtlasRect> frame_materials{};
+    std::shared_ptr<uint8_t[]> texels{};
+    uint32_t coarseness{}; ///< the Scene::coarseness they were packed at
+    bool taken{};          ///< this build has taken them
+};
+
+/// What the bands of a ground drawn within a frame (Scene::ground_bands)
+/// were drawn from, beside the rest of Scene::ground_source, so that they are
+/// not drawn again for the same ground.
+struct DrawnBands {
+    std::array<int32_t, 4> crop{};
+    std::array<float, 12> clip_projection{};
+    float margin{};
+    std::vector<uint64_t> tiles{}; ///< the tiles they draw, each once, in order
+    bool held{};                   ///< they hold that ground
+};
+
 /// The triangles one scene pass lists, apart from the other passes' so that
 /// the passes can run at once, each on a drawing thread of its own; build()
 /// joins the lists afterwards in the order the passes run in, one after
@@ -518,6 +568,9 @@ struct PassList {
     std::size_t draw_translucent{};
     std::size_t draw_ranges{};
     std::exception_ptr failure{}; ///< a failure, raised in the passes' order
+    /// The pictures the pass drew with, in the order it first asked for them;
+    /// one it asked for again may be listed again.
+    std::vector<MaterialUse> used{};
     /// The models the pass draws on the card (Inputs::models_on_card), whose
     /// sizes go back with the list's when a draw stops.
     ModelCards cards{};
@@ -544,6 +597,7 @@ struct PassLists {
     /// The units' shadows read from their pictures, and drawn, by band of
     /// the models' draws.
     std::vector<ShadowBand> shadow_bands{};
+    std::size_t shadow_bands_read{}; ///< how many of them the last frame read
     std::vector<PassList> shadows{};
     /// The frame's own materials as the shadows pack them before the
     /// scene takes them (Scene::frame), and the texels they write then;
@@ -556,6 +610,13 @@ struct PassLists {
     /// Each transient effect's immutable rectangle for this frame; none
     /// retains the ordinary persistent-material path.
     std::vector<std::optional<AtlasRect>> effect_materials{};
+    /// The digest of each of those effects, zero for a card that is none, and
+    /// each effect once, in the order they are packed.
+    std::vector<uint64_t> effect_digests{};
+    std::vector<MaterialUse> effects_wanted{};
+    /// The pictures the passes drew with (PassList::used), in the order the
+    /// passes are joined and so pack them.
+    std::vector<MaterialUse> used{};
     PassList models{};
     /// Consecutive strategic-marker ranges listed independently when their
     /// ordinary white material is already persistent. No source pointer is kept.
@@ -636,6 +697,10 @@ struct Scene {
     uint32_t texture_width{2048};
     uint32_t texture_height{2048};
     uint64_t texture_revision{};
+    /// The times a ground has been packed into an empty atlas, and all else
+    /// its frame draws after it, since the scene began: each is time the
+    /// player waits.
+    uint64_t repacks{};
     renderer_live_gpu::AtlasUpdate atlas_update{};
     uint32_t next_x{};
     uint32_t next_y{};
@@ -766,6 +831,9 @@ struct Scene {
     /// from a retained vertex arena. A zero revision selects the original vertices.
     std::vector<GroundCoordinate> ground_points{};
     uint64_t ground_points_revision{};
+    /// The ground was drawn this frame, and its coordinates are still to be
+    /// copied, from it or from what the foundations' plots leave of it.
+    bool ground_points_due{};
     /// What the last frame's ground was drawn from.
     GroundSource ground_source{};
     /// The ground of the last frame drawn from the same as the frame before
@@ -778,6 +846,16 @@ struct Scene {
     bool ground_kept{};
     /// The bands of a ground drawn within the frame, reused from frame to frame.
     std::vector<GroundBand> ground_bands{};
+    DrawnBands drawn_bands{};
+    /// The pictures the last frame built drew with (PassLists::used), from
+    /// which a camera at rest foresees that a frame does not fit an emptied
+    /// atlas, before anything is written into it; none after a frame that
+    /// could not be built.
+    std::vector<MaterialUse> last_used{};
+    /// The frame being tried packs an emptied atlas for the camera of the
+    /// last frame, so that last_used says what it packs after its ground.
+    bool foresees{};
+    HeldTexels held_texels{};
     /// The ground drawn ahead of a moving camera, to take over from the
     /// kept ground before its margin runs out.
     GroundAhead ground_ahead{};

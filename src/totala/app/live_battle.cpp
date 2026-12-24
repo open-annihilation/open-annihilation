@@ -304,6 +304,7 @@ LiveStop LiveBattle::Parts::draw(
         counts.lines = scene.line_count;
         counts.vertices = scene.vertices.size();
         counts.shaded = static_cast<uint32_t>(scene.shaded_ranges.size());
+        counts.repacks = scene.repacks;
         if (laid != nullptr && sun_shadow_check_on())
             sun_shadow_report_battle(view.name, scene, laid->shadows);
     };

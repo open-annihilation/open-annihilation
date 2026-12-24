@@ -11359,6 +11359,9 @@ class Runtime final : public menu::Host,
     /// @param pitch_degrees the elevation change from the classic view
     /// @param zoom the screen pixels a map pixel covers
     [[nodiscard]] bool live_picture_built_at(float yaw_degrees, float pitch_degrees, float zoom);
+    /// Tells how many times the turned view has packed everything it draws
+    /// again, for a check (renderer_live_scene::Scene::repacks).
+    [[nodiscard]] uint64_t live_repacks();
     /// Reports a scene or GPU failure from the last attempted frame.
     [[nodiscard]] bool live_renderer_failed() const noexcept;
 

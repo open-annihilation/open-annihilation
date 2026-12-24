@@ -161,6 +161,13 @@ InputScript read_input_script(std::string_view text) {
             return refused("A full turn needs its zoom in percent.");
         script.full_turn = static_cast<float>(*percent) / 100.0F;
     }
+    if (const auto* value = parsed->find("camera_stops")) {
+        constexpr int64_t most_stops = 100;
+        const auto stops = value->integer();
+        if (!script.full_turn || !stops || *stops <= 0 || *stops > most_stops)
+            return refused("Camera stops need their number and a full turn's zoom.");
+        script.camera_stops = static_cast<int>(*stops);
+    }
     if (const auto* value = parsed->find("select_visible")) {
         const auto enabled = value->boolean();
         if (!enabled)

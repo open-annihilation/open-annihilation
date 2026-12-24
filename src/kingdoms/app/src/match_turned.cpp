@@ -283,28 +283,55 @@ std::string draw_full_turn(Setup& state, GroundPicture& picture, float zoom, std
     const auto units = place_every_type(state);
     std::size_t frames = 0;
     std::size_t still = 0;
+    const auto draw_at = [&](float yaw, float pitch) {
+        if (!state.camera->turn_for_check(yaw, pitch, zoom))
+            return false;
+        const float scale = state.camera->zoom();
+        // As a battle that is paused draws its next frame.
+        state.hooks.list_units(&state);
+        state.hooks.refresh_desktop(&state, 1, 1);
+        const bool shown = draw_turned_view(state, picture) && picture.turned.drawn;
+        ++frames;
+        // The transform the picture was built from, beside the angle's own.
+        const auto* drawn = state.camera->turned_camera();
+        oa::app::renderer_live_camera::Matrix asked{};
+        if (!shown || drawn == nullptr || drawn->view.zoom != scale ||
+            !oa::app::renderer_live_camera::projection({yaw, pitch, true}, drawn->view, asked) ||
+            drawn->projection != asked)
+            ++still;
+        return true;
+    };
+    if (picture.camera_stops > 0) {
+        const auto& repacks = picture.turned.counts.repacks;
+        for (int stop = 0; stop < picture.camera_stops; ++stop) {
+            for (int moving = oa::app::camera_stop_moves; moving-- != 0;) {
+                const auto [yaw, pitch] = oa::app::camera_stop(stop, moving);
+                if (!draw_at(yaw, pitch))
+                    return "The view did not turn.";
+            }
+            const auto [yaw, pitch] = oa::app::camera_stop(stop);
+            const uint64_t moved = repacks;
+            for (int resting = 0; resting < oa::app::camera_stop_rests; ++resting)
+                if (!draw_at(yaw, pitch))
+                    return "The view did not turn.";
+            uint64_t digest = 0xcbf29ce484222325ULL;
+            for (const uint32_t pixel : picture.turned.pixels)
+                digest = (digest ^ pixel) * 0x100000001b3ULL;
+            out << "Camera stop " << stop << ": " << repacks - moved << " repacks, picture "
+                << std::hex << digest << std::dec << ".\n";
+        }
+        out << "Camera stops: zoom " << state.camera->zoom() << ", " << units << " units, "
+            << picture.camera_stops << " stops, " << repacks << " repacks, " << still
+            << " not as asked.\n";
+        return {};
+    }
     for (const float pitch : pitches)
         for (int angle = step; angle <= circle; angle += step) {
             // Half a degree on, so that no frame asks for the view from above.
             const float yaw =
                 static_cast<float>(angle < circle / 2 ? angle : angle - circle) + 0.5F;
-            if (!state.camera->turn_for_check(yaw, pitch, zoom))
+            if (!draw_at(yaw, pitch))
                 return "The view did not turn.";
-            const float scale = state.camera->zoom();
-            // As a battle that is paused draws its next frame.
-            state.hooks.list_units(&state);
-            state.hooks.refresh_desktop(&state, 1, 1);
-            const bool shown = draw_turned_view(state, picture) && picture.turned.drawn;
-            ++frames;
-            // The transform the picture was built from, beside the angle's own.
-            const auto* drawn = state.camera->turned_camera();
-            oa::app::renderer_live_camera::Matrix asked{};
-            if (!shown || drawn == nullptr || drawn->view.zoom != scale ||
-                !oa::app::renderer_live_camera::projection(
-                    {yaw, pitch, true}, drawn->view, asked
-                ) ||
-                drawn->projection != asked)
-                ++still;
         }
     out << "Full turn: zoom " << state.camera->zoom() << ", " << units << " units, " << frames
         << " frames, " << still << " not as asked.\n";

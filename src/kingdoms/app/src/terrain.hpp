@@ -120,6 +120,7 @@ struct GroundPicture {
     bool from_above{};
     /// Turn the view all the way round after the last frame, at this zoom.
     std::optional<float> full_turn{};
+    int camera_stops{}; ///< stops of the camera instead, at that zoom
     /// Add visible local units to the selection before drawing the last frame.
     bool select_visible{};
     /// Keep a bounded run ticking once the match has its result.

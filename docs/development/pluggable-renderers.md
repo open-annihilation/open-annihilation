@@ -607,7 +607,10 @@ scenery, shadows and effects alone are more than the atlas holds packs them at
 half their edges, or a quarter, over the same places, and at full size again
 once the camera has moved and come to rest where they fit. A size refused to a
 camera at rest, or a larger one, is not tried again for about a minute, unless the
-view then draws a quarter less, since trying it is a pause the player sees. A frame that still
+view then draws a quarter less, since trying it is a pause the player sees. A camera
+at rest empties the atlas to pack it afresh, but it first counts out the places of
+what the last frame drew, so that a size or a share of rows that cannot hold it is
+passed over before anything is written. A frame that still
 needs more room than the renderer has goes back to the last camera drawn, so a
 turn or a zoom stops there, and the game says so once with the reason; only a
 failure of the card puts the classic view back.

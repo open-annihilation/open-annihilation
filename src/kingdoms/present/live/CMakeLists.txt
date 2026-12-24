@@ -88,6 +88,10 @@ if(BUILD_TESTING)
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_full_turn.py
               $<TARGET_FILE:oa-game>)
+    add_test(NAME kingdoms-present-live-camera-stops
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_full_turn.py
+              $<TARGET_FILE:oa-game> stops)
     set_tests_properties(
       kingdoms-present-live-camera-pose
       kingdoms-present-live-camera-pick
@@ -108,6 +112,7 @@ if(BUILD_TESTING)
       kingdoms-present-live-picture-tap
       PROPERTIES TIMEOUT 300)
     set_tests_properties(kingdoms-present-live-full-turn PROPERTIES TIMEOUT 300 PROCESSORS 4)
+    set_tests_properties(kingdoms-present-live-camera-stops PROPERTIES TIMEOUT 300 PROCESSORS 2)
     set_property(TEST
       kingdoms-present-live-camera-pose
       kingdoms-present-live-camera-pick

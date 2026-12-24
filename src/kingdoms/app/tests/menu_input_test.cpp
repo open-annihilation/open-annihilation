@@ -1820,6 +1820,13 @@ void the_input_file_is_read_step_by_step() {
     OA_CHECK(circle.problem.empty() && circle.full_turn == 0.5F && !above.full_turn);
     OA_CHECK(!read_input_script(R"({"full_turn":0,"steps":[]})").problem.empty());
     OA_CHECK(!read_input_script(R"({"full_turn":true,"steps":[]})").problem.empty());
+    const auto stops = read_input_script(R"({"full_turn":50,"camera_stops":10,"steps":[]})");
+    OA_CHECK(stops.problem.empty() && stops.camera_stops == 10 && circle.camera_stops == 0);
+    OA_CHECK(!read_input_script(R"({"camera_stops":10,"steps":[]})").problem.empty());
+    OA_CHECK(!read_input_script(R"({"full_turn":50,"camera_stops":0,"steps":[]})").problem.empty());
+    OA_CHECK(
+        !read_input_script(R"({"full_turn":50,"camera_stops":101,"steps":[]})").problem.empty()
+    );
     const auto camera = read_input_script(R"({"view_unit":235,"steps":[]})");
     OA_CHECK(camera.problem.empty() && camera.view_unit == 235);
     OA_CHECK(!read_input_script(R"({"view_unit":0,"steps":[]})").problem.empty());
