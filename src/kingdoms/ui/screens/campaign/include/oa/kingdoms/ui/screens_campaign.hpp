@@ -146,6 +146,7 @@ class Adventure {
     ListPointer lists{};
     KingdomsListBox rows{};
     bool shift{};
+    bool control{}; ///< Control or Command was held with the last key
     std::string problem{};
 
   private:

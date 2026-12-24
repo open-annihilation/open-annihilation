@@ -881,7 +881,7 @@ void Adventure::back() {
 
 void Adventure::key(int32_t key) {
     if (screen == Screen::choice)
-        choice.key(root, key, shift);
+        choice.key(root, key, {shift, control});
     else if (screen == Screen::book) {
         auto& s = *state_;
         constexpr int32_t left = 0x40000050, right = 0x4000004f;

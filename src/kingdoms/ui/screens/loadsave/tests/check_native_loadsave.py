@@ -110,6 +110,20 @@ if __name__ == "__main__":
     edited = run(game, "savegame", False, [key(4, ord("a")), left, right, key(42, 8)])
     if edited != save:
         raise RuntimeError("Editing did not restore the original name")
+    # Home and End move the caret and leave the list alone.
+    home, end = key(74, 0x4000004A), key(77, 0x4000004D)
+    if run(game, "savegame", False, [home]) == save:
+        raise RuntimeError("Home did not move the caret in the name")
+    edited = run(game, "savegame", False, [home, key(4, ord("a")), left, key(76, 127), end])
+    if edited != save:
+        raise RuntimeError("Editing the start of the name did not restore it")
+    # Tab leaves the name, which then takes no letters, and a second Tab returns to it.
+    tab, letter = key(43, 9), key(4, ord("a"))
+    away = run(game, "savegame", False, [tab])
+    if away == save or run(game, "savegame", False, [tab, letter]) != away:
+        raise RuntimeError("Tab did not leave the name")
+    if run(game, "savegame", False, [tab, letter, tab]) != save:
+        raise RuntimeError("A second Tab did not return to the name")
     if run(game, "savegame", False, [key(41, 27)]) != accepted:
         raise RuntimeError("Cancel did not return to the pause menu")
     # Only the selection changes between these frames. Both files lack a preview.

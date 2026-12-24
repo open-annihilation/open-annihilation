@@ -1464,7 +1464,12 @@ void search_and_join(oa::AssetStore& store) {
     OA_CHECK(s.current() == "entergamepassword");
     OA_CHECK(s.key(13) == Action::none);
     read_notice(s, "PASSWORD_DOES_NOT_MATCH");
-    type(s, "Cloud");
+    // Home and End move the caret, and Delete takes the letter after it.
+    type(s, "xlou");
+    OA_CHECK(s.key(0x4000004a) == Action::none && s.key(0x7f) == Action::none);
+    type(s, "C");
+    OA_CHECK(s.key(0x4000004d) == Action::none);
+    type(s, "d");
     OA_CHECK(s.key(13) == Action::join);
     OA_CHECK(s.current() == "battlemenumulti");
     OA_CHECK(s.key(13) == Action::none);

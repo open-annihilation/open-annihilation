@@ -714,11 +714,11 @@ struct Chooser::State {
                 screens::KeyPress press{};
                 press.key = event.key;
                 (void)screens::activate_help_key(dialog->dialog.help, &press, counts, screen);
-            } else if (
-                editing &&
-                ((event.key >= ' ' && event.key <= 255) || event.key == keys.left ||
-                 event.key == keys.right || event.key == keys.backspace || event.key == keys.del)
-            ) {
+            } else if (event.key == keys.tab) {
+                // The name and the list are the only two controls that take the keys, so
+                // Tab and Shift+Tab both go to the other one. Loading has no name.
+                editing = !editing && !dialog->loading;
+            } else if (editing && gui::edits_line(event.key)) {
                 notice.clear();
                 if (gui::edit_line_key(edit(), event, desktop.store))
                     edit_source.clear();

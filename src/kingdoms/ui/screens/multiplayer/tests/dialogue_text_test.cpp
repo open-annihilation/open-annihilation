@@ -75,6 +75,17 @@ void check_typing() {
     for (int i = 0; i < 4; ++i)
         edit_character(entry, keys.backspace, 3, caret);
     OA_CHECK(text.empty() && caret.at == 0);
+
+    for (const auto& letter : {zhe, std::string("a"), ya})
+        type_character(entry, letter, 3, caret);
+    edit_character(entry, keys.home, 3, caret);
+    OA_CHECK(caret.at == 0);
+    edit_character(entry, keys.del, 3, caret);
+    OA_CHECK(text == "a" + ya && caret.at == 0);
+    edit_character(entry, keys.end, 3, caret);
+    OA_CHECK(caret.at == 3);
+    edit_character(entry, keys.del, 3, caret);
+    OA_CHECK(text == "a" + ya && caret.at == 3);
 }
 
 } // namespace

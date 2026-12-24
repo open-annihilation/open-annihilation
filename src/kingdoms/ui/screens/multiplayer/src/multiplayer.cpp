@@ -147,13 +147,15 @@ constexpr auto absent = std::string::npos;
 
 /// Returns the toolkit's key for one that moves through a list or edits a line; 0 for another.
 int32_t toolkit_key(int32_t code) {
-    constexpr int backspace = 8, home = 0x4000004a, end = 0x4000004d, page_up = 0x4000004b,
-                  page_down = 0x4000004e, right = 0x4000004f, left = 0x40000050, down = 0x40000051,
-                  up = 0x40000052;
+    constexpr int backspace = 8, del = 0x7f, home = 0x4000004a, end = 0x4000004d,
+                  page_up = 0x4000004b, page_down = 0x4000004e, right = 0x4000004f,
+                  left = 0x40000050, down = 0x40000051, up = 0x40000052;
     constexpr auto keys = gui::toolkit_rules::keys();
     switch (code) {
     case backspace:
         return keys.backspace;
+    case del:
+        return keys.del;
     case home:
         return keys.home;
     case end:
@@ -180,12 +182,6 @@ bool moves_list(int32_t key) {
     constexpr auto keys = gui::toolkit_rules::keys();
     return key == keys.home || key == keys.end || key == keys.page_up || key == keys.page_down ||
            key == keys.up || key == keys.down;
-}
-
-/// Tells whether a toolkit key edits a line or moves its caret.
-bool edits_line(int32_t key) {
-    constexpr auto keys = gui::toolkit_rules::keys();
-    return key == keys.backspace || key == keys.left || key == keys.right;
 }
 
 bool is_entry(const Widget& w) {
@@ -2518,7 +2514,7 @@ Action Screens::key(int32_t code) {
             return Action::none;
         }
     const bool letter = code >= ' ' && code < 127;
-    if (letter || edits_line(toolkit_key(code)))
+    if (letter || gui::edits_line(toolkit_key(code)))
         if (const auto* entry = s.typed_entry())
             s.focus = static_cast<std::size_t>(entry - controls().data());
     if (s.focus < controls().size() && is_entry(controls()[s.focus])) {
@@ -2573,7 +2569,7 @@ Action Screens::key(int32_t code) {
         if (s.on_dialogue())
             if (const auto* shown = s.dialogue())
                 limit = shown->text_limit(w.name.text);
-        if (letter || edits_line(toolkit_key(code))) {
+        if (letter || gui::edits_line(toolkit_key(code))) {
             if (letter)
                 type_character(w, std::string(1, static_cast<char>(code)), limit, s.caret);
             else

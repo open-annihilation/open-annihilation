@@ -800,6 +800,17 @@ void profile_list(Widget& root) {
     OA_CHECK(dialog.key('a') == DialogAction::changed);
     OA_CHECK(ok->state == 2 && line->edit_text.text == "Ada");
     OA_CHECK(line->caret == 3 && line->edit_text.length == 3);
+    // The caret keys, as the application hands them over.
+    const auto press = [&](int32_t device) {
+        return dialog.key(oa::kingdoms::app::setup_key(device));
+    };
+    OA_CHECK(press(0x4000004a) == DialogAction::changed && line->caret == 0);
+    OA_CHECK(press(0x7f) == DialogAction::changed && line->edit_text.text == "da");
+    OA_CHECK(dialog.key('A') == DialogAction::changed && line->caret == 1);
+    OA_CHECK(line->edit_text.text == "Ada");
+    OA_CHECK(press(0x4000004f) == DialogAction::changed && line->caret == 2);
+    OA_CHECK(press(0x4000004d) == DialogAction::changed && line->caret == 3);
+    OA_CHECK(press(0x40000052) == DialogAction::none);
     OA_CHECK(dialog.key(13) == DialogAction::accept);
     OA_CHECK(dialog.player() == "Ada");
     OA_CHECK(dialog.open_players(root, "Tom"));

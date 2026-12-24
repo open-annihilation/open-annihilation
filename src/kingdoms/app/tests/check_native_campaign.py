@@ -117,6 +117,13 @@ def main(command):
     check(command, "correct player", [door, corrected],
           "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4",
           "OA screen playerdialogue")
+    # The same name and caret with the ends reached by Home and End.
+    home, end = key(1073741898, 74), key(1073741901, 77)
+    ends = (click(199, 138) + key(97, 4) + key(108, 15) + key(107, 14) + home + [shift_down]
+            + key(119, 26) + [shift_up] + end + left)
+    check(command, "home and end in the name", [door, ends],
+          "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4",
+          "OA screen playerdialogue")
     # Select just "al" in "Walk". The selection ends before the k.
     middle = player + left + [shift_down] + left * 2 + [shift_up]
     check(command, "selected letters", [door, middle], None,

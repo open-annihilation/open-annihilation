@@ -121,6 +121,13 @@ void edit_character(
     // The caret goes to the end of a text that was not typed here.
     auto at = caret.text == text ? static_cast<std::size_t>(caret.at) : text.size();
     const std::string before = text;
+    // The caret stays in place while the bytes of the character after it go.
+    if (key == gui::toolkit_rules::keys().del) {
+        const auto after = std::string_view(before).substr(at);
+        for (auto left = after.empty() ? 0 : character(after); left > 0; --left)
+            gui::panel::type(entry, key, bytes, caret);
+        return;
+    }
     do {
         const auto last = at;
         gui::panel::type(entry, key, bytes, caret);

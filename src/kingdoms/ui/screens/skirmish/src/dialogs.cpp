@@ -27,7 +27,6 @@ using formats::gui::Widget;
 constexpr uint32_t second_press = 2;
 constexpr int32_t enter_key = 13;
 constexpr int32_t escape_key = 27;
-constexpr int32_t backspace_key = 8;
 namespace fs = std::filesystem;
 using oa::platform::path_from_utf8;
 using oa::platform::path_to_utf8;
@@ -327,26 +326,27 @@ struct Dialogs::State {
         return DialogAction::changed;
     }
 
-    /// Sends typing and backspace to the GUI's single-line key handler.
+    /// Gives a key to the name's line, then shows the text and its caret.
     DialogAction type(int32_t code) {
-        if ((code < gui::toolkit_rules::first_typed_key && code != backspace_key) ||
-            code > gui::toolkit_rules::single_edit_last_typed_key)
+        if (!gui::edits_line(code))
             return DialogAction::none;
-        gui::DesktopRecords records{};
-        records.store = window_store(*this);
-        records.hooks.context = this;
-        records.hooks.edit_insert_character = [](void* p, oa_ref32, int32_t key) {
-            owner(p).field->edit_text.text.push_back(static_cast<char>(key));
+        auto store = window_store(*this);
+        store.bytes = [](void* p, oa_ref32 ref) -> uint8_t* {
+            auto& s = owner(p);
+            return ref == s.edit.text.characters
+                       ? reinterpret_cast<uint8_t*>(s.field->edit_text.text.data())
+                       : window_store(s).bytes(p, ref);
         };
-        records.hooks.edit_erase_character = [](void* p, oa_ref32, bool) {
-            auto& text = owner(p).field->edit_text.text;
-            if (!text.empty())
-                text.pop_back();
-        };
+        auto& text = field->edit_text.text;
+        // Room for one more letter and the terminating byte while the key acts.
+        edit.length_limit = edit.text_length + 1;
+        text.resize(text.size() + 2);
         const gui::WindowMessage message{gui::window_codes().key_down, code};
-        if (!gui::gui_dispatch_edit_key(edit, &message, records))
-            return DialogAction::none;
+        (void)gui::edit_line_key(edit, message, store);
+        text.resize(static_cast<std::size_t>(edit.text_length));
+        const auto caret = edit.caret;
         update_text();
+        field->caret = edit.caret = caret;
         return DialogAction::changed;
     }
 

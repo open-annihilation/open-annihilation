@@ -247,7 +247,7 @@ def check_line(command):
     shown = windowed(command)
     (
         (opened_report, open_line), (_, idle_line), (closed_report, closed_line), (_, sent),
-        (_, idle_sent), (rate_report, rated), _, _, _, (plain_rate, _), (refused, _), (filled, _),
+        (_, idle_sent), (rate_report, rated), _, _, _, _, (plain_rate, _), (refused, _), (filled, _),
     ) = together(
         lambda: run(shown, "console line", opened,
                     without=("Console line closed", "Chat Player:", "F2Menu")),
@@ -264,6 +264,10 @@ def check_line(command):
         lambda: run(command, "console escape without a window", closed,
                     "Console line closed at tick ", without=("F2Menu",)),
         lambda: run(command, "console chat without a window", chat, "Chat Player: hello"),
+        # Home and End reach the ends of the line.
+        lambda: run(command, "console home and end",
+                    seen + [ENTER, typed("ell"), key(0x4000004A, 74), typed("h"),
+                            key(0x4000004D, 77), typed("o"), ENTER, None], "Chat Player: hello"),
         lambda: run(command, "console frame rate without a window", rate, "Frame rate meter on"),
         # Mana is read here, one tick per frame. A window follows the wall clock, so a fast
         # machine can sample the pool before the tower has spent any.

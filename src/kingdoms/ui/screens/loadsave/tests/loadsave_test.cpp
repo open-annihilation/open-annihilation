@@ -1179,6 +1179,23 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
             if (w.name.text == "GameName")
                 OA_CHECK(w.active != 0 && w.caret == 4 && w.edit_text.text == "keep");
 
+        // Tab leaves the name for the list and comes back. Away from it the name has no
+        // caret and takes no letters.
+        const auto name_is = [&](bool active, std::string_view text) {
+            for (const auto& w : empty.panel().children)
+                if (w.name.text == "GameName")
+                    OA_CHECK((w.active != 0) == active && w.edit_text.text == text);
+        };
+        empty.input({6, 9});
+        name_is(false, "keep");
+        empty.input({6, 'q'});
+        empty.input({6, 8});
+        name_is(false, "keep");
+        empty.input({6, 9});
+        name_is(true, "keep");
+        empty.input({6, 's'});
+        name_is(true, "keeps");
+
         // Over a battle the box stands in the middle of the battlefield.
         struct Place {
             int32_t width, height, x, y;
@@ -1532,6 +1549,12 @@ void alternate_layouts(const Widget& root) {
     OA_CHECK(shown.x == 77);
     auto& edit = find(shown, "GameName");
     OA_CHECK(edit.state == 0 && edit.texts.at(0).text.text == "a");
+    // Home and End are the name's while it is typed.
+    for (const auto& [code, caret] : {std::pair{0x18f, 0}, {0x190, 1}}) {
+        dialog.input({6, code});
+        auto moved = dialog.panel();
+        OA_CHECK(find(moved, "GameName").caret == caret);
+    }
     OA_CHECK(edit.texts.size() == std::max<size_t>(1, find(panel, "GameName").texts.size()));
 
     // An installed slider can be shortened until there is no room to move its thumb.

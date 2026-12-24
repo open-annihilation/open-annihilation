@@ -6,6 +6,7 @@
 
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
 
 #include <string>
@@ -56,8 +57,8 @@ class Choice {
     ///
     /// @param[in,out] root open dialog
     /// @param code character or navigation key
-    /// @param shift extend the selection on horizontal movement
-    void key(oa::formats::gui::Widget& root, int32_t code, bool shift = false);
+    /// @param held modifier keys held with a caret key in the name
+    void key(oa::formats::gui::Widget& root, int32_t code, gui::LineModifiers held = {});
 
     std::vector<std::string> profiles{};
     std::string player{};
@@ -77,7 +78,7 @@ class Choice {
     /// Selects all characters when a saved player name enters the edit.
     void select_name();
     /// Handles text entry, selection and the caret using the single-line edit.
-    void edit_key(int32_t code, bool shift);
+    void edit_key(int32_t code, gui::LineModifiers held);
 
     KingdomsDialog dialog_{};
     KingdomsSingleEdit edit_{};

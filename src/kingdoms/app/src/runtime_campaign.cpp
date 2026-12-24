@@ -570,6 +570,7 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
         const auto code = state.shift && event.key >= 'a' && event.key <= 'z'
                               ? event.key - ('a' - 'A')
                               : event.key;
+        state.control = event.primary;
         state.key(code);
     } else {
         const bool pointer =

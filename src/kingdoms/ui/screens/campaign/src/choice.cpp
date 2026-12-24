@@ -391,7 +391,7 @@ void Choice::select_name() {
     edit_.selection_end = edit_.caret = static_cast<int32_t>(player.size());
 }
 
-void Choice::edit_key(int32_t code, bool shift) {
+void Choice::edit_key(int32_t code, gui::LineModifiers held) {
     constexpr auto keys = gui::toolkit_rules::keys();
     gui::WindowMessage message{gui::window_codes().key_down, code};
     if (code == 0x4000004a || code == 0x4000004d)
@@ -418,12 +418,12 @@ void Choice::edit_key(int32_t code, bool shift) {
     edit_.text.characters = player_text;
     edit_.text_length = edit_.visible_end = static_cast<int32_t>(player.size());
     player.resize(std::max(player.size(), static_cast<size_t>(name_limit)) + 1);
-    if (gui::edit_line_key(edit_, message, store, shift))
+    if (gui::edit_line_key(edit_, message, store, held))
         player_focus_ = false;
     player.resize(static_cast<size_t>(edit_.text_length));
 }
 
-void Choice::key(Widget& root, int32_t code, bool shift) {
+void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
     if (!confirmation.empty())
         return;
     if (code == up || code == down || code == page_up || code == page_down) {
@@ -467,7 +467,7 @@ void Choice::key(Widget& root, int32_t code, bool shift) {
             iron = box.selection != 0;
         }
     } else {
-        edit_key(code, shift);
+        edit_key(code, held);
     }
     refresh(root);
 }

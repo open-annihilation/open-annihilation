@@ -1432,6 +1432,64 @@ void player_names_follow_the_edit_control() {
     OA_CHECK(full.edit_text() == "abcdefghijklmnopqrstuvwxyz01236");
 }
 
+/// The name, address, chat and console lines take every key of a keyboard in any state.
+void the_lines_take_every_key() {
+    namespace widgets = oa::kingdoms::ui::gui;
+    constexpr int32_t home = 0x4000004a, end = 0x4000004d, left = 0x40000050;
+    constexpr int32_t shift = 0x400000e1, control_key = 0x400000e0, alt = 0x400000e2;
+    std::vector<int32_t> pressed;
+    for (int32_t code = 0; code <= 0xff; ++code)
+        pressed.push_back(code);
+    for (int32_t place = 0x39; place <= 0x120; ++place)
+        pressed.push_back(0x40000000 + place);
+    for (const char* name : {"PlayerEditName", "Chat", "ConsoleString"}) {
+        auto root = control(gui::Kind::panel, "Lines", 0, 0, 640, 480, 1, 2, {}, "");
+        root.children.push_back(
+            control(gui::Kind::single_edit, name, 129, 126, 141, 24, 1, 2, {}, "")
+        );
+        MenuInput menu(root);
+        const auto store = menu.desktop_records().store;
+        auto& edit = *menu.single_edit(0);
+        widgets::set_edit_line(edit, "Lord Ada", store);
+        (void)menu.handle(key(home));
+        OA_CHECK(edit.caret == 0);
+        (void)menu.handle(key(end));
+        OA_CHECK(edit.caret == 8);
+        auto word = key(left);
+        word.primary = true;
+        (void)menu.handle(word);
+        OA_CHECK(edit.caret == 5);
+        (void)menu.handle(key(shift));
+        (void)menu.handle(key(home));
+        (void)menu.handle({MenuEvent::Kind::key_up, 0, 0, shift});
+        OA_CHECK(edit.selection_start == 0 && edit.selection_end == 5 && edit.caret == 0);
+
+        const std::string full(static_cast<std::size_t>(edit.length_limit), 'x');
+        for (const int32_t held : {0, shift, control_key, alt})
+            for (const bool marked : {false, true})
+                for (const auto& text : {std::string{}, full})
+                    for (const auto code : pressed) {
+                        widgets::set_edit_line(edit, text, store);
+                        if (marked)
+                            edit.selection_end = edit.text_length;
+                        if (held)
+                            (void)menu.handle(key(held));
+                        auto event = key(code);
+                        event.shift = held == shift;
+                        event.primary = held == control_key;
+                        event.system = held == alt;
+                        (void)menu.handle(event);
+                        event.kind = MenuEvent::Kind::key_up;
+                        (void)menu.handle(event);
+                        if (held)
+                            (void)menu.handle({MenuEvent::Kind::key_up, 0, 0, held});
+                        (void)menu.take_action();
+                        OA_CHECK(menu.edit_text().size() <= full.size());
+                        OA_CHECK(edit.caret >= 0 && edit.caret <= edit.text_length);
+                    }
+    }
+}
+
 /// The battle room's chat line takes typing beside the panel's buttons.
 void the_room_line_shares_the_keys_with_the_buttons() {
     constexpr int32_t left = 0x40000050;
@@ -1547,6 +1605,7 @@ void captions_and_keys_are_translated() {
         OA_CHECK(shifted_key(kept) == kept);
     OA_CHECK(menu_key('{') == 0);
     OA_CHECK(menu_key(8) == 8);
+    OA_CHECK(menu_key(0x7f) == 0x7f);
     OA_CHECK(menu_key(0x400000e1) == 0x400000e1);
     OA_CHECK(menu_key(0x400000e5) == 0x400000e5);
     OA_CHECK(menu_key(9) == 9);
@@ -1928,6 +1987,7 @@ int main() {
     information_request();
     escape_clicks_what_the_help_text_names();
     player_names_follow_the_edit_control();
+    the_lines_take_every_key();
     the_room_line_shares_the_keys_with_the_buttons();
     captions_and_keys_are_translated();
     the_input_file_is_read_step_by_step();

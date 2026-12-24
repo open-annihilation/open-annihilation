@@ -392,7 +392,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
             submit_console_line(state);
         else if (
             down && (event.key == '\b' || event.key == menu_keys::del ||
-                     event.key == menu_keys::left || event.key == menu_keys::right)
+                     event.key == menu_keys::left || event.key == menu_keys::right ||
+                     event.key == menu_keys::home || event.key == menu_keys::end)
         )
             state.console_line.menu->handle(event);
         return;

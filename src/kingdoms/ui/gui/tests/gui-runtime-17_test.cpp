@@ -8,10 +8,12 @@
 #include "oa/boneyards/operations.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/gadget_panel.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
 #include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -2908,7 +2910,7 @@ void test_edit_steps() {
         auto line = initial(c);
         const auto before = line;
         TestStore owner{{{address(c.self), &line}}};
-        OA_CHECK(!edit_line_key(line, {6, key}, owner.store(), c.extend != 0));
+        OA_CHECK(!edit_line_key(line, {6, key}, owner.store(), {.shift = c.extend != 0}));
         expect_bytes(before, line, c.first_change, c.change_count, changes, buffer);
     };
     for (const auto& c : edit_left_cases)
@@ -2981,6 +2983,104 @@ void test_edit_key() {
         OA_CHECK(state.play.left == 0);
         OA_CHECK(std::memcmp(&before, &edit, sizeof edit) == 0);
     }
+}
+
+/// One line in a block with not a byte to spare: its text, and the terminator at the limit.
+struct TypedLine {
+    KingdomsSingleEdit edit{};
+    std::vector<char> text{};
+
+    TypedLine(std::string_view typed, int32_t limit) : text(static_cast<std::size_t>(limit) + 1) {
+        edit.text.characters = text_place;
+        edit.length_limit = limit;
+        set_edit_line(edit, typed, store());
+    }
+
+    [[nodiscard]] ToolkitStore store() {
+        ToolkitStore made{};
+        made.context = this;
+        made.bytes = [](void* p, oa_ref32 place) -> uint8_t* {
+            auto& line = *static_cast<TypedLine*>(p);
+            return place == edit_place ? reinterpret_cast<uint8_t*>(&line.edit)
+                                       : reinterpret_cast<uint8_t*>(line.text.data()) +
+                                             (static_cast<std::ptrdiff_t>(place) - text_place);
+        };
+        made.reference_of = [](void*, const void*) -> oa_ref32 { return edit_place; };
+        return made;
+    }
+
+    bool press(int32_t key, LineModifiers held = {}) {
+        return edit_line_key(edit, {ToolkitAccess::codes().key_down, key}, store(), held);
+    }
+
+    void mark(int32_t from, int32_t to) {
+        edit.selection_start = from;
+        edit.selection_end = edit.caret = to;
+    }
+
+    [[nodiscard]] bool marks(int32_t from, int32_t to, int32_t caret) const {
+        return edit.selection_start == from && edit.selection_end == to && edit.caret == caret;
+    }
+
+    static constexpr oa_ref32 edit_place = 1;
+    static constexpr oa_ref32 text_place = 0x10000;
+};
+
+/// Every key comes back from an empty, a full and a marked line, whatever is held with it.
+void test_line_takes_every_key() {
+    constexpr std::string_view full = "Lord Darien";
+    constexpr auto limit = static_cast<int32_t>(full.size());
+    // Past Alt and the system key, and a few codes that are no key of the toolkit.
+    std::vector<int32_t> pressed{-1, INT32_MIN, INT32_MAX, 0x4000004a, 0x4000004d};
+    for (int32_t key = 0; key <= 0x1a0; ++key)
+        pressed.push_back(key);
+    for (const auto typed : {std::string_view{}, full})
+        for (const bool marked : {false, true})
+            for (const LineModifiers held :
+                 {LineModifiers{false, false},
+                  LineModifiers{true, false},
+                  LineModifiers{false, true},
+                  LineModifiers{true, true}})
+                for (const auto key : pressed) {
+                    TypedLine line(typed, limit);
+                    // A window of its own and a change notice alter nothing here.
+                    line.edit.window.parent = TypedLine::edit_place;
+                    line.edit.notifies_typing = line.edit.scrolls = 1;
+                    if (marked)
+                        line.mark(0, line.edit.text_length);
+                    const bool changed = line.press(key, held);
+                    const auto& edit = line.edit;
+                    OA_CHECK(edit.text_length >= 0 && edit.text_length <= limit);
+                    OA_CHECK(edit.caret >= 0 && edit.caret <= edit.text_length);
+                    OA_CHECK(
+                        edit.selection_start >= 0 && edit.selection_start <= edit.selection_end &&
+                        edit.selection_end <= edit.text_length
+                    );
+                    OA_CHECK(line.text[static_cast<std::size_t>(edit.text_length)] == 0);
+                    OA_CHECK(
+                        changed || std::string_view(line.text.data(), line.text.size() - 1)
+                                           .substr(0, typed.size()) == typed
+                    );
+                }
+}
+
+/// The caret keys move by a letter, a word or the whole line, and Shift marks what they pass.
+void test_line_caret_keys() {
+    constexpr auto keys = toolkit_rules::keys();
+    constexpr LineModifiers shift{true, false}, control{false, true}, both{true, true};
+    TypedLine line("Lord of Darien", 20);
+    OA_CHECK(!line.press(keys.home) && line.marks(0, 0, 0));
+    OA_CHECK(!line.press(keys.end) && line.marks(0, 0, 14));
+    OA_CHECK(!line.press(keys.left, control) && line.marks(0, 0, 8));
+    OA_CHECK(!line.press(keys.left, control) && line.marks(0, 0, 5));
+    OA_CHECK(!line.press(keys.right, control) && line.marks(0, 0, 8));
+    OA_CHECK(!line.press(keys.home, shift) && line.marks(0, 8, 0));
+    OA_CHECK(!line.press(keys.right, both) && line.marks(5, 8, 5));
+    OA_CHECK(!line.press(keys.end, shift) && line.marks(8, 14, 14));
+    OA_CHECK(line.press('X') && std::string_view(line.text.data()) == "Lord of X");
+    OA_CHECK(line.marks(0, 0, 9));
+    OA_CHECK(!line.press(keys.home) && line.press(keys.del));
+    OA_CHECK(std::string_view(line.text.data()) == "ord of X" && line.marks(0, 0, 0));
 }
 
 void test_draw() {
@@ -3316,6 +3416,8 @@ int main() {
     test_hit();
     test_key();
     test_edit_key();
+    test_line_takes_every_key();
+    test_line_caret_keys();
     test_edit_steps();
     test_draw();
     test_slider();

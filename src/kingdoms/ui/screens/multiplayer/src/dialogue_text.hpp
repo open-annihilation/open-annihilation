@@ -70,10 +70,10 @@ void type_character(
     gui::panel::Caret& caret
 );
 
-/// Rubs out a whole character of an entry, or steps its caret over one.
+/// Rubs out a whole character of an entry, or moves its caret past whole characters.
 ///
 /// @param[in,out] entry the entry
-/// @param key Backspace, Left or Right as the toolkit numbers them
+/// @param key Backspace, Delete, Left, Right, Home or End as the toolkit numbers them
 /// @param limit the most characters the entry holds
 /// @param[in,out] caret where the key acts
 void edit_character(

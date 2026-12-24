@@ -172,6 +172,7 @@ int32_t menu_key(uint32_t keycode) noexcept {
     case menu_keys::left_command:
     case menu_keys::right_command:
     case '\b':
+    case menu_keys::del:
     case menu_keys::left_shift:
     case menu_keys::right_shift:
     case menu_keys::left_ctrl:
@@ -201,6 +202,12 @@ int32_t menu_key(uint32_t keycode) noexcept {
 int32_t setup_key(int32_t key) noexcept {
     constexpr auto keys = ui::gui::toolkit_rules::keys();
     switch (key) {
+    case menu_keys::del:
+        return keys.del;
+    case menu_keys::home:
+        return keys.home;
+    case menu_keys::end:
+        return keys.end;
     case menu_keys::page_up:
         return keys.page_up;
     case menu_keys::page_down:
@@ -3218,13 +3225,14 @@ bool MenuInput::handle(const MenuEvent& event) {
     }
     if (r.line_edit && !for_buttons && event.kind == MenuEvent::Kind::key &&
         (event.key == '\b' || (event.key >= ' ' && event.key <= menu_keys::del) ||
-         event.key == menu_keys::left || event.key == menu_keys::right)) {
+         event.key == menu_keys::left || event.key == menu_keys::right ||
+         event.key == menu_keys::home || event.key == menu_keys::end)) {
         message.key = desktop_key(event.key);
         const bool shift = r.shift_left || r.shift_right;
         if (shift)
             message.key = shifted_key(message.key);
         auto& edit = r.record<KingdomsSingleEdit>(r.line_edit);
-        r.changed = gui::edit_line_key(edit, message, r.store, shift);
+        r.changed = gui::edit_line_key(edit, message, r.store, {shift, event.primary});
         if (r.changed && r.accept && !r.entering_address)
             r.record<KingdomsWindow>(r.accept).state_index = edit.text.length ? 2 : 0;
         return r.changed;

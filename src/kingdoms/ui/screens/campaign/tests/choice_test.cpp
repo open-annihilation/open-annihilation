@@ -540,6 +540,55 @@ void check_selection(Widget root) {
     OA_CHECK(choice.profiles.size() == 2);
 }
 
+/// The name takes every key of a keyboard, and Home and End move its caret.
+void name_keys(const Widget& page) {
+    namespace gui = oa::kingdoms::ui::gui;
+    constexpr int32_t home = 0x4000004a, end = 0x4000004d, left = 0x40000050;
+    Widget root = page;
+    Choice choice;
+    choice.profiles = {"Ada", "Kim"};
+    choice.open(root, true, "Ada", false);
+    const auto line = [&]() -> const Widget& { return find(root, "PlayerEditName"); };
+    choice.key(root, home);
+    OA_CHECK(line().caret == 0 && line().selection_start == line().selection_end);
+    choice.key(root, 'O');
+    OA_CHECK(choice.player == "OAda" && line().caret == 1);
+    choice.key(root, end);
+    OA_CHECK(line().caret == 4);
+    choice.key(root, 'm');
+    choice.key(root, home, {.shift = true});
+    OA_CHECK(line().selection_start == 0 && line().selection_end == 5 && line().caret == 0);
+    choice.key(root, 'K');
+    OA_CHECK(choice.player == "K");
+    for (const char letter : std::string_view("im II"))
+        choice.key(root, letter);
+    choice.key(root, left, {.control = true});
+    OA_CHECK(choice.player == "Kim II" && line().caret == 4);
+
+    // A key's code is its letter, or its place on the keyboard past the letters.
+    std::vector<int32_t> pressed;
+    for (int32_t code = 0; code <= 0xff; ++code)
+        pressed.push_back(code);
+    for (int32_t place = 0x39; place <= 0x120; ++place)
+        pressed.push_back(0x40000000 + place);
+    for (const std::string_view name : {"", "Abcdefghijklmnop"})
+        for (const gui::LineModifiers held :
+             {gui::LineModifiers{},
+              gui::LineModifiers{.shift = true},
+              gui::LineModifiers{.control = true}})
+            for (const auto code : pressed) {
+                Widget dialog = page;
+                Choice typed;
+                // An open dialog marks the whole name.
+                typed.open(dialog, true, name, false);
+                typed.key(dialog, code, held);
+                OA_CHECK(typed.player.size() <= 16);
+                typed.key(dialog, home);
+                typed.key(dialog, code, held);
+                OA_CHECK(find(dialog, "PlayerEditName").edit_text.text == typed.player);
+            }
+}
+
 /// A truncated row must not replace the edit or spill into a neighbouring row.
 void short_rows(Widget root) {
     for (auto& item : root.children) {
@@ -1063,6 +1112,7 @@ int main() {
         check_absent(root);
         check_names(root);
         check_selection(root);
+        name_keys(root);
         check_delete(root, store, "english", "Are you sure you want to delete the player 'Ada'?");
         check_delete(
             root, store, "french", "D\xe9sirez-vous vraiment supprimer le h\xe9ros 'Ada' ?"

@@ -172,18 +172,32 @@ void gui_write_stream_type_tag(
 /// @param store owner of the control and its character bytes
 void set_edit_line(KingdomsSingleEdit& edit, std::string_view text, const ToolkitStore& store);
 
-/// Handles a character, Backspace, Delete or horizontal movement in a fixed edit buffer.
+/// Tells whether a single-line edit takes a key: a character, Backspace, Delete or a key
+/// that moves the caret along the line.
 ///
-/// @param[in,out] edit non-scrolling control with a byte per character and no change callback
+/// @param key a key in the toolkit's codes
+/// @return false for the keys that are the screen's, such as Tab, Enter and the vertical arrows
+[[nodiscard]] bool edits_line(int32_t key) noexcept;
+
+/// The modifier keys held with a key press in a line.
+struct LineModifiers {
+    bool shift{};   ///< a caret key marks the text it passes
+    bool control{}; ///< Left and Right move by a word
+};
+
+/// Handles a character, Backspace, Delete or a caret key in a fixed edit buffer.
+///
+/// @param[in,out] edit control with a byte per character, whose screen chooses the part in view
 /// @param message key press in the toolkit's codes
 /// @param store owner of the control and its character bytes
-/// @param shift whether a horizontal arrow extends the selection
-/// @return true if the text was edited, false for movement or a key at the limit
+/// @param held the modifier keys held with it
+/// @return true if the text was edited; false for movement, a key at the limit or a key
+/// `edits_line` refuses
 [[nodiscard]] bool edit_line_key(
     KingdomsSingleEdit& edit,
     const WindowMessage& message,
     const ToolkitStore& store,
-    bool shift = false
+    LineModifiers held = {}
 );
 
 /// Draws a two-pixel caret centred in the edit when the text fits.
