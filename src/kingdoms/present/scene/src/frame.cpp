@@ -241,6 +241,7 @@ struct SpriteWalk {
             draw.opacity = static_cast<uint8_t>(colour >> 24);
         draw.world_position = world;
         draw.surface_effect = level;
+        draw.grounded = stands && request.scenery;
         append(frame, half ? DrawKind::blended_sprite : DrawKind::sprite, frame.sprites, draw);
     }
 };

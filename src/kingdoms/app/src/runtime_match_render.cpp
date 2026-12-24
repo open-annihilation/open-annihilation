@@ -1081,7 +1081,12 @@ void draw_feature(void* context, sim::map::MapPlot& plot, int32_t x, int32_t z) 
         h.state(h.context, device, state);
     };
     draw.draw = active.world_effects.pictures.draw;
-    draw.standing = active.world_effects.pictures.standing;
+    draw.standing =
+        [](void* owner, const formats::gaf::Frame* frame, int32_t x, int32_t y, int32_t elevation) {
+            present::scene::SpriteRequest request{.at = {x, y}, .elevation = elevation};
+            request.scenery = true;
+            draw_world_frame(match(owner), frame, request);
+        };
     draw.place = active.world_effects.pictures.place;
     draw.first = [](void* owner, oa_ref32 link) -> const formats::gaf::Frame* {
         const auto* sequence = match(owner).animations.sequence(link);

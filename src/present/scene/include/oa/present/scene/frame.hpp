@@ -140,6 +140,10 @@ struct SpriteDraw {
     /// An explosion, or another picture that faces the camera where something
     /// stands: it may need clearance above the ground there.
     bool surface_effect{};
+    /// Scenery that turns to face a camera that turns. What its picture shows
+    /// below its place then lies on the ground in front of it, and nothing of
+    /// it shows below the map's edge.
+    bool grounded{};
     /// A size and an opacity of the picture's own, for the compact effects of
     /// rapid fire.
     float effect_scale{1};

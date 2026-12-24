@@ -64,6 +64,14 @@ if(BUILD_TESTING)
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
               reach $<TARGET_FILE:oa-game>)
+    add_test(NAME kingdoms-present-live-picture-scenery
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
+              scenery $<TARGET_FILE:oa-game>)
+    add_test(NAME kingdoms-present-live-picture-edge
+      COMMAND ${Python3_EXECUTABLE}
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
+              edge $<TARGET_FILE:oa-game>)
     add_test(NAME kingdoms-present-live-picture-wake
       COMMAND ${Python3_EXECUTABLE}
               ${CMAKE_CURRENT_SOURCE_DIR}/tests/check_turned_picture.py
@@ -93,6 +101,8 @@ if(BUILD_TESTING)
       kingdoms-present-live-picture-pick
       kingdoms-present-live-picture-zoom
       kingdoms-present-live-picture-reach
+      kingdoms-present-live-picture-scenery
+      kingdoms-present-live-picture-edge
       kingdoms-present-live-picture-wake
       kingdoms-present-live-picture-fail
       kingdoms-present-live-picture-tap
@@ -109,6 +119,8 @@ if(BUILD_TESTING)
       kingdoms-present-live-picture-pick
       kingdoms-present-live-picture-zoom
       kingdoms-present-live-picture-reach
+      kingdoms-present-live-picture-scenery
+      kingdoms-present-live-picture-edge
       kingdoms-present-live-picture-wake
       kingdoms-present-live-picture-fail
       kingdoms-present-live-picture-tap

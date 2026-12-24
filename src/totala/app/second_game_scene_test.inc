@@ -3,8 +3,9 @@
 
 // The live scene over the rules a second game's profile brings: colours by the
 // kind of picture and the set a draw names, pictures of 16-bit colours, ground
-// that darkens out of sight, lines, rings and bolts with a place in the world, and models whose
-// textures leave holes, are covered by one picture or shown as one index.
+// that darkens out of sight, scenery that turns to the camera, lines, rings and
+// bolts with a place in the world, and models whose textures leave holes, are
+// covered by one picture or shown as one index.
 
 /// The rules of a game that is not Total Annihilation.
 struct SecondGame {
@@ -364,6 +365,297 @@ void layered_models() {
     OA_CHECK(built(nullptr, {}) == 3);
 }
 
+namespace {
+
+/// A map of 256 pixels a side with one picture of scenery on it, 16 across and
+/// 24 down, whose place is at its middle.
+struct SceneryStage {
+    static constexpr uint32_t cells = 16;
+    static constexpr float side = cells * cell_edge;
+    static constexpr int32_t width = 16, height = 24, half = height / 2;
+    static constexpr int32_t fixed = 65536;
+
+    Fixture fixture;
+    std::vector<uint16_t> seen = std::vector<uint16_t>(cells * cells / 4, 1);
+    std::vector<uint16_t> known = std::vector<uint16_t>(cells * cells / 4, viewer_bit);
+    oa::formats::gaf::RenderedFrame picture{};
+    oa::app::renderer_live_camera::Matrix camera{};
+
+    /// @param ground gives the height at a corner of the map's height cells
+    template <typename Ground>
+    explicit SceneryStage(const Ground& ground) {
+        auto& map = fixture.map;
+        map.attribute_width = map.attribute_height = cells;
+        map.tile_width = map.tile_height = cells / 2;
+        map.tile_indices.assign(std::size_t{cells} * cells / 4, 0);
+        map.attributes.resize(std::size_t{cells} * cells);
+        for (uint32_t row = 0; row < cells; ++row)
+            for (uint32_t column = 0; column < cells; ++column)
+                map.attributes[row * cells + column].height =
+                    static_cast<uint8_t>(ground(static_cast<int>(column), static_cast<int>(row)));
+        auto& inputs = fixture.inputs;
+        inputs.sight.coverage = seen;
+        inputs.sight.player_bits = known;
+        inputs.sight.width = inputs.sight.height = cells / 2;
+        inputs.right = inputs.bottom = cells * cell_edge;
+        picture.width = width;
+        picture.height = height;
+        picture.origin_x = width / 2;
+        picture.origin_y = half;
+        picture.pixels.assign(std::size_t{width} * height, ground_index);
+        picture.coverage.assign(picture.pixels.size(), 1);
+    }
+
+    /// Draws the picture with its place at a point of the map.
+    /// @return the first of its vertices
+    std::size_t draw(float yaw, float pitch, std::array<int32_t, 3> place, bool lying = false) {
+        namespace camera_of = oa::app::renderer_live_camera;
+        OA_CHECK(camera_of::projection({yaw, pitch, true}, {}, camera));
+        fixture.inputs.view_direction = {camera[8], camera[9], camera[10]};
+        oa::present::scene::SpriteDraw sprite{};
+        sprite.frame = &picture;
+        sprite.key = 9;
+        sprite.place = {place[0], place[2] - place[1] / 2};
+        sprite.world_position =
+            oa::present::scene::FixedPoint{place[0] * fixed, place[1] * fixed, place[2] * fixed};
+        sprite.grounded = !lying;
+        sprite.terrain_decal = lying;
+        fixture.draws.sprites = {sprite};
+        OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+        OA_CHECK(fixture.scene.sprite_count == 1);
+        return fixture.scene.terrain_vertex_count;
+    }
+
+    /// Where a point of the map shows.
+    [[nodiscard]] std::array<float, 2> shown(float x, float up, float z) const {
+        return {
+            camera[0] * x + camera[1] * up + camera[2] * z + camera[3],
+            camera[4] * x + camera[5] * up + camera[6] * z + camera[7]
+        };
+    }
+
+    /// The share of the picture that shows, whatever lies in front of it.
+    [[nodiscard]] float share(std::size_t first) const {
+        const auto& vertices = fixture.scene.vertices;
+        float area = 0;
+        for (std::size_t at = first; at + 2 < vertices.size(); at += 3) {
+            std::array<std::array<float, 2>, 3> corner{};
+            for (std::size_t index = 0; index < corner.size(); ++index) {
+                const auto& vertex = vertices[at + index];
+                corner[index] = shown(vertex.x, vertex.height, vertex.z);
+            }
+            area += std::abs(
+                        (corner[1][0] - corner[0][0]) * (corner[2][1] - corner[0][1]) -
+                        (corner[2][0] - corner[0][0]) * (corner[1][1] - corner[0][1])
+                    ) /
+                    2;
+        }
+        return area / (width * height);
+    }
+
+    /// Calls a function for points all over the picture's triangles.
+    template <typename Visit>
+    void each_point(std::size_t first, const Visit& visit) const {
+        constexpr int steps = 8;
+        const auto& vertices = fixture.scene.vertices;
+        for (std::size_t at = first; at + 2 < vertices.size(); at += 3)
+            for (int one = 0; one <= steps; ++one)
+                for (int two = 0; one + two <= steps; ++two) {
+                    const float u = static_cast<float>(one) / steps;
+                    const float v = static_cast<float>(two) / steps;
+                    const auto mix = [&](float a, float b, float c) {
+                        return a * (1 - u - v) + b * u + c * v;
+                    };
+                    const auto &a = vertices[at], &b = vertices[at + 1], &c = vertices[at + 2];
+                    visit(
+                        mix(a.x, b.x, c.x), mix(a.height, b.height, c.height), mix(a.z, b.z, c.z)
+                    );
+                }
+    }
+};
+
+} // namespace
+
+/// Scenery is whole however the camera is turned and tilted, on level ground
+/// and on slopes: all of its picture shows where it does from above, turned
+/// about its place, and none of it is under the ground.
+void scenery_stands_whole() {
+    constexpr float level = 0.01F;
+    for (const auto& [east, south] : {std::pair{0, 0}, {3, 0}, {-3, 0}, {0, 3}, {0, -3}, {2, -2}}) {
+        const int across = east, down = south;
+        const auto ground = [&](int column, int row) {
+            return 100 + across * (column - 8) + down * (row - 8);
+        };
+        SceneryStage stage(ground);
+        for (int yaw = -180; yaw < 180; yaw += 30)
+            for (const float pitch : {-38.0F, -20.0F, 0.0F, 17.0F}) {
+                const auto first = stage.draw(static_cast<float>(yaw), pitch, {128, 100, 128});
+                OA_CHECK(std::abs(stage.share(first) - 1) < level);
+                const auto place = stage.shown(128, 100, 128);
+                bool above_ground = true;
+                std::array<float, 4> box{1000, -1000, 1000, -1000};
+                stage.each_point(first, [&](float x, float up, float z) {
+                    const float under =
+                        100 + across * (x - 128) / cell_edge + down * (z - 128) / cell_edge;
+                    above_ground = above_ground && up > under - level;
+                    const auto at = stage.shown(x, up, z);
+                    box = {
+                        std::min(box[0], at[0] - place[0]),
+                        std::max(box[1], at[0] - place[0]),
+                        std::min(box[2], at[1] - place[1]),
+                        std::max(box[3], at[1] - place[1])
+                    };
+                });
+                OA_CHECK(above_ground);
+                constexpr float half_across = SceneryStage::width / 2;
+                constexpr float half_down = SceneryStage::half;
+                OA_CHECK(
+                    std::abs(box[0] + half_across) < level &&
+                    std::abs(box[1] - half_across) < level &&
+                    std::abs(box[2] + half_down) < level && std::abs(box[3] - half_down) < level
+                );
+            }
+    }
+}
+
+/// Nothing of the scenery shows below an edge of the map, from whichever side
+/// the camera looks, and what is above the edge stays.
+void scenery_ends_with_the_map() {
+    constexpr float level = 0.01F;
+    constexpr float side = SceneryStage::side;
+    SceneryStage stage([](int, int) { return 0; });
+    for (const auto& [x, z] :
+         {std::pair{128, 250}, {128, 6}, {250, 128}, {6, 128}, {250, 250}, {6, 6}})
+        for (int yaw = -180; yaw < 180; yaw += 30)
+            for (const float pitch : {-38.0F, 0.0F, 17.0F}) {
+                const auto first = stage.draw(static_cast<float>(yaw), pitch, {x, 0, z});
+                const auto& toward = stage.fixture.inputs.view_direction;
+                bool over_ground = true;
+                stage.each_point(first, [&](float px, float up, float pz) {
+                    // The place on the map's floor the point shows over.
+                    const float back = up / toward[1];
+                    const float on_x = px - toward[0] * back;
+                    const float on_z = pz - toward[2] * back;
+                    constexpr float facing = 0.001F;
+                    over_ground = over_ground && (toward[2] < facing || on_z < side + level) &&
+                                  (toward[2] > -facing || on_z > -level) &&
+                                  (toward[0] < facing || on_x < side + level) &&
+                                  (toward[0] > -facing || on_x > -level);
+                });
+                OA_CHECK(over_ground);
+                OA_CHECK(stage.share(first) >= 0.5F - level || (x != 128 && z != 128));
+            }
+    // Six of the twelve rows below its place are on the map.
+    OA_CHECK(std::abs(stage.share(stage.draw(0, 0, {128, 0, 250})) - 0.75F) < level);
+    OA_CHECK(std::abs(stage.share(stage.draw(0, 0, {128, 0, 128})) - 1) < level);
+    // A ledge along the edge hides the rows its height covers.
+    SceneryStage ledge([](int, int row) { return row >= 15 ? 8 : 0; });
+    OA_CHECK(std::abs(ledge.share(ledge.draw(0, 0, {128, 8, 254})) - 14.0F / 24) < level);
+}
+
+/// Where the fog's last row ends before the map does, the ground beyond is
+/// black, and the scenery ends with what is seen of the ground. High ground is
+/// painted further up, so that it ends further down the map.
+void scenery_ends_with_the_seen_ground() {
+    constexpr float level = 0.01F;
+    constexpr int32_t rows = 6;
+    constexpr float painted_end = rows * 32;
+    for (const int height : {0, 40}) {
+        SceneryStage stage([&](int, int) { return height; });
+        stage.fixture.inputs.sight.mapping = true;
+        stage.fixture.inputs.sight.height = rows;
+        const float end = painted_end + static_cast<float>(height) / 2;
+        const auto place = static_cast<int32_t>(end) - 6;
+        // Six of the twelve rows below its place are on that ground.
+        OA_CHECK(std::abs(stage.share(stage.draw(0, 0, {128, height, place})) - 0.75F) < level);
+        for (int yaw = -60; yaw <= 60; yaw += 30)
+            for (const float pitch : {-38.0F, 0.0F, 17.0F}) {
+                const auto first = stage.draw(static_cast<float>(yaw), pitch, {128, height, place});
+                const auto& toward = stage.fixture.inputs.view_direction;
+                bool over_ground = true;
+                stage.each_point(first, [&](float, float up, float z) {
+                    const float back = (up - static_cast<float>(height)) / toward[1];
+                    over_ground = over_ground && z - toward[2] * back < end + level;
+                });
+                OA_CHECK(over_ground);
+            }
+    }
+    // High ground above the first painted row is not drawn either.
+    SceneryStage stage([](int, int) { return 40; });
+    stage.fixture.inputs.sight.mapping = true;
+    OA_CHECK(std::abs(stage.share(stage.draw(-180, 0, {128, 40, 26})) - 0.75F) < level);
+}
+
+/// What lies on the ground, such as a shadow, ends with the ground drawn too.
+void lying_scenery_ends_with_the_seen_ground() {
+    constexpr float level = 0.01F;
+    constexpr int32_t rows = 6;
+    for (const int height : {0, 40}) {
+        SceneryStage stage([&](int, int) { return height; });
+        stage.fixture.inputs.sight.mapping = true;
+        stage.fixture.inputs.sight.height = rows;
+        const int32_t end = rows * 32 + height / 2;
+        const auto reach = [&](int32_t z) {
+            std::array<float, 2> rows_drawn{1000, -1000};
+            const auto first = stage.draw(30, -30, {128, height, z}, true);
+            stage.each_point(first, [&](float, float, float at) {
+                rows_drawn = {std::min(rows_drawn[0], at), std::max(rows_drawn[1], at)};
+            });
+            return rows_drawn;
+        };
+        const auto southern = reach(end - 6);
+        OA_CHECK(std::abs(southern[0] - static_cast<float>(end - 18)) < level);
+        OA_CHECK(std::abs(southern[1] - static_cast<float>(end)) < level);
+        const auto northern = reach(height / 2 + 6);
+        OA_CHECK(std::abs(northern[0] - static_cast<float>(height) / 2) < level);
+        OA_CHECK(std::abs(northern[1] - static_cast<float>(height / 2 + 18)) < level);
+    }
+}
+
+/// The part of the scenery that lies on ground nobody has seen does not show,
+/// and what stands on seen ground is not dark.
+void scenery_takes_the_fog_of_its_ground() {
+    SceneryStage stage([](int, int) { return 0; });
+    stage.fixture.inputs.sight.mapping = true;
+    // The camera looks from the south. All from the fifth row of the fog on
+    // is unknown.
+    constexpr std::size_t across = SceneryStage::cells / 2;
+    std::fill(stage.known.begin() + 4 * across, stage.known.end(), uint16_t{0});
+    const auto first = stage.draw(0, 0, {128, 0, 120});
+    const auto& vertices = stage.fixture.scene.vertices;
+    float darkest_standing = 1, furthest = 0;
+    for (std::size_t at = first; at < vertices.size(); ++at) {
+        const auto& vertex = vertices[at];
+        if (vertex.z <= 120)
+            darkest_standing = std::min(darkest_standing, vertex.brightness);
+        if (vertex.brightness > 0)
+            furthest = std::max(furthest, vertex.z);
+    }
+    OA_CHECK(darkest_standing > 0);
+    OA_CHECK(furthest > 120 && furthest < 128);
+    OA_CHECK(vertices.size() > first);
+    // Beside unknown ground it is no darker than explored ground.
+    std::fill(stage.known.begin(), stage.known.end(), viewer_bit);
+    for (std::size_t cell = 4; cell < stage.known.size(); cell += across)
+        std::fill_n(stage.known.begin() + static_cast<std::ptrdiff_t>(cell), 4, uint16_t{0});
+    const auto beside = stage.draw(0, 0, {124, 0, 120});
+    float darkest = 1;
+    for (std::size_t at = beside; at < vertices.size(); ++at)
+        if (vertices[at].z < 119)
+            darkest = std::min(darkest, vertices[at].brightness);
+    OA_CHECK(darkest > 0);
+    OA_CHECK(vertices.size() > beside);
+}
+
+/// A hill between the camera and the scenery goes on hiding it.
+void scenery_behind_a_hill() {
+    SceneryStage stage([](int, int row) { return row >= 9 ? 200 : 0; });
+    const auto first = stage.draw(0, -38, {128, 0, 126});
+    bool behind = true;
+    stage.each_point(first, [&](float, float, float z) { behind = behind && z < 144; });
+    OA_CHECK(behind);
+}
+
 void second_game_scene_tests() {
     placed_lines();
     placed_paths();
@@ -371,4 +663,10 @@ void second_game_scene_tests() {
     colours_by_set();
     darkened_fog();
     layered_models();
+    scenery_stands_whole();
+    scenery_ends_with_the_map();
+    scenery_ends_with_the_seen_ground();
+    lying_scenery_ends_with_the_seen_ground();
+    scenery_takes_the_fog_of_its_ground();
+    scenery_behind_a_hill();
 }

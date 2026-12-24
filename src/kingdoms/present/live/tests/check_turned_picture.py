@@ -13,6 +13,10 @@ with it: his ring, health plate and squad number, the marks of his order, the
 bolt's explosion and ground explored before.
 reach: the features that only the turned and zoomed view shows are drawn, far
 past the cells the view from above walks.
+scenery: a bush and two standing stones are whole when the camera is tilted
+far down.
+edge: the same for a dead tree and a rock where the map ends, with nothing of
+them below its edge.
 wake: the points of a ship's wake have their place in the turned view.
 fail: a turned picture that fails is told once, and the same record is drawn from
 above, as a battle that never turned shows it.
@@ -47,12 +51,24 @@ TALL = (276, 0, 24, 16, "6c3865e1a911af66555f551faa1ed20c57bbacb1db96a60c2fd9f19
 
 # The whole battlefield left of the panel and above the build buttons, at the
 # tick the bolt strikes the ground two notches of zoom nearer.
-ZOOM = (0, 0, 512, 380, "93c75d96df1c8e6657022ccba0fbba13ad94e7fc314e7daafeb9f8c224ad6831")
+ZOOM = (0, 0, 512, 380, "cd9867d80433c7880f8d83ab8051b02f505fffab9ac417b8131d00f6286a0344")
 ZOOM_TICKS = 245
 
 # Per Mare Per Terras, seed 7: two standing stones, a lodestone and two more
 # features east of the king. The view from above ends west of all five.
-REACH = (404, 160, 84, 120, "6ac26306ad0754b8c32103a096b4f8e37f55fc2abff7409e2fdd2cd9fdad32d5")
+REACH = (404, 160, 84, 120, "540e42a422be47c66d79b8c370dc03390cbbbe1028d7ee6b0be77b8ea5688596")
+
+# Mithril Run, seed 7, turned by 30 and tilted 30 down: the bush, and the two
+# stones with the fire between them, south of the king.
+BUSH = (376, 234, 70, 64, "d91b3734e3532410c98f4bfc0384dcf3f4f6dbfae913b04c38b7c81c138339aa")
+STONES = (170, 244, 184, 94, "961f54eecdc91ae699d48e9e5bd5f993fb500117d0e033f5a5ce70b8bff2f484")
+# The bottom of Terror Hamlet, seed 7, where the king walks to: a dead tree
+# whose roots reach over the map's edge, a rock, and what is below the edge.
+TREE = (8, 224, 120, 136, "e2e87bf84ccdb6c47a9cf37ab0576715dbd60e34616d4a414d21ad4c3d166990")
+ROCK = (140, 114, 46, 48, "e76da1c68f458b57198a7b34d64352e9cf843b79aa8a3defa3373eb4fa8c5317")
+BELOW = (30, 352, 40, 40)
+EDGE_WALK = (54, 30, 217)
+EDGE_TICKS = 1500
 
 # The water behind the ship, with the points of its wake.
 WAKE = (190, 24, 130, 110, "05e632b5adbd792041a9472c9e213278eee9c6d7dbd3bf9c02b404fab019f833")
@@ -136,6 +152,24 @@ def bolt_steps():
     ]
 
 
+def turn_steps(yaw, pitch):
+    """Unlock the tilt with Alt+U, then drag the view round and down."""
+    unlock = {"keycode": 117, "scancode": 24}
+    # A pixel turns the view a quarter of a degree.
+    x, y = 200 + yaw * 4, 200 + pitch * 4
+    return [
+        (3, [move(200, 200)]),
+        (4, [key("key_down")]),
+        (5, [{"kind": "key_down", **unlock}]),
+        (6, [{"kind": "key_up", **unlock}]),
+        (7, [button("button_down", 200, 200)]),
+        (8, [move((200 + x) // 2, (200 + y) // 2)]),
+        (9, [move(x, y)]),
+        (10, [button("button_up", x, y)]),
+        (11, [key("key_up"), move(20, 20)]),
+    ]
+
+
 def reach_steps():
     """Tilt, scroll west until the king is near the east edge, then zoom all the way out."""
     notch = {"kind": "wheel", "x": 256, "y": 200, "dx": 0, "dy": -1, "space": "game"}
@@ -159,15 +193,20 @@ def tap_steps(taps, at_edge=False):
     return steps + [(60 + 2 * index, tap) for index in range(taps)]
 
 
-def script(home, steps, follow):
+def script(home, steps, follow, walk=None):
     """Write the battle input. The tower is ordered on the first tick.
 
     A battle that follows nothing (None) orders no tower, starts from the
-    map's own places and shows its units' health.
+    map's own places and shows its units' health. `walk` sends a unit, its
+    slot, to a cell instead, and the view follows it.
     """
     path = home / "events.json"
     body = {"steps": [{"frame": frame, "events": events} for frame, events in steps]}
-    if follow is None:
+    if walk:
+        slot, x, z = walk
+        body.update(random_start_locations=False, view_unit=slot,
+                    moves=[{"tick": 1, "slot": slot, "x": x, "z": z}])
+    elif follow is None:
         body.update(random_start_locations=False, show_damage=True)
     else:
         body["moves"] = [{"tick": 1, "slot": 127, "x": 41, "z": 186, "build": "ARAAT"}]
@@ -207,7 +246,7 @@ def sail(game):
 
 
 def launch(game, home, steps, follow, ticks=1100, turned=True, extra=(),
-           terrain="Abnar's Terrace"):
+           terrain="Abnar's Terrace", walk=None):
     """Run the battle on the dummy driver and return the report and the picture.
 
     `turned` is whether its last frame shows the turned view.
@@ -242,7 +281,7 @@ def launch(game, home, steps, follow, ticks=1100, turned=True, extra=(),
             "--preferences-file",
             str(preferences(home)),
             "--input-events",
-            str(script(home, steps, follow)),
+            str(script(home, steps, follow, walk)),
             *extra,
         ],
         env=env,
@@ -369,6 +408,20 @@ def main(mode, game):
                 " ground triangles, 1 models, 7 sprites, 1 shadows, 0 points, 0 lines.",
             )
             pin(mode, data, REACH)
+        elif mode == "scenery":
+            report, data = launch(game, home, turn_steps(30, -30), None, 60,
+                                  terrain="Mithril Run")
+            require(report, "Camera yaw 30 pitch -30 zoom 1 unlocked 1")
+            pin("bush", data, BUSH)
+            pin("stones", data, STONES)
+        elif mode == "edge":
+            report, data = launch(game, home, turn_steps(30, -30), None, EDGE_TICKS,
+                                  terrain="Terror Hamlet", walk=EDGE_WALK)
+            require(report, "Camera yaw 30 pitch -30 zoom 1 unlocked 1")
+            pin("tree", data, TREE)
+            pin("rock", data, ROCK)
+            black = hashlib.sha256(bytes(BELOW[2] * BELOW[3] * 3)).hexdigest()
+            pin("below the edge", data, (*BELOW, black))
         elif mode == "wake":
             report, data = sail(game)
             require(
@@ -413,6 +466,8 @@ def main(mode, game):
 
 if __name__ == "__main__":
     if len(sys.argv) != 3 or sys.argv[1] not in (
-            "base", "ground", "tall", "pick", "zoom", "reach", "wake", "fail", "tap"):
-        sys.exit("usage: check_turned_picture.py base|ground|tall|pick|zoom|reach|wake|fail|tap GAME")
+            "base", "ground", "tall", "pick", "zoom", "reach", "scenery", "edge", "wake", "fail",
+            "tap"):
+        sys.exit("usage: check_turned_picture.py "
+                 "base|ground|tall|pick|zoom|reach|scenery|edge|wake|fail|tap GAME")
     main(sys.argv[1], sys.argv[2])

@@ -112,6 +112,8 @@ struct SpriteRequest {
     /// One of the effects both games draw: smoke, a flame, an explosion or a
     /// shot's picture. Its layers are appended by the shared effect draws.
     bool effect{};
+    /// A map feature's: its standing layers are SpriteDraw::grounded.
+    bool scenery{};
     /// Its map place where it has no elevation, for a view from another side.
     std::optional<KingdomsPoint> place{};
 };

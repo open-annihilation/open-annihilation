@@ -4377,6 +4377,43 @@ void move_with_swells(const Inputs& in, Vertex& vertex) {
     vertex.z += offset[1] * share;
 }
 
+/// The part of the map whose ground is drawn, in painted map pixels: the fog
+/// is black past its last cells, and nothing is painted above the first row.
+struct DrawnMap {
+    float right{};
+    float bottom{};
+};
+
+DrawnMap drawn_map(const Inputs& in) {
+    constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
+    int32_t right = static_cast<int32_t>(in.map->attribute_width) * cell_edge;
+    int32_t bottom = static_cast<int32_t>(in.map->attribute_height) * cell_edge;
+    if (in.sight.mapping) {
+        right = std::min(right, in.sight.width * fog_edge);
+        bottom = std::min(bottom, in.sight.height * fog_edge);
+    }
+    return {static_cast<float>(right), static_cast<float>(bottom)};
+}
+
+/// Cuts a piece of a picture on the ground where the drawn ground ends.
+///
+/// @param in the frame
+/// @param piece the piece, inside one height cell
+/// @param lift how far above its points' map rows they are given
+/// @return what lies on drawn ground
+GroundPolygon cut_at_drawn_ground(const Inputs& in, GroundPolygon piece, float lift) {
+    const auto points = std::span(piece.points).first(piece.count);
+    for (auto& point : points)
+        point.y += lift - point.height * height_lift;
+    const float bottom = drawn_map(in).bottom;
+    // No cell reaches from the first painted row to the last.
+    const bool above = std::ranges::any_of(points, [](const auto& point) { return point.y < 0; });
+    piece = clip_ground_fixed(piece, false, above ? 0 : bottom, above);
+    for (auto& point : std::span(piece.points).first(piece.count))
+        point.y -= lift - point.height * height_lift;
+    return piece;
+}
+
 void decal(
     const Inputs& in,
     Pass& pass,
@@ -4391,7 +4428,8 @@ void decal(
     bool soft_edges = false,
     bool scenery = false,
     const AtlasRect* grey = nullptr,
-    std::array<float, 2> box = {}
+    std::array<float, 2> box = {},
+    bool ends_with_ground = false
 ) {
     constexpr float surface_lift = 0.05F;
     const auto& scene = pass.scene;
@@ -4476,6 +4514,8 @@ void decal(
                 clipped = clip_ground_fixed(clipped, true, right, false);
                 clipped = clip_ground_fixed(clipped, false, top, true);
                 clipped = clip_ground_fixed(clipped, false, bottom, false);
+                if (ends_with_ground && anchor)
+                    clipped = cut_at_drawn_ground(in, clipped, anchor_lift);
                 if (clipped.count < 3)
                     continue;
                 std::array<Vertex, 8> corners{};
@@ -10133,6 +10173,7 @@ rendered_ground(GroundCoordinates ground, const GroundIndices& indices, float x,
 /// The camera-facing card's float basis.
 struct StandingAxes {
     std::array<float, 3> right{}, up{};
+    std::array<float, 3> toward{}; ///< the unit step towards the camera
 };
 
 /// Computes the basis of every standing effect card.
@@ -10141,6 +10182,10 @@ struct StandingAxes {
 StandingAxes standing_axes(const std::array<float, 3>& view_direction) {
     auto direction = view_direction;
     float horizontal = std::hypot(direction[0], direction[2]);
+    std::array<float, 3> toward{};
+    if (const float reach = std::hypot(horizontal, direction[1]); reach > 0)
+        for (std::size_t axis = 0; axis < toward.size(); ++axis)
+            toward[axis] = direction[axis] / reach;
     if (horizontal < 0.0001F) {
         direction = {0, 1, height_lift};
         horizontal = height_lift;
@@ -10153,7 +10198,7 @@ StandingAxes standing_axes(const std::array<float, 3>& view_direction) {
         horizontal / length / vertical_scale,
         -direction[1] * right[0] / length / vertical_scale
     };
-    return {right, up};
+    return {right, up, toward};
 }
 
 /// The inverse of a standing card's basis on the ground plane, which its
@@ -10627,6 +10672,472 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
     return surface_query;
 }
 
+/// A standing picture of scenery that faces the camera: a point of it lies
+/// `right` and `up` from its place for each of its pixels across and above.
+struct SceneryCard {
+    std::array<float, 3> place{};  ///< x, height, z
+    std::array<float, 3> right{};  ///< map pixels a picture pixel across moves by
+    std::array<float, 3> up{};     ///< and one above
+    std::array<float, 3> toward{}; ///< the unit step towards the camera
+    float left{};                  ///< its box, in picture pixels from its place
+    float right_edge{};
+    float bottom{};
+    float top{};
+
+    /// Returns a point of the card, moved a number of steps towards the camera.
+    [[nodiscard]] std::array<float, 3> at(float across, float above, float nearer) const noexcept {
+        std::array<float, 3> point{};
+        for (std::size_t axis = 0; axis < point.size(); ++axis)
+            point[axis] =
+                place[axis] + right[axis] * across + up[axis] * above + toward[axis] * nearer;
+        return point;
+    }
+};
+
+/// A corner of a piece of a card, and how far towards the camera it is moved,
+/// which changes nothing of where it shows.
+struct CardCorner {
+    float across{};
+    float above{};
+    float nearer{};
+};
+
+/// A convex piece of a card. A band of it is cut at most three times for
+/// each of the map's two edges that face the camera, and four for the fog.
+struct CardPiece {
+    std::array<CardCorner, 16> corners{};
+    std::size_t count{};
+};
+
+/// Cuts a piece by a line, and returns what lies where `side` is not negative.
+///
+/// @param piece the piece
+/// @param side gives a corner's signed distance from the line, in any unit
+template <typename Side>
+CardPiece cut_piece(const CardPiece& piece, const Side& side) {
+    CardPiece kept{};
+    for (std::size_t index = 0; index < piece.count; ++index) {
+        const auto& from = piece.corners[index];
+        const auto& to = piece.corners[(index + 1) % piece.count];
+        const float before = side(from);
+        const float after = side(to);
+        if (before >= 0)
+            kept.corners[kept.count++] = from;
+        if ((before >= 0) != (after >= 0)) {
+            const float share = before / (before - after);
+            kept.corners[kept.count++] = {
+                std::lerp(from.across, to.across, share),
+                std::lerp(from.above, to.above, share),
+                std::lerp(from.nearer, to.nearer, share)
+            };
+        }
+    }
+    return kept;
+}
+
+/// Tells whether a piece has an area: a cut along its side or through a corner
+/// of the map leaves a line.
+bool shows(const CardPiece& piece) {
+    float doubled = 0;
+    for (std::size_t index = 2; index < piece.count; ++index) {
+        const auto& first = piece.corners[0];
+        const auto& second = piece.corners[index - 1];
+        const auto& third = piece.corners[index];
+        doubled += (second.across - first.across) * (third.above - first.above) -
+                   (third.across - first.across) * (second.above - first.above);
+    }
+    constexpr float least = 0.001F;
+    return std::abs(doubled) > least;
+}
+
+/// Returns the height of the drawn ground at a place of the map, on the
+/// triangles the terrain pass draws its cell with; none off the map.
+std::optional<float> drawn_ground(const TerrainGrid& map, float x, float z) {
+    const auto width = static_cast<float>(map.attribute_width * cell_edge);
+    const auto height = static_cast<float>(map.attribute_height * cell_edge);
+    if (!(x >= 0 && z >= 0 && x <= width && z <= height))
+        return std::nullopt;
+    const int32_t left =
+        std::min(
+            static_cast<int32_t>(x) / cell_edge, static_cast<int32_t>(map.attribute_width) - 1
+        ) *
+        cell_edge;
+    const int32_t top =
+        std::min(
+            static_cast<int32_t>(z) / cell_edge, static_cast<int32_t>(map.attribute_height) - 1
+        ) *
+        cell_edge;
+    const float a = height_at(map, left, top);
+    const float b = height_at(map, left + cell_edge, top);
+    const float c = height_at(map, left + cell_edge, top + cell_edge);
+    const float d = height_at(map, left, top + cell_edge);
+    const float u = (x - left) / cell_edge;
+    const float v = (z - top) / cell_edge;
+    if (!twisted_cell(a, b, c, d))
+        return a + (b - a) * u + (d - a) * v;
+    // Four triangles about the middle: along the nearest edge its corners
+    // give the height, which nears the middle's with the distance from it.
+    const float middle = cell_middle_height(map, left, top);
+    const float off_x = u - 0.5F;
+    const float off_z = v - 0.5F;
+    const float out = 2 * std::max(std::abs(off_x), std::abs(off_z));
+    if (out == 0)
+        return middle;
+    const float along_x = 0.5F + off_x / out;
+    const float along_z = 0.5F + off_z / out;
+    const float edge = std::abs(off_x) > std::abs(off_z)
+                           ? (off_x < 0 ? std::lerp(a, d, along_z) : std::lerp(b, c, along_z))
+                           : (off_z < 0 ? std::lerp(a, b, along_x) : std::lerp(d, c, along_x));
+    return std::lerp(middle, edge, out);
+}
+
+/// Returns how far towards the camera a point of a card has to move to come
+/// out of the ground it is in: 0 for one above the ground, and for one that
+/// a hill in front of the card hides.
+float out_of_ground(const TerrainGrid& map, const SceneryCard& card, float across, float above) {
+    constexpr float clearance = 1;
+    // Ground that rises towards the camera is left later than level ground
+    // is. What takes longer than this many times is a hill in front.
+    constexpr float longest = 8;
+    constexpr float shortest_step = 1;
+    constexpr float longest_step = cell_edge / 2;
+    const float rise = card.toward[1];
+    if (!(rise > 0))
+        return 0;
+    float limit = -1;
+    for (float nearer = 0;;) {
+        const auto point = card.at(across, above, nearer);
+        const auto ground = drawn_ground(map, point[0], point[2]);
+        if (!ground)
+            return 0;
+        const float under = *ground + clearance - point[1];
+        constexpr float level = 0.01F;
+        if (under <= level)
+            return nearer;
+        if (limit < 0)
+            limit = longest * under / rise;
+        nearer += std::clamp(under / rise, shortest_step, longest_step);
+        if (nearer > limit)
+            return 0;
+    }
+}
+
+/// Cuts a card into bands across it and moves each band's edges towards the
+/// camera, out of the ground: on level ground what is above its place stands
+/// there, and what is below lies on the ground in front.
+///
+/// @param map the map
+/// @param card the card
+/// @param[out] pieces the bands
+void stand_on_ground(
+    const TerrainGrid& map, const SceneryCard& card, std::vector<CardPiece>& pieces
+) {
+    constexpr int most_parts = 16;
+    constexpr float part_edge = cell_edge / 2;
+    const auto parts = [&](float length) {
+        return std::clamp(static_cast<int>(std::ceil(length / part_edge)), 1, most_parts);
+    };
+    const auto row = [&](float above) {
+        const int columns = parts(card.right_edge - card.left);
+        float nearer = 0;
+        for (int column = 0; column <= columns; ++column) {
+            const float across =
+                std::lerp(card.left, card.right_edge, static_cast<float>(column) / columns);
+            nearer = std::max(nearer, out_of_ground(map, card, across, above));
+        }
+        return CardCorner{0, above, nearer};
+    };
+    std::array<CardCorner, 2 * most_parts + 1> rows{};
+    std::size_t count = 0;
+    // A row between two that lie in one plane with it changes nothing.
+    const auto add = [&](const CardCorner& next) {
+        constexpr float flat = 0.02F;
+        if (count >= 2) {
+            const auto& first = rows[count - 2];
+            const auto& last = rows[count - 1];
+            const float share = (last.above - first.above) / (next.above - first.above);
+            if (std::abs(std::lerp(first.nearer, next.nearer, share) - last.nearer) < flat)
+                --count;
+        }
+        rows[count++] = next;
+    };
+    const float place = std::clamp(0.0F, card.bottom, card.top);
+    add(row(card.bottom));
+    for (const auto& [from, to] : {std::pair{card.bottom, place}, {place, card.top}}) {
+        if (from == to)
+            continue;
+        const int steps = parts(to - from);
+        for (int step = 1; step <= steps; ++step)
+            add(row(std::lerp(from, to, static_cast<float>(step) / steps)));
+    }
+    pieces.clear();
+    for (std::size_t index = 1; index < count; ++index) {
+        const auto& low = rows[index - 1];
+        const auto& high = rows[index];
+        CardPiece band{};
+        band.count = 4;
+        band.corners[0] = {card.left, high.above, high.nearer};
+        band.corners[1] = {card.right_edge, high.above, high.nearer};
+        band.corners[2] = {card.right_edge, low.above, low.nearer};
+        band.corners[3] = {card.left, low.above, low.nearer};
+        pieces.push_back(band);
+    }
+}
+
+/// Returns where the drawn ground ends in a column of the map's height cells.
+///
+/// @param map the map
+/// @param x the column's map x
+/// @param painted the painted row the ground ends at
+/// @param southern the ground ends below that row, not above it
+/// @return the place's x, height and z
+std::array<float, 3> ground_end(const TerrainGrid& map, int32_t x, float painted, bool southern) {
+    const int32_t rows = static_cast<int32_t>(map.attribute_height) * cell_edge;
+    const int32_t step = southern ? -cell_edge : cell_edge;
+    int32_t z = southern ? rows : 0;
+    float height = height_at(map, x, z);
+    // How far the ground here is painted past the row.
+    const auto past = [&](int32_t row, float at) {
+        const float over = static_cast<float>(row) - at * height_lift - painted;
+        return southern ? over : -over;
+    };
+    float over = past(z, height);
+    while (over > 0 && z + step >= 0 && z + step <= rows) {
+        const float next = height_at(map, x, z + step);
+        const float next_over = past(z + step, next);
+        if (next_over <= 0) {
+            const float share = over / (over - next_over);
+            return {
+                static_cast<float>(x),
+                std::lerp(height, next, share),
+                static_cast<float>(z) + static_cast<float>(step) * share
+            };
+        }
+        z += step;
+        height = next;
+        over = next_over;
+    }
+    return {static_cast<float>(x), height, static_cast<float>(z)};
+}
+
+/// Cuts off what would show below the edges of the drawn map that face the
+/// camera, where there is no ground.
+///
+/// @param in the frame
+/// @param card the card
+/// @param[in,out] pieces the card's pieces
+void cut_at_map_edges(const Inputs& in, const SceneryCard& card, std::vector<CardPiece>& pieces) {
+    constexpr float facing = 0.0001F;
+    constexpr float highest_ground = 255;
+    const auto& map = *in.map;
+    const auto drawn = drawn_map(in);
+    const std::array cells{
+        static_cast<int32_t>(map.attribute_width), static_cast<int32_t>(map.attribute_height)
+    };
+    // An edge lies across one axis of the map, x or z, and runs along the other.
+    constexpr std::array<std::size_t, 2> axes{0, 2};
+    const auto dot = [](const std::array<float, 3>& a, const std::array<float, 3>& b) {
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    };
+    // Where a place of the map shows, in the card's pixels.
+    const float up_length = dot(card.up, card.up);
+    const auto on_card = [&](const std::array<float, 3>& point) {
+        const std::array from{
+            point[0] - card.place[0], point[1] - card.place[1], point[2] - card.place[2]
+        };
+        return CardCorner{dot(from, card.right), dot(from, card.up) / up_length, 0};
+    };
+    std::vector<CardPiece> kept;
+    for (std::size_t over = 0; over < axes.size(); ++over) {
+        const std::size_t across_axis = axes[over];
+        const std::size_t along_axis = axes[1 - over];
+        const float step = card.toward[across_axis];
+        if (std::abs(step) < facing)
+            continue;
+        const bool far_side = step > 0;
+        const float place = !far_side ? 0 : over == 0 ? drawn.right : drawn.bottom;
+        const int32_t count = cells[1 - over];
+        // High ground is painted further up, so that the ground ends up to
+        // this far from the painted row, to either side.
+        const float lifted = over == 0 ? 0 : highest_ground * height_lift;
+        // What lies along the edge between a piece and the camera, and
+        // whether the piece shows above all the ground there.
+        float first = std::numeric_limits<float>::infinity();
+        float last = -first;
+        float lowest = first;
+        for (const auto& piece : pieces)
+            for (std::size_t index = 0; index < piece.count; ++index) {
+                const auto& corner = piece.corners[index];
+                const auto point = card.at(corner.across, corner.above, 0);
+                for (const float end : {place, place + lifted}) {
+                    const float nearer = (end - point[across_axis]) / step;
+                    const float along = point[along_axis] + card.toward[along_axis] * nearer;
+                    first = std::min(first, along);
+                    last = std::max(last, along);
+                    lowest = std::min(lowest, point[1] + card.toward[1] * nearer);
+                }
+            }
+        if (!(lowest < highest_ground))
+            continue;
+        // The end of the ground at a corner of the edge's cells. The cells
+        // before the first and after the last stand for all that is beyond.
+        const auto end_at = [&](int32_t corner) {
+            constexpr float beyond = 8192;
+            const int32_t along = std::clamp(corner, 0, count) * cell_edge;
+            auto point =
+                over == 0
+                    ? std::
+                          array{place, height_at(map, static_cast<int32_t>(place), along), static_cast<float>(along)}
+                    : ground_end(map, along, place, far_side);
+            if (corner < 0)
+                point[along_axis] -= beyond;
+            else if (corner > count)
+                point[along_axis] += beyond;
+            return on_card(point);
+        };
+        // Past an end where the next edge faces the camera too, that edge cuts.
+        const float turn = card.toward[along_axis];
+        const auto next_edge_cuts = [&](int32_t cell) {
+            return (cell < 0 && turn < -facing) || (cell >= count && turn > facing);
+        };
+        const auto cell_of = [&](float along, int32_t more) {
+            return std::clamp(
+                static_cast<int32_t>(
+                    std::clamp(std::floor(along / cell_edge), -1.0F, static_cast<float>(count))
+                ) + more,
+                -1,
+                count
+            );
+        };
+        const int32_t low = cell_of(first, -1);
+        const int32_t high = cell_of(last, 1);
+        // From left to right as the edge shows.
+        const int32_t ahead = card.right[along_axis] > 0 ? 1 : -1;
+        const int32_t begin = ahead > 0 ? low : high;
+        const int32_t finish = ahead > 0 ? high : low;
+        kept.clear();
+        float start = -std::numeric_limits<float>::infinity();
+        for (int32_t cell = begin;; cell += ahead) {
+            const auto left = end_at(ahead > 0 ? cell : cell + 1);
+            const auto right = end_at(ahead > 0 ? cell + 1 : cell);
+            const float stop = std::max(start, right.across);
+            const float width = right.across - left.across;
+            for (const auto& piece : pieces) {
+                auto part = piece;
+                if (cell != begin)
+                    part = cut_piece(part, [&](const CardCorner& corner) {
+                        return corner.across - start;
+                    });
+                if (cell != finish)
+                    part = cut_piece(part, [&](const CardCorner& corner) {
+                        return stop - corner.across;
+                    });
+                if (width > 0 && !next_edge_cuts(cell))
+                    part = cut_piece(part, [&](const CardCorner& corner) {
+                        const float share = (corner.across - left.across) / width;
+                        return corner.above - std::lerp(left.above, right.above, share);
+                    });
+                if (shows(part))
+                    kept.push_back(part);
+            }
+            start = stop;
+            if (cell == finish)
+                break;
+        }
+        pieces.swap(kept);
+    }
+}
+
+/// Returns the painted place whose fog a point of a card takes: that of the
+/// ground it lies on, or for what stands above its place, of the ground there.
+std::array<float, 2> fog_place(const SceneryCard& card, const CardCorner& corner) {
+    const auto point = corner.above > 0 ? card.at(corner.across, 0, 0)
+                                        : card.at(corner.across, corner.above, corner.nearer);
+    return {point[0], point[2] - point[1] * height_lift};
+}
+
+/// Returns how bright the fog leaves a point of a card. What stands above its
+/// place is no darker than explored ground where that place is known, so that
+/// it does not show black before ground that is seen.
+///
+/// @param in the frame
+/// @param card the card
+/// @param corner the point
+/// @param at_place the brightness at the card's place
+/// @return the brightness, 0 for a point over unknown ground to 1 in sight
+float card_brightness(
+    const Inputs& in, const SceneryCard& card, const CardCorner& corner, float at_place
+) {
+    const auto [x, y] = fog_place(card, corner);
+    const float ground = brightness_at(in, x, y);
+    if (!(corner.above > 0))
+        return ground;
+    return std::max(ground, std::min(at_place, fog_strength(in.fog, in.sight.dithered).unseen));
+}
+
+/// Tells whether the fog is not the same all over a card.
+bool uneven_fog(const Inputs& in, const SceneryCard& card, std::span<const CardPiece> pieces) {
+    constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
+    if (in.sight.width <= 0 || in.sight.height <= 0 || pieces.empty())
+        return false;
+    constexpr float infinity = std::numeric_limits<float>::infinity();
+    std::array<float, 2> least{infinity, infinity};
+    std::array<float, 2> most{-infinity, -infinity};
+    for (const auto& piece : pieces)
+        for (std::size_t index = 0; index < piece.count; ++index) {
+            const auto place = fog_place(card, piece.corners[index]);
+            for (std::size_t axis = 0; axis < place.size(); ++axis) {
+                least[axis] = std::min(least[axis], place[axis]);
+                most[axis] = std::max(most[axis], place[axis]);
+            }
+        }
+    // Each cell blends into the ones about it.
+    const auto cell = [](float at, int32_t more, int32_t count) {
+        return std::clamp(static_cast<int32_t>(std::floor(at / fog_edge)) + more, 0, count - 1);
+    };
+    const int32_t left = cell(least[0], -1, in.sight.width);
+    const int32_t right = cell(most[0], 1, in.sight.width);
+    const int32_t top = cell(least[1], -1, in.sight.height);
+    const int32_t bottom = cell(most[1], 1, in.sight.height);
+    const auto fog = fog_at(in.sight, left * fog_edge, top * fog_edge);
+    for (int32_t row = top; row <= bottom; ++row)
+        for (int32_t column = left; column <= right; ++column)
+            if (fog_at(in.sight, column * fog_edge, row * fog_edge) != fog)
+                return true;
+    return false;
+}
+
+/// Cuts pieces into squares small enough for the fog to change across each
+/// as it does on the ground.
+void split_for_fog(std::vector<CardPiece>& pieces) {
+    constexpr float square = cell_edge / 2;
+    std::vector<CardPiece> kept;
+    for (const auto& piece : pieces) {
+        const auto corners = std::span(piece.corners).first(piece.count);
+        const auto [lowest, highest] = std::ranges::minmax(corners, {}, &CardCorner::above);
+        const auto [leftmost, rightmost] = std::ranges::minmax(corners, {}, &CardCorner::across);
+        for (float row = std::floor(lowest.above / square) * square; row < highest.above;
+             row += square) {
+            auto band = cut_piece(piece, [&](const CardCorner& at) { return at.above - row; });
+            band = cut_piece(band, [&](const CardCorner& at) { return row + square - at.above; });
+            if (!shows(band))
+                continue;
+            for (float column = std::floor(leftmost.across / square) * square;
+                 column < rightmost.across;
+                 column += square) {
+                auto part =
+                    cut_piece(band, [&](const CardCorner& at) { return at.across - column; });
+                part = cut_piece(part, [&](const CardCorner& at) {
+                    return column + square - at.across;
+                });
+                if (shows(part))
+                    kept.push_back(part);
+            }
+        }
+    }
+    pieces.swap(kept);
+}
+
 /// Lifts sprites into upright cutouts preserving their classic pixel placement.
 ///
 /// @param in the frame
@@ -10650,6 +11161,7 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
     // The ground is cut and stays as it is for the whole pass.
     GroundIndices own_ground;
     GroundIndices& ground_indices = pass.shared_ground ? *pass.shared_ground : own_ground;
+    std::vector<CardPiece> pieces;
     std::vector<bool> light_masks(in.frame->sprites.size());
     std::vector<bool> blended_sprites(in.frame->sprites.size());
     for (const auto& draw : in.frame->draws) {
@@ -10784,7 +11296,8 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                 false,
                 scenery,
                 grey_rect ? &*grey_rect : nullptr,
-                {static_cast<float>(frame.width), static_cast<float>(frame.height)}
+                {static_cast<float>(frame.width), static_cast<float>(frame.height)},
+                sprite.terrain_decal
             );
             ++pass.list.drawn;
             continue;
@@ -10818,7 +11331,8 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         // and a reduced one has fewer.
         const float texels_across = float(rect.width) / frame.width;
         const float texels_down = float(rect.height) / frame.height;
-        const auto vertex = [&](float box_x, float box_y) {
+        const auto& toward = basis.toward;
+        const auto vertex = [&](float box_x, float box_y, float nearer = 0) {
             const float across = (box_x - frame.origin_x) * sprite.effect_scale;
             const float above = (frame.origin_y - box_y) * sprite.effect_scale;
             const float dx = box_x * texels_across;
@@ -10829,9 +11343,11 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
             const float sample_y =
                 sprite.soft_effect ? std::clamp(dy, 0.5F, float(rect.height) - 0.5F) : dy;
             Vertex result{
-                origin_x + (facing ? right[0] * across + up[0] * above : across),
-                origin_h + surface_lift + (facing ? up[1] * above : above / height_lift),
-                origin_z + (facing ? right[2] * across + up[2] * above : 0),
+                origin_x + (facing ? right[0] * across + up[0] * above : across) +
+                    toward[0] * nearer,
+                origin_h + surface_lift + (facing ? up[1] * above : above / height_lift) +
+                    toward[1] * nearer,
+                origin_z + (facing ? right[2] * across + up[2] * above : 0) + toward[2] * nearer,
                 (rect.x + (sprite.soft_effect || submerged_effect ? sample_x : dx)) /
                     scene.texture_width,
                 (rect.y + (sprite.soft_effect || submerged_effect ? sample_y : dy)) /
@@ -10866,6 +11382,43 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
             }
             return result;
         };
+        if (sprite.grounded && sprite.world_position) {
+            const float scale = sprite.effect_scale;
+            const SceneryCard card{
+                {origin_x, origin_h, origin_z},
+                right,
+                up,
+                toward,
+                -frame.origin_x * scale,
+                (frame.width - frame.origin_x) * scale,
+                (frame.origin_y - frame.height) * scale,
+                frame.origin_y * scale
+            };
+            stand_on_ground(*in.map, card, pieces);
+            cut_at_map_edges(in, card, pieces);
+            if (uneven_fog(in, card, pieces))
+                split_for_fog(pieces);
+            const float at_place = brightness_at(in, static_cast<float>(x), static_cast<float>(y));
+            for (const auto& piece : pieces) {
+                std::array<Vertex, std::tuple_size_v<decltype(piece.corners)>> shown{};
+                bool known = false;
+                for (std::size_t corner = 0; corner < piece.count; ++corner) {
+                    const auto& at = piece.corners[corner];
+                    shown[corner] = vertex(
+                        at.across / scale + frame.origin_x,
+                        frame.origin_y - at.above / scale,
+                        at.nearer
+                    );
+                    shown[corner].brightness = card_brightness(in, card, at, at_place);
+                    known = known || shown[corner].brightness > 0;
+                }
+                // Nobody has seen what stands on unknown ground.
+                if (known)
+                    polygon(pass, std::span(shown).first(piece.count));
+            }
+            ++pass.list.drawn;
+            continue;
+        }
         const std::array corners{
             vertex(0, 0),
             vertex(static_cast<float>(frame.width), 0),

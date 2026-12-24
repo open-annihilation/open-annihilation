@@ -368,13 +368,13 @@ OWNER_SHADES = {0: ((165, 195, 255), (57, 81, 132)), 1: ((255, 73, 0), (148, 0, 
 
 # The views seen again with the view turned: the lines the game writes of
 # the pack, and the turned frame without the pack, recorded from the game
-# before these were added. A turned view reaches past the window, and in the
+# without these pictures. A turned view reaches past the window, and in the
 # second battle the computer's own hall stands there.
 TURNED_VIEWS = {
     "finished": ([HALL_NOTE, LODESTONE_NOTE],
-                 "24db8b6d5760e0dbf82a3aaac1bdb7c52ac4cf271ed150b288075c74d33bb21b"),
+                 "cd132283484967e30f6c59d1fcdf73c48dd84792a38c649a9ecc8269d4be18d2"),
     "other owner": ([HALL_NOTE, LODESTONE_NOTE],
-                    "87df387b169bc299de35bb10d4dc60361e2f2d52458cdab4320fea630d396e15"),
+                    "fe109da3a90f928221f8be59b171ae1402289b0512e0fdaf04600384e31e5119"),
 }
 
 # Each view's frame in Software without the pack, recorded as the ones above.
