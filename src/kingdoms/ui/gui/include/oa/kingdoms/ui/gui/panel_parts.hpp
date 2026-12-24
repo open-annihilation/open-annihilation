@@ -371,6 +371,12 @@ struct ScrollBar {
     /// Returns the button or track to its raised face.
     void release();
 
+    /// Moves the thumb with a toolkit key.
+    ///
+    /// @param code an arrow key, Page Up or Page Down
+    /// @return false for any other key, and for a slider that is out of use
+    bool step(int32_t code);
+
   private:
 
     bool wrap_arrows_{};

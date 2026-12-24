@@ -591,6 +591,19 @@ void ScrollBar::release() {
     display();
 }
 
+bool ScrollBar::step(int32_t code) {
+    constexpr auto keys = toolkit_rules::keys();
+    if (code < keys.page_up || code > keys.down)
+        return false;
+    const auto a = access();
+    const WindowMessage msg{a.codes().key_down, code};
+    const bool taken = ops::slider_key_down(
+        &slider, &msg, keys, toolkit_rules::slider_disabled_state, a.codes().key_down, a
+    );
+    display();
+    return taken;
+}
+
 RowList::RowList(Widget& root, std::size_t place, std::size_t more, int32_t limit)
     : ScrollBar(bar_after(root, place), list_bytes(root, place, more)), box(root.children[place]),
       owner(Records::allocate(&form, sizeof(KingdomsListBox))),

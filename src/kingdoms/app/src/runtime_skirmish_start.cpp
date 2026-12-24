@@ -407,6 +407,7 @@ std::string check_match(
         lan->bind_load_clock(setup->display, {.seconds = elapsed});
         lan->bind_transfer_store(&store, user_folder);
         setup->rules = lan->settings();
+        out << "Kingdoms battle rules " << ui::screens_skirmish::rules_line(setup->rules) << '\n';
         // The host publishes the god appearance time in its player setup.
         // Map scripts can still cancel the schedule during mission setup.
         setup->gods.second = lan->host_info().copied_word;

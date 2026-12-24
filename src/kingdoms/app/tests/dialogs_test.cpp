@@ -1681,6 +1681,31 @@ void room_pictures_match(const fs::path& folder) {
     }
 }
 
+/// The boxes of a network room's settings, from the top.
+constexpr std::array<std::string_view, 6> setting_boxes{
+    "LineOfSight", "Mapping", "MonarchDeath", "StartLocations", "CheatCodes", "CrusadesBalance"
+};
+
+/// Finds a control of the panel on screen, or null.
+const oa::formats::gui::Widget*
+shown_control(const Runtime& game, std::string_view name, std::size_t at = 0) {
+    for (const auto& control : game.panel_root.children)
+        if (control.name.text == name && at-- == 0)
+            return &control;
+    return nullptr;
+}
+
+/// Gives a control the focus with Tab alone.
+template <class Send>
+bool tab_to(Runtime& game, std::string_view name, Send send) {
+    for (std::size_t tabs = 0; tabs <= game.panel_root.children.size(); ++tabs) {
+        if (game.pad_focus && game.pad_focus->name == name)
+            return true;
+        send({Kind::key, 0, 0, menu_keys::tab});
+    }
+    return false;
+}
+
 #if defined(__linux__)
 /// A guest whose host leaves is told so over the room, in a box that is the original's to the
 /// pixel. The answer leads to the game list.
@@ -1705,12 +1730,20 @@ void host_leaves(const fs::path& folder) {
         send({kind, 518, 300});
     std::ostringstream host_log, guest_log;
     std::atomic<bool> leave{};
+    // The host turns each setting twice, one turn for every time it is asked.
+    std::atomic<std::size_t> asked{};
+    using oa::kingdoms::ui::screens_skirmish::rule_ticked;
     std::thread hosting([&] {
         LanRoom host(true, host_log);
         OA_CHECK(host.name("Elsin", "Leaving") && host.addresses(address(89), ""));
         std::string error = host.connect();
+        std::size_t turns{};
         while (error.empty() && !leave) {
             error = host.poll(true);
+            if (error.empty() && turns < asked) {
+                const auto box = setting_boxes[turns++ / 2];
+                error = host.choose_rule(box, !*rule_ticked(host.settings(), box));
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
         }
     });
@@ -1731,6 +1764,35 @@ void host_leaves(const fs::path& folder) {
     };
     OA_CHECK(until([&] { return guest.stage() == LanStage::seated; }));
     OA_CHECK(runtime_calls::open_room(game) && game.room_open());
+    // The guest sees each setting the host turns, and can turn none with the mouse or a key.
+    // The monarch rule's box is out of use for a guest, as the original shows it.
+    namespace face = oa::kingdoms::ui::gui::toolkit_ops::face;
+    for (std::size_t box = 0; box < setting_boxes.size(); ++box) {
+        const auto name = setting_boxes[box];
+        const auto ticked = [&] { return *rule_ticked(guest.settings(), name); };
+        for (const bool expected : {!ticked(), ticked()}) {
+            ++asked;
+            OA_CHECK(until([&] {
+                const int state = name == "MonarchDeath" ? face::disabled
+                                  : expected             ? face::checked_up
+                                                         : face::unchecked_up;
+                return ticked() == expected && shown_control(game, name)->state == state;
+            }));
+            for (const auto kind : {Kind::move, Kind::press, Kind::release})
+                send({kind, 565, 94 + 22 * static_cast<int>(box)});
+            OA_CHECK(ticked() == expected);
+            send({Kind::key, 0, 0, menu_keys::tab});
+            OA_CHECK(tab_to(game, name, send));
+            for (const int32_t code : {int32_t{' '}, int32_t{menu_keys::enter}})
+                send({Kind::key, 0, 0, code});
+            OA_CHECK(ticked() == expected && game.room_open() && game.problem.empty());
+        }
+    }
+    const auto units = guest.settings().unit_modulus;
+    OA_CHECK(tab_to(game, "MaxUnits", send));
+    send({Kind::key, 0, 0, menu_keys::right});
+    OA_CHECK(guest.settings().unit_modulus == units && game.room_open());
+    OA_CHECK(asked == 2 * setting_boxes.size());
     leave = true;
     hosting.join();
     OA_CHECK(until([&] { return game.requester != nullptr; }));
@@ -1815,10 +1877,7 @@ void lone_room(const fs::path& folder) {
         }
     // Play waits for somebody to join.
     const auto field = [&](std::string_view name, std::size_t at = 0) {
-        for (const auto& control : game.panel_root.children)
-            if (control.name.text == name && at-- == 0)
-                return &control;
-        return static_cast<const oa::formats::gui::Widget*>(nullptr);
+        return shown_control(game, name, at);
     };
     namespace face = oa::kingdoms::ui::gui::toolkit_ops::face;
     OA_CHECK(field("Play")->state == face::disabled);
@@ -1834,25 +1893,56 @@ void lone_room(const fs::path& folder) {
     OA_CHECK(shown("PlayerName")[1] == "Blocked" && shown("PlayerSide").size() == 1);
     click(115, 94);
     OA_CHECK(shown("PlayerName")[1] == "Empty");
-    // Each setting's box turns its setting and shows it.
-    constexpr std::array<std::string_view, 6> boxes{
-        "LineOfSight", "Mapping", "MonarchDeath", "StartLocations", "CheatCodes", "CrusadesBalance"
+    // Each setting's box turns its setting and shows it: with the mouse, and with Space or
+    // Enter once Tab has given it the keyboard, which it keeps.
+    const auto press = [&](int32_t code) { send({Kind::key, 0, 0, code}); };
+    const auto has_keys = [&](std::string_view name) {
+        return game.pad_focus && game.pad_focus->name == name;
     };
-    for (std::size_t box = 0; box < boxes.size(); ++box) {
+    for (std::size_t box = 0; box < setting_boxes.size(); ++box) {
+        const auto name = setting_boxes[box];
         const auto ticked = [&] {
-            return oa::kingdoms::ui::screens_skirmish::rule_ticked(
-                game.lan->settings(), boxes[box]
-            );
+            return *oa::kingdoms::ui::screens_skirmish::rule_ticked(game.lan->settings(), name);
         };
-        const auto before = ticked();
-        for (const bool turned : {true, false}) {
+        bool expected = ticked();
+        const auto turned = [&] {
+            expected = !expected;
+            OA_CHECK(ticked() == expected);
+            OA_CHECK(field(name)->state == (expected ? face::checked_up : face::unchecked_up));
+            OA_CHECK(has_keys(name));
+        };
+        for (int time = 0; time < 2; ++time) {
             click(565, 94 + 22 * static_cast<int>(box));
-            OA_CHECK(ticked() == (*before != turned));
-            OA_CHECK(
-                field(boxes[box])->state == (*ticked() ? face::checked_up : face::unchecked_up)
-            );
+            turned();
+        }
+        press(menu_keys::tab);
+        OA_CHECK(!has_keys(name) && tab_to(game, name, send));
+        for (const int32_t code : {int32_t{' '}, int32_t{menu_keys::enter}}) {
+            press(code);
+            turned();
         }
     }
+    // The unit limit's slider takes the arrows once it has the keyboard, and they go on
+    // moving it. A line begun in the chat takes the keyboard.
+    const auto units = [&] { return game.lan->settings().unit_modulus; };
+    const auto limit = units();
+    OA_CHECK(tab_to(game, "MaxUnits", send));
+    press(menu_keys::right);
+    press(menu_keys::up);
+    OA_CHECK(units() == limit + 2 && shown("NumberOfUnits")[0] == std::to_string(limit + 2));
+    type("so");
+    press(menu_keys::left);
+    press(menu_keys::down);
+    OA_CHECK(units() == limit + 2 && !has_keys("MaxUnits"));
+    press(menu_keys::right);
+    type("\b\b");
+    press(' ');
+    OA_CHECK(game.menu->edit_text().empty());
+    OA_CHECK(units() == limit + 2);
+    OA_CHECK(tab_to(game, "MaxUnits", send));
+    press(menu_keys::left);
+    press(menu_keys::down);
+    OA_CHECK(units() == limit && has_keys("MaxUnits"));
     // The host turns their own colour and side, and reads their own words.
     const auto colour = game.lan->info(0).colour;
     click(304, 70);

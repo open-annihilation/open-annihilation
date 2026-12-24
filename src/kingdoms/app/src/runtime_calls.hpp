@@ -1079,13 +1079,16 @@ struct ShownPanels {
 ///     existing handling (the battle, the open Open Annihilation dialogs)
 std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event);
 
-/// Takes Tab and Enter in a battle room that shows the OA layer's buttons.
+/// Takes the keys that choose and press a battle room's controls.
 ///
 /// Tab moves the pad's focus to the room's next control and Shift with Tab to
 /// the one before, through the layer's buttons after the room's own. Enter
-/// presses a layer's button that has the focus. The network room's open chat
-/// line keeps both keys. A pointer press on the room's own controls takes the
-/// focus from a layer's button.
+/// presses a layer's button that has the focus. A pointer press on the room's
+/// own controls takes the focus from a layer's button.
+///
+/// In the network room Enter and Space press any button or box that has the
+/// focus, and a pointer press gives the focus to the control under it. A line
+/// begun in the chat takes the focus away and has every key but Tab.
 ///
 /// @param[in,out] runtime the running session
 /// @param event the event

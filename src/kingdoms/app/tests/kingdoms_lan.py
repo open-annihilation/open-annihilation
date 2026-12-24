@@ -114,11 +114,13 @@ def live_steps(host, line="", ready=None):
 def script(path, buttons, battle=None):
     """Writes the menu clicks and any battle steps.
 
-    buttons lists the points to click, one per frame from frame 2, or maps
-    each frame to its events.
+    buttons lists the points to click or the events to send, one entry per
+    frame from frame 2, or maps each frame to its events.
     """
     if not isinstance(buttons, dict):
-        buttons = {frame: click(x, y) for frame, (x, y) in enumerate(buttons, 2)}
+        buttons = {
+            frame: button if isinstance(button, list) else click(*button) for frame, button in enumerate(buttons, 2)
+        }
     steps = [{"frame": frame, "events": events} for frame, events in sorted(buttons.items())]
     events = {"steps": steps}
     if battle is not None:
@@ -174,21 +176,28 @@ def fail(message, logs, lines=40):
     sys.exit(f"{message}\n{tails}")
 
 
-def play(command, scratch, arguments, battle=(None, None), computers=False):
+def play(command, scratch, arguments, battle=(None, None), computers=False, room=(None, None), pair=0):
     """Plays one menu-started match between a host and a guest to its end.
 
     arguments(folder, name) gives each game's arguments after its menu clicks.
     With computers each game seats a computer player before it presses Play:
     the guest first, in the third row, and then the host, in the fourth.
-    battle holds the host's and the guest's battle steps.
+    battle holds the host's and the guest's battle steps. room holds what each does in
+    the battle room before its last button, one list of events for each frame. pair names
+    the addresses, for matches played side by side.
     Returns the host's and the guest's output and their log paths; exits when
     a game does not start, does not finish or exits with an error.
     """
-    host_address, guest_address = addresses()
+    host_address, guest_address = addresses(pair)
     host_folder = scratch / "host"
     host_buttons, join_buttons = (
-        [*buttons[:-1], *([COMPUTER_ROWS[name]] if computers else []), buttons[-1]]
-        for name, buttons in (("host", HOST_BUTTONS), ("join", JOIN_BUTTONS))
+        [
+            *(click(x, y) for x, y in buttons[:-1]),
+            *([click(*COMPUTER_ROWS[name])] if computers else []),
+            *(steps or []),
+            click(*buttons[-1]),
+        ]
+        for name, buttons, steps in (("host", HOST_BUTTONS, room[0]), ("join", JOIN_BUTTONS, room[1]))
     )
     host, host_log, host_path = start(
         command, host_folder, "host", host_buttons, arguments(host_folder, "host"),

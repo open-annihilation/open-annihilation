@@ -157,6 +157,7 @@ void forget_room(Runtime& runtime) {
     runtime.room_typed.clear();
     runtime.room_rows.clear();
     runtime.room_map.clear();
+    runtime.pad_focus.reset();
 }
 
 WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores) {
@@ -721,6 +722,45 @@ bool show_slider(Runtime& runtime, int32_t before) {
     return true;
 }
 
+/// Sets the room's unit limit to what its slider shows.
+///
+/// @param[in,out] runtime the run
+/// @param units the limit
+/// @return whether the picture changed
+bool take_unit_limit(Runtime& runtime, int32_t units) {
+    if (auto error = runtime.lan->choose_units(units); !error.empty())
+        return connection_error(runtime, std::move(error));
+    runtime.pending.push_back("Unit limit " + std::to_string(units));
+    return open_room(runtime);
+}
+
+/// Moves the unit limit with the arrows and the page keys while its slider has the focus.
+///
+/// @param[in,out] runtime the run
+/// @param key the key pressed
+/// @return whether the picture changed; empty when the key is not for the slider
+std::optional<bool> step_unit_limit(Runtime& runtime, int32_t key) {
+    namespace panel = ui::gui::panel;
+    auto& root = runtime.panel_root;
+    const auto* track = panel::find(root, units_slider_name);
+    if (!track || !runtime.room_open() || !runtime.pad_focus || !runtime.lan->may_choose_rules())
+        return {};
+    const auto parts =
+        panel::slider_at(root, static_cast<std::size_t>(track - root.children.data()));
+    const auto& focus = *runtime.pad_focus;
+    if (std::ranges::none_of(parts, [&](const auto& part) {
+            return part.name.text == focus.name && part.x == focus.x && part.y == focus.y;
+        }))
+        return {};
+    panel::ScrollBar bar(parts);
+    const int32_t before = bar.slider.value;
+    if (!bar.step(setup_key(key)))
+        return {};
+    if (bar.slider.value == before)
+        return false;
+    return take_unit_limit(runtime, OA_KINGDOMS_UNIT_MODULUS_MIN + bar.slider.value);
+}
+
 } // namespace
 
 std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
@@ -728,6 +768,8 @@ std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
     if (event.right || event.middle || !runtime.in_room || runtime.lan_background)
         return {};
     auto& held = runtime.slider_held;
+    if (event.kind == MenuEvent::Kind::key && !held)
+        return step_unit_limit(runtime, event.key);
     if (event.kind == MenuEvent::Kind::press) {
         auto& root = runtime.panel_root;
         const auto* hit = panel::control_at(root, event.x, event.y);
@@ -774,10 +816,7 @@ std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
     }
     const int32_t units = OA_KINGDOMS_UNIT_MODULUS_MIN + held->slider.value;
     held.reset();
-    if (auto error = runtime.lan->choose_units(units); !error.empty())
-        return connection_error(runtime, std::move(error));
-    runtime.pending.push_back("Unit limit " + std::to_string(units));
-    return open_room(runtime);
+    return take_unit_limit(runtime, units);
 }
 
 bool repeat_room_slider(Runtime& runtime) {

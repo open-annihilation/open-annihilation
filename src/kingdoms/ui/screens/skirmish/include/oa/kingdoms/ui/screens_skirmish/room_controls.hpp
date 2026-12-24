@@ -86,4 +86,11 @@ rule_ticked(const KingdomsMatchSettings& rules, std::string_view name);
 /// @return false when the box stands for no setting
 bool change_rule(KingdomsMatchSettings& rules, std::string_view name, bool ticked);
 
+/// Writes a room's settings in one line for the game's report: each box's name
+/// and whether it is ticked, then the unit limit.
+///
+/// @param rules the match settings
+/// @return the line, without an end
+[[nodiscard]] std::string rules_line(const KingdomsMatchSettings& rules);
+
 } // namespace oa::kingdoms::ui::screens_skirmish

@@ -40,6 +40,31 @@ std::vector<pad_menus::Stop> pad_stops(Runtime& runtime) {
     return stops;
 }
 
+/// Returns whether a network battle room takes the keys: its panel is up with nothing over it.
+bool network_room(const Runtime& runtime) {
+    return runtime.room_open() && !runtime.oa_screens->modal() && !shown_panels(runtime).over &&
+           runtime.menu->chatting();
+}
+
+/// Returns whether Space and Enter press a control.
+bool takes_press(formats::gui::Kind kind) {
+    using formats::gui::Kind;
+    return kind == Kind::button || kind == Kind::check_box || kind == Kind::plain_button ||
+           kind == Kind::scroll_button || kind == Kind::radio_button || kind == Kind::stage_button;
+}
+
+/// Gives the focus to the control under a pointer press, or takes it away over none.
+void focus_pressed(Runtime& runtime, int32_t x, int32_t y) {
+    const auto under = [&](const pad_menus::Stop& stop) {
+        return x >= stop.x && x < stop.x + stop.width && y >= stop.y && y < stop.y + stop.height;
+    };
+    if (runtime.pad_focus && under(*runtime.pad_focus))
+        return;
+    const auto stops = pad_stops(runtime);
+    const auto found = std::ranges::find_if(stops, under);
+    runtime.pad_focus = found == stops.end() ? std::nullopt : std::optional(*found);
+}
+
 /// Gives a menu a key as the keyboard does: pressed, then let go.
 bool pad_key(Runtime& runtime, int32_t key) {
     MenuEvent press{};
@@ -115,8 +140,16 @@ std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
     switch (chosen) {
     case Move::back:
         return pad_key(runtime, menu_keys::escape);
-    case Move::default_button:
-        return pad_key(runtime, menu_keys::enter);
+    case Move::default_button: {
+        // The room's Enter would press the control in focus.
+        std::optional<pad_menus::Stop> kept;
+        if (network_room(runtime))
+            kept = std::exchange(runtime.pad_focus, {});
+        const bool changed = pad_key(runtime, menu_keys::enter);
+        if (kept && runtime.room_open())
+            runtime.pad_focus = std::move(kept);
+        return changed;
+    }
     case Move::press: {
         if (!focused)
             break;
@@ -185,14 +218,22 @@ std::span<const pad_menus::Stop> setup_buttons(const Runtime& runtime) {
 }
 
 std::optional<bool> take_setup_button_key(Runtime& runtime, const MenuEvent& event) {
-    // A press on another control takes the focus from a button, and Enter with it.
-    if (event.kind == MenuEvent::Kind::press && runtime.pad_focus &&
-        std::ranges::any_of(setup_buttons(runtime), [&](const auto& stop) {
-            return stop.name == runtime.pad_focus->name;
-        }))
-        runtime.pad_focus.reset();
-    if (event.kind != MenuEvent::Kind::key || setup_buttons(runtime).empty() ||
-        (runtime.menu && runtime.menu->chatting()))
+    const bool network = network_room(runtime);
+    const auto on_button = [&] {
+        return runtime.pad_focus &&
+               std::ranges::any_of(setup_buttons(runtime), [&](const auto& stop) {
+                   return stop.name == runtime.pad_focus->name;
+               });
+    };
+    if (event.kind == MenuEvent::Kind::press) {
+        // A press on another control takes the focus from a button, and Enter with it.
+        if (network)
+            focus_pressed(runtime, event.x, event.y);
+        else if (on_button())
+            runtime.pad_focus.reset();
+    }
+    if (event.kind != MenuEvent::Kind::key || (!network && setup_buttons(runtime).empty()) ||
+        (runtime.menu && runtime.menu->chatting() && !network))
         return std::nullopt;
     MenuEvent move{};
     move.kind = MenuEvent::Kind::pad;
@@ -203,12 +244,18 @@ std::optional<bool> take_setup_button_key(Runtime& runtime, const MenuEvent& eve
         // A slider the pointer chose lets go of the arrow keys, as its own Tab does.
         if (runtime.skirmish)
             (void)runtime.skirmish->key(event.key);
+    } else if (network && !runtime.menu->edit_text().empty()) {
+        // A line takes the keys from the control last used. The Enter that sends it, pressed
+        // once too often, then changes no setting.
+        runtime.pad_focus.reset();
+        return std::nullopt;
     } else if (
-        event.key == menu_keys::enter && runtime.pad_focus &&
-        std::ranges::any_of(setup_buttons(runtime), [&](const auto& stop) {
-            return stop.name == runtime.pad_focus->name;
-        })
+        network ? (event.key == menu_keys::enter || event.key == ' ') && runtime.pad_focus &&
+                      takes_press(runtime.pad_focus->kind)
+                : event.key == menu_keys::enter && on_button()
     ) {
+        if (network && event.repeat)
+            return false;
         move.key = pads::gamepad_south;
     } else {
         return std::nullopt;

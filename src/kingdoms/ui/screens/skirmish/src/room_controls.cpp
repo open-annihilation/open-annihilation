@@ -220,4 +220,12 @@ bool change_rule(KingdomsMatchSettings& rules, std::string_view name, bool ticke
     }
 }
 
+std::string rules_line(const KingdomsMatchSettings& rules) {
+    std::string line;
+    for (const auto name : rule_names)
+        if (const auto ticked = rule_ticked(rules, name))
+            line += std::string(name) + (*ticked ? " 1 " : " 0 ");
+    return line + "units " + std::to_string(rules.unit_modulus);
+}
+
 } // namespace oa::kingdoms::ui::screens_skirmish
