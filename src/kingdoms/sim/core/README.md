@@ -30,3 +30,88 @@ The shared generator is `oa::base::game_math::random_bounded` and `oa::base::gam
 `session.hpp` and `src/sim-core-13.cpp` apply a full unit state, report whether a hostile seat remains, shut a match down, store match phase 3, and pump one frame. The eight routines are `sim_apply_full_unit_state`, `sim_local_has_no_enemy`, `sim_local_unit_limit_zero`, `sim_no_active_enemy_after_warmup`, `sim_local_unit_limit_zero_after_warmup`, `sim_shutdown_match`, `sim_set_match_phase_3`, and `sim_pump_match_frame`. Each has a body, and `session::not_implemented_routines` is empty. The reader stores the build fraction by the rule both games share (`oa/sim/match_records.hpp`), keeping a stored fraction that is not a number, then continues with activity, veteran level and motion. The application writes the timing log. `kingdoms-sim-core-session` checks these routines.
 
 `pool.hpp` and `src/sim-core-12.cpp` open the unit pool, order the ten seats, walk a line of ground for the tallest height, apply a kill record, clear live units and playing seats, and say when a seat's god is due. The pool size and each seat's window come from `oa::sim::unit_slots_shared`, which the other game also uses, as does the slot choice in `sim_place_unit` (an exact slot, or the free slot at the place a 15-bit draw gives); a slot here is free when its unit is not alive. `sim_remove_unit` frees a dead unit's slot and takes the unit off its owner's count with the same module's `clear_slot` and `release_from_owner`. The nine routines are `sim_max_height_along_line`, `sim_allocate_unit_pool`, `sim_compare_seat_for_pool`, `sim_free_unit_pool`, `net_handle_unit_death`, `sim_kill_live_units_of_type`, `sim_kill_every_live_unit`, `sim_kill_units_on_playing_seats`, and `sim_once_at_marked_tick`. Each has a body. `pool::not_implemented_routines` is empty. `kingdoms-sim-core-roster` checks them.
+
+## Which battle callbacks can run
+
+### Unit walk and battle display
+
+The match binds `water_hit` to the combat hit handler. The walk checks the
+signed whole part of the unit's height every 30 ticks. At sea level or below,
+a locally simulated unit takes the map's damage unless it can hover. A hit
+has kind 13 and no attacker. Removal counts a loss without awarding a kill.
+
+The remaining unbound calls have these conditions in a running match.
+
+- `show_desktop` and `refresh_ui` require the selection refresh bit. Pool
+  setup clears it and the battle leaves it clear.
+- `append_timing` needs AutoStop and `write_picture` needs a positive movie
+  index. Neither is set in play. The map is already available at match start,
+  so the download fallback (`build_path`, `lookup_text`, `report_failure`)
+  does not run.
+- Selection needs `open_models`, `object_name`, `load_model` and `extent` only
+  when placement has left the model missing. The `motion`, `stats`, `builder`,
+  `traffic` and `path` displays require inactive diagnostic flags.
+- Software spells supply no hardware effect destination for `copy_effect`,
+  `step_grid` or `destroy_effect`. A custom spell with SmokeTrail can reach
+  `emit_smoke`. The installed spells do not request it.
+- A passenger's recursive removal normally unlinks it. The direct calls
+  `detach_carried` and `reparent` require the same passenger still at the head
+  of the carrier's chain after removal.
+
+### Network battle dispatch
+
+The LAN room's `accept` and the demo reader's `battle_takes` both exclude
+alliance record 33 and mana record 40. Consequently `dispatch` cannot call
+`alliance_sound` for two resolved players, and `apply_share` cannot call
+`share` to return excess mana with hops left. Players can reach two stops
+before a mana record is sent. Giving mana to a remote seat with GiveMana
+needs `net_send_shared_resource`. Enabling automatic sharing with an ally in
+Diplomacy needs `StatusHooks::give` once the pool is over half full.
+
+System messages take a separate route. During live play with units placed
+and the match in phase 3, the room forwards them through
+`dispatch_system_message` and `read_record`. With sending enabled,
+`net_dispatch_records` takes a message from sender zero to an occupied local
+seat straight to `system_message`. Fixed steps handle departures separately.
+
+- **Player created (3).** A third player can find a live game with space and
+  press Join after the host and first guest have entered battle. Room seating
+  stops at Play but the session can still issue a player ID. Adding the remote
+  player posts a creation notice. On both machines a complete header calls
+  `join` before checking who hosts, stopping the battle.
+- **Version check.** `version` would need a successful `join`, a host simulated
+  here, the local high host flag clear and 21 bytes of resolved join data.
+  The LAN receiver supplies no such span. A matching length fails the data
+  check and a different length takes the rejection branch directly.
+- **Player data changed (0x102).** An open session can post this notice for
+  a known remote, non-system player. A complete player header calls
+  `create_seat` before looking up the ID and `destroy_seat` after processing
+  the temporary seat. Neither is reached by the game's controls. Initial
+  data travels with creation and room settings use setup record 30. No
+  game action calls `engine_set_player_data`. A peer that sends this separate
+  notification could reach the first call. A departure uses event 5 instead.
+
+### Match-end frame pump
+
+`MatchEnd` opens results directly on leaving a battle or when the finish
+clock is nonnegative. The live view waits for that clock and the local loss
+bit, and a LAN finish leaves the session. A resumed skirmish starts a fresh
+wait with mission kind 2, no restart request and quiet input. Its finish
+clock eventually sets the loss bit. `sim_pump_match_frame` then calls the
+bound `leave_match` and `open_end_match`. These other branches are inactive.
+
+- **Timing.** An expired nonzero AutoStop would call `mapped_bytes`,
+  `debug_line` and `write_timing_file`. The wait has an empty command line.
+- **Connection loss.** Only kind 3 with local loss calls
+  `host_still_connected`. A connected host path needs `SeatInfoHooks::info_at`
+  (`player_info`). The first notice calls `prepare_drop` and `drop_count`.
+  With drops waiting and sending unblocked it checks `pending_drop`, then
+  `drop_seat` if none is pending. A pending drop or a flagged seat calls
+  `open_drop`. Otherwise it calls `notify_drop` and leaves. Once a drop is
+  noted, closing the prompt or reaching zero drops can call `seat_id` and
+  `reject_seat` for eligible seats with status 2 before `notify_drop` and exit.
+- **Restart.** A set restart word would call `mission_saved`, `mission_word`,
+  `mission_apply` and `mission_restore` for kind 1. Kind 2 uses `mission_name`,
+  `reload_named` and `init_seat` through `sim_apply_seat_modes`. Both call
+  `set_phase`. Live restart goes through the battle menu and a fresh start,
+  and the resumed finish accepts no restart command during the wait.
