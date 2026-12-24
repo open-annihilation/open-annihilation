@@ -7,6 +7,8 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/app/shell/capture_error.hpp"
+
 namespace oa::kingdoms::app {
 
 CommandMutators
@@ -51,6 +53,10 @@ namespace {
 int run_with_extensions(const Launch& launch, const RunningExtensions* active_extensions) {
     try {
         return started(launch, active_extensions);
+    } catch (const oa::app::CaptureError& error) {
+        // The game had started, and the capture says itself what stopped it.
+        write_problem(std::string("open-annihilation: ") + error.what());
+        return 1;
     } catch (const std::exception& error) {
         std::string message("Kingdoms could not start: ");
         message.append(error.what());
@@ -68,7 +74,7 @@ int run(const Launch& launch) {
 namespace {
 
 // [kingdoms-options]
-constexpr std::array<std::string_view, 36> kHonouredOptions{
+constexpr std::array<std::string_view, 37> kHonouredOptions{
     "--game",           "--game-dir",       "--skip-intro",
     "--mute",           "--first-run",      "--preferences-file",
     "--headless-check", "--frames",         "--snapshot",
@@ -81,6 +87,7 @@ constexpr std::array<std::string_view, 36> kHonouredOptions{
     "--mod-dir",        "--check-map-side", "--brain-match",
     "--brain-levels",   "--brain-sides",    "--brain-map",
     "--language",       "--keys",           "--keys-reset",
+    "--capture-video",
 };
 // [kingdoms-options]
 

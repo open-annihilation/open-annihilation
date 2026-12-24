@@ -4,18 +4,27 @@ Two options of the game, `open-annihilation`, are developer's tools for
 making showcase videos of the engine: `--capture-video PATH.mp4` writes what
 the game's window shows, with the game's sound, as an MP4 file ready to
 upload to YouTube, and `--showcase NAME` plays a scripted run of the game in
-place of a player. They work apart or together.
+place of a player. They work apart or together. Both games take
+`--capture-video`; only Total Annihilation has a showcase.
 
-**Capture needs the `ffmpeg` program on `PATH`**, built with `libx264`
-(Homebrew's `ffmpeg` is). The capture starts it for the frames and again to
+**Capture needs the `ffmpeg` program on `PATH`**, version 4.4 or newer,
+built with `libx264` (Homebrew's `ffmpeg` is). Captures were made with 4.4.1,
+6.1.1 and 9.1. The capture starts it for the frames and again to
 join them to the sound; when it cannot be started, the game stops at once
-and says so.
+and says so. When it stops before the video is made, the game stops too, and
+says what `ffmpeg` was doing, its exit status and the messages it wrote. With
+4.4.1, a folder that has the name of the file for the frames gives:
+
+```text
+video capture: the video is not made: ffmpeg stopped while it was encoding the frames (exit status 1) and said:
+showcase.capture-frames.mp4: Is a directory
+```
 
 ## The capture
 
-`--capture-video PATH.mp4` starts once the window is open, after the
-opening movies, and makes the video when the game closes or the showcase
-ends. While it runs:
+`--capture-video PATH.mp4` starts once the window is open, and makes the
+video when the game closes or the showcase ends. In Total Annihilation it
+starts after the opening movies. While it runs:
 
 - **Frames.** Every frame the window presents is read back from the
   renderer just before it is presented, at the window's size: the frontend's
@@ -52,14 +61,19 @@ ends. While it runs:
   the capture ends, `ffmpeg` joins them to the mix, encoded as AAC at 48 kHz
   and 384 kbit/s and cut to the frames' length, with the file's index at its
   start (`+faststart`): the settings YouTube recommends for uploads. While
-  the capture runs, the frames and the mix are kept beside the video, as
-  `NAME.capture-frames.mp4` and `NAME.capture-mix.f32`; both are removed
-  once the video is made, and a capture that stops on an error leaves them
-  for a look.
+  the capture runs, the frames, the mix and what `ffmpeg` writes are kept
+  beside the video, as `NAME.capture-frames.mp4`, `NAME.capture-mix.f32` and
+  `NAME.capture-log.txt`; they are removed once the video is made, and a
+  capture that stops on an error leaves them for a look.
 
-A capture does not include movies (the opening movies and the campaign's
-ending), which a movie player shows, nor any headless run, check or
-benchmark: those options cannot be used with `--capture-video`.
+**A capture is of one game.** A switch to the other game, or to the demo,
+ends it: the game being left makes its video, the output says that the
+capture ends there, and the next game plays its sound as usual.
+
+In Total Annihilation a capture does not include movies (the opening movies
+and the campaign's ending), which a movie player shows. Kingdoms shows its
+movies as frames of its own, so they are in the video. No headless run, check
+or benchmark is captured: those options cannot be used with `--capture-video`.
 
 A capture keeps to the wall clock, so what it shows depends on how fast the
 machine runs. To make a video of a recorded game that is the same on every
@@ -69,10 +83,15 @@ moments, use a director script instead ([director.md](director.md)):
 renders it frame by frame, headless, with its sound mixed offline.
 
 The code is `src/app/shell/src/video_capture.cpp` (`oa-app-shell-capture`),
-with its header `oa/app/shell/video_capture.hpp`. The runtime hands it each
-frame from
-`Runtime::capture_render_target()`, which every presented frame passes
-through. `app-video-capture` tests its pacing and the `ffmpeg` arguments.
+with its header `oa/app/shell/video_capture.hpp`, and is the same for both
+games. Every presented frame passes through one place that hands it over:
+`Runtime::capture_render_target()` in Total Annihilation, and
+`Window::present()` in Kingdoms (`src/kingdoms/app/src/window.cpp`).
+`app-video-capture` tests its pacing and the `ffmpeg` arguments.
+`app-video-capture-encoder` makes a short capture with the installed `ffmpeg`
+and plays it back, and `native-kingdoms-capture` captures Kingdoms from its
+menu into a battle, and a switch from either game; both are skipped without
+`ffmpeg`.
 
 ## The showcase
 

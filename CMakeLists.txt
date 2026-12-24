@@ -964,7 +964,7 @@ if(OA_BUILD_PLATFORM)
   add_library(oa::app::director_output ALIAS oa-app-director-output)
   target_link_libraries(oa-app-director-output PUBLIC oa-app-headers oa-formats-zip oa-formats-oascript
     oa-base-sha256 SDL3::SDL3 PRIVATE oa-platform-shims oa-audio-offline-mix oa-base-threads
-    oa-formats-png oa-options)
+    oa-app-shell-capture oa-formats-png oa-options)
   if(BUILD_TESTING)
     # File names, encoder arguments, the files of a render with encoding
     # off, stills, the environment's settings and bundles, malformed ones
@@ -973,6 +973,12 @@ if(OA_BUILD_PLATFORM)
     target_link_libraries(oa-app-director-output-test PRIVATE oa-app-director-output
       oa-audio-offline-mix oa-formats-png oa-formats-zip oa-base-sha256 oa-options)
     add_test(NAME app-director-output COMMAND oa-app-director-output-test)
+    # A render encoded by the installed ffmpeg and played back; skipped where
+    # there is none, and in a build that starts no other programs.
+    if(OA_PROCESS_SPAWNING)
+      add_test(NAME app-director-output-encoder COMMAND oa-app-director-output-test --encoder)
+      set_tests_properties(app-director-output-encoder PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    endif()
     # The frame times' lines, columns and summary, the frames a second they
     # imply on one thread, and the file they are written to.
     add_executable(oa-app-director-frame-times-test src/totala/app/director_frame_times_test.cpp)
@@ -6119,6 +6125,16 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-stage-render PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # The stage's render made into videos by the installed ffmpeg, which
+        # hold every frame and sound; skipped where there is none.
+        if(OA_PROCESS_SPAWNING)
+          add_test(NAME native-stage-render-video COMMAND ${Python3_EXECUTABLE}
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_stage_render.py" --video
+            --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+            --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+          set_tests_properties(native-stage-render-video PROPERTIES
+            TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT} SKIP_RETURN_CODE 77)
+        endif()
         # A staged ten-player battle in each colour-vision mode: each player's
         # anchor colour is on that player's units and on the minimap dot.
         add_test(NAME native-colour-vision COMMAND ${Python3_EXECUTABLE}

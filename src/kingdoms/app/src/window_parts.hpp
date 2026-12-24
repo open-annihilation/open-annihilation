@@ -16,6 +16,7 @@
 #include "oa/app/shell/memory_guard.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/scaled_world.hpp"
+#include "oa/app/shell/video_capture.hpp"
 #include "oa/platform/render_probe.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/settings/settings.hpp"
@@ -82,6 +83,8 @@ struct Window::Parts {
     std::optional<oa::platform::render_probe::AdapterFacts> card_facts{};
     /// The renderer that drew the last battle frame shown.
     std::optional<oa::ui::engine_settings::Renderer> last_drawn{};
+    /// The run's video (--capture-video), while it is captured.
+    std::unique_ptr<oa::app::VideoCapture> capture{};
 
     /// Fills what the window knows of the tier's facts.
     ///

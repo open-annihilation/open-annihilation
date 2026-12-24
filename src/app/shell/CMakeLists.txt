@@ -596,6 +596,12 @@ if(BUILD_TESTING)
     target_link_libraries(oa-app-video-capture-test PRIVATE oa-app-shell-capture oa-app-headers
       oa-options)
     add_test(NAME app-video-capture COMMAND oa-app-video-capture-test)
+    # The same capture made by the installed ffmpeg and played back; skipped
+    # where there is none, and in a build that starts no other programs.
+    if(OA_PROCESS_SPAWNING)
+      add_test(NAME app-video-capture-encoder COMMAND oa-app-video-capture-test --encoder)
+      set_tests_properties(app-video-capture-encoder PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
+    endif()
 
     # An extension opens an http or https address through a stub opener, and
     # every other scheme is refused. Availability follows the machine. The

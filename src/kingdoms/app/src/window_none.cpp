@@ -141,6 +141,9 @@ void Window::release_pointer() {
 void Window::show_folder(const std::filesystem::path&, const oa::app::FolderOpenerHooks*) {
 }
 
+void Window::finish_capture() {
+}
+
 void Window::close() noexcept {
 }
 

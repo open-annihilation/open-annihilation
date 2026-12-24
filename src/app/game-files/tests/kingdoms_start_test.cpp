@@ -59,6 +59,7 @@ struct NamedStart {
     std::string brain_sides{};
     /// Map a brain match plays when --terrain was not given.
     std::string brain_map{};
+    fs::path capture_video{};
 };
 
 /// The choices and observations shared by the two callbacks.
@@ -89,6 +90,7 @@ struct Run {
     fs::path mod_file{};
     std::string keys{};
     bool keys_reset{};
+    fs::path capture_video{};
 };
 
 Run run;
@@ -124,6 +126,7 @@ int play(const GameStartFacts& facts) {
     run.mod_file = facts.mod_file;
     run.keys = facts.keys;
     run.keys_reset = facts.keys_reset;
+    run.capture_video = facts.capture_video;
     return 17;
 }
 
@@ -157,6 +160,7 @@ void explicit_start(const fs::path& root) {
     options.match_height = 480;
     options.snapshot = "menu.ppm";
     options.input_events = "events.json";
+    options.capture_video = "menu.mp4";
     OA_CHECK(start_named_game(options, games, {}, {}, choose) == 17);
     OA_CHECK(run.started && !run.asked && !run.headless);
     OA_CHECK(!run.preferences_file);
@@ -165,6 +169,7 @@ void explicit_start(const fs::path& root) {
     OA_CHECK(run.frames == 6 && run.picture == "menu.ppm" && run.events == "events.json");
     OA_CHECK(!run.seed && run.trace_digest.empty() && !run.give_orders);
     OA_CHECK(run.keys == "ridge-keys" && run.keys_reset);
+    OA_CHECK(run.capture_video == "menu.mp4");
     NamedStart join;
     join.game = "kingdoms";
     join.game_dir = options.game_dir;

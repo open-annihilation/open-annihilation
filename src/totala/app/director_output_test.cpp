@@ -6,7 +6,8 @@
 // and the run manifest written with encoding off, into a directory named
 // relative to the working directory too, the stills of frames, the encoder
 // settings the environment gives, and the bundle's reader and writer,
-// malformed bundles included.
+// malformed bundles included. Where ffmpeg is installed, a short render is
+// encoded with it and played back.
 #include "oa/app/director_output.hpp"
 
 #include "oa/audio/offline_mix.hpp"
@@ -15,6 +16,7 @@
 #include "oa/formats/zip.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -240,6 +242,8 @@ void test_encoder_arguments() {
     CHECK(after(encode, "-video_size") == "3840x2160");
     CHECK(after(encode, "-framerate") == "2997/100");
     CHECK(after(encode, "-i") == "-");
+    // ffmpeg 9.1 refuses the size of an input's queue, so none is asked for.
+    CHECK(!holds(encode, "-thread_queue_size"));
     CHECK(after(encode, "-c:v") == "libx264" && after(encode, "-preset") == "veryfast");
     CHECK(after(encode, "-crf") == "18" && after(encode, "-profile:v") == "high");
     CHECK(after(encode, "-colorspace") == "bt709" && after(encode, "-color_primaries") == "bt709");
@@ -487,6 +491,102 @@ void test_render_without_encoder() {
     fs::remove_all(directory, error);
 }
 
+/// The size of the encoded render's frames, pixels, how many each of its two
+/// chunks has, and the most a colour may move on its way through the encoder.
+constexpr uint32_t kVideoWidth = 64;
+constexpr uint32_t kVideoHeight = 48;
+constexpr size_t kVideoFrameBytes = size_t{kVideoWidth} * kVideoHeight * 3;
+constexpr uint64_t kChunkFrames = 12;
+constexpr int kColourSlack = 12;
+/// Sample frames that play while one frame shows, at 30 frames a second.
+constexpr size_t kFrameSamples = director_sample_rate / 30;
+
+/// Returns a frame of one colour.
+///
+/// @param colour its red, green and blue
+/// @return its bytes
+std::vector<uint8_t> plain_frame(const std::array<uint8_t, 3>& colour) {
+    std::vector<uint8_t> rgb(kVideoFrameBytes);
+    for (size_t index = 0; index < rgb.size(); ++index)
+        rgb[index] = colour[index % colour.size()];
+    return rgb;
+}
+
+/// Plays a video back and checks that it holds the pictures, kChunkFrames
+/// frames each.
+///
+/// @param video the video
+/// @param pictures the colours it shows, in order
+void check_video(const fs::path& video, std::span<const std::array<uint8_t, 3>> pictures) {
+    const fs::path raw = fs::path(video).replace_extension(".rgb");
+    run_encoder(
+        {director_encoder,
+         "-loglevel",
+         "error",
+         "-y",
+         "-i",
+         video.string(),
+         "-map",
+         "0:v:0",
+         "-pix_fmt",
+         "rgb24",
+         "-f",
+         "rawvideo",
+         raw.string()}
+    );
+    const auto frames = read_file(raw);
+    CHECK(frames.size() == pictures.size() * kChunkFrames * kVideoFrameBytes);
+    if (frames.size() != pictures.size() * kChunkFrames * kVideoFrameBytes)
+        return;
+    const size_t middle = (size_t{kVideoHeight / 2} * kVideoWidth + kVideoWidth / 2) * 3;
+    for (size_t frame = 0; frame < pictures.size() * kChunkFrames; ++frame)
+        for (size_t channel = 0; channel < 3; ++channel)
+            CHECK(
+                std::abs(
+                    frames[frame * kVideoFrameBytes + middle + channel] -
+                    pictures[frame / kChunkFrames][channel]
+                ) <= kColourSlack
+            );
+}
+
+/// Renders a red chunk and a blue one with the installed encoder, and plays
+/// each chunk's video and the joined one back.
+void test_render_with_encoder() {
+    const std::array<std::array<uint8_t, 3>, 2> pictures{{{200, 30, 20}, {20, 30, 200}}};
+    const auto directory = fresh_temporary("oa-director-encoder");
+    const DirectorPaths paths{directory, "game"};
+    try {
+        DirectorOutput output({paths, kVideoWidth, kVideoHeight, Decimal{30, 0}, {}, true});
+        const std::vector<int16_t> silence(kFrameSamples * director_channels);
+        uint64_t frame = 0;
+        for (uint32_t chunk = 0; chunk < pictures.size(); ++chunk) {
+            output.begin_chunk(chunk, frame);
+            for (uint64_t count = 0; count < kChunkFrames; ++count, ++frame) {
+                output.add_frame(frame, static_cast<uint32_t>(frame), plain_frame(pictures[chunk]));
+                output.add_samples(silence);
+            }
+            (void)output.end_chunk();
+        }
+        RunDescription run{};
+        run.width = kVideoWidth;
+        run.height = kVideoHeight;
+        run.framerate = Decimal{30, 0};
+        run.tickrate = Decimal{30, 0};
+        output.finish(run);
+        check_video(chunk_video_path(paths, 0), {&pictures[0], 1});
+        check_video(chunk_video_path(paths, 1), {&pictures[1], 1});
+        check_video(joined_video_path(paths), pictures);
+        // What was kept only to make the videos is gone.
+        CHECK(!fs::exists(chunk_video_only_path(paths, 0)));
+        CHECK(!fs::exists(joined_audio_path(paths)) && !fs::exists(concat_list_path(paths)));
+    } catch (const std::exception& caught) {
+        std::fprintf(stderr, "encoded render: %s\n", caught.what());
+        CHECK(!"the render is encoded");
+    }
+    std::error_code error;
+    fs::remove_all(directory, error);
+}
+
 // Paths named relative to the working directory, without a folder, as
 // `--generate-script game.rec --output game.oascript` and `--render-script
 // game.oascript --output 4k` name them: the script names its recording by
@@ -614,7 +714,20 @@ void test_bundles() {
 
 } // namespace
 
-int main() {
+// With "--encoder" the installed ffmpeg encodes a render; otherwise the checks
+// need no other program.
+int main(int argc, char** argv) {
+    if (argc > 1 && std::string_view(argv[1]) == "--encoder") {
+        constexpr int skipped = 77;
+        if (!runtime_error_of([] {
+                 run_encoder({director_encoder, "-loglevel", "error", "-version"});
+             }).empty()) {
+            std::puts("ffmpeg is not installed: no render is encoded");
+            return skipped;
+        }
+        test_render_with_encoder();
+        return failures == 0 ? 0 : 1;
+    }
     test_paths();
     test_stills();
     test_recording_key();

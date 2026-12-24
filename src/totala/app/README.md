@@ -4634,7 +4634,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   (each chunk's frame manifest and sound, the run manifest, the stills as
   PNG pictures), run `ffmpeg` on
   the chunks and join them, and read and write the `.oamovie` bundle;
-  `app-director-output` tests them without an encoder.
+  `app-director-output` tests them without an encoder, and
+  `app-director-output-encoder` with the installed `ffmpeg`.
   `director_frame_times.hpp` and `director_frame_times.cpp` (in the same
   library) write the frame times `--frame-times` asks for, which the
   render's loop and its frame drawing (`DirectorState::timing`) fill part

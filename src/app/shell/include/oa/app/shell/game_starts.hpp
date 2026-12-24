@@ -115,6 +115,8 @@ struct GameStartFacts {
     std::string brain_sides{};
     /// Map a Kingdoms brain match plays when `--terrain` was not given.
     std::string brain_map{};
+    /// The MP4 `--capture-video` named, or empty when the run is not captured.
+    std::filesystem::path capture_video{};
 };
 
 /// What a game settles before it starts. A null hook leaves its step out.

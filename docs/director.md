@@ -20,8 +20,9 @@ Both need two things besides the game:
   always built, replays 3.1c's recorded games (`.tad`). A recording no
   extension of the build replays stops the run with
   `no extension of this build replays NAME`.
-- **The `ffmpeg` program on `PATH`**, built with `libx264`, for the videos
-  (as for [capture.md](capture.md)). `OA_DIRECTOR_ENCODER=none` renders
+- **The `ffmpeg` program on `PATH`**, version 4.4 or newer, built with
+  `libx264`, for the videos (as for [capture.md](capture.md), whose code
+  gives both their encoder settings). `OA_DIRECTOR_ENCODER=none` renders
   without it: every frame is drawn and hashed and the sound and manifests
   are written, but no video is made.
 
@@ -518,7 +519,8 @@ with encoding off, whole and its second chunk alone, the second with its
 frame times (a line a frame drawn and the summary), and pins the frames'
 and the sound's hashes; `native-stage-render` renders a script that names a
 stage, twice, with two stills, and checks that both renders draw the same
-frames; `native-director-render-relative` renders it with
+frames; `native-stage-render-video` renders it into videos with the installed
+`ffmpeg` and plays them back; `native-director-render-relative` renders it with
 its files and preferences named relative to the working directory and pins
 the same hashes; `native-director-render-full` renders it on the graphics
 card's Full tier, with its second shot turning the camera, pins the same
@@ -528,7 +530,9 @@ frame of the turned shot, and skips where no renderer on a graphics card,
 or no device for the live renderer, can be made;
 `native-director-view` checks the frames director mode
 draws; `app-director-output` checks the files, the encoder's arguments and
-bundles.
+bundles, and `app-director-output-encoder` encodes a short render with the
+installed `ffmpeg` and plays it back. Both checks that need `ffmpeg` are
+skipped without it.
 
 ## Limits
 

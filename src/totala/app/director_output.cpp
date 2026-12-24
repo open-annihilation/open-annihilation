@@ -5,6 +5,7 @@
 // (director_output.hpp), and the director bundle's reader and writer.
 #include "oa/app/director_output.hpp"
 
+#include "oa/app/shell/video_capture.hpp"
 #include "oa/audio/offline_mix.hpp"
 #include "oa/base/threads.hpp"
 #include "oa/formats/png.hpp"
@@ -51,13 +52,8 @@ static_assert(director_channels == oa::audio::offline_mix::channels);
 
 namespace {
 
-/// The encoder's constant quality: lower is better, 18 is close to lossless
-/// to the eye.
-constexpr const char* kQuality = "18";
 /// The sound's AAC bit rate.
 constexpr const char* kAudioBitRate = "384k";
-/// Frames the encoder holds while it catches up.
-constexpr const char* kFrameQueue = "32";
 /// Bytes of one pixel of a frame: red, green and blue.
 constexpr size_t kPixelBytes = 3;
 /// Bits of each of a still's samples: red, green and blue.
@@ -387,53 +383,29 @@ std::vector<std::string> chunk_encoder_arguments(
     oascript::Decimal framerate,
     std::string_view preset
 ) {
-    return {
-        director_encoder,
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-y",
-        // Raw frames on standard input.
-        "-f",
-        "rawvideo",
-        "-pix_fmt",
-        "rgb24",
-        "-video_size",
-        std::to_string(width) + 'x' + std::to_string(height),
-        "-framerate",
-        fraction_text(framerate),
-        "-thread_queue_size",
-        kFrameQueue,
-        "-i",
-        "-",
-        // 4:2:0 in BT.709's limited range, and the frames tagged so.
-        "-vf",
-        "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,"
-        "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv",
-        "-c:v",
-        "libx264",
-        "-preset",
-        std::string(preset),
-        "-profile:v",
-        "high",
-        "-crf",
-        kQuality,
-        "-pix_fmt",
-        "yuv420p",
-        "-colorspace",
-        "bt709",
-        "-color_primaries",
-        "bt709",
-        "-color_trc",
-        "bt709",
-        "-g",
-        std::to_string(half_second_frames(framerate)),
-        "-flags",
-        "+cgop",
-        "-movflags",
-        "+faststart",
-        path_text(video_only),
-    };
+    auto arguments =
+        raw_frame_arguments(width, height, fraction_text(framerate), std::string(preset));
+    arguments.insert(
+        arguments.end(),
+        {
+            "-pix_fmt",
+            "yuv420p",
+            "-colorspace",
+            "bt709",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-g",
+            std::to_string(half_second_frames(framerate)),
+            "-flags",
+            "+cgop",
+            "-movflags",
+            "+faststart",
+            path_text(video_only),
+        }
+    );
+    return arguments;
 }
 
 std::vector<std::string>

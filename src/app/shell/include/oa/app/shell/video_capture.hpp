@@ -6,6 +6,8 @@
 // encoded by the ffmpeg program (docs/capture.md).
 #pragma once
 
+#include "oa/app/shell/capture_error.hpp"
+
 #include <SDL3/SDL.h>
 
 #include <atomic>
@@ -30,10 +32,11 @@ struct CaptureFiles {
     std::filesystem::path video;  ///< the MP4 the capture makes
     std::filesystem::path frames; ///< the encoded frames, until the mix joins them
     std::filesystem::path mix;    ///< the mix SDL played: 32-bit float, stereo, 48 kHz
+    std::filesystem::path log;    ///< what the encoder said, until the video is made
 };
 
-/// Names the files a capture of `video` writes: the frames and the mix go
-/// beside it until they are joined into it.
+/// Names the files a capture of `video` writes: the frames, the mix and the
+/// encoder's messages go beside it until it is made.
 ///
 /// @param video the MP4 to make
 /// @return the capture's files
@@ -46,6 +49,20 @@ struct CaptureFiles {
 /// @param played sample frames played, at capture_sample_rate
 /// @return frames due
 [[nodiscard]] uint64_t capture_frames_due(uint64_t played);
+
+/// Returns the arguments every video of the game starts with: the encoder's
+/// program, raw RGB frames on its standard input, and H.264 (High profile,
+/// 4:2:0 in BT.709's limited range, tagged so, constant quality 18). The
+/// caller adds the groups of frames, its own options and the file to make.
+///
+/// @param width frame width in pixels, even
+/// @param height frame height in pixels, even
+/// @param framerate frames a second, a number or a fraction such as 30000/1001
+/// @param preset libx264's preset
+/// @return the arguments, the program's name first
+[[nodiscard]] std::vector<std::string> raw_frame_arguments(
+    uint32_t width, uint32_t height, const std::string& framerate, const std::string& preset
+);
 
 /// Returns the encoder's arguments that make `files.frames` from raw RGB
 /// frames on its standard input: H.264 (High profile, 4:2:0, BT.709,
@@ -73,10 +90,16 @@ frame_encoder_arguments(const CaptureFiles& files, int width, int height);
 /// of the wall clock for the capture to hold back. Call it before SDL starts
 /// its audio.
 ///
-/// Throws std::runtime_error when SDL refuses one of the settings.
+/// Throws CaptureError when SDL refuses one of the settings.
 ///
 /// @param video the MP4 the capture makes
 void prepare_capture_audio(const std::filesystem::path& video);
+
+/// Gives SDL back the sound settings prepare_capture_audio() changed, so that
+/// the next game of this process plays through the speakers. A capture that
+/// ends does it itself. Sound already started keeps its driver until SDL
+/// starts its audio again.
+void release_capture_audio() noexcept;
 
 /// A running capture. Each frame the window presents may be written; the
 /// sound device's clock decides how many frames are due, and a frame that
@@ -87,7 +110,7 @@ class VideoCapture {
     /// Starts capturing: opens the sound device whose clock paces the
     /// frames, and starts the encoder.
     ///
-    /// Throws std::runtime_error when SDL's audio is not the disk driver
+    /// Throws CaptureError when SDL's audio is not the disk driver
     /// prepare_capture_audio() chose, when the device plays another format,
     /// when a size is odd or when the encoder does not start.
     ///
@@ -107,18 +130,19 @@ class VideoCapture {
     /// the frame before, and the last is read from the renderer's target.
     /// Call it with the frame drawn, before it is presented.
     ///
-    /// Throws std::runtime_error when the frame cannot be read, is not the
-    /// capture's size, or the encoder stops taking frames.
+    /// Throws CaptureError when the frame cannot be read, is not the
+    /// capture's size, or the encoder stops, with what the encoder said.
     ///
     /// @param renderer the window's renderer
     void add_frame(SDL_Renderer* renderer);
 
     /// Ends the capture and makes the video: the encoder finishes the
     /// frames, the mix is played on past the last frame so its file holds
-    /// all of it, and the two are joined. The frame and mix files are then
-    /// removed.
+    /// all of it, and the two are joined. The other files are then removed,
+    /// and SDL's sound settings given back (release_capture_audio).
     ///
-    /// Throws std::runtime_error when the encoder fails.
+    /// Throws CaptureError when the encoder fails, with what it said. The
+    /// files it left stay for a look.
     void finish();
 
   private:
@@ -141,6 +165,14 @@ class VideoCapture {
     /// @param rgb the frame, 3 bytes a pixel
     void write_frame(const std::vector<uint8_t>& rgb);
 
+    /// Closes the encoder's input and waits for it to end the frames.
+    ///
+    /// Throws CaptureError when it failed, with what it said.
+    void end_encoding();
+
+    /// Closes the capture's sound device and gives SDL's sound back.
+    void release_sound() noexcept;
+
     /// Closes the sound device and lets the encoder end the frames it has.
     void release() noexcept;
 
@@ -148,6 +180,7 @@ class VideoCapture {
     int width_{};
     int height_{};
     SDL_AudioDeviceID clock_device_{}; ///< the capture's own sound device, silent
+    bool audio_started_{};             ///< the capture holds a start of SDL's audio
     std::atomic<uint64_t> played_{};   ///< sample frames played since the start
     uint64_t clock_start_ns_{};        ///< when the first buffer played, ns; audio thread only
     SDL_Process* encoder_{};

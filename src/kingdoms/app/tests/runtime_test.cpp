@@ -3799,7 +3799,7 @@ int main(int argc, char** argv) {
         "--net-record, "
         "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
         "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels, "
-        "--brain-sides, --brain-map, --language, --keys and --keys-reset.";
+        "--brain-sides, --brain-map, --language, --keys, --keys-reset and --capture-video.";
     // World shots draw through Total Annihilation's renderer, which a Kingdoms
     // match does not have.
     for (const char* word : {"--content", "--record", "--trace-units", "--world-shots"}) {
@@ -3921,6 +3921,7 @@ int main(int argc, char** argv) {
     listed_options.push_back("--language");
     listed_options.push_back("--keys");
     listed_options.push_back("--keys-reset");
+    listed_options.push_back("--capture-video");
     const auto listed = oa::kingdoms::app::honoured_options();
     OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == listed_options);
 

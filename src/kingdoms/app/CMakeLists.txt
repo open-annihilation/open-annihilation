@@ -121,7 +121,7 @@ if(OA_BUILD_PLATFORM)
     oa-app-shell-render-host oa-app-shell-card-picture oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-web-link oa-app-shell-user-folder
     oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
     oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-game-window oa-app-shell-acceleration oa-ui-paint oa-ui-kit
-    oa-app-shell-hardware-cursor oa-app-shell-game-surface oa-app-shell-settings-services oa-app-shell-window-services
+    oa-app-shell-capture oa-app-shell-hardware-cursor oa-app-shell-game-surface oa-app-shell-settings-services oa-app-shell-window-services
     oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-ui-display-layout oa-ui-touch-hud SDL3::SDL3)
 endif()
 target_compile_features(oa-kingdoms-app PUBLIC cxx_std_20)
@@ -1101,6 +1101,17 @@ if(BUILD_TESTING)
       $<TARGET_FILE:oa-game>)
     if(TEST native-kingdoms-game-surface)
       set_tests_properties(native-kingdoms-game-surface PROPERTIES TIMEOUT 300 PROCESSORS 6)
+    endif()
+    # A video of a run (--capture-video), made by the installed ffmpeg and
+    # played back: the menu, the way into a battle, the battle and its sound;
+    # an encoder that stops, and with both games installed a switch, which
+    # ends the video. Without ffmpeg it is skipped.
+    oa_add_kingdoms_native_check(native-kingdoms-capture ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_capture.py" ${oa_kingdoms_both}
+      $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-capture)
+      set_tests_properties(native-kingdoms-capture PROPERTIES TIMEOUT 300 PROCESSORS 4
+        SKIP_RETURN_CODE 77)
     endif()
     oa_add_kingdoms_native_check(native-kingdoms-card-battle ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_display.py" --card

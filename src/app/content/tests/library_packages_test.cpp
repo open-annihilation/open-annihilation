@@ -1115,6 +1115,7 @@ struct NamedStart {
     std::string brain_sides{};
     /// Map a brain match plays when --terrain was not given.
     std::string brain_map{};
+    fs::path capture_video{};
 };
 
 /// The mod folder the last Kingdoms start was given.

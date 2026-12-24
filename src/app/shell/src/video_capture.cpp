@@ -3,15 +3,18 @@
 
 // The video capture: frames read back from the window's renderer and piped
 // to ffmpeg, paced by the sound device's clock, and the mix SDL's disk audio
-// driver writes, joined to them at the end.
+// driver writes, joined to them at the end. What ffmpeg says goes to a file,
+// for the message of a capture it stops.
 #include "oa/app/shell/video_capture.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <array>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <iostream>
-#include <stdexcept>
+#include <iterator>
 #include <string>
 #include <system_error>
 #include <tuple>
@@ -52,10 +55,9 @@ constexpr const char* kDiskTimescale = "0.75";
 constexpr uint64_t kNanosecondsPerSecond = 1'000'000'000;
 constexpr int kBytesPerSample = 4;
 constexpr int kFrameBytesPerPixel = 3;
-// The encoder's settings: frames held while it catches up, its constant
-// quality (lower is better, 18 is close to lossless to the eye), B-frames
-// between reference frames, and the mix's bit rate.
-constexpr const char* kFrameQueue = "32";
+// The encoder's settings: its constant quality (lower is better, 18 is close
+// to lossless to the eye), B-frames between reference frames, and the mix's
+// bit rate.
 constexpr const char* kQuality = "18";
 constexpr const char* kBFrames = "2";
 constexpr const char* kMixBitRate = "384k";
@@ -66,10 +68,22 @@ constexpr uint64_t kMixTailFrames = capture_sample_rate / 4;
 // Longest wait for that tail, in milliseconds: the device plays in real time.
 constexpr uint64_t kMixTailWaitMs = 5000;
 constexpr uint32_t kMixTailPollMs = 10;
+// The most of the encoder's messages an error repeats, in bytes: the end of
+// them, where it says what stopped it.
+constexpr std::size_t kMostSaid = 2000;
+// The sound settings a capture changes, and gives back when it ends.
+constexpr std::array<const char*, 6> kSoundHints{
+    SDL_HINT_AUDIO_DRIVER,
+    SDL_HINT_AUDIO_DISK_OUTPUT_FILE,
+    SDL_HINT_AUDIO_DISK_TIMESCALE,
+    SDL_HINT_AUDIO_FORMAT,
+    SDL_HINT_AUDIO_CHANNELS,
+    SDL_HINT_AUDIO_FREQUENCY,
+};
 
 // Throws the capture's error.
 [[noreturn]] void fail(const std::string& what) {
-    throw std::runtime_error("video capture: " + what);
+    throw CaptureError("video capture: " + what);
 }
 
 // The path's UTF-8 spelling, as ffmpeg and the messages take it.
@@ -86,19 +100,39 @@ fs::path beside(const fs::path& video, const char* suffix) {
     return path;
 }
 
+// What the encoder wrote to `log`, without the line breaks at its end; only
+// the last lines of a long one.
+std::string encoder_messages(const fs::path& log) {
+    std::ifstream file(log, std::ios::binary);
+    std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+    std::erase(text, '\r');
+    text.erase(text.find_last_not_of(" \n") + 1);
+    if (text.size() > kMostSaid) {
+        const auto line = text.find('\n', text.size() - kMostSaid);
+        text.erase(0, line == std::string::npos ? text.size() - kMostSaid : line + 1);
+    }
+    return text;
+}
+
 // Starts the encoder with `arguments`; standard input is piped from the game
-// when `piped`, and its messages go to the game's standard error. A build
-// that starts no other programs fails here instead.
-SDL_Process* start_encoder(const std::vector<std::string>& arguments, bool piped) {
+// when `piped`, and its messages go to the file `log`: a pipe nobody reads
+// until the end could fill and stop it. A build that starts no other programs
+// fails here instead.
+SDL_Process*
+start_encoder(const std::vector<std::string>& arguments, bool piped, const fs::path& log) {
 #if !OA_PROCESS_SPAWNING
     std::ignore = arguments;
     std::ignore = piped;
+    std::ignore = log;
     fail(std::string("cannot start ") + capture_encoder + ": " + kNoSpawning);
 #else
     std::vector<const char*> argv;
     for (const auto& argument : arguments)
         argv.push_back(argument.c_str());
     argv.push_back(nullptr);
+    SDL_IOStream* messages = SDL_IOFromFile(path_text(log).c_str(), "wb");
+    if (messages == nullptr)
+        fail("cannot write " + path_text(log) + ": " + SDL_GetError());
     const SDL_PropertiesID properties = SDL_CreateProperties();
     SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
     SDL_SetNumberProperty(
@@ -110,15 +144,23 @@ SDL_Process* start_encoder(const std::vector<std::string>& arguments, bool piped
         properties, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_NULL
     );
     SDL_SetNumberProperty(
-        properties, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_INHERITED
+        properties, SDL_PROP_PROCESS_CREATE_STDERR_NUMBER, SDL_PROCESS_STDIO_REDIRECT
     );
+    SDL_SetPointerProperty(properties, SDL_PROP_PROCESS_CREATE_STDERR_POINTER, messages);
     SDL_Process* process = SDL_CreateProcessWithProperties(properties);
+    // Read before the file is closed, which may set another error.
+    const std::string reason = process == nullptr ? SDL_GetError() : "";
     SDL_DestroyProperties(properties);
-    if (process == nullptr)
+    // The encoder holds the file now.
+    SDL_CloseIO(messages);
+    if (process == nullptr) {
+        std::error_code ignored;
+        fs::remove(log, ignored);
         fail(
             std::string("cannot start ") + capture_encoder +
-            ", which capture needs on PATH: " + SDL_GetError()
+            ", which capture needs on PATH: " + reason
         );
+    }
     return process;
 #endif
 }
@@ -144,16 +186,22 @@ void wait_on_input(SDL_IOStream* input) {
 #endif
 }
 
-// Waits for the encoder and fails unless it succeeded.
-void finish_encoder(SDL_Process* process, const char* step) {
+// Waits for the encoder, whose input is closed, and fails unless it
+// succeeded; `step` says what it was doing, and `log` holds what it said.
+// What it says without failing is passed on.
+void finish_encoder(SDL_Process* process, const char* step, const fs::path& log) {
     int status = -1;
     const bool exited = SDL_WaitProcess(process, true, &status);
     SDL_DestroyProcess(process);
+    const std::string said = encoder_messages(log);
     if (!exited || status != 0)
         fail(
-            std::string(capture_encoder) + " failed " + step + " (exit status " +
-            std::to_string(status) + ")"
+            std::string("the video is not made: ") + capture_encoder + " stopped while it was " +
+            step + " (exit status " + std::to_string(status) + ")" +
+            (said.empty() ? ", and did not say why" : " and said:\n" + said)
         );
+    if (!said.empty())
+        std::cerr << "video capture: " << capture_encoder << " said:\n" << said << '\n';
 }
 
 // The renderer's whole target as RGB, whatever logical presentation the
@@ -203,14 +251,21 @@ void read_target(SDL_Renderer* renderer, int width, int height, std::vector<uint
 } // namespace
 
 CaptureFiles capture_files(const fs::path& video) {
-    return {video, beside(video, ".capture-frames.mp4"), beside(video, ".capture-mix.f32")};
+    return {
+        video,
+        beside(video, ".capture-frames.mp4"),
+        beside(video, ".capture-mix.f32"),
+        beside(video, ".capture-log.txt")
+    };
 }
 
 uint64_t capture_frames_due(uint64_t played) {
     return played * capture_frame_rate / capture_sample_rate + 1;
 }
 
-std::vector<std::string> frame_encoder_arguments(const CaptureFiles& files, int width, int height) {
+std::vector<std::string> raw_frame_arguments(
+    uint32_t width, uint32_t height, const std::string& framerate, const std::string& preset
+) {
     return {
         capture_encoder,
         "-hide_banner",
@@ -225,9 +280,7 @@ std::vector<std::string> frame_encoder_arguments(const CaptureFiles& files, int 
         "-video_size",
         std::to_string(width) + 'x' + std::to_string(height),
         "-framerate",
-        std::to_string(capture_frame_rate),
-        "-thread_queue_size",
-        kFrameQueue,
+        framerate,
         "-i",
         "-",
         // 4:2:0 in BT.709's limited range, and the frames tagged so.
@@ -237,19 +290,34 @@ std::vector<std::string> frame_encoder_arguments(const CaptureFiles& files, int 
         "-c:v",
         "libx264",
         "-preset",
-        "medium",
+        preset,
         "-profile:v",
         "high",
         "-crf",
         kQuality,
-        "-bf",
-        kBFrames,
-        "-g",
-        std::to_string(capture_frame_rate / 2),
-        "-flags",
-        "+cgop",
-        path_text(files.frames),
     };
+}
+
+std::vector<std::string> frame_encoder_arguments(const CaptureFiles& files, int width, int height) {
+    auto arguments = raw_frame_arguments(
+        static_cast<uint32_t>(width),
+        static_cast<uint32_t>(height),
+        std::to_string(capture_frame_rate),
+        "medium"
+    );
+    arguments.insert(
+        arguments.end(),
+        {
+            "-bf",
+            kBFrames,
+            "-g",
+            std::to_string(capture_frame_rate / 2),
+            "-flags",
+            "+cgop",
+            path_text(files.frames),
+        }
+    );
+    return arguments;
 }
 
 std::vector<std::string> join_arguments(const CaptureFiles& files, uint64_t frames) {
@@ -311,6 +379,11 @@ void prepare_capture_audio(const fs::path& video) {
     set(SDL_HINT_AUDIO_FREQUENCY, std::to_string(capture_sample_rate));
 }
 
+void release_capture_audio() noexcept {
+    for (const char* hint : kSoundHints)
+        std::ignore = SDL_ResetHint(hint);
+}
+
 VideoCapture::VideoCapture(const fs::path& video, int width, int height)
     : files_(capture_files(video)), width_(width), height_(height) {
     // Nothing is opened for a capture whose encoder cannot be started.
@@ -321,13 +394,21 @@ VideoCapture::VideoCapture(const fs::path& video, int width, int height)
             "the window is " + std::to_string(width) + 'x' + std::to_string(height) +
             "; H.264 at 4:2:0 needs an even width and height"
         );
-    const char* driver = SDL_GetCurrentAudioDriver();
-    if (driver == nullptr || std::strcmp(driver, "disk") != 0)
-        fail(
-            std::string("the mix is taken from SDL's disk audio driver, but SDL plays through ") +
-            (driver != nullptr ? driver : "no driver")
-        );
     try {
+        // The capture holds a start of SDL's sound of its own, so it does not
+        // need the game to have started it, or to play any.
+        audio_started_ = SDL_InitSubSystem(SDL_INIT_AUDIO);
+        if (!audio_started_)
+            fail(std::string("cannot start SDL's sound: ") + SDL_GetError());
+        const char* driver = SDL_GetCurrentAudioDriver();
+        if (driver == nullptr || std::strcmp(driver, "disk") != 0)
+            fail(
+                std::string(
+                    "the mix is taken from SDL's disk audio driver, but SDL plays "
+                    "through "
+                ) +
+                (driver != nullptr ? driver : "no driver")
+            );
         // The capture's own device opens first, so the device plays this
         // format and stays open, writing one mix file, until the capture
         // ends. Its postmix callback keeps the device to the wall clock and
@@ -343,7 +424,7 @@ VideoCapture::VideoCapture(const fs::path& video, int width, int height)
             fail("the sound device was already open in another format");
         if (!SDL_SetAudioPostmixCallback(clock_device_, keep_time, this))
             fail(std::string("cannot follow the sound device: ") + SDL_GetError());
-        encoder_ = start_encoder(frame_encoder_arguments(files_, width, height), true);
+        encoder_ = start_encoder(frame_encoder_arguments(files_, width, height), true, files_.log);
         encoder_input_ = SDL_GetProcessInput(encoder_);
         if (encoder_input_ == nullptr)
             fail(std::string("cannot write to ") + capture_encoder + ": " + SDL_GetError());
@@ -360,11 +441,19 @@ VideoCapture::~VideoCapture() {
     release();
 }
 
-void VideoCapture::release() noexcept {
-    // The device goes first: its callback counts into this capture.
+void VideoCapture::release_sound() noexcept {
     if (clock_device_ != 0)
         SDL_CloseAudioDevice(clock_device_);
     clock_device_ = 0;
+    if (audio_started_)
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    audio_started_ = false;
+    release_capture_audio();
+}
+
+void VideoCapture::release() noexcept {
+    // The device goes first: its callback counts into this capture.
+    release_sound();
     // The encoder ends the frames it has, so what was captured can be played.
     if (encoder_input_ != nullptr)
         SDL_CloseIO(encoder_input_);
@@ -396,13 +485,25 @@ void SDLCALL VideoCapture::keep_time(void* capture, const SDL_AudioSpec* spec, f
     self.played_ += static_cast<uint64_t>(bytes) / frame_bytes;
 }
 
+void VideoCapture::end_encoding() {
+    SDL_CloseIO(encoder_input_);
+    encoder_input_ = nullptr;
+    SDL_Process* encoder = encoder_;
+    encoder_ = nullptr;
+    finish_encoder(encoder, "encoding the frames", files_.log);
+}
+
 void VideoCapture::write_frame(const std::vector<uint8_t>& rgb) {
     const uint8_t* data = rgb.data();
     std::size_t left = rgb.size();
     while (left > 0) {
         const std::size_t written = SDL_WriteIO(encoder_input_, data, left);
-        if (written == 0)
-            fail(std::string(capture_encoder) + " stopped taking frames: " + SDL_GetError());
+        if (written == 0) {
+            const std::string reason = SDL_GetError();
+            end_encoding();
+            // It ended well, but before the last frame.
+            fail(std::string(capture_encoder) + " stopped taking frames: " + reason);
+        }
         data += written;
         left -= written;
     }
@@ -431,23 +532,21 @@ void VideoCapture::finish() {
     if (finished_ || encoder_ == nullptr)
         return;
     finished_ = true;
-    SDL_CloseIO(encoder_input_);
-    encoder_input_ = nullptr;
-    SDL_Process* encoder = encoder_;
-    encoder_ = nullptr;
-    finish_encoder(encoder, "encoding the frames");
+    end_encoding();
     const uint64_t needed =
         frames_written_ * capture_sample_rate / capture_frame_rate + kMixTailFrames;
     const uint64_t deadline = SDL_GetTicks() + kMixTailWaitMs;
     while (played_.load() < needed && SDL_GetTicks() < deadline)
         SDL_Delay(kMixTailPollMs);
-    SDL_CloseAudioDevice(clock_device_);
-    clock_device_ = 0;
+    release_sound();
     finish_encoder(
-        start_encoder(join_arguments(files_, frames_written_), false), "joining the frames and mix"
+        start_encoder(join_arguments(files_, frames_written_), false, files_.log),
+        "joining the frames and the mix",
+        files_.log
     );
     std::error_code ignored;
     fs::remove(files_.frames, ignored);
+    fs::remove(files_.log, ignored);
     // SDL may still be writing the mix, for the game's sound after the
     // capture; where the file cannot be removed while open, it stays.
     fs::remove(files_.mix, ignored);

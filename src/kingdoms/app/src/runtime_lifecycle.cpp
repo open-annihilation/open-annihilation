@@ -95,7 +95,12 @@ bool create_game(void* context) {
         runtime.options.restore(prefs::load(file));
     }
     show_interface_language(runtime);
-    if (play_sound)
+    // A capture opens the sound device first, in the format it takes the mix
+    // in, so the game's sound then waits for the window.
+    const std::filesystem::path capture = runtime.launch != nullptr && !runtime.headless
+                                              ? runtime.launch->capture_video
+                                              : std::filesystem::path{};
+    if (play_sound && capture.empty())
         runtime.sound->open(*runtime.store, runtime.options);
     if (runtime.check_map_side)
         return run_map_side_check(runtime);
@@ -194,8 +199,14 @@ bool create_game(void* context) {
              .records = runtime.renderer_records,
              .density = choice.density,
              .acceleration = choice.acceleration,
-             .policy = kingdoms_frame_policy({runtime.screen.width, runtime.screen.height}, {})}
+             .policy = kingdoms_frame_policy({runtime.screen.width, runtime.screen.height}, {}),
+             .capture = capture}
         );
+        if (play_sound && !capture.empty()) {
+            runtime.sound->open(*runtime.store, runtime.options);
+            // The menu was made before there was a score to give its music.
+            runtime.sound->prepare_menu();
+        }
         runtime.ground.card = runtime.window->card();
         // A battle can start before the first events are read.
         follow_window(runtime);
@@ -318,9 +329,10 @@ void shutdown_game(void* context) {
     if (runtime.panels) {
         runtime.panels->finish_movie();
     }
-    if (runtime.window)
+    if (runtime.window) {
+        runtime.window->finish_capture();
         runtime.window->close();
-    else if (runtime.ground.choice && runtime.ground.choice->live.release)
+    } else if (runtime.ground.choice && runtime.ground.choice->live.release)
         runtime.ground.choice->live.release(runtime.ground.choice->live.context);
     // A window's snapshot is taken on the last of the frames asked for; a
     // run that ended before it writes none, and says so.

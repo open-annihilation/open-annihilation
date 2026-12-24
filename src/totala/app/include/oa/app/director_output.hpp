@@ -177,7 +177,8 @@ std::filesystem::path write_still(
 [[nodiscard]] uint64_t half_second_frames(oa::formats::oascript::Decimal framerate) noexcept;
 
 /// Returns the encoder's arguments that encode one chunk's frames, raw RGB
-/// on its standard input, into `video_only`.
+/// on its standard input, into `video_only`; a video capture's encoder reads
+/// its frames alike (raw_frame_arguments, video_capture.hpp).
 ///
 /// @param video_only the file to make
 /// @param width frame width in pixels, even

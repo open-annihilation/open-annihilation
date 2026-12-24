@@ -4256,6 +4256,12 @@ int main(int argc, char** argv) {
                 automation::finish_status_lines(0);
                 return 0;
             }
+            // A capture is of one game: that game made its video as it closed.
+            if (!parsed.capture_video.empty()) {
+                std::cout << "video capture: it ends with the switch of game; the game that "
+                             "starts now is not captured\n";
+                parsed.capture_video.clear();
+            }
             games.playing = *games.requested;
             game = game_of(games.playing);
             switched = true;

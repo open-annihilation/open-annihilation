@@ -20,12 +20,18 @@ The same stage is then rendered by a director script that names it in place
 of a recording, with encoding off and two stills: the render must write
 both stills as PNG pictures of the script's size, the frames of every tick
 and the manifest, and a second render must draw the same frames.
+
+With --video, only a render with encoding on is made, by the ffmpeg program
+on PATH: each chunk's video and the joined one must play back with every
+frame at the script's size and as much sound as picture. Without ffmpeg the
+check is skipped.
 """
 import argparse
 import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -79,6 +85,13 @@ director:
   endTick: 90
 """
 STILLS = (0, 75)
+# The script's frame size and rate, how many frames its two chunks have, and
+# the sound's sample frames a second.
+SIZE = (320, 180)
+FRAME_RATE = 30
+CHUNK_FRAMES = (60, 30)
+SAMPLE_RATE = 48000
+SKIPPED = 77
 PLACED = re.compile(r"^stage: unit (\d+) (\S+) of player (\d+) at (-?\d+),(-?\d+)$", re.M)
 UNIT = re.compile(r"^tick=(\d+) slot=(\d+) type=\d+ owner=(\d+) .* x=0x([0-9a-f]+) .* z=0x([0-9a-f]+) ",
                   re.M)
@@ -88,14 +101,14 @@ STILL = re.compile(r"^director: still of frame (\d+), tick (\d+): (.+)$", re.M)
 FRAMES = re.compile(r"^director: rendered (\d+) frames", re.M)
 
 
-def run(native, game_dir, workdir, name, arguments):
+def run(native, game_dir, workdir, name, arguments, encoder="none"):
     preferences = workdir / f"{name}.conf"
     preferences.write_text("open-annihilation-preferences 1\n\"open-annihilation.update-check\" \"never\"\n\"open-annihilation.content-updates\" \"never\"\n")
     return subprocess.run(
         [*RUNNER, str(native), "--game-dir", str(game_dir), "--mute", "--preferences-file",
          str(preferences), *arguments],
         cwd=workdir, env=dict(os.environ, SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy",
-                              OA_DIRECTOR_ENCODER="none"),
+                              OA_DIRECTOR_ENCODER=encoder),
         timeout=600, check=False, capture_output=True, text=True, errors="replace")
 
 
@@ -193,14 +206,14 @@ def png_size(path):
     return width, height, depth, colour
 
 
-def render(native, game_dir, workdir, name):
+def render(native, game_dir, workdir, name, encoder="none"):
     folder = workdir / name
     folder.mkdir()
     (folder / "fight.stage").write_text(STAGE)
     (folder / "fight.oascript").write_text(SCRIPT)
     result = run(native, game_dir, folder, name,
                  ["--render-script", str(folder / "fight.oascript"), "--stills",
-                  ",".join(str(frame) for frame in STILLS)])
+                  ",".join(str(frame) for frame in STILLS)], encoder)
     if result.returncode != 0:
         fail(result, f"the render of the stage exited with {result.returncode}")
     stills = STILL.findall(result.stdout)
@@ -220,19 +233,58 @@ def render(native, game_dir, workdir, name):
     return "".join((folder / "fight" / f"fight-{chunk:03}.frames").read_text() for chunk in (0, 1))
 
 
+def decoded(video, *arguments):
+    """What ffmpeg makes of a video, on its standard output."""
+    result = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), *arguments, "-"],
+                            timeout=120, check=False, capture_output=True)
+    if result.returncode or result.stderr:
+        raise SystemExit(f"{video.name} does not play: {result.stderr.decode(errors='replace')}")
+    return result.stdout
+
+
+def check_videos(native, game_dir, workdir):
+    render(native, game_dir, workdir, "video", encoder="")
+    folder = workdir / "video" / "fight"
+    for name, count in (("fight-000", CHUNK_FRAMES[0]), ("fight-001", CHUNK_FRAMES[1]),
+                        ("fight", sum(CHUNK_FRAMES))):
+        video = folder / f"{name}.mp4"
+        if not video.exists():
+            raise SystemExit(f"the render made no {video.name}")
+        pictures = decoded(video, "-map", "0:v:0", "-pix_fmt", "rgb24", "-f", "rawvideo")
+        size = SIZE[0] * SIZE[1] * 3
+        if len(pictures) != count * size:
+            raise SystemExit(f"{video.name} holds {len(pictures) / size} frames, not {count}")
+        if len(set(pictures[:size])) < 16:
+            raise SystemExit(f"{video.name} opens on an empty picture")
+        sound = decoded(video, "-map", "0:a:0", "-ac", "2", "-f", "s16le")
+        seconds = len(sound) / 4 / SAMPLE_RATE
+        # The sound's last block may run past the picture.
+        if abs(seconds - count / FRAME_RATE) > 0.05:
+            raise SystemExit(f"{video.name} has {seconds:.3f} s of sound for {count} frames")
+        print(f"{video.name}: {count} frames, {seconds:.3f} s of sound")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--native", type=Path, required=True)
     parser.add_argument("--game-dir", type=Path, required=True)
     parser.add_argument("--scratch-root", type=Path)
+    parser.add_argument("--video", action="store_true")
     arguments = parser.parse_args()
     # The runs start in the scratch folder.
     arguments.native = arguments.native.absolute()
     arguments.game_dir = arguments.game_dir.absolute()
+    if arguments.video and not shutil.which("ffmpeg"):
+        print("ffmpeg is not installed: no video is made")
+        raise SystemExit(SKIPPED)
     if arguments.scratch_root:
         arguments.scratch_root.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=arguments.scratch_root) as scratch:
         workdir = Path(scratch)
+        if arguments.video:
+            check_videos(arguments.native, arguments.game_dir, workdir)
+            print("stage render check: ffmpeg made every chunk's video and the joined one")
+            return
         check_play(arguments.native, arguments.game_dir, workdir)
         check_refusals(arguments.native, arguments.game_dir, workdir)
         first = render(arguments.native, arguments.game_dir, workdir, "first")

@@ -116,6 +116,9 @@ struct WindowSettings {
     };
     /// The game's frame policy, which plans how the window opens.
     oa::app::FramePolicy policy{};
+    /// The MP4 a capture of the window makes (oa::app::VideoCapture); empty
+    /// for none.
+    std::filesystem::path capture{};
 };
 
 /// The adapter behind the window's renderer, for the performance statistics.
@@ -306,8 +309,10 @@ class Window {
     /// in the standard tier (render_policy::frame_filter). The layer
     /// (draw_over) is drawn over it, then the window is shown.
     ///
-    /// Throws oa::app::PresentError when SDL refuses a step, and
-    /// std::runtime_error when the snapshot cannot be read back or written.
+    /// A capture takes the frame as the window shows it. Throws
+    /// oa::app::PresentError when SDL refuses a step, oa::app::CaptureError
+    /// when the capture cannot go on, and std::runtime_error when the snapshot
+    /// cannot be read back or written.
     ///
     /// @param frame the frame
     /// @param changed true when the frame changed since the last present
@@ -343,6 +348,11 @@ class Window {
     ///
     /// @param[in,out] display the statistics' display row
     void read_display(oa::app::frame_pacing::FrameStatsDisplay& display) const;
+
+    /// Ends the window's capture, if there is one, and makes its video.
+    ///
+    /// Throws oa::app::CaptureError when the video cannot be made.
+    void finish_capture();
 
     /// Destroys the texture, the renderer and the window, and stops SDL's
     /// video. Finishes SDL once no other subsystem of this session remains

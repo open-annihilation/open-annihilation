@@ -153,6 +153,7 @@ template <class Command, class Choose>
         .brain_levels = options.brain_levels,
         .brain_sides = options.brain_sides,
         .brain_map = options.brain_map,
+        .capture_video = options.capture_video,
     };
     if (chosen->hooks.set_mod)
         chosen->hooks.set_mod(facts, options.mod_dir, options.mod_file);

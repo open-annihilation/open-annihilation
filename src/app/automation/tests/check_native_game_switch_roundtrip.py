@@ -99,8 +99,11 @@ def wait_for_screen(client, expected, timeout):
     raise Failure(f"timed out waiting for screen {expected}")
 
 
-def run_order(args, scratch, start_game, ta_switches):
-    """Runs one starting order in a single process with real windows and audio."""
+def run_order(args, scratch, start_game, ta_switches, extra=()):
+    """Runs one starting order in a single process with real windows and audio.
+
+    `extra` is given to the game after its own arguments. Returns what it wrote.
+    """
     prefs = scratch / "preferences.conf"
     prefs.write_text(
         native_offline.preferences_text() + f'"open-annihilation.last-game" "{start_game}"\n',
@@ -148,6 +151,7 @@ def run_order(args, scratch, start_game, ta_switches):
         "640x480",
         "--input-events",
         str(script),
+        *extra,
     ]
     process = subprocess.Popen(
         command,
@@ -209,7 +213,10 @@ def run_order(args, scratch, start_game, ta_switches):
         mounted = output.count("Archives mounted: 16")
         libraries = output.count("OA screen oa_library")
         presented = output.count("The frame is presented in the window.")
-        audio_opens = output.count("sound output: SDL's dummy driver plays")
+        # A captured game (--capture-video) plays into the video's file.
+        audio_opens = sum(
+            output.count(f"sound output: SDL's {driver} driver plays") for driver in ("dummy", "disk")
+        )
         process_starts = output.count("open-annihilation: timing: process start")
         if mounted != expected_kingdoms:
             raise Failure(
@@ -243,6 +250,7 @@ def run_order(args, scratch, start_game, ta_switches):
             f"{start_game}: {expected_ta} TA passes, {expected_kingdoms} Kingdoms passes, "
             f"{audio_opens} audio opens, 1 process start, pid {endpoint['pid']}"
         )
+        return output
     except Exception:
         if process.poll() is None:
             process.kill()

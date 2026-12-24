@@ -435,7 +435,7 @@ input, or `--list-content`.
 
 | Option | What it does |
 |---|---|
-| `--capture-video PATH.mp4` | Records what the window shows to an MP4 video; it needs the `ffmpeg` program ([capturing video](capture.md)). |
+| `--capture-video PATH.mp4` | Records what the window shows, with its sound, to an MP4 video, in Total Annihilation and in Kingdoms; a switch to the other game ends the video. It needs the `ffmpeg` program ([capturing video](capture.md)). |
 | `--showcase arm-first-mission\|skirmish-battle\|base-construction` | Plays a scripted run for a showcase video, in place of a player ([capturing video](capture.md)). |
 | `--showcase-seconds SECONDS` | Sets an explicitly staged skirmish battle's duration from 1 through 600 wall-clock seconds; the default is 60. Requires `--showcase skirmish-battle --stage FILE` in the normal game window ([camera tours](capture.md#camera-tours)). |
 | `--showcase-tour FILE` | Samples a camera tour on elapsed presentation time during an explicitly staged skirmish battle, without advancing the simulation. Requires `--showcase skirmish-battle --stage FILE` in the normal game window ([camera tours](capture.md#camera-tours)). |

@@ -9,6 +9,7 @@
 #include "device_events.hpp"
 
 #include "oa/app/shell/acceleration_status.hpp"
+#include "oa/app/shell/capture_error.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/app/shell/frame_policy.hpp"
 #include "oa/app/shell/full_screen.hpp"
@@ -20,6 +21,7 @@
 #include "oa/app/shell/scaled_world.hpp"
 #include "oa/app/shell/screen_size.hpp"
 #include "oa/app/shell/web_link.hpp"
+#include "oa/app/shell/video_capture.hpp"
 #include "oa/app/shell/window_stats.hpp"
 #include "oa/app/shell/window_surface.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
@@ -230,6 +232,15 @@ void Window::open(
     // The game draws the pointer's cursor into its frame.
     if (!SDL_HideCursor())
         throw std::runtime_error(std::string("SDL_HideCursor: ") + SDL_GetError());
+    // The capture takes SDL's sound before the game starts its own.
+    if (!settings.capture.empty()) {
+        int across{};
+        int down{};
+        if (!SDL_GetWindowSizeInPixels(parts.window, &across, &down))
+            throw std::runtime_error(std::string("SDL window size: ") + SDL_GetError());
+        oa::app::prepare_capture_audio(settings.capture);
+        parts.capture = std::make_unique<oa::app::VideoCapture>(settings.capture, across, down);
+    }
 }
 
 void Window::configure(const oa::ui::settings::MenuDisplay& display) {
@@ -763,6 +774,8 @@ void Window::present(
         parts.follow_card(false);
     try {
         parts.show(frame, changed, snapshot, over, battle);
+    } catch (const oa::app::CaptureError&) {
+        throw;
     } catch (const std::exception& error) {
         // A device that fails under the turned view leaves the walk's
         // renderer to go on with. A snapshot asked for is not passed over.
@@ -849,6 +862,8 @@ void Window::Parts::show(
         if (!written)
             throw std::runtime_error("The snapshot could not be written.");
     }
+    if (capture)
+        capture->add_frame(renderer);
     // Input can wake the event wait early. Count the work and the time
     // already spent waiting toward the interval between frames.
     const auto now = SDL_GetTicksNS();
@@ -908,8 +923,15 @@ void Window::show_folder(
     (void)oa::app::open_folder(opener ? *opener : oa::app::system_folder_opener(), folder);
 }
 
+void Window::finish_capture() {
+    if (const auto capture = std::move(parts_->capture))
+        capture->finish();
+}
+
 void Window::close() noexcept {
     Parts& parts = *parts_;
+    // One not finished is given up while SDL still runs.
+    parts.capture.reset();
     parts.drop_textures();
     parts.release_live();
     // The window is there even when its renderer could not be made.
