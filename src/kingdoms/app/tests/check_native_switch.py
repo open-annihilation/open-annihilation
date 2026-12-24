@@ -371,34 +371,32 @@ def skirmish(game):
     def click(x, y):
         return [dict(kind=kind, x=x, y=y) for kind in ("pointer_move", "button_down", "button_up")]
 
-    from battle_steps import check, leave_battle
+    from battle_steps import check, darien_steps, key, leave_battle, scrolled
 
+    command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
     enter = click(121, 298)
     opponent = click(518, 300)
     previous = click(78, 432)
     cancel = tap("key", "cancel")
+    launch = click(563, 432)
     # The seat controls share a name. Each must change only its own commander.
-    check([game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"],
-          "choose both sides", [enter, click(231, 70), click(231, 93), click(563, 432)],
+    check(command, "choose both sides", [enter, click(231, 70), click(231, 93), launch],
           None, "Seat 0 (local, TAR)", "Seat 1 (computer, VER)", "Skirmish battle at tick 1,")
-    # The second row of the full installation is a separate map package. The
-    # room keeps that choice, and a wheel turn goes back to the first row.
-    back_one = click(263, 305)[:1] + [dict(kind="wheel", dx=0, dy=1)]
-    check([game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"],
-          "map package from setup", [enter, click(263, 305), click(563, 432), *leave_battle(), enter,
-                                      back_one, click(563, 432)],
-          None, "Terrain: Adamantine Gate, 192x192 cells", "Terrain: Abnar's Terrace, 288x224 cells")
-    from battle_steps import darien_steps, key
-
+    # The full installation has 55 built-in maps, ending with Yaviza. Scroll
+    # to the second package and click the first package just above it.
+    built_in_maps = 55
+    pick_package = [scrolled(263, 305, -(built_in_maps + 1)), click(263, 350)]
+    package = "Terrain: Adamantine Gate, 192x192 cells"
+    # The room keeps the played map. One notch back crosses the package boundary.
+    check(command, "map package from setup",
+          [enter, *pick_package, launch, *leave_battle(), enter, scrolled(263, 305, 1), launch],
+          None, ordered=(package, "Terrain file: kmap/Adamantine Gate.tnt,", "Skirmish battle at tick 1,",
+                         "OA screen battlemenusingle", "Terrain: Yaviza, 384x384 cells"))
     # A wheel turn changes the highlighted entry only over its list.
-    down = [dict(kind="wheel", dx=0, dy=-1)]
-    over_map = click(263, 305)[:1] + down
-    outside = click(45, 45)[:1] + down
-    command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
-    check(command, "wheel over maps", [enter, over_map, outside, click(563, 432)],
-          None, "Terrain: Adamantine Gate, 192x192 cells")
+    check(command, "wheel over maps", [enter, scrolled(263, 305, -1), scrolled(45, 45, -1), launch],
+          None, "Terrain: Alkhest Quadrille, 322x328 cells")
     door, player, ok, start = darien_steps()
-    over_books = click(368, 236)[:1] + down
+    over_books = scrolled(368, 236, -1)
     check(command, "wheel over campaigns", [door, player, over_books, ok, start, key(13, 40)],
           None, "The Iron Plague, chapter 1: Blood and Gold", "Terrain: takx01_dh.ota,")
     # The fifth row is the last one visible at first. Page Down followed by Up
@@ -408,9 +406,8 @@ def skirmish(game):
     home = key(1073741898, 74)
     end = key(1073741901, 77)
     up = key(1073741906, 82)
-    launch = click(563, 432)
     check(command, "page through maps", [enter, page_down, up, launch, *leave_battle(), enter, end, home, launch],
-          None, "Terrain: Alkhest Quadrille, 322x328 cells", "Terrain: Abnar's Terrace, 288x224 cells")
+          None, "Terrain: Berms Of Glyn, 320x320 cells", "Terrain: Abnar's Terrace, 288x224 cells")
     check(command, "page to last book", [door, player, page_down, ok, start, key(13, 40)],
           None, "The Iron Plague, chapter 1: Blood and Gold", "Terrain: takx01_dh.ota,")
     check(command, "page to first book", [door, player, over_books, page_up, ok, start, key(13, 40)],
@@ -418,10 +415,14 @@ def skirmish(game):
     pause = key(1073741882, 58)
     leave = click(256, 204)
     main_menu = click(256, 200)
+    # Eleven pages of five rows reach Adamantine Gate. Move one farther
+    # with Down and come back to it with Up after playing the next package.
+    down = key(1073741905, 81)
+    rows_per_page = 5
     check(command, "map package by keyboard",
-          [enter, key(1073741905, 81), click(563, 432), *leave_battle(), enter,
-           key(1073741906, 82), click(563, 432)],
-          None, "Terrain: Adamantine Gate, 192x192 cells", "Terrain: Abnar's Terrace, 288x224 cells")
+          [enter, page_down * (built_in_maps // rows_per_page), down, launch, *leave_battle(), enter,
+           up, launch],
+          None, ordered=("Terrain: Aibel's Seaport, 288x288 cells", package))
     check(command, "cancel exit and return to main menu",
           [enter, click(563, 432), pause, leave, click(175, 264), leave, main_menu, opponent],
           None, "F2Menu closed at tick 1.", "OA screen mainmenu1", "OA screen selectgame")
@@ -431,8 +432,8 @@ def skirmish(game):
     restart = click(325, 200)
     chapter = key(13, 40)
     for name, begin, resume, facts in (
-        ("skirmish", [enter, click(231, 70), click(231, 93), click(263, 305), click(563, 432)],
-         [], ("Terrain: Adamantine Gate,", "Seat 0 (local, TAR)", "Seat 1 (computer, VER)",
+        ("skirmish", [enter, click(231, 70), click(231, 93), *pick_package, launch],
+         [], (package, "Seat 0 (local, TAR)", "Seat 1 (computer, VER)",
               "Skirmish battle at tick 1,")),
         ("campaign", [*darien_steps(), chapter], [chapter],
          ("Terrain: takmission01_mt.ota,", "Aims at 1,46 opened at tick 0.", "Campaign battle at tick 0,")),
