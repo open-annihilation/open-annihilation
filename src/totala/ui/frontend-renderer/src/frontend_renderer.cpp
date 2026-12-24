@@ -452,13 +452,16 @@ void underline_quick_key(
 // to the record's inclusive width, so the table's spelling stays whole when
 // it fits the button and two names that share a prefix stay distinct. It is
 // placed as a caption that fits: centred, a long label shows its start inside
-// the button rather than running past both its sides.
+// the button rather than running past both its sides. Down the button it is
+// centred by `row_height`, the line height of the screen's first font,
+// whichever font writes it.
 void draw_button_text(
     Surface& surface,
     const ui::gui_layout::Gadget& gadget,
     int32_t record_width,
     ButtonCondition condition,
     const formats::fnt::Font& selected_font,
+    int32_t row_height,
     const PaletteBytes& active_palette,
     std::size_t selected_stage,
     char quick_key,
@@ -503,8 +506,7 @@ void draw_button_text(
         x = gadget.common.x + (rectangle_span_x - static_cast<int>(text_width)) / 2 +
             depressed_offset + 1;
     }
-    const int y =
-        gadget.common.y + (rectangle_span_y - static_cast<int>(text_height)) / 2 + depressed_offset;
+    const int y = gadget.common.y + (rectangle_span_y - row_height) / 2 + depressed_offset;
     const bool centred =
         (attributes & (align_left | align_right)) == 0 && (attributes & align_center) != 0;
     const auto mark_key = [&] {
@@ -987,6 +989,15 @@ void blit_grayed(
 
 [[nodiscard]] const formats::fnt::Font& label_font_of(const ScreenResources& resources) {
     return resources.label_font.glyphs['I'] ? resources.label_font : resources.font;
+}
+
+// The font a button's caption is written in: the label font for a button
+// marked for the alternate font, as the battle room's other players' rows are.
+[[nodiscard]] const formats::fnt::Font&
+caption_font_of(const ScreenResources& resources, const ui::gui_layout::Gadget& gadget) {
+    const bool alternate = (static_cast<uint32_t>(gadget.common.attributes) &
+                            ui::gui_layout::attribute::alternate_font) != 0;
+    return alternate ? label_font_of(resources) : resources.font;
 }
 
 // Draws text in lines from a pen, each two pixels and a line height below the
@@ -2039,6 +2050,7 @@ void render_screen_into(
         : resources.game_palette.has_value()     ? &*resources.game_palette
                                                  : nullptr;
     std::optional<GrayedShade> grayed_shade;
+    const int32_t caption_row_height = formats::fnt::line_height(resources.font);
 
     for (const auto& gadget : resources.layout.gadgets) {
         if (gadget.common.active == 0)
@@ -2283,7 +2295,8 @@ void render_screen_into(
                 resolved_gadget,
                 gadget.common.width,
                 condition,
-                resources.font,
+                caption_font_of(resources, gadget),
+                caption_row_height,
                 active_palette,
                 text_stage,
                 quick_key,
@@ -2318,7 +2331,8 @@ void render_screen_into(
             gadget,
             gadget.common.width,
             condition,
-            resources.font,
+            caption_font_of(resources, gadget),
+            caption_row_height,
             active_palette,
             text_stage,
             quick_key,
@@ -2326,27 +2340,33 @@ void render_screen_into(
             state != nullptr && state->game_text
         );
     }
-    // The focus marker goes on last, over the records, inside the root. A
-    // label, a list or a text box shows no outline.
-    if (!resources.layout.gadgets.empty()) {
-        const auto root = gadget_rectangle(resources.layout.gadgets.front());
-        for (const auto& gadget : resources.layout.gadgets) {
-            const auto* state = presentation_for(gadget.common.name, presentation);
-            const auto type = gadget.common.type;
-            if (state == nullptr || !state->focused || type == ui::gui_layout::GadgetType::label ||
-                type == ui::gui_layout::GadgetType::list_box ||
-                type == ui::gui_layout::GadgetType::text_box)
-                continue;
-            const auto rect = gadget_rectangle(gadget);
-            light_focus_outline(
-                result,
-                {rect.left, rect.top, rect.right, rect.bottom},
-                root,
-                active_palette,
-                resources.light_table
-            );
-        }
+    // The focus marker goes on last, over the records. A label, a list or a
+    // text box shows no outline.
+    for (const auto& gadget : resources.layout.gadgets) {
+        const auto* state = presentation_for(gadget.common.name, presentation);
+        const auto type = gadget.common.type;
+        if (state == nullptr || !state->focused || type == ui::gui_layout::GadgetType::label ||
+            type == ui::gui_layout::GadgetType::list_box ||
+            type == ui::gui_layout::GadgetType::text_box)
+            continue;
+        light_focus_marker(result, resources, gadget);
     }
+}
+
+void light_focus_marker(
+    Surface& surface, const ScreenResources& resources, const ui::gui_layout::Gadget& record
+) {
+    if (resources.layout.gadgets.empty())
+        return;
+    const auto rect = gadget_rectangle(record);
+    light_focus_outline(
+        surface,
+        {rect.left, rect.top, rect.right, rect.bottom},
+        gadget_rectangle(resources.layout.gadgets.front()),
+        resources.background.palette.has_value() ? *resources.background.palette
+                                                 : resources.gui_palette,
+        resources.light_table
+    );
 }
 
 Surface render_main_menu(

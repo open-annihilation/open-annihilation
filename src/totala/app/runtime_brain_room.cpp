@@ -925,6 +925,9 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
         const mp::PanelOffset offset = mp::multiplayer_panel_offset();
         for (const SeatRow& row : laid.rows) {
             room::RoomCanvas res = room::room_canvas(grown(row.res, room_focus_margin), &frame);
+            // The room shows n/a there, as the original does.
+            if (art.resources != nullptr)
+                room::cover_room_area(res, row.res, art.resources->background, offset.x, offset.y);
             draw_brain_cell(res, art, row);
             if (focus_ring_ && focused_slot_ == row.slot && focused_part_ != Part::notch)
                 room::draw_room_focus(res, art, row.res);

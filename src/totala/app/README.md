@@ -1694,7 +1694,7 @@ seat shows and the frame matches one taken with the screen closed; with
 Steady Commander remembered at firm a new computer's Resolution cell
 reads "Steady Commander 1.2 · Firm" and its Mem cell shows Firm over the
 room's greyed Hard, the cell meeting no control of the room but its row's
-empty screen-size column; the notch on the computer's name opens the
+screen-size column, whose n/a it covers; the notch on the computer's name opens the
 brain menu, drawn as the room's list box, and Escape closes it; the
 menu's built-in player gives "Built-in · Hard", its level before gives
 Medium, and the Mem cell steps the built-in player to Hard, Easy and
@@ -4760,8 +4760,8 @@ it fits, and seats it. A seat with no brain, or a brain that does not fit
 or cannot be read, plays as the built-in computer player. A network game
 is not saved. In the battle room, drawn from the room's own art
 ([Computer seats in the rooms](#computer-seats-in-the-rooms)), a computer
-row keeps 3.1c's "AI:<owner>" name. Its empty Resolution cell
-(`oa.brain-seat.<slot>`) shows the OA stamp and the seat's brain with its
+row keeps 3.1c's "AI:<owner>" name. Its Resolution cell, n/a in 3.1c
+(`oa.brain-seat.<slot>`), shows the OA stamp and the seat's brain with its
 version and level, or "Built-in", and its Mem cell
 (`oa.brain-seat-level.<slot>`) shows the brain's level over the room's
 greyed word. On a computer this machine runs the name has a notch

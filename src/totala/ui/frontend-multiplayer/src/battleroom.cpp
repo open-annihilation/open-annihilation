@@ -37,6 +37,7 @@
 #include <exception>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -112,6 +113,8 @@ constexpr uint32_t kStartFrameTicks = 4;
 // While everyone is ready START's art is lit at the tick's low five bits,
 // cycling through light levels 0..31.
 constexpr uint32_t kStartLightMask = 0x1f;
+// The light level the player's own name is drawn at.
+constexpr uint8_t kOwnNameLight = 0x18;
 constexpr uint8_t kRejectPlayer = 1;
 constexpr uint8_t kRejectLeaving = 2;
 constexpr uint8_t kRejectWatching = 9;
@@ -981,6 +984,8 @@ constexpr uint8_t kDifficultyMedium = 1;
 constexpr uint8_t kDifficultyHard = 2;
 constexpr uint8_t kDifficultyCount = 3;
 /// Kinds of a host's request to change another machine's computer player.
+/// This game asks for a colour or a difficulty alone: the side and the team
+/// are its owner's, as in 3.1c, but a host on an earlier release may ask.
 constexpr uint8_t kComputerEditSide = 1;
 constexpr uint8_t kComputerEditColor = 2;
 constexpr uint8_t kComputerEditTeam = 3;
@@ -1133,9 +1138,10 @@ bool owner_runs_oa(Lobby& lobby, int32_t owner) noexcept {
            netgame::sent_by_open_annihilation(reinterpret_cast<const uint8_t*>(info));
 }
 
-/// Tells whether the local host may change a remote computer player.
+/// Tells whether the local host may change a remote computer player's colour and difficulty.
 ///
-/// A computer player whose human is on 3.1c can be removed, not restyled.
+/// A computer player whose human is on 3.1c can be removed, not restyled. The
+/// side and team stay its owner's to change, as in 3.1c.
 ///
 /// @param lobby Lobby state.
 /// @param slot The computer player's slot.
@@ -1171,12 +1177,12 @@ bool edits_computer(Lobby& lobby, int32_t slot) noexcept {
 
 /// Asks the owner of a remote computer player to change it.
 ///
-/// The command stays until that player's block, team or difficulty list
-/// echoes the same kind and value. A newer command replaces an older one.
+/// The command stays until that player's block or difficulty list echoes the
+/// same kind and value. A newer command replaces an older one.
 ///
 /// @param[in,out] lobby Lobby state.
 /// @param player_id The computer player's session id.
-/// @param kind Side, colour, team or difficulty.
+/// @param kind Colour or difficulty.
 /// @param value The new value.
 void queue_computer_edit(Lobby& lobby, uint32_t player_id, uint8_t kind, uint8_t value) noexcept {
     lobby.computer_command_player = player_id;
@@ -2680,20 +2686,9 @@ void lobby_compact_slots(Lobby& lobby) noexcept {
 void control_make_label(Control& control) noexcept {
     if (control.type != ControlType::button)
         return;
-    control.x = static_cast<int16_t>(control.x + 2);
+    control.y = static_cast<int16_t>(control.y + 2);
     control.type = ControlType::label;
     control.attributes |= kAttributeLabelText;
-}
-
-/// Restores a row label to the button it was cloned from.
-///
-/// @param[in,out] control A label made from a button; anything else is left.
-void control_make_button(Control& control) noexcept {
-    if (control.type != ControlType::label)
-        return;
-    control.x = static_cast<int16_t>(control.x - 2);
-    control.type = ControlType::button;
-    control.attributes &= ~kAttributeLabelText;
 }
 
 void lobby_build_rows(Lobby& lobby, Panel& panel) noexcept {
@@ -2719,7 +2714,8 @@ void lobby_build_rows(Lobby& lobby, Panel& panel) noexcept {
             case row_player:
                 if (slot == local) {
                     control_make_label(row);
-                    row.attributes = 1;
+                    row.attributes = ui::gui_layout::attribute::horizontal;
+                    row.light_level = kOwnNameLight;
                 } else {
                     row.attributes |= kAttributeRemoteRow;
                 }
@@ -2763,6 +2759,10 @@ void lobby_build_rows(Lobby& lobby, Panel& panel) noexcept {
     }
     if (auto* own = row_control(panel, "PLAYER%d", local))
         control_make_label(*own);
+    // The player's own Go? light holds the letter of its name, so no row's
+    // caption takes it.
+    if (auto* ready = row_control(panel, "READY%d", local))
+        ready->quick_key = 'r';
     lobby.rows_built = true;
 }
 
@@ -3032,9 +3032,7 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
         if (auto* side = row_control(panel, "SIDE%d", slot)) {
             lobby_update_side_button(lobby, panel, slot);
             side->active = 1;
-            side->grayed =
-                (!local_or_computer(player) && !host_edits_remote_computer(lobby, slot)) ||
-                my_ready != 0;
+            side->grayed = !local_or_computer(player) || my_ready != 0;
         }
         if (auto* ally = row_control(panel, "ALLY%d", slot)) {
             ally->stage =
@@ -3048,12 +3046,10 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
         }
         if (auto* team = row_control(panel, "TEAMICONS%d", slot)) {
             team->active = watcher ? 0 : 1;
-            team->grayed =
-                (!local_or_computer(player) && !host_edits_remote_computer(lobby, slot)) ||
-                my_ready != 0;
+            team->grayed = !local_or_computer(player) || my_ready != 0;
         }
         if (auto* res = row_control(panel, "RES%d", slot)) {
-            char text[64] = "";
+            char text[64] = "n/a";
             if (present)
                 std::snprintf(text, sizeof(text), "%dx%d", info.screen_width, info.screen_height);
             panel_set_text(panel, control_name(*res), text);
@@ -3087,16 +3083,14 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
                 );
                 mem->color = 0;
                 mem->active = 1;
-                if (edits_computer(lobby, slot)) {
-                    control_make_button(*mem);
-                    mem->grayed = false;
-                } else {
-                    control_make_label(*mem);
-                    mem->grayed = true;
-                }
+                // The cell is a label in the room's layout; as a button it
+                // takes a press where it stands.
+                const bool edits = edits_computer(lobby, slot);
+                mem->type = edits ? ControlType::button : ControlType::label;
+                mem->grayed = !edits;
             } else {
-                control_make_label(*mem);
-                char text[64] = "";
+                mem->type = ControlType::label;
+                char text[64] = "n/a";
                 if (present)
                     format(text, "%d", info.memory_mb);
                 set_control_text(*mem, text);
@@ -3599,8 +3593,6 @@ LobbyAction handle_panel_event(Lobby& lobby, Panel& panel) noexcept {
                 }
                 game.gui_flags |= 1U;
                 notify(lobby, 4);
-                if (host_edits_remote_computer(lobby, slot))
-                    queue_computer_edit(lobby, player.player_id, kComputerEditSide, info.side);
                 lobby_send_player_info(lobby);
             } else {
                 play(lobby, "notoktobuild");
@@ -3646,10 +3638,6 @@ LobbyAction handle_panel_event(Lobby& lobby, Panel& panel) noexcept {
                 play(lobby, "Ally");
                 lobby_cycle_team(lobby, panel, slot);
                 lobby_send_team(lobby, player);
-                if (host_edits_remote_computer(lobby, slot))
-                    queue_computer_edit(
-                        lobby, player.player_id, kComputerEditTeam, lobby_player_team(player)
-                    );
             } else {
                 play(lobby, "notoktobuild");
             }
@@ -5267,7 +5255,6 @@ bool lobby_apply_event(Lobby& lobby, const LobbyEvent& event) noexcept {
             }
         }
         if (const auto* echoed = slot_info(lobby, slot)) {
-            note_computer_command_echo(lobby, record.player_id, kComputerEditSide, echoed->side);
             note_computer_command_echo(lobby, record.player_id, kComputerEditColor, echoed->color);
         }
         note_shared_machines(game);
@@ -5321,17 +5308,10 @@ bool lobby_apply_event(Lobby& lobby, const LobbyEvent& event) noexcept {
             if (result.store)
                 lobby_player_team(slot_player(lobby, slot)) = static_cast<uint8_t>(result.team);
             lobby_apply_team_steps(lobby, result.steps);
-            note_computer_command_echo(
-                lobby,
-                record.player_id,
-                kComputerEditTeam,
-                lobby_player_team(slot_player(lobby, slot))
-            );
             game.gui_flags |= 1U;
             return true;
         }
         lobby_player_team(slot_player(lobby, slot)) = record.value;
-        note_computer_command_echo(lobby, record.player_id, kComputerEditTeam, record.value);
         return true;
     }
     case netgame::RecordType::alliance: {
@@ -5471,6 +5451,15 @@ bool lobby_apply_event(Lobby& lobby, const LobbyEvent& event) noexcept {
             );
         return false;
     }
+}
+
+uint16_t shown_memory_mb(uint64_t physical_bytes) noexcept {
+    // The game reads memory through a call that counts to 2 GB less a byte,
+    // then adds one to the whole megabytes.
+    constexpr uint64_t most = std::numeric_limits<int32_t>::max();
+    constexpr uint64_t megabyte = 1024 * 1024;
+    const uint64_t counted = physical_bytes == 0 ? most : std::min(physical_bytes, most);
+    return static_cast<uint16_t>(counted / megabyte + 1);
 }
 
 int32_t map_memory_mb(int32_t terrain_bytes) noexcept {

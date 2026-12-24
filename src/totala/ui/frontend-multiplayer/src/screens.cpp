@@ -37,6 +37,7 @@
 #include "oa/present/surface.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/present/typed_text.hpp"
+#include "oa/platform/machine.hpp"
 #include "oa/platform/system.hpp"
 
 #include <algorithm>
@@ -90,7 +91,6 @@ constexpr bool refuses_arrival(uint8_t reason) noexcept {
 }
 
 constexpr uint16_t kDefaultMaxUnits = oa::data::limits::UnitsPerPlayer{}.default_limit;
-constexpr uint16_t kMachineMemoryMb = 256; // stand-in for the physical memory probe
 constexpr uint32_t kSdlKeyReturn = 0x0d;
 constexpr uint32_t kSdlKeyEscape = 0x1b;
 constexpr uint32_t kSdlKeyBackspace = 0x08;
@@ -231,6 +231,9 @@ struct Ui {
     const app::ScreenServices* services = nullptr;
     uint32_t last_click_ms = 0;
     int32_t last_click_index = kNoControl;
+    /// The battle room's control a press last gave the focus; what is typed
+    /// while it still has it goes to the chat line.
+    int32_t clicked_focus = kNoControl;
     bool in_lobby = false;
     app::ScreenId screen = 0;
     // One of these screens is on screen: set as each is entered, cleared as
@@ -1984,9 +1987,6 @@ renderer::ButtonPresentation button_presentation(
     const auto& control = res.panel.controls[static_cast<std::size_t>(index)];
     renderer::ButtonPresentation presentation;
     presentation.name = gadget.common.name;
-    // The screen's own focus marker, lit round a focused button. A label, a
-    // list and the chat line show none, so a room with no focused row is unchanged.
-    presentation.focused = index == res.panel.focus;
     // A grayed button underlines no key. One that is grayed once it is drawn
     // is presented as an enabled one, so its key is left out here.
     presentation.quick_key = control.grayed ? '\0' : static_cast<char>(control.quick_key);
@@ -2038,13 +2038,39 @@ renderer::ButtonPresentation button_presentation(
     return presentation;
 }
 
+/// Finds the sequence a hot surface shows a frame of.
+///
+/// @param res screen resources
+/// @param control the hot surface
+/// @return the player colours for one copied from a LOGO<x> template, else the
+///         sequence named after its template in the screen's GAF; null for none
+const formats::gaf::Sequence* hot_surface_sequence(const Resources& res, const Control& control) {
+    const auto source = template_name(res, control);
+    return starts_with_nocase(source, kColorTemplatePrefix)
+               ? find_sequence(res.screen.global_sprites, kColorArt)
+               : find_sequence(res.screen.sprites, source);
+}
+
+/// Returns the frame a hot surface stretches over its rectangle.
+///
+/// @param res screen resources
+/// @param control the hot surface
+/// @return the frame, one of raw pixels; null when it shows none or one drawn at its own size
+const formats::gaf::Frame* stretched_frame(const Resources& res, const Control& control) {
+    const auto* sequence = hot_surface_sequence(res, control);
+    if (sequence == nullptr || control.stage >= sequence->frames.size())
+        return nullptr;
+    const auto& frame = sequence->frames[control.stage];
+    return frame.compressed || !frame.layers.empty() ? nullptr : &frame;
+}
+
 /// Builds the presentation of a hot surface or image that shows a picture.
 ///
 /// A hot surface copied from a LOGO<x> template shows frame `stage` of the
 /// player colours, and any other the frame `stage` of the sequence named after
 /// its template in the screen's GAF. A raw frame is stretched over the
-/// rectangle; any other is drawn at its own size from the rectangle's top-left
-/// corner. An image shows frame 0 of the sequence named after its template in
+/// rectangle by draw_pictures, and has no presentation; any other is drawn at
+/// its own size from the rectangle's top-left corner. An image shows frame 0 of the sequence named after its template in
 /// the screen's GAF, then the shared one, at its own size. A missing sequence
 /// or a frame past its end shows nothing.
 ///
@@ -2059,18 +2085,12 @@ picture_presentation(const Resources& res, const Control& control, ui::gui_layou
     const formats::gaf::Sequence* sequence = nullptr;
     renderer::SpriteOverride sprite{renderer::SpriteArchive::screen, std::string(source)};
     std::size_t frame = control.stage;
-    bool own_size = true;
     if (control.type == ControlType::hot_surface) {
-        if (starts_with_nocase(source, kColorTemplatePrefix)) {
-            sequence = find_sequence(res.screen.global_sprites, kColorArt);
+        sequence = hot_surface_sequence(res, control);
+        if (starts_with_nocase(source, kColorTemplatePrefix))
             sprite = {renderer::SpriteArchive::global, std::string(kColorArt)};
-        } else {
-            sequence = find_sequence(res.screen.sprites, source);
-        }
-        if (sequence != nullptr && frame < sequence->frames.size()) {
-            const auto& shown = sequence->frames[frame];
-            own_size = shown.compressed || !shown.layers.empty();
-        }
+        if (stretched_frame(res, control) != nullptr)
+            return std::nullopt;
     } else {
         frame = 0;
         sequence = find_sequence(res.screen.sprites, source);
@@ -2082,10 +2102,8 @@ picture_presentation(const Resources& res, const Control& control, ui::gui_layou
     if (sequence == nullptr || frame >= sequence->frames.size())
         return std::nullopt;
     gadget.common.type = ui::gui_layout::GadgetType::hot_surface;
-    if (own_size) {
-        gadget.common.width = static_cast<int16_t>(sequence->frames[frame].width);
-        gadget.common.height = static_cast<int16_t>(sequence->frames[frame].height);
-    }
+    gadget.common.width = static_cast<int16_t>(sequence->frames[frame].width);
+    gadget.common.height = static_cast<int16_t>(sequence->frames[frame].height);
     renderer::ButtonPresentation presentation;
     presentation.name = gadget.common.name;
     presentation.sprite = std::move(sprite);
@@ -2187,8 +2205,13 @@ void compose_layout(
             gadget.common.type == ui::gui_layout::GadgetType::button) {
             gadget.common.type = ui::gui_layout::GadgetType::label;
             gadget.fields = ui::gui_layout::LabelFields{text, text, ""};
+            gadget.common.attributes = static_cast<int32_t>(control.attributes);
+            gadget.common.foreground_color = control.light_level;
         } else if (auto* button = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields)) {
             button->text = text;
+            gadget.common.attributes |= static_cast<int32_t>(
+                control.attributes & ui::gui_layout::attribute::alternate_font
+            );
         } else if (auto* label = std::get_if<ui::gui_layout::LabelFields>(&gadget.fields)) {
             label->text = text;
             label->quick_key = control.quick_key;
@@ -2225,6 +2248,19 @@ void compose_layout(
     }
 }
 
+/// Returns a palette entry as the light table shows it at a level.
+///
+/// @param res screen resources
+/// @param entry the palette entry
+/// @param level light level, 1..31; 0 leaves the entry as it is
+/// @return the lit entry; `entry` without a whole light table
+uint8_t lit_entry(const Resources& res, uint8_t entry, uint8_t level) {
+    const auto& table = res.screen.light_table;
+    if (level == 0 || level >= kLightLevels || table.size() != kLightLevels * kPaletteEntries)
+        return entry;
+    return table[static_cast<std::size_t>(level) * kPaletteEntries + entry];
+}
+
 /// Draws text in a font, clipped to a box, in the screen's palette.
 ///
 /// The text keeps the game's own fonts whatever the Language settings say,
@@ -2240,6 +2276,7 @@ void compose_layout(
 /// @param y top of the box in pixels
 /// @param width box width in pixels
 /// @param height box height in pixels
+/// @param light_level light-table level the text is drawn at, 1..31; 0 draws it unlit
 void draw_text_in(
     renderer::Surface& surface,
     const Resources& res,
@@ -2248,7 +2285,8 @@ void draw_text_in(
     int32_t x,
     int32_t y,
     int32_t width,
-    int32_t height
+    int32_t height,
+    uint8_t light_level = 0
 ) {
     if (surface.width == 0 || width <= 0 || height <= 0)
         return;
@@ -2257,7 +2295,10 @@ void draw_text_in(
     if (renderer::needs_text_runs(text, false)) {
         // The modern fonts' letters take the font's own colour.
         const std::size_t ink =
-            static_cast<std::size_t>(renderer::fnt_font_ink(font, palette)) * 4U;
+            static_cast<std::size_t>(
+                lit_entry(res, renderer::fnt_font_ink(font, palette), light_level)
+            ) *
+            4U;
         std::ignore = renderer::draw_fnt_game_text(
             surface,
             font,
@@ -2297,7 +2338,8 @@ void draw_text_in(
                              [(static_cast<std::size_t>(py) * surface.width +
                                static_cast<std::size_t>(px)) *
                               3U];
-            const auto index = static_cast<std::size_t>(pixels[at]) * 4U;
+            const auto index =
+                static_cast<std::size_t>(lit_entry(res, pixels[at], light_level)) * 4U;
             out[0] = palette[index];
             out[1] = palette[index + 1];
             out[2] = palette[index + 2];
@@ -2861,11 +2903,13 @@ void draw_row_pictures(
     }
 }
 
-/// Draws the hot surfaces that have no art, and the lists of pictures, as 3.1c draws them.
+/// Draws the hot surfaces that stretch a picture or have no art, and the lists of pictures, as 3.1c draws them.
 ///
+/// A hot surface whose art is a frame of raw pixels, as a player's colour is,
+/// shows it stretched (draw_picture).
 /// A hot surface with a picture shows it (draw_picture); one without is filled with
 /// the GUI palette's colour 7, matched to the screen's palette. MAPPIC is the
-/// only such surface in the multiplayer screens.
+/// only one without art in the multiplayer screens.
 ///
 /// @param[in,out] surface the drawn screen
 /// @param[in,out] res screen resources; keeps the gray table
@@ -2882,15 +2926,24 @@ void draw_pictures(renderer::Surface& surface, Resources& res) {
             continue;
         }
         if (control.type != ControlType::hot_surface || control.active == 0 || control.width <= 0 ||
-            control.height <= 0 || hot_surface_has_art(res, control))
+            control.height <= 0)
+            continue;
+        const auto* stretched = stretched_frame(res, control);
+        if (stretched == nullptr && hot_surface_has_art(res, control))
             continue;
         const int32_t x = control.x + res.offset_x;
         const int32_t y = control.y + res.offset_y;
-        if (!control.picture.empty()) {
+        if (stretched != nullptr || !control.picture.empty()) {
+            const IndexedPicture picture =
+                stretched != nullptr
+                    ? IndexedPicture{stretched->width, stretched->height, stretched->pixels}
+                    : IndexedPicture{
+                          control.picture_width, control.picture_height, control.picture
+                      };
             draw_picture(
                 surface,
                 palette,
-                {control.picture_width, control.picture_height, control.picture},
+                picture,
                 {x, y, control.width, control.height},
                 {0, 0, static_cast<int32_t>(surface.width), static_cast<int32_t>(surface.height)}
             );
@@ -2902,9 +2955,45 @@ void draw_pictures(renderer::Surface& surface, Resources& res) {
     }
 }
 
+/// The rows a text box's text stands below its top.
+constexpr int32_t kTextBoxDrop = 3;
+/// The light level the focused text box's text is drawn at.
+constexpr uint8_t kFocusedTextLight = 0x1e;
+/// The palette entry the cursor is drawn in, as it stands.
+constexpr std::size_t kCursorColor = 9;
+
+/// Returns the colour of the text cursor.
+///
+/// The battle room shows its picture's palette whole. The screens before it
+/// keep the game palette's first entries, the cursor's among them.
+///
+/// @param res the text box's screen resources
+/// @return the colour
+ScreenColor cursor_color(const Resources& res) {
+    const bool room = ui().screen == kScreenBattleroom;
+    const auto& palette = room                                  ? screen_palette(ui().base.screen)
+                          : res.screen.game_palette.has_value() ? *res.screen.game_palette
+                                                                : screen_palette(res.screen);
+    return {
+        palette[kCursorColor * 4U], palette[kCursorColor * 4U + 1], palette[kCursorColor * 4U + 2]
+    };
+}
+
+/// Draws the text boxes as 3.1c draws them.
+///
+/// The text starts at the box's left edge, three rows below its top. The
+/// focused box's is lit, and a bar one pixel wide and a row taller than the
+/// font stands after it. The bar does not blink, and stays inside the box
+/// when the text is longer than the box.
+///
+/// @param[in,out] surface the drawn screen
+/// @param[in,out] res screen resources
 void draw_text_boxes(renderer::Surface& surface, Resources& res) {
     auto& panel = res.panel;
     const std::string& composition = ui().composition;
+    const auto& font = res.screen.font;
+    const auto& palette = screen_palette(res.screen);
+    const int32_t line_height = formats::fnt::line_height(font);
     for (int32_t index = 1; index < panel.count; ++index) {
         const auto& control = panel.controls[static_cast<std::size_t>(index)];
         if (control.type != ControlType::text_box || control.active == 0)
@@ -2912,39 +3001,41 @@ void draw_text_boxes(renderer::Surface& surface, Resources& res) {
         paint_plain_text_box(surface, res, control);
         std::string text(control_text(control));
         const bool focused = index == panel.focus;
-        const bool cursor = focused && ((elapsed_ms() / 500U) & 1U) == 0;
-        const int32_t x = control.x + res.offset_x + 3;
-        const int32_t y = control.y + res.offset_y + 3;
-        const int32_t width = control.width - 4;
-        const int32_t height = control.height - 2;
+        const uint8_t light = focused ? kFocusedTextLight : 0;
+        const int32_t x = control.x + res.offset_x;
+        const int32_t y = control.y + res.offset_y + kTextBoxDrop;
+        const int32_t width = control.width - 1;
+        const int32_t height = control.height - kTextBoxDrop;
         // The input method's composition at the end of the focused box is
         // drawn in the modern fonts, as the characters it composes are,
         // and underlined.
-        if (focused && !composition.empty() && text.ends_with(composition)) {
+        const bool composed = focused && !composition.empty() && text.ends_with(composition);
+        if (composed)
             text.resize(text.size() - composition.size());
-            draw_text(surface, res, text, x, y, width, height);
-            const auto& palette = res.screen.background.palette.has_value()
-                                      ? *res.screen.background.palette
-                                      : res.screen.gui_palette;
-            const std::size_t ink =
-                static_cast<std::size_t>(renderer::fnt_font_ink(res.screen.font, palette)) * 4U;
-            const int32_t pen = renderer::draw_fnt_composition(
+        draw_text_in(surface, res, font, text, x, y, width, height, light);
+        if (!focused)
+            continue;
+        int32_t pen = x + renderer::measure_fnt_game_text(font, text, false);
+        if (composed) {
+            const std::size_t ink = static_cast<std::size_t>(
+                                        lit_entry(res, renderer::fnt_font_ink(font, palette), light)
+                                    ) *
+                                    4U;
+            pen = renderer::draw_fnt_composition(
                 surface,
-                res.screen.font,
+                font,
                 composition,
-                x + renderer::measure_fnt_game_text(res.screen.font, text, false),
+                pen,
                 y,
                 {palette[ink], palette[ink + 1], palette[ink + 2]},
                 palette,
                 {x, y, x + width - 1, y + height - 1}
             );
-            if (cursor && pen < x + width)
-                draw_text(surface, res, "_", pen, y, x + width - pen, height);
-            continue;
         }
-        if (cursor)
-            text += '_';
-        draw_text(surface, res, text, x, y, width, height);
+        const auto cursor = cursor_color(res);
+        fill(
+            surface, std::min(pen, x + width), y, 1, line_height + 1, cursor.r, cursor.g, cursor.b
+        );
     }
 }
 
@@ -2974,6 +3065,77 @@ void draw_sliders(renderer::Surface& surface, Resources& res) {
             res.hold.bar == index ? res.hold.part : oa::ui::gui_input::ScrollPart::none
         );
     }
+}
+
+/// Draws again the labels that lie over a slider listed before them.
+///
+/// 3.1c draws a panel's records in their order, so the lower edge of a word
+/// such as Energy covers the top of the slider under it. The sliders are
+/// drawn here after every label.
+///
+/// @param[in,out] surface the drawn screen
+/// @param res the battle room's resources
+void draw_labels_over_sliders(renderer::Surface& surface, const Resources& res) {
+    const auto& panel = res.panel;
+    const auto& font = res.screen.label_font;
+    const int32_t line_height = formats::fnt::line_height(font);
+    const auto at = [&panel](int32_t index) -> const Control& {
+        return panel.controls[static_cast<std::size_t>(index)];
+    };
+    for (int32_t index = 2; index < panel.count; ++index) {
+        const auto& label = at(index);
+        if (label.type != ControlType::label || label.active == 0)
+            continue;
+        const int32_t height = std::max<int32_t>(label.height, line_height);
+        bool covers = false;
+        for (int32_t before = 1; before < index && !covers; ++before) {
+            const auto& slider = at(before);
+            covers = slider.type == ControlType::slider && slider.active != 0 &&
+                     label.x < slider.x + slider.width && slider.x < label.x + label.width &&
+                     label.y < slider.y + slider.height && slider.y < label.y + height;
+        }
+        if (!covers)
+            continue;
+        const std::string_view text = control_text(label);
+        const int32_t room = label.width - renderer::measure_fnt_game_text(font, text, false);
+        int32_t left = 0;
+        if ((label.attributes & ui::gui_layout::attribute::right_aligned) != 0)
+            left = room;
+        else if ((label.attributes & ui::gui_layout::attribute::centered) != 0)
+            left = room / 2;
+        draw_text_in(
+            surface,
+            res,
+            font,
+            text,
+            label.x + res.offset_x + left,
+            label.y + res.offset_y,
+            label.width - left,
+            height
+        );
+    }
+}
+
+/// Lights the focused button or hot surface round its edge, over what the panel drew.
+///
+/// A label, a list and a text box show no light.
+///
+/// @param[in,out] surface the drawn screen
+/// @param res the panel's resources, its layout composed
+void draw_focus(renderer::Surface& surface, const Resources& res) {
+    const auto& panel = res.panel;
+    if (panel.focus <= 0 || panel.focus >= panel.count)
+        return;
+    const auto& control = panel.controls[static_cast<std::size_t>(panel.focus)];
+    if (control.active == 0 ||
+        (control.type != ControlType::button && control.type != ControlType::hot_surface))
+        return;
+    ui::gui_layout::Gadget record;
+    record.common.x = static_cast<int16_t>(control.x + res.offset_x);
+    record.common.y = static_cast<int16_t>(control.y + res.offset_y);
+    record.common.width = control.width;
+    record.common.height = control.height;
+    renderer::light_focus_marker(surface, res.screen, record);
 }
 
 void draw_message(renderer::Surface& surface, const Resources& res) {
@@ -3094,6 +3256,14 @@ void wheel_list(ScreenContext* ctx, Resources& res, int32_t hit, bool back) {
     notify_slider(ctx, res, bar);
 }
 
+/// Tells whether the battle room itself is the screen taking keys.
+///
+/// @return true while it shows and no dialog covers it
+bool battle_room_keys() noexcept {
+    const auto& state = ui();
+    return state.screen == kScreenBattleroom && state.base.loaded && &front() == &state.base;
+}
+
 bool click(ScreenContext* ctx, int32_t index, int32_t x, int32_t y, uint8_t button) {
     auto& res = front();
     auto& panel = res.panel;
@@ -3134,7 +3304,12 @@ bool click(ScreenContext* ctx, int32_t index, int32_t x, int32_t y, uint8_t butt
         return true;
     if (!panel_press(panel, index, button))
         return false;
-    (void)ctx;
+    // In the battle room the control pressed takes the focus, and with it the
+    // lit edge, from the chat line. What the press does may move the focus on.
+    if (battle_room_keys()) {
+        panel.focus = index;
+        ui().clicked_focus = index;
+    }
     dispatch(ctx);
     return true;
 }
@@ -3668,10 +3843,11 @@ void enter_battleroom(ScreenContext* ctx, void*) {
         (void)maps_select(nullptr, selected.c_str());
     }
     load_units();
-    local_info(state.lobby).memory_mb = kMachineMemoryMb;
+    local_info(state.lobby).memory_mb = shown_memory_mb(oa::platform::read_machine_traits().memory);
     lobby_enter_battleroom(state.lobby, state.base.panel);
     oa::ui::gui_input::mark_label_shadows(state.base.source.gadgets);
     state.in_lobby = true;
+    state.clicked_focus = kNoControl;
     // The engine's line is said again in each battle room entered.
     state.banner_said.clear();
     if (g_direct.stage == DirectStage::entering) {
@@ -3750,6 +3926,28 @@ Control* focused_text_box() noexcept {
         return nullptr;
     auto& control = panel.controls[static_cast<std::size_t>(panel.focus)];
     return control.type == ControlType::text_box ? &control : nullptr;
+}
+
+/// Returns the text box typed text goes to.
+///
+/// That is the focused one. In the battle room a control a press gave the
+/// focus passes it back to the chat line once something is typed, so a player
+/// who presses a button can go on talking; a control the keys moved the focus
+/// to keeps it.
+///
+/// @return the box; null when what is typed goes nowhere
+Control* typing_text_box() noexcept {
+    if (Control* focused = focused_text_box())
+        return focused;
+    auto& panel = front().panel;
+    if (!battle_room_keys() || panel.focus == kNoControl || panel.focus != ui().clicked_focus)
+        return nullptr;
+    const auto chat = panel_find(panel, "MESSAGE");
+    if (chat == kNoControl)
+        return nullptr;
+    panel.focus = chat;
+    panel.dirty = true;
+    return focused_text_box();
 }
 
 /// Tells whether a text box is the battle room's chat line, which takes
@@ -3904,14 +4102,6 @@ void move_battle_room_focus(Panel& panel, bool forward) noexcept {
         return;
     panel.focus = chosen;
     panel.dirty = true;
-}
-
-/// Tells whether the battle room itself is the screen taking keys.
-///
-/// @return true while it shows and no dialog covers it
-bool battle_room_keys() noexcept {
-    const auto& state = ui();
-    return state.screen == kScreenBattleroom && state.base.loaded && &front() == &state.base;
 }
 
 /// Tells whether a control's name is a prefix plus one slot digit.
@@ -4482,6 +4672,7 @@ int screen_event(ScreenContext* ctx, void*) {
         // and Shift+Tab.
         if (travel == Travel::next || travel == Travel::previous) {
             const bool forward = travel == Travel::next;
+            state.clicked_focus = kNoControl;
             if (battle_room_keys()) {
                 std::array<int32_t, kPanelControls> stops{};
                 const int32_t count =
@@ -4611,6 +4802,9 @@ renderer::Surface draw_base(Ui& state) {
     auto surface = render(res);
     draw_pictures(surface, res);
     draw_sliders(surface, res);
+    if (state.screen == kScreenBattleroom)
+        draw_labels_over_sliders(surface, res);
+    draw_focus(surface, res);
     if (state.screen == kScreenBattleroom) {
         draw_player_versions(surface, res, state.lobby);
         draw_presence_badges(surface, res, state.lobby);
@@ -4667,6 +4861,7 @@ void screen_draw(ScreenContext* ctx, void*) {
         surface = render(res);
         draw_pictures(surface, res);
         draw_sliders(surface, res);
+        draw_focus(surface, res);
         if (room_shows_round_dialog(state))
             draw_room_round_dialog(surface, state);
         else if (!covers_screen(res))
@@ -5411,8 +5606,10 @@ bool multiplayer_click(ScreenContext* ctx, const char* name, uint8_t button) noe
 
 void multiplayer_type(ScreenContext* ctx, const char* text) noexcept {
     remember_screen(ui(), ctx);
-    Control* control = focused_text_box();
-    if (control == nullptr || text == nullptr)
+    if (text == nullptr || text[0] == '\0')
+        return;
+    Control* control = typing_text_box();
+    if (control == nullptr)
         return;
     std::string value(control_text(*control));
     const std::size_t limit = text_box_limit(*control);
@@ -5429,7 +5626,8 @@ void multiplayer_type(ScreenContext* ctx, const char* text) noexcept {
 bool multiplayer_compose(const char* composition) noexcept {
     if (!ui().showing)
         return false;
-    Control* control = focused_text_box();
+    const bool composing = composition != nullptr && composition[0] != '\0';
+    Control* control = composing ? typing_text_box() : focused_text_box();
     if (control == nullptr || !takes_any_character(*control))
         return false;
     std::string value(control_text(*control));

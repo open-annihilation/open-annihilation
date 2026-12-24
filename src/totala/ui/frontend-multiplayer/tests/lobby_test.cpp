@@ -3029,6 +3029,12 @@ void test_open_service() {
 }
 
 void test_map_memory() {
+    using oa::ui::frontend_multiplayer::shown_memory_mb;
+    constexpr uint64_t megabyte = 1024 * 1024;
+    expect(shown_memory_mb(64 * megabyte) == 65, "64 MB shows as 65, as 3.1c counts it");
+    expect(shown_memory_mb(2047 * megabyte) == 2048, "just under 2 GB shows as 2048");
+    expect(shown_memory_mb(64 * 1024 * megabyte) == 2048, "64 GB shows as 2048, the most counted");
+    expect(shown_memory_mb(0) == 2048, "a machine that does not say shows the most");
     using oa::ui::frontend_multiplayer::map_memory_mb;
     expect(map_memory_mb(0) == 16 && map_memory_mb(0x3e6665) == 16, "small maps need 16 MB");
     expect(map_memory_mb(0x3e6666) == 24 && map_memory_mb(0x5fffff) == 24, "24 MB band");
@@ -5184,6 +5190,17 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
         remote_mem != nullptr && remote_mem->type == mp::ControlType::button && !remote_mem->grayed,
         "the host can change another OA machine's computer player"
     );
+    // Its side and team are its owner's to change, as in 3.1c.
+    for (const char* pattern : {"SIDE%d", "TEAMICONS%d"}) {
+        char owned_name[16];
+        std::snprintf(owned_name, sizeof owned_name, pattern, static_cast<int>(computer));
+        const auto* owned = mp::panel_control(remote.panel, owned_name);
+        expect(
+            owned != nullptr && owned->active != 0 && owned->grayed && !remote.press(owned_name),
+            "the host sees another machine's computer player's side and team grey"
+        );
+    }
+    expect(remote.lobby.computer_command_kind == 0, "nothing is asked of its owner for them");
     expect(remote.press(mem_name), "the host sets that computer player's difficulty");
     expect(
         remote.lobby.computer_command_kind == 4 && remote.lobby.computer_command_player == 0x402 &&

@@ -39,7 +39,7 @@ enum class ControlType : uint8_t {
 
 // Bits of Control.attributes that the lobby code sets.
 inline constexpr uint32_t kAttributeLabelText = 0x10;   // button converted to a label
-inline constexpr uint32_t kAttributeRemoteRow = 0x8000; // set on remote rows
+inline constexpr uint32_t kAttributeRemoteRow = 0x8000; // remote rows: named in the label font
 
 // Label colour index written to Control.color for warnings.
 inline constexpr int32_t kWarningColor = 0xc;
@@ -70,7 +70,7 @@ struct Control {
     /// Drawn as the GUI draws it, but takes no pointer and no press: the
     /// battle room's RES, which shows a screen size the settings choose.
     bool display_only{};
-    /// Light-table level a button's art is drawn at, 1..31; 0 draws it unlit.
+    /// Light-table level a button's art or a label's text is drawn at, 1..31; 0 draws it unlit.
     uint8_t light_level{};
     int16_t list_selection = 0;
     int16_t list_first = 0;

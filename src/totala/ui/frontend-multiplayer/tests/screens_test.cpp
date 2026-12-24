@@ -555,13 +555,31 @@ bool shows_grayed_at(
            shows_grayed(d, art, sequence->frames[frame], x, y);
 }
 
-/// Tells whether a line of text is drawn in the screen's font with its top-left corner at (x, y).
-bool shows_text(const Driver& d, const Art& art, std::string_view text, int32_t x, int32_t y) {
+/// Tells whether a line of text is drawn in a font with its top-left corner at (x, y).
+///
+/// @param d the driver, its frame drawn
+/// @param art the screen's art, whose palette and light table the text is drawn through
+/// @param font the font
+/// @param text the text
+/// @param x the text's left column
+/// @param y the text's top row
+/// @param light the light-table level the text is drawn at; 0 for unlit
+/// @return true when every pixel of the text matches
+bool shows_text_in(
+    const Driver& d,
+    const Art& art,
+    const oa::formats::fnt::Font& font,
+    std::string_view text,
+    int32_t x,
+    int32_t y,
+    std::size_t light = 0
+) {
     std::vector<uint8_t> pixels(640 * 480, 0);
     std::vector<uint8_t> coverage(640 * 480, 0);
-    (void)oa::formats::fnt::raster_text(
-        {640, 480, 640, pixels, coverage}, art.screen.font, text, x, y
-    );
+    (void)oa::formats::fnt::raster_text({640, 480, 640, pixels, coverage}, font, text, x, y);
+    if (light != 0)
+        for (auto& pixel : pixels)
+            pixel = art.screen.light_table[light * 256 + pixel];
     std::size_t compared = 0;
     for (std::size_t at = 0; at < coverage.size(); ++at) {
         if (coverage[at] == 0)
@@ -571,6 +589,11 @@ bool shows_text(const Driver& d, const Art& art, std::string_view text, int32_t 
             return false;
     }
     return compared > 0;
+}
+
+/// Tells whether a line of text is drawn in the screen's font with its top-left corner at (x, y).
+bool shows_text(const Driver& d, const Art& art, std::string_view text, int32_t x, int32_t y) {
+    return shows_text_in(d, art, art.screen.font, text, x, y);
 }
 
 /// Tells whether a screen rectangle shows the screen's background image unchanged.
@@ -654,8 +677,25 @@ bool shows_version(
     return compared > 0;
 }
 
-/// Tells whether a colour square shows a colour, 32xlogos stretched over its
-/// rectangle, around its version text.
+void stretch_model(
+    std::vector<uint8_t>& target,
+    int32_t target_width,
+    int32_t target_height,
+    const std::vector<uint8_t>& texels,
+    int32_t texel_width,
+    int32_t left,
+    int32_t top,
+    int32_t right,
+    int32_t bottom,
+    int32_t u0,
+    int32_t v0,
+    int32_t u1,
+    int32_t v1
+);
+
+/// Tells whether a colour square shows a colour around its version text:
+/// 32xlogos stretched from one texel in over all of its rectangle but the last
+/// column and row, which keep the room's picture.
 bool shows_color(
     const Driver& d,
     const Art& art,
@@ -668,18 +708,40 @@ bool shows_color(
     if (logo == nullptr || colors == nullptr || color >= colors->frames.size())
         return false;
     const auto version = version_text(art, *logo, text);
-    Compare part;
-    part.skip = &version.coverage;
-    return shows(compare_frame(
-        d.surface,
-        art.palette,
-        colors->frames[color],
-        logo->x,
-        logo->y,
-        logo->width,
-        logo->height,
-        part
-    ));
+    const auto& texels = colors->frames[color];
+    const int32_t width = logo->width;
+    const int32_t height = logo->height;
+    std::vector<uint8_t> face(static_cast<std::size_t>(width * height), 0);
+    stretch_model(
+        face,
+        width,
+        height,
+        texels.pixels,
+        texels.width,
+        0,
+        0,
+        width - 1,
+        height - 1,
+        1,
+        1,
+        texels.width - 1,
+        texels.height - 1
+    );
+    const auto& under = art.screen.background;
+    for (int32_t row = 0; row < height; ++row)
+        for (int32_t column = 0; column < width; ++column) {
+            const auto at = static_cast<std::size_t>(logo->y + row) * 640 +
+                            static_cast<std::size_t>(logo->x + column);
+            if (version.coverage[at] != 0)
+                continue;
+            const bool edge = row == height - 1 || column == width - 1;
+            const uint8_t* expected =
+                edge ? &under.rgb[at * 3]
+                     : &art.palette[face[static_cast<std::size_t>(row * width + column)] * 4U];
+            if (std::memcmp(&d.surface.rgb[at * 3], expected, 3) != 0)
+                return false;
+        }
+    return true;
 }
 
 /// Each option button and the shared stage art LOUNGE2.GUI's attributes and
@@ -970,6 +1032,7 @@ constexpr Underline kBattleRoomUnderlines[] = {
     {510, 516, 23},  // Metal
     {510, 514, 57},  // Energy
     {313, 319, 84},  // 640x480
+    {39, 44, 102},   // UNUSED on the second row
     {510, 515, 91},  // Dead Commander
     {510, 514, 131}, // Location
     {535, 538, 171}, // Mapping Mode, its i
@@ -1824,10 +1887,11 @@ bool check_player_timeout(Driver& d) {
         mp::multiplayer_modal_kind() == mp::ModalKind::none, "'n' answers No and closes YESORNO"
     );
     auto& room_panel = mp::multiplayer_panel();
-    // The 'n' the key types after it reaches nothing, though the chat line
-    // MESSAGE has the focus again; the next key's character reaches it.
+    // The 'n' the key types after it reaches nothing; the next key's
+    // character reaches the chat line MESSAGE from the row pressed last.
     expect(
-        room_panel.focus == mp::panel_find(room_panel, "MESSAGE"), "MESSAGE has the focus again"
+        room_panel.focus == mp::panel_find(room_panel, "PLAYER" + row),
+        "the row pressed last has the focus again"
     );
     d.text("n");
     expect(mp::panel_text(room_panel, "MESSAGE").empty(), "the answer's 'n' is not typed");
@@ -3744,6 +3808,108 @@ void check_player_row_focus(Driver& d) {
     (void)d.follow(mp::kScreenGameList, "Escape leaves the battle room while the ring shows");
 }
 
+/// The battle room's own row, other rows, chat line and lit edge stand as in
+/// 3.1c. Every place and colour is read from the original's own screen, with
+/// a host named Host.
+void check_room_drawn_as_original(Driver& d, const Art& art) {
+    if (!host_battleroom(d, "Duel", "Host"))
+        return;
+    auto& panel = mp::multiplayer_panel();
+    auto& lobby = mp::multiplayer_lobby();
+    const auto& small = art.screen.label_font;
+    d.frame();
+    expect(
+        shows_text_in(d, art, small, "Host", 9, 71, 24),
+        "the player's own name stands at the left of its row, lit"
+    );
+    expect(
+        shows_text_in(d, art, small, "UNUSED", 39, 91),
+        "an unused row's word is in the small letters, in the middle of its button"
+    );
+    // The chat line's cursor: a bar at its left end that does not blink.
+    const Rgb bar{144, 176, 168};
+    const auto cursor_at = [&](int32_t x) {
+        for (int32_t y = 444; y <= 458; ++y)
+            if (!pixel_is(d, x, y, bar))
+                return false;
+        return shows_background(d, art, x, 443, 1, 1) && shows_background(d, art, x, 459, 1, 1);
+    };
+    expect(cursor_at(21), "the empty chat line has a bar for a cursor");
+    expect(shows_background(d, art, 22, 444, 100, 15), "and nothing else");
+
+    // The button pressed last is lit round its edge, and the chat line's
+    // cursor goes until something is typed.
+    const auto* side = control("SIDE0");
+    if (side == nullptr)
+        return;
+    const auto edge = [&] { return pixel_at(d, side->x - 1, side->y + side->height / 2); };
+    const Rgb unlit = edge();
+    d.pointer_click(side->x + side->width / 2, side->y + side->height / 2);
+    d.frame();
+    expect(focused_name() == "SIDE0" && edge() != unlit, "the button pressed has its lit edge");
+    expect(shows_background(d, art, 21, 444, 100, 15), "the chat line has no cursor then");
+    d.text("hi");
+    d.frame();
+    expect(
+        focused_name() == "MESSAGE" && mp::panel_text(panel, "MESSAGE") == "hi" && edge() == unlit,
+        "what is typed after a press goes to the chat line, and the edge is dark again"
+    );
+    expect(
+        shows_text_in(d, art, art.screen.font, "hi", 21, 444, 30),
+        "what is typed is lit, from the box's left edge"
+    );
+    expect(
+        cursor_at(21 + static_cast<int32_t>(oa::formats::fnt::measure_text(art.screen.font, "hi"))),
+        "the cursor stands after what is typed"
+    );
+    mp::panel_set_text(panel, "MESSAGE", "");
+    expect(tab_until_name(d, "SIDE0"), "Next button reaches the side");
+    d.text("x");
+    expect(
+        focused_name() == "SIDE0" && mp::panel_text(panel, "MESSAGE").empty(),
+        "a button the keys moved to keeps the focus, and typing goes nowhere"
+    );
+
+    // Another player: its size is a label where the original has it. The
+    // computer player it runs has n/a there.
+    expect(mp::lobby_add_player(lobby, 0x700, "Join"), "a player joins");
+    auto* joined = mp::slot_info(lobby, mp::slot_for_player_id(lobby, 0x700));
+    if (joined == nullptr)
+        return;
+    joined->state = mp::kInfoStatePlaying;
+    joined->screen_width = 640;
+    joined->screen_height = 480;
+    lobby.game->gui_flags |= 1U;
+    d.frame();
+    d.frame();
+    expect(
+        shows_text_in(d, art, small, "640x480", 320, 91),
+        "another player's resolution stands where the original has it"
+    );
+    expect(
+        shows_text_in(d, art, small, "Join", 47, 91), "another player's name is in small letters"
+    );
+    joined->state = mp::kInfoStateDefeated;
+    lobby.game->gui_flags |= 1U;
+    d.frame();
+    d.frame();
+    expect(
+        mp::panel_text(panel, "RES1") == "n/a" && shows_text_in(d, art, small, "n/a", 332, 91),
+        "another machine's computer player has n/a under Resolution"
+    );
+    // The player's own Go? light holds R in the original: AI:Third underlines
+    // nothing there beside players named Host and Third.
+    expect(mp::lobby_add_player(lobby, 0x701, "RR"), "a player named by R alone joins");
+    lobby.game->gui_flags |= 1U;
+    d.frame();
+    d.frame();
+    const auto* named = control("PLAYER2");
+    expect(
+        named != nullptr && mp::panel_text(panel, "PLAYER2") == "RR" && named->quick_key == 0,
+        "no row takes the letter the player's own Go? light holds"
+    );
+}
+
 /// The client's Tab order leaves out the host's greyed controls, which stay
 /// on the panel, and Return on one of them sends nothing.
 void check_client_keys(Driver& d) {
@@ -4622,8 +4788,12 @@ int main() {
         auto& room_panel = mp::multiplayer_panel();
         const auto message_index = mp::panel_find(room_panel, "MESSAGE");
         const auto output_index = mp::panel_find(room_panel, "OUTPUT");
-        expect(room_panel.focus == message_index, "MESSAGE has the focus");
+        expect(
+            room_panel.focus == mp::panel_find(room_panel, "SIDE0"),
+            "the button pressed last has the focus"
+        );
         mp::multiplayer_type(&d.ctx, "hello");
+        expect(room_panel.focus == message_index, "typing gives MESSAGE the focus");
         d.key(0x0d);
         lobby.game->gui_flags |= 1U;
         d.frame();
@@ -5514,6 +5684,8 @@ int main() {
     remote->version_major = 3;
     remote->version_minor = 1;
     expect(d.click("READY0"), "the host gets ready");
+    // The light round READY0 reaches over the row under it.
+    mp::multiplayer_panel().focus = mp::panel_find(mp::multiplayer_panel(), "MESSAGE");
     room.game->gui_flags |= 1U;
     d.frame();
     d.frame();
@@ -5784,6 +5956,7 @@ int main() {
     check_launch_exit(d);
     check_engine_banner(d);
     check_screen_size_shown(d);
+    check_room_drawn_as_original(d, art);
     check_pack_maps(d);
     check_pack_map_page(d);
     check_bound_base_maps(d);

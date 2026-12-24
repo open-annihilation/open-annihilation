@@ -18,8 +18,12 @@ it moves the focus and types nothing, not even into the field it lands on.
 In the battle room the chat line has the keyboard when the room opens. Until
 Next button or Previous button is pressed, the arrow keys move as they have:
 through the lists, then each other player's row, then back to the chat line.
-Up and Down stay inside a list. Left and Right stay in the chat line. Nothing
-is drawn around the focused control.
+Up and Down stay inside a list. Left and Right stay in the chat line.
+
+A press on a button of the battle room gives it the keyboard and lights its
+edge, and the chat line's cursor goes, as in the original. Whatever is typed
+next still goes to the chat line, which takes the keyboard back. Return before
+that presses the button again, or opens the card of another player's row.
 
 Next button and Previous button then move through the player's own Ready,
 side, colour and team, then the options down the column as it stands:

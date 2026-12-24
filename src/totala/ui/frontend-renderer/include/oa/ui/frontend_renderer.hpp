@@ -424,6 +424,19 @@ void render_screen_into(
     std::vector<DrawFault>* faults = nullptr
 );
 
+/// Lights the focus marker's six outlines (focus_rings) round a record, inside the panel's root.
+///
+/// render_screen lights them round the record its presentations say has the
+/// focus. A screen that draws more over render_screen's surface, such as the
+/// battle room's colour squares, lights them itself once that is drawn.
+///
+/// @param[in,out] surface the drawn screen
+/// @param resources Resources from load_screen(), whose layout's first record is the root
+/// @param record the record
+void light_focus_marker(
+    Surface& surface, const ScreenResources& resources, const ui::gui_layout::Gadget& record
+);
+
 // 100 sparks. They walk 8-bit FrontendX pixels whose low nibble is >= 0xD
 // and stamp index 0xAA.
 inline constexpr std::size_t menu_spark_count = 100;

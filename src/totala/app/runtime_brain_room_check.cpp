@@ -10,7 +10,8 @@
 // Firm", its Mem cell shows Firm over the room's greyed Hard, and the
 // record carries that brain. 120 frames with that computer seated must not
 // read the game folder; the mean CPU time of those frames is printed. The
-// cell meets no control of the room but its row's empty screen-size column.
+// cell meets no control of the room but its row's screen-size column, whose
+// n/a it covers.
 // The notch on the computer's name opens
 // the brain menu, drawn as the room's list box, and Escape closes it. The
 // menu's built-in player gives "Built-in · Hard", its level before gives
@@ -617,8 +618,8 @@ void Runtime::check_brain_room() {
         );
         const mp::Control* res_control = mp::panel_control(mp::multiplayer_panel(), res_name);
         require(
-            res_control != nullptr && shown_text(*res_control).empty(),
-            "the row's screen-size column is not empty" + on
+            res_control != nullptr && shown_text(*res_control) == "n/a",
+            "the row's screen-size column does not read n/a under the button" + on
         );
         for (const mp::BattleRoomControl& control : room) {
             if (control.name == res_name || control.width <= 0 || control.height <= 0)

@@ -30,6 +30,14 @@ The host's Mutators button lives with the skirmish button in `runtime_mutator_bu
 
 A difference line on the presence card wraps when it is wider than the card, onto at most three lines (`presence_card_difference_lines`), and the last is cut with "..." when the rest does not fit. The presence card, after Rules, has one row a mutator of the host's set when the room has one. The first row is labelled "Mutators". "{item} ✓" when that player has the host's release. "{item}: not installed" or "{item}: another release here", in amber, when not. The host's own card marks every one ✓. A player who lacks one then reads, after the content difference lines, "Different from the host: no {name}." or "Different from the host: another release of {name}.", and "The game cannot start until {player} gets it, or the host turns it off."
 
+## The battle room as the original draws it
+
+The player's own name is a label at the left of its row, two rows lower than the button it replaces and lit at level 24. The other rows' names are buttons in the label font (`kAttributeRemoteRow`), centred down the button by the first font's line height. `control_make_label` moves a button that becomes a label two rows down, so another player's resolution stands there. A row that is not a playing human has n/a under Resolution. Under Mem. each machine sends its whole megabytes and one, 2048 from 2 GB up (`shown_memory_mb`); a computer's row has its level there in place of the original's n/a, since it can be pressed ([docs/brains](../../../../docs/brains/README.md)).
+
+The side and team of a computer player are its owner's alone to change, so the host sees another machine's grey. The host can still change the colour and level of one whose owner runs Open Annihilation.
+
+A colour square is stretched from one texel in and leaves the last column and row of its rectangle to the room's picture (`draw_picture`). The focused text box's text is lit at level 30, and its cursor is a bar that does not blink. A press on a button of the room moves the focus there and lights its edge; typing gives the focus back to the chat line (`typing_text_box`). The order over the panel is colour squares, sliders, the labels listed after a slider they reach, the lit edge, then the versions.
+
 ## State
 
 The helpers keep none. The caller passes the names and the rectangles and posts the lines. The room's list, the chat ring and the lock on the host's options stay with the battle room.

@@ -343,6 +343,12 @@ struct LobbyMaps {
     bool (*pack)(void* context, netgame::PresenceMapPack* out){};
 };
 
+/// Returns the memory, in MB, a machine shows under Mem. in the battle room.
+///
+/// @param physical_bytes The machine's physical memory in bytes; 0 when the system does not say.
+/// @return The whole megabytes and one, 2048 from 2 GB up and when not known, as 3.1c counts them.
+[[nodiscard]] uint16_t shown_memory_mb(uint64_t physical_bytes) noexcept;
+
 /// Returns the memory, in MB, a map needs by the size of its terrain file.
 ///
 /// @param terrain_bytes Size of the map's TNT file in bytes.
@@ -1022,7 +1028,7 @@ void lobby_compact_slots(Lobby& lobby) noexcept;
 /// @param[in,out] panel The battle room panel.
 void lobby_build_rows(Lobby& lobby, Panel& panel) noexcept;
 
-/// Converts a button into a label showing its caption, two pixels to the right.
+/// Converts a button into a label showing its caption, two pixels lower.
 ///
 /// @param[in,out] control Control to convert; other types are left alone.
 void control_make_label(Control& control) noexcept;

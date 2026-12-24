@@ -323,6 +323,36 @@ void test_first_draw_captions_and_label_keys() {
     CHECK(red_at(drawn, 5, 59) == 99);
 }
 
+// A button marked for the alternate font is captioned in the label font,
+// centred across by that font and down by the line height of the first one.
+void test_alternate_font_caption() {
+    namespace renderer = oa::ui::frontend_renderer;
+    constexpr uint8_t first_colour = 200;
+    constexpr uint8_t label_colour = 180;
+    auto resources = captioned_screen(60, 40, "I", first_colour);
+    oa::formats::fnt::Glyph small;
+    small.width = 1;
+    small.height = 2;
+    small.pixels.assign(2, label_colour);
+    small.coverage.assign(2, 1);
+    resources.label_font.glyphs['I'] = small;
+    for (const bool alternate : {false, true}) {
+        auto row = button("I", 5, alternate ? 20 : 0, 40, 10);
+        std::get<oa::ui::gui_layout::ButtonFields>(row.fields).text = "I";
+        row.common.attributes = static_cast<int32_t>(
+            oa::ui::gui_layout::attribute::centered |
+            (alternate ? oa::ui::gui_layout::attribute::alternate_font : 0U)
+        );
+        resources.layout.gadgets.push_back(row);
+    }
+    const auto drawn = renderer::render_screen(resources);
+    // The first font's 3 wide letter starts (39 - 3) / 2 + 1 in, the label
+    // font's 1 wide one (39 - 1) / 2 + 1; both (9 - 6) / 2 down.
+    CHECK(red_at(drawn, 5 + 19, 1) == first_colour && red_at(drawn, 5 + 21, 4) == first_colour);
+    CHECK(red_at(drawn, 5 + 20, 21) == label_colour && red_at(drawn, 5 + 20, 22) == label_colour);
+    CHECK(red_at(drawn, 5 + 20, 23) != label_colour && red_at(drawn, 5 + 19, 21) != first_colour);
+}
+
 // An in-game panel holds commongui.gaf in its own archive and the side's
 // interface art shared (ARMOPT's buttons): a button without art of its own
 // draws BUTTONS0's frames from there. Off the pointer and under it, it shows
@@ -1864,6 +1894,7 @@ int main() {
     test_art_keeps_frame_size();
     test_first_draw_fits_buttons_to_frames();
     test_first_draw_captions_and_label_keys();
+    test_alternate_font_caption();
     test_default_art_in_panel_archive();
     test_missing_frames_draw_nothing();
     test_hold_button_takes_default_art();
