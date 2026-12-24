@@ -36,8 +36,6 @@ enum class Mark : uint8_t {
     arrow_closed, ///< an arrow pointing right, 5 by 5
     arrow_open,   ///< an arrow pointing down, 5 by 5
     choice_arrow, ///< a drop-down's arrow, 7 by 4
-    magnifier,    ///< a search field's magnifier, 7 by 7
-    key,          ///< a signing key, 7 by 7
 };
 
 /// Which of the button looks a button is drawn in. Every look has rounded
@@ -270,20 +268,6 @@ enum class ChipState : uint8_t {
     tag,
 };
 
-/// A state icon: a shape the kit draws at the canvas's own pixels, never
-/// from a picture or a one-bit mark, so that it is as crisp at 2x, 3x and
-/// 150% as at 1x (draw_state_icon). The four action icons are rings and
-/// strokes in one colour. The OA badge and the bone are filled shapes in
-/// their own colours.
-enum class StateIcon : uint8_t {
-    circled_check,    ///< a check in a ring: installed and up to date
-    circled_up_arrow, ///< an arrow pointing up in a ring: installed, with an update
-    download_arrow,   ///< an arrow pointing down into a tray: not installed, to get
-    key,              ///< a key, bow and shaft and teeth, with no ring: a registry's signing key
-    oa,               ///< the OA badge: a rounded plate and the letters, in their own colours
-    bone,             ///< a dog bone: off-white with a dark outline, in its own colours
-};
-
 /// A maker's mark drawn under a list row's state icon, or on a registry card.
 enum class MakerMark : uint8_t {
     open_annihilation, ///< the OA badge
@@ -378,7 +362,17 @@ struct ListRowLook {
     /// the row has one. None when unset. The row's height does not grow.
     std::optional<MakerMark> maker{};
     std::vector<ChipLook> tags{}; ///< chips on the line after the last line
-    bool selected{};              ///< the row is the chosen one: the accent tint and outline
+    /// The side of the square button the chip's state icon stands in, in
+    /// points. The button has a face while the icon says get or update and
+    /// can act; any other icon stands in the same square without one, so a
+    /// list's icons line up. A maker's mark then stands left of the square.
+    /// 0 draws the icon alone.
+    int32_t icon_button{0};
+    /// The most lines the title takes, in a row with a spacing. A title too
+    /// wide for one line wraps, leaves its byline out, and takes the room of
+    /// the lines under it where the row cannot hold them all.
+    int32_t title_lines{1};
+    bool selected{}; ///< the row is the chosen one: the accent tint and outline
     /// The chosen row drawn as a nav entry: the list's selected fill and the
     /// lime bar, and no accent outline. The keyboard focus keeps its own ring.
     bool selection_bar{false};

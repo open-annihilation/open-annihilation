@@ -6,8 +6,8 @@
 // 640x480 (1x), 1920x1080 (2x) and 2560x1440 (2x). At each frame: every
 // part lies inside the window; no two controls meet, nor their press areas;
 // every action of the selected entry is a control (Compact: on its details
-// page, MORE's open); UPDATE ALL is one on the Updates tab, over its list
-// beside the same filters as Mods, and CLOSE on the list; Compact's details
+// page, MORE's open); UPDATE ALL is one on the Updates tab, over its list,
+// and CLOSE on the list; Compact's details
 // page has BACK instead, and no breadcrumb. The header's
 // refresh icon is present and SETTINGS is not a footer button; Tab
 // follows the declared order and the arrows reach every control that takes
@@ -26,6 +26,7 @@
 #include "oa/formats/content_needs.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/kit/artless.hpp"
+#include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -46,6 +47,7 @@
 #include <cstdlib>
 #include <deque>
 #include <initializer_list>
+#include <iostream>
 #include <map>
 #include <optional>
 #include <regex>
@@ -242,18 +244,18 @@ int declared_place(std::string_view name) {
         return 0;
     if (name == "library.search")
         return 1;
-    if (name == "library.filter" || starts(name, "library.filter.") ||
-        starts(name, "library.tag.") || name == "library.tags" ||
+    if (starts(name, "library.filter.") || name == "library.tags" ||
         starts(name, "library.replays.filter."))
         return 2;
     if (name == "library.action.update-all" || name == "library.list" ||
         name == "library.replays.kind" || name == "library.replays.sort" ||
-        name == "library.replays.planet" || starts(name, "library.replays.source."))
+        name == "library.replays.planet" || name == "library.action.try-again")
         return 3;
-    // Sign in and Sign out sit on the source row, above the kind and sort
-    // menus, so they share that place rather than the card's actions.
-    if (name == "library.action.sign-in" || name == "library.action.sign-out")
-        return 3;
+    // Sign in and Sign out sit on the source row, over the filters, so they
+    // share that place rather than the card's actions.
+    if (name == "library.action.sign-in" || name == "library.action.sign-out" ||
+        starts(name, "library.replays.source."))
+        return 2;
     if (starts(name, "library.games.") || name == "library.action" ||
         starts(name, "library.action.") || name == "library.active.unload" ||
         name == "library.active.search" || name == "library.active.change" ||
@@ -816,17 +818,16 @@ void check_frame(const fixture::NamedFrame& named) {
     const kit::DisplayList updates_list = laid_out(updates, state, frame);
     const kit::Control* update_all = fixture::named(updates_list, "library.action.update-all");
     OA_CHECK(update_all != nullptr && update_all->enabled);
-    // UPDATE ALL sits over the list, and the filters are the Mods tab's.
+    // UPDATE ALL sits over the list, which holds the updates and nothing to
+    // filter them by.
     const kit::Control* updates_pane = fixture::named(updates_list, "library.list");
     OA_CHECK(
         updates_pane != nullptr && update_all != nullptr &&
         update_all->rect.y + update_all->rect.height <= updates_pane->rect.y
     );
     for (const std::string_view word : {"all", "new", "installed", "updates"})
-        OA_CHECK(fixture::named(updates_list, "library.filter." + std::string(word)) != nullptr);
-    OA_CHECK(fixture::named(updates_list, "library.filter") == nullptr);
-    const kit::Control* chosen = fixture::named(updates_list, "library.filter.updates");
-    OA_CHECK(chosen != nullptr && chosen->checked && chosen->text == "Updates (3)");
+        OA_CHECK(fixture::named(updates_list, "library.filter." + std::string(word)) == nullptr);
+    OA_CHECK(fixture::named(updates_list, "library.tags") == nullptr);
     OA_CHECK(fixture::named(updates_list, "library.refresh") != nullptr);
     OA_CHECK(fixture::named(updates_list, "library.settings") == nullptr);
     OA_CHECK(fixture::named(updates_list, "library.close") != nullptr);
@@ -1619,8 +1620,8 @@ void tab_follows_the_declared_order() {
     const std::vector<std::string> compact_order{
         "library.tabs",
         "library.search",
-        "library.filters",
         "library.tags",
+        "library.filters",
         "library.list",
         "library.details",
         "library.close",
@@ -2015,7 +2016,7 @@ void row_icons_are_get_and_update() {
         OA_CHECK(update->kind == kit::ControlKind::button && update->enabled);
         OA_CHECK(update->text == "Update" && !update->focusable);
         OA_CHECK(kit::wholly_in(update->rect, row->rect));
-        OA_CHECK(update->rect.width == kit::compact_metrics.state_icon_side);
+        OA_CHECK(update->rect.width >= 2 * kit::compact_metrics.state_icon_side);
         OA_CHECK(kit::hit(list, centre_of(*update)) == update->id);
         OA_CHECK(fixture::named(list, "library.row.fixture-core.bastion.get") == nullptr);
         OA_CHECK(fixture::named(list, "library.row.fixture-core.bastion.update") == nullptr);
@@ -2366,123 +2367,111 @@ const kit::PillLook* pill_named(const kit::DisplayList& list, std::string_view n
     return nullptr;
 }
 
-/// The section list shows the filters and the tab's tags at every size.
-/// Their text keeps the count in brackets, the open one is the selected
-/// entry, and a press chooses a filter or a tag. A tag under the
-/// description does the same. The list draws its own focus ring.
-void filters_and_tags() {
-    const std::vector<fixture::NamedFrame> all = fixture::frames();
-    lib::Library library = with_ridge();
-    lib::ScreenState state;
-    kit::DisplayList list = laid_out(library, state, all[0].frame);
-    OA_CHECK(fixture::named(list, "library.filter") == nullptr);
-    OA_CHECK(fixture::named(list, "library.filter.installed") != nullptr);
-    OA_CHECK(fixture::named(list, "library.tag.balance") != nullptr);
-    const kit::Control* all_item = fixture::named(list, "library.filter.all");
-    OA_CHECK(all_item != nullptr && all_item->text == "All (11)");
-    const kit::Control* new_item = fixture::named(list, "library.filter.new");
-    OA_CHECK(new_item != nullptr && new_item->text == "New (3)");
-    OA_EXPECT_NONE(name_problems(list), "section list");
-    OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), "section list");
-    // The extra Games section leaves the lower filters below Compact's fold.
-    OA_CHECK(
-        all_item != nullptr &&
-        lib::library_wheel(library, state, list, centre_of(*all_item), -3.0F).redraw
-    );
-    list = laid_out(library, state, all[0].frame);
-    static_cast<void>(click(library, state, list, "library.filter.installed"));
-    OA_CHECK(lib::shown_filter(library) == lib::Filter::installed);
-    // Each tab keeps its own: Updates still opens on Updates, and Mods keeps Installed.
-    lib::set_tab(library, lib::Tab::updates);
-    OA_CHECK(lib::shown_filter(library) == lib::Filter::updates);
-    lib::set_tab(library, lib::Tab::mods);
-    OA_CHECK(lib::shown_filter(library) == lib::Filter::installed);
+/// Opens a drop-down and chooses one of its items.
+///
+/// @param library the model
+/// @param state the screen's state
+/// @param frame the frame
+/// @param field the drop-down's name
+/// @param word the item's word
+/// @return true when the item was there to press
+bool choose(
+    lib::Library& library,
+    lib::ScreenState& state,
+    const kit::Frame& frame,
+    std::string_view field,
+    std::string_view word
+) {
+    static_cast<void>(click(library, state, laid_out(library, state, frame), field));
+    const kit::DisplayList open = laid_out(library, state, frame);
+    const std::string item = std::string(field) + "." + std::string(word);
+    if (fixture::named(open, item) == nullptr)
+        return false;
+    static_cast<void>(click(library, state, open, item));
+    return true;
+}
 
-    lib::Library wide = with_ridge();
-    lib::ScreenState wide_state;
-    kit::DisplayList wide_list = laid_out(wide, wide_state, all[1].frame);
-    const kit::Control* all_pill = fixture::named(wide_list, "library.filter.all");
-    const kit::NavEntry* all_look = nav_named(wide_list, "library.filter.all");
-    OA_CHECK(all_pill != nullptr && all_pill->checked && all_pill->text == "All (11)");
-    OA_CHECK(all_look != nullptr && all_look->selected && all_look->caption == "All");
-    OA_CHECK(all_look != nullptr && all_look->count == "11");
-    const kit::Control* new_pill = fixture::named(wide_list, "library.filter.new");
-    const kit::NavEntry* new_look = nav_named(wide_list, "library.filter.new");
-    OA_CHECK(new_pill != nullptr && !new_pill->checked && new_pill->text == "New (3)");
-    OA_CHECK(new_look != nullptr && !new_look->selected && new_look->caption == "New");
-    const kit::Control* updates_pill = fixture::named(wide_list, "library.filter.updates");
-    OA_CHECK(
-        updates_pill != nullptr && !updates_pill->checked &&
-        updates_pill->text == lib::filter_caption(wide, lib::Filter::updates)
-    );
-    const kit::Control* balance = fixture::named(wide_list, "library.tag.balance");
-    const kit::NavEntry* balance_look = nav_named(wide_list, "library.tag.balance");
-    OA_CHECK(balance != nullptr && !balance->checked && balance->text.starts_with("balance ("));
-    OA_CHECK(
-        balance_look != nullptr && !balance_look->selected && balance_look->caption == "balance"
-    );
-    const kit::PillLook* detail_look = pill_named(wide_list, "library.detail.tag.balance");
-    OA_CHECK(detail_look != nullptr && detail_look->state == kit::PillState::tag);
-    OA_CHECK(all_pill != nullptr && all_pill->kind == kit::ControlKind::tab);
-    if (all_pill != nullptr && balance != nullptr) {
-        wide_state.interaction.focus_shown = true;
-        wide_state.interaction.focused = all_pill->id;
-        wide_state.interaction.hovered = balance->id;
-        wide_list = laid_out(wide, wide_state, all[1].frame);
-        const kit::NavEntry* focused_all = nav_named(wide_list, "library.filter.all");
-        const kit::NavEntry* hovered_tag = nav_named(wide_list, "library.tag.balance");
-        OA_CHECK(focused_all != nullptr && focused_all->focused);
-        OA_CHECK(hovered_tag != nullptr && hovered_tag->hovered);
-        bool ring = false;
-        for (const kit::Item& item : wide_list.items)
-            ring = ring || item.role == kit::Role::focus_ring;
-        OA_CHECK(!ring);
-        wide_state.interaction = {};
+/// The filters stand over the list at every size, and the tags in a
+/// drop-down after them. The section list holds the tabs alone. A filter
+/// reads its count in brackets, the open one is the filled pill, and a press
+/// chooses it. A tag under the description chooses that tag too, and All in
+/// the drop-down lets it go.
+void filters_and_tags() {
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        const kit::Frame& frame = named.frame;
+        lib::Library library = with_ridge();
+        lib::ScreenState state;
+        kit::DisplayList list = laid_out(library, state, frame);
+        const kit::Control* pane = fixture::named(list, "library.list");
+        const kit::Control* tags = fixture::named(list, "library.tags");
+        const kit::Control* last_tab = fixture::named(list, "library.tab.registries");
+        OA_CHECK(pane != nullptr && tags != nullptr && last_tab != nullptr);
+        if (pane == nullptr || tags == nullptr || last_tab == nullptr)
+            continue;
+        for (const auto& [word, text] :
+             {std::pair<std::string_view, std::string>{"all", "All (11)"},
+              {"new", "New (3)"},
+              {"installed", lib::filter_caption(library, lib::Filter::installed)},
+              {"updates", lib::filter_caption(library, lib::Filter::updates)}}) {
+            const std::string name = "library.filter." + std::string(word);
+            const kit::Control* filter = fixture::named(list, name);
+            const kit::PillLook* look = pill_named(list, name);
+            OA_CHECK(filter != nullptr && look != nullptr);
+            if (filter == nullptr || look == nullptr)
+                continue;
+            // Whole, over the list and right of the tabs, never under them.
+            OA_CHECK(filter->text == text && look->text == text);
+            OA_CHECK(filter->rect.y + filter->rect.height <= pane->rect.y);
+            OA_CHECK(filter->rect.x > last_tab->rect.x + last_tab->rect.width);
+            OA_CHECK(filter->checked == (word == "all"));
+            OA_CHECK((look->state == kit::PillState::active) == (word == "all"));
+        }
+        OA_CHECK(tags->rect.y + tags->rect.height <= pane->rect.y);
+        OA_EXPECT_NONE(name_problems(list), named.name + " filters");
+        OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), named.name + " filters");
+
+        static_cast<void>(click(library, state, list, "library.filter.installed"));
+        OA_CHECK(lib::shown_filter(library) == lib::Filter::installed);
+        // Each tab keeps its own: Updates still opens on Updates, and Mods
+        // keeps Installed.
+        lib::set_tab(library, lib::Tab::updates);
+        OA_CHECK(lib::shown_filter(library) == lib::Filter::updates);
+        lib::set_tab(library, lib::Tab::mods);
+        OA_CHECK(lib::shown_filter(library) == lib::Filter::installed);
+        lib::set_filter(library, lib::Filter::all);
+
+        OA_CHECK(choose(library, state, frame, "library.tags", "balance"));
+        OA_CHECK(library.tag == "balance");
+        list = laid_out(library, state, frame);
+        const kit::ChoiceLook* field = nullptr;
+        tags = fixture::named(list, "library.tags");
+        for (const kit::Item& item : list.items)
+            if (tags != nullptr && item.control == tags->id)
+                if (const auto* look = std::get_if<kit::ChoiceLook>(&item.look))
+                    field = look;
+        OA_CHECK(field != nullptr && field->text == "balance");
+        OA_CHECK(choose(library, state, frame, "library.tags", "all"));
+        OA_CHECK(library.tag.empty());
+        if (frame.size_class == kit::SizeClass::compact)
+            continue;
+        // The details' tag chooses and lets go as the drop-down does.
+        list = laid_out(library, state, frame);
+        const kit::PillLook* detail = pill_named(list, "library.detail.tag.balance");
+        OA_CHECK(detail != nullptr && detail->state == kit::PillState::tag);
+        static_cast<void>(click(library, state, list, "library.detail.tag.balance"));
+        OA_CHECK(library.tag == "balance");
+        list = laid_out(library, state, frame);
+        static_cast<void>(click(library, state, list, "library.detail.tag.balance"));
+        OA_CHECK(library.tag.empty());
+        list = laid_out(library, state, frame);
+        static_cast<void>(click(library, state, list, "library.filter.new"));
+        OA_CHECK(lib::shown_filter(library) == lib::Filter::newest);
+        OA_CHECK(
+            !library.visible.empty() &&
+            library.entries[library.visible.front()].id.key == "dunes" &&
+            library.visible.size() == 3
+        );
     }
-    // Replays in the section list moves the tags down a row: the focus,
-    // moved onto the tag as Tab moves it, brings it into view first.
-    const auto bring_balance = [&] {
-        if (const kit::Control* tag = fixture::named(wide_list, "library.tag.balance"))
-            wide_state.interaction.focused = tag->id;
-        wide_list = laid_out(wide, wide_state, all[1].frame);
-        wide_state.interaction.focused = kit::no_control;
-    };
-    wide_list = laid_out(wide, wide_state, all[1].frame);
-    bring_balance();
-    static_cast<void>(click(wide, wide_state, wide_list, "library.tag.balance"));
-    OA_CHECK(wide.tag == "balance");
-    wide_list = laid_out(wide, wide_state, all[1].frame);
-    const kit::Control* balance_on = fixture::named(wide_list, "library.tag.balance");
-    const kit::NavEntry* balance_on_look = nav_named(wide_list, "library.tag.balance");
-    OA_CHECK(balance_on != nullptr && balance_on->checked);
-    OA_CHECK(balance_on_look != nullptr && balance_on_look->selected);
-    OA_CHECK(pill_named(wide_list, "library.detail.tag.balance") != nullptr);
-    static_cast<void>(click(wide, wide_state, wide_list, "library.detail.tag.balance"));
-    OA_CHECK(wide.tag.empty());
-    wide_list = laid_out(wide, wide_state, all[1].frame);
-    static_cast<void>(click(wide, wide_state, wide_list, "library.detail.tag.balance"));
-    OA_CHECK(wide.tag == "balance");
-    wide_list = laid_out(wide, wide_state, all[1].frame);
-    bring_balance();
-    static_cast<void>(click(wide, wide_state, wide_list, "library.tag.balance"));
-    OA_CHECK(wide.tag.empty());
-    wide_list = laid_out(wide, wide_state, all[1].frame);
-    static_cast<void>(click(wide, wide_state, wide_list, "library.filter.updates"));
-    OA_CHECK(lib::shown_filter(wide) == lib::Filter::updates);
-    wide_list = laid_out(wide, wide_state, all[1].frame);
-    const kit::Control* updates_on = fixture::named(wide_list, "library.filter.updates");
-    const kit::NavEntry* updates_on_look = nav_named(wide_list, "library.filter.updates");
-    OA_CHECK(
-        updates_on != nullptr && updates_on->checked &&
-        updates_on->text == lib::filter_caption(wide, lib::Filter::updates)
-    );
-    OA_CHECK(updates_on_look != nullptr && updates_on_look->selected);
-    static_cast<void>(click(wide, wide_state, wide_list, "library.filter.new"));
-    OA_CHECK(lib::shown_filter(wide) == lib::Filter::newest);
-    OA_CHECK(
-        !wide.visible.empty() && wide.entries[wide.visible.front()].id.key == "dunes" &&
-        wide.visible.size() == 3
-    );
 }
 
 /// Tells whether a drawn text starts with a prefix.
@@ -3070,14 +3059,11 @@ void registries_tab_lists_every_registry() {
         OA_CHECK(built_in_pill != nullptr && core_row != nullptr && core_title_item != nullptr);
         if (built_in_pill != nullptr && core_title_item != nullptr && core_key != nullptr) {
             const auto* pill_look = std::get_if<kit::PillLook>(&built_in_pill->look);
-            OA_CHECK(pill_look != nullptr && pill_look->state == kit::PillState::neutral);
-            OA_CHECK(
-                built_in_pill->rect.y < core_title_item->rect.y + core_title_item->rect.height
-            );
-            OA_CHECK(built_in_pill->rect.y + built_in_pill->rect.height > core_title_item->rect.y);
-            OA_CHECK(
-                built_in_pill->rect.x >= core_title_item->rect.x + core_title_item->rect.width
-            );
+            OA_CHECK(pill_look != nullptr && pill_look->state == kit::PillState::tag);
+            // Under the name, where it starts, with the key after it.
+            const kit::Rect& last_title = core_title_lines.back()->rect;
+            OA_CHECK(built_in_pill->rect.y >= last_title.y + last_title.height);
+            OA_CHECK(built_in_pill->rect.x == core_title_item->rect.x);
             OA_CHECK(built_in_pill->rect.x + built_in_pill->rect.width <= core_key->rect.x);
         }
         std::vector<kit::Rect> cards;
@@ -3735,7 +3721,7 @@ void maker_marks_follow_the_registry() {
         OA_CHECK(row->name == name);
         OA_CHECK(row->text == text);
         OA_CHECK(look->maker == mark);
-        OA_CHECK(row->rect.height == package_row_height(kit::SizeClass::regular));
+        OA_CHECK(row->rect.height >= package_row_height(kit::SizeClass::regular));
     };
 
     const kit::DisplayList ridge = shown(lib::Tab::mods, "ridge");
@@ -3750,10 +3736,16 @@ void maker_marks_follow_the_registry() {
         fixture::named(ridge, "library.row.fixture-core.ridge.update");
     OA_CHECK(ridge_row != nullptr && ridge_update != nullptr);
     if (ridge_row != nullptr && ridge_update != nullptr) {
-        const int32_t side = kit::compact_metrics.state_icon_side;
-        const int32_t offset = (ridge_row->rect.height - 2 * side) / 2;
-        OA_CHECK(ridge_update->rect.y == ridge_row->rect.y + offset);
-        OA_CHECK(ridge_update->rect.height == side && ridge_update->rect.width == side);
+        // Its button is centred down the row, the mark left of it.
+        const kit::ListRowLook* look = row_look_named(ridge, "library.row.fixture-core.ridge");
+        OA_CHECK(look != nullptr);
+        if (look != nullptr) {
+            const kit::Rect mark = kit::list_row_maker_rect(ridge_row->rect, *look);
+            OA_CHECK(mark.width > 0 && mark.x + mark.width <= ridge_update->rect.x);
+        }
+        const int32_t above = ridge_update->rect.y - ridge_row->rect.y;
+        const int32_t under = ridge_row->rect.height - above - ridge_update->rect.height;
+        OA_CHECK(above >= 0 && under >= above && under - above <= 1);
     }
     expect_mark(
         shown(lib::Tab::mods, "bastion"),
@@ -3803,7 +3795,7 @@ void maker_marks_follow_the_registry() {
     for (const fixture::NamedFrame& named : fixture::frames()) {
         const kit::DisplayList list = laid_out(library, {}, named.frame);
         const kit::Control* row = fixture::named(list, "library.row.fixture-core.ridge");
-        OA_CHECK(row != nullptr && row->rect.height == package_row_height(named.frame.size_class));
+        OA_CHECK(row != nullptr && row->rect.height >= package_row_height(named.frame.size_class));
     }
 
     for (lib::Registry& registry : library.inputs.registries) {
@@ -3828,8 +3820,9 @@ void maker_marks_follow_the_registry() {
                 continue;
             if (*chip->icon == kit::StateIcon::oa) {
                 ++oa_marks;
-                OA_CHECK(item.rect.x == core_key->rect.x);
-                OA_CHECK(item.rect.y == core_key->rect.y + core_key->rect.height);
+                // In one row under the name, the mark before the key.
+                OA_CHECK(item.rect.x + item.rect.width <= core_key->rect.x);
+                OA_CHECK(item.rect.y == core_key->rect.y);
                 OA_CHECK(item.rect.width == core_key->rect.width);
             } else if (*chip->icon == kit::StateIcon::bone) {
                 ++bone_marks;
@@ -5268,7 +5261,6 @@ void mutator_rows_show_badges_chips_and_icons() {
         const kit::DisplayList list = laid_out(library, {}, named.frame);
         OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), named.name + " mutator badges");
         const bool compact = named.frame.size_class == kit::SizeClass::compact;
-        const bool regular = named.frame.size_class == kit::SizeClass::regular;
         const bool large = named.frame.size_class == kit::SizeClass::large;
         // The row's badge: as tall as Kit 2's row leaves inside the inset, at most the badge's side.
         const int32_t badge_side = std::min(
@@ -5388,33 +5380,7 @@ void mutator_rows_show_badges_chips_and_icons() {
                         OA_CHECK(chip.text != wide->tags[0].text);
                 }
             }
-            const kit::NavLook* nav = nullptr;
-            for (const kit::Item& item : list.items) {
-                if (item.role != kit::Role::nav)
-                    continue;
-                if (const auto* look = std::get_if<kit::NavLook>(&item.look);
-                    look != nullptr && !look->entries.empty())
-                    nav = look;
-            }
-            OA_CHECK(nav != nullptr);
-            if (nav != nullptr) {
-                bool economy = false;
-                bool balance = false;
-                for (const kit::NavEntry& entry : nav->entries) {
-                    if (entry.caption.starts_with("Economy")) {
-                        economy = true;
-                        OA_CHECK(entry.tag == kit::TagIcon::economy);
-                    }
-                    if (entry.caption.starts_with("balance")) {
-                        balance = true;
-                        OA_CHECK(!entry.tag.has_value());
-                    }
-                    if (entry.caption.starts_with("custom"))
-                        OA_CHECK(!entry.tag.has_value());
-                }
-                OA_CHECK(economy);
-                OA_CHECK(balance);
-            }
+            OA_CHECK(fixture::named(list, "library.tags") != nullptr);
         }
         if (compact) {
             const kit::ListRowLook* keep =
@@ -5445,24 +5411,6 @@ void mutator_rows_show_badges_chips_and_icons() {
             OA_CHECK(both != nullptr && both->by == "· needs North Tower");
             OA_CHECK(both == nullptr || both->by_colour == kit::colour::lock);
         }
-        if (regular) {
-            const kit::NavEntry* economy = nav_named(list, "library.tag.economy");
-            OA_CHECK(
-                economy != nullptr && economy->icon_side > 0 &&
-                economy->tag == kit::TagIcon::economy
-            );
-            const kit::NavEntry* commanders = nav_named(list, "library.tag.commanders");
-            OA_CHECK(
-                commanders != nullptr && commanders->icon_side > 0 &&
-                commanders->tag == kit::TagIcon::commanders
-            );
-            const kit::NavEntry* custom = nav_named(list, "library.tag.custom");
-            if (custom != nullptr)
-                OA_CHECK(!custom->tag.has_value());
-            const kit::NavEntry* balance = nav_named(list, "library.tag.balance");
-            if (balance != nullptr)
-                OA_CHECK(!balance->tag.has_value());
-        }
     }
 
     lib::Library odd = library;
@@ -5475,12 +5423,6 @@ void mutator_rows_show_badges_chips_and_icons() {
     lib::ScreenState mods_state;
     mods_state.reveal_row = mutator_place(mods, "quarry");
     const kit::DisplayList mods_list = laid_out(mods, mods_state, regular);
-    for (const kit::Control& control : mods_list.controls) {
-        if (!control.name.starts_with("library.tag."))
-            continue;
-        const kit::NavEntry* entry = nav_named(mods_list, control.name);
-        OA_CHECK(entry != nullptr && !entry->tag.has_value());
-    }
     const kit::ListRowLook* quarry = row_look_named(mods_list, "library.row.fixture-core.quarry");
     OA_CHECK(quarry != nullptr && !quarry->badge_tag.has_value());
 }
@@ -5965,8 +5907,6 @@ void brains_tab_holds_its_invariants() {
             OA_CHECK(whole);
 
         const bool compact = named.frame.size_class == kit::SizeClass::compact;
-        const bool regular = named.frame.size_class == kit::SizeClass::regular;
-        const bool large = named.frame.size_class == kit::SizeClass::large;
         kit::DisplayList shown;
         const kit::ListRowLook* built_in =
             reveal_brain(library, named.frame, lib::built_in_brain_key, shown);
@@ -6013,35 +5953,10 @@ void brains_tab_holds_its_invariants() {
             OA_CHECK(rush != nullptr && rush->state == kit::ChipState::tag);
         }
 
-        if (regular) {
-            const kit::NavEntry* economy = nav_named(list, "library.tag.economy");
-            const kit::NavEntry* rush = nav_named(list, "library.tag.rush");
-            OA_CHECK(
-                economy != nullptr && economy->caption == "Economy" && !economy->tag.has_value()
-            );
-            OA_CHECK(rush != nullptr && rush->caption == "Rush" && !rush->tag.has_value());
-        }
-        if (large) {
-            const kit::NavLook* nav = nullptr;
-            for (const kit::Item& item : list.items) {
-                if (item.role != kit::Role::nav)
-                    continue;
-                if (const auto* look = std::get_if<kit::NavLook>(&item.look);
-                    look != nullptr && !look->entries.empty())
-                    nav = look;
-            }
-            OA_CHECK(nav != nullptr);
-            if (nav != nullptr) {
-                bool economy = false;
-                for (const kit::NavEntry& entry : nav->entries) {
-                    if (!entry.caption.starts_with("Economy"))
-                        continue;
-                    economy = true;
-                    OA_CHECK(!entry.tag.has_value());
-                }
-                OA_CHECK(economy);
-            }
-        }
+        lib::Library tagged = library;
+        lib::ScreenState tagged_state;
+        OA_CHECK(choose(tagged, tagged_state, named.frame, "library.tags", "economy"));
+        OA_CHECK(tagged.tag == "economy");
     }
 
     kit::Frame narrow;
@@ -6859,7 +6774,9 @@ void shell_takes_kit_2_sizes() {
             close_x->rect.y == metrics.edge + (header - close_x->rect.height) / 2
         );
         const kit::Control* all = fixture::named(list, "library.filter.all");
-        OA_CHECK(all != nullptr && all->rect.height == entry_height);
+        OA_CHECK(all != nullptr && all->rect.height == metrics.filter_chip_height);
+        const kit::Control* mods_entry = fixture::named(list, "library.tab.mods");
+        OA_CHECK(mods_entry != nullptr && mods_entry->rect.height == entry_height);
         if (compact)
             continue;
         const kit::Control* update = fixture::named(list, "library.action.update");
@@ -6919,10 +6836,7 @@ void header_and_search_match_settings() {
             OA_CHECK(header != nullptr);
             if (header == nullptr)
                 continue;
-            if (compact)
-                OA_CHECK(header->title == "LIBRARY" && header->second.empty());
-            else
-                OA_CHECK(header->title == "OPEN ANNIHILATION" && header->second == "LIBRARY");
+            OA_CHECK(header->title == "OPEN ANNIHILATION" && header->second == "LIBRARY");
         }
     }
 }
@@ -7104,6 +7018,9 @@ void a_shader_row_names_its_author_and_games() {
         OA_CHECK(look->title == "Warm Light");
         if (named.frame.size_class == kit::SizeClass::compact) {
             OA_CHECK(look->lines == std::vector<std::string>{"1.0"});
+        } else if (named.frame.size_class == kit::SizeClass::regular) {
+            OA_CHECK(look->by == "by Ada");
+            OA_CHECK(look->lines == std::vector<std::string>{"1.0"} && look->aside.empty());
         } else {
             OA_CHECK(look->by == "by Ada");
             OA_CHECK(look->lines == std::vector<std::string>{"Total Annihilation \u2713"});
@@ -7234,177 +7151,83 @@ lib::Library with_many_maps() {
     return library;
 }
 
-/// Returns the filter pane's controls, top to bottom.
-///
-/// @param list the display list
-/// @return the controls
-std::vector<const kit::Control*> filter_pane_controls(const kit::DisplayList& list) {
-    std::vector<const kit::Control*> found;
-    for (const kit::Control& control : list.controls)
-        if (control.name.starts_with("library.filter.") || control.name.starts_with("library.tag."))
-            found.push_back(&control);
-    return found;
-}
-
-/// Large's filter pane holds every tag in a view that scrolls, with no TAGS
-/// drop-down: the world tags under WORLD without their prefix, apart from
-/// TAGS; the wheel scrolls it. The filters are one stop and the tags another.
-/// Down walks the focused stop and stays at its end; Home and End are that
-/// stop's ends. Tab leaves the filters for the tags, and the tags for the
-/// list; Shift+Tab comes back to the tag that had the focus. A newly chosen
-/// entry is brought into view.
-void filter_pane_scrolls_and_tab_leaves_it() {
-    const kit::Frame large = fixture::frames()[2].frame;
-    lib::Library library = with_many_maps();
-    lib::ScreenState state;
-    kit::DisplayList list = laid_out(library, state, large);
-    OA_CHECK(fixture::named(list, "library.tags") == nullptr);
-    const std::vector<const kit::Control*> entries = filter_pane_controls(list);
-    // All, New, Installed, Updates, the fixture's two map tags, the 12 tags
-    // and the 12 worlds.
-    OA_CHECK(entries.size() == 30);
-    const kit::Control* ice = fixture::named(list, "library.tag.world-ice");
-    const kit::Control* sea = fixture::named(list, "library.tag.sea-start");
-    OA_CHECK(ice != nullptr && ice->text.starts_with("ice ("));
-    OA_CHECK(sea != nullptr && sea->text.starts_with("sea-start ("));
-    // TAGS stands over the tags, WORLD under them and over the worlds.
-    int32_t tags_heading = -1;
-    int32_t world_heading = -1;
-    for (const kit::Item& item : list.items) {
-        const auto* heading = std::get_if<kit::HeadingLook>(&item.look);
-        if (item.role != kit::Role::heading || heading == nullptr)
+/// Every tag of a tab stands in one drop-down over the list, the worlds
+/// after the rest under WORLD and without their prefix. The filters are one
+/// stop, which Left and Right walk, and the drop-down the next, before the
+/// list; Compact's drop-down comes before them, at the heading's right.
+void filters_are_one_stop_and_tags_one_menu() {
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        const kit::Frame& frame = named.frame;
+        lib::Library library = with_many_maps();
+        lib::ScreenState state;
+        kit::DisplayList list = laid_out(library, state, frame);
+        const kit::Control* all = fixture::named(list, "library.filter.all");
+        const kit::Control* updates = fixture::named(list, "library.filter.updates");
+        const kit::Control* tags = fixture::named(list, "library.tags");
+        const kit::Control* pane = fixture::named(list, "library.list");
+        OA_CHECK(all != nullptr && updates != nullptr && tags != nullptr && pane != nullptr);
+        if (all == nullptr || updates == nullptr || tags == nullptr || pane == nullptr)
             continue;
-        if (heading->text == "TAGS")
-            tags_heading = item.rect.y;
-        if (heading->text == "WORLD")
-            world_heading = item.rect.y;
-    }
-    OA_CHECK(tags_heading >= 0 && world_heading > tags_heading);
-    if (ice != nullptr && sea != nullptr) {
-        OA_CHECK(sea->rect.y > tags_heading && sea->rect.y < world_heading);
-        OA_CHECK(ice->rect.y > world_heading);
-        // The pane is too short for every entry: the worlds lie below its view.
-        OA_CHECK(ice->clip.width > 0 && ice->rect.y >= ice->clip.y + ice->clip.height);
-    }
-    bool bar = false;
-    for (const kit::Item& item : list.items)
-        bar = bar || (item.role == kit::Role::scroll_bar && ice != nullptr &&
-                      kit::contains(ice->clip, {item.rect.x, item.rect.y}));
-    OA_CHECK(bar);
-    // The filters and the tags are two stops. Neither entry is a stop of its own.
-    // The ids outlive the list the later layouts replace.
-    std::vector<kit::ControlId> filter_ids;
-    std::vector<kit::ControlId> tag_ids;
-    for (const kit::Control* entry : entries) {
-        if (entry->name.starts_with("library.filter."))
-            filter_ids.push_back(entry->id);
-        else
-            tag_ids.push_back(entry->id);
-    }
-    OA_CHECK(filter_ids.size() == 4);
-    OA_CHECK(tag_ids.size() == 26);
-    int32_t filter_parts = 0;
-    int32_t tag_parts = 0;
-    for (const kit::Composite& composite : list.composites) {
-        if (composite.name == "library.filters") {
-            filter_parts = static_cast<int32_t>(composite.parts.size());
-            OA_CHECK(std::count(list.tab_order.begin(), list.tab_order.end(), composite.id) == 1);
+        const kit::ControlId all_id = all->id;
+        const kit::ControlId updates_id = updates->id;
+        const kit::ControlId tags_id = tags->id;
+        const kit::ControlId pane_id = pane->id;
+        OA_EXPECT_NONE(order_problems(list), named.name + " maps, many tags");
+        const auto press = [&](kit::Key key) {
+            const bool moved = lib::library_key(library, state, list, key).redraw;
+            list = laid_out(library, state, frame);
+            return moved;
+        };
+        state.interaction.focus_shown = true;
+        state.interaction.focused = all_id;
+        for (int32_t step = 0; step < 3; ++step)
+            OA_CHECK(press(kit::Key::right));
+        OA_CHECK(state.interaction.focused == updates_id);
+        // Compact's drop-down stands over the filters, beside the search.
+        const bool compact = frame.size_class == kit::SizeClass::compact;
+        if (compact) {
+            OA_CHECK(press(kit::Key::tab) && state.interaction.focused == pane_id);
+            // Shift+Tab lands on the filter that is chosen.
+            OA_CHECK(press(kit::Key::back_tab) && state.interaction.focused == all_id);
+            OA_CHECK(press(kit::Key::back_tab) && state.interaction.focused == tags_id);
+        } else {
+            OA_CHECK(press(kit::Key::tab) && state.interaction.focused == tags_id);
+            OA_CHECK(press(kit::Key::tab) && state.interaction.focused == pane_id);
+            OA_CHECK(press(kit::Key::back_tab) && state.interaction.focused == tags_id);
+            OA_CHECK(press(kit::Key::back_tab) && state.interaction.focused == all_id);
         }
-        if (composite.name == "library.tags") {
-            tag_parts = static_cast<int32_t>(composite.parts.size());
-            OA_CHECK(std::count(list.tab_order.begin(), list.tab_order.end(), composite.id) == 1);
+
+        static_cast<void>(click(library, state, list, "library.tags"));
+        list = laid_out(library, state, frame);
+        const kit::ChoiceMenuLook* menu = nullptr;
+        for (const kit::Item& item : list.items)
+            if (const auto* look = std::get_if<kit::ChoiceMenuLook>(&item.look))
+                menu = look;
+        OA_CHECK(menu != nullptr);
+        if (menu == nullptr)
+            continue;
+        // All, the fixture's two map tags, the 12 tags, WORLD, the 12 worlds.
+        OA_CHECK(menu->total == 28 && menu->items.size() == 28);
+        int32_t heading = -1;
+        int32_t ice = -1;
+        int32_t sea = -1;
+        for (std::size_t place = 0; place < menu->items.size(); ++place) {
+            const kit::ChoiceMenuRow& row = menu->items[place];
+            if (row.divider)
+                heading = static_cast<int32_t>(place);
+            if (row.id == "world-ice")
+                ice = static_cast<int32_t>(place);
+            if (row.id == "sea-start")
+                sea = static_cast<int32_t>(place);
         }
-    }
-    OA_CHECK(filter_parts == 4 && tag_parts == 26);
-    for (const kit::Control* entry : entries)
-        OA_CHECK(std::count(list.tab_order.begin(), list.tab_order.end(), entry->id) == 0);
-    const kit::Control* all = fixture::named(list, "library.filter.all");
-    OA_CHECK(all != nullptr);
-    OA_EXPECT_NONE(order_problems(list), "large maps, many tags");
-    OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), "large maps, many tags");
-
-    // The wheel over the pane scrolls it.
-    if (all != nullptr) {
-        const int32_t before = all->rect.y;
-        OA_CHECK(lib::library_wheel(library, state, list, centre_of(*all), -2.0F).redraw);
-        OA_CHECK(state.filters_scroll > 0);
-        list = laid_out(library, state, large);
-        const kit::Control* moved = fixture::named(list, "library.filter.all");
-        OA_CHECK(moved != nullptr && moved->rect.y < before);
-    }
-
-    // Down walks the filters and stays on the last. The tags are the next stop.
-    state = {};
-    list = laid_out(library, state, large);
-    all = fixture::named(list, "library.filter.all");
-    OA_CHECK(all != nullptr && !filter_ids.empty() && !tag_ids.empty());
-    if (all == nullptr || filter_ids.empty() || tag_ids.empty())
-        return;
-    // The walks below replace `list`, so a pointer into this one would dangle.
-    const auto all_id = all->id;
-    const kit::ControlId first_tag = tag_ids.front();
-    state.interaction.focus_shown = true;
-    state.interaction.focused = all_id;
-    for (std::size_t step = 1; step < filter_ids.size(); ++step) {
-        OA_CHECK(lib::library_key(library, state, list, kit::Key::down).redraw);
-        list = laid_out(library, state, large);
-    }
-    const kit::Control* last_filter = kit::control_of(list, state.interaction.focused);
-    OA_CHECK(last_filter != nullptr && last_filter->name == "library.filter.updates");
-    const kit::ControlId updates_id = last_filter != nullptr ? last_filter->id : kit::no_control;
-    OA_CHECK(!lib::library_key(library, state, list, kit::Key::down).redraw);
-    OA_CHECK(state.interaction.focused == updates_id);
-    // Home and End stay inside the filters.
-    static_cast<void>(lib::library_key(library, state, list, kit::Key::home));
-    OA_CHECK(state.interaction.focused == all_id);
-    list = laid_out(library, state, large);
-    static_cast<void>(lib::library_key(library, state, list, kit::Key::end));
-    OA_CHECK(state.interaction.focused == updates_id);
-    // Tab leaves the filters for the first tag, and Down walks the tags.
-    list = laid_out(library, state, large);
-    OA_CHECK(lib::library_key(library, state, list, kit::Key::tab).redraw);
-    OA_CHECK(state.interaction.focused == first_tag);
-    for (std::size_t step = 1; step < tag_ids.size(); ++step) {
-        OA_CHECK(lib::library_key(library, state, list, kit::Key::down).redraw);
-        list = laid_out(library, state, large);
-    }
-    const kit::Control* last = kit::control_of(list, state.interaction.focused);
-    OA_CHECK(last != nullptr && last->name == "library.tag.world-water");
-    if (last != nullptr) {
-        // Shown whole in the view. It is a part of the tags, not its own stop.
-        OA_CHECK(last->rect.y >= last->clip.y);
-        OA_CHECK(last->rect.y + last->rect.height <= last->clip.y + last->clip.height);
-        OA_CHECK(std::count(list.tab_order.begin(), list.tab_order.end(), last->id) == 0);
-    }
-    // Home goes back to the first tag, End to the last world.
-    const kit::ControlId last_world = state.interaction.focused;
-    static_cast<void>(lib::library_key(library, state, list, kit::Key::home));
-    OA_CHECK(state.interaction.focused == first_tag);
-    list = laid_out(library, state, large);
-    static_cast<void>(lib::library_key(library, state, list, kit::Key::end));
-    list = laid_out(library, state, large);
-    OA_CHECK(state.interaction.focused == last_world);
-    // Tab leaves the tags for the list; Shift+Tab comes back to the world.
-    OA_CHECK(lib::library_key(library, state, list, kit::Key::tab).redraw);
-    const kit::Control* list_pane = fixture::named(list, "library.list");
-    OA_CHECK(list_pane != nullptr && state.interaction.focused == list_pane->id);
-    list = laid_out(library, state, large);
-    OA_CHECK(lib::library_key(library, state, list, kit::Key::back_tab).redraw);
-    OA_CHECK(state.interaction.focused == last_world);
-    // Space chooses it.
-    list = laid_out(library, state, large);
-    static_cast<void>(lib::library_key(library, state, list, kit::Key::space));
-    OA_CHECK(library.tag == "world-water");
-
-    // A newly chosen entry is brought into view.
-    lib::ScreenState fresh;
-    lib::set_tag(library, "world-crystal");
-    list = laid_out(library, fresh, large);
-    const kit::Control* crystal = fixture::named(list, "library.tag.world-crystal");
-    OA_CHECK(crystal != nullptr && crystal->checked && fresh.filters_scroll > 0);
-    if (crystal != nullptr) {
-        OA_CHECK(crystal->rect.y >= crystal->clip.y);
-        OA_CHECK(crystal->rect.y + crystal->rect.height <= crystal->clip.y + crystal->clip.height);
+        OA_CHECK(sea > 0 && heading > sea && ice > heading);
+        OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), named.name + " tags open");
+        // End marks the last world, which reads its name and its count.
+        OA_CHECK(press(kit::Key::end));
+        const kit::Control* water = fixture::named(list, "library.tags.world-water");
+        OA_CHECK(water != nullptr && water->text == "water (1)");
+        static_cast<void>(press(kit::Key::enter));
+        OA_CHECK(library.tag == "world-water");
     }
 }
 
@@ -7417,180 +7240,55 @@ bool shown_whole(const kit::Control& control) {
            control.rect.y + control.rect.height <= control.clip.y + control.clip.height;
 }
 
-/// Tells whether a control in a view that scrolls lies wholly below that view.
-///
-/// @param control the control
-/// @return true when it does
-bool below_view(const kit::Control& control) {
-    return control.rect.y >= control.clip.y + control.clip.height;
-}
-
-/// A click on an entry of the section list chooses it and takes the focus,
-/// and brings it into view once. The wheel, the scroll bar and a finger then
-/// scroll the list past it, and the list stays where they leave it however
-/// often it is laid out again. A key that moves the focus still brings the
-/// entry it reaches into view.
-void a_chosen_entry_scrolls_out_of_the_section_list() {
-    const kit::Frame large = fixture::frames()[2].frame;
+/// A window too short for every tab scrolls the section list. The open tab
+/// comes into view when it opens. The wheel then scrolls past it and the
+/// list stays there however often it is laid out again, and a key that moves
+/// the focus brings the tab it reaches into view.
+void a_short_section_list_scrolls() {
+    kit::Frame frame;
+    frame.area = {0, 0, 480, 220};
+    frame.size_class = kit::SizeClass::compact;
+    frame.scale_percent = 100;
     lib::Library library = with_many_maps();
+    lib::set_tab(library, lib::Tab::registries);
     lib::ScreenState state;
-    kit::DisplayList list = laid_out(library, state, large);
-    // Opening the tab with a click shows the focus on its search, so a click
-    // on an entry then takes the focus to that entry.
-    static_cast<void>(click(library, state, list, "library.tab.maps"));
-    list = laid_out(library, state, large);
-    const kit::Control* search = fixture::named(list, "library.search");
-    OA_CHECK(search != nullptr && state.interaction.focused == search->id);
-    const kit::Control* all = fixture::named(list, "library.filter.all");
-    OA_CHECK(all != nullptr);
-    if (all == nullptr)
-        return;
-    const kit::Rect view = all->clip;
-    const kit::Point in_view{view.x + view.width / 4, view.y + view.height / 2};
-    // Each input is followed by frames that lay the screen out again.
+    kit::DisplayList list = laid_out(library, state, frame);
     const auto settle = [&]() {
-        for (int32_t frame = 0; frame < 3; ++frame)
-            list = laid_out(library, state, large);
+        for (int32_t turn = 0; turn < 3; ++turn)
+            list = laid_out(library, state, frame);
     };
-    const auto bar_of = [&]() -> const kit::Item* {
-        for (const kit::Item& item : list.items)
-            if (item.role == kit::Role::scroll_bar &&
-                kit::contains(view, {item.rect.x, item.rect.y}))
-                return &item;
-        return nullptr;
-    };
-    const auto press = [&](kit::Point at, int32_t finger_reach) {
-        static_cast<void>(
-            lib::library_pointer(library, state, list, lib::PointerKind::down, 1, at, finger_reach)
-        );
-        static_cast<void>(
-            lib::library_pointer(library, state, list, lib::PointerKind::up, 1, at, finger_reach)
-        );
-    };
-
-    // Shift+Tab from the search returns to the open tab. Down through the
-    // tabs reaches Registries, which was scrolled out of view, and brings
-    // it into view.
-    OA_CHECK(lib::library_wheel(library, state, list, in_view, -40.0F).redraw);
-    const int32_t deepest = state.filters_scroll;
-    OA_CHECK(deepest > 0);
+    const kit::Control* registries = fixture::named(list, "library.tab.registries");
+    OA_CHECK(registries != nullptr && shown_whole(*registries));
+    OA_CHECK(state.sections_scroll > 0);
+    if (registries == nullptr)
+        return;
+    const kit::Rect view = registries->clip;
+    const kit::Point in_view{view.x + view.width / 4, view.y + view.height / 2};
+    OA_CHECK(lib::library_wheel(library, state, list, in_view, 40.0F).redraw);
     settle();
-    OA_CHECK(state.filters_scroll == deepest);
-    OA_CHECK(lib::library_key(library, state, list, kit::Key::back_tab).redraw);
+    OA_CHECK(state.sections_scroll == 0);
+    const kit::Control* games = fixture::named(list, "library.tab.games");
+    registries = fixture::named(list, "library.tab.registries");
+    OA_CHECK(games != nullptr && shown_whole(*games));
+    OA_CHECK(registries != nullptr && !shown_whole(*registries));
+    if (games == nullptr)
+        return;
+    state.interaction.focus_shown = true;
+    state.interaction.focused = games->id;
     settle();
-    const kit::Control* maps_tab = fixture::named(list, "library.tab.maps");
-    OA_CHECK(maps_tab != nullptr && state.interaction.focused == maps_tab->id);
-    // Games, Active, Replays, Mods, Maps, then seven more to Registries.
-    for (int32_t step = 0; step < 7; ++step) {
+    for (int32_t step = 0; step < 11; ++step) {
         OA_CHECK(lib::library_key(library, state, list, kit::Key::down).redraw);
         settle();
     }
-    const kit::Control* registries = fixture::named(list, "library.tab.registries");
-    OA_CHECK(registries != nullptr && state.interaction.focused == registries->id);
-    OA_CHECK(registries != nullptr && shown_whole(*registries));
-    OA_CHECK(state.filters_scroll < deepest);
-
-    // A click chooses a world shown at the list's foot.
-    OA_CHECK(lib::library_wheel(library, state, list, in_view, -40.0F).redraw);
-    settle();
-    OA_CHECK(state.filters_scroll == deepest);
-    std::string name;
-    for (const kit::Control* entry : filter_pane_controls(list))
-        if (name.empty() && entry->name.starts_with("library.tag.world-") && shown_whole(*entry))
-            name = entry->name;
-    OA_CHECK(!name.empty());
-    if (name.empty())
-        return;
-    static_cast<void>(click(library, state, list, name));
-    settle();
-    const kit::Control* chosen = fixture::named(list, name);
-    OA_CHECK(chosen != nullptr && chosen->checked && shown_whole(*chosen));
-    if (chosen == nullptr)
-        return;
-    const kit::ControlId chosen_id = chosen->id;
-    OA_CHECK(state.interaction.focus_shown && state.interaction.focused == chosen_id);
-    OA_CHECK(state.filters_scroll == deepest);
-
-    // The wheel scrolls back past it to the top, and the list stays there.
-    OA_CHECK(lib::library_wheel(library, state, list, in_view, 40.0F).redraw);
-    OA_CHECK(state.filters_scroll == 0);
-    settle();
-    OA_CHECK(state.filters_scroll == 0);
-    chosen = kit::control_of(list, chosen_id);
-    OA_CHECK(chosen != nullptr && below_view(*chosen));
-
-    // The scroll bar: a press at its well's foot takes the list to its foot,
-    // and one at its top back past the entry to the top.
-    const kit::Item* bar = bar_of();
-    OA_CHECK(bar != nullptr);
-    if (bar == nullptr)
-        return;
-    const int32_t well_x = bar->rect.x + bar->rect.width / 2;
-    const int32_t well_top = bar->rect.y + 1;
-    const int32_t well_foot = bar->rect.y + bar->rect.height - 2;
-    press({well_x, well_foot}, 0);
-    settle();
-    OA_CHECK(state.filters_scroll == deepest);
-    press({well_x, well_top}, 0);
-    OA_CHECK(state.filters_scroll == 0);
-    settle();
-    OA_CHECK(state.filters_scroll == 0);
-    chosen = kit::control_of(list, chosen_id);
-    OA_CHECK(chosen != nullptr && below_view(*chosen));
-
-    // A finger: from the foot, a drag down from the chosen world carries it
-    // out of the view's foot, and the list stays where the finger lets go.
-    press({well_x, well_foot}, 0);
-    settle();
-    OA_CHECK(state.filters_scroll == deepest);
-    chosen = kit::control_of(list, chosen_id);
-    OA_CHECK(chosen != nullptr && shown_whole(*chosen));
-    if (chosen == nullptr)
-        return;
-    const kit::Point from = centre_of(*chosen);
-    const kit::Point lifted{from.x, view.y + view.height + chosen->rect.height};
-    static_cast<void>(
-        lib::library_pointer(library, state, list, lib::PointerKind::down, 1, from, 12)
-    );
-    settle();
-    static_cast<void>(
-        lib::library_pointer(library, state, list, lib::PointerKind::move, 0, in_view, 12)
-    );
-    settle();
-    static_cast<void>(
-        lib::library_pointer(library, state, list, lib::PointerKind::move, 0, lifted, 12)
-    );
-    settle();
+    registries = fixture::named(list, "library.tab.registries");
     OA_CHECK(
-        !lib::library_pointer(library, state, list, lib::PointerKind::up, 1, lifted, 12).action
+        registries != nullptr && state.interaction.focused == registries->id &&
+        shown_whole(*registries)
     );
-    OA_CHECK(library.tag == name.substr(std::string_view("library.tag.").size()));
-    const int32_t dragged = state.filters_scroll;
-    OA_CHECK(dragged > 0 && dragged < deepest);
-    settle();
-    OA_CHECK(state.filters_scroll == dragged);
-    chosen = kit::control_of(list, chosen_id);
-    OA_CHECK(chosen != nullptr && below_view(*chosen));
-
-    // With the focus on the chosen world the wheel still scrolls past it;
-    // Up then moves the focus to the entry above it, out of view below, and
-    // brings that one into view.
-    press({well_x, well_foot}, 0);
-    settle();
-    OA_CHECK(state.filters_scroll == deepest && state.interaction.focused == chosen_id);
-    OA_CHECK(lib::library_wheel(library, state, list, in_view, 40.0F).redraw);
-    settle();
-    OA_CHECK(state.filters_scroll == 0);
-    OA_CHECK(lib::library_key(library, state, list, kit::Key::up).redraw);
-    settle();
-    const kit::Control* reached = kit::control_of(list, state.interaction.focused);
-    OA_CHECK(reached != nullptr && reached->id != chosen_id && shown_whole(*reached));
-    OA_CHECK(state.filters_scroll > 0);
 }
 
-/// A world tag shows its world's name wherever a tag shows. The section list
-/// puts the worlds under WORLD, and a search for the name or the whole tag
-/// finds the pack.
+/// A world tag shows its world's name wherever a tag shows, and a search for
+/// the name or the whole tag finds the pack.
 void world_tags_show_their_name() {
     const std::vector<fixture::NamedFrame> all = fixture::frames();
     lib::Library library = with_many_maps();
@@ -7608,29 +7306,6 @@ void world_tags_show_their_name() {
     OA_CHECK(row_chip);
     const kit::Control* detail = fixture::named(list, "library.detail.tag.world-ice");
     OA_CHECK(detail != nullptr && detail->text == "ice");
-
-    // The section list puts WORLD under the other tags. A world's control
-    // reads its name and its count, "water (1)".
-    for (const fixture::NamedFrame& named : all) {
-        const kit::DisplayList laid = laid_out(library, {}, named.frame);
-        OA_CHECK(fixture::named(laid, "library.tags") == nullptr);
-        int32_t tags_heading = -1;
-        int32_t world_heading = -1;
-        for (const kit::Item& item : laid.items) {
-            const auto* heading = std::get_if<kit::HeadingLook>(&item.look);
-            if (item.role != kit::Role::heading || heading == nullptr)
-                continue;
-            if (heading->text == "TAGS")
-                tags_heading = item.rect.y;
-            if (heading->text == "WORLD")
-                world_heading = item.rect.y;
-        }
-        const kit::Control* water = fixture::named(laid, "library.tag.world-water");
-        OA_CHECK(tags_heading >= 0 && world_heading > tags_heading);
-        OA_CHECK(water != nullptr && water->text == "water (1)");
-        if (water != nullptr)
-            OA_CHECK(water->rect.y > world_heading);
-    }
 
     // The search finds a world by its name and by its whole tag.
     for (const std::string_view query : {"ice", "world-ice"}) {
@@ -7829,22 +7504,12 @@ void replays_section_lays_out() {
         static_cast<void>(click(library, state, list, "library.replays.kind.all"));
         OA_CHECK(library.replays.kind.empty() && library.replays.visible.size() == 6);
         list = laid_out(library, state, frame);
-        // The sort menu, and the filters in the section list.
+        // The sort menu, and the filters over the list.
         static_cast<void>(click(library, state, list, "library.replays.sort"));
         list = laid_out(library, state, frame);
         static_cast<void>(click(library, state, list, "library.replays.sort.longest"));
         OA_CHECK(library.replays.sort == lib::ReplaySort::longest);
         list = laid_out(library, state, frame);
-        const auto* older = fixture::named(list, "library.filter.older");
-        if (older != nullptr && !shown_whole(*older)) {
-            const auto* section = fixture::named(list, "library.tab.replays");
-            OA_CHECK(section != nullptr);
-            if (section != nullptr)
-                OA_CHECK(
-                    lib::library_wheel(library, state, list, centre_of(*section), -2.0F).redraw
-                );
-            list = laid_out(library, state, frame);
-        }
         static_cast<void>(click(library, state, list, "library.filter.older"));
         OA_CHECK(library.replays.filter == lib::ReplayFilter::older);
         list = laid_out(library, state, frame);
@@ -7959,30 +7624,14 @@ void core_prime_filters_count_their_own_lists() {
     OA_CHECK(!lib::core_filter_count(library, lib::CorePrimeFilter::planet).has_value());
 
     const kit::DisplayList list = laid_out(library, {}, fixture::frames()[2].frame);
-    const kit::NavLook* nav = section_nav(list);
-    OA_CHECK(nav != nullptr);
-    if (nav != nullptr) {
-        bool latest = false;
-        bool longest = false;
-        bool popular = false;
-        bool planet = false;
-        for (const kit::NavEntry& entry : nav->entries) {
-            if (entry.caption == "Latest") {
-                latest = true;
-                OA_CHECK(entry.count == "60");
-            } else if (entry.caption == "Longest") {
-                longest = true;
-                OA_CHECK(entry.count.empty());
-            } else if (entry.caption == "Popular") {
-                popular = true;
-                OA_CHECK(entry.count == "12");
-            } else if (entry.caption == "By planet") {
-                planet = true;
-                OA_CHECK(entry.count.empty());
-            }
-        }
-        OA_CHECK(latest && longest && popular && planet);
-    }
+    const auto reads = [](const kit::DisplayList& laid, std::string_view word) {
+        const kit::PillLook* pill = pill_named(laid, "library.replays.filter." + std::string(word));
+        return pill != nullptr ? pill->text : std::string("no such filter");
+    };
+    OA_CHECK(reads(list, "latest") == "Latest (60)");
+    OA_CHECK(reads(list, "longest") == "Longest");
+    OA_CHECK(reads(list, "downloads") == "Popular (12)");
+    OA_CHECK(reads(list, "planet") == "By planet");
 
     lib::set_core_planet(library, "Cinder");
     OA_CHECK(!lib::core_filter_count(library, lib::CorePrimeFilter::planet).has_value());
@@ -7998,18 +7647,7 @@ void core_prime_filters_count_their_own_lists() {
     OA_CHECK(planet_count.has_value() && *planet_count == 20);
     OA_CHECK(still_latest.has_value() && *still_latest == 60);
     const kit::DisplayList narrowed = laid_out(library, {}, fixture::frames()[2].frame);
-    const kit::NavLook* narrowed_nav = section_nav(narrowed);
-    OA_CHECK(narrowed_nav != nullptr);
-    if (narrowed_nav != nullptr) {
-        bool planet = false;
-        for (const kit::NavEntry& entry : narrowed_nav->entries) {
-            if (entry.caption != "By planet")
-                continue;
-            planet = true;
-            OA_CHECK(entry.count == "20");
-        }
-        OA_CHECK(planet);
-    }
+    OA_CHECK(reads(narrowed, "planet") == "By planet (20)");
 }
 
 /// The sign-in question's handle and password, and the share question's
@@ -9523,15 +9161,15 @@ void replays_without_core_prime_have_one_side() {
     library.inputs.replays.core_prime_offered = false;
     for (const fixture::NamedFrame& frame : fixture::frames()) {
         const kit::DisplayList list = laid_out(library, {}, frame.frame);
-        // One list, so nothing to switch: the menus take the first row.
+        // One list, so nothing to switch: the filters take the first row.
         OA_CHECK(fixture::named(list, "library.replays.source.computer") == nullptr);
         OA_CHECK(fixture::named(list, "library.replays.source.core-prime") == nullptr);
         const kit::Control* search = fixture::named(list, "library.search");
-        const kit::Control* kinds = fixture::named(list, "library.replays.kind");
-        OA_CHECK(search != nullptr && kinds != nullptr);
-        if (search != nullptr && kinds != nullptr)
+        const kit::Control* month = fixture::named(list, "library.filter.this-month");
+        OA_CHECK(search != nullptr && month != nullptr);
+        if (search != nullptr && month != nullptr)
             OA_CHECK(
-                kinds->rect.y - (search->rect.y + search->rect.height) <
+                month->rect.y - (search->rect.y + search->rect.height) <
                 kit::metrics_of(frame.frame.size_class).control_height
             );
         for (const kit::Composite& composite : list.composites)
@@ -9708,16 +9346,451 @@ void composites_group_the_stops() {
         lib::ScreenState state;
         state.interaction.focused = all->id;
         state.interaction.focus_shown = true;
-        OA_CHECK(!lib::library_key(mods, state, list, kit::Key::up).redraw);
+        OA_CHECK(!lib::library_key(mods, state, list, kit::Key::left).redraw);
         OA_CHECK(state.interaction.focused == all->id);
-        OA_CHECK(lib::library_key(mods, state, list, kit::Key::down).redraw);
+        OA_CHECK(lib::library_key(mods, state, list, kit::Key::right).redraw);
         OA_CHECK(state.interaction.focused == next_filter->id);
-        OA_CHECK(lib::library_key(mods, state, list, kit::Key::up).redraw);
+        OA_CHECK(lib::library_key(mods, state, list, kit::Key::left).redraw);
         OA_CHECK(state.interaction.focused == all->id);
     }
 }
 
+/// Returns the ink of a tab's icon as the screen draws it at twice the size:
+/// which pixels of the icon's square differ from the list's face.
+///
+/// @param list the display list
+/// @param tab the tab's control's name
+/// @param window the window, in points
+/// @param[out] square the square's side, in pixels
+/// @return one flag a pixel, row by row; empty when the tab draws no icon
+std::vector<bool> tab_icon_ink(
+    const kit::DisplayList& list, std::string_view tab, kit::Point window, int32_t& square
+) {
+    constexpr int32_t scale = 2;
+    const kit::NavEntry* entry = nav_named(list, tab);
+    if (entry == nullptr || entry->icon_side <= 0)
+        return {};
+    oa::ui::frontend_renderer::Surface surface;
+    surface.width = static_cast<uint32_t>(window.x * scale);
+    surface.height = static_cast<uint32_t>(window.y * scale);
+    surface.rgb.assign(static_cast<std::size_t>(surface.width) * surface.height * 3, 0);
+    kit::Canvas canvas;
+    canvas.surface = &surface;
+    canvas.placement = {0, 0, scale, {}};
+    canvas.fonts = &fonts();
+    lib::draw_library(canvas, list);
+    square = entry->icon_side * scale;
+    const int32_t left = (entry->rect.x + entry->icon_column) * scale;
+    const int32_t top = (entry->rect.y + (entry->rect.height - entry->icon_side) / 2) * scale;
+    const auto at = [&](int32_t x, int32_t y) {
+        const std::size_t place =
+            (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3;
+        return std::array<uint8_t, 3>{
+            surface.rgb[place], surface.rgb[place + 1], surface.rgb[place + 2]
+        };
+    };
+    const std::array<uint8_t, 3> face = at(left - 2, top - 2);
+    std::vector<bool> ink;
+    for (int32_t y = 0; y < square; ++y)
+        for (int32_t x = 0; x < square; ++x)
+            ink.push_back(at(left + x, top + y) != face);
+    return ink;
+}
+
+/// Each of the twelve tabs has an icon no other tab has, and all are one
+/// size: each spans at least four fifths of its square one way and two
+/// fifths the other.
+void every_tab_has_an_icon_of_its_own() {
+    lib::Library library = with_ridge();
+    const kit::Frame frame = fixture::frames()[2].frame;
+    const kit::Point window = lib::window_size(frame);
+    std::vector<std::vector<bool>> seen;
+    for (const std::string_view word :
+         {"games",
+          "active",
+          "replays",
+          "mods",
+          "maps",
+          "mutators",
+          "brains",
+          "keys",
+          "languages",
+          "graphics",
+          "updates",
+          "registries"}) {
+        // The tab looked at is not the open one, so its row has no face.
+        lib::set_tab(library, word == "games" ? lib::Tab::active : lib::Tab::games);
+        const kit::DisplayList list = laid_out(library, {}, frame);
+        int32_t side = 0;
+        std::vector<bool> ink =
+            tab_icon_ink(list, "library.tab." + std::string(word), window, side);
+        OA_CHECK(!ink.empty());
+        if (ink.empty())
+            continue;
+        int32_t left = side;
+        int32_t right = -1;
+        int32_t top = side;
+        int32_t bottom = -1;
+        for (int32_t y = 0; y < side; ++y)
+            for (int32_t x = 0; x < side; ++x)
+                if (ink[static_cast<std::size_t>(y * side + x)]) {
+                    left = std::min(left, x);
+                    right = std::max(right, x);
+                    top = std::min(top, y);
+                    bottom = std::max(bottom, y);
+                }
+        const int32_t across = right - left + 1;
+        const int32_t down = bottom - top + 1;
+        if (std::max(across, down) * 5 < side * 4 || std::min(across, down) * 5 < side * 2)
+            std::cerr << word << ": icon " << across << " by " << down << " of " << side << '\n';
+        OA_CHECK(std::max(across, down) * 5 >= side * 4);
+        OA_CHECK(std::min(across, down) * 5 >= side * 2);
+        for (const std::vector<bool>& other : seen)
+            OA_CHECK(other != ink);
+        seen.push_back(std::move(ink));
+    }
+    OA_CHECK(seen.size() == 12);
+}
+
+/// A list of more rows than fit shows whole rows down to its pane's foot,
+/// which is the details card's, and so does a list of one row: its row is as
+/// high as theirs.
+void a_list_fills_its_pane() {
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        const bool compact = named.frame.size_class == kit::SizeClass::compact;
+        const kit::Metrics& metrics = kit::metrics_of(named.frame.size_class);
+        lib::Library library = with_many_maps();
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        const kit::Control* pane = fixture::named(list, "library.list");
+        const kit::Control* details = fixture::named(list, "library.close");
+        OA_CHECK(pane != nullptr && details != nullptr);
+        if (pane == nullptr)
+            continue;
+        const int32_t footer =
+            lib::window_size(named.frame).y - metrics.edge -
+            (compact ? metrics.control_height + 2 * metrics.space : metrics.window_footer_height) -
+            1;
+        const int32_t foot = pane->rect.y + pane->rect.height;
+        int32_t last = 0;
+        int32_t height = 0;
+        int32_t rows = 0;
+        for (const kit::Control& control : list.controls)
+            if (control.kind == kit::ControlKind::list_item &&
+                control.name.starts_with("library.row.")) {
+                last = std::max(last, control.rect.y + control.rect.height);
+                height = control.rect.height;
+                ++rows;
+            }
+        OA_CHECK(rows >= 2);
+        OA_CHECK(last == foot);
+        // Growing every row by one more point would pass the foot.
+        OA_CHECK(foot <= footer - metrics.space && footer - metrics.space - foot < 2 * rows);
+        // One row alone keeps that height.
+        lib::Inputs one = library.inputs;
+        one.listings.resize(1);
+        one.listings.front().kind = lib::Kind::map_pack;
+        one.installed.clear();
+        one.updates.clear();
+        lib::Library few;
+        lib::refresh(few, std::move(one));
+        lib::set_tab(few, lib::Tab::maps);
+        const kit::DisplayList short_list = laid_out(few, {}, named.frame);
+        for (const kit::Control& control : short_list.controls)
+            if (control.kind == kit::ControlKind::list_item &&
+                control.name.starts_with("library.row."))
+                OA_CHECK(control.rect.height == height);
+    }
+}
+
+/// A row's Get is a square button nearly as large as the window's others,
+/// inside its row and clear of the row's words.
+void a_rows_get_is_a_button() {
+    lib::Library library = with_many_maps();
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        const kit::Metrics& metrics = kit::metrics_of(named.frame.size_class);
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        int32_t seen = 0;
+        for (const kit::Control& get : list.controls) {
+            if (!get.name.starts_with("library.row.") || !get.name.ends_with(".get"))
+                continue;
+            ++seen;
+            OA_CHECK(get.rect.width == get.rect.height);
+            OA_CHECK(get.rect.height >= std::min(metrics.control_height, int32_t{30}) - 2);
+            const kit::Control* row = fixture::named(list, get.name.substr(0, get.name.size() - 4));
+            OA_CHECK(
+                row != nullptr && get.rect.y >= row->rect.y &&
+                get.rect.y + get.rect.height <= row->rect.y + row->rect.height
+            );
+        }
+        OA_CHECK(seen >= 2);
+    }
+}
+
+/// A row's name that one line cannot hold takes a second one, whole, at the
+/// interface sizes that leave the list little room.
+void a_long_name_takes_two_lines() {
+    lib::Inputs inputs = fixture::fixture_inputs();
+    const std::string name = "Total Annihilation Enhanced Battlefields Collection";
+    inputs.listings.push_back(
+        fixture::listing(
+            fixture::core, lib::Kind::map_pack, "enhanced", name, "1.0", 1024, "Maps", {}
+        )
+    );
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::maps);
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        if (named.frame.size_class == kit::SizeClass::large)
+            continue;
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        const std::string row_name = "library.row.fixture-core.enhanced";
+        const kit::ListRowLook* row = row_look_named(list, row_name);
+        const kit::Control* control = fixture::named(list, row_name);
+        const kit::Control* get = fixture::named(list, row_name + ".get");
+        OA_CHECK(row != nullptr && control != nullptr && get != nullptr);
+        if (row == nullptr || control == nullptr || get == nullptr)
+            continue;
+        const kit::Metrics& kept = kit::compact_metrics;
+        const int32_t room = get->rect.x - kept.list_row_gap - control->rect.x -
+                             2 * kept.list_row_inset - kept.list_row_badge;
+        const std::vector<std::string> lines = kit::list_row_title_lines(fonts(), *row, room);
+        std::string whole;
+        for (const std::string& line : lines)
+            whole += (whole.empty() ? "" : " ") + line;
+        OA_CHECK(lines.size() <= 2 && whole == name);
+    }
+}
+
+/// No list breaks a name inside a word, whatever stands beside it: a language
+/// in use, whose state is in words, gives way to its name.
+void names_break_between_words() {
+    lib::Inputs inputs = fixture::fixture_inputs();
+    inputs.listings.push_back(
+        fixture::listing(
+            fixture::core, lib::Kind::mod, "typhoon", "Armored Typhoon", "beta 0.5", 3900000, "", {}
+        )
+    );
+    lib::Installed spoken;
+    spoken.kind = lib::Kind::language;
+    spoken.key = "long-name";
+    spoken.folder = "long-name";
+    spoken.name = "Donaudampfschifffahrtsdeutsch";
+    spoken.version = "1.0";
+    spoken.in_use = true;
+    inputs.installed.push_back(std::move(spoken));
+    lib::Library library;
+    library.text.shown = [](void*, std::string_view word) -> std::string_view {
+        return word == "In use" ? "En cours d'utilisation" : word;
+    };
+    lib::refresh(library, std::move(inputs));
+    for (const lib::Tab tab :
+         {lib::Tab::mods,
+          lib::Tab::maps,
+          lib::Tab::mutators,
+          lib::Tab::brains,
+          lib::Tab::keys,
+          lib::Tab::languages}) {
+        lib::set_tab(library, tab);
+        for (const fixture::NamedFrame& named : fixture::frames()) {
+            const kit::DisplayList list = laid_out(library, {}, named.frame);
+            for (const kit::Item& item : list.items) {
+                const auto* row = std::get_if<kit::ListRowLook>(&item.look);
+                if (row == nullptr)
+                    continue;
+                const kit::Metrics& kept = kit::compact_metrics;
+                const kit::Rect beside = kit::list_row_icon_rect(fonts(), item.rect, *row);
+                int32_t right = beside.width > 0
+                                    ? beside.x - kept.list_row_gap
+                                    : item.rect.x + item.rect.width - kept.list_row_inset;
+                int32_t aside = 0;
+                for (const std::string& part : row->aside)
+                    aside = std::max(aside, kit::text_width(fonts(), kit::FontRole::small, part));
+                if (aside > 0)
+                    right -= aside + kept.list_row_gap;
+                const int32_t left = item.rect.x + 2 * kept.list_row_inset + kept.list_row_badge;
+                std::string whole;
+                for (const std::string& line :
+                     kit::list_row_title_lines(fonts(), *row, right - left))
+                    whole += (whole.empty() ? "" : " ") + line;
+                if (whole != row->title)
+                    std::cerr << named.name << ": " << row->title << " reads " << whole << '\n';
+                OA_CHECK(whole == row->title);
+            }
+        }
+    }
+}
+
+/// A heading's accented letters are capitals with the rest.
+void a_heading_is_all_capitals() {
+    lib::Library library = with_ridge();
+    library.text.shown = [](void*, std::string_view word) -> std::string_view {
+        return word == "Updates" ? "Mises \u00e0 jour" : word;
+    };
+    lib::set_tab(library, lib::Tab::updates);
+    const kit::DisplayList list = laid_out(library, {}, fixture::frames()[2].frame);
+    bool found = false;
+    for (const kit::Item& item : list.items)
+        if (const auto* look = std::get_if<kit::HeadingLook>(&item.look))
+            found = found || look->text == "MISES \u00c0 JOUR";
+    OA_CHECK(found);
+}
+
+/// The Updates tab with no update says so in one sentence: no count of
+/// nothing, no Update all and no filters.
+void no_updates_is_one_sentence() {
+    lib::Inputs inputs = fixture::fixture_inputs();
+    inputs.updates.clear();
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::updates);
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        OA_CHECK(text_item(list, "Everything is up to date.") != nullptr);
+        OA_CHECK(!text_starts(list, "0 updates") && !text_starts(list, "No updates"));
+        OA_CHECK(fixture::named(list, "library.action.update-all") == nullptr);
+        for (const kit::Control& control : list.controls)
+            OA_CHECK(!control.name.starts_with("library.filter."));
+        OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), named.name + " no updates");
+        OA_EXPECT_NONE(order_problems(list), named.name + " no updates");
+    }
+}
+
+/// Without a network, a tab the registries fill nothing of says which one
+/// could not be reached, with a button that asks again, over the rows the
+/// player has. A tab with a list from before keeps the sentence that says
+/// how old it is.
+void an_unreachable_registry_offers_to_try_again() {
+    lib::Inputs inputs;
+    lib::Registry registry;
+    registry.id = std::string(fixture::core);
+    registry.name = "Fixture Core";
+    registry.built_in = true;
+    registry.unreachable = true;
+    inputs.registries.push_back(registry);
+    inputs.offline = true;
+    inputs.can_check = true;
+    lib::Library library;
+    lib::refresh(library, inputs);
+    for (const lib::Tab tab :
+         {lib::Tab::mods,
+          lib::Tab::maps,
+          lib::Tab::mutators,
+          lib::Tab::brains,
+          lib::Tab::keys,
+          lib::Tab::languages,
+          lib::Tab::graphics,
+          lib::Tab::updates}) {
+        lib::set_tab(library, tab);
+        for (const fixture::NamedFrame& named : fixture::frames()) {
+            lib::ScreenState state;
+            const kit::DisplayList list = laid_out(library, state, named.frame);
+            const kit::Control* again = fixture::named(list, "library.action.try-again");
+            const kit::Control* pane = fixture::named(list, "library.list");
+            OA_CHECK(again != nullptr && again->enabled && again->text == "Try again");
+            OA_CHECK(text_starts(list, "OA couldn't reach"));
+            OA_CHECK(!text_starts(list, "Showing the list") && !text_starts(list, "Everything is"));
+            OA_CHECK(!text_starts(list, "Nothing to show"));
+            if (again == nullptr || pane == nullptr)
+                continue;
+            OA_CHECK(again->rect.y + again->rect.height <= pane->rect.y);
+            OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), named.name + " unreachable");
+            OA_EXPECT_NONE(order_problems(list), named.name + " unreachable");
+            const lib::ScreenResult asked = click(library, state, list, "library.action.try-again");
+            OA_CHECK(asked.action == lib::Action::check_now);
+        }
+    }
+    // A list read before stays, and says how old it is.
+    lib::Library held = with_ridge();
+    lib::Inputs before = held.inputs;
+    before.offline = true;
+    before.list_age_seconds = 7200;
+    lib::refresh(held, std::move(before));
+    lib::set_tab(held, lib::Tab::mods);
+    const kit::DisplayList list = laid_out(held, {}, fixture::frames()[2].frame);
+    OA_CHECK(fixture::named(list, "library.action.try-again") == nullptr);
+    OA_CHECK(text_starts(list, "Showing the list from"));
+}
+
+/// The title is whole at every size, Compact included, and the search's hint
+/// is never cut: where the tab's own words do not fit it is one word.
+void the_title_and_the_hint_are_whole() {
+    lib::Library library = with_ridge();
+    lib::set_tab(library, lib::Tab::mutators);
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        bool title = false;
+        bool hint = false;
+        for (const kit::Item& item : list.items) {
+            if (const auto* look = std::get_if<kit::HeaderLook>(&item.look))
+                title = look->title == "OPEN ANNIHILATION" && look->second == "LIBRARY";
+            if (const auto* look = std::get_if<kit::SearchLook>(&item.look))
+                hint = look->placeholder == "Search mutators, authors, tags" ||
+                       look->placeholder == "Search";
+        }
+        OA_CHECK(title);
+        OA_CHECK(hint);
+    }
+}
+
+/// A registry's card names it whole words at a time beside its controls, or
+/// over them where the card is narrow, and keeps Built in, the maker's mark
+/// and the key in one row under the name.
+void a_registry_card_has_room() {
+    lib::Inputs inputs;
+    lib::Registry registry;
+    registry.id = "coreprime";
+    registry.name = "Core Prime";
+    registry.title = "Core Prime - Official Open Annihilation Packages";
+    registry.author = "Open Annihilation";
+    registry.description = "Packages and content curated by the Open Annihilation team.";
+    registry.address = "http://downloads.coreprime.net/v1/catalogue.json";
+    registry.built_in = true;
+    inputs.registries.push_back(registry);
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::registries);
+    std::vector<fixture::NamedFrame> frames = fixture::frames();
+    kit::Frame narrow = frames.front().frame;
+    narrow.area.width = 380;
+    frames.push_back({"narrow", narrow});
+    for (const fixture::NamedFrame& named : frames) {
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        const kit::Control* refresh = fixture::named(list, "library.registry.coreprime.refresh");
+        const kit::Control* key = fixture::named(list, "library.registry.coreprime.key");
+        OA_CHECK(refresh != nullptr && key != nullptr);
+        if (refresh == nullptr || key == nullptr)
+            continue;
+        std::string name;
+        int32_t name_foot = 0;
+        int32_t maker = -1;
+        for (const kit::Item& item : list.items) {
+            if (item.role == kit::Role::text && item.font == kit::FontRole::regular &&
+                registry.title.find(item.text) != std::string::npos) {
+                name += (name.empty() ? "" : " ") + item.text;
+                name_foot = std::max(name_foot, item.rect.y + item.rect.height);
+            }
+            if (const auto* look = std::get_if<kit::ChipLook>(&item.look);
+                look != nullptr && look->icon == kit::StateIcon::oa)
+                maker = item.rect.y;
+        }
+        OA_CHECK(name == registry.title);
+        OA_CHECK(key->rect.y >= name_foot && maker == key->rect.y);
+        OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), named.name + " registry");
+        OA_EXPECT_NONE(meeting_controls(list), named.name + " registry");
+    }
+}
+
 int main() {
+    every_tab_has_an_icon_of_its_own();
+    a_list_fills_its_pane();
+    a_rows_get_is_a_button();
+    a_long_name_takes_two_lines();
+    names_break_between_words();
+    a_heading_is_all_capitals();
+    no_updates_is_one_sentence();
+    an_unreachable_registry_offers_to_try_again();
+    the_title_and_the_hint_are_whole();
+    a_registry_card_has_room();
     games_are_the_first_section();
     a_game_without_a_row_is_the_one_playing();
     every_frame_holds_its_invariants();
@@ -9783,8 +9856,8 @@ int main() {
     more_holds_the_rest();
     compact_back_returns_to_the_same_list();
     details_page_keeps_its_entry();
-    filter_pane_scrolls_and_tab_leaves_it();
-    a_chosen_entry_scrolls_out_of_the_section_list();
+    filters_are_one_stop_and_tags_one_menu();
+    a_short_section_list_scrolls();
     world_tags_show_their_name();
     opening_a_tab_focuses_its_search();
     replays_section_lays_out();

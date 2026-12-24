@@ -1260,20 +1260,6 @@ void Runtime::LibraryHost::picture_request(void* context, const library::Entry& 
     }
 }
 
-const library::Badge* Runtime::LibraryHost::shipped_logo_badge() {
-    if (!shipped_logo_tried) {
-        shipped_logo_tried = true;
-        WindowIcon decoded;
-        std::string error;
-        if (decode_window_icon(window_icon_png(), decoded, error)) {
-            const WindowIcon part = visible_part(decoded);
-            if (!part.pixels.empty() && part.width > 0 && part.height > 0)
-                shipped_logo = library::Badge{part.pixels, part.width, part.height};
-        }
-    }
-    return shipped_logo ? &*shipped_logo : nullptr;
-}
-
 void Runtime::LibraryHost::ask_cached_picture(std::string_view registry, std::string_view url) {
     if (!work.pictures || url.empty())
         return;
@@ -1585,8 +1571,7 @@ Runtime::LibraryHost& Runtime::library_host() {
                 shown.kept_selection_shown.reset();
             }
             if (paused) {
-                shown.model.inputs.version_text =
-                    "v" + formats::oamod::engine_version_text(content::this_engine_rules().engine);
+                shown.model.inputs.version_text = content::this_engine_text();
                 return;
             }
             if (shown.own_feed && !runtime.options_.unattended && !runtime.options_.headless_check)
@@ -2187,7 +2172,7 @@ library::Inputs Runtime::library_inputs() {
             const data::registry::Descriptor& descriptor = view.registry.descriptor;
             if (row.built_in && descriptor.shipped_logo) {
                 row.shipped_logo = true;
-                if (const library::Badge* logo = host.shipped_logo_badge())
+                if (const library::Badge* logo = oa::ui::oa_layer::shipped_logo())
                     row.icon = *logo;
             } else if (view.catalogue && !view.catalogue->icon.empty() && view.served_from) {
                 if (const std::optional<formats::url::Url> resolved =
@@ -2439,7 +2424,7 @@ library::Inputs Runtime::library_inputs() {
     }
 
     inputs.engine = content::this_engine_rules().engine;
-    inputs.version_text = "v" + formats::oamod::engine_version_text(inputs.engine);
+    inputs.version_text = content::this_engine_text();
     const std::string update_note = update_header_note();
     if (!update_note.empty()) {
         inputs.version_text += " · ";

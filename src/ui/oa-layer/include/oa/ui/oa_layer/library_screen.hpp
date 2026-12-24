@@ -32,6 +32,15 @@ inline constexpr std::string_view library_screen_name = "library";
 
 class LibraryScreen;
 
+/// Returns the logo the game ships, for a built-in registry that names it.
+///
+/// It is the visible part of the window's icon, so the plates fill the
+/// card, decoded once. Nothing is fetched.
+///
+/// @return the logo, which lasts as long as the program; null when it could
+///         not be decoded, and then the letters stay
+[[nodiscard]] const oa::ui::library::Badge* shipped_logo();
+
 /// The Library's model, the screen's state, and what the game does for it.
 /// One host serves whichever game is running. The four EngineServices
 /// members are called with this, not with the game's context.

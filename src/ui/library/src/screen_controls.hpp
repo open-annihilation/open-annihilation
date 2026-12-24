@@ -56,6 +56,8 @@ inline constexpr kit::ControlId first_filter = 20;
 inline constexpr kit::ControlId first_replay_filter = 24;
 /// UPDATE ALL.
 inline constexpr kit::ControlId update_all = 30;
+/// Try again, over a list no registry could be reached for.
+inline constexpr kit::ControlId try_again = 31;
 /// The list pane.
 inline constexpr kit::ControlId list = 40;
 /// Compact's DETAILS.
@@ -78,9 +80,6 @@ inline constexpr kit::ControlId tabs = -8001;
 /// The open tab's filters, one stop. The catalogue's four, or the Replays
 /// section's four, or Core Prime's four. Not a control of its own.
 inline constexpr kit::ControlId filters = -8002;
-/// The open tab's tags, one stop. Not a control of its own. Named apart
-/// from the tag lists the controls namespace already holds.
-inline constexpr kit::ControlId tags_stop = -8003;
 /// The Active tab's expansion pills, one stop. A locked pill is not a part.
 /// Not a control of its own.
 inline constexpr kit::ControlId expansions = -8004;
@@ -472,10 +471,8 @@ inline constexpr int32_t details_group = 1;
 /// search are not in it: they stay put while the maps scroll.
 inline constexpr int32_t maps_group = 2;
 
-/// Large's filter pane: its filters, tags and worlds, which scroll under its
-/// headings. The filters are one stop and the tags another; the arrows move
-/// inside each.
-inline constexpr int32_t filters_group = 3;
+/// The section list's tabs while the window cannot hold them all: they scroll.
+inline constexpr int32_t sections_group = 3;
 
 /// Returns an action's button's control.
 ///
@@ -493,6 +490,17 @@ inline constexpr int32_t filters_group = 3;
 /// @return the step from one row's top to the next's, in points
 [[nodiscard]] constexpr int32_t list_row_step(int32_t row_height) noexcept {
     return row_height + row_height / 8;
+}
+
+/// Returns the height of a list's rows together: a step for each, less the
+/// gap under the last, so that the last row ends at the pane's foot.
+///
+/// @param rows how many rows
+/// @param row_height the rows' height, in points
+/// @return the height, in points; 0 for no row
+[[nodiscard]] constexpr int32_t list_content_height(int32_t rows, int32_t row_height) noexcept {
+    return rows <= 0 ? 0
+                     : rows * list_row_step(row_height) - (list_row_step(row_height) - row_height);
 }
 
 /// Tells whether a control is a row's.
@@ -594,6 +602,7 @@ struct MenuItem {
     std::string word{};                         ///< the word automation names it by
     std::optional<Filter> filter{};             ///< the filter it shows, with every tag
     std::optional<std::size_t> tag{};           ///< the tag it shows, its place in tags_in_tab
+    bool every_tag{};                           ///< it lets the chosen tag go
     std::optional<Action> action{};             ///< the selected entry's action it asks for
     std::optional<std::string> replay_kind{};   ///< the kind of replay it shows; empty for all
     std::optional<ReplaySort> replay_sort{};    ///< the order of the replays it chooses
@@ -607,7 +616,7 @@ struct MenuItem {
 ///
 /// Compact's filter holds All, New, Installed and Updates with their counts,
 /// then every tag of the tab, a world tag as its world; the tags drop-down
-/// the tags without a chip or nav entry of their own, the world tags under
+/// All, then the tags without a chip of their own, the world tags under
 /// the heading WORLD; MORE the selected entry's actions after its first
 /// three.
 ///

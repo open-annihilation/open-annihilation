@@ -151,6 +151,22 @@ constexpr std::pair<std::string_view, std::string_view> kGermanWords[] = {
      "Kampfräumen, die du leitest. Gilt ab dem nächsten Spiel."},
 };
 
+/// The Library's sections, as its section list names them.
+constexpr std::string_view kSections[] = {
+    "Games",
+    "Active",
+    "Replays",
+    "Mods",
+    "Maps",
+    "Mutators",
+    "Brains",
+    "Keys",
+    "Languages",
+    "Graphics",
+    "Updates",
+    "Registries",
+};
+
 /// The mutator buttons other texts name. A text that names one shows it
 /// as the button shows in the same language.
 constexpr std::string_view kButtonNames[] = {
@@ -250,6 +266,16 @@ void shipped_catalogue_covers_every_word(const std::filesystem::path& catalogue_
             }
         }
     }
+    // The Library's sections stand one under another, each with a capital.
+    for (const std::string_view section : kSections)
+        for (const languages::Language* language : tags) {
+            const std::string_view name = catalogue.text(section, *language);
+            if (name.empty() || (name.front() >= 'a' && name.front() <= 'z'))
+                show(
+                    std::string(language->tag) + " starts the section " + std::string(section) +
+                    " with a small letter: " + std::string(name)
+                );
+        }
     // The lookup the game uses, and the language it is showing stays put.
     languages::set_interface_language(&catalogue, languages::english());
     for (const auto& [english, german_text] : kGermanWords) {

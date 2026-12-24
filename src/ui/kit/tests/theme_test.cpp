@@ -243,7 +243,7 @@ void shared_sizes() {
         OA_CHECK(metrics->tab_count_gap == 4);
         OA_CHECK(metrics->field_height == 16);
         OA_CHECK(metrics->field_inset == 4);
-        OA_CHECK(metrics->magnifier_side == 7);
+        OA_CHECK(metrics->magnifier_side == 12);
         OA_CHECK(metrics->caret_width == 1);
         OA_CHECK(metrics->card_least_width == 120);
         OA_CHECK(metrics->card_gap == 6);

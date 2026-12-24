@@ -454,8 +454,8 @@ Rect chip_in_row(const Rect& row, int32_t width, int32_t height) noexcept {
 /// @param look the row
 /// @return true when both are drawn, one under the other
 bool maker_under_icon(const Rect& row, const ListRowLook& look) noexcept {
-    return look.maker.has_value() && look.chip.has_value() && look.chip->icon.has_value() &&
-           row.height >= 2 * kMetrics.state_icon_side;
+    return look.icon_button <= 0 && look.maker.has_value() && look.chip.has_value() &&
+           look.chip->icon.has_value() && row.height >= 2 * kMetrics.state_icon_side;
 }
 
 /// Returns the upper square of a centred stack of two state icons.
@@ -471,6 +471,19 @@ Rect stacked_icon_rect(const Rect& row) noexcept {
         side,
         side,
     };
+}
+
+/// Returns the square button a row's state icon stands in.
+///
+/// @param row the row
+/// @param look the row
+/// @return the square, at the right inset and centred down the row; empty
+///         when the row keeps its icon alone
+Rect icon_button_rect(const Rect& row, const ListRowLook& look) noexcept {
+    if (look.icon_button <= 0 || !look.chip.has_value() || !look.chip->icon.has_value())
+        return {};
+    const int32_t side = std::max(std::min(look.icon_button, row.height), kMetrics.state_icon_side);
+    return chip_in_row(row, side, side);
 }
 
 /// Returns the state icon a maker's mark draws.
@@ -815,6 +828,8 @@ Rect list_row_chip_rect(const Fonts& fonts, const Rect& row, const ChipLook& chi
 Rect list_row_icon_rect(const Fonts& fonts, const Rect& row, const ListRowLook& look) {
     if (!look.chip.has_value())
         return {};
+    if (const Rect button = icon_button_rect(row, look); button.width > 0)
+        return button;
     if (maker_under_icon(row, look))
         return stacked_icon_rect(row);
     if (look.spacing.has_value() && !look.chip->icon.has_value())
@@ -830,6 +845,13 @@ Rect list_row_maker_rect(const Rect& row, const ListRowLook& look) {
     if (!look.maker.has_value())
         return {};
     const int32_t side = kMetrics.state_icon_side;
+    if (const Rect button = icon_button_rect(row, look); button.width > 0)
+        return {
+            button.x - kMetrics.list_row_gap - side,
+            row.y + (row.height - side) / 2,
+            side,
+            side,
+        };
     if (look.chip.has_value() && look.chip->icon.has_value()) {
         if (!maker_under_icon(row, look))
             return {};
@@ -967,17 +989,37 @@ void draw_spaced_row_text(
     }
     const int32_t text_right =
         look.aside.empty() ? right : right - aside_width - kMetrics.list_row_gap;
-    const auto line_count = static_cast<int32_t>(look.lines.size());
-    const int32_t lines_height =
-        line_count > 0 ? (line_count - 1) * spacing.line_step + kMetrics.small_line : 0;
-    const int32_t tags_height = walk_spaced_tags(
+    const int32_t room = std::max(text_right - text_left, int32_t{0});
+    std::vector<std::string> titles;
+    if (canvas.fonts != nullptr)
+        titles = list_row_title_lines(*canvas.fonts, look, room);
+    const bool wrapped_title = titles.size() > 1;
+    const int32_t title_height =
+        static_cast<int32_t>(std::max(titles.size(), std::size_t{1})) * kMetrics.regular_line;
+    auto line_count = static_cast<int32_t>(look.lines.size());
+    int32_t tags_height = walk_spaced_tags(
         canvas, look.tags, {text_left, 0}, text_right, spacing, [](const ChipLook&, const Rect&) {}
     );
-    int32_t block = kMetrics.regular_line;
-    if (line_count > 0)
-        block += spacing.title_gap + lines_height;
-    if (tags_height > 0)
-        block += (line_count > 0 ? spacing.tags_gap : spacing.title_gap) + tags_height;
+    const auto block_height = [&]() {
+        int32_t height = title_height;
+        if (line_count > 0)
+            height +=
+                spacing.title_gap + (line_count - 1) * spacing.line_step + kMetrics.small_line;
+        if (tags_height > 0)
+            height += (line_count > 0 ? spacing.tags_gap : spacing.title_gap) + tags_height;
+        return height;
+    };
+    // A name that may take two lines keeps them: what is under it gives way
+    // where the row is too low, the tags to one line of them, then the lines,
+    // from the last, and then the tags.
+    const bool gives_way = look.title_lines > 1;
+    if (gives_way && block_height() > rect.height)
+        tags_height = std::min(tags_height, spacing.tag_height);
+    while (gives_way && line_count > 0 && block_height() > rect.height)
+        --line_count;
+    if (gives_way && block_height() > rect.height)
+        tags_height = 0;
+    const int32_t block = block_height();
     const int32_t title_row = rect.y + std::max((rect.height - block) / 2, int32_t{0});
 
     if (!look.aside.empty()) {
@@ -1003,14 +1045,22 @@ void draw_spaced_row_text(
         }
     }
 
-    draw_row_title(canvas, look, text_left, text_right, title_row);
-    const int32_t room = std::max(text_right - text_left, int32_t{0});
-    int32_t line_row = title_row + kMetrics.regular_line + spacing.title_gap;
-    for (const std::string& text : look.lines) {
+    if (wrapped_title) {
+        int32_t row = title_row;
+        for (const std::string& title : titles) {
+            const Rect box{text_left, row, room, kMetrics.regular_line};
+            line(canvas, FontRole::regular, title, box, Align::left, colour::text);
+            row += kMetrics.regular_line;
+        }
+    } else {
+        draw_row_title(canvas, look, text_left, text_right, title_row);
+    }
+    int32_t line_row = title_row + title_height + spacing.title_gap;
+    for (int32_t index = 0; index < line_count; ++index) {
         cut_line(
             canvas,
             FontRole::small,
-            text,
+            look.lines[static_cast<std::size_t>(index)],
             {text_left, line_row, room, kMetrics.small_line},
             Align::left,
             colour::list_text
@@ -1021,6 +1071,8 @@ void draw_spaced_row_text(
         line_count > 0 ? line_row - spacing.line_step + kMetrics.small_line + spacing.tags_gap
                        : line_row;
     const int32_t bottom = rect.y + rect.height;
+    if (tags_height <= 0)
+        return;
     static_cast<void>(walk_spaced_tags(
         canvas,
         look.tags,
@@ -1028,13 +1080,57 @@ void draw_spaced_row_text(
         text_right,
         spacing,
         [&](const ChipLook& chip, const Rect& place) {
-            if (place.y + place.height <= bottom)
+            if (place.y + place.height <= std::min(bottom, tags_top + tags_height))
                 draw_chip(canvas, place, chip);
         }
     ));
 }
 
+/// Draws a row's state icon in its square button. An icon that says get or
+/// update, and can act, has the secondary button's face under it, lighter
+/// under the pointer; any other icon has none.
+///
+/// @param canvas where it is drawn
+/// @param button the square
+/// @param chip the chip, whose icon is set
+void draw_icon_button(const Canvas& canvas, const Rect& button, const ChipLook& chip) {
+    const bool acts =
+        !chip.disabled && (chip.state == ChipState::get || chip.state == ChipState::update);
+    if (acts) {
+        ButtonLook face;
+        face.style = ButtonStyle::plain;
+        face.hovered = chip.hovered;
+        draw_button(canvas, button, face);
+    }
+    const int32_t side = std::min(button.width, kMetrics.state_icon_side);
+    const Rect icon{
+        button.x + (button.width - side) / 2,
+        button.y + (button.height - side) / 2,
+        side,
+        side,
+    };
+    draw_state_icon(canvas, icon, *chip.icon, icon_ink(chip));
+    draw_chip_mark(canvas, icon, chip, icon_ink(chip));
+}
+
 } // namespace
+
+std::vector<std::string>
+list_row_title_lines(const Fonts& fonts, const ListRowLook& look, int32_t room) {
+    const std::string_view title = trimmed_ends(look.title);
+    if (look.title_lines <= 1 || !look.spacing.has_value() || room <= 0 ||
+        text_width(fonts, FontRole::regular, title) <= room)
+        return {cut_to_width(fonts, FontRole::regular, title, room)};
+    const Measure measure = [&fonts](std::string_view text) {
+        return text_width(fonts, FontRole::regular, text);
+    };
+    WrapRules rules;
+    rules.most_lines = static_cast<std::size_t>(look.title_lines);
+    rules.shorten_last = [&fonts, room](std::string_view last) {
+        return cut_to_width(fonts, FontRole::regular, last, room);
+    };
+    return wrap(title, room, measure, rules);
+}
 
 void draw_list_row(const Canvas& canvas, const Rect& rect, const ListRowLook& look) {
     if (!drawable(canvas))
@@ -1079,7 +1175,10 @@ void draw_list_row(const Canvas& canvas, const Rect& rect, const ListRowLook& lo
     }
 
     int32_t right = rect.x + rect.width - inset;
-    if (look.chip.has_value()) {
+    if (const Rect button = icon_button_rect(rect, look); button.width > 0) {
+        draw_icon_button(canvas, button, *look.chip);
+        right = button.x - kMetrics.list_row_gap;
+    } else if (look.chip.has_value()) {
         // A row with a spacing sizes a worded chip as its tags.
         const bool spaced_chip = look.spacing.has_value() && !look.chip->icon.has_value();
         const Rect chip =
@@ -1097,7 +1196,7 @@ void draw_list_row(const Canvas& canvas, const Rect& rect, const ListRowLook& lo
     const Rect mark = list_row_maker_rect(rect, look);
     if (mark.width > 0 && mark.height > 0) {
         draw_state_icon(canvas, mark, maker_icon(*look.maker), colour::text);
-        if (!look.chip.has_value())
+        if (!look.chip.has_value() || mark.x < right)
             right = mark.x - kMetrics.list_row_gap;
     }
 
@@ -1526,10 +1625,13 @@ void draw_search(const Canvas& canvas, const Rect& rect, const SearchLook& look)
         );
     draw_capsule_corners(canvas, rect, radius, colour::well, border);
     if (look.magnifier)
-        draw_mark(
+        draw_state_icon(
             canvas,
-            Mark::magnifier,
-            {rect.x + kMetrics.field_inset, rect.y + (rect.height - kMetrics.magnifier_side) / 2},
+            {rect.x + kMetrics.field_inset,
+             rect.y + (rect.height - kMetrics.magnifier_side) / 2,
+             kMetrics.magnifier_side,
+             kMetrics.magnifier_side},
+            StateIcon::magnifier,
             colour::hint
         );
 
@@ -1553,9 +1655,15 @@ void draw_search(const Canvas& canvas, const Rect& rect, const SearchLook& look)
     const int32_t before = before_caret(*canvas.fonts, look.field);
     const int32_t scroll = field_scroll(*canvas.fonts, rect, look);
     const int32_t rows = std::min(capitals(*canvas.fonts, FontRole::regular), box.height);
+    // Over an empty field's hint the caret stands clear before the first
+    // letter, in the field's inset, so it does not cross the hint.
+    const bool on_hint = look.field.text.empty() && !look.placeholder.empty();
     fill(
-        inside,
-        {box.x + before - scroll, box.y + (box.height - rows) / 2, kMetrics.caret_width, rows},
+        on_hint ? clipped(canvas, rect) : inside,
+        {box.x + before - scroll - (on_hint ? 2 * kMetrics.caret_width : 0),
+         box.y + (box.height - rows) / 2,
+         kMetrics.caret_width,
+         rows},
         colour::text
     );
 }

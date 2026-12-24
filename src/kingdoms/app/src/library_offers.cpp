@@ -8,6 +8,7 @@
 #include "oa/app/content/settings.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/preferences/identity.hpp"
+#include "oa/ui/oa_layer/library_screen.hpp"
 
 #include <algorithm>
 #include <exception>
@@ -62,7 +63,17 @@ void LibraryOffers::add_to(
     // Settings changes both choices in the same file.
     session_->service().set_check_for_updates(content::read_check_for_updates(values));
     session_->pass_install_ids(values);
-    content::offer_library_packages(inputs, *session_, user_folder, values, finished_scans_);
+    // A built-in registry that names the logo the game ships shows it.
+    const auto picture = [](oa::ui::library::Registry& row, const content::RegistryView& view) {
+        if (!row.built_in || !view.registry.descriptor.shipped_logo)
+            return;
+        row.shipped_logo = true;
+        if (const oa::ui::library::Badge* logo = oa::ui::oa_layer::shipped_logo())
+            row.icon = *logo;
+    };
+    content::offer_library_packages(
+        inputs, *session_, user_folder, values, finished_scans_, picture
+    );
 }
 
 bool LibraryOffers::tick(bool developer_mode, bool match_running) {

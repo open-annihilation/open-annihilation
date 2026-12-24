@@ -318,6 +318,10 @@ UpdateRules this_engine_rules() {
     return rules;
 }
 
+std::string this_engine_text() {
+    return "v" + formats::oamod::engine_version_text(this_engine_rules().engine);
+}
+
 std::vector<InstalledPackage> list_installed(const fs::path& user_folder) {
     std::vector<InstalledPackage> listed;
     for (const install::PackageKind& kind : install::package_kinds()) {

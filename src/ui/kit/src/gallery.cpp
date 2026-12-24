@@ -1692,14 +1692,13 @@ int32_t oa_mark(Builder& b, Point at, int32_t width, std::string_view word) {
     x += kMarkSide + kMarkGap;
     add_part(b.list, Role::picture, {x, at.y, kMarkSide, kMarkSide});
     x += kMarkSide + kMarkGap;
-    constexpr std::array<Mark, 7> kMarks{
+    constexpr std::array<Mark, 6> kMarks{
         Mark::oa_small,
         Mark::oa_large,
         Mark::padlock,
         Mark::arrow_closed,
         Mark::arrow_open,
         Mark::choice_arrow,
-        Mark::magnifier,
     };
     int32_t line_bottom = at.y + kMarkSide;
     int32_t y = middle;

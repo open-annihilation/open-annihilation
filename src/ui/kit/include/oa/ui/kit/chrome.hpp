@@ -62,6 +62,9 @@ struct NavEntry {
     bool focused{};        ///< the keyboard focus outlines it
     /// A tag icon at the caption's left start. None leaves the caption where it was.
     std::optional<TagIcon> tag{};
+    /// A state icon in the tag icon's place, in the caption's colour, while
+    /// the entry has an icon column. A tag icon goes first.
+    std::optional<StateIcon> icon{};
     /// Digits after the word, in the hint colour. Empty draws none. The word
     /// stays `caption`; a caller that reads the control still has the brackets.
     std::string count{};

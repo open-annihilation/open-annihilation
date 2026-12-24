@@ -746,15 +746,25 @@ void a_search_field_shows_its_placeholder_and_magnifier() {
     expect(surface, 10, 10, kBlack);
     expect(surface, 70, 10, kit::colour::control_border);
     expect(surface, 11, 18, kit::colour::well);
-    // The magnifier 4 points in, centred down the field.
-    expect(surface, 14, 14, kit::colour::well);
-    expect(surface, 15, 14, kit::colour::hint);
-    expect(surface, 18, 15, kit::colour::hint);
-    expect(surface, 20, 20, kit::colour::hint);
+    // The magnifier 4 points in, centred down the field: its glass and its
+    // handle span nearly the whole of its 12 points, both ways.
+    const kit::Rect mark{14, 12, 12, 12};
+    kit::Rect ink{mark.x + mark.width, mark.y + mark.height, 0, 0};
+    int32_t last_x = 0;
+    int32_t last_y = 0;
+    for (int32_t y = mark.y; y < mark.y + mark.height; ++y)
+        for (int32_t x = mark.x; x < mark.x + mark.width; ++x)
+            if (pixel(surface, x, y) != kit::colour::well) {
+                ink.x = std::min(ink.x, x);
+                ink.y = std::min(ink.y, y);
+                last_x = std::max(last_x, x);
+                last_y = std::max(last_y, y);
+            }
+    OA_CHECK(last_x - ink.x + 1 >= 10 && last_y - ink.y + 1 >= 10);
     // The placeholder after the mark.
     const kit::Rect text = kit::field_text_rect(rect, look);
-    OA_CHECK(text.x == 25 && text.y == 10 && text.width == 101 && text.height == 16);
-    expect(surface, 25, 13, kit::colour::hint);
+    OA_CHECK(text.x == 30 && text.y == 10 && text.width == 96 && text.height == 16);
+    expect(surface, 30, 13, kit::colour::hint);
 
     look.hovered = true;
     surface = black(140, 40);
@@ -790,29 +800,94 @@ void a_focused_field_shows_its_text_and_caret() {
     expect(surface, 70, 7, kBlack);
     expect(surface, 10, 10, kit::colour::field_ring);
     // r's first column is empty; its second is set.
-    expect(surface, 25, 13, kit::colour::well);
-    expect(surface, 26, 13, kit::colour::text);
+    expect(surface, 30, 13, kit::colour::well);
+    expect(surface, 31, 13, kit::colour::text);
     // The caret after the 17 columns of "ridge", over the capitals' 8 rows.
-    expect(surface, 42, 13, kit::colour::well);
-    expect(surface, 42, 14, kit::colour::text);
-    expect(surface, 42, 21, kit::colour::text);
-    expect(surface, 42, 22, kit::colour::well);
-    expect(surface, 43, 14, kit::colour::well);
+    expect(surface, 47, 13, kit::colour::well);
+    expect(surface, 47, 14, kit::colour::text);
+    expect(surface, 47, 21, kit::colour::text);
+    expect(surface, 47, 22, kit::colour::well);
+    expect(surface, 48, 14, kit::colour::well);
 
     // Without the focus there is no caret, and no ring.
     look.focused = false;
     surface = black(140, 40);
     kit::draw_search(canvas_on(surface), rect, look);
-    expect(surface, 42, 14, kit::colour::well);
+    expect(surface, 47, 14, kit::colour::well);
     expect(surface, 70, 9, kBlack);
 
-    // Focused on an empty field: the placeholder, and the caret at the start.
+    // Focused on an empty field: the placeholder as it is without the focus,
+    // and the caret before its first letter, a point clear of it.
     look.field = {};
+    renderer::Surface rest = black(140, 40);
+    kit::draw_search(canvas_on(rest), rect, look);
     look.focused = true;
     surface = black(140, 40);
     kit::draw_search(canvas_on(surface), rect, look);
-    expect(surface, 25, 14, kit::colour::text);
-    expect(surface, 25, 13, kit::colour::hint);
+    expect(surface, 28, 14, kit::colour::text);
+    expect(surface, 29, 14, kit::colour::well);
+    for (int32_t y = 12; y < 24; ++y)
+        for (int32_t x = 30; x < 125; ++x)
+            OA_CHECK(pixel(surface, x, y) == pixel(rest, x, y));
+}
+
+/// A row's Get stands in a square button with a face, its icon in the
+/// middle. An icon that takes no press stands in the same place without one,
+/// and a maker's mark left of the square.
+void an_icon_button_has_a_face_while_it_acts() {
+    using Icon = kit::StateIcon;
+    const kit::Rect row{0, 0, 300, 50};
+    kit::ListRowLook look;
+    look.title = "Ridge";
+    look.icon_button = 30;
+    look.chip =
+        kit::ChipLook{"GET", kit::ChipState::get, false, false, false, Icon::download_arrow};
+    look.maker = kit::MakerMark::open_annihilation;
+    const kit::Rect button = kit::list_row_icon_rect(fonts(), row, look);
+    OA_CHECK(button.width == 30 && button.height == 30);
+    OA_CHECK(
+        button.y == 10 && button.x + button.width == 300 - kit::compact_metrics.list_row_inset
+    );
+    const kit::Rect mark = kit::list_row_maker_rect(row, look);
+    OA_CHECK(mark.width > 0 && mark.x + mark.width < button.x);
+    renderer::Surface acts = black(300, 50);
+    kit::draw_list_row(canvas_on(acts), row, look);
+    look.chip->state = kit::ChipState::installed;
+    look.chip->icon = Icon::circled_check;
+    OA_CHECK(kit::list_row_icon_rect(fonts(), row, look).x == button.x);
+    renderer::Surface still = black(300, 50);
+    kit::draw_list_row(canvas_on(still), row, look);
+    // Inside the square's edge, clear of the icon.
+    OA_CHECK(pixel(acts, button.x + 5, button.y + 5) != kBlack);
+    OA_CHECK(pixel(still, button.x + 5, button.y + 5) == kBlack);
+}
+
+/// A title too wide for its line takes a second, breaks between words, and
+/// leaves its byline out. A row too low for everything gives up the line
+/// under it, never the title.
+void a_wide_title_takes_two_lines() {
+    kit::ListRowLook look;
+    look.title = "Total Annihilation Enhanced Battlefields";
+    look.lines = {"1.0"};
+    look.spacing = kit::RowSpacing{2, 12, 4, 16, 8, 4};
+    look.title_lines = 2;
+    const int32_t whole = kit::text_width(fonts(), kit::FontRole::regular, look.title);
+    const std::vector<std::string> one = kit::list_row_title_lines(fonts(), look, whole);
+    OA_CHECK(one.size() == 1 && one.front() == look.title);
+    const std::vector<std::string> two = kit::list_row_title_lines(fonts(), look, whole - 20);
+    OA_CHECK(two.size() == 2 && two[0] + " " + two[1] == look.title);
+    look.title_lines = 1;
+    OA_CHECK(kit::list_row_title_lines(fonts(), look, whole - 20).size() == 1);
+    // In 40 points two lines of the title fill the row and nothing is under them.
+    look.title_lines = 2;
+    look.show_badge = false;
+    const kit::Rect row{0, 0, whole - 10, 40};
+    renderer::Surface with_line = black(whole, 40);
+    kit::draw_list_row(canvas_on(with_line), row, look);
+    look.lines.clear();
+    renderer::Surface alone = black(whole, 40);
+    kit::draw_list_row(canvas_on(alone), row, look);
+    OA_CHECK(with_line.rgb == alone.rgb);
 }
 
 void a_long_text_scrolls_so_its_caret_shows() {
@@ -850,9 +925,9 @@ void typing_moves_the_caret_drawn() {
     OA_CHECK(look.field.text == "ridXge" && look.field.caret == 4);
     renderer::Surface surface = black(140, 100);
     kit::draw_search(canvas_on(surface), {10, 70, 120, 16}, look);
-    // The caret after "ridX", 11 columns from the text's left at 25.
-    expect(surface, 36, 74, kit::colour::text);
-    expect(surface, 37, 74, kit::colour::well);
+    // The caret after "ridX", 11 columns from the text's left at 30.
+    expect(surface, 41, 74, kit::colour::text);
+    expect(surface, 42, 74, kit::colour::well);
     OA_CHECK(kit::edit_text(look.field, kit::Key::backspace));
     OA_CHECK(look.field.text == "ridge" && look.field.caret == 3);
 }
@@ -1972,6 +2047,8 @@ int main() {
     the_aside_keeps_a_whole_version();
     a_search_field_shows_its_placeholder_and_magnifier();
     a_focused_field_shows_its_text_and_caret();
+    an_icon_button_has_a_face_while_it_acts();
+    a_wide_title_takes_two_lines();
     a_long_text_scrolls_so_its_caret_shows();
     typing_moves_the_caret_drawn();
     tabs_draw_with_a_count_and_with_none();

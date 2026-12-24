@@ -318,12 +318,13 @@ void offer_library_packages(
     Session& session,
     const std::filesystem::path& user_folder,
     const platform::preferences::Values& preferences,
-    std::map<uint64_t, uint64_t>& finished_scans
+    std::map<uint64_t, uint64_t>& finished_scans,
+    const RegistryPicture& picture
 ) {
     const std::shared_ptr<const Snapshot> snapshot = session.service().snapshot();
     if (!snapshot)
         return;
-    append_library_registries(inputs, *snapshot, preferences, inputs.base_game);
+    append_library_registries(inputs, *snapshot, preferences, inputs.base_game, picture);
     append_library_listings(
         inputs, *snapshot, [&inputs](library::Listing& listing, const Entry& entry) {
             describe_library_listing(listing, *entry.package, inputs.base_game);

@@ -4812,7 +4812,7 @@ void test_brains() {
         OA_CHECK_TEXT(lib::entry_name(*built_in), "Built-in computer player");
         OA_CHECK_TEXT(
             lib::entry_summary(*built_in),
-            "Open Annihilation's own computer player. It plays as Total Annihilation's does."
+            "Open Annihilation's own computer player. It plays as the original game's does."
         );
     }
 

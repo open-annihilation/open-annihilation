@@ -66,6 +66,7 @@ cut_to_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t w
 /// which is as tall and as padded as its tags. When the row has a mark and
 /// a state icon and is at least two icons tall, the icon is the upper square
 /// of a stack of two, centred down the row, with no gap between the squares.
+/// A row with an icon button returns that button (ListRowLook::icon_button).
 /// A row with no chip returns an empty rectangle.
 ///
 /// @param fonts the fonts
@@ -79,13 +80,25 @@ cut_to_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t w
 ///
 /// Under a state icon, it is the lower square of the centred stack, and
 /// only when the row is at least two icons tall. With no state icon, it is
-/// centred down the column. Empty when the row has no mark, or the mark
-/// would not fit under an icon.
+/// centred down the column. Beside an icon button it stands left of the
+/// button. Empty when the row has no mark, or the mark would not fit under
+/// an icon.
 ///
 /// @param row the row
 /// @param look the row
 /// @return the mark's rectangle; empty when none is drawn
 [[nodiscard]] Rect list_row_maker_rect(const Rect& row, const ListRowLook& look);
+
+/// Returns a list row's title as the row draws it: on one line, cut to its
+/// room, or, in a row with a spacing, on up to ListRowLook::title_lines lines
+/// broken between words.
+///
+/// @param fonts the fonts
+/// @param look the row
+/// @param room the title's room, in points
+/// @return the lines, at least one
+[[nodiscard]] std::vector<std::string>
+list_row_title_lines(const Fonts& fonts, const ListRowLook& look, int32_t room);
 
 /// Draws a list row.
 ///

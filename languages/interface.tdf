@@ -2957,12 +2957,12 @@
 	it=Giocatore computer integrato;
 	}
 
-[Open Annihilation's own computer player. It plays as Total Annihilation's does.]
+[Open Annihilation's own computer player. It plays as the original game's does.]
 	{
-	de=Open Annihilations eigener Computerspieler. Er spielt wie der von Total Annihilation.;
-	fr=Le joueur ordinateur d'Open Annihilation. Il joue comme celui de Total Annihilation.;
-	es=El jugador de ordenador de Open Annihilation. Juega como el de Total Annihilation.;
-	it=Il giocatore computer di Open Annihilation. Gioca come quello di Total Annihilation.;
+	de=Open Annihilations eigener Computerspieler. Er spielt wie der des Originalspiels.;
+	fr=Le joueur ordinateur d'Open Annihilation. Il joue comme celui du jeu d'origine.;
+	es=El jugador de ordenador de Open Annihilation. Juega como el del juego original.;
+	it=Il giocatore computer di Open Annihilation. Gioca come quello del gioco originale.;
 	}
 
 [Built into Open Annihilation]
@@ -4683,6 +4683,14 @@
 	fr=Chaque partie des écrans propres à OA, dans chacun de ses états, à cette taille.;
 	es=Cada parte de las pantallas propias de OA, en cada uno de sus estados, a este tamaño.;
 	it=Ogni parte delle schermate proprie di OA, in ciascuno dei suoi stati, a questa dimensione.;
+	}
+
+[Everything is up to date.]
+	{
+	de=Alles ist auf dem neuesten Stand.;
+	fr=Tout est à jour.;
+	es=Todo está al día.;
+	it=È tutto aggiornato.;
 	}
 
 [Everywhere]
@@ -9373,6 +9381,22 @@
 	it=O;
 	}
 
+[OA couldn't reach {names}.]
+	{
+	de=OA konnte {names} nicht erreichen.;
+	fr=OA n'a pas pu joindre {names}.;
+	es=OA no pudo conectar con {names}.;
+	it=OA non ha potuto raggiungere {names}.;
+	}
+
+[OA couldn't reach the registries.]
+	{
+	de=OA konnte die Quellen nicht erreichen.;
+	fr=OA n'a pas pu joindre les sources.;
+	es=OA no pudo conectar con las fuentes.;
+	it=OA non ha potuto raggiungere le fonti.;
+	}
+
 [OA default]
 	{
 	de=OA-Standard;
@@ -10752,9 +10776,9 @@
 [Registries]
 	{
 	de=Quellen;
-	fr=sources;
-	es=fuentes;
-	it=fonti;
+	fr=Sources;
+	es=Fuentes;
+	it=Fonti;
 	}
 
 [Registries are in the Library.]
@@ -11291,6 +11315,14 @@
 	fr=Le défilement zoome le champ de bataille dans l'autre sens.;
 	es=Desplazar hace zoom en el campo de batalla en sentido contrario.;
 	it=Lo scorrimento zooma il campo di battaglia nel verso opposto.;
+	}
+
+[Search]
+	{
+	de=Suchen;
+	fr=Chercher;
+	es=Buscar;
+	it=Cerca;
 	}
 
 [Search graphics packs]
@@ -12139,14 +12171,6 @@
 	fr=Installateur de la démo de TA;
 	es=Instalador de la demo de TA;
 	it=Installer della demo di TA;
-	}
-
-[TAGS]
-	{
-	de=STICHWORTE;
-	fr=MOTS-CLÉS;
-	es=ETIQUETAS;
-	it=ETICHETTE;
 	}
 
 [TAP A TARGET · ✕ TAKES IT BACK]

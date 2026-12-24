@@ -116,17 +116,18 @@ The Library lays itself out for the room the window gives it, at the
 Interface size and Window size in Settings › User Interface
 ([settings](settings.md#user-interface)). A section list down the left,
 drawn as Settings draws its sections, holds the tabs. The open tab is a
-filled row with the lime bar. Its filters and tags follow under a divider
-in that same list, indented, at every size. The content to the right
+filled row with the lime bar. The content to the right
 starts with the open tab's name as a heading in capitals, and on a
 catalogue tab the search sits at that row's right, at the control's
-height. In the Compact layout, as on a 640x480 window, the list fills the
+height, with the tab's filters and a menu of its tags in a row under
+them, over the list. In the Compact layout, as on a 640x480 window, the list fills the
 content and an entry's details are a page of their own. In the Regular
 layout, as on an 800x600 window, and the Large layout, as on 1280x720 and
 larger, the details sit beside the list in a bordered card, with the
 actions at the card's foot. A chosen list row is a filled row with the
-lime bar; the lime outline is the keyboard focus. A count beside a tab or
-a filter is drawn in the hint colour. Its rows, search field and buttons
+lime bar; the lime outline is the keyboard focus. A count beside a tab
+is drawn in the hint colour. The list's rows grow a little so that whole
+rows fill it to its foot. Its rows, search field and buttons
 grow with the layout. Its type, rows, chips and buttons are the settings'
 own: a row's title, then its lines a few points under it in the hint
 size, rows parted by a hairline, chips with room round their words, and
@@ -417,11 +418,12 @@ player's result and number of units destroyed, which the card names: Core
 Prime's list has no losses, and its rows need no **Reading…**. The game does
 not download a `.tad`.
 
-**Filters.** Under the section list's divider, in place of a catalogue's
+**Filters.** Over the list, in place of a catalogue's
 filters: **This month** (the replays recorded in the last 30 days, today
 included; the section opens on it), **Older**, **Kept** and **Imported**
 (the replays opened from outside, in `Recordings/Imported`), each with its
-count, which no search or kind changes. Over the list, a menu chooses the
+count, which no search or kind changes. With nothing recorded there are no
+filters. Under them a menu chooses the
 kind: **All kinds**, **Multiplayer**, **Skirmish**, **Campaign**, then each
 kind an extension registers, by its own title, such as the Boneyards'
 battles. A second menu sorts: **Newest first** (the default), **Longest
@@ -699,7 +701,9 @@ lists under All, before a search or a tag, after its title: "Replays (28)", "Mod
 "Mutators (4)", "Brains (3)", "Keys (4)", "Languages (2)", "Graphics (1)", "Updates (2)", "Registries (2)". The
 count is drawn in the hint colour. The names are always the full ones. OA default is one of the Keys counted.
 The open tab is a filled row with the lime bar. On a catalogue tab the search sits at the right of the heading row, at the control's height.
-When the tabs, filters and tags are taller than the list, the list scrolls, and the open tab is in view when it opens. The wheel over the list scrolls it.
+Each tab has an icon of its own.
+When the tabs are taller than the list, the list scrolls, and the open tab is in view when it opens. The wheel over the list scrolls it.
+A name too long for its row, or for the details, goes on to a second line.
 Where the widest tab's name does not fit beside its icon, the icons are left off and the names start where the icons were.
 Games and Active have no count.
 Replays counts this month's replays.
@@ -721,8 +725,9 @@ badge or its letters, except on the Maps tab, where a pack with no badge
 shows the first map's minimap. The minimap keeps its shape in the square:
 it is centred, and the rest of the square is the list's well colour. While the
 picture has not arrived the square is an empty dashed outline. The
-Regular and Large rows add who made it and its summary
-("by the Ridge team"), and Large adds its tags. A Compact row names the registry
+Regular and Large rows add who made it ("by the Ridge team"), and Large adds
+its summary and its tags. A name too long to stand beside its version has the
+version and size under it. A Compact row names the registry
 after the size when the package comes from one you added. The version
 always shows whole, revision and all, at every layout.
 
@@ -743,8 +748,8 @@ details. Anywhere else on the row, a press only chooses it. To automation
 they are `oa.library.row.<registry>.<key>.get` and `.update`
 ([automation](automation.md#the-library)).
 
-Under that icon, the same size and centred on it, a package from a
-built-in registry may show who made it. Open Annihilation's own packages
+The arrows stand in a square button as large as the row holds, up to the
+window's other buttons. Left of it, a package from a built-in registry may show who made it. Open Annihilation's own packages
 show a small copy of the app icon, the plates alone, filtered down from
 a copy kept for that size. The developer's packages show an off-white bone
 with a dark outline. The name is the catalogue's `author`, or, when that listing
@@ -755,9 +760,9 @@ packages. It ignores case and space at either end.
 The publisher is not read. A package that names no author shows no
 mark, and another maker's package listed on Core Prime shows no mark.
 A package you added yourself, or one from a registry you added, shows
-no mark whatever its author says: an author name is free text. A row
-with no state icon still puts the mark in that column. The rows do not
-grow to make room; at every size class the mark fits under the icon.
+no mark whatever its author says: an author name is free text. A row with a
+state in words has no room for the mark beside it, and a row with no state
+puts the mark at its right.
 When a mark shows, the row's read text gains " · Open Annihilation" or
 " · the developer". Its automation name does not change.
 
@@ -792,19 +797,22 @@ on that tab in brackets, "Installed (4)", and each tag the packages carry,
 with how many have it. A filter's count is of the whole tab: the tag and
 the search you choose do not change it. **New** holds the ten packages the
 registries published last, newest first, by the day each release came out;
-a package whose registry gives no day is never among them. The filters and the tags are entries of the section list, under a divider
-below the tabs, at every size. The open filter and the chosen tag are
-filled rows with the lime bar. A count after a tab or a filter is drawn
-in the hint colour; the words a control reads still put that count in
-brackets, "Installed (4)". Choosing the tag already chosen clears it.
+a package whose registry gives no day is never among them. The filters stand
+in a row over the list, a pill each with the open one filled, and the tags
+in a menu after them, **Tags**, which reads the chosen tag and whose first
+item, **All**, lets it go. In the Compact layout the menu stands
+beside the search instead. Where the window is narrow the row goes on to a
+second line. A tab that holds nothing shows no filters.
 
-Each tab keeps its own filter: choosing Installed on Mods leaves Maps and
-Updates as they were. The **Updates** tab holds every kind of package and
-has the same filters, and it opens on Updates, every update together. Over
-its list a line says how many updates it shows ("3 updates"), with **Update
-all**.
+Each tab keeps its own filter: choosing Installed on Mods leaves Maps as
+it was. The **Updates** tab holds every update together, of every kind of
+package, and has no filters. Over its list a line says how many updates it
+shows ("3 updates"), with **Update all**. With none it says "Everything is
+up to date."
 
-An empty list says "Nothing matches "*search*".", "No updates.", "Nothing
+
+An empty list says "Nothing matches "*search*".", "No updates." under
+the **Updates** filter, "Nothing
 to show.", or, with no registry at all, "Nothing here yet. Turn a registry
 on in Settings › Downloads."
 
@@ -817,8 +825,8 @@ shows its first tag's icon. Letters show only when it has no tag, or the
 tag is not one of the eight. One that is not installed reads "Not
 installed · {version}". There is no Size fact, and no **Roll back**.
 **Get** and **Update** are the state icon, as on the other tabs. The
-filters are **All**, **New**, **Installed** and **Updates**, and **TAGS**
-for the tags a mutator carries: Statistics, Economy, Commanders, New
+filters are **All**, **New**, **Installed** and **Updates**, and **Tags**
+holds the tags a mutator carries: Statistics, Economy, Commanders, New
 Units, Disable, Gameplay, AI and Maps. The search reads "Search mutators,
 authors, tags".
 
@@ -879,13 +887,13 @@ version, its size beside the version, and its state icon. The built-in
 computer player leads the list under **All** and **Installed**. It is
 absent under **New**: it is not a package a registry published. Its name
 is **Built-in computer player**. The summary under it reads "Open
-Annihilation's own computer player. It plays as Total Annihilation's
+Annihilation's own computer player. It plays as the original game's
 does." While it is the default, the status is **Built in · Default** and
 the chip **Default** marks the row. While it is not, the status is
 **Built in**. It cannot be removed.
 
 The search reads "Search brains, authors, tags". The filters are
-**All**, **New**, **Installed** and **Updates**, and **TAGS** for the
+**All**, **New**, **Installed** and **Updates**, and **Tags** holds the
 tags a brain carries: Economy, Classic, Rush, Turtle, Air, Naval,
 Learned, Teaching and Experimental. Any other tag id is shown as written.
 
@@ -1277,9 +1285,9 @@ where a mod's folder goes to be listed
 
 | Key | Does |
 |---|---|
-| Tab, Shift+Tab | the next and previous stop. The tabs are one stop, and so are the filters (Core Prime's too), the tags, the Active tab's expansion pills, a package's tags and the Replays switch (On this computer, On Core Prime) |
+| Tab, Shift+Tab | the next and previous stop. The tabs are one stop, and so are the filters (Core Prime's too), the Active tab's expansion pills, a package's tags and the Replays switch (On this computer, On Core Prime) |
 | arrow keys | move by where controls are; inside one of those stops, along it, staying at either end; on the list, Up and Down choose the row |
-| Page Up, Page Down, Home, End | move through the list, or scroll the details while they have the focus, and on the Active tab scroll the maps pane. Home and End inside one of those stops go to its ends. Page Up and Page Down inside the filters or the tags move within that stop |
+| Page Up, Page Down, Home, End | move through the list, or scroll the details while they have the focus, and on the Active tab scroll the maps pane. Home and End inside one of those stops go to its ends |
 | Enter, Space | on a row: open its details page in Compact, or go to its first button; on Unload mod: ask SWITCH MOD; on a map's From link: open Maps on that pack; on the maps search, Enter moves to the first map link |
 | Cmd+F (Ctrl+F elsewhere), or `/` | the search; on the Active tab, the maps search |
 | F5 | the header's refresh icon, when a registry can be asked |
@@ -1290,8 +1298,7 @@ With a controller, Y focuses the search (the maps search on the Active tab),
 X presses the chosen entry's Get,
 Update, Cancel or Retry, L1 and R1 change tab, B goes back as Escape does,
 and the right stick scrolls ([gamepad controls](controllers.md#menus)).
-The wheel over the section list scrolls it when the tabs, filters and tags
-do not fit; elsewhere the wheel scrolls the page under the pointer. Every scroll bar can be
+The wheel over the section list scrolls it when the tabs do not fit; elsewhere the wheel scrolls the page under the pointer. Every scroll bar can be
 dragged by its thumb, and a press above or below the thumb moves it
 there.
 A finger or the mouse presses any control. A press, double click or tap on
@@ -1426,17 +1433,18 @@ Each card shows:
 - the heading, which is the registry's title when it has one ("Core Prime
   - Official Open Annihilation Packages") and its short name when it does
   not;
-- a key icon, whole, in the title band at the card's right. A built-in
+- under the heading, a key icon. A built-in
   registry whose author is Open Annihilation or the developer
-  shows that maker's mark directly under the key, the same size, inside
-  the band. A registry you added shows no mark. Resting on the key,
+  shows that maker's mark before the key, the same size. A registry you
+  added shows no mark. Resting on the key,
   or moving the keys or the pad onto it, shows a card headed **Signing key**,
   or **Signing keys**, with the keys its signatures are
   checked against: each key's fingerprint ("7001 · af50 · b971 · 5bb4")
   and its full public key (`ed25519:…`), and "built in" or "added by you",
   wide enough or wrapped so those words show whole. A registry that names
   no key says "No signing key". Pressing the icon asks for nothing;
-- **Refresh**, a standard button beside the switch. It asks that registry
+- **Refresh**, a standard button beside the switch, at the right of the
+  heading, or under it where the card is too narrow for both. It asks that registry
   for its catalogue. It is greyed while the
   registry is off or already being asked, and while it is being asked the
   refresh icon beside it turns, one full turn every 1.6 seconds. When that
@@ -1456,9 +1464,9 @@ Each card shows:
   ("31 packages · not reviewed"), then how many mirrors you added
   (" · 2 mirrors").
 
-A registry that ships with the game has a **Built in** pill on the title's
-line, at its right, the same neutral pill the Active tab's Language tile
-uses. It does not look like an installed chip.
+A registry that ships with the game has a **Built in** pill under the
+title, before the maker's mark and the key, an outline with quiet
+words. It does not look like an installed chip.
 
 A registry you added also has **Remove** and **Add mirror…**, standard
 buttons, under the subtitle. **Remove** forgets the registry at once and
@@ -1720,7 +1728,9 @@ mods icon, the plates over drive bays, then the title and this build's
 version. When a registry could not be reached, the
 word "offline" stands in amber beside the refresh icon, and a line over
 the list says, in amber, "Showing the list from 2 h ago. OA couldn't reach
-the registries." The list stays usable however old it is.
+the registries." The list stays usable however old it is. A tab the
+registries have given nothing says "OA couldn't reach Core Prime." instead,
+with **Try again** beside it, over what you have installed.
 
 ## Check that you're a person
 

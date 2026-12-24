@@ -226,7 +226,8 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
   state, `TextField`, is its text and its caret. A picture item draws its
   `PictureLook`'s picture, such as a mod's badge, or else the canvas's icon.
   `StateIcon` names the state icons: a circled check, a circled up-arrow,
-  a download arrow, a key, and the two maker's marks (the OA badge and
+  a download arrow, a key, a magnifier, a globe, a picture, two shelves, and
+  the two maker's marks (the OA badge and
   the bone). `MakerMark` on a list row draws one of those marks under the
   row's state icon. `TagIcon` (`tag_icon.hpp`, which `looks.hpp` includes)
   names the eight catalogue tag icons, `statistics`, `economy`,
@@ -378,7 +379,10 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
   - a list row, in its full form (`list_row_height`, a 28-point badge) and
     its short form (`short_list_row_height`, the Mods row's), with a badge
     picture, letters or a blank badge, a title and its byline, lines cut
-    with "...", an aside, a chip and tags;
+    with "...", an aside, a chip and tags. `icon_button` stands the state
+    icon in a square button, with a face while it can be pressed, and
+    `title_lines` lets a title too wide for its line take more
+    (`list_row_title_lines`);
   - chips in seven states, each a pill: get (outlined), installed, update,
     online and a problem (their colour's tinted fill under words in that
     colour), playing (the accent filled) and a filter, a label such as a
@@ -412,7 +416,8 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
     square and gap as the state icon at the right, and a pill with neither
     is unchanged;
   - a text field, and with the magnifier the search field, its text moved
-    so its caret shows;
+    so its caret shows. Over the hint of an empty field the caret stands
+    before the first letter;
   - tabs with a count, `tab_rects`;
   - cards with a square preview or a placeholder, chips on the preview, a
     title and a subtitle, greyed or not, `card_height` and `card_cells`, a

@@ -8,6 +8,7 @@
 #include "oa/ui/oa_layer/library_screen.hpp"
 
 #include "check_notes.hpp"
+#include "oa/app/shell/window_icon.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -55,6 +56,20 @@ std::optional<uint64_t> facts_generation_of(const oa::app::GameSurface& game) {
 }
 
 } // namespace
+
+const library::Badge* shipped_logo() {
+    static const std::optional<library::Badge> logo = []() -> std::optional<library::Badge> {
+        oa::app::WindowIcon decoded;
+        std::string error;
+        if (!oa::app::decode_window_icon(oa::app::window_icon_png(), decoded, error))
+            return std::nullopt;
+        oa::app::WindowIcon part = oa::app::visible_part(decoded);
+        if (part.pixels.empty() || part.width == 0 || part.height == 0)
+            return std::nullopt;
+        return library::Badge{std::move(part.pixels), part.width, part.height};
+    }();
+    return logo ? &*logo : nullptr;
+}
 
 void bind_library_services(oa::app::EngineServices& engine, LibraryHost* host) noexcept {
     engine.library_host = host;

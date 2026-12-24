@@ -31,8 +31,12 @@ and the download goes on, with nothing pressed.
 An unsigned registry on this machine offers its pack only while Enable
 Developer Mode is on in Kingdoms' own Settings.
 
-The five parts, the graphics pack, the battle room, the mod, the check and the
-unsigned registry, run at once, each with a player and a registry of its own.
+The Library's header shows this build's version, and Core Prime's card the
+logo the game ships, not its letters.
+
+The six parts, the graphics pack, the battle room, the mod, the check, the
+unsigned registry and the card, run at once, each with a player and a registry
+of its own.
 """
 
 import argparse
@@ -72,6 +76,8 @@ DEVELOPER_ROW = "settings.developer-mode"
 DEVELOPER_KEY = '"open-annihilation.kingdoms.developer-mode"'
 OTHERS_KEY = '"open-annihilation.developer-mode"'
 MAPS, MAPS_NAME = "ridge-isles", "Ridge Isles"
+# A tile with letters has its face, its ink and what lies between them.
+MOST_TILE_COLOURS = 100
 NO_MAPS = "Dialog line Map packs cannot be played in Kingdoms yet."
 CODE = "HXQ7-4KP2"
 SHOWN_CODE = f"Dialog value challenge.code {CODE}"
@@ -212,6 +218,33 @@ def check_room(shelf, _):
             f"the match played {found}, not {MUTATOR}")
 
 
+def colours(shown, x, y, width, height):
+    """The colours of a rectangle of the window's pixels, each with how often it is there."""
+    found = {}
+    for row in range(y, y + height):
+        start = 3 * (row * shown.size[0] + x)
+        line = shown.pixels[start:start + 3 * width]
+        for at in range(0, len(line), 3):
+            found[line[at:at + 3]] = found.get(line[at:at + 3], 0) + 1
+    return found
+
+
+def check_card(shelf, _):
+    """Reads the header's version and Core Prime's picture from the Registries tab's pixels."""
+    shown = shelf.walk("registries", BOOKS, REFRESH, "library.tab.registries")
+    x, y, width, height = shown.place(REFRESH)
+    # The version ends a gap left of the refresh icon, as wide as three icons.
+    header = colours(shown, x - 3 * width, y, 2 * width, height)
+    face = max(header, key=header.get)
+    require(shown, any(max(abs(a - b) for a, b in zip(ink, face)) > 48 for ink in header),
+            "the header shows no version")
+    # The picture is left of the card's words, somewhere over the address.
+    left, bottom, _, line = shown.place("library.registry.coreprime.address")
+    picture = colours(shown, left - 3 * line, bottom - 8 * line, 3 * line - 8, 8 * line)
+    require(shown, len(picture) > MOST_TILE_COLOURS,
+            f"Core Prime's picture has {len(picture)} colours, as its letters have")
+
+
 def check_person(shelf, registry):
     """Shows the registry's check over the Library, gives it up, and has it passed."""
     row = f"library.row.{packs.REGISTRY}.{MUTATOR}"
@@ -321,10 +354,10 @@ def main():
     if options.keep:
         options.keep.mkdir(parents=True, exist_ok=True)
     os.environ["OA_LIBRARY_DEMO_FIXTURE"] = "check"
-    with ThreadPoolExecutor(max_workers=5) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         parts = [pool.submit(check, part, options.game, options.tool, options.keep)
                  for part in (check_packs, check_room, check_mods, check_person,
-                              check_unsigned)]
+                              check_unsigned, check_card)]
     failures = [part.exception() for part in parts if part.exception()]
     if failures:
         sys.exit("\n".join(str(failure) for failure in failures))

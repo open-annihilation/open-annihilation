@@ -128,6 +128,11 @@ struct UpdateRules {
 /// @return the rules
 [[nodiscard]] UpdateRules this_engine_rules();
 
+/// Returns this build's version as the Library's header shows it, "v0.9.11".
+///
+/// @return the version
+[[nodiscard]] std::string this_engine_text();
+
 /// Lists every installed package of every kind the installer knows.
 ///
 /// Walks `<user folder>/<kind root>` one level, skips a name that starts

@@ -91,6 +91,8 @@ inline constexpr std::string_view action_update = "Update";
 inline constexpr std::string_view action_update_all = "Update all";
 inline constexpr std::string_view action_cancel = "Cancel";
 inline constexpr std::string_view action_retry = "Retry";
+/// Beside unreachable_named: it asks the registries again.
+inline constexpr std::string_view action_try_again = "Try again";
 inline constexpr std::string_view action_roll_back = "Roll back";
 inline constexpr std::string_view action_play_now = "Play now";
 /// On a built-in language, or an installed language pack, that is not the
@@ -181,7 +183,7 @@ inline constexpr std::string_view registry_built_in = "Built in";
 /// The built-in computer player's name and the summary under it.
 inline constexpr std::string_view built_in_brain_name = "Built-in computer player";
 inline constexpr std::string_view built_in_brain_summary =
-    "Open Annihilation's own computer player. It plays as Total Annihilation's does.";
+    "Open Annihilation's own computer player. It plays as the original game's does.";
 inline constexpr std::string_view registry_add = "Add registry…";
 inline constexpr std::string_view registry_add_mirror = "Add mirror…";
 inline constexpr std::string_view registry_remove = "Remove";
@@ -669,12 +671,14 @@ inline constexpr std::string_view search_languages = "Search languages";
 /// The Active tab's maps field, above the maps pane.
 inline constexpr std::string_view search_active_maps = "Search maps";
 inline constexpr std::string_view search_updates = "Search updates";
+/// The search field's hint where it cannot hold the tab's own words.
+inline constexpr std::string_view search_short = "Search";
 /// A tag in Compact's filter drop-down.
 inline constexpr std::string_view filter_tag = "Tag: {tag} ({count})";
-/// A tag in the filter pane, with how many entries have it.
+/// A tag in the tags' drop-down, with how many entries have it.
 inline constexpr std::string_view tag_with_count = "{tag} ({count})";
-/// The drop-down holding the tags that do not fit, and the filter pane's heading over them.
-inline constexpr std::string_view tags_menu = "TAGS";
+/// The tags' drop-down over a list while no tag is chosen.
+inline constexpr std::string_view tags_menu = "Tags";
 /// The filter pane's heading over the world tags, apart from the other
 /// tags, and the heading before them in a drop-down.
 inline constexpr std::string_view world_heading = "WORLD";
@@ -819,6 +823,8 @@ inline constexpr std::string_view row_from_registry = "{line} · {registry}";
 // An empty list, and a list the last fetch could not bring up to date.
 inline constexpr std::string_view empty_matches = "Nothing matches \"{query}\".";
 inline constexpr std::string_view empty_updates = "No updates.";
+/// The Updates tab with no update to show.
+inline constexpr std::string_view empty_updates_tab = "Everything is up to date.";
 inline constexpr std::string_view empty_no_registries =
     "Nothing here yet. Turn a registry on in Settings › Downloads.";
 inline constexpr std::string_view empty_tab = "Nothing to show.";
@@ -827,6 +833,10 @@ inline constexpr std::string_view empty_maps_unplayed =
     "Map packs cannot be played in Kingdoms yet.";
 inline constexpr std::string_view offline_list =
     "Showing the list from {age}. OA couldn't reach the registries.";
+/// Over a tab no registry fills, when the last refresh failed. `{names}` is
+/// the registries it could not reach.
+inline constexpr std::string_view unreachable_named = "OA couldn't reach {names}.";
+inline constexpr std::string_view unreachable_all = "OA couldn't reach the registries.";
 
 // The details.
 /// After a fact's value that is met.

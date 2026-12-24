@@ -283,40 +283,6 @@ bool before_with_search(const Library& library, const Candidate& left, const Can
     return before_without_search(library, left, right);
 }
 
-/// Tells whether a tab holds entries of a kind.
-///
-/// @param tab the tab
-/// @param kind the kind
-/// @return true for its own kind on Mods, Maps, Mutators, Brains and
-///     Languages, every kind on Updates, and none on Active or Registries
-bool tab_holds(Tab tab, Kind kind) {
-    switch (tab) {
-    case Tab::games:
-    case Tab::active:
-    case Tab::replays:
-        return false;
-    case Tab::mods:
-        return kind == Kind::mod;
-    case Tab::maps:
-        return kind == Kind::map_pack;
-    case Tab::mutators:
-        return kind == Kind::mutator;
-    case Tab::brains:
-        return kind == Kind::brain;
-    case Tab::keys:
-        return kind == Kind::key_layout;
-    case Tab::languages:
-        return kind == Kind::language;
-    case Tab::graphics:
-        return kind == Kind::graphics_pack;
-    case Tab::updates:
-        return true;
-    case Tab::registries:
-        return false;
-    }
-    return false;
-}
-
 /// Tells whether a filter other than New keeps an entry of the tab's kind.
 ///
 /// @param filter the filter

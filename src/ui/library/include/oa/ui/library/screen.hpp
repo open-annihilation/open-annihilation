@@ -44,8 +44,8 @@ enum class Pane : uint8_t {
     none, ///< none of them
     list, ///< the list of entries
     details, ///< the selected entry's details: the pane at Regular and Large, the page's body at Compact
-    maps,    ///< the Active tab's maps, under the MAPS heading; the mod and the language stay put
-    filters, ///< Large's filter pane: the filters, the tags and the worlds, under their headings
+    maps,     ///< the Active tab's maps, under the MAPS heading; the mod and the language stay put
+    sections, ///< the section list, while the window cannot hold every tab
 };
 
 /// A finger's press in a pane, which becomes a drag that scrolls the pane
@@ -94,25 +94,19 @@ struct ScreenState {
     mutable int32_t reveal_row{-1};
     kit::WheelCarry list_wheel{};    ///< the wheel's turn the list has not scrolled yet
     kit::WheelCarry details_wheel{}; ///< the wheel's turn the details have not scrolled yet
-    /// How far Large's filter pane is scrolled, in points. The layout writes
-    /// it to bring the chosen entry into view when another is chosen, and
-    /// the focused entry when the focus moves onto it.
-    mutable int32_t filters_scroll{};
-    kit::WheelCarry filters_wheel{}; ///< the wheel's turn the filter pane has not scrolled yet
-    /// The filter pane's chosen entry when it was last laid out: the tab, the
-    /// filter and the tag, as one word. Empty before the first layout. When
-    /// another entry is chosen the layout brings that one into view.
-    mutable std::string filters_chosen{};
-    /// The filter or tag the keys return to when the focus has left that
-    /// group: the one that last had the focus there, so Shift+Tab from the
-    /// list comes back to it. The layout writes it, and forgets it when
-    /// another entry is chosen; none returns to the chosen entry.
-    mutable kit::ControlId filters_stop{kit::no_control};
+    /// How far the section list is scrolled, in points. The layout writes it
+    /// to bring the open tab into view when another opens, and the focused
+    /// one when the focus moves onto it.
+    mutable int32_t sections_scroll{};
+    kit::WheelCarry sections_wheel{}; ///< the wheel's turn the section list has not scrolled yet
+    /// The tab the section list was last laid out with open; none before the
+    /// first layout. When another opens the layout brings it into view.
+    mutable std::optional<Tab> section_shown{};
     /// The control that had the focus when the section list was last laid
     /// out. When the focus moves onto one of its entries the layout brings
     /// that entry into view once, so the wheel, the scroll bar and a finger
     /// can then scroll past it.
-    mutable kit::ControlId filters_focused{kit::no_control};
+    mutable kit::ControlId section_focused{kit::no_control};
     /// The search field's text and caret. Its text is the model's query: the
     /// input keeps them the same.
     kit::TextField search{};

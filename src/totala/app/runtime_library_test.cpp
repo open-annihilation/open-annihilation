@@ -1803,19 +1803,10 @@ void Runtime::check_library() {
             "the Updates tab did not open on its four updates" + on
         );
         run_frame(running);
-        // With Replays second the filters may lie below the section list's
-        // fold at 640x480: they are listed, scrolled out of view.
-        const auto listed = [this](std::string_view name) {
-            std::vector<AutomationControl> controls;
-            oa_layer().automation_controls(controls);
-            return std::any_of(controls.begin(), controls.end(), [&](const AutomationControl& c) {
-                return c.name == name;
-            });
-        };
         require(
             named("oa.library.action.update-all").has_value() &&
-                (named("oa.library.filter").has_value() || listed("oa.library.filter.updates")),
-            "the Updates tab shows no UPDATE ALL or no filters" + on
+                !named("oa.library.filter.updates").has_value(),
+            "the Updates tab shows no UPDATE ALL or shows filters" + on
         );
         snapshot("updates-" + size);
 
@@ -2326,12 +2317,14 @@ void Runtime::check_library() {
                 !digits || mods_tab->text != "Mods (" + mods_entry->count + ")")
                 wrong += "Mods' count is not the digits after the word" + on + "; ";
             const kit::Control* filters = control_named(shown_mods, "library.filter.all");
-            if (filters == nullptr || mods_tab == nullptr || filters->rect.y <= mods_tab->rect.y)
-                wrong += "All is not under the tabs" + on + "; ";
-            const kit::NavEntry* all_entry = entry_named(shown_mods, "library.filter.all");
-            if (all_entry == nullptr || all_entry->caption != "All" || all_entry->count.empty() ||
-                filters == nullptr || filters->text != "All (" + all_entry->count + ")")
-                wrong += "All's count is not the digits after the word" + on + "; ";
+            const kit::Control* rows = control_named(shown_mods, "library.list");
+            if (filters == nullptr || rows == nullptr || mods_tab == nullptr ||
+                filters->rect.y + filters->rect.height > rows->rect.y ||
+                filters->rect.x <= mods_tab->rect.x + mods_tab->rect.width)
+                wrong += "All is not over the list" + on + "; ";
+            if (filters == nullptr ||
+                filters->text != library::filter_caption(host.model, library::Filter::all))
+                wrong += "All does not read its count" + on + "; ";
             const kit::Item* heading = nullptr;
             for (const kit::Item& item : shown_mods.items) {
                 const auto* look = std::get_if<kit::HeadingLook>(&item.look);

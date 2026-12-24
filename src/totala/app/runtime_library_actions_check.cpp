@@ -1045,10 +1045,19 @@ void Runtime::check_library_install() {
         );
         std::cout << "library install check: the Library kept for the next run waits for it\n";
     };
+    // Scrolls the list, which shows a few rows of many, until a row is there.
+    const auto bring_row = [&](std::string_view row) {
+        for (int32_t scroll = 0; !named(row) && scroll < 4000; scroll += 40) {
+            host.state.list_scroll = scroll;
+            ++host.model_revision;
+            frame();
+        }
+    };
     // Shows an entry's details: its row selected, and at Compact its page.
     const auto show_entry = [&](std::string_view row) {
         if (named("oa.library.back"))
             click_named("oa.library.back");
+        bring_row(row);
         click_named(row);
     };
     // Presses one of the shown entry's actions: a button, or an item of
@@ -2218,6 +2227,7 @@ void Runtime::check_library_install() {
         drain();
         list_installed();
         frames();
+        bring_row("oa.library.row.check-builtin.basalt");
         {
             const library::Entry* entry = library::find_entry(
                 host.model, {std::string(kBuiltIn), library::Kind::mod, std::string(kBasalt)}

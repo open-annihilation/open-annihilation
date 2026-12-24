@@ -430,9 +430,10 @@ std::vector<std::string> replay_texts_cut(
     const auto cut_short = [](std::string_view text) {
         return text.ends_with("\xE2\x80\xA6") || text.ends_with("...");
     };
-    // What the layout draws, by kind: nav captions, field and menu words,
+    // What the layout draws, by kind: nav captions, filters, field and menu words,
     // buttons' captions, and every text.
     std::vector<std::string> nav;
+    std::vector<std::string> filters;
     std::vector<std::string> fields;
     std::vector<std::string> menu_items;
     std::vector<std::string> buttons;
@@ -444,6 +445,11 @@ std::vector<std::string> replay_texts_cut(
             if (const auto* look = std::get_if<kit::NavLook>(&item.look))
                 for (const kit::NavEntry& entry : look->entries)
                     nav.push_back(entry.caption);
+            break;
+        case kit::Role::pill:
+            // A filter's word, without its count in brackets.
+            if (const auto* look = std::get_if<kit::PillLook>(&item.look))
+                filters.push_back(look->text.substr(0, look->text.rfind(" (")));
             break;
         case kit::Role::choice:
             if (const auto* look = std::get_if<kit::ChoiceLook>(&item.look))
@@ -486,7 +492,7 @@ std::vector<std::string> replay_texts_cut(
                   library::CorePrimeFilter::longest,
                   library::CorePrimeFilter::downloads,
                   library::CorePrimeFilter::planet})
-                must(nav, "the filter", library::core_filter_title(model, filter));
+                must(filters, "the filter", library::core_filter_title(model, filter));
             must(
                 buttons,
                 "the switch",
@@ -543,13 +549,13 @@ std::vector<std::string> replay_texts_cut(
         for (const std::string& drawn : buttons)
             if (cut_line(drawn))
                 problems.push_back("the button \"" + drawn + "\" is cut");
-    } else if (!nav.empty()) {
+    } else if (!nav.empty() && !model.inputs.replays.rows.empty()) {
         for (const library::ReplayFilter filter :
              {library::ReplayFilter::this_month,
               library::ReplayFilter::older,
               library::ReplayFilter::kept,
               library::ReplayFilter::imported})
-            must(nav, "the filter", library::replay_filter_title(model, filter));
+            must(filters, "the filter", library::replay_filter_title(model, filter));
         must(
             fields, "the kind menu's field", library::replay_kind_title(model, model.replays.kind)
         );
@@ -1273,14 +1279,7 @@ void Runtime::check_library_replays() {
 
     // 4. The filters, the kind menu, the search and the sort.
     const auto filter_rows = [&](std::string_view filter) {
-        const std::string control = "oa.library.filter." + std::string(filter);
-        if (!named(control)) {
-            // The last filters can be below the fold on shorter windows.
-            host.state.filters_scroll = 1 << 20;
-            ++host.model_revision;
-            frames(1);
-        }
-        click_named(control);
+        click_named("oa.library.filter." + std::string(filter));
         return shown_paths(host.model);
     };
     {

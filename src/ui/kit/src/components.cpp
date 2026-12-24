@@ -113,27 +113,6 @@ constexpr std::array<uint8_t, 7 * 4> kChoiceArrowBits{
     0, 0, 0, 1, 0, 0, 0, //
 };
 
-/// A search field's magnifier, 7 by 7, row by row.
-constexpr std::array<uint8_t, 7 * 7> kMagnifierBits{
-    0, 1, 1, 1, 0, 0, 0, //
-    1, 0, 0, 0, 1, 0, 0, //
-    1, 0, 0, 0, 1, 0, 0, //
-    1, 0, 0, 0, 1, 0, 0, //
-    0, 1, 1, 1, 1, 0, 0, //
-    0, 0, 0, 0, 0, 1, 0, //
-    0, 0, 0, 0, 0, 0, 1, //
-};
-/// A signing key, 7 by 7, row by row: the bow, then the shaft and its teeth.
-constexpr std::array<uint8_t, 7 * 7> kKeyBits{
-    0, 1, 1, 1, 0, 0, 0, //
-    1, 0, 0, 0, 1, 0, 0, //
-    1, 0, 1, 0, 1, 1, 1, //
-    1, 0, 0, 0, 1, 0, 1, //
-    0, 1, 1, 1, 0, 0, 1, //
-    0, 0, 0, 0, 0, 1, 1, //
-    0, 0, 0, 0, 0, 0, 1, //
-};
-
 /// The OA button's attention dot, 7 by 7, row by row: the whole disc, which
 /// its ring's colour fills.
 constexpr std::array<uint8_t, 7 * 7> kDotBits{
@@ -171,13 +150,6 @@ constexpr renderer::Mark kPadlock{5, 7, kPadlockBits};
 constexpr renderer::Mark kClosedArrow{5, 5, kClosedArrowBits};
 constexpr renderer::Mark kOpenArrow{5, 5, kOpenArrowBits};
 constexpr renderer::Mark kChoiceArrow{7, 4, kChoiceArrowBits};
-constexpr renderer::Mark kMagnifier{7, 7, kMagnifierBits};
-constexpr renderer::Mark kKeyMark{7, 7, kKeyBits};
-static_assert(
-    kMagnifier.width == compact_metrics.magnifier_side &&
-        kMagnifier.height == compact_metrics.magnifier_side,
-    "the magnifier is magnifier_side square"
-);
 
 /// The chosen menu item's marker, the same mark the section list uses.
 constexpr int32_t kChosenMarkerOffset = 5;
@@ -200,10 +172,6 @@ const renderer::Mark& bits_of(Mark mark) noexcept {
         return kOpenArrow;
     case Mark::choice_arrow:
         return kChoiceArrow;
-    case Mark::magnifier:
-        return kMagnifier;
-    case Mark::key:
-        return kKeyMark;
     }
     return kSmallMark;
 }
@@ -686,23 +654,98 @@ constexpr std::array<IconStroke, 15> kKeyStrokes{{
     {{82, 48}, {82, 76}},
 }};
 
-/// Reports whether a key stroke's round ends stay inside the icon square.
+/// The magnifier: a sixteen-sided glass of radius 7 units, and its handle.
+constexpr std::array<IconStroke, 17> kMagnifierStrokes{{
+    {{68, 40}, {66, 51}},
+    {{66, 51}, {60, 60}},
+    {{60, 60}, {51, 66}},
+    {{51, 66}, {40, 68}},
+    {{40, 68}, {29, 66}},
+    {{29, 66}, {20, 60}},
+    {{20, 60}, {14, 51}},
+    {{14, 51}, {12, 40}},
+    {{12, 40}, {14, 29}},
+    {{14, 29}, {20, 20}},
+    {{20, 20}, {29, 14}},
+    {{29, 14}, {40, 12}},
+    {{40, 12}, {51, 14}},
+    {{51, 14}, {60, 20}},
+    {{60, 20}, {66, 29}},
+    {{66, 29}, {68, 40}},
+    {{60, 60}, {86, 86}},
+}};
+/// The globe: a sixteen-sided ring of radius 9 units, its equator and the
+/// two sides of a meridian.
+constexpr std::array<IconStroke, 25> kGlobeStrokes{{
+    {{84, 48}, {81, 62}}, {{81, 62}, {73, 73}}, {{73, 73}, {62, 81}}, {{62, 81}, {48, 84}},
+    {{48, 84}, {34, 81}}, {{34, 81}, {23, 73}}, {{23, 73}, {15, 62}}, {{15, 62}, {12, 48}},
+    {{12, 48}, {15, 34}}, {{15, 34}, {23, 23}}, {{23, 23}, {34, 15}}, {{34, 15}, {48, 12}},
+    {{48, 12}, {62, 15}}, {{62, 15}, {73, 23}}, {{73, 23}, {81, 34}}, {{81, 34}, {84, 48}},
+    {{12, 48}, {84, 48}}, {{48, 12}, {35, 28}}, {{35, 28}, {31, 48}}, {{31, 48}, {35, 68}},
+    {{35, 68}, {48, 84}}, {{48, 84}, {61, 68}}, {{61, 68}, {65, 48}}, {{65, 48}, {61, 28}},
+    {{61, 28}, {48, 12}},
+}};
+/// The picture: a frame, the sun, and two hills along its foot.
+constexpr std::array<IconStroke, 9> kPictureStrokes{{
+    {{10, 16}, {86, 16}},
+    {{86, 16}, {86, 80}},
+    {{86, 80}, {10, 80}},
+    {{10, 80}, {10, 16}},
+    {{32, 35}, {34, 35}},
+    {{14, 72}, {38, 50}},
+    {{38, 50}, {54, 64}},
+    {{54, 64}, {66, 52}},
+    {{66, 52}, {84, 70}},
+}};
+/// The shelves: two boxes, one over the other, and a label on each.
+constexpr std::array<IconStroke, 10> kShelvesStrokes{{
+    {{10, 12}, {86, 12}},
+    {{86, 12}, {86, 40}},
+    {{86, 40}, {10, 40}},
+    {{10, 40}, {10, 12}},
+    {{10, 56}, {86, 56}},
+    {{86, 56}, {86, 84}},
+    {{86, 84}, {10, 84}},
+    {{10, 84}, {10, 56}},
+    {{26, 26}, {42, 26}},
+    {{26, 70}, {42, 70}},
+}};
+
+/// Reports whether the round ends of some designs' strokes stay inside the
+/// icon square.
 ///
+/// @param designs the designs, each its strokes
 /// @return true when every end is kStrokeHalf inside the square
-constexpr bool key_strokes_fit() noexcept {
+constexpr bool strokes_fit(std::span<const std::span<const IconStroke>> designs) noexcept {
     constexpr int64_t least = kStrokeHalf;
     constexpr int64_t most = kIconGrid - kStrokeHalf;
-    for (const IconStroke& stroke : kKeyStrokes) {
-        const IconPoint ends[] = {stroke.from, stroke.to};
-        for (const IconPoint end : ends) {
-            if (end.x < least || end.x > most || end.y < least || end.y > most)
-                return false;
+    for (const std::span<const IconStroke> design : designs) {
+        for (const IconStroke& stroke : design) {
+            const IconPoint ends[] = {stroke.from, stroke.to};
+            for (const IconPoint end : ends) {
+                if (end.x < least || end.x > most || end.y < least || end.y > most)
+                    return false;
+            }
         }
     }
     return true;
 }
 
-static_assert(key_strokes_fit(), "the key glyph stays inside its square");
+/// Reports whether every state stroke's round ends stay inside the icon square.
+///
+/// @return true when every end is kStrokeHalf inside the square
+constexpr bool state_strokes_fit() noexcept {
+    const std::array<std::span<const IconStroke>, 5> designs{
+        kKeyStrokes,
+        kMagnifierStrokes,
+        kGlobeStrokes,
+        kPictureStrokes,
+        kShelvesStrokes,
+    };
+    return strokes_fit(designs);
+}
+
+static_assert(state_strokes_fit(), "every state icon stays inside its square");
 
 /// The statistics tag: two axes and three bars.
 constexpr std::array<IconStroke, 5> kStatisticsStrokes{{
@@ -805,8 +848,6 @@ constexpr std::array<IconStroke, 10> kMapsStrokes{{
 ///
 /// @return true when every end is kStrokeHalf inside the square
 constexpr bool tag_strokes_fit() noexcept {
-    constexpr int64_t least = kStrokeHalf;
-    constexpr int64_t most = kIconGrid - kStrokeHalf;
     const std::array<std::span<const IconStroke>, 8> designs{
         kStatisticsStrokes,
         kEconomyStrokes,
@@ -817,16 +858,7 @@ constexpr bool tag_strokes_fit() noexcept {
         kAiStrokes,
         kMapsStrokes,
     };
-    for (const std::span<const IconStroke> design : designs) {
-        for (const IconStroke& stroke : design) {
-            const IconPoint ends[] = {stroke.from, stroke.to};
-            for (const IconPoint end : ends) {
-                if (end.x < least || end.x > most || end.y < least || end.y > most)
-                    return false;
-            }
-        }
-    }
-    return true;
+    return strokes_fit(designs);
 }
 
 static_assert(tag_strokes_fit(), "every tag icon stays inside its square");
@@ -871,6 +903,14 @@ std::span<const IconStroke> strokes_of(StateIcon icon) noexcept {
         return kDownloadStrokes;
     case StateIcon::key:
         return kKeyStrokes;
+    case StateIcon::magnifier:
+        return kMagnifierStrokes;
+    case StateIcon::globe:
+        return kGlobeStrokes;
+    case StateIcon::picture:
+        return kPictureStrokes;
+    case StateIcon::shelves:
+        return kShelvesStrokes;
     case StateIcon::oa:
     case StateIcon::bone:
         return {};
@@ -1823,6 +1863,31 @@ const std::vector<uint8_t>& kept_icon_coverage(const IconKey& key, WorkOut&& wor
     return kept_icons().coverage(key, bytes, std::forward<WorkOut>(work_out));
 }
 
+/// Draws an icon in one colour from its coverage, kept or worked out.
+/// Nothing is drawn in a rectangle of no pixels, or of more than an icon has.
+///
+/// @param canvas where it is drawn
+/// @param rect the rectangle, in points
+/// @param family which kind of icon
+/// @param icon which of its family
+/// @param ink its colour
+/// @param work_out returns its coverage at a size in pixels
+template <typename WorkOut>
+void draw_kept_icon(
+    const Canvas& canvas,
+    const Rect& rect,
+    IconFamily family,
+    uint8_t icon,
+    Colour ink,
+    WorkOut&& work_out
+) {
+    const Point pixels = covered_pixels(canvas, rect);
+    if (pixels.x <= 0 || pixels.y <= 0 || pixels.x > kMostIconPixels || pixels.y > kMostIconPixels)
+        return;
+    const IconKey key{family, icon, pixels.x, pixels.y};
+    blend_coverage(canvas, rect, kept_icon_coverage(key, [&] { return work_out(pixels); }), ink);
+}
+
 } // namespace
 
 Point mark_size(Mark mark) noexcept {
@@ -1843,40 +1908,31 @@ void draw_state_icon(const Canvas& canvas, const Rect& rect, StateIcon icon, Col
         draw_maker_icon(canvas, rect, icon);
         return;
     }
-    const Point pixels = covered_pixels(canvas, rect);
-    if (pixels.x <= 0 || pixels.y <= 0 || pixels.x > kMostIconPixels || pixels.y > kMostIconPixels)
-        return;
-    const std::vector<uint8_t>& coverage = kept_icon_coverage(
-        {IconFamily::state, static_cast<uint8_t>(icon), pixels.x, pixels.y},
-        [&] { return state_icon_coverage(icon, pixels.x, pixels.y); }
+    draw_kept_icon(
+        canvas, rect, IconFamily::state, static_cast<uint8_t>(icon), ink, [icon](Point pixels) {
+            return state_icon_coverage(icon, pixels.x, pixels.y);
+        }
     );
-    blend_coverage(canvas, rect, coverage, ink);
 }
 
 void draw_tag_icon(const Canvas& canvas, const Rect& rect, TagIcon icon, Colour ink) {
     if (!drawable(canvas))
         return;
-    const Point pixels = covered_pixels(canvas, rect);
-    if (pixels.x <= 0 || pixels.y <= 0 || pixels.x > kMostIconPixels || pixels.y > kMostIconPixels)
-        return;
-    const std::vector<uint8_t>& coverage =
-        kept_icon_coverage({IconFamily::tag, static_cast<uint8_t>(icon), pixels.x, pixels.y}, [&] {
+    draw_kept_icon(
+        canvas, rect, IconFamily::tag, static_cast<uint8_t>(icon), ink, [icon](Point pixels) {
             return stroke_coverage(tag_strokes(icon), pixels.x, pixels.y);
-        });
-    blend_coverage(canvas, rect, coverage, ink);
+        }
+    );
 }
 
 void draw_tool_icon(const Canvas& canvas, const Rect& rect, ToolIcon icon, Colour ink) {
     if (!drawable(canvas))
         return;
-    const Point pixels = covered_pixels(canvas, rect);
-    if (pixels.x <= 0 || pixels.y <= 0 || pixels.x > kMostIconPixels || pixels.y > kMostIconPixels)
-        return;
-    const std::vector<uint8_t>& coverage =
-        kept_icon_coverage({IconFamily::tool, static_cast<uint8_t>(icon), pixels.x, pixels.y}, [&] {
+    draw_kept_icon(
+        canvas, rect, IconFamily::tool, static_cast<uint8_t>(icon), ink, [icon](Point pixels) {
             return tool_icon_coverage(icon, pixels.x, pixels.y);
-        });
-    blend_coverage(canvas, rect, coverage, ink);
+        }
+    );
 }
 
 void draw_focus_ring(const Canvas& canvas, const Rect& control, bool around) {
@@ -1967,14 +2023,9 @@ void draw_close_button(const Canvas& canvas, const Rect& area, const ButtonLook&
     };
     if (icon.width <= 0 || icon.height <= 0)
         return;
-    const Point pixels = covered_pixels(canvas, icon);
-    if (pixels.x <= 0 || pixels.y <= 0 || pixels.x > kMostIconPixels || pixels.y > kMostIconPixels)
-        return;
-    const std::vector<uint8_t>& coverage =
-        kept_icon_coverage({IconFamily::close, 0, pixels.x, pixels.y}, [&] {
-            return close_icon_coverage(pixels.x, pixels.y);
-        });
-    blend_coverage(canvas, icon, coverage, ink);
+    draw_kept_icon(canvas, icon, IconFamily::close, 0, ink, [](Point pixels) {
+        return close_icon_coverage(pixels.x, pixels.y);
+    });
 }
 
 /// Draws a button's refresh arrow and its caption side by side, centred

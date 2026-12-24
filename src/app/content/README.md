@@ -46,7 +46,7 @@ Kingdoms' Library (`src/kingdoms/app/src/library_offers.hpp`) each make one
 with their own game id. `oa/app/content/offers.hpp` puts what a session
 offers onto the Library's lists: registries, listings, updates and the
 queue. `offer_library_packages` does all of it for a game whose Library has
-no worker. `fill_library_packages` then installs what was downloaded. It asks
+no worker, and asks it for a registry's picture. `fill_library_packages` then installs what was downloaded. It asks
 no question, so a download that would replace a copy from somewhere else is
 refused (`PackageOptions::refuse_to_ask`).
 

@@ -550,11 +550,12 @@ Core Prime there is one list, so the switch over it goes too.
     card of its own above them, with its name and Playing and no button.
   - **The Replays section** (`library.tab.replays`, third in the section
     list, its film frame drawn as a picture of its own at the canvas's
-    pixels): its four filters under the divider (`library.filter.this-month`,
-    `.older`, `.kept`, `.imported`), the heading and the search, a bar with
+    pixels): the heading and the search, its four filters
+    (`library.filter.this-month`, `.older`, `.kept`, `.imported`), a bar with
     the kind menu (`library.replays.kind`) and the sort menu
     (`library.replays.sort`), then the list and, at Regular and Large, the
-    selected replay's card. The list groups its rows under each day's
+    selected replay's card. The filters and the bar are left out while
+    nothing is recorded. The list groups its rows under each day's
     heading and scrolls with its bar; `reveal_row` brings a row into view.
     Each row (`library.row.replay.<n>`, a list item checked while marked,
     read as `replay_reading`) shows the map's picture or a plain tile, the
@@ -713,19 +714,21 @@ Core Prime there is one list, so the switch over it goes too.
     description when it has one, and its subtitle (`registry_subtitle`:
     how many packages, "not reviewed" for one the player added, and how
     many mirrors). The key icon is the kit's key glyph in the icon square
-    (`state_icon_side`) at the right of the title band; resting on it
+    (`state_icon_side`), in a row under the heading after Built in and the
+    maker's mark; resting on it
     shows a card headed "Signing key" or "Signing keys", each fingerprint
     and full public key, and "built in" or "added
     by you", and pressing it asks for nothing. REFRESH, a row's small
     secondary button with the kit's refresh arrow before its word, sits
-    beside the switch and asks the host to refresh that registry
+    beside the switch at the heading's right, or under the heading where it
+    would not keep its words whole on two lines, and asks the host to refresh that registry
     (`Action::refresh_registry`); it is greyed while the registry is off
     or already being asked, and the refresh mark beside it turns while it
     is. When the ask reads a catalogue the mark shows a check
     (`ButtonLook::check_ms`) and then the arrow; a failed ask leaves the
     arrow. The Off/On switch is the kit's switch: a press anywhere on it
     flips it, Left turns it Off and Right On. A built-in registry has a
-    neutral Built in pill on the title's line, at its right. REMOVE and
+    outlined Built in pill under its heading. REMOVE and
     ADD MIRROR… sit under the subtitle for one the
     player added. A note under the last card (`registry_note`) names the
     built-in registries by their short names, and a refusal
@@ -748,11 +751,13 @@ Core Prime there is one list, so the switch over it goes too.
     list is Settings' section list: a row is 19, 25 or 32 points
     (`SectionNav`, the same numbers as Settings' `NavMetrics`), with an icon
     of 9, 14 or 16 points, and the open row filled with the lime bar.
-    Filters and tags follow under a divider, indented 12 points. A count
+    Every tab has an icon no
+    other has (`tab_icon`), of the kit's tag and state icons and the
+    Library's own pictures, each filling the icon's square one way. A count
     after a word is drawn in the hint colour; the control's text still
     reads the word and the count in brackets ("Mods (11)"). When the widest
     tab's full name does not fit beside its icon, the icons are left off.
-    When the tabs, filters and tags are taller than the list, it scrolls,
+    When the tabs are taller than the list, it scrolls,
     and the open tab is brought into view when that tab opens. The heading
     over the content is the open tab's name in capitals, in the small font
     with the heading's tracking, and on a catalogue tab the search sits at
@@ -765,8 +770,10 @@ Core Prime there is one list, so the switch over it goes too.
     on the Updates line and over the Registries cards, and the footer
     itself, a rule and a band of `window_footer_height` (48) at Regular and
     Large, and at Compact the controls with a space above and below (36),
-    with its stacked parts a space apart, so the list keeps five of its
-    36-point rows in a 480 by 324 window. Regular and Large stack them
+    with its stacked parts a space apart, so the list keeps four of its rows in a 480 by 324 window, under the
+    filters (`add_filter_row`: a pill each at `filter_chip_height`, then the
+    tags' drop-down, going on to a second line where they do not fit; Compact's drop-down
+    stands at the heading's right). Regular and Large stack them
     `row_gap` apart. The header is Kit 2's window header
     (`window_header_height`, 36, through `HeaderLook::height`) at Regular
     and Large; Compact keeps the kit's Compact band (26), since ten points
@@ -781,8 +788,13 @@ Core Prime there is one list, so the switch over it goes too.
     (`small_line`, and `tall_hint_line_gap` more in the modern fonts), the
     tags `slider_gap` under the lines, and Settings' `row_padding` above
     and below the words (a space at Compact). A hairline in the rule
-    colour stands between two rows. A Large list none of whose rows shows a
-    chip keeps Regular's height. A chip, the tags under a row, the state
+    colour stands between two rows. The rows grow together until whole ones
+    fill the pane to its foot, whatever the list holds, so both games' rows
+    are one height. A Get or an Update stands in a square button of the
+    control height (`ListRowLook::icon_button`). A name too wide for its
+    line takes a second one (`ListRowLook::title_lines`), and what stands
+    beside it in words goes under it (`make_name_room`), and the details'
+    name as many as it needs. A chip, the tags under a row, the state
     on a row and in the details, the expansion pills and the pill on a
     tile's title line, is the small font's line and a space high, with
     Settings' `label_gap` either side of its words; a package's tag is
@@ -791,16 +803,18 @@ Core Prime there is one list, so the switch over it goes too.
     Settings' cards keep theirs, and a fact's lines a hint's step apart,
     the facts a space further.
   - **Compact** shows a list page: the header (the mods icon, the plates
-    over drive bays, "LIBRARY", this build's version, and a refresh icon
+    over drive bays, "OPEN ANNIHILATION LIBRARY", or "LIBRARY" alone where
+    the title would be cut, this build's version, and a refresh icon
     at the top right; "offline" in the lock colour beside it when the last
     refresh could not reach a registry),
     the section list (the twelve tabs with their full names and All counts,
     "Active", "Mods (11)", "Maps (2)", "Languages (2)", "Graphics (1)", "Updates (15)",
-    "Registries (2)", then the open tab's filters and tags under a divider;
+    "Registries (2)";
     the list scrolls when they do not fit, and shows the open tab when that
     tab opens), the heading and, on a catalogue tab, the search at its
-    right (All, New, Installed and Updates with their counts, "All (11)",
-    and each tag, "balance (3)"), on the
+    right, its hint the tab's words or "Search" where those would be cut,
+    the filters (All, New, Installed and Updates with their counts, "All (11)")
+    and the tags' drop-down, each tag "balance (3)", on the
     Updates tab "{n} updates" and Update all on a line over the list, the
     list of Kit 2's 36-point rows (`Metrics::row_height`: the name, then the version, size and an
     added registry's name, and the state's icon: a download arrow for Get,
@@ -822,8 +836,8 @@ Core Prime there is one list, so the switch over it goes too.
     refresh icon, the same section list, the heading and a search up to
     240 points wide at its right, on Updates "{n} updates" and Update all
     on a line over the list, and a list of
-    rows at least Kit 2's 40 points (the name and byline, the summary, the version over the
-    size, the state's icon) as wide as the content left after a 280-point
+    rows at least Kit 2's 40 points (the name and byline, the version and
+    size under them as at Compact, the state's icon) as wide as the content left after a 280-point
     details floor. The details sit in a bordered card (a 40-point badge beside the
     name, its state's icon and the status line, the summary in at most six lines, the package's tags as tag pills under it, the long facts,
     the playing note, which scroll, and under them the actions as Settings
@@ -834,13 +848,10 @@ Core Prime there is one list, so the switch over it goes too.
   - **Large** shows Regular's header, section list and heading. The list
     is at most 400 points, of Kit 2's 44-point rows of three lines (the tags
     as chips under the summary), on Updates under "{n} updates" and Update
-    ALL, and the details take the rest in the same card. Every filter and
-    tag is a stop, so Tab walks them and then the list, while Up, Down,
-    Home, End and the page keys walk the section list and the view follows;
-    a newly chosen or newly focused entry is brought into view once, and the
+    ALL, and the details take the rest in the same card. Where the section list scrolls, a
+    newly opened or newly focused tab is brought into view once, and the
     wheel, the scroll bar and a finger then scroll past it
-    (`ScreenState::filters_scroll`, `filters_chosen`, `filters_stop`,
-    `filters_focused`). Brains and Keys use the large row
+    (`ScreenState::sections_scroll`, `section_shown`, `section_focused`). Brains and Keys use the large row
     at Regular too.
 
   A key layout's row says what it does: its name and author, its summary,
@@ -896,8 +907,8 @@ Core Prime there is one list, so the switch over it goes too.
   Those words use the lock colour. At Compact they follow the title as
   "· {words}" in the lock colour. The built-in row reads Built in where a
   package reads its version. An unfit brain is not dimmed, and Get stays on.
-  On the Mutators tab the section list's tag entries and the
-  details' tag pills show those eight icons beside the label. A tag outside
+  On the Mutators tab the details' tag pills show those
+  eight icons beside the label. A tag outside
   the eight draws no icon, and a mod's, map pack's or language's tag never
   does. Compact's mutator details page puts the 40-point badge beside the
   name, and the header stays Library and Mutators; a mod's Compact details
@@ -917,10 +928,10 @@ Core Prime there is one list, so the switch over it goes too.
   - **Keys** (`kit::Key`): Tab and Shift+Tab follow the declared order: the
     tabs, the search, the filters, Update all and the list, the details'
     tag pills and actions, the footer's buttons (on Active, the tabs and the footer's
-    buttons alone; on Registries, the tabs, each registry's key icon,
-    REFRESH, switch, REMOVE and ADD MIRROR…, ADD REGISTRY…, and the
-    footer's buttons); on a catalogue tab the filters and tags come after
-    the search; on Compact's details page, the tag pills, the
+    buttons alone; on Registries, the tabs, each registry's REFRESH,
+    switch, key icon, REMOVE and ADD MIRROR…, ADD REGISTRY…, and the
+    footer's buttons); on a catalogue tab the filters and the tags'
+    drop-down come after the search; on Compact's details page, the tag pills, the
     actions, More and Back. The arrows move by where controls sit (`kit::key`). On
     the list, Up and Down move the selection and keep the focus there, and
     past its first or last entry the focus leaves it, as it leaves a kit
@@ -953,7 +964,7 @@ Core Prime there is one list, so the switch over it goes too.
     its reach in the list or the details scrolls that pane and presses
     nothing. A press outside an
     open drop-down only closes it. The wheel over the section list scrolls
-    it when the tabs, filters and tags do not fit, and otherwise scrolls
+    it when the tabs do not fit, and otherwise scrolls
     the pane under the pointer, or an open drop-down's items.
 - Every control is named for automation (the OA layer lists each as `oa.`
   and its name):
@@ -969,7 +980,7 @@ Core Prime there is one list, so the switch over it goes too.
     `kingdoms-demo`. `library.games.lock` is the lock message and
     `library.games.verification` reads the address and code if needed.
   - the groups that are one stop each, listed after the controls:
-    `library.tabs` (the tab-list role), `library.filters`, `library.tags`,
+    `library.tabs` (the tab-list role), `library.filters`,
     `library.expansions` (the Active tab's pills), `library.detail-tags`
     (a package's tag pills) and `library.replays.source` (the Replays
     switch, the tab-list role), each a list whose parts give their place in it;
@@ -979,14 +990,16 @@ Core Prime there is one list, so the switch over it goes too.
     and for a registry the player added `.remove` and `.add-mirror`; the
     labels `.address` and `.refreshed`; `library.add-registry`; the labels
     `library.registries.note` and `library.registries.notice`;
-  - the section list's entries `library.filter.all`,
+  - the filters over the list `library.filter.all`,
     `library.filter.new`, `library.filter.installed` and
     `library.filter.updates`, their text the filter and its count ("All
-    (11)"); the tags' entries `library.tag.<tag>` (a world tag's text its
+    (11)"); the tags' drop-down `library.tags` and its items
+    `library.tags.all`, which lets the chosen tag go, and
+    `library.tags.<tag>` (a world tag's text its
     world's name and its count, "water (1)"), the world tags last under the
     heading WORLD, which is not named, marked or pressed; a tag under the description is
     `library.detail.tag.<tag>`, a tag pill, and pressing it chooses
-    that tag as the filter row does. A world tag (`world_tag`, `world-`
+    that tag as the drop-down does, and lets it go when it is chosen. A world tag (`world_tag`, `world-`
     and a name) shows its world's name wherever a tag shows (`world_name`:
     `world-ice` is "ice"), comes after the other tags (`tags_in_tab`), and
     a search finds it by that name or by the whole tag;
@@ -1049,7 +1062,7 @@ browsing state and selection. The model keeps nothing else between calls.
 The screens keep their hover, press and focus, the panes' scroll and the
 wheel's carry, the search field, the open drop-down and the Compact details
 page in the caller's `ScreenState`. The section list's scroll is
-`filters_scroll`. The input reads where the screen's
+`sections_scroll`. The input reads where the screen's
 controls and panes are from the display list it is given, the one the
 screen shows. A display list's badges point into the model's inputs, and
 stay valid until the model's next refresh.
@@ -1156,6 +1169,10 @@ that button. Automation reads `library.action.get-with`, `oa.prompt.cancel`,
 `oa.prompt.get-both` and `oa.prompt.get-all`.
 
 ## Tests
+
+`ui-library-layout` draws every tab's icon and finds twelve different ones of
+one size, fills each list to its pane's foot, reads long names whole, and
+walks the pages with nothing on them: no update, and no registry reached.
 
 `ui-library` walks the Replays section's model over a fixture of seven
 replays (`screen_fixture::replay_library`): Replays third and its count,
@@ -1337,8 +1354,7 @@ map's name, players, size and description, that a minimap not
 yet decoded is a placeholder and then the picture, and that a one-map pack's title is the link to its pack with no From line while a pack of several keeps its From line, and that the link
 opens Maps with that pack selected and its row in view; that the Registries tab lists each registry on a card, its heading the
 title, its switch, key icon and REFRESH, its address, refresh time and
-description, a neutral Built in pill on the title's line for one that
-ships with the game, REMOVE and ADD MIRROR… only for one the player
+description, an outlined Built in pill under the title for one that ships with the game, REMOVE and ADD MIRROR… only for one the player
 added, and ADD REGISTRY… at the top right above the cards, with no
 search or Details; that resting on the key
 icon or focusing it shows that registry's fingerprints and public keys,
@@ -1374,8 +1390,8 @@ press, the header's close mark to the right of refresh asking what CLOSE
 asks, the wheel and a finger's drag, the scroll bars of the Compact list,
 the Regular details, the Compact details page and the Registries tab
 dragged by the mouse and by a finger, typing and Backspace, the
-section list's filters with their counts, each tab keeping its filter, New's
-entry, the tag entries, More, and the
+filters over the list with their counts, each tab keeping its filter, New's
+entry, the tags' drop-down, More, and the
 Active tab with forty more maps: the four tiles take no press on their
 labels, and on Compact the page scrolls as one by the wheel, a finger, its
 scroll bar, the page keys, Home, End and the right stick until four map

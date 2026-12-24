@@ -113,6 +113,7 @@ struct PaneScroll {
     int32_t offset{}; ///< how far it is scrolled, in points
     int32_t limit{};  ///< the greatest offset, in points
     int32_t step{};   ///< how far a notch of the wheel scrolls it, in points
+    int32_t row{};    ///< a row's height in the list of entries, less than its step; 0 elsewhere
 };
 
 /// Returns a result that only redraws.
@@ -228,7 +229,9 @@ list_scroll_of(const Library& library, const ScreenState& state, const kit::Disp
     PaneScroll scroll;
     scroll.view = pane->rect;
     scroll.step = controls::list_row_step(*height);
-    const auto content = static_cast<int32_t>(library.visible.size()) * scroll.step;
+    scroll.row = *height;
+    const int32_t content =
+        controls::list_content_height(static_cast<int32_t>(library.visible.size()), *height);
     scroll.limit = kit::ScrollArea::limit_for(content, scroll.view.height);
     scroll.offset = std::clamp(state.list_scroll, int32_t{0}, scroll.limit);
     return scroll;
@@ -301,16 +304,15 @@ std::optional<PaneScroll> maps_scroll_of(const kit::DisplayList& list) {
     return scroll;
 }
 
-/// Returns Large's filter pane's scroll as the display list shows it: its
-/// view clips every entry and heading, and they run from the view's top less
-/// the offset.
+/// Returns the section list's scroll as the display list shows it: its view
+/// clips every entry, and they run from the view's top less the offset.
 ///
 /// @param list the display list
-/// @return the scroll; none while the pane does not show
-std::optional<PaneScroll> filters_scroll_of(const kit::DisplayList& list) {
+/// @return the scroll; none while the window holds every tab
+std::optional<PaneScroll> sections_scroll_of(const kit::DisplayList& list) {
     const kit::Control* inside = nullptr;
     for (const kit::Control& control : list.controls)
-        if (control.group == controls::filters_group && control.clip.width > 0 &&
+        if (control.group == controls::sections_group && control.clip.width > 0 &&
             control.clip.height > 0) {
             inside = &control;
             break;
@@ -381,7 +383,7 @@ void show_selection(const Library& library, ScreenState& state, const kit::Displ
     state.list_scroll = offset_showing(
         scroll->offset,
         static_cast<int32_t>(*place) * scroll->step,
-        scroll->step,
+        scroll->row,
         scroll->view.height,
         scroll->limit
     );
@@ -405,72 +407,22 @@ void show_in_details(ScreenState& state, const kit::DisplayList& list, kit::Cont
     );
 }
 
-/// Scrolls Large's filter pane so an entry in it shows whole.
+/// Scrolls the section list so an entry in it shows whole.
 ///
-/// @param[in,out] state the screen's state; its filter pane's scroll changes
+/// @param[in,out] state the screen's state; that list's scroll changes
 /// @param list the display list
 /// @param id the entry
-void show_in_filters(ScreenState& state, const kit::DisplayList& list, kit::ControlId id) {
+void show_in_sections(ScreenState& state, const kit::DisplayList& list, kit::ControlId id) {
     const kit::Control* control = kit::control_of(list, id);
-    if (control == nullptr || control->group != controls::filters_group)
+    if (control == nullptr || control->group != controls::sections_group)
         return;
-    const std::optional<PaneScroll> scroll = filters_scroll_of(list);
+    const std::optional<PaneScroll> scroll = sections_scroll_of(list);
     if (!scroll)
         return;
     const int32_t top = control->rect.y + scroll->offset - scroll->view.y;
-    state.filters_scroll = offset_showing(
+    state.sections_scroll = offset_showing(
         scroll->offset, top, control->rect.height, scroll->view.height, scroll->limit
     );
-}
-
-/// Pages among the filters, or among the tags, while one of that group has
-/// the focus, including an entry out of view, and scrolls the pane to show
-/// the one it reaches. Up, Down, Home and End stay with the kit, which moves
-/// inside the group. Page Up and Page Down do not leave the group.
-///
-/// @param[in,out] state the screen's state
-/// @param list the display list
-/// @param pressed the key
-/// @return what the host is to do; none when the key goes on to the screen
-std::optional<ScreenResult>
-filter_pane_key(ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
-    if (pressed != kit::Key::page_up && pressed != kit::Key::page_down)
-        return std::nullopt;
-    if (!state.interaction.focus_shown)
-        return std::nullopt;
-    const kit::ControlId focused_id = state.interaction.focused;
-    const kit::Composite* group = nullptr;
-    for (const kit::Composite& composite : list.composites) {
-        if (composite.id != controls::filters && composite.id != controls::tags_stop)
-            continue;
-        if (std::find(composite.parts.begin(), composite.parts.end(), focused_id) ==
-            composite.parts.end())
-            continue;
-        group = &composite;
-        break;
-    }
-    if (group == nullptr)
-        return std::nullopt;
-    std::vector<kit::ControlId> entries;
-    for (const kit::ControlId id : group->parts) {
-        const kit::Control* control = kit::control_of(list, id);
-        if (control != nullptr && control->enabled)
-            entries.push_back(id);
-    }
-    const auto at = std::find(entries.begin(), entries.end(), focused_id);
-    if (at == entries.end())
-        return std::nullopt;
-    const auto place = static_cast<int32_t>(at - entries.begin());
-    const auto last = static_cast<int32_t>(entries.size()) - 1;
-    const std::optional<PaneScroll> scroll = filters_scroll_of(list);
-    const int32_t page = scroll && scroll->step > 0
-                             ? std::max(scroll->view.height / scroll->step - 1, int32_t{1})
-                             : 1;
-    const int32_t next = pressed == kit::Key::page_up ? std::max(place - page, int32_t{0})
-                                                      : std::min(place + page, last);
-    state.interaction.focused = entries[static_cast<std::size_t>(next)];
-    show_in_filters(state, list, state.interaction.focused);
-    return redrawn();
 }
 
 /// Scrolls the Active tab's maps so a control in them shows whole.
@@ -838,7 +790,9 @@ int rows_shown(const Library& library, const ScreenState& state, const kit::Disp
     const std::optional<PaneScroll> scroll = list_scroll_of(library, state, list);
     if (!scroll || scroll->step <= 0)
         return 1;
-    return std::max(scroll->view.height / scroll->step, int32_t{1});
+    // The last row that shows has no gap under it.
+    const int32_t gap = scroll->row > 0 ? scroll->step - scroll->row : 0;
+    return std::max((scroll->view.height + gap) / scroll->step, int32_t{1});
 }
 
 /// Does what choosing a drop-down's item asks: shows a filter or a tag, or
@@ -877,7 +831,9 @@ choose_item(Library& library, ScreenState& state, const kit::DisplayList& list, 
             result.entry = *library.selected;
         return result;
     }
-    if (item.filter) {
+    if (item.every_tag) {
+        set_tag(library, {});
+    } else if (item.filter) {
         set_tag(library, {});
         set_filter(library, *item.filter);
     } else if (item.tag) {
@@ -1602,6 +1558,7 @@ ScreenResult activate(
     case controls::back:
         return close_page(library, state);
     case controls::refresh:
+    case controls::try_again:
         if (!can_check_now(library))
             return {};
         result.action = Action::check_now;
@@ -1737,9 +1694,9 @@ Pane pane_at(
     if (const std::optional<PaneScroll> scroll = list_scroll_of(library, state, list);
         scroll && kit::contains(scroll->view, at))
         return Pane::list;
-    if (const std::optional<PaneScroll> scroll = filters_scroll_of(list);
+    if (const std::optional<PaneScroll> scroll = sections_scroll_of(list);
         scroll && kit::contains(scroll->view, at))
-        return Pane::filters;
+        return Pane::sections;
     if (active_shows(list)) {
         if (const std::optional<PaneScroll> scroll = maps_scroll_of(list);
             scroll && kit::contains(scroll->view, at))
@@ -1771,8 +1728,8 @@ std::optional<PaneScroll> scroll_of(
         return details_scroll_of(list);
     if (pane == Pane::maps)
         return maps_scroll_of(list);
-    if (pane == Pane::filters)
-        return filters_scroll_of(list);
+    if (pane == Pane::sections)
+        return sections_scroll_of(list);
     return std::nullopt;
 }
 
@@ -1838,8 +1795,8 @@ void scroll_to(ScreenState& state, Pane pane, int32_t offset) {
         state.details_scroll = offset;
     else if (pane == Pane::maps)
         state.maps_scroll = offset;
-    else if (pane == Pane::filters)
-        state.filters_scroll = offset;
+    else if (pane == Pane::sections)
+        state.sections_scroll = offset;
 }
 
 /// Turns a pane by the wheel's notches.
@@ -1860,10 +1817,10 @@ ScreenResult turn_pane(
     const std::optional<PaneScroll> scroll = scroll_of(library, state, list, pane);
     if (!scroll)
         return {};
-    kit::WheelCarry& carry = pane == Pane::list      ? state.list_wheel
-                             : pane == Pane::maps    ? state.maps_wheel
-                             : pane == Pane::filters ? state.filters_wheel
-                                                     : state.details_wheel;
+    kit::WheelCarry& carry = pane == Pane::list       ? state.list_wheel
+                             : pane == Pane::maps     ? state.maps_wheel
+                             : pane == Pane::sections ? state.sections_wheel
+                                                      : state.details_wheel;
     const int32_t next =
         kit::wheel_offset(carry, notches, scroll->step, scroll->offset, scroll->limit);
     if (next == scroll->offset)
@@ -1886,8 +1843,8 @@ Pane focused_pane(const ScreenState& state, const kit::DisplayList& list) {
             return Pane::details;
         if (control->group == controls::maps_group)
             return Pane::maps;
-        if (control->group == controls::filters_group)
-            return Pane::filters;
+        if (control->group == controls::sections_group)
+            return Pane::sections;
     }
     if (active_shows(list))
         return Pane::maps;
@@ -2180,7 +2137,7 @@ ScreenResult library_pointer(
                 return redrawn();
             }
         }
-        for (const Pane pane : {Pane::maps, Pane::details, Pane::list, Pane::filters}) {
+        for (const Pane pane : {Pane::maps, Pane::details, Pane::list, Pane::sections}) {
             const std::optional<kit::ScrollArea> area = bar_area(library, state, list, pane);
             if (!area || !kit::contains(area->well, at))
                 continue;
@@ -2376,8 +2333,6 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
     // page keys scroll its maps, or the whole page when that page scrolls.
     const bool in_details = body_scrolls(list) || (focus != kit::no_control && !on_list &&
                                                    focused_pane(state, list) == Pane::details);
-    if (const std::optional<ScreenResult> moved = filter_pane_key(state, list, pressed))
-        return *moved;
 
     switch (pressed) {
     case kit::Key::escape:
@@ -2570,7 +2525,7 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
     case kit::KeyResult::redraw:
         show_in_details(state, list, interaction.focused);
         show_in_maps(state, list, interaction.focused);
-        show_in_filters(state, list, interaction.focused);
+        show_in_sections(state, list, interaction.focused);
         return redrawn();
     case kit::KeyResult::to_control:
         return activate(library, state, list, outcome.control, pressed);

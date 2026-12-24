@@ -129,4 +129,38 @@ games_fit(std::span<const std::string> games, std::string_view playing, Kind kin
     return games_fit(pack.supported_games, playing, Kind::map_pack);
 }
 
+/// Tells whether a tab holds entries of a kind.
+///
+/// @param tab the tab
+/// @param kind the kind
+/// @return true for its own kind on Mods, Maps, Mutators, Brains and
+///     Languages, every kind on Updates, and none on Active or Registries
+[[nodiscard]] inline bool tab_holds(Tab tab, Kind kind) {
+    switch (tab) {
+    case Tab::games:
+    case Tab::active:
+    case Tab::replays:
+        return false;
+    case Tab::mods:
+        return kind == Kind::mod;
+    case Tab::maps:
+        return kind == Kind::map_pack;
+    case Tab::mutators:
+        return kind == Kind::mutator;
+    case Tab::brains:
+        return kind == Kind::brain;
+    case Tab::keys:
+        return kind == Kind::key_layout;
+    case Tab::languages:
+        return kind == Kind::language;
+    case Tab::graphics:
+        return kind == Kind::graphics_pack;
+    case Tab::updates:
+        return true;
+    case Tab::registries:
+        return false;
+    }
+    return false;
+}
+
 } // namespace oa::ui::library

@@ -50,7 +50,7 @@ NEWER = "The recording was made by a newer version of Open Annihilation."
 KEEP = (180, 383)
 DELETE = (263, 383)
 CONFIRM = (371, 281)
-SECOND_ROW = (380, 248)
+SECOND_ROW = (380, 276)
 # Noon today, so that This month lists every recording and no run crosses into
 # another day's group. The recording of a later version is a minute newer.
 NOON = int(time.mktime((*time.localtime()[:3], 12, 0, 0, 0, 0, -1)))

@@ -238,7 +238,7 @@ def used_from_the_library(command):
     """
     # Settings' Controls, the card's Change layout, the layout's row, Use, and
     # Use for every game.
-    use = [click(604, 36), click(153, 121), click(389, 214), click(386, 199), click(116, 383),
+    use = [click(604, 36), click(153, 121), click(389, 214), click(386, 244), click(116, 383),
            click(492, 271)]
     # The notice's button, the layout's page, the Library and Settings' Cancel.
     leave = [ESCAPE, ESCAPE, click(455, 377)]

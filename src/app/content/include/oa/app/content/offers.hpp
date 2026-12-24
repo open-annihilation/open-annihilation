@@ -104,12 +104,14 @@ void append_library_updates(
 /// @param user_folder the player's folder
 /// @param preferences the preferences
 /// @param[in,out] finished_scans the reading each finished download was first seen at
+/// @param picture gives a registry's row its icon; empty gives none
 void offer_library_packages(
     ui::library::Inputs& inputs,
     Session& session,
     const std::filesystem::path& user_folder,
     const platform::preferences::Values& preferences,
-    std::map<uint64_t, uint64_t>& finished_scans
+    std::map<uint64_t, uint64_t>& finished_scans,
+    const RegistryPicture& picture = {}
 );
 
 } // namespace oa::app::content

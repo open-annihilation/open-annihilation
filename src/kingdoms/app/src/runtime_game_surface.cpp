@@ -1597,6 +1597,7 @@ void OaScreens::Parts::read_library() {
     const auto request = game_switch::current_request();
     const oa::app::LibraryFacts facts = library_facts();
     inputs.content = facts.content;
+    inputs.version_text = content::this_engine_text();
     if (request.files != nullptr) {
         const std::string problems = content::fill_library_packages(
             inputs, *request.files, chosen_mod.value_or(runtime.mod_folder), runtime.folder, facts

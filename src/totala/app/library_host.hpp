@@ -460,10 +460,6 @@ struct Runtime::LibraryHost {
     /// The pictures taken from the worker, by address: badges and registry
     /// icons. They stay while the host lives.
     std::map<std::string, oa::ui::library::Badge> badges{};
-    /// The logo the game ships, decoded once for a built-in registry that
-    /// names it. Never fetched.
-    std::optional<oa::ui::library::Badge> shipped_logo{};
-    bool shipped_logo_tried{}; ///< true once the logo was decoded, or the decode failed
     /// Minimaps decoded for the rows on screen. Null until the host is made.
     /// The type lives in runtime_library.cpp.
     std::unique_ptr<MapPreviewState> previews{};
@@ -1025,15 +1021,6 @@ struct Runtime::LibraryHost {
     ///
     /// @param list the display list the Library shows
     void request_pictures(const oa::ui::kit::DisplayList& list);
-
-    /// Returns the logo the game ships, decoded once from the app icon.
-    ///
-    /// The visible part of the window icon, so the plates fill the card.
-    /// Nothing is fetched. Empty when the icon cannot be decoded, and then
-    /// the lettermark stays.
-    ///
-    /// @return the logo; null when it could not be decoded
-    const oa::ui::library::Badge* shipped_logo_badge();
 
     /// Asks the picture cache for one picture and wakes the worker. Nothing
     /// while a match runs. A picture already asked for, held or refused is

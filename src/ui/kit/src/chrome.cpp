@@ -251,14 +251,17 @@ void draw_nav(const Canvas& canvas, const NavLook& look) {
             std::max(entry.rect.width - text_at - kTextMargin, int32_t{0}),
             entry.rect.height,
         };
-        if (entry.tag.has_value() && placed && entry.icon_side > 0) {
+        if ((entry.tag.has_value() || entry.icon.has_value()) && placed && entry.icon_side > 0) {
             const Rect icon{
                 entry.rect.x + entry.icon_column,
                 entry.rect.y + (entry.rect.height - entry.icon_side) / 2,
                 entry.icon_side,
                 entry.icon_side,
             };
-            draw_tag_icon(canvas, icon, *entry.tag, ink);
+            if (entry.tag.has_value())
+                draw_tag_icon(canvas, icon, *entry.tag, ink);
+            else
+                draw_state_icon(canvas, icon, *entry.icon, ink);
         } else if (entry.tag.has_value() && !placed) {
             const int32_t side = std::max(compact_metrics.regular_line - 4, int32_t{0});
             const Rect icon{

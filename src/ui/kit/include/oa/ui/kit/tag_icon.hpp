@@ -77,4 +77,22 @@ inline constexpr std::array<std::string_view, all_tag_icons.size()> tag_ids{
     return tag_ids[index];
 }
 
+/// A state icon: a shape the kit draws at the canvas's own pixels, never
+/// from a picture or a one-bit mark, so that it is as crisp at 2x, 3x and
+/// 150% as at 1x (draw_state_icon). The four action icons are rings and
+/// strokes in one colour. The OA badge and the bone are filled shapes in
+/// their own colours.
+enum class StateIcon : uint8_t {
+    circled_check,    ///< a check in a ring: installed and up to date
+    circled_up_arrow, ///< an arrow pointing up in a ring: installed, with an update
+    download_arrow,   ///< an arrow pointing down into a tray: not installed, to get
+    key,              ///< a key, bow and shaft and teeth, with no ring: a registry's signing key
+    magnifier,        ///< a magnifying glass, before a search field's text
+    globe,            ///< a globe with a meridian and an equator: languages
+    picture,          ///< a framed landscape: graphics
+    shelves,          ///< two boxes one over the other, each with a label: registries
+    oa,               ///< the OA badge: a rounded plate and the letters, in their own colours
+    bone,             ///< a dog bone: off-white with a dark outline, in its own colours
+};
+
 } // namespace oa::ui::kit
