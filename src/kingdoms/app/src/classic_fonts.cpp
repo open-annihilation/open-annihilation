@@ -27,6 +27,9 @@ constexpr std::string_view small_font = "fonts/times new roman (100).gaf";
 /// The palette entry a font draws its letters in, which takes the text's colour.
 constexpr std::size_t letter_entry = 255;
 
+/// The capital a font's height is measured by.
+constexpr std::size_t capital_letter = 'I';
+
 /// Widens a glyph's picture to the whole room its letter takes. The game
 /// moves the pen past a letter by more than its picture; the kit by the
 /// picture alone.
@@ -54,6 +57,23 @@ void widen(fnt::Glyph& glyph, int32_t room) {
         glyph.origin_x = 0;
 }
 
+/// Counts the rows a capital is drawn in. Its picture is one row taller, for
+/// the shadow under the letter, which text in one colour leaves out. The kit
+/// centres a line in its box by these rows.
+///
+/// @param font the font
+/// @return the rows down to the last with a pixel of the letter; the font's
+///     own height where it has no such capital
+uint16_t capital_rows(const fnt::Font& font) {
+    const auto& capital = font.glyphs[capital_letter];
+    if (!capital)
+        return font.nominal_height;
+    for (std::size_t at = capital->pixels.size(); at-- > 0;)
+        if (capital->coverage[at] != 0 && capital->pixels[at] == letter_entry)
+            return static_cast<uint16_t>(at / capital->width + 1);
+    return font.nominal_height;
+}
+
 /// Reads one font for text in one colour.
 ///
 /// @param store the mounted game files
@@ -67,6 +87,7 @@ kit::artless::TextFont text_font(AssetStore& store, std::string_view file) {
             const char letter = static_cast<char>(byte);
             widen(*glyph, fnt::layout_width(read.font, {&letter, 1}));
         }
+    read.font.nominal_height = capital_rows(read.font);
     // Its letters stand at their own bytes of the code page.
     read.font.gaf_backed = false;
     read.ink[letter_entry] = static_cast<uint16_t>(kit::artless::blend_opaque);

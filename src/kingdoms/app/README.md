@@ -219,8 +219,9 @@ from that list with the work that makes it act. Enable Developer Mode stays, as
 the Library reads unsigned registries on this machine only while it is on, but
 without the list of hacks (`SettingsFacts::without_hacks`). Game Content's files come from
 the shell (`game_switch::GameContentHooks`), and the Classic look writes in the
-menus' own two fonts (`src/classic_fonts.hpp`). A preferences file that names
-no look has the Modern one here, whoever's file it is.
+menus' own two fonts (`src/classic_fonts.hpp`), centred by the rows of a letter
+without its shadow (`kingdoms-app-classic-fonts-data`). A preferences file that
+names no look has the Modern one here, whoever's file it is.
 `native-kingdoms-settings-rows`, the same script with `--rows`, checks what the
 rows say and do.
 
