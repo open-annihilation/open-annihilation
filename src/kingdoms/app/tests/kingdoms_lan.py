@@ -176,12 +176,13 @@ def fail(message, logs, lines=40):
     sys.exit(f"{message}\n{tails}")
 
 
-def play(command, scratch, arguments, battle=(None, None), computers=False, room=(None, None), pair=0):
+def play(command, scratch, arguments, battle=(None, None), computers=(), room=(None, None), pair=0):
     """Plays one menu-started match between a host and a guest to its end.
 
     arguments(folder, name) gives each game's arguments after its menu clicks.
-    With computers each game seats a computer player before it presses Play:
-    the guest first, in the third row, and then the host, in the fourth.
+    computers names the games, "host" and "join", that seat a computer player
+    before they press Play: the guest's takes the third row, and the host's the
+    fourth, or the third when the guest seats none.
     battle holds the host's and the guest's battle steps. room holds what each does in
     the battle room before its last button, one list of events for each frame. pair names
     the addresses, for matches played side by side.
@@ -193,7 +194,7 @@ def play(command, scratch, arguments, battle=(None, None), computers=False, room
     host_buttons, join_buttons = (
         [
             *(click(x, y) for x, y in buttons[:-1]),
-            *([click(*COMPUTER_ROWS[name])] if computers else []),
+            *([click(*COMPUTER_ROWS[name if "join" in computers else "join"])] if name in computers else []),
             *(steps or []),
             click(*buttons[-1]),
         ]

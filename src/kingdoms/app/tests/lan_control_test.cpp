@@ -1906,6 +1906,75 @@ void test_fixed_steps_wait_for_the_owner(
     OA_CHECK(sent() == before);
 }
 
+/// On fixed steps a player who leaves level with this machine has played every tick, and its
+/// units stay. One who leaves and falls behind was beaten: its units go, as in a live match,
+/// so the last player standing wins whoever hosted and whoever left first.
+/// @param leaving the rooms that close, in order; the first room of all is the host's
+/// @param ip_base the first of the rooms' addresses
+void test_fixed_steps_drop_the_beaten(
+    std::span<const std::size_t> leaving,
+    int ip_base,
+    const oa::AssetStore* artwork,
+    const languages::TranslationTable* labels
+) {
+    constexpr std::array<const char*, 8> names{
+        "Ada", "Bea", "Cy", "Dee", "Eve", "Flo", "Gus", "Hal"
+    };
+    const auto count = leaving.size() + 1;
+    std::vector<std::unique_ptr<LoopbackNode>> nodes;
+    const auto title = "Beaten" + std::to_string(ip_base);
+    OA_CHECK(settle_loopback_rooms(nodes, std::span(names).first(count), title.c_str(), ip_base));
+    if (nodes.size() != count)
+        return;
+    std::vector<std::unique_ptr<RoomServices>> svc;
+    enter_live_play(nodes, svc, artwork, labels);
+    std::size_t winner = 0;
+    while (std::ranges::find(leaving, winner) != leaving.end())
+        ++winner;
+    auto& own = *svc[winner];
+    auto& game = app::LoadProbe::game(*nodes[winner]->room);
+    constexpr uint32_t last_heard = 100;
+    game.sim_tick = last_heard;
+    std::vector<uint16_t> slots;
+    for (uint8_t seat = 0; seat < count; ++seat) {
+        game.players[seat].body_tick = last_heard;
+        if (seat != 0) {
+            slots.push_back(static_cast<uint16_t>(seat + 1u));
+            own.place_unit(seat, slots.back());
+        }
+    }
+
+    const auto left = [&] {
+        const auto text = nodes[winner]->log.str();
+        std::size_t found = 0;
+        for (auto at = text.find(" left the game."); at != std::string::npos;
+             at = text.find(" left the game.", at + 1))
+            ++found;
+        return found;
+    };
+    for (std::size_t gone = 0; gone < leaving.size(); ++gone) {
+        svc[leaving[gone]].reset();
+        nodes[leaving[gone]]->room.reset();
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (left() == gone && std::chrono::steady_clock::now() < deadline)
+            OA_CHECK(own.dispatch(app::LanPace::locked));
+        OA_CHECK(left() == gone + 1);
+    }
+
+    // Updates of the last second may have been lost on their way.
+    game.sim_tick = last_heard + 30;
+    OA_CHECK(own.dispatch(app::LanPace::locked));
+    OA_CHECK(own.removed_slots.empty() && game.player_count == count);
+
+    game.sim_tick = last_heard + 31;
+    OA_CHECK(own.dispatch(app::LanPace::locked));
+    OA_CHECK(own.removed_slots == slots);
+    OA_CHECK(game.player_count == 1);
+    for (uint8_t seat = 1; seat < count; ++seat)
+        OA_CHECK(game.players[seat].occupied == 0);
+    OA_CHECK(own.dispatch(app::LanPace::locked) && own.removed_slots == slots);
+}
+
 /// Players in the battle room measure the way to each other before any match.
 void test_loopback_room_pings() {
     constexpr std::array<const char*, 2> names{"Host", "Join"};
@@ -2514,6 +2583,14 @@ int main(int argc, char** argv) {
         paced_updates_cases[0], &paced_updates_cases[2], 109, artwork, labels
     );
     test_a_datagram_is_spread_over_ticks(paced_updates_cases[1], nullptr, 111, artwork, labels);
+    // The host leaves, the guest leaves, the host leaves first and last of three, first of eight.
+    test_fixed_steps_drop_the_beaten(std::array<std::size_t, 1>{0}, 115, artwork, labels);
+    test_fixed_steps_drop_the_beaten(std::array<std::size_t, 1>{1}, 117, artwork, labels);
+    test_fixed_steps_drop_the_beaten(std::array<std::size_t, 2>{0, 1}, 119, artwork, labels);
+    test_fixed_steps_drop_the_beaten(std::array<std::size_t, 2>{2, 0}, 122, artwork, labels);
+    test_fixed_steps_drop_the_beaten(
+        std::array<std::size_t, 7>{0, 3, 1, 7, 2, 6, 4}, 125, artwork, labels
+    );
 #else
     std::puts("Multi-room loopback tests require Linux 127.0.0.0/8 routing.");
 #endif

@@ -1225,6 +1225,15 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-room-rules)
       set_tests_properties(native-kingdoms-room-rules PROPERTIES TIMEOUT 300)
     endif()
+    # The host leaves two matches before they are over and the guest two others, beaten
+    # or with every unit standing. The other player wins all four.
+    oa_add_kingdoms_native_check(native-kingdoms-lan-beaten ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_lan_beaten.py"
+      --scratch "${oa_kingdoms_checks}/lan-beaten"
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check)
+    if(TEST native-kingdoms-lan-beaten)
+      set_tests_properties(native-kingdoms-lan-beaten PROPERTIES TIMEOUT 600)
+    endif()
     # The host queues three buildings with Shift held. Both games play on and record the same units.
     oa_add_kingdoms_native_check(native-kingdoms-lan-queued-buildings ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_lan_queued_buildings.py"
@@ -1290,6 +1299,7 @@ if(BUILD_TESTING)
       set_tests_properties(native-kingdoms-headless-click PROPERTIES TIMEOUT 600)
     endif()
     oa_kingdoms_hosting_checks(native-kingdoms-lan-match native-kingdoms-lan-computers
+      native-kingdoms-lan-beaten
       native-kingdoms-lan-failure native-kingdoms-lan-players native-kingdoms-lan-captures
       native-kingdoms-headless-click)
 

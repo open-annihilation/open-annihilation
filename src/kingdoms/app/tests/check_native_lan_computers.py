@@ -51,7 +51,8 @@ def main():
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
     texts, logs = play(
-        command, args.scratch, lambda _folder, _name: ["--seed", "7", "--match-ticks", str(args.ticks)], computers=True
+        command, args.scratch, lambda _folder, _name: ["--seed", "7", "--match-ticks", str(args.ticks)],
+        computers=("host", "join"),
     )
     for text in texts:
         ran = TICKS.findall(text)

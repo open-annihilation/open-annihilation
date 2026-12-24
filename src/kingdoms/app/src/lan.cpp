@@ -91,6 +91,9 @@ constexpr uint32_t wait_ms = 30000;
 constexpr uint32_t lost_update_ms = 1000;
 // A player none of whose updates has come may still be entering the battle.
 constexpr uint32_t first_update_ms = 10000;
+/// How far a player who has left a match on fixed steps may stand behind and
+/// still have played every tick: a second of updates lost on their way.
+constexpr uint32_t left_level_ticks = 30;
 constexpr uint32_t scores_wait_ms = 250; // the pause between requests for the final scores
 constexpr uint32_t pump_ms = 10;
 constexpr uint8_t mirrored = 3;
@@ -1973,8 +1976,9 @@ struct LanRoom::Room : MatchState {
             return true;
         if (connection.recv_from == wire::system_message_sender_id) {
             // On fixed steps the other machine leaves once it has played its
-            // ticks. Its units stay as its last update left them: only a live
-            // match drops a player who leaves.
+            // ticks. Its units stay as its last update left them. A live match
+            // drops a player who leaves at once, and a fixed one only when the
+            // match plays on without that player.
             const bool playing = stage == LanStage::placed && game.match_phase == 3;
             const bool stepped = playing && pace == LanPace::locked;
             if (playing && !stepped)
@@ -2149,6 +2153,28 @@ struct LanRoom::Room : MatchState {
                 break;
         }
         return ok;
+    }
+
+    /// Finds a player who left a match on fixed steps before it was over. One who
+    /// has played every tick leaves level with this machine, and at most its last
+    /// updates were lost. One who falls further behind was beaten or gave up.
+    ///
+    /// @return the seat of such a player, `seat_limit` when there is none
+    uint8_t left_early() const {
+        for (uint8_t slot = remote; slot < seat_limit; ++slot)
+            if (departed[slot] && game.players[slot].occupied &&
+                game.sim_tick > game.players[slot].body_tick + left_level_ticks)
+                return slot;
+        return seat_limit;
+    }
+
+    /// Drops everyone who left early, as a live match does at once: their units
+    /// go, and the match's own result check decides who has won.
+    void drop_left_early() {
+        for (auto slot = left_early(); slot != seat_limit; slot = left_early()) {
+            departed[slot] = false;
+            drop_seat(game.players[slot].directplay_id);
+        }
     }
 
     /// Dispatches records queued ahead of this loading pass.
@@ -3454,7 +3480,8 @@ bool LanRoom::dispatch(
     auto& r = *room;
     if (r.stage != LanStage::placed || r.failed)
         return false;
-    if (r.peers_gone || (!r.remote_id && pace == LanPace::locked))
+    const bool alone = r.peers_gone || (!r.remote_id && pace == LanPace::locked);
+    if (alone && (pace == LanPace::live || r.left_early() == seat_limit))
         return true;
     r.pace = pace;
     r.rules = &rules;
@@ -3544,7 +3571,9 @@ bool LanRoom::dispatch(
                 ) != wire::WireError::ok)
                 peer.failed = true;
         };
-    const bool ok = pace == LanPace::live ? r.catch_up() : r.keep_step();
+    if (pace == LanPace::locked)
+        r.drop_left_early();
+    const bool ok = alone || (pace == LanPace::live ? r.catch_up() : r.keep_step());
     r.events = nullptr;
     r.match.scripts = {};
     r.match.death = nullptr;
