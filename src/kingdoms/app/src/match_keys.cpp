@@ -55,7 +55,7 @@ constexpr CommandAction command_actions[] = {
     {"UnitCommand Load", "order.load"},
     {"UnitCommand Unload", "order.unload"},
     {"UnitCommand ToggleCloak", "order.cloak"},
-    // The order of a unit's own weapon, as the D-gun is the commander's.
+    // It readies a unit's third weapon, as the D-gun's key arms the commander's.
     {"UnitCommand SpecialWeapon", "order.dgun"},
     {"SelfDestruct", "order.self-destruct"},
     {"TogglePause", "game.pause"},

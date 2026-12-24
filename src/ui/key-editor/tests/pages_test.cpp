@@ -456,6 +456,66 @@ void mouse_page(
     OA_CHECK(said);
 }
 
+/// The footer, with nothing changed and with edits to save: its buttons are
+/// inside the window, clear of one another, and their words whole.
+///
+/// @param frame the frame
+/// @param fonts the fonts
+/// @param where the case
+void footer(const kit::Frame& frame, const kit::Fonts& fonts, const std::string& where) {
+    editor::Editor model = crowded_editor();
+    for (const bool edited : {false, true}) {
+        if (edited) {
+            // Twelve, for a count of two figures.
+            for (const char* id :
+                 {"order.move",
+                  "order.stop",
+                  "order.patrol",
+                  "order.guard",
+                  "order.load",
+                  "order.unload",
+                  "order.cloak",
+                  "game.pause",
+                  "game.menu",
+                  "game.speed-up",
+                  "game.speed-down",
+                  "camera.next-unit"})
+                OA_CHECK(model.set_chords(id, {}));
+            OA_CHECK(model.unsaved() == 12 && model.can_save());
+        }
+        const kit::DisplayList list = editor::editor_layout(model, {}, frame, fonts);
+        const kit::Point window = editor::window_size(frame);
+        int32_t end = 0;
+        for (const std::string_view name :
+             {editor::name_undo, editor::name_more, editor::name_cancel, editor::name_save}) {
+            const kit::ControlId id = kit::control_named(list, name);
+            const kit::Control* control = kit::control_of(list, id);
+            std::string caption;
+            for (const kit::Item& item : list.items) {
+                const auto* look = std::get_if<kit::ButtonLook>(&item.look);
+                if (look != nullptr && item.control == id)
+                    caption = look->caption;
+            }
+            const bool whole =
+                control != nullptr && !caption.empty() && !caption.ends_with("...") &&
+                control->rect.x >= end && control->rect.x + control->rect.width <= window.x &&
+                kit::text_width(fonts, kit::FontRole::small, caption) <= control->rect.width;
+            if (!whole)
+                std::fprintf(
+                    stderr,
+                    "%s, %s: %s shows \"%s\"\n",
+                    where.c_str(),
+                    edited ? "edited" : "unchanged",
+                    std::string(name).c_str(),
+                    caption.c_str()
+                );
+            OA_CHECK(whole);
+            if (control != nullptr)
+                end = control->rect.x + control->rect.width;
+        }
+    }
+}
+
 /// Reads a file whole.
 ///
 /// @param path the file
@@ -488,13 +548,11 @@ int main(int argc, char** argv) {
             const kit::Frame frame =
                 key_editor_fixture::frame_for(window.width, window.height, window.scale_percent);
             fonts.size_class = frame.size_class;
-            whole_names(
-                model,
-                frame,
-                fonts,
-                std::string(tag) + " " + std::to_string(window.width) + "x" +
-                    std::to_string(window.height) + " at " + std::to_string(window.scale_percent)
-            );
+            const std::string where = std::string(tag) + " " + std::to_string(window.width) + "x" +
+                                      std::to_string(window.height) + " at " +
+                                      std::to_string(window.scale_percent);
+            whole_names(model, frame, fonts, where);
+            footer(frame, fonts, where);
         }
     }
 
@@ -517,6 +575,7 @@ int main(int argc, char** argv) {
                                       std::to_string(window.height) + " at " +
                                       std::to_string(window.scale_percent) + "%";
             whole_names(model, frame, fonts, where);
+            footer(frame, fonts, where);
             commands_page(model, frame, fonts, where);
             keyboard_page(model, frame, fonts, where);
             mouse_page(model, frame, fonts, where, double_click);

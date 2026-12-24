@@ -724,11 +724,11 @@ inline constexpr std::string_view rotate_wheel = "{wheel} rotates";
 /// The wheel, in a composed chord such as Alt and this word.
 inline constexpr std::string_view wheel_word = "wheel";
 
-/// Kingdoms' name for the order of a unit's third weapon.
+/// Kingdoms' name for the command that readies a unit's third weapon.
 inline constexpr std::string_view special_weapon = "Special weapon";
-/// What that order does.
+/// What that command does; an attack order then uses the weapon.
 inline constexpr std::string_view special_weapon_does =
-    "The selected units attack with their special weapon";
+    "The selected units switch to their special weapon";
 /// Kingdoms' names for the units its key table selects by a tag.
 inline constexpr std::string_view select_attackers = "Select attackers";
 inline constexpr std::string_view select_ballistic = "Select ballistic units";   ///< BALLISTIC

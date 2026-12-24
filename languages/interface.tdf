@@ -27256,12 +27256,12 @@
 	it=Arma speciale;
 	}
 
-[The selected units attack with their special weapon]
+[The selected units switch to their special weapon]
 	{
-	de=Die ausgewählten Einheiten greifen mit ihrer Spezialwaffe an;
-	fr=Les unités sélectionnées attaquent avec leur arme spéciale;
-	es=Las unidades seleccionadas atacan con su arma especial;
-	it=Le unità selezionate attaccano con la loro arma speciale;
+	de=Die ausgewählten Einheiten wechseln zu ihrer Spezialwaffe;
+	fr=Les unités sélectionnées passent à leur arme spéciale;
+	es=Las unidades seleccionadas cambian a su arma especial;
+	it=Le unità selezionate passano alla loro arma speciale;
 	}
 
 [Select attackers]

@@ -1992,13 +1992,17 @@ void add_footer(
         editor.can_save() ? kit::ButtonStyle::accent : kit::ButtonStyle::plain,
         editor.can_save()
     ));
+    int32_t before_save = 0;
+    for (std::size_t index = 0; index + 1 < right.size(); ++index)
+        before_save += button_width(fonts, metrics, right[index].caption) + gap;
+    // Save says it in one word where the whole of Save changes has no room.
+    FootButton& save = right.back();
+    if (x + before_save + button_width(fonts, metrics, save.caption) > window.right)
+        save.caption = show(editor.text(), words::save_word);
     std::vector<int32_t> widths;
-    int32_t right_total = 0;
-    for (const FootButton& button : right) {
+    for (const FootButton& button : right)
         widths.push_back(button_width(fonts, metrics, button.caption));
-        right_total += widths.back();
-    }
-    right_total += gap * (static_cast<int32_t>(right.size()) - 1);
+    const int32_t right_total = before_save + widths.back();
     int32_t right_x = std::max(window.right - right_total, x);
 
     const std::size_t clashes = editor.draft_clashes();
