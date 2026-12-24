@@ -505,23 +505,6 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
     const bool escape = key && event.key == menu_keys::escape;
     using Event = MenuEvent::Kind;
     using Action = campaign::ListPointer::Action;
-    if (before == Screen::choice && event.kind == Event::wheel) {
-        for (const auto& field : state.root.children) {
-            if (field.name.text != "CampaignList" || event.x < field.x ||
-                event.x - field.x >= field.width || event.y < field.y ||
-                event.y - field.y >= field.height)
-                continue;
-            const auto book = oa::ui::kit::wheel_offset(
-                runtime.list_wheel, event.notches, 1, field.selection, field.item_count - 1
-            );
-            if (book == field.selection)
-                return false;
-            state.choice.select_campaign(state.root, book);
-            bind_adventure(runtime);
-            return true;
-        }
-        return false;
-    }
     const auto open_briefing = [&](bool information) {
         state.brief(
             information,

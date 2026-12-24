@@ -510,13 +510,20 @@ void check_names(Widget root) {
     choice.key(root, 8);
     OA_CHECK(choice.player == "A");
     choice.key(root, 0x40000051);
+    OA_CHECK(!choice.iron);
+    choice.click(root, "BookOfDarien", false);
+    choice.key(root, 0x40000051);
     OA_CHECK(choice.iron);
+    choice.key(root, ' ');
+    OA_CHECK(choice.player == "A");
     choice.key(root, 0x40000052);
     OA_CHECK(!choice.iron);
     choice.key(root, 0x4000004e);
     OA_CHECK(choice.iron);
     choice.key(root, 0x4000004b);
     OA_CHECK(!choice.iron);
+    choice.click(root, "PlayerEditName", false);
+    choice.key(root, 0x4000004d);
     for (char c : std::string_view("bcdefghijklmnopq"))
         choice.key(root, c);
     OA_CHECK(choice.player == "Abcdefghijklmnop");

@@ -165,16 +165,12 @@ bool ListPointer::handle(
             if (name == "Briefing") {
                 if (index >= 0)
                     rows.selection = list->selection = index;
-            } else {
-                choice.player_focus_ = name == "PlayerList";
-                if (index >= 0) {
-                    row = choice.player_focus_
-                              ? "PlayerName" + std::to_string(index)
-                              : choice.campaigns[static_cast<size_t>(index)].control;
-                    const auto* label = find_control(root, row);
-                    if (!label || !label->enabled)
-                        row.clear();
-                }
+            } else if (index >= 0) {
+                row = name == "PlayerList" ? "PlayerName" + std::to_string(index)
+                                           : choice.campaigns[static_cast<size_t>(index)].control;
+                const auto* label = find_control(root, row);
+                if (!label || !label->enabled)
+                    row.clear();
             }
             return true;
         }

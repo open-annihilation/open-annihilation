@@ -146,6 +146,9 @@ def won(command):
 
 def campaigns(command):
     """Choose added books, resume one from another book and win its first chapter."""
+    chapters = ("[MISSION0]\n{\nmissionname=takmission01_mt;\nmissionfile=takmission01_mt.ota;\n}\n"
+                "[MISSION1]\n{\nmissionname=takmission02_mt;\nmissionfile=takmission02_mt.ota;\n}\n")
+    first, second, third = click(368, 215), click(368, 236), click(368, 258)
     down = key(1073741905, 81)
     wheel = scrolled(368, 236, -1)
     with tempfile.TemporaryDirectory(prefix="oa-one-book-") as folder:
@@ -155,31 +158,48 @@ def campaigns(command):
                 item.unlink()
         with native_offline.ensure(home.folder / "preferences.conf").open("a", encoding="utf-8") as prefs:
             print('"IronPlagueNoticeFolder"', json.dumps(str(home.install)), file=prefs)
-        report = home.play("one book", [ENTER, None, DOOR, WALK, click(368, 215), down, wheel, OK, None])
+        report = home.play("one book", [ENTER, None, DOOR, WALK, first, down, wheel, OK, None])
         expect("only Darien", "The Iron Plague: 25 chapters" not in report
                and f"Book of Darien, {OPENING}" in report, report)
         print("one book: mouse, keys and wheel kept Darien selected")
+
+        camps = home.install / "camps"
+        camps.mkdir()
+        (camps / "campaign 01.tdf").write_text(chapters, encoding="ascii")
+        report = home.play("added book without expansion", [DOOR, WALK, second, OK, None])
+        expect("no expansion files", f"campaign 01.tdf, {OPENING}" in report, report)
+        print("without Iron Plague data, the second row opened campaign 01")
 
     with tempfile.TemporaryDirectory(prefix="oa-books-") as folder:
         home = Home(command, folder, {})
         camps = home.install / "camps"
         camps.mkdir()
-        chapters = ("[MISSION0]\n{\nmissionname=takmission01_mt;\nmissionfile=takmission01_mt.ota;\n}\n"
-                    "[MISSION1]\n{\nmissionname=takmission02_mt;\nmissionfile=takmission02_mt.ota;\n}\n")
 
-        def add(first, last):
-            for index in range(first, last + 1):
+        def add(begin, last):
+            for index in range(begin, last + 1):
                 (camps / f"campaign {index:02}.tdf").write_text(chapters, encoding="ascii")
 
-        add(1, 2)
-        for method, events in (("mouse", click(368, 258)), ("keys", down * 2), ("wheel", wheel * 2)):
-            report = home.play(method, [DOOR, WALK, events, OK, None])
-            expect(method, f"campaign 02.tdf, {OPENING}" in report, report)
-        print("four books: mouse, keys and wheel chose campaign 02")
+        add(1, 1)
+        hidden = camps / ".hidden.tdf"
+        hidden.write_text(chapters, encoding="ascii")
+        report = home.play("first row", [DOOR, WALK, first, OK, None])
+        expect("dot-prefixed book", f".hidden.tdf, {OPENING}" in report, report)
+        print("first row opened .hidden.tdf")
+        hidden.unlink()
+        add(2, 2)
+        for method, events, book in (
+            ("mouse", [third], "campaign 02.tdf"),
+            ("focused keys", [first, down, down], "campaign 02.tdf"),
+            ("edit focus", [down], "Book of Darien"),
+            ("wheel", [second, wheel], "campaign 01.tdf"),
+        ):
+            report = home.play(method, [DOOR, WALK, *events, OK, None])
+            expect(method, f"{book}, {OPENING}" in report, report)
+            print(f"four books: {method} opened {book}")
 
         add(3, 38)
         # Scroll one line, click the fifth visible line and continue past the page.
-        choose = [DOOR, WALK, click(494, 311), click(368, 302), wheel, down, OK]
+        choose = [DOOR, WALK, click(494, 311), click(368, 302), wheel, down, down, OK]
         start = darien_steps()[-1]
         pause = key(1073741882, 58)
         save = [pause, click(424, 204), key(102, 9), ENTER, ESCAPE]
@@ -203,14 +223,26 @@ def campaigns(command):
         print("campaign 07: won chapter one and reopened chapter two")
 
         (camps / "campaign 01.tdf").write_text("[MISSION0]\n{", encoding="ascii")
-        report = home.play("broken book", [DOOR, WALK, down, OK, ENTER, down, OK, None])
-        expect("the next book still opens", f"campaign 02.tdf, {OPENING}" in report, report)
+        report = home.play("broken book", [DOOR, WALK, second, OK, ENTER, third, OK, None])
+        after_error = report.partition("Message box ok")[2]
+        expect("the next book still opens", f"campaign 02.tdf, {OPENING}" in after_error, report)
+        print("malformed table: dismissed OK and chose campaign 02 in the same dialog")
         (camps / "campaign 01.tdf").write_text(chapters.replace("takmission01_mt.ota", "absent.ota"),
                                                encoding="ascii")
-        report = home.play("missing mission", [DOOR, WALK, down, OK, click(143, 431), down, OK, None])
-        expect("leave a broken chapter", "Cannot read missions/absent.ota" in report
-               and f"campaign 02.tdf, {OPENING}" in report, report)
-        print("a broken campaign and a missing mission left the next book playable")
+        # Change User puts the failed book at the top of the visible rows.
+        report = home.play("missing mission", [DOOR, WALK, second, OK, click(143, 431), first, down, OK, None])
+        after_error = report.partition("Cannot read missions/absent.ota")[2]
+        expect("leave a broken chapter", f"campaign 02.tdf, {OPENING}" in after_error, report)
+        print("Cannot read missions/absent.ota: Change User opened the chooser and campaign 02 opened")
+
+        add(1, 1)
+        with (home.folder / "preferences.conf").open("a", encoding="utf-8") as prefs:
+            print('"PretendNoExpansion" "1"', file=prefs)
+            print('"IronPlagueNoticeFolder"', json.dumps(str(home.install)), file=prefs)
+        report = home.play("hidden campaigns", [DOOR, WALK, second, OK, None])
+        expect("only Darien with extra books", "campaign 02.tdf" not in report
+               and "The Iron Plague: 25 chapters" not in report and f"Book of Darien, {OPENING}" in report, report)
+        print("with expansion suppressed, only Darien opened")
 
 
 def question(command):

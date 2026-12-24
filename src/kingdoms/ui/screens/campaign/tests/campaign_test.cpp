@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 #include <random>
@@ -2067,21 +2068,96 @@ void added_books(const std::filesystem::path& home, const oa::AssetStore& store)
     const auto camps = folder / "camps";
     std::filesystem::create_directories(camps);
     const auto table = store.read("camps/book of darien.tdf");
-    for (int index = 38; index > 0; --index) {
-        const auto name =
-            std::string("Campaign ") + (index < 10 ? "0" : "") + std::to_string(index) + ".tdf";
+    auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
+    const auto add = [&](const std::string& name) {
         std::ofstream(camps / name, std::ios::binary)
             .write(
                 reinterpret_cast<const char*>(table.bytes.data()),
                 static_cast<std::streamsize>(table.bytes.size())
             );
+    };
+    const auto install = [&] {
+        oa::AssetStore assets(folder);
+        for (const auto& path : store.mount_paths())
+            assets.mount(path);
+        return assets;
+    };
+    const auto report = [](Adventure& game) {
+        auto& list = control(game.root, "CampaignList");
+        auto& bar = control(list, "slider");
+        std::printf(
+            "Selected %s, slider %s, thumb y=%d, visible rows %d-%d:",
+            game.choice.file.c_str(),
+            bar.enabled ? "enabled" : "disabled",
+            control(bar, "sbutton").y,
+            list.first_row,
+            list.last_row
+        );
+        for (int i = list.first_row; i <= list.last_row; ++i) {
+            const auto& row = game.choice.campaigns.at(static_cast<size_t>(i));
+            std::printf(" [%s]", shown(game.root, row.control).c_str());
+        }
+        std::puts("");
+    };
+    add(".hidden.tdf");
+    add("Campaign 01.tdf");
+    {
+        auto assets = install();
+        Adventure game(assets, *match);
+        game.open(folder);
+        report(game);
+        OA_CHECK(control(game.root, "CampaignList").item_count == 4);
+        OA_CHECK(game.choice.campaign_index("ipalt.tdf") == -1);
+        OA_CHECK(game.choice.campaign_index(".hidden.tdf") == 0);
+        if (game.choice.campaign_index(".hidden.tdf") == 0) {
+            OA_CHECK(shown(game.root, "CampaignName0") == ".hidden.tdf");
+            OA_CHECK(control(game.root, "CampaignName0").y < control(game.root, "BookOfDarien").y);
+            game.key('j');
+            game.click("CampaignName0", true);
+            OA_CHECK(game.file() == ".hidden.tdf" && game.mission() == "takmission01_mt");
+        }
+        game.open(folder, {.suppress_expansion = true, .favorite_campaign = "campaign 01.tdf"});
+        OA_CHECK(game.screen == Screen::choice);
+        report(game);
+        OA_CHECK(game.choice.campaign_index("campaign 01.tdf") == -1);
+        OA_CHECK(game.choice.campaign_index(".hidden.tdf") == -1);
+        OA_CHECK(game.choice.file == "book of darien.tdf");
+        OA_CHECK(control(game.book, "ChangeUser").help.text.text == "Change User Name");
+        game.key('j');
+        game.click("OK");
+        OA_CHECK(game.file() == "book of darien.tdf");
     }
-    oa::AssetStore assets(folder);
-    for (const auto& path : store.mount_paths())
-        assets.mount(path);
-    auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
+    std::filesystem::remove(camps / ".hidden.tdf");
+    for (int index = 2; index <= 12; ++index)
+        add(std::string("Campaign ") + (index < 10 ? "0" : "") + std::to_string(index) + ".tdf");
+    {
+        auto assets = install();
+        Adventure game(assets, *match);
+        game.open(folder);
+        report(game);
+        auto& list = control(game.root, "CampaignList");
+        OA_CHECK(list.item_count == 14 && list.first_row == 0 && list.last_row == 4);
+        OA_CHECK(shown(game.root, "BookOfDarien") == "Book of Darien");
+        OA_CHECK(shown(game.root, "CampaignName4") == "campaign 04.tdf");
+        const auto top = control(control(list, "slider"), "sbutton").y;
+        using Action = ListPointer::Action;
+        for (int i = 0; i < 3; ++i) {
+            for (auto action : {Action::press, Action::release})
+                OA_CHECK(game.lists.handle(game.root, game.choice, game.rows, action, 494, 311));
+        }
+        report(game);
+        auto& scrolled = control(game.root, "CampaignList");
+        OA_CHECK(scrolled.first_row == 3 && scrolled.last_row == 7 && scrolled.selection == 0);
+        OA_CHECK(shown(game.root, "CampaignName3") == "campaign 03.tdf");
+        OA_CHECK(shown(game.root, "CampaignName7") == "campaign 07.tdf");
+        OA_CHECK(control(control(scrolled, "slider"), "sbutton").y > top);
+    }
+    for (int index = 13; index <= 38; ++index)
+        add("Campaign " + std::to_string(index) + ".tdf");
+    auto assets = install();
     Adventure game(assets, *match);
     game.open(folder, {.favorite_campaign = "CAMPAIGN 37.TDF"});
+    report(game);
     auto& list = control(game.root, "CampaignList");
     OA_CHECK(list.item_count == 40 && list.selection == 37);
     OA_CHECK(list.last_row - list.first_row == 4 && list.last_row >= 37);
@@ -2089,10 +2165,13 @@ void added_books(const std::filesystem::path& home, const oa::AssetStore& store)
     if (list.item_count != 40)
         return;
     game.key('j');
+    game.key(0x40000051);
+    OA_CHECK(game.choice.file == "campaign 37.tdf");
     game.click("OK");
     OA_CHECK(game.file() == "campaign 37.tdf" && game.page() == 1);
     game.click("ChangeUser");
     OA_CHECK(control(game.root, "CampaignList").selection == 37);
+    game.click("CampaignName37");
     game.key(0x40000051);
     game.click("OK");
     OA_CHECK(game.file() == "campaign 38.tdf" && !game.choice.iron);
@@ -2101,6 +2180,7 @@ void added_books(const std::filesystem::path& home, const oa::AssetStore& store)
     OA_CHECK(!game.playable());
     game.click("ChangeUser");
     OA_CHECK(shown(game.root, "CampaignName1") == "campaign 01.tdf");
+    game.click("CampaignName1");
     for (int i = 1; i <= 38; ++i) {
         const auto label =
             std::string("campaign ") + (i < 10 ? "0" : "") + std::to_string(i) + ".tdf";
@@ -2108,6 +2188,7 @@ void added_books(const std::filesystem::path& home, const oa::AssetStore& store)
         OA_CHECK(control(game.root, "CampaignList").selection == i);
         game.key(0x40000051);
     }
+    report(game);
     OA_CHECK(control(game.root, "CampaignList").first_row == 35);
     OA_CHECK(shown(game.root, "IronPlague") == "The Iron Plague");
     game.click("IronPlague", true);

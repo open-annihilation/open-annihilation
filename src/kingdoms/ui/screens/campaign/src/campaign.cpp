@@ -137,16 +137,21 @@ read_mark(const ingame_menus::SavedBank& summary, const campaign::CampaignTable&
     return mark;
 }
 
-/// Sort the displayed words, keeping the file with each label. The alternate ending
+/// Sorts the displayed words, keeping the file with each label. The alternate ending
 /// belongs to The Iron Plague and is never a separate choice.
-void tdf_load_campaign_list(
-    Choice& choice, const AssetStore& store, const language::TranslationTable& words, bool expansion
+/// @return whether the dialog must supply the chosen filename
+bool tdf_load_campaign_list(
+    Choice& choice,
+    const AssetStore& store,
+    const language::TranslationTable& words,
+    bool expansion,
+    bool suppressed
 ) {
     auto& books = choice.campaigns;
     books.clear();
     for (const auto& path : store.list_effective_in_mount_order("camps", ".tdf")) {
         auto file = path.substr(path.find_last_of("/\\") + 1);
-        if (file.starts_with('.') || file == "ipalt.tdf" || (!expansion && file == plague))
+        if ((suppressed && file != darien) || file == "ipalt.tdf" || (!expansion && file == plague))
             continue;
         books.push_back({file, language::translate(&words, file.c_str()), {}});
     }
@@ -159,8 +164,20 @@ void tdf_load_campaign_list(
                        : book.file == plague ? "IronPlague"
                                              : "CampaignName" + std::to_string(i);
     }
+
+    // Count the installed choices before adding the disabled expansion label.
+    struct Catalogue {
+        const Choice* context{};
+        int32_t (*count)(const Choice*, const char*){};
+    } catalogue{&choice, [](const Choice* list, const char*) {
+                    return static_cast<int32_t>(list->campaigns.size());
+                }};
+
+    const auto count = files::count_files(&catalogue, "camps/*.tdf", suppressed);
     if (!expansion && books.size() == 1 && books.front().file == darien)
         books.push_back({plague, {}, "IronPlague"});
+    // The name-only dialog assumes Darien, so even a lone custom book needs its filename.
+    return count > 1 || (count == 1 && books.front().file != darien);
 }
 
 } // namespace
@@ -360,11 +377,8 @@ void Adventure::open(const std::filesystem::path& folder, const BookOptions& opt
     if (!problem.empty())
         return;
     s.available = installed(s.store, options.suppress_expansion);
-    tdf_load_campaign_list(choice, s.store, s.words, s.available);
     s.multiple =
-        std::any_of(choice.campaigns.begin(), choice.campaigns.end(), [&](const auto& row) {
-            return row.file != darien && (row.file != plague || s.available);
-        });
+        tdf_load_campaign_list(choice, s.store, s.words, s.available, options.suppress_expansion);
     const auto help = s.multiple ? s.word("CHANGE_USER_CAMPAIGN_BUTTON_HELP") : "";
     if (!s.player.empty() &&
         ((!s.available && s.file == plague) || choice.campaign_index(s.file) < 0)) {

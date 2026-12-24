@@ -57,11 +57,6 @@ class Choice {
     /// @return its row, or -1 when absent
     [[nodiscard]] int32_t campaign_index(std::string_view name) const;
 
-    /// Changes the selected campaign and keeps its row in view.
-    /// @param[in,out] root open dialog
-    /// @param index row reached with the wheel
-    void select_campaign(oa::formats::gui::Widget& root, int32_t index);
-
     /// Handles a control activation, including a double click on a list row.
     ///
     /// @param[in,out] root open dialog
@@ -106,6 +101,11 @@ class Choice {
     /// @param[in,out] root open dialog and its control templates
     void refresh(oa::formats::gui::Widget& root);
 
+    /// Changes the selected campaign and keeps its row in view.
+    /// @param[in,out] root open dialog
+    /// @param index pressed campaign row
+    void select_campaign(oa::formats::gui::Widget& root, int32_t index);
+
     /// Selects all characters when a saved player name enters the edit.
     void select_name();
     /// Handles text entry, selection and the caret using the single-line edit.
@@ -123,7 +123,8 @@ class Choice {
     const data::languages::TranslationTable* words_{};
     std::string_view sender_{};
     bool installed_{};
-    bool player_focus_{};
+    enum class Focus { edit, players, campaigns };
+    Focus focus_{Focus::edit};
 
     friend class ListPointer;
     std::size_t fixed_control_count_{};

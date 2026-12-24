@@ -244,7 +244,7 @@ void Choice::open(
     player = current;
     confirmation.clear();
     select_name();
-    player_focus_ = false;
+    focus_ = Focus::edit;
     to_menu = false;
     profile_.name.length = static_cast<uint32_t>(current.size());
     dialog_ = {};
@@ -351,10 +351,7 @@ int32_t Choice::campaign_index(std::string_view name) const {
 }
 
 void Choice::select_campaign(Widget& root, int32_t index) {
-    if (!confirmation.empty() || index < 0 || index >= books_.item_count ||
-        (!installed_ && campaigns[static_cast<size_t>(index)].control == "IronPlague"))
-        return;
-    player_focus_ = false;
+    focus_ = Focus::campaigns;
     books_.selection = index;
     if (index < books_.first_visible)
         books_.first_visible = index;
@@ -387,10 +384,10 @@ ChoiceResult Choice::click(Widget& root, std::string_view name, bool twice) {
         if (found == profiles.end())
             return ChoiceResult::stay;
         players_.selection = static_cast<int32_t>(found - profiles.begin());
-        player_focus_ = true;
+        focus_ = Focus::players;
         name = "PlayerList";
     } else if (name == "PlayerEditName") {
-        player_focus_ = false;
+        focus_ = Focus::edit;
         select_name();
         refresh(root);
         return ChoiceResult::stay;
@@ -457,7 +454,7 @@ void Choice::edit_key(int32_t code, gui::LineModifiers held) {
     edit_.text_length = edit_.visible_end = static_cast<int32_t>(player.size());
     player.resize(std::max(player.size(), static_cast<size_t>(name_limit)) + 1);
     if (gui::edit_line_key(edit_, message, store, held))
-        player_focus_ = false;
+        focus_ = Focus::edit;
     player.resize(static_cast<size_t>(edit_.text_length));
 }
 
@@ -465,9 +462,11 @@ void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
     if (!confirmation.empty())
         return;
     if (code == up || code == down || code == page_up || code == page_down) {
-        auto& box = player_focus_ ? players_ : books_;
+        if (focus_ == Focus::edit)
+            return;
+        auto& box = focus_ == Focus::players ? players_ : books_;
         if (!box.item_count ||
-            (!player_focus_ && !installed_ && campaigns.back().control == "IronPlague"))
+            (focus_ == Focus::campaigns && !installed_ && campaigns.back().control == "IronPlague"))
             return;
         constexpr auto keys = gui::toolkit_rules::keys();
         const auto key = code == up        ? keys.up
@@ -499,11 +498,11 @@ void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
         };
         if (!gui::list_box_on_key(box, &message, hooks, {}) || !page.changed)
             return;
-        if (player_focus_) {
+        if (focus_ == Focus::players) {
             player = profiles[static_cast<size_t>(box.selection)];
             select_name();
         }
-    } else {
+    } else if (focus_ != Focus::campaigns) {
         edit_key(code, held);
     }
     refresh(root);

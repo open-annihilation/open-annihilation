@@ -7,11 +7,13 @@ or select a player and choose a campaign. The chooser sorts the translated
 names of the books in `camps` alphabetically. A book without a translation
 keeps its filename, including `.tdf`. The alternate ending belongs to The
 Iron Plague. When only Darien is installed, the second row shows that
-The Iron Plague is unavailable.
+The Iron Plague is unavailable. Added books remain playable without the
+expansion data. The PretendNoExpansion option limits play to Darien.
 
-Use the mouse, wheel or arrow keys to choose a book. The lists keep their
-sliders, including the draggable thumb. A damaged table leaves the chooser
-open. A missing mission leaves the book open with Play disabled.
+Click a campaign row to select it and give the list the arrow keys. The
+wheel leaves the selection alone. Both lists have draggable scroll bars.
+A damaged table leaves the chooser open. A missing mission leaves the
+book open with Play disabled.
 
 ## Players
 

@@ -399,7 +399,7 @@ def skirmish(game):
     door, player, ok, start = darien_steps()
     over_books = scrolled(368, 236, -1)
     check(command, "wheel over campaigns", [door, player, over_books, ok, start, key(13, 40)],
-          None, "The Iron Plague, chapter 1: Blood and Gold", "Terrain: takx01_dh.ota,")
+          None, "Book of Darien, chapter 1: All Hell Broken Loose", "Terrain: takmission01_mt.ota,")
     # The fifth row is the last one visible at first. Page Down followed by Up
     # must reach it even though the sixth row starts the next page.
     page_down = key(1073741902, 78)
@@ -409,9 +409,9 @@ def skirmish(game):
     up = key(1073741906, 82)
     check(command, "page through maps", [enter, page_down, up, launch, *leave_battle(), enter, end, home, launch],
           None, "Terrain: Berms Of Glyn, 320x320 cells", "Terrain: Abnar's Terrace, 288x224 cells")
-    check(command, "page to last book", [door, player, page_down, ok, start, key(13, 40)],
+    check(command, "page to last book", [door, player, click(368, 215), page_down, ok, start, key(13, 40)],
           None, "The Iron Plague, chapter 1: Blood and Gold", "Terrain: takx01_dh.ota,")
-    check(command, "page to first book", [door, player, over_books, page_up, ok, start, key(13, 40)],
+    check(command, "page to first book", [door, player, click(368, 236), page_up, ok, start, key(13, 40)],
           None, "Terrain: takmission01_mt.ota,")
     pause = key(1073741882, 58)
     leave = click(256, 204)
