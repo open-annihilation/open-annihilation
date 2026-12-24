@@ -19,23 +19,8 @@ namespace oa::kingdoms::app {
 namespace runtime_calls {
 
 void highlight_row(Frame& frame, int32_t x_start, int32_t width, const campaign::Widget& field) {
-    const int left = std::max(0, x_start);
-    const int right = std::min(frame.width(), x_start + width);
-    const int bottom = std::min(frame.height(), field.y + field.height);
     // Both focus states use the list's gold brush.
-    constexpr int red = 190, green = 175, blue = 90, opacity = 100;
-    const auto blend = [](int background, int foreground) {
-        constexpr int alpha = opacity >> 3;
-        return (((background & 31) * (32 - alpha)) + ((foreground >> 3) * alpha)) >> 5;
-    };
-    for (int y = std::max(field.y, 0); y < bottom; ++y)
-        for (int x = left; x < right; ++x) {
-            auto& pixel = frame.pixels()[y * frame.stride() + x];
-            pixel = static_cast<uint16_t>(
-                (blend(pixel >> 10, red) << 10) | (blend(pixel >> 5, green) << 5) |
-                blend(pixel, blue)
-            );
-        }
+    fill_brush(frame, x_start, field.y, width, field.height, {190, 175, 90, 100});
 }
 
 } // namespace runtime_calls
@@ -486,10 +471,9 @@ bool start_chapter(Runtime& runtime, const char* saved) {
                              !runtime.snapshot.empty();
     if (!error.empty() || !runtime.match_completed)
         runtime.battle.reset();
-    if (runtime.battle && saved)
+    // The battle opens by itself, under its aims.
+    if (runtime.battle)
         runtime.showing_battle = true;
-    else if (runtime.battle)
-        runtime.pending.emplace_back("Press Enter to play or Escape to return to the book.");
     if (error.empty() && !runtime.showing_battle)
         story.loading_picture = runtime.frame;
     if (!error.empty())
@@ -572,14 +556,8 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
             story.notice = picture ? "Click to read briefing" : "";
     }
     if (before == Screen::loading &&
-        (escape || (key && event.key == menu_keys::enter) || event.kind == Event::press)) {
-        if (escape || !runtime.battle)
-            return return_from_battle(runtime);
-        runtime.battle_x = event.x;
-        runtime.battle_y = event.y;
-        runtime.showing_battle = true;
-        return true;
-    }
+        (escape || (key && event.key == menu_keys::enter) || event.kind == Event::press))
+        return return_from_battle(runtime);
     if (key && before == Screen::book) {
         state.key(event.key);
     } else if (escape) {
@@ -656,9 +634,10 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
         } else if (
             state.screen == Screen::loading && before != Screen::briefing &&
             before != Screen::information
-        )
+        ) {
+            take_menu_pointer(runtime);
             return start_chapter(runtime);
-        else if (state.screen == Screen::menu)
+        } else if (state.screen == Screen::menu)
             runtime.pending.emplace_back("MainMenu");
         else
             runtime.pending.push_back(state.root.name.text);

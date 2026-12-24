@@ -17,21 +17,21 @@ dialog or start a chapter.
 
 The book uses `fill_loading` to show the first map stage. As the match loads,
 the shared loading dialog updates the captions, progress bars and movie.
-The last picture and controls stay in place until play begins, even when
-the player opens and closes the briefing.
+The battle opens as soon as it has loaded. After a run of a set number of
+ticks the last picture stays in place instead.
 
 F2 from loading previews the paused briefing. F2 again opens the scrolling
 Game Information page. Choose Briefing to reopen the page. Escape closes
-one dialog at a time. The game desktop can use `fill_briefing` with the
-current game's pause state, mission kind, chapter, localized headings and
-orders, then `dismiss_briefing` on close. The Game Information owner supplies
+one dialog at a time. The battle fills its opening page with `fill_briefing`,
+from the current game's pause state, mission kind, chapter, localized headings
+and orders, and calls `dismiss_briefing` when a key starts the battle. The Game Information owner supplies
 its parent and the briefing page to `fill_game_info` for placement in the guide.
 The scrolling list keeps the latest 65,535 orders. Its slider is a
 separate control and does not count toward the row limit.
 
 Play opens the loading panel. The application then plays the chapter's films,
 as for every launch of a chapter, and loads the selected mission when they end
-or the player skips them. Press Enter to begin playing or Escape to return.
+or the player skips them. The battle then waits under its aims for a key.
 A victory advances the active book for this player during the session.
 Load Game opens the player's saved battles from the book or pause menu.
 Resuming a battle returns the journal to its saved chapter without unlocking later pages.

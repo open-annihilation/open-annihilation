@@ -785,7 +785,7 @@ bool step_game(void* context) {
         return stop_watching(runtime, std::move(problem));
     if (problem.empty() && !result) {
         if (runtime.battle && !battle_menu_open(*runtime.battle) &&
-            (runtime.touch_finger || runtime.touch_pad))
+            !battle_aims_open(*runtime.battle) && (runtime.touch_finger || runtime.touch_pad))
             paint_touch_overlay(runtime);
         if (runtime.chooser) {
             auto& battle = whole_battle(runtime);

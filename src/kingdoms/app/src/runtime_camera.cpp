@@ -805,11 +805,12 @@ void MatchCamera::step() {
             frame.edge_point =
                 std::array<float, 2>{static_cast<float>(sample.x), static_cast<float>(sample.y)};
     }
-    if (state_.pause_menu)
+    const bool covered = state_.pause_menu || state_.aims;
+    if (covered)
         camera_.end_middle_pan();
     camera_.ease_zoom(frame);
     fit();
-    const bool may_scroll = state_.battle_controls && !state_.pause_menu && scroll_allowed(state_);
+    const bool may_scroll = state_.battle_controls && !covered && scroll_allowed(state_);
     if (may_scroll) {
         std::ignore = camera_.scroll(frame);
     } else {

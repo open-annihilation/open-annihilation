@@ -433,7 +433,7 @@ def skirmish(game):
           None, "F2Menu closed at tick 1.", "OA screen mainmenu1", "OA screen selectgame")
     check(command, "leave the campaign battle",
           [*darien_steps(), key(13, 40), pause, leave, main_menu, enter],
-          None, "Campaign battle at tick 1,", "OA screen mainmenu1", "OA screen battlemenusingle")
+          None, "Campaign battle at tick 0,", "OA screen mainmenu1", "OA screen battlemenusingle")
     restart = click(325, 200)
     chapter = key(13, 40)
     for name, begin, resume, facts in (
@@ -441,7 +441,7 @@ def skirmish(game):
          [], ("Terrain: Adamantine Gate,", "Seat 0 (local, TAR)", "Seat 1 (computer, VER)",
               "Skirmish battle at tick 1,")),
         ("campaign", [*darien_steps(), chapter], [chapter],
-         ("Terrain: takmission01_mt.ota,", "Press Enter to play", "Campaign battle at tick 1,")),
+         ("Terrain: takmission01_mt.ota,", "Aims at 1,46 opened at tick 0.", "Campaign battle at tick 0,")),
     ):
         report = check(command, f"restart {name}", [*begin, pause, leave, restart, *resume],
                        None, "F2Menu closed at tick 1.")

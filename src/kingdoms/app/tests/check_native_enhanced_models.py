@@ -380,7 +380,8 @@ def draw(args, homes, title, view, state, saved_chapter):
         folder.mkdir(parents=True)
         shutil.copy(saved_chapter, folder)
         # A profile opens on its first chapter; the saved one is loaded from there.
-        steps = [*darien_steps(), key(13, 40), *[None] * 4, *LOAD, *[None] * 4,
+        # The second Enter starts the loaded chapter, which waits under its aims.
+        steps = [*darien_steps(), key(13, 40), *[None] * 4, *LOAD, key(13, 40), *[None] * 4,
                  *(TURN if turned else [None] * len(TURN)), None, None]
         facts += ["Restored chapter at tick ", f"LIVE slot {slot} {unit} "]
         path = MENU_PATHS.get(view, path)

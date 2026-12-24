@@ -1270,6 +1270,30 @@ void fill_rectangle(
     }
 }
 
+void fill_brush(
+    Frame& frame,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    const std::array<int32_t, 4>& colour
+) {
+    const auto [red, green, blue, opacity] = colour;
+    const int32_t weight = opacity >> 3;
+    const auto mix = [weight](int32_t under, int32_t over) {
+        return ((under & 31) * (32 - weight) + (over >> 3) * weight) >> 5;
+    };
+    for (int32_t row = std::max(0, y); row < std::min(frame.height(), y + height); ++row) {
+        auto* pixels = frame.pixels() + static_cast<std::ptrdiff_t>(row) * frame.stride();
+        for (int32_t at = std::max(0, x); at < std::min(frame.width(), x + width); ++at) {
+            const uint16_t under = pixels[at];
+            pixels[at] = static_cast<uint16_t>(
+                (mix(under >> 10, red) << 10) | (mix(under >> 5, green) << 5) | mix(under, blue)
+            );
+        }
+    }
+}
+
 void set_hover_text(gui::Caption& caption, const std::string& text) {
     constexpr int32_t wrapped = 0x10;
     caption.alignment = wrapped;

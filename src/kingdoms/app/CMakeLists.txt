@@ -35,7 +35,7 @@ target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp s
   src/match_owner_stream.cpp src/match_death.cpp src/match_victory.cpp src/match_playback.cpp
   src/match_start.cpp src/match_start_world.cpp src/match_start_services.cpp
   src/match_start_terrain.cpp src/match_start_session.cpp
-  src/match_fixed_view.cpp src/match_sides.cpp src/match_live.cpp src/runtime_effects.cpp
+  src/match_fixed_view.cpp src/match_sides.cpp src/match_live.cpp src/match_aims.cpp src/runtime_effects.cpp
   src/runtime_radar.cpp src/runtime_pointer_roles.cpp src/runtime_match_render.cpp
   src/runtime_order_overlays.cpp src/runtime_hud.cpp src/runtime_messages.cpp
   src/runtime_console.cpp src/runtime_saveload.cpp src/runtime_loading.cpp
@@ -1580,6 +1580,10 @@ Ticks run: 3000 of 3000.
     if(TEST native-kingdoms-battle-pages-network)
       set_tests_properties(native-kingdoms-battle-pages-network PROPERTIES TIMEOUT 300)
     endif()
+    # A chapter's battle opens by itself under its aims, from Play, Restart and a saved battle.
+    oa_add_kingdoms_native_check(native-kingdoms-mission-start ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_mission_start.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     # The player's key layout over the installed key table.
     oa_add_kingdoms_native_check(native-kingdoms-key-layouts ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_layouts.py"
@@ -3559,7 +3563,8 @@ Ticks run: 1470 of 1470.
       "{\"frame\": 4, \"events\": [{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, "
       "{\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
       "{\"frame\": 5, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}]}")
-    # Choose a player, unlock the book, turn both ways and read the briefing.
+    # Choose a player, unlock the book, turn both ways and start the chapter. A key closes
+    # its aims, the next opens Game Information, and the battle menu leaves for the main menu.
     oa_kingdoms_input_check(menu-adventure 13 c5bbc47fb5e5ebd6368a98848958c2c5e0cec302e4e6ba83673052fb6762bf44 HEADLESS
       OUTPUT
         "Opened campaign choice.\n"
@@ -3568,10 +3573,12 @@ Ticks run: 1470 of 1470.
         "Chapter takmission01_mt\n"
         "Campaign movie Movies\\ARAMON.bik: skipped\n"
         "LoadScreen\n"
-        "Briefing\n"
-        "GameInformation\nBriefing\nLoadScreen\n"
+        "Aims at 1,46 opened at tick 0.\n"
+        "Aims closed at tick 0.\n"
+        "Game information page gameinfobriefing of takmission01_mt\n"
+        "Game information closed\n"
         "Chapter takmission01_mt\n"
-        "MainMenu\n"
+        "OA screen mainmenu1\n"
       STEPS
         "{\"frame\": 2, \"events\": [{\"kind\": \"pointer_move\", \"x\": 320, \"y\": 300}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
         "{\"frame\": 3, \"events\": [{\"kind\": \"key_down\", \"scancode\": 4, \"keycode\": 97}, {\"kind\": \"key_up\", \"scancode\": 4, \"keycode\": 97}]}, "
@@ -3590,10 +3597,10 @@ Ticks run: 1470 of 1470.
         "{\"frame\": 10, \"events\": [{\"kind\": \"key_down\", \"scancode\": 59, \"keycode\": 1073741883}, {\"kind\": \"key_up\", \"scancode\": 59, \"keycode\": 1073741883}]}, "
         "{\"frame\": 11, \"events\": [{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, "
         "{\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}, "
-        "{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, "
-        "{\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}, "
-        "{\"kind\": \"key_down\", \"scancode\": 41, \"keycode\": 27}, {\"kind\": \"key_up\", \"scancode\": 41, \"keycode\": 27}]}, "
-        "{\"frame\": 12, \"events\": [{\"kind\": \"pointer_move\", \"x\": 77, \"y\": 425}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
+        "{\"kind\": \"key_down\", \"scancode\": 58, \"keycode\": 1073741882}, "
+        "{\"kind\": \"key_up\", \"scancode\": 58, \"keycode\": 1073741882}]}, "
+        "{\"frame\": 12, \"events\": [{\"kind\": \"pointer_move\", \"x\": 256, \"y\": 204}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}, "
+        "{\"kind\": \"pointer_move\", \"x\": 256, \"y\": 200}, {\"kind\": \"button_down\"}, {\"kind\": \"button_up\"}]}, "
         "{\"frame\": 13, \"events\": [{\"kind\": \"pointer_move\", \"x\": 1, \"y\": 0}]}")
     # Also run the route in process so that the app library is exercised on its own.
     add_test(NAME kingdoms-app-adventure-data COMMAND oa-kingdoms-app-data-test

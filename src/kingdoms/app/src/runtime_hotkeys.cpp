@@ -250,7 +250,8 @@ void take_battle_key(Setup& state, const MenuEvent& event, BattleAction& chosen)
 namespace match_calls {
 
 bool dialog_open(const Setup& state) {
-    return state.pause_menu != nullptr || state.diplomacy != nullptr || console_line_open(state);
+    return state.pause_menu != nullptr || state.aims || state.diplomacy != nullptr ||
+           console_line_open(state);
 }
 
 oa::ui::key_bindings::Contexts key_contexts(const Setup& state) {

@@ -102,7 +102,7 @@ def main(command):
 
     check(command, "open book by double click", [door, player, *twice(236), start, key(13, 40)],
           None, "OA screen bod", "The Iron Plague, chapter 1: Blood and Gold",
-          "Terrain: takx01_dh.ota,", "Campaign battle at tick 1,")
+          "Terrain: takx01_dh.ota,", "Campaign battle at tick 0,")
     for reason, steps in (("no player", [door, *twice(236)]),
                           ("below books", [door, player, *twice(284)])):
         report = check(command, reason, steps, None, "OA screen playerdialogue")
@@ -176,11 +176,11 @@ def main(command):
     check([*command, "--match-ticks", "1", "--seed", "7"], "Darien one tick",
           darien + [start], None, "Requested match seed: 7", "Mission started. Live units: 62.",
           "Ticks run: 1 of 1.")
-    # Both chapter starts retain the match loader's last picture until Enter.
+    # Both chapters open by themselves and wait at tick 0 under their aims.
     started = ("Loading: Walk, 200 units per seat", "Match phase: 3", "Ready for play.",
                "Loading screen: 41% to 75%, movie picture 154 of 234")
     darien_start = check(command, "Darien start", darien + [start, [read[0]]],
-          "cfa52b0d30b69cc7cdf80dd2427d6a20a13a654b505e7888b202dbaea0110912",
+          "706e02db58eca7444736a244ab98929539412af4ae82b49dd3beb4e20e13e2d0",
           "Mission objectives: 1 victory, 1 defeat.", "MoveUnitToRadius NPCEMEN at 130,76 radius 15",
           "Campaign file: camps/book of darien.tdf",
           "missions/takmission01_mt.ota, 61 unit placements, 1 markers, 0 features",
@@ -195,7 +195,7 @@ def main(command):
     if len(re.findall(r"^LIVE slot [0-9]+ TARZOM ", darien_start, re.MULTILINE)) != 50:
         sys.exit("Darien's Taros placements differ")
     iron_start = check(command, "Iron start", iron + [start, [read[0]]],
-          "d172a166e0028e258337166ce300b9e3942a5a7e1ccca0ac5ec8118e65f0165c",
+          "1fd18cd2db38b989be96a657e8a9ae51d8b2586ae2d000e9f5588497f1eaa98c",
           "Mission objectives: 1 victory, 1 defeat.", "KillAllOfType VERTRANS", "AllUnitsKilledOfType TARCSHIP",
           "Campaign file: camps/the iron plague.tdf", "Mission description: Destroy Verunan ships",
           "missions/takx01_dh.ota, 22 unit placements, 2 markers, 0 features",
@@ -223,11 +223,13 @@ def main(command):
           "Briefing at tick 1.", "Game information page gameinfobriefing", "Game information closed", "F2Menu at ")
     save_button = click(424, 204)
     save = [pause, save_button, key(102, 9), key(13, 40), key(27, 41)]
-    resume = [None, None, pause, click(340, 204), key(13, 40)]
+    # A loaded chapter waits under its aims for a key, as a new one does.
+    begin = key(32, 44)
+    resume = [None, None, pause, click(340, 204), key(13, 40), begin]
     check([*command, "--seed", "7"], "resume a chapter while Emen is moving",
           chapter + save + resume + [None] * 12, None,
           "OA screen savegame", "Saved chapter to ", "Walk/f.tak", "F2Menu closed at tick 3.",
-          "OA screen loadgame", "Restored chapter at tick 3.", "Campaign battle at tick 4,")
+          "OA screen loadgame", "Restored chapter at tick 3.", "Campaign battle at tick 3,")
     # Leave for the main menu and open the journal again, cancel the file list,
     # then load without starting a fresh battle.
     book_load = click(496, 432)
@@ -235,17 +237,17 @@ def main(command):
     reopen = [*leave_battle(), door, player, ok]
     east = click(639, 230)[:1]
     reopened = check([*command, "--seed", "7"], "load from the campaign book",
-                     chapter + save + [*reopen, book_load, escape, book_load, east, key(13, 40), None, None],
+                     chapter + save + [*reopen, book_load, escape, book_load, east, key(13, 40), begin, None, None],
                      None, "Saved chapter to ", "Restored chapter at tick 3.",
-                     "Campaign battle at tick 4,", "Scrolled view to 1008,2512 at tick 5.")
-    if reopened.count("OA screen loadgame") != 2 or reopened.count("Campaign battle at tick 1,") != 1:
+                     "Campaign battle at tick 3,", "Scrolled view to 1008,2512 at tick 5.")
+    if reopened.count("OA screen loadgame") != 2 or reopened.count("Campaign battle at tick 0,") != 1:
         sys.exit(f"Expected cancellation to leave the book open and a single fresh start\n{reopened}")
     # A preview is independent of the mission saved in the file. Switch books before loading.
     switch_book = [*reopen, change, click(368, 236), ok, key(1073741903, 79)]
     resumed = check([*command, "--seed", "7"], "load Darien while browsing Dark Hulls",
-                    chapter + save + switch_book + [book_load, key(13, 40), None, *reopen],
+                    chapter + save + switch_book + [book_load, key(13, 40), begin, None, *reopen],
                     None, "The Iron Plague, chapter 2: Dark Hulls", "Restored chapter at tick 3.",
-                    "Campaign battle at tick 4,")
+                    "Campaign battle at tick 3,")
     if "Scrolled view" in resumed:
         sys.exit("Loading from the middle of the book moved the camera")
     if "Book of Darien, chapter 1: All Hell Broken Loose" not in resumed.split("Restored chapter")[-1]:
@@ -253,10 +255,10 @@ def main(command):
     check([*command, "--seed", "7"], "resume the flying escort in Iron Plague",
           iron + [start, key(13, 40)] + [None] * 12 + save + resume + [None] * 15, None,
           "Mission started. Live units: 22.", "Restored chapter at tick 13.",
-          "Campaign battle at tick 14,")
+          "Campaign battle at tick 13,")
     # Accept Load from the keyboard while the pointer remains on the east edge.
     check([*command, "--seed", "7"], "scroll after loading a chapter",
-          chapter + save + resume[:-1] + [east, key(13, 40), None, None], None,
+          chapter + save + resume[:-2] + [east, key(13, 40), begin, None, None], None,
           "OA screen loadgame", "Restored chapter at tick 3.", "Scrolled view to ")
     # Save owns the clicks, but releasing an arrow or moving to an edge
     # still determines whether the camera pans when play resumes.
@@ -277,7 +279,7 @@ def main(command):
     live = check(command, "play and abandon",
           darien + [start, key(13, 40), click(192, 216), click(260, 180), *leave_battle(), back[:1]],
           "95c219ffb51da277f49795e8fed98cb3d485a7284f78af43c2d324bea1aab8cc",
-          "Campaign battle at tick 1, visible units 12.", "OA screen mainmenu1")
+          "Campaign battle at tick 0, visible units 12.", "OA screen mainmenu1")
     # The starting view touches the south edge. Its origin moves from
     # (976, 2512) to (784, 2224), keeping the bottom of the map visible.
     larger = check([*command, "--resolution", "1024x768"], "larger chapter desktop",
@@ -381,6 +383,7 @@ def main(command):
             report.count("Ready for play.") != 2 or
             "Ready for play." not in after or
             "OA screen bod" in after or
+            "Aims at 1,46 opened at tick 0." not in after or
             "Campaign movie Movies\\ARAMON.bik: skipped" not in after or
             lost != 930):
         sys.exit(f"Defeat did not replay the chapter\n{report}")
@@ -410,7 +413,7 @@ def main(command):
     # order then arrives at tick 54.
     results = re.findall(r"^(Victory|Defeat) at tick (\d+)\.", won, re.MULTILINE)
     arrival = re.search(r"^MOVE slot 65 final XYZ .* arrived at tick (\d+)$", won, re.MULTILINE)
-    if (results != [("Victory", "1260")] or won.count("Campaign battle at tick 1,") != 2 or not arrival or
+    if (results != [("Victory", "1260")] or won.count("Campaign battle at tick 0,") != 2 or not arrival or
             arrival[1] != "54"):
         sys.exit(f"Expected a single victory and a live move in the next mission\n{won}")
 
@@ -426,7 +429,7 @@ def main(command):
     results = re.findall(r"^(Victory|Defeat) at tick (\d+)\.", naval, re.MULTILINE)
     if results != [("Victory", "5100")] or naval.count("MOVE slot 162 Move_Ground") != 2:
         sys.exit(f"Expected two orders to the ship and a single victory at tick 5100\n{naval}")
-    if naval.count("Campaign battle at tick 1,") != 2 or naval.count("Tick 100:") != 2:
+    if naval.count("Campaign battle at tick 0,") != 2 or naval.count("Tick 100:") != 2:
         sys.exit(f"Expected both Iron Plague battles to run through tick 100\n{naval}")
 
 

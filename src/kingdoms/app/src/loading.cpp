@@ -3,7 +3,6 @@
 
 #include "loading.hpp"
 
-#include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
@@ -30,6 +29,7 @@ void LoadDialog::open(const char* name) {
     // are already in screen coordinates, including those inside a panel.
     ui::gui::panel::flatten(panel_);
     controls_.resize(panel_.children.size());
+    brushes_.assign(controls_.size(), {});
     for (size_t i = 0; i < controls_.size(); ++i) {
         const auto& child = panel_.children[i];
         auto& bar = controls_[i];
@@ -92,10 +92,14 @@ LoadDialog::LoadDialog(
         reinterpret_cast<KingdomsProgress*>(window)->value = value;
     };
     h.place_bar =
-        [](void*, KingdomsWindow* window, int32_t red, int32_t green, int32_t blue, int32_t) {
-            window->brush_id = present::palette::pack_sample(
-                static_cast<uint8_t>(red), static_cast<uint8_t>(green), static_cast<uint8_t>(blue)
-            );
+        [](
+            void* p, KingdomsWindow* window, int32_t red, int32_t green, int32_t blue, int32_t alpha
+        ) {
+            // A bar's brush has the bar's own number.
+            auto& self = dialog(p);
+            const auto bar = reinterpret_cast<KingdomsProgress*>(window) - self.controls_.data();
+            window->brush_id = static_cast<int32_t>(bar);
+            self.brushes_.at(static_cast<size_t>(bar)) = {red, green, blue, alpha};
         };
     h.mission_kind = [](void* p, uint32_t) { return dialog(p).kind_; };
     h.load_mark = [](void* p, oa_ref32 ref) {
@@ -144,9 +148,11 @@ void LoadDialog::draw() {
     // The panel holds its controls directly. No parent slots need resolving.
     const ui::gui::ToolkitStore records{};
     ui::gui::ToolkitHooks paint{};
-    paint.context = &canvas;
+    paint.context = this;
+    // The wall shows through the bar.
     paint.fill_color = [](void* p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t brush) {
-        fill_progress(*static_cast<present::surface::Frame*>(p), x, y, w, h, brush);
+        const auto& self = *static_cast<LoadDialog*>(p);
+        fill_brush(self.canvas, x, y, w, h, self.brushes_.at(static_cast<size_t>(brush)));
     };
     const ui::gui::ToolkitAccess access(records, paint);
     formats::gui::Widget visible;

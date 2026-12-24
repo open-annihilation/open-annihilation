@@ -191,6 +191,20 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
 
+/// @param battle active match
+/// @return whether a chapter's battle still waits under its aims
+[[nodiscard]] bool battle_aims_open(const LiveBattle& battle);
+
+/// Starts a chapter's battle that waits under its aims.
+///
+/// Any key does, a pad's button or a finger. The mouse does not.
+/// @param[in,out] battle active match, with its aims open
+/// @param event the player's input
+/// @param[out] messages lines for the report
+void take_aims_input(
+    LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages
+);
+
 /// What the game information shows of a battle.
 struct BattleInformation {
     const KingdomsMatchSettings& settings; ///< the settings the battle is played by

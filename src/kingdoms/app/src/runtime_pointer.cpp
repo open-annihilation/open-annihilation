@@ -106,7 +106,7 @@ void sample_battle_pointer(Setup& state, int32_t x, int32_t y, bool focused) {
     state.pointer_seen = true;
     state.pointer_focused = focused;
     present::core::restore_cursor_sample(state.pointer, {x, y});
-    if (!state.pause_menu)
+    if (!state.pause_menu && !state.aims)
         update_playfield_pointer(state);
 }
 

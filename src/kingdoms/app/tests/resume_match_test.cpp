@@ -1520,6 +1520,8 @@ void refuse_damaged_chapter(const std::filesystem::path& root) {
     // Escape leaves the chapter's film in the step that begins it.
     run.cinema.input.push_back({app::MenuEvent::Kind::key, 0, 0, menu_keys::enter});
     play.key(menu_keys::escape);
+    // The chapter opens by itself, under its aims, and Enter starts it.
+    play.steps(1);
     play.key(menu_keys::enter);
     OA_CHECK(run.story && run.showing_battle && run.battle);
     if (!run.showing_battle || !run.battle)

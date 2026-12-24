@@ -468,17 +468,15 @@ void views(const std::filesystem::path& folder, const char* script) {
         {3, "972f560ccc1f2ecae99471d84d171c3551c7651451d86ae4eebab25d31cf248b"},
         // Chapter one starts with Previous Chapter disabled.
         {6, "b52fcf7288bf25d23c1c0004d6228efef547439165d05c58ac1109a5194204f5"},
-        {8, "cfa52b0d30b69cc7cdf80dd2427d6a20a13a654b505e7888b202dbaea0110912"},
-        {9, "2be792f0bb672c7967fbf56425957743d5e1fcf449ad125290f8c5a83139f17d"},
-        // Game Information shows its scroll bar's track between the two arrows.
-        {10, "f987cdb50bcc2528e02efe8098bcef85b1714f621e730346c78ae5e754dc3078"}
+        // The battle under its aims, its first tick, and Game Information over it.
+        {8, "706e02db58eca7444736a244ab98929539412af4ae82b49dd3beb4e20e13e2d0"},
+        {9, "6d8ccc7dd5401ae362551e927aeae8d6ef83d651068ee353fe3a48c6b6575413"},
+        {10, "a04547de721fb22d367dc294b3659c92bc8dd92a61efa842936eec8ae302efc3"}
     };
     for (const auto& scene : screens) {
         const auto shot = snapshot(folder, script, scene.frame, 16);
-        if (scene.frame == 8) {
+        if (scene.frame == 8)
             OA_CHECK(shot.report.find("Ready for play.") != std::string::npos);
-            OA_CHECK(shot.report.find("Battle view:") == std::string::npos);
-        }
         const auto digest = sha::digest_of(shot.bytes);
         if (digest != sha::parse_hex(scene.expected)) {
             const auto hex = sha::to_hex(digest);
@@ -519,7 +517,7 @@ void timing(const std::filesystem::path& folder) {
     namespace sha = oa::base::sha256;
     OA_CHECK(
         sha::digest_of(end.bytes) ==
-        sha::parse_hex("cfa52b0d30b69cc7cdf80dd2427d6a20a13a654b505e7888b202dbaea0110912")
+        sha::parse_hex("706e02db58eca7444736a244ab98929539412af4ae82b49dd3beb4e20e13e2d0")
     );
     std::ofstream(inputs) << R"({"steps":[
         {"frame":1,"events":[{"kind":"pointer_move","x":320,"y":300},{"kind":"button_down"},{"kind":"button_up"}]},
@@ -549,7 +547,7 @@ void timing(const std::filesystem::path& folder) {
                 "Opened campaign choice.\nOA screen playerdialogue\nMainMenu\nOA screen mainmenu1\n"
             )
     );
-    // Reopen the briefing page by radio, then close its parent with Ok.
+    // Start the battle, open Game Information on its briefing and close it with Ok.
     std::ofstream(inputs) << begin << R"(
         {"frame":3,"events":[{"kind":"key_down","scancode":40,"keycode":13}]},
         {"frame":4,"events":[{"kind":"key_down","scancode":40,"keycode":13},
@@ -558,7 +556,12 @@ void timing(const std::filesystem::path& folder) {
         {"frame":7,"events":[{"kind":"key_down","scancode":59,"keycode":1073741883}]},
         {"frame":8,"events":[{"kind":"pointer_move","x":220,"y":111},{"kind":"button_down"},{"kind":"button_up"}]},
         {"frame":9,"events":[{"kind":"pointer_move","x":439,"y":351},{"kind":"button_down"},{"kind":"button_up"}]}]})";
-    OA_CHECK(snapshot(folder, inputs, 9, 16).report.ends_with("GameInformation\nBriefing\n"));
+    const auto read = snapshot(folder, inputs, 9, 16).report;
+    const auto page = read.find("Game information page gameinfobriefing of ");
+    OA_CHECK(
+        page != std::string::npos && page > read.find("Aims closed at tick 0.") &&
+        read.find("Game information closed\n", page) != std::string::npos
+    );
     auto hover = [&](int x, int y) {
         std::ofstream(inputs) << begin << R"({"frame":3,"events":[{"kind":"pointer_move","x":)" << x
                               << R"(,"y":)" << y << "}]}]}";
@@ -1530,12 +1533,14 @@ void chapter_movie(const std::filesystem::path& folder) {
                 oa::kingdoms::data::languages::translate(&journal.captions(), labels[step]);
             status += ":  100%";
             int hidden = 0;
-            bool text = false, number = false, bar = false;
+            bool text = false, number = false, bar = false, name = false;
             for (const auto& field : journal.root.children) {
                 const std::string_view control_name = field.name.text;
                 if (control_name == "LoadText")
                     text = field.enabled && field.texts.at(1).text.text == status &&
                            field.texts.at(1).text.length == static_cast<int32_t>(status.size());
+                if (control_name == "LoadMap")
+                    name = field.texts.at(1).text.text == "All Hell Broken Loose";
                 if (control_name == "Percent")
                     number = field.enabled &&
                              field.texts.at(1).text.text == std::to_string(percent) + "%";
@@ -1544,7 +1549,7 @@ void chapter_movie(const std::filesystem::path& folder) {
                 if (control_name.starts_with("Player") && !field.enabled)
                     ++hidden;
             }
-            OA_CHECK(text && number && bar && hidden == 21);
+            OA_CHECK(name && text && number && bar && hidden == 21);
             OA_CHECK(frame.width() == 640 && frame.height() == 480);
             if (step)
                 OA_CHECK(!std::equal(last.begin(), last.end(), frame.pixels()));
@@ -1575,17 +1580,6 @@ void chapter_movie(const std::filesystem::path& folder) {
                 run.frame->pixels() + run.frame->pixel_count()
             )
         );
-        press(menu_keys::f2);
-        OA_CHECK(run.story->journal.screen == Screen::briefing);
-        press(menu_keys::escape);
-        OA_CHECK(
-            std::equal(
-                last.begin(),
-                last.end(),
-                run.frame->pixels(),
-                run.frame->pixels() + run.frame->pixel_count()
-            )
-        );
         // Escape in the side's film leaves out the chapter's.
         OA_CHECK(run.cinema.film == "Movies\\ARAMON.bik");
         OA_CHECK(
@@ -1593,8 +1587,13 @@ void chapter_movie(const std::filesystem::path& folder) {
             run.story->journal.screen == oa::kingdoms::ui::screens_campaign::Screen::loading
         );
         OA_CHECK(run.cinema.input.empty());
-        press(menu_keys::enter);
+        // The battle opens by itself, and waits under the chapter's aims for a key.
         OA_CHECK(run.showing_battle && hooks.step(hooks.context));
+        OA_CHECK(run.battle && battle_aims_open(*run.battle));
+        run.cinema.input = {{Kind::press, 256, 200}, {Kind::release, 256, 200}};
+        OA_CHECK(hooks.receive_input(hooks.context) && battle_aims_open(*run.battle));
+        press(' ');
+        OA_CHECK(!battle_aims_open(*run.battle) && hooks.step(hooks.context));
         // Escape leaves the battle running. The menu's Exit and Main Menu end it.
         press(menu_keys::escape);
         OA_CHECK(run.showing_battle && run.battle);
@@ -1704,8 +1703,52 @@ void loading_edges(
     oa::kingdoms::app::LoadDialog dialog(overlay, labels, target, "Map", 2);
     dialog.update(*game, {.map = 100, .terrain = 100, .map_data = 100});
     const auto* pixels = target.pixels() + row * target.stride();
-    OA_CHECK(pixels[0] == pixels[25] && pixels[1] == pixels[25]);
+    // The clipped end is as blue as the rest, over whatever stone lies behind it.
+    constexpr int blue_of_the_bar = 8;
+    for (int x = 0; x <= 25; ++x)
+        OA_CHECK((pixels[x] & 31) >= blue_of_the_bar);
     std::filesystem::remove_all(scratch);
+}
+
+/// A picture's 5-bit samples, for a comparison with one seen on the original's screen.
+std::string picture_digest(
+    const oa::kingdoms::present::surface::Frame& frame, int x, int y, int width, int height
+) {
+    std::vector<uint8_t> bytes;
+    for (int row = y; row < y + height; ++row)
+        for (int column = x; column < x + width; ++column) {
+            const uint16_t pixel = frame.pixels()[row * frame.stride() + column];
+            bytes.push_back(static_cast<uint8_t>((pixel >> 10) & 31));
+            bytes.push_back(static_cast<uint8_t>((pixel >> 5) & 31));
+            bytes.push_back(static_cast<uint8_t>(pixel & 31));
+        }
+    oa::base::sha256::Hasher hash;
+    oa::base::sha256::update(hash, bytes);
+    const auto hex = oa::base::sha256::to_hex(oa::base::sha256::finish(hash));
+    return std::string(hex.data(), hex.size());
+}
+
+/// The first mission at 18%, held against a picture of the original's screen then.
+void loading_a_mission(oa::AssetStore& assets, const oa::kingdoms::app::InterfaceLabels& labels) {
+    oa::kingdoms::present::surface::Frame frame(640, 480);
+    auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
+    oa::kingdoms::app::LoadDialog dialog(assets, labels, frame, "All Hell Broken Loose", 1);
+    game->start_percent = 100;
+    game->load_percent = 20;
+    // The film shows the picture looked up by the update before.
+    dialog.update(*game, {.textures = 100});
+    dialog.update(*game, {.textures = 100});
+    OA_CHECK(dialog.percent == 18);
+    // The name and most of the film, then the rest of it, the captions and the bar. A patch
+    // of the film between them is one of its pictures further on the original's screen.
+    OA_CHECK(
+        picture_digest(frame, 0, 0, 640, 194) ==
+        "ce00097a4b094d697e72634fddb8a18b9c3850c4fb8949e53be0bd2fd0fe089b"
+    );
+    OA_CHECK(
+        picture_digest(frame, 0, 212, 640, 268) ==
+        "f2cc820fce01ad39e65f702a515d8b3aa63a5c4b70020a2e0859dd6c6219d3b0"
+    );
 }
 
 /// The application draws the installed dialog, controls and animation together.
@@ -1717,6 +1760,7 @@ void loading_panel(const std::filesystem::path& folder, const std::filesystem::p
     oa::kingdoms::app::InterfaceLabels labels{};
     labels.load(assets, nullptr);
     loading_edges(assets, archives, labels);
+    loading_a_mission(assets, labels);
     Frame frame(640, 480);
     auto game = std::make_unique<oa::kingdoms::KingdomsGame>();
     oa::kingdoms::app::LoadDialog owner(assets, labels, frame, "Abnar's Terrace", 2);
@@ -2376,15 +2420,18 @@ int main(int argc, char** argv) {
         std::string screens;
         for (std::string line; std::getline(lines, line);)
             if (line == "Opened campaign choice." || line.starts_with("Chapter ") ||
-                line.starts_with("Campaign movie ") || line == "LoadScreen" || line == "Briefing" ||
-                line == "GameInformation" || line == "MainMenu")
+                line.starts_with("Campaign movie ") || line == "LoadScreen" ||
+                line.starts_with("Aims ") || line.starts_with("Game information ") ||
+                line == "OA screen mainmenu1")
                 screens += line + "\n";
         OA_CHECK(
             screens == "Opened campaign choice.\nChapter takmission01_mt\n"
                        "Chapter takmission02_mt\nChapter takmission01_mt\n"
                        "Campaign movie Movies\\ARAMON.bik: skipped\n"
-                       "LoadScreen\nBriefing\nGameInformation\nBriefing\nLoadScreen\n"
-                       "Chapter takmission01_mt\nMainMenu\n"
+                       "LoadScreen\nAims at 1,46 opened at tick 0.\nAims closed at tick 0.\n"
+                       "Game information page gameinfobriefing of takmission01_mt\n"
+                       "Game information closed\n"
+                       "Chapter takmission01_mt\nOA screen mainmenu1\n"
         );
         return oa::test::check_exit_status();
     }

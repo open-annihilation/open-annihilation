@@ -15,6 +15,7 @@
 #include "oa/kingdoms/core/ui.h"
 #include "oa/kingdoms/present/surface.hpp"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -233,6 +234,23 @@ void fill_rectangle(
     int32_t height,
     const int32_t (&colour)[4],
     bool keep_clear = false
+);
+
+/// Lays a control's translucent brush over a rectangle, as the installed lists
+/// mark a row and the loading bar fills. The brush keeps 32 steps of opacity.
+/// @param[in,out] frame destination
+/// @param x left edge in pixels
+/// @param y top edge in pixels
+/// @param width width in pixels
+/// @param height height in pixels
+/// @param colour red, green, blue and opacity, each 0 to 255
+void fill_brush(
+    present::surface::Frame& frame,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    const std::array<int32_t, 4>& colour
 );
 
 /// Draws the caret of a box of several lines, which wrap at its width and start at its top left.

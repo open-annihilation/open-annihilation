@@ -9,6 +9,7 @@
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/screens_movies.hpp"
 
+#include <array>
 #include <span>
 
 namespace oa::kingdoms::app {
@@ -88,6 +89,8 @@ class LoadDialog : public ui::screens_movies::LoadMovie {
     PictureCache pictures_{};
     formats::gui::Widget panel_{};
     std::vector<KingdomsProgress> controls_{};
+    /// Red, green, blue and opacity of each control's bar.
+    std::vector<std::array<int32_t, 4>> brushes_{};
 
     const InterfaceLabels& labels_;
 

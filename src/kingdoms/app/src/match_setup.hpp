@@ -355,9 +355,20 @@ struct MatchPalette {
     }
 };
 
+/// The page over a chapter's battle that has not begun. It holds the pause.
+struct BattleAims {
+    /// The filled page, where the screen shows it.
+    formats::gui::Widget root{};
+    /// The picture's size the page was placed for.
+    ui::frontend::profiles::ViewSize placed{};
+    uint8_t held{};
+};
+
 /// Retains the mission tables, decoded program and script machine across match loading.
 struct ChapterLoad {
     std::string player{};
+    /// The text of what the mission asks for.
+    std::string aims{};
     std::vector<sim::orders::MissionPlacement> placements{};
     std::vector<char> strings{};
     std::vector<const char*> names{};
@@ -1133,6 +1144,8 @@ struct Setup {
     std::pair<int32_t, int32_t> pause_shift{};
     std::unique_ptr<MenuInput> exit_menu{};
     formats::gui::Widget exit_root{};
+    /// The chapter's aims, until the player starts the battle.
+    std::optional<BattleAims> aims{};
     /// The pause under the game information, while it covers the battle.
     std::optional<ui::hud::BattleHold> information_hold{};
     /// The leader board the scorecard key shows.
@@ -2295,6 +2308,16 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
 /// The match's players, translations and message list for the leader board.
 /// A row names its seat's player as the seat number plus one.
 ui::ingame_menus::LeaderBoardHooks leader_board_hooks(Setup& setup);
+
+/// Opens the page with the chapter's aims over a new battle and pauses it.
+///
+/// Nothing opens in a battle that is no chapter, or whose chapter has no text.
+/// @return empty on success or what could not be read
+std::string open_aims(Setup& state, AssetStore& store);
+
+/// Dims the battle and draws its open aims over it.
+/// @return empty on success or what could not be drawn
+std::string draw_aims(Setup& state, AssetStore& store);
 
 /// Paints the side's panels and active controls over the last battle frame.
 std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPicture* picture);

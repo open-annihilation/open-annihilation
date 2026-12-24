@@ -216,8 +216,9 @@ void book(const fs::path& folder) {
     );
     OA_CHECK(line_of(desk.run, "movies/takmission01_mt.bik") < line_of(desk.run, "LoadScreen"));
     // Restart shows them again, as the game loads the chapter anew.
-    desk.key(app::menu_keys::enter);
     OA_CHECK(desk.run.showing_battle);
+    desk.step();
+    desk.key(app::menu_keys::enter);
     desk.step();
     desk.key(app::menu_keys::f1);
     desk.step();
@@ -239,8 +240,9 @@ void saved(const fs::path& folder) {
     desk.key(app::menu_keys::enter);
     desk.send({{Kind::key, 0, 0, app::menu_keys::enter}, escape});
     expect_films(desk.run, {"Movies\\ARAMON.bik: skipped"});
-    desk.key(app::menu_keys::enter);
     OA_CHECK(desk.run.showing_battle);
+    desk.step();
+    desk.key(app::menu_keys::enter);
     desk.step();
     desk.key(app::menu_keys::f1);
     desk.step();

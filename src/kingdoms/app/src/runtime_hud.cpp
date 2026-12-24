@@ -543,7 +543,11 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             *setup.report << line << '\n';
         return std::move(drawn.problem);
     };
-    if (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) {
+    // The aims say that the battle is paused in words of their own.
+    if (setup.aims) {
+        if (auto problem = draw_aims(setup, store); !problem.empty())
+            return problem;
+    } else if (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) {
         if (auto problem = draw_centred("pausedtext"); !problem.empty())
             return problem;
     }

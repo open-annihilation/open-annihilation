@@ -100,6 +100,7 @@ read_chapter(Setup& setup, const Campaign& story, std::string_view source, std::
     namespace files = scenario::mission_files;
     auto& chapter = setup.chapter.emplace();
     chapter.player = story.journal.player();
+    chapter.aims = story.orders;
     tdf::OwnedDocument document;
     if (!document.parse(source))
         return "Could not read mission data.";

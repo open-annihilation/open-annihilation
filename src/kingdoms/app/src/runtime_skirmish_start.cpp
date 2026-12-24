@@ -483,7 +483,7 @@ std::string check_match(
         store,
         setup->battle_labels,
         loading_frame,
-        metadata.mission_name,
+        story ? std::string(selected.mission_name) : metadata.mission_name,
         setup->selected.header.kind,
         setup->info
     );

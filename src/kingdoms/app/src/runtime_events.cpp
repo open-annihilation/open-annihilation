@@ -114,7 +114,8 @@ void follow_pointer(Runtime& runtime, const MenuEvent& event) {
         runtime.battle_x = event.x;
         runtime.battle_y = event.y;
         // A menu over the battle keeps its pointer too: the camera reads it when Settings closes.
-        if (runtime.battle && battle_menu_open(*runtime.battle) && !runtime.options_dialog)
+        if (runtime.battle && !runtime.options_dialog &&
+            (battle_menu_open(*runtime.battle) || battle_aims_open(*runtime.battle)))
             track_menu_pointer(*runtime.battle, event.x, event.y, event.focused);
     } else if (runtime.menu) {
         runtime.menu->point(event.x, event.y);
@@ -146,6 +147,12 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             follow_pointer(runtime, event);
             return *taken;
         }
+    }
+    if (runtime.showing_battle && runtime.battle && !runtime.requester &&
+        battle_aims_open(*runtime.battle)) {
+        follow_pointer(runtime, event);
+        take_aims_input(*runtime.battle, event, runtime.pending);
+        return true;
     }
     if (event.kind == MenuEvent::Kind::wheel) {
         if (runtime.showing_battle && runtime.battle && !runtime.chooser &&
@@ -216,6 +223,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             // Proceed has shown the chapter's films again.
             if (replay) {
                 runtime.story->films_shown = true;
+                if (!key) {
+                    runtime.battle_x = event.x;
+                    runtime.battle_y = event.y;
+                }
                 return start_chapter(runtime);
             }
             if (!show_chapter(runtime))

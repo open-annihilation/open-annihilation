@@ -324,6 +324,8 @@ std::string step_battle(
         if (const auto note = state.room ? state.room->take_recording_note() : std::string{};
             !note.empty())
             leader_board_hooks(state).announce(&state, note.c_str());
+        if (auto problem = open_aims(state, store); !problem.empty())
+            return problem;
     }
     pick_resting_cursor(state);
     constexpr uint64_t milliseconds = 1000;
