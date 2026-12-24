@@ -45,7 +45,7 @@ ANSWERED = 45  # frames between the question and its answer
 def host_steps():
     """Opens the room, asks twice, and presses Play once a second from then on."""
     return {
-        2: click(*HOST_BUTTONS[0]), 5: click(*HOST_BUTTONS[1]), 8: type_keys("host\tmatch\r"),
+        2: click(*HOST_BUTTONS[0]), 5: click(*HOST_BUTTONS[1]), 8: type_keys("\t\thost\tmatch\r"),
         REFUSE: click(*SECOND_ROW), REFUSE + ANSWERED: click(*CANCEL),
         ACCEPT: click(*SECOND_ROW), ACCEPT + ANSWERED: click(*OK),
         **{frame: click(*HOST_BUTTONS[-1]) for frame in range(PLAY, PLAY + 3600, 60)},
