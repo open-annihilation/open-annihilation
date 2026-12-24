@@ -300,7 +300,9 @@ int Runtime::check_dialog_backdrop() {
                     panel = {root.x, root.y, root.width, root.height};
                 } else {
                     const auto& root = resources_.layout.gadgets.front().common;
-                    panel = {root.x, root.y, root.width, root.height};
+                    const auto canvas =
+                        panel_frame_canvas({root.x, root.y, root.width, root.height});
+                    panel = {canvas.x, canvas.y, canvas.width, canvas.height};
                 }
                 const auto over = presented_check_frame();
                 require(
@@ -319,9 +321,9 @@ int Runtime::check_dialog_backdrop() {
                     check_support::write_png(report_directory / (stem + "-open.png"), over);
                 }
                 require(
-                    comparison.compared * 2 >
+                    comparison.compared * 8 >
                         static_cast<std::size_t>(battlefield.width) * battlefield.height,
-                    "the " + where + " leaves less than half the battlefield to compare"
+                    "the " + where + " leaves less than an eighth of the battlefield to compare"
                 );
                 if (comparison.differing != 0) {
                     if (failures == 0)

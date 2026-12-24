@@ -22,9 +22,9 @@ which only its owner may read, and then, over 127.0.0.1:
   screen is refused screen_changed and pushes nothing, events that cannot
   be read are refused bad_request, and a click on SINGLE through the event
   queue is answered once the game has taken it and opens Single Player;
-- Load Game, with no saved games, stacks its message box over its dialog:
-  screen lists msgbox before loadgame, and controls the box's OK first;
-  OK closes the box and Cancel the dialog;
+- Load Game, with no saved games, opens a message box alone: screen lists
+  msgbox only, controls the box's own, its OK first, and OK goes back to
+  Single Player;
 - a client that sends hello and quit at once and then ends its side of the
   connection has both answered, and the game ends with status 0.
 
@@ -389,19 +389,17 @@ def check(native, game_dir, workdir):
             raise AutomationFailure(f"Single Player was answered {single}")
 
         # The check's own folder holds no saved games, so Load Game says so
-        # in a message box over its dialog, which takes the pointer first.
+        # in a message box that stands alone, and whose OK goes back.
         click_control(client, "LoadGame", "single_player")
         wait_screen(client, "load_game")
-        wait_dialogs(client, ["msgbox", "loadgame"])
+        wait_dialogs(client, ["msgbox"])
         listed = client.request("controls").get("controls", [])
         box = [control for control in listed if control.get("dialog") == "msgbox"]
-        if not box or box != listed[:len(box)] or box[0].get("name") != "OK" or \
+        if not box or box != listed or box[0].get("name") != "OK" or \
                 not box[0].get("enabled") or \
                 "There are no saved games to choose from" not in [c.get("text") for c in box]:
             raise AutomationFailure(f"Load Game's message box is listed as {listed}")
         click_control(client, "OK", "load_game")
-        wait_dialogs(client, ["loadgame"])
-        click_control(client, "CANCEL", "load_game")
         back = wait_screen(client, "single_player")
         if back.get("dialogs") != []:
             raise AutomationFailure(f"Single Player after Load Game was answered {back}")

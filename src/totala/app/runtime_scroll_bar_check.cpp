@@ -741,6 +741,10 @@ void Runtime::check_scroll_bars() {
             "the match canvas is not " + size
         );
         show_match_pause_menu();
+        // The bottom bar as the match shows it, before any page is drawn.
+        render();
+        renderer::Surface before;
+        compose_match_layers(before);
         activate_pause_gadget("PREFS");
         activate_pause_gadget("SPEEDS");
         require(match_preferences_open(), "SPEEDS did not open the preferences' sub-panel");
@@ -810,17 +814,40 @@ void Runtime::check_scroll_bars() {
                     "the sub-panel's row " + std::to_string(row) +
                         " does not show over the battlefield on the " + size + " window"
                 );
-                const auto& bar = match_hud_->background;
-                const auto* own = &bar.rgb
-                                       [(static_cast<std::size_t>(row) * bar.width +
-                                         static_cast<std::size_t>(column)) *
-                                        3U];
+                const auto* own = pixel_at(before, scaled(column), in_bar_y);
                 require(
                     std::equal(own, own + 3, pixel_at(composed, scaled(column), in_bar_y)),
                     "the bottom bar shows the sub-panel's row " + std::to_string(row) + " on the " +
                         size + " window"
                 );
             }
+        // Apart, the whole bar stays as it was: no page leaves a slice of
+        // itself there.
+        const auto check_bar = [&](const std::string& page) {
+            if (joined)
+                return;
+            render();
+            renderer::Surface shown;
+            compose_match_layers(shown);
+            std::size_t changed = 0;
+            for (int32_t y = match_layout_.bottom_bar_y(); y < height; ++y)
+                for (int32_t x = match_layout_.left; x < width; ++x) {
+                    const auto* was = pixel_at(before, x, y);
+                    if (!std::equal(was, was + 3, pixel_at(shown, x, y)))
+                        ++changed;
+                }
+            require(
+                changed == 0,
+                page + " changes " + std::to_string(changed) + " pixels of the bottom bar on the " +
+                    size + " window"
+            );
+        };
+        check_bar("SPEEDS");
+        for (const char* page : {"SOUND", "MUSIC", "VISUALS"}) {
+            activate_pause_gadget(page);
+            check_bar(page);
+        }
+        activate_pause_gadget("SPEEDS");
         const auto hovered_name = [this](Point source) {
             send_check_pointer(SDL_EVENT_MOUSE_MOTION, scroll_canvas_point(source.x, source.y), 0);
             return hovered_ && *hovered_ < match_hud_->layout.gadgets.size()

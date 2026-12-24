@@ -107,26 +107,18 @@ void Runtime::update_pointer(float x, float y) {
                       << " hud=" << (hovered_ ? std::to_string(*hovered_) : "none") << '\n';
         return;
     }
-    if (screen_ == Screen::map_selection) {
-        const auto& modal_root = resources_.layout.gadgets.front().common;
-        x -= static_cast<float>((kCanvasWidth - static_cast<int>(modal_root.width)) / 2);
-        y -= static_cast<float>((kCanvasHeight - static_cast<int>(modal_root.height)) / 2);
-    }
-    const auto origin = panel_origin();
-    x -= static_cast<float>(origin.x);
-    y -= static_cast<float>(origin.y);
+    const auto point = frontend_panel_point(x, y);
     // The gadget hover's preselected path deliberately stops after its first
     // candidate. Hover discovery comes before selection, so this hit test runs
     // with no selection (-1) even while the button is down.
     const oa::ui::gui_input::MenuObject menu_object{resources_.layout.gadgets, -1};
     const auto previous_hover = hovered_;
-    hovered_ =
-        oa::ui::gui_input::hit_test(menu_object, static_cast<int32_t>(x), static_cast<int32_t>(y));
+    hovered_ = oa::ui::gui_input::hit_test(menu_object, point.x, point.y);
     if (hovered_ != previous_hover)
         refresh_help_text();
     if (options_.trace_input) {
-        std::cerr << "input pointer screen=" << static_cast<int>(screen_) << " x=" << x
-                  << " y=" << y << " hover=";
+        std::cerr << "input pointer screen=" << static_cast<int>(screen_) << " x=" << point.x
+                  << " y=" << point.y << " hover=";
         if (hovered_)
             std::cerr << *hovered_ << ':' << resources_.layout.gadgets[*hovered_].common.name;
         else

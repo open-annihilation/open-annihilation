@@ -804,6 +804,7 @@ TouchDispatchAccess::frontend_panel_point(const Runtime& runtime, float x, float
         x -= static_cast<float>((kCanvasWidth - static_cast<int>(modal_root.width)) / 2);
         y -= static_cast<float>((kCanvasHeight - static_cast<int>(modal_root.height)) / 2);
     }
+    runtime.to_panel_frame(x, y);
     const auto origin = runtime.panel_origin();
     return {x - static_cast<float>(origin.x), y - static_cast<float>(origin.y)};
 }
@@ -842,9 +843,11 @@ float TouchDispatchAccess::frontend_gadget_distance(
     const auto outside = [](float at, int32_t first, int32_t last) {
         return std::max({static_cast<float>(first) - at, 0.0F, at - static_cast<float>(last + 1)});
     };
-    return std::hypot(
-        outside(panel_x, rect->left, rect->right), outside(panel_y, rect->top, rect->bottom)
-    );
+    // An enlarged panel's pixels are that many of the canvas's.
+    return static_cast<float>(runtime.panel_scale()) *
+           std::hypot(
+               outside(panel_x, rect->left, rect->right), outside(panel_y, rect->top, rect->bottom)
+           );
 }
 
 std::optional<std::array<float, 2>> TouchDispatchAccess::nearest_gadget(

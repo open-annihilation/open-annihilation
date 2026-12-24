@@ -762,10 +762,14 @@ void Runtime::check_megamap_clicks() {
         const auto* cancel = widget("CANCEL");
         require(cancel != nullptr, "the save page has no CANCEL");
         const auto origin = panel_origin();
-        const auto cancel_x =
-            static_cast<float>(origin.x + cancel->common.x + cancel->common.width / 2);
-        const auto cancel_y =
-            static_cast<float>(origin.y + cancel->common.y + cancel->common.height / 2);
+        const auto shown = panel_frame_canvas(
+            {origin.x + cancel->common.x,
+             origin.y + cancel->common.y,
+             cancel->common.width,
+             cancel->common.height}
+        );
+        const auto cancel_x = static_cast<float>(shown.x + shown.width / 2);
+        const auto cancel_y = static_cast<float>(shown.y + shown.height / 2);
         pointer_event(SDL_EVENT_MOUSE_MOTION, cancel_x, cancel_y, pass.finger);
         pointer_event(SDL_EVENT_MOUSE_BUTTON_DOWN, cancel_x, cancel_y, pass.finger);
         tick_screen_packages();

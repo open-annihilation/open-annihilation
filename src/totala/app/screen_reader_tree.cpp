@@ -942,7 +942,7 @@ class TreeBuilder {
 
     /// Drops a dialog, a group or a list that has no children. A list that
     /// holds the game's focus stays, empty, so the reader is told where the
-    /// focus is: Load Game with no saved games focuses its empty list.
+    /// focus is: Save Game with no saved games focuses its empty list.
     void unlink_empty() {
         for (bridge::Node& parent : nodes_) {
             std::vector<uint64_t> kept;

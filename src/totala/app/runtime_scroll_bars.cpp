@@ -121,6 +121,7 @@ oa::ui::display_layout::Point Runtime::frontend_panel_point(float x, float y) co
         x -= static_cast<float>((kCanvasWidth - static_cast<int>(modal_root.width)) / 2);
         y -= static_cast<float>((kCanvasHeight - static_cast<int>(modal_root.height)) / 2);
     }
+    to_panel_frame(x, y);
     const auto origin = panel_origin();
     return {static_cast<int>(x) - origin.x, static_cast<int>(y) - origin.y};
 }

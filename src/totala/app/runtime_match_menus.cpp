@@ -547,6 +547,13 @@ void load_overlay_tick(ScreenContext* ctx, void*) {
     if (!overlay.bound)
         load_overlay_bind(ctx, overlay);
     auto& runtime = *static_cast<Runtime*>(ctx->host);
+    // The message that there is no save stands alone: its OK goes back to the
+    // screen Load Game was pressed on.
+    if (runtime.load_game_message_only() && oa::ui::frontend_dialogs::dialog_count() == 0) {
+        overlay.bound = false;
+        runtime.leave_load_dialog();
+        return;
+    }
     for (const auto* name : kPreviewLabels)
         if (const auto* control = ui::panel_control(overlay.panel, name))
             runtime.set_screen_label(name, ui::control_text(*control));
@@ -1000,7 +1007,10 @@ void load_overlay_draw(ScreenContext* ctx, void*) {
     auto& overlay = load_overlay();
     if (!overlay.bound)
         return;
-    const auto origin = static_cast<const Runtime*>(ctx->host)->panel_origin();
+    const auto& runtime = *static_cast<const Runtime*>(ctx->host);
+    if (runtime.load_game_message_only())
+        return;
+    const auto origin = runtime.panel_origin();
     load_overlay_radar(ctx, overlay, origin);
     const auto* name = ui::panel_control(overlay.panel, "GAMENAME");
     if (const auto rect = load_overlay_rect(overlay, "GAMENAME");
@@ -1466,6 +1476,14 @@ bool Runtime::save_dialog_open() const {
     return load_overlay().save_role;
 }
 
+bool Runtime::any_saved_game() const {
+    const auto roots = save_roots();
+    ui::SaveDialogContext saves;
+    saves.files = ui::savegame_host_files(&roots);
+    saves.reader = ui::savegame_persist_reader(&roots);
+    return ui::savegame_build_list(saves) != 0;
+}
+
 void Runtime::compose_save_name(std::string_view composition) {
     auto& overlay = load_overlay();
     const auto field = overlay.bound && overlay.save_role ? save_name_field(overlay) : std::nullopt;
@@ -1865,6 +1883,16 @@ bool Runtime::load_match_hud_layout(const std::string& layout, oa::ui::hud::Side
         );
     }
     draw_match_bars(0);
+    preferences_bar_ = {};
+    if (const auto& bars = match_hud_->background;
+        layout == oa::data::defs::gui_path(kPreferencesLayout))
+        preferences_bar_ = copy_area(
+            renderer::Surface{bars.width, bars.height, bars.rgb},
+            {0,
+             oa::ui::display_layout::kSourceBottomBarY,
+             kCanvasWidth,
+             oa::ui::display_layout::kSourceBottom}
+        );
     // The panel's image records go over the chrome: ARMOPT's OPTBG and
     // PREFS's IGOPT in the command well, under the radar PANELSIDE frames.
     const auto& gadgets = match_hud_->layout.gadgets;
@@ -4288,11 +4316,10 @@ void Runtime::leave_options_screen() {
         screen_ = Screen::match;
         match_paused_ = true;
         apply_output_mode();
-        if (!load_match_hud_layout(oa::data::defs::gui_path("ARMOPT.GUI")))
-            resume_match_pause();
-        else
-            render_match_surface();
+        // The in-game menu opens again as it opened first, so that its buttons
+        // read the same.
         options_parent_ = Screen::main_menu;
+        show_match_pause_menu();
         return;
     }
     load(options_parent_);
@@ -4337,7 +4364,7 @@ void Runtime::place_preferences_rows(renderer::Surface& hud) {
     // puts at that height when the panel reaches it, and else the bar's own
     // picture.
     preferences_hud_ = hud;
-    const auto& bar = match_hud_->background;
+    const auto& bar = preferences_bar_;
     for (int32_t row = band_top; row < kCanvasHeight; ++row) {
         const auto panel_row = unscaled(match_layout_.bottom_bar_y() + scaled(row - band_top));
         const bool panel = panel_row >= rows.y && panel_row < bottom && panel_row < kCanvasHeight;
@@ -4354,11 +4381,10 @@ void Runtime::place_preferences_rows(renderer::Surface& hud) {
                     3,
                     hud.rgb.begin() + static_cast<std::ptrdiff_t>(to)
                 );
-            } else if (
-                bar.width == hud.width && bar.height == hud.height && bar.rgb.size() >= to + 3U
-            ) {
+            } else if (!bar.rgb.empty()) {
                 std::copy_n(
-                    bar.rgb.begin() + static_cast<std::ptrdiff_t>(to),
+                    bar.rgb.begin() +
+                        static_cast<std::ptrdiff_t>(rgb_offset(bar, column, row - band_top)),
                     3,
                     hud.rgb.begin() + static_cast<std::ptrdiff_t>(to)
                 );

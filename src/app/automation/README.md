@@ -454,8 +454,7 @@ system's sockets elsewhere.
   menu's screen, the preferences, refusals, the main menu's controls, input
   refused for another screen and for events that cannot be read, a click
   on SINGLE answered once taken and opening Single Player, Load Game's
-  message box (no saved games) listed over its dialog and closed by its
-  OK, and a hello and
+  message box (no saved games) listed alone and closed by its OK, and a hello and
   quit sent at once by a client that then ends its side of the connection,
   both answered, ending the game with status 0; the log names the address
   and never the token.

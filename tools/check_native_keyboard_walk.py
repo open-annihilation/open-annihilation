@@ -51,7 +51,7 @@ WALK_LIMIT = 80
 # preferences file never says, so it is not a stop here.
 SINGLE = ["NewCamp", "Skirmish", "Options", "LoadGame", "PrevMenu"]
 CAMPAIGN = ["Arm", "Core", "Campaign", "Difficulty", "mutators", "Start", "PrevMenu"]
-LOAD = ["GAMES", "GAMENAME", "LOAD", "DELETE", "CANCEL"]
+LOAD = ["GAMES", "LOAD", "CANCEL"]
 MAP_SELECT = ["MAPNAMES", "more-maps", "LOAD", "PREVMENU"]
 HUB = ["SOUND", "MUSIC", "SPEEDS", "VISUALS", "PREV", "CANCEL", "RESTORE", "UNDO"]
 SECTIONS = ["SOUND", "MUSIC", "SPEEDS", "VISUALS"]
@@ -634,9 +634,6 @@ def drive_menus(client):
     wait_control(client, "OK")
     expect_one("load game message", walk(client, "load game message"), (["OK"],))
     click_first(client, ["OK"])
-    wait_control(client, "GAMES")
-    expect_one("load game", walk(client, "load game"), (LOAD,))
-    click_first(client, ["CANCEL"])
     wait_screen(client, "single_player")
     click_first(client, ["Options"])
     wait_control(client, "SOUND")
@@ -705,8 +702,23 @@ def drive_welcome(client):
     client.call("game.quit")
 
 
+def walk_load_game(client):
+    """Saves the match under a name, then walks the Load Game dialog that lists it."""
+    click_first(client, ["SAVEGAME"])
+    wait_screen(client, "load_game")
+    client.call("ui.type", {"text": "walk", "submit": True})
+    wait_screen(client, "match")
+    wait_control(client, "LOADGAME")
+    click_first(client, ["LOADGAME"])
+    wait_control(client, "GAMES")
+    expect_one("load game", walk(client, "load game"), (LOAD,))
+    click_first(client, ["CANCEL"])
+    wait_screen(client, "match")
+    wait_control(client, "OK")
+
+
 def drive_match(client):
-    """A skirmish, then the keys overlay, the in-game menu, its sound page and Options.
+    """A skirmish, then the keys overlay, the in-game menu, Load Game, the sound page and Options.
 
     Return on PREFS opens the sound page. Return on Previous comes back to
     Resume. The O key opens the Options hub.
@@ -726,6 +738,7 @@ def drive_match(client):
     client.call("ui.key", {"action": "game.menu", "phase": "tap"})
     wait_control(client, "OK")
     expect_match_menu(walk(client, "in-game menu"))
+    walk_load_game(client)
     focus_named(client, "PREFS")
     press(client, "Return")
     wait_control(client, "FXVOL")

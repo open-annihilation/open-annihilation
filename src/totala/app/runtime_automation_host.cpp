@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -594,6 +595,22 @@ struct AutomationHostAccess {
         controls.insert(controls.begin(), own.begin(), own.end());
     }
 
+    /// Gives a control laid out on an enlarged panel's frame its place on the canvas.
+    ///
+    /// @param game the runtime
+    /// @param[in,out] control the control, in panel pixels
+    static void place_on_canvas(const Runtime& game, AutomationControl& control) {
+        const auto shown =
+            game.panel_frame_canvas({control.x, control.y, control.width, control.height});
+        control.x = shown.x;
+        control.y = shown.y;
+        control.width = shown.width;
+        control.height = shown.height;
+        control.row_height = static_cast<int32_t>(
+            std::lround(static_cast<double>(control.row_height) * game.panel_scale())
+        );
+    }
+
     /// Puts the controls of the top stacked dialog (a message box such as
     /// "There are no saved games to choose from", the disc prompt, the help
     /// panel) before the others: it takes the pointer and the keys over the
@@ -637,6 +654,7 @@ struct AutomationHostAccess {
             }
         }
         for (AutomationControl& control : stacked) {
+            place_on_canvas(game, control);
             control.modal = true;
             if (control.kind == AutomationControlKind::label) {
                 control.role = AutomationControlRole::alert_dialog;
@@ -915,8 +933,9 @@ struct AutomationHostAccess {
             }
             controls.push_back(std::move(control));
         }
-        if (!titled.empty()) {
-            for (std::size_t index = began; index < controls.size(); ++index)
+        for (std::size_t index = began; index < controls.size(); ++index) {
+            place_on_canvas(game, controls[index]);
+            if (!titled.empty())
                 controls[index].title = titled;
         }
     }

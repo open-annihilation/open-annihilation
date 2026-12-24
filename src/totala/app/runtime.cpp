@@ -329,6 +329,33 @@ int32_t frontend_panel_focus(
                : -1;
 }
 
+/// Holds a panel's root at 0,0 while it lives, and puts it back after.
+class PanelAtCorner {
+  public:
+
+    /// Moves the root to 0,0.
+    ///
+    /// @param root the root's record
+    explicit PanelAtCorner(oa::ui::gui_layout::CommonFields& root)
+        : root_(root), x_(std::exchange(root.x, int16_t{0})),
+          y_(std::exchange(root.y, int16_t{0})) {}
+
+    PanelAtCorner(const PanelAtCorner&) = delete;
+    PanelAtCorner& operator=(const PanelAtCorner&) = delete;
+
+    /// Puts the root back.
+    ~PanelAtCorner() {
+        root_.x = x_;
+        root_.y = y_;
+    }
+
+  private:
+
+    oa::ui::gui_layout::CommonFields& root_; ///< the root's record
+    int16_t x_{};                            ///< its column
+    int16_t y_{};                            ///< its row
+};
+
 } // namespace
 
 void Runtime::begin_screen_change(std::string_view name) {
@@ -2632,8 +2659,16 @@ void Runtime::load(Screen screen) {
     // The panel takes the focus its loader gives it, from its records as its
     // setup left them.
     frontend_focus_ = -1;
-    if (desc->assets.layout != nullptr)
-        frontend_focus_ = frontend_panel_focus(resources_.layout);
+    if (desc->assets.layout != nullptr) {
+        auto focused = resources_.layout;
+        // The load and save dialogs' records lie from their panel's corner,
+        // so the first of them has the focus wherever the panel is placed.
+        if (screen == Screen::load_game && !focused.gadgets.empty()) {
+            focused.gadgets.front().common.x = 0;
+            focused.gadgets.front().common.y = 0;
+        }
+        frontend_focus_ = frontend_panel_focus(focused);
+    }
     // A screen opens on its own first stop. A stop landed on the screen just
     // left must not answer the next Tab. The main menu a movie returns to
     // keeps the stop the player had on it; any other screen forgets it.
@@ -2802,7 +2837,14 @@ void Runtime::rebuild_surface() {
         present_load_game_panel(lists);
     // A picture the screen's art lacks is drawn as none, and logged once.
     std::vector<renderer::DrawFault> faults;
-    renderer::render_screen_into(surface_, resources_, presentation, lists, &faults);
+    if (panel_scale() != 1.0) {
+        // An enlarged panel is drawn from the surface's corner and placed
+        // afterwards, so the focus outline is kept to the panel drawn there.
+        PanelAtCorner at_corner(resources_.layout.gadgets.front().common);
+        renderer::render_screen_into(surface_, resources_, presentation, lists, &faults);
+    } else {
+        renderer::render_screen_into(surface_, resources_, presentation, lists, &faults);
+    }
     if (!faults.empty()) {
         // The screen, and the GUI file it was laid out from.
         std::string where = std::string(screen_label(screen_)) + " screen";
@@ -2920,6 +2962,7 @@ void Runtime::rebuild_surface() {
     if (panel_over_screen())
         compose_panel_over_parent();
     draw_screen_packages();
+    enlarge_panel_frame();
     stamp_battle_room();
     if (!end_screen_hides_cursor())
         tick_and_draw_cursor();

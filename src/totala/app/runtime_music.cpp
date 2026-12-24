@@ -82,14 +82,7 @@ void Runtime::destroy_music_host(MusicHost* host) noexcept {
     delete host;
 }
 
-void Runtime::music_start() {
-    if (music_ || options_.mute || options_.headless_check)
-        return;
-    music_.reset(new MusicHost{});
-    auto& host = *music_;
-    host.random_state = static_cast<uint32_t>(SDL_GetTicks());
-    oa::ui::services::timers_reset(&host.timers, &host.clock);
-
+audio::MusicDisc Runtime::music_disc() const {
     // The profile's display rules may take the disc's tracks from numbered
     // MP3 files from 1.mp3 or from every MP3 file of the folder instead.
     const auto source = view_rules::music_source(ui_rules());
@@ -112,7 +105,18 @@ void Runtime::music_start() {
             music_folder = root;
             break;
         }
-    const auto disc = scan(audio::music_disc_directory(music_folder));
+    return scan(audio::music_disc_directory(music_folder));
+}
+
+void Runtime::music_start() {
+    if (music_ || options_.mute || options_.headless_check)
+        return;
+    music_.reset(new MusicHost{});
+    auto& host = *music_;
+    host.random_state = static_cast<uint32_t>(SDL_GetTicks());
+    oa::ui::services::timers_reset(&host.timers, &host.clock);
+
+    const auto disc = music_disc();
     if (!audio::music_disc_present(disc))
         std::cerr << "music: no tracks in " << path_to_utf8(disc.directory)
                   << "; CD music is silent\n";
@@ -121,7 +125,7 @@ void Runtime::music_start() {
     host.device = audio::sdl_music_device_create(disc);
     // The player's folders were asked for at startup. The music folder is
     // known only once a game folder is mounted.
-    host.evicted.start({audio::music_disc_directory(music_folder)}, "in the music folder");
+    host.evicted.start({disc.directory}, "in the music folder");
 
     auto& mixer = *host.mixer;
     mixer.music = audio::sdl_music_device(host.device);
@@ -363,8 +367,14 @@ void Runtime::music_panel_entered(
     ui::frontend::Panel& panel, const ui::frontend::OptionsContext& context
 ) {
     music_start();
-    if (!music_)
+    if (!music_) {
+        // A game started without sound plays no disc. The panel still names
+        // the track a disc starts at.
+        ui::frontend::panel_set_text(
+            panel, "TRACKNUM", audio::music_disc_present(music_disc()) ? "1" : no_disc_text
+        );
         return;
+    }
     auto& session = music_->session;
     audio::music_panel_enter(session);
     ui::frontend::options_update_cd_controls(panel, context);

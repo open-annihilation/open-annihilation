@@ -31,6 +31,7 @@
 #include "panel_first_draw.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -367,6 +368,9 @@ constexpr int kMediumWindowHeight = 768;
 // size.
 constexpr int kLargeWindowWidth = 1280;
 constexpr int kLargeWindowHeight = 960;
+// A window much wider than it is tall, the side column at twice its size.
+constexpr int kWideWindowWidth = 2560;
+constexpr int kWideWindowHeight = 1080;
 // The name the save dialog's name field holds while the check presses it.
 constexpr const char* kCheckPressedName = "LSPRESS";
 // A save the check writes and then deletes by Return with the ring on DELETE.
@@ -1536,6 +1540,17 @@ void Runtime::check_match_dialogs() {
         "MUSIC did not merge MUSICRT.GUI"
     );
     {
+        // The track field names the disc's first track, as 3.1c's does, in
+        // place of the "#" MUSICRT.GUI is written with; without music files
+        // it says that there is no disc.
+        std::error_code error;
+        const auto folder = audio::music_disc_directory(options_.game_dir);
+        const bool disc =
+            fs::exists(folder / "2.mp3", error) || fs::exists(folder / "2.ogg", error);
+        require(
+            hud_label("TRACKNUM") == (disc ? std::string("1") : game_text("NO DISC")),
+            "MUSIC shows \"" + hud_label("TRACKNUM") + "\" as its track"
+        );
         auto music = composed();
         write_ppm(report_directory / "native-match-preferences-music.ppm", music);
         require(
@@ -2741,17 +2756,58 @@ void Runtime::check_load_save() {
         key.key.key = code;
         dispatch_event(key, running);
     };
+    // Where the frame shows a rectangle of the panel's own pixels.
+    const auto on_canvas = [&](const Rect& area) {
+        const auto shown = panel_frame_canvas({area.x, area.y, area.width, area.height});
+        return Rect{shown.x, shown.y, shown.width, shown.height};
+    };
+    // A frame, and the area of it the cursor may cover, in the panel's own
+    // pixels: each is the first of the frame's pixels that show it.
+    const auto in_panel_pixels = [&](const renderer::Surface& frame) {
+        const auto scale = panel_scale();
+        if (scale == 1.0)
+            return frame;
+        renderer::Surface reduced;
+        reduced.width = static_cast<uint32_t>(static_cast<double>(frame.width) / scale);
+        reduced.height = static_cast<uint32_t>(static_cast<double>(frame.height) / scale);
+        for (uint32_t y = 0; y < reduced.height; ++y)
+            for (uint32_t x = 0; x < reduced.width; ++x) {
+                const auto at = on_canvas({static_cast<int32_t>(x), static_cast<int32_t>(y), 1, 1});
+                const auto first = (static_cast<std::size_t>(at.y) * frame.width +
+                                    static_cast<std::size_t>(at.x)) *
+                                   3U;
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                    reduced.rgb.push_back(frame.rgb.at(first + channel));
+            }
+        return reduced;
+    };
+    const auto reach_in_panel_pixels = [&](const Rect& reach) {
+        const auto scale = panel_scale();
+        if (scale == 1.0)
+            return reach;
+        const auto unscaled = [scale](int32_t value) {
+            return static_cast<int32_t>(std::floor(static_cast<double>(value) / scale));
+        };
+        const auto left = unscaled(reach.x);
+        const auto top = unscaled(reach.y);
+        return Rect{
+            left,
+            top,
+            unscaled(reach.x + reach.width) + 1 - left,
+            unscaled(reach.y + reach.height) + 1 - top
+        };
+    };
     const auto record = [&](std::string_view name) {
         const auto* gadget = widget(name);
         if (gadget == nullptr)
             throw std::runtime_error("load/save check: LOADGAME.GUI has no " + std::string(name));
         const auto origin = panel_origin();
-        return Rect{
-            origin.x + gadget->common.x,
-            origin.y + gadget->common.y,
-            gadget->common.width,
-            gadget->common.height
-        };
+        return on_canvas(
+            {origin.x + gadget->common.x,
+             origin.y + gadget->common.y,
+             gadget->common.width,
+             gadget->common.height}
+        );
     };
     const auto click_record = [&](std::string_view name) {
         const auto rect = record(name);
@@ -2759,13 +2815,16 @@ void Runtime::check_load_save() {
     };
     // GAMES row `index` on the frame, the list's first row showing.
     const auto games_row = [&](int32_t index) {
-        const auto games = record("GAMES");
+        const auto origin = panel_origin();
+        const auto& games = widget("GAMES")->common;
         const auto* fields =
             std::get_if<oa::ui::gui_layout::ListBoxFields>(&widget("GAMES")->fields);
         const int32_t step = fields != nullptr && fields->item_height != 0
                                  ? fields->item_height
                                  : oa::formats::fnt::line_height(resources_.font) + 1;
-        return Rect{games.x + 2, games.y + 2 + index * step, games.width - 3, step};
+        return on_canvas(
+            {origin.x + games.x + 2, origin.y + games.y + 2 + index * step, games.width - 3, step}
+        );
     };
     const auto label_text = [&](std::string_view name) {
         const auto* gadget = widget(name);
@@ -2812,45 +2871,38 @@ void Runtime::check_load_save() {
     };
     // The previewed save's side name beside Side, and its radar image over
     // RADAR in the palette the dialog is drawn in.
-    const auto check_preview =
-        [&](const SavedPreview& saved, const oa::PaletteBytes& palette, const std::string& what) {
-            const auto side = label_text("SIDE");
-            if (side != saved_side_name(saved.side))
-                throw std::runtime_error(
-                    "load/save check: " + what + " shows side \"" + side + "\" for saved side " +
-                    std::to_string(saved.side)
-                );
-            if (saved.radar.pixels.empty())
-                throw std::runtime_error("load/save check: " + what + " save holds no radar image");
-            const auto* radar = widget("RADAR");
-            if (radar == nullptr || radar->common.active == 0)
-                throw std::runtime_error("load/save check: " + what + " hides RADAR");
-            const auto reach = cursor_reach(pointer_x_, pointer_y_);
-            if (const auto differing =
-                    radar_mismatches(surface_, record("RADAR"), saved.radar, palette, reach);
-                differing != 0)
-                throw std::runtime_error(
-                    "load/save check: " + what + " RADAR does not show the saved radar image (" +
-                    std::to_string(differing) + " pixels differ)"
-                );
+    const auto check_preview = [&](const SavedPreview& saved,
+                                   const oa::PaletteBytes& palette,
+                                   const std::string& what) {
+        const auto side = label_text("SIDE");
+        if (side != saved_side_name(saved.side))
+            throw std::runtime_error(
+                "load/save check: " + what + " shows side \"" + side + "\" for saved side " +
+                std::to_string(saved.side)
+            );
+        if (saved.radar.pixels.empty())
+            throw std::runtime_error("load/save check: " + what + " save holds no radar image");
+        const auto* radar = widget("RADAR");
+        if (radar == nullptr || radar->common.active == 0)
+            throw std::runtime_error("load/save check: " + what + " hides RADAR");
+        const auto reach = reach_in_panel_pixels(cursor_reach(pointer_x_, pointer_y_));
+        const auto origin = panel_origin();
+        const Rect radar_area{
+            origin.x + radar->common.x,
+            origin.y + radar->common.y,
+            radar->common.width,
+            radar->common.height
         };
-    // The files the dialogs list: the saves folder's, and those of the
-    // folders that held saved games before while they are there.
-    std::size_t save_files = 0;
-    std::vector<fs::path> listed_folders{check_roots.saves};
-    listed_folders.insert(
-        listed_folders.end(), check_roots.earlier.begin(), check_roots.earlier.end()
-    );
-    for (const fs::path& listed_folder : listed_folders) {
-        std::error_code listing;
-        for (const auto& entry : fs::directory_iterator(listed_folder, listing))
-            if (entry.is_regular_file())
-                ++save_files;
-    }
-
-    // With no save listed, MSGBOX.GUI says so over the load dialog just
-    // opened; its OK at the drawn position closes it and leaves the dialog up.
-    const auto close_no_saves_message = [&](const std::string& where) {
+        auto shown = in_panel_pixels(surface_);
+        if (const auto differing = radar_mismatches(shown, radar_area, saved.radar, palette, reach);
+            differing != 0)
+            throw std::runtime_error(
+                "load/save check: " + what + " RADAR does not show the saved radar image (" +
+                std::to_string(differing) + " pixels differ)"
+            );
+    };
+    // Where the message box on show lies on the frame.
+    const auto message_area = [&](const std::string& where) {
         const auto* message = dialogs::dialog_kind() == dialogs::DialogKind::message_box
                                   ? dialogs::dialog_resources()
                                   : nullptr;
@@ -2858,26 +2910,48 @@ void Runtime::check_load_save() {
             throw std::runtime_error(
                 "load/save check: no message says there is no save to load " + where
             );
-        const auto& gadgets = message->layout.gadgets;
-        const auto ok = std::find_if(gadgets.begin(), gadgets.end(), [](const auto& gadget) {
-            return gadget.common.name == "OK";
-        });
-        if (ok == gadgets.end())
-            throw std::runtime_error("load/save check: the no-saves message has no OK");
-        const auto& root = gadgets.front().common;
-        click(
-            root.x + ok->common.x + ok->common.width / 2,
-            root.y + ok->common.y + ok->common.height / 2
-        );
-        if (dialogs::dialog_count() != 0 || screen_ != Screen::load_game)
+        const auto& root = message->layout.gadgets.front().common;
+        return on_canvas({root.x, root.y, root.width, root.height});
+    };
+    // With no save to load, MSGBOX.GUI says so with no load dialog behind it.
+    // Its OK at the drawn position, or Return, closes it, and the next frame
+    // shows the screen LOAD GAME was pressed on.
+    const auto close_no_saves_message = [&](bool by_return, const std::string& where) {
+        const auto area = message_area(where);
+        for (const auto* name : {"GAMES", "LOAD", "CANCEL", "DELETE", "GAMETYPE", "MISSION"})
+            if (widget(name) != nullptr)
+                throw std::runtime_error(
+                    "load/save check: with no save, the load dialog's " + std::string(name) +
+                    " is up behind the message " + where
+                );
+        if (by_return) {
+            press_key(SDLK_RETURN);
+        } else {
+            const auto& gadgets = dialogs::dialog_resources()->layout.gadgets;
+            const auto ok = std::find_if(gadgets.begin(), gadgets.end(), [](const auto& gadget) {
+                return gadget.common.name == "OK";
+            });
+            if (ok == gadgets.end())
+                throw std::runtime_error("load/save check: the no-saves message has no OK");
+            const auto& root = gadgets.front().common;
+            const auto button = on_canvas(
+                {root.x + ok->common.x, root.y + ok->common.y, ok->common.width, ok->common.height}
+            );
+            if (!inside(area, button.x, button.y))
+                throw std::runtime_error("load/save check: OK is drawn outside its message");
+            click(button.x + button.width / 2, button.y + button.height / 2);
+        }
+        tick_screen_packages();
+        if (dialogs::dialog_count() != 0 || screen_ == Screen::load_game)
             throw std::runtime_error(
-                "load/save check: OK did not close the no-saves message over the dialog " + where
+                std::string("load/save check: ") + (by_return ? "Return" : "OK") +
+                " did not close the no-saves message " + where
             );
     };
     // CANCEL at its drawn position, then Escape, each leave the load dialog
-    // `open` opens for the screen `returned` finds, with saves listed or,
-    // when `empty`, with none; the dialog does not come back on the next
-    // frame. Before CANCEL is clicked, a press on it, and with saves one on
+    // `open` opens for the screen `returned` finds; the dialog does not come
+    // back on the next frame. When `empty`, no save is there, and OK and then
+    // Return leave the message that stands in the dialog's place. Before CANCEL is clicked, a press on it, and with saves one on
     // LOAD, do nothing while held or once released away from the button.
     const auto check_load_leaves = [&](
                                        auto&& open, auto&& returned, bool empty, std::string where
@@ -2894,14 +2968,20 @@ void Runtime::check_load_save() {
             open();
             if (screen_ != Screen::load_game || save_dialog_open())
                 throw std::runtime_error("load/save check: the load dialog did not open " + where);
-            if (empty)
-                close_no_saves_message(where);
+            if (empty) {
+                close_no_saves_message(by_escape, where);
+                if (!returned())
+                    throw std::runtime_error(
+                        "load/save check: the no-saves message did not go back to its screen " +
+                        where
+                    );
+                continue;
+            }
             if (by_escape) {
                 press_key(SDLK_ESCAPE);
             } else {
                 check_press_released_away("CANCEL", in_dialog, "in the load dialog " + where);
-                if (!empty)
-                    check_press_released_away("LOAD", in_dialog, "in the load dialog " + where);
+                check_press_released_away("LOAD", in_dialog, "in the load dialog " + where);
                 click_record("CANCEL");
             }
             tick_screen_packages();
@@ -2919,42 +2999,49 @@ void Runtime::check_load_save() {
         throw std::runtime_error("load/save check did not reach SINGLE.GUI");
     const auto single_palette = screen_palette();
     auto single = frame_without_cursor();
+    // With no save, the darkened Single Player screen and the message on it
+    // are all that shows.
+    {
+        const HeldSaves held(check_roots);
+        const auto* pressed = widget(entry::resource_name(entry::Button::load_game));
+        if (pressed == nullptr)
+            throw std::runtime_error("load/save check: SINGLE.GUI has no LOAD GAME");
+        const Rect button{
+            pressed->common.x, pressed->common.y, pressed->common.width, pressed->common.height
+        };
+        exercise_click(entry::resource_name(entry::Button::load_game));
+        tick_screen_packages();
+        rebuild_surface();
+        write_ppm(report_directory / "native-loadsave-load-empty.ppm", surface_);
+        const auto message = message_area("over Single Player");
+        const auto reach = cursor_reach(pointer_x_, pointer_y_);
+        const auto shade = assets_.read(kShadeTable).bytes;
+        std::size_t differing = 0;
+        for (int32_t y = 0; y < static_cast<int32_t>(single.height); ++y)
+            for (int32_t x = 0; x < static_cast<int32_t>(single.width); ++x) {
+                if (inside(message, x, y) || inside(reach, x, y) || inside(button, x, y))
+                    continue;
+                const auto expected = darkened_colour(single_palette, shade, pixel(single, x, y));
+                if (!expected ||
+                    !std::equal(expected->begin(), expected->end(), pixel(surface_, x, y)))
+                    ++differing;
+            }
+        if (differing != 0)
+            throw std::runtime_error(
+                "load/save check: with no save, " + std::to_string(differing) +
+                " pixels round the message are not the darkened Single Player screen's"
+            );
+        close_no_saves_message(false, "over Single Player");
+    }
+    // A save as the game writes one, with a radar image in its Summary.
+    const auto radar_picture = check_radar_picture();
+    write_radar_check_save(check_roots.saves, radar_picture);
     exercise_click(entry::resource_name(entry::Button::load_game));
     if (screen_ != Screen::load_game || save_dialog_open())
         throw std::runtime_error("LOAD GAME did not open the load dialog");
     tick_screen_packages();
-    if (dialogs::dialog_kind() == dialogs::DialogKind::message_box) {
-        if (save_files != 0)
-            throw std::runtime_error("load/save check: the load dialog found no save to list");
-        rebuild_surface();
-        write_ppm(report_directory / "native-loadsave-load-empty.ppm", surface_);
-        auto context = screen_context();
-        if (!dialogs::dialog_click(&context, "OK") || dialogs::dialog_count() != 0)
-            throw std::runtime_error("load/save check: OK did not close the no-saves message");
-        // With no save to list, Down and Up have no row to move to. The
-        // dialog stays as it is, as a click on the empty list leaves it.
-        rebuild_surface();
-        auto unstepped = frame_without_cursor();
-        for (const SDL_Keycode code : {SDLK_DOWN, SDLK_UP}) {
-            SDL_Event arrow{};
-            arrow.type = SDL_EVENT_KEY_DOWN;
-            arrow.key.key = code;
-            arrow.key.scancode = SDL_GetScancodeFromKey(code, nullptr);
-            arrow.key.down = true;
-            dispatch_event(arrow, running);
-        }
-        auto stepped = frame_without_cursor();
-        const Rect dialog_frame{
-            0, 0, static_cast<int32_t>(unstepped.width), static_cast<int32_t>(unstepped.height)
-        };
-        if (const auto changed = differing_pixels(unstepped, stepped, dialog_frame); changed != 0)
-            throw std::runtime_error(
-                "load/save check: Down and Up changed the load dialog with no save to list (" +
-                std::to_string(changed) + " pixels)"
-            );
-    } else if (save_files == 0) {
-        throw std::runtime_error("load/save check: no message says there is no save to load");
-    }
+    if (dialogs::dialog_count() != 0)
+        throw std::runtime_error("load/save check: the load dialog found no save to list");
     rebuild_surface();
     write_ppm(report_directory / "native-loadsave-load-frontend.ppm", surface_);
     const oa::ui::display_layout::Point centred{
@@ -2991,11 +3078,8 @@ void Runtime::check_load_save() {
     const auto on_single = [&] { return screen_ == Screen::single_player; };
     check_load_leaves(open_single_load, on_single, true, "over Single Player");
 
-    // A save as the game writes one, with a radar image in its Summary: LOAD
-    // GAME lists it and, when its row is chosen, shows that image stretched
-    // over RADAR and "Core" beside Side.
-    const auto radar_picture = check_radar_picture();
-    write_radar_check_save(check_roots.saves, radar_picture);
+    // LOAD GAME lists the check's save and, when its row is chosen, shows its
+    // radar image stretched over RADAR and "Core" beside Side.
     std::optional<std::size_t> radar_row;
     {
         const auto saves = listed_saves();
@@ -3041,6 +3125,7 @@ void Runtime::check_load_save() {
         renderer::Surface frame;
         Rect options;
         oa::PaletteBytes palette{};
+        double scale = 1.0; ///< the side column's, while the match shows
     };
 
     const auto open_over_match = [&](std::string_view gadget, bool save) {
@@ -3061,6 +3146,7 @@ void Runtime::check_load_save() {
         );
         paused.options = {shaded.x, shaded.y, shaded.width, shaded.height};
         paused.palette = match_palette_;
+        paused.scale = match_layout_.scale;
         activate_pause_gadget(gadget);
         if (screen_ != Screen::load_game || save_dialog_open() != save)
             throw std::runtime_error(
@@ -3085,15 +3171,16 @@ void Runtime::check_load_save() {
                                       oa::ui::display_layout::Point expected,
                                       const char* role) {
         const auto reach = cursor_reach(pointer_x_, pointer_y_);
-        const auto shown = check_backdrop_panel(
-            surface_,
+        auto in_panel = in_panel_pixels(surface_);
+        const auto shown = on_canvas(check_backdrop_panel(
+            in_panel,
             resources_.layout,
             bitmap,
             paused.palette,
             expected,
-            reach,
+            reach_in_panel_pixels(reach),
             std::string("load/save check: the ") + role
-        );
+        ));
         if (differing_pixels_outside(paused.frame, surface_, {shown, paused.options, reach}) != 0)
             throw std::runtime_error(
                 std::string("load/save check: the ") + role +
@@ -3107,11 +3194,15 @@ void Runtime::check_load_save() {
             );
         return shown;
     };
-    // Where LOADGAME.GUI's root is centred on a frame of the window's size.
+    // Where LOADGAME.GUI's root is centred on a frame of the window's size, in
+    // the panel's own pixels, each drawn as large as one of the side column's.
     const auto centred_on = [&](const Paused& paused) {
+        const auto pixels = [&](uint32_t size) {
+            return static_cast<int32_t>(std::ceil(static_cast<double>(size) / paused.scale));
+        };
         return oa::ui::display_layout::Point{
-            (static_cast<int32_t>(paused.frame.width) - header.width) / 2,
-            (static_cast<int32_t>(paused.frame.height) - header.height) / 2
+            (pixels(paused.frame.width) - header.width) / 2,
+            (pixels(paused.frame.height) - header.height) / 2
         };
     };
     const auto count_save_files = [&] {
@@ -3466,13 +3557,24 @@ void Runtime::check_load_save() {
             );
     }
 
-    // At every window size, from 640x480 to 1920x1080, the side column drawn
-    // once or twice its size, both dialogs open centred on the screen over the
-    // paused match.
+    // At every window size, from 640x480 to 2560x1080, the side column drawn
+    // from once to twice its size, both dialogs open centred on the screen over
+    // the paused match, as many times their size as the side column is, and
+    // take a click where they are drawn. The in-game menu they close to reads
+    // as it did before.
+    const auto menu_words = [&] {
+        std::vector<std::string> words;
+        for (const auto& gadget : match_hud_->layout.gadgets)
+            if (const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields))
+                words.push_back(gadget.common.name + '=' + button->text);
+        return words;
+    };
     for (const auto& [width, height] :
          {std::pair{kCanvasWidth, kCanvasHeight},
+          std::pair{kMediumWindowWidth, kMediumWindowHeight},
           std::pair{kLargeWindowWidth, kLargeWindowHeight},
-          std::pair{kDefaultWindowWidth, kDefaultWindowHeight}}) {
+          std::pair{kDefaultWindowWidth, kDefaultWindowHeight},
+          std::pair{kWideWindowWidth, kWideWindowHeight}}) {
         const auto size = std::to_string(width) + 'x' + std::to_string(height);
         if (match_)
             leave_match();
@@ -3483,6 +3585,7 @@ void Runtime::check_load_save() {
         if (match_layout_.width != width || match_layout_.height != height)
             throw std::runtime_error("load/save check: could not size the match to " + size);
         show_match_pause_menu();
+        const auto words = menu_words();
         // The pointer rests in the window's corner, clear of the panels.
         update_pointer(static_cast<float>(width - 1), static_cast<float>(height - 1));
         for (const auto& [gadget, save] :
@@ -3490,25 +3593,96 @@ void Runtime::check_load_save() {
             const auto role = std::string(save ? "save" : "load") + " dialog on " + size;
             auto at_size = open_over_match(gadget, save);
             present(at_size, role.c_str());
-            // Centred on the window itself, whatever the side column's scale.
-            const oa::ui::display_layout::Point expected{
-                (width - header.width) / 2, (height - header.height) / 2
+            write_ppm(
+                report_directory /
+                    ("native-loadsave-" + std::string(save ? "save-" : "load-") + size + ".ppm"),
+                surface_
+            );
+            const auto shown = check_over_match(
+                at_size, save ? save_bitmap : load_bitmap, centred_on(at_size), role.c_str()
+            );
+            // As large as the side column's scale makes it, and centred on the
+            // window itself, within a panel pixel.
+            const auto scale = at_size.scale;
+            const auto near = [scale](double value, double wanted) {
+                return std::abs(value - wanted) <= scale + 1.0;
             };
-            const auto origin = panel_origin();
-            if (origin.x != expected.x || origin.y != expected.y)
+            if (!near(shown.width, header.width * scale) ||
+                !near(shown.height, header.height * scale) ||
+                !near(shown.x + shown.width / 2.0, width / 2.0) ||
+                !near(shown.y + shown.height / 2.0, height / 2.0))
                 throw std::runtime_error(
-                    "load/save check: the " + role + " is at " + std::to_string(origin.x) + ',' +
-                    std::to_string(origin.y) + ", not centred at " + std::to_string(expected.x) +
-                    ',' + std::to_string(expected.y)
+                    "load/save check: the " + role + " is " + std::to_string(shown.width) + 'x' +
+                    std::to_string(shown.height) + " at " + std::to_string(shown.x) + ',' +
+                    std::to_string(shown.y) + ", not centred at the side column's scale"
                 );
-            std::ignore =
-                check_over_match(at_size, save ? save_bitmap : load_bitmap, expected, role.c_str());
+            // The list has the focus, however large the window is.
+            const int32_t focus = frontend_focus();
+            if (focus <= 0 ||
+                widget("GAMES") != &resources_.layout.gadgets[static_cast<std::size_t>(focus)])
+                throw std::runtime_error(
+                    "load/save check: the " + role + " does not open on its list of games"
+                );
+            // CANCEL's middle, from the panel's size and the scale alone.
+            const auto& cancel = widget("CANCEL")->common;
+            const auto along = [scale](int32_t size, int32_t root, int32_t at, int32_t length) {
+                return static_cast<int32_t>(size / 2.0 + (at + length / 2.0 - root / 2.0) * scale);
+            };
+            click(
+                along(width, header.width, cancel.x, cancel.width),
+                along(height, header.height, cancel.y, cancel.height)
+            );
+            if (screen_ != Screen::match || !match_paused_ || save_dialog_open())
+                throw std::runtime_error(
+                    "load/save check: a click on CANCEL where it is drawn did not close the " + role
+                );
+            if (menu_words() != words)
+                throw std::runtime_error(
+                    "load/save check: the in-game menu's buttons read otherwise after the " + role
+                );
+            std::ignore = open_over_match(gadget, save);
             press_key(SDLK_ESCAPE);
             if (screen_ != Screen::match || !match_paused_ || save_dialog_open())
                 throw std::runtime_error("load/save check: Escape did not close the " + role);
+            update_pointer(static_cast<float>(width - 1), static_cast<float>(height - 1));
         }
-        std::cout << "load/save check: both dialogs centred at " << (width - header.width) / 2
-                  << ',' << (height - header.height) / 2 << " on the " << size << " window\n";
+        // With no save, the message alone opens over the match, at the side
+        // column's scale and in the middle of the window.
+        {
+            const HeldSaves held(check_roots);
+            const auto where = "over the match on " + size;
+            auto alone = open_over_match("LOADGAME", false);
+            present(alone, "no-saves message");
+            write_ppm(report_directory / ("native-loadsave-none-" + size + ".ppm"), surface_);
+            const auto message = message_area(where);
+            const auto& root = dialogs::dialog_resources()->layout.gadgets.front().common;
+            if (std::abs(message.width - root.width * alone.scale) > alone.scale + 1.0 ||
+                std::abs(message.x + message.width / 2.0 - width / 2.0) > alone.scale + 1.0 ||
+                std::abs(message.y + message.height / 2.0 - height / 2.0) > alone.scale + 1.0)
+                throw std::runtime_error(
+                    "load/save check: the no-saves message is not centred at the side column's "
+                    "scale " +
+                    where
+                );
+            const auto reach = cursor_reach(pointer_x_, pointer_y_);
+            if (const auto differing = differing_pixels_outside(
+                    alone.frame, surface_, {message, alone.options, reach}
+                );
+                differing != 0)
+                throw std::runtime_error(
+                    "load/save check: with no save, " + std::to_string(differing) +
+                    " pixels round the message are not the match's " + where
+                );
+            close_no_saves_message(false, where);
+            if (screen_ != Screen::match || !match_paused_ || menu_words() != words)
+                throw std::runtime_error(
+                    "load/save check: the no-saves message did not go back to the in-game menu " +
+                    where
+                );
+            update_pointer(static_cast<float>(width - 1), static_cast<float>(height - 1));
+        }
+        std::cout << "load/save check: both dialogs centred at " << match_layout_.scale
+                  << " times their size on the " << size << " window\n";
     }
 }
 
@@ -3581,10 +3755,14 @@ void Runtime::check_end_panel_load_cancel() {
                 auto context = screen_context();
                 if (!dialogs::dialog_click(&context, "OK") || dialogs::dialog_count() != 0)
                     fail("OK did not close the no-saves message");
+                if (widget("CANCEL") != nullptr)
+                    fail("the load dialog is up behind the no-saves message");
             } else if (dialogs::dialog_count() != 0) {
                 fail("a message opened over the load dialog" + saves);
             }
-            if (by_escape) {
+            if (empty) {
+                // The message was all there was to close.
+            } else if (by_escape) {
                 SDL_Event key{};
                 key.type = SDL_EVENT_KEY_DOWN;
                 key.key.key = SDLK_ESCAPE;
@@ -3615,7 +3793,7 @@ void Runtime::check_end_panel_load_cancel() {
         }
     }
     std::cout << "end panel load check: CANCEL and Escape return the load dialog to ENDMSN.GUI, "
-                 "with saves and with none\n";
+                 "and OK the message that there is no save\n";
 }
 
 void Runtime::check_press_released_away(
@@ -3631,12 +3809,13 @@ void Runtime::check_press_released_away(
         fail("is not shown");
     const auto index = static_cast<std::size_t>(gadget - resources_.layout.gadgets.data());
     const auto origin = panel_origin();
-    const Rect button{
-        origin.x + gadget->common.x,
-        origin.y + gadget->common.y,
-        gadget->common.width,
-        gadget->common.height
-    };
+    const auto shown = panel_frame_canvas(
+        {origin.x + gadget->common.x,
+         origin.y + gadget->common.y,
+         gadget->common.width,
+         gadget->common.height}
+    );
+    const Rect button{shown.x, shown.y, shown.width, shown.height};
     const oa::ui::display_layout::Point centre{
         button.x + button.width / 2, button.y + button.height / 2
     };

@@ -2211,12 +2211,13 @@ if(OA_BUILD_PLATFORM)
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # LOADGAME.GUI from Single Player and, through the SDL presenter, as the
       # save and load dialogs over a paused skirmish: each centred on the
-      # screen over the darkened panel below on 640x480, 1280x960 and
-      # 1920x1080 windows, its bitmap in that palette, and each previewing the
+      # screen at the side column's scale over the darkened panel below on
+      # windows from 640x480 to 2560x1080, its bitmap in that palette, and each previewing the
       # chosen save's radar image and side. A click on the name field and
       # CANCEL save nothing, OK and Return save, and Escape leaves the dialog.
       # The load dialog's CANCEL and Escape return to Single Player and to the
-      # in-game menu, with saves listed and with none. A press on either
+      # in-game menu. With no save only the message that says so opens, and
+      # its OK and Return go back there. A press on either
       # dialog's buttons acts only once released over the button: held, or
       # released away from it, it does nothing.
       set(oa_loadsave_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/loadsave")

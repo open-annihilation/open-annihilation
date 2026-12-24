@@ -619,8 +619,6 @@ def check_load_message(client, always):
     else:
         expect_absent(pixels, width, height, leaf, frame, "Load game's message at open")
     click_named(client, "OK")
-    wait_screen(client, "load_game")
-    click_named(client, "CANCEL")
     wait_screen(client, "single_player")
 
 

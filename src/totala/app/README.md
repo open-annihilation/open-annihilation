@@ -3318,7 +3318,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   renderer's `shade_panel_below`, as the frontend dialogs do. Over a match
   both open centred on the screen, at every window size and interface
   scale (3.1c leaves the save dialog where its GUI file puts it; the engine
-  centres it on purpose);
+  centres it on purpose), as many times their size as the match's side panel
+  is: they are drawn and hit-tested on a frame of the panel's own pixels,
+  which is then enlarged onto the match's picture (`panel_scale`,
+  `to_panel_frame`, `enlarge_panel_frame`);
   at the end of a mission the save dialog keeps its place from the GUI
   file, as in 3.1c (`enter_load_game`, `runtime_load_game.cpp`). The
   dialogs' buttons are clicked as the frontend's own are: a press holds the
@@ -3329,8 +3332,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   keys (`savegame_on_save_press`). In the load dialog Return is OK and
   Escape is CANCEL, as in the save dialog: Escape leaves either dialog as
   its CANCEL does (`leave_load_dialog`), for the screen it was opened over,
-  as in 3.1c: Single Player, the in-game menu or the end-of-mission panel,
-  with saves listed or none. Every panel the match HUD loads, a unit's
+  as in 3.1c: Single Player, the in-game menu or the end-of-mission panel.
+  With no save to load, as in 3.1c, only the message that says so opens over
+  that screen, and closing it goes back there (`load_game_message_only`).
+  Every panel the match HUD loads, a unit's
   page, the general or idle page, the in-game menu or a dialog, is laid out
   over the side column's art (`load_match_hud_layout`, `match_hud_art`):
   the side tile, the GUI palettes and tables, `commongui.gaf`'s icons and

@@ -33,6 +33,7 @@
 #include "oa/app/shell/renderer_registry.hpp"
 #include "oa/app/shell/turned_frame_log.hpp"
 #include "oa/ui/display_layout.hpp"
+#include "oa/audio/music_disc.hpp"
 #include "oa/audio/sdl_audio.hpp"
 #include "oa/audio/sound_output.hpp"
 #include "oa/base/game_loop.hpp"
@@ -1275,6 +1276,13 @@ class Runtime final : public menu::Host,
     /// in-game menu of the paused match, the end-of-mission panel, or Single
     /// Player.
     void leave_load_dialog();
+
+    /// Tests whether Load Game shows only the message that there is no saved game.
+    ///
+    /// The load-game screen then draws no dialog and lists no control of it.
+    ///
+    /// @return true while that screen is up with nothing to load
+    [[nodiscard]] bool load_game_message_only() const;
 
     /// Replaces the text of a label on the current screen.
     ///
@@ -7020,7 +7028,7 @@ class Runtime final : public menu::Host,
     /// Where the bottom bar sits apart from the chrome (a window taller than
     /// the chrome's 4:3), each of its rows under the panel shows the panel's
     /// row the chrome's scale puts at that height, or else the bar's own
-    /// picture; the panel as drawn is kept (preferences_hud_) for the rows
+    /// picture, without the panel's (preferences_bar_); the panel as drawn is kept (preferences_hud_) for the rows
     /// over the battlefield. Where the bar joins the chrome the layer is left
     /// as it is.
     ///
@@ -14304,6 +14312,11 @@ class Runtime final : public menu::Host,
     /// @return true for the save dialog
     [[nodiscard]] bool save_dialog_open() const;
 
+    /// Tests whether there is a saved game for the load dialog to list.
+    ///
+    /// @return true when a saves folder the dialog reads holds one
+    [[nodiscard]] bool any_saved_game() const;
+
     /// Returns the load-game screen's background.
     ///
     /// @return "dsavegame2" in the save role, else "dloadgame2"
@@ -14320,7 +14333,8 @@ class Runtime final : public menu::Host,
     /// The root goes on the frame below and the bitmap's indices are shown in
     /// the palette of that frame. The load dialog, and over a match the save
     /// dialog, are centred on the frame; the save dialog opened at the end of
-    /// a mission keeps its place from the GUI file, as in 3.1c.
+    /// a mission keeps its place from the GUI file, as in 3.1c. With no save to
+    /// load the dialog is taken away again, and only the message shows.
     void enter_load_game();
 
     /// Drops the frame the load-game dialog was drawn over.
@@ -14348,8 +14362,42 @@ class Runtime final : public menu::Host,
     /// Composes the panel's face at its root's position over the frame below; its records are
     /// drawn root-relative from the bitmap's corner.
     ///
-    /// Without a frame below, the panel goes over a black 640x480 frame.
+    /// Without a frame below, the panel goes over a black 640x480 frame. A
+    /// panel drawn enlarged goes on the panel frame (panel_scale) instead of
+    /// the surface; enlarge_panel_frame() then shows it.
     void compose_panel_over_parent();
+
+    /// Returns how much larger than its own pixels the panel over another screen is drawn.
+    ///
+    /// The load and save dialogs over a match are drawn at the scale of the
+    /// match's side panel, so that the two are equally large. They and the
+    /// message boxes over them are laid out, drawn and hit-tested in panel
+    /// pixels, on a frame that many times smaller than the canvas.
+    ///
+    /// @return canvas pixels per panel pixel; 1 on every other screen
+    [[nodiscard]] double panel_scale() const;
+
+    /// Maps a canvas point to the panel frame: the panel pixel drawn there.
+    ///
+    /// A point is left as it is while the panel is not enlarged.
+    ///
+    /// @param[in,out] x canvas column, then the panel frame's
+    /// @param[in,out] y canvas row, then the panel frame's
+    void to_panel_frame(float& x, float& y) const;
+
+    /// Returns the canvas pixels that show a rectangle of the panel frame.
+    ///
+    /// @param area the rectangle, in panel pixels
+    /// @return the rectangle in canvas pixels; `area` while the panel is not enlarged
+    [[nodiscard]] oa::ui::display_layout::Rect
+    panel_frame_canvas(const oa::ui::display_layout::Rect& area) const;
+
+    /// Shows an enlarged panel, and what was drawn over it, on the match's picture.
+    ///
+    /// The surface takes the match's picture at its own pixels, and over it the
+    /// panel frame's pixels where the panel or a window over it lies. Does
+    /// nothing while the panel is not enlarged.
+    void enlarge_panel_frame();
 
     /// Rebuilds the current screen's frame without the software cursor.
     ///
@@ -22970,6 +23018,14 @@ class Runtime final : public menu::Host,
     /// @param host host to free; null is allowed
     static void destroy_music_host(MusicHost* host) noexcept;
 
+    /// Finds the music files that play as the disc.
+    ///
+    /// They are the first game folder's that has any, a mod folder's before the
+    /// game folder's, read as the profile's display rules say.
+    ///
+    /// @return the disc; with no track when no folder has music
+    [[nodiscard]] audio::MusicDisc music_disc() const;
+
     /// Starts the CD music once: the numbered music files of the game directory play as the
     /// disc.
     ///
@@ -25232,6 +25288,9 @@ class Runtime final : public menu::Host,
     // The HUD layer as the preferences' sub-panel was drawn on it, before the
     // bottom bar in a window taller than the chrome took back its own rows.
     renderer::Surface preferences_hud_;
+    // The bottom bar's rows of the preferences' page before any of its
+    // panels' pictures was drawn over them.
+    renderer::Surface preferences_bar_;
     NamedBackgrounds named_backgrounds_;
     // The main menu's palette, its picture's, which the skirmish setup and
     // the map selection keep showing (load_background); empty until the main
@@ -25254,6 +25313,14 @@ class Runtime final : public menu::Host,
     // already darkened, and the palette its pixels come from.
     renderer::Surface load_game_parent_;
     oa::PaletteBytes load_game_palette_{};
+    // Over a match drawn at another scale than 1: canvas pixels per panel
+    // pixel, that frame reduced to panel pixels, and the same with the dialog
+    // and the windows over it drawn on it (panel_scale).
+    double load_game_scale_ = 1.0;
+    renderer::Surface load_game_reduced_;
+    // Load Game was pressed with no save to load (load_game_message_only).
+    bool load_game_message_only_ = false;
+    renderer::Surface panel_frame_;
     // The paused match frame the in-game briefing is drawn over.
     renderer::Surface in_game_briefing_parent_;
     // Set while a frame is drawn without the software cursor: a parent frame

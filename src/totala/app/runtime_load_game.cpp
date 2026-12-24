@@ -5,13 +5,18 @@
 // place them with their bitmap as the panel's backdrop in the palette of the
 // screen below: the load and save dialogs (LOADGAME.GUI), over that screen
 // with its top panel darkened, and the in-game briefing over the paused match.
+// Over a match the load and save dialogs are as large as its side panel: they
+// are laid out, drawn and hit-tested on a frame counted in the panel's pixels
+// (panel_frame_), which is enlarged onto the match's picture.
 #include "oa/app/runtime.hpp"
 
 #include "oa/ui/gui_input/gadget_panel.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 namespace oa::app {
 
@@ -33,12 +38,75 @@ bool frame_valid(const renderer::Surface& frame) {
            frame.rgb.size() == static_cast<std::size_t>(frame.width) * frame.height * 3U;
 }
 
+/// Returns the panel pixel a canvas pixel shows.
+///
+/// @param canvas canvas column or row
+/// @param scale canvas pixels per panel pixel, above 0
+/// @return the panel frame's column or row
+int32_t panel_pixel_at(int32_t canvas, double scale) {
+    return static_cast<int32_t>(std::floor(static_cast<double>(canvas) / scale));
+}
+
+/// Returns the first canvas pixel that shows a panel pixel or one after it.
+///
+/// @param panel the panel frame's column or row
+/// @param scale canvas pixels per panel pixel, above 0
+/// @return canvas column or row
+int32_t first_canvas_pixel(int32_t panel, double scale) {
+    auto canvas = static_cast<int32_t>(std::lround(static_cast<double>(panel) * scale));
+    while (panel_pixel_at(canvas - 1, scale) >= panel)
+        --canvas;
+    while (panel_pixel_at(canvas, scale) < panel)
+        ++canvas;
+    return canvas;
+}
+
+/// Reduces a frame to the panel's pixels: each takes the first canvas pixel
+/// that shows it.
+///
+/// @param frame the frame, in canvas pixels
+/// @param scale canvas pixels per panel pixel, above 0
+/// @return the frame in panel pixels; every canvas pixel shows one of its pixels
+renderer::Surface reduce_to_panel(const renderer::Surface& frame, double scale) {
+    renderer::Surface reduced;
+    reduced.width =
+        static_cast<uint32_t>(panel_pixel_at(static_cast<int32_t>(frame.width) - 1, scale) + 1);
+    reduced.height =
+        static_cast<uint32_t>(panel_pixel_at(static_cast<int32_t>(frame.height) - 1, scale) + 1);
+    reduced.rgb.resize(static_cast<std::size_t>(reduced.width) * reduced.height * 3U);
+    std::vector<std::size_t> columns(reduced.width);
+    for (uint32_t x = 0; x < reduced.width; ++x)
+        columns[x] = std::min<std::size_t>(
+            static_cast<std::size_t>(first_canvas_pixel(static_cast<int32_t>(x), scale)),
+            frame.width - 1U
+        );
+    for (uint32_t y = 0; y < reduced.height; ++y) {
+        const auto row = std::min<std::size_t>(
+            static_cast<std::size_t>(first_canvas_pixel(static_cast<int32_t>(y), scale)),
+            frame.height - 1U
+        );
+        for (uint32_t x = 0; x < reduced.width; ++x)
+            std::memcpy(
+                &reduced.rgb[(static_cast<std::size_t>(y) * reduced.width + x) * 3U],
+                &frame.rgb[(row * frame.width + columns[x]) * 3U],
+                3
+            );
+    }
+    return reduced;
+}
+
 } // namespace
 
 void Runtime::capture_load_game_parent() {
     renderer::Surface frame;
     oa::ui::display_layout::Rect panel{};
+    load_game_scale_ = 1.0;
+    load_game_reduced_ = {};
+    panel_frame_ = {};
     if (screen_ == Screen::match) {
+        // The phone layout has no side panel to take a scale from.
+        if (match_layout_.scale > 0.0 && !oa::ui::display_layout::placed_mode(match_layout_))
+            load_game_scale_ = match_layout_.scale;
         compose_shown_match(frame);
         load_game_palette_ = match_palette_;
         if (match_hud_ && !match_hud_->layout.gadgets.empty()) {
@@ -71,10 +139,13 @@ void Runtime::capture_load_game_parent() {
         display_.context.shade_table
     );
     load_game_parent_ = std::move(frame);
+    if (load_game_scale_ != 1.0)
+        load_game_reduced_ = reduce_to_panel(load_game_parent_, load_game_scale_);
 }
 
 void Runtime::enter_load_game() {
     const bool below = frame_valid(load_game_parent_);
+    const auto& frame = frame_valid(load_game_reduced_) ? load_game_reduced_ : load_game_parent_;
     if (below)
         show_background_in(load_game_palette_);
     if (resources_.layout.gadgets.empty())
@@ -88,10 +159,24 @@ void Runtime::enter_load_game() {
         root.width,
         root.height,
         flags,
-        below ? static_cast<int32_t>(load_game_parent_.width) : kCanvasWidth,
-        below ? static_cast<int32_t>(load_game_parent_.height) : kCanvasHeight,
+        below ? static_cast<int32_t>(frame.width) : kCanvasWidth,
+        below ? static_cast<int32_t>(frame.height) : kCanvasHeight,
         oa::ui::gui_input::hud_strip_width
     );
+    load_game_message_only_ = !save_dialog_open() && !any_saved_game();
+    if (load_game_message_only_) {
+        // As in 3.1c, no dialog opens with no save to load: only the message
+        // that says so does, over the darkened screen below. The panel keeps
+        // its root alone, with no size, and no list to scroll.
+        root.width = 0;
+        root.height = 0;
+        resources_.layout.gadgets.resize(1);
+        frontend_scrolls_layout_ = nullptr;
+    }
+}
+
+bool Runtime::load_game_message_only() const {
+    return load_game_message_only_;
 }
 
 renderer::Surface Runtime::frame_without_cursor() {
@@ -107,7 +192,11 @@ renderer::Surface Runtime::frame_without_cursor() {
 }
 
 void Runtime::leave_load_game() {
+    load_game_message_only_ = false;
     load_game_parent_ = {};
+    load_game_reduced_ = {};
+    load_game_scale_ = 1.0;
+    panel_frame_ = {};
 }
 
 void Runtime::show_background_in(const oa::PaletteBytes& palette) {
@@ -137,10 +226,82 @@ const renderer::Surface* Runtime::panel_parent() const {
     return frame_valid(parent) ? &parent : nullptr;
 }
 
+double Runtime::panel_scale() const {
+    return screen_ == Screen::load_game && frame_valid(load_game_parent_) &&
+                   frame_valid(load_game_reduced_)
+               ? load_game_scale_
+               : 1.0;
+}
+
+void Runtime::to_panel_frame(float& x, float& y) const {
+    const double scale = panel_scale();
+    if (scale == 1.0)
+        return;
+    x = static_cast<float>(panel_pixel_at(static_cast<int32_t>(std::floor(x)), scale));
+    y = static_cast<float>(panel_pixel_at(static_cast<int32_t>(std::floor(y)), scale));
+}
+
+oa::ui::display_layout::Rect
+Runtime::panel_frame_canvas(const oa::ui::display_layout::Rect& area) const {
+    const double scale = panel_scale();
+    if (scale == 1.0)
+        return area;
+    const auto left = first_canvas_pixel(area.x, scale);
+    const auto top = first_canvas_pixel(area.y, scale);
+    return {
+        left,
+        top,
+        first_canvas_pixel(area.x + area.width, scale) - left,
+        first_canvas_pixel(area.y + area.height, scale) - top
+    };
+}
+
+void Runtime::enlarge_panel_frame() {
+    const double scale = panel_scale();
+    if (scale == 1.0 || !frame_valid(panel_frame_) || resources_.layout.gadgets.empty())
+        return;
+    const auto& below = load_game_reduced_;
+    const auto& root = resources_.layout.gadgets.front().common;
+    surface_ = load_game_parent_;
+    std::vector<std::size_t> columns(surface_.width);
+    for (uint32_t x = 0; x < surface_.width; ++x)
+        columns[x] = static_cast<std::size_t>(panel_pixel_at(static_cast<int32_t>(x), scale));
+    // The panel shows whole. Outside it only what a message box or another
+    // window over it drew does, and the match's picture keeps its own pixels.
+    std::vector<uint8_t> drawn(panel_frame_.width);
+    int32_t drawn_row = -1;
+    bool any = false;
+    for (uint32_t y = 0; y < surface_.height; ++y) {
+        const auto row = panel_pixel_at(static_cast<int32_t>(y), scale);
+        const auto start = static_cast<std::size_t>(row) * panel_frame_.width * 3U;
+        if (row != drawn_row) {
+            drawn_row = row;
+            any = false;
+            const bool in_rows = row >= root.y && row < root.y + root.height;
+            for (uint32_t x = 0; x < panel_frame_.width; ++x) {
+                const auto column = static_cast<int32_t>(x);
+                const bool shown =
+                    (in_rows && column >= root.x && column < root.x + root.width) ||
+                    std::memcmp(&panel_frame_.rgb[start + x * 3U], &below.rgb[start + x * 3U], 3) !=
+                        0;
+                drawn[x] = shown ? 1 : 0;
+                any = any || shown;
+            }
+        }
+        if (!any)
+            continue;
+        auto* out = &surface_.rgb[static_cast<std::size_t>(y) * surface_.width * 3U];
+        for (uint32_t x = 0; x < surface_.width; ++x)
+            if (drawn[columns[x]] != 0)
+                std::memcpy(out + x * 3U, &panel_frame_.rgb[start + columns[x] * 3U], 3);
+    }
+}
+
 void Runtime::compose_panel_over_parent() {
     if (resources_.layout.gadgets.empty())
         return;
-    const auto* parent = panel_parent();
+    const bool enlarged = panel_scale() != 1.0;
+    const auto* parent = enlarged ? &load_game_reduced_ : panel_parent();
     renderer::Surface frame;
     if (parent != nullptr)
         frame = *parent;
@@ -170,7 +331,10 @@ void Runtime::compose_panel_over_parent() {
             static_cast<std::size_t>(right - left) * 3U
         );
     }
-    surface_ = std::move(frame);
+    if (enlarged)
+        panel_frame_ = std::move(frame);
+    else
+        surface_ = std::move(frame);
 }
 
 const oa::PaletteBytes& Runtime::screen_palette() const {

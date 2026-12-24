@@ -1009,12 +1009,17 @@ void Runtime::set_extension_overlays_aside(bool aside) {
 }
 
 ScreenContext Runtime::screen_context(const ScreenInput* input) {
-    return {this, &kRuntimeServices, &assets_, &surface_, match_.get(), input, screen_id(screen_)};
+    // An enlarged panel and the windows over it are drawn on the panel frame.
+    auto* surface = panel_scale() != 1.0 ? &panel_frame_ : &surface_;
+    return {this, &kRuntimeServices, &assets_, surface, match_.get(), input, screen_id(screen_)};
 }
 
 bool Runtime::screen_input_taken(const ScreenInput& input) {
     const auto current = screen_id(screen_);
-    auto context = screen_context(&input);
+    // The screens' windows lie on the panel frame while the panel is enlarged.
+    ScreenInput on_panel = input;
+    to_panel_frame(on_panel.x, on_panel.y);
+    auto context = screen_context(&on_panel);
     for (auto index = screens_.overlay_count; index > 0; --index) {
         auto& overlay = screens_.overlays[index - 1];
         if (overlay.event != nullptr && overlay_applies(overlay, current) &&
