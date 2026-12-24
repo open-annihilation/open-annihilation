@@ -6,13 +6,16 @@
 // mark and name left out in a window; the Locate step's title and button;
 // the setup's scale on a window; the game and copying steps' lists,
 // which scroll when they do not fit and follow the row they show; and the
-// question a changed install asks over the copying step.
+// question a changed install asks over the copying step; the walk by keyboard,
+// its focus always seen and on the buttons as they are drawn.
 
 #include "oa/ui/first_run/first_run.hpp"
 
 #include "oa/data/languages.hpp"
 #include "oa/data/languages/interface_text.hpp"
+#include "oa/formats/fnt.hpp"
 #include "oa/test/check.hpp"
+#include "oa/ui/kit/controls.hpp"
 #include "oa/ui/kit/looks.hpp"
 
 #include <cstddef>
@@ -24,6 +27,7 @@
 #include <tuple>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace {
 
@@ -223,73 +227,6 @@ void check_keys() {
     OA_CHECK(saw_card);
 }
 
-/// The language step opens on Skip with the ring hidden. The first Tab is
-/// Back, Shift+Tab is the last stop, Return with the ring hidden picks the
-/// chosen language, and Return on Next presses it and hides the ring.
-void the_language_step_opens_on_its_first_stop() {
-    Session session;
-    Card english;
-    english.tag = "en";
-    english.own_name = "English";
-    english.english_name = "English";
-    english.kind = CardKind::built_in;
-    english.current = true;
-    Card german;
-    german.tag = "de";
-    german.own_name = "Deutsch";
-    german.english_name = "German";
-    german.kind = CardKind::built_in;
-    session.model.cards = {english, german};
-    session.carousel.selected = 0;
-    oa::ui::first_run::bind(session);
-    oa::ui::kit::Frame frame;
-    frame.area = {0, 0, 1280, 720};
-    frame.size_class = oa::ui::kit::SizeClass::large;
-    const auto scene = oa::ui::first_run::lay_out(session, frame, nullptr);
-    OA_CHECK(scene.list.tab_order.size() >= 2);
-    if (scene.list.tab_order.size() < 2)
-        return;
-    oa::ui::first_run::ensure_focus(session, scene.list);
-    OA_CHECK(session.interaction.focused == oa::ui::first_run::skip_id);
-    OA_CHECK(session.interaction.focused == scene.list.tab_order.front());
-    OA_CHECK(!session.interaction.focus_shown);
-
-    std::ignore = oa::ui::first_run::key(session, scene, oa::ui::kit::Key::tab);
-    OA_CHECK(session.interaction.focused == scene.list.tab_order[1]);
-    OA_CHECK(session.interaction.focused == oa::ui::first_run::back_id);
-    OA_CHECK(session.interaction.focus_shown);
-
-    Session backing = session;
-    backing.interaction = {};
-    backing.focus_ready = false;
-    const auto back_scene = oa::ui::first_run::lay_out(backing, frame, nullptr);
-    oa::ui::first_run::ensure_focus(backing, back_scene.list);
-    std::ignore = oa::ui::first_run::key(backing, back_scene, oa::ui::kit::Key::back_tab);
-    OA_CHECK(backing.interaction.focused == back_scene.list.tab_order.back());
-    OA_CHECK(backing.interaction.focus_shown);
-
-    Session plain = session;
-    plain.interaction = {};
-    plain.focus_ready = false;
-    const auto plain_scene = oa::ui::first_run::lay_out(plain, frame, nullptr);
-    oa::ui::first_run::ensure_focus(plain, plain_scene.list);
-    const auto picked = oa::ui::first_run::key(plain, plain_scene, oa::ui::kit::Key::enter);
-    OA_CHECK(picked.ask == Ask::pick);
-    OA_CHECK(plain.interaction.focused == oa::ui::first_run::skip_id);
-    OA_CHECK(!plain.interaction.focus_shown);
-
-    Session shown = session;
-    shown.interaction = {};
-    shown.focus_ready = false;
-    const auto shown_scene = oa::ui::first_run::lay_out(shown, frame, nullptr);
-    oa::ui::first_run::ensure_focus(shown, shown_scene.list);
-    shown.interaction.focused = oa::ui::first_run::next_id;
-    shown.interaction.focus_shown = true;
-    const auto advanced = oa::ui::first_run::key(shown, shown_scene, oa::ui::kit::Key::enter);
-    OA_CHECK(advanced.ask == Ask::advance);
-    OA_CHECK(!shown.interaction.focus_shown);
-}
-
 /// The language cards are one stop. Tab and Shift+Tab leave them. With the
 /// ring showing, Right still turns the carousel and the focus stays on the
 /// card that comes to the middle.
@@ -314,7 +251,7 @@ void tab_leaves_the_language_cards() {
     frame.size_class = oa::ui::kit::SizeClass::large;
     const auto scene = oa::ui::first_run::lay_out(session, frame, nullptr);
     oa::ui::first_run::ensure_focus(session, scene.list);
-    OA_CHECK(session.interaction.focused == oa::ui::first_run::skip_id);
+    OA_CHECK(session.interaction.focused == oa::ui::first_run::card_id);
     OA_CHECK(!session.interaction.focus_shown);
 
     const oa::ui::kit::Composite* cards = nullptr;
@@ -1342,10 +1279,8 @@ void expect_marked(
     const bool ring_on_face = control != nullptr && slot != nullptr &&
                               control->rect.x == slot->face.x && control->rect.y == slot->face.y &&
                               control->rect.width == slot->face.width;
-    // While the ring is hidden the keyboard focus is the first stop, and the
-    // carousel's own mark is the chosen card.
-    const bool on_first = !scene.list.tab_order.empty() && focused == scene.list.tab_order.front();
-    const bool marked = session.interaction.focus_shown ? on_chosen && ring_on_face : on_first;
+    // The focus is on the chosen card from the start, before a key shows its ring.
+    const bool marked = on_chosen && ring_on_face;
     if (!marked || !ringed || !active_right) {
         std::fprintf(
             stderr,
@@ -1396,14 +1331,9 @@ void check_box_follows_choice() {
             const int32_t before = session.carousel.selected;
             const auto moved = oa::ui::first_run::key(session, scene, pressed);
             OA_CHECK(moved.redraw);
-            // The carousel moves and the ring stays hidden. The keyboard focus
-            // stays on the first stop until a key shows the ring.
+            // The carousel moves, and the focus goes with it and shows its ring.
             OA_CHECK(session.carousel.selected != before);
-            OA_CHECK(!session.interaction.focus_shown);
-            OA_CHECK(
-                !scene.list.tab_order.empty() &&
-                session.interaction.focused == scene.list.tab_order.front()
-            );
+            OA_CHECK(session.interaction.focus_shown);
             oa::ui::first_run::tick(session, oa::ui::kit::carousel_move_ms / 4);
             scene = oa::ui::first_run::lay_out(session, frame, nullptr);
             oa::ui::first_run::ensure_focus(session, scene.list);
@@ -2448,7 +2378,6 @@ void check_changed_question() {
         oa::ui::kit::control_of(scene.list, oa::ui::first_run::changed_leave_id);
     OA_CHECK(skip != nullptr && skip->text == "Skip");
     session.interaction.focused = oa::ui::first_run::changed_leave_id;
-    // The earlier Return hid the ring, and the pointer did not show it again.
     // Return presses Skip only while the ring shows.
     session.interaction.focus_shown = true;
     OA_CHECK(oa::ui::first_run::key(session, scene, oa::ui::kit::Key::enter).ask == Ask::skip);
@@ -2476,6 +2405,260 @@ void check_changed_question() {
 }
 
 namespace {
+
+/// Lays a step out and places the focus, as both hosts do after every change.
+///
+/// @param[in,out] session the session
+/// @param frame the room
+/// @return the scene
+oa::ui::first_run::Scene shown_step(Session& session, const oa::ui::kit::Frame& frame) {
+    auto scene = oa::ui::first_run::lay_out(session, frame, nullptr);
+    oa::ui::first_run::ensure_focus(session, scene.list);
+    return scene;
+}
+
+/// Presses a key on the step as it is laid out now.
+///
+/// @param[in,out] session the session
+/// @param frame the room
+/// @param pressed the key
+/// @return what the setup asked
+Ask press_key(Session& session, const oa::ui::kit::Frame& frame, oa::ui::kit::Key pressed) {
+    const auto scene = shown_step(session, frame);
+    return oa::ui::first_run::key(session, scene, pressed).ask;
+}
+
+/// Shows another step, as a host does.
+///
+/// @param[in,out] session the session
+/// @param step the step
+void go_to(Session& session, Step step) {
+    session.model.step = step;
+    session.focus_ready = false;
+}
+
+/// Tells whether the ring is drawn round a control that takes a press.
+///
+/// @param session the session
+/// @param frame the room
+/// @return true when the player sees where the keys are
+bool focus_is_seen(Session& session, const oa::ui::kit::Frame& frame) {
+    const auto scene = shown_step(session, frame);
+    const auto* focused = oa::ui::kit::control_of(scene.list, session.interaction.focused);
+    return oa::ui::kit::focus_ring_visible(session.interaction) && focused != nullptr &&
+           focused->enabled;
+}
+
+/// Two languages, English in use and chosen.
+///
+/// @return the session
+Session two_languages() {
+    Session session;
+    session.model.cards.resize(2);
+    session.model.cards[0].tag = "en";
+    session.model.cards[0].own_name = "English";
+    session.model.cards[0].current = true;
+    session.model.cards[1].tag = "de";
+    session.model.cards[1].own_name = "Deutsch";
+    oa::ui::first_run::bind(session);
+    return session;
+}
+
+/// The welcome gone through by keyboard: every step opened by a key shows its
+/// ring at once, on the first choice or the button that goes on, and Return
+/// there does what the button says.
+void the_welcome_is_walked_by_keys() {
+    namespace first_run = oa::ui::first_run;
+    namespace kit = oa::ui::kit;
+    for (const int32_t percent : {100, 200}) {
+        kit::Viewport canvas;
+        canvas.width = 1280;
+        canvas.height = 720;
+        canvas.scale_percent = percent;
+        const auto frame = first_run::setup_frame(canvas, percent);
+        Session session = two_languages();
+        std::ignore = shown_step(session, frame);
+        OA_CHECK(session.interaction.focused == first_run::card_id);
+        OA_CHECK(!session.interaction.focus_shown);
+
+        // The first Tab shows where the focus is.
+        OA_CHECK(press_key(session, frame, kit::Key::tab) == Ask::none);
+        OA_CHECK(session.interaction.focused == first_run::card_id);
+        OA_CHECK(focus_is_seen(session, frame));
+        // Return goes on with the language in use, and chooses another one.
+        // It keeps the ring, so the next key goes on from there.
+        OA_CHECK(press_key(session, frame, kit::Key::enter) == Ask::advance);
+        OA_CHECK(press_key(session, frame, kit::Key::right) == Ask::none);
+        OA_CHECK(session.carousel.selected == 1);
+        OA_CHECK(press_key(session, frame, kit::Key::enter) == Ask::pick);
+        OA_CHECK(session.interaction.focused == first_run::card_id + 1);
+        OA_CHECK(focus_is_seen(session, frame));
+        for (int32_t tabs = 0; tabs < 8 && session.interaction.focused != first_run::next_id;
+             ++tabs) {
+            OA_CHECK(press_key(session, frame, kit::Key::tab) == Ask::none);
+            OA_CHECK(focus_is_seen(session, frame));
+        }
+        OA_CHECK(session.interaction.focused == first_run::next_id);
+        OA_CHECK(press_key(session, frame, kit::Key::enter) == Ask::advance);
+
+        go_to(session, Step::online);
+        OA_CHECK(focus_is_seen(session, frame));
+        OA_CHECK(session.interaction.focused == first_run::on_id);
+        OA_CHECK(press_key(session, frame, kit::Key::enter) == Ask::advance);
+        // Down chooses the second. Return on the one left behind chooses it again.
+        OA_CHECK(press_key(session, frame, kit::Key::down) == Ask::choose_off);
+        OA_CHECK(session.interaction.focused == first_run::off_id && !session.model.online_on);
+        OA_CHECK(focus_is_seen(session, frame));
+        OA_CHECK(press_key(session, frame, kit::Key::back_tab) == Ask::none);
+        OA_CHECK(session.interaction.focused == first_run::on_id);
+        OA_CHECK(press_key(session, frame, kit::Key::enter) == Ask::choose_on);
+        OA_CHECK(session.model.online_on && focus_is_seen(session, frame));
+        OA_CHECK(press_key(session, frame, kit::Key::enter) == Ask::advance);
+
+        go_to(session, Step::buttons);
+        OA_CHECK(focus_is_seen(session, frame));
+        OA_CHECK(session.interaction.focused == first_run::start_id);
+        OA_CHECK(press_key(session, frame, kit::Key::back_tab) == Ask::none);
+        OA_CHECK(session.interaction.focused == first_run::back_id);
+        OA_CHECK(press_key(session, frame, kit::Key::enter) == Ask::back);
+        go_to(session, Step::buttons);
+        OA_CHECK(press_key(session, frame, kit::Key::enter) == Ask::advance);
+    }
+
+    // A step opened with the pointer waits for a key before it shows a ring.
+    const auto frame = first_run::setup_frame(1280, 720, 100, true);
+    Session clicked = two_languages();
+    std::ignore = press_key(clicked, frame, kit::Key::tab);
+    const auto scene = shown_step(clicked, frame);
+    const auto* next = kit::control_of(scene.list, first_run::next_id);
+    OA_CHECK(next != nullptr);
+    if (next == nullptr)
+        return;
+    const kit::Point at{next->rect.x + 4, next->rect.y + 4};
+    std::ignore = first_run::pointer(clicked, scene, first_run::PointerKind::down, at, 0);
+    OA_CHECK(
+        first_run::pointer(clicked, scene, first_run::PointerKind::up, at, 0).ask == Ask::advance
+    );
+    go_to(clicked, Step::online);
+    std::ignore = shown_step(clicked, frame);
+    OA_CHECK(!clicked.interaction.focus_shown);
+}
+
+/// Tab goes round every step twice and never stops on what is switched off:
+/// Back on a walk's first step, Next while something is missing.
+void tab_passes_over_what_is_off() {
+    namespace first_run = oa::ui::first_run;
+    namespace kit = oa::ui::kit;
+    const auto frame = first_run::setup_frame(1280, 720, 100, true);
+
+    const struct {
+        Step step;
+        Walk walk;
+        kit::ControlId off; ///< a control that is on the step and takes no press
+    } steps[] = {
+        {Step::language, Walk::welcome, first_run::back_id},
+        {Step::game, Walk::setup, first_run::next_id},
+        {Step::game, Walk::install, first_run::back_id},
+        {Step::copying, Walk::setup, first_run::back_id},
+        {Step::online, Walk::located, first_run::back_id},
+    };
+
+    for (const auto& on : steps) {
+        Session session = two_languages();
+        session.model.step = on.step;
+        session.model.walk = on.walk;
+        session.model.games[0].offered = true;
+        session.model.games[0].ways = true;
+        session.model.copy.running = true;
+        for (const kit::Key way : {kit::Key::tab, kit::Key::back_tab}) {
+            const auto scene = shown_step(session, frame);
+            const auto* off = kit::control_of(scene.list, on.off);
+            OA_CHECK(off != nullptr && !off->enabled);
+            for (std::size_t stop = 0; stop < 2 * scene.list.tab_order.size(); ++stop) {
+                std::ignore = press_key(session, frame, way);
+                OA_CHECK(session.interaction.focused != on.off);
+                OA_CHECK(focus_is_seen(session, frame));
+            }
+        }
+    }
+}
+
+/// A control switched off under the focus gives the focus to what the step
+/// does next: Cancel download while a pack arrives, and the card again after.
+void the_focus_leaves_what_is_switched_off() {
+    namespace first_run = oa::ui::first_run;
+    namespace kit = oa::ui::kit;
+    const auto frame = first_run::setup_frame(1280, 720, 100, true);
+    Session session = two_languages();
+    session.model.cards[1].kind = CardKind::pack;
+    session.model.cards[1].pack = PackState::ready;
+    OA_CHECK(press_key(session, frame, kit::Key::right) == Ask::none);
+    OA_CHECK(session.carousel.selected == 1);
+    OA_CHECK(press_key(session, frame, kit::Key::enter) == Ask::pick);
+    session.model.cards[1].pack = PackState::downloading;
+    OA_CHECK(focus_is_seen(session, frame));
+    OA_CHECK(session.interaction.focused == first_run::cancel_id);
+    session.model.cards[1].kind = CardKind::installed;
+    OA_CHECK(focus_is_seen(session, frame));
+    OA_CHECK(session.interaction.focused == first_run::card_id + 1);
+}
+
+/// Fonts whose every letter is wider than an estimate takes it for.
+///
+/// @return the fonts
+oa::ui::kit::Fonts wide_fonts() {
+    constexpr uint16_t kWide = 14;
+    constexpr uint16_t kTall = 8;
+    oa::ui::kit::Fonts fonts;
+    for (auto* font : {&fonts.regular, &fonts.small}) {
+        font->font.nominal_height = kTall;
+        for (auto& glyph : font->font.glyphs)
+            glyph = oa::formats::fnt::Glyph{
+                kWide,
+                kTall,
+                0,
+                0,
+                std::vector<uint8_t>(std::size_t{kWide} * kTall, 1),
+                std::vector<uint8_t>(std::size_t{kWide} * kTall, 1)
+            };
+    }
+    return fonts;
+}
+
+/// The footer's controls, which take the press and carry the focus ring, are
+/// where the chrome draws its buttons in the game's own fonts.
+void the_footer_is_pressed_where_it_is_drawn() {
+    namespace first_run = oa::ui::first_run;
+    namespace kit = oa::ui::kit;
+    const kit::Fonts fonts = wide_fonts();
+    for (const auto& [width, height, percent] :
+         {std::tuple{1280, 720, 200}, std::tuple{1280, 720, 100}, std::tuple{1920, 1080, 200}}) {
+        kit::Viewport canvas;
+        canvas.width = width;
+        canvas.height = height;
+        canvas.scale_percent = percent;
+        const auto frame = first_run::setup_frame(canvas, percent);
+        for (const Step step : {Step::language, Step::online}) {
+            Session session = two_languages();
+            session.model.step = step;
+            const auto scene = first_run::lay_out(session, frame, &fonts);
+            const kit::SetupButtons drawn = kit::setup_buttons(&fonts, footer_of(scene));
+            OA_CHECK(drawn.back.width > kit::setup_buttons(nullptr, footer_of(scene)).back.width);
+            const std::pair<kit::ControlId, kit::Rect> buttons[] = {
+                {first_run::skip_id, drawn.skip},
+                {first_run::back_id, drawn.back},
+                {first_run::next_id, drawn.next},
+            };
+            for (const auto& [id, rect] : buttons) {
+                const auto* control = kit::control_of(scene.list, id);
+                OA_CHECK(
+                    control != nullptr && control->rect.x == rect.x && control->rect.y == rect.y &&
+                    control->rect.width == rect.width && control->rect.height == rect.height
+                );
+            }
+        }
+    }
+}
 
 /// While the list of languages is read, the line under the cards says so. It
 /// says that the list could not be read only once that is known.
@@ -2583,7 +2766,10 @@ int main() {
     check_coaches(oa::ui::kit::SizeClass::large, 1280, 720, false);
     check_coaches(oa::ui::kit::SizeClass::large, 1280, 720, true);
     check_keys();
-    the_language_step_opens_on_its_first_stop();
+    the_welcome_is_walked_by_keys();
+    tab_passes_over_what_is_off();
+    the_focus_leaves_what_is_switched_off();
+    the_footer_is_pressed_where_it_is_drawn();
     tab_leaves_the_language_cards();
     check_wrap_click_and_buttons();
     check_lookup();

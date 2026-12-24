@@ -151,7 +151,9 @@ CoachCards place_coaches(
     CoachCards cards;
     const kit::Rect library_avoid[] = {blocked, settings_button};
     cards.library = place_one(room, library_button, card_width, library_height, library_avoid, 2);
-    const kit::Rect settings_avoid[] = {blocked, library_button, cards.library};
+    // The first of these it meets is the first it is placed under, so it stands
+    // right below the Library card, not below the taller panel.
+    const kit::Rect settings_avoid[] = {cards.library, library_button, blocked};
     cards.settings =
         place_one(room, settings_button, card_width, settings_height, settings_avoid, 3);
     return cards;

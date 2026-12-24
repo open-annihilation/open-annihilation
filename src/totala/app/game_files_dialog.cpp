@@ -20,6 +20,7 @@
 #include "oa/present/game_text.hpp"
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/theme.hpp"
 
@@ -380,6 +381,22 @@ struct DialogPlace {
     return numerator % denominator < 0 ? quotient - 1 : quotient;
 }
 
+/// Returns a viewport as the kit's layouts take it.
+///
+/// @param viewport the window's pixels, density and safe area
+/// @return the canvas, at 100%
+[[nodiscard]] oa::ui::kit::Viewport
+canvas_of(const oa::ui::game_files::Viewport& viewport) noexcept {
+    oa::ui::kit::Viewport canvas;
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    canvas.density = viewport.px_per_point;
+    canvas.safe = {
+        viewport.safe.left, viewport.safe.top, viewport.safe.right, viewport.safe.bottom
+    };
+    return canvas;
+}
+
 /// Places the dialog on a viewport as the OA layer places its screens: at
 /// the scale the Interface size chooses (oa::ui::kit::layer_viewport: the
 /// chosen step, or the Auto scale, with 150% among Auto's steps while
@@ -400,13 +417,7 @@ struct DialogPlace {
     bool offer_fractional
 ) noexcept {
     namespace kit = oa::ui::kit;
-    kit::Viewport canvas;
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    canvas.density = viewport.px_per_point;
-    canvas.safe = {
-        viewport.safe.left, viewport.safe.top, viewport.safe.right, viewport.safe.bottom
-    };
+    kit::Viewport canvas = canvas_of(viewport);
     const int32_t room_width = canvas.width - canvas.safe.left - canvas.safe.right;
     const int32_t room_height = canvas.height - canvas.safe.top - canvas.safe.bottom;
     int32_t chosen_percent = settings::interface_size_percent(size);
@@ -558,6 +569,22 @@ text_font::Family game_files_text_family(const std::optional<fs::path>& preferen
     if (current.look != settings::Look::modern)
         return text_font::Family::sans;
     return text_font::Family::interface;
+}
+
+int32_t setup_interface_percent(const std::optional<fs::path>& preferences_file) {
+    settings::Inputs inputs{};
+    inputs.players_own_profile = !preferences_file.has_value();
+    const settings::EngineSettings current =
+        settings::read_settings(load_preferences(preference_file(preferences_file)), inputs, false);
+    return settings::layer_interface_percent(current.interface_size, true);
+}
+
+int32_t setup_window_scale(
+    const oa::ui::game_files::Viewport& viewport, int32_t interface_percent
+) noexcept {
+    const oa::ui::kit::Viewport canvas =
+        oa::ui::kit::layer_viewport(canvas_of(viewport), interface_percent);
+    return oa::ui::first_run::setup_frame(canvas, interface_percent).scale_percent;
 }
 
 void install_game_files_language(

@@ -317,6 +317,9 @@ struct Model {
     /// and on the welcome a player who already has the game sees. The same
     /// word on every step of the walk.
     Leave leave{Leave::skip};
+    /// A key opened this walk, as when the setup's window went on over the
+    /// menu, so its first step shows the focus ring.
+    bool opened_by_key{};
     std::vector<Card> cards{};                 ///< the carousel, built-in languages then packs
     std::array<GameOffer, most_games> games{}; ///< the games the game step offers
     CopyView copy{};                           ///< the copying step
@@ -428,6 +431,8 @@ struct Session {
     kit::Interaction interaction{}; ///< the pointer and the focus
     uint32_t pulse_ms{};            ///< how long Start playing has been pulsing
     bool focus_ready{};             ///< the focus has been placed for this step
+    /// The player's last press was a key, so the next step opens with its ring.
+    bool by_keys{};
     /// Milliseconds left before Continue presses itself. Negative means the
     /// countdown is not running. Zero means the moment has come.
     int32_t copy_continue_ms{-1};
@@ -698,13 +703,15 @@ bool stop_copy_continue(Session& session) noexcept;
 /// @param[in,out] session the session
 void reset_copy_continue(Session& session) noexcept;
 
-/// Places the focus on the step's first tab stop, once per step, with the
-/// ring hidden unless `show` is set. On the language step a focus that is
-/// already on a card follows the card the carousel turns to.
+/// Places the focus once per step: on the choice that is made now, or on the
+/// button that goes on. The ring shows when a key opened the step, or
+/// when `show` is set. On the language step a focus that is already on a card
+/// follows the card the carousel turns to. A focus on a control that is
+/// switched off moves to the one the step opens on.
 ///
 /// @param[in,out] session the session
 /// @param list the scene's controls
-/// @param show true draws the ring on that first stop
+/// @param show true draws the ring however the step was opened
 void ensure_focus(Session& session, const kit::DisplayList& list, bool show = false);
 
 /// Where a finger is.
@@ -738,7 +745,10 @@ enum class PointerKind : uint8_t {
 /// game step and the online step, and cancels a copy that is still running.
 /// On the game step of an install, which has no step before it, Escape is
 /// Cancel.
-/// On the buttons step Escape and Enter finish the walk. While a list of the
+/// On the buttons step Escape and Enter finish the walk, but Enter on Back
+/// goes back. The first key shows the focus ring, and Tab does nothing more
+/// then; the ring stays after Enter. Enter on the language in use, or on the
+/// online choice that is on, goes on as Next does. While a list of the
 /// game or copying step does not fit, Page Up, Page Down, Home and End
 /// scroll it, and on the copying step Up and Down do too.
 ///

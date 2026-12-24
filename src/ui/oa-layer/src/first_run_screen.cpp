@@ -124,6 +124,7 @@ bool replace(Kept& kept, const Value& value) {
 FirstRunScreen::FirstRunScreen(const OaLayer& layer, first_run::Model opening, Host host)
     : layer_(layer), host_(std::move(host)), ticked_(now()) {
     session_.model = std::move(opening);
+    session_.by_keys = session_.model.opened_by_key;
     session_.model.sample_text = oa::ui::library::TextHooks{nullptr, sample_word};
     session_.model.sample_games = oa::ui::game_switch::current_games();
     session_.model.sample_engine = oa::app::content::this_engine_rules().engine;

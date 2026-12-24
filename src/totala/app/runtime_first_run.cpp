@@ -629,6 +629,7 @@ std::unique_ptr<FirstRunScreen> FirstRunHost::make_screen(Runtime& runtime, firs
     // window chose, or Quit when this is the first start.
     opening.leave =
         opening.walk == first_run::Walk::welcome ? first_run::Leave::skip : setup_menu_leave();
+    opening.opened_by_key = opening.walk != first_run::Walk::welcome && setup_menu_by_keys();
     const auto pages = std::make_shared<Pages>(runtime);
     FirstRunScreen::Host host;
     host.choose_online = [&runtime](bool on) { apply_online(runtime, on); };

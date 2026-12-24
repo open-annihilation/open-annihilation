@@ -26,7 +26,6 @@
 #include "oa/platform/preferences.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/text_font.hpp"
-#include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/folder_chooser.hpp"
 #include "oa/ui/game_files.hpp"
 #include "oa/ui/kit/text.hpp"
@@ -406,6 +405,7 @@ class ChooserScreen {
         else
             use_game_files_language_fonts(*fonts_);
         text_family_ = game_files_text_family(options_.preferences_file);
+        interface_percent_ = setup_interface_percent(options_.preferences_file);
         show_focus_ = read_always_show_focus(
             options_.preferences_file.value_or(oa::platform::preferences::default_file())
         );
@@ -1301,15 +1301,7 @@ class ChooserScreen {
     /// Lays the chooser out from the model and the state now.
     void lay_out_now() {
         // As large as the setup's steps, which it opens from.
-        constexpr double kWhole = 100.0;
-        const auto least =
-            static_cast<int32_t>(std::lround(static_cast<double>(viewport_.px_per_point) * kWhole));
-        model_.scale_percent = oa::ui::first_run::setup_scale_percent(
-            viewport_.width - viewport_.safe.left - viewport_.safe.right,
-            viewport_.height - viewport_.safe.top - viewport_.safe.bottom,
-            least,
-            true
-        );
+        model_.scale_percent = setup_window_scale(viewport_, interface_percent_);
         layout_ = chooser::lay_out(
             model_, ui_, viewport_, game_files_measure(fonts_.get(), text_family_)
         );
@@ -1358,6 +1350,8 @@ class ChooserScreen {
         static_cast<void>(frame_.show(canvas_, render_state_, host_));
     }
 
+    /// The Interface size the chooser follows (setup_interface_percent).
+    int32_t interface_percent_{};
     /// The family the text is drawn in: Barlow in the modern look (game_files_text_family).
     text_font::Family text_family_{text_font::Family::sans};
     const Options& options_;   ///< the parsed command line

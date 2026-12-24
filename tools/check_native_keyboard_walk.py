@@ -124,7 +124,6 @@ LIBRARY = [
 ]
 WELCOME = [
     "first-run.language.skip",
-    "first-run.language.back",
     "first-run.language.next",
     "first-run.language.previous",
     "first-run.language.card.en",
@@ -408,7 +407,7 @@ def expect_mutators(order):
 
 
 def expect_welcome(order):
-    """Skip, the language move, the English card and the next card."""
+    """Skip, Next, the language move, the English card and the next card. Back is off."""
     expect_one("welcome", order, (WELCOME,))
 
 

@@ -243,6 +243,9 @@ struct SwitchHooks {
     /// this game up on this start, so its welcome counts on from there. Null
     /// is no.
     bool (*setup_continues)(){};
+    /// Tells whether that setup ended with a key, so the welcome opens with
+    /// its focus ring. Null is no.
+    bool (*setup_by_keys)(){};
     /// Settings' Game Content. Without functions the page lists no files.
     GameContentHooks game_content{};
     /// The check for a new release and Settings' Updates.

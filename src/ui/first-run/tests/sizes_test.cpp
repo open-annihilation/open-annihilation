@@ -66,7 +66,7 @@ struct Window {
     int32_t button_height{}; ///< a footer button's least height
     int32_t text_points{};   ///< the body text's least size
     /// The Interface size the player chose, in percent, over a game's menu;
-    /// 0 lays the setup out as the pre-game window does.
+    /// 0 lays the setup out as Auto does.
     int32_t interface_percent{};
 };
 
@@ -80,8 +80,10 @@ constexpr Window kWindows[] = {
     // times that size. 640 by 480 has no room for twice.
     {640, 480, 1, "640x480 at 100%", 52, 17, 10, 100},
     {1920, 1080, 1, "1920x1080 at 100%", 52, 17, 10, 100},
+    {1280, 720, 1, "1280x720 at 100%", 52, 17, 10, 100},
     {2560, 1080, 1, "2560x1080 at 100%", 52, 17, 10, 100},
     {640, 480, 1, "640x480 at 200%", 52, 17, 10, 200},
+    {1280, 720, 1, "1280x720 at 200%", 104, 34, 20, 200},
     {1920, 1080, 1, "1920x1080 at 200%", 104, 34, 20, 200},
     {2560, 1080, 1, "2560x1080 at 200%", 104, 34, 20, 200},
 };
@@ -1199,6 +1201,36 @@ void check_buttons(text_font::FontStack* fonts, const Window& window, const char
             OA_CHECK(false);
         }
     }
+    // Both cards keep the step's card's distance from the window's edges, at
+    // the width their words were laid out for.
+    constexpr int32_t kMargin = kit::compact_metrics.padding;
+    const kit::Rect clear{kMargin, kMargin, room.width - 2 * kMargin, room.height - 2 * kMargin};
+    for (const kit::Rect& coach : {scene.coach_library, scene.coach_settings}) {
+        const bool stands_clear =
+            kit::wholly_in(coach, clear) &&
+            coach.width == std::min(first_run::coach_card_width(frame.size_class), clear.width);
+        if (!stands_clear)
+            std::fprintf(
+                stderr,
+                "%s: a card at %d,%d, %d by %d, in a window of %d by %d\n",
+                where.c_str(),
+                coach.x,
+                coach.y,
+                coach.width,
+                coach.height,
+                room.width,
+                room.height
+            );
+        OA_CHECK(stands_clear);
+    }
+    // Settings' card is no further from its button than below the Library's card.
+    OA_CHECK(
+        scene.coach_settings.y <=
+        std::max(
+            scene.coach_library.y + scene.coach_library.height,
+            session.model.settings_button.y + session.model.settings_button.height
+        ) + kit::coach_gap
+    );
     int32_t under = card->rect.y;
     for (const kit::Item& item : scene.list.items) {
         if (item.role != kit::Role::text || !kit::wholly_in(item.rect, card->rect))

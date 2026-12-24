@@ -781,9 +781,9 @@ def first_start(game):
     folders = {name: os.environ[key] for name, key in
                (("totala", "OA_GAME_DIR"), ("kingdoms", "OA_KINGDOMS_GAME_DIR"))}
     tab, press, back = (tap("key", name) for name in ("tab", "accept", "cancel"))
-    # The language step opens on Quit, and Next is two stops on. The game
-    # step opens on the first game's tick, with its ways after it.
-    language = tab * 2 + press
+    # The language step opens on the language in use, and Return goes on with it.
+    # The game step opens on the first game's tick, with its ways after it.
+    language = press
     locate = press + tab + press
     both = dict(events=language + locate + tab * 3 + locate + tab * 5 + press,
                 locate=[folders["totala"], folders["kingdoms"]])
@@ -954,9 +954,9 @@ def copy_kingdoms_from(game, image):
             chosen = root / "disc"
             chosen.mkdir()
             link_or_copy(image, chosen / image.name)
-        # Next on the language; Kingdoms' tick; its second way; Locate another;
+        # The language in use; Kingdoms' tick; its second way; Locate another;
         # then Copy the game, and Continue once the copy is checked.
-        events = (tab * 2 + press + tab + press + tab * 2 + press + tab * 2 + press)
+        events = (press + tab + press + tab * 2 + press + tab * 2 + press)
         script.write_text(json.dumps(dict(
             setup=dict(events=events + SETUP_COPY_KEYS, locate=[str(chosen)],
                        snapshot=str(root / "setup.png")),
@@ -989,10 +989,12 @@ def install_copies(game):
 
     tab, press = tap("key", "tab"), tap("key", "accept")
     # The second way; Locate another, two stops on; then, from the place, Copy the game.
-    copies = tab + press + tab * 2 + press + tab * 4 + press
+    # A press of the pointer opened the setup, so the first Tab only shows the focus. Back
+    # takes no press here, and Tab passes over it.
+    copies = tab * 2 + press + tab * 2 + press + tab * 3 + press
 
-    # Kingdoms over Total Annihilation. The copying step opens on Cancel, which
-    # Tab comes round to again; it goes back to the game once the copy is made.
+    # Kingdoms over Total Annihilation. The copying step opens on Continue, and
+    # Tab comes round to Cancel; it goes back to the game once the copy is made.
     with tempfile.TemporaryDirectory(dir=os.getcwd()) as home:
         root, env, prefs = fresh_home(home)
         env.pop("OA_KINGDOMS_GAME_DIR", None)
@@ -1002,7 +1004,7 @@ def install_copies(game):
                          f'"open-annihilation.setup-folder" "{env["OA_GAME_DIR"]}"\n')
         source, player, script = small_kingdoms(root), root / "player", root / "input.json"
         script.write_text(json.dumps(dict(setup=dict(
-            events=copies + tab * 3 + press, locate=[str(source)], snapshot=str(root / "setup.png")
+            events=copies + tab + press, locate=[str(source)], snapshot=str(root / "setup.png")
         ))), encoding="utf-8")
         command = [game, "--skip-intro", "--mute", "--resolution", "640x480",
                    "--preferences-file", str(prefs), "--user-folder", str(player),
@@ -1135,7 +1137,7 @@ def install_from_switcher(game):
         script = root / "input.json"
         tab, press = tap("key", "tab"), tap("key", "accept")
         script.write_text(json.dumps(dict(
-            setup=dict(events=press + tab * 5 + press, locate=[located]),
+            setup=dict(events=press + tab * 4 + press, locate=[located]),
             steps=[dict(frame=2, events=tap("touch", "accept", (544, 36))),
                    dict(frame=3, events=tap("touch", "accept", (505, 150)))]
         )), encoding="utf-8")

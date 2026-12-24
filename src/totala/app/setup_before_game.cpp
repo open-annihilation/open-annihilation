@@ -108,6 +108,7 @@ struct Resume {
     bool copied{false};                             ///< a copy or a demo was made
     bool copy_shown{false};                         ///< the copying step showed that copy
     std::array<bool, game_count> set_up{};          ///< the games whose menus have not opened since
+    bool by_keys{false};                            ///< a key ended that window
     bool leave_set{false};                          ///< leave was chosen for the window that ran
     first_run::Leave leave{first_run::Leave::quit}; ///< that window's left button
 };
@@ -1955,18 +1956,15 @@ void absorb_render_safe(SDL_Renderer* renderer, oa::ui::game_files::Viewport& vi
     viewport.safe.bottom = std::max(viewport.safe.bottom, bottom);
 }
 
-/// The frame the window is laid out in: the safe pixels, at the setup's
-/// scale for them (first_run::setup_scale_percent, never below the window's
-/// density), shrunk so the drawing cannot pass the canvas. The window is
-/// drawn on the smooth form, so the scale may be a fraction.
+/// The frame the window is laid out in: the safe pixels, at the scale the
+/// steps over a game's menu have (setup_window_scale), shrunk so the drawing
+/// cannot pass the canvas.
 ///
 /// @param viewport the window's pixels, density and safe area
+/// @param interface_percent the Interface size (setup_interface_percent)
 /// @return the frame
-kit::Frame frame_of_window(const oa::ui::game_files::Viewport& viewport) {
-    const float density = viewport.px_per_point > 0.F ? viewport.px_per_point : 1.F;
-    int32_t least = static_cast<int32_t>(std::lround(static_cast<double>(density) * 100.0));
-    if (least < 100)
-        least = 100;
+kit::Frame
+frame_of_window(const oa::ui::game_files::Viewport& viewport, int32_t interface_percent) {
     int32_t safe_left = std::max(viewport.safe.left, 0);
     int32_t safe_top = std::max(viewport.safe.top, 0);
     int32_t safe_right = std::max(viewport.safe.right, 0);
@@ -1981,7 +1979,7 @@ kit::Frame frame_of_window(const oa::ui::game_files::Viewport& viewport) {
         inner_width = std::max(viewport.width, 0);
         inner_height = std::max(viewport.height, 0);
     }
-    const int32_t scale = first_run::setup_scale_percent(inner_width, inner_height, least, true);
+    const int32_t scale = setup_window_scale(viewport, interface_percent);
     kit::Frame frame;
     frame.scale_percent = scale;
     frame.area.x = origin_at_most(safe_left, scale);
@@ -2246,8 +2244,7 @@ void drive_setup_window_check(
         drive.phase = SetupWindowDrive::Phase::cards;
         return;
     case SetupWindowDrive::Phase::cards: {
-        // The step opens on its first stop with no ring. Tab shows the ring
-        // and moves it on, to the cards the arrows turn.
+        // The step opens on the chosen card with no ring, and Tab shows it.
         const kit::ControlId focused = session.interaction.focused;
         if (session.interaction.focus_shown && focused >= first_run::card_id &&
             focused < first_run::source_id) {
@@ -2748,7 +2745,8 @@ SetupBefore run_setup_before_game(
         throw std::runtime_error("setup window check: the window did not take 1280x720");
     if (read_window_viewport(display.window, display.renderer, viewport))
         absorb_render_safe(display.renderer, viewport);
-    kit::Frame room = frame_of_window(viewport);
+    const int32_t interface_percent = setup_interface_percent(options.preferences_file);
+    kit::Frame room = frame_of_window(viewport, interface_percent);
     // The window's own title bar names the game; full screen has none.
     const auto follow_window_mode = [&] {
         const bool windowed = (SDL_GetWindowFlags(display.window) & SDL_WINDOW_FULLSCREEN) == 0;
@@ -2991,7 +2989,7 @@ SetupBefore run_setup_before_game(
         if (read_window_viewport(display.window, display.renderer, viewport))
             dirty = true;
         absorb_render_safe(display.renderer, viewport);
-        const kit::Frame fitted = frame_of_window(viewport);
+        const kit::Frame fitted = frame_of_window(viewport, interface_percent);
         if (fitted.area.x != room.area.x || fitted.area.y != room.area.y ||
             fitted.area.width != room.area.width || fitted.area.height != room.area.height ||
             fitted.scale_percent != room.scale_percent) {
@@ -3170,6 +3168,8 @@ SetupBefore run_setup_before_game(
     release_picked_sources();
     if (ended == SetupBefore::not_run)
         ended = SetupBefore::quit;
+    if (!installing)
+        resume_state().by_keys = session.by_keys;
     if (display.script)
         walk.finish();
     if (progress_hold.shown && !progress_hold.closed) {
@@ -3194,6 +3194,10 @@ first_run::Leave setup_menu_leave() noexcept {
     if (resume_state().leave_set)
         return resume_state().leave;
     return first_run::Leave::quit;
+}
+
+bool setup_menu_by_keys() noexcept {
+    return resume_state().by_keys;
 }
 
 bool setup_continues_in(GameId game) noexcept {

@@ -67,9 +67,10 @@ that same 960 by 540 room larger, so the words, the footer's buttons and
 the cards grow together: by four thirds in a 1280 by 720 window, and
 twice in a 1920 by 1080 one, whatever the display's pixel density. The
 footer's buttons are then at least 69 by 22 and 104 by 34 points, and the
-small text 13 and 20 points. Over the main menu the setup grows the same
-way while the Interface size is Auto, on whole steps when the modern
-fonts are off. An Interface size chosen in Settings is kept as it is.
+small text 13 and 20 points. That is while the Interface size is Auto; over
+the main menu it goes on whole steps when the modern fonts are off. An
+Interface size chosen in Settings is kept as it is, in the setup's own
+window, in the folder locator it opens and over the main menu alike.
 
 The title is "Welcome to Open Annihilation" and the line under it is
 "Choose your language."
@@ -96,9 +97,8 @@ rule, so the lines do not meet the cards as a table.
 The card in the middle is the one the step marks: the accent ring once
 it faces the player and, while the step speaks its language, the accent
 badge and the **Active** pill. The cards are one stop. Tab and
-Shift+Tab leave them. While the ring is hidden the keyboard focus is
-Skip, the first stop. While the ring is on a card it is the middle
-card. Left and Right, a controller, the wheel, the arrows and a press
+Shift+Tab leave them. The step opens with the keyboard focus on the
+middle card, and the first key shows its ring. Left and Right, a controller, the wheel, the arrows and a press
 on a side card all move that mark with the carousel, at every moment of
 the move. The language
 in use loses it while another card is chosen, and its pill then says
@@ -420,7 +420,7 @@ Settings is where you change how Open Annihilation looks and plays.
 Everything else on this menu is the game's own."
 **Back** returns to online features. **Start playing** finishes the walk.
 This step has no **Skip** or **Quit**. Escape and Enter do what **Start playing**
-does.
+does, except Enter while the focus is on **Back**.
 
 The logo and the intro play after that finish, or after **Skip setup** when
 the walk will not return, and before the menu can be used. They do not play
@@ -468,10 +468,14 @@ stays hidden in a headless check, in a run that names `--preferences-file`,
 
 ## Keys and controllers
 
-Tab and the arrows move between the controls. Enter, or A on a controller,
-presses the one with the focus. Escape, or B, is **Back** on the online
+Tab and the arrows move between the controls, and pass over a button that is
+switched off. Every step opens with the focus on the choice that is made
+now, or on the button that goes on. The first key shows the focus ring
+there, and a step that a key opened shows it at once. Enter, or A on a
+controller, presses the control with the focus. On the language in use, and
+on the online choice that is on, it goes on to the next step. Escape, or B, is **Back** on the online
 step, and does nothing on the first step of a walk. On the last step Escape and Enter
-finish the walk, as **Start playing** does. On the language step the
+finish the walk, as **Start playing** does, but Enter on **Back** goes back. On the language step the
 cards are one stop, so Tab and Shift+Tab leave them. The shoulder
 buttons, the wheel and the arrows still move the carousel one card,
 wrapping at either end.

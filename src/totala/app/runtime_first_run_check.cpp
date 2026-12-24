@@ -536,8 +536,7 @@ void Runtime::check_first_run() {
         LayerScreen* screen = setup();
         require(screen != nullptr, "the setup is not showing");
         const kit::DisplayList display = screen->display_list();
-        // Left and Right turn the carousel. The focus stays on the first stop,
-        // so the card in the middle is the carousel's chosen card.
+        // Left and Right turn the carousel, and the focus goes with the card.
         int32_t chosen = -1;
         for (const kit::Item& item : display.items) {
             if (const auto* carousel = std::get_if<kit::CarouselLook>(&item.look)) {

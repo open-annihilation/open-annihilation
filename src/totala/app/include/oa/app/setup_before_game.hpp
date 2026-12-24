@@ -143,6 +143,12 @@ void setup_welcome_again() noexcept;
 /// @return the word for every step of that continuation
 [[nodiscard]] oa::ui::first_run::Leave setup_menu_leave() noexcept;
 
+/// Tells whether the setup's window ended with a key, so its last steps over
+/// the menu open with the focus ring.
+///
+/// @return true after a key; false after a press of the pointer
+[[nodiscard]] bool setup_menu_by_keys() noexcept;
+
 /// Tells, once, whether the setup on this start set a game up, so the welcome
 /// over that game's own menu goes on with the setup's last two steps.
 ///

@@ -742,7 +742,9 @@ void add_chrome(
     const kit::SetupChromeLook look =
         chrome_look(session, width, height, back_enabled, next_enabled, language);
     kit::add_setup_chrome(scene.list, {0, 0}, look);
-    const kit::SetupButtons buttons = kit::setup_buttons(nullptr, look);
+    // Measured in the fonts the chrome is drawn in, so a press and the focus
+    // ring are on the button the player sees.
+    const kit::SetupButtons buttons = kit::setup_buttons(fonts, look);
     const Step step = session.model.step;
     if (!look.next_enabled)
         add_missing_line(scene, buttons, next_missing(session.model, language), step, fonts);
@@ -907,14 +909,15 @@ kit::ControlId game_target(const Model& model) noexcept {
     return next_id;
 }
 
-/// The control Return and Space act on before a key has shown the ring: the
-/// card, source, online choice or footer button the step opened on.
+/// The control a step opens on, which Return and Space act on before a key
+/// has shown the ring: the choice that is made now, or the button that goes on.
 ///
 /// @param session the session
 /// @return that control
 kit::ControlId opening_target(const Session& session) noexcept {
+    // No card takes a press while a pack is arriving.
     if (session.model.step == Step::language)
-        return card_id + session.carousel.selected;
+        return download_busy(session.model) ? cancel_id : card_id + session.carousel.selected;
     // A question's default is the button it marks.
     if (session.model.step == Step::game && session.model.check)
         return check_id + session.model.check->marked;
@@ -929,6 +932,44 @@ kit::ControlId opening_target(const Session& session) noexcept {
         !session.model.copy.checked)
         return changed_choose_id;
     return next_id;
+}
+
+/// Tells whether the focus is on a choice that is already made: the language
+/// in use, or the online choice that is on.
+///
+/// @param session the session
+/// @return true when choosing it again would change nothing
+bool on_made_choice(const Session& session) noexcept {
+    const kit::ControlId focused = session.interaction.focused;
+    if (session.model.step == Step::online)
+        return focused == (session.model.online_on ? on_id : off_id);
+    const int32_t chosen = chosen_card(session);
+    return session.model.step == Step::language && chosen >= 0 && focused == card_id + chosen &&
+           session.model.cards[static_cast<std::size_t>(chosen)].current;
+}
+
+/// Tells whether a control is on the step and takes a press.
+///
+/// @param list the step's controls
+/// @param id the control
+/// @return true when it takes a press
+bool takes_press(const kit::DisplayList& list, kit::ControlId id) noexcept {
+    const kit::Control* control = kit::control_of(list, id);
+    return control != nullptr && control->enabled;
+}
+
+/// Takes the stops that take no press out of Tab's order.
+///
+/// @param[in,out] list the step's controls
+void pass_over_disabled(kit::DisplayList& list) {
+    std::erase_if(list.tab_order, [&list](kit::ControlId stop) {
+        const auto group = std::ranges::find(list.composites, stop, &kit::Composite::id);
+        if (group == list.composites.end())
+            return !takes_press(list, stop);
+        return std::ranges::none_of(group->parts, [&list](kit::ControlId part) {
+            return takes_press(list, part);
+        });
+    });
 }
 
 /// Moves the carousel one card, wrapping from either end when it has more than one.
@@ -2596,7 +2637,15 @@ void lay_buttons(
 ) {
     const int32_t width = frame.area.width;
     const int32_t height = frame.area.height;
-    const kit::Rect room{0, 0, width, height};
+    // The cards keep the panel's distance from the window's edges. The points
+    // cover a last part of a point, which the window cuts off.
+    constexpr int32_t kMargin = kit::compact_metrics.padding;
+    const kit::Rect room{
+        kMargin,
+        kMargin,
+        std::max(width - 2 * kMargin, int32_t{0}),
+        std::max(height - 2 * kMargin, int32_t{0})
+    };
     const StepPlace place = step_place(session.model.step, session.model.walk);
     kit::StepLook step;
     step.name = std::string(interface_text(place.name));
@@ -2653,8 +2702,8 @@ void lay_buttons(
         "your files."
     );
     int32_t card_width = coach_card_width(frame.size_class);
-    if (card_width > width - 16)
-        card_width = std::max(width - 16, int32_t{80});
+    if (card_width > room.width)
+        card_width = std::max(room.width, int32_t{80});
     const int32_t library_height = coach_height(fonts, card_width, library_body);
     const int32_t settings_height = coach_height(fonts, card_width, settings_body);
     const CoachCards coaches = place_coaches(
@@ -3140,6 +3189,130 @@ bool copy_is_clear(const CopyView& copy) noexcept {
     return true;
 }
 
+/// Takes a key with the focus where the ring shows it.
+///
+/// @param[in,out] session the session
+/// @param scene the layout
+/// @param pressed the key
+/// @return what the setup did
+Outcome take_key(Session& session, const Scene& scene, kit::Key pressed) {
+    if (pressed != kit::Key::escape)
+        kit::show_ring_for_key(session.interaction);
+    Outcome outcome;
+    if (stop_copy_continue(session))
+        outcome.redraw = true;
+    // On the last step both keys finish the walk. Return on Back goes back.
+    if (session.model.step == Step::buttons &&
+        (pressed == kit::Key::escape ||
+         (pressed == kit::Key::enter && session.interaction.focused != back_id))) {
+        outcome.ask = Ask::advance;
+        return outcome;
+    }
+    // A list that does not fit scrolls under the paging keys, and on the
+    // copying step, whose list holds no control, under Up and Down too.
+    if (list_of(session) != nullptr && scene.list_scroll.limit > 0) {
+        const kit::ScrollArea& area = scene.list_scroll;
+        const bool copying = session.model.step == Step::copying;
+        const int32_t now = list_offset(session, scene);
+        bool scrolls = true;
+        int32_t wanted = now;
+        if (pressed == kit::Key::page_up)
+            wanted = now - area.page_step;
+        else if (pressed == kit::Key::page_down)
+            wanted = now + area.page_step;
+        else if (pressed == kit::Key::home)
+            wanted = 0;
+        else if (pressed == kit::Key::end)
+            wanted = area.limit;
+        else if (copying && pressed == kit::Key::up)
+            wanted = now - list_step;
+        else if (copying && pressed == kit::Key::down)
+            wanted = now + list_step;
+        else
+            scrolls = false;
+        if (scrolls) {
+            if (scroll_list_to(session, scene, wanted))
+                outcome.redraw = true;
+            return outcome;
+        }
+    }
+    if (pressed == kit::Key::escape && session.model.step == Step::game && session.model.check)
+        return activate(session, scene, check_id + session.model.check->cancel_button);
+    if (pressed == kit::Key::escape) {
+        if (session.model.step == Step::copying && !session.model.copy.checked)
+            outcome.ask = Ask::cancel_copy;
+        else
+            outcome.ask = back_ask(session.model);
+        return outcome;
+    }
+    if (session.model.step == Step::game &&
+        (pressed == kit::Key::up || pressed == kit::Key::down || pressed == kit::Key::left ||
+         pressed == kit::Key::right)) {
+        // The arrows choose among one game's places while the focus is there.
+        const kit::ControlId at = session.interaction.focused;
+        const PlaceSpot spot =
+            at >= source_id && at < way_id ? place_at(session.model, at - source_id) : PlaceSpot{};
+        if (spot.index >= 0) {
+            const GameOffer& offer = session.model.games[spot.game];
+            const auto count = static_cast<int32_t>(offer.sources.size());
+            const int32_t next = kit::choice_step(std::max(offer.source, 0), count, pressed);
+            if (next != offer.source)
+                return activate(
+                    session, scene, source_id + first_row(session.model, spot.game) + next
+                );
+        }
+    }
+    const kit::ControlId focused = session.interaction.focused;
+    // On a card, Left and Right still turn the carousel and
+    // the focus follows the card that comes to the middle. The grid does
+    // not wrap, and the carousel does.
+    const bool on_card = focused >= card_id && focused < source_id;
+    if (session.model.step == Step::language && on_card &&
+        (pressed == kit::Key::left || pressed == kit::Key::right)) {
+        if (step_carousel(session.carousel, pressed == kit::Key::right)) {
+            follow_chosen(session);
+            outcome.redraw = true;
+        }
+        return outcome;
+    }
+    const bool on_choice = focused == on_id || focused == off_id;
+    if (session.model.step == Step::online && on_choice &&
+        (pressed == kit::Key::up || pressed == kit::Key::down || pressed == kit::Key::left ||
+         pressed == kit::Key::right)) {
+        const int32_t index = session.model.online_on ? 0 : 1;
+        const int32_t next = kit::choice_step(index, 2, pressed);
+        if (next != index)
+            return activate(session, scene, next == 0 ? on_id : off_id);
+    }
+    const kit::KeyOutcome taken = kit::key(session.interaction, scene.list, pressed);
+    if (taken.result == kit::KeyResult::cancel) {
+        if (session.model.step == Step::copying && !session.model.copy.checked)
+            outcome.ask = Ask::cancel_copy;
+        else
+            outcome.ask = back_ask(session.model);
+        return outcome;
+    }
+    if (taken.result == kit::KeyResult::redraw) {
+        follow_focused_place(session, scene, focused);
+        outcome.redraw = true;
+        return outcome;
+    }
+    if (taken.result == kit::KeyResult::to_control) {
+        if (pressed == kit::Key::left || pressed == kit::Key::right) {
+            if (session.model.step == Step::language &&
+                step_carousel(session.carousel, pressed == kit::Key::right)) {
+                follow_chosen(session);
+                outcome.redraw = true;
+            }
+            return outcome;
+        }
+        return activate(session, scene, taken.control);
+    }
+    if (taken.result == kit::KeyResult::accept)
+        return activate(session, scene, session.interaction.focused);
+    return outcome;
+}
+
 } // namespace
 
 int32_t setup_scale_percent(
@@ -3218,26 +3391,25 @@ void reset_copy_continue(Session& session) noexcept {
 }
 
 void ensure_focus(Session& session, const kit::DisplayList& list, bool show) {
-    const bool placed =
-        session.focus_ready && kit::control_of(list, session.interaction.focused) != nullptr;
-    if (placed) {
+    kit::Interaction& interaction = session.interaction;
+    const kit::ControlId opening = opening_target(session);
+    if (session.focus_ready && kit::control_of(list, interaction.focused) != nullptr) {
         // However the carousel moved, a focus on a card is on the chosen one.
-        const kit::ControlId was = session.interaction.focused;
-        if (follow_chosen(session) && kit::control_of(list, session.interaction.focused) == nullptr)
-            session.interaction.focused = was;
+        const kit::ControlId was = interaction.focused;
+        if (follow_chosen(session) && kit::control_of(list, interaction.focused) == nullptr)
+            interaction.focused = was;
+        // A control switched off under the focus gives it to what the step does next.
+        if (!takes_press(list, interaction.focused) && takes_press(list, opening))
+            interaction.focused = opening;
         return;
     }
     session.focus_ready = true;
-    // The game step opens on what it would act on, the chosen place among it.
-    kit::ControlId focused = list.tab_order.empty() || session.model.step == Step::game
-                                 ? opening_target(session)
-                                 : list.tab_order.front();
-    if (kit::control_of(list, focused) == nullptr)
-        focused = opening_target(session);
-    session.interaction.focused = focused;
-    session.interaction.focus_shown = show;
-    if (show)
-        session.interaction.pointer_hid_ring = false;
+    interaction.focused = opening;
+    if (kit::control_of(list, opening) == nullptr && !list.tab_order.empty())
+        interaction.focused = list.tab_order.front();
+    interaction.focus_shown = show || session.by_keys;
+    if (interaction.focus_shown)
+        interaction.pointer_hid_ring = false;
 }
 
 Scene lay_out(const Session& session, const kit::Frame& frame, const kit::Fonts* fonts) {
@@ -3263,6 +3435,7 @@ Scene lay_out(const Session& session, const kit::Frame& frame, const kit::Fonts*
         lay_buttons(scene, session, frame, fonts);
         break;
     }
+    pass_over_disabled(scene.list);
     return scene;
 }
 
@@ -3275,6 +3448,8 @@ Outcome pointer(
     uint8_t clicks
 ) {
     Outcome outcome;
+    if (kind != PointerKind::move)
+        session.by_keys = false;
     const bool stopped = kind != PointerKind::move && stop_copy_continue(session);
     bool list_moved = false;
     if (list_pointer(session, scene, kind, at, list_moved)) {
@@ -3323,139 +3498,41 @@ Outcome pointer(
 }
 
 Outcome key(Session& session, const Scene& scene, kit::Key pressed) {
-    if (pressed != kit::Key::escape)
-        kit::show_ring_for_key(session.interaction);
-    Outcome outcome;
-    if (stop_copy_continue(session))
-        outcome.redraw = true;
-    // On the last step both keys finish the walk, even when Back has the focus.
-    if (session.model.step == Step::buttons &&
-        (pressed == kit::Key::escape || pressed == kit::Key::enter)) {
-        outcome.ask = Ask::advance;
-        return outcome;
-    }
-    // A list that does not fit scrolls under the paging keys, and on the
-    // copying step, whose list holds no control, under Up and Down too.
-    if (list_of(session) != nullptr && scene.list_scroll.limit > 0) {
-        const kit::ScrollArea& area = scene.list_scroll;
-        const bool copying = session.model.step == Step::copying;
-        const int32_t now = list_offset(session, scene);
-        bool scrolls = true;
-        int32_t wanted = now;
-        if (pressed == kit::Key::page_up)
-            wanted = now - area.page_step;
-        else if (pressed == kit::Key::page_down)
-            wanted = now + area.page_step;
-        else if (pressed == kit::Key::home)
-            wanted = 0;
-        else if (pressed == kit::Key::end)
-            wanted = area.limit;
-        else if (copying && pressed == kit::Key::up)
-            wanted = now - list_step;
-        else if (copying && pressed == kit::Key::down)
-            wanted = now + list_step;
-        else
-            scrolls = false;
-        if (scrolls) {
-            if (scroll_list_to(session, scene, wanted))
-                outcome.redraw = true;
-            return outcome;
+    session.by_keys = true;
+    // Escape and the screen's own keys act on the step, not on the focus.
+    if (pressed == kit::Key::escape || pressed == kit::Key::yes || pressed == kit::Key::no ||
+        pressed == kit::Key::info)
+        return take_key(session, scene, pressed);
+    kit::Interaction& interaction = session.interaction;
+    const bool hidden = !interaction.focus_shown;
+    if (hidden) {
+        interaction.focus_shown = true;
+        interaction.pointer_hid_ring = false;
+        // The first Tab shows where the focus is, and the next one moves it.
+        if (pressed == kit::Key::tab || pressed == kit::Key::back_tab) {
+            stop_copy_continue(session);
+            Outcome shown;
+            shown.redraw = true;
+            return shown;
         }
+        const bool acts = pressed == kit::Key::enter || pressed == kit::Key::space;
+        const bool turns = session.model.step == Step::language &&
+                           (pressed == kit::Key::left || pressed == kit::Key::right);
+        if (acts && takes_press(scene.list, opening_target(session)))
+            interaction.focused = opening_target(session);
+        else if (turns && chosen_card(session) >= 0)
+            interaction.focused = card_id + chosen_card(session);
     }
-    if (pressed == kit::Key::escape && session.model.step == Step::game && session.model.check)
-        return activate(session, scene, check_id + session.model.check->cancel_button);
-    if (pressed == kit::Key::escape) {
-        if (session.model.step == Step::copying && !session.model.copy.checked)
-            outcome.ask = Ask::cancel_copy;
-        else
-            outcome.ask = back_ask(session.model);
-        return outcome;
+    // Return on a choice that is already made goes on, as Next does.
+    if (pressed == kit::Key::enter && on_made_choice(session) && takes_press(scene.list, next_id)) {
+        Outcome onward = activate(session, scene, next_id);
+        onward.redraw = onward.redraw || hidden;
+        return onward;
     }
-    if (session.model.step == Step::game &&
-        (pressed == kit::Key::up || pressed == kit::Key::down || pressed == kit::Key::left ||
-         pressed == kit::Key::right)) {
-        // The arrows choose among one game's places while the focus is there.
-        const kit::ControlId at = session.interaction.focused;
-        const PlaceSpot spot =
-            at >= source_id && at < way_id ? place_at(session.model, at - source_id) : PlaceSpot{};
-        if (spot.index >= 0) {
-            const GameOffer& offer = session.model.games[spot.game];
-            const auto count = static_cast<int32_t>(offer.sources.size());
-            const int32_t next = kit::choice_step(std::max(offer.source, 0), count, pressed);
-            if (next != offer.source)
-                return activate(
-                    session, scene, source_id + first_row(session.model, spot.game) + next
-                );
-        }
-    }
-    // Before a key shows the ring, Tab and Shift+Tab move on from the first
-    // stop. Return and Space still do what the step did when it opened, and
-    // the language arrows still turn the carousel, without drawing the ring.
-    if (!session.interaction.focus_shown && pressed != kit::Key::tab &&
-        pressed != kit::Key::back_tab) {
-        if (pressed == kit::Key::enter || pressed == kit::Key::space) {
-            const kit::ControlId target = opening_target(session);
-            if (kit::control_of(scene.list, target) == nullptr)
-                return outcome;
-            return activate(session, scene, target);
-        }
-        if (session.model.step == Step::language &&
-            (pressed == kit::Key::left || pressed == kit::Key::right)) {
-            if (step_carousel(session.carousel, pressed == kit::Key::right)) {
-                follow_chosen(session);
-                outcome.redraw = true;
-            }
-            return outcome;
-        }
-    }
-    const kit::ControlId focused = session.interaction.focused;
-    // With the ring on a card, Left and Right still turn the carousel and
-    // the focus follows the card that comes to the middle. The grid does
-    // not wrap, and the carousel does.
-    const bool on_card = focused >= card_id && focused < source_id;
-    if (session.interaction.focus_shown && session.model.step == Step::language && on_card &&
-        (pressed == kit::Key::left || pressed == kit::Key::right)) {
-        if (step_carousel(session.carousel, pressed == kit::Key::right)) {
-            follow_chosen(session);
-            outcome.redraw = true;
-        }
-        return outcome;
-    }
-    const bool on_choice = focused == on_id || focused == off_id;
-    if (session.model.step == Step::online && on_choice &&
-        (pressed == kit::Key::up || pressed == kit::Key::down || pressed == kit::Key::left ||
-         pressed == kit::Key::right)) {
-        const int32_t index = session.model.online_on ? 0 : 1;
-        const int32_t next = kit::choice_step(index, 2, pressed);
-        if (next != index)
-            return activate(session, scene, next == 0 ? on_id : off_id);
-    }
-    const kit::KeyOutcome taken = kit::key(session.interaction, scene.list, pressed);
-    if (taken.result == kit::KeyResult::cancel) {
-        if (session.model.step == Step::copying && !session.model.copy.checked)
-            outcome.ask = Ask::cancel_copy;
-        else
-            outcome.ask = back_ask(session.model);
-        return outcome;
-    }
-    if (taken.result == kit::KeyResult::redraw) {
-        follow_focused_place(session, scene, focused);
-        outcome.redraw = true;
-        return outcome;
-    }
-    if (taken.result == kit::KeyResult::to_control) {
-        if (pressed == kit::Key::left || pressed == kit::Key::right) {
-            if (session.model.step == Step::language &&
-                step_carousel(session.carousel, pressed == kit::Key::right)) {
-                follow_chosen(session);
-                outcome.redraw = true;
-            }
-            return outcome;
-        }
-        return activate(session, scene, taken.control);
-    }
-    if (taken.result == kit::KeyResult::accept)
-        return activate(session, scene, session.interaction.focused);
+    Outcome outcome = take_key(session, scene, pressed);
+    // The kit hides the ring on Return. Here the next key goes on from it.
+    interaction.focus_shown = true;
+    outcome.redraw = outcome.redraw || hidden;
     return outcome;
 }
 
@@ -3491,7 +3568,9 @@ void draw(const kit::Canvas& canvas, const Scene& scene, const Session& session)
     kit::mark_states(question, session.interaction);
     const bool asking = scene.question.width > 0 && scene.question.height > 0;
     if (kit::focus_ring_visible(session.interaction)) {
-        if (const kit::Control* control = kit::control_of(list, session.interaction.focused)) {
+        // A control that takes no press just now is ringed once it does.
+        const kit::Control* control = kit::control_of(list, session.interaction.focused);
+        if (control != nullptr && control->enabled) {
             if (asking) {
                 // The question's buttons are ringed on the question.
                 kit::add_focus_ring(

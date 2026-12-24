@@ -137,6 +137,25 @@ void install_game_files_language(
 [[nodiscard]] oa::platform::text_font::Family
 game_files_text_family(const std::optional<fs::path>& preferences_file);
 
+/// Reads the Interface size the setup's own window and the folder chooser it opens follow.
+/// These windows are drawn on the smooth form in either Look, so Auto always counts 150%
+/// among its steps.
+///
+/// @param preferences_file --preferences-file; empty: the player's own file
+/// @return the size in percent, as oa::ui::kit::layer_viewport takes it
+[[nodiscard]] int32_t setup_interface_percent(const std::optional<fs::path>& preferences_file);
+
+/// Returns the scale those windows are drawn at: the setup's scale over a game's main menu
+/// (oa::ui::first_run::setup_frame), so a chosen Interface size holds from the first step to
+/// the last.
+///
+/// @param viewport the window's pixels, density and safe area
+/// @param interface_percent what setup_interface_percent read
+/// @return the scale, in percent
+[[nodiscard]] int32_t setup_window_scale(
+    const oa::ui::game_files::Viewport& viewport, int32_t interface_percent
+) noexcept;
+
 /// Reads the interface catalogue and the engine's and the player's language
 /// packs once, without registering them. The management screen reads them
 /// so its fonts can follow the language the runtime already shows.

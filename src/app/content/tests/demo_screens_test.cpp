@@ -75,6 +75,7 @@ struct Walk {
     std::vector<PickKind> picks{};
     std::vector<fs::path> answers{}; ///< what each picker is answered with, else a cancel
     uint64_t deadline{SDL_GetTicks() + 15000};
+    int32_t scale_percent{133}; ///< the scale the setup's window is drawn at
 
     /// Takes the next action only after the worker's change made it to the window.
     void step(const auto& model, const kit::DisplayList& list, auto press, auto leave) {
@@ -215,6 +216,7 @@ struct Walk {
 
     /// Uses the game step's ways, whose demo button changes to Cancel and back.
     void desktop(const setup::Model& model, const setup::Scene& scene, const kit::Frame& frame) {
+        OA_CHECK(frame.scale_percent == scale_percent);
         if (model.step == setup::Step::language) {
             click(scene, frame, setup::next_id);
             return;
@@ -462,6 +464,12 @@ void visit_window(
         content::turn_install_id_off(values, "ridge");
     if (visit == Visit::skip)
         values[std::string(setup::preference_key)] = setup::preference_done;
+    // A chosen Interface size is the setup's from its first step, as it is over the menu.
+    // Auto fits the window instead.
+    if (route == Route::desktop && (visit == Visit::escape || visit == Visit::copy)) {
+        walk.scale_percent = visit == Visit::escape ? 200 : 100;
+        values["open-annihilation.interface-size"] = std::to_string(walk.scale_percent);
+    }
     prefs::save(site.preferences, values);
     if (visit == Visit::offline)
         site.server.stop();

@@ -2927,6 +2927,8 @@ void OaScreens::open_tour(const prefs::Values& stored) {
     if (goes_on) {
         opening.walk = first_run::Walk::located;
         opening.leave = first_run::Leave::quit;
+        const auto by_keys = game_switch::switch_hooks().setup_by_keys;
+        opening.opened_by_key = by_keys != nullptr && by_keys();
     }
     opening.step = goes_on || (asked != nullptr && asked()) ? first_run::Step::online
                                                             : first_run::Step::language;

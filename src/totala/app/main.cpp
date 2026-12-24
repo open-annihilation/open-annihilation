@@ -3658,6 +3658,7 @@ void bind_kingdoms_menu(GameTurn& turn) {
         apply_interface_language(choice);
     };
     turn.hooks.setup_continues = [] { return setup_continues_in(GameId::kingdoms); };
+    turn.hooks.setup_by_keys = [] { return setup_menu_by_keys(); };
     turn.hooks.game_content = loop.games.kingdoms_content_hooks();
     turn.hooks.updates = turn.updates.emplace(turn.options, turn.menu_profile).hooks();
     turn.hooks.act_on_package = GameLibrary::act_on_package;
