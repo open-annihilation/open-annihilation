@@ -352,6 +352,15 @@ void check_deferred_image_draw(
     }
 }
 
+/// Twice the area of the painting sampled by a triangle, in texels.
+float twice_texture_area(const live::Scene& scene, std::size_t first) {
+    const auto face = std::span(scene.vertices).subspan(first, 3);
+    const float du = face[1].u - face[0].u;
+    const float dv = face[1].v - face[0].v;
+    return std::abs(du * (face[2].v - face[0].v) - dv * (face[2].u - face[0].u)) *
+           scene.texture_width * scene.texture_height;
+}
+
 /// Samples a triangle's interpolated centre from its material atlas.
 std::array<uint8_t, 4> triangle_color(const live::Scene& scene, std::size_t first) {
     const auto& a = scene.vertices.at(first);
@@ -800,38 +809,46 @@ void turned_cliff_art() {
     auto& in = fixture.inputs;
     in.clip_width = 640;
     in.clip_height = 480;
-    in.clip_projection = {-1, 0, 0, 160, 0, -0.5F, -1, 400, 0, 1, -0.5F, 0};
-    const auto check_face = [&] {
-        OA_CHECK(live::build(in, fixture.scene, fixture.error));
-        const auto& scene = fixture.scene;
-        float area = 0;
-        float art = 0;
-        bool floor = false;
-        for (std::size_t i = 0; i < scene.terrain_vertex_count; i += 3) {
-            const auto& a = scene.vertices[i];
-            const auto& b = scene.vertices[i + 1];
-            const auto& c = scene.vertices[i + 2];
-            if ((a.z + b.z + c.z) / 3 >= 12 * cell_edge)
-                continue;
-            const float wall =
-                std::abs((b.x - a.x) * (c.height - a.height) - (c.x - a.x) * (b.height - a.height));
-            if (wall == 0)
-                continue;
-            area += wall;
-            art += std::abs((b.u - a.u) * (c.v - a.v) - (c.u - a.u) * (b.v - a.v)) *
-                   scene.texture_width * scene.texture_height;
-            // The descent at rows 15..16 paints its wall across tile rows 5..7.
-            const auto colour = triangle_color(scene, i);
-            floor |= colour[0] < 5 * fixture.map.tile_width;
+    const auto check_face = [&](int32_t foot_row) {
+        for (const auto& angle :
+             {oa::app::renderer_live_camera::State{180, 0, true},
+              oa::app::renderer_live_camera::State{0.5F, 17, true}}) {
+            OA_CHECK(
+                oa::app::renderer_live_camera::projection(
+                    angle, {64, 0, 192, 320, 240, 1}, in.clip_projection
+                )
+            );
+            OA_CHECK(live::build(in, fixture.scene, fixture.error));
+            const auto& scene = fixture.scene;
+            float area = 0;
+            float art = 0;
+            bool floor = false;
+            for (std::size_t i = 0; i < scene.terrain_vertex_count; i += 3) {
+                const auto& a = scene.vertices[i];
+                const auto& b = scene.vertices[i + 1];
+                const auto& c = scene.vertices[i + 2];
+                if ((a.z + b.z + c.z) / 3 >= 12 * cell_edge)
+                    continue;
+                const float wall = std::abs(
+                    (b.x - a.x) * (c.height - a.height) - (c.x - a.x) * (b.height - a.height)
+                );
+                if (wall == 0)
+                    continue;
+                area += wall;
+                art += twice_texture_area(scene, i);
+                // The descent at rows 15..16 paints its wall across tile rows 5..7.
+                const auto colour = triangle_color(scene, i);
+                floor |= colour[0] < 5 * fixture.map.tile_width;
+            }
+            OA_CHECK(area > 0);
+            OA_CHECK(art >= area / 2);
+            OA_CHECK(!floor);
+            // The rear ramp ends at the roof. The wall stands over its foot.
+            const auto foot = drawn_ground(scene, 32, foot_row * cell_edge);
+            OA_CHECK(foot && *foot == ridge.front());
         }
-        OA_CHECK(area > 0);
-        OA_CHECK(art >= area / 2);
-        OA_CHECK(!floor);
     };
-    check_face();
-    // The rear ramp ends at the roof. The wall stands over its foot.
-    const auto foot = drawn_ground(fixture.scene, 32, 11 * cell_edge);
-    OA_CHECK(foot && *foot == ridge.front());
+    check_face(11);
     // The Pass also has rises as high as two map pixels per pixel across.
     // At that inclination the classic projection collapses completely.
     for (std::size_t i = 0; i < fixture.map.attributes.size(); ++i) {
@@ -841,7 +858,56 @@ void turned_cliff_art() {
         else if (row >= 10 && row < 16)
             fixture.map.attributes[i].height = 141;
     }
-    check_face();
+    check_face(9);
+}
+
+/// Two adjoining rises share one painted row. Give every row a distinct
+/// red value so a cut into the neighbouring sand shows up on either face.
+void continuous_bank() {
+    Fixture fixture;
+    wide_terrain(fixture, 4, 8);
+    auto& map = fixture.map;
+    for (std::size_t i = 0; i < map.attributes.size(); ++i) {
+        const auto row = i / map.attribute_width;
+        map.attributes[i].height = row <= 6 ? 48 : row == 7 ? 72 : 96;
+    }
+    for (std::size_t i = 0; i < map.tile_palette_indices.size(); ++i) {
+        const auto tile_row = i / (tile_edge * tile_edge * map.tile_width);
+        const auto row = tile_row * tile_edge + i / tile_edge % tile_edge;
+        map.tile_palette_indices[i] = static_cast<uint8_t>(wide_first_colour + row % wide_colours);
+    }
+    auto& in = fixture.inputs;
+    in.clip_width = 640;
+    in.clip_height = 480;
+    in.clip_projection = {-1, 0, 0, 160, 0, -0.5F, -1, 400, 0, 1, -0.5F, 0};
+    OA_CHECK(live::build(in, fixture.scene, fixture.error));
+    const auto& scene = fixture.scene;
+    bool below = false, above = false, joined = true, rock = true;
+    float art = 0;
+    for (std::size_t i = 0; i < scene.terrain_vertex_count; i += 3) {
+        const auto face = std::span(scene.vertices).subspan(i, 3);
+        const float z = (face[0].z + face[1].z + face[2].z) / 3;
+        if (z <= 96 || z >= 128)
+            continue;
+        const auto red = triangle_color(scene, i)[0];
+        rock &= red >= 72 && red < 80;
+        art += twice_texture_area(scene, i);
+        for (const auto& point : face) {
+            if (point.z != 112 || point.x != 48)
+                continue;
+            below |= z < 112;
+            above |= z > 112;
+            const auto x = static_cast<uint32_t>(point.u * scene.texture_width);
+            const auto y = static_cast<uint32_t>(point.v * scene.texture_height);
+            const auto offset = (static_cast<std::size_t>(y) * scene.texture_width + x) * 4;
+            joined &= scene.texture_rgba.at(offset) == 76;
+        }
+    }
+    OA_CHECK(below && above);
+    OA_CHECK(joined);
+    OA_CHECK(rock);
+    // Eight rows stretched over the whole bank would still leave streaks.
+    OA_CHECK(art >= 2 * in.right * cell_edge);
 }
 
 /// A single point above all four shoulders of a Jungle Hunt hill
@@ -895,6 +961,37 @@ void high_map_edge() {
     }
     OA_CHECK(level);
     OA_CHECK(std::abs(edge - in.sight.height * tile_edge) < tolerance);
+
+    // A steep rise two columns over cuts the right triangle into
+    // strips. The adjoining triangle keeps one straight edge.
+    for (std::size_t i = 0; i < fixture.map.attributes.size(); ++i) {
+        const auto row = i / fixture.map.attribute_width;
+        const auto column = i % fixture.map.attribute_width;
+        fixture.map.attributes[i].height = row < 21 || row == 23 ? 200 : column >= 5 ? 236 : 212;
+    }
+    OA_CHECK(live::build(in, fixture.scene, fixture.error));
+    // At x 48, z 320..336 and heights 200..212 span painted rows
+    // 220..230. Compare both sides before the tile ends at row 224.
+    constexpr float probe = 222;
+    int sides = 0;
+    float low = 255, high = 0;
+    for (std::size_t i = 0; i < fixture.scene.terrain_vertex_count; i += 3) {
+        for (std::size_t n = 0; n < 3; ++n) {
+            const auto& a = fixture.scene.vertices[i + n];
+            const auto& b = fixture.scene.vertices[i + (n + 1) % 3];
+            if (a.x != 48 || b.x != 48)
+                continue;
+            const float y0 = a.z - a.height * 0.5F, y1 = b.z - b.height * 0.5F;
+            if (std::min(y0, y1) >= probe || std::max(y0, y1) < probe)
+                continue;
+            const float height = std::lerp(a.height, b.height, (probe - y0) / (y1 - y0));
+            ++sides;
+            low = std::min(low, height);
+            high = std::max(high, height);
+        }
+    }
+    OA_CHECK(sides == 2);
+    OA_CHECK(std::abs(high - low) < tolerance);
 }
 
 /// Moving from one side of a road to the other keeps every tile's grain
@@ -13292,6 +13389,7 @@ int main() {
     terrain_demand_storage_fallback();
     terrain_room_remembered();
     turned_cliff_art();
+    continuous_bank();
     isolated_summit();
     high_map_edge();
     moving_ground_detail();

@@ -631,12 +631,13 @@ bool turned_ground(const std::array<float, 12>& projection) {
     return projection[2] != 0 || projection[0] < 0 || projection[5] != -height_lift * projection[6];
 }
 
-/// Keep the original art while the camera looks along the painted
-/// slope. A turn or tilt that shifts a cell by more than half its width
-/// exposes the backs of slopes that the painting cannot describe.
+/// Tests whether a tilt exposes at least one pixel of a rise painted
+/// on one line. Looking along the slope hides it until a side or the
+/// back comes into view.
 bool hidden_faces(const std::array<float, 12>& projection) {
-    const float reach = height_lift * projection[0];
-    return std::abs(projection[2]) > reach || std::abs(projection[5] + reach) > reach;
+    const float exposed = (projection[6] + projection[5] / height_lift) * cell_edge;
+    return exposed >= 1 || std::abs(projection[2]) > height_lift * projection[0] ||
+           projection[5] < -projection[0];
 }
 
 /// Finds the foot of a straight wall where the height grid spreads its
@@ -1820,6 +1821,8 @@ struct GroundPoint {
     float y{};
     float height{};
     float brightness{1};
+    float row_shift{};    ///< texture displacement on an exposed bank
+    float drawn_height{}; ///< height after easing a high plain into the rim
 };
 
 /// A triangle clipped to a tile and a height band has at most nine corners.
@@ -1850,7 +1853,9 @@ GroundPolygon clip_ground_fixed(
                 std::lerp(previous.x, current.x, t),
                 std::lerp(previous.y, current.y, t),
                 std::lerp(previous.height, current.height, t),
-                std::lerp(previous.brightness, current.brightness, t)
+                std::lerp(previous.brightness, current.brightness, t),
+                std::lerp(previous.row_shift, current.row_shift, t),
+                std::lerp(previous.drawn_height, current.drawn_height, t)
             };
             auto& intersection = result.points[result.count - 1];
             (elevation ? intersection.height : horizontal ? intersection.x : intersection.y) = edge;
@@ -3235,6 +3240,122 @@ cliff_picture(const GroundSource& source, const FogCells& fog) {
     return result;
 }
 
+/// Measures the exposed bank around a shared height sample. Include
+/// both adjoining columns and a tile in either direction along the
+/// slope, so a small step on a shoulder does not interrupt the grain.
+float bank_reach(const GroundSource& source, float x, float z) {
+    const auto width = static_cast<int32_t>(source.map_width);
+    const auto rows = static_cast<int32_t>(source.map_height);
+    const auto column = std::min(static_cast<int32_t>(x) / cell_edge, width - 1);
+    const auto row = std::min(static_cast<int32_t>(z) / cell_edge, rows - 1);
+    int32_t steepest = 0;
+    int32_t foot = 255, crest = 0, low = 255, high = 0;
+    for (int32_t c = std::max(0, column - 1); c <= std::min(width - 1, column + 1); ++c) {
+        const auto at = [&](int32_t r) {
+            return static_cast<int32_t>(source.heights[static_cast<std::size_t>(r) * width + c]);
+        };
+        steepest = std::max(
+            {steepest,
+             at(row) - at(std::max(0, row - 1)),
+             at(std::min(rows - 1, row + 1)) - at(row)}
+        );
+        low = std::min(low, at(row));
+        high = std::max(high, at(row));
+        for (int32_t step = 1; step <= static_cast<int32_t>(tile_cells); ++step) {
+            foot = std::min(foot, at(std::max(0, row - step)));
+            crest = std::max(crest, at(std::min(rows - 1, row + step)));
+        }
+    }
+    const auto rise = std::max(high - foot, crest - low);
+    // A long, gentle incline can gain a tile in height without
+    // losing even half of any cell's painting.
+    if (steepest <= cell_edge || std::max(rise, crest - foot) < tile_edge)
+        return 0;
+    // Stay close to the painted rows of a smooth bank. On the side
+    // of a peak or where less than a quarter of a tile remains painted,
+    // sample a wider strip to replace the lost depth.
+    constexpr float grain = cell_edge / 8.0F;
+    constexpr int32_t steep = tile_edge * 3 / 2;
+    const auto lost = high - low + std::max(0, rise - steep);
+    return std::min(3 * grain, grain + lost * height_lift);
+}
+
+/// Clips a textured triangle to the tiles it samples.
+template <typename Emit>
+void draw_ground_tiles(const GroundSource& source, const GroundPolygon& face, Emit& emit_tile) {
+    float min_x = face.points[0].x, max_x = min_x;
+    float min_y = face.points[0].y, max_y = min_y;
+    for (std::size_t i = 1; i < face.count; ++i) {
+        min_x = std::min(min_x, face.points[i].x);
+        max_x = std::max(max_x, face.points[i].x);
+        min_y = std::min(min_y, face.points[i].y);
+        max_y = std::max(max_y, face.points[i].y);
+    }
+    const int32_t first_x =
+        std::max(0, static_cast<int32_t>(std::floor(min_x / tile_edge)) * tile_edge);
+    const int32_t first_y =
+        std::max(0, static_cast<int32_t>(std::floor(min_y / tile_edge)) * tile_edge);
+    const int32_t last_x = std::min(
+        static_cast<int32_t>(source.tile_width) * tile_edge,
+        static_cast<int32_t>(std::ceil(max_x / tile_edge)) * tile_edge
+    );
+    const int32_t last_y = std::min(
+        static_cast<int32_t>(source.tile_height) * tile_edge,
+        std::max(
+            first_y + tile_edge, static_cast<int32_t>(std::ceil(max_y / tile_edge)) * tile_edge
+        )
+    );
+    if (min_x >= first_x && min_y >= first_y && max_x <= first_x + tile_edge &&
+        max_y <= first_y + tile_edge && first_x < last_x && first_y < last_y) {
+        emit_tile(face, first_x, first_y);
+        return;
+    }
+    for (int32_t ty = first_y; ty < last_y; ty += tile_edge)
+        for (int32_t tx = first_x; tx < last_x; tx += tile_edge) {
+            auto clipped = clip_ground_fixed(face, true, float(tx), true);
+            clipped = clip_ground_fixed(clipped, true, float(tx + tile_edge), false);
+            clipped = clip_ground_fixed(clipped, false, float(ty), true);
+            clipped = clip_ground_fixed(clipped, false, float(ty + tile_edge), false);
+            emit_tile(clipped, tx, ty);
+        }
+}
+
+/// Folds the bank's local grain along contours. Split at the turns of
+/// the fold before looking up tiles, so neither a triangle nor a tile
+/// boundary restarts the pattern.
+template <typename Draw>
+void draw_bank(const GroundSource& source, const GroundPolygon& points, Draw& draw) {
+    constexpr int32_t span = cell_edge / 2;
+    constexpr int32_t half = span / 2;
+    const auto [lo, hi] = std::minmax_element(
+        points.points.begin(),
+        points.points.begin() + points.count,
+        [](const auto& a, const auto& b) { return a.height < b.height; }
+    );
+    // A level triangle at a crest still shares its edge with the bank.
+    const int32_t first = (static_cast<int32_t>(lo->height) + half) / span * span - half;
+    const auto end = std::max(float(first + span), hi->height);
+    for (int32_t start = first; start < end; start += span) {
+        auto strip = clip_ground_fixed(points, false, float(start), true, true);
+        strip = clip_ground_fixed(strip, false, float(start + span), false, true);
+        for (std::size_t i = 0; i < strip.count; ++i) {
+            auto& point = strip.points[i];
+            const float phase = (point.height - start - half) / half;
+            const int32_t band = (start + half) / span;
+            point.row_shift *= band % 2 ? -phase : phase;
+            point.y += point.row_shift;
+        }
+        for (std::size_t i = 2; i < strip.count; ++i) {
+            GroundPolygon triangle{};
+            triangle.count = 3;
+            triangle.points[0] = strip.points[0];
+            triangle.points[1] = strip.points[i - 1];
+            triangle.points[2] = strip.points[i];
+            draw_ground_tiles(source, triangle, draw);
+        }
+    }
+}
+
 /// What a ground's rows are drawn from: its source, with the crop, the
 /// picture and the margin it is drawn for (GroundSource), the fog of each
 /// sight cell as the source holds it, and the pixels beyond the picture's
@@ -3371,37 +3492,33 @@ void draw_ground_rows(
             };
             GroundPolygon points{};
             points.count = 3;
-            float min_x = vertices[0].x, max_x = min_x;
-            float min_y = vertices[0].z - vertices[0].height * height_lift, max_y = min_y;
+            bool bank = false;
             for (std::size_t i = 0; i < vertices.size(); ++i) {
                 const auto& v = vertices[i];
-                points.points[i] = {v.x, v.z - v.height * height_lift, v.height, v.brightness};
-                min_x = std::min(min_x, points.points[i].x);
-                max_x = std::max(max_x, points.points[i].x);
-                min_y = std::min(min_y, points.points[i].y);
-                max_y = std::max(max_y, points.points[i].y);
+                auto& point = points.points[i];
+                point = {v.x, v.z - v.height * height_lift, v.height, v.brightness};
+                // Shape the rim at the original samples. An extra texture
+                // cut on just one side of an edge must interpolate along
+                // that edge, not bend it away from its neighbour.
+                const bool upper = point.y < painted_end / 2;
+                const float distance = upper ? point.y : painted_end - point.y;
+                const float rim = upper ? top_rim : bottom_rim;
+                point.drawn_height =
+                    rim > 0 && distance < border
+                        ? std::lerp(rim, point.height, std::max(0.0F, distance / border))
+                        : point.height;
+                // Leave the margin of the painting fixed where it meets
+                // the map boundary or continues onto the rim.
+                if (backs && !extension && !draw.cliff && source.step == 1 &&
+                    point.y >= cell_edge && point.y <= painted_end - cell_edge) {
+                    point.row_shift = bank_reach(source, v.x, v.z);
+                    bank |= point.row_shift > 0;
+                }
             }
-            const int32_t first_x =
-                std::max(0, static_cast<int32_t>(std::floor(min_x / tile_edge)) * tile_edge);
-            const int32_t first_y =
-                std::max(0, static_cast<int32_t>(std::floor(min_y / tile_edge)) * tile_edge);
-            const int32_t last_x = std::min(
-                static_cast<int32_t>(source.tile_width) * tile_edge,
-                static_cast<int32_t>(std::ceil(max_x / tile_edge)) * tile_edge
-            );
-            const int32_t last_y = std::min(
-                static_cast<int32_t>(source.tile_height) * tile_edge,
-                std::max(
-                    first_y + tile_edge,
-                    static_cast<int32_t>(std::ceil(max_y / tile_edge)) * tile_edge
-                )
-            );
+            const auto& [a, b, c] = vertices;
             // The painted area collapses when the slope rises two pixels
             // per row, or shears away on a side wall. In that case lay
             // the wall out across its longer horizontal axis and height.
-            const auto& a = vertices[0];
-            const auto& b = vertices[1];
-            const auto& c = vertices[2];
             const float dx =
                 (b.z - a.z) * (c.height - a.height) - (c.z - a.z) * (b.height - a.height);
             const float dz =
@@ -3409,12 +3526,8 @@ void draw_ground_rows(
             const float up = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
             const bool side = std::abs(dx) > std::abs(dz);
             const float painted = up + height_lift * dz;
-            const bool wall = backs && !extension && source.step == 1 &&
-                              painted * painted < (dx * dx + dz * dz + up * up) / 4;
-            // Use a full square for a painted wall. On a natural bank,
-            // stay within a cell of the face so a strip of water beside
-            // the bank cannot repeat all the way up it.
-            const int32_t strip_height = draw.cliff ? tile_edge : cell_edge;
+            const bool wall =
+                draw.cliff && !extension && painted * painted < (dx * dx + dz * dz + up * up) / 4;
             const auto emit_piece = [&](const GroundPolygon& clipped,
                                         int32_t tx,
                                         int32_t ty,
@@ -3424,45 +3537,38 @@ void draw_ground_rows(
                 const auto tile = tiles.tile(tx, ty);
                 std::array<Vertex, 10> output{};
                 for (std::size_t index = 0; index < clipped.count; ++index) {
-                    const auto& point = clipped.points[index];
+                    // Only the art moved. Geometry, fog and water still
+                    // follow the original projected position.
+                    auto point = clipped.points[index];
+                    point.y -= point.row_shift;
+                    // A clip at the boundary itself ends on the rim,
+                    // including when the first sample lay outside the map.
+                    if (top_rim > 0 && point.y == 0)
+                        point.drawn_height = top_rim;
+                    if (bottom_rim > 0 && point.y == painted_end)
+                        point.drawn_height = bottom_rim;
                     output[index] = {
                         point.x,
-                        point.height,
-                        point.y + point.height * height_lift,
+                        point.drawn_height,
+                        point.y + point.drawn_height * height_lift,
                         0,
                         0,
                         point.brightness
                     };
                     auto& vertex = output[index];
-                    // Ease a high plain into its edge across the width
-                    // of the largest row shift. Moving along the painted
-                    // ray leaves both the art and its fog in place.
-                    const bool upper = point.y < painted_end / 2;
-                    const float distance = upper ? point.y : painted_end - point.y;
-                    const float rim = upper ? top_rim : bottom_rim;
-                    if (rim > 0 && distance < border) {
-                        vertex.height =
-                            std::lerp(rim, point.height, std::max(0.0F, distance / border));
-                        vertex.z = point.y + vertex.height * height_lift;
-                    }
-                    auto art = point;
+                    auto art = clipped.points[index];
                     if (band >= 0) {
                         // Mirror successive strips so their last texels meet.
                         const float across = side ? point.y + point.height * height_lift : point.x;
                         const auto base =
-                            static_cast<int32_t>(side ? std::min({a.z, b.z, c.z}) : min_x) /
+                            static_cast<int32_t>(
+                                side ? std::min({a.z, b.z, c.z}) : std::min({a.x, b.x, c.x})
+                            ) /
                             tile_edge * tile_edge;
-                        art.x = tx + ((side || draw.cliff) && base / tile_edge % 2
-                                          ? tile_edge - (across - base)
-                                          : across - base);
-                        const float start = std::clamp(
-                            (min_y + max_y - strip_height) / 2,
-                            float(ty),
-                            float(ty + tile_edge - strip_height)
-                        );
-                        art.y = start + (band / strip_height % 2
-                                             ? point.height - band
-                                             : strip_height - (point.height - band));
+                        art.x = tx + (base / tile_edge % 2 ? tile_edge - (across - base)
+                                                           : across - base);
+                        art.y = ty + (band / tile_edge % 2 ? point.height - band
+                                                           : tile_edge - (point.height - band));
                     }
                     tiles.place(vertex, art, tx, ty, tile);
                     const auto ground =
@@ -3496,29 +3602,18 @@ void draw_ground_rows(
                     clipped.points.begin() + clipped.count,
                     [](const auto& left, const auto& right) { return left.height < right.height; }
                 );
-                for (int32_t band = static_cast<int32_t>(lo->height) / strip_height * strip_height;
+                for (int32_t band = static_cast<int32_t>(lo->height) / tile_edge * tile_edge;
                      band < hi->height;
-                     band += strip_height) {
+                     band += tile_edge) {
                     auto strip = clip_ground_fixed(clipped, false, float(band), true, true);
-                    strip =
-                        clip_ground_fixed(strip, false, float(band + strip_height), false, true);
-                    const auto picture = draw.cliff.value_or(std::array{tx, ty});
-                    emit_piece(strip, picture[0], picture[1], band);
+                    strip = clip_ground_fixed(strip, false, float(band + tile_edge), false, true);
+                    emit_piece(strip, (*draw.cliff)[0], (*draw.cliff)[1], band);
                 }
             };
-            if (min_x >= first_x && min_y >= first_y && max_x <= first_x + tile_edge &&
-                max_y <= first_y + tile_edge && first_x < last_x && first_y < last_y) {
-                emit_tile(points, first_x, first_y);
-                continue;
-            }
-            for (int32_t ty = first_y; ty < last_y; ty += tile_edge)
-                for (int32_t tx = first_x; tx < last_x; tx += tile_edge) {
-                    auto clipped = clip_ground_fixed(points, true, float(tx), true);
-                    clipped = clip_ground_fixed(clipped, true, float(tx + tile_edge), false);
-                    clipped = clip_ground_fixed(clipped, false, float(ty), true);
-                    clipped = clip_ground_fixed(clipped, false, float(ty + tile_edge), false);
-                    emit_tile(clipped, tx, ty);
-                }
+            if (bank)
+                draw_bank(source, points, emit_tile);
+            else
+                draw_ground_tiles(source, points, emit_tile);
         }
     };
     // The final height sample can lift the last world row above the
