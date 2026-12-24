@@ -215,8 +215,15 @@ bool show_chapter(Runtime& runtime) {
     auto& story = *runtime.story;
     story.reading = false;
     if (auto error = story.read_orders(*runtime.store); !error.empty()) {
-        fail(runtime, std::move(error));
-        return false;
+        // A bad chapter leaves the book open for Change User or a different page.
+        story.mission_path.clear();
+        story.notice = std::move(error);
+        runtime.pending.push_back(story.notice);
+        for (auto& button : story.journal.book.children)
+            if (button.name.text == "Play")
+                button.enabled = button.state = 0;
+        story.journal.root = story.journal.book;
+        return true;
     }
     const auto page = story.journal.page();
     runtime.pending.emplace_back(
@@ -509,7 +516,7 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
             );
             if (book == field.selection)
                 return false;
-            state.click(book ? "IronPlague" : "BookOfDarien");
+            state.choice.select_campaign(state.root, book);
             bind_adventure(runtime);
             return true;
         }
@@ -537,7 +544,8 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
                 event.x - field.x < field.width && event.y >= field.y &&
                 event.y - field.y < field.height)
                 picture = true;
-        if ((picture && event.kind == Event::press) || (key && event.key == 'b')) {
+        if (!story.mission_path.empty() &&
+            ((picture && event.kind == Event::press) || (key && event.key == 'b'))) {
             if (key)
                 state.key(event.key);
             story.reading = !story.reading;
@@ -552,7 +560,8 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
         }
         if (key || event.kind == Event::press)
             story.reading = false;
-        if (!story.reading && event.kind == Event::move && state.playable())
+        if (!story.mission_path.empty() && !story.reading && event.kind == Event::move &&
+            state.playable())
             story.notice = picture ? "Click to read briefing" : "";
     }
     if (before == Screen::loading &&
@@ -626,6 +635,12 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
             }
             state.click(clicked);
         }
+    }
+    if ((before == Screen::choice || before == Screen::book) && !state.problem.empty()) {
+        auto message = std::exchange(state.problem, {});
+        bind_adventure(runtime);
+        return compose_menu(runtime) &&
+               show_message(runtime, {"ok", std::move(message), runtime.options.language()});
     }
     if (before != state.screen || mission != state.mission()) {
         runtime.last_row.clear();

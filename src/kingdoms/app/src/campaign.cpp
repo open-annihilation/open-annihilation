@@ -18,7 +18,6 @@ namespace {
 using formats::gui::Widget;
 using ui::screens_campaign::mission_asset;
 namespace languages = data::languages;
-constexpr std::string_view darien = "book of darien.tdf";
 constexpr std::string_view iron = "the iron plague.tdf";
 constexpr std::string_view alternate = "ipalt.tdf";
 
@@ -60,7 +59,7 @@ struct BookSource {
     }
 
     bool read(formats::tdf::Document& doc, const char* resolved) const {
-        const auto asset = store.read_if_present(resolved);
+        const auto asset = ui::screens_campaign::read_campaign(store, resolved);
         return asset && asset->bytes.size() <= formats::tdf::max_input_bytes &&
                formats::tdf::parse_text(
                    &doc,
@@ -91,6 +90,11 @@ struct BookSource {
         table::mission_title(
             block, catalogue.language, mission.mission_name, sizeof mission.mission_name
         );
+        if (!*chapter ||
+            std::string_view(chapter).find_first_of("/\\:") != std::string_view::npos) {
+            failure = "Invalid campaign mission file.";
+            return;
+        }
         mission_path = std::string("missions/") + chapter;
         const auto source = store.read_if_present(mission_path);
         tdf::OwnedDocument definition;
@@ -200,28 +204,26 @@ std::string Campaign::open(
     const auto& labels = journal.captions();
     chapter_label = languages::translate(&labels, "CHAPTER");
     const bool expansion = journal.expansion_available();
-    for (const auto& path : store.list_effective_in_mount_order("camps", ".tdf")) {
-        auto file = path.substr(path.find_last_of("/\\") + 1);
-        if (same_name(file, alternate) || (!expansion && same_name(file, iron)))
+    books.clear();
+    for (const auto& row : journal.choice.campaigns) {
+        if (!expansion && same_name(row.file, iron))
             continue;
-        const auto source = store.read(path);
-        auto list = data::campaign::load_campaign(contents(source), labels.language);
-        if (!list.ok)
-            return path + ": " + list.error;
-        if (!list.table.count)
+        const auto path = "camps/" + row.file;
+        const auto source = ui::screens_campaign::read_campaign(store, path);
+        if (!source)
+            continue;
+        auto list = data::campaign::load_campaign(contents(*source), labels.language);
+        if (!list.ok || !list.table.count)
             continue;
         auto& entry = books.emplace_back();
-        entry.file = file;
-        entry.title = languages::translate(&labels, file.c_str());
+        entry.file = row.file;
+        entry.title = row.title;
         entry.table = list.table;
         for (int32_t i = 0; i < list.table.count; ++i)
             entry.titles.emplace_back(languages::translate(&labels, list.table.missions[i].name));
     }
-    if (books.empty())
+    if (journal.choice.campaigns.empty())
         return "No campaigns found in camps.";
-    std::stable_partition(books.begin(), books.end(), [](const Book& entry) {
-        return same_name(entry.file, darien);
-    });
     for (const auto& entry : books) {
         reports.push_back(entry.title + ": " + std::to_string(entry.table.count) + " chapters");
         for (int32_t i = 0; i < entry.table.count; ++i)
@@ -394,7 +396,7 @@ std::optional<ChapterLocation> Campaign::find_chapter(
     return std::nullopt;
 }
 
-std::string Campaign::read_orders(const AssetStore& store) {
+std::string Campaign::read_orders(const AssetStore& store) try {
     namespace files = oa::data::campaign_file;
     constexpr size_t instructions = 4;
     mission = {};
@@ -487,5 +489,7 @@ std::string Campaign::read_orders(const AssetStore& store) {
         field.y += top;
     }
     return {};
+} catch (const std::runtime_error& error) {
+    return error.what();
 }
 } // namespace oa::kingdoms::app

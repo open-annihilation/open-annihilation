@@ -21,12 +21,10 @@ namespace {
 using oa::formats::gui::Widget;
 using oa::formats::gui::Kind;
 namespace profiles_ui = frontend::profiles;
-constexpr std::string_view base_book = "Book of Darien";
-constexpr std::string_view expansion_book = "The Iron Plague";
 constexpr std::string_view missing_book = "The Iron Plague (not installed)";
 constexpr int32_t normal = 1;
 
-enum Label : oa_ref32 { no_text, player_text, darien_text, plague_text, edit_slot };
+enum Label : oa_ref32 { no_text, player_text, campaign_text, edit_slot };
 
 constexpr int32_t name_limit = 16;
 constexpr int32_t page_up = 0x4000004b;
@@ -203,7 +201,7 @@ profiles_ui::PlayerHooks Choice::services() {
         auto& self = owner(context);
         if (slot == player_text)
             return self.profiles[static_cast<size_t>(self.players_.selection)];
-        return std::string(slot == plague_text ? expansion_book : base_book);
+        return self.campaigns[static_cast<size_t>(self.books_.selection)].title;
     };
     h.set_text = [](void* context, KingdomsSingleEdit&, const char* name) {
         owner(context).player = name;
@@ -217,16 +215,14 @@ profiles_ui::PlayerHooks Choice::services() {
     h.confirm = [](void* context, const char* question, int32_t, profiles_ui::DeleteAction) {
         owner(context).confirmation = question;
     };
-    h.submit = [](void* context, KingdomsWindow&, const char* name, const char* book) -> uint8_t {
+    h.submit = [](void* context, KingdomsWindow&, const char* name, const char*) -> uint8_t {
         auto& self = owner(context);
         // A folder's name does not end in spaces or full stops.
         std::string accepted(name);
         accepted.resize(accepted.find_last_not_of(" .") + 1);
-        if (!frontend::players::valid_name(accepted) ||
-            (!self.installed_ && book == expansion_book))
+        if (!frontend::players::valid_name(accepted) || self.file.empty())
             return 0;
         self.player = std::move(accepted);
-        self.iron = book == expansion_book;
         frontend::players::add_name(self.profiles, self.player);
         return 1;
     };
@@ -237,15 +233,14 @@ void Choice::open(
     Widget& root,
     bool installed,
     std::string_view current,
-    bool expansion,
+    int32_t selection,
     const data::languages::TranslationTable* words
 ) {
     words_ = words;
-    if (!installed && !find_control(root, "CampaignList"))
+    if (!find_control(root, "CampaignList"))
         split_names(root);
     fixed_control_count_ = root.children.size();
     installed_ = installed;
-    iron = installed && expansion;
     player = current;
     confirmation.clear();
     select_name();
@@ -270,7 +265,12 @@ void Choice::open(
             group->hittable = 0;
         }
     }
-    books_.first_visible = iron;
+    books_.item_count = static_cast<int32_t>(campaigns.size());
+    if (selection >= 0 && selection < books_.item_count &&
+        (installed || campaigns[static_cast<size_t>(selection)].control != "IronPlague"))
+        books_.selection = selection;
+    books_.first_visible = books_.selection;
+    book_label_.text_begin = campaign_text;
     refresh(root);
 }
 
@@ -279,9 +279,9 @@ void Choice::refresh(Widget& root) {
     edit_.text.length = static_cast<uint32_t>(player.size());
     edit_.text.characters = player.empty() ? no_text : player_text;
     players_.item_count = static_cast<int32_t>(profiles.size());
-    books_.selection = iron;
-    books_.item_count = 2;
-    book_label_.text_begin = iron ? plague_text : darien_text;
+    const auto selected = static_cast<size_t>(books_.selection);
+    file = selected < campaigns.size() ? campaigns[selected].file : "";
+    iron = file == "the iron plague.tdf";
     profiles_ui::ui_rename_player(dialog_, services());
     if (auto* ok = find_control(root, "OK"))
         ok->state = ok_.state_index;
@@ -296,26 +296,22 @@ void Choice::refresh(Widget& root) {
     }
     if (auto* help = find_control(root, "HelpText"))
         caption(*help, {});
-    if (auto* campaigns = find_control(root, "CampaignList")) {
-        if (auto* label = find_control(*campaigns, "CampaignName"); label && label->height > 0) {
+    if (auto* list = find_control(root, "CampaignList")) {
+        if (auto* label = find_control(*list, "CampaignName"); label && label->height > 0) {
             const Widget model = *label;
-            const auto title = [this](std::string_view book) {
-                const std::string id(book);
-                return std::string(
-                    words_ ? data::languages::translate(words_, id.c_str()) : id.c_str()
-                );
-            };
-            viewport(*campaigns, books_, model.height);
-            if (books_.first_visible == 0 && books_.last_visible >= 0)
-                row(root, model, 0, "BookOfDarien", title(base_book), !iron, true);
-            if (books_.last_visible == 1)
+            viewport(*list, books_, model.height);
+            for (int32_t i = books_.first_visible; i <= books_.last_visible; ++i) {
+                const auto& entry = campaigns[static_cast<size_t>(i)];
+                const bool available = installed_ || entry.control != "IronPlague";
+                const auto* title = available ? entry.title.c_str() : missing_book.data();
                 row(root,
                     model,
-                    1 - books_.first_visible,
-                    "IronPlague",
-                    title(installed_ ? expansion_book : missing_book),
-                    iron,
-                    installed_);
+                    i - books_.first_visible,
+                    entry.control,
+                    !available && words_ ? data::languages::translate(words_, title) : title,
+                    books_.selection == i,
+                    available);
+            }
         }
     }
     auto* names = find_control(root, "PlayerList");
@@ -338,16 +334,48 @@ void Choice::refresh(Widget& root) {
     }
 }
 
+int32_t Choice::campaign_index(std::string_view name) const {
+    if (name.empty())
+        return -1;
+    for (size_t i = 0; i < campaigns.size(); ++i)
+        if (oa::base::text::iequals(campaigns[i].file, name))
+            return static_cast<int32_t>(i);
+    for (size_t i = 0; i < campaigns.size(); ++i) {
+        const auto& book = campaigns[i];
+        if (oa::base::text::iequals(book.title, name) ||
+            (book.control == "BookOfDarien" && oa::base::text::iequals(name, "Book of Darien")) ||
+            (book.control == "IronPlague" && oa::base::text::iequals(name, "The Iron Plague")))
+            return static_cast<int32_t>(i);
+    }
+    return -1;
+}
+
+void Choice::select_campaign(Widget& root, int32_t index) {
+    if (!confirmation.empty() || index < 0 || index >= books_.item_count ||
+        (!installed_ && campaigns[static_cast<size_t>(index)].control == "IronPlague"))
+        return;
+    player_focus_ = false;
+    books_.selection = index;
+    if (index < books_.first_visible)
+        books_.first_visible = index;
+    else if (index > books_.last_visible)
+        books_.first_visible += index - books_.last_visible;
+    refresh(root);
+}
+
 ChoiceResult Choice::click(Widget& root, std::string_view name, bool twice) {
     if (!confirmation.empty())
         return ChoiceResult::stay;
-    if (name == "BookOfDarien" || name == "IronPlague") {
-        if (name == "IronPlague" && !installed_)
+    dialog_.close = 0;
+    const auto book = std::find_if(campaigns.begin(), campaigns.end(), [&](const auto& entry) {
+        return entry.control == name;
+    });
+    if (book != campaigns.end()) {
+        if (!installed_ && book->control == "IronPlague")
             return ChoiceResult::stay;
-        player_focus_ = false;
-        iron = name == "IronPlague";
-        books_.selection = iron;
-        book_label_.text_begin = iron ? plague_text : darien_text;
+        select_campaign(root, static_cast<int32_t>(book - campaigns.begin()));
+        if (!twice)
+            return ChoiceResult::stay;
         name = "CampaignList";
     } else if (name.starts_with("PlayerName") && name != "PlayerName") {
         const auto* label = find_control(root, name);
@@ -438,7 +466,8 @@ void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
         return;
     if (code == up || code == down || code == page_up || code == page_down) {
         auto& box = player_focus_ ? players_ : books_;
-        if (!box.item_count || (!player_focus_ && !installed_))
+        if (!box.item_count ||
+            (!player_focus_ && !installed_ && campaigns.back().control == "IronPlague"))
             return;
         constexpr auto keys = gui::toolkit_rules::keys();
         const auto key = code == up        ? keys.up
@@ -473,8 +502,6 @@ void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
         if (player_focus_) {
             player = profiles[static_cast<size_t>(box.selection)];
             select_name();
-        } else {
-            iron = box.selection != 0;
         }
     } else {
         edit_key(code, held);

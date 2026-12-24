@@ -168,9 +168,9 @@ bool ListPointer::handle(
             } else {
                 choice.player_focus_ = name == "PlayerList";
                 if (index >= 0) {
-                    row = choice.player_focus_ ? "PlayerName" + std::to_string(index)
-                          : index              ? "IronPlague"
-                                               : "BookOfDarien";
+                    row = choice.player_focus_
+                              ? "PlayerName" + std::to_string(index)
+                              : choice.campaigns[static_cast<size_t>(index)].control;
                     const auto* label = find_control(root, row);
                     if (!label || !label->enabled)
                         row.clear();

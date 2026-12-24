@@ -11,6 +11,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -43,6 +44,13 @@ struct BookOptions {
 /// @param suppressed whether the player's options hide the expansion
 /// @return true when the expansion can be offered
 [[nodiscard]] bool expansion_installed(const oa::AssetStore& store, bool suppressed);
+
+/// Reads a campaign from the active installation, including added files in camps.
+/// @param store mounted game files
+/// @param path campaign asset path
+/// @return file contents, or no value for a missing or damaged asset
+[[nodiscard]] std::optional<oa::AssetData>
+read_campaign(const oa::AssetStore& store, std::string_view path);
 
 /// Finds a mission or map asset in the requested language.
 /// @param store installation or selected map package
@@ -185,8 +193,8 @@ class Adventure {
     void refresh();
     /// Opens the combined chooser with the current account selected.
     /// @param player previously selected profile
-    /// @param expansion previously selected book
-    void choose(std::string_view player = {}, bool expansion = false);
+    /// @param campaign previously selected file or caption
+    void choose(std::string_view player = {}, std::string_view campaign = {});
 };
 
 } // namespace oa::kingdoms::ui::screens_campaign

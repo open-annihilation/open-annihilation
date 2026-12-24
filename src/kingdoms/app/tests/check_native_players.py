@@ -11,6 +11,7 @@ makes for them, and in the chapter it opens at.
 installed   the installed game's players in order, each at the chapter reached
 won         a won chapter and a typed name are there at the next start
 delete      Yes and No of the box by mouse, keys and gamepad
+campaigns   added books, their saved battles and progress
 """
 
 import argparse
@@ -22,7 +23,7 @@ import subprocess
 import sys
 import tempfile
 
-from battle_steps import click, darien_steps, key, ppm_pixel
+from battle_steps import click, darien_steps, key, leave_battle, ppm_pixel, scrolled
 from check_native_campaign import escort_steps
 from check_native_openings import installation
 import native_offline
@@ -143,6 +144,75 @@ def won(command):
     print("only the local copy advanced to chapter 2")
 
 
+def campaigns(command):
+    """Choose added books, resume one from another book and win its first chapter."""
+    down = key(1073741905, 81)
+    wheel = scrolled(368, 236, -1)
+    with tempfile.TemporaryDirectory(prefix="oa-one-book-") as folder:
+        home = Home(command, folder, {})
+        for item in home.install.iterdir():
+            if item.is_symlink() and item.name.lower() == "ipdata.hpi":
+                item.unlink()
+        with native_offline.ensure(home.folder / "preferences.conf").open("a", encoding="utf-8") as prefs:
+            print('"IronPlagueNoticeFolder"', json.dumps(str(home.install)), file=prefs)
+        report = home.play("one book", [ENTER, None, DOOR, WALK, click(368, 215), down, wheel, OK, None])
+        expect("only Darien", "The Iron Plague: 25 chapters" not in report
+               and f"Book of Darien, {OPENING}" in report, report)
+        print("one book: mouse, keys and wheel kept Darien selected")
+
+    with tempfile.TemporaryDirectory(prefix="oa-books-") as folder:
+        home = Home(command, folder, {})
+        camps = home.install / "camps"
+        camps.mkdir()
+        chapters = ("[MISSION0]\n{\nmissionname=takmission01_mt;\nmissionfile=takmission01_mt.ota;\n}\n"
+                    "[MISSION1]\n{\nmissionname=takmission02_mt;\nmissionfile=takmission02_mt.ota;\n}\n")
+
+        def add(first, last):
+            for index in range(first, last + 1):
+                (camps / f"campaign {index:02}.tdf").write_text(chapters, encoding="ascii")
+
+        add(1, 2)
+        for method, events in (("mouse", click(368, 258)), ("keys", down * 2), ("wheel", wheel * 2)):
+            report = home.play(method, [DOOR, WALK, events, OK, None])
+            expect(method, f"campaign 02.tdf, {OPENING}" in report, report)
+        print("four books: mouse, keys and wheel chose campaign 02")
+
+        add(3, 38)
+        # Scroll one line, click the fifth visible line and continue past the page.
+        choose = [DOOR, WALK, click(494, 311), click(368, 302), wheel, down, OK]
+        start = darien_steps()[-1]
+        pause = key(1073741882, 58)
+        save = [pause, click(424, 204), key(102, 9), ENTER, ESCAPE]
+        reopen = [*leave_battle(), DOOR, WALK, OK]
+        report = home.play("load an added book", [
+            *choose, start, ENTER, click(192, 216), click(260, 180), *save, *reopen,
+            click(496, 432), ENTER, key(32, 44), None,
+        ])
+        after_load = report.partition("OA screen loadgame")[2]
+        expect("saved book", "Saved chapter to " in report and "Restored chapter at tick 3." in after_load
+               and f"campaign 07.tdf, {OPENING}" in after_load, report)
+        print("forty books: scrolled, played campaign 07 and loaded it from Darien")
+
+        steps = choose + escort_steps()[3:]
+        steps += [None] * (1500 - len(steps)) + [click(553, 432), None]
+        report = home.play("win an added chapter", steps)
+        expect("progress for the selected book", (home.own()["Walk"] / "highwaterEXPcampaign 07.tdf.tak").is_file(),
+               report)
+        report = home.play("return to the added book", choose + [None])
+        expect("next chapter", "campaign 07.tdf, chapter 2: Victims, Not Victors" in report, report)
+        print("campaign 07: won chapter one and reopened chapter two")
+
+        (camps / "campaign 01.tdf").write_text("[MISSION0]\n{", encoding="ascii")
+        report = home.play("broken book", [DOOR, WALK, down, OK, ENTER, down, OK, None])
+        expect("the next book still opens", f"campaign 02.tdf, {OPENING}" in report, report)
+        (camps / "campaign 01.tdf").write_text(chapters.replace("takmission01_mt.ota", "absent.ota"),
+                                               encoding="ascii")
+        report = home.play("missing mission", [DOOR, WALK, down, OK, click(143, 431), down, OK, None])
+        expect("leave a broken chapter", "Cannot read missions/absent.ota" in report
+               and f"campaign 02.tdf, {OPENING}" in report, report)
+        print("a broken campaign and a missing mission left the next book playable")
+
+
 def question(command):
     """The box darkens the names under it, and nothing beside them."""
     with tempfile.TemporaryDirectory(prefix="oa-players-") as folder:
@@ -197,7 +267,7 @@ def delete(command):
 def main():
     """Run one part of the check."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parts = {"installed": installed, "won": won, "delete": delete}
+    parts = {"installed": installed, "won": won, "delete": delete, "campaigns": campaigns}
     parser.add_argument("part", choices=parts)
     parser.add_argument("command", nargs=argparse.REMAINDER, help="the game and its arguments")
     args = parser.parse_args()

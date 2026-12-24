@@ -25,6 +25,13 @@ namespace oa::kingdoms::ui::screens_campaign {
 
 enum class ChoiceResult { stay, cancel, accept };
 
+/// A campaign's identity stays with its caption as the list is sorted and scrolled.
+struct CampaignRow {
+    std::string file{};
+    std::string title{};
+    std::string control{};
+};
+
 /// Keeps the profile list across visits and owns the controls used by the profile handler.
 class Choice {
   public:
@@ -34,16 +41,26 @@ class Choice {
     /// @param[in,out] root campaign dialog from the installation
     /// @param installed whether the expansion can be played
     /// @param current player to select
-    /// @param expansion whether to select the expansion
+    /// @param selection initial campaign row
     /// @param words language catalogue kept by the book while the dialog is open,
     ///              required for the delete confirmation
     void open(
         oa::formats::gui::Widget& root,
         bool installed,
         std::string_view current,
-        bool expansion,
+        int32_t selection,
         const data::languages::TranslationTable* words = nullptr
     );
+
+    /// Selects an installed book by filename or remembered caption.
+    /// @param name campaign file or caption
+    /// @return its row, or -1 when absent
+    [[nodiscard]] int32_t campaign_index(std::string_view name) const;
+
+    /// Changes the selected campaign and keeps its row in view.
+    /// @param[in,out] root open dialog
+    /// @param index row reached with the wheel
+    void select_campaign(oa::formats::gui::Widget& root, int32_t index);
 
     /// Handles a control activation, including a double click on a list row.
     ///
@@ -72,6 +89,11 @@ class Choice {
     std::vector<std::string> profiles{}; ///< Names in the order of the alphabet.
     std::string player{};
     std::string confirmation{}; ///< The open question, which holds every other input back.
+    std::vector<CampaignRow> campaigns{
+        {"book of darien.tdf", "Book of Darien", "BookOfDarien"},
+        {"the iron plague.tdf", "The Iron Plague", "IronPlague"}
+    };
+    std::string file{}; ///< Selected campaign file, independent of its displayed caption.
     bool iron{};
     bool to_menu{}; ///< Cancel with no active profile also closes the book.
 

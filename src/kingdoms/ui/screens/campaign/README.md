@@ -3,9 +3,15 @@
 Target `oa-kingdoms-ui-screens-campaign`, header `oa/kingdoms/ui/screens_campaign.hpp`, namespace `oa::kingdoms::ui::screens_campaign`.
 
 Play the Adventure opens the chooser over the Book of Darien. Type a name
-or select a player and choose a campaign. The Iron Plague stays visible
-but unavailable without its tables and first mission. The lists keep their
-sliders, including the draggable thumb.
+or select a player and choose a campaign. The chooser sorts the translated
+names of the books in `camps` alphabetically. A book without a translation
+keeps its filename, including `.tdf`. The alternate ending belongs to The
+Iron Plague. When only Darien is installed, the second row shows that
+The Iron Plague is unavailable.
+
+Use the mouse, wheel or arrow keys to choose a book. The lists keep their
+sliders, including the draggable thumb. A damaged table leaves the chooser
+open. A missing mission leaves the book open with Play disabled.
 
 ## Players
 
@@ -66,5 +72,8 @@ an external HTML document with no menu controls.
 The `kingdoms-ui-screens-campaign` tests cover the installed controls,
 saved chapters, the players of both places, both briefing layouts, campaign
 availability and session filtering. `native-kingdoms-players-*` plays the list,
-a won chapter over two starts, and Delete by mouse, keys and gamepad. The application tests exercise Play the Adventure and check the
+a won chapter over two starts, and Delete by mouse, keys and gamepad. The
+`native-kingdoms-players-campaigns` check plays with one, four and forty
+books, resumes a saved battle from another book and checks the next chapter
+after a victory. The application tests exercise Play the Adventure and check the
 pictures before dismissal, including movie playback and loading.

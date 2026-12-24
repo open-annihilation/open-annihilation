@@ -1720,6 +1720,22 @@ void damaged_install(const std::filesystem::path& home, const oa::AssetStore& st
           "missions/takx01_dh.ota",
           "missions/takmission01_mt.ota"})
         copy(file);
+    // The only book need not be Darien. Its file, including the suffix, is its label.
+    const auto extra = folder / "camps/campaign 01.tdf";
+    const auto iron = folder / "camps/the iron plague.tdf";
+    std::filesystem::rename(iron, extra);
+    {
+        oa::AssetStore assets(folder);
+        Adventure single(assets, *game);
+        single.open(home);
+        OA_CHECK(single.problem.empty());
+        OA_CHECK(control(single.root, "CampaignList").item_count == 1);
+        single.key('q');
+        single.key(0x40000051);
+        single.click("OK");
+        OA_CHECK(single.file() == "campaign 01.tdf" && single.mission() == "takx01_dh");
+    }
+    std::filesystem::rename(extra, iron);
     auto damaged = store.read("guis/bod.gui");
     std::string without_picture(damaged.bytes.begin(), damaged.bytes.end());
     // Two complete panels are valid GUI data, but cannot identify a single book.
@@ -2045,6 +2061,59 @@ void favorites(const std::filesystem::path& home, const oa::AssetStore& store) {
     }
 }
 
+/// Follow the installed chapters by file even when many books share their mission names.
+void added_books(const std::filesystem::path& home, const oa::AssetStore& store) {
+    const auto folder = home / "added";
+    const auto camps = folder / "camps";
+    std::filesystem::create_directories(camps);
+    const auto table = store.read("camps/book of darien.tdf");
+    for (int index = 38; index > 0; --index) {
+        const auto name =
+            std::string("Campaign ") + (index < 10 ? "0" : "") + std::to_string(index) + ".tdf";
+        std::ofstream(camps / name, std::ios::binary)
+            .write(
+                reinterpret_cast<const char*>(table.bytes.data()),
+                static_cast<std::streamsize>(table.bytes.size())
+            );
+    }
+    oa::AssetStore assets(folder);
+    for (const auto& path : store.mount_paths())
+        assets.mount(path);
+    auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
+    Adventure game(assets, *match);
+    game.open(folder, {.favorite_campaign = "CAMPAIGN 37.TDF"});
+    auto& list = control(game.root, "CampaignList");
+    OA_CHECK(list.item_count == 40 && list.selection == 37);
+    OA_CHECK(list.last_row - list.first_row == 4 && list.last_row >= 37);
+    OA_CHECK(control(list, "slider").enabled);
+    if (list.item_count != 40)
+        return;
+    game.key('j');
+    game.click("OK");
+    OA_CHECK(game.file() == "campaign 37.tdf" && game.page() == 1);
+    game.click("ChangeUser");
+    OA_CHECK(control(game.root, "CampaignList").selection == 37);
+    game.key(0x40000051);
+    game.click("OK");
+    OA_CHECK(game.file() == "campaign 38.tdf" && !game.choice.iron);
+    game.resume_page("CAMPAIGN 01.TDF", 2);
+    OA_CHECK(game.file() == "campaign 01.tdf" && game.mission() == "takmission02_mt");
+    OA_CHECK(!game.playable());
+    game.click("ChangeUser");
+    OA_CHECK(shown(game.root, "CampaignName1") == "campaign 01.tdf");
+    for (int i = 1; i <= 38; ++i) {
+        const auto label =
+            std::string("campaign ") + (i < 10 ? "0" : "") + std::to_string(i) + ".tdf";
+        OA_CHECK(shown(game.root, "CampaignName" + std::to_string(i)) == label);
+        OA_CHECK(control(game.root, "CampaignList").selection == i);
+        game.key(0x40000051);
+    }
+    OA_CHECK(control(game.root, "CampaignList").first_row == 35);
+    OA_CHECK(shown(game.root, "IronPlague") == "The Iron Plague");
+    game.click("IronPlague", true);
+    OA_CHECK(game.choice.iron && game.mission() == "takx01_dh");
+}
+
 /// Checks table discovery, suppression, selection rejection and localized labels.
 void catalogue(const std::filesystem::path& home, const oa::AssetStore& store) {
     auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
@@ -2241,6 +2310,7 @@ int main() {
     profiles_on_disk(store);
     incomplete_book(home, store);
     catalogue(home, store);
+    added_books(home, store);
     damaged_install(home, store);
     saved_chapters(home, store);
     installed_players(home, store);

@@ -1418,7 +1418,7 @@ if(BUILD_TESTING)
       set_tests_properties(native-kingdoms-campaign PROPERTIES TIMEOUT 900)
     endif()
     # The players of the installed game and the player's own, and Delete's box.
-    foreach(part IN ITEMS installed won delete)
+    foreach(part IN ITEMS installed won delete campaigns)
       oa_add_kingdoms_native_check(native-kingdoms-players-${part} ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_players.py" ${part}
         $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)

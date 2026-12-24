@@ -559,7 +559,8 @@ struct Chooser::State {
         dialogs.mission_ready = [](void* p, uint32_t) {
             auto& s = self(p);
             return static_cast<int32_t>(
-                s.assets.read_if_present("camps/" + s.request.campaign).has_value()
+                s.assets.read_if_present("camps/" + s.request.campaign, LoosePolicy::prefer_loose)
+                    .has_value()
             );
         };
         // The session owner switches books after accepting the request.

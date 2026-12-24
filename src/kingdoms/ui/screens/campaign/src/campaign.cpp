@@ -28,6 +28,7 @@
 #include <cstdlib>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 
 namespace oa::kingdoms::ui::screens_campaign {
 namespace {
@@ -136,19 +137,44 @@ read_mark(const ingame_menus::SavedBank& summary, const campaign::CampaignTable&
     return mark;
 }
 
-/// Determines whether the installed campaign directory offers more than one book.
-bool multiple_books(const AssetStore& store, bool suppressed) {
-    struct Catalogue {
-        const AssetStore* context{};
-        int32_t (*count)(const AssetStore*, const char*){};
-    } catalogue{&store, [](const AssetStore* assets, const char*) {
-                    return static_cast<int32_t>(assets->list_effective("camps", ".tdf").size());
-                }};
-
-    return static_cast<uint32_t>(files::count_files(&catalogue, "camps/*.tdf", suppressed)) > 1;
+/// Sort the displayed words, keeping the file with each label. The alternate ending
+/// belongs to The Iron Plague and is never a separate choice.
+void tdf_load_campaign_list(
+    Choice& choice, const AssetStore& store, const language::TranslationTable& words, bool expansion
+) {
+    auto& books = choice.campaigns;
+    books.clear();
+    for (const auto& path : store.list_effective_in_mount_order("camps", ".tdf")) {
+        auto file = path.substr(path.find_last_of("/\\") + 1);
+        if (file.starts_with('.') || file == "ipalt.tdf" || (!expansion && file == plague))
+            continue;
+        books.push_back({file, language::translate(&words, file.c_str()), {}});
+    }
+    std::stable_sort(books.begin(), books.end(), [](const auto& left, const auto& right) {
+        return oa::formats::tdf::compare_nocase(left.title.c_str(), right.title.c_str()) < 0;
+    });
+    for (size_t i = 0; i < books.size(); ++i) {
+        auto& book = books[i];
+        book.control = book.file == darien   ? "BookOfDarien"
+                       : book.file == plague ? "IronPlague"
+                                             : "CampaignName" + std::to_string(i);
+    }
+    if (!expansion && books.size() == 1 && books.front().file == darien)
+        books.push_back({plague, {}, "IronPlague"});
 }
 
 } // namespace
+
+std::optional<AssetData> read_campaign(const AssetStore& store, std::string_view path) {
+    try {
+        if (auto file = store.read_if_present(path))
+            return file;
+        // A keyed installation can list an added loose book without opening it by default.
+        return store.read_if_present(path, LoosePolicy::prefer_loose);
+    } catch (const std::runtime_error&) {
+        return std::nullopt;
+    }
+}
 
 /// Prefers a nonempty language-specific file beside the base mission asset.
 std::string mission_asset(
@@ -333,10 +359,15 @@ void Adventure::open(const std::filesystem::path& folder, const BookOptions& opt
     book = s.open("guis/bod.gui", problem);
     if (!problem.empty())
         return;
-    s.multiple = multiple_books(s.store, options.suppress_expansion);
     s.available = installed(s.store, options.suppress_expansion);
+    tdf_load_campaign_list(choice, s.store, s.words, s.available);
+    s.multiple =
+        std::any_of(choice.campaigns.begin(), choice.campaigns.end(), [&](const auto& row) {
+            return row.file != darien && (row.file != plague || s.available);
+        });
     const auto help = s.multiple ? s.word("CHANGE_USER_CAMPAIGN_BUTTON_HELP") : "";
-    if (!s.available && s.file == plague) {
+    if (!s.player.empty() &&
+        ((!s.available && s.file == plague) || choice.campaign_index(s.file) < 0)) {
         s.player.clear();
         s.profile = {};
         s.shelf = {};
@@ -390,7 +421,7 @@ void Adventure::update_pages(const BookOptions& options) {
     hooks.apply_page = [](void* context, const char* player, const char* title) {
         auto& p = Page::get(context);
         p.owner.choice.player = player;
-        p.owner.choice.iron = title && p.state.file == plague;
+        p.owner.choice.file = p.state.file;
         p.owner.dispatch(title ? "PlayerCampaignDialogue" : "PlayerDialogue");
     };
     hooks.open_player = [](void* context, oa_ref32) { Page::get(context).owner.choose(); };
@@ -418,10 +449,9 @@ void Adventure::update_pages(const BookOptions& options) {
         const auto found = std::find_if(names.begin(), names.end(), [&](const auto& name) {
             return user && oa::base::text::iequals(name.c_str(), user);
         });
-        const bool expansion = title && (oa::same_archive_file_name(title, plague) ||
-                                         oa::same_archive_file_name(title, "The Iron Plague") ||
-                                         oa::same_archive_file_name(title, p.state.word(plague)));
-        p.owner.choose(found != names.end() ? std::string(*found) : std::string{}, expansion);
+        p.owner.choose(
+            found != names.end() ? std::string(*found) : std::string{}, title ? title : ""
+        );
     };
     hooks.find_widget =
         [](void* context, frontend::BookScreen*, const char* name, const char*) -> KingdomsWindow* {
@@ -450,7 +480,7 @@ void Adventure::update_pages(const BookOptions& options) {
         root = book;
 }
 
-void Adventure::choose(std::string_view player, bool expansion) {
+void Adventure::choose(std::string_view player, std::string_view title) {
     auto& s = *state_;
     lists = {};
     const char* combined = "guis/playercampaigndialogue.gui";
@@ -462,7 +492,7 @@ void Adventure::choose(std::string_view player, bool expansion) {
     );
     if (!problem.empty())
         return;
-    choice.open(root, s.available, player, expansion, &s.words);
+    choice.open(root, s.available, player, choice.campaign_index(title), &s.words);
     screen = Screen::choice;
 }
 
@@ -506,7 +536,13 @@ void Adventure::resume_page(std::string_view file, uint32_t chapter) {
     auto& s = *state_;
     if (!oa::same_archive_file_name(s.file, file)) {
         choice.player = s.player;
-        choice.iron = oa::same_archive_file_name(file, plague);
+        const auto index = choice.campaign_index(file);
+        if (index < 0 || (!s.available && oa::same_archive_file_name(file, plague))) {
+            problem = "The saved chapter is not installed.";
+            return;
+        }
+        choice.file = choice.campaigns[static_cast<size_t>(index)].file;
+        choice.iron = choice.file == plague;
         dispatch(s.multiple ? "PlayerCampaignDialogue" : "PlayerDialogue");
         if (!problem.empty())
             return;
@@ -547,8 +583,10 @@ void Adventure::refresh() {
     auto& s = *state_;
     s.selected = mission();
     s.launch = s.file;
-    if (auto* play = find_control(book, "Play"))
+    if (auto* play = find_control(book, "Play")) {
+        play->enabled = 1;
         play->state = playable() ? 2 : 0;
+    }
     tdf_load_campaign_chapter(
         book,
         s.file,
@@ -565,8 +603,7 @@ void Adventure::click(std::string_view name, bool twice) {
     case Screen::choice:
         switch (choice.click(root, name, twice)) {
         case ChoiceResult::accept:
-            if (!choice.iron || state_->available)
-                dispatch(state_->multiple ? "PlayerCampaignDialogue" : "PlayerDialogue");
+            dispatch(state_->multiple ? "PlayerCampaignDialogue" : "PlayerDialogue");
             break;
         case ChoiceResult::cancel:
             screen = choice.to_menu || state_->player.empty() ? Screen::menu : Screen::book;
@@ -644,7 +681,7 @@ void Adventure::dispatch(std::string_view name) {
             return j.sender == "ChangeUser" ? j.state.player.c_str()
                                             : j.owner.choice.player.c_str();
         if (slot == campaign_slot)
-            return j.sender == "PlayerCampaignDialogue" ? (j.owner.choice.iron ? plague : darien)
+            return j.sender == "PlayerCampaignDialogue" ? j.owner.choice.file.c_str()
                                                         : j.state.file.c_str();
         return j.state.table.missions[slot - first_mission_slot].name;
     };
@@ -656,11 +693,11 @@ void Adventure::dispatch(std::string_view name) {
     };
     hooks.choose_player = [](void* context) {
         auto& j = Journal::get(context);
-        j.owner.choose(j.state.player, false);
+        j.owner.choose(j.state.player);
     };
     hooks.choose_campaign = [](void* context, const char* player, const char* file) {
         auto& j = Journal::get(context);
-        j.owner.choose(player, oa::same_archive_file_name(file, plague));
+        j.owner.choose(player, file);
     };
     hooks.choice = [](void*, oa_ref32) {
         return profiles::PlayerCampaign{player_slot, campaign_slot};
@@ -698,13 +735,14 @@ void Adventure::dispatch(std::string_view name) {
         const char* book_file = detail ? detail : darien;
         j.volume.name = book_file;
         const std::string resource = std::string("camps/") + book_file;
-        auto file = state.store.read_if_present(resource);
+        auto file = read_campaign(state.store, resource);
         if (!file) {
             j.owner.problem = "Missing campaign: " + resource;
             return;
         }
         const auto loaded = campaign::load_campaign(
-            {reinterpret_cast<const char*>(file->bytes.data()), file->bytes.size()}
+            {reinterpret_cast<const char*>(file->bytes.data()), file->bytes.size()},
+            state.words.language
         );
         if (!loaded.ok || !loaded.table.count) {
             j.owner.problem = "No chapters in " + resource;
@@ -857,6 +895,14 @@ void Adventure::dispatch(std::string_view name) {
     if (name == "PlayerDialogue" || name == "PlayerCampaignDialogue") {
         if (!players::valid_name(choice.player))
             return;
+        // The progress reader builds this path in a fixed-size buffer.
+        constexpr auto overhead =
+            saved_games.size() + 2 + std::string_view("highwaterEXP.tak").size();
+        if (choice.player.size() + choice.file.size() + overhead >=
+            campaign::campaign_text_capacity) {
+            problem = "Campaign progress path too long.";
+            return;
+        }
         s.profile.name.characters = player_slot;
     }
     profiles::reader::BookWindow window{};
@@ -873,11 +919,16 @@ void Adventure::dispatch(std::string_view name) {
 
 void Adventure::load() {
     auto& s = *state_;
-    root = s.open("guis/loadscreen.gui", problem);
+    auto loading = s.open("guis/loadscreen.gui", problem);
     if (!problem.empty())
         return;
-    const auto path = "missions/" + s.selected;
-    const auto map = s.store.read_if_present(path + ".ota");
+    // A campaign can give a chapter a name different from its map's stem.
+    const auto& chapter = s.table.missions[page() - 1];
+    const auto asset =
+        "missions/" +
+        (s.launch == s.file && chapter.file[0] ? std::string(chapter.file) : s.selected + ".ota");
+    const auto path = asset.substr(0, asset.find_last_of('.'));
+    const auto map = s.store.read_if_present(asset);
     if (!map || !oa::formats::ota::parse({reinterpret_cast<const char*>(map->bytes.data()),
                                           map->bytes.size()})
                      .ok()) {
@@ -897,6 +948,7 @@ void Adventure::load() {
         auto& state = *static_cast<State*>(context);
         return mission_slot == state.shelf.node.book.current ? state.mission.kind : 0;
     };
+    root = std::move(loading);
     fill_loading(root, s.word(s.selected.c_str()), s.game, stages, session);
     screen = Screen::loading;
 }
