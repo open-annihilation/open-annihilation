@@ -1299,8 +1299,7 @@ void Runtime::check_library() {
             );
             require(
                 !named("oa.library.search").has_value() &&
-                    !named("oa.library.filter.all").has_value() &&
-                    !named("oa.library.filter").has_value(),
+                    !named("oa.library.filter.all").has_value(),
                 "the Active tab shows a search or a filter" + on
             );
             const std::size_t asked = fixture.enqueued.size();
@@ -2415,8 +2414,7 @@ void Runtime::check_library() {
             require(running && host.model.tab == library::Tab::active, "Active did not open" + on);
             const kit::DisplayList active = shown();
             if (control_named(active, "library.search") != nullptr ||
-                control_named(active, "library.filter.all") != nullptr ||
-                control_named(active, "library.filter") != nullptr)
+                control_named(active, "library.filter.all") != nullptr)
                 wrong += "Active shows a search or a filter" + on + "; ";
             const kit::Control* active_tab = control_named(active, "library.tab.active");
             const kit::NavEntry* active_entry = entry_named(active, "library.tab.active");

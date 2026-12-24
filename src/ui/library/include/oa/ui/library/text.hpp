@@ -73,8 +73,7 @@ inline constexpr std::string_view filter_new = "New";
 inline constexpr std::string_view filter_installed = "Installed";
 inline constexpr std::string_view filter_updates = "Updates";
 /// A filter and how many entries it keeps on the tab shown, before the tag
-/// and the search: "Installed (4)". The filter column, the chips and
-/// Compact's drop-down all show it.
+/// and the search: "Installed (4)". Each filter over the list shows it.
 inline constexpr std::string_view filter_with_count = "{filter} ({count})";
 
 // A row's state.
@@ -673,17 +672,13 @@ inline constexpr std::string_view search_active_maps = "Search maps";
 inline constexpr std::string_view search_updates = "Search updates";
 /// The search field's hint where it cannot hold the tab's own words.
 inline constexpr std::string_view search_short = "Search";
-/// A tag in Compact's filter drop-down.
-inline constexpr std::string_view filter_tag = "Tag: {tag} ({count})";
 /// A tag in the tags' drop-down, with how many entries have it.
 inline constexpr std::string_view tag_with_count = "{tag} ({count})";
 /// The tags' drop-down over a list while no tag is chosen.
 inline constexpr std::string_view tags_menu = "Tags";
-/// The filter pane's heading over the world tags, apart from the other
-/// tags, and the heading before them in a drop-down.
+/// The heading over the world tags in the tags' drop-down, apart from the
+/// other tags.
 inline constexpr std::string_view world_heading = "WORLD";
-/// A world tag in Compact's filter drop-down: its world's name.
-inline constexpr std::string_view filter_world = "World: {tag} ({count})";
 /// The eight catalogue tag ids, as a player reads them. Any other id is shown as written.
 inline constexpr std::string_view tag_statistics = "Statistics";
 inline constexpr std::string_view tag_economy = "Economy";

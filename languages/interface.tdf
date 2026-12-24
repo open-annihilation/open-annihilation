@@ -15269,14 +15269,6 @@
 	it=Funziona in 3D: la scheda grafica disegna la vista più fine per bordi più lisci.;
 	}
 
-[World: {tag} ({count})]
-	{
-	de=Welt: {tag} ({count});
-	fr=Monde : {tag} ({count});
-	es=Mundo: {tag} ({count});
-	it=Mondo: {tag} ({count});
-	}
-
 [Downloading the game's files from iCloud…]
 	{
 	de=Die Spieldateien werden aus iCloud geladen…;

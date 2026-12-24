@@ -2603,7 +2603,7 @@ void add_tags_menu(Building& building, const kit::Rect& rect) {
         rect,
         MenuKind::tags,
         tags_caption(library),
-        controls::menu_items(library, MenuKind::tags, {}),
+        controls::menu_items(library, MenuKind::tags),
         controls::tags_menu,
         named("tags"),
         true
@@ -2775,9 +2775,7 @@ void add_section_heading(Building& building, const kit::Rect& row, bool with_sea
         const int32_t words = kit::tracked_width(
             *building.fonts, kit::FontRole::small, heading, metrics.heading_tracking
         );
-        // The drawn capitals can be a little wider than the measured ones, so
-        // the heading keeps some columns more.
-        const int32_t spare = std::max(row.width - words - 3 * gap, int32_t{0});
+        const int32_t spare = std::max(row.width - words - gap, int32_t{0});
         search_width = std::min(wide_search_width, spare);
         const int32_t least = std::min(least_search_width, std::max(row.width / 2, int32_t{0}));
         if (search_width < least)
@@ -2786,13 +2784,15 @@ void add_section_heading(Building& building, const kit::Rect& row, bool with_sea
     }
     const int32_t gap = search_width > 0 ? metrics.space : 0;
     const int32_t heading_width = std::max(row.width - search_width - gap, int32_t{0});
+    // A heading is drawn in capitals of its own width, so it is cut only when
+    // those pass the room, not when the small font's letters would.
     int32_t room = heading_width;
-    std::string drawn = cut(building, kit::FontRole::small, heading, std::max(room, int32_t{0}));
+    std::string drawn = heading;
     while (room > 0 && kit::tracked_width(
                            *building.fonts, kit::FontRole::small, drawn, metrics.heading_tracking
                        ) > heading_width) {
-        --room;
         drawn = cut(building, kit::FontRole::small, heading, room);
+        --room;
     }
     const int32_t text_height = metrics.small_line;
     const int32_t text_y = row.y + std::max(row.height - text_height, int32_t{0}) / 2;
@@ -9291,7 +9291,7 @@ int32_t add_replay_bar(Building& building, const kit::Rect& row, int32_t line_ga
         if (library.replays.core_filter != CorePrimeFilter::planet)
             return 0;
         std::vector<controls::MenuItem> planets =
-            controls::menu_items(library, MenuKind::replay_planet, {});
+            controls::menu_items(library, MenuKind::replay_planet);
         const std::string caption = library.replays.planet.empty()
                                         ? std::string(shown(library.text, words::core_by_planet))
                                         : library.replays.planet;
@@ -9311,10 +9311,8 @@ int32_t add_replay_bar(Building& building, const kit::Rect& row, int32_t line_ga
     }
     if (nothing_recorded(library))
         return 0;
-    std::vector<controls::MenuItem> kinds =
-        controls::menu_items(library, MenuKind::replay_kind, {});
-    std::vector<controls::MenuItem> sorts =
-        controls::menu_items(library, MenuKind::replay_sort, {});
+    std::vector<controls::MenuItem> kinds = controls::menu_items(library, MenuKind::replay_kind);
+    std::vector<controls::MenuItem> sorts = controls::menu_items(library, MenuKind::replay_sort);
     const std::string kind_caption = replay_kind_caption(library, kinds);
     const std::string sort_caption = replay_sort_title(library, library.replays.sort);
     const int32_t gap = metrics.space;
@@ -12926,37 +12924,11 @@ std::optional<Action> row_icon_action(const Library& library, const Entry& entry
     return first;
 }
 
-std::vector<MenuItem>
-menu_items(const Library& library, MenuKind menu, const std::vector<bool>& tag_shown) {
+std::vector<MenuItem> menu_items(const Library& library, MenuKind menu) {
     std::vector<MenuItem> items;
     switch (menu) {
     case MenuKind::none:
         break;
-    case MenuKind::filter: {
-        for (std::size_t index = 0; index < filter_order.size(); ++index) {
-            MenuItem item;
-            item.caption = filter_caption(library, filter_order[index]);
-            item.word = std::string(filter_words[index]);
-            item.filter = filter_order[index];
-            items.push_back(std::move(item));
-        }
-        const std::vector<std::pair<std::string, std::size_t>> tags = tags_in_tab(library);
-        const bool labelled =
-            library.tab == Tab::mutators || library.tab == Tab::brains || library.tab == Tab::keys;
-        for (std::size_t index = 0; index < tags.size(); ++index) {
-            MenuItem item;
-            item.caption = filled(
-                library.text,
-                world_tag(tags[index].first) ? words::filter_world : words::filter_tag,
-                {{"tag", tag_caption(library, tags[index].first, labelled)},
-                 {"count", std::to_string(tags[index].second)}}
-            );
-            item.word = "tag-" + name_word(tags[index].first);
-            item.tag = index;
-            items.push_back(std::move(item));
-        }
-        break;
-    }
     case MenuKind::tags: {
         const std::vector<std::pair<std::string, std::size_t>> tags = tags_in_tab(library);
         bool worlds_headed = false;
@@ -12966,8 +12938,6 @@ menu_items(const Library& library, MenuKind menu, const std::vector<bool>& tag_s
         every.every_tag = true;
         items.push_back(std::move(every));
         for (std::size_t index = 0; index < tags.size(); ++index) {
-            if (index < tag_shown.size() && tag_shown[index])
-                continue;
             // The world tags come last, under their own heading.
             if (world_tag(tags[index].first) && !worlds_headed) {
                 MenuItem heading;
@@ -13059,9 +13029,7 @@ int32_t chosen_item(const Library& library, MenuKind menu, const std::vector<Men
         const MenuItem& item = items[place];
         const bool tag_chosen = item.tag && *item.tag < tags.size() && !library.tag.empty() &&
                                 tags[*item.tag].first == library.tag;
-        const bool filter_chosen =
-            item.filter && library.tag.empty() && *item.filter == shown_filter(library);
-        if (tag_chosen || filter_chosen || (item.every_tag && library.tag.empty()))
+        if (tag_chosen || (item.every_tag && library.tag.empty()))
             return static_cast<int32_t>(place);
     }
     return -1;
@@ -13083,14 +13051,6 @@ clipped_extent(const kit::DisplayList& display, const kit::Rect& view, std::size
         extent->bottom = std::max(extent->bottom, bottom);
     }
     return extent;
-}
-
-std::vector<bool> tags_shown(const kit::DisplayList& display, std::size_t tags) {
-    std::vector<bool> shown_tags(tags, false);
-    for (std::size_t index = 0; index < tags; ++index)
-        shown_tags[index] =
-            kit::control_of(display, first_tag + static_cast<kit::ControlId>(index)) != nullptr;
-    return shown_tags;
 }
 
 } // namespace controls
@@ -13439,7 +13399,7 @@ kit::DisplayList details_page_layout(
         left += width_points + button_spacing(metrics);
     }
     if (actions.size() > compact_action_buttons) {
-        std::vector<controls::MenuItem> items = controls::menu_items(library, MenuKind::more, {});
+        std::vector<controls::MenuItem> items = controls::menu_items(library, MenuKind::more);
         const std::string_view caption = shown(library.text, words::more_menu);
         const int32_t width_points = drop_down_width(building, caption, items);
         add_drop_down(

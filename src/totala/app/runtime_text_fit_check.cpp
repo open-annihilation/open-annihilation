@@ -1980,9 +1980,6 @@ void Runtime::check_text_fit() {
                     ++host.model_revision;
                     paint(tab_name);
                 }
-                host.state.menu = library::MenuKind::filter;
-                ++host.model_revision;
-                paint(tab_name + "/filter");
                 host.state.menu = library::MenuKind::tags;
                 ++host.model_revision;
                 paint(tab_name + "/tags");

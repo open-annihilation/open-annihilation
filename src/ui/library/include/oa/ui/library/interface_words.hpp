@@ -214,8 +214,6 @@ inline constexpr std::string_view interface_words[] = {
     words::base_supported_short,
     words::tags_menu,
     words::world_heading,
-    words::filter_tag,
-    words::filter_world,
     words::note_command_line,
     words::uninstall_language,
     words::roll_back_reload,

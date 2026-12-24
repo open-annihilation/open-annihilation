@@ -24,6 +24,7 @@
 
 #include "oa/formats/fnt.hpp"
 #include "oa/formats/content_needs.hpp"
+#include "oa/platform/text_font.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/canvas.hpp"
@@ -859,7 +860,6 @@ void check_frame(const fixture::NamedFrame& named) {
     OA_CHECK(mods_tab != nullptr && active_tab != nullptr && active_tab->rect.y < mods_tab->rect.y);
     for (const std::string_view absent :
          {"library.search",
-          "library.filter",
           "library.filter.all",
           "library.list",
           "library.details",
@@ -9635,6 +9635,31 @@ void a_heading_is_all_capitals() {
     OA_CHECK(found);
 }
 
+/// In the modern fonts, whose capitals are narrower than the small font's
+/// letters, a heading is whole beside the search and the tags' drop-down.
+void a_heading_is_whole_beside_the_search() {
+    const auto modern =
+        oa::platform::text_font::FontStack::open(oa::platform::text_font::bundled_font_directory());
+    OA_CHECK(modern != nullptr);
+    if (!modern)
+        return;
+    lib::Library library = with_ridge();
+    library.text.shown = [](void*, std::string_view word) -> std::string_view {
+        return word == "Mods" ? "Cerveaux" : word == "Tags" ? "Mots-cl\u00e9s" : word;
+    };
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        kit::Fonts shown = fonts();
+        shown.modern = modern.get();
+        shown.size_class = named.frame.size_class;
+        const kit::DisplayList list = lib::library_layout(library, {}, named.frame, shown);
+        std::string heading;
+        for (const kit::Item& item : list.items)
+            if (const auto* look = std::get_if<kit::HeadingLook>(&item.look))
+                heading = heading.empty() ? look->text : heading;
+        OA_CHECK(heading == "CERVEAUX");
+    }
+}
+
 /// The Updates tab with no update says so in one sentence: no count of
 /// nothing, no Update all and no filters.
 void no_updates_is_one_sentence() {
@@ -9787,6 +9812,7 @@ int main() {
     a_long_name_takes_two_lines();
     names_break_between_words();
     a_heading_is_all_capitals();
+    a_heading_is_whole_beside_the_search();
     no_updates_is_one_sentence();
     an_unreachable_registry_offers_to_try_again();
     the_title_and_the_hint_are_whole();

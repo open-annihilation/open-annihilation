@@ -505,8 +505,6 @@ bool body_scrolls(const kit::DisplayList& list) {
 /// @return its control
 kit::ControlId field_of(MenuKind menu) {
     switch (menu) {
-    case MenuKind::filter:
-        return controls::filter_menu;
     case MenuKind::tags:
         return controls::tags_menu;
     case MenuKind::more:
@@ -529,18 +527,6 @@ kit::ControlId field_of(MenuKind menu) {
 /// @return true for an item
 bool menu_item_control(kit::ControlId id) {
     return id >= controls::first_menu_item && id < controls::first_active_map;
-}
-
-/// Returns the open drop-down's items.
-///
-/// @param library the model
-/// @param state the screen's state
-/// @param list the display list, which says which tags have their own chip
-/// @return the items
-std::vector<controls::MenuItem>
-open_items(const Library& library, const ScreenState& state, const kit::DisplayList& list) {
-    const std::size_t tags = tags_in_tab(library).size();
-    return controls::menu_items(library, state.menu, controls::tags_shown(list, tags));
 }
 
 /// Moves the drop-down's mark, keeping it among the items shown. A heading
@@ -805,7 +791,7 @@ int rows_shown(const Library& library, const ScreenState& state, const kit::Disp
 /// @return what the host is to do
 ScreenResult
 choose_item(Library& library, ScreenState& state, const kit::DisplayList& list, int32_t place) {
-    const std::vector<controls::MenuItem> items = open_items(library, state, list);
+    const std::vector<controls::MenuItem> items = controls::menu_items(library, state.menu);
     // A heading chooses nothing; the drop-down stays open.
     if (place >= 0 && static_cast<std::size_t>(place) < items.size() &&
         items[static_cast<std::size_t>(place)].heading)
@@ -833,9 +819,6 @@ choose_item(Library& library, ScreenState& state, const kit::DisplayList& list, 
     }
     if (item.every_tag) {
         set_tag(library, {});
-    } else if (item.filter) {
-        set_tag(library, {});
-        set_filter(library, *item.filter);
     } else if (item.tag) {
         const std::vector<std::pair<std::string, std::size_t>> tags = tags_in_tab(library);
         if (*item.tag < tags.size())
@@ -849,19 +832,16 @@ choose_item(Library& library, ScreenState& state, const kit::DisplayList& list, 
 ///
 /// @param library the model
 /// @param[in,out] state the screen's state
-/// @param list the display list
 /// @param menu the drop-down
 /// @return what the host is to do
-ScreenResult toggle_menu(
-    const Library& library, ScreenState& state, const kit::DisplayList& list, MenuKind menu
-) {
+ScreenResult toggle_menu(const Library& library, ScreenState& state, MenuKind menu) {
     if (state.menu == menu) {
         state.menu = MenuKind::none;
         return redrawn();
     }
     state.menu = menu;
     state.menu_first = 0;
-    const std::vector<controls::MenuItem> items = open_items(library, state, list);
+    const std::vector<controls::MenuItem> items = controls::menu_items(library, state.menu);
     const int32_t chosen = controls::chosen_item(library, menu, items);
     state.menu_marked = 0;
     mark_item(state, items, std::max(chosen, int32_t{0}));
@@ -1396,7 +1376,7 @@ ScreenResult activate(
         result.game = static_cast<GameSlot>(index);
         return result;
     }
-    if (id >= controls::first_action && id < controls::first_tag) {
+    if (id >= controls::first_action && id < controls::end_of_actions) {
         const Action action = static_cast<Action>(id - controls::first_action);
         if (action == Action::use_layout) {
             const Entry* entry = selected_entry(library);
@@ -1461,14 +1441,6 @@ ScreenResult activate(
         if (library.selected)
             result.entry = *library.selected;
         return result;
-    }
-    if (id >= controls::first_tag && id < controls::first_menu_item) {
-        const std::vector<std::pair<std::string, std::size_t>> tags = tags_in_tab(library);
-        const auto index = static_cast<std::size_t>(id - controls::first_tag);
-        if (index < tags.size())
-            set_tag(library, library.tag == tags[index].first ? std::string() : tags[index].first);
-        after_browsing(library, state, list);
-        return redrawn();
     }
     if (controls::detail_tag_control(id)) {
         const Entry* entry = selected_entry(library);
@@ -1538,18 +1510,16 @@ ScreenResult activate(
     case controls::active_search:
         focus_maps_search(state);
         return result;
-    case controls::filter_menu:
-        return toggle_menu(library, state, list, MenuKind::filter);
     case controls::tags_menu:
-        return toggle_menu(library, state, list, MenuKind::tags);
+        return toggle_menu(library, state, MenuKind::tags);
     case controls::more_menu:
-        return toggle_menu(library, state, list, MenuKind::more);
+        return toggle_menu(library, state, MenuKind::more);
     case controls::replay_kind_menu:
-        return toggle_menu(library, state, list, MenuKind::replay_kind);
+        return toggle_menu(library, state, MenuKind::replay_kind);
     case controls::replay_sort_menu:
-        return toggle_menu(library, state, list, MenuKind::replay_sort);
+        return toggle_menu(library, state, MenuKind::replay_sort);
     case controls::replay_planet_menu:
-        return toggle_menu(library, state, list, MenuKind::replay_planet);
+        return toggle_menu(library, state, MenuKind::replay_planet);
     case controls::update_all:
         result.action = Action::update_all;
         return result;
@@ -1626,7 +1596,7 @@ ScreenResult activate(
 /// @return what the host is to do; none when the key goes on to the screen
 std::optional<ScreenResult>
 menu_key(Library& library, ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
-    const std::vector<controls::MenuItem> items = open_items(library, state, list);
+    const std::vector<controls::MenuItem> items = controls::menu_items(library, state.menu);
     const auto count = static_cast<int32_t>(items.size());
     const int32_t page = kit::shown_choices(static_cast<std::size_t>(std::max(count, int32_t{0})));
     switch (pressed) {
@@ -2324,8 +2294,8 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
     const bool on_search = focus == controls::search;
     const bool on_maps_search = focus == controls::active_search;
     const bool on_list = focus == controls::list;
-    const bool on_drop_down = focus == controls::filter_menu || focus == controls::tags_menu ||
-                              focus == controls::more_menu || focus == controls::replay_kind_menu ||
+    const bool on_drop_down = focus == controls::tags_menu || focus == controls::more_menu ||
+                              focus == controls::replay_kind_menu ||
                               focus == controls::replay_sort_menu ||
                               focus == controls::replay_planet_menu;
     // On the details page the page keys scroll its body, never the list it
@@ -2583,7 +2553,8 @@ ScreenResult library_wheel(
                 continue;
             if (!std::isfinite(notches))
                 return {};
-            const auto count = static_cast<int32_t>(open_items(library, state, list).size());
+            const auto count =
+                static_cast<int32_t>(controls::menu_items(library, state.menu).size());
             const int32_t shown_count =
                 kit::shown_choices(static_cast<std::size_t>(std::max(count, int32_t{0})));
             const int32_t first = std::clamp(

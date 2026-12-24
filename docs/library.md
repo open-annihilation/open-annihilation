@@ -358,13 +358,13 @@ at least four rows fit. Moving the focus onto a map link, or onto the
 maps search, scrolls that control into view. No two texts are drawn over
 each other. The other tabs are where packages are got, updated and played.
 
-![The Active tab at Compact: base game and language on the first row, expansions and No Mod on the second, then the top of the page. Battle Tactics is off until the Library closes, and that hint wraps.](images/library/library-active-compact.png)
+![The Active tab at Compact: base game and language on the first row, expansions and No Mod on the second. The page scrolls to the rest.](images/library/library-active-compact.png)
 
-![The same Compact page scrolled to MAPS. Four rows fit under the heading, and each map line is whole. Atoll's title is the link and has no From line; the others keep From at the right of the line.](images/library/library-active-compact-maps.png)
+![The same Compact page scrolled to MAPS, under the key layout in use. Battle Tactics turns off when the Library closes, and that hint wraps. Each map line is whole. Atoll's title is the link and has no From line; the others keep From at the right of the line.](images/library/library-active-compact-maps.png)
 
-![The Active tab at Regular: the same four tiles, two by two, and under them each installed map with its minimap and a cut description. Atoll, alone in its pack, has no From line; the others keep one.](images/library/library-active-regular.png)
+![The Active tab at Regular: the same four tiles, two by two, with the key layout in use under them. The maps follow further down the page.](images/library/library-active-regular.png)
 
-![The Active tab at Large: the same tiles, with the maps in two columns of equal height.](images/library/library-active-large.png)
+![The Active tab at Large: the same tiles, the key layout in use, and MAPS with its search.](images/library/library-active-large.png)
 
 ## Replays
 
@@ -766,7 +766,7 @@ puts the mark at its right.
 When a mark shows, the row's read text gains " · Open Annihilation" or
 " · the developer". Its automation name does not change.
 
-![Languages: the languages built into the game lead the list, each marked Built in, then the packs. Polski is the language in use. Portugues (Brasil), author OA team, is installed from the built-in registry, with the OA badge under its check.](images/library/library-languages-compact.png)
+![Languages: the filters over the list, and the languages built into the game first in it, each marked Built in. The packs follow further down.](images/library/library-languages-compact.png)
 
 A Get or Update that cannot act has its icon dimmed and takes no press,
 and the details say why:
@@ -1083,8 +1083,8 @@ back button follow whichever of those is showing.
 - **The summary**: the registry's, or for a mod of your own its
   `oamod.yaml`'s description.
 - **The tags**, under the summary: the package's tags as inactive pills
-  on a wrapping row. Pressing one chooses that tag, as its pill in the
-  filter row does, and pressing the chosen tag clears it. A package with
+  on a wrapping row. Pressing one chooses that tag, as the **Tags** menu
+  does, and pressing the chosen tag clears it. A package with
   no tags has no row.
 - **The map previews**, for a map pack: one large picture when the pack
   holds one map, and a grid of pictures when it holds several. Each
@@ -1496,7 +1496,7 @@ The cards and the note scroll together when they are taller than the
 window. Settings › Downloads, on the main menu, has **Registries in the
 Library…**, which opens the Library on this tab.
 
-![The Registries tab at Compact: Core Prime's card, with its title and the Built in pill beside it, then the description, key icon, Refresh and switch.](images/library/library-registries-compact.png)
+![The Registries tab at Compact: Core Prime's card, with its title, the Built in pill and the key icon under it, Refresh and the switch, then its address and description.](images/library/library-registries-compact.png)
 
 ![The Registries tab at Regular: the same cards, one under another.](images/library/library-registries-regular.png)
 

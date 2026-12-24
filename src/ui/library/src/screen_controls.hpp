@@ -28,9 +28,7 @@ inline constexpr kit::ControlId tab_scroll_left = 15;
 inline constexpr kit::ControlId tab_scroll_right = 16;
 /// The search field.
 inline constexpr kit::ControlId search = 29;
-/// Compact's filter drop-down (library.filter).
-inline constexpr kit::ControlId filter_menu = 28;
-/// The drop-down of the tags that do not fit (library.tags).
+/// The drop-down of the tab's tags (library.tags).
 inline constexpr kit::ControlId tags_menu = 13;
 /// The Compact details page's MORE ▾ (library.action).
 inline constexpr kit::ControlId more_menu = 14;
@@ -170,8 +168,8 @@ inline constexpr kit::ControlId first_game_cancel = 94;
 inline constexpr kit::ControlId game_verification = 98;
 /// An entry's action button: this and the Action's value.
 inline constexpr kit::ControlId first_action = 100;
-/// A tag's chip or nav entry: this and the tag's place in tags_in_tab.
-inline constexpr kit::ControlId first_tag = 1000;
+/// The end of the actions' controls: every action's is below it.
+inline constexpr kit::ControlId end_of_actions = 1000;
 /// An open drop-down's item: this and the item's place among its items,
 /// below first_active_map.
 inline constexpr kit::ControlId first_menu_item = 3000;
@@ -185,8 +183,7 @@ inline constexpr std::size_t most_active_maps = 4000;
 /// from 0. Past the Registries-tab controls, so a link is never a row.
 inline constexpr kit::ControlId first_active_from = 9000000;
 /// A package's tag in the details: this and the tag's place in that
-/// package's tags. Past the Active tab's From links, and not a filter-row
-/// tag, which stays in [first_tag, first_menu_item).
+/// package's tags. Past the Active tab's From links.
 inline constexpr kit::ControlId first_detail_tag = 11000000;
 /// The most tags one package's details name.
 inline constexpr std::size_t most_detail_tags = 256;
@@ -600,7 +597,6 @@ inline constexpr int32_t sections_group = 3;
 struct MenuItem {
     std::string caption{};                      ///< the words shown, looked up
     std::string word{};                         ///< the word automation names it by
-    std::optional<Filter> filter{};             ///< the filter it shows, with every tag
     std::optional<std::size_t> tag{};           ///< the tag it shows, its place in tags_in_tab
     bool every_tag{};                           ///< it lets the chosen tag go
     std::optional<Action> action{};             ///< the selected entry's action it asks for
@@ -614,18 +610,14 @@ struct MenuItem {
 
 /// Lists a drop-down's items.
 ///
-/// Compact's filter holds All, New, Installed and Updates with their counts,
-/// then every tag of the tab, a world tag as its world; the tags drop-down
-/// All, then the tags without a chip of their own, the world tags under
-/// the heading WORLD; MORE the selected entry's actions after its first
-/// three.
+/// The tags drop-down holds All, then every tag of the tab, the world tags
+/// under the heading WORLD; MORE the selected entry's actions after its
+/// first three.
 ///
 /// @param library the model
 /// @param menu the drop-down
-/// @param tag_shown for each tag of tags_in_tab, whether it has its own chip or nav entry
 /// @return the items, top to bottom
-[[nodiscard]] std::vector<MenuItem>
-menu_items(const Library& library, MenuKind menu, const std::vector<bool>& tag_shown);
+[[nodiscard]] std::vector<MenuItem> menu_items(const Library& library, MenuKind menu);
 
 /// Returns what a row's state icon is pressed as: GET, GET WITH or UPDATE,
 /// as the entry's first button asks for it, and only while that button is
@@ -662,13 +654,5 @@ struct Extent {
 /// @return the rows; none when no item from there is clipped by the view
 [[nodiscard]] std::optional<Extent>
 clipped_extent(const kit::DisplayList& display, const kit::Rect& view, std::size_t first_item);
-
-/// Tells, for each tag of the tab, whether a display list holds its own chip
-/// or nav entry.
-///
-/// @param display the display list
-/// @param tags how many tags the tab has
-/// @return one flag per tag
-[[nodiscard]] std::vector<bool> tags_shown(const kit::DisplayList& display, std::size_t tags);
 
 } // namespace oa::ui::library::controls
