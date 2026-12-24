@@ -1022,7 +1022,9 @@ does not change the result. The two language-notice start files gain the same
 lines, because their fixture copies the start file over the live one. The check
 fails a fixture that removes a preferences file and puts no seed back, and a
 start file that lacks the lines. A script counts as importing `native_offline`
-only when the import is a statement at the top of the file, not a comment.
+when it imports it itself or through a helper module it imports, because the
+import wraps the launches of the whole process. Each import counts only as a
+statement at the top of its file, not in a comment or a function.
 The check reads the registered tests from a listing that its fixture,
 `check-native-online-listing`, has the build's ctest write first
 (`tools/write_test_listing.cmake`), so it also runs where its Python cannot
