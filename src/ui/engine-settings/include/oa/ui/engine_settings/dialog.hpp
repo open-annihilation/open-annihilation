@@ -1110,10 +1110,6 @@ struct UpdatesOffer {
     /// two rows the page has always shown, so a picture of that page does
     /// not move.
     bool show_download{};
-    /// The game that is running downloads and installs a release itself. Off
-    /// has the two rows say where that happens: this game opens the
-    /// release's page.
-    bool installs_here{true};
     DownloadShown download{DownloadShown::none}; ///< which download line the status shows
     std::string download_version;                ///< the release being fetched
     std::string download_done;                   ///< bytes so far, as the player reads a size

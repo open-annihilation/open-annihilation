@@ -33,13 +33,16 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -303,8 +306,105 @@ void log_update_check(int64_t release, const update::CheckSnapshot& latest) {
         std::cerr << "open-annihilation: update check: cancelled\n";
 }
 
+/// This runtime, as the flow of a new release sees it.
+class Runtime::UpdateState::Game final : public UpdateGame {
+  public:
+
+    explicit Game(Runtime& runtime) : runtime_(runtime) {}
+
+    [[nodiscard]] const Options& options() const override { return runtime_.options_; }
+
+    [[nodiscard]] oa::platform::preferences::Values& values() override {
+        return runtime_.preference_values_;
+    }
+
+    void keep(const std::function<void(oa::platform::preferences::Values&)>& change) override {
+        change(runtime_.preference_values_);
+        runtime_.preferences_dirty_ = true;
+        try {
+            runtime_.flush_preferences();
+        } catch (const std::exception& failure) {
+            std::cerr << "open-annihilation: update: " << failure.what() << '\n';
+        }
+    }
+
+    void replace(oa::platform::preferences::Values values) override {
+        const std::filesystem::path live = preferences_file();
+        oa::platform::preferences::save(
+            live.empty() ? oa::platform::preferences::default_file() : live, values
+        );
+        runtime_.preference_values_ = std::move(values);
+        runtime_.preferences_dirty_ = false;
+    }
+
+    [[nodiscard]] std::filesystem::path preferences_file() const override {
+        const auto& named = runtime_.options_.preferences_file;
+        return named && !named->empty() ? *named : runtime_.preference_path_;
+    }
+
+    [[nodiscard]] std::string_view language() const override {
+        return runtime_.shown_language().tag;
+    }
+
+    [[nodiscard]] OaLayer& layer() override { return runtime_.oa_layer(); }
+
+    [[nodiscard]] oa::ui::oa_layer::GameScreen main_menu() const override {
+        return Screen::main_menu;
+    }
+
+    [[nodiscard]] bool in_match() const override {
+        return runtime_.match_ != nullptr || runtime_.screen_ == Screen::match;
+    }
+
+    [[nodiscard]] bool menu_reached() const override {
+        return runtime_.screen_ == Screen::main_menu && !runtime_.frame_owned_by_package() &&
+               runtime_.state_.state == frontend::state_id::main_menu;
+    }
+
+    [[nodiscard]] bool at_menu() const override {
+        return menu_reached() && runtime_.state_.pending_signal != frontend::signal_id::multiplayer;
+    }
+
+    // An entry into an expansion asks about the check itself.
+    [[nodiscard]] bool asks_itself() const override {
+        return runtime_.expansion_entry_holds_check();
+    }
+
+    [[nodiscard]] bool menu_settled() override { return runtime_.update_menu_settled(); }
+
+    void check() override { runtime_.start_update_check(true); }
+
+    void quit(int status, bool roll_back) override {
+        runtime_.roll_back_requested_ = runtime_.roll_back_requested_ || roll_back;
+        runtime_.quit_requested_ = true;
+        runtime_.exit_status_ = status;
+    }
+
+    [[nodiscard]] bool opens_pages() const override { return web_address_available(); }
+
+    void open_page(const std::string& address) override { runtime_.open_web_link(address); }
+
+    void open_folder(const std::filesystem::path& folder) override {
+        std::ignore = runtime_.open_player_folder(folder);
+    }
+
+  private:
+
+    Runtime& runtime_;
+};
+
 void Runtime::destroy_update_state(UpdateState* state) noexcept {
     delete state;
+}
+
+UpdateFlow& Runtime::update_flow() {
+    if (update_ == nullptr)
+        update_.reset(new UpdateState());
+    if (update_->game == nullptr) {
+        update_->game = std::make_unique<UpdateState::Game>(*this);
+        update_->flow.stand_in(*update_->game);
+    }
+    return update_->flow;
 }
 
 void Runtime::cancel_update_check() noexcept {
@@ -320,6 +420,60 @@ const update::CheckSnapshot& Runtime::update_snapshot() const {
     return update_->held;
 }
 
+bool Runtime::update_menu_settled() {
+    return screen_ == Screen::main_menu && !frame_owned_by_package() &&
+           state_.state == frontend::state_id::main_menu &&
+           state_.pending_signal != frontend::signal_id::multiplayer &&
+           oa::ui::frontend_dialogs::dialog_count() == 0 && engine_settings_dialog() == nullptr;
+}
+
+bool Runtime::start_update_download() {
+    return update_flow().start_download();
+}
+
+void Runtime::open_release_page() {
+    update_flow().open_release_page();
+}
+
+update::Centre Runtime::update_centre() {
+    return update_flow().centre_now();
+}
+
+void Runtime::take_update_action(update::Act action) {
+    update_flow().take_action(action);
+}
+
+std::string Runtime::update_header_note() {
+    return update_flow().header_note();
+}
+
+bool Runtime::take_update_button(
+    oa::ui::engine_settings::Dialog& dialog, oa::ui::engine_settings::DialogAction action
+) {
+    return update_flow().take_button(dialog, action);
+}
+
+bool Runtime::apply_update_download(oa::ui::engine_settings::Dialog& dialog) {
+    return update_flow().paint(dialog);
+}
+
+void Runtime::open_update_pill_from_order() {
+    if (oa_layer_ != nullptr)
+        update_flow().press_pill();
+}
+
+bool Runtime::hand_off_requested() const {
+    return update_ != nullptr && update_->flow.stands() && update_->flow.hand_off_requested();
+}
+
+void Runtime::hand_off_update() {
+    update_flow().hand_off();
+}
+
+void Runtime::hand_off_roll_back() {
+    update_flow().hand_off_roll_back();
+}
+
 Runtime::AskedUpdate Runtime::asked_update() {
     // These runs will not check, welcome or not. The entry goes on in the
     // same pass instead of waiting for a menu that may never settle.
@@ -327,8 +481,7 @@ Runtime::AskedUpdate Runtime::asked_update() {
         return AskedUpdate::pass;
     if (update::read_check_mode(preference_values_) == update::CheckMode::never)
         return AskedUpdate::pass;
-    if (update_ == nullptr)
-        update_.reset(new UpdateState());
+    std::ignore = update_flow();
     if (!update_->folder(options_))
         return AskedUpdate::pass;
     const auto found = preference_values_.find(std::string(oa::ui::first_run::preference_key));
@@ -354,8 +507,7 @@ void Runtime::start_update_check(bool asked) {
         return;
     if (first_run_blocks_language_notice())
         return;
-    if (update_ == nullptr)
-        update_.reset(new UpdateState());
+    std::ignore = update_flow();
     const bool in_match = match_ != nullptr || screen_ == Screen::match;
     update_->start(
         options_, preference_values_, player_place(in_match, screen_ == Screen::main_menu), asked
@@ -363,17 +515,7 @@ void Runtime::start_update_check(bool asked) {
 }
 
 void Runtime::tick_update_check(bool start_automatic) {
-    if (update_ == nullptr)
-        update_.reset(new UpdateState());
-    // The receipt as this run starts, so a quit can tell a helper that
-    // another copy started since.
-    if (!update_->receipt_seen_read) {
-        update_->receipt_seen_read = true;
-        std::string failure;
-        if (const std::optional<fs::path> folder = updates_folder(options_, failure))
-            update_->receipt_seen =
-                update::load_receipt(*folder / std::string(update::receipt_file_name));
-    }
+    UpdateFlow& flow = update_flow();
     // The first menu reads the feed an earlier check stored, once, with no
     // request: a release out is offered again (Later asks at the next
     // start), and a package already downloaded is found. Never reads nothing.
@@ -402,19 +544,9 @@ void Runtime::tick_update_check(bool start_automatic) {
             log_report(reported);
         }
     }
-    // Ask while the main menu is up, including while a dialog or Settings
-    // keeps the question waiting. A release found during a match waits for
-    // the next main menu. A protected place is asked to move before any
-    // update is offered.
+    flow.tick();
     const bool in_match = match_ != nullptr || screen_ == Screen::match;
     const update::CheckPlace place = player_place(in_match, screen_ == Screen::main_menu);
-    offer_move_to_applications();
-    if (update::update_notice_shows(place))
-        offer_update();
-    // The download, the ready prompt and the Updated notice run while Settings
-    // is open. The two-frame wait below is only the first automatic check.
-    tick_update_install();
-    update_->count_menu_frame(update_menu_settled());
     // An entry that must not wait reads the stored result above and leaves
     // the automatic check for a later tick, so this pass does not dial out.
     if (start_automatic && update_->automatic_due(preference_values_, place))
@@ -454,6 +586,15 @@ std::optional<update::State> read_state_file(const fs::path& path) {
     const std::vector<uint8_t> bytes(raw.begin(), raw.end());
     std::string error;
     return update::read_state(bytes, &error);
+}
+
+/// An absolute path as UTF-8.
+std::string guard_absolute(const fs::path& path) {
+    std::error_code error;
+    const fs::path full = fs::absolute(path, error);
+    if (error || full.empty())
+        return path_to_utf8(path);
+    return path_to_utf8(full);
 }
 
 /// True when this start must not be counted.
@@ -513,39 +654,6 @@ fs::path guard_executable() {
 #endif
 }
 
-/// An absolute path as UTF-8.
-std::string guard_absolute(const fs::path& path) {
-    std::error_code error;
-    const fs::path full = fs::absolute(path, error);
-    if (error || full.empty())
-        return path_to_utf8(path);
-    return path_to_utf8(full);
-}
-
-/// One argument of the program the helper starts again, when this run named it.
-void guard_add_argument(update::Plan& plan, std::string flag, std::string value) {
-    plan.arguments.push_back(std::move(flag));
-    plan.arguments.push_back(std::move(value));
-}
-
-/// The arguments the kept version is started with, before the roll-back flags.
-void guard_restart_arguments(update::Plan& plan, const Options& options) {
-    if (options.game_dir_named && !options.game_dir.empty())
-        guard_add_argument(plan, "--game-dir", guard_absolute(options.game_dir));
-    if (options.data_dir && !options.data_dir->empty())
-        guard_add_argument(plan, "--data-dir", guard_absolute(*options.data_dir));
-    if (options.user_folder && !options.user_folder->empty())
-        guard_add_argument(plan, "--user-folder", guard_absolute(*options.user_folder));
-    if (options.preferences_file && !options.preferences_file->empty())
-        guard_add_argument(plan, "--preferences-file", guard_absolute(*options.preferences_file));
-    if (options.log_dir && !options.log_dir->empty())
-        guard_add_argument(plan, "--log-dir", guard_absolute(*options.log_dir));
-    if (options.skip_intro)
-        plan.arguments.emplace_back("--skip-intro");
-    if (options.mute)
-        plan.arguments.emplace_back("--mute");
-}
-
 /// Starts the helper and does not wait for it.
 bool guard_spawn(const fs::path& helper, const fs::path& plan_file, std::string& why) {
 #if defined(_WIN32)
@@ -570,8 +678,45 @@ bool guard_spawn(const fs::path& helper, const fs::path& plan_file, std::string&
 
 } // namespace
 
+std::vector<std::string> restart_arguments(const Options& options) {
+    std::vector<std::string> arguments;
+    const auto add = [&arguments](std::string_view flag, std::string value) {
+        arguments.emplace_back(flag);
+        arguments.push_back(std::move(value));
+    };
+    const auto add_path = [&add](std::string_view flag, const fs::path& path) {
+        if (!path.empty())
+            add(flag, guard_absolute(path));
+    };
+    const bool totala = options.game.empty() || options.game == "totala";
+    // A game the player chose is the one played last, which the next start
+    // goes to by itself; naming it would keep that start from changing games.
+    if (options.game_named)
+        add("--game", options.game);
+    // The folder on the command line is the named game's.
+    if (options.game_dir_named && (totala || options.game_named))
+        add_path("--game-dir", options.game_dir);
+    if (options.data_dir)
+        add_path("--data-dir", *options.data_dir);
+    if (options.user_folder)
+        add_path("--user-folder", *options.user_folder);
+    // Only a preferences file this run was started with: the player's own
+    // file, named, would keep the started copy's folders beside it.
+    if (options.preferences_file)
+        add_path("--preferences-file", *options.preferences_file);
+    // Total Annihilation alone keeps a log of its own in a folder.
+    if (options.log_dir && totala)
+        add_path("--log-dir", *options.log_dir);
+    if (options.skip_intro)
+        arguments.emplace_back("--skip-intro");
+    if (options.mute)
+        arguments.emplace_back("--mute");
+    return arguments;
+}
+
 int guard_unconfirmed_start(int argc, char** argv, const Options& options) {
-    if (guard_skipped(argc, argv, options))
+    // A start is counted once, whichever games it goes on to play.
+    if (counted_start().counted || guard_skipped(argc, argv, options))
         return -1;
 #if !defined(_WIN32) && !defined(__APPLE__)
     return -1;
@@ -648,7 +793,7 @@ int guard_unconfirmed_start(int argc, char** argv, const Options& options) {
 #endif
     plan.install = guard_absolute(install);
     plan.program = guard_absolute(executable);
-    guard_restart_arguments(plan, options);
+    plan.arguments = restart_arguments(options);
     plan.from_version = built.version_text;
     plan.feed = guard_absolute(updates / "feed.json");
     plan.signature = guard_absolute(updates / "feed.json.sig");

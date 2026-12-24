@@ -9,7 +9,6 @@
 // download or the hand-off is compiled in.
 #include "oa/app/runtime.hpp"
 
-#include "engine_settings_state.hpp"
 #include "oa_layer.hpp"
 #include "runtime_update_start.hpp"
 #include "update_page.hpp"
@@ -558,10 +557,13 @@ class UpdatePillScreen final : public LayerScreen {
     /// Makes the pill.
     ///
     /// @param layer the layer it shows on, whose fonts it is drawn in
+    /// @param main_menu the game's own name of the menu it shows on
     /// @param pill how it looks first
     /// @param host what it does
-    UpdatePillScreen(OaLayer& layer, kit::UpdatePill pill, Host host)
-        : layer_(layer), pill_(std::move(pill)), host_(std::move(host)) {}
+    UpdatePillScreen(
+        OaLayer& layer, oa::ui::oa_layer::GameScreen main_menu, kit::UpdatePill pill, Host host
+    )
+        : layer_(layer), main_menu_(main_menu), pill_(std::move(pill)), host_(std::move(host)) {}
 
     /// Returns "update-pill".
     ///
@@ -578,8 +580,8 @@ class UpdatePillScreen final : public LayerScreen {
     [[nodiscard]] LayerPlacement placement(const LayerView& view) const override {
         // A modal screen, such as Settings or a prompt, has the player's
         // attention: the pill steps aside until it closes.
-        if (view.match || view.game_screen != Screen::main_menu ||
-            layer_.screen_fonts() == nullptr || layer_.modal_shown(false))
+        if (view.match || view.game_screen != main_menu_ || layer_.screen_fonts() == nullptr ||
+            layer_.modal_shown(false))
             return {};
         const kit::PlacedUpdatePill placed = kit::place_update_pill(pill_, layer_.screen_fonts());
         const int32_t percent = std::max(view.menu_frame.scale_percent, int32_t{100});
@@ -698,6 +700,19 @@ class UpdatePillScreen final : public LayerScreen {
         return LayerAnswer::pass;
     }
 
+    /// Puts the keys' focus on the pill, with its ring, or takes it off. For
+    /// a game whose main menu has no ring of its own to draw around it.
+    ///
+    /// @param on true to put it there
+    void focus(bool on) {
+        if (interaction_.focus_shown == on && !interaction_.pointer_hid_ring)
+            return;
+        interaction_.focused = on ? kit::update_pill_body : kit::no_control;
+        interaction_.focus_shown = on;
+        interaction_.pointer_hid_ring = false;
+        ++revision_;
+    }
+
     /// Opens the update centre, as a press on the pill does.
     void open_from_order() {
         if (host_.opened)
@@ -772,12 +787,21 @@ class UpdatePillScreen final : public LayerScreen {
 
   private:
 
-    OaLayer& layer_;                 ///< the layer it shows on
-    kit::UpdatePill pill_;           ///< how it looks
-    Host host_;                      ///< what it does
-    kit::Interaction interaction_{}; ///< the focus; unset until it is shown on the pill
-    uint64_t revision_{1};           ///< moves on with each change of look
+    OaLayer& layer_;                         ///< the layer it shows on
+    oa::ui::oa_layer::GameScreen main_menu_; ///< the menu it shows on
+    kit::UpdatePill pill_;                   ///< how it looks
+    Host host_;                              ///< what it does
+    kit::Interaction interaction_{};         ///< the focus; unset until it is shown on the pill
+    uint64_t revision_{1};                   ///< moves on with each change of look
 };
+
+/// Returns the pill the layer shows, or null.
+///
+/// @param layer the layer
+/// @return the pill
+UpdatePillScreen* pill_shown(OaLayer& layer) {
+    return dynamic_cast<UpdatePillScreen*>(layer.find(kit::update_pill_word));
+}
 
 /// The ready prompt, up or waiting.
 [[maybe_unused]] bool ready_question_queued(OaLayer& layer) {
@@ -945,19 +969,10 @@ bool write_update_plan(const fs::path& path, const update::Plan& plan, std::stri
 bool known_plan_flag(std::string_view flag, bool& path_value) {
     path_value = flag == "--game-dir" || flag == "--data-dir" || flag == "--user-folder" ||
                  flag == "--preferences-file" || flag == "--log-dir";
-    return path_value || flag == "--update-feed" || flag == "--update-key";
+    return path_value || flag == "--game" || flag == "--update-feed" || flag == "--update-key";
 }
 
 #endif
-
-/// The preferences file this run reads and writes.
-fs::path live_preferences(const Options& options, const fs::path& preference_path) {
-    if (options.preferences_file && !options.preferences_file->empty())
-        return *options.preferences_file;
-    if (!preference_path.empty())
-        return preference_path;
-    return oa::platform::preferences::default_file();
-}
 
 /// The install folder's `update-starts`, removed once this build is confirmed.
 /// Anything that is not that file is left alone.
@@ -987,15 +1002,24 @@ std::optional<update::State> read_installed_state(const fs::path& updates) {
 
 } // namespace
 
-void Runtime::offer_move_to_applications() {
+void UpdateFlow::read_receipt_seen() {
+    if (std::exchange(update_->receipt_seen_read, true))
+        return;
+    std::string failure;
+    if (const std::optional<fs::path> folder = updates_folder(game_->options(), failure))
+        update_->receipt_seen =
+            update::load_receipt(*folder / std::string(update::receipt_file_name));
+}
+
+void UpdateFlow::offer_move_to_applications() {
 #if !defined(__APPLE__) || !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return;
 #else
-    if (update_ == nullptr || update_->mac_move_offered)
+    if (update_->mac_move_offered)
         return;
-    if (match_ != nullptr || screen_ == Screen::match)
+    if (game_->in_match())
         return;
-    if (!options_.update_feed.has_value() && (options_.unattended || options_.headless_check))
+    if (quiet())
         return;
     if (!update_->mac_facts_known) {
         const update::RouteFacts facts = update::this_machine(program_folder());
@@ -1005,9 +1029,8 @@ void Runtime::offer_move_to_applications() {
     }
     if (!update_->mac_translocated || update_->mac_bundle.empty())
         return;
-    if (!update_menu_settled())
+    if (!game_->menu_settled())
         return;
-    OaLayer& layer = oa_layer();
     const std::string later{languages::interface_text("Later")};
     const std::string finder{languages::interface_text("Show in Finder")};
     const std::string title{languages::interface_text("Move OA to Applications")};
@@ -1032,42 +1055,30 @@ void Runtime::offer_move_to_applications() {
             reveal_in_finder(bundle);
         return true;
     };
-    Runtime* runtime = this;
-    host.tick = [runtime]() {
-        return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-    };
-    auto question = update_window(layer, std::move(asked), std::move(host));
-    layer.show_when_free(std::move(question));
+    show_question(std::move(asked), std::move(host), Prompt::notice);
 #endif
 }
 
-bool Runtime::update_menu_settled() {
-    return screen_ == Screen::main_menu && !frame_owned_by_package() &&
-           state_.state == frontend::state_id::main_menu &&
-           state_.pending_signal != frontend::signal_id::multiplayer &&
-           oa::ui::frontend_dialogs::dialog_count() == 0 && engine_settings_dialog() == nullptr;
-}
-
-bool Runtime::hand_off_requested() const {
+bool UpdateFlow::hand_off_requested() const {
 #if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return false;
 #else
-    if (update_ == nullptr || update_->download == nullptr)
+    if (update_->download == nullptr)
         return false;
     if (update_->download->snapshot().state != update::DownloadState::ready)
         return false;
     // Quitting installs only what the player scheduled, or chose to install
     // now, which schedules it too. A package kept ready stays ready, and a
     // quit leaves it.
-    return options_.update_and_quit ||
-           update::installs_at_quit(preference_values_, update_->download_release);
+    return game_->options().update_and_quit ||
+           update::installs_at_quit(game_->values(), update_->download_release);
 #endif
 }
 
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
-bool Runtime::hand_off_stopped(const fs::path& updates) {
+bool UpdateFlow::hand_off_stopped(const fs::path& updates) {
     update::HandOffFacts facts;
-    facts.held = update::release_held(preference_values_, update_->download_release);
+    facts.held = update::release_held(game_->values(), update_->download_release);
     facts.seen = update_->receipt_seen;
     facts.now = wall_seconds();
     update::read_hand_off_facts(updates, facts);
@@ -1098,6 +1109,7 @@ bool Runtime::hand_off_stopped(const fs::path& updates) {
     // could not install is held from now on, and one it installed is spent.
     // A helper still at work keeps it, and its receipt tells at the next start.
     bool changed = false;
+    bool hold = false;
     if (stop == update::HandOffStop::held) {
         changed = true;
     } else if (
@@ -1106,34 +1118,30 @@ bool Runtime::hand_off_stopped(const fs::path& updates) {
         facts.receipt->release == update_->download_release &&
         facts.receipt->outcome != update::Outcome::running
     ) {
-        if (update::holds_release(facts.receipt->outcome))
-            update::write_held(preference_values_, facts.receipt->release);
+        hold = update::holds_release(facts.receipt->outcome);
         changed = true;
     }
-    if (changed && update::read_scheduled(preference_values_).has_value()) {
-        update::clear_scheduled(preference_values_);
-        preferences_dirty_ = true;
-        try {
-            flush_preferences();
-        } catch (const std::exception& thrown) {
-            std::cerr << "open-annihilation: update: " << thrown.what() << '\n';
-        }
-    }
+    if (hold || (changed && update::read_scheduled(game_->values()).has_value()))
+        game_->keep([&](oa::platform::preferences::Values& values) {
+            if (hold)
+                update::write_held(values, facts.receipt->release);
+            update::clear_scheduled(values);
+        });
     return true;
 }
 #endif
 
-void Runtime::hand_off_update() {
+void UpdateFlow::hand_off() {
 #if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return;
 #else
-    if (update_ == nullptr || update_->handed || !hand_off_requested())
+    if (update_->handed || !hand_off_requested())
         return;
     const update::DownloadSnapshot shot = update_->download->snapshot();
     if (shot.state != update::DownloadState::ready || shot.path.empty())
         return;
     std::string failure;
-    const std::optional<fs::path> folder = updates_folder(options_, failure);
+    const std::optional<fs::path> folder = updates_folder(game_->options(), failure);
     if (!folder) {
         std::cerr << "open-annihilation: update: " << failure << '\n';
         return;
@@ -1142,7 +1150,7 @@ void Runtime::hand_off_update() {
         return;
     const feed::Way way = update_->held.offer.way == feed::Way::page_only ? feed::Way::page_only
                                                                           : feed::Way::in_place;
-    const update::Where where = route_for(options_, way);
+    const update::Where where = route_for(game_->options(), way);
     if (!where.route.has_value() || where.program.empty() || where.install.empty()) {
         const std::string why =
             where.why.empty() ? std::string("no route for this platform yet") : where.why;
@@ -1159,37 +1167,12 @@ void Runtime::hand_off_update() {
     plan.wait_for = own_process();
     plan.install = absolute_utf8(where.install);
     plan.program = absolute_utf8(where.program);
-    if (options_.game_dir_named && !options_.game_dir.empty()) {
-        plan.arguments.push_back("--game-dir");
-        plan.arguments.push_back(absolute_utf8(options_.game_dir));
-    }
-    if (options_.data_dir && !options_.data_dir->empty()) {
-        plan.arguments.push_back("--data-dir");
-        plan.arguments.push_back(absolute_utf8(*options_.data_dir));
-    }
-    if (options_.user_folder && !options_.user_folder->empty()) {
-        plan.arguments.push_back("--user-folder");
-        plan.arguments.push_back(absolute_utf8(*options_.user_folder));
-    }
-    // Only a preferences file this run was started with: the player's own
-    // file, named, would keep the started copy's folders beside it.
-    if (options_.preferences_file && !options_.preferences_file->empty()) {
-        plan.arguments.push_back("--preferences-file");
-        plan.arguments.push_back(absolute_utf8(*options_.preferences_file));
-    }
-    if (options_.log_dir && !options_.log_dir->empty()) {
-        plan.arguments.push_back("--log-dir");
-        plan.arguments.push_back(absolute_utf8(*options_.log_dir));
-    }
-    if (options_.skip_intro)
-        plan.arguments.push_back("--skip-intro");
-    if (options_.mute)
-        plan.arguments.push_back("--mute");
-    if (options_.update_feed.has_value() && !options_.update_feed->empty()) {
+    plan.arguments = restart_arguments(game_->options());
+    if (game_->options().update_feed.has_value() && !game_->options().update_feed->empty()) {
         plan.arguments.push_back("--update-feed");
-        plan.arguments.push_back(*options_.update_feed);
+        plan.arguments.push_back(*game_->options().update_feed);
     }
-    for (const std::string& key : options_.update_keys) {
+    for (const std::string& key : game_->options().update_keys) {
         plan.arguments.push_back("--update-key");
         plan.arguments.push_back(key);
     }
@@ -1201,8 +1184,9 @@ void Runtime::hand_off_update() {
     const std::optional<update::Channel> saved_channel =
         update_->held.feed != nullptr ? update::parse_channel(update_->held.feed->channel)
                                       : std::nullopt;
-    plan.channel =
-        saved_channel.value_or(update::run_channel(options_.update_channel, preference_values_));
+    plan.channel = saved_channel.value_or(
+        update::run_channel(game_->options().update_channel, game_->values())
+    );
     plan.release = update_->download_release;
     plan.package = update_->download_package;
     plan.file = absolute_utf8(shot.path);
@@ -1226,15 +1210,11 @@ void Runtime::hand_off_update() {
     // has started. The kept file has to be the preferences from before either
     // of those, so it is written here. The arguments above still name the
     // live file, which is the one the new version reads.
-    fs::path live_preferences;
-    if (options_.preferences_file && !options_.preferences_file->empty())
-        live_preferences = *options_.preferences_file;
-    else if (!preference_path_.empty())
-        live_preferences = preference_path_;
+    const fs::path live_preferences = game_->preferences_file();
     if (live_preferences.empty()) {
         plan.preferences = plan.install;
     } else {
-        oa::platform::preferences::Values before = preference_values_;
+        oa::platform::preferences::Values before = game_->values();
         try {
             std::error_code preference_io;
             if (fs::is_regular_file(live_preferences, preference_io) && !preference_io)
@@ -1261,46 +1241,71 @@ void Runtime::hand_off_update() {
     std::vector<std::string> helper_arguments;
     helper_arguments.push_back("--plan");
     helper_arguments.push_back(absolute_utf8(plan_file));
-    for (const std::string& key : options_.update_keys) {
+    for (const std::string& key : game_->options().update_keys) {
         helper_arguments.push_back("--feed-key");
         helper_arguments.push_back(key);
     }
+    if (!start_helper(helper, helper_arguments))
+        return;
+    // The helper has the release now, and its receipt tells how it went.
+    // The schedule is spent; a release that does not install is held instead.
+    if (update::read_scheduled(game_->values()).has_value()) {
+        game_->keep(update::clear_scheduled);
+    }
+#endif
+}
+
+bool UpdateFlow::start_helper(const fs::path& helper, const std::vector<std::string>& arguments) {
+#if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
+    (void)helper;
+    (void)arguments;
+    return false;
+#else
     update_->helper = path_to_utf8(helper);
-    update_->helper_arguments = helper_arguments;
+    update_->helper_arguments = arguments;
     update_->handed = true;
     if (!update_->helper_chosen) {
         update_->helper_chosen = true;
-        const bool record = options_.fixed_clock ||
-                            (nobody_watching(options_) && !options_.update_feed.has_value());
-        if (record) {
-            update_->start_helper = record_helper;
-            update_->helper_context = update_.get();
-        } else {
-            update_->start_helper = spawn_helper;
-            update_->helper_context = nullptr;
-        }
+        const Options& run = game_->options();
+        const bool record =
+            run.fixed_clock || (nobody_watching(run) && !run.update_feed.has_value());
+        update_->start_helper = record ? record_helper : spawn_helper;
+        update_->helper_context = record ? update_ : nullptr;
     }
     if (update_->start_helper == nullptr) {
         std::cerr << "open-annihilation: update: the helper was not started\n";
-        return;
+        return false;
     }
-    std::string start_why;
-    if (!update_->start_helper(update_->helper_context, helper, helper_arguments, start_why)) {
-        std::cerr << "open-annihilation: update: " << start_why << '\n';
-        return;
+    std::string why;
+    if (!update_->start_helper(update_->helper_context, helper, arguments, why)) {
+        std::cerr << "open-annihilation: update: " << why << '\n';
+        return false;
     }
-    // The helper has the release now, and its receipt tells how it went.
-    // The schedule is spent; a release that does not install is held instead.
-    if (update::read_scheduled(preference_values_).has_value()) {
-        update::clear_scheduled(preference_values_);
-        preferences_dirty_ = true;
-        try {
-            flush_preferences();
-        } catch (const std::exception& failure) {
-            std::cerr << "open-annihilation: update: " << failure.what() << '\n';
-        }
-    }
+    return true;
 #endif
+}
+
+bool UpdateFlow::handed_over() const noexcept {
+#if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
+    return update_->handed;
+#else
+    return false;
+#endif
+}
+
+void UpdateFlow::quit(int status) {
+    update_->quitting = true;
+    game_->quit(status, false);
+}
+
+void UpdateFlow::leave_to_roll_back() {
+    update_->roll_back_asked = true;
+    game_->quit(0, true);
+}
+
+bool UpdateFlow::quiet() const {
+    const Options& run = game_->options();
+    return !run.update_feed.has_value() && (run.unattended || run.headless_check);
 }
 
 bool Runtime::report_update_handoff() {
@@ -1376,19 +1381,19 @@ bool Runtime::report_update_handoff() {
 #endif
 }
 
-void Runtime::hand_off_roll_back() {
+void UpdateFlow::hand_off_roll_back() {
 #if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return;
 #else
-    if (update_ == nullptr || update_->handed || !roll_back_requested_)
+    if (update_->handed || !update_->roll_back_asked)
         return;
     std::string failure;
-    const std::optional<fs::path> folder = updates_folder(options_, failure);
+    const std::optional<fs::path> folder = updates_folder(game_->options(), failure);
     if (!folder) {
         std::cerr << "open-annihilation: update: " << failure << '\n';
         return;
     }
-    const update::Where where = route_for(options_, feed::Way::in_place);
+    const update::Where where = route_for(game_->options(), feed::Way::in_place);
     const update::ThisBuild built = running_build();
     const std::string kept = update_->kept_version;
     const library::TextHooks hooks = plan_hooks();
@@ -1404,8 +1409,9 @@ void Runtime::hand_off_roll_back() {
         plan.installer = where.installer;
     } else {
         plan.route = update::Route::check_folder;
-        fs::path install =
-            options_.update_install_folder ? *options_.update_install_folder : program_folder();
+        fs::path install = game_->options().update_install_folder
+                               ? *game_->options().update_install_folder
+                               : program_folder();
         if (install.empty())
             install = *folder;
         plan.install = absolute_utf8(install);
@@ -1414,41 +1420,15 @@ void Runtime::hand_off_roll_back() {
         plan.program = absolute_utf8(program);
         plan.installer = false;
     }
-    if (options_.game_dir_named && !options_.game_dir.empty()) {
-        plan.arguments.push_back("--game-dir");
-        plan.arguments.push_back(absolute_utf8(options_.game_dir));
-    }
-    if (options_.data_dir && !options_.data_dir->empty()) {
-        plan.arguments.push_back("--data-dir");
-        plan.arguments.push_back(absolute_utf8(*options_.data_dir));
-    }
-    if (options_.user_folder && !options_.user_folder->empty()) {
-        plan.arguments.push_back("--user-folder");
-        plan.arguments.push_back(absolute_utf8(*options_.user_folder));
-    }
-    // Only a preferences file this run was started with: the player's own
-    // file, named, would keep the started copy's folders beside it.
-    if (options_.preferences_file && !options_.preferences_file->empty()) {
-        plan.arguments.push_back("--preferences-file");
-        plan.arguments.push_back(absolute_utf8(*options_.preferences_file));
-    }
-    if (options_.log_dir && !options_.log_dir->empty()) {
-        plan.arguments.push_back("--log-dir");
-        plan.arguments.push_back(absolute_utf8(*options_.log_dir));
-    }
-    if (options_.skip_intro)
-        plan.arguments.push_back("--skip-intro");
-    if (options_.mute)
-        plan.arguments.push_back("--mute");
+    plan.arguments = restart_arguments(game_->options());
     plan.from_version = built.version_text;
     plan.feed = absolute_utf8(*folder / "feed.json");
     plan.signature = absolute_utf8(*folder / "feed.json.sig");
     plan.release = update_->release > 0 ? update_->release : built.release;
     plan.package = "kept";
     plan.file = absolute_utf8(*folder / "kept.pkg");
-    plan.preferences = preference_path_.empty() ? plan.install : absolute_utf8(preference_path_);
-    if (options_.preferences_file && !options_.preferences_file->empty())
-        plan.preferences = absolute_utf8(*options_.preferences_file);
+    const fs::path live_preferences = game_->preferences_file();
+    plan.preferences = live_preferences.empty() ? plan.install : absolute_utf8(live_preferences);
     plan.updates = absolute_utf8(*folder);
     plan.title = library::filled(hooks, kGoingBack, {{"version", kept}});
     if (plan.title.size() > update::max_window_line_bytes)
@@ -1465,25 +1445,7 @@ void Runtime::hand_off_roll_back() {
     std::vector<std::string> helper_arguments;
     helper_arguments.push_back("--plan");
     helper_arguments.push_back(absolute_utf8(plan_file));
-    update_->helper = path_to_utf8(helper);
-    update_->helper_arguments = std::move(helper_arguments);
-    update_->handed = true;
-    if (!update_->helper_chosen) {
-        update_->helper_chosen = true;
-        const bool record = options_.fixed_clock ||
-                            (nobody_watching(options_) && !options_.update_feed.has_value());
-        update_->start_helper = record ? record_helper : spawn_helper;
-        update_->helper_context = record ? update_.get() : nullptr;
-    }
-    if (update_->start_helper == nullptr) {
-        std::cerr << "open-annihilation: update: the helper was not started\n";
-        return;
-    }
-    std::string start_why;
-    if (!update_->start_helper(
-            update_->helper_context, helper, update_->helper_arguments, start_why
-        ))
-        std::cerr << "open-annihilation: update: " << start_why << '\n';
+    std::ignore = start_helper(helper, helper_arguments);
 #endif
 }
 
@@ -1515,15 +1477,13 @@ bool Runtime::report_roll_back_handoff() {
 #endif
 }
 
-bool Runtime::start_update_download() {
+bool UpdateFlow::start_download() {
 #if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return false;
 #else
     if (!update::replaces_itself())
         return false;
-    if (match_ != nullptr || screen_ == Screen::match)
-        return false;
-    if (update_ == nullptr)
+    if (game_->in_match())
         return false;
     const update::CheckSnapshot& held = update_->held;
     if (held.state != update::CheckState::offered || held.offer.release == nullptr ||
@@ -1534,7 +1494,7 @@ bool Runtime::start_update_download() {
     // Copied before anything else replaces the snapshot the pointers address.
     const feed::Release release = *held.offer.release;
     const feed::Package package = *held.offer.package;
-    const update::Where where = route_for(options_, held.offer.way);
+    const update::Where where = route_for(game_->options(), held.offer.way);
     update_->route = where;
     update_->route_known = true;
     if (!where.route.has_value()) {
@@ -1552,16 +1512,14 @@ bool Runtime::start_update_download() {
             return true;
     }
     std::string failure;
-    const std::optional<fs::path> folder = updates_folder(options_, failure);
+    const std::optional<fs::path> folder = updates_folder(game_->options(), failure);
     if (!folder) {
         std::cerr << "open-annihilation: update download: " << failure << '\n';
         return false;
     }
     // Asking for a held release is the player's Try again.
-    if (update::release_held(preference_values_, release.release)) {
-        update::clear_held(preference_values_);
-        preferences_dirty_ = true;
-    }
+    if (update::release_held(game_->values(), release.release))
+        game_->keep(update::clear_held);
     if (update_->download == nullptr)
         update_->download = std::make_unique<update::PackageDownload>();
     update_->download_release = release.release;
@@ -1570,79 +1528,70 @@ bool Runtime::start_update_download() {
     update_->download_installer = where.installer;
     update_->from_version = running_build().version_text;
     update_->download_attempted = true;
-    update_->download->set_match_running(match_ != nullptr || screen_ == Screen::match);
+    update_->download->set_match_running(game_->in_match());
     update_->download->start(release, package, where.installer, *folder);
     return true;
 #endif
 }
 
-void Runtime::retry_update_download() {
+void UpdateFlow::retry_download() {
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
-    if (update_ != nullptr)
-        update_->download_attempted = false;
+    update_->download_attempted = false;
     // RETRY is the player's Try again, for a held release too.
-    static_cast<void>(start_update_download());
+    static_cast<void>(start_download());
 #endif
 }
 
-bool Runtime::background_download_covers_offer() const {
+bool UpdateFlow::background_download_covers_offer() const {
 #if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return false;
 #else
-    if (update_ == nullptr)
-        return false;
     const update::CheckSnapshot& held = update_->held;
     if (held.state != update::CheckState::offered || held.offer.release == nullptr ||
         held.offer.way != feed::Way::in_place)
         return false;
-    if (!update::offer_wanted(held.offer, update::read_skipped(preference_values_)))
+    if (!update::offer_wanted(held.offer, update::read_skipped(game_->values())))
         return false;
-    if (!background_switch_on(preference_values_))
+    if (!background_switch_on(game_->values()))
         return false;
-    return route_for(options_, held.offer.way).route.has_value();
+    return route_for(game_->options(), held.offer.way).route.has_value();
 #endif
 }
 
-void Runtime::offer_ready() {
+void UpdateFlow::offer_ready() {
 #if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return;
 #else
-    if (options_.update_and_quit || update_ == nullptr)
+    if (game_->options().update_and_quit)
         return;
-    if (match_ != nullptr || screen_ == Screen::match) {
+    if (game_->in_match()) {
         update_->ready_prompt_release.reset();
         return;
     }
-    if (screen_ != Screen::main_menu || frame_owned_by_package() ||
-        state_.state != frontend::state_id::main_menu ||
-        state_.pending_signal == frontend::signal_id::multiplayer)
+    if (!game_->at_menu())
         return;
-    if (!options_.update_feed.has_value() && (options_.unattended || options_.headless_check))
+    if (quiet())
         return;
     // The words are the update centre's own for a ready release, so the
     // prompt, Settings › Updates and the menu pill name one state and one size.
-    const update::Centre centre = update_centre();
+    const update::Centre centre = centre_now();
     if (centre.stage != update::Stage::ready && centre.stage != update::Stage::scheduled)
         return;
     const int64_t release_number = centre.target_release;
     // A release already scheduled for the quit was chosen; it does not ask.
     // Install updates set to install when I quit schedules it here.
-    if (update::installs_at_quit(preference_values_, release_number))
+    if (update::installs_at_quit(game_->values(), release_number))
         return;
-    if (update::read_install_policy(preference_values_) == update::InstallPolicy::when_i_quit) {
-        update::write_scheduled(preference_values_, release_number);
-        preferences_dirty_ = true;
-        try {
-            flush_preferences();
-        } catch (const std::exception& failure) {
-            std::cerr << "open-annihilation: update: " << failure.what() << '\n';
-        }
+    if (update::read_install_policy(game_->values()) == update::InstallPolicy::when_i_quit) {
+        game_->keep([release_number](oa::platform::preferences::Values& values) {
+            update::write_scheduled(values, release_number);
+        });
         return;
     }
     if (update_->ready_prompt_release.has_value() &&
         *update_->ready_prompt_release >= release_number)
         return;
-    OaLayer& layer = oa_layer();
+    OaLayer& layer = game_->layer();
     if (ready_question_queued(layer))
         return;
     const std::string version = centre.target_version;
@@ -1685,37 +1634,28 @@ void Runtime::offer_ready() {
     asked.primary_button = kWhenIQuit;
     asked.marked = kWhenIQuit;
     update_->ready_prompt_release = release_number;
-    Runtime* runtime = this;
+    UpdateFlow* const flow = this;
     QuestionScreen::Host host;
     // Keep it ready schedules nothing. When I quit is stored, so it holds
     // across starts until it is taken back or the release installs. Installing
     // now schedules the release and quits at once.
-    host.answer = [runtime](int32_t button) {
+    host.answer = [flow](int32_t button) {
         if (button == kWhenIQuit)
-            runtime->take_update_action(update::Act::install_on_quit);
+            flow->take_action(update::Act::install_on_quit);
         else if (button == kInstallNow)
-            runtime->take_update_action(update::Act::install_now);
+            flow->take_action(update::Act::install_now);
         return true;
     };
-    host.tick = [runtime]() {
-        const bool in_match = runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-        if (in_match && runtime->update_)
-            runtime->update_->ready_prompt_release.reset();
-        return in_match;
-    };
-    auto question = update_window(layer, std::move(asked), std::move(host));
-    layer.show_when_free(std::move(question));
+    show_question(std::move(asked), std::move(host), Prompt::ready);
 #endif
 }
 
-void Runtime::offer_updated_notice() {
-    if (options_.update_and_quit)
+void UpdateFlow::offer_updated_notice() {
+    if (game_->options().update_and_quit)
         return;
-    if (update_ == nullptr)
-        update_.reset(new UpdateState());
     if (update_->updated_notice_shown)
         return;
-    if (match_ != nullptr || screen_ == Screen::match || !update_menu_settled())
+    if (game_->in_match() || !game_->menu_settled())
         return;
     // The helper's receipt is read once a start, at the settled menu, and
     // shown once. A failure holds its release until the player tries again,
@@ -1723,7 +1663,7 @@ void Runtime::offer_updated_notice() {
     update_->updated_notice_shown = true;
     {
         std::string folder_failure;
-        const std::optional<fs::path> updates = updates_folder(options_, folder_failure);
+        const std::optional<fs::path> updates = updates_folder(game_->options(), folder_failure);
         const fs::path receipt_path =
             updates ? *updates / std::string(update::receipt_file_name) : fs::path{};
         std::optional<update::Receipt> receipt =
@@ -1744,19 +1684,15 @@ void Runtime::offer_updated_notice() {
             update_->receipt_seen = *receipt;
             if (update::failed_outcome(receipt->outcome)) {
                 if (update::holds_release(receipt->outcome) && receipt->release > 0) {
-                    update::write_held(preference_values_, receipt->release);
-                    update::clear_scheduled(preference_values_);
-                    preferences_dirty_ = true;
-                    try {
-                        flush_preferences();
-                    } catch (const std::exception& thrown) {
-                        std::cerr << "open-annihilation: update: " << thrown.what() << '\n';
-                    }
+                    game_->keep([&receipt](oa::platform::preferences::Values& values) {
+                        update::write_held(values, receipt->release);
+                        update::clear_scheduled(values);
+                    });
                 }
                 // The recovery screen is the receipt's Show details.
                 update_->receipt = *receipt;
                 update_->receipt_loaded = true;
-                take_update_action(update::Act::details);
+                take_action(update::Act::details);
                 return;
             }
         }
@@ -1765,10 +1701,10 @@ void Runtime::offer_updated_notice() {
             update_->receipt_loaded = true;
         }
     }
-    if (!options_.updated_from.has_value())
+    if (!game_->options().updated_from.has_value())
         return;
     const std::optional<formats::oamod::EngineVersion> previous =
-        formats::oamod::parse_engine_version(*options_.updated_from);
+        formats::oamod::parse_engine_version(*game_->options().updated_from);
     const update::ThisBuild built = running_build();
     if (!previous.has_value() || !(built.version > *previous))
         return;
@@ -1785,7 +1721,7 @@ void Runtime::offer_updated_notice() {
     told.primary_button = 0;
     told.marked = 0;
     std::string failure;
-    const std::optional<fs::path> folder = updates_folder(options_, failure);
+    const std::optional<fs::path> folder = updates_folder(game_->options(), failure);
     if (folder) {
         const std::vector<uint8_t> bytes = read_bytes(*folder / "feed.json");
         std::string error;
@@ -1802,7 +1738,7 @@ void Runtime::offer_updated_notice() {
                 notes_release = &stored->releases.front();
         }
         if (notes_release != nullptr) {
-            const feed::Notes* notes = feed::notes_for(*notes_release, shown_language().tag);
+            const feed::Notes* notes = feed::notes_for(*notes_release, game_->language());
             if (notes != nullptr) {
                 const std::string listed = update::notes_paragraph(
                     notes_release->version_text, notes->lines, shown_hooks()
@@ -1821,19 +1757,13 @@ void Runtime::offer_updated_notice() {
     }
     QuestionScreen::Host host;
     host.answer = [](int32_t) { return true; };
-    Runtime* runtime = this;
-    host.tick = [runtime]() {
-        return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-    };
-    OaLayer& layer = oa_layer();
-    auto notice = update_window(layer, std::move(told), std::move(host));
-    layer.show_when_free(std::move(notice));
+    show_question(std::move(told), std::move(host), Prompt::notice);
 }
 
-std::string Runtime::update_header_note() const {
+std::string UpdateFlow::header_note() {
     // The update centre's short form, the one the menu pill shows, while a
     // package is downloading, paused, being checked, ready or scheduled.
-    const update::Centre centre = update_centre();
+    const update::Centre centre = centre_now();
     switch (centre.stage) {
     case update::Stage::downloading:
     case update::Stage::paused_by_player:
@@ -1847,38 +1777,33 @@ std::string Runtime::update_header_note() const {
     }
 }
 
-update::Centre Runtime::update_centre() const {
-    if (update_ != nullptr && update_->pictured.has_value())
+update::Centre UpdateFlow::centre_now() {
+    if (update_->pictured.has_value())
         return update::centre_state(*update_->pictured);
     update::CentreInputs inputs;
     const update::ThisBuild built = update::this_build({});
     inputs.current_version = built.version_text;
-    inputs.mode = update::read_check_mode(preference_values_);
-    inputs.skipped = update::read_skipped(preference_values_);
-    inputs.held = update::read_held(preference_values_);
-    inputs.scheduled = update::read_scheduled(preference_values_);
+    inputs.mode = update::read_check_mode(game_->values());
+    inputs.skipped = update::read_skipped(game_->values());
+    inputs.held = update::read_held(game_->values());
+    inputs.scheduled = update::read_scheduled(game_->values());
     inputs.manager = std::string(update::packager_name());
     // This start replaced an older version: the same test the Updated notice makes.
-    if (options_.updated_from.has_value()) {
+    if (game_->options().updated_from.has_value()) {
         const std::optional<formats::oamod::EngineVersion> previous =
-            formats::oamod::parse_engine_version(*options_.updated_from);
+            formats::oamod::parse_engine_version(*game_->options().updated_from);
         if (previous.has_value() && built.version > *previous)
-            inputs.updated_from = *options_.updated_from;
+            inputs.updated_from = *game_->options().updated_from;
     }
-    if (options_.rolled_back_from.has_value())
-        inputs.rolled_back_from = *options_.rolled_back_from;
-    if (update_ == nullptr) {
-        inputs.way = update::install_way(
-            update::replaces_itself(), update::packager_name(), std::nullopt, false, false, false
-        );
-        return update::centre_state(inputs);
-    }
+    if (game_->options().rolled_back_from.has_value())
+        inputs.rolled_back_from = *game_->options().rolled_back_from;
     // What state.json and the receipt say is read once a run; the update
     // state's own pointer may be written through from here.
     if (!update_->kept_loaded) {
         update_->kept_loaded = true;
         std::string folder_failure;
-        if (const std::optional<fs::path> folder = updates_folder(options_, folder_failure)) {
+        if (const std::optional<fs::path> folder =
+                updates_folder(game_->options(), folder_failure)) {
             if (const std::optional<update::State> state = read_installed_state(*folder)) {
                 update_->kept_version = state->kept_version;
                 update_->installed_unconfirmed =
@@ -1889,7 +1814,7 @@ update::Centre Runtime::update_centre() const {
     if (!update_->receipt_loaded) {
         update_->receipt_loaded = true;
         std::string folder_failure;
-        if (const std::optional<fs::path> folder = updates_folder(options_, folder_failure))
+        if (const std::optional<fs::path> folder = updates_folder(game_->options(), folder_failure))
             update_->receipt =
                 update::load_receipt(*folder / std::string(update::receipt_file_name));
     }
@@ -1910,7 +1835,7 @@ update::Centre Runtime::update_centre() const {
         update_->centre_way_page_only = page_only;
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
         const update::Where where =
-            route_for(options_, page_only ? feed::Way::page_only : feed::Way::in_place);
+            route_for(game_->options(), page_only ? feed::Way::page_only : feed::Way::in_place);
         update_->centre_installer = where.installer;
         update_->centre_way = update::install_way(
             update::replaces_itself(),
@@ -1952,59 +1877,52 @@ update::Centre Runtime::update_centre() const {
         inputs.total = shot.total;
         inputs.bytes_per_second = shot.bytes_per_second;
     }
-    inputs.handing_over = update_->handed && !roll_back_requested_;
+    inputs.handing_over = update_->handed && !update_->roll_back_asked;
 #endif
     return update::centre_state(inputs);
 }
 
-void Runtime::take_update_action(update::Act action) {
-    const update::Centre centre = update_centre();
-    const auto store = [this]() {
-        preferences_dirty_ = true;
-        try {
-            flush_preferences();
-        } catch (const std::exception& failure) {
-            std::cerr << "open-annihilation: update: " << failure.what() << '\n';
-        }
-    };
+void UpdateFlow::take_action(update::Act action) {
+    const update::Centre centre = centre_now();
+    using Values = oa::platform::preferences::Values;
+    const int64_t target = centre.target_release;
     const auto updates_log = [this]() {
         std::string failure;
-        const std::optional<fs::path> folder = updates_folder(options_, failure);
+        const std::optional<fs::path> folder = updates_folder(game_->options(), failure);
         if (folder)
-            std::ignore = open_player_folder(*folder);
+            game_->open_folder(*folder);
         else
             std::cerr << "open-annihilation: update: " << failure << '\n';
     };
     switch (action) {
     case update::Act::check_now:
-        start_update_check(true);
+        game_->check();
         return;
     case update::Act::download:
-        if (!start_update_download())
+        if (!start_download())
             open_release_page();
         return;
     case update::Act::pause:
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
-        if (update_ != nullptr && update_->download != nullptr)
+        if (update_->download != nullptr)
             update_->download->pause();
 #endif
         return;
     case update::Act::resume:
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
-        if (update_ != nullptr && update_->download != nullptr)
+        if (update_->download != nullptr)
             update_->download->resume();
 #endif
         return;
     case update::Act::cancel_download:
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
-        if (update_ != nullptr && update_->download != nullptr) {
+        if (update_->download != nullptr) {
             // Nothing half-downloaded is kept. Download in the background does
             // not start it again this run; Download update does.
             update_->download->discard();
             update_->download_attempted = true;
-            if (update::installs_at_quit(preference_values_, update_->download_release)) {
-                update::clear_scheduled(preference_values_);
-                store();
+            if (update::installs_at_quit(game_->values(), update_->download_release)) {
+                game_->keep(update::clear_scheduled);
             }
         }
 #endif
@@ -2012,62 +1930,53 @@ void Runtime::take_update_action(update::Act action) {
     case update::Act::install_on_quit:
         if (centre.target_release > 0 &&
             (centre.stage == update::Stage::ready || centre.stage == update::Stage::scheduled)) {
-            update::write_scheduled(preference_values_, centre.target_release);
-            store();
+            game_->keep([target](Values& values) { update::write_scheduled(values, target); });
         }
         return;
     case update::Act::install_now:
         // Installing now: the ready release is scheduled, and the quit hands it over.
         if (centre.target_release > 0 &&
             (centre.stage == update::Stage::ready || centre.stage == update::Stage::scheduled)) {
-            update::write_scheduled(preference_values_, centre.target_release);
-            store();
-            quit_requested_ = true;
-            exit_status_ = 0;
+            game_->keep([target](Values& values) { update::write_scheduled(values, target); });
+            quit(0);
         }
         return;
     case update::Act::unschedule:
-        update::clear_scheduled(preference_values_);
-        store();
+        game_->keep(update::clear_scheduled);
         return;
     case update::Act::skip:
-        if (centre.target_release > 0) {
-            update::write_skipped(preference_values_, centre.target_release);
-            store();
-        }
+        if (target > 0)
+            game_->keep([target](Values& values) { update::write_skipped(values, target); });
         return;
     case update::Act::try_version:
-        update::clear_skipped(preference_values_);
-        store();
+        game_->keep(update::clear_skipped);
         return;
     case update::Act::retry: {
         // A held release is the player's to try again. A check that failed is
         // asked again; a download that stopped is started again.
-        if (update::read_held(preference_values_).has_value()) {
-            update::clear_held(preference_values_);
-            store();
-        }
+        if (update::read_held(game_->values()).has_value())
+            game_->keep(update::clear_held);
         bool download_failed = false;
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
-        download_failed = update_ != nullptr && update_->download != nullptr &&
+        download_failed = update_->download != nullptr &&
                           update_->download->snapshot().state == update::DownloadState::failed;
 #endif
         const bool check_failed =
             centre.stage == update::Stage::could_not_check ||
             (centre.stage == update::Stage::could_not_connect && !download_failed);
         if (check_failed)
-            start_update_check(true);
+            game_->check();
         else
-            retry_update_download();
+            retry_download();
         return;
     }
     case update::Act::details: {
-        OaLayer& layer = oa_layer();
+        OaLayer& layer = game_->layer();
         if (layer.find(kReceiptWord) != nullptr || layer.waiting(kReceiptWord) != nullptr)
             return;
         kit::Question asked;
-        const bool receipt_failed = update_ != nullptr && update_->receipt.has_value() &&
-                                    update::failed_outcome(update_->receipt->outcome);
+        const bool receipt_failed =
+            update_->receipt.has_value() && update::failed_outcome(update_->receipt->outcome);
         if (receipt_failed) {
             const update::Receipt& receipt = *update_->receipt;
             update::CentreInputs inputs;
@@ -2087,7 +1996,7 @@ void Runtime::take_update_action(update::Act action) {
             if (!words.detail.empty())
                 asked.paragraphs.push_back({words.detail, false});
             std::string line = centre.reason;
-            if (line.empty() && update_ != nullptr)
+            if (line.empty())
                 line = update_->held.failure;
             if (!line.empty()) {
                 kit::QuestionPart told;
@@ -2100,22 +2009,18 @@ void Runtime::take_update_action(update::Act action) {
             );
         }
         const int32_t retry_button = asked.buttons.size() == 3 ? 1 : -1;
-        Runtime* runtime = this;
+        UpdateFlow* const flow = this;
         QuestionScreen::Host host;
-        host.answer = [runtime, receipt_failed, retry_button](int32_t button) {
+        host.answer = [flow, receipt_failed, retry_button](int32_t button) {
             if (receipt_failed && button == kReceiptLog) {
-                runtime->take_update_action(update::Act::show_log);
+                flow->take_action(update::Act::show_log);
                 return false;
             }
             if (button == retry_button)
-                runtime->take_update_action(update::Act::retry);
+                flow->take_action(update::Act::retry);
             return true;
         };
-        host.tick = [runtime]() {
-            return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-        };
-        auto question = update_window(layer, std::move(asked), std::move(host));
-        layer.show_when_free(std::move(question));
+        show_question(std::move(asked), std::move(host), Prompt::notice);
         return;
     }
     case update::Act::show_log:
@@ -2134,22 +2039,14 @@ void Runtime::take_update_action(update::Act action) {
             return;
         kit::Question asked =
             settings::updates::roll_back_question(centre.kept_version, centre.current_version);
-        Runtime* runtime = this;
+        UpdateFlow* const flow = this;
         QuestionScreen::Host host;
-        host.answer = [runtime](int32_t button) {
-            if (button == 1) {
-                runtime->roll_back_requested_ = true;
-                runtime->quit_requested_ = true;
-                runtime->exit_status_ = 0;
-            }
+        host.answer = [flow](int32_t button) {
+            if (button == 1)
+                flow->leave_to_roll_back();
             return true;
         };
-        host.tick = [runtime]() {
-            return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-        };
-        OaLayer& layer = oa_layer();
-        auto question = update_window(layer, std::move(asked), std::move(host));
-        layer.push(std::move(question));
+        show_question(std::move(asked), std::move(host), Prompt::action);
         return;
     }
     case update::Act::keep_ready:
@@ -2316,8 +2213,7 @@ bool paint_update_page(settings::Dialog& dialog, const UpdatePageFacts& facts) {
             badge = std::string(languages::interface_text(kReadyBadge));
         for (const update::ActWords& act : words.actions) {
             if (act.act == update::Act::roll_back || act.act == update::Act::later ||
-                act.act == update::Act::keep_ready ||
-                (never && act.act == update::Act::check_now) || !facts.carries_out(act.act))
+                act.act == update::Act::keep_ready || (never && act.act == update::Act::check_now))
                 continue;
             if (offer.actions.size() == settings::most_update_card_actions)
                 break;
@@ -2359,83 +2255,149 @@ bool paint_update_page(settings::Dialog& dialog, const UpdatePageFacts& facts) {
     return changed;
 }
 
-bool Runtime::apply_update_download(settings::Dialog& dialog) {
-    if (update_ == nullptr)
-        update_.reset(new UpdateState());
+bool UpdateFlow::take_button(settings::Dialog& dialog, settings::DialogAction action) {
+    switch (action) {
+    case settings::DialogAction::check_updates: {
+        // Never offers no button. A check the dialog shows, but has not
+        // stored yet, is lent to the preference for this one call.
+        if (dialog.chosen.update_check == settings::UpdateCheck::never)
+            return true;
+        const update::CheckMode stored = update::read_check_mode(game_->values());
+        if (stored == update::CheckMode::never)
+            update::write_check_mode(
+                game_->values(),
+                dialog.chosen.update_check == settings::UpdateCheck::when_asked
+                    ? update::CheckMode::when_asked
+                    : update::CheckMode::automatically
+            );
+        game_->check();
+        if (stored == update::CheckMode::never)
+            update::write_check_mode(game_->values(), stored);
+        return true;
+    }
+    case settings::DialogAction::open_release:
+        take_action(update::Act::download);
+        return true;
+    case settings::DialogAction::restart_update:
+        // Installing now: the ready release is scheduled, and the quit hands it over.
+        take_action(update::Act::install_now);
+        return true;
+    case settings::DialogAction::retry_update:
+        retry_download();
+        return true;
+    case settings::DialogAction::update_action: {
+        // One of the update card's buttons: the update centre's action whose
+        // number the page's painting gave the button. The dialog stays open
+        // and follows the state on its next frame.
+        const int32_t act = std::exchange(dialog.update_act, -1);
+        if (act >= 0 && act <= static_cast<int32_t>(update::Act::whats_new))
+            take_action(static_cast<update::Act>(act));
+        return true;
+    }
+    case settings::DialogAction::roll_back: {
+        // The question asks once. ROLL BACK quits, and the shell starts the
+        // helper. CANCEL leaves Settings open. A match closes the question.
+        if (dialog.updates.kept_version.empty())
+            return true;
+        kit::Question asked = settings::updates::roll_back_question(
+            dialog.updates.kept_version, update::this_build({}).version_text
+        );
+        UpdateFlow* const flow = this;
+        QuestionScreen::Host host;
+        host.answer = [flow](int32_t button) {
+            if (button == 1)
+                flow->leave_to_roll_back();
+            return true;
+        };
+        host.tick = [flow]() {
+            return flow->game_->layer().settings_dialog() == nullptr || flow->game_->in_match();
+        };
+        OaLayer& layer = game_->layer();
+        layer.push(
+            std::make_unique<QuestionScreen>(
+                layer, game_->main_menu(), std::move(asked), std::move(host)
+            )
+        );
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+bool UpdateFlow::paint(settings::Dialog& dialog) {
     return paint_update_page(
         dialog,
-        {.centre = update_centre(),
-         .check = update_snapshot(),
-         .card = update::replaces_itself() && !options_.check_engine_settings,
+        {.centre = centre_now(),
+         .check = update_->held,
+         .card = update::replaces_itself() && !game_->options().check_engine_settings,
          .pictured = update_->pictured.has_value(),
-         .testing = update::run_channel(options_.update_channel, preference_values_) ==
+         .testing = update::run_channel(game_->options().update_channel, game_->values()) ==
                     update::Channel::testing,
-         .header_note = update_header_note()}
+         .header_note = header_note()}
     );
 }
 
-void Runtime::consider_background_download() {
+void UpdateFlow::consider_background_download() {
 #if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return;
 #else
-    if (options_.update_and_quit || update_ == nullptr)
+    if (game_->options().update_and_quit)
         return;
-    if (match_ != nullptr || screen_ == Screen::match)
+    if (game_->in_match())
         return;
     const update::CheckSnapshot& held = update_->held;
     if (held.state != update::CheckState::offered || held.offer.way != feed::Way::in_place)
         return;
-    if (!update::offer_wanted(held.offer, update::read_skipped(preference_values_)))
+    if (!update::offer_wanted(held.offer, update::read_skipped(game_->values())))
         return;
     if (update_->download_attempted || held.offer.release == nullptr ||
         held.offer.package == nullptr)
         return;
     // A release that did not install waits for Try again.
-    if (update::release_held(preference_values_, held.offer.release->release))
+    if (update::release_held(game_->values(), held.offer.release->release))
         return;
     // A package an earlier start downloaded is found again, checked and kept
     // ready; nothing else downloads without Download in the background.
     std::string failure;
-    const std::optional<fs::path> folder = updates_folder(options_, failure);
+    const std::optional<fs::path> folder = updates_folder(game_->options(), failure);
     const bool downloaded =
         folder && update::package_downloaded(*folder, *held.offer.release, *held.offer.package);
-    if (!downloaded && !background_switch_on(preference_values_))
+    if (!downloaded && !background_switch_on(game_->values()))
         return;
-    static_cast<void>(start_update_download());
+    static_cast<void>(start_download());
 #endif
 }
 
-void Runtime::consider_update_and_quit() {
+void UpdateFlow::consider_update_and_quit() {
 #if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return;
 #else
-    if (!options_.update_and_quit || update_ == nullptr || quit_requested_)
+    if (!game_->options().update_and_quit || update_->quitting)
         return;
     const update::CheckSnapshot& held = update_->held;
     if (held.state == update::CheckState::idle || held.state == update::CheckState::checking) {
         if (!update_->ran) {
-            const update::CheckMode mode = update::read_check_mode(preference_values_);
+            const update::CheckMode mode = update::read_check_mode(game_->values());
             if (mode == update::CheckMode::never)
-                update::write_check_mode(preference_values_, update::CheckMode::automatically);
-            start_update_check(true);
+                update::write_check_mode(game_->values(), update::CheckMode::automatically);
+            game_->check();
             if (mode == update::CheckMode::never)
-                update::write_check_mode(preference_values_, update::CheckMode::never);
+                update::write_check_mode(game_->values(), update::CheckMode::never);
             update_->ran = true;
         } else if (update_->checker == nullptr) {
             std::cout << "update-download: no offer\n";
-            quit_requested_ = true;
-            exit_status_ = 1;
+            quit(1);
         }
         return;
     }
     if (held.state == update::CheckState::offered && held.offer.way == feed::Way::in_place) {
         if (!update_->download_attempted) {
-            if (!start_update_download()) {
+            if (!start_download()) {
                 const std::string why =
                     update_->route.why.empty() ? std::string("no offer") : update_->route.why;
                 std::cout << "update-download: " << why << '\n';
-                quit_requested_ = true;
-                exit_status_ = 1;
+                quit(1);
             }
             return;
         }
@@ -2444,34 +2406,29 @@ void Runtime::consider_update_and_quit() {
         const update::DownloadSnapshot shot = update_->download->snapshot();
         if (shot.state == update::DownloadState::failed) {
             std::cout << "update-download: " << shot.failure << '\n';
-            quit_requested_ = true;
-            exit_status_ = 1;
+            quit(1);
             return;
         }
         if (shot.state == update::DownloadState::ready) {
-            quit_requested_ = true;
-            exit_status_ = 0;
+            quit(0);
         }
         return;
     }
     std::cout << "update-download: no offer\n";
     if (held.state == update::CheckState::failed && !held.failure.empty())
         std::cout << "update-download: " << held.failure << '\n';
-    quit_requested_ = true;
-    exit_status_ = 1;
+    quit(1);
 #endif
 }
 
-void Runtime::settle_roll_back() {
-    if (!options_.rolled_back_from.has_value())
+void UpdateFlow::settle_roll_back() {
+    if (!game_->options().rolled_back_from.has_value())
         return;
-    if (update_ == nullptr)
-        update_.reset(new UpdateState());
     if (update_->roll_back_bookkept)
         return;
     update_->roll_back_bookkept = true;
     std::string failure;
-    const std::optional<fs::path> folder = updates_folder(options_, failure);
+    const std::optional<fs::path> folder = updates_folder(game_->options(), failure);
     if (!folder)
         return;
     const std::optional<update::State> loaded = read_installed_state(*folder);
@@ -2479,28 +2436,26 @@ void Runtime::settle_roll_back() {
         return;
     // The helper already rewrote a restored install: this build is confirmed
     // and nothing is kept. The skip is already in the preferences that loaded.
-    if (loaded->confirmed || loaded->installed_version != *options_.rolled_back_from)
+    if (loaded->confirmed || loaded->installed_version != *game_->options().rolled_back_from)
         return;
     const int64_t bad_release = loaded->installed_release;
-    oa::platform::preferences::Values values = preference_values_;
+    oa::platform::preferences::Values values = game_->values();
     if (!loaded->preferences_copy.empty()) {
         try {
             values = oa::platform::preferences::load(path_from_utf8(loaded->preferences_copy));
         } catch (const std::exception& thrown) {
             std::cerr << "open-annihilation: update: " << thrown.what() << '\n';
-            values = preference_values_;
+            values = game_->values();
         }
     }
     update::write_skipped(values, bad_release);
     try {
-        const fs::path live = live_preferences(options_, preference_path_);
-        oa::platform::preferences::save(live, values);
-        preference_values_ = std::move(values);
-        preferences_dirty_ = false;
+        game_->replace(std::move(values));
     } catch (const std::exception& thrown) {
         std::cerr << "open-annihilation: update: " << thrown.what() << '\n';
-        update::write_skipped(preference_values_, bad_release);
-        preferences_dirty_ = true;
+        game_->keep([bad_release](oa::platform::preferences::Values& kept) {
+            update::write_skipped(kept, bad_release);
+        });
     }
     const update::ThisBuild built = running_build();
     update::State state = *loaded;
@@ -2515,21 +2470,21 @@ void Runtime::settle_roll_back() {
         std::cerr << "open-annihilation: update: " << why << '\n';
     remove_update_starts();
     update_->version_confirmed = true;
+    // Nothing is kept any more, whatever the centre has read of it.
+    update_->kept_loaded = false;
+    update_->kept_version.clear();
 }
 
-void Runtime::confirm_installed_version() {
-    if (update_ == nullptr)
-        update_.reset(new UpdateState());
+void UpdateFlow::confirm_installed_version() {
     if (update_->version_confirmed)
         return;
     // Reaching the main menu is enough: a welcome, a message or Settings over
     // it does not keep the start unconfirmed, however long it stays open.
-    if (screen_ != Screen::main_menu || frame_owned_by_package() ||
-        state_.state != frontend::state_id::main_menu)
+    if (!game_->menu_reached())
         return;
     update_->version_confirmed = true;
     std::string failure;
-    const std::optional<fs::path> folder = updates_folder(options_, failure);
+    const std::optional<fs::path> folder = updates_folder(game_->options(), failure);
     if (!folder)
         return;
     const std::optional<update::State> loaded = read_installed_state(*folder);
@@ -2549,19 +2504,17 @@ void Runtime::confirm_installed_version() {
     remove_update_starts();
 }
 
-void Runtime::offer_roll_back_prompt() {
-    if (!options_.rolled_back_from.has_value() || options_.roll_back_reason.empty())
+void UpdateFlow::offer_roll_back_prompt() {
+    if (!game_->options().rolled_back_from.has_value() || game_->options().roll_back_reason.empty())
         return;
-    if (update_ == nullptr)
-        update_.reset(new UpdateState());
     if (update_->roll_back_prompted)
         return;
-    if (match_ != nullptr || screen_ == Screen::match || !update_menu_settled())
+    if (game_->in_match() || !game_->menu_settled())
         return;
     update_->roll_back_prompted = true;
     const update::ThisBuild built = running_build();
-    const std::string bad = *options_.rolled_back_from;
-    const bool player = options_.roll_back_reason == "player";
+    const std::string bad = *game_->options().rolled_back_from;
+    const bool player = game_->options().roll_back_reason == "player";
     kit::Question asked;
     asked.word = "roll-back";
     update_header(
@@ -2594,135 +2547,51 @@ void Runtime::offer_roll_back_prompt() {
     asked.cancel_button = kBackOk;
     asked.primary_button = kBackOk;
     asked.marked = kBackOk;
-    Runtime* runtime = this;
+    UpdateFlow* const flow = this;
     QuestionScreen::Host host;
-    host.answer = [runtime](int32_t button) {
+    host.answer = [flow](int32_t button) {
         if (button != kShowTheLog)
             return true;
         fs::path logs;
         try {
-            const fs::path data = runtime->options_.data_dir
-                                      ? *runtime->options_.data_dir
+            const fs::path data = flow->game_->options().data_dir
+                                      ? *flow->game_->options().data_dir
                                       : oa::platform::preferences::data_directory();
             logs = data / "logs";
         } catch (const std::exception& thrown) {
             std::cerr << "open-annihilation: update: " << thrown.what() << '\n';
             return false;
         }
-        std::ignore = runtime->open_player_folder(logs);
+        flow->game_->open_folder(logs);
         return false;
     };
-    host.tick = [runtime]() {
-        return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-    };
-    OaLayer& layer = oa_layer();
-    auto question = update_window(layer, std::move(asked), std::move(host));
-    layer.show_when_free(std::move(question));
+    show_question(std::move(asked), std::move(host), Prompt::notice);
 }
 
-void Runtime::tick_update_install() {
+void UpdateFlow::tick() {
+    read_receipt_seen();
+    // A protected place is asked to move before any update is offered. The
+    // question waits at the main menu, also while a dialog or Settings is
+    // open; a release found during a match waits for the next main menu.
+    offer_move_to_applications();
+    if (update::update_notice_shows(player_place(game_->in_match(), game_->menu_reached())) &&
+        !game_->asks_itself())
+        offer_update();
+    // The download, the ready prompt and the Updated notice run while
+    // Settings is open.
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
-    if (update_ != nullptr && update_->download != nullptr)
-        update_->download->set_match_running(match_ != nullptr || screen_ == Screen::match);
+    if (update_->download != nullptr)
+        update_->download->set_match_running(game_->in_match());
 #endif
     // The skip is stored before a prompt can offer the bad release, and
     // before the menu has settled. Reaching the main menu confirms.
     settle_roll_back();
     confirm_installed_version();
     offer_ready();
-    // The update pill shows the centre's state in short on the main menu
-    // while a download is under way, ready, scheduled or stopped. A press on
-    // it opens the update centre's question.
-    if (screen_ == Screen::main_menu && !options_.update_and_quit &&
-        (options_.update_feed.has_value() || !(options_.unattended || options_.headless_check))) {
-        OaLayer& layer = oa_layer();
-        const bool up = layer.find(kit::update_pill_word) != nullptr ||
-                        layer.waiting(kit::update_pill_word) != nullptr;
-        std::optional<kit::UpdatePill> pill = up ? std::nullopt : pill_of(update_centre());
-        if (pill.has_value() && layer.screen_fonts() != nullptr) {
-            Runtime* runtime = this;
-            // The pill, and its Change, open the update centre as a question
-            // that follows the state while it shows: Pause, Resume, Cancel
-            // download and the other actions of the state, as buttons.
-            const auto open_centre = [runtime]() {
-                OaLayer& shown_on = runtime->oa_layer();
-                if (shown_on.find(kCentreWord) != nullptr)
-                    return;
-                auto acts = std::make_shared<std::vector<update::Act>>();
-                auto screen_slot = std::make_shared<QuestionScreen*>(nullptr);
-                kit::Question asked = centre_question(runtime->update_centre(), *acts);
-                QuestionScreen::Host asked_host;
-                asked_host.answer = [runtime, acts](int32_t answered) {
-                    if (answered < 0 || static_cast<std::size_t>(answered) >= acts->size())
-                        return true;
-                    const update::Act act = (*acts)[static_cast<std::size_t>(answered)];
-                    runtime->take_update_action(act);
-                    // Pause, Resume, the schedule and Try again change the
-                    // state the question shows; the others are done with it.
-                    return act != update::Act::pause && act != update::Act::resume &&
-                           act != update::Act::install_on_quit && act != update::Act::unschedule &&
-                           act != update::Act::retry;
-                };
-                asked_host.tick = [runtime, acts, screen_slot]() {
-                    if (runtime->match_ != nullptr || runtime->screen_ == Screen::match)
-                        return true;
-                    QuestionScreen* shown = *screen_slot;
-                    if (shown == nullptr)
-                        return false;
-                    // A state with no pill is not this question's to show.
-                    const update::Centre now = runtime->update_centre();
-                    if (!pill_of(now).has_value())
-                        return true;
-                    std::vector<update::Act> now_acts;
-                    kit::Question next = centre_question(now, now_acts);
-                    kit::Question& held = shown->question();
-                    if (next.lead == held.lead &&
-                        next.paragraphs.size() == held.paragraphs.size() &&
-                        (next.paragraphs.empty() ||
-                         next.paragraphs.front().text == held.paragraphs.front().text) &&
-                        next.progress == held.progress &&
-                        next.progress_paused == held.progress_paused && now_acts == *acts)
-                        return false;
-                    next.hovered = held.hovered;
-                    next.pressed = held.pressed;
-                    if (now_acts == *acts)
-                        next.marked = held.marked;
-                    held = std::move(next);
-                    *acts = std::move(now_acts);
-                    shown->changed();
-                    return false;
-                };
-                auto question = std::make_unique<QuestionScreen>(
-                    shown_on, Screen::main_menu, std::move(asked), std::move(asked_host)
-                );
-                question->keep_menu_scale();
-                *screen_slot = question.get();
-                shown_on.push(std::move(question));
-            };
-            UpdatePillScreen::Host host;
-            host.look = [runtime]() { return pill_of(runtime->update_centre()); };
-            host.opened = open_centre;
-            host.pressed = [runtime, open_centre](const std::string& button) {
-                if (button == "pause") {
-                    runtime->take_update_action(update::Act::pause);
-                } else if (button == "resume") {
-                    runtime->take_update_action(update::Act::resume);
-                } else if (button == "retry") {
-                    runtime->take_update_action(update::Act::retry);
-                } else if (button == "install") {
-                    if (runtime->update_)
-                        runtime->update_->ready_prompt_release.reset();
-                    runtime->offer_ready();
-                } else if (button == "change") {
-                    open_centre();
-                }
-            };
-            layer.show_when_free(
-                std::make_unique<UpdatePillScreen>(layer, std::move(*pill), std::move(host))
-            );
-        }
-    }
-    if (!update_menu_settled())
+    show_pill();
+    const bool settled = game_->menu_settled();
+    update_->count_menu_frame(settled);
+    if (!settled)
         return;
     offer_roll_back_prompt();
     offer_updated_notice();
@@ -2730,12 +2599,114 @@ void Runtime::tick_update_install() {
     consider_update_and_quit();
 }
 
-void Runtime::open_update_pill_from_order() {
-    if (oa_layer_ == nullptr)
+void UpdateFlow::show_pill() {
+    // The update pill shows the centre's state in short on the main menu
+    // while a download is under way, ready, scheduled or stopped. A press on
+    // it opens the update centre's question.
+    if (!game_->menu_reached() || game_->options().update_and_quit || quiet())
         return;
-    auto* pill = dynamic_cast<UpdatePillScreen*>(oa_layer_->find(kit::update_pill_word));
-    if (pill != nullptr)
+    OaLayer& layer = game_->layer();
+    if (layer.screen_fonts() == nullptr || layer.find(kit::update_pill_word) != nullptr ||
+        layer.waiting(kit::update_pill_word) != nullptr)
+        return;
+    std::optional<kit::UpdatePill> pill = pill_of(centre_now());
+    if (!pill.has_value())
+        return;
+    UpdateFlow* const flow = this;
+    UpdatePillScreen::Host host;
+    host.look = [flow]() { return pill_of(flow->centre_now()); };
+    host.opened = [flow]() { flow->open_centre(); };
+    host.pressed = [flow](const std::string& button) {
+        if (button == "pause") {
+            flow->take_action(update::Act::pause);
+        } else if (button == "resume") {
+            flow->take_action(update::Act::resume);
+        } else if (button == "retry") {
+            flow->take_action(update::Act::retry);
+        } else if (button == "install") {
+            flow->update_->ready_prompt_release.reset();
+            flow->offer_ready();
+        } else if (button == "change") {
+            flow->open_centre();
+        }
+    };
+    layer.show_when_free(
+        std::make_unique<UpdatePillScreen>(
+            layer, game_->main_menu(), std::move(*pill), std::move(host)
+        )
+    );
+}
+
+void UpdateFlow::open_centre() {
+    // The pill, and its Change, open the update centre as a question that
+    // follows the state while it shows: Pause, Resume, Cancel download and
+    // the other actions of the state, as buttons.
+    UpdateFlow* const flow = this;
+    OaLayer& shown_on = game_->layer();
+    if (shown_on.find(kCentreWord) != nullptr)
+        return;
+    auto acts = std::make_shared<std::vector<update::Act>>();
+    auto screen_slot = std::make_shared<QuestionScreen*>(nullptr);
+    kit::Question asked = centre_question(centre_now(), *acts);
+    QuestionScreen::Host asked_host;
+    asked_host.answer = [flow, acts](int32_t answered) {
+        if (answered < 0 || static_cast<std::size_t>(answered) >= acts->size())
+            return true;
+        const update::Act act = (*acts)[static_cast<std::size_t>(answered)];
+        flow->take_action(act);
+        // Pause, Resume, the schedule and Try again change the
+        // state the question shows; the others are done with it.
+        return act != update::Act::pause && act != update::Act::resume &&
+               act != update::Act::install_on_quit && act != update::Act::unschedule &&
+               act != update::Act::retry;
+    };
+    asked_host.tick = [flow, acts, screen_slot]() {
+        if (flow->game_->in_match())
+            return true;
+        QuestionScreen* shown = *screen_slot;
+        if (shown == nullptr)
+            return false;
+        // A state with no pill is not this question's to show.
+        const update::Centre now = flow->centre_now();
+        if (!pill_of(now).has_value())
+            return true;
+        std::vector<update::Act> now_acts;
+        kit::Question next = centre_question(now, now_acts);
+        kit::Question& held = shown->question();
+        if (next.lead == held.lead && next.paragraphs.size() == held.paragraphs.size() &&
+            (next.paragraphs.empty() ||
+             next.paragraphs.front().text == held.paragraphs.front().text) &&
+            next.progress == held.progress && next.progress_paused == held.progress_paused &&
+            now_acts == *acts)
+            return false;
+        next.hovered = held.hovered;
+        next.pressed = held.pressed;
+        if (now_acts == *acts)
+            next.marked = held.marked;
+        held = std::move(next);
+        *acts = std::move(now_acts);
+        shown->changed();
+        return false;
+    };
+    auto question = std::make_unique<QuestionScreen>(
+        shown_on, game_->main_menu(), std::move(asked), std::move(asked_host)
+    );
+    question->keep_menu_scale();
+    *screen_slot = question.get();
+    shown_on.push(std::move(question));
+}
+
+void UpdateFlow::press_pill() {
+    if (auto* pill = pill_shown(game_->layer()))
         pill->open_from_order();
+}
+
+bool UpdateFlow::focus_pill(bool on) {
+    auto* pill = pill_shown(game_->layer());
+    if (pill == nullptr)
+        return false;
+    pill->focus(on);
+    return true;
 }
 
 } // namespace oa::app

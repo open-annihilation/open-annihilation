@@ -318,6 +318,7 @@ namespace oa::app {
 
 enum class BrainLabSaved : uint8_t;
 struct BrainLabMadeReload;
+class UpdateFlow;
 
 enum class AwayAction : uint8_t;
 
@@ -9774,19 +9775,6 @@ class Runtime final : public menu::Host,
     /// @param start_automatic false reads a stored result and does not start a check
     void tick_update_check(bool start_automatic = true);
 
-    /// Queues the update question when a verified check offers a release the
-    /// player has not skipped and the main menu is up. A match, Settings or
-    /// a message box keeps it waiting. A match that starts while it is open
-    /// closes it, and the next settled menu of this run asks again. A copy
-    /// macOS is running from a protected place is not offered an update.
-    void offer_update();
-
-    /// Queues "Move OA to Applications" once, when macOS is running this
-    /// copy from a protected place and the main menu has settled. LATER
-    /// dismisses it. SHOW IN FINDER reveals the app. A match closes it and
-    /// this run does not ask again.
-    void offer_move_to_applications();
-
     /// The main menu on its own, with no dialog and no settings window.
     ///
     /// @return true when a prompt may be shown there
@@ -9799,93 +9787,53 @@ class Runtime final : public menu::Host,
     /// @return true when that count has been reached
     [[nodiscard]] bool update_menu_ready();
 
-    /// Downloads the offered package where this install has a route.
+    /// Returns the way a new release takes in this run, which stands in this
+    /// runtime (update_state.hpp). The first call makes it.
     ///
-    /// A match, a page-only offer and an install with no route do not start
-    /// one. One already fetching or ready for this release is left as it is.
+    /// @return the flow
+    [[nodiscard]] UpdateFlow& update_flow();
+
+    /// Downloads the offered package where this install has a route
+    /// (UpdateFlow::start_download).
     ///
     /// @return true when a download is running or the package is ready
     bool start_update_download();
 
-    /// Starts the offered download again after it stopped.
-    void retry_update_download();
-
-    /// Tells whether Download in the background covers the offer now held.
-    ///
-    /// @return true when the question should stay closed
-    [[nodiscard]] bool background_download_covers_offer() const;
-
-    /// Queues the ready prompt when a verified package is waiting.
-    void offer_ready();
-
-    /// Queues "Updated to {version}" once, when this start was newer than
-    /// --updated-from and the main menu has settled.
-    void offer_updated_notice();
-
-    /// Tells whether this quit must not hand the ready release to the helper
-    /// (update::hand_off_stop), and says why on the error stream.
-    ///
-    /// Stopped, the schedule is taken back as the receipt screen takes it
-    /// back: a held release keeps waiting for Try again, a release another
-    /// copy's helper could not install is held from now on, and one it
-    /// installed is spent. A helper still at work keeps the schedule.
-    ///
-    /// @param updates the data folder's updates directory
-    /// @return true when nothing is handed over
-    [[nodiscard]] bool hand_off_stopped(const std::filesystem::path& updates);
-
-    /// Applies --rolled-back-from to the preferences and the state, once.
-    ///
-    /// The Linux launcher leaves the unconfirmed bad version in the state.
-    /// A helper that already restored only leaves the prompt to show.
-    void settle_roll_back();
-
-    /// Marks this build good once the main menu has settled.
-    void confirm_installed_version();
-
-    /// Queues "Back on {version}" once the main menu has settled.
-    void offer_roll_back_prompt();
-
     /// The header note beside the version, or empty when nothing is fetching
     /// or ready.
     ///
-    /// @return "{version} ready" or "{version} downloading"
-    [[nodiscard]] std::string update_header_note() const;
+    /// @return the update centre's short words
+    [[nodiscard]] std::string update_header_note();
 
-    /// The update centre's state: where the check, the download and an install stand, the
-    /// versions, the bytes and the actions it allows (oa::app::update::centre_state).
+    /// The update centre's state (UpdateFlow::centre_now).
     ///
     /// @return the state
-    [[nodiscard]] update::Centre update_centre() const;
+    [[nodiscard]] update::Centre update_centre();
 
-    /// Carries out one of the update centre's actions.
+    /// Carries out one of the update centre's actions (UpdateFlow::take_action).
     ///
     /// @param action the action, one of the state's
     void take_update_action(update::Act action);
 
-    /// Copies the download onto Settings: the switch's rows and the header note.
+    /// Does what a button of Settings' Updates asks (UpdateFlow::take_button).
+    ///
+    /// @param[in,out] dialog the open dialog
+    /// @param action the button's action
+    /// @return false when the button is not one of Updates'
+    bool take_update_button(
+        oa::ui::engine_settings::Dialog& dialog, oa::ui::engine_settings::DialogAction action
+    );
+
+    /// Copies the update centre's state onto Settings' Updates (UpdateFlow::paint).
     ///
     /// @param[in,out] dialog the open dialog
     /// @return true when a shown field changed
     bool apply_update_download(oa::ui::engine_settings::Dialog& dialog);
 
-    /// Starts a background download, offers the ready prompt and the Updated
-    /// notice, and quits a --update-and-quit run when the file is ready.
-    void tick_update_install();
-
-    /// Starts the download on its own when Download in the background is on.
-    void consider_background_download();
-
-    /// Downloads without a prompt and quits, for --update-and-quit.
-    void consider_update_and_quit();
-
     /// Opens the page of the release the question offered: its install page
     /// where it is installed by hand, its own page otherwise. A machine with
     /// no browser names the page instead of opening it.
-    ///
-    /// @param release_notes open the release's own page, where its notes are,
-    ///        even where it is installed by hand
-    void open_release_page(bool release_notes = false);
+    void open_release_page();
 
     /// Asks a running check to stop. A match start calls this.
     void cancel_update_check() noexcept;

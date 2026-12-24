@@ -31,10 +31,12 @@ class LibraryOffers {
     /// second call does nothing.
     ///
     /// @param user_folder the player's folder, which holds Registries.yaml
+    /// @param data_folder the data folder the command line named; nothing for the player's own
     /// @param values the stored preferences
     /// @param developer_mode Developer mode is on
     void start(
         const std::filesystem::path& user_folder,
+        const std::optional<std::filesystem::path>& data_folder,
         const oa::platform::preferences::Values& values,
         bool developer_mode
     );

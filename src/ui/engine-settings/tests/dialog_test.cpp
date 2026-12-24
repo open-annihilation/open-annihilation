@@ -9947,11 +9947,6 @@ void updates_words_follow_the_check() {
     settings::Dialog here = updates_dialog(offer);
     settings::set_dialog_size_class(here, kit::SizeClass::large);
     CHECK(laid_out_words(here).find("Off: OA asks before downloading.") != std::string::npos);
-    here.updates.installs_here = false;
-    const std::string said = laid_out_words(here);
-    CHECK(said.find("Off: OA asks before downloading.") == std::string::npos);
-    CHECK(said.find("Here, an update opens its page.") != std::string::npos);
-    CHECK(said.find("This applies while Total Annihilation runs.") != std::string::npos);
 }
 
 /// An offer as the runtime fills it from the update centre, downloading.

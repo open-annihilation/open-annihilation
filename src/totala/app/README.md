@@ -2144,21 +2144,26 @@ language and both sizes.
 
 ## Updates
 
-`runtime_update.cpp`, `runtime_update_offer.cpp` and
-`runtime_update_install.cpp` are the game's side of a new release; the
+`UpdateFlow` (`update_flow.hpp`; `runtime_update_offer.cpp` and
+`runtime_update_install.cpp`) is the way of a new release in a running game,
+one implementation for both games. It keeps what it knows in an
+`UpdateRecord` and stands in an `UpdateGame`, which says where the player is,
+holds the preferences and the OA layer, and does what only the game can.
+`Runtime` gives it this game (`runtime_update.cpp`), and `ShellUpdates` gives
+it Kingdoms (below). The
 model, the files and the words are [src/app/update](../../app/update/README.md),
 and [docs/updates.md](../../../docs/updates.md) says what the player sees.
 Every screen reads one state, so the menu pill, the update centre, the
 prompts, Settings › Updates and the headers name one state with one size.
 
-- **The state.** `Runtime::update_centre()` gathers `update::CentreInputs`
+- **The state.** `UpdateFlow::centre_now` gathers `update::CentreInputs`
   (the check's snapshot and its failure, the offer, the skipped, held and
   scheduled releases, the download's snapshot with its bytes and rate, the
   route, `--updated-from` and `--rolled-back-from`, the state file's
   confirmation and kept version, and the helper's receipt) and returns
   `update::centre_state`: one stage, its versions, its bytes, its percent
   and the actions it allows. The size is the file the route downloads.
-- **The actions.** `Runtime::take_update_action` carries out one: Check
+- **The actions.** `UpdateFlow::take_action` carries out one: Check
   now starts a check; Download update starts the download, or opens the
   release's page where this copy cannot install it; Pause and Resume stop
   and carry on the download; Cancel download discards it, keeping nothing,
@@ -2209,8 +2214,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   installer on the macOS installer route, Close the game on a Steam Deck)
   and Install when I quit (`when-i-quit`, marked). A quit installs only a
   release scheduled for it, or `--update-and-quit`
-  (`Runtime::hand_off_requested`); quitting otherwise never installs. Nor
-  does a quit hand a release over (`Runtime::hand_off_stopped`,
+  (`UpdateFlow::hand_off_requested`); quitting otherwise never installs. Nor
+  does a quit hand a release over (`UpdateFlow::hand_off_stopped`,
   `update::hand_off_stop`) while the release is held, while a helper's
   receipt is running and under ten minutes old, or when the receipt is not
   the one this run read at its start or showed at the menu: a helper that
@@ -2237,24 +2242,31 @@ prompts, Settings › Updates and the headers name one state with one size.
   stays as it is, a caution, and Cancel (marked) and Roll back and restart
   (a danger button), which quits for the helper to put the kept version
   back.
-- **Settings › Updates.** Each frame `apply_update_download` fills the
+- **Settings › Updates.** Each frame `UpdateFlow::paint` fills the
   page's card from the state: "Installed {version}", or "Installed
   {version} · Testing channel" while the run reads the testing channel, the heading, the
   detail, the bar and its paused look, the note and the actions as buttons
   (Roll back… stays Previous version's; Later and Keep it ready, which ask
   nothing of a page that stays open, are left out); a card's button
   returns `DialogAction::update_action` with `Dialog::update_act`, which
-  the host hands to `take_update_action`. It also fills Updates' badge in
+  the host hands to `UpdateFlow::take_button`. It also fills Updates' badge in
   the section list ("41%" while a download moves or is paused, "ready"
   while a release is ready or scheduled, `Dialog::updates_badge`), and
-  `update_header_note` gives the pill's words to Settings' header and the
+  `UpdateFlow::header_note` gives the pill's words to Settings' header and the
   Library's.
 - **While Kingdoms plays** `ShellUpdates` (`shell_updates.hpp`) runs the same
-  check on the same schedule, from the first settled menu and each hour
-  (`UpdateSchedule`, `update_schedule.hpp`), and fills the same card
-  through `paint_update_page` (`update_page.hpp`), which both games share.
-  Kingdoms reaches it by `SwitchHooks::updates`. It looks, skips a release and
-  opens a release's page; it downloads and installs nothing.
+  check on the same schedule (`UpdateSchedule`, `update_schedule.hpp`) and
+  the same flow. Kingdoms reaches it by `SwitchHooks::updates`: each frame it
+  says where it stands and which layer its windows show on
+  (`game_switch::UpdateScene`), and it closes when `tick` asks it to. The
+  run loop in `main.cpp` then stores the game played last and calls
+  `ShellUpdates::finish`, which hands the release or the way back to the
+  helper. It reports no check.
+- **The start after it** (`restart_arguments`, `runtime_update_start.hpp`)
+  names the game only when the command line named it; any other start goes to
+  the game played last by itself. macOS and Windows count an unconfirmed start
+  of either game (`guard_unconfirmed_start`), and either game's main menu
+  confirms it.
 - **The checks.** `native-engine-feed` (`--check-engine-feed`,
   `runtime_update_check.cpp`), `native-update-offer`
   (`--check-update-offer`, `runtime_update_offer_check.cpp`),

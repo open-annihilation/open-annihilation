@@ -348,6 +348,7 @@ struct OaScreens::Parts {
     bool pad{};    ///< a gamepad has sent input
     bool finger{}; ///< the pointer is a finger now
     bool wants_text{};
+    bool pill_focused{};       ///< the keys' focus is on the main menu's update pill
     uint16_t held_modifiers{}; ///< the modifier keys the last event came with
     /// Escape went down while a key editor prompt was open and has not come up.
     bool escape_held_in_editor_prompt{};
@@ -411,8 +412,6 @@ struct OaScreens::Parts {
     void show_downloads(graphics::Dialog& dialog);
     void keep_downloads(const graphics::Dialog& dialog);
     bool take_page_request(graphics::Dialog& dialog, graphics::DialogAction action);
-    /// Opens a release's page in the browser, or says where to open it.
-    void open_release_page(const game_switch::ReleasePage& page);
     void close_settings();
     bool open_settings();
 
@@ -478,6 +477,19 @@ struct OaScreens::Parts {
     void ask_delete(const std::vector<std::string>& paths);
     void watch(const std::string& path);
     bool open_recordings(const std::filesystem::path& watched, std::string problem);
+
+    // -- A new release
+    /// Returns where the game stands, for the shell's windows about a release.
+    [[nodiscard]] game_switch::UpdateScene update_scene();
+    /// Tells whether the update pill stands on the main menu, which goes on
+    /// under it: the window then draws the layer though nothing covers the menu.
+    [[nodiscard]] bool pill_shown() const;
+    /// Moves the keys' focus between the main menu's buttons and its update
+    /// pill, which stands after them, and presses the pill.
+    ///
+    /// @param key the key
+    /// @return true when the pill took it
+    bool take_pill_key(kit::Key key);
 
     // -- Notices and questions
     void show(kit::Question asked, const char* id, std::function<void(int32_t)> answered);
@@ -824,8 +836,11 @@ bool OaScreens::Parts::take_page_request(graphics::Dialog& dialog, graphics::Dia
     case graphics::DialogAction::check_updates:
     case graphics::DialogAction::open_release:
     case graphics::DialogAction::update_action:
+    case graphics::DialogAction::restart_update:
+    case graphics::DialogAction::retry_update:
+    case graphics::DialogAction::roll_back:
         if (const auto& updates = game_switch::switch_hooks().updates; updates.take != nullptr)
-            open_release_page(updates.take(updates.context, dialog, action));
+            updates.take(updates.context, dialog, action);
         return true;
     case graphics::DialogAction::empty_downloads:
         // Files a download is using stay, and Cancel does not bring one back.
@@ -856,14 +871,60 @@ bool OaScreens::Parts::take_page_request(graphics::Dialog& dialog, graphics::Dia
     }
 }
 
-void OaScreens::Parts::open_release_page(const game_switch::ReleasePage& page) {
-    if (page.address.empty())
-        return;
-    // A run without a window opens nothing on the system.
-    if (runtime.window && oa::app::web_address_available())
-        (void)oa::app::open_web_address(page.address.c_str());
-    else
-        show(notice_of(std::string(interface_text("Updates")), page.by_hand), nullptr, {});
+game_switch::UpdateScene OaScreens::Parts::update_scene() {
+    const bool at_menu = main_marks_shown();
+    return {
+        .layer = layer.get(),
+        .main_menu = static_cast<oa::app::ScreenId>(GamePlace::main_menu),
+        .at_menu = at_menu,
+        .settled =
+            at_menu && !layer->modal_shown(false) && layer->find(settings_screen_name) == nullptr,
+        .in_match = in_match(),
+        // A run without a window opens nothing on the system.
+        .opens_pages = runtime.window && oa::app::web_address_available(),
+        .game = this,
+        .open_page = [](
+                         void*, const std::string& address
+                     ) { (void)oa::app::open_web_address(address.c_str()); },
+        .open_folder = [](
+                           void* context, const std::filesystem::path& folder
+                       ) { (void)of(context).open_folder(folder); }
+    };
+}
+
+bool OaScreens::Parts::pill_shown() const {
+    return main_marks_shown() && layer->find(kit::update_pill_word) != nullptr;
+}
+
+bool OaScreens::Parts::take_pill_key(kit::Key key) {
+    const auto& updates = game_switch::switch_hooks().updates;
+    if (updates.focus_pill == nullptr || updates.press_pill == nullptr || !main_marks_shown())
+        return false;
+    const bool on_pill =
+        std::exchange(pill_focused, false) && updates.focus_pill(updates.context, true);
+    const bool forward = key == kit::Key::right || key == kit::Key::down || key == kit::Key::tab;
+    const bool backward = key == kit::Key::left || key == kit::Key::up || key == kit::Key::back_tab;
+    if (on_pill) {
+        if (key == kit::Key::enter || key == kit::Key::space) {
+            pill_focused = true;
+            updates.press_pill(updates.context);
+            return true;
+        }
+        (void)updates.focus_pill(updates.context, false);
+        // The buttons take the key as when none of them has the focus: the
+        // way on is their first, and the way back their last.
+        return key == kit::Key::escape;
+    }
+    // The pill follows Settings, and goes before the Library.
+    if (!(forward && marks.focused(Action::open_settings)) &&
+        !(backward && marks.focused(Action::open_library)))
+        return false;
+    if (!updates.focus_pill(updates.context, true))
+        return false;
+    pill_focused = true;
+    marks.leave();
+    mark_focus();
+    return true;
 }
 
 void OaScreens::Parts::close_settings() {
@@ -1633,6 +1694,9 @@ void OaScreens::Parts::read_library() {
     const oa::app::LibraryFacts facts = library_facts();
     inputs.content = facts.content;
     inputs.version_text = content::this_engine_text();
+    if (const auto& updates = game_switch::switch_hooks().updates; updates.note != nullptr)
+        if (const std::string note = updates.note(updates.context); !note.empty())
+            inputs.version_text += " \u00b7 " + note;
     if (request.files != nullptr) {
         const std::string problems = content::fill_library_packages(
             inputs, *request.files, chosen_mod.value_or(runtime.mod_folder), runtime.folder, facts
@@ -1792,7 +1856,12 @@ void OaScreens::Parts::start_offers() {
     if (offers.running() || runtime.launch == nullptr || request.profile == nullptr ||
         request.files == nullptr || request.files->empty())
         return;
-    offers.start(*request.files, prefs::load(*request.profile), current.developer_mode);
+    offers.start(
+        *request.files,
+        runtime.launch->data_folder,
+        prefs::load(*request.profile),
+        current.developer_mode
+    );
 }
 
 void OaScreens::Parts::refresh_offers() {
@@ -2462,7 +2531,7 @@ bool OaScreens::modal() const {
 bool OaScreens::over_frame() const {
     if (!parts_->runtime.window)
         return false;
-    return parts_->covers_frame() || overlay_shown();
+    return parts_->covers_frame() || overlay_shown() || parts_->pill_shown();
 }
 
 bool OaScreens::cursor_over_layer() const {
@@ -2562,7 +2631,11 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
             !setup_buttons(parts.runtime).empty() &&
             (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
              event.kind == MenuEvent::Kind::release);
-        if ((!key && !on_buttons) || !parts.layer->take_input(parts.input_of(event)))
+        // The update pill stands on the main menu, which goes on under it.
+        const bool on_pill = parts.pill_shown() && (event.kind == MenuEvent::Kind::move ||
+                                                    event.kind == MenuEvent::Kind::press ||
+                                                    event.kind == MenuEvent::Kind::release);
+        if ((!key && !on_buttons && !on_pill) || !parts.layer->take_input(parts.input_of(event)))
             return std::nullopt;
         parts.follow_requests();
         return true;
@@ -2630,6 +2703,10 @@ bool OaScreens::hover(const MenuEvent& event) {
         (void)parts.layer->take_input(parts.input_of(event));
     if (!in_match && !parts.main_marks_shown())
         return false;
+    // The pointer takes the focus from the pill as it does from the buttons.
+    if (const auto& updates = game_switch::switch_hooks().updates;
+        std::exchange(parts.pill_focused, false) && updates.focus_pill != nullptr)
+        (void)updates.focus_pill(updates.context, false);
     const bool moved = marks.point(event.x, event.y);
     parts.mark_focus();
     return moved;
@@ -2668,6 +2745,8 @@ bool OaScreens::take(const MenuEvent& event) {
     const auto key = kit_key_of(event, event.shift);
     if (!key)
         return false;
+    if (parts.take_pill_key(*key))
+        return true;
     const auto answer = marks.key(*key);
     parts.mark_focus();
     parts.act(answer.action);
@@ -2703,8 +2782,9 @@ bool OaScreens::update() {
     }
     parts.pump_offers();
     parts.show_challenge();
-    if (const auto& updates = game_switch::switch_hooks().updates; updates.tick != nullptr)
-        updates.tick(updates.context, parts.main_marks_shown() && !modal(), parts.in_match());
+    if (const auto& updates = game_switch::switch_hooks().updates;
+        updates.tick != nullptr && updates.tick(updates.context, parts.update_scene()))
+        parts.switching = true;
     parts.layer->tick();
     parts.follow_requests();
     if (const bool shown = parts.overlay_shown(); shown != parts.overlay_noted) {

@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The check for a new release while a game the shell hosts plays (Kingdoms):
-// on the schedule Total Annihilation's run keeps too (update_schedule.hpp) and
-// when the player asks, and the same Updates section in its Settings. Such a
-// game opens a release's page. Downloading and installing one belong to Total
-// Annihilation's run.
+// A new release while a game the shell hosts plays (Kingdoms): the check on
+// the schedule Total Annihilation's run keeps too (update_schedule.hpp), and
+// the question, the download, the update centre, the install and the way back
+// (update_flow.hpp), on the hosted game's layer and in its Settings.
 #pragma once
 
-#include "update_schedule.hpp"
+#include "update_flow.hpp"
 
 #include "oa/app/app.hpp"
 #include "oa/app/update/check.hpp"
@@ -18,19 +17,26 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 
 namespace oa::app {
 
-/// One turn's check and what its Settings say of it.
+/// One turn's way with a new release, in the game that plays it.
 class ShellUpdates {
   public:
 
-    /// Reads the preferences. Nothing is asked of the network yet.
+    /// Reads the preferences, and settles a start that went back to the kept
+    /// version in them. Nothing is asked of the network yet.
     ///
     /// @param options the run's options, which outlive this
     /// @param settings_file the preferences both games share; empty keeps none
     ShellUpdates(const Options& options, std::filesystem::path settings_file);
+
+    /// Stops a check and a download, which goes on at the next start.
+    ~ShellUpdates();
+    ShellUpdates(const ShellUpdates&) = delete;
+    ShellUpdates& operator=(const ShellUpdates&) = delete;
 
     /// Returns the functions a hosted game's menus and Settings call. They
     /// are called with this, which outlives them.
@@ -38,34 +44,34 @@ class ShellUpdates {
     /// @return the functions
     [[nodiscard]] oa::ui::game_switch::UpdateHooks hooks();
 
-    /// Fills Updates as Settings opens, and again when the check moved or the
+    /// Ends the run, once the game has closed and no other follows it: hands a
+    /// scheduled release, or the way back, to the helper. A start the player
+    /// ended before the main menu takes its count back.
+    ///
+    /// @return the program's exit status
+    [[nodiscard]] int finish();
+
+  private:
+
+    /// Fills Updates as Settings opens, and again when the state moved or the
     /// player chose another way to check.
     ///
     /// @param[in,out] dialog the open dialog
     /// @return true when the page shows something else than before
     bool paint(oa::ui::engine_settings::Dialog& dialog);
 
-    /// Does what a button of Updates asks.
-    ///
-    /// @param[in,out] dialog the open dialog
-    /// @param action the button's action
-    /// @return the release's page to open; empty when none is to be opened
-    [[nodiscard]] oa::ui::game_switch::ReleasePage
-    take(oa::ui::engine_settings::Dialog& dialog, oa::ui::engine_settings::DialogAction action);
-
     /// Follows what OK stored: Never stops a check, and another channel is
     /// looked at once.
     ///
     /// @param dialog the dialog OK closed
-    void keep(const oa::ui::engine_settings::Dialog& dialog);
+    void follow_ok(const oa::ui::engine_settings::Dialog& dialog);
 
-    /// Reads the check and starts the automatic one when it is due.
+    /// Reads the check, starts the automatic one when it is due, and moves
+    /// the download and its windows on.
     ///
-    /// @param at_menu the main menu is shown with nothing over it
-    /// @param in_match a battle is played
-    void tick(bool at_menu, bool in_match);
-
-  private:
+    /// @param scene where the game stands
+    /// @return true when the game is to close
+    [[nodiscard]] bool tick(const oa::ui::game_switch::UpdateScene& scene);
 
     /// Reads the preferences again, which the game and its Settings also write.
     /// A file that cannot be read keeps the values last read, and is logged.
@@ -74,22 +80,19 @@ class ShellUpdates {
     ///         written over it
     [[nodiscard]] bool read();
 
-    /// Writes the preferences. A file that cannot be written is logged: a
-    /// check never ends a game.
-    void store();
-
-    /// Starts a check.
-    ///
-    /// @param values the preferences it reads, whose Never starts none
-    /// @param asked the player asked for it
-    void start(const oa::platform::preferences::Values& values, bool asked);
+    /// The hosted game, as the flow sees it.
+    class Game;
 
     const Options* options_;
     std::filesystem::path settings_file_;
     oa::platform::preferences::Values values_{}; ///< the preferences as last read
-    UpdateSchedule check_{};                     ///< the check and its schedule
-    std::optional<int64_t> read_at_{};           ///< when the preferences were last read
-    update::CheckPlace place_{update::CheckPlace::elsewhere}; ///< the player's at the last tick
+    UpdateRecord record_{};                      ///< the check, the download and the install
+    std::unique_ptr<UpdateGame> game_;           ///< the game the flow stands in
+    UpdateFlow flow_{record_};
+    oa::ui::game_switch::UpdateScene scene_{}; ///< the game, as at the last tick
+    std::optional<int64_t> read_at_{};         ///< when the preferences were last read
+    bool closing_{};                           ///< the game was asked to close
+    int status_{};                             ///< the exit status it closes with
 };
 
 } // namespace oa::app

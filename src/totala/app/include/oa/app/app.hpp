@@ -300,6 +300,8 @@ struct Options {
     std::string engine_build{};
     // Empty until main() resolves it when --game-dir is not passed.
     fs::path game_dir;
+    /// The command line named the game with `--game`.
+    bool game_named = false;
     /// The word `--game` was given, empty when it was not. main() asks the
     /// table of game starts for it; empty plays this game. The choice is not
     /// remembered.

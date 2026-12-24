@@ -784,9 +784,7 @@ offer (`Dialog::updates`), not from a fixed list of settings:
   defaults sets Automatically. Check now makes no request while the
   choice showing is Never. The hint is the choice's own (`kModeHints`), and
   while it is Never the rows Download automatically and Install updates are
-  locked (`Lock::needs_update_checks`). A host that opens a release's page
-  and installs nothing clears `UpdatesOffer::installs_here`, and those two
-  rows then say where they apply.
+  locked (`Lock::needs_update_checks`).
 
 `open_language_text_dialog` opens a dialog of the third kind,
 `DialogKind::language_text`: Language alone, its entry at the top

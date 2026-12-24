@@ -169,32 +169,46 @@ void update_header(kit::Question& asked, std::string second, std::string lead) {
     asked.lead = std::move(lead);
 }
 
-std::unique_ptr<QuestionScreen>
-update_window(OaLayer& layer, kit::Question asked, QuestionScreen::Host host) {
-    auto window = std::make_unique<QuestionScreen>(
-        layer, Screen::main_menu, std::move(asked), std::move(host)
-    );
+std::unique_ptr<QuestionScreen> update_window(
+    OaLayer& layer,
+    kit::Question asked,
+    QuestionScreen::Host host,
+    oa::ui::oa_layer::GameScreen main_menu
+) {
+    auto window =
+        std::make_unique<QuestionScreen>(layer, main_menu, std::move(asked), std::move(host));
     window->show_on_any_menu();
     window->keep_menu_scale();
     return window;
 }
 
-void Runtime::offer_update() {
-    if (update_ == nullptr)
-        return;
-    // An entry into an expansion is asking about this check itself.
-    if (expansion_entry_holds_check())
-        return;
-    if (match_ != nullptr || screen_ == Screen::match)
+void UpdateFlow::show_question(kit::Question asked, QuestionScreen::Host host, Prompt prompt) {
+    host.tick = [this, prompt]() {
+        if (!game_->in_match())
+            return false;
+        if (prompt == Prompt::offer)
+            update_->offered_release.reset();
+        else if (prompt == Prompt::ready)
+            update_->ready_prompt_release.reset();
+        return true;
+    };
+    OaLayer& layer = game_->layer();
+    auto question = update_window(layer, std::move(asked), std::move(host), game_->main_menu());
+    if (prompt == Prompt::action)
+        layer.push(std::move(question));
+    else
+        layer.show_when_free(std::move(question));
+}
+
+void UpdateFlow::offer_update() {
+    if (game_->in_match())
         return;
     // The main menu, including while a dialog or Settings keeps the question
     // waiting. A match, a package's frame and the way into multiplayer do not ask.
-    if (screen_ != Screen::main_menu || frame_owned_by_package() ||
-        state_.state != frontend::state_id::main_menu ||
-        state_.pending_signal == frontend::signal_id::multiplayer)
+    if (!game_->at_menu())
         return;
     // An unattended or headless run stays quiet unless this run named a feed.
-    if (!options_.update_feed.has_value() && (options_.unattended || options_.headless_check))
+    if (quiet())
         return;
     // A copy macOS is running from a protected place cannot be replaced.
     // The move prompt is the one this run asks.
@@ -205,20 +219,20 @@ void Runtime::offer_update() {
     const update::CheckSnapshot& held = update_->held;
     if (held.state != update::CheckState::offered)
         return;
-    if (!update::offer_wanted(held.offer, update::read_skipped(preference_values_)))
+    if (!update::offer_wanted(held.offer, update::read_skipped(game_->values())))
         return;
     // --update-and-quit and Download in the background fetch without asking.
-    if (options_.update_and_quit || background_download_covers_offer())
+    if (game_->options().update_and_quit || background_download_covers_offer())
         return;
     const int64_t release_number = held.offer.release->release;
     // A release that did not install waits for the player's Try again, and
     // its receipt says so. A package already downloaded asks with the ready
     // prompt instead, and a download already running does not ask again.
-    if (update::release_held(preference_values_, release_number))
+    if (update::release_held(game_->values(), release_number))
         return;
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
     if (update::replaces_itself() && held.offer.way == feed::Way::in_place &&
-        offered_package_downloaded(options_, held.offer))
+        offered_package_downloaded(game_->options(), held.offer))
         return;
 #endif
     // Asked once this run for this release. A match that closed the question
@@ -226,7 +240,7 @@ void Runtime::offer_update() {
     // release still asks.
     if (update_->offered_release.has_value() && *update_->offered_release >= release_number)
         return;
-    OaLayer& layer = oa_layer();
+    OaLayer& layer = game_->layer();
     if (update_question_queued(layer))
         return;
 #if defined(OA_SELF_UPDATE) && OA_SELF_UPDATE
@@ -237,8 +251,8 @@ void Runtime::offer_update() {
         const std::filesystem::path folder =
             base == nullptr ? std::filesystem::path{} : path_from_utf8(base);
         update::RouteFacts facts = update::this_machine(folder);
-        facts.install_folder = options_.update_install_folder;
-        facts.test_feed = options_.update_feed.has_value();
+        facts.install_folder = game_->options().update_install_folder;
+        facts.test_feed = game_->options().update_feed.has_value();
         facts.way = held.offer.way;
         const update::Where where = update::find_route(update::this_build(folder), facts);
         if (where.why == update::whole_system_copy) {
@@ -255,16 +269,11 @@ void Runtime::offer_update() {
             asked.primary_button = 0;
             asked.marked = 0;
             update_->offered_release = release_number;
-            Runtime* runtime = this;
             QuestionScreen::Host host;
             host.answer = [](int32_t) { return true; };
             // A match closes the notice. The number stays set, so this run
             // does not show it again.
-            host.tick = [runtime]() {
-                return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-            };
-            auto question = update_window(layer, std::move(asked), std::move(host));
-            layer.show_when_free(std::move(question));
+            show_question(std::move(asked), std::move(host), Prompt::notice);
             return;
         }
     }
@@ -302,34 +311,27 @@ void Runtime::offer_update() {
         }
         update_->offered_page = offer_page(held.offer);
         update_->offered_release = release_number;
-        Runtime* runtime = this;
+        UpdateFlow* const flow = this;
         const bool open_the_page = notice.open_the_page;
         QuestionScreen::Host host;
-        host.answer = [runtime, open_the_page](int32_t button) {
+        host.answer = [flow, open_the_page](int32_t button) {
             if (open_the_page && button == kPageButton)
-                runtime->open_release_page();
+                flow->open_release_page();
             return true;
         };
         // A match closes the notice without an answer, and the next settled
         // menu of this run asks again. OK leaves the number set.
-        host.tick = [runtime]() {
-            const bool in_match = runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-            if (in_match && runtime->update_)
-                runtime->update_->offered_release.reset();
-            return in_match;
-        };
-        auto question = update_window(layer, std::move(asked), std::move(host));
-        layer.show_when_free(std::move(question));
+        show_question(std::move(asked), std::move(host), Prompt::offer);
         return;
     }
     const library::TextHooks hooks = text_hooks();
     const update::OfferText told =
-        update::offer_text(held.offer, running_build(), shown_language().tag, hooks);
+        update::offer_text(held.offer, running_build(), game_->language(), hooks);
     if (told.title.empty() || told.paragraphs.size() != 2)
         return;
     // The size and the actions are the update centre's, so the question,
     // Settings › Updates and the menu pill name one size and one state.
-    const update::Centre centre = update_centre();
+    const update::Centre centre = centre_now();
     const update::CentreWords words = update::centre_words(centre, hooks);
     const bool about_offer = centre.target_release == release_number;
     // Installed by hand, the game downloads nothing: the button opens the
@@ -387,50 +389,39 @@ void Runtime::offer_update() {
     update_->offered_page = offer_page(held.offer);
     update_->offered_release = release_number;
 
-    Runtime* runtime = this;
+    UpdateFlow* const flow = this;
     QuestionScreen::Host host;
-    host.answer = [runtime](int32_t button) {
-        if (button == kSkipButton && runtime->update_ && runtime->update_->offered_release) {
-            update::write_skipped(runtime->preference_values_, *runtime->update_->offered_release);
-            runtime->preferences_dirty_ = true;
-            try {
-                runtime->flush_preferences();
-            } catch (const std::exception& failure) {
-                std::cerr << "open-annihilation: update check: failed: " << failure.what() << '\n';
-            }
+    host.answer = [flow](int32_t button) {
+        if (button == kSkipButton && flow->update_->offered_release) {
+            const int64_t skipped = *flow->update_->offered_release;
+            flow->game_->keep([skipped](oa::platform::preferences::Values& values) {
+                update::write_skipped(values, skipped);
+            });
         } else if (button == kUpdateButton) {
-            if (!runtime->start_update_download())
-                runtime->open_release_page();
+            if (!flow->start_download())
+                flow->open_release_page();
         }
         return true;
     };
     // A match closes the question without an answer, and the next settled
     // menu of this run asks again. Later, Skip and Update leave the number set.
-    host.tick = [runtime]() {
-        const bool in_match = runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-        if (in_match && runtime->update_)
-            runtime->update_->offered_release.reset();
-        return in_match;
-    };
-    auto question = update_window(layer, std::move(asked), std::move(host));
-    layer.show_when_free(std::move(question));
+    show_question(std::move(asked), std::move(host), Prompt::offer);
 }
 
-void Runtime::open_release_page(bool release_notes) {
+void UpdateFlow::open_release_page(bool release_notes) {
     std::string page;
     // The notes are on the release's own page, also where the offer opens
     // the install page.
-    if (release_notes && update_ && update_->held.offer.by_hand &&
-        update_->held.offer.release != nullptr)
+    if (release_notes && update_->held.offer.by_hand && update_->held.offer.release != nullptr)
         page = update_->held.offer.release->page;
-    else if (update_ && update_->offered_page.has_value())
+    else if (update_->offered_page.has_value())
         page = *update_->offered_page;
-    else if (update_ != nullptr)
+    else
         page = offer_page(update_->held.offer);
     if (page.empty())
         page = std::string(update::words::releases_page);
-    if (web_address_available()) {
-        open_web_link(page);
+    if (game_->opens_pages()) {
+        game_->open_page(page);
         return;
     }
     const library::TextHooks hooks = text_hooks();
@@ -448,13 +439,7 @@ void Runtime::open_release_page(bool release_notes) {
     QuestionScreen::Host host;
     host.answer = [](int32_t) { return true; };
     // The player already chose Update. Closing this for a match does not ask again.
-    Runtime* runtime = this;
-    host.tick = [runtime]() {
-        return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
-    };
-    OaLayer& layer = oa_layer();
-    auto question = update_window(layer, std::move(asked), std::move(host));
-    layer.push(std::move(question));
+    show_question(std::move(asked), std::move(host), Prompt::action);
 }
 
 } // namespace oa::app

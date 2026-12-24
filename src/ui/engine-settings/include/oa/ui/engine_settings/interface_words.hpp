@@ -83,7 +83,6 @@ inline constexpr std::string_view interface_words[] = {
     "Arrange…",
     "Ask each time",
     "Ask each time, or install when I quit.",
-    "Ask each time, or install when I quit. This applies while Total Annihilation runs.",
     "Assist only",
     "At 0.0 the edge never holds.",
     "Attack Wave Size",
@@ -450,7 +449,6 @@ inline constexpr std::string_view interface_words[] = {
     "Nothing kept",
     "Nothing on this system can speak.",
     "OA doesn't look for a newer Open Annihilation.",
-    "OA downloads updates while Total Annihilation runs. Here, an update opens its page.",
     "OA looks for a newer Open Annihilation at every start and every hour while it runs. It "
     "never installs one until you say so.",
     "OA looks for a newer Open Annihilation only when you press Check now.",

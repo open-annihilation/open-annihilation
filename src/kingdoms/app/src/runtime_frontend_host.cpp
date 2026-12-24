@@ -16,8 +16,10 @@ void open_darien_atlas(Runtime& runtime) {
     const auto request = game_switch::current_request();
     // The application's data folder, not the Open Annihilation folder. That
     // folder is Total Annihilation's files, and Kingdoms' copy is inside it.
-    const auto destination =
-        oa::formats::atlas::pages_folder(oa::platform::preferences::data_directory());
+    const bool named = runtime.launch != nullptr && runtime.launch->data_folder.has_value();
+    const auto destination = oa::formats::atlas::pages_folder(
+        named ? *runtime.launch->data_folder : oa::platform::preferences::data_directory()
+    );
     const oa::formats::atlas::Prepared prepared =
         oa::formats::atlas::prepare(runtime.folder / "atlas", destination);
     if (!prepared.ok) {

@@ -18,6 +18,16 @@ platform, a Windows 95 build, or a Steam Deck package when that folder sits
 beside a Linux build), decide whether a release in the list is newer and
 has a package for you.
 
+## In Kingdoms
+
+A new release is of the program, which plays both games, so everything on
+this page holds while Total Annihilation: Kingdoms plays too: the question
+at its main menu, the pill at the menu's top right, the download, which
+pauses during a battle, the install, the notices after it and Roll back….
+The settings, a downloaded package and the kept version are shared, so what
+one game began the other goes on with. An install or a roll back starts the
+game you were playing again.
+
 ## The testing channel
 
 A release can go to a testing channel before players get it, so that it is
@@ -95,8 +105,7 @@ The three choices take effect when you press OK, and Cancel leaves them as
 the dialog opened with them. The hint under Check for updates says what the
 choice you have made does. While it is Never, Download automatically and
 Install updates are locked and say "Needs update checks". Settings in
-Kingdoms has the same page: its card opens a release's page, and
-downloading and installing one is done in Total Annihilation. While a
+Kingdoms has the same page, and it does the same things there. While a
 download moves or
 is paused the section list shows its share beside Updates, as "41%", and
 "ready" while a release is ready or scheduled.

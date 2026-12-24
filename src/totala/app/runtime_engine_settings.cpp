@@ -234,22 +234,6 @@ std::string_view release_version(std::string_view header) noexcept {
     return header;
 }
 
-/// Returns the word the update preference stores for a way.
-///
-/// @param mode the way
-/// @return automatically, when-asked or never
-std::string_view update_mode_word(settings::UpdateCheck mode) noexcept {
-    switch (mode) {
-    case settings::UpdateCheck::when_asked:
-        return "when-asked";
-    case settings::UpdateCheck::never:
-        return "never";
-    case settings::UpdateCheck::automatically:
-        return "automatically";
-    }
-    return "automatically";
-}
-
 /// Returns where the host's snapshot stands, as the page's lines name it.
 ///
 /// @param state the snapshot's state
@@ -1945,75 +1929,14 @@ void Runtime::take_settings_request(settings::Dialog& dialog, settings::DialogAc
     case settings::DialogAction::add_mirror:
         // The Library's Registries tab asks for these itself.
         return;
-    case settings::DialogAction::check_updates: {
-        // Never offers no button. A check the dialog shows, but has not
-        // stored yet, is lent to the preference for this one call.
-        if (dialog.chosen.update_check == settings::UpdateCheck::never)
-            return;
-        const std::string key{settings::key::update_check};
-        const auto found = preference_values_.find(key);
-        const bool saved_never = found != preference_values_.end() && found->second == "never";
-        std::string saved_word;
-        if (saved_never)
-            saved_word = found->second;
-        if (saved_never)
-            preference_values_[key] = std::string(update_mode_word(dialog.chosen.update_check));
-        start_update_check(true);
-        if (saved_never)
-            preference_values_[key] = std::move(saved_word);
-        return;
-    }
+    case settings::DialogAction::check_updates:
     case settings::DialogAction::open_release:
-        if (!start_update_download())
-            open_release_page();
-        return;
     case settings::DialogAction::restart_update:
-        // Installing now: the ready release is scheduled, and the quit hands it over.
-        take_update_action(oa::app::update::Act::install_now);
-        return;
     case settings::DialogAction::retry_update:
-        retry_update_download();
+    case settings::DialogAction::update_action:
+    case settings::DialogAction::roll_back:
+        std::ignore = take_update_button(dialog, action);
         return;
-    case settings::DialogAction::update_action: {
-        // One of the update card's buttons: the update centre's action whose
-        // number the runtime gave the button (apply_update_download). The
-        // dialog stays open and follows the state on its next frame.
-        const int32_t act = dialog.update_act;
-        dialog.update_act = -1;
-        if (act >= 0 && act <= static_cast<int32_t>(oa::app::update::Act::whats_new))
-            take_update_action(static_cast<oa::app::update::Act>(act));
-        return;
-    }
-    case settings::DialogAction::roll_back: {
-        // The question asks once. ROLL BACK quits, and main() starts the
-        // helper. CANCEL leaves Settings open. A match closes the question.
-        if (dialog.updates.kept_version.empty())
-            return;
-        const std::string kept = dialog.updates.kept_version;
-        const std::string current = oa::app::update::this_build({}).version_text;
-        kit::Question asked = settings::updates::roll_back_question(kept, current);
-        Runtime* runtime = this;
-        QuestionScreen::Host host;
-        host.answer = [runtime](int32_t button) {
-            if (button == 1) {
-                runtime->roll_back_requested_ = true;
-                runtime->quit_requested_ = true;
-                runtime->exit_status_ = 0;
-            }
-            return true;
-        };
-        host.tick = [runtime]() {
-            return runtime->engine_settings_dialog() == nullptr || runtime->match_ != nullptr ||
-                   runtime->screen_ == Screen::match;
-        };
-        OaLayer& layer = oa_layer();
-        layer.push(
-            std::make_unique<QuestionScreen>(
-                layer, Screen::main_menu, std::move(asked), std::move(host)
-            )
-        );
-        return;
-    }
     case settings::DialogAction::download_language: {
         // The dialog stays open. The language applies when the pack arrives.
         std::string why;

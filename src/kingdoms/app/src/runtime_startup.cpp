@@ -74,7 +74,7 @@ int run(const Launch& launch) {
 namespace {
 
 // [kingdoms-options]
-constexpr std::array<std::string_view, 44> kHonouredOptions{
+constexpr std::array<std::string_view, 50> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -116,6 +116,12 @@ constexpr std::array<std::string_view, 44> kHonouredOptions{
     "--update-channel",
     "--update-feed",
     "--update-key",
+    "--update-install-folder",
+    "--update-and-quit",
+    "--updated-from",
+    "--rolled-back-from",
+    "--roll-back-reason",
+    "--data-dir",
     "--fark",
     "--fark-address",
     "--fark-file",

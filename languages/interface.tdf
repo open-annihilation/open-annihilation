@@ -21685,14 +21685,6 @@
 	it=Chiedi ogni volta, o installa quando esco.;
 	}
 
-[Ask each time, or install when I quit. This applies while Total Annihilation runs.]
-	{
-	de=Jedes Mal fragen oder beim Beenden installieren. Das gilt, während Total Annihilation läuft.;
-	fr=Demander à chaque fois, ou installer quand je quitte. Cela vaut pendant que Total Annihilation tourne.;
-	es=Preguntar cada vez, o instalar al salir. Se aplica mientras Total Annihilation está en marcha.;
-	it=Chiedi ogni volta, o installa quando esco. Vale mentre Total Annihilation è aperto.;
-	}
-
 [Change]
 	{
 	de=Ändern;
@@ -21995,14 +21987,6 @@
 	fr=Arrêt : OA demande avant de télécharger.;
 	es=Apagado: OA pregunta antes de descargar.;
 	it=Spento: OA chiede prima di scaricare.;
-	}
-
-[OA downloads updates while Total Annihilation runs. Here, an update opens its page.]
-	{
-	de=OA lädt Updates herunter, während Total Annihilation läuft. Hier öffnet ein Update seine Seite.;
-	fr=OA télécharge les mises à jour pendant que Total Annihilation tourne. Ici, une mise à jour ouvre sa page.;
-	es=OA descarga las actualizaciones mientras Total Annihilation está en marcha. Aquí, una actualización abre su página.;
-	it=OA scarica gli aggiornamenti mentre Total Annihilation è aperto. Qui, un aggiornamento apre la sua pagina.;
 	}
 
 [Open the download page]

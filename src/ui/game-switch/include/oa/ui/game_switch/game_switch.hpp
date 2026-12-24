@@ -32,6 +32,10 @@ struct Dialog;
 struct GameContentStray;
 } // namespace oa::ui::engine_settings
 
+namespace oa::ui::oa_layer {
+class OaLayer;
+} // namespace oa::ui::oa_layer
+
 namespace oa::ui::settings {
 struct GameOptions;
 struct ProfileSettings;
@@ -180,27 +184,45 @@ struct GameContentHooks {
     void (*finish)(void* context){};
 };
 
-/// A release's page the player asked for.
-struct ReleasePage {
-    std::string address{}; ///< the page; empty when none was asked for
-    std::string by_hand{}; ///< what to say where no browser opens, in the language shown
+/// Where a game stands this frame, for the shell's windows about a new
+/// release: they show on the game's own layer, over its main menu.
+struct UpdateScene {
+    oa_layer::OaLayer* layer{}; ///< the game's layer; null before it has one
+    uint16_t main_menu{};       ///< the layer's id of the game's main menu
+    bool at_menu{};             ///< the main menu is up, whatever is open over it
+    bool settled{};             ///< the main menu shows with nothing over it
+    bool in_match{};            ///< a battle is played
+    bool opens_pages{};         ///< open_page can show a page in a browser
+    void* game{};               ///< what both functions are called with
+    /// Shows a page in the browser.
+    void (*open_page)(void* game, const std::string& address){};
+    /// Shows a folder in the system's file manager.
+    void (*open_folder)(void* game, const std::filesystem::path& folder){};
 };
 
-/// The check for a new release, and Settings' Updates, for a game that has
-/// neither of its own. Without functions nothing is checked.
+/// A new release, from the check to the install and the way back, for a game
+/// that leaves it to the shell. Without functions nothing is checked.
 struct UpdateHooks {
     void* context{}; ///< what every function is called with
     /// Fills Updates. True when it shows something else than before.
     bool (*paint)(void* context, engine_settings::Dialog& dialog){};
-    /// Does what a button of Updates asks, and returns the page it opens.
-    ReleasePage (*take)(
+    /// Does what a button of Updates asks.
+    void (*take)(
         void* context, engine_settings::Dialog& dialog, engine_settings::DialogAction action
     ){};
     /// Follows the check and the channel OK stored.
     void (*keep)(void* context, const engine_settings::Dialog& dialog){};
-    /// Each frame: whether the main menu is shown with nothing over it, and
-    /// whether a battle is played.
-    void (*tick)(void* context, bool at_menu, bool in_match){};
+    /// Each frame: checks, downloads, and shows its windows on the game's
+    /// layer. True asks the game to close, for an install or the way back.
+    bool (*tick)(void* context, const UpdateScene& scene){};
+    /// Returns what Settings' and the Library's headers add to the version,
+    /// such as "9.9.9 · 41%"; empty for nothing.
+    std::string (*note)(void* context){};
+    /// Puts the keys' focus on the main menu's update pill, or takes it off.
+    /// False when no pill shows.
+    bool (*focus_pill)(void* context, bool on){};
+    /// Opens the update centre, as a press on the pill does.
+    void (*press_pill)(void* context){};
 };
 
 /// What the shell supplies for the duration of one game.
@@ -248,7 +270,7 @@ struct SwitchHooks {
     bool (*setup_by_keys)(){};
     /// Settings' Game Content. Without functions the page lists no files.
     GameContentHooks game_content{};
-    /// The check for a new release and Settings' Updates.
+    /// A new release: its check, Settings' Updates, the download and the install.
     UpdateHooks updates{};
     /// Connects the active game's preferences to this profile.
     void (*bind_options)(void*, oa::ui::settings::GameOptions){};

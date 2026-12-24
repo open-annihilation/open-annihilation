@@ -446,10 +446,14 @@ Where find_route(const ThisBuild& build, const RouteFacts& facts) {
 RouteFacts this_machine(const fs::path& program_folder) {
     RouteFacts facts;
     facts.executable = executable_path();
-    facts.program_folder = program_folder;
-    facts.folder_writable = folder_can_be_written(program_folder);
+    // The system may name the folder with a separator at its end, which would
+    // stand for a folder more: a versions layout is found by its parents.
+    const fs::path folder =
+        program_folder.has_filename() ? program_folder : program_folder.parent_path();
+    facts.program_folder = folder;
+    facts.folder_writable = folder_can_be_written(folder);
     std::error_code error;
-    facts.uninstall_beside = fs::is_regular_file(program_folder / "Uninstall.exe", error) && !error;
+    facts.uninstall_beside = fs::is_regular_file(folder / "Uninstall.exe", error) && !error;
 #if defined(_WIN32)
     facts.install_location = install_location_from_registry();
 #endif
@@ -463,15 +467,15 @@ RouteFacts this_machine(const fs::path& program_folder) {
     facts.owned_by_player = true;
 #if !defined(_WIN32)
     struct stat info{};
-    if (::stat(program_folder.c_str(), &info) == 0)
+    if (::stat(folder.c_str(), &info) == 0)
         facts.owned_by_player = info.st_uid == ::geteuid();
 #endif
     const std::optional<std::string> appimage = oa::platform::environment_value("APPIMAGE");
     const std::optional<std::string> flatpak = oa::platform::environment_value("FLATPAK_ID");
     facts.appimage = appimage.has_value();
     facts.flatpak = flatpak.has_value();
-    if (program_folder.parent_path().filename() == "versions") {
-        const fs::path launcher = program_folder.parent_path().parent_path() / "open-annihilation";
+    if (folder.parent_path().filename() == "versions") {
+        const fs::path launcher = folder.parent_path().parent_path() / "open-annihilation";
         facts.launcher_present = launcher_file(launcher);
     }
     return facts;

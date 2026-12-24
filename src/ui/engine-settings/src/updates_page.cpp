@@ -52,14 +52,8 @@ constexpr std::array<std::string_view, 3> kCaptions{
 constexpr std::array<std::string_view, 3> kChoiceIds{"automatically", "when-asked", "never"};
 /// The background switch's hint.
 constexpr std::string_view kDownloadHint = "Off: OA asks before downloading.";
-/// The background switch's hint in a game that opens a release's page.
-constexpr std::string_view kDownloadElsewhereHint =
-    "OA downloads updates while Total Annihilation runs. Here, an update opens its page.";
 /// Install updates' hint.
 constexpr std::string_view kInstallHint = "Ask each time, or install when I quit.";
-/// Install updates' hint in a game that opens a release's page.
-constexpr std::string_view kInstallElsewhereHint =
-    "Ask each time, or install when I quit. This applies while Total Annihilation runs.";
 /// Install updates' captions, in UpdateInstall's order.
 constexpr std::array<std::string_view, 2> kInstallCaptions{
     "Ask each time",
@@ -245,14 +239,12 @@ void download_set(RowModel& model, bool on) {
 
 /// Returns the switch's hint, before it wraps.
 ///
-/// @param model the row
 /// @param line the line, from 0
 /// @return the hint
-std::string download_hint(const RowModel& model, std::size_t line) {
+std::string download_hint(const RowModel&, std::size_t line) {
     if (line != 0)
         return {};
-    const bool here = model.dialog == nullptr || model.dialog->updates.installs_here;
-    return std::string(here ? kDownloadHint : kDownloadElsewhereHint);
+    return std::string(kDownloadHint);
 }
 
 /// Returns how many hint lines the switch shows before they wrap.
@@ -340,14 +332,12 @@ std::string install_choice_id(const RowModel&, int32_t index) {
 
 /// Returns Install updates' hint, before it wraps.
 ///
-/// @param model the row
 /// @param line the line, from 0
 /// @return the hint
-std::string install_hint(const RowModel& model, std::size_t line) {
+std::string install_hint(const RowModel&, std::size_t line) {
     if (line != 0)
         return {};
-    const bool here = model.dialog == nullptr || model.dialog->updates.installs_here;
-    return std::string(here ? kInstallHint : kInstallElsewhereHint);
+    return std::string(kInstallHint);
 }
 
 /// Returns how many hint lines Install updates shows before they wrap.

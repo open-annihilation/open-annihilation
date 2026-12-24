@@ -22,13 +22,16 @@ namespace content = oa::app::content;
 namespace prefs = oa::platform::preferences;
 
 void LibraryOffers::start(
-    const std::filesystem::path& user_folder, const prefs::Values& values, bool developer_mode
+    const std::filesystem::path& user_folder,
+    const std::optional<std::filesystem::path>& data_folder,
+    const prefs::Values& values,
+    bool developer_mode
 ) {
     if (session_)
         return;
     content::SessionOptions options;
     try {
-        options.service.data_folder = prefs::data_directory();
+        options.service.data_folder = data_folder ? *data_folder : prefs::data_directory();
     } catch (const std::exception& error) {
         // The lists and the queue then last for this run alone.
         std::cerr << "open-annihilation: content: " << error.what() << '\n';

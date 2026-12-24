@@ -180,9 +180,8 @@ battle panels have one size, the text size and the modern fonts for game
 text, the cursor's size, most of the effects under Graphics and the keyboard
 helpers under Accessibility. A choice you made for one of them
 in Total Annihilation stays as it was, also after **Restore defaults**.
-**Updates** is the same page in both games, and Kingdoms looks for a new
-release as Total Annihilation does. In Kingdoms the card opens a release's
-page; downloading and installing one is done in Total Annihilation.
+**Updates** is the same page in both games, and does the same in both
+([in Kingdoms](updates.md#in-kingdoms)).
 **Interface size** offers 150% in Kingdoms whatever you chose for the modern
 fonts. **Enable Developer Mode** is Kingdoms' own switch: while it is on, the
 Library reads [a registry you are building](downloads.md#a-registry-you-are-building).

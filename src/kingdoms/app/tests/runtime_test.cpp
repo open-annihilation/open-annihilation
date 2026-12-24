@@ -3811,8 +3811,9 @@ int main(int argc, char** argv) {
         "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
         "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels, "
         "--brain-sides, --brain-map, --language, --keys, --keys-reset, --capture-video, "
-        "--check-first-run, --update-channel, --update-feed, --update-key, --fark, --fark-address "
-        "and --fark-file.";
+        "--check-first-run, --update-channel, --update-feed, --update-key, "
+        "--update-install-folder, --update-and-quit, --updated-from, --rolled-back-from, "
+        "--roll-back-reason, --data-dir, --fark, --fark-address and --fark-file.";
     // World shots draw through Total Annihilation's renderer, which a Kingdoms
     // match does not have.
     for (const char* word : {"--content", "--record", "--trace-units", "--world-shots"}) {
@@ -3939,6 +3940,12 @@ int main(int argc, char** argv) {
     listed_options.push_back("--update-channel");
     listed_options.push_back("--update-feed");
     listed_options.push_back("--update-key");
+    listed_options.push_back("--update-install-folder");
+    listed_options.push_back("--update-and-quit");
+    listed_options.push_back("--updated-from");
+    listed_options.push_back("--rolled-back-from");
+    listed_options.push_back("--roll-back-reason");
+    listed_options.push_back("--data-dir");
     listed_options.push_back("--fark");
     listed_options.push_back("--fark-address");
     listed_options.push_back("--fark-file");

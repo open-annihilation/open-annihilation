@@ -146,6 +146,7 @@ template <class Command, class Choose>
         .keys = options.keys,
         .keys_reset = options.keys_reset,
         .user_folder = options.user_folder,
+        .data_folder = options.data_dir,
         .player_name = net_options().direct_game.player_name,
         .game_name = net_options().direct_game.game_name,
         .game_password = net_options().direct_game.password,

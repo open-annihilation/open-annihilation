@@ -2172,6 +2172,7 @@ take_engine_option(std::string_view argument, ArgumentCursor& cursor, Options& o
     if (argument == "--game") {
         // main() checks the word against the games this build holds.
         options.game = std::string(option_value(cursor));
+        options.game_named = true;
         return true;
     }
     if (argument == "--terrain") {

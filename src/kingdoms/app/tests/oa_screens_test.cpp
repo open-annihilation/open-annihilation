@@ -1385,11 +1385,15 @@ void game_content_lists_the_shells_files() {
 
 /// Updates is the same page as Total Annihilation's: the shell fills it, its
 /// words follow the choice at once, its buttons reach the shell, and OK tells
-/// the shell what it kept. Each frame tells it where the player is.
+/// the shell what it kept. Each frame tells it where the player is, and gives
+/// it the layer its own windows show on. The shell can close the game.
 void updates_follow_the_shells_check() {
     struct Check {
         std::vector<engine::DialogAction> asked{};
-        std::vector<std::pair<bool, bool>> places{};
+        std::vector<std::array<bool, 3>> places{}; ///< at the menu, settled, in a battle
+        oa::ui::oa_layer::OaLayer* layer{};
+        bool opens_pages{};
+        bool close{};
         engine::UpdateCheck kept{engine::UpdateCheck::automatically};
     };
 
@@ -1400,7 +1404,6 @@ void updates_follow_the_shells_check() {
     hooks.paint = [](void*, engine::Dialog& dialog) {
         auto offer = dialog.updates;
         offer.show_download = true;
-        offer.installs_here = false;
         offer.mode = static_cast<int32_t>(dialog.chosen.update_check);
         offer.card_status = "9.9.9 is out";
         offer.actions = {{0, "check-now", "Check now"}};
@@ -1410,21 +1413,26 @@ void updates_follow_the_shells_check() {
     };
     hooks.take = [](void*, engine::Dialog&, engine::DialogAction action) {
         check.asked.push_back(action);
-        return game_switch::ReleasePage{"https://example.invalid/9.9.9", "Open it elsewhere."};
     };
     hooks.keep = [](void*, const engine::Dialog& dialog) {
         check.kept = dialog.chosen.update_check;
     };
-    hooks.tick = [](void*, bool at_menu, bool in_match) {
-        check.places.emplace_back(at_menu, in_match);
+    hooks.tick = [](void*, const game_switch::UpdateScene& scene) {
+        check.places.push_back({scene.at_menu, scene.settled, scene.in_match});
+        check.layer = scene.layer;
+        check.opens_pages = scene.opens_pages;
+        return check.close;
     };
+    hooks.note = [](void*) { return std::string("9.9.9 is ready"); };
     shell.bind();
     Run run;
     (void)run.screens.update();
-    OA_CHECK((check.places.back() == std::pair{true, false}));
+    OA_CHECK((check.places.back() == std::array{true, true, false}));
+    // Without a window no browser opens, and the shell tells of the page instead.
+    OA_CHECK(check.layer != nullptr && !check.opens_pages);
     OA_CHECK(run.screens.open_settings());
     (void)run.screens.update();
-    OA_CHECK((check.places.back() == std::pair{false, false}));
+    OA_CHECK((check.places.back() == std::array{true, false, false}));
     OA_CHECK(run.probe.press("settings.nav.updates"));
     OA_CHECK(run.probe.shows("9.9.9 is out"));
     OA_CHECK(run.probe.shows("at every start"));
@@ -1434,12 +1442,13 @@ void updates_follow_the_shells_check() {
     OA_CHECK(run.probe.shows("OA doesn't look for a newer Open Annihilation."));
     OA_CHECK(run.probe.press("settings.update-status.check-now"));
     OA_CHECK((check.asked == std::vector{engine::DialogAction::check_updates}));
-    // Without a window no browser opens, and the page is told instead.
-    OA_CHECK(run.probe.shows("Open it elsewhere."));
-    OA_CHECK(run.probe.key(keys::enter));
     OA_CHECK(run.probe.press("settings.ok"));
     OA_CHECK(check.kept == engine::UpdateCheck::never);
     OA_CHECK(shell.values().at(std::string(stored::update_check)) == "never");
+    OA_CHECK(!run.screens.switching());
+    check.close = true;
+    (void)run.screens.update();
+    OA_CHECK(run.screens.switching());
 }
 
 /// Settings lists no row that does nothing in Kingdoms. Restore defaults

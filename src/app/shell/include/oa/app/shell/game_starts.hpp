@@ -91,6 +91,8 @@ struct GameStartFacts {
     bool keys_reset{false};
     /// The folder `--user-folder` named. Empty uses the player's own folder.
     std::optional<std::filesystem::path> user_folder{};
+    /// The folder `--data-dir` named. Empty uses the player's own data folder.
+    std::optional<std::filesystem::path> data_folder{};
     /// The name `--player-name` gave. Empty when the option was not given.
     std::string player_name{};
     /// The battle name `--game-name` gave. Empty when the option was not given.

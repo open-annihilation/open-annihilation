@@ -616,13 +616,13 @@ int Runtime::check_update_download() {
             // went back, as the next start shows them.
             options_.updated_from = "0.8.7";
             update_->updated_notice_shown = false;
-            offer_updated_notice();
+            update_flow().offer_updated_notice();
             screen_picture("updated-notice", "updated");
             options_.updated_from.reset();
             options_.rolled_back_from = "0.8.9";
             options_.roll_back_reason = "player";
             update_->roll_back_prompted = false;
-            offer_roll_back_prompt();
+            update_flow().offer_roll_back_prompt();
             screen_picture("roll-back", "back-on");
             options_.rolled_back_from.reset();
             options_.roll_back_reason.clear();

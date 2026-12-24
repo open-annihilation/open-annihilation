@@ -24,6 +24,14 @@ namespace oa::app {
 /// @return the file; empty off Linux, or when the program's folder cannot be named
 [[nodiscard]] std::filesystem::path update_starts_file();
 
+/// Returns what the helper starts the game with again, so that the same game
+/// comes back in the same folders: the game and the folders the command line
+/// named, --skip-intro and --mute. The helper adds what it did.
+///
+/// @param options the run's options
+/// @return the arguments, without the program
+[[nodiscard]] std::vector<std::string> restart_arguments(const Options& options);
+
 /// Takes back this start's count after the player ended it before the main menu.
 ///
 /// Called as a run that was not a crash ends with status 0. On macOS and

@@ -3608,7 +3608,8 @@ struct GameTurn {
     game_switch::SwitchHooks hooks{};       ///< what the shell supplies while it plays
     fs::path menu_profile{};                ///< the profile `menu` names
     std::optional<fs::path> player_files{}; ///< the player's folder `menu` names
-    std::optional<ShellUpdates> updates{};  ///< the check of a game without one of its own
+    std::optional<ShellUpdates>
+        updates{}; ///< a new release, for a game that leaves it to the shell
 };
 
 /// How a game's start ended.
@@ -3649,6 +3650,8 @@ void bind_kingdoms_menu(GameTurn& turn) {
     turn.menu.ta_folder = &loop.games.folders[Slot::totala];
     if (loop.profile && loop.attended)
         turn.hooks.choose_folder = GameLibrary::choose_folder;
+    // Before the settings are read: going back to a kept version puts its own back.
+    turn.hooks.updates = turn.updates.emplace(turn.options, turn.menu_profile).hooks();
     loop.games.open_settings(turn.options, loop.profile);
     turn.hooks.settings = &loop.games.stored;
     turn.hooks.bind_options = GameLibrary::bind_options;
@@ -3664,7 +3667,6 @@ void bind_kingdoms_menu(GameTurn& turn) {
     turn.hooks.setup_continues = [] { return setup_continues_in(GameId::kingdoms); };
     turn.hooks.setup_by_keys = [] { return setup_menu_by_keys(); };
     turn.hooks.game_content = loop.games.kingdoms_content_hooks();
-    turn.hooks.updates = turn.updates.emplace(turn.options, turn.menu_profile).hooks();
     turn.hooks.act_on_package = GameLibrary::act_on_package;
 }
 
@@ -3676,6 +3678,8 @@ void place_kingdoms(GameTurn& turn) {
         turn.options.command_words.emplace_back("--skip-intro");
     if (!turn.loop.forced)
         turn.options.game_dir = games.folder(games.playing);
+    else
+        turn.options.game_dir_named = !turn.options.game_dir.empty();
 }
 
 /// Leaves the folder to the start, which mounts the managed copy with the
@@ -3863,6 +3867,10 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     set_game_files_overlay(nullptr);
     select_tone_set(&oa::platform::kingdoms());
     options.game = row.token;
+    // As Total Annihilation's start does (run_totala): macOS and Windows count
+    // an unconfirmed start before any game file is touched.
+    if (guard_unconfirmed_start(loop.argc, loop.argv, options) == 0)
+        return {.kind = TurnEnd::Kind::left};
     // The menu keeps its canvas. The shell sizes the window and dialogs.
     if (options.window_resolution)
         std::erase(options.command_words, "--resolution");
@@ -4293,6 +4301,12 @@ int main(int argc, char** argv) {
             // As the other game's window does (HostDisplay::initialize).
             turn.hooks.remember_window = !parsed.unattended && !parsed.window_resolution &&
                                          parsed.launch.display_option == 0;
+            // The shell reads the result of an update as it binds the menu.
+            // Only the first game should apply it.
+            if (switched) {
+                turn.options.updated_from.reset();
+                turn.options.rolled_back_from.reset();
+            }
             if (run.bind_menu)
                 run.bind_menu(turn);
             turn.hooks.request = turn.menu;
@@ -4343,8 +4357,10 @@ int main(int argc, char** argv) {
                 prefs::save(file, saved);
             }
             if (!games.requested) {
-                automation::finish_status_lines(0);
-                return 0;
+                // The game played last is stored, so the helper starts it again.
+                const int status = turn.updates && !turn.taken_over ? turn.updates->finish() : 0;
+                automation::finish_status_lines(status);
+                return status;
             }
             // A capture is of one game: that game made its video as it closed.
             if (!parsed.capture_video.empty()) {

@@ -1156,6 +1156,16 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-updates)
       set_tests_properties(native-kingdoms-updates PROPERTIES TIMEOUT 240)
     endif()
+    # A release downloaded with a pause, installed by oa-update into a plain
+    # folder, Kingdoms started again, and the kept version put back.
+    if(TARGET oa-tool AND TARGET oa-update AND OA_SELF_UPDATE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      oa_add_kingdoms_native_check(native-kingdoms-update-install ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_update_install.py"
+        --tool $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-update-install)
+        set_tests_properties(native-kingdoms-update-install PROPERTIES TIMEOUT 300)
+      endif()
+    endif()
     # Settings over the main menu, a battle's menu and exit panel and the menu
     # looked at before a game, in three windows: Cancel, OK, the page of keys,
     # and the scale Interface size gives the dialog, which HUD scaling leaves.

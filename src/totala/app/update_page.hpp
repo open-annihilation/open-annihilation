@@ -5,7 +5,8 @@
 // games: the feed a run reads, where a check keeps it, and the painting of
 // the page. Total Annihilation's run calls them itself
 // (runtime_update*.cpp); the shell calls them for Kingdoms
-// (shell_updates.hpp).
+// (shell_updates.hpp), and the flow both games share for both
+// (update_flow.hpp).
 #pragma once
 
 #include "oa/app/app.hpp"
@@ -83,17 +84,6 @@ struct UpdatePageFacts {
     bool pictured{};           ///< the state is made up for a picture, with no check behind it
     bool testing{};            ///< the run reads the testing channel
     std::string header_note{}; ///< what the window's header says of a download; empty for none
-    /// Tells whether the game that is running carries out an action. Null
-    /// carries out every one.
-    bool (*acts)(update::Act action){};
-
-    /// Tells whether the card offers an action.
-    ///
-    /// @param action the action
-    /// @return true when the game that is running carries it out
-    [[nodiscard]] bool carries_out(update::Act action) const {
-        return acts == nullptr || acts(action);
-    }
 };
 
 /// Paints Settings' Updates: the card, the check's line and the badge beside
