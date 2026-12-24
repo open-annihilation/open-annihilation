@@ -367,7 +367,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return restart_battle(runtime);
             if (action == BattleAction::restart || action == BattleAction::main_menu) {
                 if (shared) {
-                    finish_battle(runtime, true);
+                    if (runtime.lan->info(runtime.lan->game().local_seat).host) {
+                        // Release the host's armies before closing the room and
+                        // returning directly to the main menu.
+                        release_battle(runtime);
+                        close_panel(runtime);
+                    } else
+                        finish_battle(runtime, true);
                     return true;
                 }
                 if (!return_from_battle(runtime))

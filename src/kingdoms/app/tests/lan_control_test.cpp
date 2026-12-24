@@ -1952,6 +1952,61 @@ void test_fixed_steps_wait_for_the_owner(
     OA_CHECK(sent() == before);
 }
 
+constexpr std::array<const char*, 8> room_names{
+    "Ada", "Bea", "Cy", "Dee", "Eve", "Flo", "Gus", "Hal"
+};
+
+/// Only Bea missed the host's last update. When she drops Ada, the others
+/// must hear about it even though their own grace period has one tick left.
+void test_fixed_host_handover(
+    std::size_t count,
+    int ip_base,
+    const oa::AssetStore* artwork,
+    const languages::TranslationTable* labels
+) {
+    std::vector<std::unique_ptr<LoopbackNode>> nodes;
+    OA_CHECK(settle_loopback_rooms(nodes, std::span(room_names).first(count), "Handover", ip_base));
+    if (nodes.size() != count)
+        return;
+    std::vector<std::unique_ptr<RoomServices>> svc;
+    enter_live_play(nodes, svc, artwork, labels);
+    uint32_t heir = 0;
+    for (std::size_t i = 1; i < count; ++i) {
+        auto& room = *nodes[i]->room;
+        auto& game = app::LoadProbe::game(room);
+        heir = std::max(heir, game.players[0].directplay_id);
+        const auto host = seat_named(room, room_names[0]);
+        OA_CHECK(host < count);
+        if (host >= count)
+            return;
+        game.sim_tick = 130;
+        game.players[host].body_tick = i == 1 ? 100 : 101;
+        svc[i]->place_unit(host, 1);
+    }
+    svc[0].reset();
+    nodes[0]->room.reset();
+    constexpr auto pace = app::LanPace::locked;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    for (std::size_t i = 1; i < count; ++i) {
+        auto& node = *nodes[i];
+        while (node.log.str().find("Ada left the game.") == std::string::npos &&
+               std::chrono::steady_clock::now() < deadline)
+            OA_CHECK(svc[i]->dispatch(pace));
+        OA_CHECK(node.room->game().player_count == count);
+        app::LoadProbe::game(*node.room).sim_tick = 131;
+    }
+    OA_CHECK(svc[1]->dispatch(pace));
+    OA_CHECK(nodes[1]->room->flush(131, true));
+    for (std::size_t i = 1; i < count; ++i) {
+        auto& room = *nodes[i]->room;
+        while (room.game().player_count == count && std::chrono::steady_clock::now() < deadline)
+            OA_CHECK(svc[i]->dispatch(pace));
+        OA_CHECK(room.game().player_count == count - 1);
+        OA_CHECK(room.host_id() == static_cast<int32_t>(heir));
+        OA_CHECK(svc[i]->removed_slots == std::vector<uint16_t>{1});
+    }
+}
+
 /// On fixed steps a player who leaves level with this machine has played every tick, and its
 /// units stay. One who leaves and falls behind was beaten: its units go, as in a live match,
 /// so the last player standing wins whoever hosted and whoever left first.
@@ -1963,9 +2018,7 @@ void test_fixed_steps_drop_the_beaten(
     const oa::AssetStore* artwork,
     const languages::TranslationTable* labels
 ) {
-    constexpr std::array<const char*, 8> names{
-        "Ada", "Bea", "Cy", "Dee", "Eve", "Flo", "Gus", "Hal"
-    };
+    const auto& names = room_names;
     const auto count = leaving.size() + 1;
     std::vector<std::unique_ptr<LoopbackNode>> nodes;
     const auto title = "Beaten" + std::to_string(ip_base);
@@ -2654,6 +2707,8 @@ int main(int argc, char** argv) {
         paced_updates_cases[0], &paced_updates_cases[2], 109, artwork, labels
     );
     test_a_datagram_is_spread_over_ticks(paced_updates_cases[1], nullptr, 111, artwork, labels);
+    test_fixed_host_handover(3, 133, artwork, labels);
+    test_fixed_host_handover(8, 136, artwork, labels);
     // The host leaves, the guest leaves, the host leaves first and last of three, first of eight.
     test_fixed_steps_drop_the_beaten(std::array<std::size_t, 1>{0}, 115, artwork, labels);
     test_fixed_steps_drop_the_beaten(std::array<std::size_t, 1>{1}, 117, artwork, labels);

@@ -707,8 +707,13 @@ void bind_death(Setup& setup) {
         hooks.lookup = match(owner).pieces.hooks.lookup_text;
         hooks.post =
             [](void* context, const char* line, uint8_t kind, uint16_t code, uint8_t seat) {
-                auto& orders = match(context).pieces.hooks;
-                orders.post_text(orders.context, line, kind, code, seat);
+                auto& active = match(context);
+                if (active.room)
+                    active.session.hooks.chat(context, line, kind, code, seat);
+                else {
+                    auto& orders = active.pieces.hooks;
+                    orders.post_text(orders.context, line, kind, code, seat);
+                }
             };
         ui::hud::ui_hud_post_death_text(player, match(owner).runtime_seed, hooks);
     };

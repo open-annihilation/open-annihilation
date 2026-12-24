@@ -23,6 +23,9 @@ The check requires, of each match:
   with its computer within two seconds of play;
 - both games end by themselves, without an error.
 
+A host with a computer player also goes silent. The guest waits for the
+countdown, removes both players and plays on to victory.
+
 Two more matches, each lost by one of the two in the same way, are stopped
 100 ticks after the defeat, while the word still stands over the battle. Both
 games must have played every tick and hold the same units in the same places.
@@ -35,10 +38,15 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import time
 
 from check_native_lan_captures import DESTRUCT, MONARCH, with_ctrl
-from kingdoms_lan import fail, play
+from check_native_lan_failure import COUNT, COUNTDOWN, OPTIONS, SLACK, TIMEOUT, wait_for
+from kingdoms_lan import COMPUTER_ROWS, DRIVERS, HOST_BUTTONS, JOIN_BUTTONS, addresses, click, fail, play
+from kingdoms_lan import start, text_of, wait_for_host
 
+# The English battle messages choose one of four notices.
+HOST_NOTICE = re.compile(r"^Chat Host (?:is no more|has fallen|has been defeated|has been vanquished)\.$", re.I | re.M)
 RESULT = re.compile(r"^(Victory|Defeat) at tick (\d+)\.$", re.M)
 DROPPED = re.compile(r"^Kingdoms dropped player (.+) at tick (\d+)\.$", re.M)
 SEATED = re.compile(r"^Kingdoms computer (.+) id \d+ seated$", re.M)
@@ -102,6 +110,52 @@ def match(command, scratch, loser, way, pair):
     return left, int(results[1][0][1])
 
 
+def silent_host(command, scratch, pair):
+    """A fixed step must not end the match before the silent host's countdown finishes."""
+    address, guest_address = addresses(pair)
+    arguments = ["--seed", "7", "--match-ticks", str(TICKS)]
+    buttons = [*HOST_BUTTONS[:-1], click(*COMPUTER_ROWS["join"]), HOST_BUTTONS[-1]]
+    host, log, path = start(
+        command, scratch / "host", "host", buttons, arguments,
+        {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": address}, options=OPTIONS,
+    )
+    log.close()
+    games = [host]
+    try:
+        wait_for_host(host, path)
+        guest, log, other = start(
+            command, scratch / "join", "join", JOIN_BUTTONS, arguments,
+            {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": guest_address, "OA_KINGDOMS_JOIN_ADDRESS": address},
+            options=OPTIONS,
+        )
+        log.close()
+        games.append(guest)
+        update = re.compile(r"^Kingdoms received frame [0-9a-f]{8}2c", re.M)
+        if not wait_for(lambda: update.search(text_of(other)), 90, guest):
+            fail("the host never played", [path, other])
+        host.kill()
+        host.wait()
+        began = time.monotonic()
+        waited = TIMEOUT + COUNTDOWN
+        if not wait_for(lambda: DROPPED.search(text_of(other)), waited + 3 * SLACK, guest):
+            fail("the guest stopped or never dropped the silent host", [path, other])
+        elapsed = time.monotonic() - began
+        status = guest.wait(timeout=60)
+        text = text_of(other)
+        seats = SEATED.findall(text_of(path))
+        if abs(elapsed - waited) > SLACK or not COUNT.search(text):
+            fail(f"silent host: wrong countdown, dropped after {elapsed:.1f}s", [path, other])
+        if status or "Victory at tick " not in text or len(HOST_NOTICE.findall(text)) != 1:
+            fail(f"silent host: missing notice or victory, guest exited {status}", [path, other])
+        if len(seats) != 1 or sorted(name for name, _ in DROPPED.findall(text)) != sorted(["Host", *seats]):
+            fail("the guest did not remove the host and its computer", [path, other])
+        print(f"Kingdoms LAN match: {HOST_NOTICE.search(text)[0]} Computer gone, guest won after a {elapsed:.1f}s wait")
+    finally:
+        for game in games:
+            game.kill()
+            game.wait()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scratch", type=Path, required=True)
@@ -113,7 +167,8 @@ def main():
     shutil.rmtree(args.scratch, ignore_errors=True)
     cases = list(product(NAMES, ("beaten", "gone")))
     # Only Linux gives each game an address of its own.
-    with ThreadPoolExecutor(len(cases) + len(NAMES) if sys.platform.startswith("linux") else 1) as pool:
+    with ThreadPoolExecutor(len(cases) + len(NAMES) + 1 if sys.platform.startswith("linux") else 1) as pool:
+        silent = pool.submit(silent_host, command, args.scratch / "silent", len(cases) + len(NAMES))
         runs = [pool.submit(match, command, args.scratch / f"{loser}-{way}", loser, way, pair)
                 for pair, (loser, way) in enumerate(cases)]  # fmt: skip
         under = [pool.submit(agree, command, args.scratch / f"{loser}-under", loser, len(cases) + pair)
@@ -123,6 +178,8 @@ def main():
             print(f"Kingdoms LAN match, {loser} {way} at tick {left}: the other player won at tick {victory}")
         for loser, run in zip(NAMES, under, strict=True):
             print(f"Kingdoms LAN match, {loser} beaten: both games hold the same {run.result()} units at tick {UNDER}")
+
+        silent.result()
 
 
 if __name__ == "__main__":

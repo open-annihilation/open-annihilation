@@ -18,6 +18,8 @@ Each scene is a host and a guest who meet through the installed menus.
 - Leave: the guest leaves with Exit and Main Menu. It sees the statistics at
   once and the host sees its own after its victory. Proceed goes to the list
   of games on both sides, and Host Game there still opens a room.
+- Host: Exit Battle returns the host to the main menu. The guests play on
+  without the host or its computer, or see Victory when only one is left.
 - Back: the guest leaves the battle room before the battle. The list of games
   shows the room again without another search, and Join leads back into it under
   the name the guest gave before.
@@ -37,7 +39,9 @@ import shutil
 import sys
 
 import check_native_lan_captures as lan
-from kingdoms_lan import HOST_BUTTONS, JOIN_BUTTONS, SEAT, click, key, text_of, type_keys
+from check_native_lan_beaten import DROPPED, HOST_NOTICE, SEATED
+from check_native_lan_players import HOST, LOCAL, PLAY_ON
+from kingdoms_lan import COMPUTER_ROWS, HOST_BUTTONS, JOIN_BUTTONS, SEAT, click, key, text_of, type_keys
 
 MENU, DIPLOMACY_KEY, ESCAPE = key((58, 1073741882)), key((7, 100)), key((41, 27))
 # The battle menu's buttons, with the menu in the middle of a 512 by 432 battlefield.
@@ -195,6 +199,57 @@ def leave(command, scratch, pair):
                  (DEFEAT, *after))  # fmt: skip
 
 
+def host_leaves(command, scratch, pair, players=2):
+    """The host leaves through the menu with one, two or seven guests."""
+    steps = at(lan.ACT, MENU, EXIT, LEAVE)
+    if players == 3:
+        steps[600] = click(*COMPUTER_ROWS["host"])
+    elif players == 8:
+        # Angvir's Maze, the third map in the list, has eight starts.
+        home, down = key((74, 1073741898)), key((81, 1073741905))
+        steps |= at(300, click(140, 434), home, down, down, click(502, 411))
+    left = players - 1
+    playing = re.compile(rf"^Tick (\d+): .* units {left}, players {left},", re.M)
+
+    def finished(host, *guests):
+        if ordered(host, ("^OA screen multiplayerexitmenu", "^OA screen mainmenu1|^Opened guis/Defeat")):
+            return False
+        for path in guests:
+            text = text_of(path)
+            if re.search(VICTORY if left == 1 else r"^(Victory|Defeat) at tick ", text, re.M):
+                continue
+            gone, ticks = DROPPED.findall(text), playing.findall(text)
+            if left == 1 or not gone or not ticks or int(ticks[-1]) < int(gone[-1][1]) + PLAY_ON:
+                return False
+        return True
+
+    problem, paths = lan.battle(command, scratch, pair, finished, steps, more_guests=(None,) * (players - 2))
+    if problem:
+        return problem, paths
+    host = text_of(paths[0])
+    if re.search(DEFEAT, host, re.M) or ordered(paths[0], ("^OA screen multiplayerexitmenu", "^OA screen mainmenu1")):
+        return "the host did not return directly to the main menu", paths
+    computers = SEATED.findall(host)
+    if len(computers) != int(players == 3):
+        return f"the host seated {computers}", paths
+    heir = str(max(int(LOCAL.search(text_of(path))[1]) for path in paths[1:]))
+    for path in paths[1:]:
+        text = text_of(path)
+        if len(HOST_NOTICE.findall(text)) != 1:
+            return f"{path.stem} saw host notices {HOST_NOTICE.findall(text)}", paths
+        # The host's computer may have the highest id until its own seat goes
+        # in the same tick. Check who hosts once the whole machine has gone.
+        elected = HOST.findall(text)
+        local = LOCAL.search(text)[1]
+        if not elected or elected[-1][0] != heir or bool(elected[-1][1]) != (local == heir):
+            return f"{path.stem} named {elected} as host instead of {heir}", paths
+        if sorted(name for name, _ in DROPPED.findall(text)) != sorted(["host", *computers]):
+            return f"{path.stem} dropped {DROPPED.findall(text)}", paths
+        if left > 1 and re.search(r"^(Victory|Defeat) at tick ", text, re.M):
+            return f"{path.stem} ended with an opponent still standing", paths
+    return "", paths
+
+
 def back(command, scratch, pair):
     guest = at(300, BACK) | at(600, JOIN)
     room = ("^Kingdoms game .* match ", "^OA screen battlemenumulti")
@@ -290,7 +345,9 @@ def main():
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
     scenes = {"menu": menu, "control": control, "leave": leave, "back": back, "lost": lost, "three": three,
-              "gone": gone, "room": room, "watching": watching}  # fmt: skip
+              "gone": gone, "room": room, "watching": watching, "host": host_leaves,
+              "host-computer": lambda *args: host_leaves(*args, players=3),
+              "host-eight": lambda *args: host_leaves(*args, players=8)}  # fmt: skip
     # Only Linux gives each game an address of its own.
     with ThreadPoolExecutor(len(scenes) if sys.platform.startswith("linux") else 1) as pool:
         runs = {name: pool.submit(part, command, args.scratch / name, pair)

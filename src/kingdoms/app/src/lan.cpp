@@ -346,8 +346,6 @@ struct LanRoom::Room : MatchState {
     bool wire_empty{};
     /// Several frames are being applied as one; the late-player scan waits for the last.
     bool catching_up{};
-    /// The last step on fixed steps lacked another machine's update; `began` keeps since when.
-    bool overdue{};
     /// How the match being dispatched keeps time with the other machines.
     LanPace pace{LanPace::live};
     // Battle-room chat lines received from the other players, in arrival
@@ -1639,7 +1637,7 @@ struct LanRoom::Room : MatchState {
             remote_id = 0;
             for (uint8_t slot = remote; slot != seat_limit; ++slot) {
                 const auto& seat = game.players[slot];
-                if (seat.occupied && seat.status == mirrored) {
+                if (other_player(slot)) {
                     remote_id = seat.directplay_id;
                     break;
                 }
@@ -2356,8 +2354,8 @@ struct LanRoom::Room : MatchState {
 
     /// Waits for every other machine's owner update of the tick just played, so
     /// headless matches on fixed steps stay together at any speed. An update can
-    /// be lost, so no step waits longer than `lost_update_ms`; the match only stops
-    /// for a player none of whose updates came for `wait_ms`.
+    /// be lost, so a step waits only briefly. A silent player gets the same
+    /// countdown as in live play, even when nobody else is sending updates.
     bool keep_step() {
         const auto through = game.players[local].body_tick;
         const auto paused = [&] { return (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0; };
@@ -2369,25 +2367,14 @@ struct LanRoom::Room : MatchState {
                     return true;
             return false;
         };
-        const auto entered = sock::host_now_ms(&socket);
-        if (paused() || !behind(false)) {
-            overdue = false;
+        if (paused() || !behind(false))
             return receive();
-        }
-        // Playing on without an update keeps the time of the first one missed.
-        if (!std::exchange(overdue, true))
-            began = entered;
-        std::array<uint32_t, seat_limit> played{};
-        for (uint8_t slot = remote; slot < seat_limit; ++slot)
-            played[slot] = game.players[slot].body_tick;
+        const auto entered = sock::host_now_ms(&socket);
         bool ok = !failed;
         while (ok && !paused() && behind(false) &&
                sock::host_now_ms(&socket) - entered <
                    (entering_play() ? first_update_ms : lost_update_ms)) {
-            ok = !expired() && receive();
-            for (uint8_t slot = remote; slot < seat_limit; ++slot)
-                if (game.players[slot].body_tick != played[slot])
-                    began = sock::host_now_ms(&socket);
+            ok = receive();
             if (ok && !behind(true))
                 break;
         }
@@ -2412,7 +2399,8 @@ struct LanRoom::Room : MatchState {
     void drop_left_early() {
         for (auto slot = left_early(); slot != seat_limit; slot = left_early()) {
             departed[slot] = false;
-            drop_seat(game.players[slot].directplay_id);
+            // Tell the survivors and retire the computers of the same machine too.
+            records::net_send_reject(match, game.players[slot].directplay_id, left_the_game);
         }
     }
 
