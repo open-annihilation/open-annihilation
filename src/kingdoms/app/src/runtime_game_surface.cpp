@@ -1966,8 +1966,10 @@ void OaScreens::Parts::show_challenge() {
         queue.cancel = [&downloads](uint64_t item) { downloads.cancel(item); };
         queue.retry = [&downloads](uint64_t item) { downloads.retry(item); };
     }
-    queue.press_demo = [&games](library::GameSlot demo) {
+    queue.press_demo = [this, &games](library::GameSlot demo) {
         (void)game_switch::press_game(demo, false, games);
+        // The download goes on from here with the Library closed, too.
+        read_library();
     };
     queue.open = [](const std::string& page) { (void)oa::app::open_web_address(page.c_str()); };
     queue.can_open = oa::app::web_address_available();

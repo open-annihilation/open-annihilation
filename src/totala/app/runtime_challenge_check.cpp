@@ -269,6 +269,20 @@ void Runtime::check_challenge() {
         returned_code != nullptr && returned_code->text == "HXQ7-4KP2",
         "the check on the main menu lost its code"
     );
+
+    // Two checks that ran out: each closes for good on its own CANCEL.
+    fake.rows[0].state = fake.rows[1].state = content::DownloadState::failed;
+    fake.rows[0].failure = fake.rows[1].failure = content::DownloadFailure::challenge_expired;
+    fake.rows[1].challenge = challenge_of("MNP3-8QR1");
+    ++fake.generation;
+    for (int closed = 0; closed < 2; ++closed) {
+        require(show_challenge() != nullptr, "a check that ran out did not show");
+        press(SDLK_ESCAPE);
+    }
+    for (int frame = 0; frame < 4; ++frame) {
+        run_frame(running);
+        require(oa_layer().find("challenge") == nullptr, "a cancelled check opened again");
+    }
     std::cout << "challenge check: the window, the page, the retry and the cancel\n";
 }
 

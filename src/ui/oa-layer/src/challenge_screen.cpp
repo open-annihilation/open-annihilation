@@ -93,8 +93,8 @@ const content::DownloadView* ChallengeWatch::row_of(uint64_t item) const {
 }
 
 bool ChallengeWatch::dismissed(const content::DownloadView& row) const {
-    return dismissed_item_ != 0 && row.item == dismissed_item_ &&
-           (!row.challenge || row.challenge->code == dismissed_code_);
+    const auto found = dismissed_.find(row.item);
+    return found != dismissed_.end() && (!row.challenge || row.challenge->code == found->second);
 }
 
 ChallengeWatch::Subject ChallengeWatch::subject() const {
@@ -116,8 +116,7 @@ void ChallengeWatch::cancel() {
     const auto* followed = row_of(shown_item_);
     if (followed == nullptr)
         return;
-    dismissed_item_ = followed->item;
-    dismissed_code_ = followed->challenge ? followed->challenge->code : std::string();
+    dismissed_[followed->item] = followed->challenge ? followed->challenge->code : std::string();
     if (const auto demo = demo_of(followed->item)) {
         // A demo whose check ran out has stopped, and a press would start it.
         if (!ran_out(*followed) && queue_.press_demo)
@@ -173,11 +172,12 @@ LayerScreen* ChallengeWatch::follow(
     }
 
     // A Cancel holds until that download goes on or its code changes.
-    if (const auto* row = row_of(dismissed_item_);
-        row == nullptr || row->state == content::DownloadState::cancelled ||
-        row->state == content::DownloadState::downloading ||
-        row->state == content::DownloadState::done || !dismissed(*row))
-        dismissed_item_ = 0;
+    std::erase_if(dismissed_, [this](const auto& closed) {
+        const auto* row = row_of(closed.first);
+        return row == nullptr || row->state == content::DownloadState::cancelled ||
+               row->state == content::DownloadState::downloading ||
+               row->state == content::DownloadState::done || !dismissed(*row);
+    });
 
     auto* open = layer.find(settings::challenge_word);
     if (open == nullptr)

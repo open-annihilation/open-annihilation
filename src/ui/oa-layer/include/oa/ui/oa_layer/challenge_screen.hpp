@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -95,8 +96,7 @@ class ChallengeWatch {
     uint64_t generation_{};                                ///< the queue's count at queued_
     bool read_{};                                          ///< queued_ has been read
     uint64_t shown_item_{};                                ///< the download followed; 0 for none
-    uint64_t dismissed_item_{};                            ///< the one Cancel closed; 0 for none
-    std::string dismissed_code_{};                         ///< the code Cancel closed
+    std::map<uint64_t, std::string> dismissed_{};          ///< what Cancel closed, with its code
     oa::ui::engine_settings::ChallengeWindow shown_{};     ///< what the window shows
     std::string page_{};                                   ///< the page its button opens
 };

@@ -179,9 +179,11 @@ struct Registry {
         server.handle("POST", "/api/v1/downloads", [body](const auto&) { return json(201, body); });
     }
 
-    /// Asks once for the check that the player is a person, and says that it
-    /// was passed at the third look.
-    void ask_for_check() {
+    /// Asks once for the check that the player is a person, and has its
+    /// answer at the third look.
+    ///
+    /// @param answer "solved", or "expired" for a check that ran out
+    void ask_for_check(const std::string& answer = "solved") {
         server.override_next(
             "/api/v1/downloads",
             json(
@@ -195,8 +197,8 @@ struct Registry {
             "GET",
             "/api/v1/challenges/HXQ7-4KP2",
             // The server calls a copy, so the count is shared.
-            [looks = std::make_shared<std::atomic<int>>(0)](const auto&) {
-                const std::string state = ++*looks < 3 ? "pending" : "solved";
+            [answer, looks = std::make_shared<std::atomic<int>>(0)](const auto&) {
+                const std::string state = ++*looks < 3 ? "pending" : answer;
                 return json(
                     200,
                     R"({"code":"HXQ7-4KP2","state":")" + state +

@@ -81,7 +81,7 @@ MOST_TILE_COLOURS = 100
 NO_MAPS = "Dialog line Map packs cannot be played in Kingdoms yet."
 CODE = "HXQ7-4KP2"
 SHOWN_CODE = f"Dialog value challenge.code {CODE}"
-CANCEL_CHECK = "challenge.cancel"
+CANCEL_CHECK, TRY_AGAIN = "challenge.cancel", "challenge.try-again"
 DEMO = "library.games.totala-demo"
 # Frames enough for the few seconds the game takes to look for a registry's answer.
 WAITING = [None] * 2500
@@ -275,6 +275,22 @@ def check_person(shelf, registry):
     require(shown, SHOWN_CODE in shown.report, "the demo's check does not show")
     require(shown, not offers(shown, CANCEL_CHECK) and offers(shown, f"{DEMO}.play"),
             "the demo did not go on")
+
+    # The first check runs out over the main menu, after the Library has
+    # closed, and Try again brings the demo without the Library.
+    os.environ["OA_LIBRARY_DEMO_FIXTURE"] = "check-expires"
+    shelf.player = Player(shelf.player.game, shelf.player.home / "again", shelf.player.keep, "library demo again",
+                          '"open-annihilation.last-game" "kingdoms"')
+    opened = [BOOKS, None]
+    opened += [shelf.play("opened", opened).press("library.tab.games"), None]
+    games = shelf.play("games", opened)
+    # The Library closes two frames after the press, before the registry asks.
+    steps = [*opened, games.press(f"{DEMO}.install"), None, games.press("library.close"), *WAITING]
+    shown = shelf.play("ran out", steps)
+    require(shown, offers(shown, TRY_AGAIN) and not offers(shown, "library.close"),
+            "the check that ran out does not show over the main menu")
+    shown = shelf.play("again", [*steps, shown.press(TRY_AGAIN), *WAITING, *opened])
+    require(shown, offers(shown, f"{DEMO}.play"), "Try again did not bring the demo")
 
 
 def check_packs(shelf, registry):

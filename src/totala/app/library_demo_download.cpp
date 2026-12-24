@@ -74,6 +74,7 @@ struct LibraryDemoDownload::State {
     const content::DemoSource* local{};
 #if defined(OA_LIBRARY_DEMO_FIXTURE)
     std::unique_ptr<DemoSite> example{};
+    bool asked{}; ///< the example's registry has asked for its check
 #endif
     std::array<fs::path, 4> folders{};
     std::array<std::string_view, 4> errors{};
@@ -103,9 +104,10 @@ struct LibraryDemoDownload::State {
         fs::path profile;
 #if defined(OA_LIBRARY_DEMO_FIXTURE)
         // "check" has the registry ask for the check that the player is a
-        // person, in a run of either game. "1" sends the file slowly.
+        // person, in a run of either game, and "check-expires" has the first
+        // such check run out. "1" sends the file slowly.
         const auto fixture = platform::environment_value("OA_LIBRARY_DEMO_FIXTURE").value_or("");
-        const bool asks = fixture == "check";
+        const bool asks = fixture == "check" || fixture == "check-expires";
         if (!local && (asks || (options.check_library && fixture == "1"))) {
             example = std::make_unique<DemoSite>();
             local = &example->source;
@@ -114,7 +116,10 @@ struct LibraryDemoDownload::State {
             const Demo& chosen = slot == Slot::totala_demo ? example->ta : example->kingdoms;
             if (asks) {
                 example->site.issue(chosen);
-                example->site.ask_for_check();
+                const bool first = !std::exchange(asked, true);
+                example->site.ask_for_check(
+                    first && fixture == "check-expires" ? "expired" : "solved"
+                );
             } else {
                 example->site.issue_slow(chosen);
             }
