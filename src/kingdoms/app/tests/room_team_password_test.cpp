@@ -185,16 +185,33 @@ void room_team_change_exchanges_settings() {
         }
     }
 
-    // A ready host can still change team; a ready guest cannot.
+    // A ready host can still change team. So can a ready guest, who is then no
+    // longer ready, as after a click on any cell of a row in the original room.
     app::LoadProbe::reach(host, app::LanStage::ready);
     OA_CHECK(host.choose_team(2).empty());
     OA_CHECK(host.seat_team(0) == 2);
     OA_CHECK(app::LoadProbe::take_sent(host).size() == 1);
 
-    app::LoadProbe::reach(guest, app::LanStage::ready);
-    OA_CHECK(guest.choose_team(1).empty());
-    OA_CHECK(guest.seat_team(0) == captured_initial_team);
-    OA_CHECK(app::LoadProbe::take_sent(guest).empty());
+    constexpr uint8_t ready_flag = 0x20;
+    const auto change_when_ready = [&](auto change) {
+        app::LoadProbe::reach(guest, app::LanStage::ready);
+        app::LoadProbe::info(guest, 0).session_flags |= ready_flag;
+        OA_CHECK(change().empty());
+        OA_CHECK(guest.stage() == app::LanStage::seated);
+        OA_CHECK(!(guest.info(0).session_flags & ready_flag));
+        const auto sent = app::LoadProbe::take_sent(guest);
+        const auto* settings = first_setup(sent);
+        OA_CHECK(settings != nullptr);
+        if (settings == nullptr)
+            return;
+        KingdomsPlayerInfo told{};
+        std::memcpy(&told, settings->data() + 1, sizeof told);
+        OA_CHECK(!(told.session_flags & ready_flag));
+    };
+    change_when_ready([&] { return guest.choose_team(1); });
+    OA_CHECK(guest.seat_team(0) == 1);
+    change_when_ready([&] { return guest.choose_side(3); });
+    OA_CHECK(guest.info(0).side == 3);
 }
 
 /// Hosting with a password writes `3b 1c 0c` into the 0x1e settings record.
@@ -1023,6 +1040,19 @@ std::string typed(std::string_view text) {
     return keys;
 }
 
+/// Room lines as a window gives them: the text, then the Enter key after each.
+std::string typed_lines(std::string_view lines) {
+    std::string events;
+    while (!lines.empty()) {
+        const auto end = lines.find('\r');
+        events += (events.empty() ? "" : ",") +
+                  (R"({"kind":"text","text":")" + std::string(lines.substr(0, end)) + "\"},") +
+                  typed("\r");
+        lines.remove_prefix(end == lines.npos ? lines.size() : end + 1);
+    }
+    return events;
+}
+
 /// Writes an input script of menu frames, and of battle ticks when any are given.
 void write_steps(
     const std::filesystem::path& file,
@@ -1109,7 +1139,7 @@ std::string run_recording_host(
         {2, click(518, 300)},
         {5, click(495, 435)},
         {8, typed("host\tmatch\r")},
-        {100, typed(lines)},
+        {100, typed_lines(lines)},
     };
     for (int frame = 130; frame < 250; frame += 30)
         steps.emplace_back(frame, click(560, 430));

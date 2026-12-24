@@ -355,21 +355,23 @@ struct Runtime {
 
     std::optional<LaunchedBattle> launch_plan{};
     std::optional<HeldWarRoomScores> launch_scores{};
-    /// The online battle room's chat lines, the oldest first.
+    /// The battle room's chat lines, the oldest first.
     std::vector<ui::screens_multiplayer::DialogueRow> room_lines{};
     /// The chat line being typed, kept while a dialog covers the battle room.
     std::string room_typed{};
+    /// The name the player last gave for a network game, for the next one.
+    std::string typed_player{};
 
-    /// Returns whether the online battle room is the panel on screen: not a
+    /// Returns whether a network battle room is the panel on screen: not a
     /// map dialog over it, the War Room or the battle.
-    [[nodiscard]] bool online_room_open() const {
-        return war_room_launch_active && in_room && !opponents && !lan_background &&
-               !showing_battle && menu != nullptr;
+    [[nodiscard]] bool room_open() const {
+        return lan != nullptr && in_room && !opponents && !lan_background && !showing_battle &&
+               menu != nullptr;
     }
 
     Extension online_table{};
     std::unique_ptr<LanRoom> lan{};
-    /// The network room's unit slider while the host holds it, or the bar of the online
+    /// The network room's unit slider while the host holds it, or the bar of the
     /// room's chat list with the list. Its controls are the panel's own, so a panel that
     /// opens lets go of it first.
     std::unique_ptr<ui::gui::panel::ScrollBar> slider_held{};

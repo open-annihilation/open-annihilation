@@ -504,10 +504,56 @@ struct LanRoom::Room : MatchState {
             return false;
         if (hosting)
             out << "Kingdoms host listening" << std::endl;
+        if (!seat_local())
+            return false;
         began = sock::host_now_ms(&socket);
         stage = LanStage::waiting;
         return true;
     }
+
+    /// Seats this machine's player, who has a row before anybody else is in the
+    /// room. A host also has a colour from then on.
+    bool seat_local() {
+        if (!seat_player(local, local_id, records::setup_seat_rules.status_local))
+            return false;
+        colour_host();
+        return true;
+    }
+
+    /// Gives the host's player the first colour, unless they already have one.
+    void colour_host() {
+        if (hosting && info[local].colour == unset_colour)
+            lobby::net_resolve_player_colour(owners, match, delivery, game.players[local], 0);
+    }
+
+    /// Sends this machine's settings to everybody seated. Nobody needs them while
+    /// it is alone: whoever comes in is sent them then.
+    bool publish() {
+        if (stage == LanStage::waiting)
+            return true;
+        records::net_send_player_setup(match);
+        return flush();
+    }
+
+    /// @return true while the players of this machine can change their rows
+    bool rows_open() const {
+        return stage == LanStage::seated || stage == LanStage::ready ||
+               (hosting && stage == LanStage::waiting);
+    }
+
+    /// Takes back a guest's ready mark once a row of theirs changes, as the
+    /// original room does. The guest presses Ready again.
+    /// @return true when the guest was ready
+    bool unready() {
+        if (hosting || stage != LanStage::ready)
+            return false;
+        set_own_ready(false);
+        stage = LanStage::seated;
+        return true;
+    }
+
+    /// Sends what a settled room queued, a colour another player asked for, for instance.
+    bool serve_room() { return (stage != LanStage::seated && stage != LanStage::ready) || flush(); }
 
     /// @return the seat of a seated player, or seat_limit for any other id
     uint8_t seat_of(uint32_t id) const {
@@ -618,7 +664,6 @@ struct LanRoom::Room : MatchState {
     }
 
     /// Admits each real player with the same join data, ignoring system players.
-    /// The first arrival seats this machine's player too.
     /// @param pump wait for network input before listing the players
     bool admit(bool pump = true) {
         if (pump)
@@ -635,7 +680,7 @@ struct LanRoom::Room : MatchState {
         for (const auto id : found) {
             if (id == local_id || seat_of(id) != seat_limit)
                 continue;
-            const bool first = !game.players[local].occupied;
+            const bool first = !remote_id;
             if (!first && free_seat() == seat_limit) {
                 out << "Kingdoms room is full: player " << id << " was not seated\n";
                 continue;
@@ -649,8 +694,6 @@ struct LanRoom::Room : MatchState {
                                connection.join_version_word,
                                connection.join_version_mark
                            ) != wire::JoinVerdict::accepted)
-                return false;
-            if (first && !seat_player(local, local_id, records::setup_seat_rules.status_local))
                 return false;
             const auto slot = free_seat();
             const bool computer = machine_seated(*player);
@@ -1049,8 +1092,7 @@ struct LanRoom::Room : MatchState {
 
     /// Exchanges the initial player settings and colour choices before applying replies.
     bool send_setup() {
-        if (hosting)
-            lobby::net_resolve_player_colour(owners, match, delivery, game.players[local], 0);
+        colour_host();
         game.send_enable |= OA_KINGDOMS_SEND_ENABLE;
         for (uint8_t slot = remote; slot < seat_limit; ++slot)
             if (other_player(slot))
@@ -2177,6 +2219,8 @@ struct LanRoom::Room : MatchState {
             began = sock::host_now_ms(&socket);
         }
         joined = false;
+        if (!serve_room())
+            return false;
         if (std::exchange(recoloured, false)) {
             records::net_send_player_setup(match);
             if (!flush())
@@ -2377,17 +2421,23 @@ std::string LanRoom::search(bool wait) {
 
 bool LanRoom::name(std::string_view player, std::string_view game) {
     auto& r = *room;
-    if (r.connected || stage() != LanStage::idle)
+    if (r.connected || stage() != LanStage::idle || !name_player(player))
         return false;
-    // The session's short name carries the engine mark before the name.
-    if (identity::engine_name_mark.size() + player.size() >= session::player_name_bytes)
-        return false;
-    if (!player.empty())
-        r.player_name = player;
     if (!game.empty()) {
         r.game_title = game;
         r.game_named = true;
     }
+    return true;
+}
+
+bool LanRoom::name_player(std::string_view player) {
+    auto& r = *room;
+    // The session's short name carries the engine mark before the name.
+    if (stage() > LanStage::listed ||
+        identity::engine_name_mark.size() + player.size() >= session::player_name_bytes)
+        return false;
+    if (!player.empty())
+        r.player_name = player;
     return true;
 }
 
@@ -2583,7 +2633,7 @@ std::string LanRoom::poll(bool interactive) {
 std::string LanRoom::choose_map(std::string_view name) {
     auto& r = *room;
     auto& current = r.info[r.local].map_name;
-    if (!r.hosting || (stage() != LanStage::seated && stage() != LanStage::ready))
+    if (!r.hosting || !r.rows_open())
         return "Only the host can select the map before play.";
     if (name.empty() || name.size() >= sizeof current || !r.installed(name))
         return "The selected map is not available in this room.";
@@ -2591,22 +2641,33 @@ std::string LanRoom::choose_map(std::string_view name) {
         return {};
     std::memset(current, 0, sizeof current);
     std::ranges::copy(room_map_name(name), current);
-    r.stage = LanStage::seated;
+    if (r.stage == LanStage::ready)
+        r.stage = LanStage::seated;
     r.began = sock::host_now_ms(&r.socket);
-    records::net_send_player_setup(r.match);
-    if (!r.flush())
+    if (!r.publish())
         return "Could not send the selected map.";
     return {};
 }
 
 std::string LanRoom::choose_side(uint8_t side, uint8_t seat) {
-    if (!room->own_seat(seat) ||
-        (stage() != LanStage::seated && !(room->hosting && stage() == LanStage::ready)))
+    if (!room->own_seat(seat) || !room->rows_open())
         return {};
     room->info[seat].side = side;
-    records::net_send_player_setup(room->match);
-    if (!room->flush())
+    room->unready();
+    if (!room->publish())
         return "Could not send the selected side.";
+    return {};
+}
+
+std::string LanRoom::choose_colour(uint8_t seat) {
+    auto& r = *room;
+    if (!r.own_seat(seat) || !r.rows_open())
+        return {};
+    const auto next = r.info[seat].colour + 1;
+    lobby::net_resolve_player_colour(r.owners, r.match, r.delivery, r.game.players[seat], next);
+    const bool sent = r.unready() ? r.publish() : stage() == LanStage::waiting || r.flush();
+    if (!sent)
+        return "Could not send the selected colour.";
     return {};
 }
 
@@ -2620,12 +2681,11 @@ int32_t LanRoom::unit_ceiling() const {
 
 std::string LanRoom::choose_units(int32_t units) {
     auto& r = *room;
-    if (!may_choose_units() || (stage() != LanStage::seated && stage() != LanStage::ready))
+    if (!may_choose_units() || !r.rows_open())
         return "Only the host can set the unit limit before play.";
     r.info[r.local].unit_modulus_low =
         static_cast<uint16_t>(ui::frontend::room_units(units, r.unit_ceiling()));
-    records::net_send_player_setup(r.match);
-    if (!r.flush())
+    if (!r.publish())
         return "Could not send the unit limit.";
     return {};
 }
@@ -2633,12 +2693,11 @@ std::string LanRoom::choose_units(int32_t units) {
 std::string LanRoom::choose_team(uint8_t team, uint8_t seat) {
     if (team > ui::multiplayer::no_team)
         return "Invalid team selection.";
-    if (!room->own_seat(seat) ||
-        (stage() != LanStage::seated && !(room->hosting && stage() == LanStage::ready)))
+    if (!room->own_seat(seat) || !room->rows_open())
         return {};
     sim::core::phases::info_alliance_mark(room->info[seat]).mark = team;
-    records::net_send_player_setup(room->match);
-    if (!room->flush())
+    room->unready();
+    if (!room->publish())
         return "Could not send the selected team.";
     return {};
 }

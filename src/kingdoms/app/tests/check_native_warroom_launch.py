@@ -69,7 +69,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_offline  # noqa: E402
 import overlay_launch_check as overlay_check  # noqa: E402
 from battle_steps import click, key, leave_battle  # noqa: E402
-from kingdoms_lan import addresses, type_keys  # noqa: E402
+from kingdoms_lan import addresses, type_keys, type_line  # noqa: E402
 
 NAME = "native-kingdoms-warroom-launch"
 # The battle the recorded replies name; its sixteen characters name the room.
@@ -600,7 +600,7 @@ def leave_steps(frame):
 def play_live(args):
     """An overlay launch the players start, and leave by the battle menu."""
     leaving = leave_steps(2400)
-    host_steps = {900: click(*CHAT), 910: type_keys("hello\r")}
+    host_steps = {900: click(*CHAT), 910: type_line("hello")}
     host_steps |= {frame: click(*PLAY) for frame in range(1500, 2000, 60)}
     relay = overlay_check.Relay(args.relay)
     sides = []
@@ -689,7 +689,7 @@ def play_leave(args):
     return judge("leave", "host", host_code, host_text, {
         "exit 0": host_code == 0,
         "hosted while the joiner ran": hosted_while_joiner_ran,
-        "nobody joined": BATTLE_ROOM not in host_text,
+        "alone in the room": BATTLE_ROOM in host_text and ROOM_MAP not in host_text,
         "no score report": not score_lines(host_text),
     }) and ok  # fmt: skip
 
@@ -710,7 +710,7 @@ def play_wrong(args):
     return judge("wrong", "join", code, text, {
         "hosted": hosted,
         "refused": "Wrong password for game" in text,
-        "no room": BATTLE_ROOM not in text and BATTLE_ROOM not in host_text,
+        "no room": BATTLE_ROOM not in text and ROOM_MAP not in host_text,
         "no battle": "Ticks run" not in text and PASSED not in text,
         "no score report": not score_lines(text) and not score_lines(host_text),
     })  # fmt: skip

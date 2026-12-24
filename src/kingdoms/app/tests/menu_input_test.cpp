@@ -1536,6 +1536,15 @@ void captions_and_keys_are_translated() {
     OA_CHECK(menu_key(' ') == ' ');
     OA_CHECK(menu_key(',') == ',');
     OA_CHECK(menu_key('A') == 0);
+    // What the keys give with Shift: each printable key has its other character.
+    using oa::kingdoms::app::shifted_key;
+    const std::string_view plain = "`1234567890-=[]\\;',./qz";
+    std::string shifted;
+    for (const char letter : plain)
+        shifted += static_cast<char>(shifted_key(letter));
+    OA_CHECK(shifted == "~!@#$%^&*()_+{}|:\"<>?QZ");
+    for (const int32_t kept : {int32_t{' '}, int32_t{13}, int32_t{27}, 0x4000004f, 0})
+        OA_CHECK(shifted_key(kept) == kept);
     OA_CHECK(menu_key('{') == 0);
     OA_CHECK(menu_key(8) == 8);
     OA_CHECK(menu_key(0x400000e1) == 0x400000e1);

@@ -58,14 +58,23 @@ def type_keys(text):
     ]
 
 
+def type_line(text):
+    """A line for a room's chat as a keyboard gives it: each key, then its text. The Enter key ends it."""
+    typed = []
+    for letter in text:
+        down, up = type_keys(letter)
+        typed += [down, {"kind": "text", "text": letter}, up]
+    return typed + type_keys("\r")
+
+
 def live_steps(host, line="", ready=None):
     """The steps that take a windowed game without --match-ticks into a battle.
 
     Such a game opens the full connection screens, which ask for the names. It
     presses Play once a second for a minute: the guest's press counts once it
     is seated, the host's once the guest is ready, and the rest do nothing.
-    A guest given a line types it in the battle room before each press, which
-    then start four seconds later, when it has been seated.
+    A guest given a line types it in the battle room before its first press,
+    which then comes four seconds later, when it has been seated.
 
     A room of more than two waits for every guest: given ready, a frame, the
     host's presses start there and a guest presses Play once, at that frame,
@@ -83,8 +92,10 @@ def live_steps(host, line="", ready=None):
     if ready is not None and not host:
         return steps | {ready: click(*play)}
     first, last = (360 if line else 120, 3720) if ready is None else (ready, ready + 3600)
-    typed = type_keys(line + "\r") if line else []
-    return steps | {frame: typed + click(*play) for frame in range(first, last, 60)}
+    typed = type_line(line) if line else []
+    return steps | {
+        frame: (typed if frame == first else []) + click(*play) for frame in range(first, last, 60)
+    }
 
 
 def script(path, buttons, battle=None):

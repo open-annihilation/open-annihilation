@@ -140,6 +140,8 @@ def gone(command, scratch):
     text = text_of(path)
     if not problem and (LEFT not in text or COUNT.search(text)):
         problem = "the host was not told that the player left"
+    elif not problem and DROPPED.search(text)[1] != "guest":
+        problem = f"the guest typed another name than {DROPPED.search(text)[1]}"
     return "gone", took, problem or recordings(command, scratch, path), path
 
 

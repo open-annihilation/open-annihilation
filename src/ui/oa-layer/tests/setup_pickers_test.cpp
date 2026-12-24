@@ -15,6 +15,8 @@
 #include "oa/test/check.hpp"
 #include "oa/ui/brain_picker/model.hpp"
 #include "oa/ui/brain_picker/screen.hpp"
+#include "oa/ui/kit/layout.hpp"
+#include "oa/ui/kit/looks.hpp"
 #include "oa/ui/mutator_picker/model.hpp"
 #include "oa/ui/mutator_picker/screen.hpp"
 #include "oa/ui/oa_layer.hpp"
@@ -29,6 +31,7 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -37,6 +40,7 @@ using namespace oa::app;
 using oa::ui::oa_layer::OaLayer;
 namespace brains = oa::ui::brain_picker;
 namespace mutators = oa::ui::mutator_picker;
+namespace kit = oa::ui::kit;
 
 /// The seat the made-up setup has, by the game's number.
 constexpr int32_t kSeat = 2;
@@ -218,6 +222,27 @@ void check_mutators_button() {
     OA_CHECK(button && button->x == 40 && button->y == 60);
     OA_CHECK(button && button->width == 120 && button->height == 24);
     OA_CHECK(layer.find(mutators::screen_name) == nullptr);
+
+    // It is read against the room's stone: words of the regular size on a
+    // filled face, behind the mark. The brain button on a seat's row keeps its look.
+    int filled = 0;
+    int plain = 0;
+    const auto* buttons = layer.find("setup-buttons");
+    OA_CHECK(buttons != nullptr);
+    if (buttons == nullptr)
+        return;
+    for (const kit::Item& item : buttons->display_list().items) {
+        const auto* look = std::get_if<kit::ButtonLook>(&item.look);
+        if (look == nullptr)
+            continue;
+        if (look->style == kit::ButtonStyle::filled) {
+            OA_CHECK(look->oa_mark && look->font == kit::FontRole::regular);
+            OA_CHECK(look->caption == "Mutators");
+            ++filled;
+        } else
+            plain += look->style == kit::ButtonStyle::plain;
+    }
+    OA_CHECK(filled == 1 && plain == 1);
 
     OA_CHECK(click(layer, "oa.mutators"));
     OA_CHECK(layer.find(mutators::screen_name) != nullptr);

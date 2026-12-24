@@ -667,8 +667,9 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-input COMMAND oa-kingdoms-app-input-test)
 
   add_executable(oa-kingdoms-app-dialogs-test tests/dialogs_test.cpp)
-  target_include_directories(oa-kingdoms-app-dialogs-test PRIVATE src)
-  target_link_libraries(oa-kingdoms-app-dialogs-test PRIVATE oa-kingdoms-app
+  target_include_directories(oa-kingdoms-app-dialogs-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+  target_link_libraries(oa-kingdoms-app-dialogs-test PRIVATE oa-kingdoms-app oa-kingdoms-app-multiplayer-fixture
     oa-kingdoms-platform oa-kingdoms-ui-screens-loadsave oa-platform-display-modes
     oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-screens-options
     oa-kingdoms-ui-screens-ingame-menus

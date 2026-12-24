@@ -571,7 +571,7 @@ struct OnlineRoom {
         }
         runtime.menu = std::make_unique<app::MenuInput>(runtime.panel_root);
         runtime.war_room_launch_active = runtime.in_room = true;
-        OA_CHECK(runtime.online_room_open());
+        OA_CHECK(runtime.room_open());
     }
 
     /// Types a line and presses Enter.

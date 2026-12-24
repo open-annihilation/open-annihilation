@@ -404,9 +404,9 @@ bool compose_menu(Runtime& runtime) {
         for (const auto& part : runtime.slider_held->widgets)
             shown.children.at(static_cast<std::size_t>(&part - runtime.panel_root.children.data()))
                 .state = part.state;
-    // So does the bar of the online room's chat, which its list set.
+    // So does the bar of the room's chat, which its list set.
     formats::gui::Widget* chat = nullptr;
-    if (!battle_dialog && runtime.online_room_open())
+    if (!battle_dialog && runtime.room_open())
         chat = ui::gui::panel::find(shown, "UserChat");
     if (chat != nullptr) {
         const auto bar = static_cast<std::size_t>(chat - shown.children.data()) + 1;

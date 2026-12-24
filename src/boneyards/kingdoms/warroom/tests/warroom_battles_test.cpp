@@ -170,7 +170,7 @@ void check_host(const std::filesystem::path& folder) {
     add(steps, kOkay, 6);
     const Run chosen = battles(folder, steps);
     // The service's answer launches the battle, whose room is hosted at the
-    // answer's address; the run ends before the room is shown.
+    // answer's address. The room is shown at once, with its host alone in it.
     const std::string told = "Multiplayer screen byupdateconsole\n"
                              "Multiplayer screen byloginconsole\n"
                              "Multiplayer screen bywarconsole\n"
@@ -181,6 +181,8 @@ void check_host(const std::filesystem::path& folder) {
                              "Kingdoms war room launch: unit limit absent creator mission\n"
                              "Kingdoms host listening\n"
                              "Kingdoms war room launch: the battle room is hosted\n"
+                             "Multiplayer screen bybattlemenumulti\n"
+                             "OA screen bybattlemenumulti\n"
                              "Kingdoms war room launch: cancelled with the War Room\n";
     check_told(chosen, told);
     check_requests(

@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT / "src" / "kingdoms" / "app" / "tests"))
 
 import check_native_warroom_launch as launch  # noqa: E402
 from battle_steps import click, key  # noqa: E402
-from kingdoms_lan import addresses, type_keys  # noqa: E402
+from kingdoms_lan import addresses, type_line  # noqa: E402
 
 SKIP = 77
 # Frames at the player's pace, sixty to a hundred a second. An answer of the
@@ -198,7 +198,7 @@ def main():
         host = start(
             args, "host", server, host_address, os.environ["OA_BY_USER"],
             os.environ["OA_BY_PASSWORD"],
-            {CHAT: click(*launch.CHAT), CHAT + 10: type_keys("live line\r")}
+            {CHAT: click(*launch.CHAT), CHAT + 10: type_line("live line")}
             | {frame: click(*launch.PLAY) for frame in PLAY}
             | {HOST_LEAVES: key(*launch.ESCAPE)},
             HOST_LEAVES + AFTER_LEAVING,

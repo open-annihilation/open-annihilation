@@ -144,6 +144,14 @@ inline constexpr int32_t right_shift = 0x400000e5;
 inline constexpr int32_t right_alt = 0x400000e6;
 } // namespace menu_keys
 
+/// The character a key gives with Shift held, on a United States keyboard. A
+/// window gives the text itself, in the player's own layout; this is for the
+/// lines whose characters come from the keys.
+///
+/// @param key the key's own character, `/` for example
+/// @return the character with Shift, `?` for it, or the key where Shift changes nothing
+[[nodiscard]] int32_t shifted_key(int32_t key) noexcept;
+
 /// The menu's key code of a key code as SDL gives it: its character for
 /// Enter, Escape, Backspace, comma, the space bar, a letter or a digit, or
 /// the code of a navigation key, Control, Command or F2. Other keys produce zero.
@@ -176,6 +184,7 @@ enum class MenuAction : uint8_t {
     computer_side,
     player_name,
     player_team,
+    player_colour,
     multiplayer,
     host,
     refresh,

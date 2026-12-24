@@ -167,7 +167,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         const bool battle_text = event.kind == MenuEvent::Kind::text && runtime.showing_battle &&
                                  runtime.battle && battle_console_open(*runtime.battle);
         if (!battle_text)
-            return take_war_room_input(runtime, event);
+            return event.kind == MenuEvent::Kind::text && runtime.room_open() &&
+                           !runtime.oa_screens->modal()
+                       ? type_room_line(runtime, event.text)
+                       : take_war_room_input(runtime, event);
     }
     if (const auto taken = take_pad_menu(runtime, event))
         return *taken;
@@ -383,7 +386,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             runtime, runtime.map_list, runtime.choosing_map() ? "MapName" : "MapNameTemplate", event
         ))
         return open_panel(runtime, runtime.choosing_map() ? "choosemap" : kSkirmishScreen);
-    const bool chatting = runtime.online_room_open();
+    const bool chatting = runtime.room_open();
     const bool room_line = runtime.in_room && runtime.menu->chatting();
     const bool typing = (runtime.opponents || chatting) && event.key >= ' ' && event.key <= '~';
     if (key || event.kind == MenuEvent::Kind::key_up) {
@@ -412,6 +415,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (key && event.key == ',' && event.primary)
         return oa_screens.open_settings();
+    // The window gives the letters of these keys as typed text. The space bar
+    // presses the room's buttons until a line is begun.
+    if (key && typing && chatting && room_line && runtime.window &&
+        (event.key != ' ' || !runtime.menu->edit_text().empty()))
+        return false;
     if (runtime.options_dialog)
         return take_options_dialog(runtime, event);
     if (runtime.opponents) {
@@ -423,14 +431,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return false;
         if (key) {
             constexpr int32_t shift = 0x198;
-            auto code = event.key;
-            if (typing && runtime.keyboard.held(shift)) {
-                if (code == '=')
-                    code = '+';
-                else if (code >= 'a' && code <= 'z')
-                    code -= 'a' - 'A';
-            }
-            action = screens.key(code);
+            action = screens.key(
+                typing && runtime.keyboard.held(shift) ? shifted_key(event.key) : event.key
+            );
         } else if (event.kind == MenuEvent::Kind::press || event.kind == MenuEvent::Kind::release)
             action = screens.pointer(event.x, event.y, event.kind == MenuEvent::Kind::press);
         if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
@@ -560,35 +563,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         // Scripted matches use the fixed two-seat setup and start directly.
         // A run with a War Room session is the exception: its entry lives on
         // the connection screen, so the screens open for it either way.
-        if (!runtime.match_ticks || war_room_session_named(runtime.online_table)) {
-            if (runtime.session.context == &runtime)
-                runtime.session.expansion = campaign::expansion_installed(
-                    *runtime.store, runtime.options.flag("", "PretendNoExpansion", false)
-                );
-            if (runtime.session.command.player_set || runtime.session.command.game_set ||
-                runtime.session.command.password_set) {
-                const auto saved = [&](std::string_view key) {
-                    for (const auto& spec : platform::text_rules)
-                        if (spec.name == key)
-                            return platform::text_value(runtime.options, spec, "");
-                    return std::string{};
-                };
-                ui::multiplayer::keep_saved_host_texts(
-                    runtime.session.command,
-                    saved("PlayerName"),
-                    saved("GameName"),
-                    saved("GamePassword")
-                );
-            }
-            runtime.session.unit_ceiling = settings_unit_ceiling();
-            runtime.opponents =
-                std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
-            if (runtime.opponents->current().empty()) {
-                // Leave the panel up so the key that follows can return to the menu.
-                runtime.opponents.reset();
-                runtime.pending.emplace_back("This installation has no connection screen.");
-            }
-        }
+        if (!runtime.match_ticks || war_room_session_named(runtime.online_table))
+            open_connection_screens(runtime);
         return true;
     case MenuAction::story: {
         const auto selection = runtime.menu->take_selection();
@@ -721,6 +697,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return open_room(runtime);
         }
         break;
+    case MenuAction::player_colour:
+        if (runtime.in_room && runtime.lan) {
+            const auto row = runtime.menu->action_row();
+            if (auto error = runtime.lan->choose_colour(row); !error.empty())
+                return connection_error(runtime, std::move(error));
+            return open_room(runtime);
+        }
+        break;
     case MenuAction::setup:
         if (!runtime.covered_menu && !runtime.menu->quit()) {
             (void)runtime.menu->take_choice();
@@ -748,7 +732,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         [[fallthrough]];
     case MenuAction::toggle_ready:
         if (runtime.in_room && !runtime.lan->info(runtime.lan->game().local_seat).host &&
-            (runtime.lan->stage() == LanStage::seated || action == MenuAction::toggle_ready)) {
+            (runtime.lan->stage() == LanStage::seated ||
+             (action == MenuAction::toggle_ready && runtime.lan->stage() == LanStage::ready))) {
             if (auto error = runtime.lan->toggle_guest_ready(); !error.empty())
                 return connection_error(runtime, std::move(error));
             if (runtime.war_room_launch_active)
@@ -943,6 +928,7 @@ bool receive_input(void* context) {
             runtime.showing_battle && runtime.battle && battle_console_open(*runtime.battle);
         runtime.window->accept_text(
             console_line || runtime.oa_screens->wants_text() ||
+            (runtime.room_open() && !runtime.oa_screens->modal()) ||
             (runtime.in_war_room && runtime.opponents && !runtime.match &&
              !runtime.oa_screens->modal() && runtime.opponents->takes_text())
         );
@@ -1008,7 +994,7 @@ bool receive_input(void* context) {
         return open;
     }
     // A text field advances its blink once per menu frame, even between key presses.
-    if (runtime.entering_address() || runtime.online_room_open() ||
+    if (runtime.entering_address() || runtime.room_open() ||
         (runtime.story && runtime.story->journal.screen == Screen::choice))
         changed = true;
     if (changed && !compose_menu(runtime)) {

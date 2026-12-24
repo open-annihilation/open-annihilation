@@ -155,6 +155,16 @@ bool chooser_message(const MenuEvent& event, bool& dragging, WindowMessage& mess
     return true;
 }
 
+int32_t shifted_key(int32_t key) noexcept {
+    constexpr std::string_view plain = "`1234567890-=[]\\;',./";
+    constexpr std::string_view shifted = "~!@#$%^&*()_+{}|:\"<>?";
+    static_assert(plain.size() == shifted.size());
+    if (key >= 'a' && key <= 'z')
+        return key - ('a' - 'A');
+    const auto at = key >= ' ' && key <= '~' ? plain.find(static_cast<char>(key)) : plain.npos;
+    return at == plain.npos ? key : shifted[at];
+}
+
 int32_t menu_key(uint32_t keycode) noexcept {
     switch (keycode) {
     case ',':
@@ -663,12 +673,13 @@ struct MenuInput::Records {
             return;
         }
         if (same_name(name, "PlayerName") || same_name(name, "PlayerSide") ||
-            same_name(name, "PlayerTeam")) {
+            same_name(name, "PlayerTeam") || same_name(name, "PlayerColor")) {
             action_row = room_row(source);
-            action = same_name(name, "PlayerName")   ? MenuAction::player_name
-                     : same_name(name, "PlayerTeam") ? MenuAction::player_team
-                     : action_row == 0               ? MenuAction::player_side
-                                                     : MenuAction::computer_side;
+            action = same_name(name, "PlayerName")    ? MenuAction::player_name
+                     : same_name(name, "PlayerTeam")  ? MenuAction::player_team
+                     : same_name(name, "PlayerColor") ? MenuAction::player_colour
+                     : action_row == 0                ? MenuAction::player_side
+                                                      : MenuAction::computer_side;
             return;
         }
         if (same_name(name, "PlayerReady")) {
@@ -1054,9 +1065,10 @@ struct MenuInput::Records {
             else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
                 made.role = Role::ready_box;
             else if (
-                widget.hittable &&
-                (same_name(widget.name.text, "PlayerTeam") ||
-                 (widget.kind == Kind::stage_button && same_name(widget.name.text, "PlayerName")))
+                widget.hittable && (same_name(widget.name.text, "PlayerTeam") ||
+                                    (widget.kind == Kind::stage_button &&
+                                     (same_name(widget.name.text, "PlayerName") ||
+                                      same_name(widget.name.text, "PlayerColor"))))
             )
                 made.role = Role::setup_control;
             else if (!external && main_menu) {
@@ -3175,8 +3187,8 @@ bool MenuInput::handle(const MenuEvent& event) {
          event.key == menu_keys::left || event.key == menu_keys::right)) {
         message.key = desktop_key(event.key);
         const bool shift = r.shift_left || r.shift_right;
-        if (shift && message.key >= 'a' && message.key <= 'z')
-            message.key -= 'a' - 'A';
+        if (shift)
+            message.key = shifted_key(message.key);
         auto& edit = r.record<KingdomsSingleEdit>(r.line_edit);
         r.changed = gui::edit_line_key(edit, message, r.store, shift);
         if (r.changed && r.accept && !r.entering_address)

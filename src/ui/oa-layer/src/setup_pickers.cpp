@@ -1899,6 +1899,12 @@ class SetupButtonsScreen final : public LayerScreen {
             const kit::Rect at = frame_to_points(view_, button.place);
             kit::ButtonLook look;
             look.caption = button.caption;
+            // The room's Mutators button stands on the panel's own picture.
+            if (!button.brain) {
+                look.style = kit::ButtonStyle::filled;
+                look.font = kit::FontRole::regular;
+                look.oa_mark = true;
+            }
             look.hovered = interaction_.hovered == id;
             look.held = interaction_.pressed == id && interaction_.hovered == id;
             kit::add_button(

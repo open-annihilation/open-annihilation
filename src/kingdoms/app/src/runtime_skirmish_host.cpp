@@ -205,18 +205,15 @@ bool prepare_captions(Runtime& runtime) {
         fail(runtime, "The interface text could not be read.");
         return false;
     }
-    for (auto& control : runtime.panel_root.children) {
-        for (auto& line : control.texts) {
-            auto& key = line.text.text;
-            if (!labels.root() || key.size() < 2 || key.front() != '_' || key.back() != '_')
-                continue;
-            const auto* block = oa::formats::tdf::find_child(labels.root(), key.c_str());
-            if (const auto* value = oa::formats::tdf::find_value(block, "English")) {
-                key = value;
-                line.text.length = static_cast<int32_t>(key.size());
-            }
-        }
-    }
+    // The words in a group, such as a room's unit limit, are looked up too.
+    ui::gui::panel::word_captions(runtime.panel_root, [&](const char* written) {
+        const std::string_view key = written;
+        if (!labels.root() || key.size() < 2 || key.front() != '_' || key.back() != '_')
+            return written;
+        const auto* block = oa::formats::tdf::find_child(labels.root(), written);
+        const auto* value = oa::formats::tdf::find_value(block, "English");
+        return value ? value : written;
+    });
     return true;
 }
 
@@ -418,7 +415,11 @@ bool prepare_setup(Runtime& runtime) {
             append_list_bar(control, fields, &runtime.map_list);
             continue;
         }
-        if (room && runtime.war_room_launch_active && same_name(control.name.text, "UserChat")) {
+        if (room && same_name(control.name.text, "UserChat")) {
+            // The list makes its own rows, so the layout's example is left out.
+            std::erase_if(control.children, [](const auto& part) {
+                return same_name(part.name.text, "ChatTemplate");
+            });
             add_with_parts(control);
             continue;
         }
@@ -469,7 +470,8 @@ bool prepare_setup(Runtime& runtime) {
                                                    : rules.enemy_side;
                 if (played >= sides.count)
                     continue;
-                const std::string side = sides.sides[played].name;
+                const std::string side = room ? setup::side_caption(sides.sides[played].name)
+                                              : std::string(sides.sides[played].name);
                 // The room has a narrower side column. Use the gap up to the colour swatch.
                 if (colour != control.children.end() && colour->x > child.x)
                     child.width = colour->x - child.x;
@@ -483,24 +485,29 @@ bool prepare_setup(Runtime& runtime) {
                 namespace face = oa::boneyards::ops::face;
                 child.hittable = slot == room->game().local_seat && !room->info(slot).host;
                 constexpr uint8_t ready_flag = 0x20;
-                child.state = (room->info(slot).session_flags & ready_flag) ? face::checked_up
-                                                                            : face::unchecked_up;
-            } else if (row && same_name(child.name.text, "PlayerTeam")) {
-                child.enabled = true;
-                child.hittable = room->own_seat(slot);
-                const uint8_t clamped = std::min(room->seat_team(slot), ui::multiplayer::no_team);
-                child.state = ui::multiplayer::team_stage_base + static_cast<int32_t>(clamped);
+                // The host waits for the others and has nothing to be ready for.
+                child.state = room->info(slot).host || (room->info(slot).session_flags & ready_flag)
+                                  ? face::checked_up
+                                  : face::unchecked_up;
             } else if (row && same_name(child.name.text, "PlayerPing")) {
+                child.enabled = true;
                 child.hittable = false;
                 ui::gui::panel::caption_existing(
                     child, std::to_string(room->game().players[slot].clock_delta)
                 );
             } else if (row && same_name(child.name.text, "PlayerColor")) {
                 const auto& info = room->info(slot);
-                if (info.side >= sides.count)
+                // The host has not given a player who just came in a colour yet.
+                if (info.colour >= OA_KINGDOMS_PLAYER_COUNT || info.side >= sides.count)
                     continue;
-                child.hittable = false;
+                child.enabled = true;
+                child.hittable = room->own_seat(slot);
                 ui::gui::panel::show_logo(child, sides.sides[info.side].nameprefix, info.colour);
+            } else if (row && same_name(child.name.text, "PlayerTeam")) {
+                child.enabled = true;
+                child.hittable = room->own_seat(slot);
+                const uint8_t clamped = std::min(room->seat_team(slot), ui::multiplayer::no_team);
+                child.state = ui::multiplayer::team_stage_base + static_cast<int32_t>(clamped);
             } else if (same_name(child.name.text, "NumberOfUnits"))
                 ui::gui::panel::caption_existing(child, std::to_string(rules.unit_modulus));
             else if (same_name(child.name.text, "MaxUnits")) {

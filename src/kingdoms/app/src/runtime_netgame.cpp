@@ -27,16 +27,20 @@ namespace {
 
 bool launch_failed(Runtime& runtime, std::string problem);
 
+/// Says why a player's name is refused.
+constexpr const char* long_name = "The player's name is longer than 12 characters.";
+
 /// The chat list of the battle rooms.
 constexpr std::string_view room_list = "UserChat";
 
-/// Puts the online room's chat lines in its list, broken into rows as the War
+/// Puts the room's chat lines in its list, broken into rows as the War
 /// Room's own chat is. The list follows the newest line unless the player has
 /// scrolled back.
 ///
 /// @param[in,out] runtime the run, with the room's panel open
 void fill_room_list(Runtime& runtime) {
-    constexpr int32_t row_pixels = 287;
+    // Between the end of the words and the list's bar.
+    constexpr int32_t before_bar = 3;
     // A list whose bar is held is filled again when the bar is let go.
     if (runtime.slider_held && runtime.slider_held->moves_rows())
         return;
@@ -44,23 +48,21 @@ void fill_room_list(Runtime& runtime) {
     const auto* box = ui::gui::panel::find(root, room_list);
     if (box == nullptr)
         return;
+    const auto place = static_cast<std::size_t>(box - root.children.data());
+    const auto bar = ui::gui::panel::slider_at(root, place + 1);
+    if (bar.empty())
+        return;
     multiplayer::DialogueList list;
     list.control = room_list;
     list.shape = multiplayer::DialogueRows::wrapped;
     list.rows = runtime.room_lines;
     list.follows = true;
-    list.wrap = row_pixels;
+    list.wrap = bar.front().x - box->x - before_bar;
     const auto as_written = [](const std::string& text) { return text; };
-    multiplayer::fill_list(
-        root,
-        static_cast<std::size_t>(box - root.children.data()),
-        list,
-        as_written,
-        runtime.session
-    );
+    multiplayer::fill_list(root, place, list, as_written, runtime.session);
 }
 
-/// Adds one line to the online room's chat.
+/// Adds one line to the room's chat.
 ///
 /// @param[in,out] runtime the run
 /// @param seat the writer's seat
@@ -72,7 +74,10 @@ void show_room_line(Runtime& runtime, uint32_t seat, std::string_view text) {
     multiplayer::DialogueRow line;
     line.text = name.empty() ? std::string(text) : name + ": " + std::string(text);
     line.colour = player_line;
-    std::cout << "Kingdoms war room chat " << line.text << '\n' << std::flush;
+    std::cout << (runtime.war_room_launch_active ? "Kingdoms war room chat "
+                                                 : "Kingdoms room chat ")
+              << line.text << '\n'
+              << std::flush;
     auto& lines = runtime.room_lines;
     if (lines.size() == most_lines)
         lines.erase(lines.begin());
@@ -85,8 +90,20 @@ void show_room_line(Runtime& runtime, uint32_t seat, std::string_view text) {
 namespace runtime_calls {
 
 bool open_room(Runtime& runtime) {
+    // The panel is made anew for every change in the room. Its chat list stays
+    // where the player left it.
+    std::optional<formats::gui::Widget> shown;
+    if (!runtime.room_lines.empty() && runtime.room_open())
+        if (const auto* list = ui::gui::panel::find(runtime.panel_root, room_list))
+            shown = *list;
+    const auto keep_chat = [&] {
+        if (auto* list = ui::gui::panel::find(runtime.panel_root, room_list); list && shown)
+            *list = std::move(*shown);
+        fill_room_list(runtime);
+        return true;
+    };
     if (!runtime.war_room_launch_active)
-        return open_panel(runtime, room_panel(runtime));
+        return open_panel(runtime, room_panel(runtime)) && keep_chat();
     auto& panels = *runtime.panels;
     constexpr int32_t network_game = 1;
     constexpr uint32_t online = 1;
@@ -104,22 +121,19 @@ bool open_room(Runtime& runtime) {
             problem = "This installation has no online battle room.";
         return launch_failed(runtime, std::move(problem));
     }
-    // The panel is made anew for every change in the room. Its chat list stays
-    // where the player left it.
-    std::optional<formats::gui::Widget> shown;
-    if (!runtime.room_lines.empty() && runtime.online_room_open())
-        if (const auto* list = ui::gui::panel::find(runtime.panel_root, room_list))
-            shown = *list;
-    if (!open_panel(runtime, room_panel(runtime), Destination::pause, &*panels.root))
-        return false;
-    if (auto* list = ui::gui::panel::find(runtime.panel_root, room_list); list && shown)
-        *list = std::move(*shown);
-    fill_room_list(runtime);
-    return true;
+    return open_panel(runtime, room_panel(runtime), Destination::pause, &*panels.root) &&
+           keep_chat();
 }
 
 bool close_room_dialog(Runtime& runtime) {
     return runtime.in_room ? open_room(runtime) : open_panel(runtime, "selectgame");
+}
+
+void forget_room(Runtime& runtime) {
+    runtime.room_lines.clear();
+    runtime.room_typed.clear();
+    runtime.room_rows.clear();
+    runtime.room_map.clear();
 }
 
 WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores) {
@@ -142,8 +156,7 @@ WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff
     }
     runtime.launch_plan.reset();
     runtime.launch_scores.reset();
-    runtime.room_lines.clear();
-    runtime.room_typed.clear();
+    forget_room(runtime);
     end_war_room_launch(runtime.online_table, &end);
     return end;
 }
@@ -292,14 +305,28 @@ bool take_room_line(Runtime& runtime) {
                                           : "Recording of network games is off.";
         runtime.pending.push_back(notice);
     } else if (!line.empty()) {
-        notice = runtime.lan->send_chat(line);
-        if (notice.empty() && runtime.war_room_launch_active)
+        // A player alone in the room reads what they say too.
+        const bool alone = runtime.lan->stage() == LanStage::waiting;
+        notice = alone ? std::string{} : runtime.lan->send_chat(line);
+        if (notice.empty())
             show_room_line(runtime, runtime.lan->game().local_seat, line);
-        else if (notice.empty())
-            notice = line;
     }
     runtime.menu->set_chat({}, std::move(notice));
     return true;
+}
+
+bool type_room_line(Runtime& runtime, std::string_view text) {
+    if (!runtime.room_open() || !runtime.menu->chatting())
+        return false;
+    bool changed = false;
+    for (const char byte : text) {
+        const auto letter = static_cast<unsigned char>(byte);
+        // The space bar presses the room's buttons until a line is begun.
+        if (letter < ' ' || letter > '~' || (letter == ' ' && runtime.menu->edit_text().empty()))
+            continue;
+        changed = runtime.menu->handle({MenuEvent::Kind::key, 0, 0, letter}) || changed;
+    }
+    return changed;
 }
 
 bool connect_room(
@@ -317,10 +344,10 @@ bool connect_room(
         runtime.lan.reset();
         runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
         const auto& command = runtime.session.command;
-        const std::string_view player = hosted && !hosted->player.empty()
-                                            ? std::string_view(hosted->player)
-                                        : command.player_set ? std::string_view(command.player)
-                                                             : std::string_view{};
+        const std::string_view player =
+            hosted && !hosted->player.empty() ? std::string_view(hosted->player)
+            : command.player_set              ? std::string_view(command.player)
+                                              : std::string_view(runtime.typed_player);
         const std::string_view title = hosted && !hosted->title.empty()
                                            ? std::string_view(hosted->title)
                                        : command.game_set ? std::string_view(command.game)
@@ -329,7 +356,8 @@ bool connect_room(
                                       : command.password_set ? std::string_view(command.password)
                                                              : std::string_view{};
         if (!runtime.lan->name(player, title))
-            return connection_error(runtime, "The player's name is longer than 12 characters.");
+            return connection_error(runtime, long_name);
+        runtime.typed_player = player;
         if (hosting && !pass.empty() && !runtime.lan->password(pass))
             return connection_error(runtime, "The game password is longer than 15 characters.");
         runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
@@ -370,6 +398,7 @@ bool connect_room(
     runtime.recording_name.clear();
     if (auto error = lan.connect(runtime.room_maps); !error.empty())
         return connection_error(runtime, std::move(error));
+    forget_room(runtime);
     for (auto& control : runtime.panel_root.children)
         if (same_name(control.name.text, "GameStatus"))
             ui::gui::panel::caption_existing(control, hosting ? "Hosting" : "Joining");
@@ -402,10 +431,19 @@ void bind_lan(Runtime& runtime) {
         const auto* row = owner.lan->selection();
         return {row, row ? 1u : 0u};
     };
-    runtime.session.join = [](void* p, const ListedGame& room, const char*) {
+    runtime.session.join = [](void* p, const ListedGame& room, const char* player) {
         auto& owner = *static_cast<Runtime*>(p);
         const auto* row = owner.lan ? owner.lan->selection() : nullptr;
-        return row && !std::memcmp(&room.instance, &row->instance, sizeof room.instance);
+        if (!row || std::memcmp(&room.instance, &row->instance, sizeof room.instance))
+            return false;
+        // The games were searched for before the player had a name.
+        if (owner.lan->name_player(player)) {
+            owner.typed_player = player;
+            return true;
+        }
+        if (owner.opponents)
+            owner.opponents->refuse(long_name);
+        return false;
     };
     runtime.session.host = [](void* p, const multiplayer::HostedGame& game) {
         auto& owner = *static_cast<Runtime*>(p);
@@ -537,6 +575,7 @@ bool drive_war_room_launch(Runtime& runtime) {
         );
         !error.empty())
         return launch_failed(runtime, std::move(error));
+    forget_room(runtime);
     runtime.launch_plan = std::move(plan);
     runtime.lan = std::move(room);
     runtime.in_room = true;
@@ -671,8 +710,8 @@ std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
         if (parts.empty())
             return {};
         const auto track = static_cast<std::size_t>(parts.data() - root.children.data());
-        const bool chat = runtime.online_room_open() && track > 0 &&
-                          root.children[track - 1].name.text == room_list;
+        const bool chat =
+            runtime.room_open() && track > 0 && root.children[track - 1].name.text == room_list;
         if (!chat && !same_name(parts.front().name.text, units_slider_name))
             return {};
         (void)runtime.menu->handle({MenuEvent::Kind::move, event.x, event.y});
@@ -756,9 +795,12 @@ bool poll_room(Runtime& runtime) {
         do {
             if (auto error = lan.poll(!runtime.headless); !error.empty())
                 return connection_error(runtime, std::move(error));
-        } while (runtime.headless && !runtime.opponents && lan.stage() < LanStage::starting &&
-                 !(host && lan.stage() == LanStage::ready) &&
-                 !(!host && lan.stage() == LanStage::seated));
+        } while (
+            runtime.headless && !runtime.opponents && lan.stage() < LanStage::starting &&
+            !(host && lan.stage() == LanStage::ready) &&
+            !(!host && lan.stage() == LanStage::seated) &&
+            // A host whose room is open still has things to do in it.
+            !(runtime.room_open() && !runtime.match_ticks && lan.stage() == LanStage::waiting));
     }
     if (lan.stage() == LanStage::starting) {
         drop_message(runtime);
@@ -862,13 +904,18 @@ bool poll_room(Runtime& runtime) {
     }
     if (runtime.viewing_map)
         return before_map != lan.host_info().map_name && open_panel(runtime, "viewmap");
-    if (runtime.choosing_map() || lan.stage() < LanStage::seated)
+    if (runtime.choosing_map())
         return false;
-    if (before < LanStage::seated)
-        runtime.room_map.clear();
-    runtime.room_stale =
-        runtime.room_stale || before != lan.stage() || runtime.room_rows != room_rows(lan) ||
-        before_map != lan.host_info().map_name || before_units != lan.settings().unit_modulus;
+    const bool settled = lan.stage() >= LanStage::seated;
+    // The host of a War Room battle can still refuse its guest.
+    if (runtime.war_room_launch_active && !host && !settled)
+        return false;
+    // The connection screen gives way to the room at once: nobody has to join first.
+    const bool opening = runtime.opponents || !runtime.in_room;
+    runtime.room_stale = runtime.room_stale || (settled && before != lan.stage()) ||
+                         runtime.room_rows != room_rows(lan) ||
+                         before_map != lan.host_info().map_name ||
+                         before_units != lan.settings().unit_modulus;
     // A message over the room stays until it is answered; the room under it is then drawn anew.
     // So does the unit slider while the host holds it.
     if ((runtime.requester && runtime.behind_dialog) || runtime.slider_held)
@@ -878,9 +925,9 @@ bool poll_room(Runtime& runtime) {
     runtime.room_stale = false;
     runtime.room_rows = room_rows(lan);
     runtime.opponents.reset();
-    if (!open_room(runtime) || !report_missing_map(runtime))
+    if (!open_room(runtime) || (settled && !report_missing_map(runtime)))
         return false;
-    if (before < LanStage::seated && runtime.in_room)
+    if ((opening || (settled && before < LanStage::seated)) && runtime.in_room)
         runtime.pending.emplace_back("OA screen " + runtime.oa_screens->screen_id());
     return true;
 }
@@ -890,7 +937,7 @@ bool poll_room(Runtime& runtime) {
 namespace runtime_calls {
 
 bool take_room_chat(Runtime& runtime) {
-    if (!runtime.online_room_open())
+    if (!runtime.room_open())
         return false;
     uint32_t seat{};
     std::string text;
@@ -902,9 +949,42 @@ bool take_room_chat(Runtime& runtime) {
     return arrived;
 }
 
+void open_connection_screens(Runtime& runtime) {
+    if (runtime.session.context == &runtime)
+        runtime.session.expansion = campaign::expansion_installed(
+            *runtime.store, runtime.options.flag("", "PretendNoExpansion", false)
+        );
+    if (runtime.session.command.player_set || runtime.session.command.game_set ||
+        runtime.session.command.password_set) {
+        const auto saved = [&](std::string_view key) {
+            for (const auto& spec : platform::text_rules)
+                if (spec.name == key)
+                    return platform::text_value(runtime.options, spec, "");
+            return std::string{};
+        };
+        ui::multiplayer::keep_saved_host_texts(
+            runtime.session.command, saved("PlayerName"), saved("GameName"), saved("GamePassword")
+        );
+    }
+    runtime.session.unit_ceiling = settings_unit_ceiling();
+    runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
+    if (runtime.opponents->current().empty()) {
+        // Leave the panel up so the key that follows can return to the menu.
+        runtime.opponents.reset();
+        runtime.pending.emplace_back("This installation has no connection screen.");
+    }
+}
+
 void leave_panel(Runtime& runtime) {
     if (!runtime.war_room_launch_active) {
-        close_panel(runtime);
+        // A player who leaves a room chooses another game.
+        const bool room = runtime.in_room && !runtime.match_ticks;
+        if (room)
+            runtime.lan.reset();
+        if (room && open_panel(runtime, "selectgame"))
+            open_connection_screens(runtime);
+        else
+            close_panel(runtime);
         return;
     }
     (void)end_launch(runtime);

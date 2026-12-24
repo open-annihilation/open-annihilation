@@ -320,11 +320,7 @@ struct Room::State {
         if (!seat.occupied)
             return;
         const auto& faction = game.sides[player.side];
-        std::string label = faction.name;
-        for (size_t i = 1; i < label.size(); ++i)
-            if (label[i] >= 'A' && label[i] <= 'Z')
-                label[i] = static_cast<char>(label[i] + ('a' - 'A'));
-        set_caption(side, label.c_str());
+        set_caption(side, side_caption(faction.name).c_str());
         team.state = multiplayer::team_stage_base + info_alliance_mark(player).mark;
         gui::panel::show_logo(colour, faction.nameprefix, player.colour);
     }

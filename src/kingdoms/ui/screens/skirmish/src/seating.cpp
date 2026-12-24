@@ -168,4 +168,12 @@ next_colour(const KingdomsGame& game, std::span<const KingdomsPlayerInfo> info, 
     return current;
 }
 
+std::string side_caption(std::string_view name) {
+    std::string words(name);
+    for (size_t i = 1; i < words.size(); ++i)
+        if (words[i] >= 'A' && words[i] <= 'Z')
+            words[i] = static_cast<char>(words[i] + ('a' - 'A'));
+    return words;
+}
+
 } // namespace oa::kingdoms::ui::screens_skirmish

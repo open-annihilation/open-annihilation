@@ -1024,6 +1024,10 @@ void launched_room_waits_for_its_players() {
 
 /// Both players of a room seat computer players. Each machine runs its own, and
 /// every machine sees the same four players, in two groups, one for each machine.
+///
+/// Before that the host has a row while it is alone, a guest joins under the
+/// name it gave after it had found the game, and both see how long the other's
+/// messages take and the colours each one picks.
 void two_players_seat_computers() {
     using oa::kingdoms::app::RowClick;
     using oa::kingdoms::ui::screens_skirmish::ComputerNames;
@@ -1034,9 +1038,16 @@ void two_players_seat_computers() {
     LanRoom guest(false, guest_log);
     ComputerNames host_names;
     ComputerNames guest_names;
-    OA_CHECK(host.name("Ada", "Quartet") && guest.name("Bea", "Quartet"));
+    OA_CHECK(host.name("Ada", "Quartet") && guest.name("Join", "Quartet"));
     OA_CHECK(host.addresses(address(97), "") && guest.addresses(address(98), address(97)));
     OA_CHECK(host.connect().empty());
+    // A host who waits alone has its row, and turns its colour there.
+    OA_CHECK(host.stage() == LanStage::waiting && host.game().player_count == 1);
+    OA_CHECK(host.player_name(0) == "Ada" && host.info(0).host);
+    const auto first_colour = host.info(0).colour;
+    OA_CHECK(first_colour == 0);
+    OA_CHECK(host.choose_colour().empty());
+    OA_CHECK(host.info(0).colour == 1 && host.game().players[0].clock_delta == 0);
     // The host answers from a thread of its own: the session's calls of the guest wait for it.
     std::mutex host_turn;
     std::string host_error;
@@ -1093,10 +1104,46 @@ void two_players_seat_computers() {
         for (int attempt = 0; attempt < 20 && !guest.selection(); ++attempt)
             if (!guest.search().empty())
                 return false;
+        // The player's name is asked for once the games are listed.
+        OA_CHECK(!guest.name_player("Thirteen-char"));
+        OA_CHECK(guest.name_player("Bea"));
         if (!guest.selection() || !guest.connect().empty())
             return false;
         if (!until("the first two players", [&] { return open(2); }))
             return false;
+        OA_CHECK(on_host([&] { return host.player_name(1); }) == "Bea");
+        OA_CHECK(guest.player_name(0) == "Bea" && guest.player_name(1) == "Ada");
+
+        // Each machine learns how long the other one's answers take. A machine that
+        // answers once in a while makes them take long enough to measure.
+        constexpr auto pause = std::chrono::milliseconds(30);
+        if (!until("both pings", [&] {
+                std::this_thread::sleep_for(pause);
+                return host.game().players[1].clock_delta > 0 &&
+                       guest.game().players[1].clock_delta > 0;
+            }))
+            return false;
+        OA_CHECK(
+            host.game().players[0].clock_delta == 0 && guest.game().players[0].clock_delta == 0
+        );
+
+        // A guest's colour is the host's to give: the next one no other player has.
+        const auto agreed = [&](uint8_t hosts, uint8_t guests) {
+            return host.info(0).colour == hosts && guest.info(1).colour == hosts &&
+                   host.info(1).colour == guests && guest.info(0).colour == guests;
+        };
+        if (!until("the first colours", [&] { return agreed(1, 0); }))
+            return false;
+        OA_CHECK(guest.choose_colour().empty());
+        if (!until("the guest's colour past the host's", [&] { return agreed(1, 2); }))
+            return false;
+        OA_CHECK(on_host([&] { return host.choose_colour(); }).empty());
+        if (!until("the host's colour past the guest's", [&] { return agreed(3, 2); }))
+            return false;
+        // Nobody turns another machine's player.
+        OA_CHECK(guest.choose_colour(1).empty());
+        OA_CHECK(on_host([&] { return host.choose_colour(1); }).empty());
+        OA_CHECK(host.info(1).colour == 2 && guest.info(1).colour == 3);
         // Rows with a person do not change, and neither does a row past the last seat.
         OA_CHECK(guest.click_name(0, guest_names) == RowClick::none);
         OA_CHECK(guest.click_name(1, guest_names) == RowClick::none);
@@ -1118,9 +1165,21 @@ void two_players_seat_computers() {
         OA_CHECK(guest.choose_side(static_cast<uint8_t>(before + 1), 2).empty());
         OA_CHECK(guest.info(2).side == before);
 
-        // A guest who is ready no longer is once it has seated a computer player.
+        // A guest who is ready no longer is once it has changed its colour.
+        const auto worn = guest.info(0).colour;
         OA_CHECK(guest.toggle_guest_ready().empty());
         if (!until("the ready guest", [&] { return settled(3); }))
+            return false;
+        OA_CHECK(guest.choose_colour().empty());
+        if (!until("the ready guest's new colour", [&] {
+                return open(3) && guest.info(0).colour != worn &&
+                       host.info(1).colour == guest.info(0).colour;
+            }))
+            return false;
+
+        // Neither is it once it has seated a computer player.
+        OA_CHECK(guest.toggle_guest_ready().empty());
+        if (!until("the guest ready again", [&] { return settled(3); }))
             return false;
         OA_CHECK(guest.click_name(3, guest_names) == RowClick::changed);
         if (!until("the guest's computer player", [&] { return open(4); }))

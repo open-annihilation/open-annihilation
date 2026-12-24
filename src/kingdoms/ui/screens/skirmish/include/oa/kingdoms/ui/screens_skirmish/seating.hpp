@@ -9,9 +9,15 @@
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <string>
+#include <string_view>
 
 namespace oa {
 class AssetStore;
+}
+
+namespace oa::formats::gui {
+struct Widget;
 }
 
 namespace oa::kingdoms::data::languages {
@@ -77,5 +83,10 @@ enum class NameClick : uint8_t {
 /// @return the first colour no seated player has, or that seat's own when every one is taken
 [[nodiscard]] uint8_t
 next_colour(const KingdomsGame& game, std::span<const KingdomsPlayerInfo> info, size_t slot);
+
+/// Words a side's name as a battle room's row shows it, `ARAMON` as `Aramon`.
+/// @param name the side's name in the installed table
+/// @return the name with every letter after its first in lower case
+[[nodiscard]] std::string side_caption(std::string_view name);
 
 } // namespace oa::kingdoms::ui::screens_skirmish

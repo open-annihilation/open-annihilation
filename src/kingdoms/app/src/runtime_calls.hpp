@@ -904,6 +904,25 @@ bool open_room(Runtime& runtime);
 /// @return false when the panel cannot be opened
 bool close_room_dialog(Runtime& runtime);
 
+/// Opens the connection screens over the network menu, with the names the player
+/// gave before. An installation without them keeps the menu and says so.
+///
+/// @param[in,out] runtime the run, with the `selectgame` panel open
+void open_connection_screens(Runtime& runtime);
+
+/// Drops what a battle room left on screen, so the next one starts with an
+/// empty chat list and draws its own rows.
+///
+/// @param[in,out] runtime the run
+void forget_room(Runtime& runtime);
+
+/// Puts text the window took from the keyboard in the room's chat line.
+///
+/// @param[in,out] runtime the run
+/// @param text the characters, as the player's keyboard layout gives them
+/// @return whether the line changed; false when no room is on screen
+bool type_room_line(Runtime& runtime, std::string_view text);
+
 /// Ends a battle the War Room launched, wherever it stands: the search for
 /// its host, its open room or the battle itself. Every way out of a launch
 /// comes through here, so none leaves a room or a route behind.

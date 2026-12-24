@@ -3,9 +3,13 @@
 
 // The installed message boxes use the same desktop and frame path as the menu.
 #include "input_script.hpp"
+#include "oa/base/text.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
+#include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "lan.hpp"
+#include "loopback_address.hpp"
 #include "runtime.hpp"
+#include "runtime_calls.hpp"
 #include "unit_ceiling.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
@@ -18,15 +22,18 @@
 #include "oa/ui/settings/settings.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -1017,7 +1024,9 @@ void room_pings(const fs::path& folder) {
             return numbers;
         };
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-        while (shown().size() < 2 && std::chrono::steady_clock::now() < deadline)
+        // The room opens before both have settled, and its rows are built once more then.
+        while ((shown().size() < 2 || room.stage() < LanStage::seated) &&
+               std::chrono::steady_clock::now() < deadline)
             if (!send({Kind::move, 333, 222}))
                 return false;
         // The host's answer can come in at any time, so the number is compared
@@ -1044,8 +1053,9 @@ void room_pings(const fs::path& folder) {
 #endif
 
 /// The network room's two rows and its map dialog, for a host and for a guest.
-/// Leaving a dialog and opening one both keep the pointer where it was.
-void network_room(const fs::path& folder, bool hosting) {
+/// Leaving a dialog and opening one both keep the pointer where it was. The War
+/// Room's battle room has a panel of its own and shows the same rows and chat.
+void network_room(const fs::path& folder, bool hosting, bool war_room = false) {
     std::ostringstream log;
     Runtime game;
     game.folder = folder;
@@ -1057,6 +1067,8 @@ void network_room(const fs::path& folder, bool hosting) {
         OA_CHECK(false);
         return;
     }
+    bind_lan(game);
+    fixture::bind_chat_font(game.session, *game.store);
     const auto send = [&](const MenuEvent& event) {
         game.cinema.input.push_back(event);
         OA_CHECK(hooks.receive_input(hooks.context));
@@ -1081,6 +1093,7 @@ void network_room(const fs::path& folder, bool hosting) {
         auto& info = LoadProbe::info(room, seat);
         info.host = (seat == 0) == hosting;
         info.side = seat;
+        info.colour = static_cast<uint8_t>(seat * 3);
         std::fill(std::begin(info.map_name), std::end(info.map_name), '\0');
         std::copy(map.begin(), map.end(), info.map_name);
     }
@@ -1089,10 +1102,14 @@ void network_room(const fs::path& folder, bool hosting) {
     LoadProbe::info(room, 1).colour = 5;
     LoadProbe::game(room).players[1].clock_delta = 137;
     game.in_room = true;
+    game.war_room_launch_active = war_room;
     game.lan_background = game.composed;
     send({Kind::move, 333, 222});
-    send({Kind::key, 0, 0, escape});
-    OA_CHECK(game.oa_screens->screen_id() == "battlemenumulti");
+    if (war_room)
+        OA_CHECK(runtime_calls::open_room(game));
+    else
+        send({Kind::key, 0, 0, escape});
+    OA_CHECK(game.oa_screens->screen_id() == (war_room ? "bybattlemenumulti" : "battlemenumulti"));
     OA_CHECK(game.menu->pointer_x() == 333 && game.menu->pointer_y() == 222);
 
     const auto fields = [&](std::string_view name) {
@@ -1116,11 +1133,13 @@ void network_room(const fs::path& folder, bool hosting) {
     OA_CHECK(names[0]->hittable && !names[1]->hittable);
     OA_CHECK(reads(*names[0]) == (hosting ? "Host" : "Join"));
     OA_CHECK(reads(*names[1]) == (hosting ? "Join" : "Host"));
-    OA_CHECK(reads(*sides[0]) == "ARAMON" && reads(*sides[1]) == "TAROS");
+    OA_CHECK(reads(*sides[0]) == "Aramon" && reads(*sides[1]) == "Taros");
     // A side's name may use the gap up to the colour the layout puts after it.
     oa::formats::gui::Widget layout;
     OA_CHECK(
-        oa::kingdoms::ui::screens_skirmish::load_screen(*game.store, "battlemenumulti", layout)
+        oa::kingdoms::ui::screens_skirmish::load_screen(
+            *game.store, war_room ? "bybattlemenumulti" : "battlemenumulti", layout
+        )
     );
     const auto child = [](const oa::formats::gui::Widget& parent, std::string_view name) {
         const auto at = std::ranges::find_if(parent.children, [&](const auto& item) {
@@ -1135,9 +1154,10 @@ void network_room(const fs::path& folder, bool hosting) {
         OA_CHECK(colour.x - side.x > side.width);
         OA_CHECK(sides[row]->width == colour.x - side.x);
     }
-    // The second player is ready. Only a guest can press the mark, and only their own.
+    // The second player is ready, and a host always is. Only a guest can press the
+    // mark, and only their own.
     constexpr int32_t checked = 4, unchecked = 3;
-    OA_CHECK(marks[0]->state == unchecked && marks[1]->state == checked);
+    OA_CHECK(marks[0]->state == (hosting ? checked : unchecked) && marks[1]->state == checked);
     OA_CHECK(marks[0]->hittable == !hosting && !marks[1]->hittable);
     // Each player starts without a team, and turns only their own cell.
     const auto teams = fields("PlayerTeam");
@@ -1147,29 +1167,74 @@ void network_room(const fs::path& folder, bool hosting) {
     constexpr int32_t no_team = 6;
     OA_CHECK(teams[0]->state == no_team && teams[1]->state == no_team);
     OA_CHECK(teams[0]->hittable && !teams[1]->hittable);
-    // Each row shows the player's logo and the way to them, as numbers only.
-    const auto logos = fields("PlayerColor"), pings = fields("PlayerPing");
-    OA_CHECK(logos.size() == 2 && pings.size() == 2);
-    if (logos.size() != 2 || pings.size() != 2)
-        return;
-    const auto logo = [](const oa::formats::gui::Widget& cell) {
-        return cell.frames.at(static_cast<size_t>(cell.state));
-    };
-    for (size_t row = 0; row < logos.size(); ++row) {
-        OA_CHECK(logo(*logos[row]).gaf.text == "teamlogos.gaf");
-        OA_CHECK(logo(*logos[row]).sequence.text == (row == 0 ? "ARAteam" : "TARteam"));
-        OA_CHECK(logo(*logos[row]).frame == (row == 0 ? 5 : 7));
-        OA_CHECK(!logos[row]->hittable && !pings[row]->hittable);
-        OA_CHECK(reads(*pings[row]) == (row == 0 ? "0" : "137"));
+    // Each shows their side's own logo in their colour, and turns only their own.
+    const auto colours = fields("PlayerColor");
+    OA_CHECK(colours.size() == 2);
+    constexpr std::array<std::string_view, 2> logos{"arateam", "tarteam"};
+    for (uint8_t seat = 0; seat < colours.size() && seat < logos.size(); ++seat) {
+        const auto& cell = *colours[seat];
+        const auto& logo = cell.frames.at(static_cast<size_t>(cell.state));
+        OA_CHECK(logo.gaf.text == "teamlogos.gaf");
+        OA_CHECK(oa::base::text::iequals(logo.sequence.text, logos[seat]));
+        OA_CHECK(logo.frame == 2 + room.info(seat).colour);
+        OA_CHECK(cell.hittable == (seat == 0));
+    }
+    OA_CHECK(room.info(0).colour != room.info(1).colour);
+    const auto pings = fields("PlayerPing");
+    OA_CHECK(pings.size() == 2 && reads(*pings[0]) == "0" && reads(*pings[1]) == "137");
+    for (const auto* ping : pings) {
+        OA_CHECK(!ping->hittable);
         // The number is on the screen, not only in the cell.
         oa::formats::gui::Widget alone;
-        alone.children.push_back(*pings[row]);
+        alone.children.push_back(*ping);
         alone.children.front().frames.clear();
         oa::kingdoms::present::surface::Frame drawn(game.frame->width(), game.frame->height());
         const std::vector clear(drawn.pixels(), drawn.pixels() + drawn.pixel_count());
         OA_CHECK(draw_controls(*game.store, alone, drawn, game.pictures).problem.empty());
         OA_CHECK(!std::equal(clear.begin(), clear.end(), drawn.pixels()));
     }
+    // The unit limit's word stands in a group of the layout, and is looked up as well.
+    std::string words;
+    for (const auto& field : game.panel_root.children)
+        for (const auto& line : field.texts)
+            words += line.text.text + "\n";
+    OA_CHECK(words.find("_MPUnits_") == std::string::npos);
+    OA_CHECK(words.find("Units\n") != std::string::npos);
+
+    // What a player types is shown to everybody, themself included. A text comes as the
+    // window gives it, or as keys: here with Shift held.
+    constexpr int left_shift = 0x400000e1;
+    const auto lines = [&] {
+        std::vector<std::string> shown;
+        for (const auto* list : fields("UserChat"))
+            for (const auto& line : list->children)
+                shown.push_back(line.texts.front().text.text);
+        return shown;
+    };
+    const auto mine = room.player_name(0), theirs = room.player_name(1);
+    static_cast<void>(LoadProbe::take_sent(room));
+    send({Kind::key, 0, 0, left_shift});
+    for (const char letter : std::string_view("ok/1"))
+        send({Kind::key, 0, 0, letter});
+    send({Kind::key_up, 0, 0, left_shift});
+    OA_CHECK(game.menu->edit_text() == "OK?!");
+    send({Kind::key, 0, 0, menu_keys::enter});
+    OA_CHECK(lines() == std::vector<std::string>{mine + ": OK?!"});
+    MenuEvent text{Kind::text};
+    text.text = " why? 100% \"&'(.-#$";
+    send(text);
+    send({Kind::key, 0, 0, menu_keys::enter});
+    OA_CHECK(lines().size() == 2 && lines().back() == mine + ": why? 100% \"&'(.-#$");
+    const auto sent = LoadProbe::take_sent(room);
+    OA_CHECK(sent.size() == 2);
+    for (const auto& record : sent) {
+        LoadProbe::feed(room, record);
+        OA_CHECK(LoadProbe::dispatch(room));
+    }
+    OA_CHECK(runtime_calls::take_room_chat(game));
+    OA_CHECK(lines().size() == 4 && lines()[2] == theirs + ": OK?!");
+    if (war_room)
+        return;
 
     // The host chooses a map and the guest views it. Both see its overview.
     OA_CHECK(!game.map_picture);
@@ -1184,6 +1249,106 @@ void network_room(const fs::path& folder, bool hosting) {
     OA_CHECK(!game.map_picture);
     OA_CHECK(game.problem.empty());
 }
+
+#if defined(__linux__)
+/// Hosts from the menus. The host is alone in the room and it is the room all the
+/// same: their own row, seven empty ones, one label for each thing, and a chat
+/// list that shows what they say.
+void lone_room(const fs::path& folder) {
+    ::setenv("OA_KINGDOMS_BIND_ADDRESS", tests::loopback_address(99).c_str(), 1);
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    bind_lan(game);
+    fixture::bind_chat_font(game.session, *game.store);
+    const auto send = [&](const MenuEvent& event) {
+        game.cinema.input.push_back(event);
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    const auto click = [&](int x, int y) {
+        send({Kind::move, x, y});
+        send({Kind::press, x, y});
+        send({Kind::release, x, y});
+    };
+    const auto type = [&](std::string_view keys) {
+        for (const char letter : keys)
+            send({Kind::key, 0, 0, letter});
+    };
+    click(518, 300);
+    click(495, 435);
+    type("ada\tisles\r");
+    for (int frame = 0; frame < 100 && !game.room_open(); ++frame)
+        OA_CHECK(hooks.receive_input(hooks.context));
+    OA_CHECK(game.room_open() && game.lan && game.lan->stage() == LanStage::waiting);
+    OA_CHECK(!game.opponents && game.problem.empty());
+    if (!game.room_open())
+        return;
+    const auto shown = [&](std::string_view name) {
+        std::vector<std::string> found;
+        for (const auto& field : game.panel_root.children)
+            if (field.name.text == name)
+                found.push_back(
+                    field.texts.empty() ? std::string{}
+                                        : field.texts.at(static_cast<size_t>(field.state)).text.text
+                );
+        return found;
+    };
+    const auto names = shown("PlayerName");
+    OA_CHECK(names.size() == 8 && names[0] == "ada");
+    for (size_t row = 1; row < names.size(); ++row)
+        OA_CHECK(names[row] == "Empty");
+    OA_CHECK(shown("PlayerPing") == std::vector<std::string>{"0"});
+    OA_CHECK(shown("PlayerSide") == std::vector<std::string>{"Aramon"});
+    OA_CHECK(shown("PlayerColor").size() == 1 && shown("PlayerTeam").size() == 1);
+    // No two labels share a place.
+    const auto& controls = game.panel_root.children;
+    for (size_t a = 0; a < controls.size(); ++a)
+        for (size_t b = a + 1; b < controls.size(); ++b) {
+            const auto words = [](const oa::formats::gui::Widget& field) {
+                return field.kind == oa::formats::gui::Kind::static_widget &&
+                       !field.texts.empty() &&
+                       !field.texts.at(static_cast<size_t>(field.state)).text.text.empty();
+            };
+            if (words(controls[a]) && words(controls[b]))
+                OA_CHECK(controls[a].x != controls[b].x || controls[a].y != controls[b].y);
+        }
+    // The host turns their own colour and side, and reads their own words.
+    const auto colour = game.lan->info(0).colour;
+    click(304, 70);
+    OA_CHECK(game.lan->info(0).colour == colour + 1);
+    click(231, 70);
+    OA_CHECK(shown("PlayerSide") == std::vector<std::string>{"Taros"});
+    type("anybody\r");
+    for (const auto& list : controls)
+        if (list.name.text == "UserChat")
+            OA_CHECK(
+                list.children.size() == 1 &&
+                list.children.front().texts.front().text.text == "ada: anybody"
+            );
+    OA_CHECK(shown("UserChat").size() == 1);
+    // A ping that changes is written over the old one, and nothing else is drawn anew.
+    const auto before = *game.frame;
+    LoadProbe::game(*game.lan).players[0].clock_delta = 888;
+    OA_CHECK(hooks.receive_input(hooks.context));
+    OA_CHECK(shown("PlayerPing") == std::vector<std::string>{"888"});
+    int inside = 0, outside = 0;
+    for (int y = 0; y < before.height(); ++y)
+        for (int x = 0; x < before.width(); ++x)
+            if (before.pixels()[y * before.stride() + x] !=
+                game.frame->pixels()[y * game.frame->stride() + x])
+                ++(x >= 186 && x < 228 && y >= 61 && y < 81 ? inside : outside);
+    OA_CHECK(inside > 20 && outside == 0);
+    // Leaving goes back to the choice of a game.
+    send({Kind::key, 0, 0, menu_keys::escape});
+    OA_CHECK(!game.in_room && !game.lan && game.oa_screens->screen_id() == "selectgame");
+    ::unsetenv("OA_KINGDOMS_BIND_ADDRESS");
+}
+#endif
 
 /// Enter setup through Play the Machine. The room stays in place while its
 /// notice owns the desktop. Dismissing without moving still presents the room.
@@ -1465,6 +1630,11 @@ int main(int argc, char** argv) {
 #endif
     network_room(folder, true);
     network_room(folder, false);
+    network_room(folder, true, true);
+    network_room(folder, false, true);
+#if defined(__linux__)
+    lone_room(folder);
+#endif
     room(folder, argc == 3 && std::string_view(argv[1]) == "--capture" ? argv[2] : "");
     modal(folder, scratch);
     running(folder, scratch);
