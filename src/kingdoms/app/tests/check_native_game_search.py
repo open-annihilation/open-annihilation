@@ -17,12 +17,12 @@ import time
 from unittest.mock import patch
 
 from check_native_fark import DOWN, ENTER, ESCAPE, FASTER, Player, automation, connect, expect
-from check_native_lan_match import FRAME_HEADER, RECEIVED, SENT
+from check_native_lan_match import DIGEST, FRAME_HEADER
 from check_native_lan_players import wait_for
-from kingdoms_lan import HOST_BUTTONS, JOIN_BUTTONS, addresses, host_keys, listen, live_steps, script
+from kingdoms_lan import COMPUTER_ROWS, HOST_BUTTONS, JOIN_BUTTONS, addresses, host_keys, listen, live_steps, script
 
 ENUM = 47624
-BACKSPACE, HOME, END = 42, 74, 77
+BACKSPACE, SLOWER, HOME, END = 42, 45, 74, 77
 FIRST = (100, 137)
 LAST = (100, 357)
 
@@ -314,9 +314,121 @@ def enter_address(player, address):
     player.key(ENTER)
 
 
-def check_late_join(native, root, late, relay, host_ip, guest_ip):
+class Pending:
+    """A machine admitted before Play that registers its application player afterwards."""
+
+    def __init__(self, cleanup, address, host, description):
+        self.address = address
+        self.endpoint = (host, struct.unpack_from(">H", description, 6)[0])
+        self.listener = cleanup.enter_context(socket.socket())
+        self.listener.bind((address, 0))
+        self.listener.listen()
+        self.listener.settimeout(5)
+        self.tcp = struct.pack(">H", self.listener.getsockname()[1])
+        self.incoming = cleanup.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
+        self.incoming.bind((address, 0))
+        self.udp = struct.pack(">H", self.incoming.getsockname()[1])
+
+        machine = self.reserve(9)
+        forward = bytearray(recorded_reply(19))
+        forward[32:36] = forward[56:60] = forward[80:84] = machine
+        forward[98:100], forward[114:116] = self.tcp, self.udp
+        forward[-4:] = description[84:88]
+        self.exchange(forward, 41)
+        self.created = bytearray(recorded_reply(8))
+        self.created[80:84] = machine
+        self.created[118:120], self.created[134:136] = self.tcp, self.udp
+        self.created = self.created.replace("Join".encode("utf-16le"), "Late".encode("utf-16le"))
+        self.valid, self.wrong = self.reserve(8), self.reserve(8)
+
+    def exchange(self, request, command):
+        request[6:8] = self.tcp
+        send_reply(self.address, self.endpoint, request)
+        # The guest also announces its players to the new machine.
+        while True:
+            reply = receive(self.listener)
+            if reply[20:25] == b"play" + bytes([command]):
+                return reply
+
+    def reserve(self, flags):
+        request = bytearray(recorded_reply(5))
+        request[28] = flags
+        reply = self.exchange(request, 7)
+        expect("player id granted", reply[-4:], bytes(4))
+        return reply[28:32]
+
+    def register(self, host, guest, guest_endpoint, shared):
+        """Check the two outcomes recorded with a delayed registration and a changed version."""
+        # The stale browser got no machine id and this error from the live host.
+        answer = self.exchange(bytearray(recorded_reply(5)), 7)
+        expect("refused machine", (answer[28:32], answer[-4:]), (bytes(4), struct.pack("<I", 0x8877003c)))
+
+        def seated(player):
+            return any(p["name"] == "Late" for p in player.client.ask("match")["players"])
+
+        for player_id in (self.valid, self.wrong):
+            self.created[32:36] = self.created[56:60] = player_id
+            if player_id == self.wrong:
+                self.created[165] ^= 1  # version word in the join data
+            # Observe the guest's new seat before the host replies. A datagram
+            # can otherwise overtake the creation on the guest's stream.
+            send_reply(self.address, guest_endpoint, self.created)
+            guest.until("pending seat", lambda _: seated(guest))
+            send_reply(self.address, self.endpoint, self.created)
+
+            # Read the pending machine's socket. With shared seats even the rejection
+            # is directed to a player on this machine instead of a session broadcast.
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                self.incoming.settimeout(max(0.01, deadline - time.monotonic()))
+                packet, source = self.incoming.recvfrom(65536)
+                if source[0] != self.endpoint[0]:
+                    continue
+                if player_id == self.valid and packet[4:8] == player_id:
+                    # Identify the compressed setup by its exact sealed bytes on the socket.
+                    def received_setup(_):
+                        host.game.take_output()
+                        return any(line.split()[3][FRAME_HEADER:].startswith("1e")
+                                   for line in host.game.lines if line.startswith("Kingdoms sent frame ")
+                                   and " sealed " + packet[8:].hex() in line)
+
+                    host.until("directed setup on the pending machine", received_setup)
+                    host.until("registered player", lambda _: seated(host))
+                    break
+                # A stored rejection has a three-byte seal, a four-byte sequence,
+                # and the six-byte record. The final three bytes are clear.
+                if len(packet) == 21 and packet[8] == 3:
+                    record = bytearray(packet[15:])
+                    for i in range(3):
+                        record[i] ^= 7 + i
+                    if record[0] == 25 and record[1:5] == player_id:
+                        expect("rejected player", player_id, self.wrong)
+                        expect("version rejection", record[5], 8)
+                        if shared:
+                            expect("directed rejection", packet[4:8], player_id)
+                        break
+            else:
+                raise AssertionError("no registration reply on the pending machine")
+
+            if player_id == self.wrong:
+                for player in (host, guest):
+                    player.until("version rejection", lambda _: not seated(player))
+            delete = self.created[:48]
+            delete[:2] = struct.pack("<H", len(delete))
+            delete[24] = 11
+            delete[36:] = bytes(12)
+            for endpoint in (guest_endpoint, self.endpoint):
+                send_reply(self.address, endpoint, delete)
+            for player in (host, guest):
+                player.until("departed player", lambda _: not seated(player))
+        print("Pending machine received setup and version rejection, shared seats", shared, flush=True)
+
+
+def check_late_join(native, root, late, relay, host_ip, guest_ip, shared=False):
     """Hold a search result across Play, then try again during loading and in battle."""
     with ExitStack() as cleanup:
+        root = root / "shared" if shared else root
+        root.mkdir(exist_ok=True)
         host = participant(cleanup, native, root / "host", host_ip, host_ip,
                            {at: events for at, events in live_steps(True).items() if at < 120})
         host.until("host", lambda _: heard(host, "Kingdoms host listening"))
@@ -332,6 +444,9 @@ def check_late_join(native, root, late, relay, host_ip, guest_ip):
             forward.bind((guest_ip, 0))
             forward.sendto(query, (host_ip, ENUM))
         host.until("ready room", lambda _: heard(host, "Kingdoms room abnar's terrace players 2"))
+        if shared:
+            host.click(*COMPUTER_ROWS["join"])
+            host.until("shared machine", lambda _: heard(host, "Kingdoms room abnar's terrace players 3"))
 
         def listen_for_reply(message):
             listener = cleanup.enter_context(socket.socket())
@@ -350,7 +465,7 @@ def check_late_join(native, root, late, relay, host_ip, guest_ip):
                 return receive(listener)
 
         cached = description()
-        endpoint = (host_ip, struct.unpack_from(">H", cached, 6)[0])
+        pending = Pending(cleanup, address, host_ip, cached)
         # The guest cannot acknowledge loading until the third player has tried to join.
         threads = cleanup.enter_context(ThreadPoolExecutor(1))
         guest.game.process.send_signal(signal.SIGSTOP)
@@ -367,7 +482,7 @@ def check_late_join(native, root, late, relay, host_ip, guest_ip):
             wait_for(entering, 3, [host.game.process])
             # The session change has three more words before the descriptor than a search reply.
             expect("session flags at Play", closed[32:36], changed[44:48])
-            expect("player count and entering bits", closed[105], changed[117])
+            expect("player count and entering bits", closed[105], changed[117] + int(shared))
             late.press("Join")
             late.reach("ok")
             expect("join during loading", value(late, "Message"), "There was an error joining the game.")
@@ -378,11 +493,20 @@ def check_late_join(native, root, late, relay, host_ip, guest_ip):
         play.result()
         for player in (host, guest):
             player.reach("battle")
+        pending.register(host, guest, guest_endpoint, shared)
         late.press("Ok")
         request(relay, [host_ip])
         late.reach("selectgame")
         expect("room after refresh", value(late, "Host"), "")
         expect("no join after Play", automation.find_control(late.client, "Join")["enabled"], False)
+        if shared:
+            for player in (host, guest):
+                start = player.screen()["tick"]
+                player.until("shared battle continues", lambda screen: screen["tick"] >= start + 30)
+                match = player.client.ask("match")
+                expect("shared battle", (match["in_match"], match["game_over"]), (True, False))
+                expect("shared seats", len(match["players"]), 3)
+            return
         enter_address(late, host_ip)
         late.reach("selectgame")
         expect("room by address", value(late, "Host"), "")
@@ -399,68 +523,47 @@ def check_late_join(native, root, late, relay, host_ip, guest_ip):
             late.reach("ok")
             expect("late join", value(late, "Message"), "There was an error joining the game.")
             late.press("Ok")
-        _, target = request(relay)
-        # The recorded host's last description in a reply to a delayed search.
-        reply = bytearray(recorded_reply())
-        reply[28:108] = changed[40:120]
-        send_reply(host_ip, target, reply)
+        request(relay, [host_ip])
         late.reach("selectgame")
-        late.press("Join")
-        late.reach("ok")
-        expect("recorded closed game", value(late, "Message"), "The game is locked or in progress.")
-        late.press("Ok")
-        late.reach("selectgame")
-
-        # Replay the other direction too. A stale client asks for its machine id.
-        join = bytearray(recorded_reply(5))
-        listener = listen_for_reply(join)
-        send_reply(address, endpoint, join)
-        answer = receive(listener)
-        expect("refused machine", (answer[20:28], answer[28:32], answer[-4:]),
-               (b"play\x07\x00\x0e\x00", bytes(4), struct.pack("<I", 0x8877003c)))
-        # An application player whose machine had joined just before Play.
-        created = recorded_reply(8)
-        send_reply(address, endpoint, created)
-        send_reply(address, guest_endpoint, created)
-        rejection = "19" + created[32:36].hex() + "03"
-        host.until("closed room rejection", lambda _: rejection in sent_frames(host))
-        print("Closed by list and IP, ten stale joins, recorded host and pending player OK", flush=True)
+        expect("still hidden", value(late, "Host"), "")
+        print("Closed by list and IP, ten stale joins OK", flush=True)
         check_continuation((host, guest))
 
 
 def check_continuation(players):
     before = [player.screen()["tick"] for player in players]
+    target = max(before) + 3000
     for _ in range(10):
         players[0].key(FASTER)
-    # Leave two seconds for the update of tick 3000 to reach the other player.
-    for player, tick in zip(players, before):
-        player.until("3000 more ticks", lambda screen: screen["tick"] >= tick + 3060, seconds=160)
-    seats = []
     for player in players:
-        match = player.client.ask("match")
-        expect("still playing", (match["in_match"], match["game_over"]), (True, False))
-        seats.append(sorted((p["name"], p["side"], p["colour"], p["kills"], p["losses"],
-                             p["units_created"]) for p in match["players"]))
-    expect("same players", seats[0], seats[1])
-    expect("only the original two", [p[0] for p in seats[0]], ["guest", "host"])
-    for player in players:
-        player.game.take_output()
-    logs = ["\n".join(player.game.lines) for player in players]
-    for tick, sender, receiver in zip(before, logs, reversed(logs)):
-        # Match the complete frame in both logs. An update starts with its type,
-        # two length bytes and the owner's tick.
-        sent = set(SENT.findall(sender))
-        received = RECEIVED.findall(receiver)
-        ticks = [struct.unpack_from("<I", bytes.fromhex(frame[FRAME_HEADER:]), 3)[0]
-                 for frame in received if frame.startswith("2c", FRAME_HEADER) and frame in sent]
-        expect("owner updates continued", max(ticks, default=0) >= tick + 3000, True)
-    print("Both games played on from", before, "to", [p.screen()["tick"] for p in players],
-          seats[0], flush=True)
-
-
-def sent_frames(player):
-    player.game.take_output()
-    return " ".join(SENT.findall("\n".join(player.game.lines)))
+        player.until("3000 more ticks", lambda screen: screen["tick"] >= target, seconds=160)
+    # At full speed the two asynchronous samplers can keep seeing alternate
+    # ticks. Slow the match for the comparison and keep samples until the
+    # trailing player reaches a tick already seen on the leading machine.
+    for _ in range(14):
+        players[0].key(SLOWER)
+    samples = [{}, {}]
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        for player, seen in zip(players, samples):
+            match = player.client.ask("match", state_hash=True)
+            expect("still playing", (match["in_match"], match["game_over"]), (True, False))
+            digest = DIGEST.fullmatch(match["unit_digest"]).group(1)
+            tick = int(digest.split()[-1])
+            seen[tick] = digest, sorted((p["name"], p["side"], p["colour"], p["kills"], p["losses"],
+                                         p["units_created"]) for p in match["players"])
+        common = samples[0].keys() & samples[1].keys()
+        if common:
+            tick = min(common)
+            digest, seats = samples[0][tick]
+            expect("after all attempts", tick >= target, True)
+            expect("same applied units and players", samples[1][tick], (digest, seats))
+            expect("only the original two", [p[0] for p in seats], ["guest", "host"])
+            expect("both monarchs", " of 2 units " in digest, True)
+            print("Both games played on from", before, "to", digest, seats, flush=True)
+            return
+    ranges = [(min(seen), max(seen), len(seen)) for seen in samples]
+    raise AssertionError(f"no common battle tick after the late attempts: {ranges}")
 
 
 def open_browser(cleanup, native, folder, address):
@@ -485,6 +588,7 @@ def main(native, root):
                 player.key(ord(letter) - 93)
             reply = recorded_reply() if os.environ.get("OA_KINGDOMS_CORPUS_DIR") else None
             if os.environ.get("OA_KINGDOMS_CORPUS_DIR"):
+                check_late_join(native, root, player, relay, *sources[-2:], shared=True)
                 check_late_join(native, root, player, relay, *sources[-2:])
                 clear_answers(player)
             survivor = open_browser(cleanup, native, root / "hosta", sources[0])

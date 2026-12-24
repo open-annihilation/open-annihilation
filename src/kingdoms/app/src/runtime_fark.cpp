@@ -10,6 +10,7 @@
 #include "runtime_calls.hpp"
 
 #include "endpoint_events.hpp"
+#include "match_setup.hpp"
 #include "requests.hpp"
 #include "serving.hpp"
 
@@ -453,6 +454,10 @@ automation::ServedGameHooks hooks_of(Served& run) {
         write_match(answer.json, runtime);
         if (!*asked || !runtime.battle)
             return;
+        if (runtime.lan && runtime.battle->state) {
+            answer.json.key("unit_digest");
+            answer.json.string(unit_digest(*runtime.battle->state));
+        }
         if (const auto digest = battle_digest(*runtime.battle)) {
             char digits[9];
             std::snprintf(digits, sizeof digits, "%08x", *digest);

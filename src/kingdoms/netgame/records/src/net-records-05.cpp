@@ -250,7 +250,7 @@ void sim_designate_highest_slot(Session& s) {
 
 uint32_t net_send_reject(Session& s, uint32_t id, uint8_t reason) {
     auto* p = find(s, id);
-    if (!p && (reason != OA_KINGDOMS_NET_SETUP_REJECT || !s.info[s.game.local_seat].host))
+    if (!p)
         return 0;
     auto bytes = outgoing(s, reject);
     const auto write = [&](uint32_t target) {
@@ -264,9 +264,6 @@ uint32_t net_send_reject(Session& s, uint32_t id, uint8_t reason) {
             s, shared::first_machine_player_id<KingdomsPlayer, SeatAccess>(players(s), rules), bytes
         );
     };
-    // A player refused at registration has no seat to drop.
-    if (!p)
-        return send(id);
     const auto drop = [&](uint32_t target) { need(s.hooks.drop, "drop")(s.hooks.context, target); };
     uint32_t result = 0;
     if (here(*p) && !p->send_block) {

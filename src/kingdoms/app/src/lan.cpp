@@ -319,6 +319,8 @@ struct LanRoom::Room : MatchState {
     // The seats of computer players that other machines run. A machine's own
     // player joins first, so a later player from the same machine is a computer.
     std::array<bool, seat_limit> remote_computer{};
+    // Registrations in flight at Play have a session seat but no army or owner clock.
+    std::array<bool, seat_limit> registering{};
     // The rows the host closed: nobody can take them until it opens them again.
     std::array<bool, seat_limit> closed{};
     std::array<std::optional<wire::PresenceRecord>, seat_limit> peer_room{};
@@ -338,6 +340,7 @@ struct LanRoom::Room : MatchState {
     std::vector<std::vector<uint8_t>> sent_records;
     std::vector<std::vector<uint8_t>> inbox;
     size_t system_message_size{};
+    std::array<uint8_t, sizeof(records::wire::JoinData)> join_data{};
     /// The last look at the socket found no further message.
     bool wire_empty{};
     /// Several frames are being applied as one; the late-player scan waits for the last.
@@ -629,7 +632,7 @@ struct LanRoom::Room : MatchState {
 
     /// @return true for the seat of another player who is still in the match
     bool other_player(uint8_t slot) const {
-        if (slot == local || slot >= seat_limit || departed[slot])
+        if (slot == local || slot >= seat_limit || departed[slot] || registering[slot])
             return false;
         const auto& seat = game.players[slot];
         return seat.occupied && seat.status == mirrored;
@@ -709,6 +712,15 @@ struct LanRoom::Room : MatchState {
     /// @param id the player's session id
     /// @param controller who plays the seat: this machine's player, its computer or another machine
     bool seat_player(uint8_t slot, uint32_t id, uint8_t controller) {
+        // A player can already be gone when we read its creation. Look up the
+        // names before occupying a seat. Only the short name marks engine peers.
+        auto& seat = game.players[slot];
+        char short_name[sizeof seat.name]{}, long_name[sizeof seat.name]{};
+        if (!session::session_player_names(
+                &connection, id, short_name, long_name, sizeof long_name
+            ) ||
+            !long_name[0])
+            return false;
         const lobby::RosterHooks hooks{
             .context = this,
             .info_for = info_for,
@@ -721,21 +733,13 @@ struct LanRoom::Room : MatchState {
         lobby::net_init_named_seat(
             game, slot, static_cast<int8_t>(controller), -1, nullptr, nullptr, hooks
         );
-        auto& seat = game.players[slot];
         seat.directplay_id = id;
         // Settings sent to or by an earlier player in this seat say nothing about this one.
         std::ranges::fill(seat.setup_checksums, 0u);
         for (auto& other : game.players)
             other.setup_checksums[slot] = 0;
         setup_from[slot] = colour_from[slot] = false;
-        // The game shows and stores the long name. The short name says
-        // whether the peer's machine runs Open Annihilation.
-        char short_name[sizeof seat.name]{};
-        if (!session::session_player_names(
-                &connection, seat.directplay_id, short_name, seat.name, sizeof seat.name
-            ) ||
-            !seat.name[0])
-            return false;
+        std::memcpy(seat.name, long_name, sizeof seat.name);
         engine_seat[slot] = controller == mirrored && identity::engine_named(short_name, seat.name);
         ++game.player_count;
         return true;
@@ -826,7 +830,7 @@ struct LanRoom::Room : MatchState {
         if (hosting && !remote_computer[slot])
             lobby::net_forward_player_colour(game.players[slot], -1, match.hooks);
         flush();
-        if (hosting && engine_seat[slot])
+        if (hosting && engine_seat[slot] && stage < LanStage::starting)
             (void)send_host_agreement(game.players[slot].directplay_id);
     }
 
@@ -900,9 +904,14 @@ struct LanRoom::Room : MatchState {
 
     /// Takes a computer player out of a room nobody has joined, so nobody has to hear of it.
     void unseat_computer(uint8_t slot) {
+        (void)session::session_remove_player(&connection, game.players[slot].directplay_id);
+        release_seat(slot);
+    }
+
+    /// Frees a row for a player who never entered the simulation.
+    void release_seat(uint8_t slot) {
         auto& seat = game.players[slot];
         lobby::net_release_player_colour(owners, seat);
-        (void)session::session_remove_player(&connection, seat.directplay_id);
         seat.directplay_id = 0;
         seat.occupied = 0;
         lobby::set_status<info_for>(this, seat, 0);
@@ -1269,8 +1278,25 @@ struct LanRoom::Room : MatchState {
         hooks.receive = [](void* ctx,
                            std::span<uint8_t> bytes,
                            KingdomsNetSession& net,
-                           records::SessionNotice&) {
-            return static_cast<Room*>(ctx)->read_record(bytes, net);
+                           records::SessionNotice& notice) {
+            auto& room = *static_cast<Room*>(ctx);
+            if (room.system_message_size)
+                notice.join_data = room.join_data;
+            return room.read_record(bytes, net);
+        };
+        hooks.join = [](void* ctx, uint32_t id) -> uint32_t {
+            auto& room = *static_cast<Room*>(ctx);
+            const auto slot = room.free_seat();
+            if (slot == seat_limit || room.seat_of(id) != seat_limit ||
+                !room.seat_player(slot, id, mirrored))
+                return 0;
+            room.registering[slot] = true;
+            room.game.players[slot].group = lobby::net_free_machine_group(room.game);
+            room.greet(slot);
+            return 1;
+        };
+        hooks.version = [](void* ctx) -> int32_t {
+            return static_cast<Room*>(ctx)->connection.join_version_word;
         };
         hooks.tick = [](void* ctx) { return static_cast<Room*>(ctx)->scaled_clock(); };
         hooks.seconds = [](void* ctx) {
@@ -1480,6 +1506,11 @@ struct LanRoom::Room : MatchState {
 
     /// Drops a rejected or disconnected seat and updates host ownership on handover.
     void drop_seat(uint32_t id) {
+        if (const auto slot = seat_of(id); slot != seat_limit && registering[slot]) {
+            registering[slot] = false;
+            release_seat(slot);
+            return;
+        }
         if (stage < LanStage::starting) {
             const auto slot = seat_of(id);
             if (slot == seat_limit)
@@ -2143,16 +2174,14 @@ struct LanRoom::Room : MatchState {
         if (to_all && connection.recv_to != local_id && own_player(connection.recv_to))
             return true;
         if (connection.recv_from == wire::system_message_sender_id) {
-            // A machine admitted before Play can finish registering a player
-            // after the seats are fixed. Only the host answers the new id.
+            // A machine admitted before Play can still register a player. Preserve the
+            // join data across the setup sent by the join hook in the same packet buffer.
             wire::dplay::CreatePlayerView created{};
             if (stage >= LanStage::starting &&
                 wire::dplay::decode_create_player_image(packet.data(), size, &created)) {
-                if (hosting && seat_of(created.id) == seat_limit) {
-                    records::net_send_reject(match, created.id, OA_KINGDOMS_NET_SETUP_REJECT);
-                    return flush();
-                }
-                return true;
+                if (created.data_size == join_data.size())
+                    std::copy_n(created.data, join_data.size(), join_data.begin());
+                return dispatch_system_message(size) && flush();
             }
             // On fixed steps the other machine leaves once it has played its
             // ticks. Its units stay as its last update left them. A live match
@@ -2168,6 +2197,8 @@ struct LanRoom::Room : MatchState {
                 wire::dplay::decode_player_destroyed_image(packet.data(), size, &player) &&
                 player.player_type == wire::dplay::system_message::player_type_player;
             const auto slot = destroyed ? seat_of(player.id) : seat_limit;
+            if (slot != seat_limit && registering[slot])
+                return dispatch_system_message(size);
             if (destroyed)
                 std::erase(unseated, player.id);
             // Anybody but the host can leave the open room, which the others stay in. A host
@@ -2222,8 +2253,11 @@ struct LanRoom::Room : MatchState {
             );
             return true;
         }
-        if (stage >= LanStage::starting && seat_of(connection.recv_from) == seat_limit)
-            return true;
+        if (stage >= LanStage::starting) {
+            const auto slot = seat_of(connection.recv_from);
+            if (slot == seat_limit || registering[slot])
+                return true;
+        }
         // Settings can still be on their way to a computer player that just left.
         if (open_room && !own_player(connection.recv_to))
             return true;
