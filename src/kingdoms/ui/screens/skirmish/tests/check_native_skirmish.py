@@ -64,6 +64,28 @@ def solo(folder, steps, lines):
     return run(folder, "mainmenu1", [click(121, 298), *steps], ["Opened battlemenusingle.", *lines])
 
 
+def check_computer_names(folder, opened):
+    """Check the white letters AI before and after the player clicks a name button."""
+    # The names vary. The first two letters share a baseline with the rest of each name.
+    # A click releases the button, moving its caption one pixel up and left.
+    initial = "fb1067b6149d5888dab60c645e9e7f657b9dade2db86338fd0f4e96f1b0902c5"
+    released = "e28d4061f812ba9670d340c9cc38871993c03cccca2155ff3f9609acc1d8493b"
+    pitch = 22
+    # Replace the first opponent and fill the other six seats.
+    steps = [click(100, 94)] + [click(100, 72 + pitch * seat) for seat in range(1, 8)]
+    steps.append([{"kind": "pointer_move", "x": 4, "y": 4}])
+    filled = solo(folder, steps, [])
+    for frame, seats, expected in [(opened, [1], initial), (filled, range(1, 8), released)]:
+        pixels = frame.split(b"\n", 3)[3]
+        for seat in seats:
+            top = 63 + pitch * seat
+            ink = bytes(pixels[i:i + 3] == b"\xff\xff\xff"
+                        for y in range(top, top + 17)
+                        for i in range((640 * y + 64) * 3, (640 * y + 88) * 3, 3))
+            if hashlib.sha256(ink).hexdigest() != expected:
+                raise RuntimeError(f"Misplaced computer name in row {seat + 1}")
+
+
 with tempfile.TemporaryDirectory() as scratch:
     root = Path(scratch)
     # Headless setup snapshots are composed before the window pointer.
@@ -71,6 +93,7 @@ with tempfile.TemporaryDirectory() as scratch:
     moved = solo(root, [[{"kind": "pointer_move", "x": 4, "y": 4}]], [])
     if room != moved:
         raise RuntimeError("The idle room changed when the pointer moved between empty areas")
+    check_computer_names(root, room)
     # Options on the room opens the installed options dialog. OK returns to the room.
     solo(root, [click(490, 420), click(275, 125), click(269, 201), click(500, 368)],
          ["Options page interfaceoptions", "Options page musicoptions", "Options saved"])
