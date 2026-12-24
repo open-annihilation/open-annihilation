@@ -36,6 +36,8 @@ struct OaScreensProbe;
 
 /// What the player answered in the welcome tour.
 struct TourAnswer {
+    /// The language chosen, as its tag.
+    std::optional<std::string> language{};
     /// Next left the online features step, with this choice.
     std::optional<bool> online{};
     bool finished{}; ///< Skip or Start playing ended the tour
@@ -205,10 +207,18 @@ class OaScreens {
 
     // -- The welcome tour --------------------------------------------------------
 
-    /// Opens the welcome tour over the main menu, on its first step.
+    /// Opens the welcome tour over the main menu: at the language, or at
+    /// online features where the setup before the game asked for one.
     ///
-    /// @param online_on Turn on online features is chosen as it opens
-    void open_tour(bool online_on);
+    /// @param stored the stored preferences, which hold the choice of online
+    ///     features it opens with
+    void open_tour(const oa::platform::preferences::Values& stored);
+
+    /// Passes the stored choice of online features on: the language step says
+    /// whether packs can be had, and a download of one stops once they are off.
+    ///
+    /// @param stored the stored preferences
+    void follow_online(const oa::platform::preferences::Values& stored);
 
     /// Returns the tour's step.
     ///

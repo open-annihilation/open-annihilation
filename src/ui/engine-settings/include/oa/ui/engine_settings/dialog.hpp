@@ -1477,9 +1477,6 @@ struct Dialog {
     /// the card says it applies with that mod only; false, it applies to every
     /// game. The host sets it with the summary.
     bool key_layout_mod_only{};
-    /// The welcome of the game shown does not ask for a language, so Welcome
-    /// setup's hint names none. The host sets it as the dialog opens.
-    bool welcome_without_language{};
     /// The rows that do nothing in the game shown, which no section lists.
     /// Their settings stay as they are stored, and Restore defaults leaves
     /// them alone. A heading goes with the last row under it, the practice

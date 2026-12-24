@@ -120,6 +120,23 @@ void apply_online(const Runtime& runtime, bool on) {
             values, on ? update::CheckMode::automatically : update::CheckMode::never
         );
     });
+    runtime.oa_screens->follow_online(stored_values(runtime));
+}
+
+/// Shows the game in a language and stores it, as Settings' OK does.
+///
+/// @param runtime the runtime
+/// @param tag the language's tag
+void apply_language(Runtime& runtime, const std::string& tag) {
+    runtime_calls::set_language_choice(&runtime, tag);
+    const auto& hooks = game_switch::switch_hooks();
+    if (hooks.accept_settings) {
+        auto chosen = settings::active_settings(hooks, hooks.request.profile);
+        chosen.language = tag;
+        hooks.accept_settings(hooks.context, chosen, false);
+    }
+    runtime.oa_screens->marks.relabel();
+    runtime.oa_screens->read_settings();
 }
 
 } // namespace
@@ -146,7 +163,7 @@ bool step_tour(Runtime& runtime) {
         return false;
     // Closed without an answer, as when the game ends, it shows at the next start.
     runtime.tour.hold = first_run::Hold::done;
-    screens.open_tour(oa::app::content::online_features_on(stored_values(runtime)));
+    screens.open_tour(stored_values(runtime));
     // A build without the OA layer has no screen to show it on.
     if (!screens.tour_step())
         return false;
@@ -157,6 +174,8 @@ bool step_tour(Runtime& runtime) {
 
 void take_tour_answer(Runtime& runtime) {
     const auto answer = runtime.oa_screens->take_tour_answer();
+    if (answer.language)
+        apply_language(runtime, *answer.language);
     if (answer.online) {
         apply_online(runtime, *answer.online);
         runtime.oa_screens->read_settings();

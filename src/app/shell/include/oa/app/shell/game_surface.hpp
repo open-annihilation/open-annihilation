@@ -107,9 +107,6 @@ struct SettingsFacts {
     std::optional<bool> match_enhanced_mode{};
     /// The limits the mod played fixes.
     oa::ui::engine_settings::ModLimitsShown mod_limits{};
-    /// The game's welcome does not ask for a language, so Welcome setup's
-    /// hint names none.
-    bool welcome_without_language{};
     /// Controls and Sound show the rows of a game that keeps its volumes,
     /// spoken replies and pointer among its own options.
     bool game_controls{};

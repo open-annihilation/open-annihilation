@@ -1068,10 +1068,15 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-small-window)
       set_tests_properties(native-kingdoms-small-window PROPERTIES TIMEOUT 300 PROCESSORS 4)
     endif()
-    # The welcome tour over the main menu, in three windows: its two steps,
-    # the OA buttons in their spotlight, the menu after it and the next start.
+    # The welcome over the main menu, in four windows: its three steps, the
+    # OA buttons in their spotlight, the menu after it and the next start, and
+    # a language pack a registry on this machine serves.
+    set(oa_kingdoms_tour_tool)
+    if(TARGET oa-tool)
+      set(oa_kingdoms_tour_tool --tool $<TARGET_FILE:oa-tool>)
+    endif()
     oa_add_kingdoms_native_check(native-kingdoms-tour ${Python3_EXECUTABLE}
-      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_tour.py"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_tour.py" ${oa_kingdoms_tour_tool}
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
     if(TEST native-kingdoms-tour)
       set_tests_properties(native-kingdoms-tour PROPERTIES TIMEOUT 300 PROCESSORS 4)

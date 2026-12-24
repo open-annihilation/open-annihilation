@@ -310,32 +310,6 @@ void another_place_is_located_without_a_dialog() {
     SDL_Quit();
 }
 
-/// The registry whose packs the language step offers, in the state given.
-oa::app::content::Snapshot core_prime(bool fetched, bool refreshing, std::string error) {
-    oa::app::content::RegistryView view;
-    view.registry.descriptor.id = "coreprime";
-    if (fetched)
-        view.catalogue = std::make_shared<const oa::data::catalogue::Catalogue>();
-    view.refreshing = refreshing;
-    view.last_error = std::move(error);
-    oa::app::content::Snapshot snapshot;
-    snapshot.registries.push_back(std::move(view));
-    return snapshot;
-}
-
-/// A first start with no catalogue is still reading one, until the fetch ends.
-void the_language_step_waits_for_its_catalogue() {
-    using oa::ui::first_run::CatalogueNote;
-    const auto note = [](const oa::app::content::Snapshot& snapshot) {
-        return setup_catalogue_note(&snapshot, true, false);
-    };
-    OA_CHECK(note(core_prime(false, true, "")) == CatalogueNote::reading);
-    OA_CHECK(note(core_prime(false, false, "no answer")) == CatalogueNote::unread);
-    OA_CHECK(note(core_prime(false, true, "no answer")) == CatalogueNote::reading);
-    OA_CHECK(note(core_prime(true, true, "")) == CatalogueNote::none);
-    OA_CHECK(setup_catalogue_note(nullptr, true, false) == CatalogueNote::unread);
-}
-
 } // namespace
 
 int main() {
@@ -347,6 +321,5 @@ int main() {
     a_folder_chosen_in_settings();
     kingdoms_is_copied_on_the_setup_steps();
     another_place_is_located_without_a_dialog();
-    the_language_step_waits_for_its_catalogue();
     return oa::test::check_exit_status();
 }

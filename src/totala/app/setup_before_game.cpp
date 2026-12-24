@@ -20,6 +20,7 @@
 
 #include "oa/app/content/demo_download.hpp"
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/language_cards.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/app/content_copy.hpp"
@@ -1170,15 +1171,6 @@ ScanKeeper& scan_keeper() {
     return keeper;
 }
 
-/// Core Prime's registry id. The language step reads that catalogue.
-constexpr std::string_view kCorePrime = "coreprime";
-
-/// The registry `--check-first-run` serves. A played start never reads it.
-constexpr std::string_view kCheckRegistry = "ridge";
-
-/// The progress bar's whole, so a large pack never narrows into a byte count.
-constexpr int32_t kProgressWhole = 1000;
-
 /// Tells whether two language tags match.
 ///
 /// @param tag a tag
@@ -1208,7 +1200,6 @@ struct LanguageOffers {
     uint64_t seen_catalogue{0};
     uint64_t seen_downloads{0};
     bool filled{false};
-    uint64_t download_item{0};
     std::string pending_failure{};
     std::string pending_failure_tag{};
 };
@@ -1353,138 +1344,15 @@ LanguageOffers open_language_offers(
     return offers;
 }
 
-/// Tells whether Core Prime's downloads are on.
+/// The registry a check's window may read beside the language packs' own.
 ///
-/// @param catalogues the snapshot
-/// @param values the preferences
-/// @return false when Core Prime's install ID is off
-bool downloads_on(const content::Snapshot& catalogues, const preferences::Values& values) {
-    for (const content::RegistryView& listed : catalogues.registries) {
-        if (listed.registry.descriptor.id != kCorePrime)
-            continue;
-        const bool required =
-            listed.registry.descriptor.install_id == oa::data::registry::InstallIdUse::required;
-        if (required &&
-            content::read_install_id(values, kCorePrime).state == content::InstallIdState::off)
-            return false;
-        return true;
-    }
-    return true;
-}
-
-/// The English name a catalogue gives a language, or the tag.
-///
-/// @param tag the language's tag
-/// @param named the catalogue's English name; empty when it names none
-/// @return the name
-std::string catalogue_english_name(std::string_view tag, std::string_view named) {
-    if (!named.empty())
-        return std::string(named);
-    if (const languages::Language* known = languages::find_by_tag(tag);
-        known != nullptr && !known->english_name.empty())
-        return std::string(known->english_name);
-    return std::string(tag);
-}
-
-/// Scales a download into the progress bar.
-///
-/// @param[in,out] card the card
-/// @param done bytes held
-/// @param size the pack's size
-void set_pack_progress(first_run::Card& card, uint64_t done, uint64_t size) {
-    card.progress_done_text = settings::download_size_text(done);
-    card.progress_size_text = settings::download_size_text(size);
-    if (size == 0) {
-        card.progress_done = 0;
-        card.progress_whole = 0;
-        return;
-    }
-    const double share = static_cast<double>(done) / static_cast<double>(size);
-    const double clamped = share < 0.0 ? 0.0 : (share > 1.0 ? 1.0 : share);
-    long rounded = std::lround(clamped * static_cast<double>(kProgressWhole));
-    if (rounded < 0)
-        rounded = 0;
-    if (rounded > kProgressWhole)
-        rounded = kProgressWhole;
-    card.progress_done = static_cast<int32_t>(rounded);
-    card.progress_whole = kProgressWhole;
-}
-
-/// Puts a queued pack's state on its card.
-///
-/// @param[in,out] card the card
-/// @param item the queue's row
-void apply_queue(first_run::Card& card, const content::DownloadView& item) {
-    switch (item.state) {
-    case content::DownloadState::waiting:
-    case content::DownloadState::asking:
-    case content::DownloadState::challenge:
-    case content::DownloadState::downloading:
-    case content::DownloadState::paused_for_match:
-        card.pack = first_run::PackState::downloading;
-        set_pack_progress(card, item.done, item.target.size);
-        break;
-    case content::DownloadState::verifying:
-    case content::DownloadState::handing_over:
-    case content::DownloadState::installing:
-    case content::DownloadState::done:
-        card.pack = first_run::PackState::checking;
-        break;
-    case content::DownloadState::failed:
-    case content::DownloadState::cancelled:
-        card.pack = first_run::PackState::failed;
-        card.failure = looked_up(content::failure_text(item.failure));
-        break;
-    }
-}
-
-/// Reads the queue's row for a pack, when one is there.
-///
-/// @param offers the catalogues
-/// @param tag the pack's tag
 /// @param check_registry true while `--check-first-run` may read its own registry
-/// @param[out] item the row; unchanged when there is none
-/// @return true when the queue holds it
-bool queued_pack(
-    const LanguageOffers& offers,
-    std::string_view tag,
-    bool check_registry,
-    content::DownloadView& item
-) {
-    if (!offers.downloads)
-        return false;
-    const std::vector<content::DownloadView> items = offers.downloads->view();
-    for (const content::DownloadView& queued : items) {
-        const bool core_prime = queued.target.registry == kCorePrime;
-        const bool check = check_registry && queued.target.registry == kCheckRegistry;
-        if ((!core_prime && !check) || !same_language_tag(queued.target.key, tag))
-            continue;
-        item = queued;
-        return true;
-    }
-    return false;
-}
-
-/// Tells whether two cards show the same thing.
-///
-/// @param earlier a card
-/// @param later a card
-/// @return true when they do
-bool same_language_card(const first_run::Card& earlier, const first_run::Card& later) {
-    return earlier.tag == later.tag && earlier.own_name == later.own_name &&
-           earlier.english_name == later.english_name && earlier.kind == later.kind &&
-           earlier.pack == later.pack && earlier.current == later.current &&
-           earlier.size_text == later.size_text &&
-           earlier.progress_done_text == later.progress_done_text &&
-           earlier.progress_size_text == later.progress_size_text &&
-           earlier.progress_done == later.progress_done &&
-           earlier.progress_whole == later.progress_whole && earlier.failure == later.failure;
+/// @return its id; empty for players
+std::string_view check_registry_id(bool check_registry) noexcept {
+    return check_registry ? content::language_check_registry : std::string_view{};
 }
 
 /// Rebuilds the language cards from the built-ins, the installed packs and the catalogue.
-///
-/// The selected card stays the one the player was on. The first list, and a
-/// list whose shape changed, puts that card in the centre with no move.
 ///
 /// @param[in,out] session the language step
 /// @param[in,out] offers the catalogues
@@ -1499,124 +1367,32 @@ bool refresh_language_cards(
     if (offers.filled && catalogue_generation == offers.seen_catalogue &&
         download_generation == offers.seen_downloads)
         return false;
+    offers.seen_catalogue = catalogue_generation;
+    offers.seen_downloads = download_generation;
 
     const std::shared_ptr<const content::Snapshot> catalogues =
         offers.service ? offers.service->snapshot() : nullptr;
-    const bool online = catalogues ? downloads_on(*catalogues, offers.values) : true;
-    const first_run::CatalogueNote note =
-        setup_catalogue_note(catalogues.get(), online, check_registry);
-
-    std::string kept;
-    if (session.carousel.selected >= 0 &&
-        static_cast<std::size_t>(session.carousel.selected) < session.model.cards.size())
-        kept = session.model.cards[static_cast<std::size_t>(session.carousel.selected)].tag;
-
-    std::vector<first_run::Card> built;
-    for (const languages::Language* language : languages::known_languages()) {
-        if (language == nullptr || language->source != languages::Source::built_in)
-            continue;
-        first_run::Card card;
-        card.tag = std::string(language->tag);
-        card.own_name = std::string(language->endonym);
-        card.english_name = std::string(language->english_name);
-        card.kind = first_run::CardKind::built_in;
-        card.current = same_language_tag(card.tag, shown);
-        built.push_back(std::move(card));
-    }
-    for (const languages::Language* language : languages::known_languages()) {
-        if (language == nullptr || language->source != languages::Source::installed)
-            continue;
-        if (!languages::playable(*language))
-            continue;
-        first_run::Card card;
-        card.tag = std::string(language->tag);
-        card.own_name = std::string(language->endonym);
-        card.english_name = std::string(language->english_name);
-        card.kind = first_run::CardKind::installed;
-        card.current = same_language_tag(card.tag, shown);
-        built.push_back(std::move(card));
-    }
-    if (catalogues) {
-        for (const content::Entry& listed : catalogues->entries) {
-            if (listed.package == nullptr || listed.package->kind != catalogue::Kind::oalang)
-                continue;
-            const bool core_prime = listed.registry == kCorePrime;
-            const bool check = check_registry && listed.registry == kCheckRegistry;
-            if (!core_prime && !check)
-                continue;
-            const catalogue::Package& package = *listed.package;
-            if (package.id.empty())
-                continue;
-            bool already = false;
-            for (const first_run::Card& card : built) {
-                if (same_language_tag(card.tag, package.id))
-                    already = true;
-            }
-            if (already)
-                continue;
-            const languages::Language* known = languages::find_by_tag(package.id);
-            if (known != nullptr && languages::playable(*known))
-                continue;
-            first_run::Card card;
-            card.tag = package.id;
-            card.english_name = catalogue_english_name(package.id, package.english_name);
-            card.own_name = package.name.empty() ? card.english_name : package.name;
-            card.kind = first_run::CardKind::pack;
-            card.current = same_language_tag(card.tag, shown);
-            card.size_text = settings::download_size_text(package.size);
-            if (first_run::packs_offline(note)) {
-                card.pack = first_run::PackState::offline;
-            } else {
-                content::DownloadView item;
-                if (queued_pack(offers, card.tag, check_registry, item)) {
-                    apply_queue(card, item);
-                    if (offers.download_item == 0 || same_language_tag(card.tag, kept))
-                        offers.download_item = item.item;
-                } else if (same_language_tag(offers.pending_failure_tag, card.tag)) {
-                    card.pack = first_run::PackState::failed;
-                    card.failure = offers.pending_failure;
-                }
-            }
-            built.push_back(std::move(card));
-        }
-    }
-
-    bool changed = note != session.model.catalogue || built.size() != session.model.cards.size();
-    for (std::size_t at = 0; !changed && at < built.size(); ++at)
-        changed = !same_language_card(built[at], session.model.cards[at]);
-    offers.seen_catalogue = catalogue_generation;
-    offers.seen_downloads = download_generation;
-    if (!changed && offers.filled)
-        return false;
-
-    int32_t chosen = 0;
-    const auto count = static_cast<int32_t>(built.size());
-    bool found = false;
-    if (!kept.empty()) {
-        for (int32_t at = 0; at < count; ++at) {
-            if (same_language_tag(built[static_cast<std::size_t>(at)].tag, kept)) {
-                chosen = at;
-                found = true;
-                break;
-            }
-        }
-    }
-    if (!found) {
-        for (int32_t card_at = 0; card_at < count; ++card_at) {
-            if (built[static_cast<std::size_t>(card_at)].current)
-                chosen = card_at;
-        }
-    }
-    const bool snap =
-        !offers.filled || chosen != session.carousel.selected || session.carousel.count != count;
-    session.model.cards = std::move(built);
-    session.model.catalogue = note;
-    session.carousel.selected = chosen;
-    first_run::bind(session);
-    if (snap)
-        kit::carousel_settle(session.carousel);
+    const std::string_view check = check_registry_id(check_registry);
+    const first_run::CatalogueNote note = content::language_catalogue_note(
+        catalogues.get(), content::language_downloads_on(catalogues.get(), offers.values), check
+    );
+    const auto offered = catalogues ? content::offered_languages(*catalogues)
+                                    : std::vector<content::OfferedLanguage>{};
+    const auto queue =
+        offers.downloads ? offers.downloads->view() : std::vector<content::DownloadView>{};
+    const content::LanguageCardFacts facts{
+        .shown = shown,
+        .offered = offered,
+        .queue = queue,
+        .check_registry = check,
+        .failed_tag = offers.pending_failure_tag,
+        .failure = offers.pending_failure,
+        .offline = first_run::packs_offline(note),
+    };
+    const bool changed =
+        content::show_language_cards(session, content::language_cards(facts), note, !offers.filled);
     offers.filled = true;
-    return true;
+    return changed;
 }
 
 /// Queues a pack. A refusal is kept on the card until a download replaces it.
@@ -1679,41 +1455,28 @@ void queue_language_pack(LanguageOffers& offers, std::string_view tag) {
         }
         offers.downloads->set_install_id(registry_id, id);
     }
-    const std::optional<uint64_t> queued =
-        offers.downloads->queue(std::move(*target), content::DownloadReason::install, &why);
-    if (!queued) {
+    if (!offers.downloads->queue(std::move(*target), content::DownloadReason::install, &why))
         refuse(why.empty() ? "the catalogue has no such package" : why);
-        return;
-    }
-    offers.download_item = *queued;
 }
 
 /// Queues a failed pack again, or starts it when the queue has dropped it.
 ///
 /// @param[in,out] offers the catalogues
 /// @param session the language step
-void retry_language_pack(LanguageOffers& offers, const first_run::Session& session) {
-    const int32_t picked = session.carousel.selected;
-    if (picked < 0 || static_cast<std::size_t>(picked) >= session.model.cards.size())
+/// @param check_registry true while `--check-first-run` may read its own registry
+void retry_language_pack(
+    LanguageOffers& offers, const first_run::Session& session, bool check_registry
+) {
+    const first_run::Card* const card = content::centred_language(session);
+    if (card == nullptr)
         return;
-    const std::string tag = session.model.cards[static_cast<std::size_t>(picked)].tag;
     offers.pending_failure.clear();
     offers.pending_failure_tag.clear();
     forget_language_view(offers);
-    if (offers.downloads) {
-        const std::vector<content::DownloadView> items = offers.downloads->view();
-        for (const content::DownloadView& item : items) {
-            if (!same_language_tag(item.target.key, tag))
-                continue;
-            if (item.state != content::DownloadState::failed &&
-                item.state != content::DownloadState::cancelled)
-                continue;
-            offers.downloads->retry(item.item);
-            offers.download_item = item.item;
-            return;
-        }
-    }
-    queue_language_pack(offers, tag);
+    if (!offers.downloads || !content::retry_language_download(
+                                 *offers.downloads, session, check_registry_id(check_registry)
+                             ))
+        queue_language_pack(offers, card->tag);
 }
 
 /// Opens the centred card's language.
@@ -1724,14 +1487,13 @@ void retry_language_pack(LanguageOffers& offers, const first_run::Session& sessi
 void apply_selected_language(
     first_run::Session& session, const Options& options, std::string& shown
 ) {
-    const int32_t picked = session.carousel.selected;
-    if (picked < 0 || static_cast<std::size_t>(picked) >= session.model.cards.size())
+    const first_run::Card* const card = content::centred_language(session);
+    if (card == nullptr)
         return;
-    const first_run::Card& card = session.model.cards[static_cast<std::size_t>(picked)];
-    const languages::Language* known = languages::find_by_tag(card.tag);
+    const languages::Language* known = languages::find_by_tag(card->tag);
     if (known == nullptr || !languages::playable(*known))
         return;
-    apply_early_language(card.tag);
+    apply_early_language(card->tag);
     write_preference(options, settings::key::language, known->tag);
     shown = std::string(known->tag);
     for (first_run::Card& other : session.model.cards)
@@ -3111,12 +2873,14 @@ SetupBefore run_setup_before_game(
             show_game_step();
             break;
         case first_run::Ask::cancel_download:
-            if (offers.downloads && offers.download_item != 0)
-                offers.downloads->cancel(offers.download_item);
+            if (offers.downloads)
+                content::cancel_language_download(
+                    *offers.downloads, session, check_registry_id(options.check_first_run)
+                );
             forget_language_view(offers);
             break;
         case first_run::Ask::retry_download:
-            retry_language_pack(offers, session);
+            retry_language_pack(offers, session, options.check_first_run);
             break;
         case first_run::Ask::choose_on:
         case first_run::Ask::choose_off:
@@ -3739,22 +3503,6 @@ void setup_gather_kingdoms(
             gather_kingdoms_path(found, folder, request.player, {}, home);
     }
     std::ignore = append_ranked(offer, memory, std::move(found), true);
-}
-
-first_run::CatalogueNote
-setup_catalogue_note(const content::Snapshot* catalogues, bool online, bool check_registry) {
-    bool readable = false;
-    bool reading = false;
-    if (catalogues != nullptr) {
-        for (const content::RegistryView& listed : catalogues->registries) {
-            const std::string& id = listed.registry.descriptor.id;
-            if (id != kCorePrime && !(check_registry && id == kCheckRegistry))
-                continue;
-            readable = readable || (listed.catalogue != nullptr && listed.last_error.empty());
-            reading = reading || listed.refreshing;
-        }
-    }
-    return first_run::catalogue_note(online, readable, reading);
 }
 
 void setup_release_located() {

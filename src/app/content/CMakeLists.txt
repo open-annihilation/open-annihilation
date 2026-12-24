@@ -5,12 +5,13 @@
 # them, which installed packages a catalogue has a newer release of, the
 # player's edits to the registries, the download settings kept in
 # preferences, the download queue, what joins it to the installer, and the
-# packages' badge pictures. No SDL.
+# packages' badge pictures, and the cards the setup's language step shows.
+# No SDL.
 # The game does not read a registry's download counts.
 add_library(oa-app-content src/service.cpp src/worker.cpp src/refresh.cpp src/cache.cpp
   src/updates.cpp src/registries_edit.cpp src/settings.cpp src/download_api.cpp
   src/download.cpp src/demo_download.cpp src/library.cpp src/library_packages.cpp src/pictures.cpp
-  src/session.cpp src/offers.cpp)
+  src/session.cpp src/offers.cpp src/language_cards.cpp)
 add_library(oa::app::content ALIAS oa-app-content)
 target_include_directories(oa-app-content PUBLIC include)
 target_include_directories(oa-app-content PRIVATE src)
@@ -19,7 +20,7 @@ target_compile_features(oa-app-content PUBLIC cxx_std_20)
 target_link_libraries(oa-app-content
   PUBLIC oa-data-registry oa-data-catalogue oa-netgame-http oa-formats-url oa-options
     oa-app-package-install oa-platform-preferences oa-ui-engine-settings oa-app-mod-profile
-    oa-app-game-directory oa-ui-game-files oa-ui-library
+    oa-app-game-directory oa-ui-game-files oa-ui-library oa-ui-first-run
     oa-data-mutator-library oa-data-brain-library oa-data-key-library oa-ui-key-bindings
     oa-formats-oamut oa-formats-oabrain oa-formats-oakeys oa-data-input-actions
   PRIVATE oa-app-game-files oa-data-languages oa-formats-oamod oa-formats-json oa-platform-shims
@@ -106,6 +107,13 @@ if(BUILD_TESTING)
   add_test(NAME app-content-library-packages COMMAND oa-app-content-library-packages-test)
   set_tests_properties(app-content-library-packages PROPERTIES TIMEOUT 60)
 
+  # The language step's cards and the note over them. No network.
+  add_executable(oa-app-content-language-cards-test tests/language_cards_test.cpp)
+  target_link_libraries(oa-app-content-language-cards-test
+    PRIVATE oa-app-content oa-ui-first-run oa-data-languages oa-test-support)
+  add_test(NAME app-content-language-cards COMMAND oa-app-content-language-cards-test)
+  set_tests_properties(app-content-language-cards PROPERTIES TIMEOUT 30)
+
   if(TARGET oa-app-startup-windows)
     add_executable(oa-app-content-demo-screens-test tests/demo_screens_test.cpp)
     target_link_libraries(oa-app-content-demo-screens-test PRIVATE oa-app-content
@@ -124,7 +132,7 @@ if(BUILD_TESTING)
 
     # What each game's row tells the start-up: which demo a start plays, and
     # what the game files screen leaves out. Kingdoms' places, copied and
-    # checked through its row, and what the language step says of its list.
+    # checked through its row.
     add_executable(oa-app-game-rows-test tests/game_rows_test.cpp)
     target_link_libraries(oa-app-game-rows-test PRIVATE oa-app-startup-windows
       oa-app-content oa-platform-shims oa-test-support SDL3::SDL3)
@@ -151,7 +159,8 @@ if(BUILD_TESTING)
         oa-app-content-test oa-app-content-updates-test oa-app-content-registries-test
         oa-app-content-download-api-test oa-app-content-downloads-test
         oa-app-content-demo-test oa-app-content-library-test
-        oa-app-content-library-packages-test oa-app-content-pictures-test)
+        oa-app-content-library-packages-test oa-app-content-pictures-test
+        oa-app-content-language-cards-test)
       add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} "-DDLLS=$<TARGET_RUNTIME_DLLS:${target}>"
           "-DDEST=$<TARGET_FILE_DIR:${target}>" -P "${PROJECT_SOURCE_DIR}/tools/copy_runtime.cmake")

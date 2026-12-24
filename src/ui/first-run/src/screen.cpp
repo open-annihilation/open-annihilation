@@ -1141,9 +1141,7 @@ void lay_online(
     const int32_t width = frame.area.width;
     const int32_t height = frame.area.height;
     std::vector<kit::ControlId> order;
-    // The tour opens on this step, so it has no Back there.
-    const bool back_enabled = step_before(Step::online, session.model.walk).has_value();
-    add_chrome(scene, order, session, width, height, back_enabled, true, nullptr);
+    add_chrome(scene, order, session, width, height, true, true, nullptr);
     const Band band = content_band(width, height);
 
     const std::string heading = show("Downloads, updates and a number only you hold");

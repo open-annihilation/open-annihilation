@@ -33,6 +33,12 @@ and key layout its facts. Total Annihilation's own feed calls the same
 readers from its worker; Kingdoms' Library calls the function itself, with
 the facts of its game surface.
 
+`oa/app/content/language_cards.hpp` makes the cards of the first-run setup's
+language step for the setup before a game and for each game's welcome: the
+built-in languages, the installed packs and the packs Core Prime offers,
+each with its download. A game that draws only in its own fonts, as Kingdoms
+does, asks for the languages those fonts hold.
+
 `Session` (`oa/app/content/session.hpp`) holds one game's registries and
 download queue. It hands a finished download to the installer's inbox and
 gives the queue what the installer reports. Total Annihilation's runtime and

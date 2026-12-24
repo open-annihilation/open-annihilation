@@ -19,6 +19,7 @@
 
 #include "oa/data/defs/asset_files.hpp"
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/language_cards.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/data/catalogue/catalogue.hpp"
@@ -432,20 +433,6 @@ bool registry_downloads_on(
     return true;
 }
 
-/// The English name a catalogue entry shows when it names none.
-///
-/// @param tag the pack's tag
-/// @param named the catalogue's English name; empty when it names none
-/// @return the name
-std::string catalogue_english_name(std::string_view tag, std::string_view named) {
-    if (!named.empty())
-        return std::string(named);
-    if (const languages::Language* known = languages::find_by_tag(tag);
-        known != nullptr && !known->english_name.empty())
-        return std::string(known->english_name);
-    return std::string(tag);
-}
-
 } // namespace
 
 void Runtime::register_available_languages() {
@@ -481,7 +468,8 @@ void Runtime::refresh_available_languages() {
             pack.reviewed = listed.reviewed;
             pack.entry.tag = package.id;
             pack.entry.endonym = package.name;
-            pack.entry.english_name = catalogue_english_name(package.id, package.english_name);
+            pack.entry.english_name =
+                content::language_english_name(package.id, package.english_name);
             pack.entry.word = package.word.empty() ? package.id : package.word;
             if (package.locales.empty())
                 pack.entry.locales.push_back(package.id);

@@ -97,7 +97,6 @@ std::span<const Step> steps_of(Walk walk) noexcept {
         Step::language, Step::game, Step::copying, Step::online, Step::buttons
     };
     static constexpr std::array install{Step::game, Step::copying};
-    static constexpr std::array tour{Step::online, Step::buttons};
     switch (walk) {
     case Walk::welcome:
         return welcome;
@@ -105,8 +104,6 @@ std::span<const Step> steps_of(Walk walk) noexcept {
         return setup;
     case Walk::install:
         return install;
-    case Walk::tour:
-        return tour;
     }
     return welcome;
 }
@@ -142,8 +139,6 @@ StepPlace step_place(Step step, Walk walk) noexcept {
             return {1, 3, "WELCOME"};
         }
     }
-    if (walk == Walk::tour)
-        return step == Step::buttons ? StepPlace{2, 2, "THE MAIN MENU"} : StepPlace{1, 2, "ONLINE"};
     if (walk == Walk::install && step == Step::game)
         return {1, 2, "THE GAME"};
     if (walk == Walk::install && step == Step::copying)

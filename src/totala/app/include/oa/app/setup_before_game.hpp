@@ -218,15 +218,6 @@ void setup_gather_kingdoms(
     const GatherRequest& request, oa::ui::first_run::GameOffer& offer, Gathered& gathered
 );
 
-/// Says what the language step tells of the catalogue its packs come from.
-///
-/// @param catalogues the snapshot; null when no catalogue can be opened
-/// @param online downloads are on
-/// @param check_registry the registry of --check-first-run counts too
-/// @return none once a catalogue was read, reading while one is fetched
-[[nodiscard]] oa::ui::first_run::CatalogueNote
-setup_catalogue_note(const content::Snapshot* catalogues, bool online, bool check_registry);
-
 /// Ends access a system picker gave, after a copy no longer reads the place.
 void setup_release_located();
 

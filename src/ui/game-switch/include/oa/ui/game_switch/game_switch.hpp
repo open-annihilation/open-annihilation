@@ -203,6 +203,10 @@ struct SwitchHooks {
     const oa::ui::settings::ProfileSettings* settings{};
     /// The operating system's language, which System default names. Null names English.
     const oa::data::languages::Language* system_language{};
+    /// Tells whether the setup before the game has asked for the language on
+    /// this start, so that the game's welcome goes on after that step. Null:
+    /// it has not.
+    bool (*language_asked)(){};
     /// Applies accepted changes, the interface language among them. Null
     /// leaves them local to the dialog.
     void (*accept_settings)(void*, const engine_settings::EngineSettings&, bool restored){};

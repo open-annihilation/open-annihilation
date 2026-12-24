@@ -6,11 +6,16 @@
 
 Each run starts with a profile that has finished Total Annihilation's welcome
 and none of Kingdoms'. --first-run asks for the tour, which a run nobody
-watches does not show by itself. The online features step covers the menu.
-The buttons step leaves the two OA buttons as the menu draws them, darkens
-the menu around them, and names both on a card. Start playing and Skip leave
+watches does not show by itself. The language and online features steps
+cover the menu, and every step says which of three it is. The buttons step
+leaves the two OA buttons as the menu draws them, darkens the menu around
+them, and names both on a card. Start playing and Skip leave
 a menu whose buttons work, and the next start of the same profile shows no
-tour. SHOW AGAIN in Settings brings it back.
+tour. A language chosen on the first step is the game's from there on, and so
+is a pack that a registry on 127.0.0.1 serves, once it has arrived. Until
+then the language step takes no press on Next. With online features turned off
+the language step says that packs stay offline. SHOW AGAIN in Settings brings
+the tour back.
 """
 
 import argparse
@@ -28,6 +33,7 @@ from battle_steps import click, key
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "tools"))
 import native_offline
+import native_pack_registry as packs
 
 ENTER = key(13, 40)
 ESCAPE = key(27, 41)
@@ -35,18 +41,45 @@ ESCAPE = key(27, 41)
 GEAR = click(604, 36)
 BOOKS = click(544, 36)
 MENU = (640, 480)
-WINDOWS = ((640, 480), (1280, 960), (1920, 1080))
+WINDOWS = ((640, 480), (1280, 960), (1920, 1080), (2560, 1080))
 FORCED = ("--first-run",)
 TOTALA = '"open-annihilation.first-run" "done"'
 KINGDOMS = '"open-annihilation.kingdoms.first-run" "done"'
+GERMAN_STORED = '"open-annihilation.language" "de"'
+CHOSEN = "first-run.language.next"
+GERMAN = "first-run.language.card.de"
+CHOOSE_IN_GERMAN = "Wähle deine Sprache."
+ONLINE_IN_GERMAN = "Downloads, Updates und eine Zahl, die nur du hast"
+OFFLINE = "Downloads are off, so language packs stay offline."
 NEXT = "first-run.online.next"
+BACK_OF_LANGUAGE = "first-run.language.back"
+ONLINE_BACK = "first-run.online.back"
 SKIP = "first-run.online.skip"
 TURN_ON = "first-run.online.on"
+NOT_NOW = "first-run.online.not-now"
 START = "first-run.buttons.start"
 BACK = "first-run.buttons.back"
+# A pack in the game's own letters, which has none of the interface's words.
+PACK, PACK_NAME = "en-XA", "Ridge English"
+PACK_CARD = "first-run.language.card.en-xa"
+PACK_STORED = f'"open-annihilation.language" "{PACK}"'
+MANIFEST = f"""oalang: 1
+tag: {PACK}
+name: {PACK_NAME}
+english-name: {PACK_NAME}
+word: Ridge
+version: "1.0"
+locales: [{PACK}]
+supportedGames: [totala, kingdoms]
+fallbacks: []
+text: {{needs: game-fonts}}
+requires: {{engine: ">= 0.0.1"}}
+"""
 # The title of each button's card.
 CARDS = ("Library", "Settings")
-HINT = "Walk through online features and the OA buttons again."
+HINT = "Walk through the language, online features and the OA buttons again."
+LANGUAGE, ONLINE, BUTTONS = (
+    "showing step " + step for step in ("language", "online", "buttons"))
 # The drawn icon is this many points in from the button's edge, and the ring
 # around it is drawn on the icon's outer points.
 INSET = 10
@@ -119,7 +152,8 @@ def profile(*lines):
     return native_offline.preferences_text() + "".join(line + "\n" for line in lines)
 
 
-def play(command, keep, window, name, steps, options=FORCED, stored=profile(TOTALA)):
+def play(command, keep, window, name, steps, options=FORCED, stored=profile(TOTALA),
+         prepare=None):
     """Run the steps in a window, one a frame, and return what it showed."""
     size = "x".join(map(str, window))
     name = f"{size}, {name}"
@@ -132,6 +166,8 @@ def play(command, keep, window, name, steps, options=FORCED, stored=profile(TOTA
         ]}), encoding="utf-8")
         preferences = home / "preferences.conf"
         preferences.write_text(stored, encoding="utf-8")
+        if prepare:
+            prepare(home)
         picture = home / "window.ppm"
         environment = dict(
             os.environ, HOME=folder, XDG_DATA_HOME=str(home / "data"),
@@ -196,18 +232,22 @@ def check_window(command, keep, window):
 
     plain = run("no tour", options=())
     plain.require(screens=[], tour=[])
-    online = run("online features")
-    online.require(screens=["oa_first_run"], tour=["showing step online"])
-    for button in ("library", "settings"):
-        place = plain.in_window(button, 0)
-        if online.block(*place) == plain.block(*place):
-            online.fail(f"the menu's {button} button still shows")
-    require_marks(online, absent=[KINGDOMS])
+    language = run("language")
+    language.require(screens=["oa_first_run"], tour=[LANGUAGE])
+    walk = [language.press(CHOSEN)]
+    online = run("online features", *walk)
+    online.require(screens=["oa_first_run"], tour=[LANGUAGE, ONLINE])
+    for step in (language, online):
+        for button in ("library", "settings"):
+            place = plain.in_window(button, 0)
+            if step.block(*place) == plain.block(*place):
+                step.fail(f"the menu's {button} button still shows")
+        require_marks(step, absent=[KINGDOMS])
 
-    walk = [online.press(TURN_ON), online.press(NEXT)]
+    walk += [online.press(TURN_ON), online.press(NEXT)]
     buttons = run("buttons", *walk)
-    both = ["showing step online", "showing step buttons"]
-    buttons.require(screens=["oa_first_run"], tour=both)
+    every = [LANGUAGE, ONLINE, BUTTONS]
+    buttons.require(screens=["oa_first_run"], tour=every)
     require_spotlight(buttons, plain)
     # The choice is stored on Next; the tour is done only at its end.
     require_marks(buttons, TOTALA, '"open-annihilation.content-updates" "automatically"',
@@ -215,11 +255,11 @@ def check_window(command, keep, window):
 
     walk.append(buttons.press(START))
     played = run("start playing", *walk)
-    played.require(screens=["oa_first_run", "mainmenu1"], tour=both)
+    played.require(screens=["oa_first_run", "mainmenu1"], tour=every)
     require_marks(played, TOTALA, KINGDOMS)
     # The menu is the one without a tour, and its buttons take a press.
     used = run("library", *walk, BOOKS)
-    used.require(screens=["oa_first_run", "mainmenu1", "oa_library"], tour=both)
+    used.require(screens=["oa_first_run", "mainmenu1", "oa_library"], tour=every)
     # The next start of the profile that Start playing left.
     again = run("second start", GEAR, options=(), stored=played.stored)
     again.require(screens=["oa_settings"], tour=["not showing: done"])
@@ -232,30 +272,120 @@ def check_ways(command, keep):
     def run(name, *steps, **start):
         return play(command, keep, window, name, steps, **start)
 
-    online = run("ways: online")
-    skipped = run("ways: skip", online.press(SKIP), GEAR)
+    language = run("ways: language")
+    chosen = language.press(CHOSEN)
+    online = run("ways: online", chosen)
+    skipped = run("ways: skip", chosen, online.press(SKIP), GEAR)
     skipped.require(screens=["oa_first_run", "mainmenu1", "oa_settings"],
-                    tour=["showing step online"])
+                    tour=[LANGUAGE, ONLINE])
     require_marks(skipped, TOTALA, KINGDOMS, '"open-annihilation.update-check" "never"')
 
     # Next stores the whole choice where only part of it was stored.
-    partly = run("ways: partly on", online.press(NEXT), stored="".join(
+    partly = run("ways: partly on", chosen, online.press(NEXT), stored="".join(
         (native_offline.preferences_text("library"), TOTALA, "\n")))
-    partly.require(tour=["showing step online", "showing step buttons"])
+    partly.require(tour=[LANGUAGE, ONLINE, BUTTONS])
     require_marks(partly, '"open-annihilation.content-updates" "automatically"',
                   '"open-annihilation.update-check" "automatically"')
 
-    # Escape has nothing to go back to on the first step and ends the last.
-    walk = [ESCAPE, online.press(NEXT)]
+    # Escape and Back have nothing to go back to on the first step, and Escape ends the last.
+    walk = [ESCAPE, language.press(BACK_OF_LANGUAGE), chosen, online.press(NEXT)]
     last = run("ways: keys", *walk, ESCAPE)
     last.require(screens=["oa_first_run", "mainmenu1"],
-                 tour=["showing step online", "showing step buttons"])
+                 tour=[LANGUAGE, ONLINE, BUTTONS])
     require_marks(last, KINGDOMS, '"open-annihilation.content-updates" "never"')
     back = run("ways: back", *walk, last.press(BACK))
-    back.require(screens=["oa_first_run"], tour=[
-        "showing step online", "showing step buttons", "showing step online"])
+    back.require(screens=["oa_first_run"], tour=[LANGUAGE, ONLINE, BUTTONS, ONLINE])
+    first = run("ways: back to the language", chosen, online.press(ONLINE_BACK))
+    first.require(screens=["oa_first_run"], tour=[LANGUAGE, ONLINE, LANGUAGE])
     entered = run("ways: enter", *walk, ENTER)
     entered.require(screens=["oa_first_run", "mainmenu1"], tour=last.tour)
+
+
+def check_language(command, keep):
+    """A language chosen on the first step, on the steps after it and in the game."""
+    def run(name, *steps, **start):
+        return play(command, keep, WINDOWS[0], name, steps, **start)
+
+    language = run("languages: first")
+    german = [language.press(GERMAN), []]
+    turned = run("languages: turned", *german)
+    if CHOOSE_IN_GERMAN not in turned.lines:
+        turned.fail("the step does not speak the language in its middle")
+    require_marks(turned, absent=[GERMAN_STORED])
+    german.append(turned.press(CHOSEN))
+    online = run("languages: online", *german)
+    require_marks(online, GERMAN_STORED)
+    if ONLINE_IN_GERMAN not in " ".join(online.lines):
+        online.fail("online features are not in the language chosen")
+    # The next start has it in the middle, and shows its menu in it.
+    later = run("languages: next start", stored=online.stored)
+    if CHOOSE_IN_GERMAN not in later.lines:
+        later.fail("the next start does not open on the language chosen")
+
+
+def check_online_off(command, keep):
+    """Not now on online features, and what the language step then says of packs."""
+    def run(name, *steps):
+        return play(command, keep, WINDOWS[0], name, steps)
+
+    language = run("off: language")
+    walk = [language.press(CHOSEN)]
+    online = run("off: online", *walk)
+    walk += [online.press(NOT_NOW), online.press(NEXT)]
+    buttons = run("off: buttons", *walk)
+    walk += [buttons.press(BACK), online.press(ONLINE_BACK)]
+    back = run("off: back to the language", *walk)
+    back.require(tour=[LANGUAGE, ONLINE, BUTTONS, ONLINE, LANGUAGE])
+    if OFFLINE not in " ".join(back.lines):
+        back.fail("the language step does not say that downloads are off")
+
+
+def check_pack(command, keep, tool):
+    """A pack asked for on the first step, and Next pressed while it downloads."""
+    with tempfile.TemporaryDirectory() as folder:
+        work = Path(folder) / "registry"
+        source = Path(folder) / PACK
+        work.mkdir()
+        source.mkdir()
+        (source / "language.yaml").write_text(MANIFEST, encoding="utf-8")
+        facts = {"english_name": PACK_NAME, "word": "Ridge", "locales": [PACK], "fallbacks": [],
+                 "needs": "game-fonts", "supportedGames": ["totala", "kingdoms"],
+                 "requires": {"engine": ">= 0.0.1"}}
+        registry = packs.PackRegistry(
+            tool, work, [(source, "oalang", PACK_NAME, facts)], registry="ridge")
+
+        def prepare(home):
+            """Adds the registry to the player's folder, which is beside the preferences."""
+            registry.add_to(home / "Open Annihilation")
+
+        def run(name, *steps):
+            return play(command, keep, WINDOWS[0], name, steps,
+                        options=(*FORCED, "--check-first-run"), prepare=prepare,
+                        stored="".join((native_offline.preferences_text().replace(
+                            '"open-annihilation.content-updates" "never"',
+                            '"open-annihilation.content-updates" "automatically"'),
+                            TOTALA, "\n")))
+
+        try:
+            opened = run("pack: offered")
+            if PACK_CARD not in opened.controls:
+                opened.fail("the pack is not offered")
+            # A press turns to the card, and a press in the middle takes it.
+            turned = run("pack: turned to", opened.press(PACK_CARD), [])
+            require_marks(turned, absent=[PACK_STORED])
+            get = turned.press(PACK_CARD)
+            walk = [opened.press(PACK_CARD), []]
+            # Next in the frame that asks for the pack comes before a byte of it, and
+            # is not taken. The game then changes with nothing more pressed.
+            asked = [*walk, get + turned.press(CHOSEN), []]
+            waited = run("pack: next while it downloads", *asked)
+            waited.require(tour=[LANGUAGE])
+            require_marks(waited, PACK_STORED)
+            went_on = run("pack: next once it is here", *asked, turned.press(CHOSEN), [])
+            went_on.require(tour=[LANGUAGE, ONLINE])
+            require_marks(went_on, PACK_STORED)
+        finally:
+            registry.close()
 
 
 def check_again(command, keep):
@@ -267,14 +397,14 @@ def check_again(command, keep):
     pages = run("again: settings", GEAR, **done)
     system = pages.press("settings.nav.system")
     page = run("again: system", GEAR, system, **done)
-    # The row's hint names the tour's own two steps.
+    # The row's hint names the tour's steps.
     if HINT not in " ".join(page.lines):
         page.fail(f"Welcome setup's hint is not {HINT!r}")
     # The row's button is at its right.
     show = page.press("settings.first-run", from_right=20)
     accepted = run("again: show", GEAR, system, show, page.press("settings.ok"), [], **done)
     accepted.require(screens=["oa_settings", "mainmenu1", "oa_first_run"],
-                     tour=["not showing: done", "showing step online"])
+                     tour=["not showing: done", LANGUAGE])
     require_marks(accepted, TOTALA, absent=[KINGDOMS])
 
 
@@ -282,6 +412,7 @@ def main():
     """Check every window, and every way through the tour."""
     reader = argparse.ArgumentParser(description=__doc__)
     reader.add_argument("--keep", type=Path, help="a folder for the windows' pictures")
+    reader.add_argument("--tool", help="oa-tool, which packs and signs; no pack without it")
     reader.add_argument("command", nargs="+", help="the game and its arguments, after --")
     options = reader.parse_args()
     if options.keep:
@@ -290,7 +421,9 @@ def main():
         checks = [pool.submit(check_window, options.command, options.keep, window)
                   for window in WINDOWS]
         checks += [pool.submit(check, options.command, options.keep)
-                   for check in (check_ways, check_again)]
+                   for check in (check_ways, check_language, check_online_off, check_again)]
+        if options.tool:
+            checks.append(pool.submit(check_pack, options.command, options.keep, options.tool))
         for check in checks:
             check.result()
 

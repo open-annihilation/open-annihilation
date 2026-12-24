@@ -401,26 +401,31 @@ seem to pause there after the logo. The game adds no wait between the two.
 ## In Kingdoms
 
 The first time a player reaches the main menu of Total Annihilation:
-Kingdoms, the online features step and the buttons step show over it, as
-1 of 2 and 2 of 2. They are the same two steps, with the same words, in
-Kingdoms' colours, and the sample Library plays Kingdoms. The online
-features step fills the window. On the buttons step the menu shows, dimmed,
+Kingdoms, the welcome shows over it: the language, online features and the
+buttons, as 1 of 3 to 3 of 3. They are the same three steps, with the same
+words, in Kingdoms' colours, and the sample Library plays Kingdoms. The first
+two steps fill the window. On the buttons step the menu shows, dimmed,
 and the spotlight is around Kingdoms' own Library and Settings buttons, where the
 menu draws them at the window's size.
 
-The first step has no **Back**, and Escape does nothing there. **Skip**,
-or **Start playing** at the end, writes
+Kingdoms draws every word of the game in its own fonts, so the language step
+lists the built-in languages and the language packs those fonts can draw. A
+language chosen there is stored as the one chosen in
+[Settings](languages.md) is, and both games use it.
+
+After a setup before the game, which has asked for the language already, the
+welcome opens at online features, as 2 of 3, and **Back** returns to the
+language. **Back** is disabled on the language step, and Escape does nothing
+there. **Skip**, or **Start playing** at the end, writes
 `open-annihilation.kingdoms.first-run` as `done`. Total Annihilation keeps
 its own mark, `open-annihilation.first-run`, so a player who has finished
 one game's welcome still sees the other's once. Closing the game during the
-tour writes neither, and the next start shows it again.
+welcome writes neither, and the next start shows it again.
 
 **SHOW AGAIN** in Kingdoms' Settings clears Kingdoms' mark alone, and the
-tour opens over the main menu once Settings has closed. It has no language
-step: [the language](languages.md) is chosen in Settings. The hint there says
-"Walk through online features and the OA buttons again."
+welcome opens over the main menu once Settings has closed.
 
-`--first-run` shows the tour even when it is done. Without it, the tour
+`--first-run` shows the welcome even when it is done. Without it, the welcome
 stays hidden in a headless check, in a run that names `--preferences-file`,
 `--frames` or `--input-events`, and in an unattended run.
 

@@ -97,6 +97,9 @@ struct Launch : oa::app::GameStartFacts {
     /// Show the welcome tour at the main menu, even when it is done and in a
     /// run nobody watches.
     bool first_run{};
+    /// The welcome's language step also reads the packs of the registry a
+    /// check serves (oa::app::content::language_check_registry).
+    bool check_first_run{};
     /// Leave effects, music and movie sound off.
     bool mute{};
     /// Optional running skirmish at the instant the local outcome is decided.

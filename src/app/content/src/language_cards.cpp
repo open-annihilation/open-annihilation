@@ -1,0 +1,288 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+#include "oa/app/content/language_cards.hpp"
+
+#include "oa/app/content/settings.hpp"
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/ui/engine_settings.hpp"
+#include "oa/ui/engine_settings/dialog.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <utility>
+
+namespace oa::app::content {
+
+namespace first_run = ui::first_run;
+namespace languages = data::languages;
+namespace settings = ui::engine_settings;
+
+namespace {
+
+/// The progress bar's whole, so a large pack never narrows into a byte count.
+constexpr int32_t progress_whole = 1000;
+
+/// Tells whether two language tags match.
+bool same_tag(std::string_view tag, std::string_view other) noexcept {
+    return settings::language_notice_same_tag(tag, other);
+}
+
+/// Tells whether the language step reads a registry.
+///
+/// @param id the registry's id
+/// @param check_registry a check's own registry; empty for players
+/// @return true for the registry of the language packs and the check's
+bool reads_registry(std::string_view id, std::string_view check_registry) noexcept {
+    return id == online_features_registry || (!check_registry.empty() && id == check_registry);
+}
+
+/// Fills one card from a language the engine knows.
+first_run::Card
+card_from(const languages::Language& language, first_run::CardKind kind, std::string_view shown) {
+    first_run::Card card;
+    card.tag = std::string(language.tag);
+    card.own_name = std::string(language.endonym);
+    card.english_name = std::string(language.english_name);
+    card.kind = kind;
+    card.current = same_tag(card.tag, shown);
+    return card;
+}
+
+/// Scales a download into the card's progress bar.
+void set_progress(first_run::Card& card, uint64_t done, uint64_t size) {
+    card.progress_done_text = settings::download_size_text(done);
+    card.progress_size_text = settings::download_size_text(size);
+    if (size == 0)
+        return;
+    const double share = std::min(static_cast<double>(done) / static_cast<double>(size), 1.0);
+    card.progress_done = static_cast<int32_t>(std::lround(share * progress_whole));
+    card.progress_whole = progress_whole;
+}
+
+/// Puts a queued pack's state on its card.
+void show_download(first_run::Card& card, const DownloadView& item) {
+    switch (item.state) {
+    case DownloadState::waiting:
+    case DownloadState::asking:
+    case DownloadState::challenge:
+    case DownloadState::downloading:
+    case DownloadState::paused_for_match:
+        card.pack = first_run::PackState::downloading;
+        set_progress(card, item.done, item.target.size);
+        break;
+    case DownloadState::verifying:
+    case DownloadState::handing_over:
+    case DownloadState::installing:
+    case DownloadState::done:
+        card.pack = first_run::PackState::checking;
+        break;
+    case DownloadState::failed:
+    case DownloadState::cancelled:
+        card.pack = first_run::PackState::failed;
+        card.failure = std::string(languages::interface_text(failure_text(item.failure)));
+        break;
+    }
+}
+
+/// Returns the download of the card in the middle, when the queue holds one.
+std::optional<DownloadView> centred_download(
+    const Downloads& downloads, const first_run::Session& session, std::string_view check_registry
+) {
+    const first_run::Card* const card = centred_language(session);
+    if (card == nullptr)
+        return std::nullopt;
+    const auto queue = downloads.view();
+    const auto* const item =
+        language_download({.queue = queue, .check_registry = check_registry}, card->tag);
+    return item != nullptr ? std::optional(*item) : std::nullopt;
+}
+
+} // namespace
+
+std::string language_english_name(std::string_view tag, std::string_view named) {
+    if (!named.empty())
+        return std::string(named);
+    const languages::Language* known = languages::find_by_tag(tag);
+    return std::string(
+        known != nullptr && !known->english_name.empty() ? known->english_name : tag
+    );
+}
+
+std::vector<OfferedLanguage> offered_languages(const Snapshot& catalogues) {
+    std::vector<OfferedLanguage> offered;
+    for (const Entry& listed : catalogues.entries) {
+        if (listed.package == nullptr || listed.package->kind != data::catalogue::Kind::oalang ||
+            listed.package->id.empty())
+            continue;
+        const data::catalogue::Package& package = *listed.package;
+        offered.push_back(
+            {.registry = listed.registry,
+             .tag = package.id,
+             .own_name = package.name,
+             .english_name = language_english_name(package.id, package.english_name),
+             .bytes = package.size,
+             .game_fonts = package.needs == "game-fonts"}
+        );
+    }
+    return offered;
+}
+
+bool language_downloads_on(
+    const Snapshot* catalogues, const platform::preferences::Values& values
+) {
+    if (catalogues == nullptr)
+        return true;
+    for (const RegistryView& listed : catalogues->registries) {
+        const auto& descriptor = listed.registry.descriptor;
+        if (descriptor.id == online_features_registry)
+            return descriptor.install_id != data::registry::InstallIdUse::required ||
+                   read_install_id(values, online_features_registry).state != InstallIdState::off;
+    }
+    return true;
+}
+
+first_run::CatalogueNote
+language_catalogue_note(const Snapshot* catalogues, bool online, std::string_view check_registry) {
+    bool readable = false;
+    bool reading = false;
+    if (catalogues != nullptr) {
+        for (const RegistryView& listed : catalogues->registries) {
+            if (!reads_registry(listed.registry.descriptor.id, check_registry))
+                continue;
+            readable = readable || (listed.catalogue != nullptr && listed.last_error.empty());
+            reading = reading || listed.refreshing;
+        }
+    }
+    return first_run::catalogue_note(online, readable, reading);
+}
+
+const DownloadView* language_download(const LanguageCardFacts& facts, std::string_view tag) {
+    const DownloadView* newest = nullptr;
+    for (const DownloadView& queued : facts.queue)
+        if (reads_registry(queued.target.registry, facts.check_registry) &&
+            same_tag(queued.target.key, tag))
+            newest = &queued;
+    return newest;
+}
+
+std::vector<first_run::Card> language_cards(const LanguageCardFacts& facts) {
+    std::vector<first_run::Card> cards;
+    const auto add_known = [&](languages::Source source, first_run::CardKind kind) {
+        for (const languages::Language* language : languages::known_languages()) {
+            if (language == nullptr || language->source != source)
+                continue;
+            if (source == languages::Source::installed && !languages::playable(*language))
+                continue;
+            if (facts.game_fonts_only && language->needs != languages::TextNeeds::game_fonts)
+                continue;
+            cards.push_back(card_from(*language, kind, facts.shown));
+        }
+    };
+    add_known(languages::Source::built_in, first_run::CardKind::built_in);
+    add_known(languages::Source::installed, first_run::CardKind::installed);
+    for (const OfferedLanguage& pack : facts.offered) {
+        if (!reads_registry(pack.registry, facts.check_registry) ||
+            (facts.game_fonts_only && !pack.game_fonts))
+            continue;
+        const languages::Language* known = languages::find_by_tag(pack.tag);
+        if ((known != nullptr && languages::playable(*known)) ||
+            std::ranges::any_of(cards, [&pack](const first_run::Card& card) {
+                return same_tag(card.tag, pack.tag);
+            }))
+            continue;
+        first_run::Card card;
+        card.tag = pack.tag;
+        card.own_name = pack.own_name.empty() ? pack.english_name : pack.own_name;
+        card.english_name = pack.english_name;
+        card.kind = first_run::CardKind::pack;
+        card.current = same_tag(card.tag, facts.shown);
+        card.size_text = settings::download_size_text(pack.bytes);
+        if (facts.offline) {
+            card.pack = first_run::PackState::offline;
+        } else if (same_tag(facts.failed_tag, card.tag)) {
+            card.pack = first_run::PackState::failed;
+            card.failure = std::string(facts.failure);
+        } else if (const DownloadView* item = language_download(facts, card.tag)) {
+            show_download(card, *item);
+        }
+        cards.push_back(std::move(card));
+    }
+    return cards;
+}
+
+bool same_language_cards(
+    std::span<const first_run::Card> earlier, std::span<const first_run::Card> later
+) {
+    return std::ranges::equal(
+        earlier, later, [](const first_run::Card& left, const first_run::Card& right) {
+            return left.tag == right.tag && left.own_name == right.own_name &&
+                   left.english_name == right.english_name && left.kind == right.kind &&
+                   left.pack == right.pack && left.current == right.current &&
+                   left.size_text == right.size_text &&
+                   left.progress_done_text == right.progress_done_text &&
+                   left.progress_size_text == right.progress_size_text &&
+                   left.progress_done == right.progress_done &&
+                   left.progress_whole == right.progress_whole && left.failure == right.failure;
+        }
+    );
+}
+
+const first_run::Card* centred_language(const first_run::Session& session) noexcept {
+    const auto& cards = session.model.cards;
+    const int32_t selected = session.carousel.selected;
+    return selected >= 0 && static_cast<std::size_t>(selected) < cards.size()
+               ? &cards[static_cast<std::size_t>(selected)]
+               : nullptr;
+}
+
+bool show_language_cards(
+    first_run::Session& session,
+    std::vector<first_run::Card> cards,
+    first_run::CatalogueNote note,
+    bool first
+) {
+    if (!first && note == session.model.catalogue &&
+        same_language_cards(cards, session.model.cards))
+        return false;
+    const first_run::Card* const before = centred_language(session);
+    const std::string kept = before != nullptr ? before->tag : std::string();
+    auto chosen = std::ranges::find_if(cards, [&kept](const first_run::Card& card) {
+        return !kept.empty() && same_tag(card.tag, kept);
+    });
+    if (chosen == cards.end())
+        chosen = std::ranges::find_if(cards, &first_run::Card::current);
+    const auto middle =
+        chosen == cards.end() ? int32_t{0} : static_cast<int32_t>(chosen - cards.begin());
+    const bool snap = first || middle != session.carousel.selected ||
+                      session.carousel.count != static_cast<int32_t>(cards.size());
+    session.model.cards = std::move(cards);
+    session.model.catalogue = note;
+    session.carousel.selected = middle;
+    first_run::bind(session);
+    if (snap)
+        ui::kit::carousel_settle(session.carousel);
+    return true;
+}
+
+void cancel_language_download(
+    Downloads& downloads, const first_run::Session& session, std::string_view check_registry
+) {
+    const auto item = centred_download(downloads, session, check_registry);
+    if (item)
+        downloads.cancel(item->item);
+}
+
+bool retry_language_download(
+    Downloads& downloads, const first_run::Session& session, std::string_view check_registry
+) {
+    const auto item = centred_download(downloads, session, check_registry);
+    if (!item || (item->state != DownloadState::failed && item->state != DownloadState::cancelled))
+        return false;
+    downloads.retry(item->item);
+    return true;
+}
+
+} // namespace oa::app::content

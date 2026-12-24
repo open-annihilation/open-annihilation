@@ -18,9 +18,11 @@
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/paint/painter.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -1242,6 +1244,41 @@ void a_crisp_copy_keeps_modern_letters(text_font::FontStack* modern) {
     expect(kept >= 10, "a smaller copy lost a stroke");
 }
 
+/// Checks that a card's badge letters can be read in every game's colours,
+/// on the chosen card and on the others.
+void badge_letters_stand_out_in_every_tone_set(text_font::FontStack* modern) {
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    const int32_t card_w = kit::large_metrics.language_card_width;
+    const int32_t card_h = kit::large_metrics.language_card_height;
+    const int32_t badge = 88 * card_w / 232;
+    const auto brightness = [](const renderer::Surface& surface, int32_t x, int32_t y) {
+        const std::size_t at =
+            (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3;
+        return (299 * surface.rgb[at] + 587 * surface.rgb[at + 1] + 114 * surface.rgb[at + 2]) /
+               1000;
+    };
+    for (const auto tones :
+         {kit::ToneSet::total_annihilation, kit::ToneSet::kingdoms, kit::ToneSet::neutral}) {
+        const kit::ToneSetGuard guard(tones);
+        for (const auto availability :
+             {kit::LanguageAvailability::built_in, kit::LanguageAvailability::active}) {
+            auto surface = black(card_w, card_h);
+            kit::Canvas canvas{&surface, {0, 0, 1, {}}, &barlow, {}};
+            const auto look = language_look(availability, false, false, false);
+            kit::draw_language_card(canvas, {0, 0, card_w, card_h}, look);
+            const int32_t left = (card_w - badge) / 2 + 2;
+            const int32_t top = 30 * card_h / 304 + 2;
+            const int32_t ground = brightness(surface, left, top);
+            int32_t apart = 0;
+            for (int32_t y = top; y < top + badge - 4; ++y)
+                for (int32_t x = left; x < left + badge - 4; ++x)
+                    apart = std::max(apart, std::abs(brightness(surface, x, y) - ground));
+            expect(apart >= 100, "a badge's letters are lost on their ground");
+        }
+    }
+}
+
 /// Checks that the setup header shows its step on a crisp canvas whose game
 /// font has no letters, as Kingdoms draws it.
 void the_step_counter_needs_no_game_font(text_font::FontStack* modern) {
@@ -1292,6 +1329,7 @@ int main() {
     if (modern) {
         large_lines_are_whole_on_a_crisp_canvas(modern.get());
         a_crisp_copy_keeps_modern_letters(modern.get());
+        badge_letters_stand_out_in_every_tone_set(modern.get());
         the_step_counter_needs_no_game_font(modern.get());
     }
     large_capitals_are_centred(modern.get());

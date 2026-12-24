@@ -4,7 +4,8 @@
 // What the registries offer Kingdoms' Library: the registries and the
 // download queue (oa::app::content::Session), made for Kingdoms, and when
 // its rows must be read again. No list is asked for before the player opens
-// the Library; a download saved by an earlier run goes on at the main menu.
+// the Library or the welcome's language step; a download saved by an earlier
+// run goes on at the main menu.
 #pragma once
 
 #include "oa/app/content/session.hpp"

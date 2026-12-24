@@ -5,9 +5,12 @@
 // 1920 by 1117 at twice the density, laid out as the pre-game window lays it
 // out and drawn in the bundled fonts: the footer's buttons and the body text
 // at least the sizes stated below, and nothing overlapping in English,
-// German and Chinese. Nothing is drawn under the header or past the
+// German, French and Chinese. Nothing is drawn under the header or past the
 // footer's top: a list that does not fit scrolls, clipped above the lines
 // under it, and the line that says where the copies go meets nothing else.
+// So it is at an Interface size of 100% and 200% on windows of 640 by 480,
+// 1920 by 1080 and 2560 by 1080, over a game's menu, where the buttons step's
+// cards meet neither each other nor the buttons they name.
 // The header leaves out the mark and the name in a window and keeps them
 // full screen. The game step's title reads the new words, and Locate
 // another… holds its words with room on every side in every language. The
@@ -62,6 +65,9 @@ struct Window {
     int32_t button_width{};  ///< a footer button's least width
     int32_t button_height{}; ///< a footer button's least height
     int32_t text_points{};   ///< the body text's least size
+    /// The Interface size the player chose, in percent, over a game's menu;
+    /// 0 lays the setup out as the pre-game window does.
+    int32_t interface_percent{};
 };
 
 constexpr Window kWindows[] = {
@@ -69,7 +75,31 @@ constexpr Window kWindows[] = {
     {1280, 720, 1, "1280x720", 69, 22, 13},
     {1920, 1080, 1, "1920x1080", 104, 34, 20},
     {1920, 1117, 2, "1920x1117 at 2x", 104, 34, 20},
+    {2560, 1080, 1, "2560x1080", 104, 34, 20},
+    // A chosen size is kept as it is, so its least sizes are the floor's
+    // times that size. 640 by 480 has no room for twice.
+    {640, 480, 1, "640x480 at 100%", 52, 17, 10, 100},
+    {1920, 1080, 1, "1920x1080 at 100%", 52, 17, 10, 100},
+    {2560, 1080, 1, "2560x1080 at 100%", 52, 17, 10, 100},
+    {640, 480, 1, "640x480 at 200%", 52, 17, 10, 200},
+    {1920, 1080, 1, "1920x1080 at 200%", 104, 34, 20, 200},
+    {2560, 1080, 1, "2560x1080 at 200%", 104, 34, 20, 200},
 };
+
+/// Returns the frame the setup is laid out in on a window.
+///
+/// @param window the window
+/// @return the frame, in points
+kit::Frame frame_in(const Window& window) {
+    kit::Viewport canvas;
+    canvas.width = window.width * window.density;
+    canvas.height = window.height * window.density;
+    if (window.interface_percent > 0)
+        return first_run::setup_frame(
+            kit::layer_viewport(canvas, window.interface_percent), window.interface_percent
+        );
+    return first_run::setup_frame(canvas.width, canvas.height, window.density * 100, true);
+}
 
 /// The room kept clear inside a button, on its left and its right, in points.
 constexpr int32_t kButtonSidePadding = 4;
@@ -534,9 +564,7 @@ void check_step(
     const first_run::Session& session,
     const char* language
 ) {
-    const kit::Frame frame = first_run::setup_frame(
-        window.width * window.density, window.height * window.density, window.density * 100, true
-    );
+    const kit::Frame frame = frame_in(window);
     const first_run::Scene scene = first_run::lay_out(session, frame, nullptr);
     Drawing drawing(fonts, window, frame);
     first_run::draw(drawing.canvas, scene, session);
@@ -833,9 +861,7 @@ void check_changed(
     const first_run::Session& session,
     const char* language
 ) {
-    const kit::Frame frame = first_run::setup_frame(
-        window.width * window.density, window.height * window.density, window.density * 100, true
-    );
+    const kit::Frame frame = frame_in(window);
     const first_run::Scene scene = first_run::lay_out(session, frame, nullptr);
     Drawing drawing(fonts, window, frame);
     first_run::draw(drawing.canvas, scene, session);
@@ -930,12 +956,7 @@ count_pixels(const Drawing& drawing, const kit::Frame& frame, const kit::Rect& p
 /// @param fonts the bundled fonts
 void check_header(text_font::FontStack* fonts) {
     for (const Window& window : kWindows) {
-        const kit::Frame frame = first_run::setup_frame(
-            window.width * window.density,
-            window.height * window.density,
-            window.density * 100,
-            true
-        );
+        const kit::Frame frame = frame_in(window);
         int32_t accent[2]{};
         int32_t bright[2]{};
         int32_t ink[2]{};
@@ -1037,12 +1058,7 @@ void check_locate(
             continue;
         languages::set_interface_language(language.words, *found);
         for (const Window& window : kWindows) {
-            const kit::Frame frame = first_run::setup_frame(
-                window.width * window.density,
-                window.height * window.density,
-                window.density * 100,
-                true
-            );
+            const kit::Frame frame = frame_in(window);
             const first_run::Session session = game_session();
             const first_run::Scene scene = first_run::lay_out(session, frame, nullptr);
             if (language.title != nullptr) {
@@ -1069,6 +1085,98 @@ void check_locate(
         }
     }
     languages::set_interface_language(nullptr, languages::english());
+}
+
+/// The buttons step over a game's menu: its card and the two that name the
+/// buttons lie in the window, clear of each other and of the buttons, and
+/// no line of the card is cut.
+///
+/// @param fonts the bundled fonts
+/// @param window the window
+/// @param language the language's tag, for the log
+void check_buttons(text_font::FontStack* fonts, const Window& window, const char* language) {
+    const kit::Frame frame = frame_in(window);
+    const int32_t across = window.width * window.density;
+    const int32_t down = window.height * window.density;
+    // Both games' menus are 640 by 480, shown whole in the middle of the
+    // window, with the two buttons at the top right.
+    const auto on_menu = [&](int32_t x) {
+        const int32_t scale = std::min(across * 100 / 640, down * 100 / 480);
+        const int32_t left = (across - 640 * scale / 100) / 2;
+        const int32_t top = (down - 480 * scale / 100) / 2;
+        const kit::Point from =
+            kit::to_points({left + x * scale / 100, top + 16 * scale / 100}, frame.scale_percent);
+        const int32_t side = 40 * scale / frame.scale_percent;
+        return kit::Rect{from.x, from.y, side, side};
+    };
+    first_run::Session session = language_session(language);
+    session.model.walk = first_run::Walk::welcome;
+    session.model.leave = Leave::skip;
+    session.model.step = first_run::Step::buttons;
+    session.model.library_button = on_menu(524);
+    session.model.settings_button = on_menu(584);
+    Drawing drawing(fonts, window, frame);
+    const first_run::Scene scene = first_run::lay_out(session, frame, nullptr);
+    first_run::draw(drawing.canvas, scene, session);
+    const std::string where = std::string(window.name) + " " + language + " buttons";
+
+    const kit::Rect room{0, 0, frame.area.width, frame.area.height};
+    const auto card = std::ranges::find(scene.list.items, kit::Role::outline, &kit::Item::role);
+    OA_CHECK(card != scene.list.items.end());
+    if (card == scene.list.items.end())
+        return;
+    const Box places[] = {
+        {card->rect, "the step's card", Box::Kind::card},
+        {scene.coach_library, "the Library's card", Box::Kind::card},
+        {scene.coach_settings, "Settings' card", Box::Kind::card},
+        {session.model.library_button, "the Library button", Box::Kind::control},
+        {session.model.settings_button, "the Settings button", Box::Kind::control},
+    };
+    for (std::size_t one = 0; one < std::size(places); ++one) {
+        if (!kit::wholly_in(places[one].rect, room)) {
+            std::fprintf(
+                stderr, "%s: %s leaves the window\n", where.c_str(), places[one].what.c_str()
+            );
+            OA_CHECK(false);
+        }
+        for (std::size_t other = one + 1; other < std::size(places); ++other) {
+            if (!meets(places[one].rect, places[other].rect))
+                continue;
+            std::fprintf(
+                stderr,
+                "%s: %s covers %s\n",
+                where.c_str(),
+                places[one].what.c_str(),
+                places[other].what.c_str()
+            );
+            OA_CHECK(false);
+        }
+    }
+    int32_t under = card->rect.y;
+    for (const kit::Item& item : scene.list.items) {
+        if (item.role != kit::Role::text || !kit::wholly_in(item.rect, card->rect))
+            continue;
+        OA_CHECK(item.rect.y >= under);
+        under = item.rect.y + item.rect.height;
+        const int32_t words = drawn_width(drawing.canvas, item.font, item.text);
+        if (words > item.rect.width + 1)
+            std::fprintf(
+                stderr,
+                "%s: \"%s\" is %d points on a line of %d\n",
+                where.c_str(),
+                item.text.c_str(),
+                words,
+                item.rect.width
+            );
+        OA_CHECK(words <= item.rect.width + 1);
+    }
+    OA_CHECK(under > card->rect.y);
+    for (const auto id : {first_run::back_id, first_run::start_id}) {
+        const kit::Control* control = kit::control_of(scene.list, id);
+        OA_CHECK(control != nullptr);
+        if (control != nullptr)
+            expect_words_inside(drawing.canvas, control->rect, control->text, where.c_str());
+    }
 }
 
 } // namespace
@@ -1100,6 +1208,7 @@ int main(int argc, char** argv) {
     } spoken[] = {
         {"en", nullptr},
         {"de", &catalogue},
+        {"fr", &catalogue},
         {"zh-Hans", &chinese},
     };
 
@@ -1110,6 +1219,7 @@ int main(int argc, char** argv) {
             continue;
         languages::set_interface_language(language.words, *found);
         for (const Window& window : kWindows) {
+            check_buttons(fonts.get(), window, language.tag);
             for (const bool windowed : {true, false}) {
                 first_run::Session steps[] = {
                     language_session(language.tag),

@@ -756,7 +756,6 @@ inline constexpr std::string_view interface_words[] = {
     "View past the map's edge",
     "Vision and Radar",
     "Vote to Remove Players",
-    "Walk through online features and the OA buttons again.",
     "Walk through the language, online features and the OA buttons again.",
     "Water State Rules",
     "Water ripples",

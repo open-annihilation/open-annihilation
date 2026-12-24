@@ -911,6 +911,8 @@ bool receive_input(void* context) {
     bool changed = !had_dialog && (runtime.match ? runtime.match->advance(runtime.frames_drawn)
                                                  : runtime.oa_screens->update());
     changed = toured || changed;
+    // A language pack arrives with no event of the player's.
+    take_tour_answer(runtime);
     if (!runtime.match && runtime.searching && runtime.opponents) {
         runtime.searching = false;
         auto& owner = runtime.session;

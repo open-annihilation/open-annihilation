@@ -3648,6 +3648,9 @@ void bind_kingdoms_menu(GameTurn& turn) {
     turn.hooks.bind_options = GameLibrary::bind_options;
     turn.hooks.system_language =
         &oa::data::languages::preferred_language(oa::platform::locale::preferred_locales());
+    turn.hooks.language_asked = [] {
+        return setup_menu_step() != oa::ui::first_run::Step::language;
+    };
     turn.hooks.accept_settings = GameLibrary::accept_settings;
     turn.hooks.show_language = [](void*, std::string_view choice) {
         apply_interface_language(choice);

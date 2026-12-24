@@ -11,6 +11,7 @@
 #include "runtime_camera.hpp"
 #include "screen_keys.hpp"
 
+#include "oa/app/content/language_cards.hpp"
 #include "oa/app/content/library.hpp"
 #include "oa/app/content/offers.hpp"
 #include "oa/app/content/settings.hpp"
@@ -328,6 +329,10 @@ struct OaScreens::Parts {
     /// The Iron Plague notice, until the run has reported where it stands.
     const oa_layer::LayerScreen* unreported{};
     TourAnswer tour_answer{};
+    prefs::Values tour_stored{};    ///< the preferences, as the tour last read or wrote them
+    std::string wanted_language{};  ///< the pack the player asked for, until it can be shown
+    std::string refused_language{}; ///< the pack that could not be brought
+    std::string language_refusal{}; ///< why, already looked up
     std::optional<Look> look{};
     bool over_panel{}; ///< Settings opened over a panel of the front end
     bool switching{};
@@ -439,6 +444,15 @@ struct OaScreens::Parts {
     void update(const library::EntryId& entry, bool answered);
     void ask_updates(const library::UpdateQuestion& asked, std::vector<library::EntryId> entries);
     void show_challenge();
+    bool
+    queue_download(const library::EntryId& entry, content::DownloadReason reason, std::string& why);
+
+    // -- The welcome's language step
+    [[nodiscard]] std::string_view check_registry() const;
+    bool fill_languages(first_run::Session& session);
+    void follow_wanted_language(const content::LanguageCardFacts& facts);
+    void ask_language(first_run::Session& session, const first_run::Outcome& outcome);
+    void get_language(const std::string& tag);
 
     // -- The Library's recordings
     [[nodiscard]] std::filesystem::path recordings_root() const;
@@ -1042,7 +1056,6 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
             parts.in_match() &&
             (parts.runtime.in_room || menu == "f2menumultiplayer" || menu == "multiplayerexitmenu");
         facts.replay = parts.runtime.watch != nullptr;
-        facts.welcome_without_language = true;
         facts.game_controls = game_switch::switch_hooks().game_controls;
         facts.left_out = kLeftOut;
         facts.without_hacks = true;
@@ -1747,7 +1760,9 @@ void OaScreens::Parts::refresh_offers() {
     if (!offers.running())
         return;
     // Nobody asked for a run nobody watches to use the network.
-    if (const auto facts = tour_facts(*runtime.launch); !facts.unattended && !facts.headless_check)
+    // A check that serves its own registry did.
+    if (const auto facts = tour_facts(*runtime.launch);
+        runtime.launch->check_first_run || (!facts.unattended && !facts.headless_check))
         offers.session().service().refresh(content::RefreshReason::library_opened);
 }
 
@@ -1755,7 +1770,7 @@ void OaScreens::Parts::pump_offers() {
     if (!offers.running())
         return;
     const bool playing = in_match();
-    const bool shown = layer->find(oa_layer::library_screen_name) != nullptr;
+    const bool shown = layer->find(oa_layer::library_screen_name) != nullptr || tour != nullptr;
     bool moved = offers.tick(current.developer_mode, playing);
     // A run nobody watches ends after so many frames, however fast it draws
     // them, so its lists and downloads arrive before the next one.
@@ -1775,8 +1790,9 @@ void OaScreens::Parts::pump_offers() {
     show_challenge();
 }
 
-bool OaScreens::Parts::download(const library::EntryId& entry, content::DownloadReason reason) {
-    std::string why;
+bool OaScreens::Parts::queue_download(
+    const library::EntryId& entry, content::DownloadReason reason, std::string& why
+) {
     const auto install_id = [](std::string_view registry) -> std::optional<std::string> {
         const auto request = game_switch::current_request();
         if (request.profile == nullptr)
@@ -1788,7 +1804,12 @@ bool OaScreens::Parts::download(const library::EntryId& entry, content::Download
             prefs::save(*request.profile, values);
         return id;
     };
-    if (offers.session().queue(entry.registry, entry.key, reason, install_id, &why))
+    return offers.session().queue(entry.registry, entry.key, reason, install_id, &why).has_value();
+}
+
+bool OaScreens::Parts::download(const library::EntryId& entry, content::DownloadReason reason) {
+    std::string why;
+    if (queue_download(entry, reason, why))
         return true;
     show_failure(notice_of(
         std::string(interface_text("Couldn't download")),
@@ -2762,20 +2783,157 @@ bool OaScreens::notice_button_hovered() const {
            top->interaction().hovered != kit::no_control;
 }
 
-void OaScreens::open_tour(bool online_on) {
+// ---------------------------------------------------------------------------------------------
+// The welcome's language step
+
+/// Returns the registry a check adds to the language packs' own; empty for players.
+std::string_view OaScreens::Parts::check_registry() const {
+    return runtime.launch != nullptr && runtime.launch->check_first_run
+               ? content::language_check_registry
+               : std::string_view{};
+}
+
+/// Shows the languages this game can draw, those the registries offer among them.
+bool OaScreens::Parts::fill_languages(first_run::Session& session) {
+    std::shared_ptr<const content::Snapshot> catalogues;
+    std::vector<content::OfferedLanguage> offered;
+    std::vector<content::DownloadView> queue;
+    if (offers.running()) {
+        catalogues = offers.session().service().snapshot();
+        offered = content::offered_languages(*catalogues);
+        queue = offers.session().downloads().view();
+    }
+    const auto note = content::language_catalogue_note(
+        catalogues.get(),
+        content::language_downloads_on(catalogues.get(), tour_stored),
+        check_registry()
+    );
+    content::LanguageCardFacts facts{
+        .shown = oa::data::languages::interface_language().tag,
+        .offered = offered,
+        .queue = queue,
+        .check_registry = check_registry(),
+        .offline = first_run::packs_offline(note),
+        .game_fonts_only = true,
+    };
+    follow_wanted_language(facts);
+    facts.failed_tag = refused_language;
+    facts.failure = language_refusal;
+    return content::show_language_cards(
+        session, content::language_cards(facts), note, session.model.cards.empty()
+    );
+}
+
+/// Shows the game in the language whose pack has arrived.
+void OaScreens::Parts::follow_wanted_language(const content::LanguageCardFacts& facts) {
+    if (wanted_language.empty())
+        return;
+    const auto* item = content::language_download(facts, wanted_language);
+    if (item == nullptr || item->state != content::DownloadState::done)
+        return;
+    offer_language_packs(runtime);
+    const auto* arrived = oa::data::languages::find_by_tag(wanted_language);
+    if (arrived != nullptr && oa::data::languages::playable(*arrived)) {
+        tour_answer.language = std::exchange(wanted_language, {});
+        return;
+    }
+    refused_language = std::exchange(wanted_language, {});
+    language_refusal =
+        interface_text(content::failure_text(content::DownloadFailure::install_failed));
+}
+
+/// Downloads a language's pack, which the game then shows. A refusal is
+/// kept on its card.
+void OaScreens::Parts::get_language(const std::string& tag) {
+    std::string why = "the catalogue has no such package";
+    if (offers.running()) {
+        const auto offered = content::offered_languages(*offers.session().service().snapshot());
+        const auto pack = std::ranges::find(offered, tag, &content::OfferedLanguage::tag);
+        if (pack != offered.end() && queue_download(
+                                         {pack->registry, library::Kind::language, tag},
+                                         content::DownloadReason::install,
+                                         why
+                                     )) {
+            wanted_language = tag;
+            return;
+        }
+    }
+    refused_language = tag;
+    language_refusal = interface_text(why);
+}
+
+/// Does what a control of the language step asks.
+void OaScreens::Parts::ask_language(
+    first_run::Session& session, const first_run::Outcome& outcome
+) {
+    const auto& cards = session.model.cards;
+    switch (outcome.ask) {
+    case first_run::Ask::pick: {
+        if (outcome.index < 0 || static_cast<std::size_t>(outcome.index) >= cards.size())
+            return;
+        const auto& card = cards[static_cast<std::size_t>(outcome.index)];
+        refused_language.clear();
+        if (card.kind == first_run::CardKind::pack)
+            get_language(card.tag);
+        else
+            tour_answer.language = card.tag;
+        break;
+    }
+    case first_run::Ask::cancel_download:
+        wanted_language.clear();
+        if (offers.running())
+            content::cancel_language_download(
+                offers.session().downloads(), session, check_registry()
+            );
+        break;
+    case first_run::Ask::retry_download: {
+        const auto* card = content::centred_language(session);
+        if (card == nullptr)
+            return;
+        refused_language.clear();
+        if (offers.running() && content::retry_language_download(
+                                    offers.session().downloads(), session, check_registry()
+                                ))
+            wanted_language = card->tag;
+        else
+            get_language(card->tag);
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+void OaScreens::open_tour(const prefs::Values& stored) {
     Parts& parts = *parts_;
     Runtime& runtime = parts.runtime;
+    const auto asked = game_switch::switch_hooks().language_asked;
     first_run::Model opening;
-    opening.walk = first_run::Walk::tour;
-    opening.leave = first_run::Leave::skip;
-    opening.step = first_run::Step::online;
-    opening.online_on = online_on;
+    opening.step =
+        asked != nullptr && asked() ? first_run::Step::online : first_run::Step::language;
+    opening.online_on = content::online_features_on(stored);
+    parts.tour_stored = stored;
+    // The packs come from the registries, which are asked as Total
+    // Annihilation's start asks them.
+    parts.start_offers();
+    if (content::read_check_for_updates(stored) == content::CheckForUpdates::automatically)
+        parts.refresh_offers();
     opening.sample_game = library::GameSlot::kingdoms;
     oa_layer::FirstRunScreen::Host host;
     host.now = [&runtime] { return uint64_t{runtime.now}; };
     host.pulse_frame_ms = tour_pulse_ms;
     host.choose_online = [&parts](bool on) { parts.tour_answer.online = on; };
     host.finish = [&parts] { parts.tour_answer.finished = true; };
+    host.fill = [&parts](first_run::Session& session) { return parts.fill_languages(session); };
+    host.leave_step = [&parts](first_run::Session& session) {
+        const auto* card = content::centred_language(session);
+        if (card != nullptr && card->kind != first_run::CardKind::pack)
+            parts.tour_answer.language = card->tag;
+        return true;
+    };
+    host.ask = [&parts](first_run::Session& session, const first_run::Outcome& outcome) {
+        parts.ask_language(session, outcome);
+    };
     // The menu's buttons show in the spotlight with none of them chosen.
     marks.leave();
     parts.mark_focus();
@@ -2785,6 +2943,16 @@ void OaScreens::open_tour(bool online_on) {
     parts.tour = screen.get();
     parts.boxes.push_back({screen.get(), tour_id});
     parts.layer->push(std::move(screen));
+}
+
+void OaScreens::follow_online(const prefs::Values& stored) {
+    Parts& parts = *parts_;
+    parts.tour_stored = stored;
+    if (!parts.offers.running())
+        return;
+    auto& session = parts.offers.session();
+    session.pass_install_ids(stored);
+    session.service().set_check_for_updates(content::read_check_for_updates(stored));
 }
 
 std::optional<oa::ui::first_run::Step> OaScreens::tour_step() const {

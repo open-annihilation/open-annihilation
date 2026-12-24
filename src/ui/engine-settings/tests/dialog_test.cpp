@@ -5769,20 +5769,6 @@ uint64_t parts_digest(const std::vector<settings::LayoutPart>& parts) {
     return digest;
 }
 
-/// Welcome setup's hint names the steps the running game's welcome has:
-/// Kingdoms' has no language step.
-void welcome_setup_names_the_games_steps() {
-    settings::Dialog dialog = opened(Page::system);
-    constexpr std::string_view kTotala =
-        "Walk through the language, online features and the OA buttons again.";
-    constexpr std::string_view kKingdoms = "Walk through online features and the OA buttons again.";
-    CHECK(shows_wrapped(settings::dialog_layout(dialog), kTotala, dialog));
-    CHECK(!shows_wrapped(settings::dialog_layout(dialog), kKingdoms, dialog));
-    dialog.welcome_without_language = true;
-    CHECK(shows_wrapped(settings::dialog_layout(dialog), kKingdoms, dialog));
-    CHECK(!shows_wrapped(settings::dialog_layout(dialog), kTotala, dialog));
-}
-
 /// Over a game without hacks Developer has its rows and no list, and Enable
 /// Developer Mode's hint says what the switch does there.
 void a_game_without_hacks_has_developer_mode_alone() {
@@ -13851,7 +13837,6 @@ int main(int argc, char** argv) {
         the_dialog_draws_on_the_smooth_form_on_whole_pixels();
         developer_mode_lists_every_hack_by_area_closed_at_first();
         a_game_without_hacks_has_developer_mode_alone();
-        welcome_setup_names_the_games_steps();
         the_kit_gallery_row_moves_only_developers_list();
         update_channel_shows_and_changes();
         frame_graph_shows_and_changes();

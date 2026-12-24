@@ -243,6 +243,24 @@ CardMeasures card_measures(const Rect& rect) noexcept {
     return measures;
 }
 
+/// Returns the ink that stands out more on a ground: the text's or the
+/// accent's. Kingdoms' dark text cannot be read on its dark control edge.
+///
+/// @param ground the colour under the letters
+/// @return the ink
+Colour ink_on(Colour ground) {
+    // Red, green and blue weigh in thousandths as the eye sees them.
+    const auto distance = [ground](Colour ink) {
+        return std::abs(
+            299 * (int32_t{ink.r} - ground.r) + 587 * (int32_t{ink.g} - ground.g) +
+            114 * (int32_t{ink.b} - ground.b)
+        );
+    };
+    const Colour text = colour::text;
+    const Colour on_accent = colour::on_accent;
+    return distance(on_accent) > distance(text) ? on_accent : text;
+}
+
 /// A line drawn in the modern fonts at one pixel size, the endonym face
 /// included at that size.
 struct EndonymLine {
@@ -1111,9 +1129,9 @@ void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCa
         if (renderer::picture_drawable(look.badge)) {
             draw_picture(local, badge_rect, look.badge);
         } else {
-            fill_rect(
-                local, badge_rect, active && !look.disabled ? colour::accent : colour::control_hover
-            );
+            const bool lit = active && !look.disabled;
+            const Colour behind = lit ? colour::accent : colour::control_hover;
+            fill_rect(local, badge_rect, behind);
             const int32_t letter_h =
                 std::min(std::max(measures.letter_points, int32_t{1}), badge_rect.height);
             const Rect letter_box{
@@ -1126,7 +1144,7 @@ void draw_language_card(const Canvas& canvas, const Rect& rect, const LanguageCa
                 local,
                 look.letters,
                 letter_box,
-                active && !look.disabled ? colour::on_accent : colour::text,
+                lit ? colour::on_accent.get() : ink_on(behind),
                 measures.letter_points
             );
         }

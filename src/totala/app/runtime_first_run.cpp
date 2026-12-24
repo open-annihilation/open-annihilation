@@ -16,6 +16,7 @@
 #include "language_state.hpp"
 
 #include "oa/app/content/downloads.hpp"
+#include "oa/app/content/language_cards.hpp"
 #include "oa/app/content/service.hpp"
 #include "oa/app/content/settings.hpp"
 #include "oa/app/update/check.hpp"
@@ -34,12 +35,12 @@
 
 #include <SDL3/SDL.h>
 
-#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -60,17 +61,8 @@ using oa::ui::oa_layer::FirstRunScreen;
 /// game font has no glyph for. Empty puts that stack back to the language in use.
 void note_first_run_preview_fonts(std::vector<PackFontFile> fonts);
 
-/// Core Prime's registry id.
-constexpr std::string_view kCorePrime = content::online_features_registry;
-
-/// The registry `--check-first-run` serves. A played start never reads it.
-constexpr std::string_view kCheckRegistry = "ridge";
-
 /// Settled main-menu frames before the setup opens on its own.
 constexpr uint32_t kMenuFrames = 2;
-
-/// The progress bar's whole, so a large pack never narrows into a 32-bit byte count.
-constexpr int32_t kProgressWhole = 1000;
 
 /// Applies what the setup asks and decides when it shows.
 class FirstRunHost {
@@ -106,10 +98,11 @@ class FirstRunHost {
     /// @param index the card
     static void pick(Runtime& runtime, first_run::Session& session, int32_t index);
 
-    /// Cancels the pack that is downloading.
+    /// Cancels the selected pack's download.
     ///
     /// @param runtime the runtime
-    static void cancel_download(Runtime& runtime);
+    /// @param session the setup
+    static void cancel_download(Runtime& runtime, const first_run::Session& session);
 
     /// Tries the selected pack again.
     ///
@@ -133,14 +126,20 @@ class FirstRunHost {
     /// Returns the gate's facts.
     static first_run::GateFacts facts_for(const Runtime& runtime, bool sdl_ready);
 
+    /// Returns the registry a check adds to the language packs' own.
+    ///
+    /// @param runtime the runtime
+    /// @return its id; empty for players
+    static std::string_view check_registry(const Runtime& runtime) noexcept {
+        return runtime.options_.check_first_run ? content::language_check_registry
+                                                : std::string_view{};
+    }
+
     /// Tells whether the main menu is the settled screen.
     static bool menu_settled(const Runtime& runtime);
 
     /// Writes the preferences.
     static void flush(Runtime& runtime);
-
-    /// Tells whether Core Prime's downloads are on.
-    static bool downloads_on(Runtime& runtime);
 
     /// Remembers a language so the startup notice does not ask about it.
     static void dismiss_notice(Runtime& runtime, std::string_view tag);
@@ -150,9 +149,6 @@ class FirstRunHost {
 
     /// Queues a pack.
     static void queue_pack(Runtime& runtime, std::string_view tag);
-
-    /// Reads the queue's row for a pack.
-    static bool queued_pack(Runtime& runtime, std::string_view tag, content::DownloadView& item);
 
   private:
 
@@ -235,32 +231,6 @@ bool same_tag(std::string_view left, std::string_view right) noexcept {
 
 } // namespace
 
-/// Tells whether Core Prime's downloads are on.
-///
-/// An install ID that is off is the only off. No content service yet, and a
-/// registry the snapshot does not list, can download.
-///
-/// @param runtime the runtime
-/// @return false when Core Prime's install ID is off
-bool FirstRunHost::downloads_on(Runtime& runtime) {
-    if (!runtime.content_)
-        return true;
-    const std::shared_ptr<const content::Snapshot> snapshot = runtime.content_service().snapshot();
-    if (!snapshot)
-        return true;
-    for (const content::RegistryView& listed : snapshot->registries) {
-        if (listed.registry.descriptor.id != kCorePrime)
-            continue;
-        const bool required =
-            listed.registry.descriptor.install_id == oa::data::registry::InstallIdUse::required;
-        if (required && content::read_install_id(runtime.preference_values_, kCorePrime).state ==
-                            content::InstallIdState::off)
-            return false;
-        return true;
-    }
-    return true;
-}
-
 /// Remembers a language so the startup notice does not ask about it.
 ///
 /// @param runtime the runtime
@@ -302,125 +272,6 @@ void FirstRunHost::queue_pack(Runtime& runtime, std::string_view tag) {
     run.pending_failure_tag = std::string(tag);
     run.pending_failure = looked_up(failure);
 }
-
-namespace {
-
-/// Fills one card from a language the registry knows.
-///
-/// @param language the language
-/// @param kind where it comes from
-/// @param shown the tag the game shows
-/// @return the card
-first_run::Card
-card_from(const languages::Language& language, first_run::CardKind kind, std::string_view shown) {
-    first_run::Card card;
-    card.tag = std::string(language.tag);
-    card.own_name = std::string(language.endonym);
-    card.english_name = std::string(language.english_name);
-    card.kind = kind;
-    card.current = same_tag(card.tag, shown);
-    return card;
-}
-
-/// Scales a download into the progress bar.
-///
-/// @param[in,out] card the card
-/// @param done bytes held
-/// @param size the pack's size
-void set_progress(first_run::Card& card, uint64_t done, uint64_t size) {
-    card.progress_done_text = settings::download_size_text(done);
-    card.progress_size_text = settings::download_size_text(size);
-    if (size == 0) {
-        card.progress_done = 0;
-        card.progress_whole = 0;
-        return;
-    }
-    const double share = static_cast<double>(done) / static_cast<double>(size);
-    const double clamped = share < 0.0 ? 0.0 : (share > 1.0 ? 1.0 : share);
-    long rounded = std::lround(clamped * static_cast<double>(kProgressWhole));
-    if (rounded < 0)
-        rounded = 0;
-    if (rounded > kProgressWhole)
-        rounded = kProgressWhole;
-    card.progress_done = static_cast<int32_t>(rounded);
-    card.progress_whole = kProgressWhole;
-}
-
-} // namespace
-
-/// Reads the queue's row for a pack, when one is there.
-///
-/// @param runtime the runtime
-/// @param tag the pack's tag
-/// @param[out] item the row; unchanged when there is none
-/// @return true when the queue holds it
-bool FirstRunHost::queued_pack(
-    Runtime& runtime, std::string_view tag, content::DownloadView& item
-) {
-    if (!runtime.content_)
-        return false;
-    const std::vector<content::DownloadView> items = runtime.content_downloads().view();
-    for (const content::DownloadView& queued : items) {
-        const bool core_prime = queued.target.registry == kCorePrime;
-        const bool check_registry =
-            runtime.options_.check_first_run && queued.target.registry == kCheckRegistry;
-        if ((!core_prime && !check_registry) || !same_tag(queued.target.key, tag))
-            continue;
-        item = queued;
-        return true;
-    }
-    return false;
-}
-
-namespace {
-
-/// Puts a queued pack's state on its card.
-///
-/// @param[in,out] card the card
-/// @param item the queue's row
-void apply_queue(first_run::Card& card, const content::DownloadView& item) {
-    switch (item.state) {
-    case content::DownloadState::waiting:
-    case content::DownloadState::asking:
-    case content::DownloadState::challenge:
-    case content::DownloadState::downloading:
-    case content::DownloadState::paused_for_match:
-        card.pack = first_run::PackState::downloading;
-        set_progress(card, item.done, item.target.size);
-        break;
-    case content::DownloadState::verifying:
-    case content::DownloadState::handing_over:
-    case content::DownloadState::installing:
-        card.pack = first_run::PackState::checking;
-        break;
-    case content::DownloadState::failed:
-    case content::DownloadState::cancelled:
-        card.pack = first_run::PackState::failed;
-        card.failure = looked_up(content::failure_text(item.failure));
-        break;
-    case content::DownloadState::done:
-        card.pack = first_run::PackState::checking;
-        break;
-    }
-}
-
-/// Tells whether two cards show the same thing.
-///
-/// @param left a card
-/// @param right a card
-/// @return true when they do
-bool same_card(const first_run::Card& left, const first_run::Card& right) {
-    return left.tag == right.tag && left.own_name == right.own_name &&
-           left.english_name == right.english_name && left.kind == right.kind &&
-           left.pack == right.pack && left.current == right.current &&
-           left.size_text == right.size_text &&
-           left.progress_done_text == right.progress_done_text &&
-           left.progress_size_text == right.progress_size_text &&
-           left.progress_done == right.progress_done &&
-           left.progress_whole == right.progress_whole && left.failure == right.failure;
-}
-
-} // namespace
 
 /// What the welcome's own steps show and do over Total Annihilation: the
 /// language cards and their downloads, and the copy of the game. The screen
@@ -526,7 +377,6 @@ class FirstRunHost::Pages {
             if (got != nullptr && languages::playable(*got)) {
                 const std::string tag = runtime_.first_run_run_.download_tag;
                 runtime_.first_run_run_.download_tag.clear();
-                runtime_.first_run_run_.download_item = 0;
                 runtime_.first_run_run_.pending_failure.clear();
                 runtime_.first_run_run_.pending_failure_tag.clear();
                 FirstRunHost::switch_language(runtime_, tag);
@@ -535,65 +385,30 @@ class FirstRunHost::Pages {
 
         const languages::Language& shown = runtime_.shown_language();
         const std::string shown_tag(shown.tag);
-        std::vector<first_run::Card> cards;
-        for (const languages::Language* language : languages::known_languages()) {
-            if (language == nullptr || language->source != languages::Source::built_in)
-                continue;
-            cards.push_back(card_from(*language, first_run::CardKind::built_in, shown_tag));
-        }
-        for (const languages::Language* language : languages::known_languages()) {
-            if (language == nullptr || language->source != languages::Source::installed)
-                continue;
-            if (!languages::playable(*language))
-                continue;
-            cards.push_back(card_from(*language, first_run::CardKind::installed, shown_tag));
-        }
-
-        const bool online = FirstRunHost::downloads_on(runtime_);
         const std::shared_ptr<const content::Snapshot> catalogues =
             runtime_.content_ ? runtime_.content_service().snapshot() : nullptr;
-        const first_run::CatalogueNote note =
-            setup_catalogue_note(catalogues.get(), online, runtime_.options_.check_first_run);
-
-        if (runtime_.language_ != nullptr) {
-            for (const Runtime::CatalogueLanguage& pack : runtime_.language_->available) {
-                const bool core_prime = pack.registry == kCorePrime;
-                const bool check_registry =
-                    runtime_.options_.check_first_run && pack.registry == kCheckRegistry;
-                if (!core_prime && !check_registry)
-                    continue;
-                bool listed = false;
-                for (const first_run::Card& card : cards)
-                    if (same_tag(card.tag, pack.entry.tag))
-                        listed = true;
-                if (listed)
-                    continue;
-                const languages::Language* known = languages::find_by_tag(pack.entry.tag);
-                if (known != nullptr && languages::playable(*known))
-                    continue;
-                first_run::Card card;
-                card.tag = pack.entry.tag;
-                card.own_name =
-                    pack.entry.endonym.empty() ? pack.entry.english_name : pack.entry.endonym;
-                card.english_name = pack.entry.english_name;
-                card.kind = first_run::CardKind::pack;
-                card.current = same_tag(card.tag, shown_tag);
-                card.size_text = settings::download_size_text(pack.bytes);
-                if (first_run::packs_offline(note)) {
-                    card.pack = first_run::PackState::offline;
-                } else {
-                    content::DownloadView item;
-                    if (FirstRunHost::queued_pack(runtime_, card.tag, item)) {
-                        runtime_.first_run_run_.download_item = item.item;
-                        apply_queue(card, item);
-                    } else if (same_tag(runtime_.first_run_run_.pending_failure_tag, card.tag)) {
-                        card.pack = first_run::PackState::failed;
-                        card.failure = runtime_.first_run_run_.pending_failure;
-                    }
-                }
-                cards.push_back(std::move(card));
-            }
-        }
+        const std::string_view check = FirstRunHost::check_registry(runtime_);
+        const first_run::CatalogueNote note = content::language_catalogue_note(
+            catalogues.get(),
+            content::language_downloads_on(catalogues.get(), runtime_.preference_values_),
+            check
+        );
+        const auto offered = runtime_.language_ != nullptr
+                                 ? offered_packs(runtime_.language_->available)
+                                 : std::vector<content::OfferedLanguage>{};
+        const auto queue = runtime_.content_ ? runtime_.content_downloads().view()
+                                             : std::vector<content::DownloadView>{};
+        auto& run = runtime_.first_run_run_;
+        const content::LanguageCardFacts facts{
+            .shown = shown_tag,
+            .offered = offered,
+            .queue = queue,
+            .check_registry = check,
+            .failed_tag = run.pending_failure_tag,
+            .failure = run.pending_failure,
+            .offline = first_run::packs_offline(note),
+        };
+        std::vector<first_run::Card> cards = content::language_cards(facts);
 
         int32_t library_count = 0;
         const kit::OaButtonMark mark = Runtime::EngineSettingsMenuHost::library_mark(runtime_);
@@ -605,9 +420,7 @@ class FirstRunHost::Pages {
 
         changed = changed || note != session.model.catalogue ||
                   library_count != session.model.library_count ||
-                  cards.size() != session.model.cards.size();
-        for (std::size_t at = 0; !changed && at < cards.size(); ++at)
-            changed = !same_card(cards[at], session.model.cards[at]);
+                  !content::same_language_cards(cards, session.model.cards);
         session.model.cards = std::move(cards);
         session.model.catalogue = note;
         session.model.library_count = library_count;
@@ -643,12 +456,10 @@ class FirstRunHost::Pages {
     bool leave_step(first_run::Session& session) {
         switch (session.model.step) {
         case first_run::Step::language: {
-            const int32_t index = session.carousel.selected;
-            if (index >= 0 && static_cast<std::size_t>(index) < session.model.cards.size()) {
-                const first_run::Card& card = session.model.cards[static_cast<std::size_t>(index)];
-                const languages::Language* known = languages::find_by_tag(card.tag);
+            if (const first_run::Card* card = content::centred_language(session)) {
+                const languages::Language* known = languages::find_by_tag(card->tag);
                 if (known != nullptr && languages::playable(*known))
-                    switch_language(runtime_, card.tag);
+                    switch_language(runtime_, card->tag);
             }
             return true;
         }
@@ -711,7 +522,7 @@ class FirstRunHost::Pages {
             pick(runtime_, session, outcome.index);
             break;
         case first_run::Ask::cancel_download:
-            cancel_download(runtime_);
+            cancel_download(runtime_, session);
             break;
         case first_run::Ask::retry_download:
             retry_download(runtime_, session);
@@ -745,6 +556,25 @@ class FirstRunHost::Pages {
     }
 
   private:
+
+    /// Returns the packs the language list offers, as the cards take them.
+    ///
+    /// @param available the packs the runtime lists
+    /// @return the packs
+    static std::vector<content::OfferedLanguage>
+    offered_packs(std::span<const Runtime::CatalogueLanguage> available) {
+        std::vector<content::OfferedLanguage> offered;
+        for (const Runtime::CatalogueLanguage& pack : available)
+            offered.push_back(
+                {.registry = pack.registry,
+                 .tag = pack.entry.tag,
+                 .own_name = pack.entry.endonym,
+                 .english_name = pack.entry.english_name,
+                 .bytes = pack.bytes,
+                 .game_fonts = pack.entry.needs == languages::TextNeeds::game_fonts}
+            );
+        return offered;
+    }
 
     /// Stops the copy that runs or is paused.
     void stop_copy(first_run::Session& session) {
@@ -860,7 +690,7 @@ void FirstRunHost::apply_online(Runtime& runtime, bool online_on) {
         if (runtime.engine_settings_)
             runtime.engine_settings_->current.content_check = settings::ContentCheck::automatically;
         const content::InstallId after =
-            content::read_install_id(runtime.preference_values_, kCorePrime);
+            content::read_install_id(runtime.preference_values_, content::online_features_registry);
         if (after.state == content::InstallIdState::on)
             runtime.content_install_ids_changed();
         runtime.content_service().set_check_for_updates(content::CheckForUpdates::automatically);
@@ -890,30 +720,25 @@ void FirstRunHost::pick(Runtime& runtime, first_run::Session& session, int32_t i
     queue_pack(runtime, card.tag);
 }
 
-void FirstRunHost::cancel_download(Runtime& runtime) {
-    if (!runtime.content_ || runtime.first_run_run_.download_item == 0)
-        return;
-    runtime.content_downloads().cancel(runtime.first_run_run_.download_item);
+void FirstRunHost::cancel_download(Runtime& runtime, const first_run::Session& session) {
+    if (runtime.content_)
+        content::cancel_language_download(
+            runtime.content_downloads(), session, check_registry(runtime)
+        );
 }
 
 void FirstRunHost::retry_download(Runtime& runtime, const first_run::Session& session) {
-    const int32_t index = session.carousel.selected;
-    if (index < 0 || static_cast<std::size_t>(index) >= session.model.cards.size())
+    const first_run::Card* const card = content::centred_language(session);
+    if (card == nullptr)
         return;
-    const std::string tag = session.model.cards[static_cast<std::size_t>(index)].tag;
+    const std::string tag = card->tag;
     runtime.first_run_run_.pending_failure.clear();
     runtime.first_run_run_.pending_failure_tag.clear();
     runtime.first_run_run_.download_tag = tag;
-    if (runtime.content_ && runtime.first_run_run_.download_item != 0) {
-        content::DownloadView item;
-        if (queued_pack(runtime, tag, item) && (item.state == content::DownloadState::failed ||
-                                                item.state == content::DownloadState::cancelled)) {
-            runtime.content_downloads().retry(item.item);
-            runtime.first_run_run_.download_item = item.item;
-            return;
-        }
-    }
-    queue_pack(runtime, tag);
+    if (!runtime.content_ || !content::retry_language_download(
+                                 runtime.content_downloads(), session, check_registry(runtime)
+                             ))
+        queue_pack(runtime, tag);
 }
 
 void FirstRunHost::tell(Runtime& runtime) {

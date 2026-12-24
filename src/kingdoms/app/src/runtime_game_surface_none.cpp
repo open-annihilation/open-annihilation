@@ -105,7 +105,10 @@ bool OaScreens::notice_button_hovered() const {
     return false;
 }
 
-void OaScreens::open_tour(bool) {
+void OaScreens::open_tour(const oa::platform::preferences::Values& /*stored*/) {
+}
+
+void OaScreens::follow_online(const oa::platform::preferences::Values& /*stored*/) {
 }
 
 std::optional<oa::ui::first_run::Step> OaScreens::tour_step() const {

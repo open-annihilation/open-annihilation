@@ -5,10 +5,9 @@
 // A player who already has the game walks the welcome (language, online
 // features, the OA buttons). A player who does not walks the setup: language,
 // the games, copying, then those two. Installing one more game later walks
-// its game step and copying alone. TA: Kingdoms shows the welcome tour over its
-// own main menu: online features and the OA buttons. The host fills the model
-// and applies what the player asks. This module reads no preference, clock or
-// network.
+// its game step and copying alone. Each game shows the welcome over its own
+// main menu. The host fills the model and applies what the player asks. This
+// module reads no preference, clock or network.
 
 #pragma once
 
@@ -31,7 +30,7 @@ namespace oa::ui::first_run {
 /// has not been finished.
 inline constexpr std::string_view preference_key = "open-annihilation.first-run";
 
-/// The preference that records Kingdoms' finished tour. Each game has its own,
+/// The preference that records Kingdoms' finished welcome. Each game has its own,
 /// so a player who has seen one game's welcome still sees the other's.
 inline constexpr std::string_view kingdoms_preference_key = "open-annihilation.kingdoms.first-run";
 
@@ -90,13 +89,11 @@ enum class Step : uint8_t {
 /// Which walk the step line counts. The welcome is what a player who already
 /// has the game sees, and what SHOW AGAIN runs. The setup is the five steps
 /// a player walks the first time a game is set up. The install is the two
-/// steps that set up one more game from the Library. The tour is the two steps
-/// Kingdoms shows over its main menu.
+/// steps that set up one more game from the Library.
 enum class Walk : uint8_t {
     welcome, ///< language, online features, the OA buttons
     setup,   ///< language, the game, copying, online features, the OA buttons
     install, ///< the game and copying
-    tour,    ///< online features, the OA buttons
 };
 
 /// What the left footer button does on every step of one walk. The host sets
@@ -717,7 +714,7 @@ enum class PointerKind : uint8_t {
 /// Takes a key. Escape does nothing on the language step, goes back on the
 /// game step and the online step, and cancels a copy that is still running.
 /// On the game step of an install, which has no step before it, Escape is
-/// Cancel. On the tour's online step, the first of its walk, it does nothing.
+/// Cancel.
 /// On the buttons step Escape and Enter finish the walk. While a list of the
 /// game or copying step does not fit, Page Up, Page Down, Home and End
 /// scroll it, and on the copying step Up and Down do too.

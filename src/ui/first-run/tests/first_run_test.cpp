@@ -1964,35 +1964,29 @@ void check_install_walk() {
     OA_CHECK(first_run::key(session, scene, oa::ui::kit::Key::escape).ask == first_run::Ask::quit);
 }
 
-/// The welcome tour shows the online step, then the buttons step, and has
-/// nothing before its first step to go back to.
-void check_tour_walk() {
+/// The welcome, which every game shows over its menu, has three numbered
+/// steps, the language first, and nothing before that to go back to.
+void check_welcome_walk() {
     namespace first_run = oa::ui::first_run;
-    const auto online = first_run::step_place(Step::online, Walk::tour);
-    OA_CHECK(online.index == 1 && online.count == 2 && online.name == "ONLINE");
-    const auto buttons = first_run::step_place(Step::buttons, Walk::tour);
-    OA_CHECK(buttons.index == 2 && buttons.count == 2 && buttons.name == "THE MAIN MENU");
-    OA_CHECK(!first_run::step_before(Step::online, Walk::tour));
-    OA_CHECK(first_run::step_after(Step::online, Walk::tour) == Step::buttons);
-    OA_CHECK(first_run::step_before(Step::buttons, Walk::tour) == Step::online);
-    OA_CHECK(!first_run::step_after(Step::buttons, Walk::tour));
+    const std::array steps{Step::language, Step::online, Step::buttons};
+    for (std::size_t at = 0; at < steps.size(); ++at) {
+        const auto place = first_run::step_place(steps[at], Walk::welcome);
+        OA_CHECK(place.index == static_cast<int32_t>(at) + 1 && place.count == 3);
+    }
     OA_CHECK(std::string(first_run::kingdoms_preference_key) != first_run::preference_key);
 
     Session session;
-    session.model.step = Step::online;
-    session.model.walk = Walk::tour;
+    session.model.walk = Walk::welcome;
     const auto frame = first_run::setup_frame(1280, 720, 100, true);
     const auto first = first_run::lay_out(session, frame, nullptr);
     OA_CHECK(!footer_of(first).back_enabled);
     first_run::ensure_focus(session, first.list);
     OA_CHECK(first_run::key(session, first, oa::ui::kit::Key::escape).ask == Ask::none);
-    session.model.step = Step::buttons;
-    const auto last = first_run::lay_out(session, frame, nullptr);
-    const auto* back = oa::ui::kit::control_of(last.list, first_run::back_id);
-    OA_CHECK(back != nullptr && back->enabled);
+    session.model.step = Step::online;
+    OA_CHECK(footer_of(first_run::lay_out(session, frame, nullptr)).back_enabled);
 }
 
-/// The other walks' steps, in order.
+/// The walks' steps, in order.
 void check_walk_order() {
     using oa::ui::first_run::step_after;
     using oa::ui::first_run::step_before;
@@ -2005,7 +1999,7 @@ void check_walk_order() {
     OA_CHECK(!step_after(Step::copying, Walk::install));
     // A step the walk does not have has no neighbours.
     OA_CHECK(!step_before(Step::game, Walk::welcome));
-    OA_CHECK(!step_after(Step::game, Walk::tour));
+    OA_CHECK(!step_after(Step::game, Walk::welcome));
 }
 
 /// The setup's frame on a canvas: its own scale at Auto, in the room the
@@ -2363,7 +2357,7 @@ int main() {
     check_one_game_ways();
     check_two_games();
     check_install_walk();
-    check_tour_walk();
+    check_welcome_walk();
     check_walk_order();
     check_canvas_frame();
     check_source_list_scrolls();

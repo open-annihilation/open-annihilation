@@ -92,10 +92,10 @@ constexpr std::array<StoredFrame, 3> kFrames{{
      "3b1e619a37cbb09d726197811ceace6ec6685ed9a9aa1b2b49e44009debcf5e7"},
     {kit::ToneSet::kingdoms,
      "kingdoms",
-     "59ee238af8b32b52314c5ab434ee89f68beb643232fabd268bb8fb1f5dcad0f2"},
+     "a4627f29a10b9c686be9c022c08e631609e4178f631371a24cb016e59fdd2420"},
     {kit::ToneSet::neutral,
      "neutral",
-     "188ef210a0a06217742a085c9a12202e4be9813a3168208068526ef98ad54e27"},
+     "69cb9130723c2d54d92eed6c7567242ebfd3d251e1b855d57f7ce50a0ddae9d9"},
 }};
 
 /// The header band's pixel is that set's band, and the picture matches the

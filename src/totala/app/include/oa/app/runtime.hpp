@@ -24394,7 +24394,6 @@ class Runtime final : public menu::Host,
         bool opened_logged{};            ///< a showing line has been written for opened_step
         int opened_step{-1};             ///< the step last logged; -1 before any
         std::string download_tag;        ///< the pack asked for, until it can be shown
-        uint64_t download_item{};        ///< the queue item of that pack; 0 when none
         std::string pending_failure;     ///< a refusal, already looked up
         std::string pending_failure_tag; ///< the pack that refusal is about
     };
