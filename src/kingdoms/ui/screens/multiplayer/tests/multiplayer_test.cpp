@@ -1283,6 +1283,15 @@ void war_room_panel_files(oa::AssetStore& installed) {
         OA_CHECK(screens.update() && screens.current() == "byupdateconsole");
         OA_CHECK(screens.notice() == "Could not open " + name && dialogue.name.empty());
     }
+
+    // Without the War Room background the update box still opens and closes on its own.
+    fs::remove(root / "guis/bywarconsole.gui");
+    oa::AssetStore incomplete(root);
+    Screens boxes(incomplete, session);
+    OA_CHECK(click(boxes, "Boneyards") == Action::online);
+    OA_CHECK(boxes.current() == "byupdateconsole" && boxes.panels().size() == 1);
+    dialogue.leaving = true;
+    OA_CHECK(boxes.update() && boxes.current() == "selectgame" && !boxes.in_war_room());
     fs::remove_all(root);
 }
 

@@ -328,8 +328,8 @@ struct Screens::State {
         if (on_info()) {
             battle_panels->close_info();
             layers.pop_back();
-        } else if (leaving_war_room) {
-            // The update box and its War Room background leave together.
+        } else if (leaving_war_room && parents.back().empty()) {
+            // Only the optional background has an unnamed place in the stack.
             layers.pop_back();
             parents.pop_back();
         } else if (screen == pause_menu) {
@@ -1784,12 +1784,6 @@ bool Screens::open(std::string_view id) {
             (id == password && !find(root, "Password")))
             return false;
     }
-    std::optional<Widget> backdrop;
-    if (id == online) {
-        backdrop = s.load_panel("bywarconsole");
-        if (!backdrop)
-            return false;
-    }
     if (id == host || id == search || id == password || id == address || id == online) {
         while (!s.parents.empty())
             s.back();
@@ -1911,10 +1905,12 @@ bool Screens::open(std::string_view id) {
         if (auto* watch = find(root, "Watching"))
             watch->state = panel.watcher[0] ? checked : unchecked;
     }
-    if (backdrop) {
-        // The console behind the update box takes no input until login.
-        s.parents.emplace_back();
-        s.layers.push_back(std::move(*backdrop));
+    if (id == online) {
+        // A damaged console is reported when it opens after login.
+        if (auto backdrop = s.load_panel("bywarconsole")) {
+            s.parents.emplace_back();
+            s.layers.push_back(std::move(*backdrop));
+        }
     }
     s.layers.push_back(std::move(root));
     if (id == information)
