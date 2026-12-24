@@ -35,7 +35,7 @@ import shutil
 import sys
 import time
 
-from kingdoms_lan import DRIVERS, addresses, click, live_steps, start
+from kingdoms_lan import DRIVERS, addresses, click, key, live_steps, start, text_of
 
 PLAYING = re.compile(r"^Network battle at tick (\d+)", re.M)
 SENT = re.compile(r"^Kingdoms sent frame ([0-9a-f]+) sealed ", re.M)
@@ -53,22 +53,12 @@ REQUEST = "2e040101" + "MAPS\\ adamantine gate.KMP".encode().hex() + "00"
 PART = 512
 
 
-def key(code, *kinds):
-    scancode, keycode = code
-    return [{"kind": kind, "scancode": scancode, "keycode": keycode}
-            for kind in kinds or ("key_down", "key_up")]  # fmt: skip
-
-
 def with_ctrl(code):
     return key(CTRL, "key_down") + key(code) + key(CTRL, "key_up")
 
 
 def presses(code, count, first, apart=12):
     return {first + apart * at: key(code) for at in range(count)}
-
-
-def text_of(path):
-    return path.read_text(errors="replace")
 
 
 def frames(path):

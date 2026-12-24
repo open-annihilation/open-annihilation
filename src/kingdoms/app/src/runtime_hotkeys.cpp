@@ -95,6 +95,20 @@ bool selection_can(void* context, oa::ui::touch_hud::Order order) {
     return false;
 }
 
+/// Gives the pointer Shift and Control as the keyboard has them, and leaves its buttons.
+///
+/// An order takes both from the pointer. A key that goes down or up changes them at
+/// once, so an order a key gives does not wait for the pointer to move.
+/// @param[in,out] state the battle
+void refresh_pointer_modifiers(Setup& state) {
+    constexpr uint32_t shift = 4, control = 8;
+    constexpr int32_t shift_key = 0x198, control_key = 0x199;
+    auto& keys = *state.walk_state.keyboard;
+    state.game.mouse_keys = (state.game.mouse_keys & ~(shift | control)) |
+                            (keys.held(shift_key) ? shift : 0u) |
+                            (keys.held(control_key) ? control : 0u);
+}
+
 /// Runs a key of the battle's own, or the commands given, on the battle desktop.
 /// @param[in,out] state the battle
 /// @param code the key as the installed key table numbers it
@@ -198,6 +212,7 @@ bool run_key_commands(Setup& state, std::string_view binding, BattleAction& chos
           (state.panel_root && state.panel_selection.count && unit_key)))
         return false;
     *state.report << "Key command at tick " << state.game.sim_tick << ": " << binding << ".\n";
+    refresh_pointer_modifiers(state);
     run_battle_key(state, 0, binding);
     if (state.requested != BattleAction::none)
         chosen = std::exchange(state.requested, BattleAction::none);
@@ -415,9 +430,7 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         event.x >= area.x1 && event.x <= area.x2 && event.y >= area.y1 && event.y <= area.y2;
     constexpr uint32_t motion = 0x200, left_down = 0x201, left_up = 0x202, right_down = 0x204,
                        right_up = 0x205;
-    constexpr uint32_t left = 1, right = 2, shift = 4, control = 8;
-    constexpr int32_t shift_key = 0x198, control_key = 0x199;
-    auto& keys = *state.walk_state.keyboard;
+    constexpr uint32_t left = 1, right = 2, control = 8;
     const auto button = event.right ? right : left;
     auto held = game.mouse_keys & (left | right);
     game.mouse_msg = motion;
@@ -428,8 +441,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         game.mouse_msg = event.right ? right_up : left_up;
         held &= ~button;
     }
-    game.mouse_keys =
-        held | (keys.held(shift_key) ? shift : 0u) | (keys.held(control_key) ? control : 0u);
+    game.mouse_keys = held;
+    refresh_pointer_modifiers(state);
     BattleGesture input(state);
     constexpr uint8_t placement = 14;
     if (game.command_flags & radar_drag) {

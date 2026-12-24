@@ -47,7 +47,7 @@ import signal
 import sys
 import time
 
-from kingdoms_lan import DRIVERS, SEAT, live_steps, start
+from kingdoms_lan import DRIVERS, SEAT, live_steps, start, text_of
 
 PLAYING = re.compile(r"^Network battle at tick (\d+)", re.M)
 ROOM = re.compile(r"^Kingdoms room abnar's terrace players (\d+)$", re.M)
@@ -67,10 +67,6 @@ SLACK = 6  # seconds allowed for a busy machine
 OPTIONS = f'"GameOptions\\\\MultiTimeOutSecs" "{TIMEOUT}"\n'
 LEFT, SILENT = "01", "06"  # why a player was dropped
 MANY_FRAMES = 10_000_000  # the most --frames takes; the check stops the games itself
-
-
-def text_of(path):
-    return path.read_text(errors="replace")
 
 
 def wait_for(found, seconds, processes):

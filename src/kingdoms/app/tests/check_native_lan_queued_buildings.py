@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 
-from kingdoms_lan import DRIVERS, addresses, click, fail, live_steps, start
+from kingdoms_lan import DRIVERS, addresses, click, fail, key, live_steps, start, text_of
 
 MANY_FRAMES = 10_000_000  # the most --frames takes; the check stops the games itself
 LAST_PLAY = 1200  # the frame after which the host stops pressing Play, once both are in
@@ -32,16 +32,10 @@ BUILDINGS = [(WALL, (160, 185)), (WALL, (160, 250)), (TOWER, (330, 250))]
 EMPTY = (420, 300)  # open ground
 TICK = re.compile(r"^Tick (\d+): ", re.M)
 BEGUN = re.compile(r"^Construction slot (\d+) (?:ARAWALL|ARAAT) .* at tick (\d+)$", re.M)
-BUILD_TICKS = 1000  # more than the tower takes once it is begun
+BUILD_TICKS = 1500  # the tower takes 920 to 1040 once it is begun, and a recording ends a little early
 TOWER_HEALTH = 4700  # a finished tower's
 UNITS = re.compile(r"^FINAL slot (\d+) (\S+) (.*) health (\d+)$", re.M)
 WAIT = 200  # seconds the buildings may take
-
-
-def key(code, *kinds):
-    scancode, keycode = code
-    return [{"kind": kind, "scancode": scancode, "keycode": keycode}
-            for kind in kinds or ("key_down", "key_up")]  # fmt: skip
 
 
 def host_steps():
@@ -57,10 +51,6 @@ def host_steps():
         steps[ACT + 72 + 40 * at] = [{**event, "button": "right"} for event in click(*EMPTY)]
     steps[ACT + 200] = key(SHIFT, "key_up")
     return steps
-
-
-def text_of(path):
-    return path.read_text(errors="replace")
 
 
 def last_tick(path):

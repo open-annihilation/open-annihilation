@@ -10,7 +10,8 @@ his orders in turn, so once a click selects the finished tower, all are up.
 
 - one, three: he puts them all up. Once the first of three is up, Shift shows
   the outline of the third and nothing where the first stands.
-- cancelled: Stop ends the orders, and Shift held again shows no outline.
+- cancelled: Stop ends the orders though the pointer has not moved since Shift
+  was let go, and Shift held again shows no outline.
 - dies: a trained builder destroys itself with a tower still to place.
 - saved: the game is saved and loaded with all three to come, and he puts them
   all up.
@@ -53,14 +54,11 @@ def king():
 
 
 def queue(buildings):
-    """Order each building at its site with Shift held, then let go of Shift and move the pointer.
-
-    A key's command takes Shift as the last pointer event had it.
-    """
+    """Order each building at its site with Shift held, then let go of Shift. The pointer stays."""
     steps = [SHIFT_DOWN]
     for button, site in buildings:
         steps += [click(*button), None, click(*site)[:1], click(*site), None, secondary(*EMPTY), None]
-    return steps + [None] * 4 + [SHIFT_UP, click(*EMPTY)[:1], None]
+    return steps + [None] * 4 + [SHIFT_UP, None]
 
 
 def look(held):

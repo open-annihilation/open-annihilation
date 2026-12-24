@@ -39,7 +39,7 @@ import subprocess
 import sys
 import time
 
-from kingdoms_lan import DRIVERS, HOST_BUTTONS, addresses, live_steps, recorded_presses, start
+from kingdoms_lan import DRIVERS, HOST_BUTTONS, addresses, live_steps, recorded_presses, start, text_of
 
 TIMEOUT = 30  # the option's shortest wait
 COUNTDOWN = 20  # seconds the window counts down
@@ -56,10 +56,6 @@ RECORDING = re.compile(r"^This game is being recorded as (.+)\.$", re.M)
 DATED = re.compile(r"\d{4}-\d\d-\d\d \d{4} \S.*")
 MANY_FRAMES = 10_000_000  # the most --frames takes; the check stops the games itself
 TRAFFIC = re.compile(r"^Kingdoms (sent|received) frame ")
-
-
-def text_of(path):
-    return path.read_text(errors="replace")
 
 
 def wait_for(found, seconds, process):

@@ -47,6 +47,18 @@ def click(x, y):
     return [{"kind": kind, "x": x, "y": y} for kind in ("pointer_move", "button_down", "button_up")]
 
 
+def key(code, *kinds):
+    """A key's press and release, or only the kinds named; its code is the scancode and the keycode."""
+    scancode, keycode = code
+    return [{"kind": kind, "scancode": scancode, "keycode": keycode}
+            for kind in kinds or ("key_down", "key_up")]  # fmt: skip
+
+
+def text_of(path):
+    """What a game has printed so far."""
+    return path.read_text(errors="replace")
+
+
 def type_keys(text):
     """The key presses that type lower-case letters, spaces and full stops; a tab moves to the next field."""
     codes = {"\t": (43, 9), "\r": (40, 13), " ": (44, 32), ".": (55, 46)}
