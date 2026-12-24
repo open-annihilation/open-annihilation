@@ -368,7 +368,7 @@ if(OA_BUILD_PLATFORM)
     "OA_TOUCH_FIRST=$<BOOL:${OA_TOUCH_FIRST}>")
 
   # The one SDL window both games open, poll, present and close.
-  add_library(oa-app-shell-game-window src/game_window.cpp)
+  add_library(oa-app-shell-game-window src/game_window.cpp src/window_errors.cpp)
   add_library(oa::app::shell_game_window ALIAS oa-app-shell-game-window)
   target_include_directories(oa-app-shell-game-window PUBLIC include)
   target_compile_features(oa-app-shell-game-window PUBLIC cxx_std_20)
@@ -700,6 +700,21 @@ if(BUILD_TESTING)
     add_test(NAME app-game-window COMMAND oa-app-game-window-test)
     set_tests_properties(app-game-window PROPERTIES TIMEOUT 60
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+    # An X11 error about a window that is gone, given to the handler and, where
+    # there is a display, from the server; without the X library it is skipped.
+    add_executable(oa-app-window-errors-test tests/window_errors_test.cpp)
+    target_link_libraries(oa-app-window-errors-test PRIVATE oa-app-shell-game-window
+      oa-test-support SDL3::SDL3 oa-options)
+    if(CMAKE_CXX_LINK_GROUP_USING_RESCAN_SUPPORTED OR CMAKE_LINK_GROUP_USING_RESCAN_SUPPORTED)
+      target_link_libraries(oa-app-window-errors-test PRIVATE
+        "$<LINK_GROUP:RESCAN,oa-app-shell-render-host,oa-app-render-pattern>")
+    else()
+      target_link_libraries(oa-app-window-errors-test PRIVATE
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,oa-app-shell-render-host,oa-app-render-pattern>")
+    endif()
+    add_test(NAME app-window-errors COMMAND oa-app-window-errors-test)
+    set_tests_properties(app-window-errors PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 60)
 
     # The window members of EngineServices over a window and without one: the
     # renderer, the gamma, the pointer and a field's text input.

@@ -8,6 +8,7 @@
 #include "input_events.hpp"
 
 #include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/app/shell/window_errors.hpp"
 #include "oa/app/shell/window_icon.hpp"
 #include "oa/app/shell/window_surface.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
@@ -334,6 +335,8 @@ void set_window_icon(SDL_Window* window) {
 }
 
 void GameWindow::open(const char* title, const WindowStart& start, const OpenRequest& request) {
+    if (const char* const driver = SDL_GetCurrentVideoDriver(); driver != nullptr)
+        (void)survive_gone_windows(driver);
     window_ = create_game_window(title, start.width, start.height, request.flags, start.x, start.y);
     if (window_ == nullptr)
         throw std::runtime_error(std::string("SDL_CreateWindow: ") + SDL_GetError());
