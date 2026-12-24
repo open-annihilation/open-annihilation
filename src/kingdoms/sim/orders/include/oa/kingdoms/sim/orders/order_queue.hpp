@@ -485,7 +485,7 @@ struct OrderQueueEnv {
 
 /// Takes the next free nonzero slot, clears it and advances the queue's cursor.
 ///
-/// @param env match owning the slots and their usage bytes
+/// @param store the match's order store: the slots and their usage bytes
 /// @return the reserved order, or ends the program if the store is full
 [[nodiscard]] KingdomsOrder& order_store_take(OrderStore* store) noexcept;
 

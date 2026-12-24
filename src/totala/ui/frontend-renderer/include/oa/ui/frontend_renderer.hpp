@@ -369,7 +369,7 @@ struct DrawFault {
 ///
 /// A list whose items are more than 6 pixels taller than the font's line
 /// height draws each item's text in lines, broken as a label's are at a
-/// '\r' and at the list's width, all of them within the item. A list with
+/// '\\r' and at the list's width, all of them within the item. A list with
 /// the cycle_frames attribute takes no selection and lights no row.
 ///
 /// A button given a quick key in its presentation underlines it, as a
