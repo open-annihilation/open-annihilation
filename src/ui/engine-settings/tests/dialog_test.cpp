@@ -13831,6 +13831,40 @@ void a_scrolled_section_list_stays_where_a_click_leaves_it() {
     CHECK(dialog.nav_scroll == scrolled);
 }
 
+void a_games_last_page_shows_its_entry_once_a_click_opens_it() {
+    // A game lists its own pages under the engine's sections. Its last one,
+    // pressed while the list's foot cuts it, opens with its entry whole.
+    std::array<settings::RegisteredPage, 3> pages{};
+    for (std::size_t index = 0; index < pages.size(); ++index) {
+        pages[index].id = pages[index].title = "page " + std::to_string(index);
+        pages[index].owner = "Game";
+    }
+    for (const auto size_class :
+         {oa::ui::kit::SizeClass::compact,
+          oa::ui::kit::SizeClass::regular,
+          oa::ui::kit::SizeClass::large}) {
+        settings::Dialog dialog = opened(Page::controls);
+        settings::set_dialog_size_class(dialog, size_class);
+        settings::set_registered_pages(dialog, pages, {});
+        const geometry::NavLayout nav = geometry::nav_layout(dialog);
+        CHECK(nav.limit > 0 && !nav.pieces.empty());
+        const geometry::NavPiece& last = nav.pieces.back();
+        CHECK(last.registered && last.index + 1 == pages.size());
+        const int32_t cut = last.rect.height / 2;
+        dialog.nav_scroll = nav.limit - cut;
+        const auto shown = [&] {
+            renderer::SourceRect rect = last.rect;
+            rect.y -= dialog.nav_scroll;
+            return rect;
+        };
+        CHECK(!entry_in_view(shown(), nav.viewport));
+        CHECK(click(dialog, {shown().x + 4, shown().y + 2}) == DialogAction::redraw);
+        CHECK(dialog.page == Page::registered && dialog.registered_page == last.index);
+        CHECK(entry_in_view(shown(), nav.viewport));
+        CHECK(find_part(settings::dialog_layout(dialog), last.text, last.control) != nullptr);
+    }
+}
+
 void a_pointer_move_leaves_the_next_key_on_the_clicked_row() {
     // Tab shows the ring on Key layout. A pointer move hides it. A click on
     // Show keys on buttons then takes the focus, so Down goes on to Mouse
@@ -13894,6 +13928,7 @@ int main(int argc, char** argv) {
         language_drop_down_opens_marks_and_chooses();
         language_drop_down_locks_by_the_command_line();
         a_scrolled_section_list_stays_where_a_click_leaves_it();
+        a_games_last_page_shows_its_entry_once_a_click_opens_it();
         a_pointer_move_leaves_the_next_key_on_the_clicked_row();
         return_on_a_drop_down_outlines_its_mark();
         available_languages_list_download_and_show_their_state();

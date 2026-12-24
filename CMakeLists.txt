@@ -1453,6 +1453,7 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/runtime_update_offer.cpp
   src/totala/app/runtime_update_install.cpp
   src/totala/app/shell_updates.cpp
+  src/totala/app/update_schedule.cpp
   src/totala/app/runtime_challenge.cpp
   src/totala/app/runtime_registries.cpp
   src/totala/app/runtime_package_kinds.cpp

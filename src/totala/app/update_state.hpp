@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The background check of one run (Runtime::UpdateState): the worker, the
-// snapshot the main thread last read, and when this run's automatic check
-// began. runtime_update.cpp starts it and reads it.
+// What Total Annihilation's run keeps of a new release (Runtime::UpdateState):
+// the check and its schedule, which every game shares (update_schedule.hpp),
+// the report of it, the questions asked, and the download and install.
 #pragma once
+
+#include "update_schedule.hpp"
 
 #include "oa/app/runtime.hpp"
 #include "oa/app/update/centre.hpp"
-#include "oa/app/update/checker.hpp"
 #include "oa/app/update/ping.hpp"
 #include "oa/app/update/receipt.hpp"
 
@@ -35,33 +36,12 @@ namespace oa::app {
 /// @param lead the lead, already looked up; empty for none
 void update_header(oa::ui::kit::Question& asked, std::string second, std::string lead = {});
 
-struct Runtime::UpdateState {
-    /// The worker. Empty until a check has somewhere to keep the feed.
-    std::unique_ptr<update::Checker> checker;
-    /// The snapshot last copied for the main thread.
-    update::CheckSnapshot held{};
-    /// The generation already copied into `held`.
-    uint64_t seen_generation = 0;
+struct Runtime::UpdateState : UpdateSchedule {
     /// The worker that reports a check to the address its feed names. Empty
     /// until a check is first reported.
     std::unique_ptr<update::Pinger> pinger;
     /// The report's generation already logged.
     uint64_t seen_ping_generation = 0;
-    /// An automatic check has started this run, or --update-and-quit has
-    /// started its one check. The hour is `automatic_began`, not this flag.
-    bool ran = false;
-    /// When the last automatic check of this run began, seconds since 1970.
-    /// Empty until one starts. --update-and-quit leaves this empty.
-    std::optional<int64_t> automatic_began;
-    /// The schedule's clock, seconds since 1970. Empty reads the wall clock.
-    /// A check sets it so an hour can pass without waiting.
-    std::optional<int64_t> schedule_now;
-    /// Settled main-menu frames in a row.
-    uint32_t menu_frames = 0;
-    /// The release number of the build the running check asked about.
-    int64_t release = 0;
-    /// A missing data folder has already been logged.
-    bool logged_folder = false;
     /// The release the question was queued for this run. Empty when it has
     /// not been asked, or a match closed it before an answer, so the next
     /// settled menu asks again. Later, Skip and Update leave it set. A

@@ -3,12 +3,13 @@
 
 #include "shell_updates.hpp"
 
+#include "update_page.hpp"
+
 #include "oa/app/update/choices.hpp"
 #include "oa/app/update/offer.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/library/text.hpp"
 
-#include <algorithm>
 #include <exception>
 #include <iostream>
 #include <string>
@@ -21,9 +22,6 @@ namespace {
 
 namespace prefs = oa::platform::preferences;
 namespace settings = oa::ui::engine_settings;
-
-/// Frames in a row the main menu shows before the first automatic check.
-constexpr uint32_t kMenuFrames = 2;
 
 /// Returns a check's way as the update check names it.
 ///
@@ -123,71 +121,27 @@ void ShellUpdates::store() {
     }
 }
 
-bool ShellUpdates::may_check() const {
-    return may_check_for_release(*options_, values_);
-}
-
-bool ShellUpdates::make_checker() {
-    if (checker_ != nullptr)
-        return true;
-    std::string failure;
-    const auto folder = updates_folder(*options_, failure);
-    if (!folder) {
-        if (!std::exchange(told_folder_, true))
-            std::cerr << "open-annihilation: update check: failed: " << failure << '\n';
-        return false;
-    }
-    checker_ = std::make_unique<update::Checker>(*folder);
-    return true;
-}
-
 void ShellUpdates::start(const prefs::Values& values, bool asked) {
-    if (!may_check() || (asked && in_match_) ||
-        update::read_check_mode(values) == update::CheckMode::never || !make_checker())
-        return;
-    const uint64_t before = checker_->snapshot().generation;
-    checker_->start(update_source(*options_, values), program_build(), asked);
-    // A start that did not publish a check leaves the hour where it was.
-    if (!asked && checker_->snapshot().generation != before)
-        automatic_began_ = wall_seconds();
+    check_.start(*options_, values, place_, asked);
 }
 
 void ShellUpdates::tick(bool at_menu, bool in_match) {
-    in_match_ = in_match;
+    place_ = player_place(in_match, at_menu);
     // The setup writes that it is done while the menu is up.
-    if (at_menu && !may_check() && read_at_ != wall_seconds())
+    if (at_menu && !may_check_for_release(*options_, values_) && read_at_ != wall_seconds())
         static_cast<void>(read());
-    // The first menu reads the feed an earlier check stored, with no request.
-    if (checker_ == nullptr && at_menu && may_check() &&
-        update::read_check_mode(values_) != update::CheckMode::never && make_checker())
-        static_cast<void>(checker_->remember(update_source(*options_, values_), program_build()));
-    if (checker_ == nullptr)
-        return;
-    if (update::CheckSnapshot latest = checker_->snapshot();
-        latest.generation != held_.generation) {
-        held_ = std::move(latest);
-        log_update_check(program_build().release, held_);
-        if (held_.checked_at.has_value()) {
+    if (at_menu)
+        check_.read_stored(*options_, values_);
+    if (check_.take_snapshot()) {
+        if (const std::optional<int64_t> finished = check_.finished_at()) {
             const bool current = read();
-            update::write_checked(values_, *held_.checked_at);
+            update::write_checked(values_, *finished);
             if (current)
                 store();
         }
     }
-    menu_frames_ = at_menu ? std::min(menu_frames_ + 1, kMenuFrames) : 0;
-    const update::CheckPlace place = in_match  ? update::CheckPlace::match
-                                     : at_menu ? update::CheckPlace::menu
-                                               : update::CheckPlace::elsewhere;
-    if (!automatic_began_.has_value() && menu_frames_ < kMenuFrames)
-        return;
-    if (update::automatic_check_starts(
-            update::read_check_mode(values_),
-            update::read_checked(values_),
-            automatic_began_,
-            wall_seconds(),
-            place,
-            held_.state == update::CheckState::checking
-        ))
+    check_.count_menu_frame(at_menu);
+    if (check_.automatic_due(values_, place_))
         start(values_, false);
 }
 
@@ -198,13 +152,13 @@ bool ShellUpdates::paint(settings::Dialog& dialog) {
     inputs.mode = update::read_check_mode(values_);
     inputs.skipped = update::read_skipped(values_);
     inputs.manager = std::string(update::packager_name());
-    inputs.check = held_.state;
-    inputs.check_failure = held_.failure_kind;
-    if (held_.offer.release != nullptr) {
-        inputs.offer_version = held_.offer.release->version_text;
-        inputs.offer_release = held_.offer.release->release;
+    inputs.check = check_.held.state;
+    inputs.check_failure = check_.held.failure_kind;
+    if (check_.held.offer.release != nullptr) {
+        inputs.offer_version = check_.held.offer.release->version_text;
+        inputs.offer_release = check_.held.offer.release->release;
     }
-    inputs.by_hand = held_.offer.by_hand;
+    inputs.by_hand = check_.held.offer.by_hand;
     // This game puts no release in place, whatever this copy could do.
     inputs.way = update::install_way(
         update::replaces_itself(), update::packager_name(), std::nullopt, false, true, false
@@ -215,7 +169,7 @@ bool ShellUpdates::paint(settings::Dialog& dialog) {
     return paint_update_page(
                dialog,
                {.centre = update::centre_state(inputs),
-                .check = held_,
+                .check = check_.held,
                 .card = update::replaces_itself(),
                 .testing = update::run_channel(options_->update_channel, values_) ==
                            update::Channel::testing,
@@ -239,7 +193,7 @@ ShellUpdates::take(settings::Dialog& dialog, settings::DialogAction action) {
         return {};
     }
     if (action == settings::DialogAction::open_release)
-        return release_page(offer_page(held_.offer));
+        return release_page(offer_page(check_.held.offer));
     if (action != settings::DialogAction::update_action)
         return {};
     const int32_t act = std::exchange(dialog.update_act, -1);
@@ -251,14 +205,14 @@ ShellUpdates::take(settings::Dialog& dialog, settings::DialogAction action) {
         ask();
         return {};
     case update::Act::open_page:
-        return release_page(offer_page(held_.offer));
+        return release_page(offer_page(check_.held.offer));
     case update::Act::whats_new:
         return release_page(
-            held_.offer.release != nullptr ? held_.offer.release->page : std::string{}
+            check_.held.offer.release != nullptr ? check_.held.offer.release->page : std::string{}
         );
     case update::Act::skip:
-        if (held_.offer.release != nullptr && read()) {
-            update::write_skipped(values_, held_.offer.release->release);
+        if (check_.held.offer.release != nullptr && read()) {
+            update::write_skipped(values_, check_.held.offer.release->release);
             store();
         }
         return {};
@@ -276,8 +230,8 @@ ShellUpdates::take(settings::Dialog& dialog, settings::DialogAction action) {
 void ShellUpdates::keep(const settings::Dialog& dialog) {
     static_cast<void>(read());
     if (dialog.chosen.update_check == settings::UpdateCheck::never) {
-        if (checker_ != nullptr)
-            checker_->cancel();
+        if (check_.checker != nullptr)
+            check_.checker->cancel();
     } else if (dialog.chosen.update_channel != dialog.opened.update_channel) {
         start(values_, true);
     }

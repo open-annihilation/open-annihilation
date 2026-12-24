@@ -2,23 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The check for a new release while a game the shell hosts plays (Kingdoms):
-// at its first settled main menu, every hour after that and when the player
-// asks, as Total Annihilation's run makes it (runtime_update.cpp), and the
-// same Updates section in its Settings. Such a game opens a release's page.
-// Downloading and installing one belong to Total Annihilation's run.
+// on the schedule Total Annihilation's run keeps too (update_schedule.hpp) and
+// when the player asks, and the same Updates section in its Settings. Such a
+// game opens a release's page. Downloading and installing one belong to Total
+// Annihilation's run.
 #pragma once
 
-#include "update_page.hpp"
+#include "update_schedule.hpp"
 
 #include "oa/app/app.hpp"
-#include "oa/app/update/checker.hpp"
+#include "oa/app/update/check.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
 
 #include <cstdint>
 #include <filesystem>
-#include <memory>
 #include <optional>
 
 namespace oa::app {
@@ -79,31 +78,18 @@ class ShellUpdates {
     /// check never ends a game.
     void store();
 
-    /// Tells whether this run may ask the network: the setup is done, and
-    /// someone plays or a feed was named.
-    [[nodiscard]] bool may_check() const;
-
     /// Starts a check.
     ///
     /// @param values the preferences it reads, whose Never starts none
     /// @param asked the player asked for it
     void start(const oa::platform::preferences::Values& values, bool asked);
 
-    /// Makes the worker.
-    ///
-    /// @return false when the data folder cannot be named
-    bool make_checker();
-
     const Options* options_;
     std::filesystem::path settings_file_;
     oa::platform::preferences::Values values_{}; ///< the preferences as last read
-    std::unique_ptr<update::Checker> checker_{}; ///< empty until a check has somewhere to keep it
-    update::CheckSnapshot held_{};               ///< the check as last read
-    std::optional<int64_t> automatic_began_{};   ///< when the last automatic check began
+    UpdateSchedule check_{};                     ///< the check and its schedule
     std::optional<int64_t> read_at_{};           ///< when the preferences were last read
-    uint32_t menu_frames_{};                     ///< settled frames of the main menu in a row
-    bool in_match_{};                            ///< a battle was played at the last tick
-    bool told_folder_{};                         ///< a missing data folder has been logged
+    update::CheckPlace place_{update::CheckPlace::elsewhere}; ///< the player's at the last tick
 };
 
 } // namespace oa::app

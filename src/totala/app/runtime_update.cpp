@@ -155,25 +155,6 @@ namespace {
 namespace fs = std::filesystem;
 namespace update = oa::app::update;
 
-/// Frames in a row the main menu shows before an automatic check.
-constexpr uint32_t kUpdateMenuFrames = 2;
-
-/// The schedule's clock. A check may name one so an hour can pass without waiting.
-int64_t schedule_seconds(const std::optional<int64_t>& named) {
-    if (named.has_value())
-        return *named;
-    return wall_seconds();
-}
-
-/// Where the player is, for the hour and for where a release may be shown.
-update::CheckPlace player_place(bool during_match, bool at_menu) noexcept {
-    if (during_match)
-        return update::CheckPlace::match;
-    if (at_menu)
-        return update::CheckPlace::menu;
-    return update::CheckPlace::elsewhere;
-}
-
 /// Reports a check whose feed names a ping address, at most once a check and
 /// once an hour, and writes the time of the report. A remembered result is
 /// not a check. A labelled build, and one no release package is made for,
@@ -346,16 +327,10 @@ Runtime::AskedUpdate Runtime::asked_update() {
         return AskedUpdate::pass;
     if (update::read_check_mode(preference_values_) == update::CheckMode::never)
         return AskedUpdate::pass;
-    std::string failure;
-    if (!updates_folder(options_, failure)) {
-        if (update_ == nullptr)
-            update_.reset(new UpdateState());
-        if (!update_->logged_folder) {
-            update_->logged_folder = true;
-            std::cerr << "open-annihilation: update check: failed: " << failure << '\n';
-        }
+    if (update_ == nullptr)
+        update_.reset(new UpdateState());
+    if (!update_->folder(options_))
         return AskedUpdate::pass;
-    }
     const auto found = preference_values_.find(std::string(oa::ui::first_run::preference_key));
     const bool preference_done = found != preference_values_.end() &&
                                  oa::ui::engine_settings::language_notice_trim(found->second) ==
@@ -377,59 +352,14 @@ void Runtime::start_update_check(bool asked) {
     // worker as it is. The caller waits, or goes on.
     if (asked && asked_update() != AskedUpdate::run)
         return;
-    const bool in_match = match_ != nullptr || screen_ == Screen::match;
-    // An asked check still waits out a match. The first automatic check of a
-    // run does too: it is the settled main menu.
-    if (asked && in_match)
-        return;
-    if (!may_check_for_release(options_, preference_values_) || first_run_blocks_language_notice())
+    if (first_run_blocks_language_notice())
         return;
     if (update_ == nullptr)
         update_.reset(new UpdateState());
-    if (!asked && in_match && !update_->automatic_began.has_value())
-        return;
-    const update::CheckMode mode = update::read_check_mode(preference_values_);
-    if (mode == update::CheckMode::never)
-        return;
-    if (!asked && mode != update::CheckMode::automatically)
-        return;
-    const int64_t now = schedule_seconds(update_->schedule_now);
-    const bool check_running = update_->checker != nullptr &&
-                               update_->checker->snapshot().state == update::CheckState::checking;
-    if (!asked) {
-        // --update-and-quit counts its asked check in `ran` and names no
-        // start time, so the hourly check does not add another.
-        if (!update_->automatic_began.has_value() && update_->ran)
-            return;
-        if (check_running)
-            return;
-        if (!update::check_due(
-                mode, update::read_checked(preference_values_), update_->automatic_began, now
-            ))
-            return;
-    }
-    if (update_->checker == nullptr) {
-        std::string failure;
-        const std::optional<fs::path> folder = updates_folder(options_, failure);
-        if (!folder) {
-            if (!update_->logged_folder) {
-                update_->logged_folder = true;
-                std::cerr << "open-annihilation: update check: failed: " << failure << '\n';
-            }
-            return;
-        }
-        update_->checker = std::make_unique<update::Checker>(*folder);
-    }
-    const update::ThisBuild built = program_build();
-    update_->release = built.release;
-    const uint64_t before = update_->checker->snapshot().generation;
-    update_->checker->start(update_source(options_, preference_values_), built, asked);
-    // A start that did not publish a check leaves the hour where it was, so
-    // a check still running is not pushed back.
-    if (!asked && update_->checker->snapshot().generation != before) {
-        update_->automatic_began = now;
-        update_->ran = true;
-    }
+    const bool in_match = match_ != nullptr || screen_ == Screen::match;
+    update_->start(
+        options_, preference_values_, player_place(in_match, screen_ == Screen::main_menu), asked
+    );
 }
 
 void Runtime::tick_update_check(bool start_automatic) {
@@ -447,49 +377,21 @@ void Runtime::tick_update_check(bool start_automatic) {
     // The first menu reads the feed an earlier check stored, once, with no
     // request: a release out is offered again (Later asks at the next
     // start), and a package already downloaded is found. Never reads nothing.
-    if (update_->checker == nullptr && screen_ == Screen::main_menu) {
-        if (may_check_for_release(options_, preference_values_) &&
-            update::read_check_mode(preference_values_) != update::CheckMode::never) {
-            std::string failure;
-            if (const std::optional<fs::path> folder = updates_folder(options_, failure)) {
-                update_->checker = std::make_unique<update::Checker>(*folder);
-                const update::ThisBuild built = program_build();
-                update_->release = built.release;
-                static_cast<void>(
-                    update_->checker->remember(update_source(options_, preference_values_), built)
-                );
-            }
-        }
-    }
-    if (update_->checker != nullptr) {
-        const update::CheckSnapshot latest = update_->checker->snapshot();
-        if (latest.generation != update_->seen_generation) {
-            update_->seen_generation = latest.generation;
-            update_->held = latest;
-            log_update_check(update_->release, latest);
-            bool write = false;
-            if (latest.checked_at.has_value() && (latest.state == update::CheckState::up_to_date ||
-                                                  latest.state == update::CheckState::offered ||
-                                                  latest.state == update::CheckState::failed)) {
-                update::write_checked(preference_values_, *latest.checked_at);
-                write = true;
-            }
-            if (report_check(
-                    options_,
-                    preference_values_,
-                    update_->pinger,
-                    latest,
-                    schedule_seconds(update_->schedule_now)
-                ))
-                write = true;
-            if (write) {
-                preferences_dirty_ = true;
-                try {
-                    flush_preferences();
-                } catch (const std::exception& failure) {
-                    std::cerr << "open-annihilation: update check: failed: " << failure.what()
-                              << '\n';
-                }
+    if (screen_ == Screen::main_menu)
+        update_->read_stored(options_, preference_values_);
+    if (update_->take_snapshot()) {
+        const std::optional<int64_t> finished = update_->finished_at();
+        if (finished.has_value())
+            update::write_checked(preference_values_, *finished);
+        const bool reported = report_check(
+            options_, preference_values_, update_->pinger, update_->held, update_->now()
+        );
+        if (finished.has_value() || reported) {
+            preferences_dirty_ = true;
+            try {
+                flush_preferences();
+            } catch (const std::exception& failure) {
+                std::cerr << "open-annihilation: update check: failed: " << failure.what() << '\n';
             }
         }
     }
@@ -512,38 +414,15 @@ void Runtime::tick_update_check(bool start_automatic) {
     // The download, the ready prompt and the Updated notice run while Settings
     // is open. The two-frame wait below is only the first automatic check.
     tick_update_install();
-    const bool settled = update_menu_settled();
-    if (!settled)
-        update_->menu_frames = 0;
-    else if (update_->menu_frames < kUpdateMenuFrames)
-        ++update_->menu_frames;
-    const bool menu_ready = settled && update_->menu_frames >= kUpdateMenuFrames;
-    const update::CheckMode mode = update::read_check_mode(preference_values_);
-    const bool check_running = update_->checker != nullptr &&
-                               update_->checker->snapshot().state == update::CheckState::checking;
-    const int64_t now = schedule_seconds(update_->schedule_now);
+    update_->count_menu_frame(update_menu_settled());
     // An entry that must not wait reads the stored result above and leaves
     // the automatic check for a later tick, so this pass does not dial out.
-    if (!start_automatic)
-        return;
-    if (!update::automatic_check_starts(
-            mode,
-            update::read_checked(preference_values_),
-            update_->automatic_began,
-            now,
-            place,
-            check_running
-        ))
-        return;
-    // The first of a run waits until the main menu has settled. An hour
-    // later, a check starts wherever the player is.
-    if (!update_->automatic_began.has_value() && !menu_ready)
-        return;
-    start_update_check(false);
+    if (start_automatic && update_->automatic_due(preference_values_, place))
+        start_update_check(false);
 }
 
 bool Runtime::update_menu_ready() {
-    return update_ != nullptr && update_menu_settled() && update_->menu_frames >= kUpdateMenuFrames;
+    return update_ != nullptr && update_menu_settled() && update_->menu_ready();
 }
 
 namespace {
