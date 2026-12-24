@@ -310,6 +310,21 @@ void MatchWalk::bind(walk::WalkHooks& hooks) {
                                 int32_t charge) {
             (void)owner(context).repair(source, target, amount, static_cast<uint8_t>(charge));
         };
+        hooks.water_hit = [](void* context,
+                             int32_t,
+                             KingdomsUnit& unit,
+                             uint32_t amount,
+                             int32_t kind,
+                             int32_t heading) {
+            sim::combat::net_send_weapon_hit(
+                *owner(context).announcements,
+                nullptr,
+                unit,
+                static_cast<int32_t>(amount),
+                static_cast<uint32_t>(kind),
+                static_cast<uint32_t>(heading)
+            );
+        };
         hooks.step_weapons = [](void* context, KingdomsUnit& unit) {
             sim::combat::sim_step_weapon_slots(*owner(context).announcements, unit);
         };

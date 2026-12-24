@@ -4,10 +4,12 @@
 #include "match_keys.hpp"
 #include "match_walk.hpp"
 #include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/combat/hits.hpp"
 #include "oa/kingdoms/sim/script/machine.hpp"
 #include "oa/test/check.hpp"
 
 #include <array>
+#include <cstring>
 
 using namespace oa::kingdoms;
 
@@ -99,6 +101,213 @@ void check_behavior(const app::MatchWalk& state) {
         OA_CHECK(state.melee_spell(static_cast<oa_ref32>(i + 2)) == ranged_query_cases[i].result);
     }
     weapons.clear();
+}
+
+// Reference cases, generated: set ymxrygwtxz, 2 cases. Do not edit by hand.
+enum WaterDamageBuffer : int8_t { water_damage_units, water_damage_player, water_damage_game };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct WaterDamageRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct WaterDamageCase {
+    uint32_t source{};
+    WaterDamageRef target{};
+    int32_t amount{};
+    uint32_t kind{};
+    uint32_t direction{};
+    uint16_t units_slot{};
+    WaterDamageRef units_seat{};
+    uint8_t units_credit{};
+    int16_t units_health{};
+    uint32_t units_flags{};
+    uint32_t player_occupied{};
+    uint8_t player_status{};
+    WaterDamageRef game_begin{};
+    WaterDamageRef game_end{};
+    WaterDamageRef match{};
+    /// Index into water_damage_changes.
+    uint32_t first_change{};
+    uint32_t change_count{};
+};
+
+inline constexpr WaterDamageCase water_damage_cases[] = {
+    {0u,
+     {water_damage_units, 312},
+     100,
+     13u,
+     0u,
+     1u,
+     {water_damage_player, 0},
+     10u,
+     150,
+     16777216u,
+     1u,
+     1u,
+     {water_damage_units, 0},
+     {water_damage_units, 312},
+     {water_damage_game, 0},
+     0,
+     3},
+    {0u,
+     {water_damage_units, 312},
+     75,
+     13u,
+     0u,
+     1u,
+     {water_damage_player, 0},
+     2u,
+     60,
+     16777216u,
+     1u,
+     2u,
+     {water_damage_units, 0},
+     {water_damage_units, 312},
+     {water_damage_game, 0},
+     3,
+     5},
+};
+
+/// Every byte a case's call changed in its buffers: the buffer, the offset, the byte afterwards.
+struct WaterDamageChange {
+    int8_t buffer{};
+    uint32_t offset{};
+    uint8_t value{};
+};
+
+inline constexpr WaterDamageChange water_damage_changes[] = {
+    {water_damage_units, 580, 0x32},
+    {water_damage_units, 583, 0x0d},
+    {water_damage_units, 587, 0xf0},
+    {water_damage_units, 580, 0xf1},
+    {water_damage_units, 581, 0xff},
+    {water_damage_units, 583, 0x0d},
+    {water_damage_units, 587, 0xf0},
+    {water_damage_units, 617, 0x10},
+};
+// End of reference cases ymxrygwtxz.
+
+/// Drive the match's hit binding through the same handler as received hits.
+void check_water(app::MatchWalk state) {
+    namespace walk = sim::core::walk;
+    auto& env = state.env;
+    auto& game = *env.game;
+    auto& seat = game.players[0];
+    auto& unit = env.units[1];
+    auto& def = state.scripts.definitions[1];
+    sim::orders::OrderQueueEnv queue{};
+    queue.game = &game;
+    queue.units = env.units;
+    queue.unit_count = 2;
+    queue.hooks.context = &game;
+    queue.hooks.player_from_ref = [](void* context, oa_ref32 ref) {
+        return &static_cast<KingdomsGame*>(context)->players[ref - 1];
+    };
+    sim::orders::BuilderSquadHooks reactions{};
+    sim::combat::HitEnv hits{queue, reactions};
+
+    struct Damage {
+        sim::combat::HitEnv& hits;
+        sim::combat::HitRecord record{};
+        int count{};
+    } damage{hits};
+
+    sim::combat::Announcements announcements{env};
+    state.announcements = &announcements;
+    auto& calls = announcements.calls;
+    calls.context = &damage;
+    calls.apply_hit = [](void* context, const sim::combat::HitRecord& hit) {
+        auto& applied = *static_cast<Damage*>(context);
+        applied.record = hit;
+        ++applied.count;
+        sim::combat::net_handle_weapon_hit(applied.hits, hit);
+    };
+    walk::WalkHooks hooks{};
+    state.bind(hooks);
+    state.mission.water_does_damage = 1;
+    for (const auto& c : water_damage_cases) {
+        seat.occupied = c.player_occupied;
+        seat.status = c.player_status;
+        unit = {};
+        unit.seat = 1;
+        unit.slot_index = c.units_slot;
+        unit.health = c.units_health;
+        unit.credit_seat = c.units_credit;
+        unit.flags = c.units_flags;
+        state.mission.water_damage = c.amount;
+        const auto water = hooks.mission_water(hooks.context, game);
+        auto expected = unit;
+        auto bytes = std::as_writable_bytes(std::span{&expected, 1});
+        for (const auto& change :
+             std::span{water_damage_changes}.subspan(c.first_change, c.change_count)) {
+            OA_CHECK(change.buffer == water_damage_units);
+            bytes[change.offset - static_cast<size_t>(c.target.offset)] =
+                static_cast<std::byte>(change.value);
+        }
+        damage.count = 0;
+        OA_CHECK(hooks.water_hit);
+        if (!hooks.water_hit)
+            return;
+        hooks.water_hit(hooks.context, 0, unit, water.argument, static_cast<int32_t>(c.kind), 0);
+        OA_CHECK(damage.count == 1);
+        OA_CHECK(damage.record.target == c.units_slot && damage.record.source == c.source);
+        OA_CHECK(damage.record.kind == c.kind && damage.record.direction == c.direction);
+        OA_CHECK(damage.record.amount == c.amount);
+        OA_CHECK(std::memcmp(&unit, &expected, sizeof unit) == 0);
+    }
+
+    // At sea level it is the ability to hover that protects the unit.
+    sim::orders::KingdomsOrder order{};
+    uint8_t used{};
+    sim::orders::OrderStore store{&order, &used, 1};
+    queue.orders = &store;
+    sim::orders::OrderPieceEnv pieces{&queue};
+    pieces.hooks.context = &state;
+    pieces.hooks.definition = [](void* context, oa_ref32 ref) -> const KingdomsUnitDef* {
+        return &static_cast<app::MatchWalk*>(context)->env.defs[ref];
+    };
+    pieces.hooks.player_for_seat = [](void* context, oa_ref32 ref) -> const KingdomsPlayer* {
+        return &static_cast<app::MatchWalk*>(context)->env.game->players[ref - 1];
+    };
+    hooks.world.orders = &pieces;
+    hooks.world.activity.send = [](void*, KingdomsUnit&, uint8_t, int32_t) noexcept {};
+    game.sea_level = 56;
+    state.mission.water_damage = 100;
+    def = {};
+    def.max_damage = 500;
+    const auto visit = [&](uint32_t traits, int32_t height, uint8_t status, bool hurt) {
+        seat.status = status;
+        def.trait_flags = traits;
+        unit = {};
+        unit.seat = unit.def = unit.script_machine = unit.slot_index = 1;
+        unit.flags = OA_KINGDOMS_UNIT_ALIVE;
+        unit.pos_y = height;
+        unit.health = 500;
+        unit.credit_seat = 2;
+        damage.count = 0;
+        for (uint32_t tick = 1; tick <= 61; ++tick) {
+            game.sim_tick = tick;
+            walk::sim_apply_unit_effects(game, unit, hooks);
+            const int hits_so_far = !hurt || tick < 30 ? 0 : tick < 60 ? 1 : 2;
+            OA_CHECK(damage.count == hits_so_far);
+            OA_CHECK(unit.health == (hits_so_far == 0 ? 500 : hits_so_far == 1 ? 400 : 300));
+            OA_CHECK(unit.credit_state == (hits_so_far == 0 ? 0 : 13));
+            OA_CHECK(unit.credit_seat == 2);
+        }
+    };
+    visit(0, 56 << 16, 1, true);
+    visit(0, (57 << 16) - 1, 1, true);
+    visit(0, 57 << 16, 1, false);
+    visit(OA_KINGDOMS_TRAIT_FLOATER, 56 << 16, 2, true);
+    visit(OA_KINGDOMS_TRAIT_CAN_FLY, 57 << 16, 1, false);
+    visit(OA_KINGDOMS_TRAIT_CAN_FLY, 56 << 16, 1, true);
+    visit(OA_KINGDOMS_TRAIT_CAN_HOVER, 0, 1, false);
+    visit(OA_KINGDOMS_TRAIT_AMPHIBIOUS, 0, 1, true);
+    visit(0, -65536, 1, true);
+    visit(0, 0, 3, false);
 }
 
 void check_area_effects(app::MatchWalk& state) {
@@ -396,6 +605,7 @@ int main() {
     pool.level = 8;
     walk::sim_step_units_and_send_state(game, hooks);
     OA_CHECK(pool.level == 1 && pool.wasted == 7);
+    check_water(state);
     check_area_effects(state);
     return oa::test::check_exit_status();
 }
