@@ -3269,6 +3269,7 @@ bool Runtime::draw_match_surface() {
                 (!bursting && !oa::present::world_renderer::feature_stands(height));
             draw_list.sprites.push_back({image, place, sprite.shadow, true, lies_on_terrain});
             draw_list.sprites.back().grounded = bursting;
+            draw_list.sprites.back().one_card = bursting;
             draw_list.sprites.back().key = sprite_key(*image);
             draw_list.sprites.back().world_position = oa::present::scene::FixedPoint{
                 static_cast<int32_t>(stands[0]),

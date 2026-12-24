@@ -11176,6 +11176,32 @@ float out_of_ground(const TerrainGrid& map, const SceneryCard& card, float acros
     }
 }
 
+/// Returns how far towards the camera a card may be moved and still be behind
+/// the hill that hides it: the whole way where none does.
+///
+/// @param map the map
+/// @param card the card
+/// @param way how far it is to be moved
+float way_before_hill(const TerrainGrid& map, const SceneryCard& card, float way) {
+    constexpr float stride = cell_edge / 4;
+    // What hides no more than the foot of the picture is a bump, not a hill.
+    const float above = card.top / 4;
+    // The ground its place lies in is its own, not a hill.
+    const float out = out_of_ground(map, card, 0, above);
+    float last = 0;
+    for (float nearer = std::min(out, way);; nearer = std::min(nearer + stride, way)) {
+        const auto point = card.at(0, above, nearer);
+        const auto ground = drawn_ground(map, point[0], point[2]);
+        if (!ground)
+            return way;
+        if (*ground > point[1] && nearer >= out)
+            return last;
+        if (nearer >= way)
+            return way;
+        last = nearer;
+    }
+}
+
 /// Cuts a card into bands across it and moves each band's edges towards the
 /// camera, out of the ground: on level ground what is above its place stands
 /// there, and what is below lies on the ground in front.
@@ -11649,7 +11675,9 @@ void flash_on_ground(
 /// what stands in the ball, and out of the ground its lower half would lie
 /// in. The effects drawn over it, its smoke above all, move with it. A flash
 /// laid on the ground is moved clear of the ground, and each clear of the one
-/// before it, whose light it adds to.
+/// before it, whose light it adds to. The fire of a feature that is destroyed
+/// is moved out of the ground alone. Nothing is moved through a hill that
+/// hides its place.
 ///
 /// @param in the frame
 /// @param[in,out] passes the frame's passes, which keep the steps
@@ -11682,11 +11710,13 @@ void step_effects(const Inputs& in, PassLists& passes) {
         if (!art || !sprite.world_position)
             continue;
         const bool light = lights[index];
-        if (!light && (sprite.on_map || sprite.shadow || sprite.terrain_decal ||
-                       sprite.world_position->y / fixed_scale < sea_level(in)))
+        const bool fire = sprite.on_map && sprite.one_card;
+        if (!light && !fire &&
+            (sprite.on_map || sprite.shadow || sprite.terrain_decal ||
+             sprite.world_position->y / fixed_scale < sea_level(in)))
             continue;
         const bool ball = !light && sprite.explosion && sprite.surface_effect;
-        if (!light && !ball && explosions.empty())
+        if (!light && !ball && !fire && explosions.empty())
             continue;
         const auto card = facing_card(sprite, *art, basis);
         const auto along = [&card](const std::array<float, 3>& axis) {
@@ -11715,22 +11745,25 @@ void step_effects(const Inputs& in, PassLists& passes) {
                 flashes.push_back(drawn);
             continue;
         }
-        if (ball) {
-            step = drawn.reach;
+        if (ball || fire) {
+            if (ball)
+                step = drawn.reach;
             auto moved = card;
             // Ground that rises towards the camera asks for more, seldom twice.
             constexpr int most_tries = 4;
             for (int tries = 0; tries < most_tries; ++tries) {
                 moved.place = card.at(0, 0, step);
                 float under = 0;
-                for (const float down : {card.bottom, card.bottom * 0.5F, 0.0F})
+                // A slope steeper than the card reaches over its upper half.
+                for (const float above :
+                     {card.bottom, card.bottom * 0.5F, 0.0F, card.top * 0.5F, card.top})
                     for (const float across :
                          {card.left,
                           card.left * 0.5F,
                           0.0F,
                           card.right_edge * 0.5F,
                           card.right_edge})
-                        under = std::max(under, out_of_ground(*in.map, moved, across, down));
+                        under = std::max(under, out_of_ground(*in.map, moved, across, above));
                 if (!(under > 0))
                     break;
                 step += under;
@@ -11738,9 +11771,12 @@ void step_effects(const Inputs& in, PassLists& passes) {
         }
         // What is drawn after an explosion it overlaps shows over it.
         constexpr float over = 0.05F;
-        for (const auto& other : explosions)
-            if (overlaps(other))
-                step = std::max(step, other.nearer + over - drawn.nearer);
+        if (!fire)
+            for (const auto& other : explosions)
+                if (overlaps(other))
+                    step = std::max(step, other.nearer + over - drawn.nearer);
+        if (step > 0)
+            step = way_before_hill(*in.map, card, step);
         if (step > 0) {
             steps.resize(sprites.size());
             steps[index] = step;
@@ -11969,21 +12005,21 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         // other effect up from it.
         const float step =
             index < scene.passes.effect_steps.size() ? scene.passes.effect_steps[index] : 0.0F;
-        const float surface_lift =
-            sprite.surface_effect && sprite.world_position && !submerged_effect && step == 0
-                ? surface_effect_lift(
-                      scene,
-                      pass.ground,
-                      ground_indices,
-                      pass.ground_lock,
-                      sprite,
-                      origin_x,
-                      origin_h,
-                      origin_z,
-                      right,
-                      up
-                  )
-                : 0;
+        const float surface_lift = sprite.surface_effect && !sprite.explosion &&
+                                           sprite.world_position && !submerged_effect && step == 0
+                                       ? surface_effect_lift(
+                                             scene,
+                                             pass.ground,
+                                             ground_indices,
+                                             pass.ground_lock,
+                                             sprite,
+                                             origin_x,
+                                             origin_h,
+                                             origin_z,
+                                             right,
+                                             up
+                                         )
+                                       : 0;
         // A pack's picture may have more texels than the box it is drawn over,
         // and a reduced one has fewer.
         const float texels_across = float(rect.width) / frame.width;
@@ -12026,8 +12062,11 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                 if (ground_fog && grey_rect) {
                     result.terrain_x = (grey_rect->x + sample_x) / scene.texture_width;
                     result.terrain_y = (grey_rect->y + sample_y) / scene.texture_height;
-                    const float painted_x = result.x;
-                    const float painted_y = result.z - result.height * height_lift;
+                    // A card moved as one takes the fog of its place.
+                    const float painted_x = sprite.one_card ? static_cast<float>(x) : result.x;
+                    const float painted_y = sprite.one_card
+                                                ? static_cast<float>(y)
+                                                : result.z - result.height * height_lift;
                     result.brightness = brightness_at(in, painted_x, painted_y);
                     const auto ground = fog_of_ground(in, painted_x, painted_y, result.brightness);
                     result.terrain_known = ground.known;
@@ -12040,7 +12079,7 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
             }
             return result;
         };
-        if (sprite.grounded && sprite.world_position) {
+        if (sprite.grounded && !sprite.one_card && sprite.world_position) {
             const float scale = sprite.effect_scale;
             const auto card = facing_card(sprite, frame, basis);
             stand_on_ground(*in.map, card, pieces);
@@ -12074,7 +12113,7 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
             vertex(static_cast<float>(frame.width), static_cast<float>(frame.height), step),
             vertex(0, static_cast<float>(frame.height), step)
         };
-        if (sprite.ends_with_map && sprite.world_position)
+        if ((sprite.ends_with_map || sprite.one_card) && sprite.world_position)
             if (const auto card = facing_card(sprite, frame, basis); nears_map_edge(in, card)) {
                 CardPiece whole{};
                 whole.count = 4;

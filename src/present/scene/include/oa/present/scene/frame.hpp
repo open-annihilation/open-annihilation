@@ -174,6 +174,10 @@ struct SpriteDraw {
     /// over this one's box. It outlives the frame. Null: the picture is
     /// always the game's own.
     const PictureName* name{};
+    /// Of `grounded` scenery, a ball of fire: a camera that turns shows it as
+    /// one flat card about its place, out of the ground it stands on and
+    /// behind a hill that hides it.
+    bool one_card{};
 };
 
 /// How strongly a frame's explosion flashes light what is under them.

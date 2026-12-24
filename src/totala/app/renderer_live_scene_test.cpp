@@ -4076,7 +4076,7 @@ void dying_features_face_the_camera() {
     };
     // Seen from its side, an upright tree's card shows edge on.
     OA_CHECK(extent()[0] < 1);
-    sprite.grounded = true;
+    sprite.grounded = sprite.one_card = true;
     const auto fire = extent();
     OA_CHECK(std::abs(fire[0] - 8) < tolerance);
     OA_CHECK(std::abs(fire[1] - 8 * facing_height) < tolerance);
@@ -11847,6 +11847,130 @@ void underwater_features() {
 
 namespace {
 
+/// The height at a map row of ground that changes from north to south alone.
+/// @param corner the height at a column and row of the map's height cells
+template <typename Corner>
+float ground_between(const Corner& corner, float z) {
+    const float at = std::clamp(z / cell_edge, 0.0F, SceneryStage::cells - 1.0F);
+    const int row = std::min(static_cast<int>(at), int{SceneryStage::cells} - 2);
+    return std::lerp(
+        static_cast<float>(corner(0, row)), static_cast<float>(corner(0, row + 1)), at - row
+    );
+}
+
+/// Whether a point shows to a camera that looks down from the south at 45
+/// degrees, over ground whose height changes from north to south alone.
+/// @param ground the height at a map row
+template <typename Ground>
+bool shows_from_south(const Ground& ground, float up, float z) {
+    constexpr float highest = 255;
+    constexpr float level = 0.01F;
+    for (float way = 0; up + way <= highest; way += 1)
+        if (ground(z + way) > up + way + level)
+            return false;
+    return true;
+}
+
+} // namespace
+
+/// In a tilted view a blast and a destroyed tree's fire behind a ridge are
+/// hidden as the ridge hides them, from below and never from above, whatever
+/// is drawn before the ridge; one that a bump or a slope stands before is
+/// whole.
+void ridges_hide_blasts() {
+    constexpr int peak_row = 10;
+    constexpr int32_t fixed = 65536;
+    enum class Seen : uint8_t { none, top, whole };
+
+    struct Case {
+        int peak;  ///< how high the ridge is
+        int slope; ///< how much each row lies over the one north of it
+        Seen seen;
+    };
+
+    for (const auto& [peak, slope, seen] :
+         {Case{60, 0, Seen::none},
+          Case{40, 0, Seen::top},
+          Case{33, 0, Seen::whole},
+          Case{0, 0, Seen::whole},
+          Case{0, 6, Seen::whole}}) {
+        const int top = peak, rise = slope;
+        const auto corner = [&](int, int row) {
+            return rise * row + std::max(0, top - std::abs(row - peak_row) * top / 2);
+        };
+        const auto ground = [&](float z) { return ground_between(corner, z); };
+        SceneryStage stage(corner);
+        auto& fixture = stage.fixture;
+        fixture.inputs.view_direction = {0, 1, 1};
+        const auto placed = [&](int32_t height, int32_t z) {
+            oa::present::scene::SpriteDraw sprite{};
+            sprite.frame = &stage.picture;
+            sprite.key = 9;
+            sprite.place = {128, z - height / 2};
+            sprite.world_position =
+                oa::present::scene::FixedPoint{128 * fixed, height * fixed, z * fixed};
+            return sprite;
+        };
+        const int32_t valley = 8 * rise;
+        auto fire = placed(valley, 128);
+        fire.on_map = fire.grounded = fire.one_card = true;
+        auto blast = placed(valley, 128);
+        blast.surface_effect = blast.explosion = true;
+        // Drawn before the others, over the ridge's near side.
+        auto near_blast = placed(valley + 40, 190);
+        near_blast.surface_effect = near_blast.explosion = true;
+        for (const auto& drawn :
+             {std::vector{fire}, std::vector{blast}, std::vector{near_blast, blast}}) {
+            fixture.draws.sprites = drawn;
+            OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+            OA_CHECK(fixture.scene.sprite_count == drawn.size());
+            auto first = fixture.scene.terrain_vertex_count;
+            if (drawn.size() > 1)
+                first += 6;
+            // What shows lies higher in the picture than all that is hidden.
+            float lowest_shown = 1000;
+            float highest_hidden = -1000;
+            stage.each_point(first, [&](float, float up, float z) {
+                const float at = (up - z) * std::sqrt(0.5F);
+                if (shows_from_south(ground, up, z))
+                    lowest_shown = std::min(lowest_shown, at);
+                else
+                    highest_hidden = std::max(highest_hidden, at);
+            });
+            OA_CHECK((lowest_shown < 1000) == (seen != Seen::none));
+            OA_CHECK((highest_hidden > -1000) == (seen != Seen::whole));
+            OA_CHECK(lowest_shown > highest_hidden - 0.1F);
+        }
+    }
+}
+
+/// A destroyed tree on a slope that faces the camera, steeper than its card,
+/// burns whole: the slope behind it does not cover its upper half.
+void slopes_hide_no_fire_before_them() {
+    constexpr int32_t fixed = 65536;
+    const auto corner = [](int, int row) { return std::clamp(80 - 40 * (row - 8), 0, 240); };
+    SceneryStage stage(corner);
+    auto& fixture = stage.fixture;
+    fixture.inputs.view_direction = {0, 1, 1};
+    const int32_t height = corner(0, 8);
+    oa::present::scene::SpriteDraw fire{};
+    fire.frame = &stage.picture;
+    fire.key = 9;
+    fire.place = {128, 128 - height / 2};
+    fire.world_position = oa::present::scene::FixedPoint{128 * fixed, height * fixed, 128 * fixed};
+    fire.on_map = fire.grounded = fire.one_card = true;
+    fixture.draws.sprites = {fire};
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    std::size_t points = 0;
+    stage.each_point(fixture.scene.terrain_vertex_count, [&](float, float up, float z) {
+        ++points;
+        OA_CHECK(shows_from_south([&](float at) { return ground_between(corner, at); }, up, z));
+    });
+    OA_CHECK(points > 0);
+}
+
+namespace {
+
 /// Keeps an owned arbitrary-heading body recipe after its canonical buffers go cold.
 struct RootPrefixSceneFixture : BodyLodFixture {
     oa::UnitDef definition{};
@@ -13115,5 +13239,7 @@ int main() {
     model_face_winding();
     bounds_and_invalid_inputs();
     second_game_scene_tests();
+    ridges_hide_blasts();
+    slopes_hide_no_fire_before_them();
     return oa::test::check_exit_status();
 }

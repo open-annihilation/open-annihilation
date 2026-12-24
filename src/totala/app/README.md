@@ -2532,7 +2532,9 @@ prompts, Settings › Updates and the headers name one state with one size.
   explosion's card towards the camera, clear of the ground and of what
   stands in it, where it shows in the same place (`step_effects`,
   `renderer_live_scene.cpp`); the fire of a feature that is destroyed faces
-  the camera as an effect does. A projectile of render
+  the camera as an effect does, on one card moved out of the ground
+  (`SpriteDraw::one_card`). Neither is moved through a hill that hides its
+  place (`way_before_hill`). A projectile of render
   type 2 draws a lens among the other projectiles (`draw_world_lens`): the
   five by five map pixels at its centre spread out from it, read from the
   frame as it stood, as the game draws them. Its centre is raised by half
