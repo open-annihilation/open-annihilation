@@ -6,6 +6,7 @@
 
 #include "campaign.hpp"
 #include "campaign_save.hpp"
+#include "menu_controls.hpp"
 
 #include "oa/base/text.hpp"
 #include "oa/data/save_bank/bank.hpp"
@@ -64,8 +65,7 @@ MatchEnd::MatchEnd(
     : files(mounted), input(*battle.desktop), reports(output), mission(battle.mission),
       rules(battle.rules), players(battle.players), resolve(battle.resolve),
       view_size{battle.picture.width(), battle.picture.height()}, game(battle.game),
-      play_film(std::move(player)),
-      destination(std::make_unique<ResultRoom>(files, battle.map, reports)) {
+      play_film(std::move(player)) {
     display.records = input.desktop_records();
     playfield = &input.panel();
     input.load_language(files);
@@ -93,11 +93,9 @@ MatchEnd::MatchEnd(
         new (self.bytes(block)) sim::ai::knowledge::AiNameList{};
         return block;
     };
-    room_hooks.fill_options = [](void* c, netgame::lobby::BattleRoomMenu& page, std::iostream&) {
-        auto& self = from(c);
-        self.destination->fill(
-            page, self.root, self.game, self.rules, self.results.hooks, self.input
-        );
+    // The setup screen opens the room itself, with the seats the battle was started with.
+    room_hooks.fill_options = [](void* c, netgame::lobby::BattleRoomMenu&, std::iostream&) {
+        from(c).reports.emplace_back("Opened the skirmish room.");
     };
     story = campaign;
     profiles = profile_root;
@@ -189,10 +187,8 @@ bool MatchEnd::handle(const MenuEvent& event) {
     return changed;
 }
 
-std::unique_ptr<ResultRoom> MatchEnd::take_room() {
-    if (room.current && panel && panel->panel.window.close)
-        return std::move(destination);
-    return {};
+std::string_view MatchEnd::cursor() const {
+    return panel ? cursor_sequence : wait_cursor_sequence;
 }
 
 formats::gui::Widget MatchEnd::view() {

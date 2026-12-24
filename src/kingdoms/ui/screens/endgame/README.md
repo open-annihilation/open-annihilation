@@ -24,8 +24,8 @@ The match owner supplies the game, mission, launch settings, desktop store,
 screen and movie services through `Results`. Its screen loader must populate
 the window tree before score filling. The campaign owner provides the current
 book, chapter count and save services. The desktop provides logo images,
-the book constructor and the session exit. Proceed in a skirmish opens
-the lobby's single-player room with this desktop and the active room state.
+the book constructor and the session exit. Proceed in a skirmish asks for
+the single-player room, which the application opens.
 
 A live skirmish keeps its battle and player records until the player leaves
 the score panel. The battle draws the text overlay and waits before the
@@ -60,12 +60,11 @@ ground once, using Castle when the map is omitted. It does not simulate play.
 The first frame shows the HUD text. The finish clock advances at 30 steps
 per second. Once it passes the deadline the frame pump opens the score panel.
 At frame 94 a click at (88,432) opens MainMenu1 and one at (552,432) gives
-the skirmish room the desktop. Setup keeps the selected map, seats and
-rules. The two side buttons and Play use the same choices as a skirmish
-opened from the main menu. Previous or Escape returns to MainMenu1.
-Options opens the same Settings dialog as a new skirmish. Load opens the
-skirmish save chooser. The map list keeps its selection and enables row
-clicks, scrolling and the arrow keys.
+the skirmish room the desktop. It is the same room that Play the Machine
+opens. After a battle it has the seats, map, rules and list position the
+battle was started with, whether the player comes back with Proceed or
+leaves the battle by its menu and presses Play the Machine again. Previous
+or Escape returns to MainMenu1, and the next room starts anew.
 
 `kingdoms-ui-screens-endgame` checks the score columns, time boundaries,
 progress files and button effects. `kingdoms-ui-screens-endgame-data` reads
@@ -78,6 +77,8 @@ menu, room and dialog, and draws a banner on a match owner’s frozen frame.
 `kingdoms-app-finish` checks that an incomplete or already armed handoff
 is refused. `kingdoms-app-finish-data` checks seat limits and plays both
 outcomes on Inner Circle through the wait, score panel and button press.
-It changes a side and the map after Proceed, cancels a Settings edit,
-starts the selected map and exits to the multiplayer browser. It also checks
-that a new setup after Previous starts with its own seats.
+It compares the room's picture before the battle with the one after a win, a
+defeat and a battle left by its menu, and starts another battle from it with
+another map and side. It also cancels a Settings edit, exits to the
+multiplayer browser and checks that a new setup after Previous starts with
+its own seats.

@@ -173,8 +173,6 @@ BattleRoom shown_room(const Runtime& runtime) {
         return runtime.in_setup && runtime.skirmish->page() == setup::Page::room
                    ? BattleRoom::skirmish
                    : BattleRoom::none;
-    if (runtime.in_setup)
-        return runtime.room ? BattleRoom::score : BattleRoom::none;
     // A battle the War Room launched has its mutators from the launch.
     if (runtime.in_room && runtime.lan && !runtime.lan_background &&
         !runtime.war_room_launch_active && runtime.lan->stage() < LanStage::starting)

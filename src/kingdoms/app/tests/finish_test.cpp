@@ -6,7 +6,7 @@
 #ifdef OA_KINGDOMS_TEST_WINDOW
 #include "oa_screens_probe.hpp"
 #endif
-#include "result_room.hpp"
+#include "match_end.hpp"
 #include "runtime.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "skirmish.hpp"
@@ -83,55 +83,120 @@ void vacant_seats_keep_their_labels() {
     }
 }
 
-/// Run the approach at full speed and leave the decisive tick to the live frame pump.
-void finish_battle(bool win) {
+/// A run of the game without a window, driven by the events a player's input makes.
+struct Play {
     Runtime run;
-    run.folder = oa::test::require_kingdoms_game_directory("the skirmish outcome");
-    run.headless = true;
-    run.skip_intro = true;
-    run.cinema.muted = true;
-    run.frame_limit = 100;
-    auto hooks = run.game_hooks();
-    if (!hooks.create(&run)) {
+    oa::app::GameHooks hooks;
+
+    explicit Play(const char* what) {
+        run.folder = oa::test::require_kingdoms_game_directory(what);
+        run.headless = run.skip_intro = run.cinema.muted = true;
+        run.frame_limit = 100;
+        run.seed = 7;
+        hooks = run.game_hooks();
+    }
+
+    void send(const MenuEvent& event) {
+        run.cinema.input.push_back(event);
+        OA_CHECK(hooks.receive_input(&run));
+    }
+
+    void click(int x, int y) {
+        run.cinema.input.push_back({MenuEvent::Kind::move, x, y});
+        run.cinema.input.push_back({MenuEvent::Kind::press, x, y});
+        send({MenuEvent::Kind::release, x, y});
+    }
+
+    void key(int code) { send({MenuEvent::Kind::key, 0, 0, code}); }
+
+    /// Opens the room from Play the Machine of the main menu.
+    bool open_room() {
+        click(121, 298);
+        return in_room();
+    }
+
+    [[nodiscard]] bool in_room() const {
+        return run.in_setup && run.skirmish && !run.battle && !run.match;
+    }
+
+    /// Moves the map list's selection to a map.
+    void choose_map(std::string_view name) {
+        key(menu_keys::home);
+        for (int i = 0; i < 200 && !same_name(run.setup_battle->map, name); ++i)
+            key(menu_keys::down);
+        OA_CHECK(same_name(run.setup_battle->map, name));
+    }
+
+    /// The room as it is drawn with the pointer on none of its controls.
+    std::vector<uint16_t> room_picture() {
+        send({MenuEvent::Kind::move, 320, 8});
+        const auto& picture = *run.composed;
+        return {picture.pixels(), picture.pixels() + picture.pixel_count()};
+    }
+
+    [[nodiscard]] bool saw(std::string_view text) const {
+        return std::ranges::any_of(run.pending, [&](const auto& line) {
+            return line.find(text) != std::string::npos;
+        });
+    }
+
+    /// Exit and Main Menu of the battle's menu.
+    void leave_by_menu() {
+        OA_CHECK(hooks.step(&run));
+        key(menu_keys::f1);
+        OA_CHECK(battle_menu_open(*run.battle));
+        click(256, 204);
+        click(256, 200);
+        OA_CHECK(!run.in_setup && !run.battle && !run.showing_battle);
+        OA_CHECK(run.oa_screens->screen_id() == "mainmenu1");
+    }
+};
+
+constexpr int kPlayX = 563, kPlayY = 432;
+constexpr int kStartsX = 564, kStartsY = 138;
+constexpr int kSideX = 231, kFirstRowY = 70, kRowHeight = 22;
+
+/// Starts a second battle from the room, with another map and another side.
+void play_again(Play& play) {
+    auto& run = play.run;
+    const auto before = run.setup_battle->info[0].side;
+    play.choose_map("Adamantine Gate");
+    play.click(kSideX, kFirstRowY);
+    OA_CHECK(run.setup_battle->info[0].side != before);
+    const std::string side =
+        run.setup_battle->game.sides[run.setup_battle->info[0].side].nameprefix;
+    run.pending.clear();
+    play.click(kPlayX, kPlayY);
+    OA_CHECK(run.showing_battle && run.battle);
+    OA_CHECK(play.saw("Terrain: Adamantine Gate, 192x192 cells"));
+    OA_CHECK(play.saw("Seat 0 (local, " + side + ")"));
+}
+
+/// Plays a battle of the room to its end, with the decisive tick left to the live frame pump.
+void finish_battle(bool win) {
+    Play play("the skirmish outcome");
+    auto& run = play.run;
+    if (!play.hooks.create(&run) || !play.open_room()) {
         OA_CHECK(false);
         return;
     }
-    run.cinema.input.push_back({MenuEvent::Kind::move, 121, 298});
-    run.cinema.input.push_back({MenuEvent::Kind::press, 121, 298});
-    run.cinema.input.push_back({MenuEvent::Kind::release, 121, 298});
-    OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(run.in_setup && run.covered_menu);
-    OA_CHECK(run.cinema.film.empty());
-    const auto press_side = [&] {
-        run.cinema.input.push_back({MenuEvent::Kind::press, 231, 70});
-        run.cinema.input.push_back({MenuEvent::Kind::release, 231, 70});
-        OA_CHECK(hooks.receive_input(&run));
-    };
-    // The room keeps its own two sides until Play.
-    const auto chosen = [&] {
-        const auto& room = *run.setup_battle;
-        return SkirmishSides{
-            room.game.sides[room.info[0].side].name, room.game.sides[room.info[1].side].name
-        };
-    };
-    const auto original = chosen();
-    press_side();
-    const auto edited = chosen();
-    OA_CHECK(edited.player != original.player && edited.computer == original.computer);
+    // The orders for slot 54 use the fixed starting positions on Inner Circle.
+    play.choose_map("Inner Circle");
+    play.click(kStartsX, kStartsY);
+    OA_CHECK(run.setup_battle->rules.random_start_locations == 0);
+    const auto before = play.room_picture();
     // The computer raises its dungeon at (162, 42), beside the road north
-    // and the ridge. Victory keeps the flight onto its buildings: the step
-    // to (164, 45) drops the monarch at tick 5130. Defeat stops on the
-    // ridge: the tower ordered at (161, 55) is destroyed while it is raised,
-    // and the king, stepping to (149, 47) alone, falls at tick 4950.
+    // and the ridge. Victory flies past its buildings and turns on the
+    // monarch, which falls at tick 4620. Defeat stops on the ridge: the
+    // tower ordered at (161, 55) is destroyed while it is raised, and the
+    // king, stepping to (149, 47) alone, falls at tick 4950.
     const std::vector<MatchMove> moves = win
         ? std::vector<MatchMove>{
               {1, 54, 154, 164},
               {1280, 54, 154, 135},
               {1610, 54, 162, 131},
-              {1770, 54, 162, 36},
-              {2810, 54, 133, 36},
-              {3050, 54, 160, 39},
-              {3600, 54, 164, 45},
+              {1744, 54, 167, 39},
+              {2820, 54, 167, 47},
           }
         : std::vector<MatchMove>{
               {1, 54, 154, 164},
@@ -140,132 +205,110 @@ void finish_battle(bool win) {
               {2000, 54, 161, 55, "ARAAT"},
               {4200, 54, 149, 47},
           };
-    // The orders for slot 54 use the fixed starting positions on Inner Circle.
     run.ground.moves = moves;
-    run.battle = begin_battle();
-    std::string report;
-    auto fixed = skirmish_settings();
-    fixed.random_start_locations = 0;
-    const auto error = check_terrain(
-        run.keyboard,
-        *run.store,
-        "Inner Circle",
-        false,
-        win ? 5129 : 4949,
-        run.frame,
-        report,
-        run.match_completed,
-        7,
-        {},
-        nullptr,
-        false,
-        &run.ground,
-        run.battle.get(),
-        nullptr,
-        nullptr,
-        nullptr,
-        &fixed
-    );
-    if (!error.empty() || !run.match_completed) {
-        std::cerr << error << '\n' << report;
+    run.match_ticks = win ? 4619 : 4949;
+    play.click(kPlayX, kPlayY);
+    if (!run.match_completed || !run.battle) {
+        for (const auto& line : run.pending)
+            std::cerr << line << '\n';
         OA_CHECK(false);
         return;
     }
-    run.showing_battle = true;
-    OA_CHECK(hooks.step(&run));
+    run.match_ticks.reset();
+    run.ground.moves = {};
+    OA_CHECK(battle_cursor(*run.battle) != wait_cursor_sequence);
+    OA_CHECK(play.hooks.step(&run));
     OA_CHECK(run.showing_battle && !run.match);
-    const auto saw = [&](const char* text) {
-        return std::any_of(run.pending.begin(), run.pending.end(), [&](const auto& line) {
-            return line.find(text) != std::string::npos;
-        });
-    };
-    OA_CHECK(saw(win ? "Victory at tick 5130." : "Defeat at tick 4950."));
+    OA_CHECK(play.saw(win ? "Victory at tick 4620." : "Defeat at tick 4950."));
     const auto* pixels = run.frame->pixels();
     const std::vector<uint16_t> banner(pixels, pixels + run.frame->pixel_count());
-    for (int i = 0; i < 90; ++i)
-        OA_CHECK(hooks.step(&run));
+    for (int i = 0; i < 90; ++i) {
+        OA_CHECK(battle_cursor(*run.battle) == wait_cursor_sequence);
+        OA_CHECK(play.hooks.step(&run));
+    }
     OA_CHECK(!run.match && run.showing_battle);
     OA_CHECK(std::equal(banner.begin(), banner.end(), run.frame->pixels()));
-    run.cinema.input.push_back({MenuEvent::Kind::move, 307, 257});
-    OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(hooks.step(&run));
+    play.send({MenuEvent::Kind::move, 307, 257});
+    OA_CHECK(play.hooks.step(&run));
     OA_CHECK(run.menu->pointer_x() == 307 && run.menu->pointer_y() == 257);
     OA_CHECK(run.match && !run.showing_battle && run.battle);
-    OA_CHECK(!run.in_setup && !run.covered_menu);
-    OA_CHECK(saw(win ? "VictoryARA.gui" : "Defeat.gui"));
-    OA_CHECK(!std::equal(banner.begin(), banner.end(), run.frame->pixels()));
-    const int x = win ? 552 : 88;
-    run.cinema.input.push_back({MenuEvent::Kind::press, x, 432});
-    run.cinema.input.push_back({MenuEvent::Kind::release, x, 432});
-    OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(!run.match && !run.battle && !run.showing_battle);
-    OA_CHECK(static_cast<bool>(run.room) == win);
-    OA_CHECK(saw(win ? "Opened the skirmish room." : "MainMenu1.gui"));
-    if (!run.room)
+    if (!run.match)
         return;
-    const auto map_name = [&] {
-        const auto& view = run.panel_root;
-        int index = run.map_list.first_visible;
-        for (const auto& field : view.children)
-            if (field.name.text == "MapNameTemplate" && index++ == run.map_list.selection &&
-                !field.texts.empty())
-                return field.texts.at(field.state).text.text;
-        return std::string{};
-    };
-    OA_CHECK(run.in_setup && run.maps.at(run.map_list.selection) == "Inner Circle");
-    OA_CHECK(run.seats.player == original.player && run.seats.computer == original.computer);
-    OA_CHECK(map_name() == "Inner Circle");
-    const auto toggle_starts = [&] {
-        run.cinema.input.push_back({MenuEvent::Kind::press, 564, 138});
-        run.cinema.input.push_back({MenuEvent::Kind::release, 564, 138});
-        OA_CHECK(hooks.receive_input(&run));
-    };
-    OA_CHECK(run.room->settings.random_start_locations == 0);
-    toggle_starts();
-    OA_CHECK(run.room->settings.random_start_locations == 1);
-    press_side();
-    OA_CHECK(run.seats.player == edited.player && run.seats.computer == edited.computer);
-#ifdef OA_KINGDOMS_TEST_WINDOW
-    run.cinema.input.push_back({MenuEvent::Kind::press, 500, 434});
-    run.cinema.input.push_back({MenuEvent::Kind::release, 500, 434});
-    OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(run.oa_screens->modal() && run.oa_screens->screen_id() == "oa_settings");
-    run.cinema.input.push_back({MenuEvent::Kind::move, 312, 275});
-    run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::escape});
-    OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(!run.oa_screens->modal());
-    OA_CHECK(run.menu->pointer_x() == 312 && run.menu->pointer_y() == 275);
-#endif
-    OA_CHECK(map_name() == "Inner Circle");
-    OA_CHECK(run.seats.player == edited.player && run.seats.computer == edited.computer);
-    OA_CHECK(run.maps.at(run.map_list.selection) == "Inner Circle");
-    OA_CHECK(run.room->settings.random_start_locations == 1);
-    toggle_starts();
-    OA_CHECK(run.room->settings.random_start_locations == 0);
-    run.cinema.input.push_back({MenuEvent::Kind::press, 78, 432});
-    run.cinema.input.push_back({MenuEvent::Kind::release, 78, 432});
-    OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(!run.room && !run.in_setup && !run.covered_menu);
-    run.cinema.input.push_back({MenuEvent::Kind::press, 121, 298});
-    run.cinema.input.push_back({MenuEvent::Kind::release, 121, 298});
-    OA_CHECK(hooks.receive_input(&run));
-    OA_CHECK(run.in_setup && chosen().player == original.player);
-    OA_CHECK(chosen().computer == original.computer);
-    OA_CHECK(run.setup_battle->map == "Abnar's Terrace");
+    OA_CHECK(run.match->cursor() == cursor_sequence);
+    OA_CHECK(!run.in_setup && !run.covered_menu);
+    OA_CHECK(play.saw(win ? "VictoryARA.gui" : "Defeat.gui"));
+    OA_CHECK(!std::equal(banner.begin(), banner.end(), run.frame->pixels()));
+    // Proceed opens the room. The main menu opens it with Play the Machine.
+    if (win) {
+        play.click(552, 432);
+        OA_CHECK(play.saw("Opened the skirmish room."));
+    } else {
+        play.click(88, 432);
+        OA_CHECK(!run.match && !run.battle && !run.in_setup && play.saw("MainMenu1.gui"));
+        (void)play.open_room();
+    }
+    if (!play.in_room()) {
+        OA_CHECK(false);
+        return;
+    }
+    OA_CHECK(play.room_picture() == before);
+    play_again(play);
 }
 
-enum class RoomChoice { starts, change_map, damaged_save };
+/// A battle with more players, left by its menu, returns to every one of its seats.
+void leave_battle() {
+    Play play("a skirmish left by its menu");
+    auto& run = play.run;
+    if (!play.hooks.create(&run) || !play.open_room()) {
+        OA_CHECK(false);
+        return;
+    }
+    const auto fresh = play.room_picture();
+    // Seat two more computers, and give the second row another side and colour and a team.
+    constexpr int name_x = 100, colour_x = 295, team_x = 345;
+    play.click(name_x, kFirstRowY + 2 * kRowHeight);
+    play.click(name_x, kFirstRowY + 3 * kRowHeight);
+    play.click(kSideX, kFirstRowY + kRowHeight);
+    play.click(colour_x, kFirstRowY + kRowHeight);
+    play.click(team_x, kFirstRowY + kRowHeight);
+    play.click(kStartsX, kStartsY);
+    play.choose_map("Alkhest Quadrille");
+    // The list is scrolled past its selection.
+    for (int i = 0; i < 3; ++i)
+        play.click(570, 374);
+    const auto before = play.room_picture();
+    OA_CHECK(before != fresh);
+    play.click(kPlayX, kPlayY);
+    OA_CHECK(run.showing_battle && run.battle);
+    if (!run.battle)
+        return;
+    play.leave_by_menu();
+    OA_CHECK(play.open_room());
+    if (!play.in_room())
+        return;
+    OA_CHECK(play.room_picture() == before);
+    // So does a second battle from the same room.
+    play.click(kPlayX, kPlayY);
+    OA_CHECK(run.battle && run.showing_battle);
+    if (!run.battle)
+        return;
+    play.leave_by_menu();
+    OA_CHECK(play.open_room() && play.room_picture() == before);
+    // Previous leaves the room, and the next one starts with two seats again.
+    play.click(78, 432);
+    OA_CHECK(!run.in_setup && !run.covered_menu);
+    OA_CHECK(play.open_room() && play.room_picture() != before);
+    OA_CHECK(std::ranges::count_if(run.setup_battle->game.players, [](const auto& seat) {
+                 return seat.occupied != 0;
+             }) == 2);
+    play_again(play);
+}
 
-/// Send a press during the wait. The room gets its own copy of the two
-/// standings before the match and its last picture are released.
-void room_after_wait(RoomChoice choice) {
-    const bool damaged_save = choice == RoomChoice::damaged_save;
-    Runtime run;
-    run.folder = oa::test::require_kingdoms_game_directory("the skirmish room");
-    run.headless = run.skip_intro = run.cinema.muted = true;
-    run.frame_limit = 100;
+/// Send a press during the wait of a supplied position, which no room started.
+void room_after_wait() {
+    Play play("the skirmish room");
+    auto& run = play.run;
     auto& finish = run.script.skirmish.emplace();
-    run.seed = 7;
     finish.map = "Abnar's Terrace";
     finish.side = "Ara";
     finish.enemy_units = 1;
@@ -273,164 +316,26 @@ void room_after_wait(RoomChoice choice) {
     auto& seats = finish.players.emplace();
     seats[0] = {"Player", "Ara", 0, 1, 0, 1, 0, 1170};
     seats[1] = {"AI Stephen", "Tar", 1, 3, 0, 0, 0, 1320};
-    auto hooks = run.game_hooks();
-    if (!hooks.create(&run)) {
+    if (!play.hooks.create(&run)) {
         OA_CHECK(false);
         return;
     }
     OA_CHECK(run.match && run.frozen && run.position && run.cinema.film.empty());
-    auto click = [&](int x, int y) {
-        run.cinema.input.push_back({MenuEvent::Kind::press, x, y});
-        run.cinema.input.push_back({MenuEvent::Kind::release, x, y});
-        OA_CHECK(hooks.receive_input(&run));
-    };
-    click(552, 432);
-    OA_CHECK(run.match && !run.room && run.frozen);
+    play.click(552, 432);
+    OA_CHECK(run.match && !run.in_setup && run.frozen);
+    if (!run.match)
+        return;
+    OA_CHECK(run.match->cursor() == wait_cursor_sequence);
     for (run.frames_drawn = 1; run.frames_drawn < 93; ++run.frames_drawn)
-        OA_CHECK(hooks.receive_input(&run));
-    click(552, 432);
-    OA_CHECK(run.room && !run.position && !run.frozen && !run.match);
-    if (!run.room)
+        OA_CHECK(play.hooks.receive_input(&run));
+    OA_CHECK(run.match->cursor() == cursor_sequence);
+    play.click(552, 432);
+    OA_CHECK(play.in_room() && !run.position && !run.frozen);
+    if (!play.in_room())
         return;
-    const auto check_seats = [&] {
-        const auto& room = run.panel_root;
-        std::vector<std::string> players;
-        std::vector<int> colours;
-        for (const auto& field : room.children) {
-            if (field.name.text == "PlayerName" && !field.texts.empty())
-                players.push_back(field.texts.at(field.state).text.text);
-            if (field.name.text == "PlayerName" || field.name.text == "PlayerSide")
-                OA_CHECK(field.kind == oa::formats::gui::Kind::static_widget);
-            if (field.name.text == "StartLocations" && !field.frames.empty()) {
-                const auto& controls = run.room->panel.children;
-                const auto saved = std::ranges::find_if(controls, [](const auto& control) {
-                    return control.name.text == "StartLocations";
-                });
-                OA_CHECK(
-                    saved != controls.end() && !saved->frames.empty() &&
-                    field.frames.front().sequence.text == saved->frames.front().sequence.text
-                );
-            }
-            if (field.name.text == "PlayerColor" && !field.frames.empty()) {
-                OA_CHECK(field.kind == oa::formats::gui::Kind::window);
-                OA_CHECK(field.frames.front().gaf.text == "teamlogos.gaf");
-                colours.push_back(field.frames.front().frame);
-            }
-        }
-        OA_CHECK((players == std::vector<std::string>{"Player", "AI Stephen"}));
-        OA_CHECK((colours == std::vector<int>{2, 3}));
-    };
-    check_seats();
-    OA_CHECK(run.in_setup && run.maps.at(run.map_list.selection) == "Abnar's Terrace");
-    OA_CHECK(run.map_list.first_visible == 0 && run.map_list.last_visible == 4);
-    const auto reported = [&](std::string_view text) {
-        return std::ranges::any_of(run.pending, [&](const auto& line) {
-            return line.find(text) != std::string::npos;
-        });
-    };
-    if (choice == RoomChoice::starts) {
-        click(564, 138);
-        OA_CHECK(run.room->settings.random_start_locations == 0);
-        click(563, 432);
-        OA_CHECK(run.showing_battle && run.battle);
-        OA_CHECK(reported("LIVE slot 54 ARAKING ") && reported("LIVE slot 277 TARNECRO "));
-        // Leave by the battle menu's Exit and Main Menu. The finished match's room and its
-        // fixed starts are gone, and the setup screen has its own random ones.
-        OA_CHECK(hooks.step(&run));
-        run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::f1});
-        OA_CHECK(hooks.receive_input(&run));
-        for (const int y : {204, 200}) {
-            run.cinema.input.push_back({MenuEvent::Kind::move, 256, y});
-            click(256, y);
-        }
-        OA_CHECK(!run.in_setup && !run.battle);
-        click(121, 298);
-        OA_CHECK(run.in_setup && run.skirmish && !run.room);
-        if (!run.setup_battle)
-            return;
-        OA_CHECK(run.setup_battle->rules.random_start_locations == 1);
-        run.pending.clear();
-        click(563, 432);
-        OA_CHECK(run.showing_battle && run.battle);
-        OA_CHECK(reported("LIVE slot 127 ARAKING ") && reported("LIVE slot 244 TARNECRO "));
-        return;
-    }
-    click(564, 71);
-    click(564, 93);
-    click(564, 115);
-    OA_CHECK(run.room->settings.los_on == 0 && run.room->settings.mapping_on == 0);
-    OA_CHECK(run.room->settings.monarch_death == 0);
-    const auto first_row = run.composed->pixels()[285 * run.composed->stride() + 530];
-    const auto second_row = run.composed->pixels()[305 * run.composed->stride() + 530];
-    click(263, 305);
-    OA_CHECK(run.maps.at(run.map_list.selection) == "Adamantine Gate");
-    OA_CHECK(run.composed->pixels()[285 * run.composed->stride() + 530] != first_row);
-    OA_CHECK(run.composed->pixels()[305 * run.composed->stride() + 530] != second_row);
-    for (int i = 0; i < 4; ++i)
-        click(570, 374);
-    OA_CHECK(run.map_list.selection == 5);
-    OA_CHECK(run.map_list.first_visible > 0 && run.map_list.last_visible == 5);
-    for (int i = 0; i < 4; ++i) {
-        run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::up});
-        OA_CHECK(hooks.receive_input(&run));
-    }
-    OA_CHECK(run.map_list.selection == 1 && run.map_list.first_visible <= 1);
-    const auto key = [&](int code) {
-        run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, code});
-        OA_CHECK(hooks.receive_input(&run));
-    };
-    key(menu_keys::home);
-    OA_CHECK(run.map_list.first_visible == 0 && run.map_list.selection == 0);
-    key(menu_keys::page_down);
-    key(menu_keys::up);
-    OA_CHECK(run.map_list.selection == 4);
-    OA_CHECK(run.maps.at(run.map_list.selection) == "alkhest quadrille");
-    key(menu_keys::home);
-    click(263, 305);
-    OA_CHECK(run.map_list.selection == 1);
-    click(231, 93);
-    OA_CHECK(run.seats.player == "ARAMON" && run.seats.computer == "VERUNA");
-    // The side change opened the panel again. The pointer stays on the side cell.
-    OA_CHECK(run.menu->pointer_x() == 231 && run.menu->pointer_y() == 93);
-#ifdef OA_KINGDOMS_TEST_WINDOW
-    // Turn the wheel's zoom off and cancel, then reopen the same page to check
-    // that OK keeps the choice.
-    const OaScreensProbe probe{*run.oa_screens};
-    const auto settings = [&] {
-        click(500, 434);
-        OA_CHECK(run.oa_screens->modal() && run.oa_screens->screen_id() == "oa_settings");
-    };
-    const auto wheel_zooms = [&] {
-        const auto row = probe.control("settings.wheel-zoom");
-        OA_CHECK(row.has_value());
-        return row && row->checked;
-    };
-    settings();
-    OA_CHECK(wheel_zooms());
-    OA_CHECK(probe.press("settings.wheel-zoom"));
-    OA_CHECK(!wheel_zooms());
-    click(454, 377);
-    OA_CHECK(!run.oa_screens->modal());
-    settings();
-    OA_CHECK(wheel_zooms());
-    OA_CHECK(probe.press("settings.wheel-zoom"));
-    click(518, 377);
-    OA_CHECK(!run.oa_screens->modal());
-    settings();
-    OA_CHECK(!wheel_zooms());
-    click(454, 377);
-    OA_CHECK(!run.oa_screens->modal());
-#endif
-    check_seats();
-    OA_CHECK(run.seats.player == "ARAMON" && run.seats.computer == "VERUNA");
-    OA_CHECK(run.maps.at(run.map_list.selection) == "Adamantine Gate");
-    OA_CHECK(run.room->settings.los_on == 0 && run.room->settings.mapping_on == 0);
-    OA_CHECK(run.room->settings.monarch_death == 0);
-    click(564, 71);
-    click(564, 93);
-    click(564, 115);
-    OA_CHECK(run.room->settings.los_on == 1 && run.room->settings.mapping_on == 1);
-    OA_CHECK(run.room->settings.monarch_death == 1);
+    OA_CHECK(run.setup_battle->map == "Abnar's Terrace");
+    play.choose_map("Adamantine Gate");
+    const auto room = play.room_picture();
     namespace saves = oa::kingdoms::ui::screens_loadsave;
     saves::SaveSession session;
     session.folder = oa::test::make_scratch_directory("kingdoms-room-saves");
@@ -442,21 +347,7 @@ void room_after_wait(RoomChoice choice) {
         accepted = true;
     };
     run.saves = &session;
-    if (damaged_save)
-        std::ofstream(session.folder / "one.tak") << "damaged";
-    click(143, 432);
-    OA_CHECK(run.pause_mode == saves::SaveMode::skirmish);
-    if (damaged_save) {
-        OA_CHECK(run.chooser && reported("OA screen loadgame"));
-        run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::enter});
-        OA_CHECK(hooks.receive_input(&run));
-        OA_CHECK(!run.chooser && reported("SAVED_GAME_CURRUPT"));
-        OA_CHECK(!run.room && !run.in_setup && !run.covered_menu);
-        OA_CHECK(run.oa_screens->screen_id() == "mainmenu1");
-        run.saves = nullptr;
-        std::filesystem::remove_all(session.folder);
-        return;
-    }
+    play.click(143, 432);
     // The game says so in its own box, and the room waits under it.
     const auto dismiss = [&] {
         OA_CHECK(!run.chooser && run.requester && run.message_box.choice == 0);
@@ -465,50 +356,75 @@ void room_after_wait(RoomChoice choice) {
                    w.texts.at(static_cast<size_t>(w.state)).text.text ==
                        "There are no saved games.";
         }));
-        run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::enter});
-        OA_CHECK(hooks.receive_input(&run));
+        play.key(menu_keys::enter);
         OA_CHECK(!run.requester && !run.paused && run.menu);
     };
-    OA_CHECK(reported("NO_SAVED_GAMES") && !accepted);
+    OA_CHECK(play.saw("NO_SAVED_GAMES") && !accepted);
     dismiss();
-    OA_CHECK(run.in_setup && run.room);
+    OA_CHECK(play.in_room() && play.room_picture() == room);
     saves::test::write_bank(
         session.folder / "one.tak", "Aramon", "Terrace", "Abnar's Terrace.ota", 1
     );
-    click(143, 432);
+    play.click(143, 432);
     OA_CHECK(run.chooser);
-    run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::enter});
-    OA_CHECK(hooks.receive_input(&run));
+    play.key(menu_keys::enter);
     OA_CHECK(accepted && received.loading && received.mode == saves::SaveMode::skirmish);
     OA_CHECK(received.path == session.folder / "one.tak");
-    OA_CHECK(!run.chooser && run.in_setup && run.room && run.map_list.selection == 1);
+    OA_CHECK(!run.chooser && play.in_room() && run.setup_battle->map == "Adamantine Gate");
     run.saves = nullptr;
     std::filesystem::remove_all(session.folder);
-    click(563, 432);
+    play.click(kPlayX, kPlayY);
     OA_CHECK(run.showing_battle && run.battle);
-    OA_CHECK(reported("Terrain: Adamantine Gate, 192x192 cells"));
-    OA_CHECK(reported("Seat 1 (computer, VER)"));
+    OA_CHECK(play.saw("Terrain: Adamantine Gate, 192x192 cells"));
     if (!run.battle)
         return;
-    OA_CHECK(hooks.step(&run));
-    run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, 1073741882});
-    OA_CHECK(hooks.receive_input(&run));
+    OA_CHECK(play.hooks.step(&run));
+    play.key(menu_keys::f1);
     OA_CHECK(battle_menu_open(*run.battle));
     // Load Game with nothing saved says so over the battle, which then goes on in its menu.
     run.saves = &session;
-    click(340, 204);
+    play.click(340, 204);
     OA_CHECK(run.battle && !run.showing_battle);
     dismiss();
     OA_CHECK(run.battle && run.showing_battle && battle_menu_open(*run.battle));
-    OA_CHECK(hooks.step(&run));
+    OA_CHECK(play.hooks.step(&run));
     run.saves = nullptr;
     // Exit, then Main Menu, leaves at once. Only leaving the game asks first.
-    click(256, 204);
-    click(256, 200);
+    play.click(256, 204);
+    play.click(256, 200);
     OA_CHECK(!run.requester && !run.paused);
-    OA_CHECK(!run.room && !run.showing_battle && !run.battle && !run.in_setup);
+    OA_CHECK(!run.showing_battle && !run.battle && !run.in_setup);
     OA_CHECK(run.oa_screens->screen_id() == "mainmenu1");
-    click(518, 300);
+#ifdef OA_KINGDOMS_TEST_WINDOW
+    // Turn the wheel's zoom off and cancel, then reopen the same page to check
+    // that OK keeps the choice.
+    const OaScreensProbe probe{*run.oa_screens};
+    const auto settings = [&] {
+        OA_CHECK(run.oa_screens->open_settings());
+        OA_CHECK(run.oa_screens->modal() && run.oa_screens->screen_id() == "oa_settings");
+    };
+    const auto wheel_zooms = [&] {
+        const auto row = probe.control("settings.wheel-zoom");
+        OA_CHECK(row.has_value());
+        return row && row->checked;
+    };
+    settings();
+    OA_CHECK(wheel_zooms());
+    OA_CHECK(probe.press("settings.wheel-zoom"));
+    OA_CHECK(!wheel_zooms());
+    play.click(454, 377);
+    OA_CHECK(!run.oa_screens->modal());
+    settings();
+    OA_CHECK(wheel_zooms());
+    OA_CHECK(probe.press("settings.wheel-zoom"));
+    play.click(518, 377);
+    OA_CHECK(!run.oa_screens->modal());
+    settings();
+    OA_CHECK(!wheel_zooms());
+    play.click(454, 377);
+    OA_CHECK(!run.oa_screens->modal());
+#endif
+    play.click(518, 300);
     OA_CHECK(run.in_multiplayer && run.oa_screens->screen_id() == "selectgame");
     OA_CHECK(run.problem.empty());
 }
@@ -551,9 +467,8 @@ void standing_limits() {
 int main(int argc, char** argv) {
     if (argc == 2 && std::string_view(argv[1]) == "--data") {
         standing_limits();
-        room_after_wait(RoomChoice::starts);
-        room_after_wait(RoomChoice::change_map);
-        room_after_wait(RoomChoice::damaged_save);
+        room_after_wait();
+        leave_battle();
         finish_battle(true);
         finish_battle(false);
     } else {

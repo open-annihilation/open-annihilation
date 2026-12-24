@@ -84,6 +84,8 @@ inline constexpr std::string_view cursor_file = "cursors.gaf";
 
 /// The sequence of cursor_file the resting pointer shows.
 inline constexpr std::string_view cursor_sequence = "cursornormal";
+/// The hourglass, shown while the player can only wait.
+inline constexpr std::string_view wait_cursor_sequence = "cursorhourglass";
 
 /// The picture files and fonts a drawing has read, kept so the next drawing
 /// reads none of them again.

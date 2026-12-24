@@ -10,7 +10,6 @@
 
 #include "game_sound.hpp"
 #include "loopback_address.hpp"
-#include "result_room.hpp"
 #include "runtime_calls.hpp"
 
 #include "oa/app/shell/engine_services.hpp"
@@ -380,8 +379,7 @@ void the_match_plays_the_choices(World& world) {
     OA_CHECK(!calls::take_setup_button_key(runtime, tab));
 }
 
-/// Where the buttons stand: a dialog hides them, the room a skirmish returns
-/// to has no seat to choose for, a guest only looks, and a room the War Room
+/// Where the buttons stand: a dialog hides them, a guest only looks, and a room the War Room
 /// launched has none.
 void rooms_without_a_choice(World& world) {
     auto& runtime = world.runtime;
@@ -401,11 +399,6 @@ void rooms_without_a_choice(World& world) {
 
     runtime.skirmish.reset();
     OA_CHECK(!shown(setup));
-    std::vector<std::string> reports;
-    runtime.room = std::make_unique<app::ResultRoom>(*runtime.store, "", reports);
-    OA_CHECK(shown(setup) && setup.seats.empty() && setup.host);
-    OA_CHECK(setup.mutators_button.width == 160);
-    runtime.room.reset();
     runtime.in_setup = false;
 
     runtime.lan = std::make_unique<app::LanRoom>(false, std::cout);

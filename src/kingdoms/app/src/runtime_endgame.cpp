@@ -15,10 +15,6 @@ void begin_finish(Runtime& runtime, const MatchFinish& finish) {
         runtime.behind_dialog.reset();
     runtime.skirmish.reset();
     runtime.caller.reset();
-    runtime.room.reset();
-    runtime.playable_sides.clear();
-    runtime.maps.clear();
-    runtime.map_list = {};
     runtime.menu = finish.desktop;
     if (finish.game.finish_clock < 0)
         runtime.frozen = finish.picture;

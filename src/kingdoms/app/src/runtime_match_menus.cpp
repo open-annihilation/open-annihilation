@@ -17,9 +17,7 @@ bool open_panel(
 ) {
     drop_message(runtime);
     runtime.slider_held.reset();
-    if (runtime.room && same_name(name, kSkirmishScreen))
-        runtime.panel_root = runtime.room->panel;
-    else if (prepared) {
+    if (prepared) {
         // The menu has already loaded and initialized these controls.
         runtime.panel_root = std::move(*prepared);
     } else if (auto error = read_panel(*runtime.store, name, runtime.panel_root); !error.empty()) {
@@ -27,7 +25,7 @@ bool open_panel(
         return false;
     }
     runtime.single_player = std::string_view(name) == "f2menusingleplayer";
-    runtime.in_setup = same_name(name, kSkirmishScreen);
+    runtime.in_setup = false;
     runtime.map_picture.reset();
     runtime.viewing_map = same_name(name, "viewmap");
     const bool choosing_map = same_name(name, "choosemap");
@@ -50,12 +48,12 @@ bool open_panel(
     }
     runtime.in_room = map_dialog || same_name(name, room_panel(runtime));
     runtime.in_multiplayer = runtime.in_room || address || same_name(name, "selectgame");
-    if ((runtime.in_setup || runtime.in_multiplayer) && !prepare_captions(runtime))
+    if (runtime.in_multiplayer && !prepare_captions(runtime))
         return false;
     if (runtime.in_multiplayer && !runtime.in_room && !address && runtime.lan &&
         runtime.lan->stage() <= LanStage::listed)
         show_listing(runtime);
-    if ((runtime.in_setup || runtime.in_room) && !prepare_setup(runtime))
+    if (runtime.in_room && !prepare_setup(runtime))
         return false;
     if (map_dialog)
         runtime.map_picture.emplace().read(
@@ -65,9 +63,8 @@ bool open_panel(
             runtime.played_side(),
             runtime.user_folder
         );
-    if (!runtime.in_setup && !runtime.in_multiplayer && next == Destination::pause &&
-        runtime.binding && runtime.pause_mode == SaveMode::multiplayer &&
-        !runtime.binding->control_enabled()) {
+    if (!runtime.in_multiplayer && next == Destination::pause && runtime.binding &&
+        runtime.pause_mode == SaveMode::multiplayer && !runtime.binding->control_enabled()) {
         for (auto& widget : runtime.panel_root.children) {
             if (widget.name.text == "Control") {
                 widget.state = 0;
@@ -128,8 +125,6 @@ bool open_panel(
         runtime.menu->hold_caret();
     if (!runtime.room_typed.empty())
         runtime.menu->set_chat(runtime.room_typed, {});
-    if (runtime.in_setup)
-        runtime.menu->bind_skirmish(solo_rules(runtime));
     if (address) {
         if (!runtime.lan) {
             runtime.lan = std::make_unique<LanRoom>(false, std::cout);
@@ -143,16 +138,11 @@ bool open_panel(
             runtime.menu->exchange_address(runtime.lan->state().game, runtime.options, true);
     }
     // A battle's own menu handles its Options and Game Information buttons.
-    if (!runtime.in_setup && !runtime.in_multiplayer && runtime.options_installed &&
-        !runtime.binding)
+    if (!runtime.in_multiplayer && runtime.options_installed && !runtime.binding)
         runtime.menu->enable_options();
-    if (runtime.in_setup || runtime.in_multiplayer) {
+    if (runtime.in_multiplayer) {
         (void)runtime.menu->handle(pointer);
-        runtime.pending.push_back(
-            runtime.in_multiplayer ? std::string("Multiplayer screen ") + name
-                                   : "Skirmish setup: " + runtime.seats.player + " against " +
-                                         runtime.seats.computer + "."
-        );
+        runtime.pending.push_back(std::string("Multiplayer screen ") + name);
     }
     runtime.oa_screens->open_menu(name);
     return true;
@@ -190,7 +180,6 @@ void close_panel(Runtime& runtime) {
         runtime.story.reset();
         runtime.in_setup = false;
         runtime.playable_sides.clear();
-        runtime.maps.clear();
         runtime.map_list = {};
         runtime.lan_background.reset();
         runtime.in_multiplayer = false;
@@ -201,13 +190,9 @@ void close_panel(Runtime& runtime) {
         );
         if (runtime.options_installed)
             runtime.covered_menu->enable_options();
-        // A score panel returns to a fresh main menu, including its pointer.
-        if (runtime.room)
-            runtime.room.reset();
-        else
-            (void)runtime.covered_menu->handle(
-                {MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()}
-            );
+        (void)runtime.covered_menu->handle(
+            {MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()}
+        );
     }
     runtime.menu = std::move(runtime.covered_menu);
     runtime.panel_root = oa::formats::gui::Widget{};

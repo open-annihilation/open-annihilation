@@ -187,8 +187,8 @@ void open_chooser(Runtime& runtime, std::string_view button) {
             runtime.pending.emplace_back("The preview has no battle to save or resume.");
         };
     }
-    // The returned room and a fresh skirmish setup load skirmish saves, even
-    // when the caller supplied a session for another kind of battle.
+    // The skirmish setup loads skirmish saves, even when the caller supplied a session
+    // for another kind of battle.
     if (runtime.in_setup && !runtime.battle)
         session.mode = SaveMode::skirmish;
     if (runtime.showing_battle && runtime.frame) {

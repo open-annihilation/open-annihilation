@@ -197,6 +197,9 @@ std::pair<int32_t, int32_t> battle_menu_shift(const LiveBattle& battle) {
 }
 
 std::string_view battle_cursor(LiveBattle& battle) {
+    // "Victory" or "Defeat" is up, and the player waits for the statistics.
+    if (battle.state->game.finish_clock >= 0)
+        return wait_cursor_sequence;
     return shown_cursor(*battle.state);
 }
 

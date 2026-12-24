@@ -452,19 +452,11 @@ bool prepare_captions(Runtime& runtime);
 /// Shows the selected instance using the list row and labels from the installed screen.
 void show_listing(Runtime& runtime);
 
-/// List internal map names, including packages whose file name differs from the map.
-/// Leave the packages out of the unit and artwork search.
-bool list_maps(Runtime& runtime);
-
 /// Lists the maps a network game's host can choose: the installed ones by
 /// name, then the packages by file name, with those other players have sent.
 bool list_room_maps(Runtime& runtime);
 
-/// Both setup routes keep the chosen rules until the player leaves the room.
-KingdomsMatchSettings& solo_rules(Runtime& runtime);
-
-/// Fills the two seats and the match rules of the network room and of the room
-/// a finished match returns to. The screen gives their positions in panel
+/// Fills the seats and the match rules of the network room. The screen gives their positions in panel
 /// coordinates, even inside a group or the map list.
 bool prepare_setup(Runtime& runtime);
 
@@ -484,7 +476,6 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event);
 enum class BattleRoom : uint8_t {
     none,     ///< another screen, or something covers the room
     skirmish, ///< the room of Play the Machine
-    score,    ///< the room a finished skirmish returns to
     network,  ///< the room of a network game
 };
 

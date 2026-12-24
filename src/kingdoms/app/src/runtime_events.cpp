@@ -235,18 +235,16 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             log_screen(runtime);
             return true;
         }
-        if (!runtime.match->finished()) {
-            runtime.room = runtime.match->take_room();
-            if (!runtime.room)
-                return changed;
-        }
+        const bool to_room = runtime.match->room_asked();
+        if (!to_room && !runtime.match->finished())
+            return changed;
         runtime.match.reset();
         runtime.battle.reset();
         runtime.position.reset();
         runtime.frozen.reset();
         if (!open_main_menu(runtime, false))
             return false;
-        return !runtime.room || open_panel(runtime, kSkirmishScreen);
+        return !to_room || open_setup(runtime, kSkirmishScreen);
     }
     if (runtime.showing_battle && runtime.battle &&
         (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
@@ -393,12 +391,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (runtime.story)
         return adventure_input(runtime, event);
-    const bool panel = runtime.in_setup || runtime.in_multiplayer;
-    if ((runtime.in_setup || runtime.choosing_map()) &&
-        choose_row(
-            runtime, runtime.map_list, runtime.choosing_map() ? "MapName" : "MapNameTemplate", event
-        ))
-        return open_panel(runtime, runtime.choosing_map() ? "choosemap" : kSkirmishScreen);
+    const bool panel = runtime.in_multiplayer;
+    if (runtime.choosing_map() && choose_row(runtime, runtime.map_list, "MapName", event))
+        return open_panel(runtime, "choosemap");
     const bool chatting = runtime.room_open();
     const bool room_line = runtime.in_room && runtime.menu->chatting();
     const bool typing = (runtime.opponents || chatting) && event.key >= ' ' && event.key <= '~';
@@ -675,30 +670,20 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         break;
     case MenuAction::player_side:
     case MenuAction::computer_side:
-        if (runtime.in_setup ||
-            (runtime.in_room && runtime.lan->own_seat(runtime.menu->action_row()))) {
+        if (runtime.in_room && runtime.lan->own_seat(runtime.menu->action_row())) {
             const auto row = runtime.menu->action_row();
-            auto& side =
-                action == MenuAction::player_side ? runtime.seats.player : runtime.seats.computer;
             const auto& names = runtime.playable_sides;
             const auto selected = std::ranges::find_if(names, [&](const auto& entry) {
-                return runtime.in_room ? entry.first == runtime.lan->info(row).side
-                                       : entry.second == side;
+                return entry.first == runtime.lan->info(row).side;
             });
             if (selected == names.end())
                 break;
             const auto& next = names[next_side(
-                names,
-                static_cast<std::size_t>(selected - names.begin()),
-                runtime.in_room ? runtime.lan.get() : nullptr
+                names, static_cast<std::size_t>(selected - names.begin()), runtime.lan.get()
             )];
-            if (runtime.in_room) {
-                if (auto error = runtime.lan->choose_side(next.first, row); !error.empty())
-                    return connection_error(runtime, std::move(error));
-                return open_room(runtime);
-            }
-            side = next.second;
-            return open_panel(runtime, kSkirmishScreen);
+            if (auto error = runtime.lan->choose_side(next.first, row); !error.empty())
+                return connection_error(runtime, std::move(error));
+            return open_room(runtime);
         }
         break;
     case MenuAction::player_team:
@@ -735,8 +720,6 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         break;
     case MenuAction::play:
-        if (runtime.in_setup)
-            return start_skirmish(runtime);
         if (runtime.in_room && runtime.lan->start_host()) {
             if (runtime.war_room_launch_active)
                 std::cout << "Kingdoms war room launch: the host pressed Play\n" << std::flush;
@@ -777,15 +760,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         open_chooser(runtime, choice);
         return true;
     }
-    if (runtime.in_setup && same_name(choice, "LoadSkirmish")) {
-        runtime.pause_mode = SaveMode::skirmish;
-        open_chooser(runtime, "LoadGame");
-        return true;
-    }
     if (panel && same_name(choice, "Options"))
         return oa_screens.open_settings() || changed;
-    if (covering && !runtime.in_setup && !runtime.in_multiplayer && !runtime.story &&
-        !runtime.showing_battle && !choice.empty())
+    if (covering && !runtime.in_multiplayer && !runtime.story && !runtime.showing_battle &&
+        !choice.empty())
         return follow_dialog(runtime, choice) || changed;
     if (!runtime.covered_menu && !runtime.menu->quit() && !choice.empty())
         return open_choice(runtime, runtime.menu->take_selection()) || changed;

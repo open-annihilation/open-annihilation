@@ -400,7 +400,8 @@ struct Room::State {
             if (settings.enemy_side < 0 || settings.enemy_side >= table->count ||
                 !table->sides[settings.enemy_side].commander[0])
                 settings.enemy_side = initial_opponent;
-            settings.option_high = 0;
+            if (!battle.played_row)
+                settings.option_high = 0;
             settings.unit_modulus =
                 frontend::room_units(settings.favorite_units, battle.unit_ceiling);
         } else {
@@ -418,6 +419,17 @@ struct Room::State {
         }
         panel.root = &root;
         return true;
+    }
+
+    /// Takes back the seats a battle was started with. The game files can have changed
+    /// since, so a side that is gone gives way to the first one.
+    void keep_seats() {
+        for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
+            auto& player = seat_info(i);
+            if (player.side >= game.side_count || !game.sides[player.side].commander[0])
+                player.side = 0;
+        }
+        set_ready(false);
     }
 
     /// The map caller has one local seat, plus the host when viewing as a guest.
@@ -447,7 +459,11 @@ struct Room::State {
         }
         for (size_t i = 0; i < info.size(); ++i)
             game.players[i].player_info = static_cast<oa_ref32>(i + 1);
-        lobby::net_reset_player_roster(game, 0, roster());
+        const bool played = !local && battle.played_row;
+        if (played)
+            keep_seats();
+        else
+            lobby::net_reset_player_roster(game, 0, roster());
         if (local) {
             if (viewer) {
                 lobby::net_init_named_seat(game, 0, remote, 0, nullptr, nullptr, roster());
@@ -459,7 +475,7 @@ struct Room::State {
                 game, slot, human, static_cast<int8_t>(rules.side), nullptr, nullptr, roster()
             );
             seat_info(slot).colour = next_colour(game, info, slot);
-        } else {
+        } else if (!played) {
             add_seat(0, static_cast<int8_t>(rules.side));
             add_seat(1, static_cast<int8_t>(rules.enemy_side));
         }

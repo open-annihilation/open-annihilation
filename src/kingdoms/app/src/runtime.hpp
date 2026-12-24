@@ -58,7 +58,6 @@ namespace oa::kingdoms::app {
 struct MatchFinish;
 struct SkirmishMatch;
 class MatchEnd;
-class ResultRoom;
 struct Launch;
 struct PausedBattle;
 struct SetupPickers;
@@ -246,7 +245,7 @@ struct Runtime {
     /// Main menu kept under the pause or setup menu, when open.
     std::shared_ptr<MenuInput> covered_menu{};
     oa::formats::gui::Widget panel_root{};
-    /// The skirmish setup's edited room. The score handoff uses `room`.
+    /// The skirmish setup's edited room, which a battle started from it returns to.
     std::unique_ptr<ui::screens_skirmish::Battle> setup_battle{
         std::make_unique<ui::screens_skirmish::Battle>()
     };
@@ -261,9 +260,8 @@ struct Runtime {
     /// The frame of the last setup list press.
     size_t setup_press{};
     bool in_setup{};
-    /// Both seats keep their choice until the player leaves setup.
-    SkirmishSides seats{};
-    /// The solo setup keeps its rules through map changes and restarts.
+    /// The rules of a battle that no room started: `--terrain`, and a saved skirmish until
+    /// its own are read.
     KingdomsMatchSettings skirmish_rules{};
     std::optional<ui::screens_ingame_menus::Binding> binding{};
     ui::screens_ingame_menus::Destination dialog{ui::screens_ingame_menus::Destination::pause};
@@ -274,7 +272,6 @@ struct Runtime {
     std::string refused_save{};
     bool dragging{};
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
-    std::vector<std::string> maps{};
     /// The maps a network game's host can choose, as its players name them.
     std::vector<std::string> room_maps{};
     KingdomsListBox map_list{};
@@ -440,7 +437,6 @@ struct Runtime {
     const MatchFinish* finish{};
     std::unique_ptr<SkirmishMatch> position{};
     std::optional<present::surface::Frame> frozen{};
-    std::unique_ptr<ResultRoom> room{};
     std::unique_ptr<MatchEnd> match{};
     /// Result panels opened during this run. A chapter played again opens another.
     uint32_t match_opens{0};

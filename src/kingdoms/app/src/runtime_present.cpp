@@ -450,13 +450,12 @@ bool compose_menu(Runtime& runtime) {
                 child.kind = Kind::window;
         }
     }
-    if (runtime.in_setup || runtime.choosing_map()) {
+    if (runtime.choosing_map()) {
         auto& frame = *runtime.composed;
         const auto& choices = runtime.map_list;
-        const auto name = runtime.choosing_map() ? "MapName" : "MapNameTemplate";
         int32_t row = choices.first_visible;
         for (const auto& field : shown.children) {
-            if (!same_name(field.name.text, name) || row++ != choices.selection)
+            if (!same_name(field.name.text, "MapName") || row++ != choices.selection)
                 continue;
             highlight_row(frame, choices.window.left, choices.window.width, field);
         }
@@ -668,7 +667,8 @@ bool draw_pointer(Runtime& runtime) {
         runtime.hover.reset();
     else
         runtime.hover.draw(*runtime.frame, runtime.menu->hover_name(), movie_time(runtime));
-    if (!present_pointer_cursor(runtime, cursor_sequence, 0)) {
+    const auto sequence = runtime.match ? runtime.match->cursor() : cursor_sequence;
+    if (!present_pointer_cursor(runtime, sequence, 0)) {
         runtime.changed = true;
         return true;
     }
@@ -682,7 +682,8 @@ bool draw_pointer(Runtime& runtime) {
         *runtime.frame,
         runtime.menu->pointer_x(),
         runtime.menu->pointer_y(),
-        runtime.pictures
+        runtime.pictures,
+        sequence
     );
     if (!problem.empty()) {
         fail(runtime, std::move(problem));

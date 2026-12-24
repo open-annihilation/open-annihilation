@@ -48,7 +48,7 @@ target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-frame-stats-text oa-u
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/match_turned.cpp src/renderer_ladder.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
-target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp src/result_room.cpp
+target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp
   src/brain_order.cpp src/brain_play.cpp src/pad_menus.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
 target_include_directories(oa-kingdoms-app PUBLIC include)
@@ -684,7 +684,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-finish-test tests/finish_test.cpp)
   target_include_directories(oa-kingdoms-app-finish-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-finish-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui
-    oa-kingdoms-ui-screens-endgame oa-kingdoms-ui-screens-loadsave
+    oa-kingdoms-ui-screens-endgame oa-kingdoms-netgame-match-status oa-kingdoms-ui-screens-loadsave
     oa-kingdoms-ui-screens-loadsave-test-bank oa-platform-display-modes
     oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-screens-options
     oa-kingdoms-ui-screens-ingame-menus oa-kingdoms-ui-screens-dialogs

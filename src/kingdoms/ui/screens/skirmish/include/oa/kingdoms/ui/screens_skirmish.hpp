@@ -179,6 +179,10 @@ class Setup {
     /// @return true if the controls were loaded and bound
     [[nodiscard]] bool open(Page page, std::string_view current = {});
 
+    /// Notes that a battle starts from this room, so that the next room opened over the
+    /// same startup records looks as this one does now.
+    void start_battle();
+
     /// Remembers a library spec for a room seat and returns that seat's status.
     ///
     /// @param seat seat index, starting at 0

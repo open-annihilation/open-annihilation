@@ -110,8 +110,12 @@ void finish_start(
     std::shared_ptr<LiveBattle> battle
 ) {
     runtime.pending.push_back(problem.empty() ? std::move(report) : problem);
-    if (problem.empty() && runtime.match_completed)
-        enter_battle(runtime, std::move(battle));
+    if (!problem.empty() || !runtime.match_completed)
+        return;
+    // The battle comes back to the room it was started or loaded from.
+    if (runtime.skirmish)
+        runtime.skirmish->start_battle();
+    enter_battle(runtime, std::move(battle));
 }
 
 } // namespace
@@ -150,7 +154,7 @@ void resume_skirmish(Runtime& runtime, const char* path) {
         false,
         &runtime.ground,
         battle.get(),
-        runtime.room ? &runtime.seats : nullptr,
+        nullptr,
         nullptr,
         runtime.sound.get(),
         &runtime.skirmish_rules,
@@ -176,13 +180,12 @@ bool start_skirmish(Runtime& runtime) {
     release_menu_pictures(runtime);
     auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
     std::string report;
-    // The edited room owns Play and Restart. A returned score room keeps the
-    // map and seats the panel is showing.
-    const auto* edited = runtime.skirmish && !runtime.room ? runtime.setup_battle.get() : nullptr;
+    // The edited room owns Play and Restart.
+    const auto& edited = *runtime.setup_battle;
     const auto problem = check_terrain(
         runtime.keyboard,
         *runtime.store,
-        edited ? edited->map : runtime.maps.at(runtime.map_list.selection),
+        edited.map,
         false,
         runtime.match_ticks.value_or(0),
         runtime.frame,
@@ -194,19 +197,19 @@ bool start_skirmish(Runtime& runtime) {
         false,
         &runtime.ground,
         battle.get(),
-        edited ? nullptr : &runtime.seats,
+        nullptr,
         nullptr,
         runtime.sound.get(),
-        &solo_rules(runtime),
+        &runtime.skirmish_rules,
         runtime.options.language(),
-        edited,
+        &edited,
         runtime.profile.get(),
         runtime.mutators,
         runtime.mutators_folder,
         runtime.no_mutators,
         {},
         runtime.user_folder,
-        edited ? edited->map : runtime.maps.at(runtime.map_list.selection),
+        edited.map,
         {},
         nullptr,
         options::battle_visuals(runtime.options),

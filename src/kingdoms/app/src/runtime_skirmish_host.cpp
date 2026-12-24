@@ -56,9 +56,6 @@ namespace oa::kingdoms::app {
 
 namespace {
 
-/// The fixed two-seat skirmish uses the same map for display and for Play.
-constexpr const char* kSkirmishMap = "Abnar's Terrace";
-
 /// Binds the desktop to the current setup page, preserving the pointer when pages change.
 void bind_setup(Runtime& runtime) {
     auto menu = std::make_unique<MenuInput>(
@@ -80,9 +77,11 @@ void bind_setup(Runtime& runtime) {
     runtime.menu = std::move(menu);
 }
 
-/// Copies `--brain-match` library specs onto the room's seats. Empty pieces are skipped.
+/// Copies `--brain-match` library specs onto the room's seats. Empty pieces are skipped, and
+/// so is a room a battle returns to, which has its brains.
 void seat_launch_brains(Runtime& runtime) {
-    if (runtime.launch == nullptr || runtime.launch->brain_match.empty() || !runtime.setup_battle)
+    if (runtime.launch == nullptr || runtime.launch->brain_match.empty() || !runtime.setup_battle ||
+        runtime.setup_battle->played_row)
         return;
     const std::string_view list = runtime.launch->brain_match;
     int seat = 0;
@@ -145,7 +144,6 @@ bool open_setup(Runtime& runtime, std::string_view name) {
         runtime.behind_dialog = runtime.composed;
     if (page == setup::Page::room) {
         runtime.in_setup = true;
-        runtime.room.reset();
         // The room covers the main menu and its moving figures.
         if (runtime.menu)
             runtime.covered_menu = std::move(runtime.menu);
@@ -251,63 +249,6 @@ void show_listing(Runtime& runtime) {
         controls.push_back(std::move(label));
 }
 
-bool list_maps(Runtime& runtime) {
-    constexpr std::string_view extension = ".ota";
-    constexpr std::string_view folder = "kmap/";
-    auto& maps = runtime.maps;
-    for (const auto& entry : runtime.store->find("maps\\*.ota")) {
-        const auto& file = entry.name;
-        if (file.size() <= extension.size())
-            continue;
-        const auto stem = file.substr(0, file.size() - extension.size());
-        if (runtime.store->provider("maps/" + stem + ".tnt").kind != ProviderKind::none &&
-            setup::map_within_played_side(*runtime.store, stem, runtime.played_side()))
-            maps.push_back(stem);
-    }
-    for (const auto& root : runtime.store->loose_roots()) {
-        for (const auto& path : kingdoms_map_packages(root)) {
-            const auto opened = open_hpi_file(path);
-            if (!opened.ok())
-                continue;
-            for (const auto& entry : opened.value->entries()) {
-                const auto& file = entry.path;
-                if (file.size() <= folder.size() + extension.size() ||
-                    !same_archive_file_name(file.substr(0, folder.size()), folder) ||
-                    !same_name(file.substr(file.size() - extension.size()), extension))
-                    continue;
-                const auto name =
-                    file.substr(folder.size(), file.size() - folder.size() - extension.size());
-                const auto ground = "kmap/" + name + ".tnt";
-                const auto index = opened.value->lookup(ground);
-                if (!index)
-                    continue;
-                const auto& node = opened.value->nodes()[*index];
-                if (!node.directory() && setup::package_map_within_played_side(
-                                             *opened.value, ground, node.size, runtime.played_side()
-                                         ))
-                    maps.push_back(name);
-            }
-        }
-    }
-    std::sort(maps.begin(), maps.end(), [](const auto& a, const auto& b) {
-        return formats::tdf::compare_nocase(a.c_str(), b.c_str()) < 0;
-    });
-    maps.erase(std::unique(maps.begin(), maps.end(), same_name), maps.end());
-    if (maps.empty() || maps.size() > INT32_MAX) {
-        fail(runtime, "Could not list the installed skirmish maps.");
-        return false;
-    }
-    auto& list = runtime.map_list;
-    list.item_count = static_cast<int32_t>(maps.size());
-    const auto start =
-        std::ranges::find_if(maps, [](const auto& name) { return same_name(name, kSkirmishMap); });
-    if (start != maps.end()) {
-        *start = kSkirmishMap;
-        list.selection = static_cast<int32_t>(start - maps.begin());
-    }
-    return true;
-}
-
 bool list_room_maps(Runtime& runtime) {
     auto& maps = runtime.room_maps;
     maps = setup::map_names(*runtime.store, false, runtime.played_side(), runtime.user_folder);
@@ -318,13 +259,9 @@ bool list_room_maps(Runtime& runtime) {
     return true;
 }
 
-KingdomsMatchSettings& solo_rules(Runtime& runtime) {
-    return runtime.room ? runtime.room->settings : runtime.skirmish_rules;
-}
-
 bool prepare_setup(Runtime& runtime) {
-    const auto* room = runtime.in_room ? runtime.lan.get() : nullptr;
-    const auto rules = room ? room->settings() : solo_rules(runtime);
+    const auto& room = runtime.lan;
+    const auto rules = room->settings();
     const auto source = runtime.store->read_if_present("gamedata/sidedata.tdf");
     data::defs_sides::SideTable sides;
     if (!source || source->bytes.size() > UINT32_MAX ||
@@ -340,37 +277,14 @@ bool prepare_setup(Runtime& runtime) {
         return false;
     }
 
-    // A room's map chooser uses the same list box for its own maps.
-    if (!room && runtime.map_list.item_count != static_cast<int32_t>(runtime.maps.size()))
-        runtime.maps.clear();
-    if (!room && runtime.maps.empty() && !list_maps(runtime))
-        return false;
     std::string row_title;
     if (runtime.playable_sides.empty()) {
         for (int32_t i = 0; i < sides.count; ++i)
             if (sides.sides[i].commander[0])
                 runtime.playable_sides.emplace_back(static_cast<uint8_t>(i), sides.sides[i].name);
-        runtime.seats = {sides.sides[rules.side].name, sides.sides[rules.enemy_side].name};
-        if (runtime.room) {
-            const auto selected = std::ranges::find_if(runtime.maps, [&](const auto& name) {
-                return same_name(name, runtime.room->map);
-            });
-            if (selected == runtime.maps.end()) {
-                fail(runtime, "The completed skirmish map is missing.");
-                return false;
-            }
-            runtime.map_list.selection = static_cast<int32_t>(selected - runtime.maps.begin());
-        }
     }
 
-    if (runtime.room) {
-        // The lobby already populated these controls, including the players' own
-        // names and colours.
-        runtime.room->show_choices(
-            runtime.panel_root, runtime.maps.at(runtime.map_list.selection), runtime.seats, sides
-        );
-    }
-    if (room && !runtime.computer_names) {
+    if (!runtime.computer_names) {
         // Each machine shuffles the names by its own player's id, so two rarely agree.
         uint32_t seed = room->game().players[room->game().local_seat].directplay_id;
         runtime.computer_names = std::make_unique<ui::screens_skirmish::ComputerNames>();
@@ -385,25 +299,23 @@ bool prepare_setup(Runtime& runtime) {
         std::ranges::move(flat.children, std::back_inserter(fields));
     };
     for (auto& control : controls) {
-        if (room && same_name(control.name.text, room->may_choose_map() ? "ViewMap" : "Map"))
+        if (same_name(control.name.text, room->may_choose_map() ? "ViewMap" : "Map"))
             continue;
-        if (room && same_name(control.name.text, "MapName"))
+        if (same_name(control.name.text, "MapName"))
             ui::gui::panel::caption_existing(
                 control, setup::shown_map_name(room->host_info().map_name)
             );
-        if (room && same_name(control.name.text, "MapDescription"))
+        if (same_name(control.name.text, "MapDescription"))
             ui::gui::panel::caption_existing(
                 control, setup::shown_map_name(room->host_info().map_name)
             );
-        if ((!room || runtime.choosing_map()) && same_name(control.name.text, "MapList")) {
+        if (runtime.choosing_map() && same_name(control.name.text, "MapList")) {
             if (auto error = append_list_rows(
                     control,
-                    runtime.choosing_map() ? "MapName" : "MapNameTemplate",
+                    "MapName",
                     runtime.map_list,
                     fields,
                     [&](size_t index) -> const std::string& {
-                        if (!runtime.choosing_map())
-                            return runtime.maps.at(index);
                         row_title = setup::shown_map_name(runtime.room_maps.at(index));
                         return row_title;
                     }
@@ -415,7 +327,7 @@ bool prepare_setup(Runtime& runtime) {
             append_list_bar(control, fields, &runtime.map_list);
             continue;
         }
-        if (room && same_name(control.name.text, "UserChat")) {
+        if (same_name(control.name.text, "UserChat")) {
             // The list makes its own rows, so the layout's example is left out.
             std::erase_if(control.children, [](const auto& part) {
                 return same_name(part.name.text, "ChatTemplate");
@@ -423,14 +335,7 @@ bool prepare_setup(Runtime& runtime) {
             add_with_parts(control);
             continue;
         }
-        if (runtime.room && control.kind == oa::formats::gui::Kind::check_box) {
-            if (const auto value = setup_rule(control.name.text, rules)) {
-                namespace face = oa::boneyards::ops::face;
-                control.state = *value ? face::checked_up : face::unchecked_up;
-            } else
-                control.kind = oa::formats::gui::Kind::window;
-        }
-        if (runtime.room || control.kind != oa::formats::gui::Kind::group_box) {
+        if (control.kind != oa::formats::gui::Kind::group_box) {
             fields.push_back(std::move(control));
             continue;
         }
@@ -440,7 +345,7 @@ bool prepare_setup(Runtime& runtime) {
             control.name.text.size() == 1 ? control.name.text[0] - '0' : OA_KINGDOMS_PLAYER_COUNT
         );
         const bool row =
-            room && slot < OA_KINGDOMS_PLAYER_COUNT &&
+            slot < OA_KINGDOMS_PLAYER_COUNT &&
             std::ranges::any_of(
                 control.children,
                 [](const auto& child) { return same_name(child.name.text, "PlayerName"); }
@@ -464,14 +369,11 @@ bool prepare_setup(Runtime& runtime) {
                 child.hittable = !seated || room->own_seat(slot);
             } else if (row && !seated && !same_name(child.name.text, "NumberOfUnits")) {
                 continue;
-            } else if ((row || (!room && slot < 2)) && same_name(child.name.text, "PlayerSide")) {
-                const int32_t played = room        ? room->info(slot).side
-                                       : slot == 0 ? rules.side
-                                                   : rules.enemy_side;
+            } else if (row && same_name(child.name.text, "PlayerSide")) {
+                const int32_t played = room->info(slot).side;
                 if (played >= sides.count)
                     continue;
-                const std::string side = room ? setup::side_caption(sides.sides[played].name)
-                                              : std::string(sides.sides[played].name);
+                const std::string side = setup::side_caption(sides.sides[played].name);
                 // The room has a narrower side column. Use the gap up to the colour swatch.
                 if (colour != control.children.end() && colour->x > child.x)
                     child.width = colour->x - child.x;
@@ -526,7 +428,7 @@ bool prepare_setup(Runtime& runtime) {
         }
     }
     controls = std::move(fields);
-    if (room && room->may_choose_units())
+    if (room->may_choose_units())
         ui::gui::panel::place_slider(
             runtime.panel_root,
             room->unit_ceiling() - OA_KINGDOMS_UNIT_MODULUS_MIN,

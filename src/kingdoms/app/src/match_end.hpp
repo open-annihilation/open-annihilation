@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "result_room.hpp"
 #include "oa/kingdoms/app/finish.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
@@ -45,8 +44,11 @@ class MatchEnd {
     /// The displayed panel, with current scores and button faces.
     [[nodiscard]] formats::gui::Widget view();
 
-    /// Transfers the installed battle room, including the lobby's live lists.
-    std::unique_ptr<ResultRoom> take_room();
+    /// True when Proceed has closed a skirmish's result panel, which goes back to its room.
+    [[nodiscard]] bool room_asked() const { return room.current && result_closed(); }
+
+    /// The cursor for the pointer: an hourglass under "Victory" and "Defeat", then the arrow.
+    [[nodiscard]] std::string_view cursor() const;
 
     /// True when the main menu has replaced this desktop.
     [[nodiscard]] bool finished() const { return main_menu; }
@@ -99,7 +101,6 @@ class MatchEnd {
     media::video::CampaignMovieHooks movies{};
     std::function<int32_t(const char*)> play_film;
     media::video::SideMovieHooks replay{};
-    std::unique_ptr<ResultRoom> destination;
     netgame::lobby::BattleMenuState room{};
     netgame::lobby::BattleMenuHooks room_hooks{};
     ui::screens_endgame::Results results{

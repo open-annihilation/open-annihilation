@@ -644,6 +644,12 @@ int Setup::assign_brain(int seat, std::string_view id) {
     return state_->room.assign_brain(seat, id);
 }
 
+void Setup::start_battle() {
+    auto& s = *state_;
+    if (const auto* list = find_deep(s.battle, "MapList"))
+        s.match.played_row = list->first_row;
+}
+
 bool Setup::open(Page page, std::string_view current) {
     auto& s = *state_;
     s.page = page;
@@ -694,11 +700,13 @@ bool Setup::open(Page page, std::string_view current) {
             !s.dialogs.open_map(s.dialog, page == Page::view_map, s.maps[index]))
             return false;
         if (auto* list = find_deep(s.root(), "MapList")) {
-            list->first_row = index;
+            list->first_row = page == Page::room ? s.match.played_row.value_or(index) : index;
             list->item_count = static_cast<int32_t>(s.maps.size());
         }
         s.select(index);
     }
+    if (page == Page::room)
+        s.match.played_row.reset();
     s.refresh();
     return true;
 }

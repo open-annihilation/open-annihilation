@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -36,6 +37,9 @@ struct Battle {
     /// Zero keeps the original game's room.
     int32_t unit_ceiling{};
     int32_t capacity{};
+    /// First map in view when a battle started from the room. The next room opens with
+    /// that part of the list, and with the same seats and rules. Empty for a new room.
+    std::optional<int32_t> played_row{};
     uint32_t seed{1};
     bool suppress_expansion{};
     data::campaign_runtime::progress::ExpansionCache expansion{};
@@ -83,7 +87,8 @@ class Room {
     /// Releases the panel and its local names.
     ~Room();
 
-    /// Opens a skirmish with a human and one computer.
+    /// Opens a skirmish with a human and one computer, or after a battle with the
+    /// seats that battle was started with.
     /// @param store mounted game files
     /// @param[out] root installed panel, kept in place until the screen closes
     /// @param[in,out] battle the application’s match, kept until the room closes

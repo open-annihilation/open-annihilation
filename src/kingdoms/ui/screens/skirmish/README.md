@@ -11,6 +11,11 @@ together and prepares the terrain, unit definitions and unit pool. Play
 places commanders at the map starts and runs the battle clock. Escape
 returns to setup. Restart uses the same edited room.
 
+A battle returns to the room it was started from. `Setup::start_battle` notes the
+list's first visible map as the battle starts, and the next room opened over the
+same `Battle` keeps its seats, rules and list position instead of seating one
+human and one computer.
+
 The local list combines maps from the installation and separate packages
 by internal name. It lists each name once, in case-insensitive order,
 when both the map description and terrain are present. Package artwork
