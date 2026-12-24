@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The key editor's keys, typed search and finger at Large (1280x720, 1x),
-// and Enter on Compact's list. The pad's Y is EditorCommand::find: the kit
+// Enter on Compact's list, and a key changed with the mouse alone at every size. The pad's Y is EditorCommand::find: the kit
 // has no Y key, so the test calls editor_command.
 //
 // oa-ui-key-editor-input-test
@@ -15,6 +15,7 @@
 #include "oa/ui/kit/looks.hpp"
 #include "screen_fixture.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -180,9 +181,9 @@ void a_pointer_move_keeps_the_search() {
     OA_CHECK(drawn);
 }
 
-/// A click on Attack, then a pointer move: Return opens that row's details,
-/// and Down chooses Move. The move hides the ring and leaves the keys on
-/// the list.
+/// A click on Attack, then a pointer move: at Compact the row's details stay
+/// and Return goes to their page's first control, and at Regular Down chooses
+/// Move. The move hides the ring and leaves the keys on the list.
 void a_move_after_a_click_keeps_the_row() {
     const std::string attack = std::string(editor::name_row_prefix) + "order.attack";
     Session session(frame_for(640, 480, 100));
@@ -202,10 +203,14 @@ void a_move_after_a_click_keeps_the_row() {
     OA_CHECK(session.state.interaction.focus_shown && session.state.interaction.pointer_hid_ring);
     session.take(editor::editor_key(session.model, session.state, session.list, kit::Key::enter));
     if (!session.state.details_page)
-        std::fprintf(stderr, "return after the move did not open the details\n");
+        std::fprintf(stderr, "return after the move did not keep the details\n");
     OA_CHECK(session.state.details_page);
+    OA_CHECK(find_named(session.list, editor::name_back) != nullptr);
+    OA_CHECK(
+        session.state.interaction.focused == kit::control_named(session.list, editor::name_back)
+    );
 
-    Session down(frame_for(640, 480, 100));
+    Session down(frame_for(1920, 1080, 200));
     down.click(attack);
     down.take(
         editor::editor_pointer(
@@ -503,6 +508,253 @@ void enter_opens_details() {
     if (!session.state.details_page)
         std::fprintf(stderr, "enter did not open the details page\n");
     OA_CHECK(session.state.details_page);
+
+    // The arrows walk the page, as a gamepad without Tab does, and never the
+    // list under it. Leaving it puts them back on the row.
+    const std::string chosen = session.state.selected;
+    const auto send = [&](kit::Key pressed) {
+        session.take(editor::editor_key(session.model, session.state, session.list, pressed));
+    };
+    const kit::ControlId add = kit::control_named(session.list, editor::name_detail_add);
+    for (int step = 0; step < 6 && session.state.interaction.focused != add; ++step)
+        send(kit::Key::down);
+    OA_CHECK(session.state.interaction.focused == add && session.state.selected == chosen);
+    send(kit::Key::enter);
+    OA_CHECK(session.state.prompt == editor::Prompt::capture);
+    send(kit::Key::escape);
+    send(kit::Key::escape);
+    OA_CHECK(!session.state.details_page && session.state.selected == chosen);
+    send(kit::Key::down);
+    OA_CHECK(!session.state.selected.empty() && session.state.selected != chosen);
+}
+
+/// Turns the wheel over a point until a control is shown, down and then up.
+///
+/// @param session the session
+/// @param name the control's automation name
+/// @param over where the pointer is
+/// @return true when the control is shown
+bool wheel_to(Session& session, std::string_view name, kit::Point over) {
+    for (const float turn : {-1.0F, 1.0F}) {
+        for (int notch = 0; notch < 400; ++notch) {
+            if (find_named(session.list, name) != nullptr)
+                return true;
+            if (!session
+                     .take(
+                         editor::editor_wheel(
+                             session.model, session.state, session.list, over, turn, 0
+                         )
+                     )
+                     .redraw)
+                break;
+        }
+    }
+    return find_named(session.list, name) != nullptr;
+}
+
+/// Clicks one of the details' controls, turning the wheel over the details'
+/// middle when it lies out of view.
+///
+/// @param session the session
+/// @param name the control's automation name
+void click_detail(Session& session, std::string_view name) {
+    if (const kit::Control* bar = find_named(session.list, editor::name_details_bar)) {
+        const kit::Point beside{bar->rect.x - 100, bar->rect.y + bar->rect.height / 2};
+        wheel_to(session, name, beside);
+    }
+    session.click(name);
+}
+
+/// The mouse alone opens every command in the smallest window, and at every
+/// size opens the common ones, takes their key off, puts it back and gives
+/// them a button.
+void the_mouse_changes_every_command() {
+    const std::string first = std::string(editor::name_chord_prefix) + "1";
+    for (const kit::Frame& frame :
+         {frame_for(640, 480, 100),
+          frame_for(1920, 1080, 200),
+          frame_for(1280, 720, 100),
+          frame_for(1920, 1080, 100)}) {
+        Session session(frame);
+        const bool compact = frame.size_class == kit::SizeClass::compact;
+        session.state.category = compact ? "all" : "common";
+        session.show();
+        std::vector<std::string> common;
+        for (const editor::Row& row : session.model.rows("common", editor::Filter::all, ""))
+            common.push_back(row.id);
+        std::size_t changed = 0;
+        for (const editor::Row& row :
+             session.model.rows(session.state.category, editor::Filter::all, "")) {
+            const kit::Control* list = find_named(session.list, editor::name_list);
+            OA_CHECK(list != nullptr);
+            if (list == nullptr)
+                return;
+            const std::string name = std::string(editor::name_row_prefix) + row.id;
+            const bool shown = wheel_to(session, name, centre_of(*list));
+            OA_CHECK(shown);
+            if (!shown)
+                return;
+            session.click(name);
+            OA_CHECK(session.state.selected == row.id);
+            OA_CHECK(session.state.details_page == compact);
+            // A key taken shows the list from its top: go on from here instead.
+            const int32_t scrolled = session.state.list_scroll;
+            const editor::Details before = session.model.details(row.id);
+            const bool fixed = !before.chords.empty() && before.chords.front().fixed;
+            const bool change = std::find(common.begin(), common.end(), row.id) != common.end();
+            if (change && !before.read_only && !fixed && before.chords.size() == 1) {
+                click_detail(session, first + ".remove");
+                OA_CHECK(session.model.details(row.id).chords.empty());
+                click_detail(session, editor::name_detail_reset);
+                session.click(editor::name_undo);
+                OA_CHECK(session.model.details(row.id).chords.empty());
+                click_detail(session, editor::name_detail_add);
+                OA_CHECK(session.state.prompt == editor::Prompt::capture);
+                const kit::Control* well = find_named(session.list, editor::name_capture_well);
+                OA_CHECK(well != nullptr);
+                if (well == nullptr)
+                    return;
+                session.take(
+                    editor::editor_pointer(
+                        session.model,
+                        session.state,
+                        session.list,
+                        editor::PointerKind::down,
+                        8,
+                        centre_of(*well),
+                        0
+                    )
+                );
+                const bool can = session.state.capture.state == editor::CaptureState::complete;
+                session.click(can ? editor::name_capture_ok : editor::name_capture_cancel);
+                OA_CHECK(session.state.prompt == editor::Prompt::none);
+                OA_CHECK(session.model.details(row.id).chords.size() == (can ? 1U : 0U));
+                while (session.model.can_undo())
+                    session.click(editor::name_undo);
+                changed += can ? 1U : 0U;
+            }
+            if (compact)
+                session.click(editor::name_back);
+            OA_CHECK(!session.state.details_page);
+            session.state.list_scroll = scrolled;
+            session.show();
+        }
+        OA_CHECK(changed > 10);
+    }
+}
+
+/// The wheel anywhere over details that do not fit scrolls them to their last
+/// control, on Compact's page and beside Regular's list, and so does the bar's
+/// foot. The list stays where it is. Every number of keys is tried, with More
+/// options closed and open.
+void the_details_scroll_to_their_end() {
+    constexpr std::string_view texts[] = {"A", "Ctrl+Alt+J", "Ctrl+Alt+K", "Ctrl+Alt+L"};
+    for (const kit::Frame& frame : {frame_for(640, 480, 100), frame_for(1920, 1080, 200)}) {
+        std::size_t scrolled = 0;
+        for (std::size_t keys_held = 1; keys_held <= 4; ++keys_held) {
+            for (const bool more : {false, true}) {
+                Session session(frame);
+                std::vector<oa::ui::key_bindings::Chord> chords;
+                for (std::size_t at = 0; at < keys_held; ++at)
+                    chords.push_back(key_editor_fixture::parsed_chord(texts[at]));
+                session.model.set_chords("order.attack", std::move(chords));
+                session.state.details_more = more;
+                session.show();
+                session.click(std::string(editor::name_row_prefix) + "order.attack");
+                const kit::Control* bar = find_named(session.list, editor::name_details_bar);
+                if (bar == nullptr) {
+                    OA_CHECK(find_named(session.list, editor::name_detail_reset) != nullptr);
+                    continue;
+                }
+                ++scrolled;
+                const kit::Rect well = bar->rect;
+                const kit::Point beside{well.x - 100, well.y + well.height / 2};
+                OA_CHECK(wheel_to(session, editor::name_detail_reset, beside));
+                OA_CHECK(session.state.details_scroll > 0 && session.state.list_scroll == 0);
+                session.state.details_scroll = 0;
+                session.show();
+                const kit::Point foot{well.x + 2, well.y + well.height - 1};
+                for (const editor::PointerKind kind :
+                     {editor::PointerKind::down, editor::PointerKind::up})
+                    session.take(
+                        editor::editor_pointer(
+                            session.model, session.state, session.list, kind, 1, foot, 0
+                        )
+                    );
+                OA_CHECK(find_named(session.list, editor::name_detail_reset) != nullptr);
+            }
+        }
+        OA_CHECK(scrolled > 2);
+    }
+}
+
+/// A double click on any of Compact's rows opens its page once: the second
+/// press takes no key off and presses nothing on the page. The next press is
+/// one of its own, also when it comes as fast.
+void a_double_click_only_opens() {
+    Session session(frame_for(640, 480, 100));
+    const auto press = [&](kit::Point at, uint8_t clicks) {
+        session.take(
+            editor::editor_pointer(
+                session.model,
+                session.state,
+                session.list,
+                editor::PointerKind::down,
+                1,
+                at,
+                0,
+                clicks
+            )
+        );
+        session.take(
+            editor::editor_pointer(
+                session.model,
+                session.state,
+                session.list,
+                editor::PointerKind::up,
+                1,
+                at,
+                0,
+                clicks
+            )
+        );
+    };
+    std::vector<std::string> names;
+    for (const kit::Control& control : session.list.controls)
+        if (starts(control.name, editor::name_row_prefix))
+            names.push_back(control.name);
+    OA_CHECK(names.size() > 3);
+    std::size_t covered = 0;
+    for (const std::string& name : names) {
+        const kit::Control* row = find_named(session.list, name);
+        OA_CHECK(row != nullptr);
+        if (row == nullptr)
+            return;
+        // All along the row: the page has its controls at other places.
+        const kit::Rect area = press_area(*row);
+        for (int32_t x = area.x + 4; x < area.x + area.width; x += 8) {
+            const kit::Point at{x, area.y + area.height / 2};
+            press(at, 1);
+            OA_CHECK(session.state.details_page);
+            covered += kit::hit(session.list, at) != kit::no_control ? 1U : 0U;
+            const int32_t scrolled = session.state.details_scroll;
+            press(at, 2);
+            OA_CHECK(session.state.details_page && session.state.prompt == editor::Prompt::none);
+            OA_CHECK(!session.state.details_more && session.state.details_scroll == scrolled);
+            OA_CHECK(!session.model.can_undo() && session.state.view == editor::View::list);
+            session.click(editor::name_back);
+        }
+    }
+    OA_CHECK(covered > 0);
+
+    session.click(names.front());
+    const kit::Control* back = find_named(session.list, editor::name_back);
+    OA_CHECK(back != nullptr);
+    if (back == nullptr)
+        return;
+    const kit::Point at = centre_of(*back);
+    press(at, 1);
+    OA_CHECK(!session.state.details_page);
 }
 
 /// The wheel over Large's nav scrolls it and chooses nothing; a click on an
@@ -778,6 +1030,9 @@ int main() {
     the_nav_scrolls();
     the_mouse_table_scrolls();
     enter_opens_details();
+    the_mouse_changes_every_command();
+    the_details_scroll_to_their_end();
+    a_double_click_only_opens();
     finger_scrolls_and_taps();
     the_screen_opens_on_its_first_stop();
     return oa::test::check_exit_status();

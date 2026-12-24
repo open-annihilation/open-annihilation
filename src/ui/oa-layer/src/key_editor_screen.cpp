@@ -1137,6 +1137,22 @@ class KeyEditorScreen final : public LayerScreen {
     /// @return what the editor did
     LayerAnswer
     pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach) override {
+        return pointer_with_clicks(kind, button, at, finger_reach, 1);
+    }
+
+    using LayerScreen::pointer_with_clicks;
+
+    /// Takes a pointer, and tells a double click from two presses.
+    ///
+    /// @param kind pointer_move, pointer_down or pointer_up
+    /// @param button the pointer's button
+    /// @param at the pointer, in the editor's points
+    /// @param finger_reach a finger's reach; 0 for a mouse
+    /// @param clicks how many presses landed as one; 1 for a single click
+    /// @return what the editor did
+    LayerAnswer pointer_with_clicks(
+        ScreenInputKind kind, uint8_t button, kit::Point at, int32_t finger_reach, uint8_t clicks
+    ) override {
         editor::PointerKind moved = editor::PointerKind::move;
         if (kind == ScreenInputKind::pointer_down)
             moved = editor::PointerKind::down;
@@ -1145,7 +1161,7 @@ class KeyEditorScreen final : public LayerScreen {
         else if (kind != ScreenInputKind::pointer_move)
             return LayerAnswer::none;
         return take(
-            editor::editor_pointer(editor_, state_, list_, moved, button, at, finger_reach)
+            editor::editor_pointer(editor_, state_, list_, moved, button, at, finger_reach, clicks)
         );
     }
 

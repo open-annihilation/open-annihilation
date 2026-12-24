@@ -270,11 +270,11 @@ void Runtime::check_key_capture() {
         key_event(SDL_EVENT_KEY_UP, modifier_key, SDL_KMOD_NONE);
         frames(1);
     };
+    // The press on the row is enough at every size: 640x480 opens the page.
     const auto show_details = [&] {
-        if (named("oa.key-editor.detail.add").has_value())
-            return;
-        PadAccess::send_key(*this, SDLK_RETURN);
-        frames(1);
+        require(
+            named("oa.key-editor.detail.add").has_value(), "a press on the row shows no details"
+        );
     };
     const auto leave_details = [&] {
         if (named("oa.key-editor.back").has_value())

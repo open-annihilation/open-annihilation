@@ -401,6 +401,9 @@ struct ScreenState {
     int32_t menu_marked{-1}; ///< the item the pointer or the keys mark; -1 is none
     /// Compact shows the chosen action's details on their own page.
     bool details_page{false};
+    /// A pointer's press on a row has just opened that page, and no press has
+    /// come since. The second press of a double click then does nothing.
+    bool page_pressed{false};
     /// The category the list shows. "common" is Common commands, where the
     /// editor opens, and "all" every action. A heading is not chosen.
     std::string category{"common"};
@@ -568,8 +571,9 @@ focused_field(const ScreenState& state, const kit::DisplayList& list) noexcept;
 
 /// Takes a pointer's move, press or release, in the window's points.
 ///
-/// A press on a row chooses it. Enter's job on a row is the key's. A press
-/// on a chord's remove takes that chord off. A finger pressed in a pane that
+/// A press on a row chooses it, and at Compact opens its details page, as
+/// Enter does; a double click there is one press. A press on a chord's remove
+/// takes that chord off. A finger pressed in a pane that
 /// moves past its reach scrolls that pane, and a tap chooses the row. Scroll
 /// bars are held as the Library's are. An open menu takes the press first.
 ///
@@ -581,6 +585,7 @@ focused_field(const ScreenState& state, const kit::DisplayList& list) noexcept;
 /// @param at the pointer, in the window's points; it may lie outside the window
 /// @param finger_reach how far a finger's press may lie from a control, in
 ///     points; 0 for a mouse
+/// @param clicks how many presses landed as one; 1 for a single click
 /// @return what the host is to do
 EditorResult editor_pointer(
     Editor& editor,
@@ -589,7 +594,8 @@ EditorResult editor_pointer(
     PointerKind kind,
     uint8_t button,
     kit::Point at,
-    int32_t finger_reach
+    int32_t finger_reach,
+    uint8_t clicks = 1
 );
 
 /// Takes a key, as the kit names it.

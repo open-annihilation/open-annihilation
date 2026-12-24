@@ -785,8 +785,7 @@ void edit_keys_changes_the_players_layout() {
     OA_CHECK(probe.press("settings.key-layout.edit"));
     OA_CHECK(run.shows("oa_key-editor"));
     OA_CHECK(probe.press("key-editor.row.order.stop"));
-    // A small screen shows the action on a page of its own.
-    OA_CHECK(probe.key(keys::enter));
+    // A small screen shows the action on a page of its own, which the press opens.
     OA_CHECK(run.control("key-editor.detail.chord.1").text == "S");
     OA_CHECK(probe.press("key-editor.detail.chord.1"));
     OA_CHECK(probe.control("key-editor.capture").has_value());
