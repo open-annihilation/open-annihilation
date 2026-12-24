@@ -2084,7 +2084,7 @@ bool boneyards_status_widget_chat_row(
     } else if (row->ops->is_class(screens::kByPlayerRowClass)) {
         const auto* player = reinterpret_cast<const screens::ByPlayerRow*>(row);
         out->id = player->user_id;
-        read_label(widget, player->name_label, out->name, sizeof out->name);
+        copy_text(out->name, sizeof out->name, player->name);
     }
     return true;
 }

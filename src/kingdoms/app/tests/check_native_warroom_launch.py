@@ -123,13 +123,13 @@ LOGIN_FRAME = 72
 LOGIN_NAME, LOGIN_PASSWORD, OKAY = (200, 140), (200, 203), (503, 376)
 # The Ok of the box that tells a new player of the Crusades, and of the box
 # that explains their war room.
-TOLD_OK = (460, 235)
+TOLD_OK = (501, 308)
 CRUSADES, WAR_CONSOLE = (141, 432), (251, 417)
 # The War Room console's battles: the tab, its Host button and the first battle.
 BATTLES, HOST, FIRST_BATTLE = (530, 110), (510, 368), (460, 149)
 PASSWORD_OK = (400, 291)
 # The Crusades' host dialogue: its Ok, and the choice of four players.
-CRUSADES_HOST_OK, FOUR_PLAYERS = (362, 336), (341, 263)
+CRUSADES_HOST_OK, FOUR_PLAYERS = (430, 354), (409, 281)
 BATTLE_NAME = "dawn"
 # The frames between two presses that wait for an answer of the replay's.
 ANSWER = 12

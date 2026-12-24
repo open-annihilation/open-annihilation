@@ -3274,9 +3274,7 @@ void lobby_enter_battleroom(Lobby& lobby, Panel& panel) noexcept {
     int32_t energy = kDefaultResource;
     int32_t metal = kDefaultResource;
     const bool launch_applied = lobby_launch_block_active(lobby);
-    if (launch_applied) {
-        apply_launch_options(lobby, me, info, energy, metal, host);
-    } else if (host) {
+    if (host) {
         const auto saved = lobby.room_rules.read != nullptr
                                ? lobby.room_rules.read(lobby.room_rules.context)
                                : lobby_started_options(game);
@@ -3288,6 +3286,9 @@ void lobby_enter_battleroom(Lobby& lobby, Panel& panel) noexcept {
         options |= static_cast<uint16_t>((saved.commander & 3U) << 11);
         info.options = options;
     }
+    // A launch changes the rules it names; the others stay a new room's own.
+    if (launch_applied)
+        apply_launch_options(lobby, me, info, energy, metal, host);
     const bool host_seat = host && local_or_computer(me);
     if (!host_seat || lobby_launch_locked(lobby)) {
         if (auto* map = panel_control(panel, "MAP")) {

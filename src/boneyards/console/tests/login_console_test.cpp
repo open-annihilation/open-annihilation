@@ -813,6 +813,7 @@ void test_update_pass(Fixture* f) {
     int32_t first_lines = -1;
     bool ordered = true;
     bool steady = true;
+    bool together = true;
     int32_t final_fill = -1;
     int32_t final_lines = 0;
     while (frame->console_screen == console_screen::update &&
@@ -825,6 +826,9 @@ void test_update_pass(Fixture* f) {
             lines = status->list.count;
             if (lines < previous_lines)
                 ordered = false;
+            // The last line and the full bar come together.
+            if ((lines == screens::kUpdatePassLineCount) != (fill == 0xbb - 2))
+                together = false;
             for (int32_t i = 0; i < lines; ++i) {
                 if (i >= screens::kUpdatePassLineCount ||
                     std::strcmp(status_text(status, i), screens::kUpdatePassLines[i]) != 0)
@@ -863,9 +867,10 @@ void test_update_pass(Fixture* f) {
         "the list opens on Checking auto-updates... and fills through No updates needed"
     );
     check(
-        rose == screens::kUpdatePassFrames && final_fill == 0xbb - 2,
-        "the vertical bar rises on every frame of the pass to the top of its track"
+        rose == screens::kUpdatePassRevealFrames && final_fill == 0xbb - 2,
+        "the vertical bar rises on every frame while the lines come, to the top of its track"
     );
+    check(together, "the bar is full exactly while the last line shows");
     boneyards_status_widget_destroy(widget);
 }
 

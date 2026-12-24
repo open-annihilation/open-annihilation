@@ -53,7 +53,7 @@ FIRST_MAP = click(210, 120)
 MAP_OK = click(500, 410)
 OKAY = click(503, 376)
 CANCEL = click(142, 376)
-GAME = click(289, 255)
+GAME = click(292, 279)
 
 # The update console's pass, then a name and a password typed on the login console.
 LOG_IN = [*[None] * 67, click(199, 140), [{"kind": "text", "text": "oacheck"}], click(199, 203),
@@ -71,8 +71,8 @@ BATTLE_ROW = 5
 # The gathering's name over the console.
 TITLE = (44, 98, 355, 29)
 # The creation dialogue's description: its first line, and the rows under it.
-DESCRIPTION_TOP = (314, 139, 200, 20)
-DESCRIPTION_REST = (314, 162, 200, 100)
+DESCRIPTION_TOP = (312, 137, 200, 20)
+DESCRIPTION_REST = (312, 160, 200, 100)
 
 
 def typed(word):

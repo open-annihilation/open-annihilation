@@ -76,7 +76,7 @@ def main():
     typed = [{"kind": "text", "text": "+sortpeoplebyrank"}]
     console = picture("console", [ESCAPE], "Multiplayer screen bywarconsole")
     picture("page", [])
-    picture("reply", [click(216, 208), click(460, 230), [{"kind": "text", "text": "I will."}]],
+    picture("reply", [click(257, 281), click(501, 303), [{"kind": "text", "text": "I will."}]],
             "Multiplayer screen bypagemessagedialogue", "Multiplayer screen bywarplayerpagedialogue")
     picture("menu", [ESCAPE, secondary(470, 150)], "Multiplayer screen rc3line")
     picture("gatherings", [ESCAPE, click(447, 110)])
@@ -94,7 +94,7 @@ def main():
     profile = [ESCAPE, secondary(470, 150), click(530, 162), away, None]
     over = picture("profile", profile, "Multiplayer screen byviewprofiledialogue")
     box = changed(dimmed(alone), over, lambda place: in_entry(place) or under_pointer(place))
-    if box is None or box[0] < 79 or box[1] < 70 or box[2] >= 565 or box[3] >= 414:
+    if box is None or box[0] < 77 or box[1] < 68 or box[2] >= 563 or box[3] >= 412:
         sys.exit(f"{NAME}: the profile changed {box}, not only its own place")
     if over != picture("profile-typed", profile + [typed, secondary(503, 378), away]):
         sys.exit(f"{NAME}: the profile did not stay as it was")

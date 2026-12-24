@@ -19,8 +19,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <string_view>
 #include <span>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -707,24 +708,65 @@ void player_row_unselect(Window* self) {
 
 constexpr ListRowLook k_player_row_look{player_row_select, player_row_unselect};
 
-// Moves the name right while a lock or mute mark needs the gap, and puts it back otherwise.
-// The latency icon stays where the row was built, at the name's old right edge.
-void place_name_mark(ByPlayerRow* player) {
+/// Shows all of a player's name in the row, `inset` pixels past the name's own place.
+///
+/// The latency icon keeps a gap past itself. A name a little too wide takes it, and the icon
+/// stands at the row's end. A wider one goes on in more lines, and the row grows with them.
+///
+/// @param player the row
+/// @param inset room left before the name
+void lay_name_out(ByPlayerRow* player, int32_t inset) {
+    Window* self = &player->row.base;
     Window* label = player->name_label;
-    Window* latency = player->icons.latency_icon;
-    if (label == nullptr || latency == nullptr)
+    const Handle font = player->row.fonts->small;
+    const int32_t room = self->width - kByRowNameX - inset;
+    const int32_t usual = room - kLatencySlotWidth;
+    const int32_t widest = room - kByRowIconSize;
+    int32_t wanted{}, line_height{};
+    text_measure_string(font, player->name, &wanted, &line_height);
+    const int32_t width = wanted > usual && wanted <= widest ? widest : usual;
+    std::string shown;
+    std::string_view rest = player->name;
+    int32_t height = kByRowHeight;
+    while (!rest.empty()) {
+        auto fits = static_cast<std::size_t>(wrapped_line_length(rest.data(), font, width));
+        if (fits == 0)
+            fits = static_cast<std::size_t>(std::max(1, utf8::read(rest.data()).bytes));
+        if (fits >= rest.size())
+            break;
+        // Keep a separator with the first word when the name has one.
+        const auto mark = rest.find_last_of(" _-.", fits - 1);
+        const auto take = mark == std::string_view::npos ? fits : mark + 1;
+        shown += rest.substr(0, take);
+        shown += '\n';
+        rest.remove_prefix(take);
+        height += line_height;
+    }
+    shown += rest;
+    label->x = self->x + kByRowNameX + inset;
+    window_set_size(label, width, height);
+    lobby_label_set_text(label, shown.c_str());
+    if (player->icons.latency_icon != nullptr)
+        player->icons.latency_icon->x = label->x + width;
+    if (self->height == height)
         return;
-    const int32_t home = player->row.base.x + kByRowNameX;
-    const int32_t full = latency->x - home;
+    window_set_size(self, self->width, height);
+    // The rows under this one move with its height.
+    Window* list = &player->row.list->list.base;
+    if (self->parent == list)
+        list->ops->refresh(list);
+}
+
+// Moves the name right while a lock or mute mark needs the gap, and puts it back otherwise.
+void place_name_mark(ByPlayerRow* player) {
+    const Window* label = player->name_label;
+    if (label == nullptr || player->icons.latency_icon == nullptr)
+        return;
     const bool mark =
         present::colour_vision::shape_cues_active() && (player->whisper_locked || player->silenced);
-    const int32_t room = mark && full > kNameMarkRoom ? kNameMarkRoom : 0;
-    const int32_t left = home + room;
-    const int32_t width = full > room ? full - room : full;
-    if (label->x != left)
-        label->x = left;
-    if (width > 0 && label->width != width)
-        label->width = width;
+    const int32_t inset = mark ? kNameMarkRoom : 0;
+    if (label->x != player->row.base.x + kByRowNameX + inset)
+        lay_name_out(player, inset);
 }
 
 void stamp_name_mark(ByPlayerRow* player) {
@@ -912,6 +954,7 @@ by_player_row_create(ByListBox* list, const char* name, uint32_t user_id, const 
     player->icons.latency_icon =
         add_row_icon(row, "LatencyIcon", label->x + label->width, self->y + 4);
     player_row_set_latency(&player->icons, kByPlayerRowFirstLatency);
+    lay_name_out(player, 0);
     list_box_add(&list->list, self);
     return player;
 }

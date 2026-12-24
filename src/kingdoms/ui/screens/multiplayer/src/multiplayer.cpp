@@ -86,6 +86,9 @@ constexpr std::string_view installed[] = {question,      notice_page, consent,  
 struct OnlineScreen {
     std::string_view id{};
     std::string_view file{};
+    /// Whether the panel stands where its file or the dialogue places it: a
+    /// row's menu, or a window of a console. The others stand in the middle.
+    bool placed{};
 };
 
 constexpr OnlineScreen session_screens[] = {
@@ -100,10 +103,10 @@ constexpr OnlineScreen session_screens[] = {
     {"bywarconsole", "bywarconsole"},
     {"bywarplayerpagedialogue", "bywarplayerpagedialogue"},
     {"bypagemessagedialogue", "bypagemessagedialogue"},
-    {"rc1line", "rc1line"},
-    {"rc2line", "rc2line"},
-    {"rc3line", "rc3line"},
-    {"rc4line", "rc4line"},
+    {"rc1line", "rc1line", true},
+    {"rc2line", "rc2line", true},
+    {"rc3line", "rc3line", true},
+    {"rc4line", "rc4line", true},
     {"bygatheringcreatedialogue", "bygatheringcreatedialogue"},
     {"byviewgatheringdialogue", "byviewgatheringdialogue"},
     {"oa_by_gathering_password", password},
@@ -121,10 +124,10 @@ constexpr OnlineScreen session_screens[] = {
     {"bymetaconsole", "bymetaconsole"},
     {"bymetaleave", "bymetaleave"},
     {"bymetawarconsole", "bymetawarconsole"},
-    {"bymetawarpeoplewindow", "bymetawarpeoplewindow"},
-    {"bymetawargatheringwindow", "bymetawargatheringwindow"},
-    {"bymetawarbattleswindow", "bymetawarbattleswindow"},
-    {"bymetawarfinderwindow", "bymetawarfinderwindow"},
+    {"bymetawarpeoplewindow", "bymetawarpeoplewindow", true},
+    {"bymetawargatheringwindow", "bymetawargatheringwindow", true},
+    {"bymetawarbattleswindow", "bymetawarbattleswindow", true},
+    {"bymetawarfinderwindow", "bymetawarfinderwindow", true},
     {"bynniconsole", "bynniconsole"},
     {"byhelpconsole", "byhelpconsole"},
     {"byladdersearchdialogue", "byladdersearchdialogue"},
@@ -336,6 +339,10 @@ struct Screens::State {
         if (on_info()) {
             battle_panels->close_info();
             layers.pop_back();
+        } else if (screen == online) {
+            // The update box and its War Room background leave together.
+            layers.pop_back();
+            parents.pop_back();
         } else if (screen == pause_menu) {
             battle_panels.reset();
         }
@@ -345,6 +352,8 @@ struct Screens::State {
         focus = held = absent;
         if (screen == battle)
             focus_on("Chat");
+        if (screen == connection)
+            focus_on("Name");
         if (screen == edit_profile)
             focus_on("EMail");
         else if (on_dialogue())
@@ -1780,6 +1789,12 @@ bool Screens::open(std::string_view id) {
             (id == password && !find(root, "Password")))
             return false;
     }
+    std::optional<Widget> backdrop;
+    if (id == online) {
+        backdrop = s.load_panel("bywarconsole");
+        if (!backdrop)
+            return false;
+    }
     if (id == host || id == search || id == password || id == address || id == online) {
         while (!s.parents.empty())
             s.back();
@@ -1800,7 +1815,8 @@ bool Screens::open(std::string_view id) {
         s.fit_message(root);
         s.saved_focus = s.focus;
     }
-    if (id == address || file == password || modal) {
+    if (id == address || id == online || file == password || modal ||
+        (dialogue && !online_screen->placed)) {
         KingdomsWindow window{};
         window.width = root.width;
         window.height = root.height;
@@ -1825,6 +1841,10 @@ bool Screens::open(std::string_view id) {
     } else {
         if (s.screen == id)
             return true;
+        // The pointer is over the box now, so no control under it has a help line.
+        if (s.on_dialogue())
+            if (auto* line = find(s.active(), "HelpText"))
+                caption(*line, "");
         if (!s.layers.empty())
             s.parents.push_back(s.screen);
     }
@@ -1892,6 +1912,11 @@ bool Screens::open(std::string_view id) {
         if (auto* watch = find(root, "Watching"))
             watch->state = panel.watcher[0] ? checked : unchecked;
     }
+    if (backdrop) {
+        // The console behind the update box takes no input until login.
+        s.parents.emplace_back();
+        s.layers.push_back(std::move(*backdrop));
+    }
     s.layers.push_back(std::move(root));
     if (id == information)
         s.layers.push_back(s.battle_panels->page());
@@ -1940,7 +1965,8 @@ std::span<const Widget> Screens::controls() const {
 }
 
 std::span<const Widget> Screens::panels() const {
-    return state_->layers;
+    // Leave the connection screen out of the War Room.
+    return std::span<const Widget>(state_->layers).subspan(in_war_room() ? 1 : 0);
 }
 
 void Screens::show_hint(Hint hint) {
@@ -2743,6 +2769,8 @@ void Screens::draw_pictures(const Widget& panel, present::surface::Frame& frame,
 }
 
 void Screens::draw(present::surface::Frame& frame) const {
+    if (in_war_room())
+        return;
     if (state_->screen == connection ||
         std::ranges::find(state_->parents, connection) != state_->parents.end())
         draw_recordings_button(

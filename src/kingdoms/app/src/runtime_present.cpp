@@ -458,12 +458,17 @@ bool compose_menu(Runtime& runtime) {
         for (const auto& part : runtime.slider_held->widgets)
             shown.children.at(static_cast<std::size_t>(&part - runtime.panel_root.children.data()))
                 .state = part.state;
-    // So does the bar of the room's chat, which its list set.
-    formats::gui::Widget* chat = nullptr;
-    if (!battle_dialog && runtime.room_open())
-        chat = ui::gui::panel::find(shown, "UserChat");
-    if (chat != nullptr) {
-        const auto bar = static_cast<std::size_t>(chat - shown.children.data()) + 1;
+    // Each list in the room sets its own scroll bar's faces.
+    std::array<formats::gui::Widget*, 2> lists{};
+    if (!battle_dialog && runtime.room_open()) {
+        lists.front() = ui::gui::panel::find(shown, "UserChat");
+        if (runtime.people_shown)
+            lists.back() = ui::gui::panel::find(shown, "PeopleList");
+    }
+    for (auto* list : lists) {
+        if (!list)
+            continue;
+        const auto bar = static_cast<std::size_t>(list - shown.children.data()) + 1;
         for (std::size_t part = bar; part < bar + ui::gui::panel::ScrollBar::parts; ++part)
             shown.children.at(part).state = runtime.panel_root.children.at(part).state;
     }
@@ -518,8 +523,9 @@ bool compose_menu(Runtime& runtime) {
         fail(runtime, std::move(drawn.problem));
         return false;
     }
-    if (chat != nullptr && !draw_list_rows(runtime, *chat))
-        return false;
+    for (auto* list : lists)
+        if (list && !draw_list_rows(runtime, *list))
+            return false;
     // The room's own buttons are part of the picture a box dims.
     if (auto problem = draw_room_buttons(runtime, *runtime.composed); !problem.empty()) {
         fail(runtime, std::move(problem));

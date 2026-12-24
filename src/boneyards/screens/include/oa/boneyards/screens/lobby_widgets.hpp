@@ -535,6 +535,9 @@ struct ByPlayerRow {
 
 /// Appends a player row: the rank icon, the name and the latency icon just past it.
 ///
+/// All of the name shows. One too wide for its place takes the gap past the
+/// latency icon, and one wider still goes on in more lines of a taller row.
+///
 /// The row shows User_Icons frame 0x13 and Latency_Icons frame 1 until the
 /// setters change them.
 ///

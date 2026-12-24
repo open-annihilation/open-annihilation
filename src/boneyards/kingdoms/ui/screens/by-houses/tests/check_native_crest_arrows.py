@@ -19,11 +19,11 @@ from check_native_start import region_digest  # noqa: E402
 NAME = "native-kingdoms-crest-arrows"
 CREST = "Multiplayer screen byhcrestdialogue"
 OPEN = [*ENTER_HOUSE, CREATE, None]
-COLOUR = (135, 244, 212, 13)
-DECREMENT = click(141, 250)
-INCREMENT = click(341, 250)
-LOCK = click(355, 250)
-TO_LAST = drag((153, 250), (334, 250))
+COLOUR = (206, 243, 212, 13)
+DECREMENT = click(212, 249)
+INCREMENT = click(412, 249)
+LOCK = click(426, 249)
+TO_LAST = drag((224, 249), (405, 249))
 
 
 def main():

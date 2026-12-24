@@ -1314,7 +1314,8 @@ constexpr uint16_t kRuleBits = mp::option::unmapped | mp::option::los_limited |
 
 // A room this machine hosts opens with the player's own rules and gives them
 // to a guest, its START keeps the ones it plays with, and the next room opens
-// with those. A guest's room and a launch's take none of the player's.
+// with those. A launch changes the rules it names alone. A guest's room takes
+// none of the player's.
 void test_room_rules(const oa::ui::gui_layout::Layout& lounge) {
     KeptRules own;
     Fixture f(lounge);
@@ -1369,6 +1370,35 @@ void test_room_rules(const oa::ui::gui_layout::Layout& lounge) {
         (mp::local_info(guest.lobby).options & kRuleBits) == 0,
         "a guest's own rules stay out of the host's room"
     );
+
+    reset_launch();
+    active_launch = true;
+    const auto link = launch_link();
+    KeptRules usual;
+    const auto launched = [&](bool host) {
+        Fixture room(lounge, &link, host);
+        room.lobby.room_rules = usual.bound();
+        mp::lobby_enter_battleroom(room.lobby, room.panel);
+        return static_cast<uint16_t>(mp::local_info(room.lobby).options & kRuleBits);
+    };
+    expect(launched(true) == 0x4f00, "a launch that names no rule opens as any other new room");
+    expect(launched(false) == 0, "a launch's guest takes none of its own rules");
+    launch_block.mapping = 2;
+    launch_block.los = 3;
+    expect(
+        (launched(true) & (mp::option::unmapped | mp::option::los_limited)) == 0,
+        "a launch that says Mapped and Permanent opens so"
+    );
+    launch_block.mapping = 0;
+    launch_block.los = 2;
+    launch_block.location = 2;
+    launch_block.death_option = 3;
+    expect(
+        launched(true) ==
+            (mp::option::unmapped | mp::option::los_limited | mp::option::commander_deathmatch),
+        "the rules a launch names change and the others stay"
+    );
+    reset_launch();
 }
 
 void test_ready_and_start(const oa::ui::gui_layout::Layout& lounge) {

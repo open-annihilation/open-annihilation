@@ -752,6 +752,130 @@ void war_room_dialogues(oa::AssetStore& store) {
     OA_CHECK(!screens.update());
 }
 
+/// Every box of the War Room stands in the middle of the screen. A row's menu and a
+/// console's window stay where their files or the dialogue place them.
+void war_room_boxes_in_the_middle(oa::AssetStore& store) {
+    NamedDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<NamedDialogue*>(context);
+    };
+    Screens screens(store, session);
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    const auto in_the_middle = [&] {
+        const auto& box = screens.panels().back();
+        const bool there =
+            box.x == (640 - box.width) / 2 && box.y == (480 - box.height) / 2 && box.width > 0;
+        if (!there)
+            std::fprintf(stderr, "%s stands at %d,%d\n", screens.current().data(), box.x, box.y);
+        return there;
+    };
+    OA_CHECK(screens.current() == "byupdateconsole" && in_the_middle());
+    OA_CHECK(std::ranges::any_of(screens.panels().front().children, [](const auto& control) {
+        return control.name.text == "Gatherings";
+    }));
+    for (const char* box :
+         {"byloginconsole",
+          "byregisterconsole",
+          "byviewprofiledialogue",
+          "byprofileeditdialogue",
+          "byeditregistrationdialogue",
+          "byeditaffiliationdialogue",
+          "bywarplayerpagedialogue",
+          "bypagemessagedialogue",
+          "bygatheringcreatedialogue",
+          "byviewgatheringdialogue",
+          "oa_by_gathering_password",
+          "bylocatordialogue",
+          "bymovieviewerdialogue",
+          "bybattlehostdialogue",
+          "bymetabattlehostdialogue",
+          "bybattleformingdialogue",
+          "oa_by_battle_password",
+          "bybattleinprogressdialogue",
+          "oa_by_quickplay",
+          "bymetaleave",
+          "byladdersearchdialogue",
+          "byhousenonmember",
+          "byacceptorrejectalldialogue",
+          "byhcrestdialogue",
+          "byhcreate1dialogue",
+          "byhcreate2dialogue"}) {
+        dialogue.name = box;
+        OA_CHECK(screens.update() && screens.current() == box && in_the_middle());
+        // The controls stand in the box they came with.
+        const auto& root = screens.panels().back();
+        for (const auto& control : screens.controls())
+            OA_CHECK(
+                control.width == 0 ||
+                (control.x >= root.x && control.y >= root.y && control.x < root.x + root.width &&
+                 control.y < root.y + root.height)
+            );
+    }
+    for (const char* menu : {"rc1line", "rc2line", "rc3line", "rc4line", "bymetawarpeoplewindow"}) {
+        const auto bytes = store.read("guis/" + std::string(menu) + ".gui").bytes;
+        const auto file =
+            oa::formats::gui::parse({reinterpret_cast<const char*>(bytes.data()), bytes.size()});
+        dialogue.name = menu;
+        OA_CHECK(screens.update() && screens.current() == menu && file.ok());
+        if (file.ok())
+            OA_CHECK(
+                screens.panels().back().x == file.value->roots.front().x &&
+                screens.panels().back().y == file.value->roots.front().y
+            );
+    }
+}
+
+/// The help line of a console empties when a box opens over it, and stays so when the box
+/// closes, until the pointer moves. The Name entry has its caret again after the War Room.
+void war_room_closes_its_boxes(oa::AssetStore& store) {
+    NamedDialogue dialogue;
+    auto session = settings();
+    session.context = &dialogue;
+    session.war_room_dialogue = [](void* context) -> mp::WarRoomDialogue* {
+        return static_cast<NamedDialogue*>(context);
+    };
+    Screens screens(store, session);
+    const auto name_has_caret = [&] {
+        return screens.caret_in(screens.controls()[index_of(screens, "Name")]).has_value();
+    };
+    OA_CHECK(name_has_caret());
+    OA_CHECK(click(screens, "Boneyards") == Action::online);
+    dialogue.name = "bymetawarconsole";
+    OA_CHECK(screens.update() && screens.current() == "bymetawarconsole");
+    const auto help = [&] {
+        const auto& line = screens.controls()[index_of(screens, "HelpText")];
+        const auto state = static_cast<std::size_t>(line.state);
+        return state < line.texts.size() ? line.texts[state].text.text : std::string{};
+    };
+    const auto shown = screens.controls();
+    const auto button = std::ranges::find_if(shown, [](const auto& control) {
+        return control.kind == oa::formats::gui::Kind::button && control.width > 0 &&
+               !control.help.text.text.empty();
+    });
+    OA_CHECK(button != shown.end());
+    if (button == shown.end())
+        return;
+    const int x = button->x + button->width / 2, y = button->y + button->height / 2;
+    screens.hover(x, y);
+    OA_CHECK(!help().empty());
+    dialogue.name = "bymetabattlehostdialogue";
+    OA_CHECK(screens.update() && screens.current() == "bymetabattlehostdialogue");
+    dialogue.name = "bymetawarconsole";
+    OA_CHECK(screens.update() && screens.current() == "bymetawarconsole" && help().empty());
+    screens.hover(x, y);
+    OA_CHECK(!help().empty());
+
+    dialogue.leaving = true;
+    OA_CHECK(screens.update() && screens.current() == "selectgame" && name_has_caret());
+    const auto typed = [&] {
+        return screens.controls()[index_of(screens, "Name")].edit_text.text.size();
+    };
+    const auto before = typed();
+    OA_CHECK(screens.key('Z') == Action::none && typed() == before + 1);
+}
+
 /// A dialogue's window adds its controls, its list shows what the dialogue
 /// gives it, a press chooses a row, and the dialogue can end the visit.
 void war_room_lists(oa::AssetStore& store) {
@@ -1106,7 +1230,8 @@ void war_room_panel_files(oa::AssetStore& installed) {
     namespace layout = oa::formats::gui;
     const auto root = oa::test::make_scratch_directory("kingdoms-war-room-panels");
     fs::create_directory(root / "guis");
-    for (const char* name : {"guis/selectgame.gui", "guis/byupdateconsole.gui"}) {
+    for (const char* name :
+         {"guis/selectgame.gui", "guis/bywarconsole.gui", "guis/byupdateconsole.gui"}) {
         const auto host = installed.read(name).bytes;
         std::ofstream(root / name, std::ios::binary)
             .write(
@@ -4334,6 +4459,8 @@ int main(int argc, char** argv) {
         store.discover(oa::kingdoms_discovery_plan());
         navigation(store);
         war_room_dialogues(store);
+        war_room_boxes_in_the_middle(store);
+        war_room_closes_its_boxes(store);
         war_room_lists(store);
         war_room_map_input(store);
         war_room_wrapped_menus(store);

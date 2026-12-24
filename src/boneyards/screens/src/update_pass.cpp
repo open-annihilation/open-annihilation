@@ -5,6 +5,8 @@
 // downloaded: the lines and the bar are the whole of the pass.
 #include "oa/boneyards/screens/update_pass.hpp"
 
+#include <algorithm>
+
 namespace oa::boneyards::screens {
 
 void update_pass_reset(UpdatePass* pass) {
@@ -22,8 +24,10 @@ void update_pass_step(UpdatePass* pass) {
         pass->lines = kUpdatePassLineCount;
     else
         pass->lines = 1 + shown * (kUpdatePassLineCount - 1) / (kUpdatePassRevealFrames - 1);
-    pass->fill = (shown + 1) * kUpdatePassFillFull / kUpdatePassFrames;
     pass->frame = shown + 1;
+    // The bar is full as the last line comes, and both stay to be read.
+    pass->fill = std::min(pass->frame, kUpdatePassRevealFrames) * kUpdatePassFillFull /
+                 kUpdatePassRevealFrames;
     pass->finished = pass->frame >= kUpdatePassFrames;
 }
 

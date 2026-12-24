@@ -1057,10 +1057,11 @@ void pump_live_war_room_during_match();
 /// @param event the turn
 [[nodiscard]] int wheel_rows(const MenuEvent& event);
 
-/// Shows the chat lines the other players have sent to the online room.
+/// Shows the chat lines the other players have sent to the online room, and who is in the
+/// gathering of a War Room battle.
 ///
 /// @param[in,out] runtime the run
-/// @return true when a line arrived
+/// @return true when a line arrived or the people changed
 bool take_room_chat(Runtime& runtime);
 
 /// Leaves an open battle room by its Previous button or Escape: to the War

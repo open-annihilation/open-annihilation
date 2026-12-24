@@ -2330,7 +2330,8 @@ void check_view_screen(oa::AssetStore& files) {
     bool same = true;
     for (int32_t y = 0; y < 480; ++y)
         for (int32_t x = 0; x < 640; ++x) {
-            const int32_t column = x - 173, row = y - 145;
+            // The page's own place, on a dialogue in the middle of the screen.
+            const int32_t column = x - 171, row = y - 143;
             uint16_t expected = 0;
             if (column >= 0 && column < 320 && row >= 0 &&
                 row < static_cast<int32_t>(view.first.size() / 256)) {

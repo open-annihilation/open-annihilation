@@ -48,7 +48,7 @@ LOG_IN = [*[None] * 67, click(199, 140), [{"kind": "text", "text": "oacheck"}], 
           [{"kind": "text", "text": "secret"}], click(503, 376)]
 OPEN = [None, click(518, 300), click(450, 43), *LOG_IN, *WAIT, *WAIT]
 # The Ok of the war room's boxes: the one that tells of the Crusades, and a page.
-PAGE_OK = click(460, 235)
+PAGE_OK = click(501, 308)
 METAGAME = click(141, 432)
 SMALL_MAP = click(530, 163)
 ELSEWHERE = click(490, 190)
@@ -58,14 +58,14 @@ WAR_CONSOLE = click(251, 417)
 # The Crusades button of the Crusades' war room.
 CRUSADES = click(74, 432)
 WAR_ROOM = click(139, 431)
-LEAVE_OK = click(460, 235)
+LEAVE_OK = click(501, 308)
 # The Crusades' war room: its battles, its Host button, and the host dialogue.
 BATTLES = click(530, 110)
 HOST = click(510, 368)
-PASSWORD = click(250, 217)
-FOUR = click(341, 263)
-HOST_OK = click(362, 336)
-HOST_BOX = (79, 70, 345, 303)
+PASSWORD = click(318, 235)
+FOUR = click(409, 281)
+HOST_OK = click(430, 354)
+HOST_BOX = (147, 88, 345, 303)
 REQUEST = re.compile(
     r"^War Room: battle requested \{\[GameManager<I:5th_race=1><U:area_id=1><S:command=host_game>"
     r"<S:name=dawn><S:password=oak><I:players=4><I:type=5>\]\}$", re.M
@@ -133,10 +133,10 @@ BUTTONS = (28, 400, 570, 60)
 # The first of the pictures before the people's names, five rows of them.
 RANKS = (432, 144, 14, 85)
 # The words at the left of a page, and the map beside the page's dialogue.
-PAGE = (173, 145, 130, 170)
-BESIDE = (28, 114, 50, 262)
+PAGE = (171, 143, 130, 170)
+BESIDE = (28, 114, 48, 262)
 # The map picture on a territory's details page, clear of the line that names it.
-MAP_PICTURE = (315, 150, 128, 128)
+MAP_PICTURE = (313, 148, 128, 128)
 REGIONS = (MAP, SMALL, LABELS, BUTTONS, RANKS, PAGE, BESIDE, MAP_PICTURE)
 # Frames at the player's pace, about a hundred a second: enough for the flash
 # to end, and for the window to come far.

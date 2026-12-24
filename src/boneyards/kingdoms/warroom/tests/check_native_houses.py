@@ -35,7 +35,7 @@ LOG_IN = [*[None] * 67, click(199, 140), [{"kind": "text", "text": "oacheck"}], 
           [{"kind": "text", "text": "secret"}], click(503, 376)]
 OPEN = [None, click(518, 300), click(450, 43), *LOG_IN, *WAIT, *WAIT]
 # The Ok of the box that tells a new player of the Crusades.
-TOLD_OK = click(460, 235)
+TOLD_OK = click(501, 308)
 METAGAME = click(141, 432)
 WAR_CONSOLE = click(251, 417)
 HOUSES = click(565, 432)
@@ -63,24 +63,24 @@ IN_NO_HOUSE = (500, 167)
 # Its battles and their Host button, and the choice of a side: terror, and Ok.
 BATTLES = click(530, 110)
 HOST = click(510, 368)
-TERROR = click(386, 217)
-SIDE_OK = click(397, 267)
+TERROR = click(389, 241)
+SIDE_OK = click(400, 291)
 
 
 # The Ok of the dialogue for a player in no house.
-CREATE = click(460, 235)
+CREATE = click(501, 308)
 # The crest: the thumb of the icon's slider and a place to its right, the box
 # that locks the shield, the last of the five shields, Find Closest Match and Ok.
-ICON_THUMB = (153, 220)
-ICON_PLACE = (241, 220)
-SHIELD_LOCK = click(355, 285)
-LAST_SHIELD = click(317, 177)
-SUBMIT = click(249, 379)
-CREST_OK = click(359, 411)
-SHIELDS = (153, 161, 189, 34)
+ICON_THUMB = (224, 219)
+ICON_PLACE = (312, 219)
+SHIELD_LOCK = click(426, 284)
+LAST_SHIELD = click(388, 176)
+SUBMIT = click(320, 378)
+CREST_OK = click(430, 410)
+SHIELDS = (224, 160, 189, 34)
 # The Ok of the two dialogues for the house's texts.
-TEXTS_OK = click(501, 321)
-MORE_TEXTS_OK = click(501, 339)
+TEXTS_OK = click(501, 365)
+MORE_TEXTS_OK = click(501, 374)
 
 
 def text(line):
@@ -237,7 +237,7 @@ def main():
     # The menu opens at the pointer, and its third line boots the member.
     x, y = row(2)
     boot = [secondary(x, y), None, click(x + 40, y + 52), None, ENTER, *WAIT]
-    accept_all = [PENDING, None, ACTION, None, click(355, 192), click(378, 242), *WAIT]
+    accept_all = [PENDING, None, ACTION, None, click(358, 216), click(381, 266), *WAIT]
     console = "Multiplayer screen byhouseconsole_honor"
     check(
         command, NAME,

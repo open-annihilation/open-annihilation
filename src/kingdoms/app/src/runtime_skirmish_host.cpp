@@ -405,6 +405,11 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
             add_with_parts(control);
             continue;
         }
+        // The bar of the list of people moves its rows.
+        if (same_name(name, "PeopleList") && runtime.online_table.online_dialogue) {
+            add_with_parts(control);
+            continue;
+        }
         if (control.kind != Kind::group_box) {
             if (control.kind == Kind::check_box && setup::rule_ticked(rules, name))
                 control.hittable = room.may_choose_rules();

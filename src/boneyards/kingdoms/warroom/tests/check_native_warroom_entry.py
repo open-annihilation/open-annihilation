@@ -43,21 +43,21 @@ WIDTH, HEIGHT = 640, 480
 ESCAPE = key(27, 41)
 
 # The boxes of the frame the checks read: x, y, width, height.
-UPDATE_LIST = (123, 135, 154, 108)
-UPDATE_BAR = (127, 247, 166, 17)
-LOGIN_STATUS = (320, 192, 174, 129)
-SERVER_LIST = (134, 257, 117, 65)
-USERNAME = (132, 130, 135, 20)
-PASSWORD = (132, 193, 135, 20)
+UPDATE_LIST = (232, 163, 154, 108)
+UPDATE_BAR = (236, 275, 166, 17)
+LOGIN_STATUS = (318, 190, 174, 129)
+SERVER_LIST = (132, 255, 117, 65)
+USERNAME = (130, 128, 135, 20)
+PASSWORD = (130, 191, 135, 20)
 # The registration consoles: the address, the button for the form with the
 # frame it stands on, and the form's password, e-mail address and list.
-ADDRESS = (131, 140, 156, 20)
-IN_GAME_BOX = (319, 336, 160, 16)
-FORM_PASSWORD = (135, 212, 140, 20)
-FORM_EMAIL = (135, 288, 140, 20)
-FORM_STATUS = (314, 212, 180, 94)
+ADDRESS = (129, 138, 156, 20)
+IN_GAME_BOX = (317, 334, 160, 16)
+FORM_PASSWORD = (133, 210, 140, 20)
+FORM_EMAIL = (133, 286, 140, 20)
+FORM_STATUS = (312, 210, 180, 94)
 # The code: its corner, the pixels of a module, the margin and side in modules.
-CODE_X, CODE_Y, CODE_MODULE, CODE_MARGIN, CODE_SIDE = 367, 212, 3, 4, 25
+CODE_X, CODE_Y, CODE_MODULE, CODE_MARGIN, CODE_SIDE = 365, 210, 3, 4, 25
 
 ENTER = [None, click(518, 300), click(450, 43)]
 # The update pass takes sixty frames; the login console follows it.

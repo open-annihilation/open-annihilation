@@ -33,6 +33,9 @@ constexpr const char* long_name = "The player's name is longer than 12 character
 /// The chat list of the battle rooms.
 constexpr std::string_view room_list = "UserChat";
 
+/// The list of the people in the gathering, in the War Room and in its battle room.
+constexpr std::string_view people_list = "PeopleList";
+
 /// Puts the room's chat lines in its list. A long line takes more rows. The
 /// list follows the newest line unless the player has scrolled back.
 ///
@@ -69,6 +72,36 @@ void fill_room_list(Runtime& runtime) {
     }
     const auto as_written = [](const std::string& text) { return text; };
     multiplayer::fill_list(root, place, list, as_written, runtime.session);
+}
+
+/// Puts the people of the War Room's gathering in the battle room's list when they have changed.
+///
+/// @param[in,out] runtime the run, with the room's panel open
+/// @return true when the list was filled
+bool fill_people_list(Runtime& runtime) {
+    // A list whose bar is held is filled again when the bar is let go.
+    if (!runtime.war_room_launch_active || runtime.slider_held)
+        return false;
+    const auto* war_room = war_room_dialogue(runtime.online_table);
+    if (war_room == nullptr)
+        return false;
+    const auto lists = war_room->lists();
+    const auto people = std::ranges::find_if(lists, [](const multiplayer::DialogueList& list) {
+        return list.control == people_list && list.shape == multiplayer::DialogueRows::people;
+    });
+    auto& root = runtime.panel_root;
+    const auto* box = ui::gui::panel::find(root, people_list);
+    if (people == lists.end() || box == nullptr || runtime.people_shown == people->revision)
+        return false;
+    const auto place = static_cast<std::size_t>(box - root.children.data());
+    const auto as_written = [](const std::string& text) { return text; };
+    // This narrower list has room for names alone. Wrap an unusually wide name
+    // instead of cutting it to make room for the War Room's two icons.
+    auto names = *people;
+    names.shape = multiplayer::DialogueRows::wrapped;
+    multiplayer::fill_list(root, place, names, as_written, runtime.session);
+    runtime.people_shown = people->revision;
+    return true;
 }
 
 /// Adds one line to the room's chat.
@@ -115,6 +148,8 @@ bool open_room(Runtime& runtime) {
         if (auto* list = ui::gui::panel::find(runtime.panel_root, room_list); list && shown)
             *list = std::move(*shown);
         fill_room_list(runtime);
+        runtime.people_shown.reset();
+        (void)fill_people_list(runtime);
         return true;
     };
     if (!runtime.war_room_launch_active)
@@ -784,15 +819,16 @@ std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
         if (parts.empty())
             return {};
         const auto track = static_cast<std::size_t>(parts.data() - root.children.data());
-        const bool chat =
-            runtime.room_open() && track > 0 && root.children[track - 1].name.text == room_list;
-        if (!chat && !same_name(parts.front().name.text, units_slider_name))
+        const bool rows = runtime.room_open() && track > 0 &&
+                          (root.children[track - 1].name.text == room_list ||
+                           root.children[track - 1].name.text == people_list);
+        if (!rows && !same_name(parts.front().name.text, units_slider_name))
             return {};
         (void)runtime.menu->handle({MenuEvent::Kind::move, event.x, event.y});
         // A guest's unit limit keeps its lit track, so the arrows tell that it is out of use.
         if (parts[1].state == oa::boneyards::ops::face::disabled)
             return false;
-        if (chat)
+        if (rows)
             held = std::make_unique<panel::RowList>(root, track - 1);
         else
             held = std::make_unique<panel::ScrollBar>(parts);
@@ -816,6 +852,7 @@ std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
         held->display();
         held.reset();
         fill_room_list(runtime);
+        (void)fill_people_list(runtime);
         return true;
     }
     const int32_t units = OA_KINGDOMS_UNIT_MODULUS_MIN + held->slider.value;
@@ -1058,7 +1095,7 @@ bool take_room_chat(Runtime& runtime) {
         return false;
     uint32_t seat{};
     std::string text;
-    bool arrived = false;
+    bool arrived = fill_people_list(runtime);
     while (runtime.lan->take_chat(seat, text)) {
         show_room_line(runtime, seat, text);
         arrived = true;

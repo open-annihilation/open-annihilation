@@ -35,7 +35,7 @@ void check_view(const std::filesystem::path& folder) {
     wait(steps, 4);
     // The slider's lower button, then the pointer out of the way.
     for (int i = 0; i < 3; ++i)
-        steps.push_back({click(465, 300)});
+        steps.push_back({click(463, 298)});
     steps.push_back({"{\"kind\":\"pointer_move\",\"x\":5,\"y\":5}"});
     wait(steps, 2);
     steps.push_back({"", [&](WarRoomSession& session) {
@@ -61,7 +61,7 @@ void check_view(const std::filesystem::path& folder) {
         for (std::size_t i = 0; i < samples.size(); ++i) {
             if (samples[i] == 0x7c1f)
                 continue;
-            const auto row = 145 + static_cast<int32_t>(i) / width;
+            const auto row = 143 + static_cast<int32_t>(i) / width;
             const auto column = x + static_cast<int32_t>(i) % width;
             const auto at = static_cast<std::size_t>(row * kColumns + column) * 3;
             const auto level = [&](std::size_t channel) {
@@ -74,8 +74,8 @@ void check_view(const std::filesystem::path& folder) {
                          : 0;
         }
     };
-    compare(left, 173, 256);
-    compare(right, 429, 64);
+    compare(left, 171, 256);
+    compare(right, 427, 64);
     OA_CHECK(shown > 2000 && wrong == 0);
 }
 

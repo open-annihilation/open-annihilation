@@ -70,8 +70,7 @@ find(const oa::formats::gui::Widget& control, std::string_view name) {
     return nullptr;
 }
 
-/// Returns a control's place on its installed panel, or the panel's own
-/// without a name.
+/// Returns a control's place when its installed panel stands in the middle of the screen.
 Box place(const std::filesystem::path& folder, const std::string& screen, std::string_view name) {
     oa::AssetStore files(folder);
     files.discover(oa::kingdoms_discovery_plan());
@@ -86,10 +85,16 @@ Box place(const std::filesystem::path& folder, const std::string& screen, std::s
     if (!panel.ok() || panel.value->roots.empty())
         return {};
     const auto& root = panel.value->roots.front();
-    const auto* control = name.empty() ? &root : find(root, name);
+    const auto* control = find(root, name);
     OA_CHECK(control != nullptr);
-    return control == nullptr ? Box{}
-                              : Box{control->x, control->y, control->width, control->height};
+    if (!control)
+        return {};
+    return {
+        control->x - root.x + (kColumns - root.width) / 2,
+        control->y - root.y + (kRows - root.height) / 2,
+        control->width,
+        control->height
+    };
 }
 
 /// Writes a recording whose login finds the named battles records.
@@ -288,12 +293,7 @@ void check_asterisks(const std::filesystem::path& folder) {
         return play(folder, steps, replay, kBattleRequest);
     };
     const Run narrow = password("iii");
-    // The password's panel is centred on the screen.
-    const std::string screen = "entergamepassword";
-    const auto root = place(folder, screen, "");
-    auto entry = place(folder, screen, "Password");
-    entry.x += (kColumns - root.width) / 2 - root.x;
-    entry.y += (kRows - root.height) / 2 - root.y;
+    const auto entry = place(folder, "entergamepassword", "Password");
     OA_CHECK(shape(narrow, password("mwm"), entry).empty());
     const auto typed = shape(narrow, password(""), entry);
     OA_CHECK(!typed.empty());

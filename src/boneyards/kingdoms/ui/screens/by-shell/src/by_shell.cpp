@@ -54,6 +54,16 @@ constexpr int32_t kReady = 2;
 /// break their lines into rows themselves, so the list keeps each row whole.
 constexpr int32_t kWholeRow = std::numeric_limits<int16_t>::max();
 
+/// Pixels a row of the update console's list has before the list's scroll bar.
+constexpr int32_t kUpdateListRoom = 151;
+
+/// The opacity of the progress bar's fill, as the loading bar has it.
+constexpr auto kProgressAlpha = [] {
+    std::array<uint8_t, static_cast<std::size_t>(kProgressWidth * kProgressHeight)> alpha{};
+    alpha.fill(kProgressBrush[3]);
+    return alpha;
+}();
+
 /// The console showing.
 enum class Console : uint8_t { none, update, login, register_web, register_deck, register_form };
 
@@ -117,10 +127,11 @@ std::vector<shown::DialogueRow> rows_of(const std::vector<std::string>& lines) {
 ///
 /// It is the caption at the place of our form's own note, which holds no words.
 ///
-/// @param note our form's note
+/// @param panel our form
+/// @param note its note
 /// @param files the installed game files
 /// @return its words; empty when the installed form has none there
-std::string installed_note(const Widget& note, const oa::AssetStore& files) {
+std::string installed_note(const Widget& panel, const Widget& note, const oa::AssetStore& files) {
     const auto file = files.read_if_present("guis/" + std::string(kRegisterFormScreen) + ".gui");
     if (!file)
         return {};
@@ -129,9 +140,11 @@ std::string installed_note(const Widget& note, const oa::AssetStore& files) {
     );
     if (!installed.ok() || installed.value->roots.empty())
         return {};
-    for (const Widget& w : installed.value->roots.front().children) {
+    const Widget& form = installed.value->roots.front();
+    for (const Widget& w : form.children) {
         const auto state = static_cast<std::size_t>(w.state);
-        if (w.kind == note.kind && w.x == note.x && w.y == note.y && state < w.texts.size())
+        const bool there = w.x - form.x == note.x - panel.x && w.y - form.y == note.y - panel.y;
+        if (w.kind == note.kind && there && state < w.texts.size())
             return w.texts[state].text.text;
     }
     return {};
@@ -187,10 +200,9 @@ struct ShellState {
 
     /// Shows the update pass as far as it has gone: its lines and its bar.
     void show_pass() {
-        std::vector<std::string> lines;
+        update_rows.clear();
         for (int32_t line = 0; line < pass.lines; ++line)
-            append_list_rows(kUpdatePassLines[line], lines);
-        update_rows = rows_of(lines);
+            update_rows.push_back({kUpdatePassLines[line]});
         Widget bar_control;
         bar_control.width = kProgressWidth;
         bar_control.height = kProgressHeight;
@@ -203,11 +215,12 @@ struct ShellState {
             shown::dialogue_clear_sample
         );
         picture = {kProgressBar, kProgressWidth, kProgressHeight, bar};
+        picture.alpha = kProgressAlpha;
         shown::DialogueList checks;
         checks.control = kUpdateList;
         checks.shape = shown::DialogueRows::wrapped;
         checks.rows = update_rows;
-        checks.wrap = kWholeRow;
+        checks.wrap = kUpdateListRoom;
         // The bar rises every frame; the list is drawn again with it.
         checks.revision = static_cast<uint32_t>(pass.frame) + 1;
         checks.follows = true;
@@ -538,7 +551,7 @@ void ShellDialogue::opened(Widget& panel, const oa::AssetStore& files) {
     State& s = *state_;
     if (s.console == Console::register_form) {
         if (Widget* note = panel::find(panel, "Privacy"))
-            panel::caption(*note, installed_note(*note, files));
+            panel::caption(*note, installed_note(panel, *note, files));
         s.face_okay(panel);
         return;
     }

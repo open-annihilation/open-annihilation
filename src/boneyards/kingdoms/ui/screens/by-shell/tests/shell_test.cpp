@@ -710,10 +710,17 @@ void check_update_pass() {
         OA_CHECK(bar.width == shell::kProgressWidth && bar.height == shell::kProgressHeight);
         const int32_t now = columns_in(bar, blue);
         OA_CHECK(now >= filled);
+        // The fill is as clear as the brush: the empty part of the bar has no sample.
         OA_CHECK(
-            now == frame * screens::kUpdatePassFillFull / screens::kUpdatePassFrames *
-                       shell::kProgressWidth / screens::kUpdatePassFillFull
+            bar.alpha.size() == bar.samples.size() &&
+            std::ranges::all_of(bar.alpha, [](uint8_t opacity) {
+                return opacity == shell::kProgressBrush[3];
+            })
         );
+        // The bar is full from the moment the last line comes, and not before.
+        const bool last_line = texts(list_of(dialogue, "UpdateStatus")).size() ==
+                               static_cast<std::size_t>(screens::kUpdatePassLineCount);
+        OA_CHECK(last_line == (now == shell::kProgressWidth));
         filled = now;
         // The list is drawn again with each rise of the bar, showing its newest row.
         const auto list = list_of(dialogue, "UpdateStatus");
@@ -726,8 +733,7 @@ void check_update_pass() {
                                                          "Contacting update server",
                                                          "Checking boneyards.hpi",
                                                          "Checking boneyards2.hpi",
-                                                         "Checking the Darien Crusades",
-                                                         "  data",
+                                                         "Checking the Darien Crusades data",
                                                          "Checking the Crusades battles",
                                                          "Checking the Crusades map",
                                                          "Update sequence complete"
@@ -1964,7 +1970,7 @@ void check_login_help(oa::AssetStore& files) {
 /// Checks that a list of the console in front shows its words whole: every row
 /// is there and ends before the list's scroll bar begins.
 void check_rows_beside_bar(
-    Stage& stage, oa::AssetStore& files, std::string_view list, std::size_t rows
+    Stage& stage, oa::AssetStore& files, std::string_view list, std::size_t rows = 0
 ) {
     const Widget& box = stage.at(list);
     // The control that follows a list is its scroll bar.
@@ -1972,7 +1978,8 @@ void check_rows_beside_bar(
     const std::size_t next = stage.place(list) + 1;
     const int32_t bar = next < controls.size() ? controls[next].x : 0;
     OA_CHECK(bar > box.x && controls[next].name.text == "slider");
-    OA_CHECK(stage.rows(list).size() == rows);
+    if (rows)
+        OA_CHECK(stage.rows(list).size() == rows);
     const auto measure = stage.settings(files).text_width;
     for (const Widget& cell : box.children) {
         if (cell.enabled == 0 || cell.texts.empty() || cell.texts.front().text.text.empty())
@@ -2002,7 +2009,25 @@ void check_login_words(oa::AssetStore& files) {
             ShellDialogue dialogue;
             dialogue.open(&fake_service, 0, name);
             Stage stage(files, dialogue);
-            stage.step(screens::kUpdatePassFrames);
+            // The update console's last frame shows all its lines, each before the bar.
+            stage.step(screens::kUpdatePassFrames - 1);
+            OA_CHECK(stage.on(shell::kUpdateScreen));
+            const auto visible = stage.rows("UpdateStatus");
+            OA_CHECK(!visible.empty() && visible.back() == "Update sequence complete");
+            check_rows_beside_bar(stage, files, "UpdateStatus");
+            // Those above the list's first row are there too, and as narrow.
+            const auto measure = stage.settings(files).text_width;
+            std::string updates;
+            for (const Widget& cell : stage.at("UpdateStatus").children) {
+                if (cell.texts.empty() || cell.texts.front().text.text.empty())
+                    continue;
+                const std::string& row = cell.texts.front().text.text;
+                OA_CHECK(measure(cell.font.name.text.c_str(), row) <= 151);
+                updates += row + ' ';
+            }
+            for (const char* text : shell::kUpdatePassLines)
+                OA_CHECK(updates.find(std::string(text) + ' ') != std::string::npos);
+            stage.step(1);
             OA_CHECK(stage.on(shell::kLoginScreen));
             const room::Point button = stage.centre("Register");
             stage.screens.hover(button.x, button.y);
@@ -2030,11 +2055,15 @@ struct Placed {
     int32_t x{}, y{}, width{}, height{};
 };
 
-/// Checks that a console has the controls named, each at its place.
+/// Checks that a console stands in the middle of the screen and has the controls named,
+/// each at its place on the console, whose own corner is at 79,70 in its file.
 void check_places(const Stage& stage, std::span<const Placed> places) {
+    const Widget& console = stage.screens.panels().back();
+    OA_CHECK(console.x == (640 - console.width) / 2 && console.y == (480 - console.height) / 2);
     for (const Placed& p : places) {
         const Widget& w = stage.at(p.name);
-        const bool there = w.x == p.x && w.y == p.y && w.width == p.width && w.height == p.height;
+        const bool there = w.x - console.x == p.x - 79 && w.y - console.y == p.y - 70 &&
+                           w.width == p.width && w.height == p.height;
         if (!there)
             std::fprintf(stderr, "%s at %d,%d %dx%d\n", p.name, w.x, w.y, w.width, w.height);
         OA_CHECK(there);

@@ -102,7 +102,10 @@ void check_replay(const std::filesystem::path& folder, const std::string& sessio
         std::vector<uint16_t> samples{};
     };
 
-    // The places of the installed viewer's four map controls.
+    // The installed viewer stands at 10,10 in its file. Its map and buttons
+    // move with the panel to the middle of the screen.
+    constexpr int32_t dx = (kColumns - 486) / 2 - 10;
+    constexpr int32_t dy = (kRows - 415) / 2 - 10;
     std::vector<Piece> pieces{
         {"LargeMap0", 69, 63, 0, {}},
         {"LargeMap1", 325, 63, 0, {}},
@@ -136,8 +139,8 @@ void check_replay(const std::filesystem::path& folder, const std::string& sessio
         for (std::size_t i = 0; i < piece.samples.size(); ++i) {
             if (piece.samples[i] == oa::kingdoms::ui::screens_multiplayer::dialogue_clear_sample)
                 continue;
-            const int32_t row = piece.y + static_cast<int32_t>(i) / piece.width;
-            const int32_t column = piece.x + static_cast<int32_t>(i) % piece.width;
+            const int32_t row = dy + piece.y + static_cast<int32_t>(i) / piece.width;
+            const int32_t column = dx + piece.x + static_cast<int32_t>(i) % piece.width;
             const auto at = static_cast<std::size_t>(row * kColumns + column) * 3;
             const auto level = [&](std::size_t channel) {
                 return static_cast<unsigned char>(viewer.picture[at + channel]) >> 3;
@@ -151,19 +154,19 @@ void check_replay(const std::filesystem::path& folder, const std::string& sessio
         }
     OA_CHECK(shown == std::size_t{367} * 240 && wrong == 0);
 
-    steps.push_back({click(434, 388)});
+    steps.push_back({click(dx + 434, dy + 388)});
     steps.push_back({kPointerAway});
     wait(steps, 2);
     const Run after = play(folder, steps, session, kFetched, movie_clock);
     check_told(after, kToViewer + "Multiplayer screen bywarconsole\n");
     // Under the viewer stood the console alone, at half its light, with
     // nothing of the movies.
-    std::string under(rows_of(after, 426, kRows));
+    std::string under(rows_of(after, dy + 426, kRows));
     for (auto& level : under) {
         const auto half = static_cast<unsigned>(static_cast<unsigned char>(level) >> 4);
         level = static_cast<char>(half << 3 | half >> 2);
     }
-    OA_CHECK(rows_of(viewer, 426, kRows) == under);
+    OA_CHECK(rows_of(viewer, dy + 426, kRows) == under);
 }
 
 } // namespace

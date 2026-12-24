@@ -34,7 +34,8 @@ if(BUILD_TESTING)
     target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-boneyards-tests-installs
       oa-boneyards-screens-replies)
     if(test_id STREQUAL "lobby-widgets-test")
-      target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-boneyards-toolkit-fixtures)
+      target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-boneyards-toolkit-fixtures
+        oa-present-colour-vision)
     endif()
     if(test_id STREQUAL "contents-test")
       target_link_libraries(oa-boneyards-screens-${test_id} PRIVATE oa-test-support)

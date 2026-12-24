@@ -12,7 +12,7 @@ namespace oa::boneyards::screens {
 
 // Frames the pass plays, one per clock tick. Sixty ticks is two seconds.
 inline constexpr int32_t kUpdatePassFrames = 60;
-// The status lines fill in over this many frames; the bar uses the whole pass.
+// The status lines and the bar fill in over this many frames, and stay for the rest.
 inline constexpr int32_t kUpdatePassRevealFrames = 45;
 inline constexpr int32_t kUpdatePassLineCount = 8;
 // Thousandths of the track the bar fills, from empty to full.
@@ -43,7 +43,7 @@ struct UpdatePass {
 /// @param[out] pass pass to reset; null does nothing
 void update_pass_reset(UpdatePass* pass);
 
-/// Shows one more frame: the bar rises, and a status line is added while the list is filling.
+/// Shows one more frame: the bar rises and status lines are added until both are complete.
 ///
 /// A finished pass stays as it is.
 ///

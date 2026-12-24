@@ -13,6 +13,7 @@
 #include "unit_ceiling.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
@@ -32,6 +33,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <memory>
 #include <set>
@@ -52,6 +54,7 @@ using oa::kingdoms::ui::screens_dialogs::Screen;
 using oa::kingdoms::oa_ref32;
 using Kind = MenuEvent::Kind;
 namespace fs = std::filesystem;
+namespace multiplayer = oa::kingdoms::ui::screens_multiplayer;
 
 // Reference cases, generated: set kvkjhjxsyr, 3 cases. Do not edit by hand.
 enum DialogKeyBuffer : int8_t {
@@ -2485,6 +2488,95 @@ void seat_players(LanRoom& room, bool hosting, uint8_t count, std::string_view m
     }
 }
 
+/// The online session's dialogue, which has the people of a gathering.
+struct GatheredPeople final : multiplayer::WarRoomDialogue {
+    std::vector<multiplayer::DialogueRow> rows{};
+    multiplayer::DialogueList list{"PeopleList", multiplayer::DialogueRows::people};
+
+    /// Changes who is in the gathering.
+    void gather(std::initializer_list<const char*> names) {
+        rows.clear();
+        for (const char* name : names)
+            rows.push_back({.text = name, .font = "B_Times New Roman (100).gaf"});
+        list.rows = rows;
+        ++list.revision;
+    }
+
+    std::string_view screen() const override { return "bywarconsole"; }
+
+    void opened(oa::formats::gui::Widget&, const oa::AssetStore&) override {}
+
+    bool refresh(oa::formats::gui::Widget&, const oa::AssetStore&) override { return false; }
+
+    void press(oa::formats::gui::Widget&, std::string_view) override {}
+
+    void dismiss() override {}
+
+    multiplayer::DialogueNotice take_notice() override { return {}; }
+
+    void agree() override {}
+
+    std::size_t text_limit(std::string_view) const override { return 0; }
+
+    bool masked(std::string_view) const override { return false; }
+
+    std::span<const multiplayer::DialoguePicture> pictures() const override { return {}; }
+
+    multiplayer::DialogueScroll scroll() const override { return {}; }
+
+    void scroll_to(int32_t) override {}
+
+    std::span<const multiplayer::DialogueList> lists() const override { return {&list, 1}; }
+};
+
+/// The War Room's battle room lists the people of the gathering its players came from, those
+/// with the longest names too, and follows them while it is open.
+void people_gather_in_the_room(Runtime& game) {
+    GatheredPeople gathered;
+    game.online_table.context = &gathered;
+    game.online_table.online_dialogue = [](void* context) -> multiplayer::WarRoomDialogue* {
+        return static_cast<GatheredPeople*>(context);
+    };
+    const auto shown = [&] {
+        std::vector<std::string> names;
+        const auto* list = oa::kingdoms::ui::gui::panel::find(game.panel_root, "PeopleList");
+        OA_CHECK(list != nullptr);
+        if (list != nullptr)
+            for (const auto& cell : list->children)
+                if (!cell.texts.empty() && !cell.texts.front().text.text.empty())
+                    names.push_back(cell.texts.front().text.text);
+        return names;
+    };
+    const auto picture = [&] {
+        OA_CHECK(runtime_calls::compose_menu(game));
+        const auto* list = oa::kingdoms::ui::gui::panel::find(game.panel_root, "PeopleList");
+        OA_CHECK(list != nullptr);
+        return part_digest(
+            *game.composed, {list->x, list->y, list->x + list->width, list->y + list->height}
+        );
+    };
+    using Names = std::vector<std::string>;
+    gathered.gather({"oa_guest", "Ghost_Commander"});
+    OA_CHECK(runtime_calls::open_room(game));
+    OA_CHECK(shown() == (Names{"oa_guest", "Ghost_Commander"}));
+    const auto both = picture();
+    OA_CHECK(!runtime_calls::take_room_chat(game));
+    gathered.gather({"Ghost_Commander"});
+    OA_CHECK(runtime_calls::take_room_chat(game) && shown() == Names{"Ghost_Commander"});
+    OA_CHECK(picture() != both);
+    // The panel is made anew for a change in the room, with the people in it.
+    OA_CHECK(runtime_calls::open_room(game) && shown() == Names{"Ghost_Commander"});
+    gathered.gather({"WWWWWWWWWWWWWWW"});
+    OA_CHECK(runtime_calls::take_room_chat(game));
+    std::string whole;
+    for (const auto& line : shown())
+        whole += line;
+    OA_CHECK(whole == "WWWWWWWWWWWWWWW");
+    gathered.gather({});
+    OA_CHECK(runtime_calls::take_room_chat(game) && shown().empty());
+    game.online_table = {};
+}
+
 /// The host's map box looks as the original game's does, over the room and with another map
 /// chosen. Then the War Room's battle room.
 void map_box_and_war_room_match(const fs::path& folder) {
@@ -2537,6 +2629,7 @@ void map_box_and_war_room_match(const fs::path& folder) {
         return control.name.text == "PrivateChat";
     }));
     part_matches(game, "The War Room's room", {0, 0, 640, 448}, own_war_room);
+    people_gather_in_the_room(game);
 }
 
 /// The box a rejection opens in each language of the game.

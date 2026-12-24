@@ -87,7 +87,8 @@ constexpr char kKeyScore[] = "score";
 constexpr char kKeyVictory[] = "victory";
 
 // The game options with the value game_settings leaves out and launch_game
-// assumes when a field is absent. mapping and maxunits differ between them.
+// assumes when a field is absent. A launch leaves sight and mapping to
+// the host room when the service does not name them.
 struct GameOptionDefaults {
     int32_t lock_options;
     int32_t playerlimit;
@@ -104,7 +105,7 @@ struct GameOptionDefaults {
 };
 
 constexpr GameOptionDefaults kSettingsOmitted = {0, 2, 2, 1000, 1000, 2, 1, 1, 250, 1, 1, 0};
-constexpr GameOptionDefaults kLaunchDefaults = {0, 2, 2, 1000, 1000, 2, 1, 2, 0, 1, 1, 0};
+constexpr GameOptionDefaults kLaunchDefaults = {0, 2, 2, 1000, 1000, 2, 0, 0, 0, 1, 1, 0};
 
 // A launch_game result of 0 starts the game; the debriefing then comes twice.
 constexpr int32_t kLaunchOk = 0;
