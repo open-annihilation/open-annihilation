@@ -612,6 +612,35 @@ void Runtime::check_frontend_controls() {
         require(exited, "EXIT's quick key did not end the run");
         require(on_main_menu(), "EXIT's quick key did not leave the main menu");
     }
+    // The pixels a gadget's quick key marks under its words: the frame as shown
+    // against the same frame drawn with no key.
+    const auto marked_pixels = [&](const oa::ui::gui_layout::CommonFields& place,
+                                   int8_t& quick_key) {
+        const auto key = quick_key;
+        const auto marked = frame();
+        quick_key = 0;
+        rebuild_surface();
+        const auto unmarked = frame();
+        quick_key = key;
+        rebuild_surface();
+        return changed_pixels(unmarked, marked, place.x, place.y, place.width, place.height + 4);
+    };
+    // A button marks `letter` in its caption.
+    const auto expect_marks = [&](std::string_view name, char letter) {
+        auto* gadget = widget(name);
+        auto* fields = gadget != nullptr
+                           ? std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget->fields)
+                           : nullptr;
+        require(fields != nullptr, std::string(name) + " is not a button");
+        const auto pixels = marked_pixels(gadget->common, fields->quick_key);
+        std::cout << "frontend controls check: '" << fields->text << "' marks '"
+                  << (fields->quick_key != 0 ? static_cast<char>(fields->quick_key) : ' ') << "', "
+                  << pixels << " pixels under it\n";
+        expect(
+            fields->quick_key == letter && pixels != 0,
+            "the button '" + fields->text + "' does not mark its " + letter
+        );
+    };
     std::cout << "frontend controls check: MAINMENU.GUI's quick keys press SINGLE, MULTI, INTRO "
                  "and EXIT, and SINGLE.GUI's PrevMenu\n";
 
@@ -828,6 +857,17 @@ void Runtime::check_frontend_controls() {
     snapshot("skirmish-rules");
     for (const auto& rule : rule_buttons)
         cycle_captions(rule.name);
+    // The letters SKIRMISH.GUI names for the rule buttons press nothing: a
+    // button with stages holds none, as its label's letter stands for it.
+    for (const auto letter : {SDLK_F, SDLK_G, SDLK_U, SDLK_R, SDLK_A}) {
+        const auto settings_before = settings_word();
+        type_key(letter);
+        expect(
+            settings_word() == settings_before,
+            std::string("the letter ") + static_cast<char>(letter) +
+                ", which no button or label of SKIRMISH.GUI shows, pressed a rule button"
+        );
+    }
     // Each rule button's label marks a letter of its own under its words, and
     // that letter presses the button, once round its stages.
     for (const auto& rule : rule_buttons) {
@@ -840,15 +880,7 @@ void Runtime::check_frontend_controls() {
         require(linked != gadgets.end(), name + " has no label linked to it");
         auto& label = std::get<oa::ui::gui_layout::LabelFields>(linked->fields);
         const auto key = label.quick_key;
-        const auto marked = frame();
-        label.quick_key = 0;
-        rebuild_surface();
-        const auto unmarked = frame();
-        label.quick_key = key;
-        rebuild_surface();
-        const auto& place = linked->common;
-        const auto underlined =
-            changed_pixels(unmarked, marked, place.x, place.y, place.width, place.height + 4);
+        const auto underlined = marked_pixels(linked->common, label.quick_key);
         std::cout << "frontend controls check: '" << label.text << "' marks '"
                   << (key != 0 ? static_cast<char>(key) : ' ') << "', " << underlined
                   << " pixels under it\n";
@@ -1203,6 +1235,20 @@ void Runtime::check_frontend_controls() {
             std::string(sides[1U - original].button) + " with Return",
             "newgame-return"
         );
+        // The letter each name marks picks its side, from the key table's row.
+        const std::array<char, 2> letters{'A', 'C'};
+        for (const auto side : {original, 1U - original}) {
+            const std::string name(sides[side].button);
+            const auto letter = static_cast<SDL_Keycode>(std::tolower(letters[side]));
+            expect_marks(name, letters[side]);
+            expect(
+                key_table_letter(name, static_cast<int>(letter)),
+                "the key table does not list " + name + "'s letter"
+            );
+            heard.clear();
+            type_key(letter);
+            expect_pick(side, name + " with its letter", side == 0 ? "newgame-a" : "newgame-c");
+        }
         heard.clear();
         click(sides[original].button);
         expect_pick(
@@ -1456,6 +1502,14 @@ void Runtime::check_frontend_controls() {
             check_screen_size_list(true);
         for (const auto button : buttons)
             cycle_captions(button);
+        // Sound Test marks the first letter the Options' own SOUND, OK and
+        // Undo Changes leave it, and that letter presses it.
+        if (tab == "SOUND") {
+            expect_marks("TEST", 'n');
+            answered_key_ = 0;
+            type_key(SDLK_N);
+            expect(answered_key_ == SDLK_N, "the letter under 'Sound Test' did not press it");
+        }
         shows_tab(tab, "after the " + std::string(tab) + " panel's buttons were clicked");
     }
     click("CANCEL");

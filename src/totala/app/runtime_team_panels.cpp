@@ -191,25 +191,6 @@ oa::ui::gui_layout::ButtonFields* button_of(oa::ui::gui_layout::Gadget& gadget) 
 
 } // namespace
 
-void assign_button_quick_key(std::vector<oa::ui::gui_layout::Gadget>& gadgets, std::size_t index) {
-    auto* button = button_of(gadgets[index]);
-    if (button == nullptr)
-        return;
-    const auto rule = oa::ui::gui_input::caption_quick_key(
-        static_cast<uint32_t>(gadgets[index].common.attributes), button->stages, button->text
-    );
-    if (rule == oa::ui::gui_input::CaptionQuickKey::keep)
-        return;
-    button->quick_key = 0;
-    if (rule == oa::ui::gui_input::CaptionQuickKey::none)
-        return;
-    std::vector<int8_t> taken;
-    for (auto& other : gadgets)
-        if (const auto* fields = button_of(other))
-            taken.push_back(fields->quick_key);
-    button->quick_key = static_cast<int8_t>(oa::ui::gui_input::free_quick_key(button->text, taken));
-}
-
 bool Runtime::multiplayer_session() const {
     return (current_extension_state() & extension_state::multiplayer) != 0;
 }
@@ -283,7 +264,7 @@ oa::ui::hud::PanelControls Runtime::team_panel_controls() {
         auto& gadget = gadgets[static_cast<std::size_t>(index)];
         if (auto* button = button_of(gadget)) {
             button->text = text;
-            assign_button_quick_key(gadgets, static_cast<std::size_t>(index));
+            oa::ui::gui_input::assign_quick_key(gadgets, static_cast<std::size_t>(index));
         } else if (auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields))
             label->text = text;
     };

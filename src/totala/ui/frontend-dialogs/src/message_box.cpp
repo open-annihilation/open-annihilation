@@ -23,31 +23,6 @@ namespace oa::ui::frontend_dialogs {
 
 namespace {
 
-/// Gives a button the quick key its caption takes, as the gadget engine
-/// assigns one when a caption is set (ui::gui_input::caption_quick_key): the
-/// first letter of the caption no other button's key holds.
-///
-/// @param[in,out] gadgets the dialog's records
-/// @param index the button's record
-void assign_caption_quick_key(std::vector<ui::gui_layout::Gadget>& gadgets, std::size_t index) {
-    auto* button = std::get_if<ui::gui_layout::ButtonFields>(&gadgets[index].fields);
-    if (button == nullptr)
-        return;
-    const auto rule = ui::gui_input::caption_quick_key(
-        static_cast<uint32_t>(gadgets[index].common.attributes), button->stages, button->text
-    );
-    if (rule == ui::gui_input::CaptionQuickKey::keep)
-        return;
-    button->quick_key = 0;
-    if (rule == ui::gui_input::CaptionQuickKey::none)
-        return;
-    std::vector<int8_t> taken;
-    for (const auto& other : gadgets)
-        if (const auto* fields = std::get_if<ui::gui_layout::ButtonFields>(&other.fields))
-            taken.push_back(fields->quick_key);
-    button->quick_key = static_cast<int8_t>(ui::gui_input::free_quick_key(button->text, taken));
-}
-
 constexpr const char* kLayout = "msgbox.gui";
 constexpr const char* kLineFont = "COMIX";  // the active FNT font while the frontend runs
 constexpr std::size_t kMessageBytes = 0xfe; // bounded copy before the line split
@@ -174,7 +149,7 @@ bool open_continue_watching(app::ScreenContext* ctx, void* context, void (*chose
         auto& gadget = gadgets[static_cast<std::size_t>(index)];
         if (auto* button = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields)) {
             button->text = dialog_translate(caption);
-            assign_caption_quick_key(gadgets, static_cast<std::size_t>(index));
+            ui::gui_input::assign_quick_key(gadgets, static_cast<std::size_t>(index));
         }
     }
     for (auto& gadget : gadgets)

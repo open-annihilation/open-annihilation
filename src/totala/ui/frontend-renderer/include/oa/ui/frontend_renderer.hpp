@@ -207,13 +207,13 @@ read_screen_layout(AssetStore& assets, const std::string& layout);
 ///
 /// Each button from `first` on loses its authored foreground and background
 /// colours and each label its foreground colour; a button with stages takes
-/// its caption to its left, whatever its file asks for; and each label linked
-/// to a control takes the quick key its caption gives it
-/// (ui::gui_input::free_quick_key), a button with stages holding none. Then
-/// the buttons are fitted to their GAF frames (fit_buttons_to_frames()). load_screen() binds a loaded
-/// panel this way, and a sub-panel merged into a loaded one (the Options
-/// pages') is bound this way from its first record, as the merge draws the
-/// panel as a first draw does.
+/// its caption to its left, whatever its file asks for; and each button, and
+/// each label linked to a control, takes the quick key its caption gives it
+/// (ui::gui_input::assign_quick_keys). Then the buttons are fitted to their GAF
+/// frames (fit_buttons_to_frames()). load_screen() binds a loaded panel this
+/// way, and a sub-panel merged into a loaded one (the Options pages') is bound
+/// this way from its first record, as the merge draws the panel as a first
+/// draw does.
 ///
 /// @param[in,out] resources The screen's resources; its layout's buttons and labels change.
 /// @param first First gadget bound.

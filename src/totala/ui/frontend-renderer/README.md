@@ -163,8 +163,8 @@ presses, moves, releases and holds to them, keeps each list's first row in
 step with its bar, and draws them over the screen (`draw_layout_scrolls`).
 `bind_screen_buttons` binds a panel's buttons and labels as the first draw
 does, for a loaded panel and one merged into it: a button with stages takes
-its caption to its left, and a label linked to a control the quick key its
-caption gives it, which it underlines. `scroll_bars_test.cpp` (`frontend-scroll-bars`)
+its caption to its left, and a plain button and a label linked to a control the
+quick key its caption gives it, which it underlines, whatever key the file names. `scroll_bars_test.cpp` (`frontend-scroll-bars`)
 pins the art, the drawing and a layout's bars and lists.
 
 ## A room's own parts

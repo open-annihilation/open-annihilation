@@ -272,8 +272,9 @@ lists for the actions it names:
 1. The base layout (`oa-default`, or nothing for `base: none`).
 2. The chosen layout's `bindings`.
 3. The mod's own quick keys and declared actions, for actions the chosen
-   layout leaves out: a `gui.` action keeps its GUI file's quick key unless
-   a layout or the player names it.
+   layout leaves out: a `gui.` action keeps its button's quick key, the letter
+   the menu marks in its caption, or the GUI file's where the caption has none,
+   unless a layout or the player names it.
 4. The player's own changes, kept apart as a layout of their own whose base
    is the chosen layout ("OA default · 4 changes").
 

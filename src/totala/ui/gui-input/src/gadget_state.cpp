@@ -417,6 +417,52 @@ char free_quick_key(std::string_view caption, std::span<const int8_t> taken) noe
     return '\0';
 }
 
+void assign_quick_key(std::span<ui::gui_layout::Gadget> gadgets, std::size_t index) {
+    auto& gadget = gadgets[index];
+    auto* button = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields);
+    auto* label = std::get_if<ui::gui_layout::LabelFields>(&gadget.fields);
+    if (button == nullptr && (label == nullptr || label->link.empty()))
+        return;
+    const auto& caption = button != nullptr ? button->text : label->text;
+    auto& key = button != nullptr ? button->quick_key : label->quick_key;
+    const auto rule =
+        button != nullptr
+            ? caption_quick_key(
+                  static_cast<uint32_t>(gadget.common.attributes), button->stages, caption
+              )
+            : CaptionQuickKey::assign;
+    if (rule == CaptionQuickKey::keep)
+        return;
+    key = 0;
+    if (rule == CaptionQuickKey::none)
+        return;
+    std::vector<int8_t> taken;
+    for (const auto& other : gadgets) {
+        if (const auto* held = std::get_if<ui::gui_layout::ButtonFields>(&other.fields)) {
+            if (held->stages == 0)
+                taken.push_back(held->quick_key);
+        } else if (const auto* named = std::get_if<ui::gui_layout::LabelFields>(&other.fields)) {
+            taken.push_back(named->quick_key);
+        }
+    }
+    key = static_cast<int8_t>(free_quick_key(caption, taken));
+}
+
+void assign_quick_keys(std::span<ui::gui_layout::Gadget> gadgets, std::size_t first) {
+    for (auto index = first; index < gadgets.size(); ++index) {
+        const auto& common = gadgets[index].common;
+        const auto attributes = static_cast<uint32_t>(common.attributes);
+        const bool own_art = common.gaf_file || (attributes & attribute::scroll_step_mask) != 0;
+        auto* button = std::get_if<ui::gui_layout::ButtonFields>(&gadgets[index].fields);
+        if (button != nullptr && own_art)
+            continue;
+        const auto named = button != nullptr ? button->quick_key : int8_t{0};
+        assign_quick_key(gadgets, index);
+        if (button != nullptr && button->stages == 0 && free_quick_key(button->text, {}) == '\0')
+            button->quick_key = named;
+    }
+}
+
 void set_text_assign_quick_key(GadgetPanel& panel, std::string_view name, std::string_view text) {
     if (!panel.owner)
         return;

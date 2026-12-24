@@ -229,6 +229,28 @@ void test_first_draw_fits_buttons_to_frames() {
     CHECK(!oa::ui::gui_input::hit_test(menu, 2 + 8, 3 + 8).has_value());
 }
 
+// A plain screen with a grey ramp for its palette and one 3x4 glyph for each
+// of `letters`. 'I' is the font's height reference, so with it a line is the
+// glyph's height plus 2.
+oa::ui::frontend_renderer::ScreenResources
+captioned_screen(uint32_t width, uint32_t height, std::string_view letters, uint8_t glyph_colour) {
+    oa::ui::frontend_renderer::ScreenResources resources;
+    resources.background.width = width;
+    resources.background.height = height;
+    resources.background.rgb.assign(static_cast<std::size_t>(width) * height * 3U, 99);
+    for (std::size_t index = 0; index < 256; ++index)
+        resources.gui_palette[index * 4] = static_cast<uint8_t>(index);
+    resources.background.palette = resources.gui_palette;
+    oa::formats::fnt::Glyph glyph;
+    glyph.width = 3;
+    glyph.height = 4;
+    glyph.pixels.assign(12, glyph_colour);
+    glyph.coverage.assign(12, 1);
+    for (const char character : letters)
+        resources.font.glyphs[static_cast<unsigned char>(character)] = glyph;
+    return resources;
+}
+
 // The first draw of a panel takes the caption of a button with stages to its
 // left, though NEWGAME's Difficulty asks for its middle, and leaves a plain
 // button's where its file has it. Each label linked to a control takes the
@@ -239,20 +261,7 @@ void test_first_draw_captions_and_label_keys() {
     namespace renderer = oa::ui::frontend_renderer;
     constexpr uint8_t glyph_colour = 7;
     constexpr uint8_t underline_entry = 2;
-    renderer::ScreenResources resources;
-    resources.background.width = 60;
-    resources.background.height = 80;
-    resources.background.rgb.assign(60U * 80U * 3U, 99);
-    for (std::size_t index = 0; index < 256; ++index)
-        resources.gui_palette[index * 4] = static_cast<uint8_t>(index);
-    resources.background.palette = resources.gui_palette;
-    oa::formats::fnt::Glyph glyph;
-    glyph.width = 3;
-    glyph.height = 4;
-    glyph.pixels.assign(12, glyph_colour);
-    glyph.coverage.assign(12, 1);
-    for (const char character : std::string_view("ILiMaS"))
-        resources.font.glyphs[static_cast<unsigned char>(character)] = glyph;
+    auto resources = captioned_screen(60, 80, "ILiMaS", glyph_colour);
     oa::ui::gui_layout::Gadget root;
     root.common.type = gui::GadgetType::panel;
     root.common.width = 60;
@@ -300,6 +309,7 @@ void test_first_draw_captions_and_label_keys() {
     CHECK(key_of(4) == 'M');
     CHECK(key_of(5) == 'i');
     CHECK(key_of(6) == '\0');
+    CHECK(std::get<gui::ButtonFields>(resources.layout.gadgets[1].fields).quick_key == 0);
 
     const auto drawn = renderer::render_screen(resources);
     // Buttons are 40x10, text 6 high. At the left, the caption starts 3 in;
@@ -812,21 +822,7 @@ void test_caption_only_skips_art() {
     constexpr int16_t origin = 5;
     constexpr int16_t width = 40;
     constexpr int16_t height = 16;
-    renderer::ScreenResources resources;
-    resources.background.width = 50;
-    resources.background.height = 30;
-    resources.background.rgb.assign(50U * 30U * 3U, 99);
-    for (std::size_t index = 0; index < 256; ++index)
-        resources.gui_palette[index * 4] = static_cast<uint8_t>(index);
-    resources.background.palette = resources.gui_palette;
-    oa::formats::fnt::Glyph glyph;
-    glyph.width = 3;
-    glyph.height = 4;
-    glyph.pixels.assign(12, glyph_colour);
-    glyph.coverage.assign(12, 1);
-    // 'I' is the font's height reference, so the line is this glyph's height plus 2.
-    for (const char character : {'R', 'i', 'd', 'g', 'e', '6', 'I'})
-        resources.font.glyphs[static_cast<unsigned char>(character)] = glyph;
+    auto resources = captioned_screen(50, 30, "Ridge6I", glyph_colour);
     auto side = button("SIDE", origin, origin, width, height);
     side.common.attributes = 2; // centred caption
     auto& fields = std::get<oa::ui::gui_layout::ButtonFields>(side.fields);

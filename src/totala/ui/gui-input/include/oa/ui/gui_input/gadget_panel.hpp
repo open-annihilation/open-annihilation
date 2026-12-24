@@ -8,6 +8,7 @@
 // Presentation (fonts, drawing) and devices (clock, key queue, clipboard) are
 // reached through GadgetHost so this layer stays device-free and testable.
 
+#include "oa/ui/gui_layout.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
 #include "oa/sim/sprite_animation.hpp"
 
@@ -601,6 +602,30 @@ caption_quick_key(uint32_t attributes, int32_t stages, std::string_view caption)
 /// @param taken the quick keys the panel's buttons and labels hold, 0 for none
 /// @return the character, or 0 when every character of the caption is taken
 [[nodiscard]] char free_quick_key(std::string_view caption, std::span<const int8_t> taken) noexcept;
+
+/// Picks a quick key for a button or linked label of a loaded layout from its
+/// caption, as assign_quick_key() does for a panel's record.
+///
+/// The keys the layout's plain buttons and labels hold are taken. A button
+/// with stages holds none, whatever its GUI file names.
+///
+/// @param[in,out] gadgets the layout's records, root first
+/// @param index the record; one that is no button and no linked label is left as it is
+void assign_quick_key(std::span<ui::gui_layout::Gadget> gadgets, std::size_t index);
+
+/// Gives a loaded layout's buttons and linked labels the quick keys their
+/// captions give them, in the order of the GUI file, as a panel's first draw
+/// does.
+///
+/// A letter the file names for a later button is taken until that button's
+/// turn. A button that draws a GAF file of its own, and one that steps a
+/// scroll bar, keep the key they have. So does a plain button whose caption
+/// holds no character one key types, as a Chinese one does: it marks no
+/// letter, but the file's still presses it.
+///
+/// @param[in,out] gadgets the layout's records, root first
+/// @param first the first record given a key; the earlier ones' keys are taken
+void assign_quick_keys(std::span<ui::gui_layout::Gadget> gadgets, std::size_t first);
 
 /// Stores a caption in the named record (strncpy) and assigns its quick key.
 ///

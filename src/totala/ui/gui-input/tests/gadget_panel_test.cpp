@@ -490,6 +490,67 @@ void update_loop_activation() {
     require(commands == 4 && f.panel.owner == nullptr, "other activations close the panel");
 }
 
+// The Options with the Sound page merged into it, as the GUI files name their
+// keys. The original shows S, I, V, O, C, M, R and U under the menu's own
+// buttons and n under Sound Test, whose file asks for c. Its Sound Mode, a
+// button with stages, holds no key, and a button without a caption, or with
+// one no single key types, keeps the file's.
+void first_draw_quick_keys() {
+    struct Named {
+        std::string caption;
+        char file_key;
+        char shown;
+        int8_t stages = 0;
+    };
+
+    const std::vector<Named> options{
+        {"SOUND", 'S', 'S'},
+        {"INTERFACE", 'I', 'I'},
+        {"VISUALS", 'V', 'V'},
+        {"OK", 'O', 'O'},
+        {"Cancel", 'C', 'C'},
+        {"MUSIC", 'M', 'M'},
+        {"Restore Default", 'R', 'R'},
+        {"Undo Changes", 'U', 'U'},
+    };
+    const std::vector<Named> sound{
+        {"Off|Mono|3D", 'e', '\0', 3},
+        {"Sound Test", 'c', 'n'},
+        {"", 'a', 'a'},
+        {"\xE7\xA1\xAE\xE5\xAE\x9A", 'k', 'k'}, // 确定
+    };
+    std::vector<gui::Gadget> gadgets(1);
+    gadgets.front().common.type = gui::GadgetType::panel;
+    const auto add = [&](const std::vector<Named>& buttons) {
+        const auto first = gadgets.size();
+        for (const auto& named : buttons) {
+            gui::Gadget gadget;
+            gadget.common.type = gui::GadgetType::button;
+            gui::ButtonFields fields;
+            fields.text = named.caption;
+            fields.quick_key = static_cast<int8_t>(named.file_key);
+            fields.stages = named.stages;
+            gadget.fields = std::move(fields);
+            gadgets.push_back(std::move(gadget));
+        }
+        input::assign_quick_keys(gadgets, first == 1 ? 0 : first);
+        for (std::size_t index = 0; index < buttons.size(); ++index)
+            require(
+                std::get<gui::ButtonFields>(gadgets[first + index].fields).quick_key ==
+                    static_cast<int8_t>(buttons[index].shown),
+                ("the first draw's key of '" + buttons[index].caption + "'").c_str()
+            );
+    };
+    add(options);
+    add(sound);
+    // A button that draws a GAF file of its own keeps the file's key.
+    gadgets.back().common.gaf_file = true;
+    auto& own = std::get<gui::ButtonFields>(gadgets.back().fields);
+    own.text = "Next";
+    input::assign_quick_keys(gadgets, gadgets.size() - 1);
+    require(own.quick_key == 'k', "a button with a GAF file of its own keeps its key");
+}
+
 void state_setters() {
     Fixture f;
     input::set_gadget_text_by_name(f.panel, "OK", "Accept", 0);
@@ -807,6 +868,7 @@ int main() {
         keyboard_focus_and_defaults();
         keyboard_tab_and_slider();
         update_loop_activation();
+        first_draw_quick_keys();
         state_setters();
         wrapping_and_blink_words();
         root_placement();

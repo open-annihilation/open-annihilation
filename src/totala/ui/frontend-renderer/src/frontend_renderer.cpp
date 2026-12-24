@@ -1324,32 +1324,6 @@ translated_stage_caption(const ui::gui_layout::ButtonFields& button, std::size_t
     return data::languages::translation_of(staged_caption(button.text, stage));
 }
 
-namespace {
-
-// Gives each label linked to a control, from `first` on, the quick key its
-// caption gives it: the first letter no button and no other label holds. A
-// button with stages holds none, whatever its file names, as its label's
-// letter stands for it.
-void bind_label_quick_keys(std::vector<ui::gui_layout::Gadget>& gadgets, std::size_t first) {
-    for (auto index = first; index < gadgets.size(); ++index) {
-        auto* label = std::get_if<ui::gui_layout::LabelFields>(&gadgets[index].fields);
-        if (label == nullptr || label->link.empty())
-            continue;
-        label->quick_key = 0;
-        std::vector<int8_t> taken;
-        for (const auto& other : gadgets) {
-            if (const auto* button = std::get_if<ui::gui_layout::ButtonFields>(&other.fields);
-                button != nullptr && button->stages == 0)
-                taken.push_back(button->quick_key);
-            else if (const auto* held = std::get_if<ui::gui_layout::LabelFields>(&other.fields))
-                taken.push_back(held->quick_key);
-        }
-        label->quick_key = static_cast<int8_t>(ui::gui_input::free_quick_key(label->text, taken));
-    }
-}
-
-} // namespace
-
 void bind_screen_buttons(ScreenResources& resources, std::size_t first) {
     for (auto index = first; index < resources.layout.gadgets.size(); ++index) {
         auto& gadget = resources.layout.gadgets[index];
@@ -1375,7 +1349,7 @@ void bind_screen_buttons(ScreenResources& resources, std::size_t first) {
                 );
         }
     }
-    bind_label_quick_keys(resources.layout.gadgets, first);
+    ui::gui_input::assign_quick_keys(resources.layout.gadgets, first);
     fit_buttons_to_frames(resources, first);
 }
 

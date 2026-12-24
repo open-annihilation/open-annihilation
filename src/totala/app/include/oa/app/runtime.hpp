@@ -5052,7 +5052,9 @@ class Runtime final : public menu::Host,
     /// @return the data; empty with no mod
     [[nodiscard]] oa::ui::key_bindings::ModData key_mod_data() const;
 
-    /// Reads every GUI file's quick keys for the mod in use.
+    /// Reads every GUI file's quick keys for the mod in use, as the panel's
+    /// first draw gives them to its buttons
+    /// (oa::ui::gui_input::assign_quick_keys).
     ///
     /// A later mod load reads them again. [runtime_gui_actions.cpp]
     void gather_gui_quick_keys();
@@ -17238,18 +17240,29 @@ class Runtime final : public menu::Host,
     /// @return true when a list stepped
     bool answer_menu_list_wheel(float wheel_y);
 
-    /// Presses the button of the frontend screen whose label marks the letter
-    /// typed, as a left click released over it does.
+    /// Presses the button of the frontend screen that shows the letter typed
+    /// where the key table does not have it, as a left click released over it
+    /// does.
     ///
-    /// The letter is the quick key of an active label linked to a button, in
-    /// either case, such as the M of the skirmish setup's Mapping. It is asked
-    /// before the buttons' own quick keys, as a button with such a label shows
-    /// none. That letter with Ctrl, Alt or the system key down, or a held
-    /// key's repeat, presses nothing, nor does a grayed-out button.
+    /// The letter is the quick key, in either case, of an active label linked
+    /// to a button, such as the M of the skirmish setup's Mapping, or of a
+    /// button the table gives another letter or none: a page merged into the
+    /// Options takes only the letters the Options leave it. A button the table
+    /// lists with that letter is press_frontend_gui_action's, which follows a
+    /// key the player moved. That letter with Ctrl, Alt or the system key
+    /// down, or a held key's repeat, presses nothing, nor does a grayed-out
+    /// button.
     ///
     /// @param key the key pressed
     /// @return true when the key pressed a button
-    bool press_frontend_label_letter(const SDL_KeyboardEvent& key);
+    bool press_frontend_shown_letter(const SDL_KeyboardEvent& key);
+
+    /// Tells whether the key table gives a gadget of the menu on screen a letter.
+    ///
+    /// @param gadget the gadget's name
+    /// @param letter the letter, in lower case
+    /// @return true when a row of one of the menu's GUI files has both
+    [[nodiscard]] bool key_table_letter(std::string_view gadget, int letter) const;
 
     /// Presses the frontend screen's button whose quick key a key is, as a
     /// left click released over it does.

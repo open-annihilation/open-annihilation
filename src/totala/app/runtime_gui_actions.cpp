@@ -15,6 +15,7 @@
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/defs/sides.hpp"
 #include "oa/formats/tdf.hpp"
+#include "oa/ui/gui_input/gadget_panel.hpp"
 #include "oa/ui/gui_layout.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 
@@ -187,7 +188,7 @@ std::vector<oa::ui::frontend_renderer::ButtonPresentation>
 unit_info_button_presentations(std::vector<oa::ui::gui_layout::Gadget>& gadgets) {
     std::vector<oa::ui::frontend_renderer::ButtonPresentation> buttons;
     for (std::size_t gadget_index = 0; gadget_index < gadgets.size(); ++gadget_index) {
-        assign_button_quick_key(gadgets, gadget_index);
+        oa::ui::gui_input::assign_quick_key(gadgets, gadget_index);
         const auto* button =
             std::get_if<oa::ui::gui_layout::ButtonFields>(&gadgets[gadget_index].fields);
         if (button == nullptr)
@@ -214,17 +215,9 @@ void Runtime::gather_gui_quick_keys() {
             continue;
         const std::string stem = stem_of_resource(path);
         const std::string menu = screen_title(*parsed.layout, stem);
-        // A unit info button the file leaves without a key takes the letter its
-        // caption gives it, the same assignment the panel's first draw makes.
-        if (stem.starts_with("unitinfo")) {
-            auto& gadgets = parsed.layout->gadgets;
-            for (std::size_t gadget_index = 0; gadget_index < gadgets.size(); ++gadget_index) {
-                const auto* button =
-                    std::get_if<oa::ui::gui_layout::ButtonFields>(&gadgets[gadget_index].fields);
-                if (button != nullptr && button->quick_key <= 0)
-                    assign_button_quick_key(gadgets, gadget_index);
-            }
-        }
+        // The table lists the letters the panel shows: the ones its first draw
+        // gives its captions, not the ones the file names.
+        oa::ui::gui_input::assign_quick_keys(parsed.layout->gadgets, 0);
         for (const oa::ui::gui_layout::Gadget& gadget : parsed.layout->gadgets) {
             const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
             if (button == nullptr || button->quick_key <= 0)
@@ -373,6 +366,17 @@ std::string Runtime::shown_hud_stem() const {
     if (!match_hud_)
         return {};
     return stem_of_resource(match_hud_panel_);
+}
+
+bool Runtime::key_table_letter(std::string_view gadget, int letter) const {
+    return std::any_of(gui_quick_keys_.begin(), gui_quick_keys_.end(), [&](const GuiQuickKey& key) {
+        return std::tolower(static_cast<int>(key.letter)) == letter &&
+               std::any_of(
+                   menu_gui_stems_.begin(), menu_gui_stems_.end(), [&](const std::string& stem) {
+                       return key.action == gui_action_id(stem, gadget);
+                   }
+               );
+    });
 }
 
 std::vector<Runtime::OrderFileKey> Runtime::order_file_quick_keys() {

@@ -1480,7 +1480,7 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
     // Any other key may be the quick key of one of the panel's buttons, or the
     // letter marked in a button's label.
     return frontend_has_keyboard() &&
-           (press_frontend_label_letter(key) || press_frontend_gui_action(key));
+           (press_frontend_shown_letter(key) || press_frontend_gui_action(key));
 }
 
 bool Runtime::take_wheel_actions() {
@@ -1544,25 +1544,47 @@ bool Runtime::answer_menu_list_wheel(float wheel_y) {
     return false;
 }
 
-bool Runtime::press_frontend_label_letter(const SDL_KeyboardEvent& key) {
+namespace {
+
+// The character a key types on a frontend screen, in lower case, or 0: a key
+// with Ctrl, Alt or the system key down types none, and a held key's repeats
+// press nothing more.
+int typed_letter(const SDL_KeyboardEvent& key) {
     if (key.repeat || (key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0 ||
         key.key == SDLK_UNKNOWN || key.key >= SDLK_DELETE)
+        return 0;
+    return std::tolower(static_cast<int>(key.key));
+}
+
+} // namespace
+
+bool Runtime::press_frontend_shown_letter(const SDL_KeyboardEvent& key) {
+    const auto typed = typed_letter(key);
+    if (typed == 0)
         return false;
-    const auto typed = std::tolower(static_cast<int>(key.key));
+    const auto shows = [typed](int8_t quick_key) {
+        return quick_key != 0 && std::tolower(static_cast<unsigned char>(quick_key)) == typed;
+    };
     const auto& gadgets = resources_.layout.gadgets;
     for (const auto& gadget : gadgets) {
-        const auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields);
-        if (gadget.common.active == 0 || label == nullptr || label->quick_key == 0 ||
-            std::tolower(static_cast<unsigned char>(label->quick_key)) != typed)
+        if (gadget.common.active == 0)
             continue;
-        const auto* linked = widget(label->link);
-        const auto* button = linked != nullptr
-                                 ? std::get_if<oa::ui::gui_layout::ButtonFields>(&linked->fields)
+        const auto* target = &gadget;
+        if (const auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields)) {
+            target = shows(label->quick_key) ? widget(label->link) : nullptr;
+        } else if (
+            const auto* own = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
+            own == nullptr || !shows(own->quick_key) || key_table_letter(gadget.common.name, typed)
+        ) {
+            continue;
+        }
+        const auto* button = target != nullptr
+                                 ? std::get_if<oa::ui::gui_layout::ButtonFields>(&target->fields)
                                  : nullptr;
-        if (button == nullptr || linked->common.active == 0 || button->grayed_out)
+        if (button == nullptr || target->common.active == 0 || button->grayed_out)
             continue;
         answered_key_ = static_cast<int32_t>(typed);
-        press_frontend_button(static_cast<std::size_t>(linked - gadgets.data()));
+        press_frontend_button(static_cast<std::size_t>(target - gadgets.data()));
         return true;
     }
     return false;
@@ -1587,12 +1609,9 @@ bool Runtime::press_frontend_gui_action(const SDL_KeyboardEvent& key) {
         gui->chord.kind == bindings::TriggerKind::character && gui->chord.modifiers == 0;
     const auto& gadgets = resources_.layout.gadgets;
     if (plain_letter) {
-        // A plain letter with Ctrl, Alt or the system key down types no
-        // character, and a held key's repeats press nothing more.
-        if (key.repeat || (key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) != 0 ||
-            key.key == SDLK_UNKNOWN || key.key >= SDLK_DELETE)
+        const auto typed = typed_letter(key);
+        if (typed == 0)
             return false;
-        const auto typed = std::tolower(static_cast<int>(key.key));
         for (std::size_t index = 1; index < gadgets.size(); ++index) {
             const auto& gadget = gadgets[index];
             const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
