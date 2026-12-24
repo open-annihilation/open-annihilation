@@ -1229,6 +1229,15 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-room-rules)
       set_tests_properties(native-kingdoms-room-rules PROPERTIES TIMEOUT 300)
     endif()
+    # The host of a room of three puts one guest out and plays the other. The guest who was
+    # put out is told so and comes back to the list of games.
+    oa_add_kingdoms_native_check(native-kingdoms-room-reject ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_room_reject.py"
+      --scratch "${oa_kingdoms_checks}/room-reject"
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-room-reject)
+      set_tests_properties(native-kingdoms-room-reject PROPERTIES TIMEOUT 300)
+    endif()
     # The host leaves two matches before they are over and the guest two others, beaten
     # or with every unit standing. The other player wins all four.
     oa_add_kingdoms_native_check(native-kingdoms-lan-beaten ${Python3_EXECUTABLE}

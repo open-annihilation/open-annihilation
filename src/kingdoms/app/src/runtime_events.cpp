@@ -193,10 +193,15 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         const MenuEvent pointer{
             MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()
         };
+        const auto asked = std::exchange(runtime.asked_player, std::nullopt);
         drop_message(runtime);
         if (runtime.showing_battle)
             return true;
-        if (runtime.lan && runtime.lan->creator_left() &&
+        if (asked && runtime.lan) {
+            const bool moved = runtime.menu->handle(pointer);
+            return answer_rejection(runtime, *asked, runtime.message_box.choice) || moved;
+        }
+        if (runtime.lan && (runtime.lan->creator_left() || runtime.lan->rejected()) &&
             runtime.lan->stage() < LanStage::starting) {
             leave_panel(runtime);
             return true;

@@ -63,6 +63,7 @@ bool rest_room(Runtime& runtime) {
 
 bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request) {
     auto& dialog = runtime.message_box;
+    runtime.asked_player.reset();
     dialog.display.focus = runtime.menu->focus();
     runtime.problem =
         dialog.open(*runtime.store, request, runtime.composed->width(), runtime.composed->height());

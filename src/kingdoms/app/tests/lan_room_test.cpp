@@ -1256,6 +1256,170 @@ void a_lone_host_sets_up_its_room() {
     OA_CHECK(!guest_error.empty() && guest.creator_left());
 }
 
+/// The host puts a guest out of a room of three people. The guest is told, their computer
+/// player goes with them and their row is free again, while the others stay. The next
+/// guest takes the row and can be put out of it as well. No guest can put anybody out.
+void a_host_puts_guests_out() {
+    using oa::kingdoms::app::RowClick;
+    using oa::kingdoms::ui::screens_skirmish::ComputerNames;
+    const auto address = oa::kingdoms::app::tests::loopback_address;
+    std::ostringstream host_log, guest_log;
+    LanRoom host(true, host_log);
+    ComputerNames names, guest_names;
+    OA_CHECK(host.name("Ada", "Rejecting") && host.addresses(address(111), ""));
+    OA_CHECK(host.connect().empty());
+    std::mutex host_turn;
+    std::string host_error;
+    std::atomic<bool> stop{};
+    std::thread pump([&] {
+        while (!stop) {
+            {
+                const std::scoped_lock turn(host_turn);
+                if (host_error.empty())
+                    host_error = host.poll(true);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    });
+    const auto on_host = [&](auto act) {
+        const std::scoped_lock turn(host_turn);
+        return act();
+    };
+    // Each guest still in the room, and what ended the room for one who was put out.
+    std::map<std::string, std::unique_ptr<LanRoom>> guests;
+    std::map<std::string, std::string> ended;
+    const auto until = [&](const char* what, auto reached) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (std::chrono::steady_clock::now() < deadline) {
+            for (auto& [name, guest] : guests)
+                if (ended[name].empty())
+                    ended[name] = guest->poll(true);
+            if (on_host([&] { return host_error.empty() && reached(); }))
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        std::fprintf(stderr, "%s did not happen: host '%s'\n", what, host_error.c_str());
+        for (const auto& [name, error] : ended)
+            std::fprintf(stderr, "%s '%s'\n", name.c_str(), error.c_str());
+        std::fprintf(stderr, "%s\n%s\n", host_log.str().c_str(), guest_log.str().c_str());
+        return false;
+    };
+    // Everybody who is still in the room sees that many players, and it has settled.
+    const auto settled = [&](uint32_t count) {
+        return host.stage() == LanStage::seated && host.game().player_count == count &&
+               std::ranges::all_of(guests, [&](const auto& entry) {
+                   const auto& [name, guest] = entry;
+                   return guest->rejected() || (guest->stage() == LanStage::seated &&
+                                                guest->game().player_count == count);
+               });
+    };
+    const auto join = [&](const char* name, uint8_t place, uint32_t count) {
+        auto& guest = guests[name] = std::make_unique<LanRoom>(false, guest_log);
+        OA_CHECK(guest->name("Join", "Rejecting"));
+        OA_CHECK(guest->addresses(address(place), address(111)));
+        for (int attempt = 0; attempt < 20 && !guest->selection(); ++attempt)
+            OA_CHECK(guest->search().empty());
+        OA_CHECK(guest->selection() != nullptr && guest->name_player(name));
+        return guest->selection() && guest->connect().empty() &&
+               until(name, [&] { return settled(count); });
+    };
+    const auto id_of = [&](uint8_t seat) {
+        return on_host([&] { return host.game().players[seat].directplay_id; });
+    };
+    const auto reject = [&](uint32_t id) {
+        return on_host([&] { return host.reject_player(id); }).empty();
+    };
+    const auto play_through = [&] {
+        if (!join("Bea", 112, 2))
+            return false;
+        OA_CHECK(guests["Bea"]->click_name(2, guest_names) == RowClick::changed);
+        if (!until("Bea's computer player", [&] { return settled(3); }) || !join("Cyd", 113, 4))
+            return false;
+        OA_CHECK(on_host([&] { return host.player_name(1); }) == "Bea");
+        OA_CHECK(on_host([&] { return host.player_name(3); }) == "Cyd");
+        const auto bea = id_of(1), cyd = id_of(3);
+
+        // A guest's click asks nothing, and a guest cannot put anybody out.
+        for (auto& [name, guest] : guests)
+            for (uint8_t seat = 0; seat < 4; ++seat) {
+                OA_CHECK(!guest->may_reject(seat));
+                if (!guest->own_seat(seat))
+                    OA_CHECK(guest->click_name(seat, guest_names) == RowClick::none);
+                const auto id = guest->game().players[seat].directplay_id;
+                OA_CHECK(guest->reject_player(id).empty());
+            }
+        // The host is asked about anybody but its own players. The click alone changes nothing.
+        on_host([&] {
+            OA_CHECK(!host.may_reject(0) && host.click_name(0, names) == RowClick::none);
+            for (const uint8_t seat : {1, 2, 3})
+                OA_CHECK(host.may_reject(seat) && host.click_name(seat, names) == RowClick::ask);
+            OA_CHECK(!host.may_reject(4) && !host.may_reject(8));
+        });
+        OA_CHECK(until("the room as it was", [&] { return settled(4); }));
+
+        OA_CHECK(reject(bea));
+        if (!until("Bea out of the room", [&] { return ended["Bea"] != "" && settled(2); }))
+            return false;
+        OA_CHECK(guests["Bea"]->rejected() && !guests["Bea"]->creator_left());
+        OA_CHECK(ended["Cyd"].empty() && !guests["Cyd"]->rejected());
+        // The record names the player and says why: 1, the original's reason for a host's answer.
+        std::string record = "19";
+        for (int shift = 0; shift < 32; shift += 8) {
+            char byte[3];
+            std::snprintf(byte, sizeof byte, "%02x", (bea >> shift) & 255U);
+            record += byte;
+        }
+        const std::regex sent("Kingdoms sent frame [0-9a-f]*" + record + "01");
+        OA_CHECK(on_host([&] { return std::regex_search(host_log.str(), sent); }));
+        const auto free = [&](const LanRoom& room, std::string_view name) {
+            for (uint8_t seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat)
+                if (room.game().players[seat].occupied && room.player_name(seat) == name)
+                    return false;
+            return true;
+        };
+        on_host([&] {
+            OA_CHECK(!host.game().players[1].occupied && !host.closed(1));
+            OA_CHECK(!host.game().players[2].occupied && !host.closed(2));
+        });
+        // Bea's machine is still in the session. Nobody seats them again meanwhile, nor
+        // once it has gone.
+        const auto stays = [&] {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);
+            return until("a quiet room", [&] {
+                OA_CHECK(host.game().player_count == 2 && free(host, "Bea"));
+                OA_CHECK(free(*guests["Cyd"], "Bea"));
+                return std::chrono::steady_clock::now() > end && settled(2);
+            });
+        };
+        OA_CHECK(stays());
+        guests.erase("Bea");
+        OA_CHECK(stays());
+        // An answer that comes after the player has gone puts nobody out.
+        OA_CHECK(reject(bea) && stays());
+
+        // The next guest takes the row, and the host can put out whoever has it.
+        if (!join("Dee", 114, 3))
+            return false;
+        OA_CHECK(on_host([&] { return host.player_name(1); }) == "Dee");
+        OA_CHECK(reject(id_of(1)));
+        if (!until("Dee out of the room", [&] { return ended["Dee"] != "" && settled(2); }))
+            return false;
+        // The last guest out leaves the host waiting for the next one.
+        OA_CHECK(reject(cyd));
+        if (!until("Cyd out of the room", [&] {
+                return ended["Cyd"] != "" && host.stage() == LanStage::waiting;
+            }))
+            return false;
+        OA_CHECK(guests["Dee"]->rejected() && guests["Cyd"]->rejected());
+        guests.clear();
+        OA_CHECK(on_host([&] { return host.game().player_count; }) == 1);
+        return join("Eve", 115, 2) && on_host([&] { return host.player_name(1); }) == "Eve";
+    };
+    OA_CHECK(play_through());
+    stop = true;
+    pump.join();
+}
+
 /// Both players of a room seat computer players. Each machine runs its own, and
 /// every machine sees the same four players, in two groups, one for each machine.
 ///
@@ -1867,6 +2031,7 @@ int main() {
     a_listed_game_shows_its_new_map();
     four_players_settle_the_room();
     a_lone_host_sets_up_its_room();
+    a_host_puts_guests_out();
     two_players_seat_computers();
     guest_announces_the_advertised_address();
     rooms_say_what_they_play();

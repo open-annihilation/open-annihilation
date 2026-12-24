@@ -36,6 +36,7 @@
 #include "oa/kingdoms/session/recording/game_file.hpp"
 #include "oa/kingdoms/netgame/lobby/roster.hpp"
 #include "oa/kingdoms/netgame/lobby/seats.hpp"
+#include "oa/kingdoms/netgame/lobby/selection.hpp"
 #include "oa/kingdoms/sim/combat.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/core/remote.hpp"
@@ -50,6 +51,7 @@
 #include "oa/kingdoms/sim/orders/construction_orders.hpp"
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/messages.hpp"
+#include "oa/kingdoms/ui/frontend/screens.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room_controls.hpp"
@@ -298,6 +300,12 @@ struct LanRoom::Room : MatchState {
     bool hold_wire{};
     bool load_screen{true};
     bool creator_left{};
+    bool rejected{};                     ///< the host put this guest out of the open room
+    std::optional<uint32_t> rejecting{}; ///< whom the host puts out once the room is settled
+    // Other machines' players who were taken out of the open room, until the message that
+    // they left the session is read. Nobody seats them again or listens to them meanwhile.
+    // The next player to join after that message can have the same id.
+    std::vector<uint32_t> unseated{};
     lobby::ColourOwners owners{};
     // The agreement with each Open Annihilation player. It travels only
     // between two such machines, each record alone in its frame: the host
@@ -592,6 +600,12 @@ struct LanRoom::Room : MatchState {
         return seat_limit;
     }
 
+    /// @return true for the id of a player who was taken out of the room and is not known to
+    /// have left the session
+    bool was_unseated(uint32_t id) const {
+        return std::ranges::find(unseated, id) != unseated.end();
+    }
+
     /// @return true for the seat of another player who is still in the match
     bool other_player(uint8_t slot) const {
         if (slot == local || slot >= seat_limit || departed[slot])
@@ -736,7 +750,7 @@ struct LanRoom::Room : MatchState {
             ) != wire::transport_result::ok)
             return false;
         for (const auto id : found) {
-            if (id == local_id || seat_of(id) != seat_limit)
+            if (id == local_id || seat_of(id) != seat_limit || was_unseated(id))
                 continue;
             const bool first = !remote_id;
             if (free_seat() == seat_limit) {
@@ -885,6 +899,31 @@ struct LanRoom::Room : MatchState {
         stage = LanStage::opening;
         began = sock::host_now_ms(&socket);
         return flush();
+    }
+
+    /// Puts out the player the host rejected, together with the computers of their machine.
+    /// A room that is settling again, for a guest who just joined, does it once it has settled.
+    /// @return false when the others could not be told
+    bool carry_out_rejection() {
+        if (!rejecting || !rows_open())
+            return true;
+        int32_t seat = seat_of(*std::exchange(rejecting, std::nullopt));
+        // They may have left while the host was asked.
+        if (!other_player(static_cast<uint8_t>(seat)))
+            return true;
+        constexpr int32_t confirmed = 1;
+        // One thread draws the room and changes it, so the display has no lock to take.
+        ui::frontend::screens::ScreenHooks screen{};
+        screen.text_lock = [](void*) { return oa_ref32{}; };
+        screen.text_acquire = [](void*, oa_ref32) {};
+        screen.text_release = [](void*, oa_ref32) {};
+        lobby::net_reject_selected_seat(match, seat, confirmed, screen);
+        // Those who are put out hear of it before a host who is now alone stops sending.
+        if (!flush())
+            return false;
+        if (!remote_id)
+            stage = LanStage::waiting;
+        return reopen();
     }
 
     static KingdomsPlayerInfo* info_for(void* context, oa_ref32 reference) {
@@ -1228,7 +1267,12 @@ struct LanRoom::Room : MatchState {
             if (room.expired())
                 room.failed = true;
         };
-        hooks.drop = [](void* ctx, uint32_t id) { static_cast<Room*>(ctx)->drop_seat(id); };
+        hooks.drop = [](void* ctx, uint32_t id) {
+            auto& room = *static_cast<Room*>(ctx);
+            if (room.stage < LanStage::starting && room.other_player(room.seat_of(id)))
+                room.unseated.push_back(id);
+            room.drop_seat(id);
+        };
         hooks.notice_text =
             [](void* ctx, const KingdomsPlayer& seat, bool mismatch) -> std::string_view {
             auto& room = *static_cast<Room*>(ctx);
@@ -1241,6 +1285,12 @@ struct LanRoom::Room : MatchState {
         hooks.connection_notice = [](void* ctx, bool last_peer) {
             if (last_peer)
                 static_cast<Room*>(ctx)->failed = true;
+        };
+        hooks.update = [](void* ctx, int32_t event, uint8_t audience) {
+            auto& room = *static_cast<Room*>(ctx);
+            (void)netgame::match_status::net_submit_match_report(
+                room.reports, event, audience, room.report_hooks
+            );
         };
         hooks.refresh = [](void* ctx) {
             auto& room = *static_cast<Room*>(ctx);
@@ -1410,6 +1460,11 @@ struct LanRoom::Room : MatchState {
             const auto slot = seat_of(id);
             if (slot == seat_limit)
                 return;
+            // A guest who is put out leaves the whole room, so its rows no longer matter.
+            if (!hosting && id == local_id) {
+                rejected = true;
+                return;
+            }
             out << "Kingdoms " << (remote_computer[slot] ? "computer " : "player ")
                 << game.players[slot].name << " left the room.\n";
             remote_computer[slot] = false;
@@ -2013,6 +2068,8 @@ struct LanRoom::Room : MatchState {
                 wire::dplay::decode_player_destroyed_image(packet.data(), size, &player) &&
                 player.player_type == wire::dplay::system_message::player_type_player;
             const auto slot = destroyed ? seat_of(player.id) : seat_limit;
+            if (destroyed)
+                std::erase(unseated, player.id);
             // Anybody but the host can leave the open room, which the others stay in. A host
             // who is then alone waits for the next guest.
             if (open_room && other_player(slot) && slot != host_seat) {
@@ -2048,7 +2105,7 @@ struct LanRoom::Room : MatchState {
             }
             return !socket.engine.session_lost;
         }
-        if (own_player(connection.recv_from))
+        if (own_player(connection.recv_from) || was_unseated(connection.recv_from))
             return true;
         if (recorder)
             recorder->received(game.sim_tick, connection.recv_from, connection.recv_to, arrived);
@@ -2057,9 +2114,9 @@ struct LanRoom::Room : MatchState {
         // guest: keep them until it does.
         if (open_room && !admit(false))
             return false;
-        if (open_room && seat_of(connection.recv_from) == seat_limit &&
-            own_player(connection.recv_to) && size > wire::frame_header_bytes &&
-            early.size() < seat_limit) {
+        if ((open_room || stage == LanStage::waiting) &&
+            seat_of(connection.recv_from) == seat_limit && own_player(connection.recv_to) &&
+            size > wire::frame_header_bytes && early.size() < seat_limit) {
             early.push_back(
                 {connection.recv_from, connection.recv_to, {packet.begin(), packet.begin() + size}}
             );
@@ -2304,6 +2361,11 @@ struct LanRoom::Room : MatchState {
     /// transition before waiting for another packet.
     bool advance() {
         if (stage == LanStage::waiting) {
+            // Those a host put out can still be sending. The host reads on until they have
+            // left, so that nothing of theirs is taken for the next guest's.
+            for (wire_empty = false; !unseated.empty() && !wire_empty;)
+                if (!receive(0))
+                    return false;
             if (!admit())
                 return false;
             if (!remote_id)
@@ -2318,6 +2380,10 @@ struct LanRoom::Room : MatchState {
             return false;
         if (!receive())
             return false;
+        if (rejected) {
+            problem = "The host put this player out of the battle room.";
+            return false;
+        }
         if (joined && stage > LanStage::opening && stage < LanStage::starting) {
             stage = LanStage::opening;
             began = sock::host_now_ms(&socket);
@@ -2734,6 +2800,8 @@ std::string LanRoom::poll(bool interactive) {
     if (!room->advance())
         return room->problem.empty() ? "The players could not agree on the Kingdoms battle room."
                                      : room->problem;
+    if (!room->carry_out_rejection())
+        return "Could not tell the players who was put out of the room.";
     if (stage() >= LanStage::seated && stage() < LanStage::starting)
         room->ping_room();
     return {};
@@ -2853,6 +2921,20 @@ bool LanRoom::may_start() const {
     return room->hosting && stage() == LanStage::ready;
 }
 
+bool LanRoom::may_reject(uint8_t seat) const {
+    return room->hosting && !options_locked() && room->other_player(seat);
+}
+
+std::string LanRoom::reject_player(uint32_t id) {
+    auto& r = *room;
+    if (!may_reject(r.seat_of(id)))
+        return {};
+    r.rejecting = id;
+    if (!r.carry_out_rejection())
+        return "Could not tell the players who was put out of the room.";
+    return {};
+}
+
 RowClick LanRoom::click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& names) {
     using ui::screens_skirmish::NameClick;
     auto& r = *room;
@@ -2862,7 +2944,7 @@ RowClick LanRoom::click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& 
         return r.close_seat(seat, false) ? RowClick::changed : RowClick::failed;
     switch (ui::screens_skirmish::click_name(r.game.players[seat])) {
     case NameClick::none:
-        return RowClick::none;
+        return may_reject(seat) ? RowClick::ask : RowClick::none;
     case NameClick::clear:
         // The other players hear that it leaves, and the drop frees its seat.
         if (stage() == LanStage::waiting)
@@ -3467,6 +3549,10 @@ bool LanRoom::load_screen_open() const {
 
 bool LanRoom::creator_left() const {
     return room->creator_left;
+}
+
+bool LanRoom::rejected() const {
+    return room->rejected;
 }
 
 void LanRoom::send_ping() {

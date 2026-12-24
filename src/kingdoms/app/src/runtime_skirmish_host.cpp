@@ -339,9 +339,10 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
         setup::show_seat(*row, shown);
         for (auto& part : row->children) {
             const auto& name = part.name.text;
-            // A click on a name seats a computer player, or removes this machine's own.
+            // A click on a name seats a computer player, removes this machine's own, or asks
+            // the host about putting another player out.
             if (same_name(name, "PlayerName"))
-                part.hittable = !seated || room.own_seat(slot);
+                part.hittable = !seated || room.own_seat(slot) || room.may_reject(slot);
             else if (same_name(name, "PlayerReady"))
                 part.hittable = slot == room.game().local_seat && !info.host;
             else if (same_name(name, "PlayerPing"))

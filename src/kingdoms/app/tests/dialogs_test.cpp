@@ -1160,7 +1160,8 @@ void network_room(const fs::path& folder, bool hosting, bool war_room = false) {
         return;
     for (const auto* empty : std::span(names).subspan(2))
         OA_CHECK(reads(*empty) == reads(*names[2]) && empty->hittable);
-    OA_CHECK(names[0]->hittable && !names[1]->hittable);
+    // Only a host has something to do with another player's name.
+    OA_CHECK(names[0]->hittable && names[1]->hittable == hosting);
     OA_CHECK(reads(*names[0]) == (hosting ? "Host" : "Join"));
     OA_CHECK(reads(*names[1]) == (hosting ? "Join" : "Host"));
     OA_CHECK(reads(*sides[0]) == "Aramon" && reads(*sides[1]) == "Taros");
@@ -2355,6 +2356,87 @@ void map_box_and_war_room_match(const fs::path& folder) {
     part_matches(game, "The War Room's room", {0, 0, 640, 448}, own_war_room);
 }
 
+/// The box a rejection opens in each language of the game.
+struct RejectionPicture {
+    const char* language{};
+    uint64_t question{}; ///< what the host is asked
+    uint64_t notice{};   ///< what the player who was put out is told
+};
+
+/// Digests of the original game's own boxes, three copies of it in one room.
+constexpr RejectionPicture rejection_pictures[]{
+    {"english", 0x4a9dd341bb4a9185, 0xade4f75e01e7dad7},
+    {"german", 0xc89d96876a3a73c7, 0x779166bb4a60eb5c},
+    {"french", 0x4df2e36b2817726c, 0x1067ef004ae9c8bf},
+    {"italian", 0xfcb890aca50a74e3, 0xe72b0633243085b6},
+    {"spanish", 0x4a589857de563542, 0xba4e11ac9df295ca},
+};
+/// The place of a message box, clear of the pointer.
+constexpr std::array<int32_t, 4> message_part{80, 145, 560, 344};
+
+/// A host who clicks another player's name is asked whether to put them out, in a box that is
+/// the original's to the pixel in every language. Cancel and Escape leave the room as it was.
+/// A guest who clicks a name is asked nothing.
+void rejection_is_asked(const fs::path& folder) {
+    std::ostringstream log;
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    game.match_ticks = 1;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    bind_lan(game);
+    fixture::bind_chat_font(game.session, *game.store);
+    fixture::bind_measures(game.session, *game.store);
+    const auto send = [&](const MenuEvent& event) {
+        game.cinema.input.push_back(event);
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    const auto click = [&](int x, int y) {
+        for (const auto kind : {Kind::move, Kind::press, Kind::release})
+            send({kind, x, y});
+    };
+    click(518, 300);
+    const auto open = [&](bool hosting, const char* language) {
+        game.options.set_text("InterfaceOptions", "Language", language);
+        show_interface_language(game);
+        game.computer_names.reset();
+        game.lan = std::make_unique<LanRoom>(hosting, log);
+        seat_players(*game.lan, hosting, 2, "abnar's terrace");
+        OA_CHECK(runtime_calls::open_room(game));
+    };
+    // The room has no other machine to poll, so it is settled for the click alone.
+    const auto click_name = [&](uint8_t row) {
+        LoadProbe::reach(*game.lan, LanStage::seated);
+        const bool changed = runtime_calls::click_room_name(game, row);
+        LoadProbe::reach(*game.lan, LanStage::idle);
+        return changed;
+    };
+    for (const auto& picture : rejection_pictures) {
+        open(true, picture.language);
+        OA_CHECK(click_name(1) && game.requester != nullptr);
+        send({Kind::move, 115, 117});
+        part_matches(
+            game, std::string("The question in ") + picture.language, message_part, picture.question
+        );
+        click(140, 310);
+        OA_CHECK(!game.requester && game.room_open() && !game.asked_player);
+        OA_CHECK(click_name(1) && game.requester != nullptr);
+        send({Kind::key, 0, 0, menu_keys::escape});
+        OA_CHECK(!game.requester && game.room_open());
+        OA_CHECK(game.lan->game().players[1].occupied && game.lan->player_name(1) == "Kirenna");
+        // The host's own name asks nothing either.
+        OA_CHECK(!click_name(0) && !game.requester && game.room_open());
+    }
+    open(false, "english");
+    for (const uint8_t row : {0, 1})
+        OA_CHECK(!click_name(row));
+    OA_CHECK(!game.requester && game.room_open() && game.problem.empty());
+}
+
 /// Every word of the three rooms can be read in every language the game ships: none is cut and
 /// none stands over another word, a lamp, a slider or a button.
 void rooms_read_in_every_language(const fs::path& folder) {
@@ -2528,6 +2610,84 @@ void host_leaves(const fs::path& folder) {
         send({kind, 500, 310});
     OA_CHECK(!game.requester && !game.lan && !game.room_open());
     OA_CHECK(game.oa_screens->screen_id() == "selectgame");
+}
+
+/// A guest whom the host puts out is told so over the room, in a box that is the original's to
+/// the pixel in every language, and the answer leads to the game list. The next guest takes
+/// the row they had.
+void rejected_guest_is_told(const fs::path& folder) {
+    const auto address = tests::loopback_address;
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    bind_lan(game);
+    fixture::bind_chat_font(game.session, *game.store);
+    fixture::bind_measures(game.session, *game.store);
+    const auto send = [&](const MenuEvent& event) {
+        game.cinema.input.push_back(event);
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    const auto click = [&](int x, int y) {
+        for (const auto kind : {Kind::move, Kind::press, Kind::release})
+            send({kind, x, y});
+    };
+    click(518, 300);
+    std::ostringstream host_log, guest_log;
+    std::atomic<bool> reject{}, leave{};
+    std::thread hosting([&] {
+        LanRoom host(true, host_log);
+        OA_CHECK(host.name("Elsin", "Rejecting") && host.addresses(address(87), ""));
+        std::string error = host.connect();
+        while (error.empty() && !leave) {
+            error = host.poll(true);
+            if (error.empty() && reject.exchange(false)) {
+                OA_CHECK(host.player_name(1) == "Kirenna");
+                error = host.reject_player(host.game().players[1].directplay_id);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        OA_CHECK(error.empty());
+    });
+    const auto until = [&](auto done) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (!done() && std::chrono::steady_clock::now() < deadline) {
+            (void)runtime_calls::poll_room(game);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return done();
+    };
+    for (const auto& picture : rejection_pictures) {
+        game.headless = true;
+        game.options.set_text("InterfaceOptions", "Language", picture.language);
+        show_interface_language(game);
+        game.computer_names.reset();
+        game.lan = std::make_unique<LanRoom>(false, guest_log);
+        auto& guest = *game.lan;
+        OA_CHECK(guest.name("Kirenna", "Rejecting") && guest.addresses(address(86), address(87)));
+        for (int attempt = 0; attempt < 40 && !guest.selection(); ++attempt)
+            OA_CHECK(guest.search().empty());
+        OA_CHECK(guest.selection() != nullptr && guest.connect().empty());
+        game.headless = false;
+        OA_CHECK(until([&] { return guest.stage() == LanStage::seated; }));
+        OA_CHECK(runtime_calls::open_room(game) && game.room_open());
+        reject = true;
+        OA_CHECK(until([&] { return game.requester != nullptr; }));
+        OA_CHECK(guest.rejected() && !guest.creator_left());
+        send({Kind::move, 115, 117});
+        part_matches(
+            game, std::string("The notice in ") + picture.language, message_part, picture.notice
+        );
+        click(500, 310);
+        OA_CHECK(!game.requester && !game.lan && !game.room_open());
+        OA_CHECK(game.oa_screens->screen_id() == "selectgame");
+    }
+    leave = true;
+    hosting.join();
 }
 
 /// Hosts from the menus. The host is alone in the room and it is the room all the
@@ -2977,10 +3137,12 @@ int main(int argc, char** argv) {
     network_room(folder, false, true);
     room_pictures_match(folder);
     map_box_and_war_room_match(folder);
+    rejection_is_asked(folder);
     rooms_read_in_every_language(folder);
 #if defined(__linux__)
     lone_room(folder);
     host_leaves(folder);
+    rejected_guest_is_told(folder);
 #endif
     room(folder, argc == 3 && std::string_view(argv[1]) == "--capture" ? argv[2] : "");
     modal(folder, scratch);

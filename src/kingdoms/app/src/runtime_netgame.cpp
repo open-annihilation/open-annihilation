@@ -845,15 +845,35 @@ bool click_room_name(Runtime& runtime, uint8_t row) {
              runtime.computer_names->label(host ? "ADD_PLAYER_HOST" : "ADD_PLAYER_JOINER"),
              runtime.options.language()}
         );
+    case RowClick::ask:
+        if (!show_message(
+                runtime,
+                {"okcancel",
+                 runtime.computer_names->label("CREATOR_REJECT_PLAYER"),
+                 runtime.options.language()}
+            ))
+            return false;
+        runtime.asked_player = lan.game().players[row].directplay_id;
+        return true;
     case RowClick::failed:
         break;
     }
     return connection_error(runtime, "Could not send the computer player's settings.");
 }
 
-/// Tells a guest over the room that its host has left. The answer leads to the game list.
+bool answer_rejection(Runtime& runtime, uint32_t player, int32_t choice) {
+    constexpr int32_t ok = 1;
+    if (choice != ok)
+        return false;
+    if (auto error = runtime.lan->reject_player(player); !error.empty())
+        return connection_error(runtime, std::move(error));
+    return open_room(runtime);
+}
+
+/// Tells a guest over the room that its host has left, or has put them out. The answer
+/// leads to the game list.
 /// @return false when nobody is there to read it, or the War Room has its own way out
-static bool show_creator_left(Runtime& runtime) {
+static bool show_room_closed(Runtime& runtime) {
     if (runtime.headless || runtime.war_room_launch_active || !runtime.computer_names)
         return false;
     drop_message(runtime);
@@ -864,13 +884,18 @@ static bool show_creator_left(Runtime& runtime) {
     }
     return show_message(
         runtime,
-        {"ok", runtime.computer_names->label("CREATOR_WENT_AWAY"), runtime.options.language()}
+        {"ok",
+         runtime.computer_names->label(
+             runtime.lan->rejected() ? "CREATOR_REJECTED_YOU" : "CREATOR_WENT_AWAY"
+         ),
+         runtime.options.language()}
     );
 }
 
 bool poll_room(Runtime& runtime) {
     if (!runtime.lan || runtime.lan->stage() < LanStage::waiting ||
-        runtime.lan->stage() >= LanStage::catalogue || runtime.lan->creator_left())
+        runtime.lan->stage() >= LanStage::catalogue || runtime.lan->creator_left() ||
+        runtime.lan->rejected())
         return false;
     auto& lan = *runtime.lan;
     const auto before = lan.stage();
@@ -879,7 +904,7 @@ bool poll_room(Runtime& runtime) {
     if (before != LanStage::starting) {
         do {
             if (auto error = lan.poll(!runtime.headless); !error.empty())
-                return lan.creator_left() && show_creator_left(runtime)
+                return (lan.creator_left() || lan.rejected()) && show_room_closed(runtime)
                            ? true
                            : connection_error(runtime, std::move(error));
         } while (

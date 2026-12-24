@@ -111,8 +111,9 @@ enum class LanPace : uint8_t {
 
 /// What became of a click on the name in a battle-room row.
 enum class RowClick : uint8_t {
-    none,    ///< the row is another player's or this player's own, or the room is still settling
+    none,    ///< the row has nothing to change for this player, or the room is still settling
     changed, ///< a computer player was seated or removed
+    ask,     ///< the host is to be asked whether to put this player out
     full,    ///< the session has no place for another player
     failed,  ///< the change could not be sent
 };
@@ -340,11 +341,22 @@ class LanRoom {
     /// empty row seats a computer player that this machine runs, and the name of
     /// such a player removes it. Any player may seat computers. The room then
     /// settles again, and a guest who was ready no longer is. A row the host
-    /// empties is closed until the host clicks it again.
+    /// empties is closed until the host clicks it again. The name of another
+    /// machine's player changes nothing yet: the host is asked about it first.
     /// @param seat the row, from 0
     /// @param[in,out] names the installed names of computer players
     /// @return what became of the click
     [[nodiscard]] RowClick click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& names);
+    /// Tells whether this machine's player can put the player of a row out of the room:
+    /// a host can, unless a launch locks the options, and only another machine's player.
+    /// @param seat the row, from 0
+    [[nodiscard]] bool may_reject(uint8_t seat) const;
+    /// Puts another machine's player out of the open room. A person leaves with the
+    /// computer players of their machine. They are told, the others see them go, and the
+    /// rows are free again. A room that is settling does it as soon as it has settled.
+    /// @param id the player's session id; one who has left since changes nothing
+    /// @return empty on success or the reason the others could not be told
+    [[nodiscard]] std::string reject_player(uint32_t id);
     /// @param seat playing seat index
     /// @return the seat's current team mark (`0..3` or `4` for no team)
     [[nodiscard]] uint8_t seat_team(uint8_t seat) const;
@@ -513,6 +525,8 @@ class LanRoom {
     /// @return true when the advertising machine left the open room, or left before the load
     /// screen closed
     [[nodiscard]] bool creator_left() const;
+    /// @return true once the host has put this guest out of the open room
+    [[nodiscard]] bool rejected() const;
     /// @return the stage reached by both the connection and room controls
     [[nodiscard]] LanStage stage() const;
     /// @return the current compatible row, or null if there is no selection

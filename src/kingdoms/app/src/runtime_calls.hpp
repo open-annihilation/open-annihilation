@@ -1008,11 +1008,20 @@ bool drive_war_room_launch(Runtime& runtime);
 
 /// Applies a click on the name in a row of the open network room: an empty row
 /// seats a computer player, and a computer player of this machine leaves its row.
+/// A host who clicks another player is asked whether to put them out.
 ///
 /// @param[in,out] runtime the run, with its room open
 /// @param row the row, from 0
 /// @return true when the frame changed
 bool click_room_name(Runtime& runtime, uint8_t row);
+
+/// Applies the answer to that question, once its message is gone.
+///
+/// @param[in,out] runtime the run, with its room open
+/// @param player the session id of the player the host was asked about
+/// @param choice the answer: 1 for OK, which puts the player out
+/// @return true when the frame changed
+bool answer_rejection(Runtime& runtime, uint32_t player, int32_t choice);
 
 /// A scripted match spends no frame budget while waiting for the other process.
 bool poll_room(Runtime& runtime);
