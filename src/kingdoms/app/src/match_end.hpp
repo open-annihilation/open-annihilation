@@ -44,6 +44,10 @@ class MatchEnd {
     /// The displayed panel, with current scores and button faces.
     [[nodiscard]] formats::gui::Widget view();
 
+    /// The result panel's file under guis, without its folder and extension,
+    /// such as Defeat. Empty until the panel opens.
+    [[nodiscard]] std::string panel_name() const;
+
     /// True when Proceed has closed a skirmish's result panel, which goes back to its room.
     [[nodiscard]] bool room_asked() const { return room.current && result_closed(); }
 

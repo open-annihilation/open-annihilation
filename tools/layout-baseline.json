@@ -80,11 +80,6 @@
     },
     {
       "from": "src/app/automation",
-      "to": "src/totala/netgame",
-      "reason": "this shared module still includes or links the game module"
-    },
-    {
-      "from": "src/app/automation",
       "to": "src/totala/present",
       "reason": "this shared module still includes or links the game module"
     },

@@ -20,22 +20,6 @@ namespace {
 
 namespace mp = oa::ui::frontend_multiplayer;
 
-// Every kind of event, in the order subscribe's answer lists them.
-constexpr EventKindName kEventKinds[] = {
-    {event_kind::screen, "screen"},
-    {event_kind::player, "player"},
-    {event_kind::ready, "ready"},
-    {event_kind::chat, "chat"},
-    {event_kind::loaded, "loaded"},
-    {event_kind::match, "match"},
-    {event_kind::pause, "pause"},
-    {event_kind::speed, "speed"},
-    {event_kind::alliance, "alliance"},
-    {event_kind::transfer, "transfer"},
-    {event_kind::game_over, "game_over"},
-    {event_kind::focus, "focus"},
-};
-
 // The name the endpoint gives the screen a match is played on.
 constexpr std::string_view kMatchScreen = "match";
 // Game.sim_run_flags: the match is paused.
@@ -47,59 +31,6 @@ constexpr uint32_t kFullProgress = 100;
 constexpr std::string_view kSenderOpen = "<";
 constexpr std::string_view kSenderClose = "> ";
 constexpr std::string_view kSenderTo = "->";
-
-/// Starts an event when the hooks want its kind.
-///
-/// @param hooks where events go
-/// @param kind the kind's bit
-/// @return the event, its object open, or nothing when it is not wanted
-std::optional<JsonWriter> begin_event(const EventHooks& hooks, uint32_t kind) {
-    if (hooks.wanted == nullptr || hooks.begin == nullptr || hooks.send == nullptr ||
-        !hooks.wanted(hooks.context, kind))
-        return std::nullopt;
-    for (const EventKindName& named : kEventKinds)
-        if (named.kind == kind)
-            return hooks.begin(hooks.context, named.name);
-    return std::nullopt;
-}
-
-/// Sends an event begun with begin_event.
-///
-/// @param hooks where events go
-/// @param[in,out] event the event; its object is closed
-void send_event(const EventHooks& hooks, JsonWriter& event) {
-    hooks.send(hooks.context, event);
-}
-
-/// Sends a screen event.
-///
-/// @param hooks where events go
-/// @param name the screen shown
-/// @param previous the screen shown before; null when none is named
-/// @param dialogs the dialogs over the screen, in their order
-void send_screen(
-    const EventHooks& hooks,
-    std::string_view name,
-    const std::string* previous,
-    std::span<const std::string> dialogs
-) {
-    auto event = begin_event(hooks, event_kind::screen);
-    if (!event)
-        return;
-    event->key("name");
-    event->string(name);
-    event->key("previous");
-    if (previous != nullptr)
-        event->string(*previous);
-    else
-        event->null();
-    event->key("dialogs");
-    event->begin_array();
-    for (const std::string& dialog : dialogs)
-        event->string(dialog);
-    event->end_array();
-    send_event(hooks, *event);
-}
 
 /// Sends a chat event for a line of a chat ring, when the line is a chat
 /// line ("<Name> text" or "<Name->To> text").
@@ -119,7 +50,7 @@ void send_chat(const EventHooks& hooks, std::string_view where, std::string_view
         to = from.substr(arrow + kSenderTo.size());
         from = from.substr(0, arrow);
     }
-    auto event = begin_event(hooks, event_kind::chat);
+    auto event = begin_wanted_event(hooks, event_kind::chat);
     if (!event)
         return;
     event->key("where");
@@ -132,7 +63,7 @@ void send_chat(const EventHooks& hooks, std::string_view where, std::string_view
     }
     event->key("text");
     event->string(line.substr(close + kSenderClose.size()));
-    send_event(hooks, *event);
+    hooks.send(hooks.context, *event);
 }
 
 /// Sends a player event: a seat of the battle room taken or left.
@@ -144,7 +75,7 @@ void send_chat(const EventHooks& hooks, std::string_view where, std::string_view
 void send_seat(
     const EventHooks& hooks, std::string_view change, uint8_t slot, std::string_view name
 ) {
-    auto event = begin_event(hooks, event_kind::player);
+    auto event = begin_wanted_event(hooks, event_kind::player);
     if (!event)
         return;
     event->key("change");
@@ -153,20 +84,7 @@ void send_seat(
     event->integer(slot);
     event->key("name");
     event->string(name);
-    send_event(hooks, *event);
-}
-
-/// Sends a match event.
-///
-/// @param hooks where events go
-/// @param change "started" or "ended"
-void send_match(const EventHooks& hooks, std::string_view change) {
-    auto event = begin_event(hooks, event_kind::match);
-    if (!event)
-        return;
-    event->key("change");
-    event->string(change);
-    send_event(hooks, *event);
+    hooks.send(hooks.context, *event);
 }
 
 /// Compares the battle room with what the watch saw of it last.
@@ -207,14 +125,14 @@ void watch_room(EventWatch& watch, mp::Lobby* lobby, const EventHooks& hooks) {
         const bool ready = info != nullptr && (info->options & mp::option::ready) != 0;
         if (ready != seat.ready) {
             seat.ready = ready;
-            if (auto event = begin_event(hooks, event_kind::ready)) {
+            if (auto event = begin_wanted_event(hooks, event_kind::ready)) {
                 event->key("slot");
                 event->integer(slot);
                 event->key("name");
                 event->string(name);
                 event->key("ready");
                 event->boolean(ready);
-                send_event(hooks, *event);
+                hooks.send(hooks.context, *event);
             }
         }
     }
@@ -260,14 +178,14 @@ void watch_match(EventWatch& watch, std::string_view screen, const EventHooks& h
     watch.results = match_results(*watch.match);
     if (!watch.match_started && screen == kMatchScreen) {
         watch.match_started = true;
-        send_match(hooks, "started");
+        send_match_change(hooks, "started");
     }
     for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
         const oa::Player& player = game.players[slot];
         if (!player_seated(player) || player.load_progress == watch.load_progress[slot])
             continue;
         watch.load_progress[slot] = player.load_progress;
-        if (auto event = begin_event(hooks, event_kind::loaded)) {
+        if (auto event = begin_wanted_event(hooks, event_kind::loaded)) {
             event->key("player");
             event->string(game_text(player.name, sizeof player.name));
             event->key("slot");
@@ -276,25 +194,17 @@ void watch_match(EventWatch& watch, std::string_view screen, const EventHooks& h
             event->integer(player.load_progress);
             event->key("local");
             event->boolean(player.status == OA_PLAYER_STATUS_LOCAL);
-            send_event(hooks, *event);
+            hooks.send(hooks.context, *event);
         }
     }
     const bool paused = (game.sim_run_flags & kRunFlagPaused) != 0;
     if (paused != watch.paused) {
         watch.paused = paused;
-        if (auto event = begin_event(hooks, event_kind::pause)) {
-            event->key("paused");
-            event->boolean(paused);
-            send_event(hooks, *event);
-        }
+        send_pause(hooks, paused);
     }
     if (game.requested_speed != watch.speed) {
         watch.speed = game.requested_speed;
-        if (auto event = begin_event(hooks, event_kind::speed)) {
-            event->key("speed");
-            event->integer(game.requested_speed);
-            send_event(hooks, *event);
-        }
+        send_speed(hooks, game.requested_speed);
     }
     for (uint8_t from = 0; from < OA_PLAYER_COUNT; ++from) {
         const oa::Player& giver = game.players[from];
@@ -306,7 +216,7 @@ void watch_match(EventWatch& watch, std::string_view screen, const EventHooks& h
             const oa::Player& taker = game.players[to];
             if (from == to || !player_seated(giver) || !player_seated(taker))
                 continue;
-            if (auto event = begin_event(hooks, event_kind::alliance)) {
+            if (auto event = begin_wanted_event(hooks, event_kind::alliance)) {
                 event->key("from");
                 event->string(game_text(giver.name, sizeof giver.name));
                 event->key("from_slot");
@@ -317,13 +227,13 @@ void watch_match(EventWatch& watch, std::string_view screen, const EventHooks& h
                 event->integer(to);
                 event->key("allied");
                 event->boolean(allied != 0);
-                send_event(hooks, *event);
+                hooks.send(hooks.context, *event);
             }
         }
     }
     if (!watch.decided && match_decided(game)) {
         watch.decided = true;
-        if (auto event = begin_event(hooks, event_kind::game_over)) {
+        if (auto event = begin_wanted_event(hooks, event_kind::game_over)) {
             event->key("outcome");
             if (const auto outcome = match_outcome(game))
                 event->string(*outcome);
@@ -338,7 +248,7 @@ void watch_match(EventWatch& watch, std::string_view screen, const EventHooks& h
                 event->null();
             if (watch.results)
                 write_result_fields(*event, *watch.results, false);
-            send_event(hooks, *event);
+            hooks.send(hooks.context, *event);
         }
     }
     const auto head = static_cast<uint16_t>(game.chat_head % OA_CHAT_LINE_COUNT);
@@ -359,13 +269,13 @@ void watch_match(EventWatch& watch, std::string_view screen, const EventHooks& h
 /// @param hooks where events go
 void end_match(EventWatch& watch, const EventHooks& hooks) {
     if (watch.match_started) {
-        auto event = begin_event(hooks, event_kind::match);
+        auto event = begin_wanted_event(hooks, event_kind::match);
         if (event) {
             event->key("change");
             event->string("ended");
             if (watch.results)
                 write_result_fields(*event, *watch.results, true);
-            send_event(hooks, *event);
+            hooks.send(hooks.context, *event);
         }
     }
     watch.match = nullptr;
@@ -375,73 +285,8 @@ void end_match(EventWatch& watch, const EventHooks& hooks) {
 
 } // namespace
 
-std::span<const EventKindName> event_kind_names() noexcept {
-    return kEventKinds;
-}
-
-uint32_t event_kind_named(std::string_view name) noexcept {
-    for (const EventKindName& named : kEventKinds)
-        if (named.name == name)
-            return named.kind;
-    return 0;
-}
-
-/// Sends one focus event when the focused control's name changes.
-///
-/// The first sight stores the name and sends nothing. A later sight with the
-/// same name sends nothing. The stored name moves on even when the event is
-/// not wanted. An empty name is a real change and is written null. A moment
-/// that did not read the focus clears the first sight, and the next one that
-/// does stores the name and sends nothing. The name is already the first
-/// focused control that is shown: a hidden one is left out before it arrives.
-///
-/// @param[in,out] watch what the watch saw last
-/// @param now what the game holds now
-/// @param hooks where events go
-void watch_focus(EventWatch& watch, const Observed& now, const EventHooks& hooks) {
-    if (!now.focus_read) {
-        watch.focus_seen = false;
-        return;
-    }
-    if (!watch.focus_seen) {
-        watch.focus_seen = true;
-        watch.focus_name = now.focus_name;
-        return;
-    }
-    if (now.focus_name == watch.focus_name)
-        return;
-    watch.focus_name = now.focus_name;
-    auto event = begin_event(hooks, event_kind::focus);
-    if (!event)
-        return;
-    event->key("name");
-    if (now.focus_name.empty())
-        event->null();
-    else
-        event->string(now.focus_name);
-    event->key("label");
-    event->string(now.focus_label);
-    event->key("role");
-    event->string(now.focus_role);
-    send_event(hooks, *event);
-}
-
 void watch_events(EventWatch& watch, const Observed& now, const EventHooks& hooks) {
-    if (!watch.seen) {
-        watch.seen = true;
-        watch.screen = now.screen;
-    }
-    if (watch.announce_screen) {
-        watch.announce_screen = false;
-        watch.screen = now.screen;
-        send_screen(hooks, now.screen, nullptr, now.dialogs);
-    } else if (now.screen != watch.screen) {
-        send_screen(hooks, now.screen, &watch.screen, now.dialogs);
-        watch.screen = now.screen;
-    }
-    // The screen is heard before the focus on it, so a change of screen
-    // announces the screen and then the control that opened focused.
-    watch_focus(watch, now, hooks);
+    watch_screen(watch, now, hooks);
     watch_room(watch, now.room, hooks);
     if (now.match != watch.match) {
         if (watch.match != nullptr)
@@ -473,7 +318,7 @@ void watch_loading(
     if (progress == watch.local_load)
         return;
     watch.local_load = progress;
-    auto event = begin_event(hooks, event_kind::loaded);
+    auto event = begin_wanted_event(hooks, event_kind::loaded);
     if (!event)
         return;
     const oa::Player* local = nullptr;
@@ -494,15 +339,7 @@ void watch_loading(
     event->integer(progress);
     event->key("local");
     event->boolean(true);
-    send_event(hooks, *event);
-}
-
-void announce_screen(EventWatch& watch) noexcept {
-    watch.announce_screen = true;
-}
-
-bool screen_event_due(const EventWatch& watch, std::string_view screen) noexcept {
-    return watch.announce_screen || (watch.seen && watch.screen != screen);
+    hooks.send(hooks.context, *event);
 }
 
 } // namespace oa::app::automation

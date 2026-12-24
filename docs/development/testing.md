@@ -953,7 +953,9 @@ prints no such line.
 ### The automation endpoint
 
 The automation endpoint (`--fark`, [src/app/automation](../../src/app/automation/README.md))
-is always built and tested. `automation-protocol` reads the protocol's
+is always built and tested. `native-kingdoms-fark-defeat`, `-victory` and
+`-switch` (`src/kingdoms/app/tests/check_native_fark.py`) drive Kingdoms
+through it. `automation-protocol` reads the protocol's
 test vectors, kept in `src/app/automation/tests/vectors`, and malformed
 input; `automation-protocol-vectors` checks that the vectors are the ones
 their `make_vectors.py` writes; `automation-options` checks the options

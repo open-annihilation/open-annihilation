@@ -11,11 +11,12 @@
 if(OA_BUILD_PLATFORM)
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp
-    src/library_offers.cpp src/runtime_game_surface.cpp src/screen_keys.cpp src/classic_fonts.cpp)
+    src/library_offers.cpp src/runtime_game_surface.cpp src/screen_keys.cpp src/classic_fonts.cpp
+    src/runtime_fark.cpp)
 else()
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp
-    src/runtime_game_surface_none.cpp)
+    src/runtime_game_surface_none.cpp src/runtime_fark_none.cpp)
 endif()
 # The runtime's jobs, one file each, as the other game's runtime is split.
 target_sources(oa-kingdoms-app PRIVATE src/runtime_startup.cpp src/runtime_present.cpp
@@ -121,7 +122,7 @@ if(OA_BUILD_PLATFORM)
   target_link_libraries(oa-kingdoms-app PRIVATE oa-audio-sdl oa-kingdoms-data-defs-misc
     oa-present-card-scene oa-app-card-executor oa-base-float-precision
     oa-app-shell-render-host oa-app-shell-card-picture oa-ui-engine-settings oa-app-shell-folder-open oa-app-shell-web-link oa-app-shell-user-folder
-    oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-platform-screen-reader
+    oa-platform-display-modes-sdl oa-platform-render-probe oa-app-automation-device-events oa-app-automation-endpoint oa-platform-screen-reader
     oa-app-shell-window-surface oa-app-shell-screen oa-app-shell-game-window oa-app-shell-acceleration oa-ui-paint oa-ui-kit
     oa-app-shell-capture oa-app-shell-hardware-cursor oa-app-shell-game-surface oa-app-shell-settings-services oa-app-shell-window-services
     oa-ui-oa-layer oa-ui-library oa-ui-replay-shelf oa-ui-display-layout oa-ui-touch-hud SDL3::SDL3)

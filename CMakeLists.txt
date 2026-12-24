@@ -7222,6 +7222,23 @@ if(BUILD_TESTING AND IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game A
     if(TEST native-kingdoms-console-chat)
       set_tests_properties(native-kingdoms-console-chat PROPERTIES TIMEOUT 600 RUN_SERIAL TRUE)
     endif()
+    # The automation endpoint in one live session: a skirmish lost and a
+    # mission won, each from the main menu and back to it.
+    oa_add_kingdoms_native_check(native-kingdoms-fark-defeat ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_fark.py" defeat
+      --native $<TARGET_FILE:oa-game>)
+    oa_add_kingdoms_native_check(native-kingdoms-fark-victory ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_fark.py" victory
+      --native $<TARGET_FILE:oa-game>)
+    set_tests_properties(native-kingdoms-fark-defeat native-kingdoms-fark-victory
+      PROPERTIES TIMEOUT 600)
+    # The endpoint's client goes on from Total Annihilation to Kingdoms.
+    if(IS_DIRECTORY "${OA_GAME_DIR}")
+      oa_add_kingdoms_native_check(native-kingdoms-fark-switch ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_fark.py" switch
+        --native $<TARGET_FILE:oa-game> --totala-dir "${OA_GAME_DIR}")
+      set_tests_properties(native-kingdoms-fark-switch PROPERTIES TIMEOUT 600)
+    endif()
   endif()
 endif()
 add_subdirectory(src/kingdoms/app/extension)

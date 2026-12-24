@@ -207,9 +207,11 @@ def wait_screen(client, name):
 
 
 class Game:
-    """The running game, whose output the check keeps; arguments are added to its command line."""
+    """The running game, whose output the check keeps; arguments are added to its command line.
 
-    def __init__(self, native, game_dir, workdir, arguments=()):
+    keeps_data is false for a game that takes no --data-dir."""
+
+    def __init__(self, native, game_dir, workdir, arguments=(), keeps_data=True):
         self.lines = []
         self._queue = queue.Queue()
         self.preferences = workdir / "automation.conf"
@@ -224,7 +226,7 @@ class Game:
         command = [*RUNNER, str(native), "--game-dir", str(game_dir), "--skip-intro", "--mute",
                    "--preferences-file", str(self.preferences),
                    "--fark", "--fark-file", str(self.file), *arguments]
-        if "--data-dir" not in arguments:
+        if keeps_data and "--data-dir" not in arguments:
             command[command.index("--fark"):command.index("--fark")] = ["--data-dir", str(data_dir)]
         self.process = subprocess.Popen(
             command,

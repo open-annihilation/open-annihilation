@@ -55,6 +55,8 @@ struct Window::Parts {
     /// True from open() until SDL_Quit() finishes the session this window started.
     bool sdl_started{};
     bool uploaded{};
+    /// Where each frame shown is copied to; null for nowhere.
+    oa::ui::frontend_renderer::Surface* copy_into{};
     /// The devices an input file drives.
     oa::app::automation::ScriptedDevices scripted{};
     /// Whether the renderer's pixel-art scale mode works, once probed.
@@ -163,6 +165,11 @@ struct Window::Parts {
         const CursorOver* over,
         const BattleShown* battle
     );
+
+    /// Copies the window's picture into copy_into, before it is shown.
+    ///
+    /// @param placed where the frame lies, in the window's pixels
+    void copy_picture(const SDL_FRect& placed);
 
     /// Destroys every texture made on the renderer.
     void drop_textures() noexcept;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What the automation endpoint reports of a match and of the battle room,
-// as the match and room requests answer (serve_reports.hpp): the match is
+// as the match and room requests answer (totala_game.hpp): the match is
 // read from its world, as the automation host gives it, and the battle room
 // from the multiplayer screens' own lobby; both are only read.
 #pragma once

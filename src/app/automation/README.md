@@ -170,11 +170,18 @@ shows, the automation host lists its controls (`OaLayer::automation_controls`):
   right up; it may reach past 640. A click at its centre presses the
   control or the part, at every window size.
 
-The endpoint reads the game through the check host (`check_host.hpp`),
+The endpoint reads the running game through one table,
+`ServedGameHooks` (`include/oa/app/automation/served_game.hpp`), which each
+game fills, and `oa-app-automation-endpoint` links no game. A game opens the
+process's endpoint as it starts (`open_serving`, `serving.hpp`) and serves it
+at each stage of its frames. Kingdoms does so in
+[`runtime_fark.cpp`](../../kingdoms/app/src/runtime_fark.cpp).
+
+Total Annihilation fills the table from the check host (`check_host.hpp`),
 the automation host (`automation_host.hpp`), which gives the running
 match's world and its digest, and the multiplayer screens' own lobby
-(`multiplayer_lobby()`), and reaches no `Runtime` member and nothing of
-network play's extension. It never changes the simulation: it leaves null the hooks that
+(`multiplayer_lobby()`) (`totala_game.cpp`), and reaches no `Runtime` member
+and nothing of network play's extension. It never changes the simulation: it leaves null the hooks that
 could take over a simulation step, resources, a departing player or a
 close request, and the one that tells the session's kind. Nothing of it
 goes to other machines, and it has no request that reads or writes files,
@@ -182,11 +189,12 @@ starts programs or reaches the network.
 
 ### The shared core
 
-`oa-app-automation-core` holds what this endpoint and the MCP server share:
-the control listing, input injection, frame capture and its encoding, and
-the events learned by comparing what the game holds from frame to frame.
-The endpoint's handlers call it. A `--fark` answer is still the handler's,
-and gains nothing but `screen`'s `hovered`.
+`oa-app-automation-core` holds what this endpoint and the MCP server share
+of Total Annihilation: the control listing, the screens' names, and the
+events learned by comparing what the game holds from frame to frame. It
+links `oa-app-automation-endpoint`, whose input pushing and frame limits the
+MCP server uses too. A `--fark` answer is still the handler's, and gains
+nothing but `screen`'s `hovered`.
 
 `screen_name` (`screen.cpp`) is the name both give a screen. The MCP server
 reads the listing through `screen_object` and `tree_object` (`view.cpp`),
@@ -372,27 +380,31 @@ text in a code page that is not UTF-8 comes out so: the four bytes of
 | `extension.cpp` | the hooks and `oa_extension_init_automation` |
 | `options.cpp` | `--fark`, `--fark-address`, `--fark-file`, `--status-stdout`, `--status-file` and `--quit-after-game`, their checks, the options a run with the endpoint refuses |
 | `status.cpp` | the status lines: hello, the events and one exit line (`oa-app-automation-status`) |
-| `token.cpp` | the token and its comparison |
+| `listen_address.cpp`, `token.cpp` | the loopback address served, and the token and its comparison (`oa-app-automation-access`) |
+| `serving.cpp` | the process's one endpoint and its options, which outlive a game (`oa-app-automation-endpoint`, as the next seven) |
 | `endpoint.cpp` | the listener, the connections, the handshake, the order of requests, the answers waiting to be written |
 | `requests.cpp` | the table of operations and their handlers, and the work done each time the endpoint is served |
-| `controls.cpp` | `controls`, and the dialogs and focus `screen` gives: the automation host's controls, the multiplayer screens' from their panel with Open Annihilation's own screens over them, the windows extensions show, and a screen package's windows when it reports any (`oa-app-automation-core`) |
+| `control_report.cpp` | `controls`, and the dialogs and focus `screen` gives, from the controls a game collected |
+| `endpoint_input.cpp`, `device_push.cpp` | `input`: the answer once the events are taken; the SDL events pushed, the keys and buttons held |
+| `endpoint_events.cpp`, `event_feed.cpp` | `subscribe` and where events go; the kinds of event, and the watch of the screen and its focus that every game's starts from |
+| `frames.cpp` | the frame request |
+| `controls.cpp` | Total Annihilation's controls: the automation host's controls, the multiplayer screens' from their panel with Open Annihilation's own screens over them, the windows extensions show, and a screen package's windows when it reports any (`oa-app-automation-core`) |
 | `tree.cpp` | each control's parent and the tree beside the flat list (`oa-app-automation-core`; `include/oa/app/automation/tree.hpp`) |
 | `screen.cpp` | the name both servers give a screen (`include/oa/app/automation/screen.hpp`) |
 | `view.cpp` | the screen object, the control tree as JSON, and the point a named control is clicked at (`include/oa/app/automation/view.hpp`) |
-| `input.cpp` | `input`: the SDL events pushed, the keys and buttons held, the answer once they are taken; `DriveInput`, the MCP server's own hold (`oa-app-automation-core`) |
+| `input.cpp` | `DriveInput`, the MCP server's own hold (`oa-app-automation-core`) |
 | `chords.cpp` | a chord or an action id as key events (`include/oa/app/automation/chords.hpp`) |
 | `input_events.cpp` | the device events of an input request, read and checked |
 | `input_steps.cpp` | the steps of the file `--input-events` names: the frames, and the device events given before each; every game reads its file with it |
-| `device_events.hpp`, `device_events.cpp` | what those events become as SDL events in a game's window, placed through the renderer, with the keys, buttons, fingers and pointer they hold; `input.cpp` pushes them, and a game that reads its events from a file pushes a step of them with `ScriptedDevices` (`oa-app-automation-device-events`) |
-| `frames.cpp` | the frame request (`oa-app-automation-core`) |
+| `device_events.hpp`, `device_events.cpp` | what those events become as SDL events in a game's window, placed through the renderer, with the keys, buttons, fingers and pointer they hold; `device_push.cpp` pushes them, and a game that reads its events from a file pushes a step of them with `ScriptedDevices` (`oa-app-automation-device-events`) |
 | `shots.cpp` | a PNG of a presented or composed frame, for the MCP server (`include/oa/app/automation/shots.hpp`) |
 | `reports.cpp` | what `match` and `room` answer, from a match's world and the lobby (`oa-app-automation-reports`) |
-| `events.cpp` | the kinds of event and the watch that learns them (`oa-app-automation-core`) |
-| `serve_reports.cpp` | `match`, `room` and `subscribe`, and the work that sends the events of a frame, a load and a match's end |
+| `events.cpp` | the watch that learns a Total Annihilation match's and battle room's events (`oa-app-automation-core`) |
+| `totala_game.cpp` | Total Annihilation as the endpoint serves it: its table, `match` and `room`, and the events of a frame, a load and a match's end (`oa-app-automation`) |
 | `protocol.cpp` | the codec's frames |
 
 The listener and its connections are TCP streams on the loopback address
-(`oa/netgame/stream_socket.hpp`), served by the socket driver network play
+(`oa/netgame/socket/stream_socket.hpp`), served by the socket driver network play
 uses (`src/netgame/socket`): Winsock 2 on Windows from Windows XP on, the
 system's sockets elsewhere.
 

@@ -23,6 +23,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
+
+namespace oa::app {
+struct AutomationControl;
+} // namespace oa::app
 
 namespace oa::ui::oa_layer {
 class OaLayer;
@@ -115,6 +120,12 @@ class OaScreens {
     ///
     /// @return the name, and the reason after it
     [[nodiscard]] std::string screen_line() const;
+
+    /// Lists the controls of what the layer shows, the open screens' first
+    /// and then the menu's own buttons (OaLayer::automation_controls).
+    ///
+    /// @param[in,out] controls the list they are added to
+    void list_controls(std::vector<oa::app::AutomationControl>& controls) const;
 
     // -- Input -----------------------------------------------------------------
 

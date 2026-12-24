@@ -122,6 +122,13 @@ void Window::present(
 ) {
 }
 
+bool Window::start_copying(oa::ui::frontend_renderer::Surface*) {
+    return false;
+}
+
+void Window::stop_copying(const oa::ui::frontend_renderer::Surface*) {
+}
+
 uint64_t Window::present_wait_ns() const noexcept {
     return 0;
 }

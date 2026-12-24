@@ -5,15 +5,12 @@
 // (requests.hpp).
 #include "requests.hpp"
 
-#include "controls.hpp"
-#include "input.hpp"
+#include "control_report.hpp"
+#include "endpoint_events.hpp"
+#include "endpoint_input.hpp"
 #include "frames.hpp"
-#include "serve_reports.hpp"
 
 #include "oa/app/automation/tree.hpp"
-
-#include "oa/app/app.hpp"
-#include "oa/core/game_state.h"
 #include "oa/app/shell/frame_coordinates.hpp"
 
 #include <SDL3/SDL.h>
@@ -34,6 +31,18 @@ constexpr int kCanvasHeight = 480;
 // Game ticks a second.
 constexpr int64_t kTickRate = 30;
 
+/// Answers match, which the game writes: what a match holds is its own.
+void answer_match(Endpoint& endpoint, const Request& request, Answer& answer) {
+    const ServedGameHooks& game = endpoint.game();
+    game.match(game.context, endpoint, request, answer);
+}
+
+/// Answers room, which the game writes: what a battle room holds is its own.
+void answer_room(Endpoint& endpoint, const Request& request, Answer& answer) {
+    const ServedGameHooks& game = endpoint.game();
+    game.room(game.context, endpoint, request, answer);
+}
+
 // Every operation the endpoint answers.
 constexpr RequestKind kRequests[] = {
     {"hello", answer_hello},
@@ -50,22 +59,14 @@ constexpr RequestKind kRequests[] = {
 
 /// Has the game quit once the client's answer to quit has been written, as
 /// the main menu's Exit does: a running match is left with no question
-/// (AutomationHost::quit). Without that entry the game is sent the system's
-/// quit, as the window's close button sends it.
+/// (ServedGameHooks::quit).
 ///
 /// @param[in,out] endpoint the endpoint
 void quit_once_answered(Endpoint& endpoint, FrameStage /*stage*/) {
     if (!endpoint.take_quit())
         return;
-    const AutomationHost& host = endpoint.automation_host();
-    if (host.quit != nullptr) {
-        host.quit(host.context);
-        return;
-    }
-    SDL_Event quit{};
-    quit.type = SDL_EVENT_QUIT;
-    quit.quit.timestamp = SDL_GetTicksNS();
-    (void)SDL_PushEvent(&quit);
+    const ServedGameHooks& game = endpoint.game();
+    game.quit(game.context);
 }
 
 // The work the endpoint does each time it is served, in order.
@@ -116,8 +117,8 @@ std::span<const FrameWork> frame_work() noexcept {
 }
 
 void answer_hello(Endpoint& endpoint, const Request& /*request*/, Answer& answer) {
-    const CheckHost& host = endpoint.check_host();
-    SDL_Window* window = SDL_GetWindowFromID(host.window_id(host.context));
+    const ServedGameHooks& game = endpoint.game();
+    SDL_Window* window = SDL_GetWindowFromID(game.window(game.context));
     SDL_Renderer* renderer = window != nullptr ? SDL_GetRenderer(window) : nullptr;
     // The window's size and the canvas's place in it, in the window's pixels.
     int window_width = 0;
@@ -168,21 +169,21 @@ void answer_hello(Endpoint& endpoint, const Request& /*request*/, Answer& answer
     json.key("tick_rate");
     json.integer(kTickRate);
     json.key("fixed_clock");
-    json.boolean(endpoint.options().fixed_clock);
+    json.boolean(game.fixed_clock != nullptr && game.fixed_clock(game.context));
 }
 
 void answer_screen(Endpoint& endpoint, const Request& /*request*/, Answer& answer) {
-    const CheckHost& host = endpoint.check_host();
+    const ServedGameHooks& game = endpoint.game();
     int32_t pointer_x = 0;
     int32_t pointer_y = 0;
-    host.cursor(host.context, &pointer_x, &pointer_y);
+    game.pointer(game.context, &pointer_x, &pointer_y);
     JsonWriter& json = answer.json;
     json.key("screen");
-    json.string(screen_name(host.screen(host.context)));
+    json.string(game.screen(game.context));
     json.key("frontend_state");
-    json.integer(host.frontend_state(host.context));
+    json.integer(game.frontend_state != nullptr ? game.frontend_state(game.context) : 0);
     std::vector<AutomationControl> controls;
-    collect_controls(endpoint, controls);
+    game.controls(game.context, controls);
     write_dialogs_and_focus(json, controls);
     json.key("pointer");
     json.begin_object();
@@ -193,17 +194,15 @@ void answer_screen(Endpoint& endpoint, const Request& /*request*/, Answer& answe
     json.end_object();
     // Where the match's camera looks: the map pixel at the battlefield's
     // top-left corner.
-    const AutomationHost& automation = endpoint.automation_host();
-    const oa::Game* game = host.screen(host.context) == screen_id(Screen::match)
-                               ? automation.match_game(automation.context)
-                               : nullptr;
+    int32_t camera_x = 0;
+    int32_t camera_y = 0;
     json.key("camera");
-    if (game != nullptr) {
+    if (game.camera(game.context, &camera_x, &camera_y)) {
         json.begin_object();
         json.key("x");
-        json.integer(game->camera_x);
+        json.integer(camera_x);
         json.key("y");
-        json.integer(game->camera_y);
+        json.integer(camera_y);
         json.end_object();
     } else {
         json.null();
@@ -211,8 +210,8 @@ void answer_screen(Endpoint& endpoint, const Request& /*request*/, Answer& answe
     // The gadget under the pointer. A listed control's rectangle wins, in
     // the order controls take the pointer; otherwise the gadget the game names.
     std::string game_hover;
-    if (automation.hovered != nullptr)
-        if (const char* name = automation.hovered(automation.context))
+    if (game.hovered != nullptr)
+        if (const char* name = game.hovered(game.context))
             game_hover = name;
     const std::string hovered = hovered_control(controls, pointer_x, pointer_y, game_hover);
     json.key("hovered");
@@ -233,7 +232,7 @@ void answer_prefs(Endpoint& endpoint, const Request& request, Answer& answer) {
             return;
         }
     }
-    const AutomationHost& host = endpoint.automation_host();
+    const ServedGameHooks& host = endpoint.game();
     const auto* values = host.preferences(host.context);
     const auto* file = host.preferences_file(host.context);
     const auto wanted = [names](const std::string& key) {

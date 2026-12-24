@@ -187,6 +187,13 @@ bool MatchEnd::handle(const MenuEvent& event) {
     return changed;
 }
 
+std::string MatchEnd::panel_name() const {
+    if (!panel)
+        return {};
+    const auto file = path.substr(path.rfind('/') + 1);
+    return file.substr(0, file.rfind('.'));
+}
+
 std::string_view MatchEnd::cursor() const {
     return panel ? cursor_sequence : wait_cursor_sequence;
 }

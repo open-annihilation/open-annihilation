@@ -48,6 +48,9 @@ std::string OaScreens::screen_id() const {
     return marks.name();
 }
 
+void OaScreens::list_controls(std::vector<oa::app::AutomationControl>&) const {
+}
+
 std::string OaScreens::screen_line() const {
     return marks.name();
 }

@@ -1,0 +1,364 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Drive Kingdoms through the automation endpoint (--fark), in one live session.
+
+  defeat   Play the Machine from the main menu: the battle's tick moves on with
+           no input, the battle's own menu is a dialog, and a monarch told to
+           destroy itself ends it on the Defeat screen. Proceed goes to the
+           battle room and Previous to the main menu, where Exit ends the run.
+  victory  The first mission of the Book of Darien: its film, the player's name,
+           the book, the aims and the battle, first lost on purpose and played
+           again as Proceed offers, then won with a player's clicks. The Victory
+           screen's Main Menu button goes back to the main menu.
+  switch   Total Annihilation goes to Kingdoms from its Library and the same
+           client goes on: it is told Kingdoms' screen and quits the game.
+
+Each opens a window on SDL's dummy drivers. The endpoint is refused where no
+window is, which `defeat` checks first.
+"""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT / "tools"))
+import check_native_automation as automation  # noqa: E402
+
+Failure = automation.AutomationFailure
+SCALE = max(1.0, float(os.environ.get("OA_TEST_TIMEOUT_SCALE", "1")))
+TIMEOUT = 45.0 * SCALE
+CTRL, SHIFT, ESCAPE, ENTER, F1, FASTER = 224, 225, 41, 40, 58, 46
+A, D, K, L, M, W = 4, 7, 14, 15, 16, 26
+RIGHT, LEFT, DOWN, UP = 79, 80, 81, 82
+TICKS_A_SECOND = 30
+
+# The first mission, in its opening view: the soldiers stand in two boxes, and
+# the messenger between them. He wins it by reaching a cell of the map, once the
+# soldiers have gone ahead to the crossing. They seldom fail him; the mission
+# is then played again. A cell is 16 map pixels, and the ground there is drawn
+# 40 up.
+SOLDIERS = [((96, 120), (360, 190)), ((96, 240), (300, 330))]
+MESSENGER, MESSENGER_NAME = (192, 216), "Emen the Messenger"
+CROSSING, GOAL = (80, 121), (118, 84)
+HEAD_START = 600
+TRIES = 4
+CELL, LIFT = 16, 40
+AIM = (256, 200)
+
+
+class Client(automation.Client):
+    """A client that keeps the events that come among the answers."""
+
+    def __init__(self, address):
+        super().__init__(address)
+        self.events = []
+
+    def read_frame(self):
+        while (frame := super().read_frame()) is not None and "event" in frame[0]:
+            self.events.append(frame[0])
+        return frame
+
+    def ask(self, op, **fields):
+        answer = self.request(op, **fields)
+        if not answer.get("ok"):
+            raise Failure(f"{op} was refused: {answer}")
+        return answer
+
+    def heard(self, kind):
+        """The events of a kind so far, without their numbers and times."""
+        skipped = ("event", "seq", "frame", "tick")
+        return [{key: value for key, value in event.items() if key not in skipped}
+                for event in self.events if event["event"] == kind]
+
+
+class Player:
+    """What a person does with the pointer and the keys, and what the game shows."""
+
+    def __init__(self, client):
+        self.client = client
+
+    def screen(self):
+        return self.client.ask("screen")
+
+    def until(self, what, met, seconds=TIMEOUT):
+        """Waits until the screen answer meets a condition, and returns it."""
+        deadline = time.monotonic() + seconds
+        while not met(shown := self.screen()):
+            if time.monotonic() > deadline:
+                raise Failure(f"no {what} within {seconds:.0f} s: {shown}")
+            time.sleep(0.05)
+        return shown
+
+    def reach(self, name, dialogs=None):
+        return self.until(f"{name} {dialogs or ''}", lambda shown: shown["screen"] == name and (
+            dialogs is None or shown["dialogs"] == dialogs))
+
+    def click(self, x, y):
+        self.client.ask("input", events=automation.click_events(x, y))
+
+    def press(self, name):
+        control = automation.find_control(self.client, name)
+        if not control["visible"] or not control["enabled"]:
+            raise Failure(f"{name} takes no press: {control}")
+        x, y, width, height = control["rect"]
+        self.click(x + width // 2, y + height // 2)
+
+    def drag(self, start, end):
+        at, to = ({"x": x, "y": y} for x, y in (start, end))
+        self.client.ask("input", events=[
+            {"kind": "pointer_move", **at}, {"kind": "button_down", **at},
+            {"kind": "pointer_move", **to}, {"kind": "button_up", **to}])
+
+    def key(self, *scancodes):
+        """Presses keys together: the last one while the others are held."""
+        self.client.ask("input", events=[{"kind": "key_down", "scancode": code} for code in scancodes]
+                        + [{"kind": "key_up", "scancode": code} for code in reversed(scancodes)])
+
+    def skip_film(self, after):
+        """Leaves a screen, and ends the film that follows it when one plays."""
+        if self.until("next screen", lambda shown: shown["screen"] != after)["screen"] == "movie":
+            self.key(ESCAPE)
+
+    def look_at(self, x, y):
+        """Moves the battle's view with the arrow keys until its corner is there, and returns it."""
+        for _ in range(100):
+            camera = self.screen()["camera"]
+            events = []
+            for gap, more, less in ((x - camera["x"], RIGHT, LEFT), (y - camera["y"], DOWN, UP)):
+                # Each press moves the view by a cell.
+                code, presses = (more if gap > 0 else less), min(12, abs(gap) // CELL)
+                if presses:
+                    events += [{"kind": "key_down", "scancode": code}] * presses
+                    events.append({"kind": "key_up", "scancode": code})
+            if not events:
+                return camera
+            self.client.ask("input", events=events)
+        raise Failure(f"the view did not reach {x},{y}: {self.screen()}")
+
+    def send_to(self, cell):
+        """Orders what is selected to a cell of the map."""
+        x, y = cell[0] * CELL, cell[1] * CELL - LIFT
+        camera = self.look_at(max(0, x - AIM[0]), max(0, y - AIM[1]))
+        self.key(M)
+        self.click(x - camera["x"], y - camera["y"])
+
+
+def expect(what, found, wanted):
+    if found != wanted:
+        raise Failure(f"{what}: {found!r}, not {wanted!r}")
+
+
+def connect(game):
+    endpoint = game.endpoint()
+    client = Client(endpoint["address"])
+    client.ask("hello", versions=[1], client="check", token=endpoint["token"])
+    client.ask("subscribe", events="all")
+    return client
+
+
+def presented(client):
+    """The size and the pixels of the window's next picture."""
+    client.next_id += 1
+    client.send_raw(automation.encode({"id": client.next_id, "op": "frame", "format": "rgb"}))
+    answer, pixels = client.read_frame()
+    if not answer.get("ok"):
+        raise Failure(f"frame was refused: {answer}")
+    return (answer["image"]["width"], answer["image"]["height"]), pixels
+
+
+def refused_without_window(args, scratch):
+    run = subprocess.run(
+        [*automation.RUNNER, str(args.native), "--game", "kingdoms", "--game-dir", args.kingdoms_dir,
+         "--skip-intro", "--mute", "--preferences-file", str(scratch / "refused.conf"),
+         "--headless-check", "--fark", "--fark-file", str(scratch / "refused.json")],
+        cwd=scratch, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=TIMEOUT)
+    expect("exit status with --headless-check", run.returncode, 2)
+    if "--fark cannot be used with --headless-check" not in run.stdout:
+        raise Failure(f"--headless-check was not refused: {run.stdout[-500:]}")
+
+
+def defeat(player):
+    client = player.client
+    menu = player.reach("mainmenu1", [])
+    expect("camera on the menu", menu["camera"], None)
+    names = {control["name"] for control in client.ask("controls")["controls"]}
+    wanted = {"PlayComputer", "PlayStory", "PlayPlayer", "Credits", "Options", "Exit", "oa.button"}
+    if missing := wanted - names:
+        raise Failure(f"the main menu does not list {missing}: {names}")
+    size, resting = presented(client)
+    expect("the picture's size", (size, len(resting)), ((640, 480), 640 * 480 * 3))
+
+    player.press("PlayComputer")
+    player.reach("battlemenusingle")
+    if presented(client)[1] == resting:
+        raise Failure("the battle room's picture is the main menu's")
+    room = client.ask("controls")["controls"]
+    expect("the seats' names", [c["text"] for c in room if c["name"] == "PlayerName"][:3:2],
+           ["Player", "Empty"])
+    player.press("Play")
+    player.reach("battle")
+    match = client.ask("match")
+    expect("the match", (match["in_match"], match["game_over"], match["local_player"]),
+           (True, False, 0))
+    expect("the seats", [(seat["slot"], seat["status"], seat["units_created"])
+                         for seat in match["players"]], [(0, "local", 1), (1, "computer", 1)])
+    # Nothing is sent meanwhile but the questions.
+    first, began = client.ask("match")["tick"], time.monotonic()
+    player.until("second of battle", lambda shown: shown["tick"] >= first + TICKS_A_SECOND)
+    seconds = time.monotonic() - began
+    if seconds < 0.8:
+        raise Failure(f"a second of battle took {seconds:.2f} s")
+
+    player.key(F1)
+    player.reach("battle", ["f2menu"])
+    stopped = player.screen()["tick"]
+    time.sleep(0.5)
+    expect("the tick under the battle's menu", player.screen()["tick"], stopped)
+    player.press("Resume")
+    player.reach("battle", [])
+
+    player.key(CTRL, A)
+    player.key(CTRL, D)
+    player.reach("defeat")
+    match = client.ask("match")
+    expect("the result", (match["game_over"], match["outcome"], match["players"][0]["losses"]),
+           (True, "defeat", 1))
+    player.press("Proceed")
+    player.reach("battlemenusingle")
+    player.press("Previous")
+    player.reach("mainmenu1", [])
+    expect("a match after the battle", client.ask("match")["in_match"], False)
+    expect("the screens", [event["name"] for event in client.heard("screen")],
+           ["mainmenu1", "battlemenusingle", "battle", "defeat", "battlemenusingle", "mainmenu1"])
+    expect("the match's events", client.heard("match"), [{"change": "started"}, {"change": "ended"}])
+    expect("the result's event", client.heard("game_over"), [{"outcome": "defeat", "winner": None}])
+
+
+def play_mission(player, lose=False):
+    """Plays the mission from its aims to its result, and returns that screen's name."""
+    client = player.client
+    player.reach("battle", ["briefing"])
+    expect("the tick under the aims", player.screen()["tick"], 0)
+    player.key(ENTER)
+    opening = player.reach("battle", [])["camera"]
+    if lose:
+        # An order given at the first tick does not hold.
+        player.until("second of battle", lambda shown: shown["tick"] >= TICKS_A_SECOND)
+        player.key(CTRL, A)
+        player.key(CTRL, D)
+        return player.until("defeat", lambda shown: shown["screen"] != "battle")["screen"]
+    while client.ask("match")["speed"] < 20:
+        player.key(FASTER)
+    for box in SOLDIERS:
+        player.drag(*box)
+        player.send_to(CROSSING)
+        player.look_at(opening["x"], opening["y"])
+    player.until("head start", lambda shown: shown["tick"] >= HEAD_START)
+    player.click(*MESSENGER)
+    player.until("messenger", lambda _: MESSENGER_NAME in [
+        c["text"] for c in client.ask("controls")["controls"] if c["name"] == "UnitText"])
+    player.send_to(GOAL)
+    return player.until("result", lambda shown: shown["screen"] != "battle", 2 * TIMEOUT)["screen"]
+
+
+def victory(player):
+    client = player.client
+    player.reach("mainmenu1", [])
+    player.press("PlayStory")
+    # The film is on screen while the endpoint answers, and a key ends it.
+    player.reach("movie")
+    player.key(ESCAPE)
+    player.reach("playerdialogue")
+    player.press("PlayerEditName")
+    player.key(SHIFT, W)
+    for letter in (A, L, K):
+        player.key(letter)
+    player.press("OK")
+    player.reach("bod")
+    player.press("Play")
+    player.skip_film("bod")
+    result, lost = play_mission(player, lose=True), 0
+    while result == "defeat" and lost < TRIES:
+        lost += 1
+        # Proceed starts a lost mission again, film and all.
+        player.press("Proceed")
+        player.skip_film("defeat")
+        result = play_mission(player)
+    expect("the result's screen", result, "victoryara")
+    expect("the matches' events", client.heard("match"),
+           [{"change": "started"}, {"change": "ended"}] * lost + [{"change": "started"}])
+    match = client.ask("match")
+    expect("the result", (match["game_over"], match["outcome"]), (True, "victory"))
+    expect("the results' events", client.heard("game_over"),
+           [{"outcome": "defeat", "winner": None}] * lost
+           + [{"outcome": "victory", "winner": match["players"][0]["name"]}])
+    player.press("MainMenu")
+    player.reach("mainmenu1", [])
+
+
+def switch(player):
+    client = player.client
+    player.reach("main_menu", [])
+    # The Library's buttons are placed in the window, which here is the canvas.
+    player.press("oa.button")
+    player.until("the Library", lambda shown: shown["dialogs"] == ["oa.library"])
+    player.press("oa.library.games.kingdoms.play")
+    player.reach("mainmenu1", [])
+    names = {control["name"] for control in client.ask("controls")["controls"]}
+    if "PlayComputer" not in names:
+        raise Failure(f"Kingdoms' menu was not listed: {names}")
+    heard = [(event["name"], event["previous"]) for event in client.heard("screen")]
+    expect("the screens", heard, [("main_menu", None), ("mainmenu1", None)])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("part", choices=("defeat", "victory", "switch"))
+    parser.add_argument("--native", required=True, type=Path)
+    parser.add_argument("--totala-dir", help="Total Annihilation's folder, for switch")
+    args = parser.parse_args()
+    args.kingdoms_dir = os.environ["OA_KINGDOMS_GAME_DIR"]
+    with tempfile.TemporaryDirectory(prefix="oa-fark-") as folder:
+        scratch = Path(folder)
+        if args.part == "defeat":
+            refused_without_window(args, scratch)
+        if args.part == "switch":
+            game = automation.Game(args.native, args.totala_dir, scratch, ["--resolution", "640x480"])
+        else:
+            game = automation.Game(
+                args.native, args.kingdoms_dir, scratch,
+                ["--game", "kingdoms", "--user-folder", str(scratch / "player")], keeps_data=False)
+        client = None
+        try:
+            client = connect(game)
+            player = Player(client)
+            {"defeat": defeat, "victory": victory, "switch": switch}[args.part](player)
+            if args.part == "defeat":
+                exit_button = automation.find_control(client, "Exit")["rect"]
+                x, y = exit_button[0] + exit_button[2] // 2, exit_button[1] + exit_button[3] // 2
+                client.send_raw(automation.encode({
+                    "id": client.next_id + 1, "op": "input", "events": automation.click_events(x, y)}))
+            else:
+                client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
+            game.wait_end()
+        except Exception:
+            game.take_output()
+            print("\n".join(game.lines[-40:]), file=sys.stderr)
+            raise
+        finally:
+            if client is not None:
+                client.close()
+            game.stop()
+    print(f"kingdoms fark {args.part}: ok")
+
+
+if __name__ == "__main__":
+    main()

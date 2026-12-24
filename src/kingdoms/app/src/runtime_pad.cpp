@@ -18,42 +18,14 @@ namespace {
 /// its panel's, then the marks Open Annihilation adds over the menu.
 std::vector<pad_menus::Stop> pad_stops(Runtime& runtime) {
     std::vector<pad_menus::Stop> stops;
-    if (runtime.requester && runtime.behind_dialog) {
-        pad_menus::add_stops(runtime.message_box.root, stops);
+    const auto shown = shown_panels(runtime);
+    for (const auto& panel : shown.panels)
+        pad_menus::add_stops(panel, stops);
+    if (shown.over)
         return stops;
-    }
-    if (runtime.match) {
-        pad_menus::add_stops(runtime.match->view(), stops);
-        return stops;
-    }
-    if (runtime.chooser) {
-        pad_menus::add_stops(runtime.chooser->panel(), stops);
-        return stops;
-    }
-    if (runtime.options_dialog) {
-        pad_menus::add_stops(shown_options(runtime), stops);
-        return stops;
-    }
     const bool marks = !setup_visible(runtime) && !runtime.in_setup && !runtime.in_multiplayer &&
                        runtime.destination == menu::Destination::none && !runtime.story &&
                        !runtime.opponents;
-    if (runtime.skirmish && !runtime.paused)
-        pad_menus::add_stops(runtime.skirmish->panel(), stops);
-    else if (runtime.caller && !runtime.paused)
-        pad_menus::add_stops(*runtime.caller, stops);
-    else if (runtime.story)
-        pad_menus::add_stops(runtime.story->journal.root, stops);
-    else if (
-        runtime.destination != menu::Destination::none && runtime.panels && runtime.panels->root
-    )
-        pad_menus::add_stops(*runtime.panels->root, stops);
-    else if (runtime.opponents)
-        for (const auto& panel : runtime.opponents->panels())
-            pad_menus::add_stops(panel, stops);
-    else
-        pad_menus::add_stops(
-            runtime.paused || runtime.covered_menu ? runtime.panel_root : runtime.root, stops
-        );
     if (marks)
         for (const auto& mark : runtime.oa_screens->marks.buttons().controls)
             stops.push_back(
@@ -82,6 +54,32 @@ bool pad_key(Runtime& runtime, int32_t key) {
 } // namespace
 
 namespace runtime_calls {
+
+ShownPanels shown_panels(const Runtime& runtime) {
+    if (runtime.requester && runtime.behind_dialog)
+        return {{runtime.message_box.root}, true, true};
+    if (runtime.match)
+        return {{runtime.match->view()}, true, false};
+    if (runtime.chooser)
+        return {{runtime.chooser->panel()}, true, true};
+    if (runtime.options_dialog)
+        return {{shown_options(runtime)}, true, true};
+    if (runtime.skirmish && !runtime.paused)
+        return {{runtime.skirmish->panel()}, false, runtime.skirmish->page() != setup::Page::room};
+    if (runtime.caller && !runtime.paused)
+        return {{*runtime.caller}};
+    if (runtime.story)
+        return {{runtime.story->journal.root}};
+    if (runtime.destination != menu::Destination::none && runtime.panels && runtime.panels->root)
+        return {{*runtime.panels->root}};
+    if (runtime.opponents) {
+        const auto panels = runtime.opponents->panels();
+        return {{panels.begin(), panels.end()}};
+    }
+    if (runtime.paused)
+        return {{runtime.panel_root}, false, true};
+    return {{runtime.covered_menu ? runtime.panel_root : runtime.root}};
+}
 
 std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
     using pad_menus::Move;

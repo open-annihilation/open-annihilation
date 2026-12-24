@@ -2480,6 +2480,10 @@ std::string OaScreens::screen_id() const {
     return "oa_" + std::string(top->name());
 }
 
+void OaScreens::list_controls(std::vector<oa::app::AutomationControl>& controls) const {
+    layer_->automation_controls(controls);
+}
+
 std::string OaScreens::screen_line() const {
     std::string line = screen_id();
     if (line != library_id)

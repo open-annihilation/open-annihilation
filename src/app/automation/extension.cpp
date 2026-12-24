@@ -16,10 +16,10 @@
 // the hooks that could take over a simulation step, resources, a departing
 // player or a close request are left null, and so is the hook that tells
 // the session's kind.
-#include "endpoint.hpp"
 #include "options.hpp"
-#include "serve_reports.hpp"
+#include "serving.hpp"
 #include "status.hpp"
+#include "totala_game.hpp"
 
 #include "oa/app/app.hpp"
 #include "oa/app/automation_host.hpp"
@@ -71,34 +71,6 @@ static_assert(
 
 namespace oa::app::automation {
 namespace {
-
-// What the command line asked of the endpoint, and the endpoint, for the
-// whole process.
-struct AutomationContext {
-    EndpointOptions options{};
-    Endpoint endpoint;
-};
-
-/// Returns the process's automation context.
-///
-/// @return the one context, made on first use
-AutomationContext& automation_context() {
-    static AutomationContext context;
-    return context;
-}
-
-/// Returns the file the endpoint's address and token go to: --fark-file's,
-/// else automation.json in the folder of the preferences file.
-///
-/// @param options what the command line asked of the endpoint
-/// @param run the run's options
-/// @return the file
-std::filesystem::path endpoint_file(const EndpointOptions& options, const oa::app::Options& run) {
-    if (options.file)
-        return *options.file;
-    return preference_file(run.preferences_file).parent_path() /
-           std::string(default_endpoint_file_name);
-}
 
 /// Asks the main loop to leave, as the window's close button does.
 void push_quit() {
@@ -167,7 +139,7 @@ void leave_if_asked(Runtime& runtime) {
 /// @param runtime the runtime being built
 void startup(void* /*context*/, ShellSession* session) {
     Runtime& runtime = session_runtime(session);
-    auto& automation = automation_context();
+    const Serving& automation = serving();
     if (status_following())
         keep_running_while_inactive(runtime, true);
     if (!automation.options.enabled || automation.endpoint.listening())
@@ -178,7 +150,7 @@ void startup(void* /*context*/, ShellSession* session) {
             "--fark cannot be used with " + std::string(conflict) +
             ": the automation endpoint is served from the game's main loop"
         );
-    automation.endpoint.open(automation.options.listen, endpoint_file(automation.options, run));
+    open_serving(preference_file(run.preferences_file));
 }
 
 /// Serves the endpoint at each stage of a frame (Extension::frame).
@@ -190,11 +162,13 @@ void startup(void* /*context*/, ShellSession* session) {
 /// @param stage the stage of the frame
 void frame(void* /*context*/, ShellSession* session, FrameStage stage) {
     Runtime& runtime = session_runtime(session);
-    auto& automation = automation_context();
-    const bool serving = automation.options.enabled && automation.endpoint.listening();
-    if (automation.options.enabled)
-        automation.endpoint.serve(runtime, stage);
-    if (!serving && stage == FrameStage::pump)
+    auto& automation = serving();
+    const bool served = automation.options.enabled && automation.endpoint.listening();
+    if (served) {
+        TotalaGame game(runtime);
+        automation.endpoint.serve(game.hooks(), stage);
+    }
+    if (!served && stage == FrameStage::pump)
         report_status_frame(runtime);
     leave_if_asked(runtime);
 }
@@ -207,12 +181,13 @@ void frame(void* /*context*/, ShellSession* session, FrameStage stage) {
 void load_progress(void* /*context*/, Runtime& runtime, const uint8_t* rows, size_t row_count) {
     if (rows == nullptr)
         return;
-    if (!status_following() && !automation_context().options.enabled)
+    if (!status_following() && !serving().options.enabled)
         return;
     const std::span<const uint8_t> progress(rows, row_count);
-    auto& automation = automation_context();
+    auto& automation = serving();
     if (automation.options.enabled && automation.endpoint.listening()) {
-        automation.endpoint.serve_between_frames(runtime, [progress](Endpoint& endpoint) {
+        TotalaGame game(runtime);
+        automation.endpoint.serve_between_frames(game.hooks(), [progress](Endpoint& endpoint) {
             send_loading_events(endpoint, progress);
         });
         return;
@@ -234,16 +209,18 @@ void load_progress(void* /*context*/, Runtime& runtime, const uint8_t* rows, siz
 /// @param[in,out] runtime the running game
 /// @param event what happened to the match
 void match_event(void* /*context*/, Runtime& runtime, MatchEvent event) {
-    auto& automation = automation_context();
+    auto& automation = serving();
     if (status_following() && event == MatchEvent::left)
         status_note_departure(connection_lost(runtime));
     if (status_following() && event == MatchEvent::results_released)
         status_note_score_left();
     if (event == MatchEvent::torn_down) {
-        if (automation.options.enabled && automation.endpoint.listening())
-            automation.endpoint.serve_between_frames(runtime, send_match_gone);
-        else if (status_following())
+        if (automation.options.enabled && automation.endpoint.listening()) {
+            TotalaGame game(runtime);
+            automation.endpoint.serve_between_frames(game.hooks(), send_match_gone);
+        } else if (status_following()) {
             status_on_match_gone();
+        }
     }
     leave_if_asked(runtime);
 }
@@ -266,7 +243,7 @@ void oa_extension_init_automation(oa::app::Extension* table) {
 ///
 /// @param[in,out] table the table, zeroed
 void oa_extension_init_automation_shell(oa::app::ShellExtension* table) {
-    auto& context = oa::app::automation::automation_context();
+    auto& context = oa::app::automation::serving();
     oa::app::automation::fill_option_hooks(*table, context.options);
     table->startup = oa::app::automation::startup;
     table->frame = oa::app::automation::frame;

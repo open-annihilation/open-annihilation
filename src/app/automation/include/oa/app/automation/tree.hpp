@@ -7,7 +7,7 @@
 // extension window it belongs to. The tree is not part of a --fark answer.
 #pragma once
 
-#include "oa/app/automation_host.hpp"
+#include "oa/app/shell/automation_control.hpp"
 
 #include <cstdint>
 #include <string>

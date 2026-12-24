@@ -12,6 +12,8 @@ namespace movies = ui::screens_movies;
 movies::Event Cinema::poll() {
     using movies::Event;
     if (input.empty() && window) {
+        if (each_picture)
+            each_picture(false);
         std::vector<MenuEvent> events;
         if (!window->pump(0, events))
             quit = true;
@@ -37,8 +39,11 @@ movies::Event Cinema::poll() {
 }
 
 void Cinema::present(const present::surface::Frame& frame) {
-    if (window && playing_)
-        window->present(frame, true, nullptr);
+    if (!window || !playing_)
+        return;
+    window->present(frame, true, nullptr);
+    if (each_picture)
+        each_picture(true);
 }
 
 void Cinema::sound(const formats::bink::Frame& picture) {

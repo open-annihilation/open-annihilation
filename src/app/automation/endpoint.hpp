@@ -30,11 +30,10 @@
 
 #include "oa/formats/json.hpp"
 #include "oa/app/automation/protocol.hpp"
-#include "oa/app/automation_host.hpp"
-#include "oa/app/check_host.hpp"
-#include "oa/app/extension.hpp"
-#include "oa/netgame/stream_socket.hpp"
-#include "options.hpp"
+#include "oa/app/automation/served_game.hpp"
+#include "oa/app/shell/extension.hpp"
+#include "oa/netgame/socket/stream_socket.hpp"
+#include "listen_address.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -44,10 +43,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
-namespace oa::app {
-struct Options;
-}
 
 namespace oa::app::automation {
 
@@ -149,9 +144,12 @@ class Endpoint {
     /// reads what came, answers requests, writes what waits. Never throws:
     /// a connection that fails is dropped and the game goes on.
     ///
-    /// @param[in,out] runtime the running game
+    /// When another game than the last is served, a client that takes screen
+    /// events is told the screen that game shows.
+    ///
+    /// @param game the running game; its table is read only during the call
     /// @param stage the stage of the frame
-    void serve(Runtime& runtime, FrameStage stage) noexcept;
+    void serve(const ServedGameHooks& game, FrameStage stage) noexcept;
 
     // What a request handler reads and asks for (requests.hpp). These are
     // valid only while serve runs.
@@ -159,24 +157,7 @@ class Endpoint {
     /// Returns the running game.
     ///
     /// @return the game being served
-    [[nodiscard]] Runtime& runtime() const noexcept { return *runtime_; }
-
-    /// Returns the check host bound to the running game.
-    ///
-    /// @return the table
-    [[nodiscard]] const CheckHost& check_host() const noexcept { return check_host_; }
-
-    /// Returns the automation host bound to the running game.
-    ///
-    /// @return the table
-    [[nodiscard]] const AutomationHost& automation_host() const noexcept {
-        return automation_host_;
-    }
-
-    /// Returns the running game's command-line options.
-    ///
-    /// @return the options
-    [[nodiscard]] const oa::app::Options& options() const noexcept { return *run_options_; }
+    [[nodiscard]] const ServedGameHooks& game() const noexcept { return *game_; }
 
     /// Returns the frames the endpoint has been served at their pump stage, this one included.
     ///
@@ -253,10 +234,11 @@ class Endpoint {
     /// writes what waits for the client. Takes no request and accepts no
     /// connection. Never throws: a connection that fails is dropped.
     ///
-    /// @param[in,out] runtime the running game
+    /// @param game the running game; its table is read only during the call
     /// @param work what to do; it may send events
-    void
-    serve_between_frames(Runtime& runtime, const std::function<void(Endpoint&)>& work) noexcept;
+    void serve_between_frames(
+        const ServedGameHooks& game, const std::function<void(Endpoint&)>& work
+    ) noexcept;
 
   private:
 
@@ -360,11 +342,8 @@ class Endpoint {
     uint64_t events_sent_{};      ///< events sent to the client; the next one's seq is one more
     bool quit_asked_{};
     uint64_t frame_{};
-    // Valid only while serve runs.
-    Runtime* runtime_{};
-    CheckHost check_host_{};
-    AutomationHost automation_host_{};
-    const oa::app::Options* run_options_{};
+    std::string_view served_;       ///< the id of the game last served
+    const ServedGameHooks* game_{}; ///< valid only while serve runs
 };
 
 } // namespace oa::app::automation

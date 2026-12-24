@@ -30,11 +30,18 @@ struct Cinema {
     std::exception_ptr failure{};
     /// Rebuilds the destination from the mounted files and selects it for input.
     std::function<void(const char*)> open_menu{};
+    /// Called each time a film asks for input, before its window's events are
+    /// taken, and again with true once its picture has been shown. A film
+    /// runs no frame of the game, which does its work of each frame here.
+    std::function<void(bool shown)> each_picture{};
     std::string film{};
 
     /// Binds the match player to the current window and mounted resources.
     /// @param assets installed game
     [[nodiscard]] ui::screens_movies::MovieScreens screens(const AssetStore& assets);
+
+    /// Tells whether a film is on screen.
+    [[nodiscard]] bool playing() const { return playing_; }
 
   private:
 

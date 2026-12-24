@@ -74,7 +74,7 @@ int run(const Launch& launch) {
 namespace {
 
 // [kingdoms-options]
-constexpr std::array<std::string_view, 41> kHonouredOptions{
+constexpr std::array<std::string_view, 44> kHonouredOptions{
     "--game",
     "--game-dir",
     "--skip-intro",
@@ -116,6 +116,9 @@ constexpr std::array<std::string_view, 41> kHonouredOptions{
     "--update-channel",
     "--update-feed",
     "--update-key",
+    "--fark",
+    "--fark-address",
+    "--fark-file",
 };
 // [kingdoms-options]
 
@@ -169,6 +172,10 @@ int start_from_command_line(const oa::app::GameStartFacts& facts) {
         }
         message.append(".");
         write_problem(message);
+        return 2;
+    }
+    if (const auto refusal = endpoint_refusal(facts.headless); !refusal.empty()) {
+        write_problem(refusal);
         return 2;
     }
     if (facts.frame_limit && *facts.frame_limit == 0) {

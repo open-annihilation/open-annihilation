@@ -20,6 +20,7 @@ server in [tools/mcp](../tools/mcp/README.md) ([below](#through-mcp)).
 - [Turning it on](#turning-it-on)
 - [Connecting](#connecting)
 - [Requests](#requests)
+- [In Kingdoms](#in-kingdoms)
 - [OA's own screens](#oas-own-screens)
 - [Input](#input)
 - [Pressing a bound key](#pressing-a-bound-key)
@@ -164,6 +165,37 @@ print(read(sock)[0]["screen"])  # main_menu
 
 [src/app/automation](../src/app/automation/README.md#the-protocol) gives
 every request's fields and answers, and the errors it is refused with.
+
+## In Kingdoms
+
+Kingdoms serves the same endpoint, with the same requests, input, pictures
+and events. A client stays connected when the player goes from one game to
+the other in the Library, and is then told the other game's screen. What
+differs is what the game has to tell:
+
+- **Screens** have the names of the game's own files in lower case:
+  `mainmenu1` (the main menu), `battlemenusingle` (Play the Machine's battle
+  room), `playerdialogue` and `bod` (a campaign's player and book), and the
+  result's panel, `defeat` or `victory`, or for a mission won the side's,
+  such as `victoryara`. A battle is `battle` until that panel opens. A film
+  is `movie`: the endpoint is served while it plays, and Escape ends it.
+- **Dialogs** are the boxes over a screen, by the same rule: a battle's own
+  menu is `f2menu`, a mission's aims `briefing`.
+- **Controls** are those of the panel that takes input, by the names in its
+  file, with Open Annihilation's own before them. Rows made from one
+  template share its name. In a battle they are the ones last drawn, so the
+  order buttons are listed while units are selected, and the label
+  `UnitText` names the unit.
+- **`match`** gives `in_match`, `paused`, `speed`, `players`,
+  `local_player`, `game_over` and `outcome`. A player has a slot, name,
+  status, side, colour, allies, kills, losses and units created. It has no
+  economy, clock or `state_hash`, which is refused as `unsupported`.
+- **`room`** is refused as `unsupported`: the battle room is read from its
+  controls.
+- **Events** are `screen`, `match`, `pause`, `speed` and `game_over`. The
+  others can be subscribed to and are never sent.
+- `--fark` cannot go with `--headless-check`, nor so with the options that
+  need it.
 
 ## OA's own screens
 
@@ -724,6 +756,9 @@ native checks `native-automation-menus`, `native-automation-input`,
 `native-automation-frame`, `native-automation-settings`,
 `native-automation-hit-areas` and `native-automation-digest`, which run
 the game with `--fark` on the dummy drivers over an installed game.
+`native-kingdoms-fark-defeat`, `native-kingdoms-fark-victory` and
+`native-kingdoms-fark-switch` drive Kingdoms the same way, to both results
+of a battle and from the other game.
 `mcp-server-selftest` and `native-mcp-server` check the MCP server
 ([below](#through-mcp)).
 [testing.md](development/testing.md#the-automation-endpoint) says how to run them,

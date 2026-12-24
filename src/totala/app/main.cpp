@@ -3835,11 +3835,6 @@ TurnEnd start_kingdoms(GameTurn& turn) {
     // The menu keeps its canvas. The shell sizes the window and dialogs.
     if (options.window_resolution)
         std::erase(options.command_words, "--resolution");
-    // Shell automation flags are served by TA when switching in one process.
-    if (!loop.forced && options.remote_controlled) {
-        std::erase(options.command_words, "--fark");
-        std::erase(options.command_words, "--fark-file");
-    }
     apply_stored_interface_language(options);
     bool cancelled = false;
     StartedBattle battle(options);

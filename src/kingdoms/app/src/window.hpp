@@ -43,6 +43,10 @@ struct DisplayList;
 
 struct SDL_FRect;
 
+namespace oa::ui::frontend_renderer {
+struct Surface;
+}
+
 namespace oa::app {
 class GameWindow;
 struct FolderOpenerHooks;
@@ -342,6 +346,18 @@ class Window {
         const CursorOver* over = nullptr,
         const BattleShown* battle = nullptr
     );
+
+    /// Has present() copy each frame it shows into a surface, as the window
+    /// shows it without the bars beside it: RGB, rows from the top, cursor
+    /// and layer included.
+    ///
+    /// @param[out] into the surface, which lives until stop_copying
+    /// @return false, and nothing changed, when frames are copied elsewhere
+    bool start_copying(oa::ui::frontend_renderer::Surface* into);
+    /// Stops the copying start_copying began into a surface.
+    ///
+    /// @param into the surface it was given
+    void stop_copying(const oa::ui::frontend_renderer::Surface* into);
 
     /// Returns how long the last present waited for the frame to be due.
     ///

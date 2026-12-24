@@ -121,9 +121,19 @@ oa::app::GameHooks Runtime::game_hooks() {
     oa::app::GameHooks hooks;
     hooks.context = this;
     hooks.create = create_game;
-    hooks.receive_input = receive_input;
-    hooks.step = step_game;
-    hooks.produce_frame = produce_frame;
+    // The automation endpoint is served at each stage of the frame.
+    hooks.receive_input = [](void* context) {
+        serve_endpoint(*static_cast<Runtime*>(context), oa::app::FrameStage::pump);
+        return receive_input(context);
+    };
+    hooks.step = [](void* context) {
+        serve_endpoint(*static_cast<Runtime*>(context), oa::app::FrameStage::after_pump);
+        return step_game(context);
+    };
+    hooks.produce_frame = [](void* context) {
+        produce_frame(context);
+        serve_endpoint(*static_cast<Runtime*>(context), oa::app::FrameStage::presented);
+    };
     hooks.shutdown = shutdown_game;
     return hooks;
 }

@@ -11,6 +11,7 @@
 #include "oa/app/shell/acceleration_status.hpp"
 #include "oa/app/shell/capture_error.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
+#include "oa/ui/kit/artless.hpp"
 #include "oa/app/shell/frame_policy.hpp"
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/game_window.hpp"
@@ -869,6 +870,8 @@ void Window::Parts::show(
         if (!written)
             throw std::runtime_error("The snapshot could not be written.");
     }
+    if (copy_into != nullptr)
+        copy_picture(placed);
     if (capture)
         capture->add_frame(renderer);
     // Input can wake the event wait early. Count the work and the time
@@ -886,6 +889,44 @@ void Window::Parts::show(
         last_drawn = battle->drawn;
     using oa::app::renderer_state::AcceleratedPath;
     host.note_presented_frame(on_card ? oa::app::path_bit(AcceleratedPath::full) : 0);
+}
+
+void Window::Parts::copy_picture(const SDL_FRect& placed) {
+    const auto words = game.read_back();
+    const SDL_Rect whole{0, 0, words->w, words->h};
+    SDL_Rect part = oa::app::drawn_frame_rect(placed);
+    if (!SDL_GetRectIntersection(&whole, &part, &part))
+        return;
+    constexpr std::size_t channels = 3;
+    copy_into->width = static_cast<uint32_t>(part.w);
+    copy_into->height = static_cast<uint32_t>(part.h);
+    copy_into->rgb.resize(
+        static_cast<std::size_t>(part.w) * static_cast<std::size_t>(part.h) * channels
+    );
+    auto* sample = copy_into->rgb.data();
+    for (int y = part.y; y < part.y + part.h; ++y) {
+        const auto* row = static_cast<const uint8_t*>(words->pixels) +
+                          static_cast<std::ptrdiff_t>(y) * words->pitch;
+        for (int x = part.x; x < part.x + part.w; ++x) {
+            uint32_t word = 0;
+            std::memcpy(&word, row + static_cast<std::ptrdiff_t>(x) * 4, sizeof word);
+            *sample++ = static_cast<uint8_t>(word >> 16);
+            *sample++ = static_cast<uint8_t>(word >> 8);
+            *sample++ = static_cast<uint8_t>(word);
+        }
+    }
+}
+
+bool Window::start_copying(oa::ui::frontend_renderer::Surface* into) {
+    if (parts_->copy_into != nullptr && parts_->copy_into != into)
+        return false;
+    parts_->copy_into = into;
+    return true;
+}
+
+void Window::stop_copying(const oa::ui::frontend_renderer::Surface* into) {
+    if (parts_->copy_into == into)
+        parts_->copy_into = nullptr;
 }
 
 uint64_t Window::present_wait_ns() const noexcept {

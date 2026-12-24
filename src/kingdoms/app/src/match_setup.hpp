@@ -1058,6 +1058,8 @@ struct Setup {
     bool play_past_end{};
     bool presenting{};
     std::optional<formats::gui::Widget> panel_root{};
+    /// The panels of the last picture, each with the controls drawn on it.
+    std::vector<formats::gui::Widget> drawn_panels{};
     /// The faction screen stem, such as araingame. Empty before the panels load.
     std::string faction_screen{};
     std::unique_ptr<MenuInput> panel_layout{};

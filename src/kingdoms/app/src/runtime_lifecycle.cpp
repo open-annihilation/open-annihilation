@@ -229,6 +229,8 @@ bool create_game(void* context) {
             throw std::runtime_error(runtime.problem);
         runtime.sound->menu();
     };
+    if (runtime.window)
+        open_endpoint(runtime);
     if (!runtime.match && !runtime.skip_intro && !runtime.demo && !runtime.script.earlier_menu) {
         auto movies = cinema.screens(*runtime.store);
         (void)movies.video_play_bink(ui::screens_movies::logo_movie);

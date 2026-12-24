@@ -4,11 +4,10 @@
 // The automation endpoint (endpoint.hpp).
 #include "endpoint.hpp"
 
+#include "event_feed.hpp"
 #include "requests.hpp"
 #include "token.hpp"
 
-#include "oa/app/app.hpp"
-#include "oa/core/game_state.h"
 #include "oa/platform/log_files.hpp"
 
 #include <algorithm>
@@ -270,10 +269,7 @@ bool Endpoint::listening() const noexcept {
 }
 
 uint32_t Endpoint::tick() const noexcept {
-    if (automation_host_.match_game == nullptr)
-        return 0;
-    const oa::Game* game = automation_host_.match_game(automation_host_.context);
-    return game != nullptr ? game->tick : 0;
+    return game_ != nullptr ? game_->tick(game_->context) : 0;
 }
 
 bool Endpoint::take_quit() noexcept {
@@ -329,15 +325,12 @@ void Endpoint::send_event(JsonWriter& event) {
 }
 
 void Endpoint::serve_between_frames(
-    Runtime& runtime, const std::function<void(Endpoint&)>& work
+    const ServedGameHooks& game, const std::function<void(Endpoint&)>& work
 ) noexcept {
     if (!listening())
         return;
     try {
-        runtime_ = &runtime;
-        check_host_ = oa::app::check_host(runtime);
-        automation_host_ = oa::app::automation_host(runtime);
-        run_options_ = &runtime_options(runtime);
+        game_ = &game;
         work(*this);
         write_client();
     } catch (const std::exception& error) {
@@ -346,18 +339,18 @@ void Endpoint::serve_between_frames(
     } catch (...) {
         drop_client("dropped");
     }
-    runtime_ = nullptr;
-    run_options_ = nullptr;
+    game_ = nullptr;
 }
 
-void Endpoint::serve(Runtime& runtime, FrameStage stage) noexcept {
+void Endpoint::serve(const ServedGameHooks& game, FrameStage stage) noexcept {
     if (!listening())
         return;
     try {
-        runtime_ = &runtime;
-        check_host_ = oa::app::check_host(runtime);
-        automation_host_ = oa::app::automation_host(runtime);
-        run_options_ = &runtime_options(runtime);
+        game_ = &game;
+        // The client followed the other game's screens until now.
+        if (!served_.empty() && served_ != game.game && subscribed(event_kind::screen))
+            announce_screen(*game.screen_watch(game.context));
+        served_ = game.game;
         if (stage == FrameStage::pump) {
             ++frame_;
             accept_connections();
@@ -373,8 +366,7 @@ void Endpoint::serve(Runtime& runtime, FrameStage stage) noexcept {
     } catch (...) {
         drop_client("dropped");
     }
-    runtime_ = nullptr;
-    run_options_ = nullptr;
+    game_ = nullptr;
 }
 
 void Endpoint::accept_connections() {

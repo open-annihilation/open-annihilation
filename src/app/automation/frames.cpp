@@ -4,11 +4,9 @@
 // The automation endpoint's frame request (frames.hpp).
 #include "frames.hpp"
 
-#include "oa/app/automation_host.hpp"
-#include "oa/app/check_host.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/formats/png.hpp"
-#include "oa/ui/frontend_renderer.hpp"
+#include "oa/ui/kit/artless.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -221,11 +219,11 @@ struct FramePlacement {
 /// canvas scaled into the window, its bars left out; in a match, drawn at
 /// the window's size, the whole window.
 ///
-/// @param host the check host
+/// @param game the running game
 /// @param frame the frame presented
 /// @return its placement
-FramePlacement presented_placement(const CheckHost& host, const renderer::Surface& frame) {
-    SDL_Window* window = SDL_GetWindowFromID(host.window_id(host.context));
+FramePlacement presented_placement(const ServedGameHooks& game, const renderer::Surface& frame) {
+    SDL_Window* window = SDL_GetWindowFromID(game.window(game.context));
     SDL_Renderer* sdl_renderer = window != nullptr ? SDL_GetRenderer(window) : nullptr;
     int logical_width = 0;
     int logical_height = 0;
@@ -353,11 +351,11 @@ void write_pixels_described(
 /// Answers a frame request from the frame it asked for.
 ///
 /// @param ask what the request asks for
-/// @param host the check host
+/// @param game the running game
 /// @param frame the frame
 /// @param[in,out] answer the answer, begun
 void answer_from(
-    const FrameAsk& ask, const CheckHost& host, const renderer::Surface& frame, Answer& answer
+    const FrameAsk& ask, const ServedGameHooks& game, const renderer::Surface& frame, Answer& answer
 ) {
     if (frame.width == 0 || frame.height == 0 ||
         frame.rgb.size() < static_cast<size_t>(frame.width) * frame.height * kRgbBytes) {
@@ -365,7 +363,7 @@ void answer_from(
         return;
     }
     const FramePlacement placement =
-        ask.source == FrameSource::presented ? presented_placement(host, frame) : FramePlacement{};
+        ask.source == FrameSource::presented ? presented_placement(game, frame) : FramePlacement{};
     const std::optional<PixelRect> region = frame_region(ask, placement, frame);
     if (!region) {
         answer.refuse("bad_request", "the region is outside the frame", "region");
@@ -415,11 +413,11 @@ void answer_from(
 
 /// Stops the game copying the frames it presents, and forgets the last one.
 ///
-/// @param host the automation host
+/// @param game the running game
 /// @param[in,out] presented the record of the frame waited for
-void stop_capture(const AutomationHost& host, PresentedFrame& presented) {
+void stop_capture(const ServedGameHooks& game, PresentedFrame& presented) {
     if (presented.capturing)
-        host.stop_frame_capture(host.context, &presented.frame);
+        game.stop_capture(game.context, &presented.frame);
     presented.capturing = false;
     presented.frame = {};
     presented.frames_waited = 0;
@@ -427,11 +425,11 @@ void stop_capture(const AutomationHost& host, PresentedFrame& presented) {
 
 /// Has the game copy the frames it presents into the record's frame.
 ///
-/// @param host the automation host
+/// @param game the running game
 /// @param[in,out] presented the record of the frame waited for
 /// @return false when the game copies them somewhere else
-bool start_capture(const AutomationHost& host, PresentedFrame& presented) {
-    if (!host.start_frame_capture(host.context, &presented.frame))
+bool start_capture(const ServedGameHooks& game, PresentedFrame& presented) {
+    if (!game.start_capture(game.context, &presented.frame))
         return false;
     presented.capturing = true;
     return true;
@@ -453,15 +451,14 @@ void answer_frame(Endpoint& endpoint, const Request& request, Answer& answer) {
     if (!read_ask(request, answer, ask))
         return;
     if (ask.source == FrameSource::presented) {
-        const CheckHost& check = endpoint.check_host();
-        if (check.window_id(check.context) == 0) {
+        const ServedGameHooks& game = endpoint.game();
+        if (game.window(game.context) == 0) {
             answer.refuse("no_window", "the game has no window to present frames in");
             return;
         }
         PresentedFrame& presented = presented_frame();
-        const AutomationHost& host = endpoint.automation_host();
-        stop_capture(host, presented);
-        if (!start_capture(host, presented)) {
+        stop_capture(game, presented);
+        if (!start_capture(game, presented)) {
             answer.refuse("busy", "the game copies the frames it presents for another purpose");
             return;
         }
@@ -471,18 +468,18 @@ void answer_frame(Endpoint& endpoint, const Request& request, Answer& answer) {
 
 void serve_frame_request(Endpoint& endpoint, FrameStage stage) {
     PresentedFrame& presented = presented_frame();
-    const AutomationHost& host = endpoint.automation_host();
+    const ServedGameHooks& game = endpoint.game();
     const Request* held = endpoint.held_request();
     if (held == nullptr || held->op != kFrameOp) {
         // No frame request waits: the client left, or its request was answered.
         if (presented.capturing)
-            stop_capture(host, presented);
+            stop_capture(game, presented);
         return;
     }
     FrameAsk ask;
     Answer answer = endpoint.begin_answer(held->id);
     if (read_ask(*held, answer, ask) && ask.source == FrameSource::presented &&
-        !start_capture(host, presented)) {
+        !start_capture(game, presented)) {
         // Asked again of the runtime that runs now, which a switch of the
         // mod may have replaced since the request was taken.
         answer.refuse("busy", "the game copies the frames it presents for another purpose");
@@ -495,17 +492,16 @@ void serve_frame_request(Endpoint& endpoint, FrameStage stage) {
                 return;
             answer.refuse("no_window", "the game has presented no frame");
         } else {
-            const CheckHost& check = endpoint.check_host();
             const renderer::Surface* frame = ask.source == FrameSource::presented
                                                  ? &presented.frame
-                                                 : check.surface(check.context);
+                                                 : game.composed(game.context);
             if (frame != nullptr)
-                answer_from(ask, check, *frame, answer);
+                answer_from(ask, game, *frame, answer);
             else
                 answer.refuse("no_window", "the game holds no such frame");
         }
     }
-    stop_capture(host, presented);
+    stop_capture(game, presented);
     endpoint.answer_held(answer);
 }
 

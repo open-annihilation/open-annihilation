@@ -520,6 +520,7 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             return drawn.problem;
     }
     setup.battle_controls->draw_cards(frame);
+    setup.drawn_panels = std::move(root.children);
     if (auto problem = draw_leader_board(
             setup.leader_board,
             game,

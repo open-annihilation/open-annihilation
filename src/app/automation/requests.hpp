@@ -11,8 +11,6 @@
 
 #include "endpoint.hpp"
 
-#include "oa/app/automation/screen.hpp"
-
 #include <span>
 #include <string_view>
 

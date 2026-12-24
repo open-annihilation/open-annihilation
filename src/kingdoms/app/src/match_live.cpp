@@ -109,6 +109,34 @@ bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;
 }
 
+const KingdomsGame* battle_game(const LiveBattle& battle) {
+    return battle.state ? &battle.state->game : nullptr;
+}
+
+int32_t battle_speed(const LiveBattle& battle) {
+    return battle.state ? battle.state->speed.target : 0;
+}
+
+const KingdomsPlayerInfo* battle_seat(const LiveBattle& battle, std::size_t seat) {
+    const auto* game = battle_game(battle);
+    if (game == nullptr || seat >= OA_KINGDOMS_PLAYER_COUNT || !game->players[seat].occupied)
+        return nullptr;
+    return player_info(battle.state.get(), game->players[seat].player_info);
+}
+
+std::span<const formats::gui::Widget> battle_panels(const LiveBattle& battle, bool& over) {
+    over = false;
+    if (!battle.state)
+        return {};
+    const auto& state = *battle.state;
+    over = state.aims || (state.pause_menu && !state.pause_covered);
+    if (state.aims)
+        return {&state.aims->root, 1};
+    if (over)
+        return {state.exit_menu ? &state.exit_root : &state.pause_root, 1};
+    return state.drawn_panels;
+}
+
 BattleInformation battle_information(const LiveBattle& battle) {
     const auto& state = *battle.state;
     // The players of a network game read the map's text only when its script runs.

@@ -191,6 +191,31 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
 
+/// Returns the running match's record.
+/// @param battle active battle
+/// @return the record, or null before the battle has loaded
+[[nodiscard]] const KingdomsGame* battle_game(const LiveBattle& battle);
+
+/// Returns the speed the player set for the match.
+/// @param battle active battle
+/// @return the speed, or 0 before the battle has loaded
+[[nodiscard]] int32_t battle_speed(const LiveBattle& battle);
+
+/// Returns a seat's side and colour as the match was started with them.
+/// @param battle active battle
+/// @param seat the seat's index
+/// @return its record, or null for an empty seat or before the battle has loaded
+[[nodiscard]] const KingdomsPlayerInfo* battle_seat(const LiveBattle& battle, std::size_t seat);
+
+/// Returns the battle's panels that take input: a chapter's aims, the
+/// battle's own menu or its exit question while one is open, else the panels
+/// around the playfield with the controls last drawn on them.
+/// @param battle active battle
+/// @param[out] over whether it is one that covers the battle
+/// @return the panels, valid until the battle's next step; none before they are drawn
+[[nodiscard]] std::span<const oa::formats::gui::Widget>
+battle_panels(const LiveBattle& battle, bool& over);
+
 /// @param battle active match
 /// @return whether a chapter's battle still waits under its aims
 [[nodiscard]] bool battle_aims_open(const LiveBattle& battle);

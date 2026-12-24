@@ -56,6 +56,7 @@
 #include "terrain.hpp"
 #include "window.hpp"
 
+#include "oa/app/shell/extension.hpp"
 #include "oa/app/shell/game_hooks.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/base/sha256.hpp"
@@ -1036,6 +1037,20 @@ bool route_battle_touch(Runtime& runtime, MenuEvent& event);
 
 // Defined in runtime_pad.cpp.
 
+/// The panels of the screen that takes input now, outside play.
+struct ShownPanels {
+    std::vector<formats::gui::Widget> panels{}; ///< back to front, with their controls
+    bool over{};   ///< a box over the screen, which hides the menu's own buttons
+    bool dialog{}; ///< the panel is a dialog of the screen, not the screen itself
+};
+
+/// Returns the panels of the screen that takes input now. While a battle
+/// plays with nothing of the menus over it, they are those behind it.
+///
+/// @param runtime the running session
+/// @return the panels
+[[nodiscard]] ShownPanels shown_panels(const Runtime& runtime);
+
 /// Takes a gamepad button on a menu, as on Total Annihilation's 640x480
 /// menus: the D-pad and the bumpers move the focus, which brings the pointer
 /// to the control as a mouse would, A clicks the focused control (with none,
@@ -1088,6 +1103,29 @@ void set_language_choice(void* context, std::string_view choice);
 /// Called from create_game when `--check-map-side` was given. The line is
 /// reported once and the menu is not opened.
 bool run_map_side_check(Runtime& runtime);
+
+// Defined in runtime_fark.cpp.
+
+/// Says why a run cannot have the automation endpoint it asks for.
+///
+/// @param headless the run opens no window and runs no main loop to serve from
+/// @return the reason; empty when the run asks for none or can have it
+[[nodiscard]] std::string endpoint_refusal(bool headless);
+
+/// Opens the automation endpoint when the command line asked for it, once
+/// the run has its window and knows its preferences file. A film the run
+/// plays serves it too.
+///
+/// Throws std::runtime_error when it cannot be opened.
+///
+/// @param[in,out] runtime the running session
+void open_endpoint(Runtime& runtime);
+
+/// Serves the automation endpoint at one stage of a frame, once it is open.
+///
+/// @param[in,out] runtime the running session
+/// @param stage the stage
+void serve_endpoint(Runtime& runtime, oa::app::FrameStage stage);
 
 } // namespace runtime_calls
 

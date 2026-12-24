@@ -15,18 +15,26 @@ target_compile_features(oa-app-automation-protocol PUBLIC cxx_std_20)
 target_link_libraries(oa-app-automation-protocol PUBLIC oa-formats-json
   PRIVATE ZLIB::ZLIB oa-options)
 
-# The endpoint's options and their checks, and its token, which their
-# check runs without a running game. A launch's status block turns the status
-# stream on: network play reads the launch and keeps the block, and its
-# options do not link back.
-add_library(oa-app-automation-options STATIC options.cpp token.cpp)
+# The loopback address the endpoint listens on, and its token, which name no
+# game.
+add_library(oa-app-automation-access STATIC listen_address.cpp token.cpp)
+add_library(oa::app::automation_access ALIAS oa-app-automation-access)
+target_include_directories(oa-app-automation-access PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(oa-app-automation-access PUBLIC cxx_std_20)
+target_link_libraries(oa-app-automation-access PRIVATE oa-options oa-platform-random)
+
+# The endpoint's options and their checks, which their check runs without a
+# running game. A launch's status block turns the status stream on: network
+# play reads the launch and keeps the block, and its options do not link back.
+add_library(oa-app-automation-options STATIC options.cpp)
 add_library(oa::app::automation_options ALIAS oa-app-automation-options)
 target_include_directories(oa-app-automation-options PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 # oa/app/app.hpp, which names the run's options, needs the headers of the
 # libraries it uses.
-target_link_libraries(oa-app-automation-options PUBLIC oa-app-headers oa-app-command-line
-  oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario oa-ui-screen-registry
-  PRIVATE oa-options oa-platform-random oa-app-netgame-options)
+target_link_libraries(oa-app-automation-options PUBLIC oa-app-automation-access oa-app-headers
+  oa-app-command-line oa-ui-frontend-renderer oa-ui-frontend-state oa-sim-scenario
+  oa-ui-screen-registry
+  PRIVATE oa-options oa-app-netgame-options)
 
 # The device events of an input request, read from its JSON, and the steps
 # of a file of them, which their check reads without a running game.
@@ -43,6 +51,22 @@ if(TARGET SDL3::SDL3)
   add_library(oa::app::automation_device_events ALIAS oa-app-automation-device-events)
   target_link_libraries(oa-app-automation-device-events PUBLIC oa-app-automation-input
     oa-app-shell-window-surface SDL3::SDL3)
+  # The endpoint itself: its connections, requests, input, pictures and the
+  # events every game has. It reads the running game through one table
+  # (served_game.hpp) that each game fills, so it links no game.
+  add_library(oa-app-automation-endpoint STATIC endpoint.cpp requests.cpp endpoint_input.cpp
+    endpoint_events.cpp event_feed.cpp control_report.cpp device_push.cpp frames.cpp tree.cpp
+    serving.cpp)
+  add_library(oa::app::automation_endpoint ALIAS oa-app-automation-endpoint)
+  target_include_directories(oa-app-automation-endpoint PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include")
+  target_link_libraries(oa-app-automation-endpoint
+    PUBLIC oa-app-automation-access oa-app-automation-device-events oa-app-automation-protocol
+      oa-app-shell-includes oa-netgame-socket
+    PRIVATE oa-ui-kit oa-formats-png oa-platform-shims oa-options)
+  # hello names the engine's version.
+  set_property(SOURCE requests.cpp APPEND
+    PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 endif()
 
 if(TARGET oa-game)
@@ -73,19 +97,19 @@ if(TARGET oa-game)
   target_link_libraries(oa-app-automation-reports
     PUBLIC oa-app-automation-protocol oa-core-types
     PRIVATE oa-ui-frontend-multiplayer oa-sim-messages oa-sim-scenario oa-options)
-  # What --fark and the MCP server share: the control listing and its tree,
-  # the screen names, input injection, frame capture and encoding, and the
-  # events learned by comparing what the game holds from frame to frame.
+  # What --fark and the MCP server share of Total Annihilation: the control
+  # listing, the screen names, input injection, frame capture and encoding,
+  # and the events learned by comparing what the game holds from frame to frame.
   # The options library is linked so app.hpp, which names the screens, can
   # be included: it needs the headers that library publishes.
-  add_library(oa-app-automation-core STATIC controls.cpp input.cpp frames.cpp
-    events.cpp tree.cpp screen.cpp chords.cpp view.cpp text.cpp shots.cpp)
+  add_library(oa-app-automation-core STATIC controls.cpp input.cpp events.cpp screen.cpp
+    chords.cpp view.cpp text.cpp shots.cpp)
   add_library(oa::app::automation_core ALIAS oa-app-automation-core)
   target_include_directories(oa-app-automation-core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include")
   target_link_libraries(oa-app-automation-core
-    PUBLIC oa-app-automation-reports
-    PRIVATE oa-app-automation-input oa-app-automation-device-events oa-app-automation-options
+    PUBLIC oa-app-automation-reports oa-app-automation-endpoint
+    PRIVATE oa-app-automation-input oa-app-automation-options
       oa-app-headers
       oa-ui-frontend-multiplayer oa-ui-frontend-renderer
       oa-ui-key-bindings oa-present
@@ -98,20 +122,17 @@ if(TARGET oa-game)
   target_link_libraries(oa-app-automation-status
     PUBLIC oa-app-automation-core
     PRIVATE oa-platform-shims oa-app-automation-options)
-  # The endpoint and the extension's hooks. It reads the game through the
-  # check host and the automation host (check_host.hpp, automation_host.hpp)
-  # and reaches no Runtime member. The listing, input, frames and events are
-  # the shared core's.
-  add_library(oa-app-automation STATIC extension.cpp endpoint.cpp requests.cpp serve_reports.cpp)
+  # The extension's hooks, and Total Annihilation as the endpoint serves it.
+  # It reads the game through the check host and the automation host
+  # (check_host.hpp, automation_host.hpp) and reaches no Runtime member. The
+  # listing and events are the shared core's.
+  add_library(oa-app-automation STATIC extension.cpp totala_game.cpp)
   add_library(oa::app::automation ALIAS oa-app-automation)
-  target_link_libraries(oa-app-automation PRIVATE oa-app-automation-protocol
-    oa-app-automation-options oa-app-automation-input oa-app-automation-reports
+  target_link_libraries(oa-app-automation PRIVATE oa-app-automation-endpoint
+    oa-app-automation-options oa-app-automation-reports
     oa-app-automation-status oa-app-automation-core oa-app-headers
-    oa-app-game-directory oa-netgame oa-ui-frontend-multiplayer oa-ui-frontend-renderer
+    oa-app-game-directory oa-ui-frontend-multiplayer oa-ui-frontend-renderer
     oa-core-types SDL3::SDL3 oa-options oa-platform-shims)
-  # hello names the engine's version.
-  set_property(SOURCE requests.cpp APPEND
-    PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
 endif()
 
 if(BUILD_TESTING)
