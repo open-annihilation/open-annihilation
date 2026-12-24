@@ -3064,7 +3064,7 @@
 [CHAT]
 	{
 	de=CHAT;
-	fr=DISCUSSION;
+	fr=CHAT;
 	es=CHAT;
 	it=CHAT;
 	}
@@ -3072,7 +3072,7 @@
 [CHAT: writes a message to the other players.]
 	{
 	de=CHAT: schreibt eine Nachricht an die anderen Spieler.;
-	fr=DISCUSSION : écrit un message aux autres joueurs.;
+	fr=CHAT : écrit un message aux autres joueurs.;
 	es=CHAT: escribe un mensaje a los otros jugadores.;
 	it=CHAT: scrive un messaggio agli altri giocatori.;
 	}
@@ -5725,6 +5725,14 @@
 	it=Scala dell'HUD;
 	}
 
+[HEAL]
+	{
+	de=HEILEN;
+	fr=SOIGNER;
+	es=CURAR;
+	it=CURA;
+	}
+
 [Hacks]
 	{
 	de=Varianten;
@@ -8029,6 +8037,14 @@
 	it=MOD AGGIORNATO;
 	}
 
+[MONARCH]
+	{
+	de=MONARCH;
+	fr=MONARQUE;
+	es=MONARCA;
+	it=MONARCA;
+	}
+
 [MORE]
 	{
 	de=MEHR;
@@ -8522,7 +8538,7 @@
 	de=NÄCHSTE EINHEIT;
 	fr=UNITÉ SUIVANTE;
 	es=SIGUIENTE UNIDAD;
-	it=UNITÀ SUCCESSIVA;
+	it=PROSSIMA UNITÀ;
 	}
 
 [NEXT: centres the view on the next unit not yet visited.]
@@ -10104,7 +10120,7 @@
 [PATROL]
 	{
 	de=PATROUILLE;
-	fr=PATROUILLER;
+	fr=PATROUILLE;
 	es=PATRULLAR;
 	it=PATTUGLIA;
 	}
@@ -10112,7 +10128,7 @@
 [PATROL: tap to arm it, then tap the points to patrol between.]
 	{
 	de=PATROUILLE: tippe, um ihn zu wählen, dann tippe die Punkte, zwischen denen patrouilliert wird.;
-	fr=PATROUILLER : touche pour l'armer, puis touche les points à patrouiller.;
+	fr=PATROUILLE : touche pour l'armer, puis touche les points à patrouiller.;
 	es=PATRULLAR: toca para armarla, luego toca los puntos entre los que patrullar.;
 	it=PATTUGLIA: tocca per armarlo, poi tocca i punti da pattugliare.;
 	}
@@ -10120,7 +10136,7 @@
 [PATROL: the selection patrols to the held point.]
 	{
 	de=PATROUILLE: die Auswahl patrouilliert zum gehaltenen Punkt.;
-	fr=PATROUILLER : la sélection patrouille vers le point maintenu.;
+	fr=PATROUILLE : la sélection patrouille vers le point maintenu.;
 	es=PATRULLAR: la selección patrulla hasta el punto mantenido.;
 	it=PATTUGLIA: la selezione pattuglia verso il punto tenuto.;
 	}
@@ -11242,7 +11258,7 @@
 	de=MERKEN;
 	fr=RANGER;
 	es=GUARDAR;
-	it=MEMORIZZA;
+	it=ASSEGNA;
 	}
 
 [STORE: stores the selection as the lowest free group.]
@@ -11250,7 +11266,7 @@
 	de=MERKEN: merkt sich die Auswahl als die niedrigste freie Gruppe.;
 	fr=RANGER : range la sélection comme le plus petit groupe libre.;
 	es=GUARDAR: guarda la selección como el grupo libre más bajo.;
-	it=MEMORIZZA: memorizza la selezione come il gruppo libero più basso.;
+	it=ASSEGNA: assegna la selezione al gruppo libero più basso.;
 	}
 
 [SWITCH MOD]

@@ -15,8 +15,8 @@ from battle_steps import check, click, key
 # Gilt 206, 173, 107, the colour the shared painter fills a Kingdoms control with.
 GILT = (206, 173, 107)
 # Whole pictures. Replaced from the first product run when the line says they differ.
-TABLET = "5ac3fa74f70e4d2b5501573abc1c7e2d4b0c21d14a822b150d294fcc7f484877"
-PHONE = "6e8f183db2b01045eb834c68397451fb45188cdf086d1cae1cfd0a61e2013d98"
+TABLET = "cbb79a0507ea162bcc16bbbd56d2bd5daaad3e611dbe16310ff671f60184cb7d"
+PHONE = "522c2569283d5bc8db2be2e5e2c564bdc939bbc127848011d1991974ef5240e1"
 PAD = "66730eba5b86144c483cb0c54b60c6f59d433108baeaf79b3b8d8891dfa9d97c"
 
 # Steam Input reports the grips as F13..F16.

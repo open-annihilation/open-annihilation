@@ -6,6 +6,7 @@
 // the installed key table already names.
 #include "oa/kingdoms/ui/touch.hpp"
 
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/text_font.hpp"
 #include "oa/present/output.hpp"
 #include "oa/ui/pad_controls.hpp"
@@ -712,7 +713,9 @@ void paint_frame(
         return;
     paint::Canvas canvas = paint::make_canvas(width, height);
     paint::Painter painter(canvas);
-    const hud::Translate identity = [](std::string_view text) { return std::string(text); };
+    const hud::Translate translate = [](std::string_view text) {
+        return std::string(oa::data::languages::interface_text(text));
+    };
     const float point = overlay.viewport.px_per_point > 0.0F ? overlay.viewport.px_per_point : 1.0F;
     // The pointer aims the order ring, so its wedge is lit as a pointer-aimed one.
     std::optional<std::size_t> aim{};
@@ -724,7 +727,7 @@ void paint_frame(
         1.0F,
         1.0F,
         point,
-        identity,
+        translate,
         overlay.hud,
         overlay.frame,
         kingdoms_tones(),

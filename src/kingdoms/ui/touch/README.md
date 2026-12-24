@@ -37,6 +37,14 @@ and its tap is unit info. `pad_action` says what a button means before `on_pad`
 acts on it, so a screen over the battle can take it first: the game offers it
 to the keys panel, as Total Annihilation does.
 
+The labels are drawn in the interface's language, from the catalogue the
+engine's own words come from.
+
+The test `kingdoms-ui-touch-labels` paints the tablet, the phone
+and the pad's screen with its order ring in the bundled fonts, in English and
+in each language of `languages/interface.tdf`, and requires that every button
+and every order shows its whole word.
+
 The test `kingdoms-ui-touch-layouts` checks every place of the three
 screens, in order and in both hands, with its label, the regions, the ring's
 twelve items and its area, the pad map, View's tap and layers, and the commands.

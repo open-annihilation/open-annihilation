@@ -229,9 +229,12 @@ The drawer shows one page of cells at a time and only as many rows of
 84 pt cells as fit the safe height (three on an 852x393 phone); the MORE
 sheet leaves out cells that do not fit from the end. The drawer and MORE
 are laid out only on a phone. Texts are English; the drawing translates
-them. With `PaintContext::fit_labels`, which Total Annihilation sets, a label
-too wide for its button is drawn smaller, down to 7 pt, and on two lines,
-parted at a space, before it gets smaller than 8 pt; a single word that is
-still too wide is cut, so a translation of a label has to be short (about
-eight capitals for QUEUE, ADD, CLEAR and SELECT on a phone). Kingdoms leaves
-it off: its labels keep their size and the wide ones are cut.
+them. A label too wide for its button is drawn smaller, down to 7 pt, and on
+two lines, parted at a space, before it gets smaller than 8 pt; a single word
+that is still too wide is cut, so a translation of a label has to be short
+(about eight capitals for QUEUE, ADD, CLEAR and SELECT on a phone). A button
+under 40 pt high and 72 pt wide has its label under a small icon. A button
+under 40 pt high whose label does not show whole with the icon shows the
+label alone, and none has room for LATCHED: only its look says it. A caption
+of the order ring too wide under its icon moves outwards, where its wedge is
+wider, over the icon in the ring's upper half.

@@ -73,8 +73,7 @@ painted(const Shown& shown, text_font::FontStack& fonts, const hud::Translate& t
         tones(),
         nullptr,
         nullptr,
-        std::nullopt,
-        true
+        std::nullopt
     };
     hud::paint_controls(context);
     return {canvas.rgba.begin(), canvas.rgba.end()};
