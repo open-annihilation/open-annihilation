@@ -1063,7 +1063,8 @@ bool UpdateFlow::hand_off_requested() const {
 #if !defined(OA_SELF_UPDATE) || !OA_SELF_UPDATE
     return false;
 #else
-    if (update_->download == nullptr)
+    // A confirmed return to the kept version supersedes an earlier schedule.
+    if (update_->roll_back_asked || update_->download == nullptr)
         return false;
     if (update_->download->snapshot().state != update::DownloadState::ready)
         return false;
@@ -1212,8 +1213,10 @@ void UpdateFlow::hand_off() {
     // live file, which is the one the new version reads.
     const fs::path live_preferences = game_->preferences_file();
     if (live_preferences.empty()) {
-        plan.preferences = plan.install;
-    } else {
+        std::cerr << "open-annihilation: update: no preferences file for the install\n";
+        return;
+    }
+    {
         oa::platform::preferences::Values before = game_->values();
         try {
             std::error_code preference_io;
@@ -1428,7 +1431,12 @@ void UpdateFlow::hand_off_roll_back() {
     plan.package = "kept";
     plan.file = absolute_utf8(*folder / "kept.pkg");
     const fs::path live_preferences = game_->preferences_file();
-    plan.preferences = live_preferences.empty() ? plan.install : absolute_utf8(live_preferences);
+    std::error_code io;
+    if (live_preferences.empty() || !fs::is_regular_file(live_preferences, io)) {
+        std::cerr << "open-annihilation: update: no preferences file for the roll back\n";
+        return;
+    }
+    plan.preferences = absolute_utf8(live_preferences);
     plan.updates = absolute_utf8(*folder);
     plan.title = library::filled(hooks, kGoingBack, {{"version", kept}});
     if (plan.title.size() > update::max_window_line_bytes)
@@ -1818,7 +1826,9 @@ update::Centre UpdateFlow::centre_now() {
             update_->receipt =
                 update::load_receipt(*folder / std::string(update::receipt_file_name));
     }
-    inputs.kept_version = update_->kept_version;
+    // Without a profile there is nowhere to restore the kept preferences.
+    if (!game_->preferences_file().empty())
+        inputs.kept_version = update_->kept_version;
     inputs.unconfirmed = update_->installed_unconfirmed && !update_->version_confirmed;
     inputs.receipt = update_->receipt;
     const update::CheckSnapshot& held = update_->held;

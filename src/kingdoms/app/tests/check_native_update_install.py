@@ -13,8 +13,9 @@ and oa-update puts the package's files in a plain folder in place of the ones
 there and starts Kingdoms again, which reaches its main menu and so confirms
 the version.
 
-The next start says what it was updated from, and Settings' Updates has the
-kept version. Roll back... asks, the game closes, and the old files are back
+The next start says what it was updated from. A second release is
+downloaded and scheduled for the quit, then the player chooses to go back.
+Roll back... asks, the game closes, and the old files are back
 under a Kingdoms that was told so.
 
 On Linux the game can also be a Windows x64 build. Set OA_TEST_RUNNER to
@@ -102,7 +103,7 @@ def tool(*arguments):
     return done.stdout
 
 
-def publish(oa_tool, scratch, version, package_id):
+def publish(oa_tool, scratch, version, package_id, release=RELEASE):
     """Makes a key, a package and the feed that offers it; returns the server and the key."""
     archive = scratch / "engine.zip"
     with zipfile.ZipFile(archive, "w") as package:
@@ -114,7 +115,7 @@ def publish(oa_tool, scratch, version, package_id):
              "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(), "mirrors": [mirror]}
     feed = scratch / "stable-2.json"
     feed.write_text(json.dumps({"feed": 1, "channel": "stable", "releases": [{
-        "release": RELEASE, "version": version, "date": "2026-12-24", "from": "0.0.1",
+        "release": release, "version": version, "date": "2026-12-24", "from": "0.0.1",
         "notes": {"en": ["Wider bars"]}, "packages": {package_id: entry}}]}),
         encoding="utf-8")
     phrase, key = scratch / "passphrase", scratch / "key"
@@ -212,11 +213,16 @@ class Run:
 
     def press_to_close(self, name):
         """Clicks a control that ends the run, and waits for the end."""
-        x, y, width, height = self.shown(name)
-        self.client.send_raw(automation.encode({
-            "id": self.client.next_id + 1, "op": "input",
-            "events": automation.click_events(x + width // 2, y + height // 2)}))
-        self.game.wait_end()
+        close_by_click(self.client, self.game, self.shown(name))
+
+
+def close_by_click(client, game, rect):
+    """A click that closes the game can close the endpoint before it answers."""
+    x, y, width, height = rect
+    client.send_raw(automation.encode({
+        "id": client.next_id + 1, "op": "input",
+        "events": automation.click_events(x + width // 2, y + height // 2)}))
+    game.wait_end()
 
 
 def confirmed(state_file):
@@ -278,15 +284,24 @@ def install(run, scratch, server):
 
 
 def roll_back(run, scratch):
-    """Reads the notice and goes back from Settings' Updates."""
+    """A confirmed return to the previous version supersedes a scheduled install."""
+    updates = scratch / "data/updates"
+    plan = updates / "plan.json"
+    plan.unlink(missing_ok=True)
     run.press("oa.updated-notice.ok")
-    # The game itself is the build it was, so the release is still newer than it.
-    run.press("oa.ready-update.keep-ready")
+    run.press("oa.prompt.update")
+    run.press("oa.ready-update.when-i-quit")
+    scheduled = f'"open-annihilation.update-install-on-quit" "{RELEASE + 1}"'
+    wait_for("install scheduled for quit", lambda: scheduled in (scratch / PREFERENCES).read_text(encoding="utf-8"))
     run.press("oa.settings-button")
     run.press("oa.settings.nav.updates")
     run.press("oa.settings.update-previous.roll-back")
     run.press_to_close("oa.update-previous.roll-back")
-    came_back(scratch, "--rolled-back-from")
+    expect("another install plan", plan.exists(), False)
+    # The helper can already have consumed its plan. Check what it started
+    # and that the restored state has given up the kept version.
+    restored = came_back(scratch, "--rolled-back-from")
+    expect("the previous version after rollback", restored["kept_version"], "")
     expect("the old files", helper.same_files(scratch / "install", helper.OLD), True)
     preferences = (scratch / PREFERENCES).read_text(encoding="utf-8")
     if f'"open-annihilation.update-skipped" "{RELEASE}"' not in preferences:
@@ -311,6 +326,10 @@ def main():
         try:
             run = Run(options, scratch, server, key)
             install(run, scratch, server)
+            server.shutdown()
+            second = scratch / "second"
+            second.mkdir()
+            server, key = publish(options.tool, second, "9.9.9", package_id, RELEASE + 1)
             run = Run(options, scratch, server, key, "--updated-from", "0.0.1")
             roll_back(run, scratch)
         except Failure as failure:

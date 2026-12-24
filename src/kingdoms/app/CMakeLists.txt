@@ -1152,7 +1152,8 @@ if(BUILD_TESTING)
     # Updates in Settings, with a signed feed served on this machine: the
     # release found by itself, and Never, which says so and asks for nothing.
     oa_add_kingdoms_native_check(native-kingdoms-updates ${Python3_EXECUTABLE}
-      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_updates.py" $<TARGET_FILE:oa-game>)
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_updates.py"
+      --self-update $<BOOL:${OA_SELF_UPDATE}> $<TARGET_FILE:oa-game>)
     if(TEST native-kingdoms-updates)
       set_tests_properties(native-kingdoms-updates PROPERTIES TIMEOUT 240)
     endif()
@@ -1163,7 +1164,19 @@ if(BUILD_TESTING)
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_update_install.py"
         --tool $<TARGET_FILE:oa-tool> $<TARGET_FILE:oa-game>)
       if(TEST native-kingdoms-update-install)
+        # A game built for the native update checks launches the helper beside it.
+        add_dependencies(oa-game oa-update)
         set_tests_properties(native-kingdoms-update-install PROPERTIES TIMEOUT 300)
+        set(rollback_check "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_rollback.py")
+        oa_add_kingdoms_native_check(native-kingdoms-rollback-no-profile ${Python3_EXECUTABLE}
+          "${rollback_check}" $<TARGET_FILE:oa-game>)
+        if(IS_DIRECTORY "${OA_GAME_DIR}")
+          add_test(NAME native-games-rollback-library COMMAND ${Python3_EXECUTABLE}
+            "${rollback_check}" $<TARGET_FILE:oa-game> --totala-dir "${OA_GAME_DIR}")
+          set_tests_properties(native-games-rollback-library PROPERTIES TIMEOUT 240
+            ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+        endif()
+        set_tests_properties(native-kingdoms-rollback-no-profile PROPERTIES TIMEOUT 180)
       endif()
     endif()
     # Settings over the main menu, a battle's menu and exit panel and the menu

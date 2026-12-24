@@ -5,11 +5,11 @@
 """Settings' Updates in Kingdoms, with a feed on this machine.
 
 A server on 127.0.0.1 offers release 9.9.9 in a signed feed. Kingdoms at its
-main menu reads it by itself, once, and asks about it over the menu. After
-Later, Updates names the release and offers its download, as the page does in
-Total Annihilation. Never, chosen in the list, changes the words under
-Check for updates at once; OK stores it, and the next start asks the server
-for nothing and says so.
+main menu reads it by itself, once, and asks about it over the menu. A copy
+that can update itself offers Later and a download in Settings. Another
+copy offers OK and names the release in Settings without a download.
+Never, chosen in the list, changes the words under Check for updates at
+once. OK stores it, and the next start asks the server for nothing.
 """
 
 import argparse
@@ -26,6 +26,7 @@ from check_native_settings import last_dialog
 UPDATES = "settings.nav.updates"
 CHECK = "settings.update-check"
 LATER = "prompt.later"
+NOTICE_OK = "update-notice.ok"
 DOWNLOAD = "settings.update-status.download"
 FILE = "/v1/engine/stable-2.json"
 PACKAGE = {"file": "engine.zip", "size": 1, "sha256": "0" * 63 + "1",
@@ -86,9 +87,10 @@ def require_words(shown, chosen):
 
 
 def main():
-    """Run the three starts."""
+    """Check the offer, the Updates page and the next start."""
     reader = argparse.ArgumentParser(description=__doc__)
     reader.add_argument("--keep", type=Path, help="a folder for the windows' pictures")
+    reader.add_argument("--self-update", choices=("0", "1"), required=True, help="whether this build can update itself")
     reader.add_argument("game", help="open-annihilation")
     options = reader.parse_args()
     if options.keep:
@@ -110,13 +112,14 @@ def main():
             asked.fail("the main menu does not ask about the release the server offers")
         if server.asked != [FILE, FILE + ".sig"]:
             asked.fail(f"the start asked the server for {server.asked}")
-        page = [*wait, asked.press(LATER), GEAR, opened.press(UPDATES)]
+        self_update = options.self_update == "1"
+        page = [*wait, asked.press(LATER if self_update else NOTICE_OK), GEAR, opened.press(UPDATES)]
         found = player.play("found", [*page, None], *feed)
         require_words(found, "automatically")
         if "9.9.9" not in lines(found):
             found.fail("the page does not name the release the server offers")
-        if DOWNLOAD not in found.controls:
-            found.fail("the page does not offer the download")
+        if (DOWNLOAD in found.controls) != self_update:
+            found.fail(f"expected Download with self-update enabled only, got {found.controls}")
         never = [*page, found.press(CHECK + ".never" if CHECK + ".never" in found.controls else CHECK, 8)]
         if CHECK + ".never" not in found.controls:
             never.append(player.play("list", never, *feed).press(CHECK + ".never"))

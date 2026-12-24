@@ -394,11 +394,16 @@ started once more, and a second crash puts the kept version back. A start
 the helper cannot see is never taken for a failed one.
 
 The kept version comes back with the preferences file copied when the new
-version was swapped in. The bad release is not offered again. Saves, mods,
+version was swapped in. It remembers which game you were playing when you
+went back, even if you switched games after the update. Confirming a roll
+back cancels an installation scheduled for that quit. A run without a
+preferences file cannot install or roll back a release.
+
+The bad release is not offered again. Saves, mods,
 the user folder and installed content stay where they are. The old version
 says "Back on {version}", with SHOW THE LOG and OK.
 
-Settings › Updates shows Previous version while one is kept, and
+Settings › Updates shows Previous version when a profile and a kept version are available, and
 **Roll back…** asks once, then restores the same way. The question, "Roll
 back to {version}?", shows what comes back (Open Annihilation {version}
 and your settings from before you updated) beside what stays as it is

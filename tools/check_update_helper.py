@@ -498,6 +498,12 @@ def main(argv):
         rolled = json.loads(plan.read_text(encoding="utf-8"))
         rolled["action"] = "roll-back"
         rolled["roll_back_reason"] = "player"
+        # A plan from a run without a profile could name the install itself.
+        unsafe = dict(rolled, preferences=rolled["install"])
+        plan.write_text(json.dumps(unsafe) + "\n", encoding="utf-8")
+        refused = run_helper(oa_update, plan, feed_key)
+        if refused.returncode != 1 or not same_files(install, NEW):
+            return fail("the helper did not protect the install folder from a preferences write")
         plan.write_text(json.dumps(rolled) + "\n", encoding="utf-8")
         if marker.exists():
             marker.unlink()

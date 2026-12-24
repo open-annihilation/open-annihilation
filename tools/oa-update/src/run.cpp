@@ -247,13 +247,22 @@ std::string read_bytes(const fs::path& path) {
     return std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
 }
 
-/// The preferences bytes a roll back writes: the copy, plus the bad release
-/// skipped, when the copy is a preferences file. A copy that cannot be read
-/// is put back unchanged.
-std::string preferences_after_roll_back(const fs::path& copy, int64_t bad_release, Log& log) {
+/// Restore the kept preferences, skipping the bad release. The Library may
+/// have switched games since the copy was made. Keep that choice so the
+/// restart opens the same game and the Library can still switch games.
+std::string preferences_after_roll_back(
+    const fs::path& copy, const fs::path& live, int64_t bad_release, Log& log
+) {
     const std::string raw = read_bytes(copy);
     try {
         oa::platform::preferences::Values values = oa::platform::preferences::load(copy);
+        try {
+            const auto latest = oa::platform::preferences::load(live);
+            if (const auto game = oa::platform::preferences::last_game(latest))
+                oa::platform::preferences::remember_last_game(values, *game);
+        } catch (const std::exception& failure) {
+            log.line(std::string("the last game could not be read: ") + failure.what());
+        }
         update::write_skipped(values, bad_release);
         const fs::path temporary = copy.parent_path() / "preferences-skipped.tmp";
         oa::platform::preferences::save(
@@ -607,6 +616,14 @@ int restore_kept(
         start_old(plan, log, window, start_game);
         return exit_refused;
     }
+    // An older plan could name the entire install as its preferences file.
+    const fs::path preferences = path_from(plan.preferences);
+    std::error_code preference_error;
+    if (fs::is_directory(preferences, preference_error)) {
+        restore_failed("the preferences path is a folder");
+        window.close();
+        return exit_refused;
+    }
     if (!after_install)
         log.set_to_version(state->kept_version);
     const std::string bad_version = state->installed_version;
@@ -699,10 +716,9 @@ int restore_kept(
     // The player's preferences and the record of what is installed. They are
     // the player's files, written as the player in both ways below.
     std::vector<Operation> record;
-    const fs::path preferences = path_from(plan.preferences);
     const fs::path copy = path_from(state->preferences_copy);
     if (file_there(copy)) {
-        const std::string bytes = preferences_after_roll_back(copy, bad_release, log);
+        const std::string bytes = preferences_after_roll_back(copy, preferences, bad_release, log);
         if (file_there(preferences)) {
             Operation remove;
             remove.kind = Operation::Kind::remove_tree;
