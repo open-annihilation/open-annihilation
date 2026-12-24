@@ -27,6 +27,7 @@ from types import SimpleNamespace
 
 from check_native_display import Player, environment, roundtrip, write_steps
 from check_native_overlay import SKIRMISH
+from native_video import decoded
 
 SKIPPED = 77
 SIZE = (800, 600)
@@ -46,15 +47,6 @@ NEAR = 6
 FILES = ("capture-frames.mp4", "capture-mix.f32", "capture-log.txt")
 REFUSAL = "Error opening input: this encoder encodes nothing."
 ENDED = "video capture: it ends with the switch of game; the game that starts now is not captured"
-
-
-def decoded(video, *arguments):
-    """What ffmpeg makes of a video, on its standard output."""
-    run = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), *arguments, "-"],
-                         capture_output=True, timeout=120, check=False)
-    if run.returncode or run.stderr:
-        sys.exit(f"{video.name} does not play: {run.stderr.decode(errors='replace')}")
-    return run.stdout
 
 
 def frames_of(video, size):

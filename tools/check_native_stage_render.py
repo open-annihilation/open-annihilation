@@ -36,6 +36,7 @@ import struct
 import subprocess
 import tempfile
 import native_offline
+from native_video import decoded
 
 # A command that starts the executable under test, such as the compatibility
 # layer a cross build runs its tests through (tools/build_windows.sh --run-tests
@@ -231,15 +232,6 @@ def render(native, game_dir, workdir, name, encoder="none"):
     if not manifest.exists():
         fail(result, "the render wrote no manifest")
     return "".join((folder / "fight" / f"fight-{chunk:03}.frames").read_text() for chunk in (0, 1))
-
-
-def decoded(video, *arguments):
-    """What ffmpeg makes of a video, on its standard output."""
-    result = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), *arguments, "-"],
-                            timeout=120, check=False, capture_output=True)
-    if result.returncode or result.stderr:
-        raise SystemExit(f"{video.name} does not play: {result.stderr.decode(errors='replace')}")
-    return result.stdout
 
 
 def check_videos(native, game_dir, workdir):
