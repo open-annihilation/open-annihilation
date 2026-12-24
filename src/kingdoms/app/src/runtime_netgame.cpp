@@ -442,7 +442,9 @@ bool connect_room(
     }
     auto& lan = *runtime.lan;
     if (!hosting && (action == MenuAction::refresh || !lan.selection())) {
-        if (auto error = lan.search(); !error.empty())
+        // Headless input advances by frame, with no clock to pace it between
+        // the search and the next click. Finish collecting before advancing.
+        if (auto error = lan.search(runtime.headless || !runtime.opponents); !error.empty())
             return connection_error(runtime, std::move(error));
         if (runtime.opponents)
             return true;
@@ -491,13 +493,11 @@ void bind_lan(Runtime& runtime) {
         owner.searched = address;
         if (!connect_room(owner, MenuAction::refresh, address) || !owner.lan)
             return {};
-        const auto* row = owner.lan->selection();
-        return {row, row ? 1u : 0u};
+        return owner.lan->games();
     };
     runtime.session.join = [](void* p, const ListedGame& room, const char* player) {
         auto& owner = *static_cast<Runtime*>(p);
-        const auto* row = owner.lan ? owner.lan->selection() : nullptr;
-        if (!row || std::memcmp(&room.instance, &row->instance, sizeof room.instance))
+        if (!owner.lan || !owner.lan->select_game(room))
             return false;
         // The games were searched for before the player had a name.
         if (owner.lan->name_player(player)) {

@@ -277,6 +277,15 @@ class LanRoom {
     ///        second and list the answers already here, without waiting
     /// @return an error or an empty string after a successful search
     [[nodiscard]] std::string search(bool wait = true);
+    /// Collects further answers to the menu's request without sending another.
+    /// @return true when the list changed or a search ended with no games
+    [[nodiscard]] bool poll_search();
+    /// @return the compatible games in reply order, valid until the next search or poll
+    [[nodiscard]] std::span<const ui::frontend::messages::ListedGame> games() const;
+    /// Chooses the advertised session to join, even when several share a title.
+    /// @param game the row picked on the connection screen
+    /// @return false if this instance is no longer listed
+    [[nodiscard]] bool select_game(const ui::frontend::messages::ListedGame& game);
     /// Tells the room which installed maps have a script, before it opens.
     /// Without this no map has one.
     /// @param has_script answers for a map's name as the room writes it

@@ -457,6 +457,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (runtime.opponents) {
         auto& screens = *runtime.opponents;
         const auto before = screens.current();
+        if (event.kind == MenuEvent::Kind::wheel)
+            return screens.wheel(event.x, event.y, wheel_rows(event));
         auto action = multiplayer::Action::none;
         // The window gives the letters of these keys as typed text.
         if (key && typing && runtime.window && screens.takes_text())
@@ -506,6 +508,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 break;
             case Action::search:
                 runtime.searching = screens.value();
+                break;
+            case Action::dismiss:
+                if (before == "searchmessage") {
+                    runtime.searching.reset();
+                    runtime.lan.reset();
+                    screens.discovered({});
+                }
                 break;
             case Action::host:
                 if (owner.host)
@@ -935,18 +944,26 @@ bool receive_input(void* context) {
         const std::string address = *std::exchange(runtime.searching, std::nullopt);
         auto& owner = runtime.session;
         auto& screens = *runtime.opponents;
-        if (owner.discover)
-            screens.discovered(owner.discover(owner.context, address));
-        else {
+        if (owner.discover) {
+            const auto games = owner.discover(owner.context, address);
+            if (runtime.headless || !runtime.lan || !games.empty())
+                screens.discovered(games);
+        } else {
             screens.key(menu_keys::escape);
             screens.refuse("Network discovery is unavailable.");
             runtime.pending.emplace_back(screens.notice());
         }
-        runtime.pending.emplace_back("Multiplayer screen " + std::string(screens.current()));
+        if (screens.current() != "searchmessage")
+            runtime.pending.emplace_back("Multiplayer screen " + std::string(screens.current()));
         changed = true;
     }
     if (!runtime.match && runtime.opponents) {
         const auto before = runtime.opponents->current();
+        if ((before == "searchmessage" || before == "selectgame") && runtime.lan &&
+            runtime.lan->poll_search()) {
+            runtime.opponents->discovered(runtime.lan->games());
+            changed = true;
+        }
         changed = runtime.opponents->update() || changed;
         if (runtime.opponents->current() != before) {
             runtime.pending.emplace_back(

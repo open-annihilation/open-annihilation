@@ -1217,6 +1217,15 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-language-pack)
       set_tests_properties(native-kingdoms-language-pack PROPERTIES TIMEOUT 180)
     endif()
+    # Each host and the guest need a separate loopback address.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+      oa_add_kingdoms_native_check(native-kingdoms-game-search ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_game_search.py" $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-game-search)
+        set_tests_properties(native-kingdoms-game-search PROPERTIES TIMEOUT 300)
+        oa_kingdoms_corpus_tests(native-kingdoms-game-search)
+      endif()
+    endif()
     # A host and a guest, each a program of its own, enter one battle room
     # through the menus and play 2400 ticks with --give-orders: both place
     # every player at the start the host drew, each sends its monarch

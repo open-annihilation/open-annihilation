@@ -176,6 +176,17 @@ def fail(message, logs, lines=40):
     sys.exit(f"{message}\n{tails}")
 
 
+def wait_for_host(host, host_path):
+    """Waits until the host is ready to answer a search."""
+    deadline = time.monotonic() + 120
+    while "Kingdoms host listening" not in text_of(host_path):
+        if host.poll() is not None or time.monotonic() > deadline:
+            host.kill()
+            host.wait()
+            fail("the host did not start listening", [host_path])
+        time.sleep(0.05)
+
+
 def play(command, scratch, arguments, battle=(None, None), computers=(), room=(None, None), pair=0):
     """Plays one menu-started match between a host and a guest to its end.
 
@@ -204,12 +215,7 @@ def play(command, scratch, arguments, battle=(None, None), computers=(), room=(N
         command, host_folder, "host", host_buttons, arguments(host_folder, "host"),
         {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": host_address}, battle[0],
     )  # fmt: skip
-    deadline = time.monotonic() + 120
-    while "Kingdoms host listening" not in host_path.read_text(errors="replace"):
-        if host.poll() is not None or time.monotonic() > deadline:
-            host.kill()
-            fail("the host did not start listening", [host_path])
-        time.sleep(0.05)
+    wait_for_host(host, host_path)
     guest_folder = scratch / "join"
     guest, guest_log, guest_path = start(
         command, guest_folder, "join", join_buttons, arguments(guest_folder, "join"),
@@ -228,3 +234,14 @@ def play(command, scratch, arguments, battle=(None, None), computers=(), room=(N
     if statuses != [0, 0]:
         fail(f"the games exited {statuses}", logs)
     return [path.read_text(errors="replace") for path in logs], logs
+
+
+def listen(command, folder, address, player, title):
+    """Opens a named room through the menus and returns the listening game."""
+    steps = {2: click(*HOST_BUTTONS[0]), 5: click(*HOST_BUTTONS[1]),
+             8: type_keys(f"\t\t{player}\t{title}\r")}
+    process, log, path = start(command, folder, player, steps, [],
+                               {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": address}, frames=36000)
+    log.close()
+    wait_for_host(process, path)
+    return process

@@ -2153,21 +2153,36 @@ bool Screens::update() {
 
 void Screens::discovered(std::span<const messages::ListedGame> games) {
     auto& s = *state_;
-    if (s.screen == search) {
+    const bool refresh = s.screen == search;
+    if (refresh)
         s.back();
-    }
     if (s.screen != connection)
         return;
     if (games.size() > s.games.size())
         frontend::not_implemented("game descriptions full");
+    // A later reply must not move the highlight or pull a scrolled list to the top.
+    const int first = s.rows.first_visible;
+    const int selected = s.rows.selection;
+    const bool keep =
+        !refresh && selected >= 0 && selected < s.rows.item_count &&
+        static_cast<std::size_t>(selected) < games.size() &&
+        std::memcmp(
+            &games[selected].instance, &s.games[selected].instance, sizeof(KingdomsNetGuid)
+        ) == 0;
     std::copy(games.begin(), games.end(), s.games.begin());
     for (auto& g : std::span(s.games).first(games.size())) {
         g.game[sizeof(g.game) - 1] = g.host[sizeof(g.host) - 1] = g.map[sizeof(g.map) - 1] = '\0';
         g.description.stored_text[sizeof(g.description.stored_text) - 1] = '\0';
     }
-    s.last_row = -1;
+    if (!keep)
+        s.last_row = -1;
     s.found = static_cast<int32_t>(games.size());
     messages::ui_fill_game_summary(s.list);
+    if (keep && selected < s.rows.item_count) {
+        s.rows.selection = selected;
+        s.place_games(first);
+        messages::ui_describe_game_rules(s.list);
+    }
 }
 
 Action Screens::press(std::size_t index) {
@@ -2671,9 +2686,17 @@ Action Screens::key(int32_t code) {
 
 bool Screens::wheel(int x, int y, int rows) {
     auto& s = *state_;
-    if (!s.on_dialogue() || s.scrolling || rows == 0)
+    if (s.scrolling || rows == 0)
         return false;
-    return gui::panel::wheel(s.active(), x, y, rows);
+    if (current() == connection) {
+        const auto* box = find(s.active(), "GameList");
+        if (!box || x < box->x || y < box->y || x - box->x >= box->width ||
+            y - box->y >= box->height)
+            return false;
+        s.place_games(s.rows.first_visible + rows);
+        return true;
+    }
+    return s.on_dialogue() && gui::panel::wheel(s.active(), x, y, rows);
 }
 
 bool Screens::takes_text() const {
