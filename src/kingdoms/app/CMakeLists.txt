@@ -1570,6 +1570,16 @@ Ticks run: 3000 of 3000.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-key-families ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # Game Information, the full map and Paused, in every kind of battle.
+    oa_add_kingdoms_native_check(native-kingdoms-battle-pages ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle_pages.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    oa_add_kingdoms_native_check(native-kingdoms-battle-pages-network ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle_pages.py" --network
+      $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-battle-pages-network)
+      set_tests_properties(native-kingdoms-battle-pages-network PROPERTIES TIMEOUT 300)
+    endif()
     # The player's key layout over the installed key table.
     oa_add_kingdoms_native_check(native-kingdoms-key-layouts ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_layouts.py"

@@ -495,10 +495,10 @@ BATTLE_BODIES = (
     "SelectUnitsOnScreenSelectedType", "TrackUnit", "TrackUnitReverse", "MapBookmarkStore",
     "MapBookmarkRetrieve", "MoveToLastReport", "MoveToNextUnit", "ToggleDamageBars",
     "F2Menu", "DiplomacyMenu", "Briefing", "NetScorecard", "ClearChat", "IncreaseSpeed",
-    "DecreaseSpeed",
+    "DecreaseSpeed", "FullScreenRadar",
 )
 BATTLE_EMPTY = (
-    "UnitInfo", "SaveGame", "LoadGame", "FullScreenRadar", "Facing", "FacingQueue",
+    "UnitInfo", "SaveGame", "LoadGame", "Facing", "FacingQueue",
     "DebugToggleMovie",
 )
 
@@ -517,7 +517,7 @@ def same_frame(*lines):
 
 def check_battle(command):
     """Each battle body runs, and a unit command with none does nothing."""
-    held = {"TogglePause", "F2Menu", "IncreaseSpeed", "DecreaseSpeed"}
+    held = {"TogglePause", "F2Menu", "Briefing", "IncreaseSpeed", "DecreaseSpeed"}
     steps = fixed_start()
     for name in BATTLE_EMPTY:
         steps += say(f"+{name}")
@@ -527,10 +527,11 @@ def check_battle(command):
         steps += say(f"+{name}")
     steps += same_frame("+DecreaseSpeed", "+IncreaseSpeed")
     steps += same_frame("+TogglePause", "+TogglePause")
+    steps += say("+Briefing") + [ESCAPE, None]
     steps += say("+F2Menu")
     report, _ = run(
         command, "console battle commands", steps + [None] * 40,
-        "F2Menu at ", "SelfDestruct for ", "Scorecard ", "Game speed ",
+        "Game information closed", "F2Menu at ", "SelfDestruct for ", "Scorecard ", "Game speed ",
         timeout=300, picture=False,
     )
     for name in BATTLE_BODIES:

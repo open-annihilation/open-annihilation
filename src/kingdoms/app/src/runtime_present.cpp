@@ -836,8 +836,10 @@ bool step_game(void* context) {
     }
     if (!result)
         return true;
-    // A network game goes on under its menu, and may end under Options.
+    // A network game goes on under its menu, and may end under Options or the
+    // game information.
     runtime.options_dialog.reset();
+    runtime.information = false;
     if (runtime.in_room) {
         if (!return_from_battle(runtime)) {
             runtime.failed = true;

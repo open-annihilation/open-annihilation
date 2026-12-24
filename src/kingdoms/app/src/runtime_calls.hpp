@@ -375,10 +375,6 @@ bool start_chapter(Runtime& runtime, const char* saved = nullptr);
 /// Gives the adventure its keys and the toolkit's completed button clicks.
 bool adventure_input(Runtime& runtime, const MenuEvent& event);
 
-/// Covers the battle with the chapter's game information, open on its briefing.
-/// The battle is not stepped until the information closes.
-bool open_battle_briefing(Runtime& runtime);
-
 /// Names the screen that takes input.
 void log_screen(Runtime& runtime);
 
@@ -734,6 +730,11 @@ void show_options(Runtime& runtime, std::unique_ptr<options::Screen> screen);
 /// Opens the installed options dialog on its first page, over the main menu
 /// or over a battle's own menu.
 void open_installed_options(Runtime& runtime);
+
+/// Opens the game information over the battle on screen, with the battle's own
+/// settings and its mission's or its map's text. The battle stands still under
+/// it, unless others play in it.
+void open_battle_information(Runtime& runtime);
 
 /// The open options dialog's controls where the screen shows them: as
 /// installed, and in the middle of a battle larger than the menus.

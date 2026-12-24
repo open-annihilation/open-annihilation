@@ -301,8 +301,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             }
             ready_battle_input(runtime);
             const auto action = battle_input(*runtime.battle, routed, runtime.pending);
-            if (action == BattleAction::information)
-                return open_battle_briefing(runtime);
+            if (action == BattleAction::information) {
+                open_battle_information(runtime);
+                return true;
+            }
             if (action == BattleAction::save || action == BattleAction::load) {
                 open_chooser(runtime, action == BattleAction::save ? "SaveGame" : "LoadGame");
                 return true;

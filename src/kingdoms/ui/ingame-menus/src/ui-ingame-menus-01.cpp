@@ -258,7 +258,10 @@ BattleMenu* ui_bind_pause_menu(BattleMenu& menu, const Click& click, Menus& m) {
                 *need(m.option_hooks, "option hooks")
             );
     } else if (clicked(m, click, "GameInfo")) {
-        ui_open_game_information(m);
+        if (m.hooks.open_information)
+            m.hooks.open_information(m.hooks.context);
+        else
+            ui_open_game_information(m);
     } else if (clicked(m, click, "Exit")) {
         if (m.hooks.open_exit)
             m.hooks.open_exit(m.hooks.context, exit_file(m));

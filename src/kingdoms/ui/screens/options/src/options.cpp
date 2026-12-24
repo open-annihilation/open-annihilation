@@ -29,7 +29,9 @@
 #include <fstream>
 #include <iterator>
 #include <span>
+#include <sstream>
 #include <stdexcept>
+#include <string>
 #include <system_error>
 #include <utility>
 
@@ -575,6 +577,7 @@ struct Screen::Impl {
     Ref pending{};
     std::vector<Row> rows{};
     std::vector<Row> match_rows{};
+    std::string briefing_text{};
     std::unique_ptr<Information> information{};
     Ref list_slider{};
     Ref focused_slider{};
@@ -1703,9 +1706,14 @@ struct Screen::Impl {
         };
     }
 
-    /// Binds the preview to the installed Game Information shell. There is no
-    /// active mission or briefing in the preview.
-    void open_list(AssetStore& assets, std::span<const Row> content, const std::string& language) {
+    /// Binds the installed Game Information shell to a battle, or to the main
+    /// menu's preview, which has no briefing.
+    void open_list(
+        AssetStore& assets,
+        std::span<const Row> content,
+        const std::string& language,
+        std::string orders
+    ) {
         connect_panels();
         connect_clicks();
         connect_dialog();
@@ -1719,9 +1727,10 @@ struct Screen::Impl {
         for (const auto& row : content)
             match_rows.push_back({lookup(row.left.c_str()), lookup(row.right.c_str())});
         if (auto* briefing = find(info.window, "Briefing", "RadioButton")) {
-            briefing->enabled = 0;
-            state(pool.ref(briefing), disabled);
+            briefing->enabled = !orders.empty();
+            state(pool.ref(briefing), orders.empty() ? disabled : raised);
         }
+        briefing_text = std::move(orders);
         clicks.strings = hooks.store;
         clicks.widget_class = [](void* c, Window* w, const char* name) -> uint8_t {
             auto& s = owner(c);
@@ -1729,41 +1738,94 @@ struct Screen::Impl {
         };
         clicks.open_settings =
             [](void* c, frontend::InformationPage* page, frontend::GameInformation*) {
-                return owner(c).select_list(*page, false);
+                return owner(c).select_list(page->panel, "gamesettings");
             };
         clicks.open_keys =
             [](void* c, frontend::InformationPage* page, frontend::GameInformation*) {
-                return owner(c).select_list(*page, true);
+                return owner(c).select_list(page->panel, "keybindings");
             };
+        clicks.open_briefing = [](void* c, screens::HelpPrefix* page, frontend::GameInformation*) {
+            return owner(c).select_list(*page, "gameinfobriefing");
+        };
         info.page = select_list(
-            pool.get<frontend::InformationPage>(pool.make<frontend::InformationPage>()), false
+            pool.get<frontend::InformationPage>(pool.make<frontend::InformationPage>()).panel,
+            briefing_text.empty() ? "gamesettings" : "gameinfobriefing"
         );
     }
 
     /// Opens the selected panel on the shell's placement guide.
-    Ref select_list(frontend::InformationPage& page, bool bindings) {
+    Ref select_list(screens::HelpPrefix& page, std::string_view name) {
         auto& info = *information;
         dialog.current = pool.ref(&page);
-        page_name = bindings ? "keybindings" : "gamesettings";
+        page_name = name;
+        const bool briefing = name == "gameinfobriefing";
+        const bool bindings = name == "keybindings";
         state(
-            require(info.dialog->window, bindings ? "KeyBindings" : "GameSettings", "RadioButton"),
+            require(
+                info.dialog->window,
+                briefing   ? "Briefing"
+                : bindings ? "KeyBindings"
+                           : "GameSettings",
+                "RadioButton"
+            ),
             1
         );
         if (bindings) {
             auto& keys = pool.get<screens::KeyBindingsPage>(dialog.current);
             screens::build_key_bindings(keys, info.dialog->window, menu, panels);
-        } else {
-            screens::build_panel_from_file(page.panel, "GameSettings.gui", 1, menu, panels);
-            auto& root = page.panel.window;
-            info.pattern = require(root, "SettingTemplate", "GroupBox");
-            win(info.pattern).close = 1;
-            auto& list = pool.get<KingdomsListBox>(require(root, "SettingsListbox", "ListBox"));
-            list.hide_selection = 1;
-            rows = match_rows;
-            list.item_count = static_cast<int32_t>(rows.size());
-            panels.select_list(this, list, 0);
+            return dialog.current;
         }
+        screens::build_panel_from_file(
+            page, briefing ? "GameInfoBriefing.gui" : "GameSettings.gui", 1, menu, panels
+        );
+        auto& root = page.window;
+        info.pattern =
+            require(root, briefing ? "BriefingLineTemplate" : "SettingTemplate", "GroupBox");
+        win(info.pattern).close = 1;
+        auto& list = pool.get<KingdomsListBox>(
+            require(root, briefing ? "Briefing" : "SettingsListbox", "ListBox")
+        );
+        list.hide_selection = 1;
+        rows = page_rows(briefing);
+        list.item_count = static_cast<int32_t>(rows.size());
+        panels.select_list(this, list, 0);
         return dialog.current;
+    }
+
+    /// Gives the rows of the open page. A text wider than its label goes on in
+    /// the rows below.
+    /// @param briefing whether the page shows the briefing, not the settings
+    std::vector<Row> page_rows(bool briefing) {
+        const Ref label =
+            require(win(information->pattern), briefing ? "BriefingText" : "Setting", "Static");
+        std::vector<Row> lines;
+        if (briefing)
+            for (auto& line : wrapped(label, briefing_text))
+                lines.push_back({{}, std::move(line)});
+        else
+            for (const auto& row : match_rows) {
+                lines.push_back({row.left, {}});
+                for (auto& line : wrapped(label, row.right)) {
+                    if (!lines.back().right.empty())
+                        lines.emplace_back();
+                    lines.back().right = std::move(line);
+                }
+            }
+        return lines;
+    }
+
+    /// Breaks a text into the lines one label can show. Empty lines are left out.
+    /// @param id the label, whose font and width the lines take
+    std::vector<std::string> wrapped(Ref id, std::string text) {
+        auto& info = *information;
+        info.read_font(widget(id).font.name.text);
+        (void)fonts::text_wrap_font_line(info.font, info.metrics, win(id).width, text.data(), 0);
+        std::vector<std::string> lines;
+        std::istringstream read(text);
+        for (std::string line; std::getline(read, line);)
+            if (!line.empty())
+                lines.push_back(std::move(line));
+        return lines;
     }
 
     /// Returns the shell currently receiving input.
@@ -2006,9 +2068,11 @@ Screen::Screen(
     impl_->open(preferences, std::move(sizes));
 }
 
-Screen::Screen(AssetStore& store, std::span<const Row> rows, const std::string& language)
+Screen::Screen(
+    AssetStore& store, std::span<const Row> rows, const std::string& language, std::string briefing
+)
     : impl_(std::make_unique<Impl>(store)) {
-    impl_->open_list(store, rows, language);
+    impl_->open_list(store, rows, language, std::move(briefing));
 }
 
 Screen::Screen(

@@ -309,7 +309,7 @@ void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     const auto& area = battle_screen_area(setup);
     const bool playfield = setup.pointer_received && game.mouse_x >= area.x1 &&
                            game.mouse_x <= area.x2 && game.mouse_y >= area.y1 &&
-                           game.mouse_y <= area.y2 && !setup.battle_map->expanded;
+                           game.mouse_y <= area.y2;
     // A stationary pointer can outlive the model under it. The selected
     // builder can also disappear between input events, including at defeat.
     if (playfield && setup.presenting)
@@ -380,7 +380,7 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
     // precedence over the resource readout for the terrain underneath.
     const auto& game = setup.game;
     std::string help;
-    if (setup.pointer_received && !setup.battle_map->expanded) {
+    if (setup.pointer_received) {
         if (setup.build_buttons)
             help = setup.build_buttons->battle_help(game.mouse_x, game.mouse_y);
         if (help.empty()) {
@@ -532,6 +532,21 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         return problem;
     // Every dialog of the battle lies over the performance statistics.
     draw_frame_stats(setup, top_readout_rows(setup));
+    const auto draw_centred = [&](const std::string& file) {
+        root.children.clear();
+        auto& panel = root.children.emplace_back();
+        if (auto problem = read_panel(store, file.c_str(), panel); !problem.empty())
+            return problem;
+        MenuInput::center_result(root, frame);
+        auto drawn = draw_controls(store, root, frame, cache);
+        for (const auto& line : drawn.lines)
+            *setup.report << line << '\n';
+        return std::move(drawn.problem);
+    };
+    if (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) {
+        if (auto problem = draw_centred("pausedtext"); !problem.empty())
+            return problem;
+    }
     if (setup.diplomacy) {
         if (auto problem = setup.diplomacy->draw(store, frame, cache); !problem.empty())
             return problem;
@@ -543,17 +558,9 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
     if (game.finish_clock >= 0) {
         const bool cleared = (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
         const std::string_view file = cleared ? ui::hud::victory_file : ui::hud::defeat_file;
-        const std::string stem(file.substr(0, file.rfind('.')));
-        root.children.clear();
-        auto& result = root.children.emplace_back();
-        if (auto problem = read_panel(store, stem.c_str(), result); !problem.empty())
+        if (auto problem = draw_centred(std::string(file.substr(0, file.rfind('.'))));
+            !problem.empty())
             return problem;
-        MenuInput::center_result(root, frame);
-        auto drawn = draw_controls(store, root, frame, cache);
-        if (!drawn.problem.empty())
-            return drawn.problem;
-        for (const auto& line : drawn.lines)
-            *setup.report << line << '\n';
     }
     if (setup.pause_menu && !setup.pause_covered) {
         setup.software->dim(setup.picture != nullptr);

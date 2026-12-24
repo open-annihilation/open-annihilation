@@ -3981,6 +3981,17 @@ void check_battle() {
     }
 }
 
+/// A host that shows Game Information itself is asked for it, and no page opens here.
+void check_information_host() {
+    Fixture f;
+    f.names[17] = "GameInfo";
+    f.hooks.open_information = [](void* owner) { ++static_cast<Fixture*>(owner)->opened; };
+    ui_bind_pause_menu(f.menu, {1, 17}, f.menus);
+    OA_CHECK(f.opened == 1);
+    OA_CHECK(!f.menus.info_open && f.sizes.empty());
+    OA_CHECK(!f.menu.dialog.help.window.close);
+}
+
 void check_information() {
     for (const auto& c : game_info_cases) {
         Fixture f;
@@ -4436,6 +4447,7 @@ int main() {
     check_find();
     check_battle();
     check_information();
+    check_information_host();
     check_settings();
     check_chooser();
     check_summary();

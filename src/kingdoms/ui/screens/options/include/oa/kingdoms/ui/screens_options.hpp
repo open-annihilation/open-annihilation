@@ -71,9 +71,15 @@ class Screen {
         std::filesystem::path player_keys = {}
     );
 
-    /// Opens the Game Information preview on Game Settings. The installed
-    /// shell determines which pages the player can select.
-    Screen(AssetStore& store, std::span<const Row> rows, const std::string& language = {});
+    /// Opens Game Information. The installed shell determines which pages the
+    /// player can select. With a briefing it opens on that page. Without one it
+    /// opens on Game Settings, and its Briefing button is switched off.
+    Screen(
+        AssetStore& store,
+        std::span<const Row> rows,
+        const std::string& language = {},
+        std::string briefing = {}
+    );
 
     /// Opens the key bindings page from Settings. OK writes each changed key
     /// into `player_keys`, leaves every other byte of that file, and closes

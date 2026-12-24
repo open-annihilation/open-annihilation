@@ -103,14 +103,12 @@ def main(command):
 
     # F4 shows the leader board over the battle, 128 pixels in from the right
     # of the 640-pixel display: both seats by name with their kills, losses and
-    # score. F2 is the installed briefing key; a skirmish has no briefing, and
-    # no diplomacy either.
-    briefing = key(1073741883, 59)
+    # score. A skirmish has no diplomacy.
     diplomacy = key(100, 7)  # D is DiplomacyMenu; only a network game has diplomacy
-    check(command, "scorecard", start + [scorecard, None, briefing, None, diplomacy, None], None,
+    check(command, "scorecard", start + [scorecard, None, None, None, diplomacy, None], None,
           "Scorecard on at tick ", "Leader board at 250,0: [Player 0 0 0] [AI Ruffus 0 0 0]",
           region=(250, 0, 262, 177,
-                  "2433c463414260378b38c175e241fe1dc166c9fb2372b0b9c5e9f2a55e8c5907"), without=("Briefing at tick ", "Diplomacy opened"))
+                  "2433c463414260378b38c175e241fe1dc166c9fb2372b0b9c5e9f2a55e8c5907"), without=("Diplomacy opened",))
 
     # Ctrl+D starts the commander's countdown; losing him ends the battle.
     destruct = start + [click(256, 185), None, held(ctrl, key(100, 7))] + [None] * 400

@@ -191,6 +191,23 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
 
+/// What the game information shows of a battle.
+struct BattleInformation {
+    const KingdomsMatchSettings& settings; ///< the settings the battle is played by
+    std::string map;                       ///< the mission's or the map's name
+    bool briefed{}; ///< the players of a network game may read the map's text
+};
+
+/// @param battle active match, which must outlive the result
+/// @return what the game information shows of it
+[[nodiscard]] BattleInformation battle_information(const LiveBattle& battle);
+
+/// Covers a battle with the game information, or uncovers it. A covered battle
+/// stands still unless others play in it.
+/// @param[in,out] battle active match
+/// @param covered whether the game information is over it
+void cover_battle(LiveBattle& battle, bool covered);
+
 /// Leaves the battle's menu out of the picture while another box lies over it.
 ///
 /// The menu stays open, and the picture shows it again once it is let go.

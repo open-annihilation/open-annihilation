@@ -72,8 +72,7 @@ bool compose_adventure(Runtime& runtime) {
         runtime.composed = *runtime.story->loading_picture;
         return true;
     }
-    const auto& battle = runtime.story->battle_picture;
-    runtime.composed = runtime.battle_briefing && battle ? *battle : *runtime.background_frame;
+    runtime.composed = *runtime.background_frame;
     auto& frame = *runtime.composed;
     auto draw = [&](const auto& root, bool background, MenuInput* menu = nullptr) {
         if (background)
@@ -649,15 +648,6 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
             state.click(clicked);
         }
     }
-    if (runtime.battle_briefing && before == Screen::information &&
-        state.screen == Screen::loading) {
-        // Closing the game information returns to the same battle.
-        runtime.battle_briefing = false;
-        story.battle_picture.reset();
-        runtime.showing_battle = true;
-        runtime.pending.emplace_back("Game information closed");
-        return true;
-    }
     if (before != state.screen || mission != state.mission()) {
         runtime.last_row.clear();
         if (state.screen == Screen::book) {
@@ -675,32 +665,6 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
     }
     bind_adventure(runtime);
     return true;
-}
-
-bool open_battle_briefing(Runtime& runtime) {
-    if (!runtime.story) {
-        runtime.pending.emplace_back("Game information is shown only for a campaign chapter.");
-        return true;
-    }
-    auto& story = *runtime.story;
-    story.battle_picture = whole_battle(runtime);
-    runtime.battle_briefing = true;
-    runtime.showing_battle = false;
-    story.journal.brief(
-        true,
-        [](void* context, const auto& label, std::string& text) {
-            auto& game = *static_cast<Runtime*>(context);
-            wrap_briefing(*game.store, *game.composed, game.pictures, label, text);
-        },
-        &runtime
-    );
-    if (!story.journal.problem.empty()) {
-        fail(runtime, story.journal.problem);
-        return false;
-    }
-    runtime.pending.push_back(story.journal.root.name.text);
-    bind_adventure(runtime);
-    return compose_menu(runtime) && draw_pointer(runtime);
 }
 
 } // namespace runtime_calls

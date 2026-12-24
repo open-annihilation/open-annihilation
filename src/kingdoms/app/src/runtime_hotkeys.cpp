@@ -179,6 +179,7 @@ bool run_key_commands(Setup& state, std::string_view binding, BattleAction& chos
         same_name(action, "DecreaseSpeed") || same_name(action, "NetScorecard") ||
         same_name(action, "MoveToNextUnit") || same_name(action, "MoveToLastReport") ||
         same_name(action, "Briefing") || same_name(action, "DiplomacyMenu") ||
+        same_name(action, "FullScreenRadar") || same_name(action, "fsr") ||
         (action.size() > 5 && same_name(action.substr(0, 5), "Debug")) ||
         same_name(action, "CopyUnitToClipboard") || same_name(action, "CutUnitToClipboard") ||
         same_name(action, "PasteUnitFromClipboard");
@@ -411,8 +412,6 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     constexpr uint32_t captured = 8, radar_drag = 0x20;
     const bool inside =
         event.x >= area.x1 && event.x <= area.x2 && event.y >= area.y1 && event.y <= area.y2;
-    if (state.battle_map->expanded)
-        return;
     constexpr uint32_t motion = 0x200, left_down = 0x201, left_up = 0x202, right_down = 0x204,
                        right_up = 0x205;
     constexpr uint32_t left = 1, right = 2, shift = 4, control = 8;
@@ -621,7 +620,7 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
         } else if (
             action != BattleAction::none && action != BattleAction::options &&
             action != BattleAction::save && action != BattleAction::load &&
-            action != BattleAction::confirm_exit
+            action != BattleAction::information && action != BattleAction::confirm_exit
         ) {
             state.exit_menu.reset();
             BattleGesture input(state);
@@ -638,6 +637,9 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
         }
     } else
         apply_battle_input(state, event, action);
+    // A command typed on the console line asks for its screen here.
+    if (action == BattleAction::none)
+        action = std::exchange(state.requested, BattleAction::none);
     if (!battle.report.view().empty())
         messages.push_back(battle.report.str());
     battle.report.str({});

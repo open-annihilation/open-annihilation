@@ -128,8 +128,6 @@ struct Runtime {
     oa::app::RecordsPlace renderer_records{};
     bool match_completed{};
     bool showing_battle{};
-    /// The chapter's game information covers the battle; closing it resumes play.
-    bool battle_briefing{};
     /// A finger has landed during this battle, so the touch overlay stays up.
     bool touch_finger{};
     /// A gamepad button or a grip key has been used during this battle.

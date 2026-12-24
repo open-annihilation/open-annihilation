@@ -37,6 +37,7 @@ void release_battle(Runtime& runtime) {
         runtime.story->victory = battle_result(*runtime.battle);
     runtime.battle.reset();
     runtime.options_dialog.reset();
+    runtime.information = false;
     runtime.sound->prepare_menu();
     runtime.sound->menu();
     runtime.ground.pixels.clear();

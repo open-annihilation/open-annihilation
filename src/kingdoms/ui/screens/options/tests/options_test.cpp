@@ -4896,6 +4896,52 @@ void game_settings(AssetStore& store) {
     OA_CHECK(column(other, "Attribute").at(2) == "Startpunkte:");
 }
 
+/// A battle's information opens on its briefing, and the two buttons change
+/// between it and the settings. The text keeps every word on the lines it is
+/// broken into.
+void briefing(AssetStore& store) {
+    const std::array<opt::Row, 1> rows{{{"Map:", "Forest"}}};
+    using Lines = std::vector<std::string>;
+    Screen chapter(store, rows, {}, "Hold the keep.\n\nSlay the monarch.\n");
+    OA_CHECK(chapter.page() == "gameinfobriefing");
+    OA_CHECK(control(chapter, "Briefing", Kind::radio_button).enabled);
+    OA_CHECK((column(chapter, "BriefingText") == Lines{"Hold the keep.", "Slay the monarch."}));
+    click(chapter, "GameSettings", Kind::radio_button);
+    OA_CHECK(chapter.page() == "gamesettings");
+    OA_CHECK(column(chapter, "Setting") == Lines{"Forest"});
+    OA_CHECK(column(chapter, "BriefingText").empty());
+    click(chapter, "Briefing", Kind::radio_button);
+    OA_CHECK(chapter.page() == "gameinfobriefing");
+    OA_CHECK(column(chapter, "BriefingText").size() == 2);
+    chapter.finish(true);
+    OA_CHECK(chapter.closed());
+
+    std::string orders = "Take";
+    for (int i = 0; i < 40; ++i)
+        orders += " the bridge and";
+    Screen lengthy(store, rows, {}, orders);
+    const auto shown = column(lengthy, "BriefingText");
+    OA_CHECK(shown.size() > 1);
+    std::string joined;
+    for (const auto& line : shown)
+        joined += (joined.empty() ? "" : " ") + line;
+    OA_CHECK(orders.starts_with(joined));
+
+    // A long name goes on in the row below, beside an empty label.
+    const std::array<opt::Row, 2> named{
+        {{"Map:", "The long way round the mountains"}, {"Max Units:", "200"}}
+    };
+    Screen wide(store, named);
+    const auto values = column(wide, "Setting");
+    OA_CHECK(values.size() == 3 && values[0] + " " + values[1] == named[0].right);
+    OA_CHECK((column(wide, "Attribute") == Lines{"Map:", "", "Max Units:"}));
+
+    // A battle without a briefing leaves the button switched off.
+    Screen skirmish(store, rows);
+    OA_CHECK(skirmish.page() == "gamesettings");
+    OA_CHECK(!control(skirmish, "Briefing", Kind::radio_button).enabled);
+}
+
 void lists(AssetStore& store, bool keys) {
     std::array<opt::Row, 12> rows;
     for (size_t i = 0; i < rows.size(); ++i)
@@ -5103,6 +5149,7 @@ int main(int argc, char** argv) {
         boundaries(store);
         lists(store, false);
         game_settings(store);
+        briefing(store);
         binding_route(store);
     } else {
         defaults();

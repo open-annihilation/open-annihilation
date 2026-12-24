@@ -9,6 +9,7 @@
 
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
+#include "oa/kingdoms/ui/screens_campaign.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -60,6 +61,27 @@ int32_t favorite_units(const platform::Options& options, std::string_view sectio
     ));
 }
 
+namespace {
+
+/// Gives the rows of the Game Settings page.
+/// @param match the settings to show
+/// @param single whether a mission is played, which has no monarch and start rules
+/// @param map the map's name, empty for none
+std::vector<options::Row>
+settings_page(const KingdomsMatchSettings& match, bool single, const char* map) {
+    std::vector<options::Row> rows;
+    ui::ingame_menus::settings_rows(
+        match,
+        single,
+        [&] { return map; },
+        [](const char* name) { return name; },
+        [&](const char* key, const char* value) { rows.push_back({key, value}); }
+    );
+    return rows;
+}
+
+} // namespace
+
 namespace runtime_calls {
 
 std::vector<options::Row> preview_settings(const Runtime& runtime) {
@@ -70,15 +92,7 @@ std::vector<options::Row> preview_settings(const Runtime& runtime) {
     match.random_start_locations = profile.flag("GameOptions", "RandomStartLocations", false);
     match.monarch_death = profile.flag("GameOptions", "MonarchDeath", true);
     match.unit_modulus = favorite_units(profile, "GameOptions");
-    std::vector<options::Row> rows;
-    ui::ingame_menus::settings_rows(
-        match,
-        runtime.single_player,
-        [] { return ""; },
-        [](const char* name) { return name; },
-        [&](const char* key, const char* value) { rows.push_back({key, value}); }
-    );
-    return rows;
+    return settings_page(match, runtime.single_player, "");
 }
 
 } // namespace runtime_calls
@@ -87,22 +101,31 @@ namespace {
 
 /// Returns how far the options dialog stands from its installed place, the
 /// middle of the menus' screen. Over a battle it stands in the middle of the
-/// battlefield, as the battle's menu does.
+/// battlefield, as the battle's menu does. The game information is not installed
+/// in the middle of the menus' screen, so its own window is placed there.
 oa::ui::kit::Point options_shift(const Runtime& runtime) {
     if (!runtime.showing_battle || !runtime.frame)
         return {};
-    KingdomsWindow screen{};
-    screen.width = runtime.screen.width;
-    screen.height = runtime.screen.height;
+    KingdomsWindow placed{};
+    placed.width = runtime.screen.width;
+    placed.height = runtime.screen.height;
+    oa::ui::kit::Point installed{};
+    if (runtime.information) {
+        const auto shown = runtime.options_dialog->drawing();
+        const auto& shell = shown.children.front();
+        placed.width = shell.width;
+        placed.height = shell.height;
+        installed = {shell.x, shell.y};
+    }
     ui::frontend::profiles::WindowHooks hooks{};
     hooks.move = [](void*, KingdomsWindow& window, int32_t x, int32_t y) {
         window.left = x;
         window.top = y;
     };
     ui::frontend::profiles::ui_center_in_play_area(
-        screen, {runtime.frame->width(), runtime.frame->height()}, hooks
+        placed, {runtime.frame->width(), runtime.frame->height()}, hooks
     );
-    return {screen.left, screen.top};
+    return {placed.left - installed.x, placed.top - installed.y};
 }
 
 } // namespace
@@ -149,6 +172,29 @@ void open_installed_options(Runtime& runtime) {
         )
     );
     runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
+}
+
+void open_battle_information(Runtime& runtime) {
+    const auto shown = battle_information(*runtime.battle);
+    std::string text;
+    if (runtime.story)
+        text = runtime.story->orders;
+    else if (shown.briefed)
+        text = campaign::read_briefing(*runtime.store, "maps/" + shown.map + ".txt");
+    runtime.information = true;
+    show_options(
+        runtime,
+        std::make_unique<options::Screen>(
+            *runtime.store,
+            settings_page(shown.settings, runtime.story != nullptr, shown.map.c_str()),
+            runtime.options.language(),
+            std::move(text)
+        )
+    );
+    cover_battle(*runtime.battle, true);
+    runtime.pending.push_back(
+        "Game information page " + std::string(runtime.options_dialog->page()) + " of " + shown.map
+    );
 }
 
 void open_key_bindings(Runtime& runtime) {
@@ -220,9 +266,11 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
                 set_battle_visuals(*runtime.battle, options::battle_visuals(runtime.options));
             }
         }
-        if (runtime.information)
+        if (runtime.information) {
+            if (runtime.showing_battle && runtime.battle)
+                cover_battle(*runtime.battle, false);
             runtime.pending.emplace_back("Game information closed");
-        else
+        } else
             runtime.pending.emplace_back(screen.accepted() ? "Options saved" : "Options cancelled");
         runtime.information = false;
         runtime.options_dialog.reset();

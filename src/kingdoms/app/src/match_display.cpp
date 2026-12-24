@@ -521,8 +521,37 @@ void MatchSoftware::bind_radar(ui::hud::BattleView& view, const ui::hud::Radar& 
         render.hooks.context = context;
         render.hooks.stage = render.draw.bind;
         render.hooks.primitive = render.draw.lines;
+        render.hooks.picture = [](void* owner,
+                                  oa_ref32 slot) -> const present::core::PictureSurface& {
+            const auto& pixels = screen(owner).backend.hooks.pixels;
+            return *reinterpret_cast<const present::core::PictureSurface*>(
+                pixels.resolve(pixels.context, slot)
+            );
+        };
+        render.hooks.pixels = [](void* owner, oa_ref32 slot) -> std::span<const uint8_t> {
+            const auto& display = screen(owner);
+            const auto& pixels = display.backend.hooks.pixels;
+            const auto& panel = display.radar->blink.panel;
+            // The pictures of a map in tiles have the panel's own size.
+            return {
+                pixels.resolve(pixels.context, slot),
+                static_cast<std::size_t>(panel.width) * static_cast<std::size_t>(panel.height)
+            };
+        };
+        render.hooks.refresh = [](void* owner, oa_ref32, oa_ref32 surface) {
+            auto& display = screen(owner);
+            display.backend.track_bytes(display.texture(surface));
+        };
+        render.tile = active.radar_tile;
         ui::hud::ui_hud_draw_rect_frame(current, render);
     };
+}
+
+oa_ref32 MatchSoftware::keep_radar_tile() {
+    constexpr std::size_t longest_side = 512;
+    radar_tile.resize(longest_side * longest_side);
+    const auto& pixels = backend.hooks.pixels;
+    return pixels.refer(pixels.context, radar_tile.data());
 }
 
 void MatchSoftware::bind_input(ui::hud::BattleView& view) {

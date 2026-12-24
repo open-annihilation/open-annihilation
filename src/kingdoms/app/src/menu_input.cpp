@@ -911,7 +911,7 @@ struct MenuInput::Records {
             button.top = child.y;
             if (!battle_cursor && child.kind == formats::gui::Kind::button &&
                 !same_name(child.name.text, "Resume") && !same_name(child.name.text, "Exit") &&
-                !same_name(child.name.text, "Options") &&
+                !same_name(child.name.text, "Options") && !same_name(child.name.text, "GameInfo") &&
                 !(saving && same_name(child.name.text, "SaveGame")) &&
                 !(loading && same_name(child.name.text, "LoadGame"))) {
                 gui::toolkit_ops::window_set_state(&button, 0, access);
@@ -1306,6 +1306,9 @@ struct MenuInput::Records {
             };
             actions.open_options = [](void* owner) {
                 static_cast<Records*>(owner)->battle_action = BattleAction::options;
+            };
+            actions.open_information = [](void* owner) {
+                static_cast<Records*>(owner)->battle_action = BattleAction::information;
             };
             actions.open_exit = [](void* owner, const char* file) {
                 auto& records = *static_cast<Records*>(owner);

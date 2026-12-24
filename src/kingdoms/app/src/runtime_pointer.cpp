@@ -121,7 +121,7 @@ void pick_field_cursor(Setup& state, BattleGesture& input) {
 void pick_resting_cursor(Setup& state) {
     constexpr uint32_t radar_drag = 0x20;
     if (!state.pointer_on_field || state.pause_menu || state.exit_menu ||
-        state.battle_map->expanded || (state.game.command_flags & radar_drag))
+        (state.game.command_flags & radar_drag))
         return;
     const oa_ref32 shown = state.active_cursor;
     BattleGesture input(state);

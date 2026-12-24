@@ -153,6 +153,19 @@ bind_command(Setup& setup, const char* name, ui::console::CommandHandler handler
     return *bound;
 }
 
+/// Fills the battlefield with the map, or puts the map back in its corner.
+void switch_full_map(ui::console::CommandContext& command, const ui::console::CommandLine&) {
+    auto& active = match(command.hooks.context);
+    auto& map = *active.battle_map;
+    const uint8_t full = map.expanded ? 0 : 1;
+    if (!active.game.radar_tile_pixels)
+        active.game.radar_tile_pixels = active.software->keep_radar_tile();
+    ui::hud::set_radar_expanded(active.game, map, full, radar_layout(active));
+    refresh_radar_picture(active);
+    *active.report << "Full map " << (full ? "on" : "off") << " at tick " << active.game.sim_tick
+                   << ".\n";
+}
+
 /// Binds category filters to the definitions and selection of this match.
 void bind_selection_filters(Setup& setup) {
     namespace console = ui::console;
@@ -880,6 +893,10 @@ void close_console_line(Setup& state) {
     );
 }
 
+void bind_full_map_option(Setup& setup) {
+    bind_command(setup, "fsr", switch_full_map);
+}
+
 void bind_stats_command(Setup& state) {
     namespace console = ui::console;
     auto& row = bind_command(
@@ -1063,6 +1080,7 @@ void bind_battle_commands(Setup& setup) {
             present::view::sim_command_recall_saved_view(&tokens, active.game, hooks, place);
         }
     );
+    bind_command(setup, "FullScreenRadar", switch_full_map);
     bind_command(setup, "ToggleDamageBars", console::console_toggle_damage_bars);
     bind_command(setup, "ClearChat", console::console_clear_chat);
     bind_command(setup, "SelectUnits", console::console_select_units);
@@ -1154,15 +1172,7 @@ void bind_battle_commands(Setup& setup) {
     );
     bind_command(
         setup, "Briefing", [](console::CommandContext& command, const console::CommandLine&) {
-            // A mission with a briefing shows its game information, in a network
-            // game only while map scripts are switched off.
-            constexpr int32_t network = 3;
             auto& active = match(command.hooks.context);
-            if (!active.selected.briefing)
-                return;
-            if (active.hooks.session_kind(&active, active.game.mission) == network &&
-                !active.rules.disable_map_script)
-                return;
             active.requested = BattleAction::information;
             *active.report << "Briefing at tick " << active.game.sim_tick << ".\n";
         }

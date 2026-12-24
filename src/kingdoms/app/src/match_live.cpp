@@ -109,6 +109,31 @@ bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;
 }
 
+BattleInformation battle_information(const LiveBattle& battle) {
+    const auto& state = *battle.state;
+    // The players of a network game read the map's text only when its script runs.
+    return {
+        state.rules, state.selected.mission_name, state.room && !state.rules.disable_map_script
+    };
+}
+
+void cover_battle(LiveBattle& battle, bool covered) {
+    auto& state = *battle.state;
+    if (covered == state.information_hold.has_value())
+        return;
+    if (covered) {
+        state.information_hold.emplace();
+        if (!state.room)
+            state.information_hold->pause(state.game);
+        return;
+    }
+    if (!state.room)
+        state.information_hold->restore(state.game);
+    state.information_hold.reset();
+    // The clock does not make up the time the battle stood still.
+    state.game.last_clock = display_clock(state);
+}
+
 void hide_battle_menu(LiveBattle& battle, bool hidden) {
     battle.state->pause_covered = hidden;
 }

@@ -53,6 +53,7 @@ struct MatchSoftware {
     KingdomsDrawHolder* terrain_holder{};
     void* owner{};
     const ui::hud::Radar* radar{};
+    std::vector<uint8_t> radar_tile{};
     ui::hud::HudDrag drag{};
     /// Match holding this device's two solid textures. It outlives the display.
     KingdomsGame* effect_owner{};
@@ -268,6 +269,11 @@ struct MatchSoftware {
     /// @param[in,out] view battle display that owns the frame callbacks
     /// @param panel live radar holding both texture references
     void bind_radar(ui::hud::BattleView& view, const ui::hud::Radar& panel);
+
+    /// Keeps one tile of the full map, which a large battlefield shows in
+    /// several. The storage lasts as long as this display.
+    /// @return the tile's slot in the match's picture store
+    [[nodiscard]] oa_ref32 keep_radar_tile();
 
     /// Makes the camera drag record available to the frame's marker pass.
     /// @param[in,out] view battle display for this match

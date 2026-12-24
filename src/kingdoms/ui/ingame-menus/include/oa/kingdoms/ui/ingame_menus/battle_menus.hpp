@@ -190,6 +190,8 @@ struct MenuHooks {
     /// Asks the host to open the game's Options dialog over the menu. Null opens
     /// it here, on the match's own options.
     void (*open_options)(void*){};
+    /// Asks the host to open Game Information over the menu. Null opens it here.
+    void (*open_information)(void*){};
 };
 
 /// Live battle, screen services, and the flags shared with the closing handlers.

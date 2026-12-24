@@ -195,6 +195,7 @@
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/kingdoms/ui/gui/text_handler.hpp"
 #include "oa/kingdoms/ui/hud/battle_widgets.hpp"
+#include "oa/kingdoms/ui/hud/commands.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/kingdoms/ui/hud/plates.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
@@ -1132,6 +1133,8 @@ struct Setup {
     std::pair<int32_t, int32_t> pause_shift{};
     std::unique_ptr<MenuInput> exit_menu{};
     formats::gui::Widget exit_root{};
+    /// The pause under the game information, while it covers the battle.
+    std::optional<ui::hud::BattleHold> information_hold{};
     /// The leader board the scorecard key shows.
     LeaderBoardScreen leader_board{};
     /// The diplomacy dialog of a network battle, while it is open.
@@ -2311,6 +2314,9 @@ void bind_profile(Setup& setup);
 
 /// Attaches the battle command bodies to rows already registered under their names.
 void bind_battle_commands(Setup& setup);
+
+/// Attaches the option by which the installed Tab key names the full map.
+void bind_full_map_option(Setup& setup);
 
 // Defined in runtime_saveload.cpp.
 
