@@ -11,6 +11,7 @@
 
 #include "endpoint.hpp"
 
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -69,6 +70,14 @@ void answer_hello(Endpoint& endpoint, const Request& request, Answer& answer);
 /// @param request the request
 /// @param[in,out] answer the answer
 void answer_screen(Endpoint& endpoint, const Request& request, Answer& answer);
+
+/// Reads whether a match request asks for the digest of the match's state, and
+/// refuses the request when its state_hash is no answer to that.
+///
+/// @param request the match request
+/// @param[in,out] answer the answer, refused for a state_hash that is neither true nor false
+/// @return whether the digest is asked for; nothing when the request was refused
+[[nodiscard]] std::optional<bool> state_hash_asked(const Request& request, Answer& answer);
 
 /// Answers prefs: the preferences as the game holds them now, all of them
 /// or those the request's names list, and the file they live in.

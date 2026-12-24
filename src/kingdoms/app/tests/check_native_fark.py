@@ -5,13 +5,16 @@
 """Drive Kingdoms through the automation endpoint (--fark), in one live session.
 
   defeat   Play the Machine from the main menu: the battle's tick moves on with
-           no input, the battle's own menu is a dialog, and a monarch told to
+           no input, the state's digest is the one the log gives for that tick,
+           the battle's own menu is a dialog, and a monarch told to
            destroy itself ends it on the Defeat screen. Proceed goes to the
            battle room and Previous to the main menu, where Exit ends the run.
   victory  The first mission of the Book of Darien: its film, the player's name,
            the book, the aims and the battle, first lost on purpose and played
            again as Proceed offers, then won with a player's clicks. The Victory
            screen's Main Menu button goes back to the main menu.
+  scaled   In a window wider than the menu's picture, a frame is the picture without
+           its bars, and a region in the game's space covers what shows there.
   switch   Total Annihilation goes to Kingdoms from its Library and the same
            client goes on: it is told Kingdoms' screen and quits the game.
 
@@ -38,6 +41,7 @@ CTRL, SHIFT, ESCAPE, ENTER, F1, FASTER = 224, 225, 41, 40, 58, 46
 A, D, K, L, M, W = 4, 7, 14, 15, 16, 26
 RIGHT, LEFT, DOWN, UP = 79, 80, 81, 82
 TICKS_A_SECOND = 30
+REPORTED = 100  # the log's line of the match's state comes every so many ticks
 
 # The first mission, in its opening view: the soldiers stand in two boxes, and
 # the messenger between them. He wins it by reaching a cell of the map, once the
@@ -81,8 +85,9 @@ class Client(automation.Client):
 class Player:
     """What a person does with the pointer and the keys, and what the game shows."""
 
-    def __init__(self, client):
+    def __init__(self, client, game):
         self.client = client
+        self.game = game
 
     def screen(self):
         return self.client.ask("screen")
@@ -150,6 +155,34 @@ class Player:
         self.click(x - camera["x"], y - camera["y"])
 
 
+def same_digest(player):
+    """The digest given between two ticks is what the log gives for the second.
+
+    The log has a line for every hundredth tick, so the answer that counts is the
+    one at the tick before. A slow machine can pass it; the next one is taken then.
+    """
+    client = player.client
+    refused = client.request("match", state_hash="yes")
+    expect("a state_hash that is neither true nor false", refused["error"]["code"], "bad_request")
+    expect("a digest not asked for", "state_hash" in client.ask("match"), False)
+    deadline = time.monotonic() + TIMEOUT
+    while (match := client.ask("match", state_hash=True))["tick"] % REPORTED != REPORTED - 1:
+        if time.monotonic() > deadline:
+            raise Failure(f"no answer came just before a reported tick: {match}")
+    reported = match["tick"] + 1
+    player.until("reported tick", lambda shown: shown["tick"] > reported)
+    line = f"Tick {reported}: state "
+    while True:
+        player.game.take_output()
+        told = [text for text in player.game.lines if text.startswith(line)]
+        if told:
+            break
+        if time.monotonic() > deadline:
+            raise Failure(f"the log has no line for tick {reported}")
+        time.sleep(0.05)
+    expect(f"the digest before tick {reported}", match["state_hash"], told[-1][len(line):][:8])
+
+
 def expect(what, found, wanted):
     if found != wanted:
         raise Failure(f"{what}: {found!r}, not {wanted!r}")
@@ -158,19 +191,26 @@ def expect(what, found, wanted):
 def connect(game):
     endpoint = game.endpoint()
     client = Client(endpoint["address"])
-    client.ask("hello", versions=[1], client="check", token=endpoint["token"])
+    hello = client.ask("hello", versions=[1], client="check", token=endpoint["token"])
+    client.canvas = hello["canvas"]
     client.ask("subscribe", events="all")
     return client
 
 
-def presented(client):
-    """The size and the pixels of the window's next picture."""
+def pictured(client, **fields):
+    """What the answer says of the window's next picture, and its pixels."""
     client.next_id += 1
-    client.send_raw(automation.encode({"id": client.next_id, "op": "frame", "format": "rgb"}))
+    client.send_raw(automation.encode({"id": client.next_id, "op": "frame", "format": "rgb", **fields}))
     answer, pixels = client.read_frame()
     if not answer.get("ok"):
         raise Failure(f"frame was refused: {answer}")
-    return (answer["image"]["width"], answer["image"]["height"]), pixels
+    return answer["image"], pixels
+
+
+def presented(client):
+    """The size and the pixels of the window's next picture."""
+    image, pixels = pictured(client)
+    return (image["width"], image["height"]), pixels
 
 
 def refused_without_window(args, scratch):
@@ -215,6 +255,7 @@ def defeat(player):
     seconds = time.monotonic() - began
     if seconds < 0.8:
         raise Failure(f"a second of battle took {seconds:.2f} s")
+    same_digest(player)
 
     player.key(F1)
     player.reach("battle", ["f2menu"])
@@ -303,6 +344,23 @@ def victory(player):
     player.reach("mainmenu1", [])
 
 
+def scaled(player):
+    client = player.client
+    player.reach("mainmenu1", [])
+    left, top, width, height = client.canvas["rect"]
+    expect("the picture's place in the window", (left, top, width, height), (160, 0, 960, 720))
+    whole, pixels = pictured(client)
+    expect("the frame's size and place", (whole["width"], whole["height"], whole["window_rect"]),
+           (width, height, [left, top, width, height]))
+    for region in ([0, 0, 640, 480], [320, 240, 320, 240]):
+        image, part = pictured(client, region=region, space="game")
+        x, y, across, down = (value * 3 // 2 for value in region)
+        expect(f"the size of {region}", (image["width"], image["height"]), (across, down))
+        rows = (pixels[((y + row) * width + x) * 3:][:across * 3] for row in range(down))
+        if part != b"".join(rows):
+            raise Failure(f"{region} is not that part of the picture")
+
+
 def switch(player):
     client = player.client
     player.reach("main_menu", [])
@@ -321,7 +379,7 @@ def switch(player):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("part", choices=("defeat", "victory", "switch"))
+    parser.add_argument("part", choices=("defeat", "victory", "scaled", "switch"))
     parser.add_argument("--native", required=True, type=Path)
     parser.add_argument("--totala-dir", help="Total Annihilation's folder, for switch")
     args = parser.parse_args()
@@ -335,12 +393,14 @@ def main():
         else:
             game = automation.Game(
                 args.native, args.kingdoms_dir, scratch,
-                ["--game", "kingdoms", "--user-folder", str(scratch / "player")], keeps_data=False)
+                ["--game", "kingdoms", "--user-folder", str(scratch / "player"),
+                 *(["--resolution", "1280x720"] if args.part == "scaled" else [])], keeps_data=False)
         client = None
         try:
             client = connect(game)
-            player = Player(client)
-            {"defeat": defeat, "victory": victory, "switch": switch}[args.part](player)
+            player = Player(client, game)
+            {"defeat": defeat, "victory": victory, "scaled": scaled,
+             "switch": switch}[args.part](player)
             if args.part == "defeat":
                 exit_button = automation.find_control(client, "Exit")["rect"]
                 x, y = exit_button[0] + exit_button[2] // 2, exit_button[1] + exit_button[3] // 2

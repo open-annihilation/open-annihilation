@@ -10,6 +10,7 @@
 #include "runtime_calls.hpp"
 
 #include "endpoint_events.hpp"
+#include "requests.hpp"
 #include "serving.hpp"
 
 #include "oa/app/shell/automation_control.hpp"
@@ -18,6 +19,8 @@
 #include "oa/ui/kit/artless.hpp"
 
 #include <SDL3/SDL.h>
+
+#include <cstdio>
 
 namespace oa::kingdoms::app {
 
@@ -445,12 +448,19 @@ automation::ServedGameHooks hooks_of(Served& run) {
                      automation::Endpoint&,
                      const automation::Request& request,
                      automation::Answer& answer) {
-        const auto* digest = request.fields.find("state_hash");
-        if (digest != nullptr && digest->boolean().value_or(false)) {
-            answer.refuse("unsupported", "Kingdoms gives no digest of its match", "state_hash");
+        const auto asked = automation::state_hash_asked(request, answer);
+        if (!asked)
             return;
+        const Runtime& runtime = served(context).runtime;
+        write_match(answer.json, runtime);
+        if (!*asked || !runtime.battle)
+            return;
+        if (const auto digest = battle_digest(*runtime.battle)) {
+            char digits[9];
+            std::snprintf(digits, sizeof digits, "%08x", *digest);
+            answer.json.key("state_hash");
+            answer.json.string(digits);
         }
-        write_match(answer.json, served(context).runtime);
     };
     hooks.room =
         [](void*, automation::Endpoint&, const automation::Request&, automation::Answer& answer) {

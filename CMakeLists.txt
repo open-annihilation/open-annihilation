@@ -7232,8 +7232,11 @@ if(BUILD_TESTING AND IS_DIRECTORY "${OA_KINGDOMS_GAME_DIR}" AND TARGET oa-game A
     oa_add_kingdoms_native_check(native-kingdoms-fark-victory ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_fark.py" victory
       --native $<TARGET_FILE:oa-game>)
+    oa_add_kingdoms_native_check(native-kingdoms-fark-scaled ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/src/kingdoms/app/tests/check_native_fark.py" scaled
+      --native $<TARGET_FILE:oa-game>)
     set_tests_properties(native-kingdoms-fark-defeat native-kingdoms-fark-victory
-      PROPERTIES TIMEOUT 600)
+      native-kingdoms-fark-scaled PROPERTIES TIMEOUT 600)
     # The endpoint's client goes on from Total Annihilation to Kingdoms.
     if(IS_DIRECTORY "${OA_GAME_DIR}")
       oa_add_kingdoms_native_check(native-kingdoms-fark-switch ${Python3_EXECUTABLE}

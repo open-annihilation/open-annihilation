@@ -189,13 +189,16 @@ differs is what the game has to tell:
 - **`match`** gives `in_match`, `paused`, `speed`, `players`,
   `local_player`, `game_over` and `outcome`. A player has a slot, name,
   status, side, colour, allies, kills, losses and units created. It has no
-  economy, clock or `state_hash`, which is refused as `unsupported`.
+  economy or clock. With `state_hash` it gives the digest of the match's state
+  in eight hexadecimal digits. An answer at tick 99 gives what the log's line
+  `Tick 100: state` then says, unless an order or another player's message
+  changes the match in between.
 - **`room`** is refused as `unsupported`: the battle room is read from its
   controls.
 - **Events** are `screen`, `match`, `pause`, `speed` and `game_over`. The
   others can be subscribed to and are never sent.
-- `--fark` cannot go with `--headless-check`, nor so with the options that
-  need it.
+- `--fark` is refused with `--headless-check`, and so with every option that
+  needs it.
 
 ## OA's own screens
 
@@ -758,9 +761,10 @@ native checks `native-automation-menus`, `native-automation-input`,
 `native-automation-frame`, `native-automation-settings`,
 `native-automation-hit-areas` and `native-automation-digest`, which run
 the game with `--fark` on the dummy drivers over an installed game.
-`native-kingdoms-fark-defeat`, `native-kingdoms-fark-victory` and
-`native-kingdoms-fark-switch` drive Kingdoms the same way, to both results
-of a battle and from the other game.
+`native-kingdoms-fark-defeat`, `native-kingdoms-fark-victory`,
+`native-kingdoms-fark-scaled` and `native-kingdoms-fark-switch` drive
+Kingdoms the same way: to both results of a battle, in a window larger than
+the menu, and from the other game.
 `mcp-server-selftest` and `native-mcp-server` check the MCP server
 ([below](#through-mcp)).
 [testing.md](development/testing.md#the-automation-endpoint) says how to run them,

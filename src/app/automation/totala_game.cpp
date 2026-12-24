@@ -8,6 +8,7 @@
 #include "endpoint_events.hpp"
 #include "events.hpp"
 #include "reports.hpp"
+#include "requests.hpp"
 #include "status.hpp"
 
 #include "oa/app/app.hpp"
@@ -63,15 +64,13 @@ const oa::Game* match_block(const TotalaGame& game) {
 /// Answers match: the running match, as write_match writes it; with
 /// "state_hash": true, its saved-state digest too.
 void answer_match(void* context, Endpoint& /*endpoint*/, const Request& request, Answer& answer) {
-    const Json* asked = request.fields.find("state_hash");
-    if (asked != nullptr && asked->type() != JsonType::null && !asked->boolean()) {
-        answer.refuse("bad_request", "state_hash is true or false", "state_hash");
+    const auto asked = state_hash_asked(request, answer);
+    if (!asked)
         return;
-    }
     const AutomationHost& host = bound(context).automation;
     const oa::World* match = host.match_world(host.context);
     std::optional<uint64_t> digest;
-    if (match != nullptr && asked != nullptr && asked->boolean().value_or(false))
+    if (match != nullptr && *asked)
         digest = host.match_digest(host.context);
     write_match(answer.json, match, digest);
 }

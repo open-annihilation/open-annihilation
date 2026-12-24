@@ -201,6 +201,13 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 /// @return the speed, or 0 before the battle has loaded
 [[nodiscard]] int32_t battle_speed(const LiveBattle& battle);
 
+/// Works out the digest of the match's state between two ticks: what the
+/// report of the next tick gives as its "state", unless an order or another
+/// player's message changes the match first.
+/// @param battle active battle
+/// @return the digest, or nothing before the battle has loaded
+[[nodiscard]] std::optional<uint32_t> battle_digest(const LiveBattle& battle);
+
 /// Returns a seat's side and colour as the match was started with them.
 /// @param battle active battle
 /// @param seat the seat's index

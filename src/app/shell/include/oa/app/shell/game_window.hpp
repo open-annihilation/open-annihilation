@@ -164,7 +164,7 @@ class GameWindow {
     );
 
     /// Reads the whole window as 32-bit words. The logical presentation is
-    /// set aside for the read.
+    /// set aside for the read, and put back after it.
     ///
     /// Throws std::runtime_error when SDL refuses the read or the conversion.
     ///

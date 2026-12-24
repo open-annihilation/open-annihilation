@@ -15,6 +15,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -219,6 +220,16 @@ void answer_screen(Endpoint& endpoint, const Request& /*request*/, Answer& answe
         json.null();
     else
         json.string(hovered);
+}
+
+std::optional<bool> state_hash_asked(const Request& request, Answer& answer) {
+    const Json* asked = request.fields.find("state_hash");
+    if (asked == nullptr || asked->type() == JsonType::null)
+        return false;
+    const auto wanted = asked->boolean();
+    if (!wanted)
+        answer.refuse("bad_request", "state_hash is true or false", "state_hash");
+    return wanted;
 }
 
 void answer_prefs(Endpoint& endpoint, const Request& request, Answer& answer) {

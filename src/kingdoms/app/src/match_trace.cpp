@@ -108,39 +108,49 @@ KingdomsShot shot_image(KingdomsShot shot) {
 
 } // namespace
 
+std::optional<MatchDigest> digest_match(const TickSample& sample) {
+    MatchDigest made;
+    for (const auto& unit : sample.units) {
+        made.units = fold(
+            made.units, unit_image(unit, sample.game.unit_defs != 0, sample.game.unit_array_begin)
+        );
+        made.live += unit.type_index != 0;
+    }
+    for (const auto& seat : sample.game.players) {
+        made.players = fold(made.players, player_image(seat));
+        made.occupied += seat.occupied != 0;
+        const uint32_t pool = seat.float_object;
+        if (pool > sample.pools.size())
+            return std::nullopt;
+        if (pool)
+            made.players =
+                fold(made.players, sample.pools[pool - 1], offsetof(KingdomsPlayerPool, samples));
+    }
+    const auto count = std::min(sample.shots.count, sim::combat::ShotPool::capacity);
+    for (int32_t slot = 0; slot < count; ++slot) {
+        const auto& shot = sample.shots.shots[slot];
+        made.shots = fold(made.shots, shot_image(shot));
+        made.flying += (shot.flags & OA_KINGDOMS_SHOT_DEAD) == 0;
+    }
+    made.total = trace::tick_fold(
+        trace::tick_fold(trace::tick_fold(0, made.units), made.players), made.shots
+    );
+    return made;
+}
+
 bool write_match_tick(
     const TickSample& sample, uint32_t seed, bool first, std::ostream* stream, std::ostream& report
 ) {
     const uint32_t tick = sample.game.sim_tick;
     if (!stream && tick % report_interval)
         return true;
-    uint32_t units{}, live{}, players{}, occupied{}, shots{}, flying{};
-    for (const auto& unit : sample.units) {
-        units =
-            fold(units, unit_image(unit, sample.game.unit_defs != 0, sample.game.unit_array_begin));
-        live += unit.type_index != 0;
-    }
-    for (const auto& seat : sample.game.players) {
-        players = fold(players, player_image(seat));
-        occupied += seat.occupied != 0;
-        const uint32_t pool = seat.float_object;
-        if (pool > sample.pools.size())
-            return false;
-        if (pool)
-            players = fold(players, sample.pools[pool - 1], offsetof(KingdomsPlayerPool, samples));
-    }
-    const auto count = std::min(sample.shots.count, sim::combat::ShotPool::capacity);
-    for (int32_t slot = 0; slot < count; ++slot) {
-        const auto& shot = sample.shots.shots[slot];
-        shots = fold(shots, shot_image(shot));
-        flying += (shot.flags & OA_KINGDOMS_SHOT_DEAD) == 0;
-    }
-    const auto total =
-        trace::tick_fold(trace::tick_fold(trace::tick_fold(0, units), players), shots);
+    const auto made = digest_match(sample);
+    if (!made)
+        return false;
     if (tick % report_interval == 0) {
         report << "Tick " << tick << ": state " << std::hex << std::setw(8) << std::setfill('0')
-               << total << std::dec << std::setfill(' ') << ", units " << live << ", players "
-               << occupied << ", projectiles " << flying << '\n';
+               << made->total << std::dec << std::setfill(' ') << ", units " << made->live
+               << ", players " << made->occupied << ", projectiles " << made->flying << '\n';
     }
     if (stream) {
         if (first) {
@@ -149,16 +159,18 @@ bool write_match_tick(
             stream->write(reinterpret_cast<const char*>(header), sizeof(header));
         }
         uint8_t bytes[trace::record_size];
-        trace::encode_tick_record(bytes, {tick, live, units, players, sample.generator});
+        trace::encode_tick_record(
+            bytes, {tick, made->live, made->units, made->players, sample.generator}
+        );
         stream->write(reinterpret_cast<const char*>(bytes), sizeof(bytes));
         const auto section = [&](Section kind, uint32_t value, uint32_t items) {
             trace::encode_section_record(bytes, tick, kind, {value, items});
             stream->write(reinterpret_cast<const char*>(bytes), sizeof(bytes));
         };
-        section(Section::total, total, live + occupied + flying);
-        section(Section::units, units, live);
-        section(Section::projectiles, shots, flying);
-        section(Section::players, players, occupied);
+        section(Section::total, made->total, made->live + made->occupied + made->flying);
+        section(Section::units, made->units, made->live);
+        section(Section::projectiles, made->shots, made->flying);
+        section(Section::players, made->players, made->occupied);
         section(Section::random, sample.runtime_seed, 1);
     }
     return report && (!stream || *stream);

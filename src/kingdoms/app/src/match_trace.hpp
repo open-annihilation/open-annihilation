@@ -8,7 +8,9 @@
 #include "oa/kingdoms/core/unit.hpp"
 #include "oa/kingdoms/sim/combat/shots.hpp"
 
+#include <cstdint>
 #include <iosfwd>
+#include <optional>
 #include <span>
 
 namespace oa::kingdoms::app {
@@ -22,6 +24,23 @@ struct TickSample {
     uint32_t generator{};
     uint32_t runtime_seed{};
 };
+
+/// The digests of one sample, with how many records of each kind are in use.
+struct MatchDigest {
+    uint32_t total{};    ///< over the three below; the report's "state"
+    uint32_t units{};    ///< of every unit slot
+    uint32_t players{};  ///< of every seat, with its pool
+    uint32_t shots{};    ///< of every shot
+    uint32_t live{};     ///< units
+    uint32_t occupied{}; ///< seats
+    uint32_t flying{};   ///< shots not yet spent
+};
+
+/// Works out the digests of one sample.
+///
+/// @param sample the records, between two ticks or before the unit walk
+/// @return the digests, or nothing when a seat names a pool the sample lacks
+[[nodiscard]] std::optional<MatchDigest> digest_match(const TickSample& sample);
 
 /// Writes one match sample and reports every hundredth tick. Missing pool
 /// storage or a failed write invalidates the stream.

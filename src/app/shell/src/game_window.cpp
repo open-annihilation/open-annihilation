@@ -495,11 +495,20 @@ void GameWindow::draw_presented_frame(
 
 std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> GameWindow::read_back() {
     SDL_Renderer* const drawn = renderer();
-    if (!SDL_SetRenderLogicalPresentation(drawn, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED))
+    int width = 0;
+    int height = 0;
+    SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_DISABLED;
+    if (!SDL_GetRenderLogicalPresentation(drawn, &width, &height, &mode) ||
+        !SDL_SetRenderLogicalPresentation(drawn, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED))
         throw std::runtime_error(std::string("SDL logical presentation: ") + SDL_GetError());
     SDL_Surface* pixels = SDL_RenderReadPixels(drawn, nullptr);
     if (pixels == nullptr)
         throw std::runtime_error(std::string("SDL_RenderReadPixels: ") + SDL_GetError());
+    // The events that follow are placed through the frame's presentation.
+    if (!SDL_SetRenderLogicalPresentation(drawn, width, height, mode)) {
+        SDL_DestroySurface(pixels);
+        throw std::runtime_error(std::string("SDL logical presentation: ") + SDL_GetError());
+    }
     SDL_Surface* words = SDL_ConvertSurface(pixels, SDL_PIXELFORMAT_XRGB8888);
     SDL_DestroySurface(pixels);
     if (words == nullptr)

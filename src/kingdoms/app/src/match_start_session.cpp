@@ -92,11 +92,30 @@
 #include <cstring>
 #include <ios>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
 
 namespace oa::kingdoms::app {
+
+namespace {
+
+/// Returns the match's records as its digests are worked out from them.
+TickSample tick_sample(const Setup& state) {
+    // The seat modulus sets the active pool, including its spare slot.
+    // The backing store also has room for larger missions.
+    return {
+        state.game,
+        std::span(state.slots).first(static_cast<size_t>(state.env.unit_count)),
+        state.pools,
+        state.shots,
+        state.clock.generator,
+        state.runtime_seed
+    };
+}
+
+} // namespace
 
 namespace match_calls {
 
@@ -561,18 +580,8 @@ void bind_session(Setup& setup) {
         const bool first = state.sampled == 0;
         if (first && !state.trace_path.empty())
             state.trace.open(state.trace_path, std::ios::binary);
-        // The seat modulus sets the active pool, including its spare slot.
-        // The backing store also has room for larger missions.
-        const TickSample sample{
-            state.game,
-            std::span(state.slots).first(static_cast<size_t>(state.env.unit_count)),
-            state.pools,
-            state.shots,
-            state.clock.generator,
-            state.runtime_seed
-        };
         state.trace_failed = !write_match_tick(
-            sample,
+            tick_sample(state),
             state.clock.match_seed,
             first,
             state.trace_path.empty() ? nullptr : &state.trace,
@@ -1237,5 +1246,12 @@ void bind_session(Setup& setup) {
 }
 
 } // namespace match_calls
+
+std::optional<uint32_t> battle_digest(const LiveBattle& battle) {
+    if (!battle.state)
+        return std::nullopt;
+    const auto digest = digest_match(tick_sample(*battle.state));
+    return digest ? std::optional(digest->total) : std::nullopt;
+}
 
 } // namespace oa::kingdoms::app
