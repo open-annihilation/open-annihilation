@@ -257,6 +257,8 @@ void confirm_open(Lobby& lobby, Panel& panel, uint8_t slot) noexcept {
         title, sizeof(title), "%s %s?", "Reject", name_of(slot_player(lobby, slot)).c_str()
     );
     panel_set_text(panel, "TITLE", title);
+    // The file names no default, so the first button has the focus and Enter.
+    panel.focus = panel_find(panel, "CHOICE1");
 }
 
 bool confirm_handle_event(Lobby& lobby, Panel& panel) noexcept {

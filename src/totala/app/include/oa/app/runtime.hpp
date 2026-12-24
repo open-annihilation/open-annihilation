@@ -7427,6 +7427,16 @@ class Runtime final : public menu::Host,
     /// match opens (PREFS.GUI) close to the in-game menu they were opened over.
     void leave_options_screen();
 
+    /// Closes the Options page on screen (Sound, Music, Interface or Visuals),
+    /// as Return does in 3.1c, and leaves the Options up.
+    ///
+    /// What the page changed stays, for OK to keep and Cancel to drop. The
+    /// page's button stays lit and has the focus, so another Return opens the
+    /// page again.
+    ///
+    /// @return false when no such page is on screen
+    bool close_options_page();
+
     /// Tells whether the preferences a match opens (PREFS.GUI in the side
     /// column) are up.
     ///
@@ -17227,12 +17237,13 @@ class Runtime final : public menu::Host,
     /// @param[in,out] controls the screen's controls, windows included
     void apply_menu_keyboard_focus(std::vector<AutomationControl>& controls);
 
-    /// Chooses the focused map, as a double-click on its row does, and hides the ring.
+    /// Chooses the map picked in Select Map's list, as a double-click on its row
+    /// does, and hides the ring.
     ///
     /// The row is the one the list already shows. The map modal then closes.
     /// The selected record is cleared afterwards, as a button press clears it,
     /// once the handlers that read it during the press have run.
-    void choose_focused_map();
+    void choose_listed_map();
 
     /// Opens the update centre from the main menu's order, as a press on the pill does.
     void open_update_pill_from_order();
@@ -17379,18 +17390,17 @@ class Runtime final : public menu::Host,
 
     /// Presses the frontend screen's focused button for the accept or press action.
     ///
-    /// With no record focused, as the main menu opens, accept gives the panel
-    /// its first focus (move_frontend_focus) and presses nothing, while the
-    /// family's ring is hidden. While that ring is shown, accept presses that
-    /// first record and hides the ring. A stop on the Library, Settings, an
-    /// extension's button or the update pill is pressed in its place, and
-    /// while the ring is hidden accept leaves that stop and gives the panel
-    /// its focus instead. A focused record that is no active button, and a
-    /// grayed-out button, press nothing; a text box keeps the ring. Press
-    /// does nothing while no record is focused, and does not hide the ring.
+    /// With no record focused, as the main menu opens, accept presses the
+    /// record the screen reports (announced_frontend_focus) and hides the
+    /// ring. A stop on the Library, Settings, an extension's button or the
+    /// update pill is pressed in its place while the player's choice of it
+    /// stands (menu_focus_chosen); otherwise accept leaves that stop. A
+    /// focused record that is no active button, and a grayed-out button,
+    /// press nothing; a text box keeps the ring. Press does nothing while no
+    /// record is focused, and does not hide the ring.
     ///
     /// @param accept true for accept, false for the press action
-    /// @return true when the key pressed the focused button or gave the focus
+    /// @return true when the key pressed the focused button
     bool press_frontend_focus_action(bool accept);
 
     /// Presses a button of the frontend screen as a click released over it
@@ -17402,10 +17412,33 @@ class Runtime final : public menu::Host,
     /// forward on the left and back on the right
     void press_frontend_button(std::size_t index, int32_t button = 1);
 
-    /// Presses the panel's carriage-return default, when it names an active gadget.
+    /// Tells whether Return presses the focused control of the menu on screen,
+    /// and not the screen's own button: the player has walked the focus there
+    /// with Tab or a gamepad (OaLayer::family_focus_chosen).
+    ///
+    /// @return true while that choice stands
+    [[nodiscard]] bool menu_focus_chosen() const;
+
+    /// Presses the menu's gadget of a name, as a default of its panel.
+    ///
+    /// @param name the gadget's name; empty presses nothing
+    /// @return true when it is active, not grayed out, and was pressed
+    bool press_panel_default(std::string_view name);
+
+    /// Presses the button the screen itself gives Return, as in 3.1c.
+    ///
+    /// It is the panel's carriage-return default: Start on a new campaign and
+    /// on the skirmish setup, and on Select Map its list, which chooses the
+    /// map picked there. On a page of the Options it closes the page. A screen
+    /// without one leaves Return to its focused control.
+    ///
+    /// @return true when Return did something
+    bool press_screen_enter_button();
+
+    /// Presses the panel's escape default, when it names an active gadget.
     ///
     /// @return true when a gadget was pressed
-    bool press_panel_enter_default();
+    bool press_panel_escape_default();
 
     /// Turns a briefing's page, as a click on MOREBAR does. Page Up moves back
     /// and does nothing on the first page.

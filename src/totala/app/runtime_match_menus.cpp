@@ -412,6 +412,27 @@ Screen screen_for(ui::OptionsPanel panel) {
     return Screen::options;
 }
 
+/// Returns the name of the Options button that opens a page.
+///
+/// @param page the page; the tab panel itself has none
+/// @return the button's name, or empty for the tab panel
+std::string_view options_tab_name(ui::OptionsPanel page) {
+    switch (page) {
+    case ui::OptionsPanel::sound:
+        return "SOUND";
+    case ui::OptionsPanel::visuals:
+    case ui::OptionsPanel::select_video_mode:
+        return "VISUALS";
+    case ui::OptionsPanel::speeds:
+        return "SPEEDS";
+    case ui::OptionsPanel::music:
+        return "MUSIC";
+    case ui::OptionsPanel::tabs:
+        break;
+    }
+    return {};
+}
+
 // Copies the loaded widgets into the record model, with the runtime's
 // current button stages; each button's status is its group value.
 void panel_from_widgets(
@@ -5034,6 +5055,26 @@ void Runtime::activate_options_gadget() {
         break;
     }
     rebuild_surface();
+}
+
+bool Runtime::close_options_page() {
+    const auto page = options_panel_for(screen_);
+    if (page == ui::OptionsPanel::tabs)
+        return false;
+    auto& session = match_menu_session();
+    bind_options_context();
+    load(Screen::options);
+    session.kind = ui::OptionsPanel::tabs;
+    panel_from_widgets(session.panel, resources_.layout, widget_text_stages_);
+    ui::options_enter_tabs(session.panel, session.options);
+    const auto tab = options_tab_name(page);
+    ui::panel_set_group_value(session.panel, tab, 1);
+    panel_to_widgets(session.panel, resources_.layout, widget_gaf_frames_, widget_text_stages_);
+    session.options_bound = resources_.layout.gadgets.data();
+    // The panel's records are numbered as the screen's.
+    set_frontend_focus(ui::panel_find(session.panel, tab));
+    rebuild_surface();
+    return true;
 }
 
 void Runtime::activate_campaign_gadget() {

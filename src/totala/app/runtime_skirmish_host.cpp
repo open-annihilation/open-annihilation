@@ -227,9 +227,22 @@ void Runtime::set_text(
             written = replaced;
     }
     const std::string shown = translate_ui(written);
-    if (auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget->fields))
+    if (auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget->fields)) {
         button->text = shown;
-    else if (auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget->fields))
+        // Give the first row showing a caption its first free letter. When
+        // a row changes, later rows must give those letters back, so cycling
+        // a player and opening the same setup give the same keys.
+        if (name.starts_with("Player")) {
+            auto& gadgets = resources_.layout.gadgets;
+            const auto first = static_cast<std::size_t>(gadget - gadgets.data());
+            for (auto index = first; index < gadgets.size(); ++index) {
+                auto& row = gadgets[index];
+                if (row.common.name.starts_with("Player"))
+                    std::get<oa::ui::gui_layout::ButtonFields>(row.fields).quick_key = 0;
+            }
+            oa::ui::gui_input::assign_quick_keys(gadgets, first);
+        }
+    } else if (auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget->fields))
         label->text = shown;
 }
 

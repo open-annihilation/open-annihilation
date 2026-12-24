@@ -6357,6 +6357,13 @@ endforeach()
           --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-room-keys PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # First Return, Escape and the letters on each menu, then Tab and Return.
+        add_test(NAME native-menu-keys COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_menu_keys.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-menu-keys PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          PROCESSORS 4)
         # Tab through the menus, Settings, the editors, a hosted room and the
         # in-game menu. The ring is hidden before the first key. Each launch
         # writes its own preferences, user folder and data folder.

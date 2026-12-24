@@ -831,7 +831,7 @@ void Runtime::check_frontend_keyboard() {
     // a gamepad's keys take, and a held key's repeat presses nothing: NewCamp
     // leaves Single Player, or says over it why it cannot, and Single Player
     // then comes back as it was. With no record focused and the focus ring
-    // hidden, as a screen opens, Return rings the first and presses nothing.
+    // hidden, Return still presses NewCamp on the first press.
     namespace dialogs = oa::ui::frontend_dialogs;
     const auto entry_state = state_;
     const auto press = [&](SDL_Keycode code, bool repeat = false) {
@@ -857,18 +857,11 @@ void Runtime::check_frontend_keyboard() {
         load(Screen::single_player);
         require(on_single_player(), "Single Player did not come back after " + what);
     };
-    // Tab showed the ring, and while it shows Return presses the record it
-    // rings. Hide it, as Single Player opens with it hidden.
     frontend_focus_ = -1;
     oa_layer().note_family_return();
     rebuild_surface();
     press(SDLK_RETURN);
-    require(
-        on_single_player() && frontend_focus() > 0,
-        "Return with no record focused did not focus one"
-    );
-    check_focus("Return", gadgets[static_cast<std::size_t>(frontend_focus())].common.name);
-    frontend_focus_ = record_index("NewCamp");
+    pressed_new_camp("the first Return with no focus");
     press(SDLK_RETURN, true);
     require(on_single_player(), "a held Return's repeat pressed NewCamp");
     press(SDLK_RETURN);
@@ -876,8 +869,8 @@ void Runtime::check_frontend_keyboard() {
     check_focus("Single Player again", "NewCamp");
     press(SDLK_SPACE);
     pressed_new_camp("Space");
-    std::cout << "frontend keyboard check: Single Player rings its focus, which Tab moves and "
-                 "Return gives, underlines its quick keys, and Return and Space press NewCamp\n";
+    std::cout << "frontend keyboard check: Tab moves the focus, Single Player underlines its "
+                 "quick keys, and Return and Space press NewCamp\n";
 }
 
 void Runtime::check_match_dialogs() {

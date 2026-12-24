@@ -10,8 +10,16 @@ from 0.9.0 does the same. Up and Down are the list keys. They change the
 selected row of a list once that list is the focused control, and they do
 not move to another control. A held arrow, and a held Next button, repeat
 at the player's repeat delay and rate. Left at the system's, they repeat
-at the system's pace. Return presses the focused control, the same
-way a click does. A key moved onto a letter still types in the address, the
+at the system's pace.
+
+Before Tab, Return opens New on Select Game, confirms the highlighted map
+on Select Map, closes View Map and answers Yes to Reject Join. Escape leaves
+View Map and Reject Join on screen. After Tab, Return presses the focused
+control. On Select Game, J joins the selected game and W watches it when
+the host allows it. Click outside a name box to use the buttons' letters.
+In the silent player's window, Tab then R presses Reject Now.
+
+A key moved onto a letter still types in the address, the
 game name and the chat line, and shows no ring there. Pressed anywhere else,
 it moves the focus and types nothing, not even into the field it lands on.
 

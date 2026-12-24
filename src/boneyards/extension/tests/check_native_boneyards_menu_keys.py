@@ -13,7 +13,7 @@
 #
 # Return and Space on the strip's Credits start the credits film, and so
 # does Tab, Down, Down, Return. After the first Tab, B opens the services
-# question, and a pointer move then Return, Return opens Single player.
+# question, and a pointer move then Return opens Single player.
 # In button mode a click under the plate starts nothing. A player who never
 # presses Tab never meets a Credits the menu does not draw: four fresh
 # games walk those keys and the tree never names that button.
@@ -711,10 +711,7 @@ def walk_tab_then_b(session):
 
 
 def walk_tab_pointer_return(session):
-    """After Tab, a pointer move, Return gives the panel focus and opens nothing.
-
-    The next Return opens Single player.
-    """
+    """After Tab and a pointer move, the first Return opens Single player."""
     wait_screen(session, "main_menu")
     tap(session, action="ui.menu-focus-next")
     expect_focus(session, "MultiBtn", True)
@@ -725,12 +722,6 @@ def walk_tab_pointer_return(session):
     require(
         body.get("screen") == "main_menu" and not body.get("focus_shown"),
         f"the pointer move left the ring; {where(body)}",
-    )
-    tap(session, chord="Return")
-    body = shown(session)
-    require(
-        body.get("screen") == "main_menu" and SERVICES not in dialogs_of(body),
-        f"the first Return left the menu; {where(body)}",
     )
     tap(session, chord="Return")
     wait_screen(session, "single_player")

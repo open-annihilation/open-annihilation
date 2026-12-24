@@ -29,6 +29,7 @@
 #include "oa/ui/frontend_multiplayer/map_list.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/data/unit_definitions.hpp"
+#include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "oa/platform/system.hpp"
@@ -60,12 +61,10 @@ using oa::app::ScreenId;
 
 namespace {
 
-int failures = 0;
-
 void expect(bool condition, const char* what) {
     if (!condition) {
         std::fprintf(stderr, "FAILED: %s\n", what);
-        ++failures;
+        ++oa::test::failed_checks();
     }
 }
 
@@ -1776,10 +1775,9 @@ void hear_from(uint32_t player_id) {
 /// from the player closes TIMEOUT.GUI again. Still silent at the timeout
 /// plus 120 s, the player is rejected once with reason 6 and its slot
 /// opens; REJECT does the same at once. The question to reject a player
-/// takes 'n' and Escape as No and 'y' as Yes, and answers nothing with Ctrl
-/// held; the character an answering key types after it never reaches the
-/// chat line MESSAGE, focused again under the question. This machine's computer player, which it never hears from, is
-/// never named or rejected.
+/// takes N as No and Y or Return as Yes. Escape and Ctrl+Y leave it open.
+/// The letter that answers it never reaches the chat line underneath.
+/// This machine's computer player is never named or rejected.
 ///
 /// @param d the driver
 /// @return false when the battle room cannot be hosted
@@ -1906,10 +1904,14 @@ bool check_player_timeout(Driver& d) {
         "Ctrl+Y answers nothing"
     );
     d.key(kKeyEscape);
+    for (char letter = 'a'; letter <= 'z'; ++letter)
+        if (letter != 'y' && letter != 'n')
+            d.key(static_cast<uint32_t>(letter));
     expect(
-        mp::multiplayer_modal_kind() == mp::ModalKind::none && rejects_sent() == rejects_before,
-        "Escape answers No and closes YESORNO"
+        mp::multiplayer_modal_kind() == mp::ModalKind::confirm && rejects_sent() == rejects_before,
+        "Escape and letters other than Y and N leave Reject Join open"
     );
+    d.key(kKeyN);
 
     // Silent until the timeout plus 120 s: rejected once, with reason 6.
     heard = stepped_tick;
@@ -1954,7 +1956,26 @@ bool check_player_timeout(Driver& d) {
         "TIMEOUT.GUI names the new silent player"
     );
     wire.sent_count = 0;
-    expect(d.click("REJECT"), "REJECT clicked");
+    d.key(kKeyEscape);
+    expect(mp::multiplayer_modal_kind() == mp::ModalKind::timeout, "Escape leaves TIMEOUT open");
+    for (char letter = 'a'; letter <= 'z'; ++letter) {
+        d.key(static_cast<uint32_t>(letter));
+        d.text(std::string(1, letter).c_str());
+    }
+    expect(
+        dialog != nullptr && !mp::panel_text(*dialog, "TALK").empty() && rejects_sent() == 0,
+        "letters in TALK do not reject a player"
+    );
+    d.key(kKeyReturn);
+    expect(
+        dialog != nullptr && mp::panel_text(*dialog, "TALK").empty() && rejects_sent() == 0,
+        "Return sends the line and leaves TIMEOUT open"
+    );
+    d.key(kKeyTab);
+    d.key('r');
+    expect(mp::multiplayer_modal_kind() == mp::ModalKind::none, "Tab then R rejects at once");
+    if (mp::multiplayer_modal_kind() == mp::ModalKind::timeout)
+        expect(d.click("REJECT"), "REJECT clicked");
     expect(
         rejects_sent() == 1 && rejects_sent(kLate, 6) == 1 &&
             mp::slot_for_player_id(lobby, kLate) < 0 &&
@@ -1980,6 +2001,18 @@ bool check_player_timeout(Driver& d) {
     );
     d.text("Y");
     expect(mp::panel_text(room_panel, "MESSAGE").empty(), "the answer's 'Y' is not typed");
+
+    expect(mp::lobby_add_player(lobby, kAsked, "Asked"), "the third player rejoins");
+    hear_from(kAsked);
+    d.frame();
+    expect(d.click(("PLAYER" + asked_row).c_str()), "the host asks again");
+    wire.sent_count = 0;
+    d.key(kKeyReturn);
+    expect(
+        rejects_sent() == 1 && rejects_sent(kAsked, 1) == 1 &&
+            mp::multiplayer_modal_kind() == mp::ModalKind::none,
+        "the first Return says Yes to Reject Join"
+    );
 
     // This machine's computer player, never heard from, stays.
     stepped_tick += 10 * kDropTicks;
@@ -4164,7 +4197,7 @@ void check_connection_keys(Driver& d) {
         );
         expect(mp::loopback_add_session(listed, entry), "a game is listed for the keys");
     }
-    expect(d.click("UPDATE"), "the game list is refreshed");
+    d.key('u');
     expect(tab_until_name(d, "GAMENAME"), "Tab returns to the game list");
     const auto* games = control("GAMENAME");
     expect(games != nullptr && games->items.size() >= 2, "two games are listed");
@@ -5777,6 +5810,22 @@ int main() {
         d.snapshot("viewmap-followed");
         expect(d.click("OK"), "VIEWMAP's OK clicked");
         expect(mp::multiplayer_modal_kind() == mp::ModalKind::none, "VIEWMAP closed");
+        expect(d.click("MAP"), "View Map reopens for the keyboard");
+        d.key(kKeyEscape);
+        for (char letter = 'a'; letter <= 'z'; ++letter)
+            if (letter != 'o')
+                d.key(static_cast<uint32_t>(letter));
+        expect(
+            mp::multiplayer_modal_kind() == mp::ModalKind::viewmap,
+            "Escape and letters other than OK's leave View Map open"
+        );
+        if (mp::multiplayer_modal_kind() == mp::ModalKind::none)
+            expect(d.click("MAP"), "View Map opens for Return");
+        d.key(kKeyReturn);
+        expect(mp::multiplayer_modal_kind() == mp::ModalKind::none, "Return closes View Map");
+        expect(d.click("MAP"), "View Map reopens for OK");
+        d.key('o');
+        expect(mp::multiplayer_modal_kind() == mp::ModalKind::none, "O closes View Map");
     }
 
     // START: a real pointer click starts the game once everyone is ready and
@@ -6082,6 +6131,16 @@ int main() {
         );
         expect(d.click("OK"), "the message box is dismissed");
     }
+    for (const char letter : {'j', 'w'}) {
+        d.go(mp::kScreenGameList);
+        mp::panel_set_text(mp::multiplayer_panel(), "NICKNAME", "Guest");
+        d.key(static_cast<uint32_t>(letter));
+        expect(
+            d.host.requested == mp::kScreenBattleroom &&
+                ((mp::local_info(lobby).options & mp::option::watcher) != 0) == (letter == 'w'),
+            letter == 'w' ? "W watches the selected game" : "J joins the selected game"
+        );
+    }
     check_launch_exit(d);
     check_engine_banner(d);
     check_screen_size_shown(d);
@@ -6099,10 +6158,7 @@ int main() {
     check_rebound_keys(d);
     check_bound_clock();
 
-    if (failures != 0) {
-        std::fprintf(stderr, "%d failure(s)\n", failures);
-        return 1;
-    }
-    std::puts("multiplayer screen navigation passed");
-    return 0;
+    if (oa::test::failed_checks() == 0)
+        std::puts("multiplayer screen navigation passed");
+    return oa::test::check_exit_status();
 }

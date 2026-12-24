@@ -1304,7 +1304,8 @@ class OaLayer {
     void note_family_tab() noexcept;
 
     /// Hides the family's focus ring. Return calls it before the press, so a
-    /// screen the press opens starts from its own rule.
+    /// screen the press opens starts from its own rule. On a screen that stays
+    /// up, Return still presses the focused control (family_focus_chosen).
     void note_family_return() noexcept;
 
     /// Hides the family's focus ring when the pointer has moved to another
@@ -1320,6 +1321,16 @@ class OaLayer {
     ///
     /// @return true while the ring shows
     [[nodiscard]] bool family_ring_shown() const noexcept { return family_ring_shown_; }
+
+    /// Tells whether Return presses the focused control, and not the button the
+    /// screen itself gives Return.
+    ///
+    /// It does after Tab or a gamepad move, even after Return hid the ring on a screen
+    /// that stayed up, so a second Return presses the same control again. A
+    /// newly opened screen and a move of the pointer end that.
+    ///
+    /// @return true while the player's own choice of control stands
+    [[nodiscard]] bool family_focus_chosen() const noexcept { return family_walked_; }
 
     /// Names the screen the main menu's cross-family order has landed on.
     ///
@@ -2342,6 +2353,8 @@ class OaLayer {
     /// Tab or Shift+Tab asked for the ring since it was last drawn, so a
     /// screen that opened on that key still shows it.
     bool family_tabbed_{};
+    /// The player has walked the focus on this screen (family_focus_chosen).
+    bool family_walked_{};
     /// A pointer place is known, so the next move can be compared with it.
     bool family_pointer_known_{};
     int32_t family_pointer_x_{}; ///< the last pointer column, rounded to a pixel

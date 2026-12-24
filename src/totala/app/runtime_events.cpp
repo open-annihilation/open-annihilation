@@ -48,6 +48,9 @@ SDL_MouseID event_mouse_id(const SDL_Event& event) noexcept {
 
 namespace {
 
+/// The button that starts the mission picked on Any Mission.
+constexpr std::string_view kCampaignStart = "Start";
+
 /// The actions the match's own wheel handling answers: the zoom, the
 /// megamap's wheel, and the build tools' rotate and spacing.
 constexpr std::string_view kWheelOwnActions[] = {
@@ -1033,9 +1036,9 @@ struct MenuKeyboardAccess {
 
     /// Presses the main menu's cross-family stop.
     ///
-    /// While the ring is hidden, accept leaves the stop and gives the panel its
-    /// focus, and presses nothing. While the ring is shown, accept hides the
-    /// ring and presses the stop. The update pill opens the centre from here,
+    /// While the player's choice of control does not stand, accept is the
+    /// menu's own and leaves the stop. While it stands, accept hides the ring
+    /// and presses the stop. The update pill opens the centre from here,
     /// through the same call a press on the pill uses.
     ///
     /// @param runtime the runtime
@@ -1045,14 +1048,10 @@ struct MenuKeyboardAccess {
         if (runtime.screen_ != Screen::main_menu || !cross_family(runtime.menu_keyboard_) ||
             runtime.menu_keyboard_screen_ != runtime.screen_)
             return false;
-        const bool ring = runtime.oa_layer_ != nullptr && runtime.oa_layer_->family_ring_shown();
-        if (!ring) {
-            if (!accept)
-                return false;
-            runtime.clear_menu_keyboard();
-            runtime.move_frontend_focus(oa::ui::gui_input::FocusDirection::next);
-            runtime.rebuild_surface();
-            return true;
+        if (!runtime.menu_focus_chosen()) {
+            if (accept)
+                runtime.clear_menu_keyboard();
+            return false;
         }
         if (accept && runtime.oa_layer_ != nullptr)
             runtime.oa_layer_->note_family_return();
@@ -1231,10 +1230,14 @@ void Runtime::take_back_menu_stop() {
     MenuKeyboardAccess::note_stop(*this, stop.kind);
 }
 
-void Runtime::choose_focused_map() {
+bool Runtime::menu_focus_chosen() const {
+    return oa_layer_ != nullptr && oa_layer_->family_focus_chosen();
+}
+
+void Runtime::choose_listed_map() {
     if (oa_layer_ != nullptr)
         oa_layer_->note_family_return();
-    selected_ = frontend_focus();
+    selected_ = MenuKeyboardAccess::map_list_gadget(*this);
     activate();
     close_map_modal();
     selected_ = -1;
@@ -1435,19 +1438,17 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
             rebuild_surface();
             return true;
         }
-        // Return and Space press the focused button; a gamepad's A and Menu
-        // send Return. Return on a control that is not a button presses the
-        // screen's carriage-return default once the ring is showing. On the
-        // map list, once the ring is showing, Return chooses the map as a
-        // double-click does.
+        // Return is the screen's own button, as in 3.1c, until Tab or a
+        // gamepad's D-pad has put the ring on a control: then it presses that
+        // control. Space presses the focused button either way; a gamepad's A
+        // and Menu send Return. Return on a chosen control that is not a
+        // button presses the screen's own as well.
+        const bool chosen = menu_focus_chosen();
+        if (accept_down && !chosen && press_screen_enter_button())
+            return true;
         if ((accept_down || press_down) && press_frontend_focus_action(accept_down))
             return true;
-        if (accept_down && ring && screen_ == Screen::map_selection && focused != nullptr &&
-            tdf_names_equal(focused->common.name, "MAPNAMES")) {
-            choose_focused_map();
-            return true;
-        }
-        if (accept_down && ring && press_panel_enter_default())
+        if (accept_down && chosen && press_screen_enter_button())
             return true;
     }
     if (cancel != nullptr) {
@@ -1476,7 +1477,9 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
             load(Screen::single_player);
         else if (screen_ == Screen::campaign_end)
             load(Screen::main_menu);
-        else
+        // The skirmish setup names Previous Menu, which goes back to Single
+        // Player.
+        else if (screen_ != Screen::skirmish || !press_panel_escape_default())
             load(Screen::main_menu);
         return true;
     }
@@ -1649,49 +1652,22 @@ bool Runtime::press_frontend_focus_action(bool accept) {
     if (MenuKeyboardAccess::press_main_menu_stop(*this, accept))
         return true;
     // More maps… opens from the bound Accept and Press, through the same call
-    // a press on the button uses. While the ring is hidden the panel takes
-    // its focus, as Return does today, and the browser stays closed.
+    // a press on the button uses. While the player's choice of it does not
+    // stand, neither key opens the browser.
     if (screen_ == Screen::map_selection && menu_keyboard_ == MenuKeyboardKind::more_maps &&
         menu_keyboard_screen_ == screen_) {
-        const bool shown = oa_layer_ != nullptr && oa_layer_->family_ring_shown();
-        if (!shown) {
-            if (!accept)
-                return false;
-            clear_menu_keyboard();
-            move_frontend_focus(oa::ui::gui_input::FocusDirection::next);
-            rebuild_surface();
-            return true;
-        }
+        if (!menu_focus_chosen())
+            return false;
         if (accept && oa_layer_ != nullptr)
             oa_layer_->note_family_return();
         open_more_maps_from_order();
         return true;
     }
-    const auto focus = frontend_focus();
-    const bool ring = oa_layer_ != nullptr && oa_layer_->family_ring_shown();
-    if (focus < 0) {
-        if (!accept)
-            return false;
-        // While the ring is hidden, Return does what it does today: the
-        // panel takes its first focus and nothing is pressed.
-        if (!ring) {
-            move_frontend_focus(oa::ui::gui_input::FocusDirection::next);
-            rebuild_surface();
-            return true;
-        }
-        const int32_t first = announced_frontend_focus();
-        if (first < 0)
-            return false;
-        const auto index = static_cast<std::size_t>(first);
-        const auto& gadget = resources_.layout.gadgets[index];
-        const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
-        if (gadget.common.active == 0 || button == nullptr || button->grayed_out)
-            return false;
-        // Hide before the press, so a screen the press opens keeps its own rule.
-        oa_layer_->note_family_return();
-        press_frontend_button(index);
-        return true;
-    }
+    // A panel with no focus reports its first stop. Return presses that
+    // stop, Single Player on the main menu. Space needs an actual focus.
+    const auto focus = accept ? announced_frontend_focus() : frontend_focus();
+    if (focus < 0)
+        return false;
     const auto index = static_cast<std::size_t>(focus);
     const auto& gadget = resources_.layout.gadgets[index];
     const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
@@ -1720,17 +1696,14 @@ void Runtime::press_frontend_button(std::size_t index, int32_t button) {
     }
 }
 
-bool Runtime::press_panel_enter_default() {
+bool Runtime::press_panel_default(std::string_view name) {
     const auto& gadgets = resources_.layout.gadgets;
-    if (gadgets.empty())
-        return false;
-    const auto* panel = std::get_if<oa::ui::gui_layout::PanelFields>(&gadgets.front().fields);
-    if (panel == nullptr || panel->carriage_return_default.empty())
+    if (name.empty())
         return false;
     for (std::size_t index = 1; index < gadgets.size(); ++index) {
-        if (!tdf_names_equal(gadgets[index].common.name, panel->carriage_return_default))
+        if (!tdf_names_equal(gadgets[index].common.name, name))
             continue;
-        if (gadgets[index].common.active == 0)
+        if (gadgets[index].common.active == 0 || !frontend_gadget_pressable(index))
             return false;
         if (oa_layer_ != nullptr)
             oa_layer_->note_family_return();
@@ -1738,6 +1711,37 @@ bool Runtime::press_panel_enter_default() {
         return true;
     }
     return false;
+}
+
+bool Runtime::press_screen_enter_button() {
+    // A page of the Options closes and leaves the Options up.
+    if (close_options_page())
+        return true;
+    // Select Map names its list, whose press chooses the map picked in it.
+    if (screen_ == Screen::map_selection) {
+        if (MenuKeyboardAccess::map_list_gadget(*this) < 0)
+            return false;
+        clear_menu_keyboard();
+        choose_listed_map();
+        return true;
+    }
+    // Any Mission's file names none; its lists start with Start, as New
+    // Campaign does.
+    if (screen_ == Screen::any_mission)
+        return press_panel_default(kCampaignStart);
+    const auto& gadgets = resources_.layout.gadgets;
+    if (gadgets.empty())
+        return false;
+    const auto* panel = std::get_if<oa::ui::gui_layout::PanelFields>(&gadgets.front().fields);
+    return panel != nullptr && press_panel_default(panel->carriage_return_default);
+}
+
+bool Runtime::press_panel_escape_default() {
+    const auto& gadgets = resources_.layout.gadgets;
+    if (gadgets.empty())
+        return false;
+    const auto* panel = std::get_if<oa::ui::gui_layout::PanelFields>(&gadgets.front().fields);
+    return panel != nullptr && press_panel_default(panel->escape_default);
 }
 
 bool Runtime::frontend_gadget_pressable(std::size_t index) const {

@@ -4939,8 +4939,10 @@ void OaLayer::note_family_opened() noexcept {
     // Tab is also the console's options key, which opens that menu again and
     // notes the open after the Tab. The ask stands. Any other open hides the
     // ring unless Always show focus is on.
-    if (!family_tabbed_)
+    if (!family_tabbed_) {
         family_ring_shown_ = always_show_focus();
+        family_walked_ = false;
+    }
     family_pointer_known_ = true;
     const layout::Point pointer =
         engine_.pointer != nullptr ? engine_.pointer(engine_.context) : layout::Point{};
@@ -4951,6 +4953,7 @@ void OaLayer::note_family_opened() noexcept {
 void OaLayer::note_family_tab() noexcept {
     family_ring_shown_ = true;
     family_tabbed_ = true;
+    family_walked_ = true;
 }
 
 void OaLayer::note_family_return() noexcept {
@@ -4979,6 +4982,7 @@ void OaLayer::note_family_pointer(float x, float y) noexcept {
     family_pointer_x_ = column;
     family_pointer_y_ = row;
     family_ring_shown_ = false;
+    family_walked_ = false;
 }
 
 void OaLayer::present_mcp_badge() noexcept {

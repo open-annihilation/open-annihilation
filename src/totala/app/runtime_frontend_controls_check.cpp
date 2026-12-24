@@ -897,9 +897,20 @@ void Runtime::check_frontend_controls() {
     snapshot("skirmish-rules");
     for (const auto& rule : rule_buttons)
         cycle_captions(rule.name);
-    // The letters SKIRMISH.GUI names for the rule buttons press nothing: a
-    // button with stages holds none, as its label's letter stands for it.
-    for (const auto letter : {SDLK_F, SDLK_G, SDLK_U, SDLK_R, SDLK_A}) {
+    // A rule with stages takes its label's letter. A belongs to Player
+    // instead of Difficulty. Restore that row before trying its controls.
+    const auto player = skirmish_settings_.slots[0].controller;
+    const auto rules_before = settings_word();
+    type_key(SDLK_A);
+    expect(
+        skirmish_settings_.slots[0].controller == entry::controller::disabled &&
+            settings_word() == rules_before,
+        "A did not open the first player's slot and leave the rules alone"
+    );
+    for (int step = 0; step < 2 && skirmish_settings_.slots[0].controller != player; ++step)
+        click("Player0");
+    require(skirmish_settings_.slots[0].controller == player, "Player0 did not cycle back");
+    for (const auto letter : {SDLK_F, SDLK_G, SDLK_U, SDLK_R}) {
         const auto settings_before = settings_word();
         type_key(letter);
         expect(
@@ -1551,6 +1562,10 @@ void Runtime::check_frontend_controls() {
             expect(answered_key_ == SDLK_N, "the letter under 'Sound Test' did not press it");
         }
         shows_tab(tab, "after the " + std::string(tab) + " panel's buttons were clicked");
+        // Return after a press inside the page closes just that page.
+        type_key(SDLK_RETURN);
+        require(screen_ == Screen::options, "Return did not close " + std::string(tab));
+        shows_tab(tab, "after Return closed its page");
     }
     click("CANCEL");
     require(screen_ == Screen::single_player, "CANCEL did not leave the options");

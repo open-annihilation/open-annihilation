@@ -15,6 +15,7 @@
 #include "oa/app/shell/platform_hooks.hpp"
 #include "oa/sim/unit_spawn/spawn_runtime.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
+#include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/ui/pad_controls.hpp"
 #include "oa/ui/touch_hud.hpp"
 #include <SDL3/SDL.h>
@@ -1169,18 +1170,29 @@ void PadAccess::menu_step(Runtime& runtime, pc::Action action) {
     } else if (runtime.oa_layer_ != nullptr && runtime.oa_layer_->take_pad_action(action)) {
         return;
     }
+    // On the original menus A sends Return, which is the screen's own button
+    // until the ring shows. The D-pad shows it, so A presses the control the
+    // D-pad is on. The battle room's Return presses that control either way,
+    // and its arrows walk otherwise once the ring shows.
+    const auto step = [&runtime](SDL_Keycode key) {
+        send_key(runtime, key);
+        if (runtime.oa_layer_ != nullptr && runtime.screen_ != Screen::match &&
+            runtime.screen_ != Screen::loading &&
+            screen_id(runtime.screen_) != oa::ui::frontend_multiplayer::kScreenBattleroom)
+            runtime.oa_layer_->note_family_tab();
+    };
     switch (action) {
     case pc::Action::focus_up:
-        send_key(runtime, SDLK_UP);
+        step(SDLK_UP);
         return;
     case pc::Action::focus_down:
-        send_key(runtime, SDLK_DOWN);
+        step(SDLK_DOWN);
         return;
     case pc::Action::focus_left:
-        send_key(runtime, SDLK_LEFT);
+        step(SDLK_LEFT);
         return;
     case pc::Action::focus_right:
-        send_key(runtime, SDLK_RIGHT);
+        step(SDLK_RIGHT);
         return;
     case pc::Action::sheet_up:
     case pc::Action::sheet_down:

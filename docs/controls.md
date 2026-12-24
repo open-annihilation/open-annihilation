@@ -481,14 +481,18 @@ Single player as focused and draws nothing new; the first Tab leaves it for
 the next control and the ring appears there. Tab and Shift+Tab wrap at the
 ends of the order.
 
-Until you press Tab, Enter, Space, the arrows and a button's underlined
-letter do what they have always done. Once the ring is showing, the arrows
-still move by place, to the next and previous control or to the nearest one
-above or below, and the ring follows them. Enter presses the focused button
-and hides the ring. Space presses it and leaves the ring showing. On a
-control that is not a button, Enter, once the ring is showing, presses the
-button that screen uses for Enter. Escape leaves a screen as it always has.
-On the main menu Escape does nothing.
+Before you press Tab, Enter presses the screen's default button. On the
+main menu it opens Single player. On New Campaign it opens the briefing,
+and on Skirmish it starts the battle. On a page of Options it closes that
+page and leaves Options open. Escape goes back one screen from Skirmish to
+Single player. On the main menu Escape does nothing.
+
+After Tab, Enter presses the focused button and hides the ring. If you stay
+on that screen, another Enter presses the same button. Moving the pointer
+gives Enter back to the screen. On a control without a button action, Enter
+uses the screen's default. Space presses the focused button without hiding
+the ring. The arrows move between controls by position. An underlined letter
+presses its button unless you're typing in a text box.
 [Accessibility](accessibility.md#the-focus-ring) says how the ring works
 on these screens and the others.
 
@@ -521,9 +525,9 @@ On the other screens Tab reads the screen:
   group (name, side, colour, team, metal, energy, and a computer's brain),
   then Select Map, Mutators, Start and Previous Menu.
 - **Map selection.** The map list, then More maps… while that button shows,
-  then Load, then Previous Menu. Enter on the map list, once the ring is
-  showing, chooses the map as a double-click does. With the ring hidden,
-  Enter on the list does nothing.
+  then Load, then Previous Menu. Enter on the list chooses the highlighted
+  map and closes Select Map, just like a double-click. This works from the
+  moment the list opens, even with the ring hidden.
 - **Options, Sound, Visuals, Speeds and Music.** The section buttons, then
   that page's settings. On Music the track buttons are one row.
 - **Briefing.** Start, then Back, then No Narration. Page Up and Page Down
