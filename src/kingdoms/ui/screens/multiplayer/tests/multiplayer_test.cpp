@@ -3392,9 +3392,16 @@ void hosting(oa::AssetStore& store) {
     Screens s(store);
     OA_CHECK(tap(s, 488, 418) == Action::none);
     OA_CHECK(s.current() == "hostgame");
+    // One entry has the caret from the moment the box opens: the one the keys go to.
+    const auto caret_of = [&](std::string_view name) {
+        return s.caret_in(s.controls()[index_of(s, name)]);
+    };
+    OA_CHECK(caret_of("PlayerName") == 0u);
+    OA_CHECK(!caret_of("GameName") && !caret_of("GamePassword"));
     OA_CHECK(s.key(13) == Action::none);
     read_notice(s, "YOU_MUST_ENTER_A_NAME");
     type(s, "Alex");
+    OA_CHECK(caret_of("PlayerName") == 4u && !caret_of("GameName"));
     OA_CHECK(s.key(13) == Action::none);
     read_notice(s, "YOU_MUST_ENTER_A_GAME_NAME");
     type(s, "Rainy");

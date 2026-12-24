@@ -45,6 +45,12 @@ void set_hover_text(oa::formats::gui::Caption& caption, const std::string& text)
 
 using oa::kingdoms::ui::screens_mainmenu::same_name;
 
+/// Gives a line to type in the colours, inset and blink its screen file names.
+///
+/// @param[out] edit the line
+/// @param control the control as the screen file holds it
+void style_edit_line(KingdomsSingleEdit& edit, const oa::formats::gui::Widget& control);
+
 /// Scales an indexed or truecolour picture into the bounds of a menu control.
 /// @param picture source plane and optional palette
 /// @param width target width in pixels
@@ -227,6 +233,23 @@ void fill_rectangle(
     int32_t height,
     const int32_t (&colour)[4],
     bool keep_clear = false
+);
+
+/// Draws the caret of a box of several lines, which wrap at its width and start at its top left.
+///
+/// @param store mounted game files
+/// @param[in,out] frame the picture the box is in
+/// @param[in,out] cache pictures and fonts read so far
+/// @param box the box, with the font of its text
+/// @param text the box's text, unwrapped
+/// @param caret bytes of the text before the caret
+void draw_box_caret(
+    AssetStore& store,
+    present::surface::Frame& frame,
+    PictureCache& cache,
+    const formats::gui::Widget& box,
+    std::string_view text,
+    std::size_t caret
 );
 
 /// What draw_controls drew, or why it stopped.

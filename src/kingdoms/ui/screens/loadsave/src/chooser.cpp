@@ -230,6 +230,13 @@ struct Chooser::State {
         hooks.choose_save = [](void* p, int32_t mode) {
             auto& s = self(p);
             s.dialog = save_open_saved_games_list(mode, s.menus, s.directory);
+            const auto& over = s.session;
+            if (s.dialog && over.battle_width != 0)
+                frontend::profiles::ui_center_in_play_area(
+                    s.dialog->dialog.help.window,
+                    {over.battle_width, over.battle_height},
+                    s.screen.windows
+                );
         };
         hooks.fill_names = [](void* p, SaveLoadGame& d, std::istream& stream) {
             auto& s = self(p);
@@ -416,7 +423,8 @@ struct Chooser::State {
         box.first_visible = std::clamp(first, 0, maximum);
         box.last_visible = std::min(count, box.first_visible + page) - 1;
         bar.value = bar.maximum - box.first_visible;
-        bar.window.enabled = static_cast<uint8_t>(bar.maximum > 0);
+        // The bar stays in view with nothing to scroll, greyed and at rest.
+        bar.window.enabled = 1;
         bar.window.state_index = bar.maximum ? ordinary : 0;
         for (auto name : {"incbutton", "decbutton", "sbutton"}) {
             auto& part = control(name);
@@ -428,7 +436,8 @@ struct Chooser::State {
         bar.track_start = control("incbutton").top + control("incbutton").height;
         bar.track_end = control("decbutton").top - thumb.height;
         const auto range = bar.track_end - bar.track_start;
-        thumb.top = bar.track_start + (bar.maximum ? range * box.first_visible / bar.maximum : 0);
+        thumb.top =
+            bar.track_start + (bar.maximum ? range * box.first_visible / bar.maximum : range);
         auto a = access();
         for (int32_t i = 0; i < box.item_count; ++i) {
             auto* row = a.child_at(&box.window, i + 1);
@@ -875,20 +884,28 @@ struct Chooser::State {
                     label.active = i == box.selection;
                     shown.children.push_back(std::move(label));
                 }
-                if (slider().window.enabled) {
-                    for (auto part : child(item, "slider").children) {
-                        auto& button_record = control(part.name.text.c_str());
-                        part.kind = Kind::button;
-                        part.y = button_record.top;
-                        part.state = button_record.state_index;
-                        shown.children.push_back(std::move(part));
-                    }
+                const auto& bar = child(item, "slider");
+                Widget track = bar;
+                track.children.clear();
+                track.state = slider().window.state_index;
+                shown.children.push_back(std::move(track));
+                for (auto part : bar.children) {
+                    auto& button_record = control(part.name.text.c_str());
+                    part.kind = Kind::button;
+                    part.y = button_record.top;
+                    part.state = button_record.state_index;
+                    shown.children.push_back(std::move(part));
                 }
                 continue;
             }
             if (item.kind == Kind::single_edit) {
-                item.kind = Kind::static_widget;
-                caption(item, &at<char>(edit().text.characters), 0);
+                const auto& line = edit();
+                caption(item, &at<char>(line.text.characters), 0);
+                item.edit_text = item.texts[static_cast<size_t>(item.state)].text;
+                item.active = editing;
+                item.caret = line.caret;
+                item.selection_start = line.selection_start;
+                item.selection_end = line.selection_end;
             }
             if (item.kind == Kind::button)
                 item.state = w.state_index;

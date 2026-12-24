@@ -708,15 +708,61 @@ state_caption(const gui::Widget& control, std::string_view version) {
     return {caption.text.text, caption.alignment};
 }
 
-/// Uses the menu's font and frame for the edit's text, selection and caret.
-void draw_edit(Cache& cache, KingdomsSingleEdit& edit, const ui::gui::DesktopRecords& desktop) {
+/// Measures one line in the font that can spell it.
+int32_t line_width(Cache& cache, const std::string& font, int32_t slot, std::string text) {
+    if (needs_other_script(cache, text))
+        return oa::present::drawing::measure_caption(OtherScript(cache, font, slot), text.c_str())
+            .width;
+    int32_t width{}, height{};
+    fonts::gui_measure_font_text(cache.handler, cache.host, width, height, slot, text.c_str());
+    return width;
+}
+
+/// Shows as much of a line around its caret as the control has room for.
+///
+/// The text in front of the caret is cut at its start, and the rest at its end.
+///
+/// @param[in,out] edit the line
+/// @param text all of its text
+/// @param measure returns the width of a part of it in pixels
+template <class Measure>
+void show_around_caret(KingdomsSingleEdit& edit, std::string_view text, const Measure& measure) {
+    const int32_t room = edit.window.width - 2 * edit.inset;
+    const auto fits = [&](size_t first, size_t last) {
+        return measure(std::string(text.substr(first, last - first))) <= room;
+    };
+    const auto next = [&](size_t at) {
+        return at + oa::base::text::break_character(text.substr(at)).bytes;
+    };
+    size_t first = 0;
+    size_t last = text.size();
+    if (!fits(first, last)) {
+        const auto caret = std::min(text.size(), static_cast<size_t>(std::max(0, edit.caret)));
+        while (first < caret && !fits(first, caret))
+            first = next(first);
+        last = caret;
+        while (last < text.size() && fits(first, next(last)))
+            last = next(last);
+    }
+    edit.visible_start = static_cast<int32_t>(first);
+    edit.visible_end = static_cast<int32_t>(last);
+}
+
+/// Uses the control's font and the menu's frame for the edit's text, selection and caret.
+void draw_edit(
+    Cache& cache,
+    const gui::Widget& control,
+    KingdomsSingleEdit& edit,
+    const ui::gui::DesktopRecords& desktop
+) {
     struct Paint {
         Cache& cache;
+        const std::string& font;
         ui::gui::ToolkitHooks hooks{};
         const ui::gui::DesktopRecords& desktop;
 
         ui::gui::ToolkitAccess access() const { return {desktop.store, hooks, desktop.desktop}; }
-    } paint{cache, {}, desktop};
+    } paint{cache, control.font.name.text, {}, desktop};
 
     auto& hooks = paint.hooks;
     hooks.context = &paint;
@@ -731,14 +777,18 @@ void draw_edit(Cache& cache, KingdomsSingleEdit& edit, const ui::gui::DesktopRec
                            int32_t h,
                            const char* text,
                            int32_t style) {
-        auto& c = static_cast<Paint*>(p)->cache;
-        fonts::gui_draw_wrapped_text(c.handler, c.host, x, y, w, h, text, style, font);
+        const auto& self = *static_cast<Paint*>(p);
+        gui::Widget line;
+        line.x = x;
+        line.y = y;
+        line.width = w;
+        line.height = h;
+        line.font.name.text = self.font;
+        draw_text_box(self.cache, line, text, style, font);
     };
     hooks.text_width = [](void* p, int32_t font, const char* text) {
-        auto& c = static_cast<Paint*>(p)->cache;
-        int32_t width{}, height{};
-        fonts::gui_measure_font_text(c.handler, c.host, width, height, font, text);
-        return width;
+        const auto& self = *static_cast<Paint*>(p);
+        return line_width(self.cache, self.font, font, text);
     };
     hooks.line_height = [](void* p, int32_t font) {
         return fonts::font_height(static_cast<Paint*>(p)->cache.handler, font);
@@ -761,7 +811,60 @@ void draw_edit(Cache& cache, KingdomsSingleEdit& edit, const ui::gui::DesktopRec
             };
         ui::gui::gui_draw_inset_centered(*line, caret);
     };
-    (void)oa::boneyards::ops::single_edit_draw(&edit, paint.access());
+    const auto access = paint.access();
+    const char* text = access.resolve<char>(edit.text.characters);
+    show_around_caret(
+        edit,
+        text != nullptr ? std::string_view(text, edit.text.length) : std::string_view{},
+        [&](const std::string& part) {
+            return line_width(cache, paint.font, edit.window.font_id, part);
+        }
+    );
+    (void)oa::boneyards::ops::single_edit_draw(&edit, access);
+}
+
+/// Draws a line whose text and caret its screen keeps in the control itself.
+///
+/// Such a screen is drawn when it changes and not on every frame, so the caret
+/// does not blink.
+void draw_typed_line(Cache& cache, const gui::Widget& control, int32_t slot) {
+    struct Line {
+        KingdomsSingleEdit edit{};
+        std::string text{};
+    } line;
+
+    static constexpr oa_ref32 edit_place = 1;
+    static constexpr oa_ref32 text_place = edit_place + sizeof(KingdomsSingleEdit);
+    line.text = control.edit_text.text;
+    const auto length = static_cast<int32_t>(line.text.size());
+    auto& edit = line.edit;
+    style_edit_line(edit, control);
+    edit.repeat_gated = 0;
+    edit.repeat_on = 1;
+    edit.window.left = control.x;
+    edit.window.top = control.y;
+    edit.window.width = control.width;
+    edit.window.height = control.height;
+    edit.window.enabled = 1;
+    edit.window.active = static_cast<uint8_t>(control.active != 0);
+    edit.window.brush_id = edit.window.cursor_id = edit.window.help_text = -1;
+    edit.window.font_id = slot;
+    edit.text.characters = text_place;
+    edit.text.length = edit.text.capacity = static_cast<uint32_t>(length);
+    edit.text_length = length;
+    edit.caret = std::clamp(control.caret, 0, length);
+    edit.selection_start = std::clamp(control.selection_start, 0, length);
+    edit.selection_end = std::clamp(control.selection_end, 0, length);
+    ui::gui::DesktopRecords desktop{};
+    desktop.store.context = &line;
+    desktop.store.bytes = [](void* p, oa_ref32 place) -> uint8_t* {
+        auto& owner = *static_cast<Line*>(p);
+        return place >= text_place
+                   ? reinterpret_cast<uint8_t*>(owner.text.data()) + (place - text_place)
+                   : reinterpret_cast<uint8_t*>(&owner.edit) + (place - edit_place);
+    };
+    desktop.store.reference_of = [](void*, const void*) { return edit_place; };
+    draw_edit(cache, control, edit, desktop);
 }
 
 /// Draws one control and returns its line, or an empty line with the
@@ -788,12 +891,18 @@ std::string draw_control(
     if (ui::screens_mainmenu::movie_hit_box(control.name.text, box))
         return line + ": the main menu makes it a movie button, which draws nothing at rest.";
 
-    if (control.kind == gui::Kind::single_edit && menu) {
-        if (auto* edit = menu->single_edit(index)) {
-            edit->window.font_id = font_slot(cache, control.font.name.text);
+    if (control.kind == gui::Kind::single_edit) {
+        auto* edit = menu ? menu->single_edit(index) : nullptr;
+        if (edit || control.active || !control.edit_text.text.empty()) {
+            const int32_t slot = font_slot(cache, control.font.name.text);
             if (!cache.problem.empty())
                 return {};
-            draw_edit(cache, *edit, menu->desktop_records());
+            if (edit) {
+                edit->window.font_id = slot;
+                draw_edit(cache, control, *edit, menu->desktop_records());
+            } else {
+                draw_typed_line(cache, control, slot);
+            }
             return line + ": the edit is drawn.";
         }
     }
@@ -893,6 +1002,25 @@ PictureCache::Parts::Parts() {
     };
     host.pictures = &images;
     host.tables = &tables;
+}
+
+void style_edit_line(KingdomsSingleEdit& edit, const gui::Widget& control) {
+    const auto brush = [](const gui::Colour& colour) {
+        return palette::pack_sample(
+            static_cast<uint8_t>(colour.component[1]),
+            static_cast<uint8_t>(colour.component[2]),
+            static_cast<uint8_t>(colour.component[3])
+        );
+    };
+    edit.colour = brush(control.text_colour);
+    edit.colour_tail = brush(control.edge_colour);
+    edit.text_size = control.text_width;
+    edit.selection_height = -1;
+    edit.repeat_period = control.repeat_period;
+    edit.repeat_gated = static_cast<uint8_t>(control.repeat_half);
+    edit.repeat_on = static_cast<uint8_t>(control.repeat_calls);
+    edit.focus_frame = static_cast<uint8_t>(control.repeat_mark);
+    edit.inset = control.inset;
 }
 
 Frame scale_menu_picture(const present::blit::Picture& source, int32_t width, int32_t height) {
@@ -1038,12 +1166,7 @@ int32_t PictureCache::text_width(
     const auto slot = font_slot(*parts, font);
     if (!parts->problem.empty())
         return 0;
-    if (needs_other_script(*parts, text))
-        return oa::present::drawing::measure_caption(OtherScript(*parts, font, slot), text.c_str())
-            .width;
-    int32_t width{}, height{};
-    fonts::gui_measure_font_text(parts->handler, parts->host, width, height, slot, text.c_str());
-    return width;
+    return line_width(*parts, font, slot, std::move(text));
 }
 
 int32_t PictureCache::text_height(
@@ -1067,6 +1190,65 @@ int32_t PictureCache::text_height(
     }
     // The block is placed as if every line had the space under it.
     return lines > 1 ? lines * spacing : line_height;
+}
+
+void draw_box_caret(
+    AssetStore& store,
+    Frame& frame,
+    PictureCache& cache,
+    const gui::Widget& box,
+    std::string_view text,
+    std::size_t caret
+) {
+    auto& parts = *cache.parts;
+    Drawing drawing(store, frame, parts);
+    const auto slot = font_slot(parts, box.font.name.text);
+    if (!parts.problem.empty() || slot < 0)
+        return;
+    const auto whole = spell(text);
+    const bool bundled = !whole.whole && open_other_scripts(parts);
+    const auto before = spell(text.substr(0, caret));
+    std::string lines = bundled ? whole.bundled : whole.installed;
+    const auto at =
+        static_cast<std::ptrdiff_t>((bundled ? before.bundled : before.installed).size());
+    int32_t width{}, line_height = fonts::font_height(parts.handler, slot), spacing{};
+    // Wrapping turns the space a line ends at into a line feed and moves no byte.
+    const auto row_of = [&](const auto& measure) {
+        const auto end = lines.begin() + at;
+        const auto start = std::find(std::make_reverse_iterator(end), lines.rend(), '\n').base();
+        width = measure(std::string(start, end));
+        return static_cast<int32_t>(std::count(lines.begin(), end, '\n'));
+    };
+    int32_t row{};
+    if (bundled) {
+        const OtherScript script(parts, box.font.name.text, slot);
+        (void)oa::present::drawing::wrap_caption_in_place(script, box.width, lines.data());
+        spacing = script.wrapped_line_spacing();
+        row = row_of([&](const std::string& line) {
+            return oa::present::drawing::measure_caption(script, line.c_str()).width;
+        });
+    } else {
+        (void)fonts::text_wrap_font_line(parts.handler, parts.host, box.width, lines.data(), slot);
+        spacing =
+            fonts::font_words(parts.handler).slots.at(static_cast<size_t>(slot)).extra_spacing;
+        row = row_of([&](const std::string& line) {
+            int32_t across{}, down{};
+            fonts::gui_measure_font_text(
+                parts.handler, parts.host, across, down, slot, line.c_str()
+            );
+            return across;
+        });
+    }
+    constexpr int32_t caret_width = 2, trim = 2;
+    constexpr int32_t grey[4]{192, 192, 192, 255};
+    fill_rectangle(
+        frame,
+        std::min(box.x + width, box.x + box.width - caret_width),
+        box.y + row * spacing,
+        caret_width,
+        line_height - trim,
+        grey
+    );
 }
 
 void fill_rectangle(

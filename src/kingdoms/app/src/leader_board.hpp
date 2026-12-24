@@ -13,6 +13,8 @@
 
 namespace oa::kingdoms::app {
 
+struct MatchSoftware;
+
 /// The installed leader board screen and the rows it listed last.
 struct LeaderBoardScreen {
     /// The screen as the game files hold it, read at the first fill.
@@ -31,15 +33,15 @@ struct LeaderBoardScreen {
 ///
 /// Each call fills a fresh copy of the installed screen through
 /// `ui_fill_leaderboard`. A control that names no font draws in the
-/// text handler's default font. A change in what is shown leaves its
-/// description in `news`.
+/// text handler's default font, and a dark band lies behind the rows. A
+/// change in what is shown leaves its description in `news`.
 ///
 /// @param[in,out] screen installed screen, rows, last description and news
 /// @param game scorecard switch, mission, sides and seats
 /// @param clock_shown whether the game clock is displayed at the top
 /// @param hooks player references, translations and the message list; `load_frame` is ignored
 /// @param store the installation's files
-/// @param[in,out] frame the battle picture drawn into
+/// @param[in,out] software the battle's display, whose frame is drawn into
 /// @param[in,out] cache pictures and fonts read so far
 /// @return empty on success or what could not be read or drawn
 [[nodiscard]] std::string draw_leader_board(
@@ -48,7 +50,7 @@ struct LeaderBoardScreen {
     bool clock_shown,
     const ui::ingame_menus::LeaderBoardHooks& hooks,
     AssetStore& store,
-    present::surface::Frame& frame,
+    MatchSoftware& software,
     PictureCache& cache
 );
 

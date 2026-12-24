@@ -321,15 +321,18 @@ void refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
             selected.back()->slot_index != selection.last_slot)
             refresh_unit_panel(&setup);
     }
-    const auto* inspected = playfield && game.hover_unit ? &setup.slots.at(game.hover_unit)
-                            : selected.size() == 1       ? selected.front()
-                                                         : nullptr;
+    // The card holds no unit under a dialog: the typed line is drawn over it.
+    const bool covered = dialog_open(setup);
+    const auto* inspected = covered                        ? nullptr
+                            : playfield && game.hover_unit ? &setup.slots.at(game.hover_unit)
+                            : selected.size() == 1         ? selected.front()
+                                                           : nullptr;
     MenuInput::update_unit_menu(
         setup.battle_controls,
         root,
         game,
         inspected,
-        playfield,
+        playfield && !covered,
         info,
         {selection,
          setup.slots,
@@ -522,7 +525,7 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
             setup.options.display_clock != 0,
             leader_board_hooks(setup),
             store,
-            frame,
+            *setup.software,
             cache
         );
         !problem.empty())
@@ -552,7 +555,8 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         for (const auto& line : drawn.lines)
             *setup.report << line << '\n';
     }
-    if (setup.pause_menu) {
+    if (setup.pause_menu && !setup.pause_covered) {
+        setup.software->dim(setup.picture != nullptr);
         auto& menu = setup.exit_menu ? setup.exit_root : setup.pause_root;
         auto& dialog = setup.exit_menu ? setup.exit_menu : setup.pause_menu;
         dialog->build_states(menu);

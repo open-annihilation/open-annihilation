@@ -1150,6 +1150,45 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
             OA_CHECK(label(empty.panel(), "GameName") == std::string(239, 'a'));
         }
     }
+    if (!loading) {
+        // The bar stays with nothing to scroll: greyed, its thumb at the end.
+        auto empty = open();
+        const auto panel = empty.panel();
+        const auto part = [&](std::string_view name) {
+            const auto found = std::ranges::find_if(panel.children, [&](const Widget& w) {
+                return w.name.text == name;
+            });
+            OA_CHECK(found != panel.children.end());
+            return found != panel.children.end() ? *found : Widget{};
+        };
+        for (const auto name : {"slider"sv, "incbutton"sv, "decbutton"sv, "sbutton"sv})
+            OA_CHECK(part(name).state == 0 && !part(name).frames.empty());
+        const auto thumb = part("sbutton");
+        OA_CHECK(thumb.y + thumb.height == part("decbutton").y);
+
+        // The name takes the keys from the start, and its caret follows them.
+        auto line = part("GameName");
+        OA_CHECK(line.kind == Kind::single_edit && line.active != 0);
+        OA_CHECK(line.caret == 0 && line.edit_text.text.empty());
+        for (const char c : "keep"sv)
+            empty.input({6, c});
+        for (const auto& w : empty.panel().children)
+            if (w.name.text == "GameName")
+                OA_CHECK(w.active != 0 && w.caret == 4 && w.edit_text.text == "keep");
+
+        // Over a battle the box stands in the middle of the battlefield.
+        struct Place {
+            int32_t width, height, x, y;
+        };
+
+        for (const auto& c : {Place{640, 480, 13, 44}, Place{1920, 1080, 653, 344}}) {
+            auto over = session;
+            over.battle_width = c.width;
+            over.battle_height = c.height;
+            const auto placed = Chooser(store, over, root.name.text).panel();
+            OA_CHECK(placed.x == c.x && placed.y == c.y);
+        }
+    }
     const auto stamp = fs::file_time_type::clock::now();
     for (int i = 0; i < 20; ++i) {
         auto path = folder / (i == 19 ? "zulu.tak" : "fleet " + std::to_string(i) + ".tak");

@@ -9,6 +9,7 @@
 #include "input_script.hpp"
 #include "match_keys.hpp"
 #include "match_setup.hpp"
+#include "menu_play.hpp"
 #include "runtime.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
@@ -48,6 +49,7 @@ constexpr std::size_t later_ticks = 2;
 constexpr int crowded_tick = 600;
 constexpr int crowded_later = 100;
 constexpr uint32_t match_seed = 7;
+using oa::kingdoms::app::MenuPlay;
 /// Seed of the original game's traces. The computer player's name depends on it.
 constexpr uint32_t recorded_seed = 1;
 constexpr uint32_t resumed_seats = OA_KINGDOMS_PLAYER_COUNT;
@@ -493,69 +495,6 @@ std::string saved_battle_path(const oa::kingdoms::app::Runtime& run) {
     }
     return {};
 }
-
-// The name column of the skirmish room.
-constexpr int first_seat_x = 86;
-constexpr int first_seat_y = 72;
-constexpr int seat_row = 22;
-
-struct MenuPlay {
-    oa::kingdoms::app::Runtime run{};
-    oa::app::GameHooks hooks{};
-
-    MenuPlay() {
-        run.folder = oa::test::require_kingdoms_game_directory("resumed match");
-        run.headless = run.skip_intro = run.cinema.muted = true;
-        run.frame_limit = 10000;
-        run.seed = match_seed;
-        hooks = run.game_hooks();
-    }
-
-    bool start() { return open_room() && begin(); }
-
-    /// Opens the room with computers in every seat after the first two, up to
-    /// this many players. An empty map keeps the room's own.
-    bool open_room(uint16_t players = 2, const std::string& map = {}) {
-        if (!hooks.create(&run))
-            return false;
-        if (!map.empty())
-            run.setup_battle->map = map;
-        click(121, 298);
-        if (!run.in_setup)
-            return false;
-        // Start Locations off: each side takes its own marker.
-        click(564, 137);
-        for (int seat = 2; seat < players; ++seat)
-            click(first_seat_x, first_seat_y + seat_row * seat);
-        const auto seated =
-            std::ranges::count_if(run.setup_battle->game.players, [](const auto& seat) {
-                return seat.occupied != 0;
-            });
-        return run.setup_battle->rules.random_start_locations == 0 && seated == players;
-    }
-
-    bool begin() {
-        click(563, 432);
-        return run.showing_battle && run.battle != nullptr;
-    }
-
-    void click(int x, int y) {
-        run.cinema.input.push_back({oa::kingdoms::app::MenuEvent::Kind::move, x, y});
-        run.cinema.input.push_back({oa::kingdoms::app::MenuEvent::Kind::press, x, y});
-        run.cinema.input.push_back({oa::kingdoms::app::MenuEvent::Kind::release, x, y});
-        OA_CHECK(hooks.receive_input(&run));
-    }
-
-    void key(int code) {
-        run.cinema.input.push_back({oa::kingdoms::app::MenuEvent::Kind::key, 0, 0, code});
-        OA_CHECK(hooks.receive_input(&run));
-    }
-
-    void steps(int count) {
-        for (int i = 0; i < count; ++i)
-            OA_CHECK(hooks.step(&run));
-    }
-};
 
 /// Saves at the battle menu, loads that file at the same menu and plays on.
 /// @return true when the loaded match ran

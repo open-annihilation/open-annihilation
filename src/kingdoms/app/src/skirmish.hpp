@@ -191,6 +191,14 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
 
+/// Leaves the battle's menu out of the picture while another box lies over it.
+///
+/// The menu stays open, and the picture shows it again once it is let go.
+///
+/// @param[in,out] battle active match
+/// @param hidden true while the other box is open
+void hide_battle_menu(LiveBattle& battle, bool hidden);
+
 /// Chooses what a press of Escape does in the battle on screen.
 /// @param battle active match
 /// @param opens_menu the Escape opens the game menu setting

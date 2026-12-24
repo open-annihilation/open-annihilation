@@ -536,11 +536,16 @@ struct Screens::State {
         };
     }
 
+    /// Returns the bytes before the caret, which stands at the end of a text not typed here.
+    std::size_t caret_at(const std::string& text) const {
+        return caret.text == text ? static_cast<std::size_t>(caret.at) : text.size();
+    }
+
     /// Returns the part of a dialogue's entry that is in view, and its caret.
     EntryView view_of(const Widget& entry) const {
         const auto* shown = dialogue();
         std::string text = entry.edit_text.text;
-        std::size_t at = caret.text == text ? static_cast<std::size_t>(caret.at) : text.size();
+        std::size_t at = caret_at(text);
         if (shown && shown->masked(entry.name.text)) {
             text.assign(text.size(), '*');
             at = std::min(at, text.size());
@@ -1928,6 +1933,14 @@ bool Screens::in_war_room() const {
 
 std::string Screens::shown_text(const Widget& entry) const {
     return state_->on_dialogue() ? state_->view_of(entry).text : entry.edit_text.text;
+}
+
+std::optional<std::size_t> Screens::caret_in(const Widget& entry) const {
+    const auto& s = *state_;
+    const auto shown = controls();
+    if (!is_entry(entry) || s.focus >= shown.size() || &shown[s.focus] != &entry)
+        return std::nullopt;
+    return s.caret_at(entry.edit_text.text);
 }
 
 bool Screens::follow_dialogue() {

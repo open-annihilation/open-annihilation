@@ -8,6 +8,7 @@
 #include "runtime_calls.hpp"
 
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
+#include "oa/kingdoms/ui/frontend/profiles.hpp"
 
 namespace oa::kingdoms::app {
 
@@ -84,15 +85,24 @@ std::vector<options::Row> preview_settings(const Runtime& runtime) {
 
 namespace {
 
-/// Returns how far the options dialog stands from its installed place. Over
-/// a battle larger than the menus it moves with the middle of the picture.
+/// Returns how far the options dialog stands from its installed place, the
+/// middle of the menus' screen. Over a battle it stands in the middle of the
+/// battlefield, as the battle's menu does.
 oa::ui::kit::Point options_shift(const Runtime& runtime) {
     if (!runtime.showing_battle || !runtime.frame)
         return {};
-    return {
-        std::max(0, (runtime.frame->width() - runtime.screen.width) / 2),
-        std::max(0, (runtime.frame->height() - runtime.screen.height) / 2)
+    KingdomsWindow screen{};
+    screen.width = runtime.screen.width;
+    screen.height = runtime.screen.height;
+    ui::frontend::profiles::WindowHooks hooks{};
+    hooks.move = [](void*, KingdomsWindow& window, int32_t x, int32_t y) {
+        window.left = x;
+        window.top = y;
     };
+    ui::frontend::profiles::ui_center_in_play_area(
+        screen, {runtime.frame->width(), runtime.frame->height()}, hooks
+    );
+    return {screen.left, screen.top};
 }
 
 } // namespace

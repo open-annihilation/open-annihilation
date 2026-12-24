@@ -109,6 +109,10 @@ bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;
 }
 
+void hide_battle_menu(LiveBattle& battle, bool hidden) {
+    battle.state->pause_covered = hidden;
+}
+
 std::optional<int32_t> match_weapon_range(const LiveBattle& battle, const char* unitname) {
     const std::optional<oa::kingdoms::KingdomsWeapon> weapon = first_weapon(battle, unitname);
     if (!weapon)

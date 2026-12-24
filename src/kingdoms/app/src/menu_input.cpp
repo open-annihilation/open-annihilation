@@ -1020,22 +1020,7 @@ struct MenuInput::Records {
                 auto& edit = record<KingdomsSingleEdit>(window);
                 edit.text.characters = allocate(limit + 1);
                 edit.text.capacity = limit;
-                const auto brush = [](const formats::gui::Colour& colour) {
-                    return present::palette::pack_sample(
-                        static_cast<uint8_t>(colour.component[1]),
-                        static_cast<uint8_t>(colour.component[2]),
-                        static_cast<uint8_t>(colour.component[3])
-                    );
-                };
-                edit.colour = brush(widget.text_colour);
-                edit.colour_tail = brush(widget.edge_colour);
-                edit.text_size = widget.text_width;
-                edit.selection_height = -1;
-                edit.repeat_period = widget.repeat_period;
-                edit.repeat_gated = static_cast<uint8_t>(widget.repeat_half);
-                edit.repeat_on = static_cast<uint8_t>(widget.repeat_calls);
-                edit.focus_frame = static_cast<uint8_t>(widget.repeat_mark);
-                edit.inset = widget.inset;
+                style_edit_line(edit, widget);
                 edit.length_limit = limit;
                 gui::set_edit_line(edit, widget.edit_text.text, store);
                 if (console_line)
@@ -3214,6 +3199,16 @@ KingdomsSingleEdit* MenuInput::single_edit(std::size_t index) {
     auto& r = *records_;
     const auto slot = r.controls.at(index).window;
     return slot == r.line_edit ? &r.record<KingdomsSingleEdit>(slot) : nullptr;
+}
+
+void MenuInput::hold_caret() {
+    auto& r = *records_;
+    if (!r.line_edit)
+        return;
+    auto& edit = r.record<KingdomsSingleEdit>(r.line_edit);
+    edit.repeat_gated = 0;
+    edit.repeat_on = 1;
+    edit.window.active = 1;
 }
 
 void MenuInput::exchange_address(KingdomsGame& game, platform::Options& options, bool load) {

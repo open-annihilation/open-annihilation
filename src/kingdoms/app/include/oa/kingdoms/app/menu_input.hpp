@@ -469,6 +469,9 @@ class MenuInput {
     /// @return the edit, or null if this child has no edit buffer
     [[nodiscard]] KingdomsSingleEdit* single_edit(std::size_t index);
 
+    /// Keeps the typed line's caret in view, for a screen drawn only when it changes.
+    void hold_caret();
+
     /// Tells whether this is the battle room, whose keys write a chat line.
     [[nodiscard]] bool chatting() const noexcept;
 

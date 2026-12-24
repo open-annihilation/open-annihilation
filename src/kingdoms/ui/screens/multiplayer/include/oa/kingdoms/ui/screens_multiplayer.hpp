@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -239,6 +240,10 @@ class Screens {
     /// dialogue's text is longer than an entry of one line.
     /// @param entry an entry of the active panel
     [[nodiscard]] std::string shown_text(const formats::gui::Widget& entry) const;
+    /// Tells where the next letter goes in an entry, for its caret.
+    /// @param entry one of the controls of a panel, by its place there
+    /// @return bytes of its text before the caret, or none while the keys go elsewhere
+    [[nodiscard]] std::optional<std::size_t> caret_in(const formats::gui::Widget& entry) const;
     /// Presents discovered games in their discovery order.
     /// @param games session descriptions from the network
     void discovered(std::span<const frontend::messages::ListedGame> games);

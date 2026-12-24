@@ -244,14 +244,13 @@ void take_battle_key(Setup& state, const MenuEvent& event, BattleAction& chosen)
     }
 }
 
-/// Tells whether a menu, a dialog or the typed line has the keyboard.
-bool keyboard_elsewhere(const Setup& state) {
-    return state.pause_menu != nullptr || state.diplomacy != nullptr || console_line_open(state);
-}
-
 } // namespace
 
 namespace match_calls {
+
+bool dialog_open(const Setup& state) {
+    return state.pause_menu != nullptr || state.diplomacy != nullptr || console_line_open(state);
+}
 
 oa::ui::key_bindings::Contexts key_contexts(const Setup& state) {
     namespace actions = oa::data::input_actions;
@@ -275,7 +274,7 @@ oa::ui::key_bindings::Contexts key_contexts(const Setup& state) {
 void tick_battle_keys(Setup& state, uint64_t now_ms) {
     if (!state.battle_keys.ready())
         return;
-    if (keyboard_elsewhere(state))
+    if (dialog_open(state))
         state.battle_keys.release();
     const auto answer = state.battle_keys.advance(now_ms, key_contexts(state));
     // No action a layout holds a key for asks the application for a screen.

@@ -1126,6 +1126,8 @@ struct Setup {
     std::unique_ptr<MenuInput> battle_controls{};
     bool external_saves{};
     std::unique_ptr<MenuInput> pause_menu{};
+    /// Another box lies over the menu, which is then not drawn.
+    bool pause_covered{};
     formats::gui::Widget pause_root{};
     std::pair<int32_t, int32_t> pause_shift{};
     std::unique_ptr<MenuInput> exit_menu{};
@@ -2449,6 +2451,11 @@ void record_input(const Setup& state, const MenuEvent& event);
 ///
 /// Save and Load are returned to the caller, which opens the matching screen.
 void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chosen);
+
+/// Tells whether a menu, a dialog or the typed line is open over the battle.
+///
+/// It has the keyboard, and the unit card is empty under it.
+[[nodiscard]] bool dialog_open(const Setup& state);
 
 /// Says what is open in the battle, which a key binding's contexts are tested by.
 [[nodiscard]] oa::ui::key_bindings::Contexts key_contexts(const Setup& state);

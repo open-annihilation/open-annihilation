@@ -71,6 +71,7 @@ void bind_setup(Runtime& runtime) {
         std::string_view{},
         true
     );
+    menu->hold_caret();
     if (runtime.skirmish->page() == setup::Page::room)
         menu->bind_skirmish(runtime.setup_battle->rules);
     // The main menu goes under the room before the room has a menu of its own.

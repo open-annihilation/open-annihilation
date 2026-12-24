@@ -15,6 +15,8 @@
 #include <fstream>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -451,6 +453,90 @@ void list_rows_show_colour_icons_and_other_scripts() {
     std::filesystem::remove_all(folder);
 }
 
+/// The columns from the first to the last that hold a colour, or -1 and -1.
+std::pair<int32_t, int32_t>
+columns_of(const oa::kingdoms::present::surface::Frame& frame, uint16_t colour) {
+    std::pair<int32_t, int32_t> found{-1, -1};
+    for (int32_t x = 0; x < frame.width(); ++x) {
+        for (int32_t y = 0; y < frame.height(); ++y) {
+            if (frame.pixels()[static_cast<std::ptrdiff_t>(y) * frame.stride() + x] != colour)
+                continue;
+            if (found.first < 0)
+                found.first = x;
+            found.second = x;
+        }
+    }
+    return found;
+}
+
+/// A line to type in shows its text and, while it takes the keys, its caret.
+void a_typed_line_shows_its_caret() {
+    using namespace oa::kingdoms::app;
+    using stand_in::GafFrame;
+    using oa::kingdoms::present::surface::Frame;
+    const auto folder = oa::test::make_scratch_directory("kingdoms-typed-line");
+    std::filesystem::create_directory(folder / "fonts");
+    // Every letter is a white block of four pixels by eight.
+    const std::vector<GafFrame> glyphs(256, GafFrame{4, 8, 0, 8, 9, std::vector<uint8_t>(32, 1)});
+    write_resource(folder / "fonts/line.gaf", stand_in::gaf_file("Line", glyphs));
+    write_resource(folder / "fonts/line.pcx", stand_in::palette_picture({{1, 248, 248, 248}}));
+    oa::AssetStore store(folder);
+    PictureCache cache;
+    oa::formats::gui::Widget root;
+    auto& line = root.children.emplace_back();
+    line.kind = oa::formats::gui::Kind::single_edit;
+    line.font.name.text = "line.gaf";
+    line.x = 10;
+    line.y = 4;
+    line.width = 60;
+    line.height = 20;
+    line.inset = 5;
+    line.text_width = 16;
+    for (int channel = 1; channel <= 3; ++channel)
+        line.text_colour.component[channel] = 192;
+    // Five bits a channel. A picture's pixels also carry the mark that they are drawn.
+    constexpr uint16_t grey = 0x6318, white = 0xffff;
+    const auto draw = [&](std::string_view text, int32_t caret, bool active) {
+        line.edit_text.text = text;
+        line.caret = caret;
+        line.active = active;
+        Frame frame(80, 32);
+        std::fill_n(frame.pixels(), frame.pixel_count(), uint16_t{0});
+        OA_CHECK(draw_controls(store, root, frame, cache).problem.empty());
+        return frame;
+    };
+    const std::pair<int32_t, int32_t> nowhere{-1, -1};
+
+    // An empty line that takes the keys shows a caret two pixels wide at its start.
+    const auto start = columns_of(draw("", 0, true), grey);
+    OA_CHECK(start.first >= line.x && start.second <= line.x + line.inset + 1);
+    OA_CHECK(start.second - start.first == 1);
+    OA_CHECK(columns_of(draw("", 0, false), grey) == nowhere);
+
+    // The caret stands where the next letter goes.
+    const auto written = draw("abcd", 4, true);
+    const auto letters = columns_of(written, white);
+    const auto end = columns_of(written, grey);
+    OA_CHECK(letters.first >= line.x && letters.second > letters.first);
+    OA_CHECK(end.second - end.first == 1 && end.first >= letters.second - 1);
+    OA_CHECK(columns_of(draw("abcd", 0, true), grey) == start);
+    const auto middle = columns_of(draw("abcd", 2, true), grey);
+    OA_CHECK(middle.first > start.first && middle.first < end.first);
+    OA_CHECK(columns_of(draw("abcd", 4, false), grey) == nowhere);
+
+    // A text wider than the line keeps its caret and stays inside.
+    const std::string wide(40, 'a');
+    for (const int32_t caret : {0, 20, 40}) {
+        const auto frame = draw(wide, caret, true);
+        const auto shown = columns_of(frame, white);
+        const auto mark = columns_of(frame, grey);
+        OA_CHECK(mark != nowhere);
+        OA_CHECK(shown.first >= line.x && shown.second < line.x + line.width);
+        OA_CHECK(mark.first >= line.x && mark.second < line.x + line.width);
+    }
+    std::filesystem::remove_all(folder);
+}
+
 void a_run_draws_the_frames_it_is_given() {
     using oa::kingdoms::app::another_frame;
     const std::optional<std::size_t> none;
@@ -488,6 +574,7 @@ int main() {
     font_limits();
     button_picture();
     list_rows_show_colour_icons_and_other_scripts();
+    a_typed_line_shows_its_caret();
     a_run_draws_the_frames_it_is_given();
     names_are_compared_ignoring_case();
     return oa::test::check_exit_status();

@@ -38,6 +38,10 @@ struct SaveSession {
     std::function<void(const SaveRequest&)> accept{};
     /// Resolves a saved mission title against the active campaign book.
     std::function<bool(std::string_view book, std::string_view mission)> chapter{};
+    /// The size of the battle's picture the dialog opens over, in the middle of
+    /// its battlefield; zero by zero opens it in the middle of the menus' screen.
+    int32_t battle_width{};
+    int32_t battle_height{};
 };
 
 /// One installed dialog. A match owner consumes the requested path on acceptance.

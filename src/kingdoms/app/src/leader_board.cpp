@@ -4,6 +4,7 @@
 #include "leader_board.hpp"
 
 #include "campaign.hpp"
+#include "match_display.hpp"
 #include "widget_desk.hpp"
 
 #include <algorithm>
@@ -22,12 +23,25 @@ namespace gui = ui::gui;
 using formats::gui::Kind;
 using formats::gui::Widget;
 
+/// Tells whether a control of the board is a player's row that is shown.
+bool shown_row(const Widget& item) {
+    return item.enabled && item.name.text.size() == 1 && item.kind == Kind::group_box;
+}
+
+/// Darkens the picture behind each shown row by half, for its words to stand on.
+void shade_rows(const Widget& root, MatchSoftware& software) {
+    constexpr uint8_t half = 128;
+    for (const auto& row : root.children)
+        if (shown_row(row))
+            software.shade({row.x, row.y, row.width, row.height, {}, half});
+}
+
 /// One line naming the position and every shown row.
 std::string describe(const Widget& root) {
     std::ostringstream line;
     line << "Leader board at " << root.x << ',' << root.y << ':';
     for (const auto& item : root.children) {
-        if (!item.enabled || item.name.text.size() != 1 || item.kind != Kind::group_box)
+        if (!shown_row(item))
             continue;
         line << " [";
         const char* separator = "";
@@ -51,9 +65,10 @@ std::string draw_leader_board(
     bool clock_shown,
     const ui::ingame_menus::LeaderBoardHooks& hooks,
     AssetStore& store,
-    present::surface::Frame& frame,
+    MatchSoftware& software,
     PictureCache& cache
 ) {
+    auto& frame = software.frame;
     // With the scorecard off the fill only hides the board, so nothing is read.
     constexpr uint16_t scorecard_shown = 0x8;
     if ((game.link_flags & scorecard_shown) == 0) {
@@ -117,10 +132,11 @@ std::string draw_leader_board(
         picture.kind = 1;
         picture.gaf = {static_cast<int32_t>(std::strlen(file)), file};
         picture.sequence = {static_cast<int32_t>(std::strlen(sequence)), sequence};
-        picture.frame = frame_index;
         picture.flag = flags;
-        // The picture serves every state of the window.
+        // Each state of the window takes the next frame of the sequence.
         item->frames.assign(static_cast<size_t>(std::max(2, item->state_count)), picture);
+        for (auto& shown : item->frames)
+            shown.frame = frame_index++;
     };
     const auto records = board.records();
     ui::ingame_menus::ui_fill_leaderboard(
@@ -138,6 +154,7 @@ std::string draw_leader_board(
         screen.news = line;
         screen.described = std::move(line);
     }
+    shade_rows(root, software);
     Widget shown = root;
     shown.children.clear();
     WidgetDesk::flatten(shown, root);

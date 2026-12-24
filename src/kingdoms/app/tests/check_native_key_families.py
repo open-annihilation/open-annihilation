@@ -110,7 +110,7 @@ def main(command):
     check(command, "scorecard", start + [scorecard, None, briefing, None, diplomacy, None], None,
           "Scorecard on at tick ", "Leader board at 250,0: [Player 0 0 0] [AI Ruffus 0 0 0]",
           region=(250, 0, 262, 177,
-                  "c27f4fc34d2299a93159051dabad46248ae67039255f6ade57d2be1dc713927d"), without=("Briefing at tick ", "Diplomacy opened"))
+                  "2433c463414260378b38c175e241fe1dc166c9fb2372b0b9c5e9f2a55e8c5907"), without=("Briefing at tick ", "Diplomacy opened"))
 
     # Ctrl+D starts the commander's countdown; losing him ends the battle.
     destruct = start + [click(256, 185), None, held(ctrl, key(100, 7))] + [None] * 400

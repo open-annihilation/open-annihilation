@@ -327,13 +327,20 @@ bool compose_menu(Runtime& runtime) {
             }
             runtime.opponents->draw_pictures(source, *runtime.composed, true);
             using formats::gui::Kind;
-            for (auto& w : panel.children) {
+            const bool war_room = runtime.opponents->in_war_room();
+            for (std::size_t index = 0; index < panel.children.size(); ++index) {
+                auto& w = panel.children[index];
                 if (w.kind == Kind::list_box && !draw_list_rows(runtime, w))
                     return false;
-                if (w.kind == Kind::single_edit || w.kind == Kind::edit_box) {
+                if (w.kind == Kind::single_edit && !war_room) {
+                    const auto caret = runtime.opponents->caret_in(source.children[index]);
+                    w.active = caret.has_value();
+                    w.caret = static_cast<int32_t>(caret.value_or(0));
+                    if (w.font.name.text.empty())
+                        w.font.name.text = "lombardic (cd).gaf";
+                } else if (w.kind == Kind::single_edit || w.kind == Kind::edit_box) {
                     // A War Room line starts at the left, where its caret is
                     // measured from, and a box of several lines at its top left.
-                    const bool from_left = runtime.opponents->in_war_room();
                     const bool one_line = w.kind == Kind::single_edit;
                     w.kind = Kind::static_widget;
                     w.text_colour = {};
@@ -343,7 +350,7 @@ bool compose_menu(Runtime& runtime) {
                         w.texts.resize(static_cast<std::size_t>(w.state) + 1);
                         set_hover_text(w.texts.back(), runtime.opponents->shown_text(w));
                         constexpr int32_t left = 1, top = 4, wrapped = 0x10;
-                        if (from_left)
+                        if (war_room)
                             w.texts.back().alignment = one_line ? left : left | top | wrapped;
                     }
                 } else if (
@@ -357,6 +364,21 @@ bool compose_menu(Runtime& runtime) {
             if (!drawn.problem.empty()) {
                 fail(runtime, std::move(drawn.problem));
                 return false;
+            }
+            // The line typed in draws its own caret.
+            for (std::size_t index = 0; index < source.children.size(); ++index) {
+                const auto& entry = source.children[index];
+                const auto caret = entry.kind == Kind::edit_box ? runtime.opponents->caret_in(entry)
+                                                                : std::nullopt;
+                if (caret)
+                    draw_box_caret(
+                        *runtime.store,
+                        *runtime.composed,
+                        runtime.pictures,
+                        panel.children[index],
+                        runtime.opponents->shown_text(entry),
+                        *caret
+                    );
             }
             if (&source == &panels.front())
                 runtime.opponents->draw(*runtime.composed);
@@ -398,6 +420,8 @@ bool compose_menu(Runtime& runtime) {
     runtime.composed = runtime.paused           ? runtime.paused->background
                        : runtime.lan_background ? *runtime.lan_background
                                                 : *runtime.background_frame;
+    if (battle_dialog && !runtime.paused->dimmed)
+        dim_frame(*runtime.composed);
     if (!battle_dialog && runtime.skirmish && runtime.behind_dialog) {
         runtime.composed = *runtime.behind_dialog;
         constexpr uint16_t black = 0x8000;
@@ -727,6 +751,7 @@ bool step_game(void* context) {
     std::optional<bool> skirmish_result;
     auto& result = runtime.story ? runtime.story->victory : skirmish_result;
     ready_battle_input(runtime);
+    hide_battle_menu(*runtime.battle, runtime.chooser || runtime.options_dialog);
     set_battle_frame_stats(*runtime.battle, runtime.frame_stats);
     const uint64_t step_began = oa::app::frame_pacing::steady_now_ns();
     auto problem = step_battle(
@@ -763,7 +788,9 @@ bool step_game(void* context) {
             (runtime.touch_finger || runtime.touch_pad))
             paint_touch_overlay(runtime);
         if (runtime.chooser) {
-            if (!draw_chooser(runtime, whole_battle(runtime))) {
+            auto& battle = whole_battle(runtime);
+            dim_frame(battle);
+            if (!draw_chooser(runtime, battle)) {
                 runtime.failed = true;
                 return false;
             }

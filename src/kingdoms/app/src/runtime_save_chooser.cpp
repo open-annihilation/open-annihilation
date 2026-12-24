@@ -191,6 +191,10 @@ void open_chooser(Runtime& runtime, std::string_view button) {
     // when the caller supplied a session for another kind of battle.
     if (runtime.in_setup && !runtime.battle)
         session.mode = SaveMode::skirmish;
+    if (runtime.showing_battle && runtime.frame) {
+        session.battle_width = runtime.frame->width();
+        session.battle_height = runtime.frame->height();
+    }
     runtime.chooser = std::make_unique<Chooser>(*runtime.store, std::move(session), button);
     if (runtime.chooser->action() == Chooser::Action::none)
         runtime.pending.emplace_back(

@@ -163,13 +163,14 @@ struct PausedBattle {
     std::unique_ptr<Campaign> story;
     present::surface::Frame background;
     bool room, setup;
+    bool dimmed{}; ///< the battle's own menu had dimmed the frame
 
     /// Takes the menu, the panel, the book and the frame from the runtime, which
     /// stops showing the battle.
     explicit PausedBattle(Runtime& runtime)
         : menu(std::move(runtime.menu)), panel(std::move(runtime.panel_root)),
           story(std::move(runtime.story)), background(whole_battle(runtime)), room(runtime.in_room),
-          setup(runtime.in_setup) {
+          setup(runtime.in_setup), dimmed(runtime.battle && battle_menu_open(*runtime.battle)) {
         runtime.showing_battle = false;
     }
 

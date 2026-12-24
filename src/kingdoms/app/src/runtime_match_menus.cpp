@@ -123,6 +123,9 @@ bool open_panel(
     else
         runtime.menu =
             std::make_unique<MenuInput>(runtime.panel_root, nullptr, nullptr, runtime.sound.get());
+    // The room of an online battle is drawn on every frame, and its caret blinks.
+    if (runtime.in_room && !runtime.war_room_launch_active)
+        runtime.menu->hold_caret();
     if (!runtime.room_typed.empty())
         runtime.menu->set_chat(runtime.room_typed, {});
     if (runtime.in_setup)

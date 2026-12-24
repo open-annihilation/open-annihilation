@@ -513,10 +513,8 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-battle-picture-data COMMAND oa-kingdoms-app-battle-picture-test)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-picture-data)
 
-  add_executable(oa-kingdoms-app-resume-match-test tests/resume_match_test.cpp)
-  target_include_directories(oa-kingdoms-app-resume-match-test PRIVATE src
-    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
-  target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE oa-kingdoms-app
+  # A test that plays the installed game from its main menu links all it opens.
+  set(oa_kingdoms_menu_play_libraries oa-kingdoms-app
     oa-kingdoms-ui-frontend oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign
     oa-kingdoms-ui-screens-loadsave oa-kingdoms-ui-screens-multiplayer
     oa-kingdoms-ui-screens-options oa-kingdoms-ui-screens-ingame-menus
@@ -527,6 +525,16 @@ if(BUILD_TESTING)
     oa-app-automation-input oa-ui-key-bindings oa-ui-first-run oa-ui-settings oa-platform-display-modes
     oa-platform-shims oa-platform-preferences oa-kingdoms-present-surface oa-base-bytes
     oa-sim-trace-stream oa-test-support oa-test-game-data oa-options)
+  add_executable(oa-kingdoms-app-resume-match-test tests/resume_match_test.cpp)
+  add_executable(oa-kingdoms-app-battle-boxes-test tests/battle_boxes_test.cpp)
+  foreach(oa_menu_play_test resume-match battle-boxes)
+    target_include_directories(oa-kingdoms-app-${oa_menu_play_test}-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    target_link_libraries(oa-kingdoms-app-${oa_menu_play_test}-test PRIVATE
+      ${oa_kingdoms_menu_play_libraries})
+  endforeach()
+  add_test(NAME kingdoms-app-battle-boxes-data COMMAND oa-kingdoms-app-battle-boxes-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-battle-boxes-data)
   add_test(NAME kingdoms-app-resume-match-data COMMAND oa-kingdoms-app-resume-match-test)
   oa_kingdoms_game_data_tests(kingdoms-app-resume-match-data)
   set_tests_properties(kingdoms-app-resume-match-data PROPERTIES TIMEOUT 900)
@@ -574,7 +582,7 @@ if(BUILD_TESTING)
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
     foreach(oa_battle_test map-side match-motion flying-repair display-clock viewed-poses undrawn-battle mission-players owner-stream-flyer mirror-stop capture playback
-        lan-room launch-rules lan-control match-display battle-picture card-models enhanced-models match-turned)
+        lan-room launch-rules lan-control match-display battle-picture battle-boxes card-models enhanced-models match-turned)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
     endforeach()
@@ -1880,7 +1888,7 @@ Ticks run: 200 of 200.
         --status 0 --stdout "${oa_setup_path}-playback-menu-out.txt"
         --home "${oa_setup_path}-playback-menu-home" ${oa_kingdoms_window}
         --picture "${oa_setup_path}-playback-menu.ppm" --size 640x480
-        --sha256 632809ea98f3c1d12e385de0ad3d543629b16a8c98ae96e8f9066fc3d7a02825
+        --sha256 1aae31d0e16228bc2ed79a1e3515379556e0825e95e5b4e0e02637561d75d82c
         -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
         --resolution 640x480 --match-ticks 200 --seed 7
         --snapshot "${oa_setup_path}-playback-menu.ppm"
