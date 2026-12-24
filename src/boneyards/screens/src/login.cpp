@@ -8,8 +8,10 @@
 #include "oa/boneyards/shown_text.hpp"
 #include "text.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <type_traits>
+#include <vector>
 
 namespace oa::boneyards::screens {
 
@@ -45,6 +47,35 @@ void login_init(
     d->member_value = 1;
     d->guest_value = kGuestsOffered ? 2 : 0;
     d->password_field_value = 1;
+}
+
+void login_refresh_servers(LoginDialog* d) {
+    if (d->show_servers == nullptr)
+        return;
+    std::vector<std::string> locations;
+    const auto* service = d->service;
+    if (service == nullptr || service->list_servers == nullptr) {
+        d->show_servers(d->status_user, {}, -1);
+        return;
+    }
+    service->list_servers(
+        service->user,
+        [](void* context, const char* location) {
+            if (location != nullptr && location[0] != '\0')
+                static_cast<std::vector<std::string>*>(context)->emplace_back(location);
+        },
+        &locations
+    );
+    int32_t selected = locations.empty() ? -1 : 0;
+    if (!locations.empty() && service->current_server != nullptr) {
+        const char* current = service->current_server(service->user);
+        if (current != nullptr) {
+            const auto found = std::ranges::find(locations, current);
+            if (found != locations.end())
+                selected = static_cast<int32_t>(found - locations.begin());
+        }
+    }
+    d->show_servers(d->status_user, locations, selected);
 }
 
 void login_set_status(LoginDialog* d, const char* text) {
@@ -144,8 +175,7 @@ void login_on_result(LoginDialog* d, bool connected, bool cancelled) {
 void login_on_reset(LoginDialog* d) {
     d->state = LoginState::idle;
     d->login_value = 2;
-    if (d->refresh_servers != nullptr)
-        d->refresh_servers(d->status_user);
+    login_refresh_servers(d);
 }
 
 } // namespace oa::boneyards::screens

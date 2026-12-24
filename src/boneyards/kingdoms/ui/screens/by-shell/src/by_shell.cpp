@@ -116,7 +116,7 @@ void append_lines(std::string_view text, std::vector<std::string>& rows) {
 ///
 /// @param lines the lines, one row each
 /// @return the rows
-std::vector<shown::DialogueRow> rows_of(const std::vector<std::string>& lines) {
+std::vector<shown::DialogueRow> rows_of(std::span<const std::string> lines) {
     std::vector<shown::DialogueRow> rows;
     for (const std::string& line : lines)
         rows.push_back({line});
@@ -227,34 +227,6 @@ struct ShellState {
         lists = {checks};
     }
 
-    /// Reads the servers the session lists. The one it has selected is chosen,
-    /// else the first, as the shared login console chooses.
-    void read_servers() {
-        server_rows.clear();
-        chosen_server = -1;
-        const BoneyardsService* service = login.service;
-        if (service == nullptr || service->list_servers == nullptr)
-            return;
-        service->list_servers(
-            service->user,
-            [](void* rows, const char* location) {
-                if (location != nullptr && location[0] != '\0')
-                    static_cast<std::vector<shown::DialogueRow>*>(rows)->push_back({location});
-            },
-            &server_rows
-        );
-        if (server_rows.empty())
-            return;
-        const char* current =
-            service->current_server != nullptr ? service->current_server(service->user) : nullptr;
-        const auto selected = std::ranges::find_if(server_rows, [&](const auto& row) {
-            return current != nullptr && row.text == current;
-        });
-        chosen_server = selected == server_rows.end()
-                            ? 0
-                            : static_cast<int32_t>(selected - server_rows.begin());
-    }
-
     /// Shows the login console's two lists, while the login console shows.
     void show_login_lists() {
         if (console != Console::login)
@@ -290,7 +262,6 @@ struct ShellState {
     /// Shows the login console with its opening lines.
     void show_login() {
         console = Console::login;
-        read_servers();
         status_lines.clear();
         if (saved_name.empty()) {
             for (const char* line : kFirstVisitPrompt)
@@ -299,7 +270,14 @@ struct ShellState {
             for (const char* line : kReturningPrompt)
                 append_list_rows(line, status_lines);
         }
-        show_login_lists();
+        login.status_user = this;
+        login.show_servers = [](void* user, std::span<const std::string> locations, int32_t row) {
+            auto& shell = *static_cast<ShellState*>(user);
+            shell.server_rows = rows_of(locations);
+            shell.chosen_server = row;
+            shell.show_login_lists();
+        };
+        screens::login_refresh_servers(&login);
     }
 
     /// Leaves the War Room, giving up a login on its way.
@@ -501,11 +479,7 @@ void ShellDialogue::login_report(const char* text) {
 }
 
 void ShellDialogue::login_ended() {
-    State& s = *state_;
-    screens::login_on_reset(&s.login);
-    // The server's own list has taken the place of the one the login began with.
-    s.read_servers();
-    s.show_login_lists();
+    screens::login_on_reset(&state_->login);
 }
 
 void ShellDialogue::login_granted() {

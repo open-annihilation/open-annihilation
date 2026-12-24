@@ -8,6 +8,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <string>
 
 namespace oa::boneyards::screens {
 
@@ -97,8 +99,9 @@ struct LoginDialog {
     bool closed;
     void* status_user{};
     void (*append_status)(void* user, const char* text){};
-    // Fills the server list again when an attempt ends; its user is `status_user`.
-    void (*refresh_servers)(void* user){};
+    /// Replaces the view's rows and selects one by index (-1 for none).
+    /// Uses status_user. Null when no view is attached.
+    void (*show_servers)(void* user, std::span<const std::string> locations, int32_t selected){};
     // 1 when REGISTER offers the in-game form beside the web page.
     int32_t registration_form{};
     // When set, REGISTER opens the registration console instead of naming it.
@@ -122,6 +125,12 @@ void login_init(
     void* ui_user,
     void (*message_box)(void* user, const char* text)
 );
+
+/// Lists nonempty locations in service order and selects the current server
+/// if listed, otherwise the first. An empty list clears the selection.
+///
+/// @param[in,out] dialog login dialog with its view attached
+void login_refresh_servers(LoginDialog* dialog);
 
 /// Shows a status line in the dialog and in its status list.
 ///
