@@ -5,6 +5,7 @@
 // opens that file, including a side name written in another letter case.
 // A file that still carries a Resume account is refused, and so is one that asks
 // for more than a match holds or that the installed game cannot load. Two to eight players come back with their rules.
+// Restart in a loaded battle begins the saved battle again.
 #include "campaign.hpp"
 #include "input_script.hpp"
 #include "match_keys.hpp"
@@ -15,11 +16,13 @@
 #include "terrain.hpp"
 
 #include "oa/base/bytes.hpp"
+#include "oa/data/mutators/choice.hpp"
 #include "oa/data/save_bank/bank.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/persist/save-01.hpp"
 #include "oa/kingdoms/data/persist/save-02.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/features/archive.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/sim/trace/stream.hpp"
@@ -1506,12 +1509,12 @@ void refuse_half_loaded_save(const std::filesystem::path& root) {
     play.steps(2);
 }
 
-/// A damaged chapter chosen while a chapter is played is refused, and the chapter
-/// that is played stays. The same file is taken once it is whole again.
-void refuse_damaged_chapter(const std::filesystem::path& root) {
+/// Plays Darien's first chapter and saves it from the battle's menu, which stays open.
+/// @param[out] leaf the file
+/// @return true once the file is written
+bool save_first_chapter(MenuPlay& play, SavedLeaf& leaf) {
     namespace app = oa::kingdoms::app;
     namespace menu_keys = app::menu_keys;
-    MenuPlay play;
     auto& run = play.run;
     OA_CHECK(play.hooks.create(&run));
     play.click(320, 300);
@@ -1525,7 +1528,7 @@ void refuse_damaged_chapter(const std::filesystem::path& root) {
     play.key(menu_keys::enter);
     OA_CHECK(run.story && run.showing_battle && run.battle);
     if (!run.showing_battle || !run.battle)
-        return;
+        return false;
     play.steps(1);
     play.key(menu_keys::f1);
     play.steps(1);
@@ -1534,12 +1537,310 @@ void refuse_damaged_chapter(const std::filesystem::path& root) {
     play.key(menu_keys::enter);
     play.steps(1);
     constexpr std::string_view prefix = "Saved chapter to ";
-    SavedLeaf leaf;
     for (const auto& line : run.pending)
         if (line.starts_with(prefix))
             leaf.path = line.substr(prefix.size());
     OA_CHECK(!leaf.path.empty());
-    if (leaf.path.empty())
+    return !leaf.path.empty();
+}
+
+/// Presses Exit in the battle's menu, then Restart.
+void press_restart(MenuPlay& play) {
+    namespace app = oa::kingdoms::app;
+    play.steps(2);
+    if (!app::battle_menu_open(*play.run.battle))
+        play.key(app::menu_keys::f1);
+    OA_CHECK(app::battle_menu_open(*play.run.battle));
+    play.click(256, 204);
+    play.run.pending.clear();
+    play.run.cinema.input.push_back({app::MenuEvent::Kind::move, 325, 200});
+    play.run.cinema.input.push_back({app::MenuEvent::Kind::press, 325, 200});
+    play.run.cinema.input.push_back({app::MenuEvent::Kind::release, 325, 200});
+    // A chapter's film is left with Escape. A skirmish has none, and no use for the key.
+    if (play.run.story)
+        play.run.cinema.input.push_back({app::MenuEvent::Kind::key, 0, 0, app::menu_keys::escape});
+    OA_CHECK(play.hooks.receive_input(&play.run));
+}
+
+/// A mutator that shortens a weapon, installed in this folder.
+std::vector<oa::data::mutators::ResolvedMutator> short_range(const std::filesystem::path& folder) {
+    namespace mutators = oa::data::mutators;
+    std::filesystem::create_directories(folder / "short-range");
+    std::ofstream(folder / "short-range" / "oamut.yaml", std::ios::binary)
+        << "oamut: 1\nid: short-range\nname: \"Short Range\"\nversion: \"1.0\"\n"
+           "author:\n  name: \"Tests\"\ntags: [\"gameplay\"]\nworks-with: [\"*\"]\n"
+           "layers: [\"units\"]\n";
+    std::ofstream(folder / "short-range" / "mutator.lua", std::ios::binary)
+        << "function mutate(ctx)\n  return {\n    units = function(units, ctx)\n"
+           "      ctx.kingdoms:weapon(\"ARAKING\", 1).range = 40\n    end\n  }\nend\n";
+    std::string error;
+    const auto choice = mutators::parse_choice("short-range", &error);
+    const auto resolved = choice ? mutators::resolve_choice(*choice, folder, &error) : std::nullopt;
+    if (!resolved)
+        std::cerr << error << '\n';
+    OA_CHECK(resolved.has_value());
+    if (!resolved)
+        return {};
+    return {*resolved};
+}
+
+/// Whether the battle on screen plays with the shortened weapon.
+bool range_is_short(const MenuPlay& play) {
+    return oa::kingdoms::app::match_weapon_range(*play.run.battle, "ARAKING") == 40;
+}
+
+constexpr uint16_t restart_players = 4;
+// The standard units, which the mutator changes. A new room has the other rules.
+constexpr SavedRules restart_rules{0, 1, 0, 0, 0, 150};
+/// The seats of the saved battle: none has what a new room would give it.
+constexpr std::array<uint8_t, restart_players> restart_sides{2, 3, 0, 1};
+constexpr std::array<uint8_t, restart_players> restart_colours{6, 2, 9, 4};
+constexpr std::array<uint8_t, restart_players> restart_teams{1, 2, 2, 1};
+
+/// The digest of the players, units and map a battle started with, as its report names it.
+std::string start_digest(const MenuPlay& play) {
+    constexpr std::string_view prefix = "Setup SHA-256: ";
+    for (const auto& line : play.run.pending)
+        if (const auto at = line.find(prefix); at != std::string::npos)
+            return line.substr(at + prefix.size(), 64);
+    return {};
+}
+
+/// The battle on screen has just begun, with what the save holds and as the saved battle began.
+void expect_begun_again(
+    MenuPlay& play,
+    const std::string& begun,
+    const std::filesystem::path& save,
+    const std::filesystem::path& again
+) {
+    namespace sb = oa::data::save_bank;
+    OA_CHECK(play.run.showing_battle && play.run.battle);
+    if (!play.run.showing_battle || !play.run.battle)
+        return;
+    OA_CHECK(!begun.empty() && start_digest(play) == begun);
+    const auto& state = *play.run.battle->state;
+    OA_CHECK(state.game.sim_tick == 0);
+    OA_CHECK(std::string_view(state.selected.mission_name) == eight_starts);
+    play.steps(1);
+    OA_CHECK(state.game.player_count == restart_players);
+    OA_CHECK(restart_rules.held_by(state.rules));
+    OA_CHECK(range_is_short(play));
+    for (std::size_t seat = 0; seat < restart_players; ++seat) {
+        const auto& player = state.game.players[seat];
+        OA_CHECK(player.status == (seat == 0 ? 1 : 2));
+        OA_CHECK(state.info[player.player_info - 1].side == restart_sides[seat]);
+        for (std::size_t other = 0; other < restart_players; ++other)
+            OA_CHECK((player.allied[other] != 0) == (restart_teams[seat] == restart_teams[other]));
+    }
+    OA_CHECK(oa::kingdoms::app::save_match(*play.run.battle, again.string().c_str()));
+    auto first = open_save(save);
+    auto second = open_save(again);
+    OA_CHECK(first && second);
+    if (!first || !second)
+        return;
+    OA_CHECK(saved_units(*first).size() > restart_players);
+    OA_CHECK(saved_units(*second).size() == restart_players);
+    OA_CHECK(sb::bank_open_account(first.get(), "Summary"));
+    OA_CHECK(sb::bank_open_account(second.get(), "Summary"));
+    const auto same_text = [&](const char* field) {
+        const char* before = sb::bank_get_text(first.get(), field, "");
+        const char* after = sb::bank_get_text(second.get(), field, "");
+        if (std::string_view(before) != after)
+            std::cerr << field << ": " << before << " became " << after << '\n';
+        OA_CHECK(std::string_view(before) == after);
+    };
+    same_text("Mission");
+    for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
+        const auto account = "Player" + std::to_string(seat);
+        OA_CHECK(sb::bank_open_account(first.get(), account.c_str()) == (seat < restart_players));
+        OA_CHECK(sb::bank_open_account(second.get(), account.c_str()) == (seat < restart_players));
+        if (seat >= restart_players)
+            continue;
+        for (const char* field : {"Name", "Side"})
+            same_text(field);
+        for (const char* field : {"Controller", "Logo", "Team"})
+            OA_CHECK(
+                sb::bank_get_int(first.get(), field, -1) ==
+                sb::bank_get_int(second.get(), field, -2)
+            );
+        OA_CHECK(
+            sb::bank_get_int(second.get(), "Logo", -1) ==
+            restart_colours[static_cast<std::size_t>(seat)]
+        );
+    }
+}
+
+/// Restart in a skirmish that came from a save begins the saved battle again: its map,
+/// players, rules and mutators. So it does a second time, and after the save is loaded
+/// from inside the battle. The room keeps its own battle, which Play and its Restart start.
+void restart_loaded_skirmish(const std::filesystem::path& root) {
+    const auto save = root / "restart.tak";
+    const auto again = root / "restart-again.tak";
+    std::string begun;
+    const auto folder = root / "Mutators";
+    {
+        MenuPlay play;
+        OA_CHECK(play.open_room(restart_players, eight_starts));
+        restart_rules.put(play.run.setup_battle->rules);
+        for (std::size_t seat = 0; seat < restart_players; ++seat) {
+            auto& player = play.run.setup_battle->info[seat];
+            player.side = restart_sides[seat];
+            player.colour = restart_colours[seat];
+            oa::kingdoms::sim::core::phases::info_alliance_mark(player).mark = restart_teams[seat];
+        }
+        play.run.mutators_folder = folder;
+        play.run.mutators = short_range(folder);
+        OA_CHECK(play.begin());
+        if (!play.run.battle)
+            return;
+        begun = start_digest(play);
+        play.steps(crowded_tick);
+        OA_CHECK(range_is_short(play));
+        OA_CHECK(oa::kingdoms::app::save_match(*play.run.battle, save.string().c_str()));
+    }
+    MenuPlay play;
+    play.run.mutators_folder = folder;
+    OA_CHECK(play.open_room());
+    const auto own_map = play.run.setup_battle->map;
+    OA_CHECK(own_map != eight_starts);
+    load_in_room(play, save);
+    OA_CHECK(play.run.showing_battle && play.run.battle);
+    if (!play.run.battle)
+        return;
+    play.steps(2);
+    for (int time = 0; time < 2; ++time) {
+        press_restart(play);
+        expect_begun_again(play, begun, save, again);
+        if (!play.run.battle)
+            return;
+    }
+    const SavedLeaf leaf{saves_folder() / "chosen.tak"};
+    std::error_code error;
+    std::filesystem::copy_file(save, leaf.path, error);
+    OA_CHECK(!error);
+    load_in_battle(play);
+    OA_CHECK(reported(play.run, "Ready for play."));
+    OA_CHECK(play.run.battle && play.run.battle->state->game.sim_tick >= crowded_tick);
+    if (!play.run.battle)
+        return;
+    press_restart(play);
+    expect_begun_again(play, begun, save, again);
+    if (!play.run.battle)
+        return;
+
+    MenuPlay room;
+    room.run.mutators_folder = folder;
+    OA_CHECK(room.open_room());
+    load_in_room(room, save);
+    OA_CHECK(room.run.showing_battle);
+    room.steps(2);
+    room.key(oa::kingdoms::app::menu_keys::f1);
+    room.click(256, 204);
+    room.click(256, 200);
+    OA_CHECK(!room.run.battle);
+    if (!room.run.in_setup)
+        room.click(121, 298);
+    OA_CHECK(room.run.in_setup && room.run.setup_battle->map == own_map);
+    OA_CHECK(room.begin());
+    for (int time = 0; time < 2; ++time) {
+        if (!room.run.battle)
+            return;
+        room.steps(2);
+        OA_CHECK(room.run.battle->state->game.player_count == 2);
+        OA_CHECK(room.run.battle->state->selected.mission_name == own_map);
+        if (time == 0)
+            press_restart(room);
+    }
+}
+
+/// The recorded Creon skirmish begins again on its own map with its monarch.
+void restart_recorded_creon() {
+    const auto folder = recorded_saves();
+    if (folder.empty()) {
+        std::cerr << "skipping recorded Creon restart: kingdoms-saves is absent\n";
+        return;
+    }
+    const auto path = folder / recorded_creon;
+    auto saved = open_save(path);
+    OA_CHECK(saved);
+    if (!saved)
+        return;
+    const char* ground = summary_text(*saved, "Map");
+    OA_CHECK(ground && *ground);
+    if (!ground || !*ground)
+        return;
+    const auto map = oa::kingdoms::app::map_stem(ground);
+    MenuPlay play;
+    OA_CHECK(play.open_room());
+    load_in_room(play, path);
+    OA_CHECK(play.run.showing_battle && play.run.battle);
+    if (!play.run.battle)
+        return;
+    OA_CHECK(play.run.battle->state->game.sim_tick > 0);
+    press_restart(play);
+    OA_CHECK(play.run.showing_battle && play.run.battle);
+    if (!play.run.battle)
+        return;
+    const auto& state = *play.run.battle->state;
+    OA_CHECK(state.game.sim_tick == 0);
+    OA_CHECK(state.selected.mission_name == map);
+    OA_CHECK(reported(play.run, "CRESAGE"));
+}
+
+/// Restart in a chapter that came from a save, once or twice loaded, begins the chapter
+/// again with the mutators the save brought.
+void restart_loaded_chapter(const std::filesystem::path& root) {
+    namespace app = oa::kingdoms::app;
+    MenuPlay play;
+    auto& run = play.run;
+    run.mutators_folder = root / "Mutators";
+    run.mutators = short_range(run.mutators_folder);
+    SavedLeaf leaf;
+    if (!save_first_chapter(play, leaf))
+        return;
+    const std::string mission = run.battle->state->selected.mission_name;
+    OA_CHECK(!mission.empty() && range_is_short(play));
+    run.mutators.clear();
+    for (int time = 0; time < 2; ++time) {
+        if (!app::battle_menu_open(*run.battle))
+            play.key(app::menu_keys::f1);
+        play.steps(1);
+        play.click(340, 204);
+        OA_CHECK(run.chooser != nullptr);
+        run.pending.clear();
+        run.cinema.input.push_back({app::MenuEvent::Kind::key, 0, 0, app::menu_keys::enter});
+        play.key(app::menu_keys::escape);
+        OA_CHECK(reported(run, "Restored chapter at tick "));
+        OA_CHECK(run.showing_battle && run.battle && range_is_short(play));
+        if (!run.battle)
+            return;
+        // The aims open with the chapter, and Enter closes them.
+        play.steps(1);
+        play.key(app::menu_keys::enter);
+        press_restart(play);
+        OA_CHECK(!reported(run, "Restored chapter at tick "));
+        OA_CHECK(reported(run, "Ready for play."));
+        OA_CHECK(run.story && run.showing_battle && run.battle);
+        if (!run.battle)
+            return;
+        OA_CHECK(run.battle->state->game.sim_tick == 0);
+        OA_CHECK(run.battle->state->selected.mission_name == mission);
+        OA_CHECK(range_is_short(play));
+        play.steps(1);
+        play.key(app::menu_keys::enter);
+        play.steps(1);
+    }
+}
+
+/// A damaged chapter chosen while a chapter is played is refused, and the chapter
+/// that is played stays. The same file is taken once it is whole again.
+void refuse_damaged_chapter(const std::filesystem::path& root) {
+    namespace app = oa::kingdoms::app;
+    namespace menu_keys = app::menu_keys;
+    MenuPlay play;
+    auto& run = play.run;
+    SavedLeaf leaf;
+    if (!save_first_chapter(play, leaf))
         return;
     const auto whole = root / "chapter-whole.tak";
     std::error_code error;
@@ -1613,6 +1914,9 @@ int main() {
     refuse_unloadable_saves(root);
     refuse_half_loaded_save(root);
     refuse_damaged_chapter(root);
+    restart_recorded_creon();
+    restart_loaded_skirmish(root);
+    restart_loaded_chapter(root);
     recorded_saves_are_readable();
     save_skirmish(store, root);
     const auto types = resume_other_side(store, root);

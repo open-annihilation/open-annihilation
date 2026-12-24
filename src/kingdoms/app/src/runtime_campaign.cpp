@@ -375,7 +375,11 @@ bool finish_walked_chapter(Runtime& runtime) {
 
 namespace runtime_calls {
 
-bool start_chapter(Runtime& runtime, const char* saved) {
+bool start_chapter(
+    Runtime& runtime,
+    const char* saved,
+    const std::vector<oa::data::mutators::ResolvedMutator>* mutators
+) {
     auto& story = *runtime.story;
     const bool films_shown = std::exchange(story.films_shown, false);
     if (!story.journal.problem.empty()) {
@@ -453,7 +457,7 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         runtime.options.language(),
         nullptr,
         runtime.profile.get(),
-        runtime.launched_mutators(),
+        mutators ? *mutators : runtime.launched_mutators(),
         runtime.mutators_folder,
         runtime.launch_mutators ? runtime.launch_mutators->none : runtime.no_mutators,
         {},

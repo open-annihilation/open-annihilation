@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -76,6 +77,16 @@ void name_brain(Battle& battle, std::size_t seat, std::string_view spec);
 /// @param every_seat gives the choice to every computer player
 void choose_brain(
     Battle& battle, int32_t slot, const oa::ui::brain_picker::Choice& choice, bool every_seat
+);
+
+/// Seats the players of another battle, each with its name, side, colour and team.
+///
+/// Neither what they hold nor how they fare in that battle comes with them.
+/// @param[in,out] battle the match, whose own seats are given up
+/// @param game the other battle's seats and sides
+/// @param info that battle's player settings, by one-based reference
+void seat_players(
+    Battle& battle, const KingdomsGame& game, std::span<const KingdomsPlayerInfo> info
 );
 
 /// Owns the roster and match settings behind the installed battle room.

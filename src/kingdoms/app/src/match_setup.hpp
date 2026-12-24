@@ -1269,6 +1269,8 @@ struct Setup {
     bool display_clock{};
     /// Canonical loadout text recorded with a match save. Empty writes no account.
     std::string mutator_loadout;
+    /// The mutators the match plays, which a saved match brings itself. Restart plays them again.
+    std::vector<oa::data::mutators::ResolvedMutator> mutators;
     /// The mod recorded with a match save. Empty writes no account.
     std::optional<oa::data::saves::SavedMod> saved_mod;
     /// The side this match plays. Null is the side the original game ships.
@@ -3377,6 +3379,9 @@ struct LiveBattle {
     uint32_t display_frames{};
     std::ostringstream report{};
     std::unique_ptr<Setup> state{};
+    /// The map, players and rules of a skirmish that came from a save, for Restart.
+    /// Empty for one the room started, which the room still holds.
+    std::shared_ptr<const ui::screens_skirmish::Battle> loaded{};
 };
 
 // Defined in match_story.cpp.

@@ -106,6 +106,7 @@ std::string mount_match_mutators(
         return mut::mutator_run_refusal(run);
     }
     setup.mutator_loadout = run.canonical;
+    setup.mutators = std::move(playing);
     mounted = store.mutator_layer_mounted();
     return {};
 }

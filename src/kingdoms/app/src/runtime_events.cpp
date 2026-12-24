@@ -362,20 +362,16 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                     Destination::confirm_exit
                 );
             }
+            const bool shared = runtime.in_room && !runtime.war_room_launch_active;
+            if (action == BattleAction::restart && (runtime.story || !shared))
+                return restart_battle(runtime);
             if (action == BattleAction::restart || action == BattleAction::main_menu) {
-                if (action == BattleAction::restart && runtime.story) {
-                    release_battle(runtime);
-                    runtime.story->victory.reset();
-                    return start_chapter(runtime);
-                }
-                if (runtime.in_room && !runtime.war_room_launch_active) {
+                if (shared) {
                     finish_battle(runtime, true);
                     return true;
                 }
                 if (!return_from_battle(runtime))
                     return false;
-                if (action == BattleAction::restart)
-                    return runtime.story ? start_chapter(runtime) : start_skirmish(runtime);
                 if (runtime.skirmish) {
                     runtime.skirmish.reset();
                     main_menu(runtime);

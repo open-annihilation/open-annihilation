@@ -373,7 +373,15 @@ bool choose_row(
 /// Hands the selected mission to the same terrain and battle owner as skirmish.
 /// The side's film and the mission's play first, unless Proceed after a defeat
 /// has just shown them.
-bool start_chapter(Runtime& runtime, const char* saved = nullptr);
+/// @param[in,out] runtime the run with the chosen chapter
+/// @param saved the save the mission goes on from, or null to begin it
+/// @param mutators the mutators it plays, or null for those the launch named
+/// @return whether the game can continue
+bool start_chapter(
+    Runtime& runtime,
+    const char* saved = nullptr,
+    const std::vector<oa::data::mutators::ResolvedMutator>* mutators = nullptr
+);
 
 /// Gives the adventure its keys and the toolkit's completed button clicks.
 bool adventure_input(Runtime& runtime, const MenuEvent& event);
@@ -607,8 +615,17 @@ void refuse_save(Runtime& runtime, std::string message);
 /// load: a battle has been left for the menu by then.
 void resume_skirmish(Runtime& runtime, const char* path);
 
-/// Load the chosen map and seats for either Play or Restart.
+/// Loads the map and seats chosen in the room for Play.
+/// @param[in,out] runtime the run with the edited room
+/// @return whether the game can continue
 bool start_skirmish(Runtime& runtime);
+
+/// Starts the current mission or skirmish again with its original mutators.
+///
+/// A loaded skirmish keeps the saved map, players and rules even if the room differs.
+/// @param[in,out] runtime the run showing the battle
+/// @return whether the game can continue
+bool restart_battle(Runtime& runtime);
 
 // Defined in runtime_match_menus.cpp.
 

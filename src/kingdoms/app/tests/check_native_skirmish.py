@@ -888,10 +888,19 @@ def key_families(command):
     # Ctrl+S opens the file list. Name the save, then Ctrl+L loads it back.
     save = [ctrl[0]] + key(115, 22) + [ctrl[1]]
     load = [ctrl[0]] + key(108, 15) + [ctrl[1]]
-    check(command, "save and load", start + [save, key(102, 9), key(13, 40), None, load,
-                                             key(13, 40)] + [None] * 4, None,
-          "OA screen savegame", "Saved battle to ", "OA screen loadgame",
-          "Restored chapter at tick ")
+    with tempfile.TemporaryDirectory() as home:
+        check(command, "save and load", start + [save, key(102, 9), key(13, 40), None, load,
+                                                 key(13, 40)] + [None] * 4, None,
+              "OA screen savegame", "Saved battle to ", "OA screen loadgame",
+              "Restored chapter at tick ", profile_home=home)
+        # A new room has never started this battle. Load from it, then press
+        # Exit and Restart. The monarch takes orders again at the fixed start.
+        resume = [None, click(121, 298), click(143, 434), key(13, 40), None, None]
+        restart = [key(1073741882, 58), click(256, 204), click(325, 200), None, None]
+        check(command, "restart loaded skirmish", resume + restart + [click(256, 185), None],
+              None, profile_home=home, ordered=("Restored chapter at tick ", "Ready for play.",
+                                               "Ready for play.", "Skirmish battle at tick 1,",
+                                               "Selected slot "))
 
 
 def installed_key_bytes():

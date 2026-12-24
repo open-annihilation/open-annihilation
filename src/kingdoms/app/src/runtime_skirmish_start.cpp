@@ -97,18 +97,75 @@ namespace runtime_calls {
 
 namespace {
 
-/// Tells how a skirmish started, and enters its battle when it did.
+/// Keeps the map, players and rules a loaded battle was saved with.
+std::shared_ptr<const ui::screens_skirmish::Battle>
+loaded_battle(const Setup& setup, const std::string& map) {
+    auto battle = std::make_shared<ui::screens_skirmish::Battle>();
+    battle->map = map;
+    battle->rules = setup.rules;
+    ui::screens_skirmish::seat_players(*battle, setup.game, setup.info);
+    return battle;
+}
+
+/// Loads the terrain for Play, Load or Restart and enters the battle.
 ///
+/// A save supplies its own seats during loading. Only a fresh start uses the
+/// room or the saved roster and opens the selected computer players' packages.
 /// @param[in,out] runtime the run
-/// @param problem why it did not start; empty when it did
-/// @param report what the start told
-/// @param battle the battle, entered once its match is on
+/// @param battle the new battle, with its save ready for Load
+/// @param mutators the chosen mutators, overridden by the save during Load
+/// @param saved_map the map from the save, empty for Play and Restart
 void finish_start(
     Runtime& runtime,
-    const std::string& problem,
-    std::string report,
-    std::shared_ptr<LiveBattle> battle
+    std::shared_ptr<LiveBattle> battle,
+    const std::vector<oa::data::mutators::ResolvedMutator>& mutators,
+    const std::string& saved_map = {}
 ) {
+    release_menu_pictures(runtime);
+    const bool resume = battle->resume.has_value();
+    const auto* setup = battle->loaded ? battle->loaded.get() : runtime.setup_battle.get();
+    const auto& map = resume ? saved_map : setup->map;
+    std::string report;
+    const auto problem = check_terrain(
+        runtime.keyboard,
+        *runtime.store,
+        map,
+        false,
+        runtime.match_ticks.value_or(0),
+        runtime.frame,
+        report,
+        runtime.match_completed,
+        runtime.seed,
+        runtime.trace_digest,
+        nullptr,
+        false,
+        &runtime.ground,
+        battle.get(),
+        nullptr,
+        nullptr,
+        runtime.sound.get(),
+        &runtime.skirmish_rules,
+        runtime.options.language(),
+        resume ? nullptr : setup,
+        runtime.profile.get(),
+        mutators,
+        runtime.mutators_folder,
+        runtime.no_mutators,
+        {},
+        resume ? std::filesystem::path{} : runtime.user_folder,
+        resume ? std::string_view{} : std::string_view{map},
+        {},
+        nullptr,
+        options::battle_visuals(runtime.options),
+        nullptr,
+        resume ? std::filesystem::path{} : packages_folder(runtime)
+    );
+    if (resume) {
+        if (runtime.match_completed && battle->state)
+            battle->loaded = loaded_battle(*battle->state, map);
+        else
+            runtime.refused_save = problem.empty() ? damaged_save : problem;
+    }
     runtime.pending.push_back(problem.empty() ? std::move(report) : problem);
     if (!problem.empty() || !runtime.match_completed)
         return;
@@ -116,6 +173,17 @@ void finish_start(
     if (runtime.skirmish)
         runtime.skirmish->start_battle();
     enter_battle(runtime, std::move(battle));
+}
+
+/// Starts a fresh skirmish from the room or a loaded battle's starting roster.
+void begin_skirmish(
+    Runtime& runtime,
+    std::shared_ptr<const ui::screens_skirmish::Battle> loaded,
+    const std::vector<oa::data::mutators::ResolvedMutator>& mutators
+) {
+    auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
+    battle->loaded = std::move(loaded);
+    finish_start(runtime, std::move(battle), mutators);
 }
 
 } // namespace
@@ -127,9 +195,8 @@ void resume_skirmish(Runtime& runtime, const char* path) {
         refuse_save(runtime, "Choose a saved skirmish.");
         return;
     }
-    if (auto reason = saved_battle_problem(
-            path, *runtime.store, map_stem(*ground), false, runtime.profile.get()
-        );
+    const auto map = map_stem(*ground);
+    if (auto reason = saved_battle_problem(path, *runtime.store, map, false, runtime.profile.get());
         !reason.empty()) {
         refuse_save(runtime, std::move(reason));
         return;
@@ -137,86 +204,26 @@ void resume_skirmish(Runtime& runtime, const char* path) {
     // Two battles do not fit the smallest machines, so the running one goes first.
     if (runtime.showing_battle && !return_from_battle(runtime))
         return;
-    release_menu_pictures(runtime);
-    std::string report;
-    const auto problem = check_terrain(
-        runtime.keyboard,
-        *runtime.store,
-        map_stem(*ground),
-        false,
-        runtime.match_ticks.value_or(0),
-        runtime.frame,
-        report,
-        runtime.match_completed,
-        runtime.seed,
-        runtime.trace_digest,
-        nullptr,
-        false,
-        &runtime.ground,
-        battle.get(),
-        nullptr,
-        nullptr,
-        runtime.sound.get(),
-        &runtime.skirmish_rules,
-        runtime.options.language(),
-        nullptr,
-        runtime.profile.get(),
-        runtime.mutators,
-        runtime.mutators_folder,
-        runtime.no_mutators,
-        {},
-        {},
-        {},
-        {},
-        nullptr,
-        options::battle_visuals(runtime.options)
-    );
-    finish_start(runtime, problem, std::move(report), std::move(battle));
-    if (!runtime.match_completed)
-        runtime.refused_save = problem.empty() ? damaged_save : problem;
+    finish_start(runtime, std::move(battle), runtime.mutators, map);
 }
 
 bool start_skirmish(Runtime& runtime) {
-    release_menu_pictures(runtime);
-    auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
-    std::string report;
-    // The edited room owns Play and Restart.
-    const auto& edited = *runtime.setup_battle;
-    const auto problem = check_terrain(
-        runtime.keyboard,
-        *runtime.store,
-        edited.map,
-        false,
-        runtime.match_ticks.value_or(0),
-        runtime.frame,
-        report,
-        runtime.match_completed,
-        runtime.seed,
-        runtime.trace_digest,
-        nullptr,
-        false,
-        &runtime.ground,
-        battle.get(),
-        nullptr,
-        nullptr,
-        runtime.sound.get(),
-        &runtime.skirmish_rules,
-        runtime.options.language(),
-        &edited,
-        runtime.profile.get(),
-        runtime.mutators,
-        runtime.mutators_folder,
-        runtime.no_mutators,
-        {},
-        runtime.user_folder,
-        edited.map,
-        {},
-        nullptr,
-        options::battle_visuals(runtime.options),
-        nullptr,
-        packages_folder(runtime)
-    );
-    finish_start(runtime, problem, std::move(report), std::move(battle));
+    begin_skirmish(runtime, nullptr, runtime.mutators);
+    return true;
+}
+
+bool restart_battle(Runtime& runtime) {
+    // The battle goes before the next is loaded, and what it was played with goes along.
+    const auto loaded = runtime.battle->loaded;
+    const auto mutators = std::move(runtime.battle->state->mutators);
+    if (runtime.story) {
+        release_battle(runtime);
+        runtime.story->victory.reset();
+        return start_chapter(runtime, nullptr, &mutators);
+    }
+    if (!return_from_battle(runtime))
+        return false;
+    begin_skirmish(runtime, loaded, mutators);
     return true;
 }
 

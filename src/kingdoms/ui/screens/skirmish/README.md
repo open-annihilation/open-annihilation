@@ -9,7 +9,8 @@ towards map capacity and the minimum of two participants. The
 application receives the map, seats, total player count and rules
 together and prepares the terrain, unit definitions and unit pool. Play
 places commanders at the map starts and runs the battle clock. Escape
-returns to setup. Restart uses the same edited room.
+returns to setup. Restart uses the same edited room. A battle loaded from a save
+restarts from a `Battle` of its own, which `seat_players` fills with the saved players.
 
 A battle returns to the room it was started from. `Setup::start_battle` notes the
 list's first visible map as the battle starts, and the next room opened over the

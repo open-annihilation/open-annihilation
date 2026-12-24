@@ -27,6 +27,8 @@
 #include <bit>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -164,6 +166,23 @@ struct Panel {
     }
 };
 
+/// Resolves a one-based seat reference in the battle roster.
+KingdomsPlayerInfo* battle_info(void* context, oa_ref32 ref) {
+    return &static_cast<Battle*>(context)->info.at(ref - 1);
+}
+
+/// Allies the players of each team after the roster changes.
+void rebuild_teams(Battle& battle) {
+    sim::core::remote::AlliedHooks allies{};
+    allies.context = &battle;
+    allies.next_allied_seat = [](void* context, int32_t slot, int32_t start) {
+        return sim::core::remote::sim_next_allied_seat(
+            static_cast<Battle*>(context)->game, slot, start, {context, battle_info}
+        );
+    };
+    sim::core::remote::sim_rebuild_alliance_rows(battle.game, allies);
+}
+
 } // namespace
 
 struct Room::State {
@@ -228,18 +247,6 @@ struct Room::State {
     /// Resolves a seat through the roster even when the player has moved.
     KingdomsPlayerInfo& seat_info(size_t slot) {
         return *player_info(this, game.players[slot].player_info);
-    }
-
-    void set_team(KingdomsPlayerInfo& player, uint8_t team) {
-        info_alliance_mark(player).mark = team;
-        sim::core::remote::AlliedHooks allies{};
-        allies.context = this;
-        allies.next_allied_seat = [](void* context, int32_t slot, int32_t start) {
-            return sim::core::remote::sim_next_allied_seat(
-                get(context).game, slot, start, {context, player_info}
-            );
-        };
-        sim::core::remote::sim_rebuild_alliance_rows(game, allies);
     }
 
     /// Team membership includes watchers. Remote seats count according to the
@@ -458,7 +465,8 @@ struct Room::State {
             // The next computer player of the row starts without this one's brain.
             name_brain(battle, index, {});
             if (click == NameClick::clear) {
-                set_team(player, no_team);
+                info_alliance_mark(player).mark = no_team;
+                rebuild_teams(battle);
                 std::memcpy(seat.name, "Empty", sizeof("Empty"));
                 seat.occupied = 0;
                 lobby::set_status<player_info>(this, seat, 0);
@@ -483,7 +491,8 @@ struct Room::State {
             if (seat.status != human && seat.status != computer)
                 return Action::none;
             const auto team = info_alliance_mark(player).mark;
-            set_team(player, multiplayer::next_team(team));
+            info_alliance_mark(player).mark = multiplayer::next_team(team);
+            rebuild_teams(battle);
         } else {
             return Action::none;
         }
@@ -637,6 +646,49 @@ void choose_brain(
         battle.brains[at] = choice.brain.empty() ? std::string(builtin_brain) : choice.brain;
         battle.brain_choices[at] = choice;
     }
+}
+
+void seat_players(
+    Battle& battle, const KingdomsGame& game, std::span<const KingdomsPlayerInfo> info
+) {
+    lobby::RosterHooks hooks{};
+    hooks.context = &battle;
+    hooks.info_for = battle_info;
+    hooks.set_status = lobby::set_status<battle_info>;
+    hooks.mission_kind = [](void*, oa_ref32) { return skirmish; };
+    hooks.lookup = [](void*, const char* key) { return key; };
+    hooks.clear_chat = [](void*, KingdomsGame&) {};
+    for (size_t i = 0; i < battle.info.size(); ++i)
+        battle.game.players[i].player_info = static_cast<oa_ref32>(i + 1);
+    lobby::net_reset_player_roster(battle.game, 0, hooks);
+    for (uint8_t slot = 0; slot < OA_KINGDOMS_PLAYER_COUNT; ++slot) {
+        const auto& from = game.players[slot];
+        if (!from.occupied || (from.status != human && from.status != computer))
+            continue;
+        const auto& settings = info[from.player_info - 1];
+        lobby::net_init_named_seat(
+            battle.game,
+            slot,
+            static_cast<int8_t>(from.status),
+            static_cast<int8_t>(settings.side),
+            from.name,
+            nullptr,
+            hooks
+        );
+        // The player's own seat takes the installed word for a player otherwise.
+        std::copy(std::begin(from.name), std::end(from.name), battle.game.players[slot].name);
+        battle.info[slot].colour = settings.colour;
+    }
+    // Seating a player clears the alliances, so the teams follow once all are seated.
+    for (size_t slot = 0; slot < OA_KINGDOMS_PLAYER_COUNT; ++slot) {
+        if (!battle.game.players[slot].occupied)
+            continue;
+        auto settings = info[game.players[slot].player_info - 1];
+        info_alliance_mark(battle.info[slot]).mark = info_alliance_mark(settings).mark;
+    }
+    rebuild_teams(battle);
+    // Counting the players also keeps the count that a start compares its seats with.
+    static_cast<void>(lobby::net_count_battle_players(battle.game, hooks));
 }
 
 Room::Room() = default;
