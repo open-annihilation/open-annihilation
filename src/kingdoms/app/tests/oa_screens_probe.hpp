@@ -22,6 +22,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace oa::kingdoms::app {
@@ -88,7 +89,9 @@ struct OaScreensProbe {
         return std::ranges::any_of(
                    drawn.items,
                    [&](const auto& item) {
-                       return holds(item.text) || std::ranges::any_of(item.lines, holds);
+                       const auto* row = std::get_if<oa::ui::kit::RowFrame>(&item.look);
+                       return holds(item.text) || std::ranges::any_of(item.lines, holds) ||
+                              (row != nullptr && std::ranges::any_of(row->hint_texts, holds));
                    }
                ) ||
                std::ranges::any_of(drawn.controls, [&](const auto& one) {

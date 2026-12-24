@@ -1482,10 +1482,14 @@ struct Dialog {
     bool welcome_without_language{};
     /// The rows that do nothing in the game shown, which no section lists.
     /// Their settings stay as they are stored, and Restore defaults leaves
-    /// them alone. A heading goes with the last row under it, Developer
-    /// Mode's list with its switch, the practice pad with Slow keys, and
-    /// Updates with Update channel. The host sets it as the dialog opens.
+    /// them alone. A heading goes with the last row under it, the practice
+    /// pad with Slow keys, and Updates with Update channel. The host sets it
+    /// as the dialog opens.
     std::span<const Setting> left_out{};
+    /// The game shown has no hacks: Developer has no list of them, and
+    /// Developer Mode's hint names what the switch does there. The host sets
+    /// it as the dialog opens.
+    bool without_hacks{};
     /// The game shown smooths its battlefield on the graphics card alone: its
     /// processor draws every unit at the game's own size, so Enhanced
     /// anti-aliasing's hint says the level is for 3D. The host that shows

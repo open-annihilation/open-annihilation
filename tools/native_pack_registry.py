@@ -40,10 +40,11 @@ assets:
 class PackRegistry:
     """The registry, served from a folder of its own until close."""
 
-    def __init__(self, tool, work, others=(), entries=()):
+    def __init__(self, tool, work, others=(), entries=(), signed=True):
         """Serves the packs, and each other package: its folder and its catalogue facts.
 
-        The entries are listed as they are, with no file behind them.
+        The entries are listed as they are, with no file behind them. An
+        unsigned registry has no key.
         """
         self.others = others
         self.entries = list(entries)
@@ -52,7 +53,7 @@ class PackRegistry:
         self.served = work / "serve"
         shutil.rmtree(self.served, ignore_errors=True)
         (self.served / "v1" / "p").mkdir(parents=True)
-        self.public = native_registry.make_key(tool, work, REGISTRY)
+        self.public = native_registry.make_key(tool, work, REGISTRY) if signed else None
         self.state = native_registry.RegistryState()
         self.publish(1)
         self.server = native_registry.serve(self.served, self.state)
@@ -102,12 +103,13 @@ class PackRegistry:
             "sequence": release,
             "generated": "2026-11-01T00:00:00Z",
             "expires": "2027-11-01T00:00:00Z",
-            "keys": [{"id": REGISTRY, "public": self.public}],
+            "keys": [{"id": REGISTRY, "public": self.public}] if self.public else [],
             "packages": [self.pack(game, release) for game in PACKS]
             + [self.serve_package(folder, kind, folder.name, name, 1, "1.0", facts)
                for folder, kind, name, facts in self.others] + self.entries,
         }), encoding="utf-8")
-        native_registry.sign(self.tool, self.work, catalogue)
+        if self.public:
+            native_registry.sign(self.tool, self.work, catalogue)
 
 
 def installed_version(user, game):

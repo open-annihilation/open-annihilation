@@ -5783,6 +5783,33 @@ void welcome_setup_names_the_games_steps() {
     CHECK(!shows_wrapped(settings::dialog_layout(dialog), kTotala, dialog));
 }
 
+/// Over a game without hacks Developer has its rows and no list, and Enable
+/// Developer Mode's hint says what the switch does there.
+void a_game_without_hacks_has_developer_mode_alone() {
+    constexpr std::string_view kHacks = "Your changes to the profile's hacks apply while on.";
+    constexpr std::string_view kRegistries =
+        "The Library reads unsigned registries on this computer while on.";
+    for (const auto size : {oa::ui::kit::SizeClass::compact, oa::ui::kit::SizeClass::regular}) {
+        settings::Dialog dialog = opened(Page::developer);
+        settings::set_dialog_size_class(dialog, size);
+        CHECK(shows_wrapped(settings::dialog_layout(dialog), kHacks, dialog));
+        CHECK(!geometry::open_rows(dialog).list.rows.empty());
+        dialog.without_hacks = true;
+        const auto parts = settings::dialog_layout(dialog);
+        CHECK(shows_wrapped(parts, kRegistries, dialog));
+        CHECK(!shows_wrapped(parts, kHacks, dialog));
+        CHECK(find_part(parts, "Restore profile values", settings::no_control) == nullptr);
+        const auto open = geometry::open_rows(dialog);
+        CHECK(open.list.rows.empty());
+        CHECK(open.rows.rows.front().setting == Setting::developer_mode);
+        CHECK(
+            key_on(dialog, settings::developer_mode_control, DialogKey::space) ==
+            DialogAction::changed
+        );
+        CHECK(dialog.chosen.developer_mode);
+    }
+}
+
 /// UI kit gallery, Developer's fourth row: its label, its hint (two lines at
 /// Compact, one at Regular and Large) and SHOW, which asks for the gallery;
 /// the list under the rows moved down by exactly that row's height at every
@@ -13823,6 +13850,7 @@ int main(int argc, char** argv) {
         the_graphics_page_draws_its_locked_rows();
         the_dialog_draws_on_the_smooth_form_on_whole_pixels();
         developer_mode_lists_every_hack_by_area_closed_at_first();
+        a_game_without_hacks_has_developer_mode_alone();
         welcome_setup_names_the_games_steps();
         the_kit_gallery_row_moves_only_developers_list();
         update_channel_shows_and_changes();

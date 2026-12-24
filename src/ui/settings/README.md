@@ -25,7 +25,8 @@ the game carries out.
 both games share. Each has one key, the unit limit among them. The path
 search limit, Enhanced Mode and Developer's settings are each game's own, and
 Kingdoms keeps them under `open-annihilation.kingdoms.`, beside the folder of
-its mod. `current_settings` returns the settings in effect to the running
+its mod. Use modern fonts for game text is the other game's: Kingdoms reads it
+as On, so Interface size has 150%, and never writes it. `current_settings` returns the settings in effect to the running
 game. Its rooms read the unit limit from it. It is the shell's, with the
 window's choice and the Screen size the player chose
 (`oa/app/shell/settings_store.hpp`), and reads through `active_settings`

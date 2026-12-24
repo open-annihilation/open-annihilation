@@ -23,8 +23,11 @@ GET installs a mod too, and Settings offers it beside one the player placed in
 Kingdoms' own Mods folder. The map pack the registry lists is for Kingdoms,
 which cannot play it, so no run names it and the Maps tab says why.
 
-The three parts, the graphics pack, the battle room and the mod, run at once,
-each with a player and a registry of its own.
+An unsigned registry on this machine offers its pack only while Enable
+Developer Mode is on in Kingdoms' own Settings.
+
+The four parts, the graphics pack, the battle room, the mod and the unsigned
+registry, run at once, each with a player and a registry of its own.
 """
 
 import argparse
@@ -58,6 +61,10 @@ MOD_ROW = "settings.mods.profile"
 OWN_ROW, GOT_ROW = f"{MOD_ROW}.{OWN_MOD}", f"{MOD_ROW}.{MOD}"
 # The wheel over Settings' list of sections, turned past its end.
 LAST_SECTIONS = [{"kind": "pointer_move", "x": 150, "y": 240}] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40
+DEVELOPER = "settings.nav.developer"
+DEVELOPER_ROW = "settings.developer-mode"
+DEVELOPER_KEY = '"open-annihilation.kingdoms.developer-mode"'
+OTHERS_KEY = '"open-annihilation.developer-mode"'
 MAPS, MAPS_NAME = "ridge-isles", "Ridge Isles"
 NO_MAPS = "Dialog line Map packs cannot be played in Kingdoms yet."
 PROFILE = """oamod: 1
@@ -222,6 +229,24 @@ def check_packs(shelf, registry):
     require(removed, offers(removed, GET), "the removed pack is not offered again")
 
 
+def check_unsigned(shelf, _):
+    """Turns Developer Mode on and off in Settings, and holds the Library to it each time."""
+    def library(what, offered):
+        shown = shelf.library(what)
+        count = f"Dialog value {TAB} Graphics (1)" in shown.last
+        require(shown, (offers(shown, LISTED), count) == (offered, offered),
+                f"with Developer Mode {'on' if offered else 'off'} the unsigned registry's pack "
+                f"is {'not ' if offered else ''}offered")
+
+    library("before Developer Mode", False)
+    for word, stored in (("on", "1"), ("off", "0")):
+        chosen = shelf.walk(f"Developer Mode {word}", GEAR, LAST_SECTIONS, DEVELOPER,
+                            f"{DEVELOPER_ROW}.{word}", OK)
+        kept = shelf.player.stored(DEVELOPER_KEY), shelf.player.stored(OTHERS_KEY)
+        require(chosen, kept == (stored, None), f"OK stored {kept} for Developer Mode {word}")
+        library(f"with Developer Mode {word}", word == "on")
+
+
 def check(part, game, tool, keep):
     """Runs one part with a player and a registry of its own."""
     with tempfile.TemporaryDirectory() as folder:
@@ -229,7 +254,8 @@ def check(part, game, tool, keep):
         work.mkdir()
         (Path(folder) / "player").mkdir()
         shelf = Shelf(game, Path(folder) / "player", keep)
-        registry = packs.PackRegistry(tool, work, room_packages(Path(folder) / "source"), [map_entry()])
+        registry = packs.PackRegistry(tool, work, room_packages(Path(folder) / "source"), [map_entry()],
+                                      signed=part is not check_unsigned)
         try:
             registry.add_to(shelf.user)
             part(shelf, registry)
@@ -246,14 +272,14 @@ def main():
     options = reader.parse_args()
     if options.keep:
         options.keep.mkdir(parents=True, exist_ok=True)
-    with ThreadPoolExecutor(max_workers=3) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         parts = [pool.submit(check, part, options.game, options.tool, options.keep)
-                 for part in (check_packs, check_room, check_mods)]
+                 for part in (check_packs, check_room, check_mods, check_unsigned)]
     failures = [part.exception() for part in parts if part.exception()]
     if failures:
         sys.exit("\n".join(str(failure) for failure in failures))
     print("Kingdoms' Library installed, updated and removed the registry's pack, and a battle played its "
-          "mutator and brain, and Settings offered its mod")
+          "mutator and brain, and Settings offered its mod; an unsigned registry needed Developer Mode")
 
 
 if __name__ == "__main__":

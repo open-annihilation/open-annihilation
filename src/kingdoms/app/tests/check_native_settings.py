@@ -31,8 +31,9 @@ a battle's own menu, a battle's exit panel and the menu a player looks at
 before a game. In each, Cancel puts a changed setting back, OK keeps it, and
 Kingdoms' page of keys, opened from Common Tweaks, closes Settings as Cancel
 does. The key editor, opened from Controls, stands over Settings.
-Interface size sets the dialog's size. HUD scaling and Text size, which the
-other game keeps in the same preferences and Kingdoms has no row for, leave it alone.
+Interface size sets the dialog's size. HUD scaling, Text size and the modern
+fonts, which the other game keeps in the same preferences and Kingdoms has no
+row for, leave it alone.
 
 With --rows the check is of what the rows say and do: the game's files over
 Game Content's buttons, the rows Kingdoms leaves out, the Classic look in the
@@ -285,6 +286,7 @@ F2 = key(1073741883, 59)
 FRAME = "settings.window-frame"
 FRAME_KEY = '"open-annihilation.window-frame"'
 FONTS_ON = '"open-annihilation.modern-fonts" "1"'
+FONTS_OFF = '"open-annihilation.modern-fonts" "0"'
 # The menu's picture without a window, and the battle's at first.
 PLAIN = (640, 480)
 
@@ -366,13 +368,17 @@ def check_scales(game, keep, window):
         "HUD scaling off": (("hud-scaling", "0"), window.scale, window.scale),
         "Text size 150%": (("text-size", "150"), window.scale, window.scale),
     }
+    if window.scale == 150:
+        # The other game takes 150% away with its modern fonts, and Kingdoms does not.
+        cases["Interface size 150% without modern fonts"] = (("interface-size", "150"), 150, 150)
     if window.pixels[1] >= 1200:
         cases["Interface size 200%"] = (("interface-size", "200"), 200, 200)
     ways = places(window.pixels)
     for what, (setting, *scales) in cases.items():
         with tempfile.TemporaryDirectory() as folder:
             stored = ['"open-annihilation.{}" "{}"'.format(*setting)] if setting else []
-            player = Player(game, folder, keep, f"{window.name}, {what}", FONTS_ON,
+            fonts = FONTS_OFF if "without modern fonts" in what else FONTS_ON
+            player = Player(game, folder, keep, f"{window.name}, {what}", fonts,
                             f'{SIZE_KEY} "{window.points[0]}x{window.points[1]}"', *stored)
             for where, scale in zip(("main menu", "battle menu"), scales):
                 before, opening, _ = ways[where]
@@ -416,7 +422,8 @@ SECTIONS = {
     INTERFACE: (("menu-scaling", "interface-size", "look"), ("hud-scaling", "cursor-size", "play-any-game")),
     LANGUAGE: (("language",), ("modern-fonts", "text-size", "unicode-chat")),
     "settings.nav.engine-limits": (("unit-limit",), ("path-search", "enhanced-mode")),
-    "settings.nav.developer": (("frame-stats", "kit-gallery.show"), ("developer-mode", "update-channel")),
+    "settings.nav.developer": (("developer-mode", "frame-stats", "kit-gallery.show"),
+                               ("active-only", "restore-profile-values", "update-channel")),
 }
 
 

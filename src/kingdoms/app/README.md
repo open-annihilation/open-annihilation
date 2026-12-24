@@ -215,7 +215,9 @@ menu looked at before a game.
 
 Settings leaves out the rows that do nothing in this game (`kLeftOut` in
 `src/runtime_game_surface.cpp`, given as `SettingsFacts::left_out`); a row goes
-from that list with the work that makes it act. Game Content's files come from
+from that list with the work that makes it act. Enable Developer Mode stays, as
+the Library reads unsigned registries on this machine only while it is on, but
+without the list of hacks (`SettingsFacts::without_hacks`). Game Content's files come from
 the shell (`game_switch::GameContentHooks`), and the Classic look writes in the
 menus' own two fonts (`src/classic_fonts.hpp`). A preferences file that names
 no look has the Modern one here, whoever's file it is.

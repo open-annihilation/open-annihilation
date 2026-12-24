@@ -661,6 +661,7 @@ inline constexpr std::string_view interface_words[] = {
     "Text",
     "Text Rendering",
     "Text size",
+    "The Library reads unsigned registries on this computer while on.",
     "The button pictures the controls and rings show.",
     "The display's own pixel density (Retina on a Mac). Applies from the next start.",
     "The download failed",

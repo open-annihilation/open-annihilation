@@ -1283,7 +1283,7 @@ bool developer_page(const Dialog& dialog) noexcept {
     const bool own_section =
         dialog.section_hooks != nullptr && dialog.section_hooks->settings != nullptr;
     return dialog.kind == DialogKind::engine && dialog.page == Page::developer && !own_section &&
-           !left_out(dialog, Setting::developer_mode);
+           !dialog.without_hacks;
 }
 
 bool developer_scrolls_as_one(const Dialog& dialog) noexcept {

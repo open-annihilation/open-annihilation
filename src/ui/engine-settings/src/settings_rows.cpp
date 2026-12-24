@@ -2134,6 +2134,15 @@ std::string text_size_hint(const SettingsModel& model, std::size_t line) {
     return "The size of game text in the modern fonts. The game's own fonts have fixed sizes.";
 }
 
+/// Returns a line of Enable Developer Mode's hint: what it does in the game shown.
+std::string developer_mode_hint(const SettingsModel& model, std::size_t line) {
+    if (line != 0)
+        return {};
+    if (model.dialog != nullptr && model.dialog->without_hacks)
+        return "The Library reads unsigned registries on this computer while on.";
+    return "Your changes to the profile's hacks apply while on.";
+}
+
 /// Returns a line of One-finger drag's hint, by the way chosen.
 std::string touch_drag_hint(const SettingsModel& model, std::size_t line) {
     // What a drag does now, and what still gives the other.
@@ -3236,8 +3245,8 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                     {"Full screen at this size, or a window of it. Applies when you press OK."}),
      .copy = &copy_field<&E::screen_size>},
     {.setting = S::developer_mode,
-     .spec = engine_switch<&E::developer_mode>("developer-mode", "Enable Developer Mode",
-                                               {"Your changes to the profile's hacks apply while on.", {}})},
+     .spec = changing(engine_switch<&E::developer_mode>("developer-mode", "Enable Developer Mode", {}),
+                      &developer_mode_hint, &lines<1>)},
     {.setting = S::frame_stats,
      .spec = engine_switch<&E::frame_stats>("frame-stats", "Show performance statistics",
                                             {"Frame and tick times over the battlefield.", {}})},

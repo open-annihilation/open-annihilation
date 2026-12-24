@@ -492,6 +492,34 @@ void test_the_renderer_a_start_takes() {
     }
 }
 
+/// Kingdoms keeps 150% whatever the other game's switch for the modern fonts
+/// holds, and never writes that switch.
+void test_interface_size_needs_no_modern_fonts() {
+    namespace engine = oa::ui::engine_settings;
+    using oa::platform::preferences::Values;
+    const std::string fonts(engine::key::modern_fonts);
+    const std::string size(engine::key::interface_size);
+    Values profile{{fonts, "0"}, {size, "150"}};
+    OA_CHECK(
+        engine::read_settings(profile, {}, false).interface_size == engine::InterfaceSize::size_100
+    );
+    const auto opened = oa::ui::settings::read_kingdoms_settings(profile, {});
+    OA_CHECK(opened.current.interface_size == engine::InterfaceSize::size_150);
+    auto chosen = opened.current;
+    chosen.interface_size = engine::InterfaceSize::size_200;
+    oa::ui::settings::write_kingdoms_settings(profile, opened, chosen, false);
+    OA_CHECK((profile == Values{{fonts, "0"}, {size, "200"}}));
+    // Restore defaults, whose modern fonts are On on the player's own profile
+    // and Off on a named one, leaves the other game's choice.
+    for (const bool own : {true, false}) {
+        Values restored{{fonts, "0"}, {size, "200"}};
+        const auto before =
+            oa::ui::settings::read_kingdoms_settings(restored, {.players_own_profile = own});
+        oa::ui::settings::write_kingdoms_settings(restored, before, before.defaults, true);
+        OA_CHECK((restored == Values{{fonts, "0"}}));
+    }
+}
+
 /// The size Kingdoms kept for itself becomes the one both games share.
 void test_the_old_screen_size_moves() {
     namespace engine = oa::ui::engine_settings;
@@ -530,6 +558,7 @@ int main(int argc, char** argv) {
     test_the_game_reads_the_unit_limit();
     test_accepted_settings_are_saved();
     test_the_renderer_a_start_takes();
+    test_interface_size_needs_no_modern_fonts();
     test_the_old_screen_size_moves();
     return oa::test::check_exit_status();
 }

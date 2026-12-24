@@ -199,7 +199,8 @@ Developer) and only when its catalogue, its mirrors and its download
 address are all on `127.0.0.1`, your own machine; otherwise the window says
 "Unsigned registries can be added only in Developer mode, from 127.0.0.1.".
 The window then shows "Unsigned · accepted in Developer mode only" in place
-of the keys. [Running a registry](registries/running.md) says how to make
+of the keys. Each game has its own Developer Mode; Kingdoms reads such a registry
+once it is on in Kingdoms' Settings. [Running a registry](registries/running.md) says how to make
 and serve one, and how to sign its catalogue.
 
 ## The Downloads settings

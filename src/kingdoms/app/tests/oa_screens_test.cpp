@@ -688,6 +688,47 @@ void interface_size_scales_the_dialog() {
     OA_CHECK(placed.x == (1600 - placed.width) / 2 && placed.y == (1200 - placed.height) / 2);
 }
 
+/// 150% is drawn and offered with the other game's modern fonts Off, and that
+/// choice stays as it is.
+void interface_size_needs_no_modern_fonts() {
+    const std::string fonts(stored::modern_fonts);
+    const std::string size(stored::interface_size);
+    Shell shell("oa-screens-interface-fonts", {{fonts, "0"}, {size, "100"}});
+    Run run;
+    run.runtime.screen.width = 1600;
+    run.runtime.screen.height = 1200;
+    const auto width = [&] { return run.probe.place().shown.width; };
+    OA_CHECK(run.screens.open_settings());
+    const auto whole = width();
+    OA_CHECK(run.probe.press("settings.nav.user-interface"));
+    OA_CHECK(run.probe.choose("settings.interface-size", "150"));
+    const auto larger = width();
+    OA_CHECK(larger > whole);
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(shell.values()[size] == "150" && shell.values()[fonts] == "0");
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(width() == larger);
+}
+
+/// Enable Developer Mode is Kingdoms' own switch and has no hacks under it.
+void developer_mode_is_kept_apart() {
+    const std::string kingdoms("open-annihilation.kingdoms.developer-mode");
+    Shell shell("oa-screens-developer", {});
+    Run run;
+    run.runtime.screen.width = 1600;
+    run.runtime.screen.height = 1200;
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(run.probe.press("settings.nav.developer"));
+    OA_CHECK(run.probe.shows("unsigned"));
+    OA_CHECK(!run.probe.shows("profile"));
+    OA_CHECK(!run.probe.control("settings.restore-profile-values"));
+    OA_CHECK(run.probe.press("settings.developer-mode"));
+    OA_CHECK(!shell.values().contains(kingdoms));
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(shell.values()[kingdoms] == "1");
+    OA_CHECK(!shell.values().contains(std::string(stored::developer_mode)));
+}
+
 /// Controls has no Library link for its key layout: its one button opens
 /// Kingdoms' own page of keys. The other links open the tab they name.
 void links_open_their_library_tab() {
@@ -1339,6 +1380,8 @@ int main() {
     statistics_shown_for_the_run_are_not_stored();
     a_moved_screen_size_is_stored();
     interface_size_scales_the_dialog();
+    interface_size_needs_no_modern_fonts();
+    developer_mode_is_kept_apart();
     links_open_their_library_tab();
     edit_keys_changes_the_players_layout();
     a_held_escape_leaves_the_capture_open();

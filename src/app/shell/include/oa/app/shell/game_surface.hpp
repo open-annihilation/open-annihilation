@@ -119,6 +119,8 @@ struct SettingsFacts {
     /// The rows that do nothing in this game, which Settings leaves out. They
     /// outlive the dialog.
     std::span<const oa::ui::engine_settings::Setting> left_out{};
+    /// This game has no hacks, so Developer has no list of them.
+    bool without_hacks{};
 };
 
 /// Where an open settings dialog stands when the layer tells the game.

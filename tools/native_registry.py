@@ -242,7 +242,11 @@ def serve(directory, state):
 
 
 def added_registry(path, registry_id, name, key_id, base, public):
-    """Writes a player's Registries.yaml with one added registry, and the built-in one off."""
+    """Writes a player's Registries.yaml with one added registry, and the built-in one off.
+
+    Without a public key the registry is unsigned, which Developer Mode alone accepts.
+    """
+    keys = f'\n      - id: "{key_id}"\n        public: "{public}"\n' if public else " []\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         "registries:\n"
@@ -250,9 +254,7 @@ def added_registry(path, registry_id, name, key_id, base, public):
         f'    name: "{name}"\n'
         f'    url: "{base}/registry.yaml"\n'
         f'    catalogue: "{base}/v1/catalogue.json"\n'
-        "    trusted-keys:\n"
-        f'      - id: "{key_id}"\n'
-        f'        public: "{public}"\n'
+        f"    trusted-keys:{keys}"
         "    downloads:\n"
         '      mode: "tokens"\n'
         f'      api: "{base}/api/v1"\n'

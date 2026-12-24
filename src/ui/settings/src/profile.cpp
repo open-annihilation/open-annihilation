@@ -43,7 +43,9 @@ std::string kept_under(std::string_view name) {
 }
 
 /// The profile as the settings' reader and writer name its keys: Kingdoms'
-/// own settings in place of the other game's, and no mod folder.
+/// own settings in place of the other game's, no mod folder, and the modern
+/// fonts On. That switch is for the other game's text, and Off it takes 150%
+/// out of Interface size, which Kingdoms draws whatever the switch says.
 ///
 /// @param profile the player's preferences
 /// @return the values
@@ -58,6 +60,7 @@ Values kingdoms_values(const Values& profile) {
             values.insert(std::move(own));
         }
     }
+    values.insert_or_assign(std::string(key::modern_fonts), "1");
     return values;
 }
 
@@ -194,11 +197,13 @@ void write_kingdoms_settings(
     const Values before = kingdoms_values(profile);
     Values after = before;
     engine_settings::write_settings(after, opened.current, chosen, opened.defaults, restored);
+    // What Kingdoms reads the other game's switch as is never stored.
     for (const auto& [name, value] : before)
-        if (!after.contains(name))
+        if (name != key::modern_fonts && !after.contains(name))
             profile.erase(kept_under(name));
     for (const auto& [name, value] : after)
-        profile[kept_under(name)] = value;
+        if (name != key::modern_fonts)
+            profile[kept_under(name)] = value;
 }
 
 bool accept_kingdoms_settings(

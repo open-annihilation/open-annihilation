@@ -15837,6 +15837,14 @@
 	it=Il tuo Total Annihilation è stato modificato;
 	}
 
+[The Library reads unsigned registries on this computer while on.]
+	{
+	de=Die Bibliothek liest unsignierte Quellen auf diesem Computer, solange es an ist.;
+	fr=La Bibliothèque lit les sources non signées de cet ordinateur tant qu'il est actif.;
+	es=La Biblioteca lee las fuentes sin firmar de este ordenador mientras está activo.;
+	it=La Biblioteca legge le fonti non firmate su questo computer mentre è attivo.;
+	}
+
 [Your changes to the profile's hacks apply while on.]
 	{
 	de=Deine Änderungen an den Varianten des Profils gelten, solange es an ist.;

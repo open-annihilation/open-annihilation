@@ -455,7 +455,8 @@ the dialog shows Use modern fonts for game text On (the switch, or a
 language that locks it On). Turning the switch Off while 150% is chosen
 sets Interface size to 100% in the dialog, and turning it On again leaves
 100%. A stored `150` read while the modern fonts read Off reads as 100%
-(`interface_size_with_fonts`), and the OA layer draws 150% only while the
+(`interface_size_with_fonts`; Kingdoms reads them as On whatever is stored, as
+its game text does not use them), and the OA layer draws 150% only while the
 modern fonts in effect are On and open. At 150% the screens are laid out
 for the window's points at one and a half and drawn on the kit canvas's
 smooth form: every rectangle's edge on a whole pixel, the text in the
@@ -919,9 +920,14 @@ Kingdoms' does) Welcome setup's hint leaves out the language.
 
 A game names the rows that do nothing in it (`Dialog::left_out`, from
 `SettingsFacts::left_out`), and no section lists them. A heading goes with the
-last row under it, the list of hacks with Enable Developer Mode, the practice
-pad with Slow keys and the Updates section with Update channel. Their settings
-keep what the preferences hold, and Restore defaults passes over them.
+last row under it, the practice pad with Slow keys and the Updates section with
+Update channel. Their settings keep what the preferences hold, and Restore
+defaults passes over them.
+
+A game without hacks (`Dialog::without_hacks`, from
+`SettingsFacts::without_hacks`) has Enable Developer Mode without the list, and
+its hint says what the switch does there: the Library reads unsigned registries
+on this computer.
 
 ### The practice pad
 

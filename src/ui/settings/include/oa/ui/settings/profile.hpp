@@ -59,7 +59,9 @@ inline constexpr std::array<engine_settings::Renderer, 3> kingdoms_renderers{
 /// Reads the settings Kingdoms plays with.
 ///
 /// Without a stored Screen size the size is Desktop on every machine: the
-/// game then opens at its own size.
+/// game then opens at its own size. Use modern fonts for game text is read as
+/// On whatever is stored: it is for the other game's text, and Kingdoms offers
+/// every Interface size without it.
 ///
 /// @param profile the player's preferences
 /// @param inputs what the defaults depend on: the machine, and the unit limits the game gives
@@ -81,7 +83,8 @@ starting_renderer(const ProfileSettings& stored, bool own_profile_attended);
 
 /// Writes the settings the player changed in Kingdoms. A renderer's word the
 /// game has no more is written as the renderer that draws in its place
-/// (engine_settings::move_retired_renderer), whichever setting changed.
+/// (engine_settings::move_retired_renderer), whichever setting changed. Use
+/// modern fonts for game text stays as the other game stored it.
 ///
 /// @param[in,out] profile the player's preferences; other entries stay
 /// @param opened the settings before the change

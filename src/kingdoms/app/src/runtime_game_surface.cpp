@@ -85,7 +85,8 @@ constexpr std::string_view settings_screen_name = "settings";
 /// The rows of Settings that do nothing in Kingdoms: the battle's panels have
 /// one size, its picture has none of the other game's effects, its keys take
 /// no helpers, its texts have their own fonts, and nothing here looks for a
-/// new release. A row goes from this list with the work that makes it act.
+/// new release. A row goes from this list with the work that makes it act, and
+/// one that anything in the game or its Library reads does not belong here.
 constexpr std::array kLeftOut{
     // Controls
     graphics::Setting::show_keys_on_buttons,
@@ -164,7 +165,6 @@ constexpr std::array kLeftOut{
     graphics::Setting::enhanced_mode,
     graphics::Setting::weapon_types,
     graphics::Setting::sides,
-    graphics::Setting::developer_mode,
     graphics::Setting::update_channel,
 };
 
@@ -1045,6 +1045,7 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
         facts.welcome_without_language = true;
         facts.game_controls = game_switch::switch_hooks().game_controls;
         facts.left_out = kLeftOut;
+        facts.without_hacks = true;
         facts.offered_renderers.assign(
             settings::kingdoms_renderers.begin(), settings::kingdoms_renderers.end()
         );

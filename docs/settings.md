@@ -166,9 +166,12 @@ The descriptions below say what each setting does in Total Annihilation.
 Kingdoms leaves out the rows that do nothing in it: HUD scaling, as its
 battle panels have one size, the text size and the modern fonts for game
 text, the cursor's size, most of the effects under Graphics, the keyboard
-helpers under Accessibility, Developer Mode's hacks and Updates. A choice
-you made for one of them in Total Annihilation stays as it was, also after
-**Restore defaults**. **Game Content** lists Kingdoms' own files, and
+helpers under Accessibility and Updates. A choice you made for one of them
+in Total Annihilation stays as it was, also after **Restore defaults**.
+**Interface size** offers 150% in Kingdoms whatever you chose for the modern
+fonts. **Enable Developer Mode** is Kingdoms' own switch: while it is on, the
+Library reads [a registry you are building](downloads.md#a-registry-you-are-building).
+Kingdoms has no hacks, so it lists none. **Game Content** lists Kingdoms' own files, and
 **Look** set to Classic writes in Kingdoms' own fonts. Under **Replays**, **Record my games** also decides whether Kingdoms keeps
 [a recording](kingdoms/recordings.md) of your network games.
 
@@ -1074,7 +1077,8 @@ kept when you press OK.
     the window, so 400% on a 1920x1080 window draws at 3x, and it never
     steps down. 150% is offered only while Use modern fonts for game text
     is On, because the game's own fonts draw only at whole steps; turning
-    the modern fonts off while it is chosen sets 100%.
+    the modern fonts off while it is chosen sets 100%. Kingdoms always
+    offers it.
 
   At that size each screen takes the largest of three layouts whose
   settings dialog fits the window with 24 points round it: Compact, the

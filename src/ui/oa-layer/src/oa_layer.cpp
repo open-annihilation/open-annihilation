@@ -1564,6 +1564,7 @@ settings::Dialog& OaLayer::make_settings_dialog(settings::DialogKind kind) {
     dialog.welcome_without_language = facts.welcome_without_language;
     dialog.game_controls = facts.game_controls;
     dialog.left_out = facts.left_out;
+    dialog.without_hacks = facts.without_hacks;
     if (!facts.offered_renderers.empty())
         dialog.offered_renderers = std::move(facts.offered_renderers);
     if (engine_.fill_settings != nullptr)
