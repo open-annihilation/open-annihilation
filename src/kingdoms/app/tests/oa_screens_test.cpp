@@ -803,6 +803,29 @@ void edit_keys_changes_the_players_layout() {
     OA_CHECK(!run.screens.modal());
 }
 
+/// Edit keys lists the commands Kingdoms has: the categories of what only Total
+/// Annihilation does are gone.
+void edit_keys_lists_kingdoms_commands() {
+    Shell shell("oa-screens-key-list", {});
+    app::Launch launch;
+    launch.preferences_file = shell.profile;
+    launch.user_folder = shell.files;
+    Run run;
+    run.runtime.launch = &launch;
+    run.runtime.preferences_file = shell.profile;
+    const auto& probe = run.probe;
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(probe.press("settings.nav.controls"));
+    OA_CHECK(probe.press("settings.key-layout.edit"));
+    OA_CHECK(run.shows("oa_key-editor"));
+    OA_CHECK(probe.shows("Stop"));
+    // The groups are in a drop-down at this size.
+    OA_CHECK(probe.press("key-editor.category"));
+    OA_CHECK(probe.shows("Orders"));
+    OA_CHECK(!probe.shows("Photo mode"));
+    OA_CHECK(!probe.shows("Watching"));
+}
+
 /// Escape held for a second in the editor's capture offers Escape itself, and
 /// the held key's repeats close nothing: not the capture, the editor or
 /// Settings under it. A tap still cancels.
@@ -1488,6 +1511,7 @@ int main() {
     developer_mode_is_kept_apart();
     links_open_their_library_tab();
     edit_keys_changes_the_players_layout();
+    edit_keys_lists_kingdoms_commands();
     a_held_escape_leaves_the_capture_open();
     the_library_uses_a_layout();
     common_tweaks_asks_for_the_games_own_keys();

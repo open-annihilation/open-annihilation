@@ -161,7 +161,7 @@ void open_layout_question(const Editor& editor, ScreenState& state, Prompt which
 EditorResult answer_layout_question(Editor& editor, ScreenState& state);
 void open_import(ScreenState& state);
 void focus_finished(const Editor& editor, ScreenState& state);
-void start_capture(const Editor& editor, ScreenState& state, std::optional<std::size_t> replacing);
+bool start_capture(const Editor& editor, ScreenState& state, std::optional<std::size_t> replacing);
 void start_finding(ScreenState& state);
 EditorResult confirm_clash(Editor& editor, ScreenState& state);
 EditorResult leave_page(ScreenState& state);
@@ -1501,13 +1501,15 @@ void focus_finished(const Editor& editor, ScreenState& state) {
         focus_on(state, controls::capture_cancel);
 }
 
-/// Opens the capture for the chosen action.
+/// Opens the capture for the chosen action, unless its keys cannot be changed.
 ///
-/// @param editor the action's letter or place
+/// @param editor the actions
 /// @param[in,out] state the prompt
 /// @param replacing the chord being changed; none for + ADD KEY
-void start_capture(const Editor& editor, ScreenState& state, std::optional<std::size_t> replacing) {
-    static_cast<void>(editor);
+/// @return true when the capture opened
+bool start_capture(const Editor& editor, ScreenState& state, std::optional<std::size_t> replacing) {
+    if (editor.details(state.selected).read_only)
+        return false;
     state.menu = Menu::none;
     state.prompt = Prompt::capture;
     state.capture = Capture{};
@@ -1520,6 +1522,7 @@ void start_capture(const Editor& editor, ScreenState& state, std::optional<std::
     else
         state.capture.means = acts::By::letter;
     focus_on(state, controls::capture_cancel);
+    return true;
 }
 
 /// The control of one keyboard key.
@@ -1675,7 +1678,8 @@ bool complete_key(Editor& editor, ScreenState& state, std::string_view code) {
     std::optional<keys::Chord> chord = chord_of_key(editor, state.layer, code, action->by);
     if (!chord)
         return false;
-    start_capture(editor, state, std::nullopt);
+    if (!start_capture(editor, state, std::nullopt))
+        return false;
     state.capture.means =
         chord->kind == keys::TriggerKind::character ? acts::By::letter : acts::By::place;
     state.capture.chord = std::move(chord);
@@ -1837,7 +1841,8 @@ EditorResult press_mouse_button(Editor& editor, ScreenState& state, int index) {
     }
     if (state.selected.empty())
         return {};
-    start_capture(editor, state, std::nullopt);
+    if (!start_capture(editor, state, std::nullopt))
+        return {};
     keys::Chord chord;
     chord.gesture = keys::Gesture::press;
     if (index == 3) {

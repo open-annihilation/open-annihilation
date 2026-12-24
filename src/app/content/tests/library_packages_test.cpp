@@ -1339,6 +1339,32 @@ void test_idle_language_is_removed() {
     OA_CHECK(!fs::exists(folder));
 }
 
+/// The commands USE would move are the game's: a layout's key for a command the
+/// game does not have is in no list.
+void test_moved_commands_are_the_games() {
+    Scratch scratch;
+    const fs::path keys = scratch.path() / "Keys";
+    fs::create_directories(keys / "ridge-keys");
+    {
+        std::ofstream out(keys / "ridge-keys" / "oakeys.yaml", std::ios::binary);
+        out << keys_text("ridge-keys", "*") << "  order.stop: [Ctrl+F11]\n  photo.guides: [U]\n";
+        OA_CHECK(static_cast<bool>(out));
+    }
+    content::KeyReading reading;
+    const lib::KeyMoves every =
+        content::key_moves_between(keys, "oa-default", "ridge-keys", reading);
+    OA_CHECK(every.known && every.clean_total == 2 && every.kept_total == 2);
+
+    reading.action_use = [](void*, std::string_view action) {
+        return action.starts_with("photo.") ? oa::ui::key_bindings::ActionUse::none
+                                            : oa::ui::key_bindings::ActionUse::bound;
+    };
+    const lib::KeyMoves games =
+        content::key_moves_between(keys, "oa-default", "ridge-keys", reading);
+    OA_CHECK(games.known && games.clean_total == 1 && games.kept_total == 1);
+    OA_CHECK(games.clean.size() == 1 && games.clean.front().command == "Stop");
+}
+
 /// An empty played path is not the mod's folder, including when that folder is the working directory.
 void test_empty_played_is_not_playing() {
     Scratch scratch;
@@ -1400,6 +1426,7 @@ int main() {
         test_uninstall_refuses_an_empty_root();
         test_played_folder_blocks_uninstall();
         test_idle_language_is_removed();
+        test_moved_commands_are_the_games();
         test_empty_played_is_not_playing();
         test_unreadable_package_keeps_its_reason();
     } catch (const std::exception& error) {

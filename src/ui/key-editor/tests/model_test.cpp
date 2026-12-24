@@ -227,6 +227,45 @@ void categories_and_letters() {
     expect(model.can_save(), "the Ridge fixture clashes");
 }
 
+/// A game without photo mode, a replay viewer and Clear selection, which opens
+/// its chat line by a set key.
+///
+/// @param action the action
+/// @return what the game does with it
+keys::ActionUse smaller_game(void*, std::string_view action) {
+    if (action.starts_with("photo.") || action.starts_with("watch.") || action == "select.clear" ||
+        action == "game.photo-mode")
+        return keys::ActionUse::none;
+    return action == "chat.open" ? keys::ActionUse::fixed : keys::ActionUse::bound;
+}
+
+/// The list names what the game does and nothing else, and has no category for
+/// what the game does not have. A key the game reads itself is shown locked.
+void only_the_games_commands() {
+    editor::EditorInputs inputs = editor_fixture();
+    inputs.action_use = smaller_game;
+    editor::Editor model(std::move(inputs));
+    const std::vector<editor::Row> rows = every_row(model);
+    for (const editor::Row& row : rows) {
+        expect(
+            smaller_game(nullptr, row.id) != keys::ActionUse::none, row.id + " is not in the game"
+        );
+        expect(!row.read_only || row.id == "chat.open", row.id + " is read only");
+    }
+    expect(has_row(rows, "order.attack"), "the game's own commands are gone");
+    const std::vector<editor::CategoryEntry> categories = model.categories();
+    expect(category_named(categories, "photo") == nullptr, "photo mode has a category");
+    expect(category_named(categories, "watching") == nullptr, "watching has a category");
+    expect(category_named(categories, "orders") != nullptr, "orders has no category");
+
+    const editor::Details open = model.details("chat.open");
+    expect(open.read_only && open.chords.size() == 1, "the chat key is not shown locked");
+    for (const editor::ChordDetail& chord : open.chords)
+        expect(chord.fixed && !chord.removable, "the chat key can be taken off");
+    expect(!model.set_chords("chat.open", {parsed_chord("J")}), "the chat key was moved");
+    expect(!model.remove_chord("chat.open", 0), "the chat key was taken off");
+}
+
 /// Filters and a folded search.
 void filters_and_search() {
     const editor::Editor model(editor_fixture());
@@ -1231,6 +1270,7 @@ void undo_steps() {
 
 int main() {
     categories_and_letters();
+    only_the_games_commands();
     common_commands();
     undo_steps();
     filters_and_search();

@@ -34,7 +34,9 @@ struct ResolverFacts {
     /// Reads the game's own key table and the keys of its menus. Called only
     /// when the bindings are resolved anew. Null is a game with neither.
     void (*game_keys)(void* context, Layout& table, ModData& menus){};
-    void* game_context{}; ///< passed to `game_keys` and `game_latches`
+    /// What the game does with each action, as `ResolveInput::action_use`.
+    ActionUseHook action_use{};
+    void* game_context{}; ///< passed to `game_keys`, `action_use` and `game_latches`
     /// True for a hold action the game latches itself, which the dispatcher
     /// then never latches. Null is none.
     bool (*game_latches)(void* context, std::string_view action){};

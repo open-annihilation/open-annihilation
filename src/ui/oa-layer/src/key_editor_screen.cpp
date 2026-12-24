@@ -895,6 +895,8 @@ void fill_inputs(
         inputs.game = std::move(own_keys.table);
         inputs.mod = std::move(own_keys.menus);
     }
+    inputs.action_use = host.game.action_use;
+    inputs.action_context = host.game.context;
     if (host.mod_name != nullptr) {
         std::string name = host.mod_name(host.context);
         if (!name.empty())

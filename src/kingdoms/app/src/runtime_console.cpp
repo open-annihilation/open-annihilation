@@ -1248,4 +1248,8 @@ bool battle_console_open(const LiveBattle& battle) {
     return battle.state && console_line_open(*battle.state);
 }
 
+int32_t battle_console_height(const LiveBattle& battle) {
+    return battle_console_open(battle) ? battle.state->console_line.root.height : 0;
+}
+
 } // namespace oa::kingdoms::app

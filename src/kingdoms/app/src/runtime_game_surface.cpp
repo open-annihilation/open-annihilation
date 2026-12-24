@@ -429,7 +429,6 @@ struct OaScreens::Parts {
     // -- The keys overlay
     [[nodiscard]] bool overlay_shown() const;
     [[nodiscard]] bool battle_played() const;
-    [[nodiscard]] bool battle_answers(const keys::Bound& bound);
     [[nodiscard]] std::string overlay_stamp();
     void toggle_overlay();
     bool take_overlay_key();
@@ -1070,7 +1069,12 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     game.overlay_area = [](void* context) {
         const Parts& parts = of(context);
         const auto& frame = parts.runtime.frame;
-        return frame ? parts.on_canvas({0, 0, frame->width(), frame->height()}) : layout::Rect{};
+        if (!frame)
+            return layout::Rect{};
+        // The line a message is typed on lies along the bottom edge.
+        const auto& battle = parts.runtime.battle;
+        const int32_t line = battle ? battle_console_height(*battle) : 0;
+        return parts.on_canvas({0, 0, frame->width(), std::max(0, frame->height() - line)});
     };
     game.battlefield_text = [](void* context) {
         oa::app::BattlefieldText text;
@@ -1170,6 +1174,9 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     };
     game.own_keys_generation = [](void* context) {
         return of(context).screen_keys.current().generation();
+    };
+    game.action_use = [](void* context, std::string_view action) {
+        return action_use(of(context).screen_keys.current().rows(), action);
     };
     game.key_contexts = [](void* context) { return of(context).key_contexts(); };
     game.library_facts = [](void* context, oa::app::LibraryFacts& facts) {
@@ -1311,10 +1318,6 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
             inputs
         );
         inputs.text.actions = action_words();
-        // The registry also names what only the other game does.
-        std::erase_if(inputs.resolved.actions, [&parts](const keys::Bound& bound) {
-            return !parts.battle_answers(bound);
-        });
         // The table gives many commands a second key, with Shift. The plain one is shown.
         for (auto& bound : inputs.resolved.actions)
             std::ranges::stable_sort(bound.chords, {}, [](const keys::BoundChord& chord) {
@@ -1515,37 +1518,6 @@ bool OaScreens::Parts::overlay_shown() const {
 bool OaScreens::Parts::battle_played() const {
     // A panel of the game over the battle takes its keys, and the overlay goes.
     return runtime.showing_battle && runtime.battle && !runtime.chooser && !runtime.options_dialog;
-}
-
-/// Tells whether a key of an action does something in the battle.
-///
-/// @param bound the action and its keys
-/// @return true when the installed table, the camera or the screens answer it
-bool OaScreens::Parts::battle_answers(const keys::Bound& bound) {
-    if (bound.id == "ui.keys-overlay" || camera_reads(bound.id))
-        return true;
-    const auto rows = screen_keys.current().rows();
-    if (std::ranges::any_of(bound.chords, [&](const keys::BoundChord& chord) {
-            return !battle_command(rows, bound.id, chord).empty();
-        }))
-        return true;
-    // The battle reads these keys themselves, so a layout does not move them.
-    static constexpr std::array<std::string_view, 10> fixed{
-        "camera.pan-up",
-        "camera.pan-down",
-        "camera.pan-left",
-        "camera.pan-right",
-        "game.back",
-        "chat.open",
-        "order.queue-modifier",
-        "order.force-modifier",
-        "select.add-modifier",
-        "ui.full-screen",
-    };
-    return std::ranges::find(fixed, bound.id) != fixed.end() &&
-           std::ranges::any_of(bound.chords, [](const keys::BoundChord& chord) {
-               return chord.step == keys::Step::base;
-           });
 }
 
 std::string OaScreens::Parts::overlay_stamp() {
@@ -1751,6 +1723,9 @@ library::KeyMoves OaScreens::Parts::layout_moves(std::string_view from, std::str
     reading.game = std::move(own.table);
     reading.mod = std::move(own.menus);
     reading.left_click = current.left_click_orders;
+    const oa::app::GameSurface surface = game_surface();
+    reading.action_use = surface.action_use;
+    reading.action_context = surface.context;
     return oa::app::content::key_moves_between(keys_folder(runtime), from, to, reading);
 }
 

@@ -54,6 +54,7 @@ struct Row {
     Kind kind{Kind::press};
     Target target{Target::none};
     bool fixed{};
+    bool of_game{}; ///< the game reads its default keys itself
     std::string replaces{};
     std::vector<Held> chords{};
 };
@@ -635,6 +636,9 @@ void apply_file(
             unknown.push_back(binding);
             continue;
         }
+        // The game goes on reading the keys it knows.
+        if (row->of_game)
+            continue;
 
         row->chords.clear();
         for (const Chord& chord : binding.chords) {
@@ -1183,6 +1187,26 @@ std::vector<Row> registry_rows(const ResolveInput& input) {
     return rows;
 }
 
+/// Leaves out the actions the game does not have, and marks those whose keys
+/// it reads itself.
+///
+/// @param rows the actions
+/// @param input the resolution input
+void keep_the_games(std::vector<Row>& rows, const ResolveInput& input) {
+    if (input.action_use == nullptr)
+        return;
+    std::vector<Row> kept;
+    kept.reserve(rows.size());
+    for (Row& row : rows) {
+        const ActionUse use = input.action_use(input.action_context, row.id);
+        if (use == ActionUse::none)
+            continue;
+        row.of_game = use == ActionUse::fixed;
+        kept.push_back(std::move(row));
+    }
+    rows = std::move(kept);
+}
+
 /// The stem of a `gui.` action id, between the two dots.
 ///
 /// @param id the action id
@@ -1222,6 +1246,7 @@ Bound bound_of(Row& row) {
     bound.contexts = row.contexts;
     bound.when = row.when;
     bound.hack = row.hack;
+    bound.fixed = row.of_game;
     bound.chords.reserve(row.chords.size());
     for (const Held& held : row.chords) {
         BoundChord chord;
@@ -1238,6 +1263,7 @@ Resolved resolve(const ResolveInput& input) {
     std::vector<Row> rows = registry_rows(input);
     if (input.mod != nullptr)
         add_made(*input.mod, rows, input);
+    keep_the_games(rows, input);
 
     Resolved resolved;
     std::vector<Kept> reserved;
@@ -1271,8 +1297,11 @@ Resolved resolve(const ResolveInput& input) {
         resolved.reserved.push_back(std::move(kept.reserved));
 
     resolved.actions.reserve(rows.size());
-    for (Row& row : rows)
-        resolved.actions.push_back(bound_of(row));
+    for (Row& row : rows) {
+        // A key the game reads itself and another action took is no longer its.
+        if (!row.of_game || !row.chords.empty())
+            resolved.actions.push_back(bound_of(row));
+    }
     return resolved;
 }
 

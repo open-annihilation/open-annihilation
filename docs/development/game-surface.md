@@ -241,6 +241,7 @@ answers `chosen_mutators` with `chosen_from_resolved` and takes a set in
 |---|---|---|
 | `own_keys` | a `GameKeys`: the game's own key table, and the quick keys and unit categories its menus and panels show | an empty table, and the quick keys of its GUI files |
 | `own_keys_generation` | a count that moves when `own_keys` would fill something else | another side's order file, other category letters, the GUI keys gathered again |
+| `action_use` | what the game does with an action of the registry: nothing, reads its default keys itself, or answers the keys a layout gives it | every action answers its bindings, except `ui.quit`, which no key does |
 | `key_contexts` | what is open in the game now, which a binding's contexts are tested by | `input_contexts()` |
 
 The table is a layout under the player's
@@ -252,6 +253,16 @@ on them. A key of the table is matched as that key alone, so Shift and the key
 is another key. A chosen layout that starts from no base drops the table with
 the defaults. A game whose keys are the engine's defaults serves an empty
 table, and its keys are then what they are with no table at all.
+
+The registry names every action of either game, and `action_use` says which of
+them this one has. The bindings the game plays by, the key editor's draft and
+the keys overlay are all resolved with it, so they name the same actions. An
+action the game does not have (`ActionUse::none`) is in none of them, and a
+layout that names it takes no key. One whose keys the game reads itself
+(`ActionUse::fixed`) keeps its default keys under every layout: the editor shows
+it locked and does not give its key to another action. Kingdoms answers in
+`src/kingdoms/app/src/match_keys.cpp`, and its test presses a key for every
+action it says a layout can move.
 
 The game keeps one `KeyResolver` (`oa/ui/key_bindings/resolver.hpp`), which
 holds the layouts in use, the kept resolution and the dispatcher. It hands the
@@ -366,7 +377,7 @@ least:
    draws the buttons and runs the pickers; the game keeps the set and the
    seats' choices;
 6. `own_keys`, `own_keys_generation` and `key_contexts` when it has keys of
-   its own.
+   its own, and `action_use` when it does not have every action of the registry.
 
 Everything else has a default that suits a game without the feature: no rows of
 its own, no fonts of its own, no sounds, no screens of its own, no mutator or

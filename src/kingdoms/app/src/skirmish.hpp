@@ -301,6 +301,11 @@ battle_escape_step(const LiveBattle& battle, bool opens_menu);
 /// @return true while its edit line is open
 [[nodiscard]] bool battle_console_open(const LiveBattle& battle);
 
+/// Tells how much of the frame's bottom edge the open console line covers.
+/// @param battle active match
+/// @return its height in the frame's pixels; 0 while it is closed
+[[nodiscard]] int32_t battle_console_height(const LiveBattle& battle);
+
 /// Carries the pointer through a dialog or a chapter load without issuing commands.
 /// @param[in,out] battle match to resume at the new position
 /// @param x cursor column

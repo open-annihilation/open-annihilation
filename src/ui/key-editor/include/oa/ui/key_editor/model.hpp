@@ -48,6 +48,12 @@ struct EditorInputs {
     /// The game's own key table, which every resolution of the editor takes
     /// as `ResolveInput::game`. An empty one is a game without a table.
     oa::ui::key_bindings::Layout game{};
+    /// What the game does with each action, which every resolution of the
+    /// editor takes as `ResolveInput::action_use`. An action the game does not
+    /// have is not listed, and one whose keys it reads itself is read only.
+    /// Null is a game that answers every action.
+    oa::ui::key_bindings::ActionUseHook action_use{};
+    void* action_context{};              ///< passed to `action_use`; outlives the editor
     oa::ui::key_bindings::ModData mod{}; ///< the played mod's letters
     std::vector<std::string> hacks_on{}; ///< the hacks that are on
     oa::ui::key_bindings::PointerScheme scheme{
@@ -114,8 +120,9 @@ struct Row {
     std::string where{};                   ///< the area and where it works, for a group heading
     kit::KeyMark mark{kit::KeyMark::none}; ///< clash, unbound, changed, fixed, or none
     std::vector<oa::ui::key_bindings::Chord> chords{}; ///< the chords in use, at most four
-    bool read_only{false};                             ///< an action this version does not know
-    std::string category{};                            ///< the category id the row belongs to
+    /// An action this version does not know, or one whose keys the game reads itself.
+    bool read_only{false};
+    std::string category{}; ///< the category id the row belongs to
     /// The category's title, for a row listed outside its own category, as
     /// Common commands lists it; empty in the row's own category.
     std::string area{};
@@ -639,6 +646,15 @@ class Editor {
     /// @return the rows, each once, in the table's order
     [[nodiscard]] std::vector<GameRow>
     game_rows_losing(std::string_view id, const oa::ui::key_bindings::Chord& chord) const;
+
+    /// The other action whose key this is because the game reads it itself, in
+    /// a layer the action asked about meets. No layout can take such a key.
+    ///
+    /// @param id the action the chord would be bound to
+    /// @param chord the chord
+    /// @return that action's id, or empty when a layout may bind the chord
+    [[nodiscard]] std::string
+    game_reads(std::string_view id, const oa::ui::key_bindings::Chord& chord) const;
 
     /// The rows of the game's own key table that lost a key to an action, by
     /// the layout in use or by the draft.

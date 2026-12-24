@@ -76,6 +76,8 @@ KeyResolver::Change KeyResolver::update(const ResolverFacts& facts) {
         input.hacks_on = facts.hacks_on;
         input.scheme = facts.scheme;
         input.number_keys_select_groups = facts.number_keys_select_groups;
+        input.action_use = facts.action_use;
+        input.action_context = facts.game_context;
         // resolve copies what it keeps: the bindings do not point into the
         // table or the menus' keys.
         kept_ = resolve(input);

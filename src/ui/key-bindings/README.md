@@ -204,6 +204,22 @@ key alone: with a modifier held beyond the chord it does not answer, and an
 event that is exactly a reserved chord or a chord of the table in an open
 context reaches no looser binding either.
 
+## The actions a game has
+
+The registry holds the actions of every game. `ResolveInput::action_use` says
+what the game played does with each (`ActionUse`), and with none every action
+is `bound`:
+
+- `none`: nothing answers it. It is not among `Resolved::actions`, its default
+  chords take no key from another action, and a layout that names it binds
+  nothing and is not told of an unknown name.
+- `fixed`: the game reads its default chords itself. It keeps them under every
+  layout and is marked `Bound::fixed`. Once another action has taken all of
+  them it is left out.
+- `bound`: the game answers whatever chords a layout gives it.
+
+`KeyResolver` takes the same answer through `ResolverFacts::action_use`.
+
 ## Loading and keeping the bindings
 
 - `load_key_bindings` (`loader.hpp`) chooses the layouts of a run from what

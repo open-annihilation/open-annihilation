@@ -9,7 +9,9 @@ key of the layout runs its action, the action's old keys do nothing, and the
 rest of the table stays. A binding changed in the key editor does the same.
 
 The editor and the panel name the special weapon and the table's tags as
-Kingdoms does, not in Total Annihilation's words or the data's.
+Kingdoms does, not in Total Annihilation's words or the data's. The editor has
+no page for what Kingdoms does not do, and the panel leaves the line a message is
+typed on free and lists its keys.
 
 The keys panel lists the keys over a running battle, and leads to the editor.
 A gamepad opens, pages and closes it too.
@@ -46,6 +48,7 @@ bindings:
 SHIFT, CTRL, ALT = key(1073742049, 225), key(1073742048, 224), key(1073742050, 226)
 EQUALS, MINUS = key(61, 46), key(45, 45)
 PAUSE = key(1073741896, 72)
+ENTER = key(13, 40)
 F1, ESCAPE = key(1073741882, 58), key(27, 41)
 KING = click(256, 185)
 
@@ -322,6 +325,49 @@ def game_names(command):
     print(f"{window.name}: Special weapon, {', '.join(TAGS)}")
 
 
+def only_kingdoms_commands(command):
+    """The editor has no category of photo mode or of the replay viewer, at either size."""
+    command = [word for word in without_seed(command) if word != "--headless-check"]
+    for points in ((640, 480), (1920, 1080)):
+        window = Window("%dx%d" % points, points, 100, interface="100")
+        settings = [GEAR, show(command, None, window, "Settings", [GEAR]).press("settings.nav.controls"),
+                    key(9, 43) + key(9, 43) + key(32, 44)]
+        shown = show(command, None, window, "the commands of Edit keys", [*settings, []])
+        if "oa_key-editor" not in shown.screens:
+            shown.fail("Edit keys did not open")
+        # A small screen has the categories in a list that drops down.
+        if "key-editor.category" in shown.controls:
+            shown = show(command, None, window, "the categories of Edit keys",
+                         [*settings, shown.press("key-editor.category"), []])
+        if not re.search(r"^Dialog .*(?:Orders|nav\.orders)", shown.report, re.M):
+            shown.fail("it does not show the categories")
+        if re.search(r"^Dialog (?:line|value|control) .*(?:Photo mode|nav\.photo|nav\.watching)",
+                     shown.report, re.M):
+            shown.fail("it lists what Kingdoms does not do")
+        print(f"{shown.name}: no photo mode, no replay viewer")
+
+
+def panel_over_the_chat_line(command):
+    """Enter opens the chat line under the keys panel, which leaves it free and lists its keys."""
+    command = [word for word in without_seed(command) if word != "--headless-check"]
+    for points in ((640, 480), (1920, 1080)):
+        window = Window("%dx%d" % points, points, 100, interface="100")
+        shown = show(command, None, window, "the keys panel and the chat line",
+                     [*SKIRMISH, PANEL, ENTER, [], []])
+        line = re.search(r"^Console line at (\d+),(\d+) size (\d+)x(\d+)$", shown.report, re.M)
+        if not line:
+            shown.fail("Enter did not open the chat line")
+        panels = [place for name, *_, place in shown.dialogs if "keys-overlay" in name]
+        if not panels:
+            shown.fail("the panel does not show")
+        _, top, _, down = (int(word) for word in panels[-1].split())
+        if top + down > int(line[2]):
+            shown.fail(f"the panel ends at {top + down}, over the line at {line[2]}")
+        if "Send chat" not in shown.report:
+            shown.fail("the panel does not list the chat line's keys")
+        print(f"{shown.name}: the panel ends at {top + down}, the line begins at {line[2]}")
+
+
 def keys_panel(command):
     """Open the keys panel over a running battle, and close it every way.
 
@@ -445,7 +491,8 @@ esac
 def main(command):
     """Run the battles, two at a time."""
     parts = [no_layout, chosen_layout, named_for_one_run, used_from_the_library, edited_keys,
-             keys_panel, keys_panel_by_pad, game_names]
+             keys_panel, keys_panel_by_pad, game_names, only_kingdoms_commands,
+             panel_over_the_chat_line]
     # Elsewhere the system's own dialog asks, and nobody would answer it.
     if sys.platform.startswith("linux"):
         parts.append(chosen_files)

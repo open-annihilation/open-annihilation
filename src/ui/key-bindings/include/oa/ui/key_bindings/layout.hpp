@@ -74,6 +74,17 @@ enum class PointerScheme {
     left_click,  ///< the left button commands, where an action has that default
 };
 
+/// What a game does with an action of the registry.
+enum class ActionUse : uint8_t {
+    none,  ///< nothing answers it there, so no resolution has it
+    fixed, ///< the game reads its default keys itself, so no layout moves it
+    bound, ///< the game answers whatever keys a layout gives it
+};
+
+/// Tells what a game does with one action. Null is a game that answers every
+/// action by its bindings.
+using ActionUseHook = ActionUse (*)(void* context, std::string_view action);
+
 /// Everything resolution is allowed to read.
 struct ResolveInput {
     Base base{Base::oa_default}; ///< which base to start from
@@ -90,6 +101,11 @@ struct ResolveInput {
     bool number_keys_select_groups{}; ///< 3.1c's SwitchAlt, applied last and not stored
     Platform platform{};              ///< which key Primary means
     const KeyboardMap* keyboard{};    ///< the map a letter and a place are compared on
+    /// What the game does with each action. An action it does not have is left
+    /// out as an unknown hack's is: it takes no key, and a layout that names it
+    /// binds nothing. A layout's keys for a fixed action are passed over.
+    ActionUseHook action_use{};
+    void* action_context{}; ///< passed to `action_use`
 };
 
 /// One chord of a resolved action, and the step that bound it.
@@ -123,6 +139,7 @@ struct Bound {
     uint32_t contexts{};                            ///< context bits, after a hack's change
     uint32_t when{};                                ///< condition bits, after a hack's change
     bool hack{};                      ///< exists, or was changed, because a hack is on
+    bool fixed{};                     ///< the game reads these keys itself (`ActionUse::fixed`)
     std::vector<BoundChord> chords{}; ///< the chords it kept, at most four
 };
 

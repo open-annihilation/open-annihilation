@@ -378,6 +378,13 @@ struct GameSurface {
     /// never moves.
     uint64_t (*own_keys_generation)(void* context){};
 
+    /// Tells what the game does with an action of the registry. The keys it
+    /// plays by, the key editor and the keys overlay are all resolved with it,
+    /// so they name the same actions: one the game does not have is in none of
+    /// them, and one whose keys the game reads itself cannot be moved. Null is
+    /// a game that answers every action by its bindings.
+    oa::ui::key_bindings::ActionUse (*action_use)(void* context, std::string_view action){};
+
     /// What is open in the game now, which a binding's contexts are tested by.
     /// Null is nothing open: no binding answers.
     oa::ui::key_bindings::Contexts (*key_contexts)(void* context){};

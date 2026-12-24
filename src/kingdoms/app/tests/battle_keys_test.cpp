@@ -703,6 +703,74 @@ void named_actions(const console::UnitKeys& table) {
     OA_CHECK(name_of("order.attack").empty());
 }
 
+/// Every action the bindings name is one Kingdoms answers. Each that a layout
+/// moves is bound to J here and must run a command, apart from those the
+/// camera and the engine's own screens read, which are named one by one: a new
+/// one has to be given to what answers it first. The key editor and the keys
+/// panel list these bindings and no others.
+///
+/// @param table the key table
+void every_listed_action_is_answered(const console::UnitKeys& table) {
+    static const std::set<std::string_view> read_elsewhere{
+        "camera.classic-view",
+        "camera.unlocked",
+        "camera.zoom-in",
+        "camera.zoom-in-key",
+        "camera.zoom-out",
+        "camera.zoom-out-key",
+        "camera.zoom-reset",
+        "pointer.camera-orbit",
+        "pointer.camera-pan",
+        "pointer.pan",
+        "ui.keys-overlay",
+        "ui.settings",
+    };
+    const Battle stock(table);
+    std::set<std::string_view> elsewhere, screens;
+    std::size_t moved = 0;
+    for (const auto& bound : stock.battle->bindings().actions) {
+        const std::string_view id = bound.id;
+        if (bound.fixed) {
+            OA_CHECK(!bound.chords.empty());
+            continue;
+        }
+        if (id.starts_with("ui.screen-")) {
+            screens.insert(id);
+            continue;
+        }
+        if (read_elsewhere.contains(id)) {
+            elsewhere.insert(id);
+            continue;
+        }
+        Battle battle(table, {{bound.id.c_str(), "J"}});
+        const bool answered = !battle.press(letter('j')).empty();
+        if (!answered)
+            std::fprintf(stderr, "%s is listed and nothing answers it\n", bound.id.c_str());
+        OA_CHECK(answered);
+        ++moved;
+    }
+    OA_CHECK(elsewhere == read_elsewhere);
+    OA_CHECK(!screens.empty());
+    OA_CHECK(moved > 40);
+
+    // What only Total Annihilation has.
+    for (const auto& bound : stock.battle->bindings().actions) {
+        const std::string_view id = bound.id;
+        const bool other_game = id.starts_with("photo.") || id.starts_with("watch.") ||
+                                id == "game.photo-mode" || id == "select.clear" ||
+                                id == "chat.open-allies" || id == "ui.hud-focus" ||
+                                id == "game.options-dialog" || id == "ui.quit";
+        if (other_game)
+            std::fprintf(stderr, "%s is listed\n", bound.id.c_str());
+        OA_CHECK(!other_game);
+    }
+
+    // A layout that names one of them takes no key from Kingdoms' commands.
+    Battle layout(table, {{"photo.capture", "M"}, {"chat.open", "S"}});
+    OA_CHECK(layout.press(letter('m')) == "UnitCommand Move");
+    OA_CHECK(layout.press(letter('s')) == "UnitCommand Stop");
+}
+
 /// Adds a row; the rows go in by rising number.
 void add(console::UnitKeys& table, int32_t code, const char* command) {
     auto& row = table.rows[table.count++];
@@ -752,6 +820,7 @@ int main(int argc, char** argv) {
     }
     every_press(*table, installed);
     moved_actions(*table);
+    every_listed_action_is_answered(*table);
     held_keys(*table);
     return oa::test::check_exit_status();
 }

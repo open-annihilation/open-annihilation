@@ -72,27 +72,6 @@ constexpr int32_t panel_rows = 48;
 constexpr int32_t shift_key = 0x198;
 constexpr int32_t control_key = 0x199;
 
-/// The camera actions whose chords the battle reads.
-constexpr std::array<std::string_view, 17> camera_actions{
-    "pointer.camera-orbit",
-    "camera.zoom-in",
-    "camera.zoom-out",
-    "camera.classic-view",
-    "camera.unlocked",
-    "camera.zoom-in-key",
-    "camera.zoom-out-key",
-    "camera.zoom-reset",
-    "camera.next-report",
-    "camera.bookmark-set-1",
-    "camera.bookmark-set-2",
-    "camera.bookmark-set-3",
-    "camera.bookmark-set-4",
-    "camera.bookmark-go-1",
-    "camera.bookmark-go-2",
-    "camera.bookmark-go-3",
-    "camera.bookmark-go-4",
-};
-
 [[nodiscard]] match_calls::Setup& setup_of(void* context) {
     return *static_cast<match_calls::Setup*>(context);
 }
@@ -1059,10 +1038,6 @@ bool battle_pointer_mapped(const Setup& state) {
 }
 
 } // namespace match_calls
-
-bool camera_reads(std::string_view action) {
-    return std::find(camera_actions.begin(), camera_actions.end(), action) != camera_actions.end();
-}
 
 bool battle_camera_ready(const LiveBattle& battle) {
     return battle.state && battle.state->camera;

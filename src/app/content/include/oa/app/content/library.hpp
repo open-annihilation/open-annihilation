@@ -306,6 +306,10 @@ struct KeyReading {
     oa::ui::key_bindings::Layout game{}; ///< the game's own key table (GameSurface::own_keys)
     oa::ui::key_bindings::ModData mod{}; ///< the played mod's button keys and letters
     bool left_click{false};              ///< the player uses the left-click interface
+    /// What the game does with each action (GameSurface::action_use). An action
+    /// it does not have is in no list of moved commands.
+    oa::ui::key_bindings::ActionUseHook action_use{};
+    void* action_context{}; ///< passed to `action_use`
 };
 
 /// Works out what USE would move, from the layout in use to another, with

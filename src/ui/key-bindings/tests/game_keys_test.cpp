@@ -617,10 +617,45 @@ void a_table_key_matches_exactly() {
     );
 }
 
+/// A game that has no photo mode, and opens its chat line by a set key.
+///
+/// @param action the action
+/// @return what the game does with it
+keys::ActionUse use_of(void*, std::string_view action) {
+    if (action.starts_with("photo."))
+        return keys::ActionUse::none;
+    return action == "chat.open" ? keys::ActionUse::fixed : keys::ActionUse::bound;
+}
+
+/// An action the game does not have is in no resolution and takes no key, not
+/// even from a layout that names it. One whose keys the game reads itself keeps
+/// them under every layout.
+void only_the_games_actions_are_resolved() {
+    const keys::KeyboardMap us = keys::KeyboardMap::us();
+    keys::Layout own;
+    own.bindings.push_back(binding("photo.capture", {"M"}));
+    own.bindings.push_back(binding("chat.open", {"J"}));
+    keys::ResolveInput input = fresh(us);
+    input.own = &own;
+    const Resolved every = keys::resolve(input);
+    OA_CHECK(find_bound(every, "photo.capture") != nullptr);
+    OA_CHECK(chords_are(every, "chat.open", {"J"}));
+
+    input.action_use = use_of;
+    const Resolved some = keys::resolve(input);
+    for (const Bound& bound : some.actions)
+        OA_CHECK(!bound.id.starts_with("photo.") && bound.fixed == (bound.id == "chat.open"));
+    OA_CHECK(some.unknown.empty());
+    OA_CHECK(chords_are(some, "order.move", {"M"}));
+    OA_CHECK(chords_are(some, "chat.open", {"Enter"}));
+    OA_CHECK(bound_by(some, "chat.open", Step::base));
+}
+
 } // namespace
 
 int main() {
     steps_apply_in_order();
+    only_the_games_actions_are_resolved();
     table_takes_its_keys_from_the_defaults();
     later_steps_take_a_key_from_the_table();
     primary_is_the_key_the_platform_presses();

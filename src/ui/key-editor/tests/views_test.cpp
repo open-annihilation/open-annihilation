@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -490,6 +491,61 @@ void mouse_schemes() {
     OA_CHECK(playing_role(editor::mouse_table(draft, draft.scheme()), "Left", "Command"));
 }
 
+/// The mouse page has a place for each thing the game's own actions point at. A
+/// game without photo mode and a whiteboard has neither place, free or not.
+void mouse_places_are_the_games() {
+    const auto places = [](const editor::Editor& model) {
+        std::set<std::string> ids;
+        for (const auto scheme :
+             {keys::PointerScheme::right_click, keys::PointerScheme::left_click})
+            for (const editor::RoleLine& line : editor::mouse_table(model, scheme))
+                ids.insert(line.place_id);
+        return ids;
+    };
+    // The whiteboard is an option of the game that is off here.
+    const std::set<std::string> every = places(editor::Editor(stock_inputs()));
+    OA_CHECK(every.contains("photo") && every.contains("whiteboard"));
+    editor::EditorInputs inputs = stock_inputs();
+    inputs.action_use = [](void*, std::string_view action) {
+        return action.starts_with("photo.") || action.starts_with("whiteboard.")
+                   ? keys::ActionUse::none
+                   : keys::ActionUse::bound;
+    };
+    OA_CHECK(
+        places(editor::Editor(std::move(inputs))) ==
+        std::set<std::string>({"playing", "minimap", "build-button"})
+    );
+}
+
+/// A role whose button the game reads itself is marked as fixed, and a press on
+/// its row or its button opens no capture. The other roles can be changed.
+void a_fixed_mouse_role_opens_no_capture() {
+    editor::EditorInputs inputs = stock_inputs();
+    inputs.action_use = [](void*, std::string_view action) {
+        return action == "pointer.command" ? keys::ActionUse::fixed : keys::ActionUse::bound;
+    };
+    Board board(std::move(inputs));
+    board.state.view = editor::View::mouse;
+    board.show();
+    const auto press_role = [&](std::string_view role) {
+        std::string row;
+        for (const kit::Control& control : board.list.controls)
+            if (control.name.starts_with(editor::name_mouse_table_prefix) &&
+                control.text.ends_with(" · " + std::string(role)))
+                row = control.name;
+        board.click(row);
+    };
+    for (const editor::RoleLine& line : editor::mouse_table(board.model, board.model.scheme()))
+        OA_CHECK((line.mark == kit::KeyMark::fixed) == (line.action == "pointer.command"));
+    press_role("Command");
+    OA_CHECK(board.state.prompt == editor::Prompt::none);
+    OA_CHECK(board.state.selected == "pointer.command");
+    board.click("key-editor.mouse.mouse-right");
+    OA_CHECK(board.state.prompt == editor::Prompt::none);
+    press_role("Select");
+    OA_CHECK(board.state.prompt == editor::Prompt::capture);
+}
+
 /// Each mouse button reads as its roles to automation, at Large and at
 /// Compact, as a key reads as its legend: Left as Select, Right as Command.
 void mouse_buttons_read_their_roles() {
@@ -641,6 +697,8 @@ int main() {
     labels_and_layers();
     clicks();
     mouse_schemes();
+    mouse_places_are_the_games();
+    a_fixed_mouse_role_opens_no_capture();
     mouse_buttons_read_their_roles();
     find_outlines_attack();
     speed_keys_on_azerty();

@@ -114,6 +114,25 @@ struct TableRow {
     const oa::ui::key_bindings::BoundChord& chord
 );
 
+/// Tells whether a battle's camera reads the keys of an action.
+///
+/// @param action the action's id
+/// @return true for the actions of the camera Kingdoms has
+[[nodiscard]] bool camera_reads(std::string_view action);
+
+/// Tells what Kingdoms does with an action of the registry.
+///
+/// The battle's commands, its camera's and the engine's own screens answer the
+/// keys a layout gives them. The battle reads the keys of some others itself:
+/// the arrows, Escape, Enter, the held modifiers and the mouse buttons. What
+/// only Total Annihilation has, Kingdoms does not.
+///
+/// @param rows the installed table's rows, which spell the tags units are selected by
+/// @param action the action
+/// @return how the action's keys are answered, if they are
+[[nodiscard]] oa::ui::key_bindings::ActionUse
+action_use(std::span<const TableRow> rows, std::string_view action);
+
 /// What the battle does with one key.
 struct KeyAnswer {
     bool taken{};       ///< the key means something here, so nothing else reads it

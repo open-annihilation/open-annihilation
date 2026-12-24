@@ -590,6 +590,8 @@ FirstChords first_chords(const LayoutWithOwn& layout, const KeyReading& reading)
     input.platform = shown_key_platform();
     input.keyboard = &map;
     input.mod = &reading.mod;
+    input.action_use = reading.action_use;
+    input.action_context = reading.action_context;
     const oa::ui::key_bindings::Resolved resolved = oa::ui::key_bindings::resolve(input);
     FirstChords firsts;
     for (const oa::ui::key_bindings::Bound& bound : resolved.actions) {

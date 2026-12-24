@@ -10,6 +10,7 @@
 #include "oa/ui/key_bindings/chord.hpp"
 #include "oa/ui/key_bindings/layout.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -259,6 +260,22 @@ bool better_role(const Role& role, const Role& best) noexcept {
     return false;
 }
 
+/// Reports whether the game has an action for a place, an option of the game
+/// that is off among them.
+///
+/// @param place the place
+/// @param input the editor's resolution input
+/// @return false for a place that nothing in the game points at
+bool place_in_game(const PlaceWant& place, const keys::ResolveInput& input) {
+    return std::ranges::any_of(acts::actions(), [&](const acts::Action& action) {
+        const bool here = place.photo_only
+                              ? photo_alone(action.context)
+                              : action.target == place.target && !photo_alone(action.context);
+        return here && (input.action_use == nullptr ||
+                        input.action_use(input.action_context, action.id) != keys::ActionUse::none);
+    });
+}
+
 } // namespace
 
 kit::MouseLook mouse_look(const Editor& editor, keys::PointerScheme scheme) {
@@ -389,12 +406,14 @@ std::vector<RoleLine> mouse_table(const Editor& editor, keys::PointerScheme sche
                 line.action = action.id;
                 line.chord = chord.chord;
                 line.has_chord = true;
-                if (chord.step == keys::Step::own)
+                if (action.fixed)
+                    line.mark = kit::KeyMark::fixed;
+                else if (chord.step == keys::Step::own)
                     line.mark = kit::KeyMark::changed;
                 rows.push_back(std::move(line));
             }
         }
-        if (rows.size() == before) {
+        if (rows.size() == before && place_in_game(place, editor.resolve_input())) {
             RoleLine empty;
             empty.place = show(hooks, place.word);
             empty.place_id = std::string(place.id);

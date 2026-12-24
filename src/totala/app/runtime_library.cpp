@@ -1542,6 +1542,8 @@ Runtime::LibraryHost& Runtime::library_host() {
                 if (surface.own_keys != nullptr)
                     surface.own_keys(surface.context, own_keys);
                 reading.game = std::move(own_keys.table);
+                reading.action_use = surface.action_use;
+                reading.action_context = surface.context;
             }
             reading.mod = key_mod_data();
             reading.left_click = pointer_interface_is_left_click();

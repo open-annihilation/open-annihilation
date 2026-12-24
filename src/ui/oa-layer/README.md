@@ -39,7 +39,8 @@ Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
   and the `KeyEditorHost` a game fills for it: its two records, its
   `KeyResolver`, its Keys folder, and what only it stores. The editor reads
   the installed layouts, resolves its draft over the game's own key table
-  (`GameSurface::own_keys`), writes a save into the Keys folder and has the
+  (`GameSurface::own_keys`) with the actions the game has
+  (`GameSurface::action_use`), writes a save into the Keys folder and has the
   game load its layouts again.
 - `oa/ui/oa_layer/key_use.hpp`: USE on a key layout in the Library, for every
   game. `apply_key_use` does what the question's answer says and returns what

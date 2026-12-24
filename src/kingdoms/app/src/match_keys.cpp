@@ -12,6 +12,7 @@
 #include "oa/ui/key_editor/text.hpp"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <utility>
 
@@ -87,6 +88,27 @@ constexpr NumberedAction numbered_actions[] = {
     {"RetrieveSquadAdd", "group.add-", 9},
     {"MapBookmarkStore", "camera.bookmark-set-", 4},
     {"MapBookmarkRetrieve", "camera.bookmark-go-", 4},
+};
+
+/// The camera actions whose chords the battle reads.
+constexpr std::array<std::string_view, 17> camera_actions{
+    "pointer.camera-orbit",
+    "camera.zoom-in",
+    "camera.zoom-out",
+    "camera.classic-view",
+    "camera.unlocked",
+    "camera.zoom-in-key",
+    "camera.zoom-out-key",
+    "camera.zoom-reset",
+    "camera.next-report",
+    "camera.bookmark-set-1",
+    "camera.bookmark-set-2",
+    "camera.bookmark-set-3",
+    "camera.bookmark-set-4",
+    "camera.bookmark-go-1",
+    "camera.bookmark-go-2",
+    "camera.bookmark-go-3",
+    "camera.bookmark-go-4",
 };
 
 constexpr std::string_view select_command = "SelectUnits";
@@ -352,6 +374,46 @@ std::string battle_command(
     return plain;
 }
 
+bool camera_reads(std::string_view action) {
+    return std::ranges::find(camera_actions, action) != camera_actions.end();
+}
+
+input::ActionUse action_use(std::span<const TableRow> rows, std::string_view action) {
+    using input::ActionUse;
+    // The battle reads the keys of these itself, so a layout does not move them.
+    static constexpr std::string_view fixed[] = {
+        "camera.pan-up",
+        "camera.pan-down",
+        "camera.pan-left",
+        "camera.pan-right",
+        "game.back",
+        "chat.open",
+        "chat.send",
+        "chat.cancel",
+        "order.queue-modifier",
+        "order.force-modifier",
+        "select.add-modifier",
+        "build.queue-modifier",
+        "build.add",
+        "build.remove",
+        "pointer.select",
+        "pointer.command",
+        "pointer.minimap-jump",
+        "pointer.minimap-scroll",
+        "ui.full-screen",
+    };
+    if (std::ranges::find(fixed, action) != std::end(fixed))
+        return ActionUse::fixed;
+    // The shared camera reads the two pans, and the engine's layer the others.
+    static constexpr std::string_view shared[] = {
+        "pointer.pan", "pointer.camera-pan", "ui.keys-overlay", "ui.settings"
+    };
+    const bool answered = std::ranges::find(shared, action) != std::end(shared) ||
+                          action.starts_with("ui.screen-") || camera_reads(action) ||
+                          !plain_command(rows, action).empty();
+    return answered ? ActionUse::bound : ActionUse::none;
+}
+
 void BattleKeys::use(
     input::LoadedKeys loaded,
     input::Platform platform,
@@ -371,6 +433,9 @@ void BattleKeys::use(
         auto keys = game_keys(static_cast<BattleKeys*>(context)->rows_);
         layout = std::move(keys.table);
         menus = std::move(keys.menus);
+    };
+    facts.action_use = [](void* context, std::string_view action) {
+        return app::action_use(static_cast<BattleKeys*>(context)->rows_, action);
     };
     facts.now_ms = now_ms_;
     (void)resolver_.update(facts);

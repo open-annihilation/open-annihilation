@@ -89,6 +89,7 @@ struct Listed {
     std::vector<keys::Chord> chords{};
     std::vector<keys::Step> steps{};
     bool read_only{false};
+    bool of_game{false}; ///< the game reads its keys itself
     bool changed{false};
     bool latchable{false};
     bool confirmable{false};
@@ -982,7 +983,9 @@ Listed list_bound(
     } else {
         listed.name = bound.id;
     }
-    listed.changed = draft_names(own, bound.id);
+    listed.of_game = bound.fixed;
+    listed.read_only = bound.fixed;
+    listed.changed = !bound.fixed && draft_names(own, bound.id);
     listed.latch_on = listed.latchable && latch_is_on(effective, bound.id);
     listed.confirm_on = listed.confirmable && confirm_is_on(effective, bound.id);
     const acts::Kind kind = kind_of(bound);
@@ -995,7 +998,7 @@ Listed list_bound(
         in_clash(clashes, bound.id),
         listed.chords.empty(),
         listed.changed,
-        bound.entry != nullptr && bound.entry->fixed
+        bound.fixed || (bound.entry != nullptr && bound.entry->fixed)
     );
     std::vector<std::string> aside;
     if (kind == acts::Kind::hold)
@@ -1211,6 +1214,8 @@ std::vector<Listed> build_list(
     input.game = &inputs.game;
     input.chosen = has_chosen ? &chosen.layout : nullptr;
     input.mod = &inputs.mod;
+    input.action_use = inputs.action_use;
+    input.action_context = inputs.action_context;
     input.own = &own;
     input.hacks_on = inputs.hacks_on;
     input.scheme = inputs.scheme;
@@ -1349,7 +1354,7 @@ const Listed* find_listed(const std::vector<Listed>& rows, std::string_view id) 
 /// @return true when the row is read only
 bool unknown_row(const std::vector<Listed>& rows, std::string_view id) {
     const Listed* listed = find_listed(rows, id);
-    return listed != nullptr && listed->read_only;
+    return listed != nullptr && listed->read_only && !listed->of_game;
 }
 
 /// Replaces or appends one draft binding.
@@ -1484,6 +1489,8 @@ keys::ResolveInput Editor::resolve_input() const {
     input.game = &inputs_.game;
     input.chosen = has_chosen_ ? &chosen_.layout : nullptr;
     input.mod = &inputs_.mod;
+    input.action_use = inputs_.action_use;
+    input.action_context = inputs_.action_context;
     input.own = &own_;
     input.hacks_on = inputs_.hacks_on;
     input.scheme = inputs_.scheme;
@@ -1768,8 +1775,10 @@ categories_of(const std::vector<Listed>& listed, const EditorInputs& inputs) {
     }
     add("common", common, false);
     for (const AreaRow& area : kAreas) {
-        if (area.main)
-            add(std::string(area.id), count_of(area.id), false);
+        const std::size_t count = count_of(area.id);
+        // A game that has none of an area's actions has no such area.
+        if (area.main && count > 0)
+            add(std::string(area.id), count, false);
     }
     std::vector<std::string> hacks;
     for (const std::string_view hack : acts::hack_ids()) {
@@ -2006,7 +2015,7 @@ Details Editor::details(std::string_view id) const {
         ChordDetail chord;
         chord.chord = row->chords[index];
         chord.step = index < row->steps.size() ? row->steps[index] : keys::Step::base;
-        chord.fixed = fixed_escape(*row, chord.chord, inputs_.keyboard);
+        chord.fixed = row->of_game || fixed_escape(*row, chord.chord, inputs_.keyboard);
         chord.removable = !row->read_only && !chord.fixed;
         chord.explanation = explain_chord(
             inputs_.text, chord.chord, inputs_.keyboard, inputs_.platform, chord.step
@@ -2566,6 +2575,20 @@ std::vector<GameRow> Editor::game_rows_losing(std::string_view id, const keys::C
         if (row.action.empty() && keys::layers_meet(mine, row.contexts))
             add(row.name, row.chord);
     return losing;
+}
+
+std::string Editor::game_reads(std::string_view id, const keys::Chord& chord) const {
+    const std::shared_ptr<const InUse> kept_now = in_use();
+    const keys::Resolved& resolved = kept_now->resolved;
+    const uint32_t mine = contexts_in(resolved, id);
+    for (const keys::Bound& bound : resolved.actions) {
+        if (!bound.fixed || bound.id == id || !keys::layers_meet(mine, bound.contexts))
+            continue;
+        for (const keys::BoundChord& held : bound.chords)
+            if (chords_match(held.chord, chord, inputs_.keyboard, inputs_.platform))
+                return bound.id;
+    }
+    return {};
 }
 
 std::vector<GameRow> Editor::game_rows_lost(std::string_view id) const {

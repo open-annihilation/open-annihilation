@@ -631,6 +631,11 @@ GameSurface Runtime::game_surface() {
     game.own_keys_generation = [](void* context) {
         return runtime_of(context).own_keys_generation();
     };
+    game.action_use = [](void*, std::string_view action) {
+        // The system asks the program to quit; no key of the game does.
+        return action == "ui.quit" ? ui::key_bindings::ActionUse::none
+                                   : ui::key_bindings::ActionUse::bound;
+    };
     game.key_contexts = [](void* context) { return runtime_of(context).input_contexts(); };
     game.library_facts = [](void* context, LibraryFacts& facts) {
         runtime_of(context).fill_library_facts(facts);

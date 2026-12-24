@@ -1407,9 +1407,32 @@ void well_not_the_buttons() {
     }
 }
 
+/// A key the game reads itself is refused for every action it would meet: it
+/// would go on doing both.
+void a_key_the_game_reads_is_refused() {
+    const auto enter_for_attack = [](keys::ActionUseHook use) {
+        editor::EditorInputs inputs = editor_fixture();
+        inputs.action_use = use;
+        editor::Editor model(std::move(inputs));
+        editor::Capture attack = begin("order.attack");
+        editor::capture_key(attack, model, key_event("Enter", 0x0D, 0, 1000, true));
+        return editor::capture_status(model, attack);
+    };
+    expect(!enter_for_attack(nullptr).refused, "Enter was refused where a layout moves it");
+    const editor::CaptureStatus refused = enter_for_attack([](void*, std::string_view action) {
+        return action == "chat.open" ? keys::ActionUse::fixed : keys::ActionUse::bound;
+    });
+    expect(refused.refused && !refused.ok_enabled, "Enter was taken from the chat line");
+    expect(
+        refused.line.find("opens the chat line") != std::string::npos,
+        "the refusal did not say what Enter does: " + refused.line
+    );
+}
+
 } // namespace
 
 int main() {
+    a_key_the_game_reads_is_refused();
     held_modifier_then_key();
     button_and_wheel();
     wheel_with_modifiers();

@@ -525,6 +525,16 @@ CaptureStatus capture_status(const Editor& editor, const Capture& capture) {
             fill(show(editor.text(), words::always_fixed), {{"description", description}});
         return status;
     }
+    // So is a key the game reads itself: it would go on doing both.
+    if (const std::string reads = editor.game_reads(capture.action, chord); !reads.empty()) {
+        status.refused = true;
+        status.ok_enabled = false;
+        status.line = fill(
+            show(editor.text(), words::always_fixed),
+            {{"description", lower_first(editor.details(reads).description)}}
+        );
+        return status;
+    }
     std::vector<std::string> game_rows;
     for (const GameRow& row : editor.game_rows_losing(capture.action, chord))
         game_rows.push_back(row.name);
