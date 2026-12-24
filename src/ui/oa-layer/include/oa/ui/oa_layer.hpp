@@ -2532,8 +2532,11 @@ class NoticeScreen final : public LayerScreen {
     /// @return the screen
     [[nodiscard]] GameScreen over() const noexcept { return over_; }
 
-    /// Shows the notice on any menu screen. It still shows in no match.
+    /// Shows the notice on any menu screen.
     void show_on_any_menu() noexcept { any_menu_ = true; }
+
+    /// Allows the notice over a match, as when the Library opens a replay file.
+    void show_over_match() noexcept { over_match_ = true; }
 
     /// Returns the notice's word (kit::notice_word_of): "notice" unless it
     /// gives its own.
@@ -2548,8 +2551,8 @@ class NoticeScreen final : public LayerScreen {
     /// makes it at that width, over its own screen of the game.
     ///
     /// @param view what the screen is placed on
-    /// @return its place; empty in a match, over another screen unless it shows
-    ///     on any menu, or without fonts
+    /// @return its place; empty in a match unless it shows over the match,
+    ///     over another screen unless it shows on any menu, or without fonts
     [[nodiscard]] LayerPlacement placement(const LayerView& view) const override;
 
     /// Lays the notice out at the view's size class (kit::Notice::size_class).
@@ -2647,7 +2650,8 @@ class NoticeScreen final : public LayerScreen {
     oa::ui::kit::Notice notice_; ///< the notice
     Host host_;                  ///< what its host does
     uint64_t revision_{};        ///< counts the changes to its look
-    bool any_menu_{};            ///< shows on any menu, never in a match
+    bool any_menu_{};            ///< shows on any menu
+    bool over_match_{};          ///< shows over the match as well
 };
 
 /// A work dialog of Open Annihilation's own (kit::WorkDialog) as a screen of

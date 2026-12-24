@@ -1836,9 +1836,9 @@ int32_t NoticeScreen::shown_height() const {
 }
 
 LayerPlacement NoticeScreen::placement(const LayerView& view) const {
-    if (view.match || layer_.screen_fonts() == nullptr)
+    if (layer_.screen_fonts() == nullptr)
         return {};
-    if (!any_menu_ && view.game_screen != over_)
+    if (view.match ? !over_match_ : (!any_menu_ && view.game_screen != over_))
         return {};
     // As tall as its text makes it at the view's class.
     kit::Notice sized = notice_;
@@ -2777,9 +2777,11 @@ void OaLayer::show_replay_notice(std::string paragraph) {
     told.title = std::string(oa::data::languages::interface_text("REPLAYS"));
     told.paragraphs.push_back({std::move(paragraph), false});
     told.word = "replay-import";
-    push(
-        std::make_unique<NoticeScreen>(*this, game_screen(), std::move(told), NoticeScreen::Host{})
-    );
+    auto screen =
+        std::make_unique<NoticeScreen>(*this, game_screen(), std::move(told), NoticeScreen::Host{});
+    if (in_match() && find(library_screen_name) != nullptr)
+        screen->show_over_match();
+    push(std::move(screen));
 }
 
 void OaLayer::show_when_free(std::unique_ptr<LayerScreen> screen) {

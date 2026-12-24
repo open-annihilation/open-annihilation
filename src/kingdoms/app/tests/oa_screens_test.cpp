@@ -1338,8 +1338,8 @@ void the_library_plays_a_package() {
     game_switch::set_switch_hooks({});
 }
 
-/// A battle's Library lists every tab, and says why its games are locked.
-void a_battles_library_locks_the_games() {
+/// A battle's Library locks Games and keeps Replays open under an import notice.
+void a_battles_library() {
     Shell shell("oa-screens-match-library", {});
     Run run;
     run.preview("f2menusingleplayer");
@@ -1350,6 +1350,17 @@ void a_battles_library_locks_the_games() {
     OA_CHECK(run.screens.screen_line() == "oa_library Switch games from the main menu.");
     OA_CHECK(run.probe.press("library.tab.games"));
     OA_CHECK(run.probe.shows("Switch games from the main menu."));
+
+    OA_CHECK(run.probe.press("library.tab.replays"));
+    OA_CHECK(run.checked("library.tab.replays"));
+    auto& layer = run.probe.layer();
+    layer.show_replay_notice("Added abnar's terrace to Replays");
+    const auto notice = run.probe.place().shown;
+    OA_CHECK(notice.width > 0 && notice.height > 0);
+    OA_CHECK(run.probe.shows("Added abnar's terrace to Replays"));
+    OA_CHECK(run.probe.key(keys::escape));
+    OA_CHECK(layer.find("replay-import") == nullptr);
+    OA_CHECK(run.shows("oa_library") && run.checked("library.tab.replays"));
 }
 
 /// Uninstall asks first, and Cancel leaves the package in place. A mod being
@@ -1744,7 +1755,7 @@ int main() {
     the_library_button_counts_the_packages();
     settings_lists_the_librarys_mods();
     the_library_plays_a_package();
-    a_battles_library_locks_the_games();
+    a_battles_library();
     uninstall_asks_first();
     a_language_changes_the_menus_words();
     a_language_shows_as_it_is_chosen();

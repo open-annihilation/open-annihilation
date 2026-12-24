@@ -36,6 +36,11 @@ struct OaScreensProbe {
     /// test that plays them again into the running game sets it.
     std::function<void(int32_t x, int32_t y, int32_t notches)> record{};
 
+    /// Returns the layer that hosts the open screens.
+    ///
+    /// @return the run's layer
+    [[nodiscard]] oa::ui::oa_layer::OaLayer& layer() const { return *screens.layer_; }
+
     /// Returns what the top screen shows.
     ///
     /// @return its display list; empty while none is open
