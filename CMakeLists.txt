@@ -1927,6 +1927,7 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_kingdoms_game_files.py"
           $<TARGET_FILE:oa-game> --game kingdoms)
         set_tests_properties(native-kingdoms-game-files PROPERTIES TIMEOUT 600)
+        oa_kingdoms_hosting_checks(native-kingdoms-game-files)
         oa_add_kingdoms_native_check(native-kingdoms-brain-match ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_kingdoms_brain_match.py"
           --native $<TARGET_FILE:oa-game> --game kingdoms)

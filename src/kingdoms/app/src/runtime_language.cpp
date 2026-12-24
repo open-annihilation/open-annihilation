@@ -87,7 +87,7 @@ void offer_language_packs(const Runtime& runtime) {
             runtime.mod_folder / std::string(oa::data::languages::mod_languages_folder)
         );
     folders.push_back(
-        oa::platform::preferences::default_user_folder() /
+        unnamed_user_folder(runtime.launch ? runtime.launch->preferences_file : std::nullopt) /
         std::string(oa::data::languages::player_languages_folder)
     );
     std::vector<oa::data::languages::OfferedLanguagePack> kept;

@@ -208,7 +208,8 @@ void test_pages(const fs::path& atlas) {
         std::fprintf(stderr, "prepare: %s\n", first.problem.c_str());
     OA_CHECK(first.ok);
     OA_CHECK(first.rewritten);
-    OA_CHECK(first.index == dest / "index.html");
+    // The pages' path has its links followed: macOS's temporary folder is behind one.
+    OA_CHECK(first.index == fs::weakly_canonical(dest) / "index.html");
     const oa::formats::atlas::Prepared second = oa::formats::atlas::prepare(atlas, dest);
     OA_CHECK(second.ok);
     OA_CHECK(!second.rewritten);

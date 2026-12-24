@@ -36,7 +36,8 @@ def steps(scene):
 def run(game, scene, confirm, extra=(), second_save=False, pair=(), user_folder=False):
     with tempfile.TemporaryDirectory() as directory:
         home = Path(directory)
-        saves = home / "Documents" / "Open Annihilation" / "kingdoms" / "Saves"
+        # The folder of a run that names its preferences file is beside that file.
+        saves = home / "Open Annihilation" / "kingdoms" / "Saves"
         # --user-folder names the folder whose Saves the choosers list and write.
         user = ["--user-folder", str(home / "Chosen")] if user_folder else []
         if user_folder:

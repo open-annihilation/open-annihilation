@@ -129,6 +129,7 @@ if(BUILD_TESTING)
       set_property(TEST kingdoms-warroom-battles-data APPEND PROPERTY ENVIRONMENT
         "OA_KINGDOMS_BIND_ADDRESS=127.91.0.1")
     endif()
+    oa_kingdoms_hosting_checks(kingdoms-warroom-battles-data)
   endif()
 
   # Logs in to a live War Room when OA_BY_LIVE_SERVER, OA_BY_USER and
@@ -164,6 +165,7 @@ if(BUILD_TESTING)
             "OA_KINGDOMS_BIND_ADDRESS=127.92.0.1")
         endif()
       endif()
+      oa_kingdoms_hosting_checks(native-kingdoms-warroom-entry)
       oa_add_kingdoms_native_check(native-kingdoms-houses
         ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_houses.py"

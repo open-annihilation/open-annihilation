@@ -154,3 +154,17 @@ function(oa_add_kingdoms_native_check name)
   add_test(NAME ${name} COMMAND ${ARGN})
   set_property(TEST ${name} APPEND PROPERTY ENVIRONMENT "OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
 endfunction()
+
+# Makes the registered checks among these names, whose games host a network
+# game, take turns. One program at a time can listen for players on an address,
+# and only Linux gives each check an address of its own.
+function(oa_kingdoms_hosting_checks)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    return()
+  endif()
+  foreach(check IN LISTS ARGN)
+    if(TEST ${check})
+      set_property(TEST ${check} APPEND PROPERTY RESOURCE_LOCK kingdoms-host-port)
+    endif()
+  endforeach()
+endfunction()

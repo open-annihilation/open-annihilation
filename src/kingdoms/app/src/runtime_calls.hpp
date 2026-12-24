@@ -401,6 +401,11 @@ void bind_caller(Runtime& runtime);
 /// cannot be opened.
 bool open_caller(Runtime& runtime, std::string_view name, bool viewer);
 
+/// The player's Open Annihilation folder of a run that `--user-folder` gives none: beside the file
+/// `--preferences-file` named, else in the Documents folder.
+std::filesystem::path
+unnamed_user_folder(const std::optional<std::filesystem::path>& preferences_file);
+
 /// The folder the player's saved games are kept in: Saves in the folder `--user-folder` named,
 /// else Saves in the game's own folder inside the player's Open Annihilation folder.
 std::filesystem::path player_saves_folder(const Runtime& runtime, std::string_view game_id);

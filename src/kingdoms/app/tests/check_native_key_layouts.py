@@ -61,7 +61,8 @@ def held(pressed, *modifiers):
     return [one[0] for one in modifiers] + pressed + [one[1] for one in reversed(modifiers)]
 
 
-PANEL = held(key(47, 56), CTRL)
+# Ctrl+/, and Cmd+/ on a Mac.
+PANEL = held(key(47, 56), key(1073742051, 227) if sys.platform == "darwin" else CTRL)
 
 
 def commands(report):

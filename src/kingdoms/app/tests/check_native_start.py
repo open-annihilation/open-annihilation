@@ -4,8 +4,8 @@
 
 """Run the game once and hold it to what a Kingdoms start must do.
 
-The game runs with the arguments after --, in a HOME of its own that is
-emptied first, so it reads and writes nothing of the user's, without the
+The game runs with the arguments after --, in a HOME of its own (on macOS
+CFFIXED_USER_HOME, which names the folders there) that is emptied first, so it reads and writes nothing of the user's, without the
 environment variables --unset names and with those --set gives. The check
 fails unless the exit status is --status, standard output is the whole of
 one of the --stdout files, but for the line naming the window's size, and
@@ -144,7 +144,7 @@ def main(argv=None):
         Path(args.absent).unlink(missing_ok=True)
     if args.picture:
         Path(args.picture).unlink(missing_ok=True)
-    environment = dict(os.environ, HOME=str(home))
+    environment = dict(os.environ, HOME=str(home), CFFIXED_USER_HOME=str(home))
     for name in args.unset:
         environment.pop(name, None)
     for pair in args.set:

@@ -1213,6 +1213,9 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-headless-click)
       set_tests_properties(native-kingdoms-headless-click PROPERTIES TIMEOUT 600)
     endif()
+    oa_kingdoms_hosting_checks(native-kingdoms-lan-match native-kingdoms-lan-computers
+      native-kingdoms-lan-failure native-kingdoms-lan-players native-kingdoms-lan-captures
+      native-kingdoms-headless-click)
 
     # Actual placement comes from the seeded pool and the filtered unit table.
     # A separate ground capture remains available before battle composition.
@@ -1248,8 +1251,9 @@ if(BUILD_TESTING)
     oa_add_kingdoms_native_check(native-kingdoms-campaign ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_campaign.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute)
+    # Some forty games one after another: three minutes on a quiet machine.
     if(TEST native-kingdoms-campaign)
-      set_tests_properties(native-kingdoms-campaign PROPERTIES TIMEOUT 300)
+      set_tests_properties(native-kingdoms-campaign PROPERTIES TIMEOUT 900)
     endif()
     # The first Darien chapter and a skirmish, each opened from the main menu,
     # under the peak resident memory measured for them on a 64-bit Linux build
@@ -1524,6 +1528,7 @@ Ticks run: 3000 of 3000.
         set_tests_properties(native-kingdoms-view-${view} PROPERTIES TIMEOUT 600)
       endif()
     endforeach()
+    oa_kingdoms_hosting_checks(native-kingdoms-view-network)
     # Openings of campaign missions beside the original game's traces.
     foreach(opening IN ITEMS sight yard effects height pose)
       oa_add_kingdoms_native_check(native-kingdoms-opening-${opening} ${Python3_EXECUTABLE}
@@ -1602,6 +1607,7 @@ Ticks run: 3000 of 3000.
     if(TEST native-kingdoms-battle-room)
       set_tests_properties(native-kingdoms-battle-room PROPERTIES TIMEOUT 600)
     endif()
+    oa_kingdoms_hosting_checks(native-kingdoms-battle-room)
     # Eight seats of 1500 units, from the room. The ceiling is on private memory, which
     # repeats to 8 KiB on a machine: the most measured on a 64-bit Linux build plus 4 MiB
     # (KiB). Resident memory also counts mapped program pages, which move by 2 MiB.
@@ -1631,6 +1637,7 @@ Ticks run: 3000 of 3000.
     if(TEST native-kingdoms-pickers)
       set_tests_properties(native-kingdoms-pickers PROPERTIES TIMEOUT 300 PROCESSORS 4)
     endif()
+    oa_kingdoms_hosting_checks(native-kingdoms-pickers)
     foreach(route IN ITEMS mind-control conversion both-computers)
       set(name native-kingdoms-skirmish-${route})
       oa_add_kingdoms_native_check(${name} ${Python3_EXECUTABLE}

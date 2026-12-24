@@ -119,7 +119,8 @@ def main(argv):
     home.mkdir(parents=True)
     root, script = pack(home)
     environment = environment_from(options)
-    environment["HOME"] = str(home)
+    # macOS finds the player's folders by the second name.
+    environment["HOME"] = environment["CFFIXED_USER_HOME"] = str(home)
     run = subprocess.run(
         [
             *command,

@@ -243,7 +243,8 @@ void loose_files(Sweep& sweep, const fs::path& root, const oa::AssetStore& store
             OA_CHECK(file.file_size() == 0);
             continue;
         }
-        if (mounted.contains(file.path()))
+        // A mounted archive's path has its links followed, and the installation may be behind one.
+        if (mounted.contains(fs::weakly_canonical(file.path())))
             continue;
         if (ext == ".kmp" || ext == ".hpi") {
             const auto archive = oa::open_hpi_file(file.path());

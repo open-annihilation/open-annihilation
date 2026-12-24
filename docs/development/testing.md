@@ -316,7 +316,10 @@ run. With a named file the player's own folder, which holds the saved
 games, screenshots, films, recordings and mods, is the `Open Annihilation`
 folder beside that file too, so that no check writes into the Documents
 folder; on macOS the Documents folder does not follow `$HOME`, so a
-temporary `HOME` does not keep a run without a named file out of it. `native-user-folder`
+temporary `HOME` does not keep a run without a named file out of it. A
+script that gives a run its own home sets `CFFIXED_USER_HOME` to it too,
+which macOS follows; `tools/native_offline.py` does so for every launch of
+a script that imports it. `native-user-folder`
 (`--check-user-folder`) checks that folder: saved games and recordings
 where earlier versions kept them, beside the preferences file and loose in
 `Saves`, left alone by a start with a named file, then moved into its

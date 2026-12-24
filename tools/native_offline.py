@@ -10,8 +10,13 @@ carry them. A preferences file that is already there is left as the script
 wrote it, so a loopback feed can keep the update check on. A file that is
 absent is written with the update check at never and the catalogue check at
 never, or at library when the command enters the Boneyards with -y.
+
+A HOME a launch is given also becomes its CFFIXED_USER_HOME. macOS finds the
+Documents and Application Support folders by that name and not by HOME, so
+without it the game reads and writes the player's own files.
 """
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -131,12 +136,24 @@ def apply(command, env=None):
     return list(command) + extra
 
 
+def private_home(env=None):
+    """Returns the environment of a launch, with macOS's name for its HOME too."""
+    env = dict(os.environ if env is None else env)
+    if "HOME" in env:
+        env.setdefault("CFFIXED_USER_HOME", env["HOME"])
+    return env
+
+
 def _wrap_run(command, *args, **kwargs):
-    return _RUN(apply(command, kwargs.get("env")), *args, **kwargs)
+    command = apply(command, kwargs.get("env"))
+    kwargs["env"] = private_home(kwargs.get("env"))
+    return _RUN(command, *args, **kwargs)
 
 
 def _wrap_popen(command, *args, **kwargs):
-    return _POPEN(apply(command, kwargs.get("env")), *args, **kwargs)
+    command = apply(command, kwargs.get("env"))
+    kwargs["env"] = private_home(kwargs.get("env"))
+    return _POPEN(command, *args, **kwargs)
 
 
 subprocess.run = _wrap_run

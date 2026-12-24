@@ -11,6 +11,7 @@
 #include "runtime.hpp"
 
 #include "oa/kingdoms/app/start.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -22,6 +23,7 @@
 #include <initializer_list>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace {
@@ -285,6 +287,12 @@ void alternate(const fs::path& folder) {
 int main(int argc, char** argv) {
     const auto folder = oa::test::require_kingdoms_game_directory("the campaign films");
     const std::string_view part = argc > 1 ? argv[1] : "";
+    // The battle menu saves into the player's own folder, so the run has one of its own.
+    namespace prefs = oa::platform::preferences;
+    const auto root = oa::test::make_scratch_directory("kingdoms-campaign-films-player");
+    prefs::use_location_roots(
+        prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
+    );
     if (part == "victory")
         after_victory(folder);
     else if (part == "skipped")
@@ -299,5 +307,8 @@ int main(int argc, char** argv) {
         alternate(folder);
     else
         OA_CHECK(false);
+    prefs::use_location_roots(prefs::LocationLayout::host);
+    std::error_code error;
+    fs::remove_all(root, error);
     return oa::test::check_exit_status();
 }

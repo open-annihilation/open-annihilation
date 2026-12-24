@@ -305,7 +305,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         return picture_count(*runtime.store, runtime.pictures, named);
     };
     const auto folder = !launch.user_folder || launch.user_folder->empty()
-                            ? oa::platform::preferences::default_user_folder() / "Kingdoms"
+                            ? unnamed_user_folder(launch.preferences_file) / "Kingdoms"
                             : *launch.user_folder;
     // The Library installs every game's packages there.
     const auto packages = packages_folder(runtime);

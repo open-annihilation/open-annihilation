@@ -231,12 +231,20 @@ bool open_caller(Runtime& runtime, std::string_view name, bool viewer) {
     return compose_menu(runtime);
 }
 
+std::filesystem::path
+unnamed_user_folder(const std::optional<std::filesystem::path>& preferences_file) {
+    return preferences_file ? oa::app::user_folder_beside(*preferences_file)
+                            : oa::platform::preferences::default_user_folder();
+}
+
 std::filesystem::path player_saves_folder(const Runtime& runtime, std::string_view game_id) {
     const std::filesystem::path saves{std::string(oa::platform::application().saves_folder)};
     if (runtime.launch != nullptr && runtime.launch->user_folder &&
         !runtime.launch->user_folder->empty())
         return *runtime.launch->user_folder / saves;
-    return oa::platform::preferences::default_user_folder() / std::string(game_id) / saves;
+    const auto files =
+        unnamed_user_folder(runtime.launch ? runtime.launch->preferences_file : std::nullopt);
+    return files / std::string(game_id) / saves;
 }
 
 } // namespace runtime_calls
