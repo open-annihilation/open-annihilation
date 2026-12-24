@@ -218,7 +218,8 @@ def discover(game):
         install = os.environ["OA_KINGDOMS_GAME_DIR"]
         (heroic / "installed.json").write_text(json.dumps({"installed": [{"install_path": install}]}))
         script = root / "events.json"
-        script.write_text(json.dumps({"steps": [{"frame": 1, "events": tap("key", "cancel")}]}))
+        # Enter presses OK on the folder prompt. Escape leaves it open.
+        script.write_text(json.dumps({"steps": [{"frame": 1, "events": tap("key", "accept")}]}))
         profile = root / "preferences.conf"
         profile.write_text(native_offline.preferences_text())
         env = dict(os.environ, HOME=home, XDG_DATA_HOME=str(root / "offline-data"),
