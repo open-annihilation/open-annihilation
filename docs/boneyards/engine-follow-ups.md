@@ -161,12 +161,13 @@ has `stop_sounds` and `play_sound_alternate` beside `play_sound`, which
 the console binds to the kept services. `console_stop_sounds` and
 `console_play_background` sound the Main Frame build, both slides
 (`main_frame_present_screen`, `main_frame_release_map`), the chat console's
-reopening, the return from a battle (a stop only), the "Host not found"
+reopening, the return from a battle (a stop, then `BGM`), the "Host not found"
 path (`boneyards_join_failed` in `src/boneyards/extension/boneyards_launch.cpp`, a
 stop only) and Profile APPLY (`ProfileConsole::background_sound`). The
 drone plays while the chat session's `background_sound` is on, which the
 navigation reads from `BYStopThatIncessantDroning` and Profile APPLY
-updates.
+updates. Playing `BGM` again on the return is a difference from 3.1c, where
+the Boneyards stays silent from the battle room until the next slide.
 
 ## The launcher's label in the match menus
 

@@ -720,7 +720,8 @@ void boneyards_status_widget_enter(StatusWidget* widget);
 /// named, starts the GUI when it is down and opens the Main Frame while the
 /// battle still counts as launched, so a debriefing room reopens the Chat
 /// console in that room and otherwise the battle console opens again; then
-/// the battle no longer counts as launched, every playing sound stops, the
+/// the battle no longer counts as launched, every playing sound stops, BGM
+/// drones on the alternate route again while the background sound is on, the
 /// frontend state becomes 7 and the signal 1.
 ///
 /// @param[in,out] widget status widget; null does nothing

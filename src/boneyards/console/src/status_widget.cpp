@@ -1772,7 +1772,11 @@ void boneyards_status_widget_return_from_battle(StatusWidget* widget) {
     if (launched && host.launch_ended != nullptr)
         host.launch_ended(host.user);
     widget->navigation->session.debriefing_pending = false;
+    // 3.1c only stops the sounds here, the drone the console has just started
+    // among them, and the Boneyards stays silent until the next slide. Here
+    // the drone plays on, unless the player has turned it off.
     console_stop_sounds(widget);
+    console_play_background(widget);
     call_state(host, frontend_value::state_boneyards);
     if (host.set_signal != nullptr)
         host.set_signal(host.user, 1);

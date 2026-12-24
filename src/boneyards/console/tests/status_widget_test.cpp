@@ -1181,8 +1181,8 @@ void test_battle_launch(GameData* data, const oa::Palette* palette) {
     boneyards_status_widget_return_from_battle(widget);
     check(
         g_log.audio.size() >= 3 && g_log.audio[0] == "stop" && g_log.audio[1] == "alt BGM" &&
-            g_log.audio.back() == "stop",
-        "the chat console drones BGM as it reopens, and the return then stops every sound"
+            g_log.audio[g_log.audio.size() - 2] == "stop" && g_log.audio.back() == "alt BGM",
+        "the return stops every sound, then BGM drones in the chat console"
     );
     check(
         g_launch.left_games.size() == 1 && g_launch.left_games[0].first == 709 &&
@@ -1460,8 +1460,8 @@ void test_return_shows_battle(GameData* data, const oa::Palette* palette) {
     boneyards_status_widget_return_from_battle(widget);
     check(
         g_log.audio.size() >= 3 && g_log.audio[0] == "stop" && g_log.audio[1] == "alt BGM" &&
-            g_log.audio.back() == "stop",
-        "the return stops the sounds, drones BGM, then stops them again"
+            g_log.audio[g_log.audio.size() - 2] == "stop" && g_log.audio.back() == "alt BGM",
+        "the return stops every sound, then BGM drones in the battle console"
     );
     check(
         frame->console_screen == console_screen::battle && frame->active_screen == battle &&
@@ -1866,6 +1866,75 @@ int32_t read_droning_off(void*, const char* key, int32_t fallback) {
 
 // With BYStopThatIncessantDroning set the Boneyards still stops the sounds
 // at its points, but never drones BGM.
+// Ways out of a battle room the Boneyards launched.
+enum class RoomExit : uint8_t { host_leaves, guest_leaves, room_closes, join_fails };
+
+// Launches a battle, leaves its room and returns to the Boneyards; the
+// answer is the last sound the return asked for.
+std::string
+sound_after_room(GameData* data, const oa::Palette* palette, RoomExit exit, bool background_on) {
+    reset_log();
+    g_launch = LaunchLog{};
+    g_log.network = true;
+    g_log.activation = ActivationResult::ok;
+    StatusWidgetConfig config = make_config(data, true);
+    config.palette = palette;
+    config.host.battle_launched = host_battle_launched;
+    config.host.launch_ended = host_launch_ended;
+    if (!background_on)
+        config.settings.read_number = read_droning_off;
+    StatusWidget* widget = boneyards_status_widget_create(config);
+    check(widget != nullptr, "widget for leaving a battle room");
+    std::string last;
+    if (widget != nullptr) {
+        click_part(widget, OverlayPart::enter);
+        boneyards_status_widget_tick(widget);
+        LaunchReport accepted = launch_report(0);
+        accepted.creator = exit == RoomExit::host_leaves;
+        {
+            ScopedServices scope(widget);
+            main_frame_show_screen(widget->system.main_frame, console_screen::battle);
+            g_events.launch(g_events.user, &accepted);
+        }
+        check(boneyards_status_widget_launched_game(widget), "the battle room is open");
+        g_log.audio.clear();
+        if (exit == RoomExit::room_closes)
+            boneyards_status_widget_show_notice(widget, "The host has closed the game");
+        if (exit == RoomExit::join_fails) {
+            boneyards_status_widget_show_notice(widget, "Host not found");
+            boneyards_status_widget_stop_sounds(widget);
+        }
+        boneyards_status_widget_return_from_battle(widget);
+        boneyards_status_widget_tick(widget);
+        check(boneyards_status_widget_in_boneyards(widget), "back in the Boneyards from the room");
+        if (!g_log.audio.empty())
+            last = g_log.audio.back();
+        boneyards_status_widget_destroy(widget);
+    }
+    g_log.network = false;
+    g_log.activation = ActivationResult::module_missing;
+    return last;
+}
+
+// The Boneyards keeps its background sound after every way out of a battle
+// room, and stays quiet when the player has turned that sound off.
+void test_sound_after_room(GameData* data, const oa::Palette* palette) {
+    for (const RoomExit exit :
+         {RoomExit::host_leaves,
+          RoomExit::guest_leaves,
+          RoomExit::room_closes,
+          RoomExit::join_fails}) {
+        check(
+            sound_after_room(data, palette, exit, true) == "alt BGM",
+            "BGM drones after leaving a battle room"
+        );
+        check(
+            sound_after_room(data, palette, exit, false) == "stop",
+            "the drone stays off after a battle room when the player turned it off"
+        );
+    }
+}
+
 void test_background_off(GameData* data, const oa::Palette* palette) {
     reset_log();
     g_log.network = true;
@@ -2018,6 +2087,7 @@ int main() {
         test_battle_on_another_planet(&data, &palette);
         test_return_shows_battle(&data, &palette);
         test_background_off(&data, &palette);
+        test_sound_after_room(&data, &palette);
     }
 
     test_toolkit_audio(&data);

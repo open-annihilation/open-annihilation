@@ -41,8 +41,9 @@ While the value is `0`, the Boneyards plays its background drone (the sound
 chat is built again after a battle the Boneyards launched. APPLY that turns
 the drone off stops the sounds that are playing. APPLY that turns it back
 on starts the drone again. A set value also keeps the drone off at those
-later points. Returning from a launched battle, and the "Host not found"
-box, stop the sounds either way.
+later points. Returning from a launched battle stops the sounds and then
+starts the drone again while the value is `0`. The "Host not found" box
+stops the sounds either way.
 
 The key is declared in
 `src/boneyards/screens/include/oa/boneyards/screens/profile.hpp`.
