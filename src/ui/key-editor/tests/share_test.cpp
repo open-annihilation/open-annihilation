@@ -268,6 +268,36 @@ void import_moves_f4() {
     expect(model.can_save(), "moving F4 left a clash");
 }
 
+/// An import that takes a menu button's letter says so and takes it, as it
+/// does with any other action.
+void import_takes_a_menu_button_key() {
+    editor::EditorInputs inputs = plain();
+    keys::GuiKey button;
+    button.action = "gui.mainmenu.single";
+    button.caption = "SINGLE";
+    button.menu = "Mainmenu";
+    button.letter = U'J';
+    inputs.mod.keys.push_back(std::move(button));
+    editor::Editor model(std::move(inputs));
+    expect(holds(model.details("gui.mainmenu.single"), "J"), "the button does not start on J");
+    keys::LegacyRead read;
+    keys::LegacyKey mapped;
+    mapped.action = "megamap.toggle";
+    mapped.chords = {parsed("J")};
+    mapped.line = 1;
+    read.keys.push_back(std::move(mapped));
+    const editor::ImportPreview preview =
+        editor::import_preview(model, read, "tdraw", "Settings.ini");
+    const std::string loses = preview.rows.empty() ? std::string{} : preview.rows.front().loses;
+    expect(
+        loses.find("gui.mainmenu.single") != std::string::npos,
+        "the menu button that loses J was not named, loses is " + loses
+    );
+    editor::apply_import(model, preview);
+    expect(holds(model.details("megamap.toggle"), "J"), "the megamap did not gain J");
+    expect(!holds(model.details("gui.mainmenu.single"), "J"), "the menu button still has J");
+}
+
 } // namespace
 
 int main() {
@@ -277,5 +307,6 @@ int main() {
     paste_error_keeps_its_place();
     paste_refuses_other_text();
     import_moves_f4();
+    import_takes_a_menu_button_key();
     return oa::test::check_exit_status();
 }

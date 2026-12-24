@@ -1903,9 +1903,10 @@ Editor::rows(std::string_view category, Filter filter, std::string_view query) c
     // Every category's rows in the nav's order: each row's place in the nav
     // is found once, then the rows are put in that order.
     // The mod's menu buttons, a thousand in some mods, would bury every other
-    // action. They stay in their own category until something asks for them
-    // here: a search, the changes or the clashes.
-    const bool buttons = !query.empty() || filter == Filter::changed || filter == Filter::clashes;
+    // action in All actions. They stay in their own category until something
+    // asks for them there: a search, the changes or the clashes.
+    const bool buttons = category.empty() || !query.empty() || filter == Filter::changed ||
+                         filter == Filter::clashes;
     const std::vector<CategoryEntry>& order = listing_now->categories;
     auto index_of = [&](const std::string& id) {
         std::size_t index = 0;

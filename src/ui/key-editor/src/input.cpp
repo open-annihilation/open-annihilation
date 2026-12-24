@@ -2260,7 +2260,8 @@ void start_finding(ScreenState& state) {
 }
 
 /// A Find by key row's Open ›: chooses that action in the list and closes.
-/// The list shows the action's own category when the open one lacks it.
+/// The list shows All actions when the open category lacks it, or Menu
+/// buttons for one of those, which All actions leaves out.
 ///
 /// @param editor the rows
 /// @param[in,out] state the list
@@ -2284,7 +2285,7 @@ EditorResult choose_found(Editor& editor, ScreenState& state, std::size_t index)
             listed = true;
     }
     if (!listed) {
-        state.category = "all";
+        state.category = id.starts_with("gui.") ? "mod.menus" : "all";
         state.filter = Filter::all;
         state.search = {};
     }

@@ -138,8 +138,8 @@ already has a clash, or a chord taken from another command, opens on
 Clashes, across every area. Choose…, beside Hold keys that latch, opens
 on Latchable. The other areas follow Common commands, and All actions
 comes last. It leaves out the menu buttons, which have a list of their
-own, until you search or filter for one. The filters are All, Changed,
-Clashes, Unbound and Latchable.
+own, until you search for one or choose Changed or Clashes. The filters
+are All, Changed, Clashes, Unbound and Latchable.
 The search finds commands by name, description, area and a 3.1c order
 word. In Common commands a search reaches every action, the common ones
 first.

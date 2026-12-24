@@ -1426,10 +1426,10 @@ std::vector<Piece> detail_pieces(
 
     // Each chord on a well: the chip, Change… and the remove mark.
     kit::KeyMark row_mark = kit::KeyMark::none;
-    for (const std::string_view listed : {"all", "mod.menus"}) {
-        for (const Row& row : editor.rows(listed, Filter::all, "")) {
-            if (row.id == action.id)
-                row_mark = row.mark;
+    for (const Row& row : editor.rows({}, Filter::all, "")) {
+        if (row.id == action.id) {
+            row_mark = row.mark;
+            break;
         }
     }
     const int32_t one_row_h = control_h + metrics.space * 2;

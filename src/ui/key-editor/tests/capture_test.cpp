@@ -1149,6 +1149,39 @@ void find_by_key() {
     expect(typing.prompt == editor::Prompt::none, "typing opened a prompt");
 }
 
+/// Find by key names a menu button too, and Open › shows it in the list:
+/// All actions leaves the menu buttons out, so its own category opens.
+void find_by_key_names_a_menu_button() {
+    editor::EditorInputs inputs = editor_fixture();
+    keys::GuiKey button;
+    button.action = "gui.mainmenu.single";
+    button.caption = "SINGLE";
+    button.menu = "Mainmenu";
+    button.letter = U'J';
+    inputs.mod.keys.push_back(std::move(button));
+    editor::Editor model(std::move(inputs));
+    const kit::Frame frame = frame_for(1280, 720, 100);
+    editor::ScreenState state;
+    state.prompt = editor::Prompt::find;
+    state.finding.chord = parsed_chord("J");
+    const std::vector<editor::ChordUse> uses = editor::find_by_chord(model, *state.finding.chord);
+    std::size_t place = 0;
+    while (place < uses.size() && uses[place].id != "gui.mainmenu.single")
+        ++place;
+    expect(place < uses.size(), "J did not list the menu button it presses");
+    if (place == uses.size())
+        return;
+    const kit::DisplayList list = editor::editor_layout(model, state, frame, fonts());
+    const std::string row = std::string(editor::name_find_row_prefix) + std::to_string(place + 1);
+    if (const std::optional<kit::Point> at = centre_named(list, row))
+        click_at(model, state, list, *at);
+    expect(state.selected == "gui.mainmenu.single", "Open › chose " + state.selected);
+    bool shown = false;
+    for (const editor::Row& listed : model.rows(state.category, state.filter, state.search.text))
+        shown = shown || listed.id == state.selected;
+    expect(shown, "Open › went to " + state.category + ", which does not list the button");
+}
+
 /// True when Find by key lists an action.
 ///
 /// @param uses what Find by key found
@@ -1393,6 +1426,7 @@ int main() {
     no_swap_for_add();
     card_choices();
     find_by_key();
+    find_by_key_names_a_menu_button();
     primary_with_ctrl();
     game_rows_lose_their_key();
     limits();
