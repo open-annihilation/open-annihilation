@@ -37,9 +37,8 @@ bool drawable(const Canvas& canvas) noexcept {
     return can_draw(canvas);
 }
 
-/// A smooth line's width, in points, with the header's tracking. The smooth
-/// form draws the modern face even when the game's font has glyphs, and
-/// that face is wider than the game font the columns were kept for.
+/// A smooth line's width, in points, with the header's tracking. A canvas without
+/// game fonts uses the smooth face, measured at its own scale.
 ///
 /// @param canvas a smooth canvas
 /// @param text the line
@@ -50,7 +49,8 @@ int32_t smooth_header_width(const Canvas& canvas, std::string_view text, int32_t
         return 0;
     // The modern look measures in points at every scale, a tracked line in
     // its tracked type.
-    if (canvas.fonts != nullptr && modern_look(*canvas.fonts))
+    if (canvas.fonts != nullptr &&
+        (modern_look(*canvas.fonts) || canvas.fonts->regular.font.nominal_height != 0))
         return tracked_width(*canvas.fonts, FontRole::regular, text, tracking);
     if (tracking == 0)
         return measure_text(canvas, FontRole::regular, text);

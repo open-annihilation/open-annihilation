@@ -184,6 +184,8 @@ inline constexpr std::string_view interface_words[] = {
     "Dots farther out than 1/4 of normal size. Closer in, units are drawn as models.",
     "Dots farther out than 1/6 of normal size. Closer in, units are drawn as models.",
     "Dots farther out than 1/8 of normal size. Closer in, units are drawn as models.",
+    "Dots farther out than normal size. Closer in, units are drawn as models.",
+    "Dots farther out than twice normal size. Closer in, units are drawn as models.",
     "Double press",
     "Double-click selects",
     "Download automatically",
@@ -460,6 +462,8 @@ inline constexpr std::string_view interface_words[] = {
     "you choose it.",
     "OA's screens in Barlow, a clear modern face.",
     "OA's screens in the game's own bitmap fonts.",
+    "OA's screens in the game's own bitmap fonts. They lack this language's letters, which stay in "
+    "the modern fonts.",
     "OK",
     "OPEN ANNIHILATION",
     "OPEN FOLDER",
@@ -680,6 +684,8 @@ inline constexpr std::string_view interface_words[] = {
     "The first press clears the selection, the second opens the menu.",
     "The focus ring is drawn on the first item when a screen opens.",
     "The game's own text and unit names, where its data has them in the language.",
+    "The game's own text and unit names, where its data has them in the language. "
+    "Most words in its pictures stay English.",
     "The game's places",
     "The keys overlay, the chat line and the latch chips show where you put them.",
     "The keys, mouse buttons and wheel turns the game answers. {primary}+/ in a match shows them.",

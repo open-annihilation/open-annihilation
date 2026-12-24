@@ -17,6 +17,7 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/test/check.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -288,6 +289,88 @@ void shipped_catalogue_covers_every_word(const std::filesystem::path& catalogue_
     languages::set_interface_language(nullptr, languages::english());
 }
 
+/// Checks the words whose translation once said something else, or the same
+/// as another control's, and that two buttons of Settings never share a word.
+///
+/// @param catalogue_path the catalogue file
+void settings_words_say_what_they_do(const std::filesystem::path& catalogue_path) {
+    languages::InterfaceText catalogue;
+    OA_CHECK(catalogue.add(read_file(catalogue_path)));
+    const auto in = [&catalogue](std::string_view english, std::string_view tag) {
+        const languages::Language* language = languages::find_by_tag(tag);
+        return language != nullptr ? std::string(catalogue.text(english, *language))
+                                   : std::string();
+    };
+    for (const char* tag : {"de", "fr", "es", "it"})
+        if (in("Restore defaults", tag) == in("Reset", tag))
+            show(std::string(tag) + ": Restore defaults and Reset are one word");
+
+    struct Expected {
+        std::string_view tag;
+        std::string_view english;
+        std::string_view text;
+    };
+
+    constexpr std::array expected{
+        Expected{"de", "Restore defaults", "Standardwerte"},
+        Expected{"de", "Reset", "Zurücksetzen"},
+        Expected{"de", "Desktop", "Desktop"},
+        Expected{
+            "fr",
+            "The menus fill the window, unfiltered, as the game always drew them.",
+            "Les menus remplissent la fenêtre, sans filtre, comme le jeu les a toujours dessinés."
+        },
+        Expected{"de", "Lower it to save power.", "Senke sie, um Strom zu sparen."},
+        Expected{
+            "de",
+            "The game's own text and unit names, where its data has them in the language.",
+            "Spieltexte und Einheitennamen, soweit sie in dieser Sprache verfügbar sind."
+        },
+        Expected{
+            "de",
+            "How large Open Annihilation's own screens are drawn. Auto suits the window's height.",
+            "Wie groß die eigenen Bildschirme von Open Annihilation gezeichnet werden. Auto passt "
+            "sich der Höhe des Fensters an."
+        },
+        Expected{
+            "de",
+            "Full screen at this size, or a window of it. Applies when you press OK.",
+            "Vollbild oder Fenster in dieser Größe. Gilt, wenn du OK drückst."
+        },
+        Expected{
+            "fr",
+            "The first press clears the selection, the second opens the menu.",
+            "La première pression vide la sélection, la seconde ouvre le menu."
+        },
+        Expected{
+            "fr",
+            "How large Open Annihilation's own screens are drawn. Auto suits the window's height.",
+            "La taille des écrans propres à Open Annihilation. Auto s'adapte à la hauteur de la "
+            "fenêtre."
+        },
+        Expected{
+            "fr",
+            "The game's own text and unit names, where its data has them in the language.",
+            "Textes du jeu et noms des unités, si les fichiers du jeu les proposent dans cette "
+            "langue."
+        },
+        Expected{
+            "fr",
+            "The menus fill the window, every pixel as wide as the next.",
+            "Les menus remplissent la fenêtre, chaque pixel aussi large que le suivant."
+        },
+        Expected{
+            "fr",
+            "The side panel and bars keep the original game's size on every window.",
+            "Le panneau latéral et les barres gardent leur taille d'origine quelle que soit la "
+            "fenêtre."
+        },
+    };
+    for (const Expected& row : expected)
+        if (const std::string text = in(row.english, row.tag); text != row.text)
+            show(std::string(row.tag) + ": " + std::string(row.english) + " reads " + text);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -296,6 +379,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     shipped_catalogue_covers_every_word(argv[1]);
+    settings_words_say_what_they_do(argv[1]);
     if (shown > most_shown)
         std::cerr << "interface catalogue: " << (shown - most_shown) << " more\n";
     return oa::test::check_exit_status();

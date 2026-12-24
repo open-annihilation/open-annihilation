@@ -236,7 +236,11 @@ struct ModernLine {
 
 /// Loads the game's fonts: the button font as the regular one and the label
 /// font as the small one, each readied for text in one colour. Their letters
-/// keep their shading and lose the dark outline round them.
+/// keep their shading and lose the dark outline round them. The capitals of
+/// French and Italian the fonts hold no picture for (À, È, Ê and their
+/// neighbours) are made of the letter and another letter's mark, so that a
+/// line in either language is drawn in one font, and the small font's
+/// umlauts have two plain dots close over their letters.
 ///
 /// Throws std::runtime_error when a font or the game's palette is missing, or a
 /// font is malformed.
@@ -307,7 +311,8 @@ tracked_width(const Fonts& fonts, FontRole role, std::string_view text, int32_t 
 
 /// Returns a text as a font shows it. Where the game font lacks the ellipsis
 /// or the mark between a location's folders, the characters it draws in their
-/// place are written instead: "..." and ">". A font the modern face stands in
+/// place are written instead: "..." and ">", and "oe" for French's ligature
+/// œ. A font the modern face stands in
 /// for wholly, and every text in the modern look, is returned unchanged.
 ///
 /// @param fonts the fonts

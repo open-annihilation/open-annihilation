@@ -742,8 +742,10 @@ if(BUILD_TESTING)
     add_executable(oa-kingdoms-app-classic-fonts-test tests/classic_fonts_test.cpp)
     target_include_directories(oa-kingdoms-app-classic-fonts-test PRIVATE src)
     target_link_libraries(oa-kingdoms-app-classic-fonts-test PRIVATE oa-kingdoms-app
-      oa-ui-oa-layer oa-ui-kit oa-formats-hpi oa-test-game-data oa-test-support oa-options)
-    add_test(NAME kingdoms-app-classic-fonts-data COMMAND oa-kingdoms-app-classic-fonts-test)
+      oa-ui-oa-layer oa-ui-kit oa-formats-hpi oa-present oa-test-game-data oa-test-support oa-options)
+    oa_copy_text_fonts(oa-kingdoms-app-classic-fonts-test "$<TARGET_FILE_DIR:oa-kingdoms-app-classic-fonts-test>")
+    add_test(NAME kingdoms-app-classic-fonts-data COMMAND oa-kingdoms-app-classic-fonts-test
+      "${CMAKE_SOURCE_DIR}/languages/interface.tdf")
     oa_kingdoms_game_data_tests(kingdoms-app-classic-fonts-data)
   endif()
 

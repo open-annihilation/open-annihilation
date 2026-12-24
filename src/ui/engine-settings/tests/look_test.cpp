@@ -10,6 +10,7 @@
 // every section's; and a game with sound options lists them under Sound, in
 // percent.
 
+#include "oa/data/languages.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/test/check.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -322,6 +323,65 @@ void hints_are_in_plain_words() {
     OA_CHECK(out.starts_with("Zooms out to 1/6 of normal size"));
 }
 
+/// The Classic look says when the game's fonts lack the language's letters,
+/// and Language says that most words in the game's pictures stay English.
+void hints_say_what_a_language_does_not_change() {
+    namespace languages = oa::data::languages;
+    settings::Dialog dialog = opened(Page::user_interface);
+    dialog.chosen.look = settings::Look::classic;
+    const auto look = [&dialog] { return geometry::row_hint(dialog, Setting::look, 0).text; };
+    const auto language = [&dialog] {
+        return geometry::row_hint(dialog, Setting::language, 0).text;
+    };
+    OA_CHECK(look() == "OA's screens in the game's own bitmap fonts.");
+    OA_CHECK(language().find("pictures") == std::string::npos);
+    for (const char* tag : {"de", "fr", "es", "it"}) {
+        dialog.chosen.language = tag;
+        OA_CHECK(look() == "OA's screens in the game's own bitmap fonts.");
+        OA_CHECK(language().ends_with("Most words in its pictures stay English."));
+    }
+    // A language the operating system chooses, drawn in the modern fonts.
+    languages::Language chinese = languages::english();
+    chinese.tag = "zh-Hans";
+    chinese.needs = languages::TextNeeds::modern_fonts;
+    chinese.source = languages::Source::installed;
+    dialog.system_language = &chinese;
+    dialog.chosen.language = std::string(languages::system_choice);
+    OA_CHECK(look().find("They lack this language's letters") != std::string::npos);
+    OA_CHECK(language().find("pictures") == std::string::npos);
+    dialog.chosen.look = settings::Look::modern;
+    OA_CHECK(look().find("lack") == std::string::npos);
+}
+
+/// The Language field is as wide before the packages' list arrives as after,
+/// in a language whose heading over them is long.
+void the_language_field_keeps_its_width() {
+    // Seven points a character and nine a W, about the modern look's label
+    // type. One width for all would be taken for the estimate, whose fields
+    // do not grow.
+    const auto measure = [](std::string_view text) {
+        return static_cast<int32_t>(kit::character_count(text)) * 7 +
+               static_cast<int32_t>(std::count(text.begin(), text.end(), 'W')) * 2;
+    };
+    const geometry::TextWidth width{measure};
+    settings::Dialog dialog = opened(Page::language);
+    constexpr int32_t section = 700;
+    const auto field = [&] {
+        return geometry::row_view(
+                   dialog, Setting::language, settings::Lock::none, false, width, section, &width
+        )
+            .control_width;
+    };
+    const int32_t before = field();
+    settings::AvailableLanguage pack;
+    pack.tag = "pt-BR";
+    pack.endonym = "Português do Brasil, completo";
+    pack.endonym_drawable = true;
+    dialog.available_languages = {pack};
+    OA_CHECK(measure(pack.endonym) > geometry::choice_width);
+    OA_CHECK(field() == before);
+}
+
 void a_game_with_sound_options_lists_them_under_sound_in_percent() {
     settings::Dialog dialog = opened(Page::controls);
     dialog.game_controls = true;
@@ -390,6 +450,8 @@ int main() {
     developer_scrolls_as_one_list();
     accessibilitys_rows_are_as_wide_as_every_sections();
     hints_are_in_plain_words();
+    hints_say_what_a_language_does_not_change();
+    the_language_field_keeps_its_width();
     a_game_with_sound_options_lists_them_under_sound_in_percent();
     the_section_list_stands_whole_where_it_nearly_fits();
     return oa::test::check_exit_status();

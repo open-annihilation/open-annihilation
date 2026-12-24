@@ -2111,8 +2111,21 @@ std::string look_hint(const SettingsModel& model, std::size_t line) {
     switch (model.settings->look) {
     case Look::modern:
         return line_of({"OA's screens in Barlow, a clear modern face."}, line);
-    case Look::classic:
+    case Look::classic: {
+        namespace languages = oa::data::languages;
+        const languages::Language& system =
+            model.dialog != nullptr && model.dialog->system_language != nullptr
+                ? *model.dialog->system_language
+                : languages::english();
+        if (languages::chosen_language(model.settings->language, system).needs !=
+            languages::TextNeeds::game_fonts)
+            return line_of(
+                {"OA's screens in the game's own bitmap fonts. They lack this language's letters, "
+                 "which stay in the modern fonts."},
+                line
+            );
         return line_of({"OA's screens in the game's own bitmap fonts."}, line);
+    }
     }
     return {};
 }

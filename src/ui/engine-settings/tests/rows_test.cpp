@@ -92,7 +92,7 @@ constexpr std::array<Expected, 174> kExpected{{
     {Setting::frame_stats, RowKind::toggle, "Show performance statistics", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::renderer, RowKind::levels, "Renderer", 2, 2, 3, 76, 3, true, Lock::none, &Locks::renderer},
     {Setting::vertical_sync, RowKind::toggle, "Vertical sync", 1, 1, 0, 0, 0, false, Lock::none, &Locks::vertical_sync},
-    {Setting::language, RowKind::choice, "Language", 1, 1, 6, 200, 0, false, Lock::none, &Locks::language},
+    {Setting::language, RowKind::choice, "Language", 1, 1, 6, 280, 0, false, Lock::none, &Locks::language},
     {Setting::modern_fonts, RowKind::toggle, "Use modern fonts for game text", 1, 1, 0, 0, 0, false, Lock::none, &Locks::modern_fonts},
     {Setting::text_outline, RowKind::toggle, "Font outline", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::text_shadow, RowKind::toggle, "Font shadow", 1, 1, 0, 0, 0, false, Lock::none, nullptr},

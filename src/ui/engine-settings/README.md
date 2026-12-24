@@ -87,7 +87,7 @@ the locks a running game puts on them (`settings_locks`).
 | | Window size, a drop-down, when OK is pressed: the size class Settings, the Library, the key editor and the pickers take. Auto takes the largest class whose dialog fits the window with 24 points round it; a chosen class shows wherever its dialog fits whole, and is held to the largest that does elsewhere. The OA layer reads the same key (`oa/ui/oa_layer/window_placement.hpp`) | Auto, Compact, Regular, Large | Auto | `open-annihilation.ui.window-size` (`auto`, `compact`, `regular` or `large`; absent or any other text is Auto) |
 | | Reset window positions: Reset puts every window the player moved back in the middle, at once (`Dialog::window_reset_asked`); the row then says so (`Dialog::window_places_reset`). Cancel does not move them again | | | none. The host forgets every `open-annihilation.window.*` key |
 | | Escape opens the game menu | Off, On | On, Off with `--preferences-file`. `escape_step` (`engine_settings/escape.hpp`) is the order both games take Escape in | `open-annihilation.escape-opens-menu` |
-| | Look, as it is chosen, the open dialog among them: the letters of Open Annihilation's own screens and overlays (Settings, the Library, the key editor, the pickers, the notices and prompts, the overlays in a match). Modern draws them in Barlow, tracked titles and headings in Barlow Condensed, at the kit's type scale, with DejaVu Sans, the endonym face and Noto Emoji drawing what Barlow lacks; Classic in the game's own two fonts. The 3.1c game's own screens keep the game's fonts either way. Cancel puts back the look the dialog opened with | Modern, Classic | Modern with the player's own file, one written before the setting existed among them; Classic with `--preferences-file` | `open-annihilation.ui.look` (`modern` or `classic`; absent or any other text is the default) |
+| | Look, as it is chosen, the open dialog among them: the letters of Open Annihilation's own screens and overlays (Settings, the Library, the key editor, the pickers, the notices and prompts, the overlays in a match). Modern draws them in Barlow, tracked titles and headings in Barlow Condensed, at the kit's type scale, with DejaVu Sans, the endonym face and Noto Emoji drawing what Barlow lacks; Classic in the game's own two fonts, which hold the letters of every shipped language; in a language whose letters they lack, the hint says that these stay in the modern fonts. The 3.1c game's own screens keep the game's fonts either way. Cancel puts back the look the dialog opened with | Modern, Classic | Modern with the player's own file, one written before the setting existed among them; Classic with `--preferences-file` | `open-annihilation.ui.look` (`modern` or `classic`; absent or any other text is the default) |
 | | Show Play Any Game: whether Single Player shows Play Any Game, the screen that starts any mission of a campaign, from the start. Off, it shows only once DRDEATH, typed on Single Player, has unlocked every mission, as in 3.1c | Off, On | On | `open-annihilation.play-any-game` |
 | | Cursor size, a drop-down, as it is chosen: how large the game's cursor is drawn, in a match and on every screen, the sprite's hot spot staying on the pointer's point. 100% is the original game's size, and every screen of the original game is drawn as it was at that size | 100%, 150%, 200%, 300%, 400% | 100% | `open-annihilation.cursor-size` (`100`, `150`, `200`, `300` or `400`; absent, or any other text, `0` and `auto` among them, reads as 100%) |
 | | Hardware cursor, as it is switched, the section's last row: the system draws the game's cursor as its own pointer, each frame of the cursor's animation a system cursor made once and shown again, at the sprite's own size whatever Cursor size says. Off, the game draws the cursor into each frame, as the original game does. With touch controls the game draws it either way | Off, On | Off | `open-annihilation.hardware-cursor` |
@@ -448,8 +448,7 @@ cursor in their 640 by 480 picture, and it is drawn above the picture
 instead, at the picture's scale times the choice
 ([The OA layer](../../totala/app/README.md#the-oa-layer)).
 
-150% is drawn in the modern fonts, as the game's bitmap fonts take only
-whole steps, so the drop-down offers it, between 100% and 200%, only while
+The drop-down offers 150% between 100% and 200% only while
 the dialog shows Use modern fonts for game text On (the switch, or a
 language that locks it On). Turning the switch Off while 150% is chosen
 sets Interface size to 100% in the dialog, and turning it On again leaves
@@ -458,8 +457,9 @@ sets Interface size to 100% in the dialog, and turning it On again leaves
 its game text does not use them), and the OA layer draws 150% only while the
 modern fonts in effect are On and open. At 150% the screens are laid out
 for the window's points at one and a half and drawn on the kit canvas's
-smooth form: every rectangle's edge on a whole pixel, the text in the
-modern fonts at one and a half times its size (`src/ui/kit/README.md`).
+smooth form. Modern draws text at one and a half times its size. Classic
+keeps the game's bitmap letters and rounds each point's edges to whole
+pixels ([The kit](../kit/README.md)).
 
 A language drawn only in the modern fonts (`TextNeeds::modern_fonts`,
 Simplified Chinese) turns Use modern fonts for game text On when it is

@@ -102,7 +102,10 @@ void set_language(SettingsModel& model, int32_t index);
         },
         {"The game's own text and unit names, where its data has them in the language."}
     );
-    spec.control_width = choice_width;
+    // Wide enough for the menu's longest line in every shipped language, so
+    // that the field stays as wide when the language changes or the list of
+    // packages arrives.
+    spec.control_width = language_choice_width;
     spec.hint_text = &language_hint;
     spec.hint_lines = &language_hint_lines;
     return spec;

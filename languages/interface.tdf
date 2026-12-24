@@ -1528,7 +1528,7 @@
 [. Choose it again to try again.]
 	{
 	de=. Wähle es erneut, um es noch einmal zu versuchen.;
-	fr=. Choisis-le à nouveau pour réessayer.;
+	fr=. Sélectionne à nouveau cette langue pour réessayer.;
 	es=. Elígelo de nuevo para intentarlo otra vez.;
 	it=. Sceglilo di nuovo per riprovare.;
 	}
@@ -1879,7 +1879,7 @@
 
 [A drag draws a selection box; two fingers scroll the map.]
 	{
-	de=Ein Ziehen zeichnet einen Auswahlrahmen, zwei Finger scrollen die Karte.;
+	de=Ziehen zeichnet einen Auswahlrahmen, zwei Finger verschieben die Karte.;
 	fr=Un glissement trace un cadre de sélection, deux doigts font défiler la carte.;
 	es=Un arrastre dibuja un marco de selección, dos dedos desplazan el mapa.;
 	it=Un trascinamento disegna un riquadro di selezione, due dita scorrono la mappa.;
@@ -1887,8 +1887,8 @@
 
 [A drag scrolls the map; hold, then drag, for a selection box.]
 	{
-	de=Ein Ziehen verschiebt die Karte, halten, dann ziehen, für einen Auswahlrahmen.;
-	fr=Un glissement fait défiler la carte, maintiens, puis glisse, pour un cadre de sélection.;
+	de=Ziehen verschiebt die Karte. Halten und dann ziehen zeichnet einen Auswahlrahmen.;
+	fr=Un glissement fait défiler la carte. Maintiens, puis glisse, pour un cadre de sélection.;
 	es=Un arrastre desplaza el mapa, mantén y luego arrastra, para un marco de selección.;
 	it=Un trascinamento scorre la mappa, tieni premuto, poi trascina, per un riquadro di selezione.;
 	}
@@ -1967,8 +1967,8 @@
 
 [A random number that lets {name} stop automated downloads. Turned off, you can browse the Library, but downloads are off. Installed content keeps working.]
 	{
-	de=Eine Zufallszahl, mit der {name} automatische Downloads stoppen kann. Ausgeschaltet kannst du die Bibliothek durchsehen, aber Downloads sind aus. Installierte Inhalte funktionieren weiter.;
-	fr=Un nombre aléatoire qui permet à {name} d'arrêter les téléchargements automatiques. Désactivé, tu peux parcourir la Bibliothèque, mais les téléchargements sont coupés. Le contenu installé continue de fonctionner.;
+	de=Eine Zufallszahl, mit der {name} automatische Downloads stoppen kann. Ist sie ausgeschaltet, kannst du die Bibliothek durchsehen, aber nichts herunterladen. Installierte Inhalte funktionieren weiter.;
+	fr=Un nombre aléatoire qui permet à {name} d'arrêter les téléchargements automatiques. S'il est désactivé, tu peux parcourir la Bibliothèque, mais les téléchargements sont coupés. Le contenu installé continue de fonctionner.;
 	es=Un número aleatorio que permite a {name} detener las descargas automáticas. Desactivado, puedes explorar la Biblioteca, pero las descargas están apagadas. El contenido instalado sigue funcionando.;
 	it=Un numero casuale che permette a {name} di fermare i download automatici. Disattivato, puoi sfogliare la Biblioteca, ma i download sono spenti. I contenuti installati continuano a funzionare.;
 	}
@@ -1992,7 +1992,7 @@
 [A shaded box behind each line of game text.]
 	{
 	de=Ein schattiertes Feld hinter jeder Zeile Spieltext.;
-	fr=Une case ombrée derrière chaque ligne de texte du jeu.;
+	fr=Un cadre ombré derrière chaque ligne de texte du jeu.;
 	es=Una caja sombreada detrás de cada línea de texto del juego.;
 	it=Un riquadro ombreggiato dietro ogni riga di testo di gioco.;
 	}
@@ -2015,32 +2015,32 @@
 
 [A tapped QUEUE, ADD or x5 stays on until it is tapped again.]
 	{
-	de=Ein angetipptes REIHE, DAZU oder x5 bleibt an bis es erneut angetippt wird.;
-	fr=Une pression sur FILE, AJOUTER ou x5 reste active jusqu'à ce qu'il soit touché à nouveau.;
+	de=Nach dem Antippen bleibt REIHE, DAZU oder x5 an, bis du es noch einmal antippst.;
+	fr=Après un appui, FILE, AJOUTER ou x5 reste actif jusqu'à ce que tu le touches à nouveau.;
 	es=Un toque en COLA, AÑADIR o x5 permanece activo hasta que se toque de nuevo.;
 	it=Un tocco su CODA, AGGIUNGI o x5 resta attivo finché non viene toccato di nuovo.;
 	}
 
 [A tapped QUEUE, ADD or x5 turns off after the next order or selection.]
 	{
-	de=Ein angetipptes REIHE, DAZU oder x5 geht aus nach dem nächsten Befehl oder der nächsten Auswahl.;
-	fr=Une pression sur FILE, AJOUTER ou x5 s'éteint après le prochain ordre ou la prochaine sélection.;
+	de=Nach dem Antippen geht REIHE, DAZU oder x5 nach dem nächsten Befehl oder der nächsten Auswahl wieder aus.;
+	fr=Après un appui, FILE, AJOUTER ou x5 s'éteint au prochain ordre ou à la prochaine sélection.;
 	es=Un toque en COLA, AÑADIR o x5 se apaga después de la siguiente orden o selección.;
 	it=Un tocco su CODA, AGGIUNGI o x5 si spegne dopo l'ordine o la selezione successiva.;
 	}
 
 [A window hides its title bar and borders while a game is played; menus show them.]
 	{
-	de=Ein Fenster verbirgt Titelleiste und Ränder während eine Partie gespielt wird. Menüs zeigen sie.;
-	fr=Une fenêtre cache sa barre de titre et ses bords pendant qu'une partie se joue. Les menus les montrent.;
+	de=Ein Fenster verbirgt Titelleiste und Ränder, während eine Partie gespielt wird. Die Menüs zeigen sie.;
+	fr=Une fenêtre cache sa barre de titre et ses bords pendant une partie. Les menus les montrent.;
 	es=Una ventana oculta su barra de título y sus bordes mientras se juega una partida. Los menús los muestran.;
 	it=Una finestra nasconde la barra del titolo e i bordi mentre si gioca una partita. I menu li mostrano.;
 	}
 
 [A window shows its title bar and borders on every screen, a game's included.]
 	{
-	de=Ein Fenster zeigt Titelleiste und Ränder auf jedem Bildschirm, ein Spiel ist dabei.;
-	fr=Une fenêtre montre sa barre de titre et ses bords sur chaque écran, une partie est incluse.;
+	de=Ein Fenster zeigt Titelleiste und Ränder auf jedem Bildschirm, auch in einer Partie.;
+	fr=Une fenêtre montre sa barre de titre et ses bords sur chaque écran, même en partie.;
 	es=Una ventana muestra su barra de título y sus bordes en cada pantalla, hay una partida.;
 	it=Una finestra mostra la barra del titolo e i bordi su ogni schermo, c'è una partita.;
 	}
@@ -2247,7 +2247,7 @@
 
 [After restoring this {device} from a backup, add the game files again.]
 	{
-	de=Nach dem Wiederherstellen dieses {device} aus einer Sicherung, füg die Spieldateien erneut hinzu.;
+	de=Wenn du dein {device} aus einer Sicherung wiederherstellst, füge die Spieldateien erneut hinzu.;
 	fr=Après la restauration de ce {device} depuis une sauvegarde, ajoute à nouveau les fichiers du jeu.;
 	es=Tras restaurar este {device} desde una copia de seguridad, añade de nuevo los archivos del juego.;
 	it=Dopo aver ripristinato questo {device} da un backup, aggiungi di nuovo i file di gioco.;
@@ -2447,7 +2447,7 @@
 
 [Applies at next match]
 	{
-	de=Gilt ab dem nächsten Gefecht;
+	de=Gilt ab dem nächsten Spiel;
 	fr=S'applique à la prochaine partie;
 	es=Se aplica en la próxima partida;
 	it=Si applica alla prossima partita;
@@ -2872,14 +2872,14 @@
 [Build tools]
 	{
 	de=Bauwerkzeuge;
-	fr=outils de construction;
+	fr=Outils de construction;
 	es=Herramientas;
 	it=Strumenti;
 	}
 
 [Builder Patrol and Guard Options]
 	{
-	de=Patrouille- und Wachoptionen der Bauer;
+	de=Patrouillen- und Wachoptionen für Baueinheiten;
 	fr=Options de patrouille et de garde des bâtisseurs;
 	es=Opciones de patrulla y guardia de los constructores;
 	it=Opzioni di pattuglia e guardia dei costruttori;
@@ -3167,16 +3167,16 @@
 
 [Cells a metal extractor snaps to metal.]
 	{
-	de=Zellen, an denen ein Metallextraktor auf Metall einrastet.;
-	fr=Cellules auxquelles un extracteur de métal s'aligne sur le métal.;
+	de=Entfernung in Zellen, in der ein Metallextraktor auf Metall einrastet.;
+	fr=Distance, en cellules, à laquelle un extracteur s'aligne sur le métal.;
 	es=Celdas a las que un extractor de metal se ajusta al metal.;
 	it=Celle a cui un estrattore di metallo si aggancia al metallo.;
 	}
 
 [Cells a reclaim click snaps to a wreck.]
 	{
-	de=Zellen, an denen ein Recyceln-Klick auf ein Wrack einrastet.;
-	fr=Cellules auxquelles un clic de récupération s'aligne sur une épave.;
+	de=Entfernung in Zellen, in der ein Recycel-Klick auf ein Wrack einrastet.;
+	fr=Distance, en cellules, à laquelle un clic de récupération s'aligne sur une épave.;
 	es=Celdas a las que un clic de recuperar se ajusta a un resto.;
 	it=Celle a cui un clic di recupero si aggancia a un relitto.;
 	}
@@ -3223,8 +3223,8 @@
 
 [Chat in any language with players who have it; others see ? for letters they lack.]
 	{
-	de=Chatte in jeder Sprache mit Spielern, die es eingeschaltet haben, andere sehen ? für Buchstaben, die ihnen fehlen.;
-	fr=Discute dans n'importe quelle langue avec les joueurs qui l'ont, les autres voient ? pour les lettres qui leur manquent.;
+	de=Chatte in jeder Sprache mit Spielern, die es eingeschaltet haben. Andere sehen ? für Buchstaben, die ihnen fehlen.;
+	fr=Discute dans n'importe quelle langue avec les joueurs qui l'ont activé. Les autres voient ? pour les lettres qui leur manquent.;
 	es=Chatea en cualquier idioma con jugadores que lo tienen, otros ven ? para las letras que les faltan.;
 	it=Chatta in qualsiasi lingua con i giocatori che ce l'hanno, gli altri vedono ? per le lettere che non hanno.;
 	}
@@ -3383,8 +3383,8 @@
 
 [Choose Software and back, or restore defaults.]
 	{
-	de=Wähle Software und zurück oder stell die Standards wieder her.;
-	fr=Choisis Logiciel puis reviens, ou réinitialise les réglages.;
+	de=Wechsle zu Software und wieder zurück oder stelle die Standardwerte wieder her.;
+	fr=Choisis Logiciel puis reviens, ou restaure les valeurs par défaut.;
 	es=Elige Software y vuelve, o restaura los predeterminados.;
 	it=Scegli Software e poi torna, o ripristina i predefiniti.;
 	}
@@ -3879,7 +3879,7 @@
 
 [Custom]
 	{
-	de=Eigen;
+	de=Angepasst;
 	fr=Personnalisé;
 	es=Personalizado;
 	it=Personalizzato;
@@ -4047,7 +4047,7 @@
 
 [Desktop]
 	{
-	de=Schreibtisch;
+	de=Desktop;
 	fr=Bureau;
 	es=Escritorio;
 	it=Scrivania;
@@ -4183,58 +4183,74 @@
 
 [Dots farther out than 1/12 of normal size. Closer in, units are drawn as models.]
 	{
-	de=Punkte weiter draußen als 1/12 der normalen Größe. Näher heran werden Einheiten als Modelle gezeichnet.;
-	fr=Des points plus loin que 1/12 de la taille normale. De plus près, les unités sont dessinées comme des modèles.;
+	de=Unter 1/12 der normalen Größe erscheinen Einheiten als Punkte, sonst als Modelle.;
+	fr=En dessous de 1/12 de la taille normale, des points remplacent les modèles des unités.;
 	es=Puntos más lejos que 1/12 del tamaño normal. Más de cerca, las unidades se dibujan como modelos.;
 	it=Punti più lontani di 1/12 della dimensione normale. Più da vicino, le unità sono disegnate come modelli.;
 	}
 
 [Dots farther out than 1/16 of normal size. Closer in, units are drawn as models.]
 	{
-	de=Punkte weiter draußen als 1/16 der normalen Größe. Näher heran werden Einheiten als Modelle gezeichnet.;
-	fr=Des points plus loin que 1/16 de la taille normale. De plus près, les unités sont dessinées comme des modèles.;
+	de=Unter 1/16 der normalen Größe erscheinen Einheiten als Punkte, sonst als Modelle.;
+	fr=En dessous de 1/16 de la taille normale, des points remplacent les modèles des unités.;
 	es=Puntos más lejos que 1/16 del tamaño normal. Más de cerca, las unidades se dibujan como modelos.;
 	it=Punti più lontani di 1/16 della dimensione normale. Più da vicino, le unità sono disegnate come modelli.;
 	}
 
 [Dots farther out than 1/2 of normal size. Closer in, units are drawn as models.]
 	{
-	de=Punkte weiter draußen als 1/2 der normalen Größe. Näher heran werden Einheiten als Modelle gezeichnet.;
-	fr=Des points plus loin que 1/2 de la taille normale. De plus près, les unités sont dessinées comme des modèles.;
+	de=Unter 1/2 der normalen Größe erscheinen Einheiten als Punkte, sonst als Modelle.;
+	fr=En dessous de 1/2 de la taille normale, des points remplacent les modèles des unités.;
 	es=Puntos más lejos que 1/2 del tamaño normal. Más de cerca, las unidades se dibujan como modelos.;
 	it=Punti più lontani di 1/2 della dimensione normale. Più da vicino, le unità sono disegnate come modelli.;
 	}
 
 [Dots farther out than 1/3 of normal size. Closer in, units are drawn as models.]
 	{
-	de=Punkte weiter draußen als 1/3 der normalen Größe. Näher heran werden Einheiten als Modelle gezeichnet.;
-	fr=Des points plus loin que 1/3 de la taille normale. De plus près, les unités sont dessinées comme des modèles.;
+	de=Unter 1/3 der normalen Größe erscheinen Einheiten als Punkte, sonst als Modelle.;
+	fr=En dessous de 1/3 de la taille normale, des points remplacent les modèles des unités.;
 	es=Puntos más lejos que 1/3 del tamaño normal. Más de cerca, las unidades se dibujan como modelos.;
 	it=Punti più lontani di 1/3 della dimensione normale. Più da vicino, le unità sono disegnate come modelli.;
 	}
 
 [Dots farther out than 1/4 of normal size. Closer in, units are drawn as models.]
 	{
-	de=Punkte weiter draußen als 1/4 der normalen Größe. Näher heran werden Einheiten als Modelle gezeichnet.;
-	fr=Des points plus loin que 1/4 de la taille normale. De plus près, les unités sont dessinées comme des modèles.;
+	de=Unter 1/4 der normalen Größe erscheinen Einheiten als Punkte, sonst als Modelle.;
+	fr=En dessous de 1/4 de la taille normale, des points remplacent les modèles des unités.;
 	es=Puntos más lejos que 1/4 del tamaño normal. Más de cerca, las unidades se dibujan como modelos.;
 	it=Punti più lontani di 1/4 della dimensione normale. Più da vicino, le unità sono disegnate come modelli.;
 	}
 
 [Dots farther out than 1/6 of normal size. Closer in, units are drawn as models.]
 	{
-	de=Punkte weiter draußen als 1/6 der normalen Größe. Näher heran werden Einheiten als Modelle gezeichnet.;
-	fr=Des points plus loin que 1/6 de la taille normale. De plus près, les unités sont dessinées comme des modèles.;
+	de=Unter 1/6 der normalen Größe erscheinen Einheiten als Punkte, sonst als Modelle.;
+	fr=En dessous de 1/6 de la taille normale, des points remplacent les modèles des unités.;
 	es=Puntos más lejos que 1/6 del tamaño normal. Más de cerca, las unidades se dibujan como modelos.;
 	it=Punti più lontani di 1/6 della dimensione normale. Più da vicino, le unità sono disegnate come modelli.;
 	}
 
 [Dots farther out than 1/8 of normal size. Closer in, units are drawn as models.]
 	{
-	de=Punkte weiter draußen als 1/8 der normalen Größe. Näher heran werden Einheiten als Modelle gezeichnet.;
-	fr=Des points plus loin que 1/8 de la taille normale. De plus près, les unités sont dessinées comme des modèles.;
+	de=Unter 1/8 der normalen Größe erscheinen Einheiten als Punkte, sonst als Modelle.;
+	fr=En dessous de 1/8 de la taille normale, des points remplacent les modèles des unités.;
 	es=Puntos más lejos que 1/8 del tamaño normal. Más de cerca, las unidades se dibujan como modelos.;
 	it=Punti più lontani di 1/8 della dimensione normale. Più da vicino, le unità sono disegnate come modelli.;
+	}
+
+[Dots farther out than normal size. Closer in, units are drawn as models.]
+	{
+	de=Unterhalb der normalen Größe erscheinen Einheiten als Punkte, sonst als Modelle.;
+	fr=En dessous de la taille normale, des points remplacent les modèles des unités.;
+	es=Por debajo del tamaño normal, los puntos sustituyen a los modelos de las unidades.;
+	it=Al di sotto delle dimensioni normali, le unità appaiono come punti anziché come modelli.;
+	}
+
+[Dots farther out than twice normal size. Closer in, units are drawn as models.]
+	{
+	de=Unterhalb der doppelten Größe erscheinen Einheiten als Punkte, sonst als Modelle.;
+	fr=En dessous du double de la taille normale, des points remplacent les modèles des unités.;
+	es=Por debajo del doble del tamaño normal, los puntos sustituyen a los modelos de las unidades.;
+	it=Al di sotto del doppio delle dimensioni normali, le unità appaiono come punti anziché come modelli.;
 	}
 
 [Double-click selects]
@@ -4424,7 +4440,7 @@
 [Downloads, then switches to it.]
 	{
 	de=Lädt herunter und wechselt dann dorthin.;
-	fr=Télécharge, puis y passe.;
+	fr=La langue sera activée après le téléchargement.;
 	es=Descarga y luego cambia a ello.;
 	it=Scarica, poi passa a quello.;
 	}
@@ -4687,24 +4703,24 @@
 
 [Explosions do not light up the ground, whatever a mod asks for.]
 	{
-	de=Explosionen leuchten den Boden nicht an, was auch immer ein Mod verlangt.;
-	fr=Les explosions n'éclairent pas le sol, tout ce qu'un mod demande.;
+	de=Explosionen beleuchten den Boden nicht, was auch immer ein Mod verlangt.;
+	fr=Les explosions n'éclairent pas le sol, quoi que demande un mod.;
 	es=Las explosiones no iluminan el suelo, lo que pida un mod.;
 	it=Le esplosioni non illuminano il terreno, qualunque cosa chieda un mod.;
 	}
 
 [Explosions light up the ground as the game drew it, or less where a mod asks.]
 	{
-	de=Explosionen leuchten den Boden an wie das Spiel es gezeichnet hat, oder weniger, wo ein Mod es verlangt.;
-	fr=Les explosions éclairent le sol comme le jeu l'a dessiné, ou moins là où un mod le demande.;
+	de=Explosionen beleuchten den Boden, wie das Spiel es zeichnete, oder schwächer, wo ein Mod es verlangt.;
+	fr=Les explosions éclairent le sol comme le jeu le dessinait, ou moins là où un mod le demande.;
 	es=Las explosiones iluminan el suelo como el juego lo dibujó, o menos donde un mod lo pide.;
 	it=Le esplosioni illuminano il terreno come il gioco lo ha disegnato, o meno dove un mod lo chiede.;
 	}
 
 [Explosions light up the ground at half strength, or less where a mod asks.]
 	{
-	de=Explosionen leuchten den Boden zur Hälfte an Stärke, oder weniger, wo ein Mod es verlangt.;
-	fr=Les explosions éclairent le sol à moitié force, ou moins là où un mod le demande.;
+	de=Explosionen beleuchten den Boden mit halber Stärke, oder schwächer, wo ein Mod es verlangt.;
+	fr=Les explosions éclairent le sol à mi-force, ou moins là où un mod le demande.;
 	es=Las explosiones iluminan el suelo a la mitad fuerza, o menos donde un mod lo pide.;
 	it=Le esplosioni illuminano il terreno a metà forza, o meno dove un mod lo chiede.;
 	}
@@ -4895,8 +4911,8 @@
 
 [Finder's Get Info › Open with chooses another opener.]
 	{
-	de=Finder: Informationen › Öffnen mit wählt ein anderes Programm zum Öffnen.;
-	fr=Lire les informations du Finder › Ouvrir avec choisit un autre ouvreur.;
+	de=Wähle im Finder unter Informationen › Öffnen mit ein anderes Programm.;
+	fr=Dans le Finder, Lire les informations › Ouvrir avec choisit une autre app.;
 	es=Obtener información del Finder › Abrir con elige otro programa para abrir.;
 	it=Ottieni informazioni del Finder › Apri con sceglie un altro programma per aprire.;
 	}
@@ -5135,7 +5151,7 @@
 
 [Full 3D in use: the card draws the view.]
 	{
-	de=Voll-3D in Verwendung: die Grafikkarte zeichnet.;
+	de=Voll-3D in Verwendung: Die Grafikkarte zeichnet.;
 	fr=3D complète en cours : la carte dessine la vue.;
 	es=3D completo en uso: la tarjeta dibuja la vista.;
 	it=3D completo in uso: la scheda disegna la vista.;
@@ -5160,14 +5176,14 @@
 [Full 3D takes effect from the next game.]
 	{
 	de=Voll-3D wirkt ab der nächsten Partie.;
-	fr=3D complète prend effet à la prochaine partie.;
+	fr=La 3D complète prend effet à la prochaine partie.;
 	es=3D completo tiene efecto desde la próxima partida.;
 	it=3D completo ha effetto dalla prossima partita.;
 	}
 
 [Full in use: the graphics card draws the view.]
 	{
-	de=Voll in Verwendung: die Grafikkarte zeichnet die Ansicht.;
+	de=Voll in Verwendung: Die Grafikkarte zeichnet die Ansicht.;
 	fr=Complet en cours : la carte graphique dessine la vue.;
 	es=Completo en uso: la tarjeta gráfica dibuja la vista.;
 	it=Completo in uso: la scheda grafica disegna la vista.;
@@ -5183,8 +5199,8 @@
 
 [Full screen at this size, or a window of it. Applies when you press OK.]
 	{
-	de=Vollbild in dieser Größe oder ein Fenster davon. Gilt, wenn du OK drückst.;
-	fr=Plein écran à cette taille, ou une fenêtre de celle-ci. S'applique quand tu appuies sur OK.;
+	de=Vollbild oder Fenster in dieser Größe. Gilt, wenn du OK drückst.;
+	fr=Plein écran ou fenêtre à cette taille. S'applique quand tu appuies sur OK.;
 	es=Pantalla completa a este tamaño, o una ventana de ella. Se aplica cuando pulsas OK.;
 	it=Schermo intero a questa dimensione, o una finestra di essa. Si applica quando premi OK.;
 	}
@@ -5375,7 +5391,7 @@
 
 [GUARDING BUILDERS]
 	{
-	de=BAUER BEWACHEN;
+	de=WACHENDE BAUEINHEITEN;
 	fr=BÂTISSEURS EN GARDE;
 	es=CONSTRUCTORES EN GUARDIA;
 	it=COSTRUTTORI DI GUARDIA;
@@ -5615,7 +5631,7 @@
 
 [Guard Respects Hold Position]
 	{
-	de=Bewachen achtet auf Position halten;
+	de=Bewachen beachtet Position halten;
 	fr=La garde respecte Tenir la position;
 	es=Proteger respeta Mantener posición;
 	it=La guardia rispetta Tieni la posizione;
@@ -5631,8 +5647,8 @@
 
 [Gunships Hover to Strafe]
 	{
-	de=Kampfhubschrauber schweben zum Bestreichen;
-	fr=Hélicos d'assaut en vol pour mitrailler;
+	de=Kampfhubschrauber schweben beim Beschuss;
+	fr=Hélicos en vol stationnaire pour tirer;
 	es=Helicópteros de asalto flotan para ametrallar;
 	it=Elicotteri d'assalto restano in volo per mitragliare;
 	}
@@ -5704,7 +5720,7 @@
 [Hard edges that step from cell to cell, as the game drew the fog.]
 	{
 	de=Harte Kanten, die von Feld zu Feld springen, wie das Spiel den Nebel gezeichnet hat.;
-	fr=Bords nets qui avancent de case en case, comme le jeu a dessiné le brouillard.;
+	fr=Bords nets qui avancent de case en case, comme le jeu dessinait le brouillard.;
 	es=Bordes nítidos que avanzan de celda en celda, como el juego dibujó la niebla.;
 	it=Bordi netti che avanzano di cella in cella, come il gioco ha disegnato la nebbia.;
 	}
@@ -5712,7 +5728,7 @@
 [Hardware 2D]
 	{
 	de=Hardware-2D;
-	fr=Matériel 2D;
+	fr=2D matérielle;
 	es=Hardware 2D;
 	it=Hardware 2D;
 	}
@@ -5720,7 +5736,7 @@
 [Hardware 2D for this replay.]
 	{
 	de=Hardware-2D für dieses Replay.;
-	fr=Matériel 2D pour ce replay.;
+	fr=2D matérielle pour ce replay.;
 	es=Hardware 2D para esta repetición.;
 	it=Hardware 2D per questo replay.;
 	}
@@ -5728,7 +5744,7 @@
 [Hardware 2D for this shared game.]
 	{
 	de=Hardware-2D für diese gemeinsame Partie.;
-	fr=Matériel 2D pour cette partie partagée.;
+	fr=2D matérielle pour cette partie partagée.;
 	es=Hardware 2D para esta partida compartida.;
 	it=Hardware 2D per questa partita condivisa.;
 	}
@@ -5736,7 +5752,7 @@
 [Hardware 2D in use.]
 	{
 	de=Hardware-2D in Verwendung.;
-	fr=Matériel 2D en cours.;
+	fr=2D matérielle en cours.;
 	es=Hardware 2D en uso.;
 	it=Hardware 2D in uso.;
 	}
@@ -5744,7 +5760,7 @@
 [Hardware 2D in use: 3D failed on this driver.]
 	{
 	de=Hardware-2D in Verwendung: 3D-Fehler mit diesem Treiber.;
-	fr=Matériel 2D en cours : la 3D a échoué sur ce pilote.;
+	fr=2D matérielle en cours : la 3D a échoué sur ce pilote.;
 	es=Hardware 2D en uso: el 3D falló en este controlador.;
 	it=Hardware 2D in uso: il 3D è fallito su questo driver.;
 	}
@@ -5752,7 +5768,7 @@
 [Hardware 2D in use: 3D stopped for this run.]
 	{
 	de=Hardware-2D in Verwendung: 3D für diesen Lauf beendet.;
-	fr=Matériel 2D en cours : 3D arrêtée pour cette session.;
+	fr=2D matérielle en cours : 3D arrêtée pour cette session.;
 	es=Hardware 2D en uso: el 3D se detuvo en esta sesión.;
 	it=Hardware 2D in uso: 3D fermato per questa sessione.;
 	}
@@ -5760,15 +5776,15 @@
 [Hardware 2D in use: the card lacks a 3D feature.]
 	{
 	de=Hardware-2D in Verwendung: Grafikkarte ohne 3D-Funktion.;
-	fr=Matériel 2D en cours : fonction 3D absente de la carte.;
+	fr=2D matérielle en cours : fonction 3D absente de la carte.;
 	es=Hardware 2D en uso: a la tarjeta le falta una función 3D.;
 	it=Hardware 2D in uso: alla scheda manca una funzione 3D.;
 	}
 
 [Hardware 2D in use: the game cannot save files.]
 	{
-	de=Hardware-2D in Verwendung: das Spiel kann nicht speichern.;
-	fr=Matériel 2D en cours : le jeu ne peut rien enregistrer.;
+	de=Hardware-2D in Verwendung: Das Spiel kann nicht speichern.;
+	fr=2D matérielle en cours : le jeu ne peut rien enregistrer.;
 	es=Hardware 2D en uso: el juego no puede guardar archivos.;
 	it=Hardware 2D in uso: il gioco non può salvare file.;
 	}
@@ -5776,7 +5792,7 @@
 [Hardware 2D in use: too little memory for 3D.]
 	{
 	de=Hardware-2D in Verwendung: zu wenig Speicher für 3D.;
-	fr=Matériel 2D en cours : trop peu de mémoire pour la 3D.;
+	fr=2D matérielle en cours : trop peu de mémoire pour la 3D.;
 	es=Hardware 2D en uso: poca memoria para el 3D.;
 	it=Hardware 2D in uso: troppo poca memoria per il 3D.;
 	}
@@ -5784,7 +5800,7 @@
 [Hardware 2D lets the card scale it evenly.]
 	{
 	de=Hardware-2D: die Grafikkarte skaliert gleichmäßig.;
-	fr=Matériel 2D : mise à l'échelle uniforme par la carte.;
+	fr=2D matérielle : mise à l'échelle uniforme par la carte.;
 	es=Hardware 2D: la tarjeta la escala uniformemente.;
 	it=Hardware 2D: la scheda la scala in modo uniforme.;
 	}
@@ -5792,7 +5808,7 @@
 [Hardware 2D on another driver: one failed.]
 	{
 	de=Hardware-2D auf anderem Treiber: einer schlug fehl.;
-	fr=Matériel 2D sur un autre pilote : l'un a échoué.;
+	fr=2D matérielle sur un autre pilote : l'un a échoué.;
 	es=Hardware 2D en otro controlador: uno falló.;
 	it=Hardware 2D su un altro driver: uno è fallito.;
 	}
@@ -5800,7 +5816,7 @@
 [Hardware 2D takes effect from the next game.]
 	{
 	de=Hardware-2D wirkt ab der nächsten Partie.;
-	fr=Matériel 2D prend effet à la prochaine partie.;
+	fr=La 2D matérielle prend effet à la prochaine partie.;
 	es=Hardware 2D tiene efecto desde la próxima partida.;
 	it=Hardware 2D ha effetto dalla prossima partita.;
 	}
@@ -5808,7 +5824,7 @@
 [Hardware 2D; no smoothing when zoomed out here.]
 	{
 	de=Hardware-2D, hier keine Glättung beim Herauszoomen.;
-	fr=Matériel 2D, pas de lissage en dézoomant ici.;
+	fr=2D matérielle, pas de lissage en dézoomant ici.;
 	es=Hardware 2D, sin suavizado al alejar aquí.;
 	it=Hardware 2D, niente smussatura quando ti allontani qui.;
 	}
@@ -5847,16 +5863,16 @@
 
 [Held, a build click lays a line or a ring.]
 	{
-	de=Gehalten legt ein Bau-Klick eine Linie oder einen Ring.;
-	fr=Maintenu, un clic de construction pose une ligne ou un anneau.;
+	de=Wird sie gehalten, legt ein Bau-Klick eine Linie oder einen Ring.;
+	fr=Si tu la maintiens, un clic de construction pose une ligne ou un anneau.;
 	es=Mantenido, un clic de construcción traza una línea o un anillo.;
 	it=Tenuto, un clic di costruzione pone una linea o un anello.;
 	}
 
 [Held, a click is not snapped.]
 	{
-	de=Gehalten rastet ein Klick nicht ein.;
-	fr=Maintenu, un clic n'est pas aimanté.;
+	de=Wird sie gehalten, rastet ein Klick nicht ein.;
+	fr=Si tu la maintiens, un clic n'est pas aimanté.;
 	es=Mantenido, un clic no se ajusta.;
 	it=Tenuto, un clic non si aggancia.;
 	}
@@ -5999,15 +6015,15 @@
 
 [How large Open Annihilation's own screens are drawn. Auto suits the window's height.]
 	{
-	de=Wie groß die eigenen Bildschirme von Open Annihilation werden gezeichnet. Auto passt zur Höhe des Fensters.;
-	fr=La taille des écrans propres à Open Annihilation sont dessinées. Auto convient à la hauteur de la fenêtre.;
+	de=Wie groß die eigenen Bildschirme von Open Annihilation gezeichnet werden. Auto passt sich der Höhe des Fensters an.;
+	fr=La taille des écrans propres à Open Annihilation. Auto s'adapte à la hauteur de la fenêtre.;
 	es=Qué tamaño tienen las pantallas propias de Open Annihilation se dibujan. Auto se ajusta a la altura de la ventana.;
 	it=Quanto sono grandi le schermate proprie di Open Annihilation vengono disegnate. Auto si adatta all'altezza della finestra.;
 	}
 
 [How large the mouse cursor is drawn. 100% is the original game's size.]
 	{
-	de=Wie groß der Mauszeiger gezeichnet wird. 100% ist die Größe des ursprünglichen Spiels.;
+	de=Größe des Mauszeigers. 100% entspricht der Originalgröße.;
 	fr=La taille du curseur de la souris. 100% est la taille du jeu d'origine.;
 	es=Qué tamaño tiene el cursor del ratón. 100% es el tamaño del juego original.;
 	it=Quanto è grande il cursore del mouse. 100% è la dimensione del gioco originale.;
@@ -6015,8 +6031,8 @@
 
 [How long a finger or button is held for a hold.]
 	{
-	de=Wie lange ein Finger oder eine Taste für ein Halten gedrückt bleibt.;
-	fr=Combien de temps un doigt ou un bouton est maintenu pour un maintien.;
+	de=Wie lange ein Finger oder eine Taste gedrückt bleiben muss, damit es als Halten zählt.;
+	fr=Combien de temps un doigt ou un bouton doit rester appuyé pour compter comme maintenu.;
 	es=Cuánto se mantiene un dedo o un botón para un mantener.;
 	it=Per quanto si tiene un dito o un pulsante per un mantenimento.;
 	}
@@ -6207,8 +6223,8 @@
 
 [In 3D the card draws 16x16 samples a pixel the most this window allows, scaled down.]
 	{
-	de=In 3D zeichnet die Grafikkarte 16x16 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En 3D, la carte dessine 16x16 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	de=In 3D zeichnet die Grafikkarte 16x16 Abtastungen je Pixel und skaliert sie herunter: Mehr erlaubt dieses Fenster nicht.;
+	fr=En 3D, la carte dessine 16x16 échantillons par pixel et les réduit : cette fenêtre n'en permet pas plus.;
 	es=En 3D, la tarjeta dibuja 16x16 muestras por píxel lo máximo que permite esta ventana, reducido.;
 	it=In 3D la scheda disegna 16x16 campioni per pixel il massimo che questa finestra permette, ridotto.;
 	}
@@ -6223,8 +6239,8 @@
 
 [In 3D the card draws 2x2 samples a pixel the most this window allows, scaled down.]
 	{
-	de=In 3D zeichnet die Grafikkarte 2x2 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En 3D, la carte dessine 2x2 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	de=In 3D zeichnet die Grafikkarte 2x2 Abtastungen je Pixel und skaliert sie herunter: Mehr erlaubt dieses Fenster nicht.;
+	fr=En 3D, la carte dessine 2x2 échantillons par pixel et les réduit : cette fenêtre n'en permet pas plus.;
 	es=En 3D, la tarjeta dibuja 2x2 muestras por píxel lo máximo que permite esta ventana, reducido.;
 	it=In 3D la scheda disegna 2x2 campioni per pixel il massimo che questa finestra permette, ridotto.;
 	}
@@ -6239,8 +6255,8 @@
 
 [In 3D the card draws 4x4 samples a pixel the most this window allows, scaled down.]
 	{
-	de=In 3D zeichnet die Grafikkarte 4x4 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En 3D, la carte dessine 4x4 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	de=In 3D zeichnet die Grafikkarte 4x4 Abtastungen je Pixel und skaliert sie herunter: Mehr erlaubt dieses Fenster nicht.;
+	fr=En 3D, la carte dessine 4x4 échantillons par pixel et les réduit : cette fenêtre n'en permet pas plus.;
 	es=En 3D, la tarjeta dibuja 4x4 muestras por píxel lo máximo que permite esta ventana, reducido.;
 	it=In 3D la scheda disegna 4x4 campioni per pixel il massimo che questa finestra permette, ridotto.;
 	}
@@ -6255,23 +6271,23 @@
 
 [In 3D the card draws 8x8 samples a pixel the most this window allows, scaled down.]
 	{
-	de=In 3D zeichnet die Grafikkarte 8x8 Abtastungen je Pixel das meiste, was dieses Fenster erlaubt, herunterskaliert.;
-	fr=En 3D, la carte dessine 8x8 échantillons par pixel le plus que cette fenêtre permet, réduit.;
+	de=In 3D zeichnet die Grafikkarte 8x8 Abtastungen je Pixel und skaliert sie herunter: Mehr erlaubt dieses Fenster nicht.;
+	fr=En 3D, la carte dessine 8x8 échantillons par pixel et les réduit : cette fenêtre n'en permet pas plus.;
 	es=En 3D, la tarjeta dibuja 8x8 muestras por píxel lo máximo que permite esta ventana, reducido.;
 	it=In 3D la scheda disegna 8x8 campioni per pixel il massimo che questa finestra permette, ridotto.;
 	}
 
 [In 3D the graphics card draws the view 1:1; a level draws it finer for smoother edges.]
 	{
-	de=In 3D zeichnet die Grafikkarte die Ansicht 1:1, eine Stufe zeichnet es feiner für glattere Kanten.;
-	fr=En 3D, la carte graphique dessine la vue en 1:1, un niveau le dessine plus fin pour des bords plus lisses.;
+	de=In 3D zeichnet die Grafikkarte die Ansicht 1:1. Eine Stufe zeichnet sie feiner, für glattere Kanten.;
+	fr=En 3D, la carte graphique dessine la vue en 1:1. Un niveau la dessine plus finement, pour des bords plus lisses.;
 	es=En 3D, la tarjeta gráfica dibuja la vista a 1:1, un nivel lo dibuja más fino para bordes más suaves.;
 	it=In 3D la scheda grafica disegna la vista 1:1, un livello lo disegna più fine per bordi più lisci.;
 	}
 
 [In Enhanced Mode games, draws far units with simpler animated bodies on the graphics card. Changes how they look.]
 	{
-	de=In Spielen mit dem Erweiterten Modus zeichnet ferne Einheiten mit einfacheren bewegten Körpern auf der Grafikkarte. Das ändert, wie sie aussehen.;
+	de=Zeichnet in Spielen im Erweiterten Modus ferne Einheiten mit einfacheren bewegten Körpern auf der Grafikkarte. Das ändert, wie sie aussehen.;
 	fr=Dans les parties en mode amélioré, dessine les unités lointaines avec des corps animés plus simples sur la carte graphique. Ça change leur aspect.;
 	es=En partidas con el modo mejorado, dibuja las unidades lejanas con cuerpos animados más simples en la tarjeta gráfica. Cambia cómo se ven.;
 	it=Nelle partite in modalità avanzata, disegna le unità lontane con corpi animati più semplici sulla scheda grafica. Cambia come appaiono.;
@@ -6279,7 +6295,7 @@
 
 [In to 2x normal size at most. The wheel, a pinch and a controller stop there.]
 	{
-	de=Hinein bis höchstens 2x der normalen Größe. Das Rad, ein Zwicken und ein Controller hören dort auf.;
+	de=Mit Mausrad, Fingergeste oder Controller bis auf das 2-Fache der normalen Größe zoomen.;
 	fr=Jusqu'à 2x la taille normale au plus. La molette, un pincement et une manette s'arrêtent là.;
 	es=Hasta 2x el tamaño normal como máximo. La rueda, un pellizco y un mando se detienen ahí.;
 	it=Fino a 2x la dimensione normale al massimo. La rotella, una pizzicata e un controller si fermano lì.;
@@ -6287,7 +6303,7 @@
 
 [In to 3x normal size at most. The wheel, a pinch and a controller stop there.]
 	{
-	de=Hinein bis höchstens 3x der normalen Größe. Das Rad, ein Zwicken und ein Controller hören dort auf.;
+	de=Mit Mausrad, Fingergeste oder Controller bis auf das 3-Fache der normalen Größe zoomen.;
 	fr=Jusqu'à 3x la taille normale au plus. La molette, un pincement et une manette s'arrêtent là.;
 	es=Hasta 3x el tamaño normal como máximo. La rueda, un pellizco y un mando se detienen ahí.;
 	it=Fino a 3x la dimensione normale al massimo. La rotella, una pizzicata e un controller si fermano lì.;
@@ -6295,7 +6311,7 @@
 
 [In to 4x normal size at most. The wheel, a pinch and a controller stop there.]
 	{
-	de=Hinein bis höchstens 4x der normalen Größe. Das Rad, ein Zwicken und ein Controller hören dort auf.;
+	de=Mit Mausrad, Fingergeste oder Controller bis auf das 4-Fache der normalen Größe zoomen.;
 	fr=Jusqu'à 4x la taille normale au plus. La molette, un pincement et une manette s'arrêtent là.;
 	es=Hasta 4x el tamaño normal como máximo. La rueda, un pellizco y un mando se detienen ahí.;
 	it=Fino a 4x la dimensione normale al massimo. La rotella, una pizzicata e un controller si fermano lì.;
@@ -6840,7 +6856,7 @@
 [It scales evenly and smooths the zoomed-out view.]
 	{
 	de=Es skaliert gleichmäßig und glättet die herausgezoomte Ansicht.;
-	fr=Il met à l'échelle uniformément et lisse la vue éloignée.;
+	fr=La carte graphique met à l'échelle uniformément et lisse la vue éloignée.;
 	es=Escala de forma uniforme y suaviza la vista alejada.;
 	it=Scala in modo uniforme e smussa la vista allontanata.;
 	}
@@ -6848,7 +6864,7 @@
 [It scales the interface and zoomed-in view evenly.]
 	{
 	de=Es skaliert die Oberfläche und die hineingezoomte Ansicht gleichmäßig.;
-	fr=Il met à l'échelle uniformément l'interface et la vue rapprochée.;
+	fr=La carte graphique met à l'échelle uniformément l'interface et la vue rapprochée.;
 	es=Escala de forma uniforme la interfaz y la vista acercada.;
 	it=Scala in modo uniforme l'interfaccia e la vista ravvicinata.;
 	}
@@ -6856,7 +6872,7 @@
 [It scales the menus and the interface evenly.]
 	{
 	de=Es skaliert die Menüs und die Oberfläche gleichmäßig.;
-	fr=Il met à l'échelle uniformément les menus et l'interface.;
+	fr=La carte graphique met à l'échelle uniformément les menus et l'interface.;
 	es=Escala de forma uniforme los menús y la interfaz.;
 	it=Scala in modo uniforme i menu e l'interfaccia.;
 	}
@@ -6864,7 +6880,7 @@
 [It smooths the zoomed-out view.]
 	{
 	de=Es glättet die herausgezoomte Ansicht.;
-	fr=Il lisse la vue éloignée.;
+	fr=La carte graphique lisse la vue éloignée.;
 	es=Suaviza la vista alejada.;
 	it=Smussa la vista allontanata.;
 	}
@@ -7503,7 +7519,7 @@
 
 [LOS Type Cheat]
 	{
-	de=Schummelei Sichttyp;
+	de=Sichttyp-Cheat;
 	fr=Triche du type de vision;
 	es=Trampa del tipo de visión;
 	it=Trucco del tipo di visuale;
@@ -7743,7 +7759,7 @@
 
 [Lines of 2x2 walls build as a double row.]
 	{
-	de=Linien aus 2x2-Wänden bauen sich als Doppelreihe.;
+	de=Linien aus 2x2-Mauern werden als Doppelreihe gebaut.;
 	fr=Les lignes de murs 2x2 se construisent en double rangée.;
 	es=Las líneas de muros 2x2 se construyen como una doble fila.;
 	it=Le linee di muri 2x2 si costruiscono come una doppia fila.;
@@ -7831,8 +7847,8 @@
 
 [Lower it to save power.]
 	{
-	de=Senk ihn, um Strom zu sparen.;
-	fr=Baisse-le pour économiser l'énergie.;
+	de=Senke sie, um Strom zu sparen.;
+	fr=Baisse-la pour économiser l'énergie.;
 	es=Bájalo para ahorrar energía.;
 	it=Abbassalo per risparmiare energia.;
 	}
@@ -8255,8 +8271,8 @@
 
 [Mirrors the roles: the left pad points, the right pad moves the map, triggers and grips swap.]
 	{
-	de=Tauscht die Rollen: das linke Pad zeigt, das rechte Pad bewegt die Karte, Trigger und Griffe tauschen.;
-	fr=Inverse les rôles : le pad gauche pointe, le droit le pad déplace la carte, les gâchettes et les poignées s'échangent.;
+	de=Tauscht die Rollen: Das linke Pad zeigt, das rechte bewegt die Karte, Trigger und Griffe wechseln die Seite.;
+	fr=Inverse les rôles : le pavé gauche pointe, le pavé droit déplace la carte, les gâchettes et les poignées s'échangent.;
 	es=Invierte los papeles: el pad izquierdo apunta, el derecho el pad mueve el mapa, los gatillos y los agarres se intercambian.;
 	it=Scambia i ruoli: il pad sinistro punta, il destro il pad muove la mappa, grilletti e impugnature si scambiano.;
 	}
@@ -8328,7 +8344,7 @@
 [More cycles find routes faster but use more CPU.]
 	{
 	de=Mehr Durchläufe finden Wege schneller, brauchen aber mehr CPU.;
-	fr=Plus de cycles trouvent les routes plus vite mais utilisent plus de CPU.;
+	fr=Plus de cycles trouvent les chemins plus vite, mais utilisent plus de CPU.;
 	es=Más ciclos encuentran rutas más rápido, pero usan más CPU.;
 	it=Più cicli trovano i percorsi più in fretta, ma usano più CPU.;
 	}
@@ -8727,7 +8743,7 @@
 
 [Never closer than normal size. The wheel, a pinch and a controller stop there.]
 	{
-	de=Nie näher als die normale Größe. Das Rad, ein Zwicken und ein Controller hören dort auf.;
+	de=Nie näher als die normale Größe. Rad, Fingergeste und Controller hören dort auf.;
 	fr=Jamais plus près que la taille normale. La molette, un pincement et une manette s'arrêtent là.;
 	es=Nunca más cerca que el tamaño normal. La rueda, un pellizco y un mando se detienen ahí.;
 	it=Mai più vicino della dimensione normale. La rotella, una pizzicata e un controller si fermano lì.;
@@ -9119,7 +9135,7 @@
 
 [Not implemented by this engine.]
 	{
-	de=Von diesem Motor nicht umgesetzt.;
+	de=Von dieser Engine nicht umgesetzt.;
 	fr=Non mis en œuvre par ce moteur.;
 	es=No implementado por este motor.;
 	it=Non implementato da questo motore.;
@@ -9151,7 +9167,7 @@
 
 [Not in use: an error stopped it for this run.]
 	{
-	de=Nicht aktiv: ein Fehler hat es für diesen Lauf angehalten.;
+	de=Nicht aktiv: Ein Fehler hat es für diesen Lauf angehalten.;
 	fr=Pas en cours d'utilisation : une erreur l'a arrêté pour cette exécution.;
 	es=No en uso: un error lo detuvo para esta ejecución.;
 	it=Non in uso: un errore lo ha fermato per questa esecuzione.;
@@ -9159,15 +9175,15 @@
 
 [Not in use: it needs at least 2 GB of memory.]
 	{
-	de=Nicht aktiv: es braucht mindestens 2 GB Speicher.;
-	fr=Pas en cours d'utilisation : il lui faut au moins 2 GB de mémoire.;
+	de=Nicht aktiv: Es braucht mindestens 2 GB Speicher.;
+	fr=Pas en cours d'utilisation : il lui faut au moins 2 Go de mémoire.;
 	es=No en uso: necesita al menos 2 GB de memoria.;
 	it=Non in uso: servono almeno 2 GB di memoria.;
 	}
 
 [Not in use: no usable graphics card was found.]
 	{
-	de=Nicht aktiv: keine nutzbare Grafikkarte gefunden.;
+	de=Nicht aktiv: Keine nutzbare Grafikkarte gefunden.;
 	fr=Pas en cours d'utilisation : aucune carte graphique utilisable n'a été trouvée.;
 	es=No en uso: no se encontró una tarjeta gráfica utilizable.;
 	it=Non in uso: non è stata trovata una scheda grafica utilizzabile.;
@@ -9175,7 +9191,7 @@
 
 [Not in use: the environment names a driver.]
 	{
-	de=Nicht aktiv: die Umgebung nennt einen Treiber.;
+	de=Nicht aktiv: Die Umgebung nennt einen Treiber.;
 	fr=Pas en cours d'utilisation : l'environnement nomme un pilote.;
 	es=No en uso: el entorno nombra un controlador.;
 	it=Non in uso: l'ambiente indica un driver.;
@@ -9183,7 +9199,7 @@
 
 [Not in use: the game cannot save its files.]
 	{
-	de=Nicht aktiv: das Spiel kann seine Dateien nicht speichern.;
+	de=Nicht aktiv: Das Spiel kann seine Dateien nicht speichern.;
 	fr=Pas en cours d'utilisation : le jeu ne peut pas enregistrer ses fichiers.;
 	es=No en uso: el juego no puede guardar sus archivos.;
 	it=Non in uso: il gioco non può salvare i suoi file.;
@@ -9191,7 +9207,7 @@
 
 [Not in use: the game stopped while using it.]
 	{
-	de=Nicht aktiv: das Spiel ist angehalten, während es ihn nutzte.;
+	de=Nicht aktiv: Das Spiel brach bei der Nutzung ab.;
 	fr=Pas en cours d'utilisation : le jeu s'est arrêté pendant qu'il l'utilisait.;
 	es=No en uso: el juego se detuvo mientras lo usaba.;
 	it=Non in uso: il gioco si è fermato mentre lo usava.;
@@ -9199,15 +9215,15 @@
 
 [Not in use: the graphics card lacks a feature.]
 	{
-	de=Nicht aktiv: der Grafikkarte fehlt eine Funktion.;
-	fr=Pas en cours d'utilisation : la carte graphique n'a pas une fonction.;
+	de=Nicht aktiv: Der Grafikkarte fehlt eine Funktion.;
+	fr=Pas en cours d'utilisation : il manque une fonction à la carte graphique.;
 	es=No en uso: a la tarjeta gráfica le falta una función.;
 	it=Non in uso: alla scheda grafica manca una funzione.;
 	}
 
 [Not in use: the graphics driver failed.]
 	{
-	de=Nicht aktiv: der Grafiktreiber ist fehlgeschlagen.;
+	de=Nicht aktiv: Der Grafiktreiber ist fehlgeschlagen.;
 	fr=Pas en cours d'utilisation : le pilote graphique a échoué.;
 	es=No en uso: el controlador gráfico falló.;
 	it=Non in uso: il driver grafico non ha funzionato.;
@@ -9215,7 +9231,7 @@
 
 [Not in use: there is too little memory.]
 	{
-	de=Nicht aktiv: es ist zu wenig Speicher da.;
+	de=Nicht aktiv: Es ist zu wenig Speicher da.;
 	fr=Pas en cours d'utilisation : il n'y a pas assez de mémoire.;
 	es=No en uso: hay demasiado poca memoria.;
 	it=Non in uso: c'è troppo poca memoria.;
@@ -9359,31 +9375,31 @@
 
 [OA looks for a newer Open Annihilation at every start and every hour while it runs. It never installs one until you say so.]
 	{
-	de=OA sucht bei jedem Start und in jeder Stunde, solange es läuft, nach einem neueren Open Annihilation. Es installiert keins, bis du es sagst.;
-	fr=OA cherche un Open Annihilation plus récent à chaque démarrage et toutes les heures tant qu'il tourne. Il n'en installe aucun tant que tu ne le dis pas.;
+	de=OA sucht bei jedem Start und dann stündlich nach einem neueren Open Annihilation. Installiert wird es erst, wenn du es sagst.;
+	fr=OA recherche une mise à jour d'Open Annihilation au démarrage et toutes les heures. L'installation nécessite ton accord.;
 	es=OA busca un Open Annihilation más nuevo en cada arranque y cada hora mientras sigue en marcha. No instala ninguno hasta que tú lo digas.;
 	it=OA cerca un Open Annihilation più nuovo a ogni avvio e ogni ora mentre è aperto. Non ne installa uno finché non lo dici tu.;
 	}
 
 [OA doesn't look for a newer Open Annihilation.]
 	{
-	de=OA sucht nicht nach einem neueren Open Annihilation.;
-	fr=OA ne cherche pas d'Open Annihilation plus récent.;
+	de=OA sucht nicht nach Updates für Open Annihilation.;
+	fr=OA ne recherche pas de mise à jour d'Open Annihilation.;
 	es=OA no busca un Open Annihilation más nuevo.;
 	it=OA non cerca un Open Annihilation più nuovo.;
 	}
 
 [OA looks for a newer Open Annihilation only when you press Check now.]
 	{
-	de=OA sucht nur dann nach einem neueren Open Annihilation, wenn du auf „Jetzt prüfen“ drückst.;
-	fr=OA ne cherche un Open Annihilation plus récent que lorsque tu appuies sur Vérifier maintenant.;
+	de=OA sucht nur dann nach einem neueren Open Annihilation, wenn du auf "Jetzt prüfen" drückst.;
+	fr=OA recherche une mise à jour d'Open Annihilation uniquement quand tu appuies sur Vérifier maintenant.;
 	es=OA busca un Open Annihilation más nuevo solo cuando pulsas Comprobar ahora.;
 	it=OA cerca un Open Annihilation più nuovo solo quando premi Controlla ora.;
 	}
 
 [OA looks for new content and updates in the registries' lists. It never installs anything until you say so.]
 	{
-	de=OA sucht neue Inhalte und Updates in den Listen der Quellen. Es installiert nie etwas, bis du es sagst.;
+	de=OA sucht neue Inhalte und Updates in den Listen der Quellen. Installiert wird erst etwas, wenn du es sagst.;
 	fr=OA cherche du nouveau contenu et des mises à jour dans les listes des sources. Il n'installe jamais rien tant que tu ne le dis pas.;
 	es=OA busca contenido nuevo y actualizaciones en las listas de las fuentes. Nunca instala nada hasta que tú lo digas.;
 	it=OA cerca nuovi contenuti e aggiornamenti negli elenchi delle fonti. Non installa mai nulla finché non lo dici.;
@@ -9583,16 +9599,16 @@
 
 [Off: it plays as 3.1c.]
 	{
-	de=Aus: es spielt als 3.1c.;
-	fr=Éteint : il se joue en 3.1c.;
+	de=Aus: Es spielt sich wie 3.1c.;
+	fr=Arrêt : le jeu se joue comme la 3.1c.;
 	es=Apagado: se juega como 3.1c.;
 	it=Spento: si gioca come 3.1c.;
 	}
 
 [Off: the processor draws and scales the view.]
 	{
-	de=Aus: der Prozessor zeichnet und skaliert die Ansicht.;
-	fr=Éteint : le processeur dessine et met la vue à l'échelle.;
+	de=Aus: Der Prozessor zeichnet und skaliert die Ansicht.;
+	fr=Arrêt : le processeur dessine la vue et la met à l'échelle.;
 	es=Apagado: el procesador dibuja y escala la vista.;
 	it=Spento: il processore disegna e scala la vista.;
 	}
@@ -9879,7 +9895,7 @@
 
 [Open these files with the game from your file manager.]
 	{
-	de=Diese Dateien mit dem Spiel öffnen aus deinem Dateimanager.;
+	de=Diese Dateien aus deinem Dateimanager mit dem Spiel öffnen.;
 	fr=Ouvrir ces fichiers avec le jeu depuis ton gestionnaire de fichiers.;
 	es=Abrir estos archivos con el juego desde tu gestor de archivos.;
 	it=Apri questi file con il gioco dal tuo gestore di file.;
@@ -9983,7 +9999,7 @@
 
 [Out to 1/16 of normal size, or the whole map. Graphics' Zoomed out units says how units look.]
 	{
-	de=Heraus bis auf 1/16 der normalen Größe oder die ganze Karte. Unter Grafik sagt Herausgezoomte Einheiten, wie Einheiten aussehen.;
+	de=Heraus bis auf 1/16 der normalen Größe oder bis zur ganzen Karte. Grafik › Herausgezoomte Einheiten sagt, wie Einheiten aussehen.;
 	fr=Jusqu'à 1/16 de la taille normale, ou toute la carte. Dans Graphismes, Unités éloignées indique l'aspect des unités.;
 	es=Hasta 1/16 del tamaño normal, o el mapa entero. En Gráficos, Unidades alejadas dice cómo se ven las unidades.;
 	it=Fino a 1/16 della dimensione normale, o l'intera mappa. In Grafica, Unità allontanate dice come appaiono le unità.;
@@ -9991,7 +10007,7 @@
 
 [Out to 1/2 of normal size, or the whole map. Graphics' Zoomed out units says how units look.]
 	{
-	de=Heraus bis auf 1/2 der normalen Größe oder die ganze Karte. Unter Grafik sagt Herausgezoomte Einheiten, wie Einheiten aussehen.;
+	de=Heraus bis auf 1/2 der normalen Größe oder bis zur ganzen Karte. Grafik › Herausgezoomte Einheiten sagt, wie Einheiten aussehen.;
 	fr=Jusqu'à 1/2 de la taille normale, ou toute la carte. Dans Graphismes, Unités éloignées indique l'aspect des unités.;
 	es=Hasta 1/2 del tamaño normal, o el mapa entero. En Gráficos, Unidades alejadas dice cómo se ven las unidades.;
 	it=Fino a 1/2 della dimensione normale, o l'intera mappa. In Grafica, Unità allontanate dice come appaiono le unità.;
@@ -9999,7 +10015,7 @@
 
 [Out to 1/32 of normal size, or the whole map. Graphics' Zoomed out units says how units look.]
 	{
-	de=Heraus bis auf 1/32 der normalen Größe oder die ganze Karte. Unter Grafik sagt Herausgezoomte Einheiten, wie Einheiten aussehen.;
+	de=Heraus bis auf 1/32 der normalen Größe oder bis zur ganzen Karte. Grafik › Herausgezoomte Einheiten sagt, wie Einheiten aussehen.;
 	fr=Jusqu'à 1/32 de la taille normale, ou toute la carte. Dans Graphismes, Unités éloignées indique l'aspect des unités.;
 	es=Hasta 1/32 del tamaño normal, o el mapa entero. En Gráficos, Unidades alejadas dice cómo se ven las unidades.;
 	it=Fino a 1/32 della dimensione normale, o l'intera mappa. In Grafica, Unità allontanate dice come appaiono le unità.;
@@ -10007,7 +10023,7 @@
 
 [Out to 1/4 of normal size, or the whole map. Graphics' Zoomed out units says how units look.]
 	{
-	de=Heraus bis auf 1/4 der normalen Größe oder die ganze Karte. Unter Grafik sagt Herausgezoomte Einheiten, wie Einheiten aussehen.;
+	de=Heraus bis auf 1/4 der normalen Größe oder bis zur ganzen Karte. Grafik › Herausgezoomte Einheiten sagt, wie Einheiten aussehen.;
 	fr=Jusqu'à 1/4 de la taille normale, ou toute la carte. Dans Graphismes, Unités éloignées indique l'aspect des unités.;
 	es=Hasta 1/4 del tamaño normal, o el mapa entero. En Gráficos, Unidades alejadas dice cómo se ven las unidades.;
 	it=Fino a 1/4 della dimensione normale, o l'intera mappa. In Grafica, Unità allontanate dice come appaiono le unità.;
@@ -10015,7 +10031,7 @@
 
 [Out to 1/8 of normal size, or the whole map. Graphics' Zoomed out units says how units look.]
 	{
-	de=Heraus bis auf 1/8 der normalen Größe oder die ganze Karte. Unter Grafik sagt Herausgezoomte Einheiten, wie Einheiten aussehen.;
+	de=Heraus bis auf 1/8 der normalen Größe oder bis zur ganzen Karte. Grafik › Herausgezoomte Einheiten sagt, wie Einheiten aussehen.;
 	fr=Jusqu'à 1/8 de la taille normale, ou toute la carte. Dans Graphismes, Unités éloignées indique l'aspect des unités.;
 	es=Hasta 1/8 del tamaño normal, o el mapa entero. En Gráficos, Unidades alejadas dice cómo se ven las unidades.;
 	it=Fino a 1/8 della dimensione normale, o l'intera mappa. In Grafica, Unità allontanate dice come appaiono le unità.;
@@ -10023,7 +10039,7 @@
 
 [Out until the whole map fits the view. Graphics' Zoomed out units says how units look.]
 	{
-	de=Heraus, bis die ganze Karte in die Ansicht passt. Unter Grafik sagt Herausgezoomte Einheiten, wie Einheiten aussehen.;
+	de=Heraus, bis die ganze Karte in die Ansicht passt. Grafik › Herausgezoomte Einheiten sagt, wie Einheiten aussehen.;
 	fr=Jusqu'à ce que toute la carte tienne dans la vue. Dans Graphismes, Unités éloignées indique l'aspect des unités.;
 	es=Hasta que el mapa entero quepa en la vista. En Gráficos, Unidades alejadas dice cómo se ven las unidades.;
 	it=Fino a che l'intera mappa entra nella vista. In Grafica, Unità allontanate dice come appaiono le unità.;
@@ -10063,7 +10079,7 @@
 
 [PATROLLING BUILDERS]
 	{
-	de=PATROUILLIERENDE BAUER;
+	de=PATROUILLIERENDE BAUEINHEITEN;
 	fr=BÂTISSEURS EN PATROUILLE;
 	es=CONSTRUCTORES DE PATRULLA;
 	it=COSTRUTTORI IN PATTUGLIA;
@@ -10159,8 +10175,8 @@
 
 [Past After zoom, each unit is a dot of its owner's colour, framed while selected.]
 	{
-	de=Jenseits von Nach dem Zoom ist jede Einheit ein Punkt ihrer Farbe des Besitzers, umrahmt solange gewählt.;
-	fr=Au-delà d'Après le zoom, chaque unité est un point de sa couleur du propriétaire, encadrée tant qu'elle est sélectionnée.;
+	de=Weiter draußen als "Nach dem Zoom" ist jede Einheit ein Punkt in der Farbe ihres Besitzers, umrahmt, solange sie gewählt ist.;
+	fr=Au-delà de "Après le zoom", chaque unité est un point de la couleur de son propriétaire, encadré tant qu'elle est sélectionnée.;
 	es=Más allá de Tras el zoom, cada unidad es un punto de su color del dueño, enmarcada mientras está seleccionada.;
 	it=Oltre Dopo lo zoom, ogni unità è un punto del suo colore del proprietario, incorniciata mentre è selezionata.;
 	}
@@ -10239,7 +10255,7 @@
 
 [Placement by Builder]
 	{
-	de=Platzierung durch den Bauer;
+	de=Platzierung durch die Baueinheit;
 	fr=Placement par le bâtisseur;
 	es=Colocación por el constructor;
 	it=Posizionamento dal costruttore;
@@ -10607,7 +10623,7 @@
 
 [Restore defaults]
 	{
-	de=Zurücksetzen;
+	de=Standardwerte;
 	fr=Restaurer les valeurs par défaut;
 	es=Restaurar valores predeterminados;
 	it=Ripristina i predefiniti;
@@ -11272,7 +11288,7 @@
 [Scroll to zoom the battlefield in and out.]
 	{
 	de=Scrollen, um das Schlachtfeld hinein- und herauszuzoomen.;
-	fr=Défile pour zoomer le champ de bataille.;
+	fr=Fais défiler pour zoomer et dézoomer le champ de bataille.;
 	es=Desplaza para acercar y alejar el campo de batalla.;
 	it=Scorri per zoomare il campo di battaglia avanti e indietro.;
 	}
@@ -11551,8 +11567,8 @@
 
 [Share Dialog and Lobby Buttons]
 	{
-	de=Dialog- und Lobby-Schaltflächen teilen;
-	fr=Partager les boutons de dialogue et de salon;
+	de=Teilen-Dialog und Lobby-Schaltflächen;
+	fr=Dialogue de partage et boutons du salon;
 	es=Compartir botones de diálogo y de sala;
 	it=Condividi i pulsanti di dialogo e di sala;
 	}
@@ -11679,8 +11695,8 @@
 
 [Single Player shows Play Any Game, to start any mission of a campaign. Off, typing DRDEATH there shows it.]
 	{
-	de=Einzelspieler zeigt Beliebige Mission, um jede Mission einer Kampagne zu starten. Aus: Die Eingabe von DRDEATH dort zeigt sie.;
-	fr=Un joueur affiche N'importe quelle mission, pour lancer toute mission d'une campagne. Désactivé, taper DRDEATH dans ce menu l'affiche.;
+	de=Im Einzelspielermenü kannst du mit "Beliebige Mission" jede Kampagnenmission starten. Ist die Option aus, gib dort DRDEATH ein, um sie einzublenden.;
+	fr=Le menu solo propose "N'importe quelle mission" pour lancer une mission de campagne au choix. Si cette option est désactivée, tape DRDEATH dans ce menu pour la faire apparaître.;
 	es=Un jugador muestra Cualquier misión, para empezar cualquier misión de una campaña. Desactivado, escribir DRDEATH allí la muestra.;
 	it=Un giocatore mostra Qualsiasi missione, per avviare ogni missione di una campagna. Disattivato, digitare DRDEATH lì la mostra.;
 	}
@@ -11752,7 +11768,7 @@
 [Small ticks and bumps felt through the controller.]
 	{
 	de=Kleine Stöße und Erschütterungen, die der Controller spürbar macht.;
-	fr=Petites secousses et bosses ressenties par la manette.;
+	fr=Légères vibrations et secousses de la manette.;
 	es=Pequeños golpes y vibraciones que se sienten en el mando.;
 	it=Piccoli colpi e scosse avvertiti dal controller.;
 	}
@@ -11871,7 +11887,7 @@
 
 [Software: the processor draws every frame.]
 	{
-	de=Software: der Prozessor zeichnet jedes Bild.;
+	de=Software: Der Prozessor zeichnet jedes Bild.;
 	fr=Logiciel : le processeur dessine chaque image.;
 	es=Software: el procesador dibuja cada fotograma.;
 	it=Software: il processore disegna ogni fotogramma.;
@@ -12032,7 +12048,7 @@
 [Sticky]
 	{
 	de=Haftend;
-	fr=Fixe;
+	fr=Adhérent;
 	es=Fijo;
 	it=Fisso;
 	}
@@ -12063,7 +12079,7 @@
 
 [Structure Gift Rate Limit]
 	{
-	de=Grenze der Gebäuderate;
+	de=Limit für geschenkte Gebäude;
 	fr=Limite du rythme de don de structures;
 	es=Límite del ritmo de regalo de estructuras;
 	it=Limite del ritmo di dono delle strutture;
@@ -12112,7 +12128,7 @@
 [System default]
 	{
 	de=Systemstandard;
-	fr=réglage du système;
+	fr=Réglage du système;
 	es=predeterminado del sistema;
 	it=predefinito di sistema;
 	}
@@ -12519,8 +12535,8 @@
 
 [The button pictures the controls and rings show.]
 	{
-	de=Die Taste zeigt, was Steuerung und Ringe anzeigen.;
-	fr=Le bouton montre ce que les commandes et les anneaux affichent.;
+	de=Welche Tastenbilder Steuerung und Ringe zeigen.;
+	fr=Les images de boutons que montrent les commandes et les anneaux.;
 	es=El botón muestra lo que muestran los controles y los anillos.;
 	it=Il pulsante mostra ciò che mostrano i controlli e gli anelli.;
 	}
@@ -12703,8 +12719,8 @@
 
 [The first press clears the selection, the second opens the menu.]
 	{
-	de=Der erste Druck leert die Auswahl, der zweite öffnet das Menü.;
-	fr=La première pression vide la sélection, le second ouvre le menu.;
+	de=Der erste Tastendruck hebt die Auswahl auf, der zweite öffnet das Menü.;
+	fr=La première pression vide la sélection, la seconde ouvre le menu.;
 	es=La primera pulsación vacía la selección, el segundo abre el menú.;
 	it=La prima pressione svuota la selezione, il secondo apre il menu.;
 	}
@@ -13303,10 +13319,18 @@
 
 [The game's own text and unit names, where its data has them in the language.]
 	{
-	de=Der eigene Text des Spiels und die Einheitennamen, wo seine Daten hat sie in der Sprache.;
-	fr=Le texte propre du jeu et les noms d'unités, là où ses les données les ont dans la langue.;
+	de=Spieltexte und Einheitennamen, soweit sie in dieser Sprache verfügbar sind.;
+	fr=Textes du jeu et noms des unités, si les fichiers du jeu les proposent dans cette langue.;
 	es=El texto propio del juego y los nombres de unidad, donde sus los datos los tienen en el idioma.;
 	it=Il testo proprio del gioco e i nomi delle unità, dove i suoi i dati li hanno nella lingua.;
+	}
+
+[The game's own text and unit names, where its data has them in the language. Most words in its pictures stay English.]
+	{
+	de=Spieltexte und Einheitennamen, soweit sie in dieser Sprache verfügbar sind. Die meisten Beschriftungen in Bildern bleiben auf Englisch.;
+	fr=Textes et noms d'unités selon les données du jeu. Les images restent souvent en anglais.;
+	es=El texto del juego y los nombres de las unidades, si sus datos los tienen en este idioma. La mayoría de las palabras de sus imágenes siguen en inglés.;
+	it=Il testo del gioco e i nomi delle unità, se i suoi dati li hanno in questa lingua. La maggior parte delle parole nelle sue immagini resta in inglese.;
 	}
 
 [The graphics card could not be used, so the game now uses Software. You can try it again under Graphics in the OA settings.]
@@ -13415,8 +13439,8 @@
 
 [The menus fill the window, every pixel as wide as the next.]
 	{
-	de=Die Menüs füllen das Fenster, jedes Pixel so breit wie die nächste.;
-	fr=Les menus remplissent la fenêtre, chaque pixel aussi large que la suivante.;
+	de=Die Menüs füllen das Fenster, jedes Pixel so breit wie das nächste.;
+	fr=Les menus remplissent la fenêtre, chaque pixel aussi large que le suivant.;
 	es=Los menús llenan la ventana, cada píxel tan ancha como la siguiente.;
 	it=I menu riempiono la finestra, ogni pixel larga quanto la successiva.;
 	}
@@ -13424,15 +13448,15 @@
 [The menus fill the window, unfiltered, as the game always drew them.]
 	{
 	de=Die Menüs füllen das Fenster, ungefiltert, wie das Spiel sie immer gezeichnet hat.;
-	fr=Les menus remplissent la fenêtre, sans filtre, comme le jeu les a toujours dessinées.;
+	fr=Les menus remplissent la fenêtre, sans filtre, comme le jeu les a toujours dessinés.;
 	es=Los menús llenan la ventana, sin filtrar, como el juego siempre las dibujó.;
 	it=I menu riempiono la finestra, non filtrati, come il gioco le ha sempre disegnate.;
 	}
 
 [The minimap and the thumb controls on the right, the orders on the left.]
 	{
-	de=Die Minikarte und die Daumensteuerungen auf dem rechts, die Befehle links.;
-	fr=La minicarte et les commandes au pouce sur le à droite, les ordres à gauche.;
+	de=Die Minikarte und die Daumensteuerung rechts, die Befehle links.;
+	fr=La minicarte et les commandes au pouce à droite, les ordres à gauche.;
 	es=El minimapa y los controles de pulgar en el a la derecha, las órdenes a la izquierda.;
 	it=La minimappa e i controlli del pollice sul a destra, gli ordini a sinistra.;
 	}
@@ -13543,7 +13567,7 @@
 
 [The pointer keeps moving after a quick flick.]
 	{
-	de=Der Zeiger bewegt sich nach einem schnellen Schnipsen weiter.;
+	de=Der Zeiger bewegt sich nach einem schnellen Wischen weiter.;
 	fr=Le pointeur continue après un geste vif.;
 	es=El puntero sigue moviéndose tras un golpe rápido.;
 	it=Il puntatore continua dopo uno scatto rapido.;
@@ -13559,7 +13583,7 @@
 
 [The pointer moves as the thumb slides.]
 	{
-	de=Der Zeiger bewegt sich, wie der Daumen gleitet.;
+	de=Der Zeiger bewegt sich, während der Daumen gleitet.;
 	fr=Le pointeur bouge quand le pouce glisse.;
 	es=El puntero se mueve al deslizar el pulgar.;
 	it=Il puntatore si muove mentre il pollice scorre.;
@@ -13567,7 +13591,7 @@
 
 [The pointer rests on the edge so the view scrolls.]
 	{
-	de=Der Zeiger bleibt am Rand, damit die Ansicht rollt.;
+	de=Der Zeiger bleibt am Rand, damit die Ansicht scrollt.;
 	fr=Le pointeur reste au bord pour faire défiler la vue.;
 	es=El puntero se queda en el borde y la vista se desplaza.;
 	it=Il puntatore resta sul bordo e la visuale scorre.;
@@ -13592,7 +13616,7 @@
 [The processor draws and scales the view until then.]
 	{
 	de=Bis dahin zeichnet und skaliert der Prozessor die Ansicht.;
-	fr=Jusqu'alors le processeur dessine et met la vue à l'échelle.;
+	fr=Jusque-là, le processeur dessine la vue et la met à l'échelle.;
 	es=Hasta entonces el procesador dibuja y escala la vista.;
 	it=Fino ad allora il processore disegna e scala la vista.;
 	}
@@ -13600,7 +13624,7 @@
 [The processor draws and scales the view.]
 	{
 	de=Der Prozessor zeichnet und skaliert die Ansicht.;
-	fr=Le processeur dessine et met la vue à l'échelle.;
+	fr=Le processeur dessine la vue et la met à l'échelle.;
 	es=El procesador dibuja y escala la vista.;
 	it=Il processore disegna e scala la vista.;
 	}
@@ -13615,8 +13639,8 @@
 
 [The right stick moves the pointer and the left stick the map.]
 	{
-	de=Der rechte Stick bewegt den Zeiger und der linke Stick die Karte.;
-	fr=Le stick droit déplace le pointeur et le gauche stick la carte.;
+	de=Der rechte Stick bewegt den Zeiger, der linke die Karte.;
+	fr=Le stick droit déplace le pointeur et le gauche la carte.;
 	es=El stick derecho mueve el puntero y el izquierdo stick el mapa.;
 	it=Lo stick destro muove il puntatore e il sinistro stick la mappa.;
 	}
@@ -13631,8 +13655,8 @@
 
 [The right trackpad points and the left one moves the map; a pad without trackpads plays Sticks.]
 	{
-	de=Das rechte Trackpad zeigt und das linke bewegt die Karte. Ein Pad ohne Trackpads spielt Sticks.;
-	fr=Le pavé droit pointe et le gauche déplace la carte. Un pad sans pavés joue Sticks.;
+	de=Das rechte Trackpad zeigt und das linke bewegt die Karte. Ein Controller ohne Trackpads nutzt "Sticks".;
+	fr=Le pavé droit pointe et le gauche déplace la carte. Une manette sans pavés utilise "Sticks".;
 	es=El trackpad derecho apunta y el izquierdo mueve el mapa. Un pad sin trackpads juega Sticks.;
 	it=Il trackpad destro punta e il sinistro muove la mappa. Un pad senza trackpad gioca Sticks.;
 	}
@@ -13647,24 +13671,24 @@
 
 [The side panel and bars grow with the window, up to twice the original game's size.]
 	{
-	de=Seitenleiste und Balken wachsen mit dem Fenster, bis zum Doppelten der Größe des ursprünglichen Spiels.;
-	fr=Le panneau latéral et les barres grandissent avec la fenêtre, jusqu'à deux fois la taille du jeu d'origine.;
+	de=Seitenleiste und Balken wachsen mit dem Fenster bis zur doppelten Originalgröße.;
+	fr=Le panneau latéral et les barres grandissent avec la fenêtre, jusqu'à deux fois leur taille d'origine.;
 	es=El panel lateral y las barras crecen con la ventana, hasta el doble del tamaño del juego original.;
 	it=Il pannello laterale e le barre crescono con la finestra, fino al doppio della dimensione del gioco originale.;
 	}
 
 [The side panel and bars keep the original game's size on every window.]
 	{
-	de=Seitenleiste und Balken behalten das ursprüngliche Spielgröße auf jedem Fenster.;
-	fr=Le panneau latéral et les barres gardent l'original taille du jeu sur chaque fenêtre.;
+	de=Seitenleiste und Balken behalten in jedem Fenster ihre Originalgröße.;
+	fr=Le panneau latéral et les barres gardent leur taille d'origine quelle que soit la fenêtre.;
 	es=El panel lateral y las barras mantienen el original tamaño del juego en cada ventana.;
 	it=Il pannello laterale e le barre tengono l'originale dimensione del gioco su ogni finestra.;
 	}
 
 [The size of game text in the modern fonts. Larger sizes are easier to read.]
 	{
-	de=Die Größe des Spieltexts in den modernen Schriften. Größere Größen sind leichter zu lesen.;
-	fr=La taille du texte du jeu dans les polices modernes. Les plus grandes tailles sont plus faciles à lire.;
+	de=Die Größe des Spieltexts in den modernen Schriften. Größerer Text ist leichter zu lesen.;
+	fr=La taille du texte du jeu dans les polices modernes. Un texte plus grand est plus facile à lire.;
 	es=El tamaño del texto del juego en las fuentes modernas. Los tamaños mayores se leen mejor.;
 	it=La dimensione del testo di gioco nei font moderni. Le dimensioni maggiori si leggono meglio.;
 	}
@@ -13672,15 +13696,15 @@
 [The size of game text in the modern fonts. The game's own fonts have fixed sizes.]
 	{
 	de=Die Größe des Spieltexts in den modernen Schriften. Die eigenen Schriften des Spiels haben feste Größen.;
-	fr=La taille du texte du jeu dans les polices modernes. Les polices propres du jeu ont des tailles fixes.;
+	fr=La taille du texte du jeu dans les polices modernes. Les polices du jeu ont des tailles fixes.;
 	es=El tamaño del texto del juego en las fuentes modernas. Las fuentes propias del juego tienen tamaños fijos.;
 	it=La dimensione del testo di gioco nei font moderni. I font propri del gioco hanno dimensioni fisse.;
 	}
 
 [The size of the touch controls; the game's own screens keep theirs.]
 	{
-	de=Die Größe der Berührungssteuerung. Die eigene des Spiels Bildschirme behalten ihre.;
-	fr=La taille des commandes tactiles. Celles propres au jeu les écrans gardent les leurs.;
+	de=Größe der Touch-Bedienelemente. Die Spielmenüs behalten ihre Größe.;
+	fr=La taille des commandes tactiles. Les écrans du jeu gardent la leur.;
 	es=El tamaño de los controles táctiles. Los propios del juego las pantallas mantienen las suyas.;
 	it=La dimensione dei controlli tattili. Quelli propri del gioco gli schermi tengono le loro.;
 	}
@@ -13696,7 +13720,7 @@
 [The stick pointer settles on a lone unit near it.]
 	{
 	de=Der Stick-Zeiger setzt sich auf eine einzelne Einheit in der Nähe.;
-	fr=Le pointeur du stick se pose sur une unité seule proche.;
+	fr=Le pointeur du stick se pose sur une unité isolée proche.;
 	es=El puntero del stick se posa en una unidad sola cercana.;
 	it=Il puntatore dello stick si ferma su un'unità sola vicina.;
 	}
@@ -13704,7 +13728,7 @@
 [The system draws the game's cursor as its own pointer, at its original size. Off, the game draws it.]
 	{
 	de=Das System zeichnet den Mauszeiger des Spiels als seinen eigenen Zeiger, in seiner ursprünglichen Größe. Aus: Das Spiel zeichnet ihn.;
-	fr=Le système dessine le curseur du jeu comme son propre pointeur, à sa taille d'origine. Désactivé, le jeu le dessine.;
+	fr=Le système affiche le curseur du jeu à sa taille d'origine. Sur Arrêt, le jeu s'en charge.;
 	es=El sistema dibuja el cursor del juego como su propio puntero, a su tamaño original. Desactivado, lo dibuja el juego.;
 	it=Il sistema disegna il cursore del gioco come proprio puntatore, alla sua dimensione originale. Disattivato, lo disegna il gioco.;
 	}
@@ -13712,7 +13736,7 @@
 [The system takes these file types from the app.]
 	{
 	de=Das System übernimmt diese Dateitypen von der App.;
-	fr=Le système reprend ces types de fichiers depuis l'app.;
+	fr=Le système prend ces types de fichiers dans l'app.;
 	es=El sistema toma estos tipos de archivo de la app.;
 	it=Il sistema prende questi tipi di file dall'app.;
 	}
@@ -13783,8 +13807,8 @@
 
 [The view stays on the map, as the game kept it. With more than the map in view, it is centred.]
 	{
-	de=Die Ansicht bleibt auf der Karte, wie das Spiel sie gehalten hat. Mit mehr als der Karte in der Ansicht wird sie zentriert.;
-	fr=La vue reste sur la carte, comme le jeu la gardait. Avec plus que la carte dans la vue, elle est centrée.;
+	de=Die Ansicht bleibt auf der Karte, wie das Spiel sie gehalten hat. Zeigt sie mehr als die Karte, wird sie zentriert.;
+	fr=La vue reste sur la carte, comme le jeu la gardait. Si elle montre plus que la carte, elle est centrée.;
 	es=La vista se queda en el mapa, como el juego la mantenía. Con más que el mapa en la vista, se centra.;
 	it=La vista resta sulla mappa, come il gioco la teneva. Con più della mappa nella vista, viene centrata.;
 	}
@@ -14719,8 +14743,8 @@
 
 [Units are drawn as models at every zoom. Far out on a large map, needs a fast CPU.]
 	{
-	de=Einheiten werden bei jedem Zoom als Modelle gezeichnet. Weit draußen auf einer großen Karte, braucht eine schnelle CPU.;
-	fr=Les unités sont dessinées comme des modèles à chaque zoom. Très loin sur une grande carte, demande un processeur rapide.;
+	de=Einheiten werden bei jedem Zoom als Modelle gezeichnet. Weit draußen auf einer großen Karte braucht das eine schnelle CPU.;
+	fr=Les unités sont dessinées en modèles à chaque zoom. Très loin sur une grande carte, cela demande un processeur rapide.;
 	es=Las unidades se dibujan como modelos en cada zoom. Muy lejos en un mapa grande, necesita una CPU rápida.;
 	it=Le unità sono disegnate come modelli a ogni zoom. Molto lontano su una mappa grande, serve una CPU veloce.;
 	}
@@ -14735,7 +14759,7 @@
 
 [Units drawn at 16x and scaled down. Needs a fast CPU.]
 	{
-	de=Einheiten, gezeichnet mit 16x und herunterskaliert. Braucht eine schnelle CPU.;
+	de=Einheiten werden 16-fach gezeichnet und herunterskaliert. Das braucht eine schnelle CPU.;
 	fr=Unités dessinées à 16x et réduites. Requiert un processeur rapide.;
 	es=Unidades dibujadas a 16x y reducidas. Necesita una CPU rápida.;
 	it=Unità disegnate a 16x e ridotte. Richiede una CPU veloce.;
@@ -14743,7 +14767,7 @@
 
 [Units drawn at 8x and scaled down. Needs a fast CPU.]
 	{
-	de=Einheiten, gezeichnet mit 8x und herunterskaliert. Braucht eine schnelle CPU.;
+	de=Einheiten werden 8-fach gezeichnet und herunterskaliert. Das braucht eine schnelle CPU.;
 	fr=Unités dessinées à 8x et réduites. Requiert un processeur rapide.;
 	es=Unidades dibujadas a 8x y reducidas. Necesita una CPU rápida.;
 	it=Unità disegnate a 8x e ridotte. Richiede una CPU veloce.;
@@ -14751,7 +14775,7 @@
 
 [Units drawn at higher resolution and scaled down for smoother edges.]
 	{
-	de=Einheiten, in höherer Auflösung gezeichnet und herunterskaliert für glattere Kanten.;
+	de=Einheiten werden in höherer Auflösung gezeichnet und für glattere Kanten herunterskaliert.;
 	fr=Unités dessinées en plus haute résolution et réduites pour des bords plus lisses.;
 	es=Unidades dibujadas a mayor resolución y reducidas para bordes más suaves.;
 	it=Unità disegnate a risoluzione più alta e ridotte per bordi più lisci.;
@@ -14815,16 +14839,16 @@
 
 [Up and down zoom about the pointer; a flick left or right turns the build page while building.]
 	{
-	de=Hoch und runter zoomt um den Zeiger. Ein Schnipsen nach links oder rechts blättert die Baulseite beim Bauen.;
-	fr=Haut et bas zooment autour du pointeur. Un geste vers la gauche ou droite tourne la page de construction pendant la construction.;
+	de=Nach oben und unten zoomst du am Zeiger. Ein kurzer Ausschlag nach links oder rechts wechselt beim Bauen die Seite.;
+	fr=Haut et bas zooment autour du pointeur. Un geste vers la gauche ou la droite change la page de construction quand tu construis.;
 	es=Arriba y abajo hacen zoom alrededor del puntero. Un golpe a la izquierda o derecha pasa la página de construcción al construir.;
 	it=Su e giù zoomano intorno al puntatore. Uno scatto a sinistra o destra gira la pagina di costruzione mentre si costruisce.;
 	}
 
 [Up to a quarter of the battlefield past the map's edges, however the view moves.]
 	{
-	de=Bis zu einem Viertel des Schlachtfelds über den Kartenränder, wie auch immer sich die Ansicht bewegt.;
-	fr=Jusqu'à un quart du champ de bataille au-delà du bords de la carte, quel que soit le mouvement de la vue.;
+	de=Bis zu einem Viertel des Schlachtfelds über die Kartenränder hinaus, wie auch immer sich die Ansicht bewegt.;
+	fr=Jusqu'à un quart du champ de bataille au-delà des bords de la carte, quel que soit le mouvement de la vue.;
 	es=Hasta un cuarto del campo de batalla más allá del bordes del mapa, se mueva como se mueva la vista.;
 	it=Fino a un quarto del campo di battaglia oltre il bordi della mappa, comunque si muova la vista.;
 	}
@@ -14839,8 +14863,8 @@
 
 [Up to half the battlefield past the map's edges; a zoom keeps the ground under the pointer.]
 	{
-	de=Bis zur Hälfte des Schlachtfelds über die Kartenränder hinaus. ein Zoom hält den Boden unter dem Zeiger.;
-	fr=Jusqu'à la moitié du champ de bataille au-delà des bords de la carte. un zoom garde le sol sous le pointeur.;
+	de=Bis zur Hälfte des Schlachtfelds über die Kartenränder hinaus. Ein Zoom hält den Boden unter dem Zeiger.;
+	fr=Jusqu'à la moitié du champ de bataille au-delà des bords de la carte. Un zoom garde le sol sous le pointeur.;
 	es=Hasta la mitad del campo de batalla más allá de los bordes del mapa. un zoom mantiene el suelo bajo el puntero.;
 	it=Fino a metà del campo di battaglia oltre i bordi della mappa. uno zoom tiene il suolo sotto il puntatore.;
 	}
@@ -14928,7 +14952,7 @@
 [Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you host. Applies from the next game.]
 	{
 	de=Spielt den Erweiterten Modus, Revision {revision}, in Gefechten, Kampagnen und den Kampfräumen, die du leitest. Gilt ab dem nächsten Spiel.;
-	fr=Joue au Mode amélioré, révision {revision}, dans les escarmouches, les campagnes et les salles de bataille que tu héberges. S’applique à partir de la prochaine partie.;
+	fr=Joue en mode amélioré, révision {revision}, dans les escarmouches, les campagnes et les salles de bataille que tu héberges. S'applique dès la prochaine partie.;
 	es=Juega al Modo mejorado, revisión {revision}, en escaramuzas, campañas y las salas de batalla que alojas. Se aplica a partir de la próxima partida.;
 	it=Gioca alla Modalità avanzata, revisione {revision}, nelle schermaglie, nelle campagne e nelle stanze di battaglia che ospiti. Si applica dalla prossima partita.;
 	}
@@ -15319,7 +15343,7 @@
 
 [Welcome setup]
 	{
-	de=Willkommen-Einrichtung;
+	de=Ersteinrichtung;
 	fr=Configuration de bienvenue;
 	es=Configuración de bienvenida;
 	it=Configurazione di benvenuto;
@@ -15335,7 +15359,7 @@
 
 [What guarding builders do. Applies from the next game.]
 	{
-	de=Was bewachende Bauer tun. Gilt ab dem nächsten Spiel.;
+	de=Was Baueinheiten beim Bewachen tun. Gilt ab dem nächsten Spiel.;
 	fr=Ce que font les bâtisseurs en garde. S'applique dès la prochaine partie.;
 	es=Qué hacen los constructores que protegen. Se aplica desde la próxima partida.;
 	it=Cosa fanno i costruttori di guardia. Si applica dalla prossima partita.;
@@ -15343,7 +15367,7 @@
 
 [What patrolling builders do. Applies from the next game.]
 	{
-	de=Was patrouillierende Bauer tun. Gilt ab dem nächsten Spiel.;
+	de=Was Baueinheiten auf Patrouille tun. Gilt ab dem nächsten Spiel.;
 	fr=Ce que font les bâtisseurs en patrouille. S'applique dès la prochaine partie.;
 	es=Qué hacen los constructores de patrulla. Se aplica desde la próxima partida.;
 	it=Cosa fanno i costruttori in pattuglia. Si applica dalla prossima partita.;
@@ -15400,7 +15424,7 @@
 [Whether a group's key also moves the view to the group.]
 	{
 	de=Ob die Taste einer Gruppe die Ansicht auch zur Gruppe bewegt.;
-	fr=Si la touche d'un groupe amène aussi la vue sur le groupe.;
+	fr=Indique si la touche d'un groupe amène aussi la vue sur le groupe.;
 	es=Si la tecla de un grupo también lleva la vista al grupo.;
 	it=Se il tasto di un gruppo porta anche la vista sul gruppo.;
 	}
@@ -15408,7 +15432,7 @@
 [Whether a single-player game pauses while away.]
 	{
 	de=Ob ein Einzelspielerspiel pausiert, während du weg bist.;
-	fr=Si une partie en solo se met en pause pendant ton absence.;
+	fr=Indique si une partie en solo se met en pause en ton absence.;
 	es=Si una partida en solitario se pausa mientras no estás.;
 	it=Se una partita in solitario va in pausa mentre sei via.;
 	}
@@ -15416,7 +15440,7 @@
 [While the right pad is touched]
 	{
 	de=Solange das rechte Pad berührt wird;
-	fr=Tant que le pad droit est touché;
+	fr=Tant que le pavé droit est touché;
 	es=Mientras se toca el pad derecho;
 	it=Mentre il pad destro è toccato;
 	}
@@ -15495,24 +15519,24 @@
 
 [At 0.0 the edge never holds.]
 	{
-	de=Bei 0.0 hält der Rand nie.;
-	fr=À 0.0, le bord ne retient jamais.;
+	de=Bei 0.0 hält der Rand den Zeiger nie.;
+	fr=À 0.0, le bord ne retient jamais le pointeur.;
 	es=Con 0.0 el borde nunca retiene.;
 	it=A 0.0 il bordo non trattiene mai.;
 	}
 
 [How firmly Sticky holds the pointer at the edge.]
 	{
-	de=Wie fest Haftend den Zeiger am Rand hält.;
-	fr=La fermeté avec laquelle Fixe retient le pointeur au bord.;
+	de=Wie fest "Haftend" den Zeiger am Rand hält.;
+	fr=Avec quelle fermeté "Adhérent" retient le pointeur au bord.;
 	es=Con qué firmeza Fijo retiene el puntero en el borde.;
 	it=Quanto saldamente Fisso trattiene il puntatore sul bordo.;
 	}
 
 [Needs Sticky]
 	{
-	de=Braucht Haftend;
-	fr=Requiert Fixe;
+	de=Braucht "Haftend";
+	fr=Requiert "Adhérent";
 	es=Necesita Fijo;
 	it=Richiede Fisso;
 	}
@@ -15831,8 +15855,8 @@
 
 [The Library reads unsigned registries on this computer while on.]
 	{
-	de=Die Bibliothek liest unsignierte Quellen auf diesem Computer, solange es an ist.;
-	fr=La Bibliothèque lit les sources non signées de cet ordinateur tant qu'il est actif.;
+	de=Im Entwicklermodus erlaubt die Bibliothek lokale Quellen ohne Signatur.;
+	fr=En mode développeur, la Bibliothèque accepte les sources locales non signées.;
 	es=La Biblioteca lee las fuentes sin firmar de este ordenador mientras está activo.;
 	it=La Biblioteca legge le fonti non firmate su questo computer mentre è attivo.;
 	}
@@ -16663,7 +16687,7 @@
 
 [mods]
 	{
-	de=mods;
+	de=Mods;
 	fr=mods;
 	es=mods;
 	it=mod;
@@ -16792,7 +16816,7 @@
 [not reviewed]
 	{
 	de=nicht geprüft;
-	fr=non revu;
+	fr=non vérifié;
 	es=no revisado;
 	it=non revisionato;
 	}
@@ -18519,7 +18543,7 @@
 
 [{n} on of {m}]
 	{
-	de={n} an von {m};
+	de={n} von {m} aktiv;
 	fr={n} actifs sur {m};
 	es={n} activos de {m};
 	it={n} attivi di {m};
@@ -19672,7 +19696,7 @@
 [{name} · 1 change of your own]
 	{
 	de={name} · 1 eigene Änderung;
-	fr={name} · ton 1 changement;
+	fr={name} · 1 changement personnel;
 	es={name} · tu 1 cambio;
 	it={name} · la tua 1 modifica;
 	}
@@ -19688,31 +19712,31 @@
 [{name} · {n} changes of your own]
 	{
 	de={name} · {n} eigene Änderungen;
-	fr={name} · tes {n} changements;
+	fr={name} · {n} changements personnels;
 	es={name} · tus {n} cambios;
 	it={name} · le tue {n} modifiche;
 	}
 
 [A key counts only after it is held this long. For a hand that brushes keys.]
 	{
-	de=Eine Taste zählt erst, wenn du sie so lange hältst. Für eine Hand, die Tasten streift.;
-	fr=Une touche ne compte qu'après être tenue aussi longtemps. Pour une main qui frôle les touches.;
+	de=Halte eine Taste so lange gedrückt, damit sie zählt. So werden kurze Berührungen ignoriert.;
+	fr=Maintiens la touche pendant ce délai pour éviter les frappes accidentelles.;
 	es=Una tecla cuenta solo cuando la mantienes pulsada este tiempo. Para una mano que roza las teclas.;
 	it=Un tasto conta solo dopo che lo tieni premuto così a lungo. Per una mano che sfiora i tasti.;
 	}
 
 [A second press of the same key this soon is ignored.]
 	{
-	de=Ein zweiter Druck derselben Taste so kurz danach wird übergangen.;
-	fr=Une deuxième pression de la même touche, si tôt, est ignorée.;
+	de=Ein erneuter Druck auf dieselbe Taste innerhalb dieser Zeit wird ignoriert.;
+	fr=Un second appui sur la même touche avant la fin de ce délai est ignoré.;
 	es=Una segunda pulsación de la misma tecla tan pronto se ignora.;
 	it=Una seconda pressione dello stesso tasto, così presto, viene ignorata.;
 	}
 
 [A tapped Shift, Ctrl or Alt holds for the next key or click. Tap twice to lock it.]
 	{
-	de=Ein angetipptes Umschalt, Strg oder Alt bleibt für die nächste Taste oder den nächsten Klick. Tippe zweimal, um es festzuhalten.;
-	fr=Un appui bref sur Maj, Ctrl ou Alt reste pour la touche ou le clic suivant. Appuie deux fois pour le verrouiller.;
+	de=Tippe Umschalt, Strg oder Alt für die nächste Taste oder den nächsten Klick an. Zweimal tippen rastet die Taste ein.;
+	fr=Un appui bref sur Maj, Ctrl ou Alt vaut pour la touche ou le clic suivant. Appuie deux fois pour le verrouiller.;
 	es=Un toque en Mayús, Ctrl o Alt se queda para la siguiente tecla o clic. Toca dos veces para fijarlo.;
 	it=Un tocco su Maiusc, Ctrl o Alt resta per il tasto o il clic successivo. Tocca due volte per bloccarlo.;
 	}
@@ -19815,16 +19839,16 @@
 
 [How long a hold is: hold to confirm, and keys bound to a hold.]
 	{
-	de=Wie lange ein Halten dauert: zum Bestätigen halten, und Tasten, die an ein Halten gebunden sind.;
-	fr=Combien de temps dure un maintien : maintenir pour confirmer, et les touches liées à un maintien.;
+	de=Wie lange ein Halten dauert: beim Bestätigen und bei Tasten, die auf Halten belegt sind.;
+	fr=La durée d'un maintien : pour confirmer, et pour les touches liées à un maintien.;
 	es=Cuánto dura una pulsación larga: mantener para confirmar, y las teclas ligadas a un mantenimiento.;
 	it=Quanto dura una pressione: tieni premuto per confermare, e i tasti legati a una pressione.;
 	}
 
 [How many seconds of frames the graph shows.]
 	{
-	de=Wie viele Sekunden an Bildern das Diagramm zeigt.;
-	fr=Les secondes d'images que montre le graphique.;
+	de=Wie viele Sekunden das Diagramm zeigt.;
+	fr=Le nombre de secondes que montre le graphique.;
 	es=Cuántos segundos de fotogramas muestra el gráfico.;
 	it=Quanti secondi di fotogrammi mostra il grafico.;
 	}
@@ -19832,7 +19856,7 @@
 [How soon a held camera, speed or page key repeats, and how fast.]
 	{
 	de=Wie bald eine gehaltene Kamera-, Geschwindigkeits- oder Seitentaste sich wiederholt, und wie schnell.;
-	fr=Après combien de temps une touche de caméra, de vitesse ou de page tenue se répète, et à quel rythme.;
+	fr=Après combien de temps une touche de caméra, de vitesse ou de page maintenue se répète, et à quel rythme.;
 	es=Cuándo empieza a repetirse una tecla de cámara, de velocidad o de página mantenida, y a qué ritmo.;
 	it=Dopo quanto un tasto di camera, di velocità o di pagina tenuto si ripete, e quanto in fretta.;
 	}
@@ -19871,8 +19895,8 @@
 
 [Off stops the view scrolling while the pointer rests at the window's edge.]
 	{
-	de=Aus hält die Ansicht an, solange der Zeiger am Fensterrand ruht.;
-	fr=Arrêt arrête le défilement de la vue tant que le pointeur repose au bord de la fenêtre.;
+	de=Bei Aus bleibt die Ansicht stehen, wenn der Zeiger am Fensterrand ruht.;
+	fr=Sur Arrêt, la vue ne défile pas tant que le pointeur repose au bord de la fenêtre.;
 	es=Apagado detiene el desplazamiento de la vista mientras el puntero descansa en el borde de la ventana.;
 	it=Spento ferma lo scorrimento della vista mentre il puntatore resta sul bordo della finestra.;
 	}
@@ -19887,8 +19911,8 @@
 
 [Queue and the status strip latch: tap on, tap off. A chip shows each one on.]
 	{
-	de=Warteschlange und die Statusleiste rasten ein: tippen an, tippen aus. Ein Plättchen zeigt jede an.;
-	fr=La file et la barre d'état se verrouillent : un appui allume, un appui éteint. Une pastille montre chacune allumée.;
+	de=Die Warteschlange und die Statusleiste rasten ein: Antippen schaltet sie ein, noch einmal aus. Ein Plättchen zeigt, was an ist.;
+	fr=La file et la barre d'état se verrouillent : un appui active, un autre désactive. Une pastille montre ce qui est actif.;
 	es=La cola y la barra de estado se fijan: un toque enciende, un toque apaga. Una ficha muestra cada una encendida.;
 	it=La coda e la barra di stato si bloccano: un tocco accende, un tocco spegne. Un tassello mostra ciascuna accesa.;
 	}
@@ -19896,7 +19920,7 @@
 [Self-destruct, surrender and quitting need a long press. A ring fills as you hold.]
 	{
 	de=Selbstzerstörung, Aufgabe und Beenden brauchen ein langes Halten. Ein Ring füllt sich, während du hältst.;
-	fr=L'autodestruction, l'abandon et quitter demandent un appui long. Un anneau se remplit pendant que tu maintiens.;
+	fr=L'autodestruction, l'abandon et la sortie du jeu demandent un appui long. Un anneau se remplit pendant que tu maintiens.;
 	es=La autodestrucción, la rendición y salir necesitan una pulsación larga. Un anillo se llena mientras mantienes.;
 	it=L'autodistruzione, la resa e l'uscita chiedono una pressione lunga. Un anello si riempie mentre tieni premuto.;
 	}
@@ -19919,15 +19943,15 @@
 
 [The numpad moves the pointer; 5 clicks, 0 right-clicks.]
 	{
-	de=Das Ziffernfeld bewegt den Zeiger. 5 klickt, 0 klickt rechts.;
-	fr=Le pavé numérique déplace le pointeur. 5 clique, 0 clique à droite.;
+	de=Der Ziffernblock bewegt den Zeiger. 5 für Linksklick, 0 für Rechtsklick.;
+	fr=Le pavé numérique déplace le pointeur. 5 fait un clic, 0 un clic droit.;
 	es=El teclado numérico mueve el puntero. 5 hace clic, 0 hace clic derecho.;
 	it=Il tastierino sposta il puntatore. 5 fa clic, 0 fa clic destro.;
 	}
 
 [Two presses this close are a double press, and two clicks a double click.]
 	{
-	de=Zwei Drücke so kurz nacheinander sind ein Doppeldruck, und zwei Klicks ein Doppelklick.;
+	de=Zweimal Drücken so kurz nacheinander ist ein Doppeldruck, zwei Klicks sind ein Doppelklick.;
 	fr=Deux appuis aussi rapprochés sont un double appui, et deux clics un double clic.;
 	es=Dos pulsaciones tan seguidas son una doble pulsación, y dos clics un doble clic.;
 	it=Due pressioni così ravvicinate sono una doppia pressione, e due clic un doppio clic.;
@@ -20056,7 +20080,7 @@
 [Off, they show where the game puts them.]
 	{
 	de=Aus: Sie stehen dort, wo das Spiel sie hinlegt.;
-	fr=Désactivé, elles s'affichent là où le jeu les met.;
+	fr=Sur Arrêt, les éléments reprennent leur place d'origine.;
 	es=Desactivado, aparecen donde las pone el juego.;
 	it=Disattivato, compaiono dove li mette il gioco.;
 	}
@@ -20480,7 +20504,7 @@
 [1 change of your own]
 	{
 	de=1 eigene Änderung;
-	fr=ton 1 changement;
+	fr=1 changement personnel;
 	es=tu 1 cambio;
 	it=la tua 1 modifica;
 	}
@@ -20488,7 +20512,7 @@
 [{count} changes of your own]
 	{
 	de={count} eigene Änderungen;
-	fr=tes {count} changements;
+	fr={count} changements personnels;
 	es=tus {count} cambios;
 	it=le tue {count} modifiche;
 	}
@@ -20859,6 +20883,13 @@
 	fr=Écrans d'OA dans les polices bitmap du jeu.;
 	es=Pantallas de OA con las letras bitmap del juego.;
 	it=Schermate di OA nei caratteri bitmap del gioco.;
+	}
+[OA's screens in the game's own bitmap fonts. They lack this language's letters, which stay in the modern fonts.]
+	{
+	de=OA nutzt die Bitmap-Schriften des Spiels. Fehlende Zeichen dieser Sprache erscheinen in moderner Schrift.;
+	fr=OA utilise les polices bitmap du jeu. Les caractères manquants de cette langue s'affichent dans une police moderne.;
+	es=Pantallas de OA en las fuentes de mapa de bits del juego. Les faltan las letras de este idioma, que siguen en las fuentes modernas.;
+	it=Schermate di OA nei font bitmap del gioco. Mancano le lettere di questa lingua, che restano nei font moderni.;
 	}
 
 [+ Add a key]
@@ -21535,7 +21566,7 @@
 
 [{key} stays down until you tap it again.]
 	{
-	de={key} bleibt gedrückt, bis du sie noch einmal tippst.;
+	de={key} bleibt gedrückt, bis du die Taste erneut antippst.;
 	fr={key} reste enfoncée jusqu'à ce que tu appuies encore dessus.;
 	es={key} sigue pulsada hasta que la vuelvas a tocar.;
 	it={key} resta premuto finché non lo tocchi di nuovo.;
@@ -21559,7 +21590,7 @@
 
 [{chord} counted, then {keys} let go.]
 	{
-	de={chord} zählte, dann wurde {keys} losgelassen.;
+	de={chord} erkannt, dann {keys} losgelassen.;
 	fr={chord} a compté, puis {keys} a été relâché.;
 	es={chord} contó y luego se soltó {keys}.;
 	it={chord} ha contato, poi {keys} è stato rilasciato.;
@@ -21591,7 +21622,7 @@
 
 [Held to the end: the order goes.]
 	{
-	de=Bis zum Ende gehalten: der Befehl geht raus.;
+	de=Bis zum Ende gehalten: Der Befehl geht raus.;
 	fr=Maintenue jusqu'au bout : l'ordre part.;
 	es=Mantenida hasta el final: la orden se da.;
 	it=Tenuto fino in fondo: l'ordine parte.;
@@ -21607,8 +21638,8 @@
 
 [Hold Ctrl + D to try Hold to confirm.]
 	{
-	de=Halte Strg + D, um Zum Bestätigen halten auszuprobieren.;
-	fr=Maintiens Ctrl + D pour essayer Maintenir pour confirmer.;
+	de=Halte Strg + D, um "Zum Bestätigen halten" auszuprobieren.;
+	fr=Maintiens Ctrl + D pour essayer "Maintenir pour confirmer".;
 	es=Mantén Ctrl + D para probar Mantener para confirmar.;
 	it=Tieni premuto Ctrl + D per provare Tieni premuto per confermare.;
 	}
@@ -31565,16 +31596,16 @@
 
 [Automatic works with a screen reader while the system says one is running. On also works with one the system does not report. Off never does.]
 	{
-	de=Automatisch arbeitet mit einem Screenreader, solange das System einen meldet. An arbeitet auch mit einem, den das System nicht meldet. Aus nie.;
-	fr=Automatique fonctionne avec un lecteur d'écran tant que le système en signale un. Marche fonctionne aussi avec un lecteur que le système ne signale pas. Arrêt jamais.;
+	de=Automatisch aktiviert die Sprachausgabe, wenn das System einen Screenreader erkennt. An unterstützt auch nicht erkannte Screenreader. Aus deaktiviert die Sprachausgabe.;
+	fr=En mode automatique, la lecture démarre si le système détecte un lecteur d'écran. Marche permet la lecture même sans détection. Arrêt la désactive.;
 	es=Automático funciona con un lector de pantalla mientras el sistema indica uno. Encendido funciona también con uno que el sistema no indica. Apagado nunca.;
 	it=Automatico funziona con un lettore di schermo finché il sistema ne segnala uno. Acceso funziona anche con uno che il sistema non segnala. Spento mai.;
 	}
 
 [Nothing on this system can speak.]
 	{
-	de=Auf diesem System kann nichts sprechen.;
-	fr=Rien sur ce système ne peut parler.;
+	de=Keine Sprachausgabe verfügbar.;
+	fr=Aucune synthèse vocale disponible.;
 	es=Nada en este sistema puede hablar.;
 	it=Niente su questo sistema può parlare.;
 	}
@@ -31589,16 +31620,16 @@
 
 [A player joining or leaving the battle room, and a change of ready, side, colour, team, map or option.]
 	{
-	de=Ein Spieler kommt in den Kampfraum oder geht, und eine Änderung von Bereit, Seite, Farbe, Team, Karte oder Option.;
-	fr=Un joueur qui entre dans la salle de bataille ou qui en sort, et un changement de prêt, de camp, de couleur, d'équipe, de carte ou d'option.;
+	de=Wenn ein Spieler den Kampfraum betritt oder verlässt oder Bereit, Seite, Farbe, Team, Karte oder eine Option ändert.;
+	fr=Quand un joueur entre dans la salle de bataille ou en sort, et quand l'état prêt, le camp, la couleur, l'équipe, la carte ou une option change.;
 	es=Un jugador que entra o sale de la sala de batalla, y un cambio de listo, bando, color, equipo, mapa u opción.;
 	it=Un giocatore che entra o esce dalla stanza di battaglia, e un cambio di pronto, fazione, colore, squadra, mappa o opzione.;
 	}
 
 [The ticker repeats, so it stays quiet until this is on.]
 	{
-	de=Der Lauftext wiederholt sich, also bleibt er still, bis das an ist.;
-	fr=Le bandeau se répète, alors il reste silencieux tant que ceci est arrêté.;
+	de=Der Lauftext wiederholt sich, darum bleibt er still, bis du das einschaltest.;
+	fr=Le bandeau se répète, il reste donc silencieux tant que ce réglage est désactivé.;
 	es=La cinta se repite, así que se queda en silencio hasta que esto está activado.;
 	it=Il nastro si ripete, quindi resta in silenzio finché questo non è attivo.;
 	}
@@ -33405,8 +33436,8 @@
 
 [The Kingdoms mods in this folder are the choices of Rules.]
 	{
-	de=Die Kingdoms-Mods in diesem Ordner stehen bei Regeln zur Wahl.;
-	fr=Les mods de Kingdoms de ce dossier sont les choix de Règles.;
+	de=Unter "Regeln" kannst du die Kingdoms-Mods aus diesem Ordner auswählen.;
+	fr=Les mods de Kingdoms de ce dossier sont proposés dans « Règles ».;
 	es=Los mods de Kingdoms de esta carpeta son las opciones de Reglas.;
 	it=Le mod di Kingdoms in questa cartella sono le scelte di Regole.;
 	}
@@ -33429,7 +33460,7 @@
 
 [Play another copy of the game. Kingdoms starts again from the folder you choose.]
 	{
-	de=Eine andere Kopie des Spiels spielen. Kingdoms startet neu aus dem Ordner, den du wählst.;
+	de=Eine andere Kopie des Spiels verwenden. Kingdoms startet aus dem gewählten Ordner neu.;
 	fr=Jouer à une autre copie du jeu. Kingdoms redémarre depuis le dossier que tu choisis.;
 	es=Jugar a otra copia del juego. Kingdoms vuelve a empezar desde la carpeta que elijas.;
 	it=Gioca a un'altra copia del gioco. Kingdoms riparte dalla cartella che scegli.;
@@ -33469,8 +33500,8 @@
 
 [Exit to the system]
 	{
-	de=Zum System beenden;
-	fr=Quitter vers le système;
+	de=Spiel beenden;
+	fr=Quitter le jeu;
 	es=Salir al sistema;
 	it=Esci al sistema;
 	}
@@ -33509,8 +33540,8 @@
 
 [The command line chose this run's game.]
 	{
-	de=Die Befehlszeile hat das Spiel dieses Starts gewählt.;
-	fr=La ligne de commande a choisi le jeu de ce lancement.;
+	de=Das Spiel wurde beim Start über die Befehlszeile ausgewählt.;
+	fr=Le jeu a été choisi en ligne de commande au démarrage.;
 	es=La línea de órdenes eligió el juego de esta ejecución.;
 	it=La riga di comando ha scelto il gioco di questa esecuzione.;
 	}
@@ -33533,24 +33564,24 @@
 
 [The language your copy of the game speaks.]
 	{
-	de=Die Sprache, die deine Kopie des Spiels spricht.;
-	fr=La langue que parle ta copie du jeu.;
+	de=Die Sprache deiner Spielversion.;
+	fr=La langue de ta version du jeu.;
 	es=El idioma que habla tu copia del juego.;
 	it=La lingua che parla la tua copia del gioco.;
 	}
 
 [The language your copy of the game speaks. What it lacks is in English.]
 	{
-	de=Die Sprache, die deine Kopie des Spiels spricht. Was ihr fehlt, ist auf Englisch.;
-	fr=La langue que parle ta copie du jeu. Ce qui lui manque est en anglais.;
+	de=Die Sprache deiner Spielversion. Fehlende Texte erscheinen auf Englisch.;
+	fr=La langue de ta version du jeu. Les textes manquants s'affichent en anglais.;
 	es=El idioma que habla tu copia del juego. Lo que le falta está en inglés.;
 	it=La lingua che parla la tua copia del gioco. Ciò che le manca è in inglese.;
 	}
 
 [The game's own rules, as 4.0BB plays them.]
 	{
-	de=Die eigenen Regeln des Spiels, wie 4.0BB sie spielt.;
-	fr=Les règles du jeu, telles que 4.0BB les joue.;
+	de=Die ursprünglichen Spielregeln der Version 4.0BB.;
+	fr=Les règles du jeu dans la version 4.0BB.;
 	es=Las reglas del juego, como las juega 4.0BB.;
 	it=Le regole del gioco, come le gioca la 4.0BB.;
 	}
@@ -33565,8 +33596,8 @@
 
 [The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the Iron Plague campaign and its maps are not available, and games that allow Creon cannot be joined.]
 	{
-	de=Die Iron Plague ist in diesem TA: Kingdoms-Ordner nicht installiert. Creon, der Iron-Plague-Feldzug und seine Karten sind nicht verfügbar, und Spielen, die Creon erlauben, kann nicht beigetreten werden.;
-	fr=L'Iron Plague n'est pas installée dans ce dossier TA: Kingdoms. Créon, la campagne Iron Plague et ses cartes ne sont pas disponibles, et une partie qui autorise Créon ne peut pas être rejointe.;
+	de=Iron Plague ist in diesem Ordner von TA: Kingdoms nicht installiert. Creon, der Iron-Plague-Feldzug und seine Karten sind nicht verfügbar. Du kannst Spielen, die Creon zulassen, nicht beitreten.;
+	fr=Iron Plague n'est pas installé dans ce dossier de TA: Kingdoms. Créon, la campagne Iron Plague et ses cartes sont indisponibles. Tu ne peux pas rejoindre les parties qui autorisent Créon.;
 	es=La Plaga de Hierro no está instalada en esta carpeta de TA: Kingdoms. Creon, la campaña de la Plaga de Hierro y sus mapas no están disponibles, y no se puede entrar en partidas que permiten a Creon.;
 	it=L'Iron Plague non è installata in questa cartella di TA: Kingdoms. Creon, la campagna Iron Plague e le sue mappe non sono disponibili, e non ci si può unire a partite che consentono Creon.;
 	}
@@ -33605,7 +33636,7 @@
 
 [v4.0BB · GOG 30BB, the reference build]
 	{
-	de=v4.0BB · GOG 30BB, der Referenzbau;
+	de=v4.0BB · GOG 30BB, die Referenzversion;
 	fr=v4.0BB · GOG 30BB, la version de référence;
 	es=v4.0BB · GOG 30BB, la compilación de referencia;
 	it=v4.0BB · GOG 30BB, la build di riferimento;
@@ -33629,8 +33660,8 @@
 
 [Kingdoms' own key table, which gives its orders and menus their keys.]
 	{
-	de=Die eigene Tastentabelle von Kingdoms, die Befehlen und Menüs ihre Tasten gibt.;
-	fr=La table de touches de Kingdoms, qui donne leurs touches aux ordres et aux menus.;
+	de=Die Tasten für Befehle und Menüs in Kingdoms.;
+	fr=Les touches affectées aux ordres et aux menus de Kingdoms.;
 	es=La tabla de teclas de Kingdoms, que da sus teclas a las órdenes y los menús.;
 	it=La tabella dei tasti di Kingdoms, che assegna i tasti a ordini e menu.;
 	}
@@ -33669,8 +33700,8 @@
 
 [Both games, and the mods, maps and other extras you add to them.]
 	{
-	de=Beide Spiele und die Mods, Karten und anderen Extras, die du ihnen hinzufügst.;
-	fr=Les deux jeux, et les mods, cartes et autres extras que tu leur ajoutes.;
+	de=Beide Spiele und alle Mods, Karten und Extras, die du hinzufügst.;
+	fr=Les deux jeux ainsi que les mods, cartes et autres contenus que tu ajoutes.;
 	es=Los dos juegos, y los mods, mapas y otros extras que les añades.;
 	it=I due giochi, e le mod, le mappe e gli altri extra che aggiungi.;
 	}
@@ -33694,7 +33725,7 @@
 [Off or Basic]
 	{
 	de=Aus oder Einfach;
-	fr=Désactivé ou Simple;
+	fr=Arrêt ou Basique;
 	es=Desactivada o Básica;
 	it=Disattivata o Base;
 	}
@@ -34037,16 +34068,16 @@
 
 [You are playing {name}. Switch it off first with Switch off, then update it.]
 	{
-	de=Du spielst {name}. Schalt es zuerst mit Ausschalten aus, dann aktualisiere es.;
-	fr=Tu joues {name}. Désactive-le d'abord avec Désactiver, puis mets-le à jour.;
+	de=Du spielst gerade {name}. Wähle vor dem Update "Ausschalten".;
+	fr=Tu utilises {name}. Choisis « Désactiver » avant la mise à jour.;
 	es=Estás jugando {name}. Apágalo primero con Desactivar y luego actualízalo.;
 	it=Stai giocando {name}. Disattivalo prima con Disattiva, poi aggiornalo.;
 	}
 
 [You have a copy from somewhere else. Uninstall it, then try again.]
 	{
-	de=Du hast eine Kopie von woanders. Deinstalliere sie und versuch es dann noch einmal.;
-	fr=Tu as une copie venue d'ailleurs. Désinstalle-la, puis réessaie.;
+	de=Diese Kopie stammt aus einer anderen Quelle. Deinstalliere sie und versuche es erneut.;
+	fr=Cette copie provient d'une autre source. Désinstalle-la et réessaie.;
 	es=Tienes una copia de otro sitio. Desinstálala y vuelve a intentarlo.;
 	it=Hai una copia che viene da altrove. Disinstallala, poi riprova.;
 	}
@@ -34101,7 +34132,7 @@
 
 [Check that you're a person]
 	{
-	de=Prüfung, dass du ein Mensch bist;
+	de=Prüfen, dass du ein Mensch bist;
 	fr=Vérifier que tu es une personne;
 	es=Comprobar que eres una persona;
 	it=Verifica che sei una persona;

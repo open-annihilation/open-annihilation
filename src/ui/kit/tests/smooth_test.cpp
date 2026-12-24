@@ -467,8 +467,7 @@ void components_draw_on_the_smooth_form() {
     OA_CHECK(inked(listed.pixels) == (paint::Box{0, 0, 30, 15}));
 }
 
-/// The synthetic font the crisp checks use: a few columns a glyph, so the
-/// bold face at 150% is wider than this measure.
+/// The synthetic font the crisp checks use, a few columns a glyph.
 ///
 /// @return the fonts
 kit::Fonts block_fonts() {
@@ -494,9 +493,8 @@ kit::Fonts block_fonts() {
     return {font, font, {}, {}};
 }
 
-/// At 150% the name is drawn in the bold face, which is wider than the game
-/// font, and the maker still starts list_row_gap after that drawn name. A
-/// name with spaces at either end draws as the trimmed name.
+/// At 150% the maker starts list_row_gap after the name in the game font.
+/// A name with spaces at either end draws as the trimmed name.
 void the_maker_starts_after_the_drawn_name_at_one_and_a_half() {
     auto modern = bundled_fonts();
     OA_CHECK(modern != nullptr);
@@ -539,15 +537,11 @@ void the_maker_starts_after_the_drawn_name_at_one_and_a_half() {
     const int32_t side = std::min(rect.height - 2 * inset, kit::compact_metrics.list_row_badge);
     const int32_t text_left = rect.x + inset + side + inset;
     const int32_t measured = kit::measure_text(named.canvas, kit::FontRole::regular, "Lake");
-    const int32_t game_width = kit::text_width(game, kit::FontRole::regular, "Lake");
-    OA_CHECK(measured > game_width);
-    const int32_t by_left = text_left + measured + kit::compact_metrics.list_row_gap;
-    const int32_t old_left = text_left + game_width + kit::compact_metrics.list_row_gap;
+    // The four glyphs of Lake are 2, 3, 5 and 3 points wide.
+    OA_CHECK(measured == 13);
+    const int32_t by_left = text_left + 13 + kit::compact_metrics.list_row_gap;
     const int start = kit::to_canvas(kit::Rect{by_left, 0, 1, 1}, kOneAndAHalf).x;
-    const int old_start = kit::to_canvas(kit::Rect{old_left, 0, 1, 1}, kOneAndAHalf).x;
-    OA_CHECK(leftmost < named.pixels.width);
-    OA_CHECK(leftmost + 1 >= start);
-    OA_CHECK(leftmost > old_start);
+    OA_CHECK(leftmost == start);
 }
 
 /// A pill's edge at 150% is partly covered pixels, not a step.

@@ -2,13 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The installed game's two fonts in the interface's Classic look: a word
-// stands in the middle of its box, and the package count on the main menu's
-// Library button is whole inside its badge.
+// stands in the middle of its box, the package count on the main menu's
+// Library button is whole inside its badge, and every line of the shipped
+// catalogue is drawn whole in the game's font.
+//
+// The command line names the catalogue file.
 
 #include "classic_fonts.hpp"
 
 #include "oa/formats/hpi.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/classic_catalogue.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -98,7 +102,11 @@ void a_count_is_whole(const kit::Fonts& fonts, std::size_t count) {
 
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc != 2) {
+        std::fputs("classic fonts: name the catalogue file\n", stderr);
+        return 2;
+    }
     oa::AssetStore store(oa::test::require_kingdoms_game_directory("Kingdoms' Classic look fonts"));
     store.discover(oa::kingdoms_discovery_plan());
     const auto fonts = oa::kingdoms::app::load_classic_fonts(store);
@@ -108,6 +116,8 @@ int main() {
         a_capital_stands_in_the_middle(*fonts, kit::FontRole::small, "small");
         for (const int count : {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 345, 1000})
             a_count_is_whole(*fonts, static_cast<std::size_t>(count));
+        oa::test::check_classic_catalogue(*fonts, argv[1]);
+        oa::test::check_classic_accent(*fonts);
     }
     return oa::test::check_exit_status();
 }

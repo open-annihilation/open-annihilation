@@ -98,6 +98,15 @@ if(BUILD_TESTING)
   add_test(NAME ui-kit-components COMMAND oa-ui-kit-components-test)
   set_tests_properties(ui-kit-components PROPERTIES TIMEOUT 30)
 
+  # The game's own two fonts, and every line of the shipped catalogue in them.
+  add_executable(oa-ui-kit-game-fonts-test tests/game_fonts_test.cpp)
+  target_link_libraries(oa-ui-kit-game-fonts-test PRIVATE oa-ui-kit oa-formats-hpi oa-present
+    oa-test-game-data oa-test-support oa-options)
+  oa_copy_text_fonts(oa-ui-kit-game-fonts-test "$<TARGET_FILE_DIR:oa-ui-kit-game-fonts-test>")
+  oa_add_game_data_test(ui-kit-game-fonts-data oa-ui-kit-game-fonts-test
+    "${CMAKE_SOURCE_DIR}/languages/interface.tdf")
+  set_tests_properties(ui-kit-game-fonts-data PROPERTIES TIMEOUT 60)
+
   add_executable(oa-ui-kit-chrome-test tests/chrome_test.cpp)
   target_link_libraries(oa-ui-kit-chrome-test PRIVATE oa-ui-kit oa-test-support oa-options)
   add_test(NAME ui-kit-chrome COMMAND oa-ui-kit-chrome-test)

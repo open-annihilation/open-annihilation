@@ -1433,7 +1433,7 @@ void language_drop_down_names_each_language_in_itself() {
     const auto& row = open.rows.rows[0];
     CHECK(row.setting == Setting::language && row.control == settings::first_row_control);
     CHECK(row.control_area.x == geometry::content_left);
-    CHECK(row.control_area.width == geometry::choice_width);
+    CHECK(row.control_area.width == 280);
     CHECK(row.control_area.height == geometry::choice_line_height);
     CHECK(row.control_area.y > row.hints[1].y);
     const auto parts = settings::dialog_layout(dialog);
@@ -1660,7 +1660,8 @@ void available_languages_at(oa::ui::kit::SizeClass size_class) {
     auto closed = settings::dialog_layout(dialog);
     CHECK(shows_wrapped(
         closed,
-        "The game's own text and unit names, where its data has them in the language.",
+        "The game's own text and unit names, where its data has them in the language. "
+        "Most words in its pictures stay English.",
         dialog
     ));
     CHECK(find_part(closed, "Downloads, then switches to it.", settings::no_control) == nullptr);
@@ -5922,7 +5923,7 @@ void the_kit_gallery_row_moves_only_developers_list() {
     const std::array<std::pair<Page, uint64_t>, 11> kBefore{{
         {Page::controls, 0x68059d4c868349a5},
         {Page::common_tweaks, 0xdde73004f9ac05b6},
-        {Page::language, 0xc626066d6cae78e1},
+        {Page::language, 0x3a083d8db6d1a362},
         {Page::graphics, 0x4dfa7b54af372cdb},
         {Page::user_interface, 0x9f55844c9fe4b8e1},
         {Page::touch, 0x9da986cbee976181},
@@ -13939,7 +13940,7 @@ void return_on_a_drop_down_outlines_its_mark() {
     CHECK(dialog.list_marked == 0);
     CHECK(settings::dialog_key(dialog, DialogKey::down) == DialogAction::redraw);
     CHECK(dialog.list_marked == 1 && dialog.list_first == 0 && dialog.focus_shown);
-    const auto field = geometry::open_rows(dialog).rows.rows[0].control_area;
+    const auto field = rows_as_drawn(dialog, settings::DialogFonts{}).rows.rows[0].control_area;
     const auto list = geometry::choice_list(field, 6);
     const auto marked = geometry::choice_item(list, dialog.list_marked);
     // The outline is the top of the marked item, in the focus colour.

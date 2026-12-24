@@ -3,7 +3,7 @@
 
 // The canvas's primitives in both forms: the crisp form through the artless
 // painter at a whole scale in the game's fonts, the smooth form through the
-// painter at any scale in the modern fonts, every edge on a whole pixel; and
+// painter at any scale, every edge on a whole pixel; and
 // a coverage map blended at either form's own pixels. In the modern look
 // both forms draw text in Barlow, laid out at its measure in points.
 
@@ -181,6 +181,46 @@ bool modern_canvas(const Canvas& canvas) noexcept {
     return canvas.fonts != nullptr && modern_look(*canvas.fonts);
 }
 
+/// Records a line at the painter's pixel positions, including its clip.
+void note_smooth_line(
+    const Canvas& canvas,
+    std::string_view text,
+    paint::Box pixels,
+    int32_t pen,
+    int32_t width,
+    int32_t baseline,
+    int32_t capitals_tall
+) {
+    // Capitals only. The line box is taller than the glyphs, and two boxes
+    // that share that padding are not two texts crossing.
+    int32_t ink_y = pixels.y;
+    int32_t ink_height = pixels.height;
+    if (capitals_tall > 0) {
+        ink_y = baseline - capitals_tall;
+        ink_height = capitals_tall;
+    }
+    // The face stays at its size. A line wider than its box is recorded, not
+    // shrunk. Ink the clip hides crosses nothing.
+    if (canvas.smooth.clip && canvas.smooth.clip->empty())
+        note_text_fit(text, width, pixels.x, ink_y, pixels.width, ink_height, pen, 0, 0, -1, 0);
+    else if (canvas.smooth.clip)
+        note_text_fit(
+            text,
+            width,
+            pixels.x,
+            ink_y,
+            pixels.width,
+            ink_height,
+            pen,
+            static_cast<int32_t>(canvas.smooth.clip->x),
+            static_cast<int32_t>(canvas.smooth.clip->y),
+            static_cast<int32_t>(canvas.smooth.clip->width),
+            static_cast<int32_t>(canvas.smooth.clip->height)
+        );
+    else
+        note_text_fit(text, width, pixels.x, ink_y, pixels.width, ink_height, pen);
+}
+
 /// Draws a line of text in a given modern type on a smooth canvas in a box:
 /// aligned in points by its measure, its capitals centred on the box's
 /// pixels, each character at its pen in points times the scale.
@@ -214,30 +254,7 @@ void modern_smooth_text_type(
     const int32_t width = to_canvas({0, 0, line.width, 0}, percent).width;
     const int32_t capitals_tall = modern_capitals(fonts, type, percent);
     const int32_t baseline = pixels.y + (pixels.height - capitals_tall) / 2 + capitals_tall;
-    int32_t ink_y = pixels.y;
-    int32_t ink_height = pixels.height;
-    if (capitals_tall > 0) {
-        ink_y = baseline - capitals_tall;
-        ink_height = capitals_tall;
-    }
-    if (canvas.smooth.clip && canvas.smooth.clip->empty())
-        note_text_fit(text, width, pixels.x, ink_y, pixels.width, ink_height, pen, 0, 0, -1, 0);
-    else if (canvas.smooth.clip)
-        note_text_fit(
-            text,
-            width,
-            pixels.x,
-            ink_y,
-            pixels.width,
-            ink_height,
-            pen,
-            static_cast<int32_t>(canvas.smooth.clip->x),
-            static_cast<int32_t>(canvas.smooth.clip->y),
-            static_cast<int32_t>(canvas.smooth.clip->width),
-            static_cast<int32_t>(canvas.smooth.clip->height)
-        );
-    else
-        note_text_fit(text, width, pixels.x, ink_y, pixels.width, ink_height, pen);
+    note_smooth_line(canvas, text, pixels, pen, width, baseline, capitals_tall);
     paint::Painter* painter = painter_of(canvas);
     if (painter == nullptr)
         return;
@@ -278,6 +295,14 @@ void modern_smooth_text(
     );
 }
 
+/// Tells whether the smooth canvas has a game font for the Classic look.
+bool classic_canvas(const Canvas& canvas, FontRole role) {
+    if (canvas.fonts == nullptr || modern_canvas(canvas))
+        return false;
+    const auto& face = role == FontRole::small ? canvas.fonts->small : canvas.fonts->regular;
+    return face.font.nominal_height != 0;
+}
+
 /// Draws a line of text on a smooth canvas in a given face, as box_text says.
 ///
 /// @param canvas the canvas, smooth, with fonts
@@ -287,6 +312,7 @@ void modern_smooth_text(
 /// @param align where the text sits along the box
 /// @param ink the colour
 /// @param tracking extra points after each character but the last
+/// @param record_line false for a symbol in an already recorded line
 void smooth_text_face(
     const Canvas& canvas,
     SmoothFace face,
@@ -294,7 +320,8 @@ void smooth_text_face(
     const Rect& box,
     Align align,
     Colour ink,
-    int32_t tracking
+    int32_t tracking,
+    bool record_line = true
 ) {
     text_font::FontStack& fonts = *canvas.smooth.fonts;
     const paint::Box pixels = pixels_of(canvas, box);
@@ -307,34 +334,8 @@ void smooth_text_face(
         pen = pixels.x + pixels.width - width;
     const int32_t capitals_tall = capital_rows(fonts, face);
     const int32_t baseline = pixels.y + (pixels.height - capitals_tall) / 2 + capitals_tall;
-    // Capitals only. The line box is taller than the glyphs, and two boxes
-    // that share that padding are not two texts crossing.
-    int32_t ink_y = pixels.y;
-    int32_t ink_height = pixels.height;
-    if (capitals_tall > 0) {
-        ink_y = baseline - capitals_tall;
-        ink_height = capitals_tall;
-    }
-    // The face stays at its size. A line wider than its box is recorded, not
-    // shrunk. Ink the clip hides crosses nothing.
-    if (canvas.smooth.clip && canvas.smooth.clip->empty())
-        note_text_fit(text, width, pixels.x, ink_y, pixels.width, ink_height, pen, 0, 0, -1, 0);
-    else if (canvas.smooth.clip)
-        note_text_fit(
-            text,
-            width,
-            pixels.x,
-            ink_y,
-            pixels.width,
-            ink_height,
-            pen,
-            static_cast<int32_t>(canvas.smooth.clip->x),
-            static_cast<int32_t>(canvas.smooth.clip->y),
-            static_cast<int32_t>(canvas.smooth.clip->width),
-            static_cast<int32_t>(canvas.smooth.clip->height)
-        );
-    else
-        note_text_fit(text, width, pixels.x, ink_y, pixels.width, ink_height, pen);
+    if (record_line)
+        note_smooth_line(canvas, text, pixels, pen, width, baseline, capitals_tall);
     paint::Painter* painter = painter_of(canvas);
     if (painter == nullptr)
         return;
@@ -362,6 +363,86 @@ void smooth_text_face(
         );
         pen += paint::text_width(fonts, character, face.pixel_size, face.bold) + spacing;
         at += bytes;
+    }
+}
+
+/// Draws Classic at a fractional scale. Each covered point of the game's
+/// letter fills the pixels between its rounded edges, as a one-bit mark does.
+/// A missing symbol uses the smooth face only for its own run.
+void classic_smooth_text(
+    const Canvas& canvas,
+    FontRole role,
+    std::string_view text,
+    const Rect& box,
+    Align align,
+    Colour ink,
+    int32_t tracking
+) {
+    const Fonts& fonts = *canvas.fonts;
+    const auto& face = role == FontRole::small ? fonts.small : fonts.regular;
+    const auto& characters =
+        role == FontRole::small ? fonts.small_characters : fonts.regular_characters;
+    const std::string shown = with_stand_ins(fonts, role, text);
+    const auto runs = present::split_text(shown, characters);
+    if (runs.empty())
+        return;
+    if (runs.size() == 1 && runs.front().modern) {
+        smooth_text_face(canvas, smooth_face(canvas, role), text, box, align, ink, tracking);
+        return;
+    }
+    const int32_t width = tracked_width(fonts, role, shown, tracking);
+    int32_t pen = box.x;
+    if (align == Align::centre)
+        pen += (box.width - width) / 2;
+    else if (align == Align::right)
+        pen += box.width - width;
+    const int32_t height = face.font.nominal_height;
+    const int32_t top = box.y + (box.height - height) / 2;
+    const int32_t row = top - 1 - formats::fnt::row_lift(face.font);
+    const auto line = pixels_of(canvas, {pen, top, width, height});
+    note_smooth_line(
+        canvas, shown, pixels_of(canvas, box), line.x, line.width, line.y + line.height, line.height
+    );
+    for (const auto& run : runs) {
+        if (run.modern) {
+            const int32_t span = tracked_width(fonts, role, run.text, tracking);
+            smooth_text_face(
+                canvas,
+                smooth_face(canvas, role),
+                run.text,
+                {pen, box.y, span, box.height},
+                Align::left,
+                ink,
+                tracking,
+                false
+            );
+            pen += span + tracking;
+            continue;
+        }
+        for (const unsigned char byte : run.text) {
+            const auto& glyph = face.font.glyphs[byte];
+            if (!glyph)
+                continue;
+            if (byte != ' ' && glyph->width != 0 &&
+                glyph->coverage.size() == glyph->pixels.size()) {
+                const int32_t x = pen - glyph->origin_x;
+                const int32_t y = row - glyph->origin_y;
+                for (std::size_t i = 0; i < glyph->coverage.size(); ++i) {
+                    if (!glyph->coverage[i] || !face.ink[glyph->pixels[i]])
+                        continue;
+                    blend_rect(
+                        canvas,
+                        {x + static_cast<int32_t>(i % glyph->width),
+                         y + static_cast<int32_t>(i / glyph->width),
+                         1,
+                         1},
+                        ink,
+                        face.ink[glyph->pixels[i]]
+                    );
+                }
+            }
+            pen += glyph->width + tracking;
+        }
     }
 }
 
@@ -948,6 +1029,10 @@ void box_text(
     Colour ink,
     int32_t tracking
 ) {
+    if (is_smooth(canvas) && canvas.smooth.fonts != nullptr && classic_canvas(canvas, role)) {
+        classic_smooth_text(canvas, role, text, box, align, ink, tracking);
+        return;
+    }
     if (is_smooth(canvas)) {
         if (canvas.smooth.fonts != nullptr && !text.empty()) {
             if (modern_canvas(canvas))
@@ -973,6 +1058,11 @@ void box_text(
     Colour ink,
     int32_t tracking
 ) {
+    if (is_smooth(canvas) && canvas.smooth.fonts != nullptr &&
+        classic_canvas(canvas, classic_font(level))) {
+        classic_smooth_text(canvas, classic_font(level), text, box, align, ink, tracking);
+        return;
+    }
     if (is_smooth(canvas)) {
         if (canvas.smooth.fonts != nullptr && !text.empty()) {
             if (modern_canvas(canvas))
@@ -1012,7 +1102,7 @@ int32_t measure_text(const Canvas& canvas, FontRole role, std::string_view text)
         if (canvas.smooth.fonts == nullptr || text.empty())
             return 0;
         // The modern look measures in points at every scale.
-        if (modern_canvas(canvas))
+        if (modern_canvas(canvas) || classic_canvas(canvas, role))
             return text_width(*canvas.fonts, role, text);
         const SmoothFace face = smooth_face(canvas, role);
         const int32_t pixels =
@@ -1029,7 +1119,7 @@ int32_t measure_text(const Canvas& canvas, TextLevel level, std::string_view tex
     if (is_smooth(canvas)) {
         if (canvas.smooth.fonts == nullptr || text.empty())
             return 0;
-        if (modern_canvas(canvas))
+        if (modern_canvas(canvas) || classic_canvas(canvas, classic_font(level)))
             return text_width(*canvas.fonts, level, text);
         const SmoothFace face = smooth_level_face(canvas, level);
         const int32_t pixels =

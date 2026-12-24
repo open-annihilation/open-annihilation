@@ -12,8 +12,8 @@
 // sizes are in points. A canvas has two forms.
 // The crisp form draws with the artless painter at a whole scale in the
 // game's own fonts. The smooth form draws with the painter of
-// oa/ui/paint/painter.hpp at any scale, a fractional one among them, in the
-// modern fonts: every edge of a rectangle falls on a whole pixel, each
+// oa/ui/paint/painter.hpp at any scale, a fractional one among them.
+// Every edge of a rectangle falls on a whole pixel, each
 // rounded on its own, and text is drawn at its own size in pixels. In the
 // modern look (Fonts::modern) both forms draw text in Barlow.
 #pragma once
@@ -34,7 +34,7 @@
 namespace oa::ui::kit {
 
 /// The smooth form of a canvas: the painter's canvas at a scale in percent,
-/// such as 150, its text in the bundled modern fonts. A point at (x, y) is
+/// such as 150. A point at (x, y) is
 /// the pixel edge lround((origin + x) * scale), and the same down.
 struct SmoothCanvas {
     /// Paints the canvas's pixels; null for a canvas of the crisp form.
@@ -241,7 +241,8 @@ void rule_rect(const Canvas& canvas, const Rect& rect, Colour ink);
 /// Draws a line of text in a box, its capitals centred on the box's height.
 /// Nothing is drawn without fonts.
 ///
-/// The smooth form draws it in the modern fonts, antialiased, at
+/// The smooth form draws the Classic look's glyphs point by point, each
+/// edge rounded to a pixel. Without game fonts it draws in the bundled fonts at
 /// lround(smooth_text_points * scale) pixels per em, bold as
 /// smooth_text_bold says, its tracking lround(tracking * scale) pixels.
 /// Text wider than the box at that size keeps its size and is recorded.
@@ -293,7 +294,7 @@ void box_text(
 /// @param role which font
 /// @param text the text, in UTF-8
 /// @return the width, in points, on the smooth form its pixels at its
-///     size over the scale, rounded up, and in the modern look its measure
+///     size over the scale when game fonts are missing, otherwise its measure
 ///     in points (text_width); 0 without fonts
 [[nodiscard]] int32_t measure_text(const Canvas& canvas, FontRole role, std::string_view text);
 

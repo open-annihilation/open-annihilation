@@ -221,7 +221,11 @@ struct StandIn {
 /// as a greater-than sign, and a no-break space as the font's own space, so
 /// that it is drawn and measured as wide as a space. The wrap reads the text
 /// before these stand in, so a line never breaks at a no-break space.
-constexpr std::array<StandIn, 3> stand_ins{{
+/// The two ligatures of French come first: a line they alone kept from the
+/// game font is drawn in it with their two letters.
+constexpr std::array<StandIn, 5> stand_ins{{
+    {U'\u0153', "\xC5\x93", "oe"},
+    {U'\u0152', "\xC5\x92", "OE"},
     {U'\u2026', "\xE2\x80\xA6", "..."},
     {U'\u203a', "\xE2\x80\xBA", ">"},
     {U'\u00a0', "\xC2\xA0", " "},
@@ -265,6 +269,210 @@ bool same_picture(const formats::fnt::Glyph& glyph, const formats::fnt::Glyph& o
         if (glyph.coverage[at] != 0 && glyph.pixels[at] != other.pixels[at])
             return false;
     return true;
+}
+
+/// Tells whether a row of a glyph draws nothing.
+///
+/// @param glyph the glyph
+/// @param row the row
+/// @return true when no pixel of it is covered
+bool empty_row(const formats::fnt::Glyph& glyph, std::size_t row) {
+    const auto first = glyph.coverage.begin() + static_cast<std::ptrdiff_t>(row * glyph.width);
+    return std::all_of(first, first + glyph.width, [](uint8_t covered) { return covered == 0; });
+}
+
+/// The rows of an accented letter's picture over its letter's own first row.
+///
+/// @param accented the accented letter
+/// @param letter the letter alone
+/// @return the rows; none when it is no taller
+std::size_t rows_above(const formats::fnt::Glyph& accented, const formats::fnt::Glyph& letter) {
+    return accented.height > letter.height
+               ? static_cast<std::size_t>(accented.height) - letter.height
+               : 0U;
+}
+
+/// A letter with a mark over it, in the slots of a GUI font.
+struct MarkedLetter {
+    uint8_t slot{};     ///< the byte of the marked letter
+    uint8_t letter{};   ///< the letter alone
+    uint8_t marked{};   ///< a small letter the font holds with the same mark
+    uint8_t unmarked{}; ///< that small letter alone
+};
+
+/// The letters of French, Italian, Spanish and their neighbours the GUI fonts
+/// hold no picture for, by the game's code page. A mark comes from the small
+/// letter that has it: a grave from è, a circumflex from ê, a
+/// diaeresis from ö, a tilde from ñ and an acute from é.
+constexpr std::array<MarkedLetter, 17> marked_letters{{
+    {0xC0, 'A', 0xE8, 'e'},
+    {0xC2, 'A', 0xEA, 'e'},
+    {0xC3, 'A', 0xF1, 'n'},
+    {0xC8, 'E', 0xE8, 'e'},
+    {0xCA, 'E', 0xEA, 'e'},
+    {0xCB, 'E', 0xF6, 'o'},
+    {0xCC, 'I', 0xE8, 'e'},
+    {0xCE, 'I', 0xEA, 'e'},
+    {0xCF, 'I', 0xF6, 'o'},
+    {0xD2, 'O', 0xE8, 'e'},
+    {0xD4, 'O', 0xEA, 'e'},
+    {0xD5, 'O', 0xF1, 'n'},
+    {0xD9, 'U', 0xE8, 'e'},
+    {0xDB, 'U', 0xEA, 'e'},
+    {0xDD, 'Y', 0xE9, 'e'},
+    {0xE3, 'a', 0xF1, 'n'},
+    {0xF5, 'o', 0xF1, 'n'},
+}};
+
+/// The accented capital that shows how far a mark rises over a capital, and
+/// that capital alone.
+constexpr uint8_t accented_capital = 0xC9;
+constexpr uint8_t bare_capital = 'E';
+
+/// Lays a mark's rows over a letter, centred on it.
+///
+/// @param letter the letter alone
+/// @param marked a letter that holds the mark in its first rows
+/// @param rows the mark's rows
+/// @return the marked letter
+formats::fnt::Glyph
+with_mark(const formats::fnt::Glyph& letter, const formats::fnt::Glyph& marked, std::size_t rows) {
+    // The mark's own columns, without the clear ones beside it.
+    std::size_t first = marked.width;
+    std::size_t last = 0;
+    for (std::size_t row = 0; row < rows; ++row)
+        for (std::size_t column = 0; column < marked.width; ++column)
+            if (marked.coverage[row * marked.width + column] != 0) {
+                first = std::min(first, column);
+                last = std::max(last, column + 1);
+            }
+    if (first >= last)
+        return letter;
+    const std::size_t mark_width = last - first;
+    const std::size_t width = std::max<std::size_t>(letter.width, mark_width);
+    const std::size_t height = rows + letter.height;
+    formats::fnt::Glyph whole;
+    whole.width = static_cast<uint16_t>(width);
+    whole.height = static_cast<uint16_t>(height);
+    whole.origin_x = letter.origin_x;
+    whole.origin_y = static_cast<int16_t>(letter.origin_y + static_cast<int16_t>(rows));
+    whole.pixels.resize(width * height);
+    whole.coverage.resize(width * height);
+    const auto lay = [&whole, width](
+                         const formats::fnt::Glyph& from,
+                         std::size_t from_column,
+                         std::size_t columns,
+                         std::size_t count,
+                         std::size_t to_row,
+                         std::size_t to_column
+                     ) {
+        for (std::size_t row = 0; row < count; ++row)
+            for (std::size_t column = 0; column < columns; ++column) {
+                const std::size_t at = row * from.width + from_column + column;
+                const std::size_t to = (to_row + row) * width + to_column + column;
+                whole.pixels[to] = from.pixels[at];
+                whole.coverage[to] = from.coverage[at];
+            }
+    };
+    lay(marked, first, mark_width, rows, 0, (width - mark_width) / 2);
+    lay(letter, 0, letter.width, letter.height, rows, (width - letter.width) / 2);
+    return whole;
+}
+
+/// Gives a GUI font the marked letters it has no picture for, each made of
+/// its own letter and its own mark, so that a French or an Italian line is
+/// drawn whole in the game's font. A slot with a picture keeps it, and a font
+/// without the letters a mark is taken from is left as it is.
+///
+/// @param[in,out] font the font
+void add_marked_letters(formats::fnt::Font& font) {
+    const auto held = [&font](uint8_t byte) -> const formats::fnt::Glyph* {
+        const auto& glyph = font.glyphs[byte];
+        const auto& box = font.glyphs[0];
+        if (!glyph || glyph->width == 0 || glyph->height == 0 ||
+            (byte != 0 && box && same_picture(*glyph, *box)))
+            return nullptr;
+        return &*glyph;
+    };
+    const auto* capital = held(bare_capital);
+    const auto* accented = held(accented_capital);
+    if (capital == nullptr || accented == nullptr)
+        return;
+    const std::size_t rise = rows_above(*accented, *capital);
+    for (const MarkedLetter& made : marked_letters) {
+        const auto* letter = held(made.letter);
+        const auto* marked = held(made.marked);
+        const auto* unmarked = held(made.unmarked);
+        if (held(made.slot) != nullptr || letter == nullptr || marked == nullptr ||
+            unmarked == nullptr)
+            continue;
+        const std::size_t rows = std::min(rise, rows_above(*marked, *unmarked));
+        if (rows != 0)
+            font.glyphs[made.slot] = with_mark(*letter, *marked, rows);
+    }
+}
+
+/// The small GUI font's letters with a diaeresis, in the DOS code page's slots
+/// and in the game's.
+constexpr std::array<uint8_t, 18> dotted_letters{
+    0x81,
+    0x84,
+    0x89,
+    0x8B,
+    0x8E,
+    0x94,
+    0x98,
+    0x99,
+    0x9A,
+    0xC4,
+    0xCB,
+    0xCF,
+    0xD6,
+    0xDC,
+    0xE4,
+    0xEB,
+    0xF6,
+    0xFC,
+};
+
+/// Sets the dots of the small GUI font's umlauts on their letters. The font
+/// draws each dot as a cross three rows high, over a clear row, and at one
+/// colour the two read as crosses on the line above. Each becomes its middle
+/// column, without the row under it and the clear one.
+///
+/// @param[in,out] font the font, readied for text in one colour
+void settle_dots(renderer::TextFont& font) {
+    constexpr std::size_t cross_rows = 3;
+    for (const uint8_t byte : dotted_letters) {
+        auto& glyph = font.font.glyphs[byte];
+        if (!glyph || glyph->height <= cross_rows + 1)
+            continue;
+        const std::size_t width = glyph->width;
+        const auto ink = [&font, &glyph](std::size_t at) {
+            return glyph->coverage[at] != 0 ? font.ink[glyph->pixels[at]] : uint16_t{0};
+        };
+        // A cross is alike above and below its middle row, which is brighter.
+        uint16_t bright = 0;
+        uint16_t beside = 0;
+        bool alike = true;
+        for (std::size_t column = 0; column < width; ++column) {
+            alike = alike && ink(column) == ink(2 * width + column);
+            beside = std::max(beside, ink(column));
+            bright = std::max(bright, ink(width + column));
+        }
+        if (!alike || beside == 0 || bright <= beside)
+            continue;
+        for (std::size_t column = 0; column < width; ++column)
+            if (ink(width + column) < bright)
+                glyph->coverage[width + column] = 0;
+        const std::size_t gone = empty_row(*glyph, cross_rows) ? 2 : 1;
+        const auto first = static_cast<std::ptrdiff_t>((cross_rows - 1) * width);
+        const auto end = first + static_cast<std::ptrdiff_t>(gone * width);
+        glyph->pixels.erase(glyph->pixels.begin() + first, glyph->pixels.begin() + end);
+        glyph->coverage.erase(glyph->coverage.begin() + first, glyph->coverage.begin() + end);
+        glyph->height = static_cast<uint16_t>(glyph->height - gone);
+        glyph->origin_y = static_cast<int16_t>(glyph->origin_y - static_cast<int16_t>(gone));
+    }
 }
 
 } // namespace
@@ -420,8 +628,7 @@ std::string with_stand_ins(const Fonts& fonts, FontRole role, std::string_view t
         return std::string(text);
     const FaceFont font = face_of(fonts, role);
     std::string shown(text);
-    // A line the modern fonts draw whole draws these characters itself.
-    if (font.modern_only || present::drawn_whole_in_modern_fonts(text, font.characters))
+    if (font.modern_only)
         return shown;
     for (const StandIn& stand_in : stand_ins) {
         if (font.characters.byte_for(stand_in.character))
@@ -430,6 +637,9 @@ std::string with_stand_ins(const Fonts& fonts, FontRole role, std::string_view t
              at = shown.find(stand_in.utf8, at + stand_in.in_place.size()))
             shown.replace(at, stand_in.utf8.size(), stand_in.in_place);
     }
+    // A line the modern fonts draw whole draws these characters itself.
+    if (present::drawn_whole_in_modern_fonts(shown, font.characters))
+        return std::string(text);
     return shown;
 }
 
@@ -802,6 +1012,9 @@ Fonts load_game_fonts(oa::AssetStore& assets) {
         oa::ui::decoded::require(oa::formats::fnt::load_gaf(assets, small_font), small_font),
         palette
     );
+    settle_dots(fonts.small);
+    add_marked_letters(fonts.regular.font);
+    add_marked_letters(fonts.small.font);
     fonts.regular_characters = fnt_font_characters(fonts.regular.font);
     fonts.small_characters = fnt_font_characters(fonts.small.font);
     return fonts;

@@ -264,6 +264,15 @@ std::string language_hint(const SettingsModel& model, std::size_t line) {
         }
     if (line != 0)
         return {};
+    // The game's data holds the words of the languages the game came in, but
+    // hardly any of its pictures again: the main menu's buttons and the
+    // battle's METAL and ORDERS are drawn with English words. A language
+    // package may bring its own words for them.
+    const languages::Language& chosen =
+        languages::chosen_language(model.settings->language, system_language(model));
+    if (chosen.source == languages::Source::built_in && chosen.tag != languages::english().tag)
+        return "The game's own text and unit names, where its data has them in the language. "
+               "Most words in its pictures stay English.";
     return "The game's own text and unit names, where its data has them in the language.";
 }
 

@@ -717,7 +717,12 @@ fill its size is left as it is.
 `load_game_fonts` uses `fnt_font_characters` from `oa/ui/kit/text.hpp`
 to find the bytes each font can draw. For a GUI font read from a GAF, a
 glyph that repeats the box at slot zero counts as missing. The modern
-fonts draw those characters instead.
+fonts draw those characters instead. Before that it makes the seventeen
+letters of French, Italian and their neighbours the fonts lack, such as
+À, È and Ê, from the bare letter and another letter's mark, and makes the
+crosses high over the small font's umlauts two dots on their letters.
+`with_stand_ins` writes œ as "oe". Every line of the shipped catalogue is
+so drawn whole in the game's font (`ui-kit-game-fonts-data`).
 
 The placement rules in `oa/ui/kit/menu_buttons.hpp` put Library and
 Settings together on either game's main menu. The two 48-pixel squares
@@ -738,9 +743,10 @@ only the primitives know the form.
   100%, 200%, 300% and 400%.
 - The smooth form, a canvas whose `smooth` has a painter, draws with the
   painter of `oa/ui/paint` into an RGBA canvas at a scale in percent
-  (`SmoothCanvas::scale_percent`), in the bundled modern fonts
-  (`SmoothCanvas::fonts`). The OA layer draws with it at 150%, which the
-  game's bitmap fonts cannot take: they are never scaled by a fraction.
+  (`SmoothCanvas::scale_percent`). At 150% Classic keeps the game's glyphs
+  and their widths in points. Each covered point takes the whole pixels
+  between its rounded edges. The bundled fonts (`SmoothCanvas::fonts`)
+  draw missing characters and text in the modern look.
 
 Places stay in points on both. On the smooth form a point's edge is
 `lround(point * scale)` (`to_canvas`, a half away from zero), each edge of
@@ -752,7 +758,7 @@ their first edge. A one-bit mark is a fill of each set point. A coverage
 map is one byte a pixel the form draws at: on the crisp form a rectangle's
 points times the whole scale, on the smooth form the pixels its rounded
 edges cover; so a state icon is worked out at 2x or 1.5x as finely as the
-pixels allow, never scaled up from 1x. Text is drawn
+pixels allow, never scaled up from 1x. Without game fonts, text is drawn
 antialiased at `lround(smooth_text_points * scale)` pixels per em: 12 points
 for the regular font, drawn bold as the game's heavy title, label and value
 font is, and 10 for the small one, so 18 and 15 pixels at 1.5x; tracking is

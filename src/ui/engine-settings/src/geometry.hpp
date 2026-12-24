@@ -690,6 +690,10 @@ inline constexpr int32_t choice_width = 200;
 /// the right stick is touched, in the regular font with the field's inset
 /// and arrow.
 inline constexpr int32_t wide_choice_width = 248;
+/// Language's drop-down's field: room for its longest line, the system
+/// default in Spanish or the heading over the packages in German, in the
+/// regular font of either look of either game.
+inline constexpr int32_t language_choice_width = 280;
 /// A drop-down field's height.
 inline constexpr int32_t choice_line_height = label_line_height;
 /// The columns between a drop-down field's left edge and its text.
