@@ -487,8 +487,11 @@ void scenery_stands_whole() {
             return 100 + across * (column - 8) + down * (row - 8);
         };
         SceneryStage stage(ground);
+        // As low as the camera goes. Where the ground rises towards a camera that
+        // low, the picture's foot reaches further than this map's ground does.
+        const float lowest = across == 0 && down == 0 ? -53.0F : -44.0F;
         for (int yaw = -180; yaw < 180; yaw += 30)
-            for (const float pitch : {-38.0F, -20.0F, 0.0F, 17.0F}) {
+            for (const float pitch : {lowest, -38.0F, -20.0F, 0.0F, 17.0F, 21.0F}) {
                 const auto first = stage.draw(static_cast<float>(yaw), pitch, {128, 100, 128});
                 OA_CHECK(std::abs(stage.share(first) - 1) < level);
                 const auto place = stage.shown(128, 100, 128);
@@ -527,7 +530,7 @@ void scenery_ends_with_the_map() {
     for (const auto& [x, z] :
          {std::pair{128, 250}, {128, 6}, {250, 128}, {6, 128}, {250, 250}, {6, 6}})
         for (int yaw = -180; yaw < 180; yaw += 30)
-            for (const float pitch : {-38.0F, 0.0F, 17.0F}) {
+            for (const float pitch : {-53.0F, -38.0F, 0.0F, 17.0F, 21.0F}) {
                 const auto first = stage.draw(static_cast<float>(yaw), pitch, {x, 0, z});
                 const auto& toward = stage.fixture.inputs.view_direction;
                 bool over_ground = true;
@@ -569,7 +572,7 @@ void scenery_ends_with_the_seen_ground() {
         // Six of the twelve rows below its place are on that ground.
         OA_CHECK(std::abs(stage.share(stage.draw(0, 0, {128, height, place})) - 0.75F) < level);
         for (int yaw = -60; yaw <= 60; yaw += 30)
-            for (const float pitch : {-38.0F, 0.0F, 17.0F}) {
+            for (const float pitch : {-53.0F, -38.0F, 0.0F, 17.0F, 21.0F}) {
                 const auto first = stage.draw(static_cast<float>(yaw), pitch, {128, height, place});
                 const auto& toward = stage.fixture.inputs.view_direction;
                 bool over_ground = true;
