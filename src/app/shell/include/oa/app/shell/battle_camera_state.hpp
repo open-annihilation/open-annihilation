@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace oa::app {
 
@@ -132,6 +133,9 @@ struct BattleCamera::State {
     ViewHold classic_hold{}; ///< the centre it remembered
     double pulled_x{};       ///< the column the turn pulled the view to
     double pulled_z{};       ///< the row the turn pulled the view to
+    /// The drawn ground in the turned view's middle that last moved the view
+    /// within its limits, or found it there.
+    std::optional<GroundPoint> settled_middle{};
 
     // What the host told the controller.
     /// The player's camera settings (configure).

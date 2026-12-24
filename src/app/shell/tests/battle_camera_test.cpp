@@ -292,6 +292,7 @@ void check_turned_zoom_without_drawn() {
 /// centre, and the later ones keep that height until the view is straight.
 void draw_turned(BattleCamera& camera, const CameraAdapter& game) {
     auto& state = camera.state();
+    camera.settle_turn();
     if (!camera.turned())
         return;
     const auto place = camera.view_place();
@@ -381,6 +382,94 @@ void check_reset_keeps_the_middle() {
     } while (std::next_permutation(order.begin(), order.end()));
 }
 
+/// At the map's corners too: a view turned all the way round, tilted, zoomed
+/// and scrolled as far as it goes keeps its middle at Reset view, on ground
+/// that slopes, with the view held to the map and with half of it let past.
+void check_reset_keeps_the_middle_at_the_edge() {
+    namespace choices = ui::engine_settings;
+    constexpr std::array<std::array<int32_t, 2>, 4> corners{{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}}};
+    for (const auto past : {choices::ViewPastMapEdge::off, choices::ViewPastMapEdge::one_half})
+        for (const auto& corner : corners)
+            for (const float tilt : {-35.0F, 18.0F}) {
+                std::array<int, 4> order{0, 1, 2, 3};
+                do {
+                    SmallGame game;
+                    const CameraAdapter adapter = game.adapter();
+                    BattleCamera camera(adapter);
+                    choices::EngineSettings chosen;
+                    chosen.unlocked_camera = true;
+                    chosen.view_past_map_edge = past;
+                    camera.configure(chosen);
+                    camera.start_battle();
+                    camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+                    camera.turn_by(0.0F, tilt / 5.0F);
+                    draw_turned(camera, adapter);
+                    CameraFrame frame;
+                    frame.time_ns = 1'000'000;
+                    std::ignore = camera.scroll(frame);
+                    for (const int step : order) {
+                        if (step == 0) {
+                            for (int part = 0; part < 9; ++part) {
+                                camera.turn_by(45.0F, 0.0F);
+                                draw_turned(camera, adapter);
+                            }
+                        } else if (step == 1) {
+                            camera.turn_by(0.0F, tilt);
+                        } else if (step == 2) {
+                            ui::key_bindings::InputEvent wheel;
+                            wheel.kind = ui::key_bindings::InputKind::wheel;
+                            OA_CHECK(
+                                camera.take_drag(&wheel, {.x = 520.0F, .y = 210.0F, .wheel = 4.0F})
+                            );
+                        } else {
+                            for (int part = 0; part < 60; ++part) {
+                                frame.time_ns += 100'000'000;
+                                frame.pan_x = corner[0];
+                                frame.pan_z = corner[1];
+                                OA_CHECK(camera.scroll(frame));
+                                draw_turned(camera, adapter);
+                            }
+                            // Let past the edge, the middle is the very corner of
+                            // the map, which has no ground: a little back.
+                            if (past == choices::ViewPastMapEdge::one_half) {
+                                frame.time_ns += 250'000'000;
+                                frame.pan_x = -corner[0];
+                                frame.pan_z = -corner[1];
+                                OA_CHECK(camera.scroll(frame));
+                            }
+                        }
+                        draw_turned(camera, adapter);
+                    }
+                    // A view at rest stays at rest.
+                    const auto rests = camera.view_place();
+                    draw_turned(camera, adapter);
+                    OA_CHECK(camera.view_place() == rests);
+                    const auto middle = camera.pick(400.0F, 300.0F);
+                    OA_CHECK(middle.has_value() && camera.turned());
+                    OA_CHECK(camera.take_action("camera.classic-view", nullptr));
+                    OA_CHECK(middle && in_classic_middle(camera, *middle));
+                } while (std::next_permutation(order.begin(), order.end()));
+            }
+}
+
+/// A game told the view again gets the one it has, with the shake, and
+/// whether a follow holds it.
+void check_the_view_told_again() {
+    SmallGame game;
+    BattleCamera camera(game.adapter());
+    camera.start_battle();
+    camera.set_position(400, 250, 7);
+    game.placed = {};
+    game.shake = {3, -2};
+    camera.tell_view();
+    OA_CHECK(game.placed.x == 403 && game.placed.z == 248 && game.placed.flags == 7);
+    OA_CHECK(!game.placed.followed);
+    game.followed = GroundPoint{1000 * 65536, 0, 700 * 65536};
+    camera.tell_view();
+    OA_CHECK(game.placed.x == 403 && game.placed.followed);
+    OA_CHECK(camera.view_place() == (std::array<double, 2>{400.0, 250.0}));
+}
+
 /// The ground the picture drew decides what the middle is, where a game tells
 /// it; a view past its limits, which a turn pulls in, stays where it was
 /// pulled; and a classic view is left as it is.
@@ -450,6 +539,8 @@ int main() {
     oa::app::check_a_press_that_asks_for_a_turn();
     oa::app::check_turned_zoom_without_drawn();
     oa::app::check_reset_keeps_the_middle();
+    oa::app::check_reset_keeps_the_middle_at_the_edge();
+    oa::app::check_the_view_told_again();
     oa::app::check_reset_takes_the_drawn_ground();
     oa::app::check_stock_chords();
     return oa::test::check_exit_status();

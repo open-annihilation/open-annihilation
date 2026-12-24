@@ -232,7 +232,22 @@ def straightened(run, name):
         return [[move(200, 200)], [alt_down], [{"kind": "button_down"}], [move(200 + across, 200 + down)],
                 [{"kind": "button_up"}], [alt_up], None]
 
+    unlock = [[alt_down], key(117, 24), [alt_up], None]
+
+    def held(down, up, frames):
+        return [down, *[None] * frames, up, None]
+
+    def corner(across, down):
+        """The arrow keys held until the view stops in a corner of the map, zoomed in."""
+        keys = [key(1073741903, 79) if across > 0 else key(1073741904, 80),
+                key(1073741905, 81) if down > 0 else key(1073741906, 82)]
+        return [turn(4, middle), *SETTLE, *held([each[0] for each in keys], [each[1] for each in keys], 400)]
+
     moves = {"turn": orbit(80, 0), "tilt": orbit(0, -70),
+             # All the way round in five drags, and a little more: the view must still be turned.
+             "round": unlock + [step for _ in range(5) for step in orbit(292, 0)],
+             "down": orbit(0, 150),
+             "bottom right": corner(1, 1), "top left": corner(-1, -1),
              "zoom": [turn(2, (330, 160)), *SETTLE],
              "scroll": [[move(*middle)], [right_down], *[None] * 24, [right_up], None]}
     order = [click(*middle), None, None, None]
@@ -249,11 +264,14 @@ def straightened(run, name):
 
     apart = {}
     for steps in (("turn", "tilt", "zoom", "scroll"), ("scroll", "zoom", "tilt", "turn"),
-                  ("tilt", "scroll", "turn", "zoom"), ("zoom", "turn", "scroll", "tilt")):
+                  ("tilt", "scroll", "turn", "zoom"), ("zoom", "turn", "scroll", "tilt"),
+                  ("bottom right", "round", "tilt"), ("tilt", "round", "bottom right"),
+                  ("top left", "round", "down"), ("turn", "top left", "tilt"),
+                  ("bottom right", "turn", "scroll", "down")):
         before, after = places(steps)
         apart[" ".join(steps)] = [round(abs(before[at] - after[at]), 1) for at in (0, 2)]
     print(f"{name}: map pixels the middle moved at Alt+R: {apart}")
-    require(all(far <= 4 for pair in apart.values() for far in pair),
+    require(all(far <= 2 for pair in apart.values() for far in pair),
             f"{name}: Alt+R moved the middle of the view, by {apart}")
 
 

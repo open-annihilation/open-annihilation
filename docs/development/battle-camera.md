@@ -41,6 +41,9 @@ every renderer (Software, Hardware 2D and Full 3D):
   ground; *Invert 3D camera rotation*, *Invert 3D camera pan* and *Invert
   mouse zoom* turn them round. Turning a view whose centre lies past this
   zoom's limits pulls it in, and dragging the turn back puts it where it was.
+  The limits hold the ground in the turned view's middle as well as its place, so
+  that the classic view can show that ground in its middle too, at the map's edge
+  and on uneven ground.
 - **Classic reset.** *Reset view* (`camera.classic-view`) returns to the exact
   classic projection and keeps the ground in the middle of the view there, within
   this zoom's limits, whatever turned, tilted, zoomed or scrolled the view before;
@@ -119,7 +122,9 @@ edges. A game keeps no scroll of its own; it supplies its speed through
     from the match's random numbers. They reach the controller only as values,
     through `followed_point` and `shake_offset`, and never move the view. The
     view drawn goes back into its record through `view_placed`, so the next
-    tick's glide starts from it.
+    tick's glide starts from it. The record holds a view by how much of the map
+    it shows, so Kingdoms has it told again (`tell_view`) whenever a zoom or a
+    turn changes that.
   - Its four saved views stay in its own record, whose layout its saved games
     fix, through `store_view` and `recall_view`.
 

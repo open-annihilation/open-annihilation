@@ -295,6 +295,7 @@ struct TaCameraTestAccess {
     void draw_frame() {
         auto& state = game.camera_->state();
         const auto& layout = game.match_layout_;
+        game.camera_->settle_turn();
         const auto drawn = renderer_live_frame::prepare(
             *game.render_profile().terrain,
             state.pose,
@@ -338,17 +339,35 @@ struct TaCameraTestAccess {
     }
 
     /// Reset view keeps the ground in the middle of the view there after a
-    /// turn, a tilt, a zoom and a scroll, in every order.
+    /// turn, a tilt, a zoom and a scroll, in every order: over uneven ground,
+    /// and with the view scrolled into two corners of the map.
     void check_reset_keeps_the_middle() {
+        constexpr int32_t scroll = 200;
+        OA_CHECK(uneven_resets(uneven_corner(scroll), 1, scroll) > 0);
+        // Held to the map, so that ground lies in the view's middle there.
+        const auto kept = game.engine_settings();
+        auto held = kept;
+        held.view_past_map_edge = oa::ui::engine_settings::ViewPastMapEdge::off;
+        game.apply_engine_settings(held);
+        constexpr int32_t far = 90'000;
+        std::ignore = uneven_resets({far, far}, 1, far);
+        std::ignore = uneven_resets({-far, -far}, -1, far);
+        game.apply_engine_settings(kept);
+    }
+
+    /// Tries Reset view after the four moves in every order.
+    ///
+    /// @param corner the classic view's corner they start from
+    /// @param way which way the scroll goes, on both axes
+    /// @param scroll how far, in map pixels
+    /// @return how often the ground in the middle lay at another height than
+    ///     the one the view turned about
+    int uneven_resets(const std::array<int32_t, 2>& corner, int32_t way, int32_t scroll) {
         const auto& layout = game.match_layout_;
         const auto half_width = layout.battlefield_width() / 2.0;
         const auto half_height = layout.battlefield_height() / 2.0;
         const auto middle_x = static_cast<float>(layout.left + half_width);
         const auto middle_y = static_cast<float>(layout.top + half_height);
-        constexpr int32_t scroll = 200;
-        const auto corner = uneven_corner(scroll);
-        // How often the ground in the middle lay at another height than the
-        // one the view turned about.
         int uneven = 0;
         std::array<int, 4> order{0, 1, 2, 3};
         do {
@@ -364,7 +383,9 @@ struct TaCameraTestAccess {
                         game.handle_match_zoom(2.0F, middle_x + 90.0F, middle_y - 60.0F, false);
                     frames(120);
                 } else {
-                    game.scroll_match_view(1, 1, scroll * static_cast<double>(game.match_zoom()));
+                    game.scroll_match_view(
+                        way, way, scroll * static_cast<double>(game.match_zoom())
+                    );
                 }
                 draw_frame();
             }
@@ -384,7 +405,7 @@ struct TaCameraTestAccess {
             const double row = ((ground->z - ground->y / 2.0) / 65536.0 - place[1]) * zoom;
             OA_CHECK(std::abs(column - half_width) < 1.0 && std::abs(row - half_height) < 1.0);
         } while (std::next_permutation(order.begin(), order.end()));
-        OA_CHECK(uneven > 0);
+        return uneven;
     }
 
     /// The view follows a unit on the map, and an aircraft past its left edge.

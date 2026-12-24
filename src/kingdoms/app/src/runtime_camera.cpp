@@ -661,6 +661,7 @@ void MatchCamera::fit() {
         field_.y1 += static_cast<int32_t>(std::lround(static_cast<float>(beside_.y) * current));
         field_.y2 = field_.y1 + scaled(rows, screen_.y2 - field_.y1 + 1) - 1;
     }
+    const std::array before{std::bit_cast<int32_t>(game.map_x), std::bit_cast<int32_t>(game.map_y)};
     ui::hud::set_hud_bounds(
         game,
         state_.play_area,
@@ -668,8 +669,9 @@ void MatchCamera::fit() {
         static_cast<uint32_t>(rows + panel_rows)
     );
     // A turned picture is as wide as the battlefield, and the view under it as the map.
-    game.map_x = std::bit_cast<float>(std::min(columns, map_columns));
-    game.map_y = std::bit_cast<float>(std::min(rows, map_rows));
+    const std::array now{std::min(columns, map_columns), std::min(rows, map_rows)};
+    game.map_x = std::bit_cast<float>(now[0]);
+    game.map_y = std::bit_cast<float>(now[1]);
     // A zoomed edge can cut a map section, which the lists must still hold.
     const auto whole = [&](int32_t pixels) {
         constexpr int32_t section = 32;
@@ -685,6 +687,9 @@ void MatchCamera::fit() {
     if (zoomed() && state_.picture != nullptr &&
         state_.picture->renderer() != oa::ui::engine_settings::Renderer::full_3d)
         state_.picture = nullptr;
+    // The match held the view it was last given by the size it showed before.
+    if (now != before)
+        camera_.tell_view();
 }
 
 bool MatchCamera::zoomed() const {

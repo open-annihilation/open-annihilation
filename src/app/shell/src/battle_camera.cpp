@@ -63,6 +63,14 @@ constexpr float kSameMiddle = 0.5F;
 /// How often the turned pick reads the ground's height again.
 constexpr int kPickPasses = 6;
 
+/// How often a turned view is moved inside the limits before its middle is
+/// taken as it lies: each move brings other ground there.
+constexpr int kMiddlePasses = 16;
+
+/// How near the limits, in map pixels, the ground the picture drew in the
+/// view's middle is asked for: it lies that near the ground stepped to.
+constexpr double kDrawnReach = 64.0;
+
 static_assert(
     choices::closest_zoom(choices::ZoomInLimit::four_times) == kMaxBattlefieldZoom,
     "Maximum zoom in's closest choice is the closest any view zooms in"
@@ -71,6 +79,14 @@ static_assert(
 /// Two places are the same to the view when they are under a map pixel apart.
 bool same_place(double one, double other) noexcept {
     return std::abs(one - other) < 1.0;
+}
+
+/// A ground point in map pixels: its column, its height and its row.
+std::array<double, 3> ground_pixels(const GroundPoint& ground) noexcept {
+    const auto pixels = [](int32_t point) {
+        return static_cast<double>(point) / static_cast<double>(kPointScale);
+    };
+    return {pixels(ground.x), pixels(ground.y), pixels(ground.z)};
 }
 
 /// The number that ends an action id, 1 to 4, or 0 when the id is another.
@@ -406,6 +422,79 @@ std::optional<std::array<double, 2>> BattleCamera::within_limits(double x, doubl
     };
 }
 
+std::optional<std::array<double, 2>> BattleCamera::within_turned_limits(double x, double z) const {
+    const auto limited = within_limits(x, z);
+    if (!limited || !shows_turn())
+        return limited;
+    const Viewport shown = viewport();
+    const double half_pixel = 0.5 / shown.zoom;
+    std::array<double, 2> place = *limited;
+    for (int pass = 0; pass < kMiddlePasses; ++pass) {
+        const live::View view = undrawn_view(place);
+        live::Matrix matrix{};
+        if (!live::projection(state_->pose, view, matrix))
+            break;
+        const auto ground =
+            step_to_ground(matrix, shown.centre_x(), shown.centre_y(), view.focus_y, true);
+        if (!ground)
+            break;
+        const auto classic = classic_place(ground_pixels(*ground));
+        const auto kept = within_limits(classic[0], classic[1]);
+        if (!kept)
+            break;
+        const double off_x = (*kept)[0] - classic[0];
+        const double off_z = (*kept)[1] - classic[1];
+        if (std::abs(off_x) < half_pixel && std::abs(off_z) < half_pixel)
+            break;
+        place = {place[0] + off_x, place[1] + off_z};
+    }
+    return place;
+}
+
+std::array<double, 2> BattleCamera::settled_turn(const std::array<double, 2>& from) {
+    auto stepped = within_turned_limits(from[0], from[1]).value_or(from);
+    // A camera on a whole map pixel is within the limits up to the next one.
+    if (stepped == within_limits(from[0], from[1]) && same_place(stepped[0], from[0]) &&
+        same_place(stepped[1], from[1]))
+        stepped = from;
+    const auto classic_at = [this](const GroundPoint& ground) {
+        return classic_place(ground_pixels(ground));
+    };
+    const auto kept_at = [this](const std::array<double, 2>& place) {
+        return within_limits(place[0], place[1]).value_or(place);
+    };
+    // The picture shows smoother ground than the heights stepped down, and
+    // what stands before it. Only near the limits does that matter.
+    const auto near_middle = middle_ground(false);
+    if (!near_middle)
+        return stepped;
+    const auto near = classic_at(*near_middle);
+    if (kept_at({near[0] - kDrawnReach, near[1] - kDrawnReach}) ==
+            std::array{near[0] - kDrawnReach, near[1] - kDrawnReach} &&
+        kept_at({near[0] + kDrawnReach, near[1] + kDrawnReach}) ==
+            std::array{near[0] + kDrawnReach, near[1] + kDrawnReach})
+        return stepped;
+    const auto drawn = drawn_middle();
+    if (!drawn)
+        return stepped;
+    // One picture moves the view once: the next shows whether it is enough.
+    const auto used = std::exchange(state_->settled_middle, drawn);
+    if (used && used->x == drawn->x && used->y == drawn->y && used->z == drawn->z)
+        return from;
+    const auto classic = classic_at(*drawn);
+    const auto kept = kept_at(classic);
+    return {from[0] + kept[0] - classic[0], from[1] + kept[1] - classic[1]};
+}
+
+std::array<double, 2> BattleCamera::classic_place(const std::array<double, 3>& ground) const {
+    const Viewport shown = viewport();
+    const auto [x, height, z] = ground;
+    return {
+        x - shown.visible_x / 2.0,
+        z - height * static_cast<double>(kHeightLift) - shown.visible_z / 2.0
+    };
+}
+
 std::array<double, 2> BattleCamera::held_place(double x, double z) const {
     const Viewport shown = viewport();
     const auto from = view_place();
@@ -428,13 +517,12 @@ std::array<double, 2> BattleCamera::held_turned_place(double x, double z) const 
     // zoom in pulls the centre back and a pan stops there. While the view is
     // classic, the pan role's drag reaches this hold too, and it keeps the
     // remembered centre, as a classic zoom does.
+    if (shows_turn())
+        return within_turned_limits(x, z).value_or(std::array<double, 2>{x, z});
     const Viewport shown = viewport();
-    const bool turn = shows_turn();
     const double share = edge_share();
     const auto along = [&](double place, double visible, int32_t map, double centre) {
-        return held_view(
-            place, visible, static_cast<double>(map), share, turn ? std::nullopt : hold_from(centre)
-        );
+        return held_view(place, visible, static_cast<double>(map), share, hold_from(centre));
     };
     return {
         along(x, shown.visible_x, shown.map[0], state_->view_hold.centre_x),
@@ -449,6 +537,10 @@ void BattleCamera::place(double x, double z) {
     const auto to = held_place(x, z);
     if (to != from)
         put_exact(to[0], to[1]);
+}
+
+void BattleCamera::tell_view() {
+    tell_placed(state_->camera_flags, followed().has_value());
 }
 
 void BattleCamera::put_camera(int32_t x, int32_t z, uint32_t flags, bool followed) {
@@ -885,7 +977,7 @@ void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y) {
     // the centre back within the limits this zoom draws. A zoom out, and a
     // zoom that is already inside, are left as they were.
     if (!scripted() && shows_turn() && after.zoom > before.zoom) {
-        const auto limited = within_limits(x, z);
+        const auto limited = within_turned_limits(x, z);
         if (limited && (!same_place((*limited)[0], x) || !same_place((*limited)[1], z))) {
             x = (*limited)[0];
             z = (*limited)[1];
@@ -971,7 +1063,7 @@ void BattleCamera::straighten() {
         show_classic();
         return;
     }
-    const auto middle = middle_ground();
+    const auto middle = middle_ground(true);
     classic_pose();
     // The view stays where the turn, the scroll and the zoom left it, not
     // where it lay before the turn pulled it in.
@@ -980,41 +1072,44 @@ void BattleCamera::straighten() {
     focus_on_centre();
     if (!middle)
         return;
-    const Viewport shown = viewport();
-    const auto [x, height, z] = *middle;
-    const auto to = within_limits(
-        x - shown.visible_x / 2.0,
-        z - height * static_cast<double>(kHeightLift) - shown.visible_z / 2.0
-    );
+    const auto classic = classic_place(ground_pixels(*middle));
+    const auto to = within_limits(classic[0], classic[1]);
     if (!to)
         return;
     put_exact((*to)[0], (*to)[1]);
     remember_view((*to)[0], (*to)[1]);
 }
 
-std::optional<std::array<double, 3>> BattleCamera::middle_ground() const {
+std::optional<GroundPoint> BattleCamera::drawn_middle() const {
     const Viewport shown = viewport();
-    const live::View view = undrawn_view();
+    const live::View view = undrawn_view(view_place());
+    live::Matrix matrix{};
+    if (!state_->pivot_held || adapter_.ground_hit == nullptr || !shown.loaded() ||
+        !live::projection(state_->pose, view, matrix))
+        return std::nullopt;
+    // The last picture had this turn, tilt and zoom, and the same middle.
+    const live::Matrix& last = state_->projection;
+    for (const std::size_t term : {0U, 1U, 2U, 4U, 5U, 6U})
+        if (last[term] != matrix[term])
+            return std::nullopt;
+    const auto [column, row] = live::screen_point(last, view.focus_x, view.focus_y, view.focus_z);
+    if (std::abs(static_cast<float>(column) - view.screen_x) > kSameMiddle ||
+        std::abs(static_cast<float>(row) - view.screen_y) > kSameMiddle)
+        return std::nullopt;
+    return adapter_.ground_hit(adapter_.context, shown.centre_x(), shown.centre_y());
+}
+
+std::optional<GroundPoint> BattleCamera::middle_ground(bool as_drawn) const {
+    if (as_drawn) {
+        if (const auto drawn = drawn_middle())
+            return drawn;
+    }
+    const Viewport shown = viewport();
+    const live::View view = undrawn_view(view_place());
     live::Matrix matrix{};
     if (!shown.loaded() || !live::projection(state_->pose, view, matrix))
         return std::nullopt;
-    std::optional<GroundPoint> ground;
-    // The ground the last turned picture drew, unless the view has moved since.
-    if (state_->pivot_held && adapter_.ground_hit != nullptr) {
-        const auto [column, row] =
-            live::screen_point(state_->projection, view.focus_x, view.focus_y, view.focus_z);
-        if (std::abs(static_cast<float>(column) - view.screen_x) <= kSameMiddle &&
-            std::abs(static_cast<float>(row) - view.screen_y) <= kSameMiddle)
-            ground = adapter_.ground_hit(adapter_.context, shown.centre_x(), shown.centre_y());
-    }
-    if (!ground)
-        ground = step_to_ground(matrix, shown.centre_x(), shown.centre_y(), view.focus_y);
-    if (!ground)
-        return std::nullopt;
-    const auto pixels = [](int32_t point) {
-        return static_cast<double>(point) / static_cast<double>(kPointScale);
-    };
-    return std::array{pixels(ground->x), pixels(ground->y), pixels(ground->z)};
+    return step_to_ground(matrix, shown.centre_x(), shown.centre_y(), view.focus_y, true);
 }
 
 void BattleCamera::pull_place() {
@@ -1025,16 +1120,23 @@ void BattleCamera::pull_place() {
         return;
     State& now = *state_;
     const auto from = view_place();
-    const auto limited = within_limits(from[0], from[1]);
-    if (!limited)
+    if (!viewport().loaded())
         return;
+    const auto limited = settled_turn(from);
     const auto at = [&from](double x, double z) {
         return same_place(from[0], x) && same_place(from[1], z);
     };
-    const bool outside = !at((*limited)[0], (*limited)[1]);
+    const bool outside = limited != from;
+    if (now.classic_kept && at(now.pulled_x, now.pulled_z)) {
+        // Turned on from there, uneven ground can bring the middle out again.
+        if (outside) {
+            now.pulled_x = limited[0];
+            now.pulled_z = limited[1];
+            put_exact(now.pulled_x, now.pulled_z);
+        }
+        return;
+    }
     if (now.classic_kept) {
-        if (at(now.pulled_x, now.pulled_z))
-            return;
         if (!outside) {
             // The turned view has moved. Turning back keeps this place.
             now.classic_kept = false;
@@ -1051,8 +1153,8 @@ void BattleCamera::pull_place() {
         now.classic_hold = now.view_hold;
     }
     now.classic_kept = true;
-    now.pulled_x = (*limited)[0];
-    now.pulled_z = (*limited)[1];
+    now.pulled_x = limited[0];
+    now.pulled_z = limited[1];
     put_exact(now.pulled_x, now.pulled_z);
 }
 
@@ -1115,9 +1217,8 @@ void BattleCamera::restore_turn(const live::State& pose) {
         restore_place();
 }
 
-live::View BattleCamera::undrawn_view() const {
+live::View BattleCamera::undrawn_view(const std::array<double, 2>& from) const {
     const Viewport shown = viewport();
-    const auto from = view_place();
     const double centre_x = from[0] + shown.visible_x / 2.0;
     const double centre_z = from[1] + shown.visible_z / 2.0;
     const auto on_map = [](double place, int32_t map) {
@@ -1149,7 +1250,7 @@ std::optional<live::Matrix> BattleCamera::projection() const {
     if (!shown.loaded())
         return std::nullopt;
     live::Matrix matrix{};
-    if (!live::projection(state_->pose, undrawn_view(), matrix))
+    if (!live::projection(state_->pose, undrawn_view(view_place()), matrix))
         return std::nullopt;
     return matrix;
 }
@@ -1165,12 +1266,18 @@ std::optional<GroundPoint> BattleCamera::pick(float x, float y) const {
     const auto matrix = projection();
     if (!matrix || !shown.contains(x, y))
         return std::nullopt;
-    return step_to_ground(*matrix, x, y, state_->view.focus_y);
+    return step_to_ground(*matrix, x, y, state_->view.focus_y, false);
 }
 
-std::optional<GroundPoint>
-BattleCamera::step_to_ground(const live::Matrix& matrix, float x, float y, float height) const {
+std::optional<GroundPoint> BattleCamera::step_to_ground(
+    const live::Matrix& matrix, float x, float y, float height, bool past_edge
+) const {
     const Viewport shown = viewport();
+    const auto on_map = [](float place, int32_t map) {
+        return static_cast<int32_t>(
+            std::clamp(place, 0.0F, static_cast<float>(std::max(map - 1, 0)))
+        );
+    };
     // The ground's height moves the point the pointer's ray meets, and that
     // point's height moves it again, by less each time.
     float map_x{};
@@ -1183,12 +1290,14 @@ BattleCamera::step_to_ground(const live::Matrix& matrix, float x, float y, float
                 height,
                 map_x,
                 map_z
-            ) ||
-            !(map_x >= 0.0F) || !(map_z >= 0.0F) || map_x >= static_cast<float>(shown.map[0]) ||
-            map_z >= static_cast<float>(shown.map[1]))
+            ))
+            return std::nullopt;
+        if (!past_edge &&
+            (!(map_x >= 0.0F) || !(map_z >= 0.0F) || map_x >= static_cast<float>(shown.map[0]) ||
+             map_z >= static_cast<float>(shown.map[1])))
             return std::nullopt;
         height = adapter_.height_at(
-            adapter_.context, static_cast<int32_t>(map_x), static_cast<int32_t>(map_z)
+            adapter_.context, on_map(map_x, shown.map[0]), on_map(map_z, shown.map[1])
         );
     }
     return GroundPoint{
@@ -1309,7 +1418,7 @@ void BattleCamera::zoom_turned(const keys::InputEvent& event, const CameraPointe
         anchor ? static_cast<float>(anchor->y) / kPointScale : now.view.focus_y;
     const CameraArea area = adapter_.play_area(adapter_.context);
     const bool was_drawn = now.drawn;
-    live::View view = was_drawn ? now.view : undrawn_view();
+    live::View view = was_drawn ? now.view : undrawn_view(view_place());
     const float zoom = step_target(steps);
     if (!live::zoom_about(
             now.pose,

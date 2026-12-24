@@ -346,6 +346,10 @@ class BattleCamera {
     /// @param z the map row, in map pixels
     void place_as_given(double x, double z);
 
+    /// Tells the game the view again, where it lies. A game whose own record
+    /// is held by how much of the map shows calls it once that has changed.
+    void tell_view();
+
     /// Notes the view placed at an exact map point as the one the limits
     /// hold the next view from (View past the map's edge at 50%).
     ///
@@ -606,6 +610,30 @@ class BattleCamera {
     /// @return the place the view may take
     [[nodiscard]] std::array<double, 2> held_turned_place(double x, double z) const;
 
+    /// Returns the nearest place at which a turned view lies within its zoom's
+    /// limits and the classic view can show the ground in its middle there
+    /// too, so that Reset view moves nothing. Uneven ground puts the middle
+    /// off the height the view turned about.
+    ///
+    /// @param x the map column asked for
+    /// @param z the map row asked for
+    /// @return the place, or nothing before a map is loaded
+    [[nodiscard]] std::optional<std::array<double, 2>>
+    within_turned_limits(double x, double z) const;
+
+    /// Returns where a turned view about to be drawn lies: within_turned_limits,
+    /// or near the limits by the ground the last picture drew in its middle.
+    ///
+    /// @param from the view's place
+    /// @return the place, the same where the view is within its limits
+    [[nodiscard]] std::array<double, 2> settled_turn(const std::array<double, 2>& from);
+
+    /// Returns the classic view's place with a ground point in its middle.
+    ///
+    /// @param ground the point's column, height and row, in map pixels
+    /// @return the view's corner, in map pixels, whatever the limits
+    [[nodiscard]] std::array<double, 2> classic_place(const std::array<double, 3>& ground) const;
+
     /// Returns the least and the most zoom an input may reach: the game's own
     /// range where it gives one, or the settings'.
     [[nodiscard]] std::array<float, 2> zoom_range() const;
@@ -637,16 +665,21 @@ class BattleCamera {
 
     /// Puts the classic view back about the ground in the middle of the
     /// turned one, within this zoom's limits, as `camera.classic-view` does.
-    /// A view with no ground in its middle keeps its place.
     void straighten();
+
+    /// Finds the ground the last picture drew in the middle of the view.
+    ///
+    /// @return the map point, or nothing where the view has moved, turned or
+    ///         zoomed since, or the middle shows no ground
+    [[nodiscard]] std::optional<GroundPoint> drawn_middle() const;
 
     /// Finds the ground in the middle of the turned view as it lies now: what
     /// the last picture drew there, or the point found by stepping down
-    /// height_at where the view has moved since or nothing was drawn.
+    /// height_at. Past the map's edge the ground goes on at the edge's height.
     ///
-    /// @return the map column, the height and the map row in map pixels, or
-    ///         nothing where the middle shows no ground
-    [[nodiscard]] std::optional<std::array<double, 3>> middle_ground() const;
+    /// @param as_drawn whether to take the picture's ground where it has one
+    /// @return the map point, or nothing where the view has no projection
+    [[nodiscard]] std::optional<GroundPoint> middle_ground(bool as_drawn) const;
 
     /// Finds the ground under a frame point by stepping down height_at.
     ///
@@ -654,9 +687,11 @@ class BattleCamera {
     /// @param x the frame column
     /// @param y the frame row
     /// @param height the height the first step takes, in map pixels
+    /// @param past_edge whether the ground goes on past the map's edge, at the
+    ///        edge's height
     /// @return the map point, or nothing off the map
     [[nodiscard]] std::optional<GroundPoint> step_to_ground(
-        const renderer_live_camera::Matrix& matrix, float x, float y, float height
+        const renderer_live_camera::Matrix& matrix, float x, float y, float height, bool past_edge
     ) const;
 
     /// Ends the camera drag, its button no longer waited for.
@@ -690,10 +725,12 @@ class BattleCamera {
     /// @param pointer where the pointer is and how far the wheel turned
     void zoom_turned(const ui::key_bindings::InputEvent& event, const CameraPointer& pointer);
 
-    /// The view made from the place, the zoom and the height the turned
-    /// frames keep, or the ground's height at the view's centre where no frame
-    /// has been drawn.
-    [[nodiscard]] renderer_live_camera::View undrawn_view() const;
+    /// The view made from a place, the zoom and the height the turned frames
+    /// keep, or the ground's height at the view's centre where no frame has
+    /// been drawn.
+    ///
+    /// @param from the view's corner, in map pixels
+    [[nodiscard]] renderer_live_camera::View undrawn_view(const std::array<double, 2>& from) const;
 
     /// Returns the chords a role answers: the player's, or the scheme's stock
     /// chords where the layout gave none.
