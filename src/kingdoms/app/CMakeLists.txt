@@ -3712,6 +3712,13 @@ Ticks run: 1470 of 1470.
         add_test(NAME native-games-kingdoms-switch COMMAND ${oa_kingdoms_switch_check})
         set_tests_properties(native-games-kingdoms-switch PROPERTIES TIMEOUT 360
           ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR};OA_KINGDOMS_DEMO_DIR=${oa_kingdoms_demo}")
+        # Total Annihilation copied alone, with Kingdoms or from Kingdoms' Library has its expansions.
+        foreach(way IN ITEMS alone both added)
+          add_test(NAME native-games-expansions-${way} COMMAND ${Python3_EXECUTABLE}
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_added_expansions.py" $<TARGET_FILE:oa-game> ${way})
+          set_tests_properties(native-games-expansions-${way} PROPERTIES TIMEOUT 360
+            ENVIRONMENT "OA_GAME_DIR=${OA_GAME_DIR};OA_KINGDOMS_GAME_DIR=${OA_KINGDOMS_GAME_DIR}")
+        endforeach()
       endif()
     endif()
     foreach(check IN LISTS oa_kingdoms_menu_checks)

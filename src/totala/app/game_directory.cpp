@@ -1362,6 +1362,14 @@ void remember_content_choice(
         oa::data::content_bundles::expansions_text(choice.expansions);
 }
 
+bool keep_stored_base_game(oa::platform::preferences::Values& values, std::string_view base_game) {
+    const auto stored = values.find(std::string(oa::ui::engine_settings::key::base_game));
+    if (stored == values.end() || stored->second == base_game)
+        return false;
+    stored->second = std::string(base_game);
+    return true;
+}
+
 bool store_content_change(
     oa::platform::preferences::Values& values,
     const oa::data::content_bundles::ContentChangeResult& result

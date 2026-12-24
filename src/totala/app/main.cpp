@@ -3678,8 +3678,34 @@ void place_kingdoms(GameTurn& turn) {
         turn.options.game_dir = games.folder(games.playing);
 }
 
+/// Leaves the folder to the start, which mounts the managed copy with the
+/// expansions the player has on, as a start from the desktop does. A folder or
+/// a `--content` named here would play the base game without them.
+///
+/// The player asked for the full game, so a stored choice of its demo gives
+/// way to it. The full game's own expansions stay as they were stored.
+///
+/// @param[in,out] options the start's options
+/// @param use_profile the start reads and writes the player's preferences
+void play_managed_totala(Options& options, bool use_profile) {
+    namespace bundles = oa::data::content_bundles;
+    const std::string_view full = game_row(GameId::totala).token;
+    options.game_dir.clear();
+    options.choose_game_dir = false;
+    if (!options.content.empty() &&
+        bundles::parse_content_argument(options.content).base_game != full)
+        options.content.clear();
+    if (!use_profile || !options.content.empty())
+        return;
+    const fs::path file = preference_file(options.preferences_file);
+    auto values = oa::platform::preferences::load(file);
+    if (keep_stored_base_game(values, full))
+        oa::platform::preferences::save(file, values);
+}
+
 /// Total Annihilation plays the folder the command line or the picker gave,
-/// asks for one a switch finds missing, and plays its managed copy by name.
+/// asks for one a switch finds missing, and plays its managed copy with the
+/// player's own choice of expansions.
 void place_totala(GameTurn& turn) {
     const RunLoop& loop = turn.loop;
     const GameLibrary& games = loop.games;
@@ -3689,10 +3715,9 @@ void place_totala(GameTurn& turn) {
         options.choose_game_dir = true;
     if (use_playing_folder(false, turn.switched, loop.ask, loop.demo, options.game_dir.empty()))
         options.game_dir = games.folder(games.playing);
-    if (games.playing == row.full && games.folders.found(row.game).managed && turn.switched) {
-        options.game_dir.clear();
-        options.content = "totala";
-    }
+    if (games.playing == row.full && games.folders.found(row.game).managed &&
+        (turn.switched || loop.ask))
+        play_managed_totala(options, loop.profile);
     if (games.playing == row.demo) {
         options.mod_dir.clear();
         options.base_game = true;

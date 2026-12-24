@@ -677,6 +677,18 @@ void remember_content_choice(
     const oa::data::content_bundles::ContentChoice& choice
 );
 
+/// Makes a base game the stored one, where another is stored.
+///
+/// The expansions stored for either game are left as they are, so one the
+/// player switched off stays off. With no base game stored nothing is
+/// written: the default is played with every copied expansion.
+///
+/// @param[in,out] values the preferences
+/// @param base_game the base game that is to be played
+/// @return true when the preferences were changed
+[[nodiscard]] bool
+keep_stored_base_game(oa::platform::preferences::Values& values, std::string_view base_game);
+
 /// Stores a change that was applied, including clearing the mod.
 ///
 /// When the mod is cleared, the mod folder and the picked folder are

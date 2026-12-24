@@ -2003,6 +2003,27 @@ void check_content_choice(const fs::path& temporary) {
         "--content does not write the preferences"
     );
 
+    // The full game is asked for while its demo is the stored base game.
+    const std::string expansions_key = std::string(settings::key::expansions_prefix) + "totala";
+    values[expansions_key] = "";
+    expect(
+        keep_stored_base_game(values, "totala") &&
+            values[std::string(settings::key::base_game)] == "totala" &&
+            values[expansions_key].empty(),
+        "the base game asked for is stored, and expansions switched off stay off"
+    );
+    expect(
+        content_choice_from_preferences(values, copied, {}).expansions.empty(),
+        "an empty list plays the base game alone"
+    );
+    expect(!keep_stored_base_game(values, "totala"), "the stored base game is not written again");
+    oa::platform::preferences::Values fresh;
+    expect(
+        !keep_stored_base_game(fresh, "totala") && fresh.empty() &&
+            content_choice_from_preferences(fresh, copied, {}).expansions.size() == 3,
+        "a profile with no choice keeps none, and plays every copied expansion"
+    );
+
     const fs::path empty = temporary / "G04-empty-content";
     fs::create_directory(empty);
     expect(copied_content_bundles(empty).empty(), "an empty folder has no copied bundle");
