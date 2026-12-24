@@ -4240,11 +4240,9 @@ int main(int argc, char** argv) {
                 .context = &games, .read = GameLibrary::read, .press = GameLibrary::press
             };
             if (parsed.window_resolution) {
-                // The other game's menus keep their canvas; the shell sizes
-                // its window, within the range a window opens at.
-                const auto opened =
-                    window_resolution_limit({parsed.match_width, parsed.match_height});
-                turn.hooks.viewport = {opened.width, opened.height};
+                // The size of the run's window, whichever game opens it. The
+                // other game's menus keep their canvas and are scaled to it.
+                turn.hooks.viewport = {parsed.match_width, parsed.match_height};
             }
             // What HostDisplay::initialize reads of the command line for its
             // window's pixel density, for the other game's window.

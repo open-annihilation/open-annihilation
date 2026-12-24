@@ -5,7 +5,8 @@
 // buttons, one wheel, one finger and one pad through SDL_PushEvent and poll;
 // a fractional wheel keeps the float and notch_sign still a whole notch; a
 // touch-mouse event sets from_touch_pointer; both points from place_points;
-// one key and one click arrive the same through input_from_script and poll.
+// one key and one click arrive the same through input_from_script and poll; and
+// a player's window is never smaller than OA's smallest dialog, 480x324.
 #include "oa/app/shell/game_window.hpp"
 
 #include "input_events.hpp"
@@ -80,6 +81,53 @@ void drain(app::GameWindow& window) {
     app::InputEvent input;
     while (window.poll(event, input, 0)) {
     }
+}
+
+/// Opens a window of a size as a game does, asks it to be 200x150 and returns
+/// the size it is then.
+///
+/// @param width the width it opens at
+/// @param height the height it opens at
+/// @param named true when --resolution names that size
+/// @param own the size the game opens at when nothing is stored
+/// @return the window's size
+SDL_Point dragged_small(
+    int width, int height, bool named, oa::ui::engine_settings::ScreenSize own = {640, 480}
+) {
+    app::WindowStart start;
+    start.width = width;
+    start.height = height;
+    app::OpenRequest request = test_open();
+    request.place.emplace();
+    request.place->request.fallback = own;
+    if (named)
+        request.place->request.resolution = {width, height};
+    app::GameWindow window;
+    window.open("test", start, request);
+    SDL_Point size{};
+    OA_CHECK(SDL_GetWindowSize(window.window(), &size.x, &size.y));
+    if (named)
+        OA_CHECK(size.x == width && size.y == height);
+    OA_CHECK(SDL_SetWindowSize(window.window(), 200, 150));
+    OA_CHECK(SDL_SyncWindow(window.window()));
+    OA_CHECK(SDL_GetWindowSize(window.window(), &size.x, &size.y));
+    window.close();
+    app::set_window_place_watcher(nullptr);
+    return size;
+}
+
+void test_smallest_window() {
+    const SDL_Point player = dragged_small(640, 480, false);
+    OA_CHECK(player.x == 480 && player.y == 324);
+    // One an earlier version left smaller opens at it.
+    const SDL_Point left = dragged_small(360, 240, false);
+    OA_CHECK(left.x == 480 && left.y == 324);
+    // --resolution opens smaller, and the window goes no smaller than that.
+    const SDL_Point named = dragged_small(360, 400, true);
+    OA_CHECK(named.x == 360 && named.y == 324);
+    // A game whose own window is smaller still keeps that size.
+    const SDL_Point tiny = dragged_small(210, 160, false, {210, 160});
+    OA_CHECK(tiny.x == 210 && tiny.y == 160);
 }
 
 void test_closed_poll_leaves_queue() {
@@ -297,6 +345,7 @@ int main() {
     OA_CHECK(SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0"));
     OA_CHECK(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD));
     test_closed_poll_leaves_queue();
+    test_smallest_window();
     app::GameWindow window;
     window.open("test", test_start(), test_open());
     OA_CHECK(window.is_open());

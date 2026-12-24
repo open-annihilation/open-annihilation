@@ -87,7 +87,8 @@ class GameWindow {
 
     /// Opens the window as `start` and `request` say. SDL's video must already
     /// be running. A place binding also takes the start screen, binds the
-    /// place, watches it and reports the size. A host creates the renderer;
+    /// place, watches it, holds the window to the smallest size OA's dialogs
+    /// fit and reports the size. A host creates the renderer;
     /// a null host uses SDL_CreateRenderer. apply_asked_pixel_density runs
     /// once the renderer exists.
     ///

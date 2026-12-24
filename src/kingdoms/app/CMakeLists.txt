@@ -1051,6 +1051,14 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-overlay)
       set_tests_properties(native-kingdoms-overlay PROPERTIES TIMEOUT 300 PROCESSORS 3)
     endif()
+    # The menus, their boxes, OA's dialogs and a battle in windows smaller than
+    # the menus' own canvas: drawn whole, and pressed where they are drawn.
+    oa_add_kingdoms_native_check(native-kingdoms-small-window ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_small_window.py"
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-small-window)
+      set_tests_properties(native-kingdoms-small-window PROPERTIES TIMEOUT 300 PROCESSORS 4)
+    endif()
     # The welcome tour over the main menu, in three windows: its two steps,
     # the OA buttons in their spotlight, the menu after it and the next start.
     oa_add_kingdoms_native_check(native-kingdoms-tour ${Python3_EXECUTABLE}

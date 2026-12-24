@@ -4404,9 +4404,9 @@ prompts, Settings › Updates and the headers name one state with one size.
   run and stores nothing; `FramePolicy::battle_frame` gives the frame a
   battle is drawn at for the size the game shows at
   (`Runtime::match_canvas_point` here, `totala_frame_policy` in
-  `screen_size.hpp`); `window_resolution_limit` and
-  `FramePolicy::scripted_battle_allowed` are the two ranges `--resolution`
-  is held to. `app-frame-policy` checks them.
+  `screen_size.hpp`); `FramePolicy::scripted_battle_allowed` says which sizes
+  a scripted battle takes. A window opens at the size `--resolution` names in
+  either game. `app-frame-policy` checks them.
 - `screen_mode.hpp`, `screen_mode.cpp` in [shell](../../app/shell) and
   `runtime_screen_size.cpp`: the Screen size applied at once, when the options or the settings close with
   OK, on the menus and in a match, which carries on as it was

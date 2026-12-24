@@ -4,8 +4,8 @@
 // The frame policy over two games' traits: one that draws a battle at any
 // size, and one whose battle is at least 640x480, at most 2048 on a side and
 // keeps a phone's size. The battle's frame for the sizes a window shows, for
-// --resolution, for a phone and for a window the player resized; the two
-// ranges --resolution is held to; and how the window opens from the stored
+// --resolution, for a phone and for a window the player resized; the sizes a
+// scripted battle takes; and how the window opens from the stored
 // size, the remembered place and --resolution, which stores nothing. The
 // windows are of SDL's dummy video driver, whose display is 1024x768.
 #include "oa/app/shell/frame_policy.hpp"
@@ -116,14 +116,7 @@ void test_phone_sizes() {
     OA_CHECK(!app::phone_battle_size(1024, 460));
 }
 
-void test_resolution_ranges() {
-    // The window: held, never refused.
-    OA_CHECK((app::window_resolution_limit({1024, 768}) == Size{1024, 768}));
-    OA_CHECK((app::window_resolution_limit({320, 200}) == Size{640, 480}));
-    OA_CHECK((app::window_resolution_limit({3840, 2160}) == Size{3840, 2160}));
-    OA_CHECK((app::window_resolution_limit({10000, 300}) == Size{7680, 480}));
-    OA_CHECK((app::window_resolution_limit({800, 5000}) == Size{800, 4320}));
-
+void test_scripted_battle_sizes() {
     // A scripted battle: drawn at exactly the size, or refused.
     OA_CHECK(held.scripted_battle_allowed(640, 480));
     OA_CHECK(held.scripted_battle_allowed(1920, 1080));
@@ -219,6 +212,12 @@ void test_resolution_stores_nothing() {
     OA_CHECK(!run.x && !run.y && !run.full_screen);
     OA_CHECK(request.screen == settings::desktop_screen_size);
     OA_CHECK((request.resolution == Size{800, 500}));
+    // A size smaller than the menus' canvas is taken as it is.
+    inputs.resolution = Size{320, 200};
+    app::WindowStartRequest small_request;
+    const app::WindowStart small = held.window_start(inputs, display, small_request);
+    OA_CHECK(small.width == 320 && small.height == 200);
+    inputs.resolution = Size{800, 500};
     const Window window = app::window_fixtures::open_window(run.width, run.height);
     app::FullScreenSwitch full_screen;
     app::take_start_screen(window.get(), full_screen, request, run);
@@ -268,7 +267,7 @@ int main() {
     OA_CHECK(SDL_Init(SDL_INIT_VIDEO));
     test_battle_frame();
     test_phone_sizes();
-    test_resolution_ranges();
+    test_scripted_battle_sizes();
     test_window_start();
     test_resolution_stores_nothing();
     test_resized_window();

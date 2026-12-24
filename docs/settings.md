@@ -687,7 +687,8 @@ The window, its frames and how they reach the display.
   main display, at this Screen size. A window opens at the size and place
   it had, on that display when it is still connected and otherwise on the
   main one, kept wholly on the screen and made smaller when that display
-  is smaller. Alt+Enter, the window's own full-screen button, moving or
+  is smaller. Dragged small, the window stops at 480x324, the smallest that
+  shows these settings whole. Alt+Enter, the window's own full-screen button, moving or
   resizing the window, and Screen size are remembered as they happen, and
   again when the game closes. A start with `-d`, or with `--resolution`,
   uses that choice for the one run and does not change what is remembered.

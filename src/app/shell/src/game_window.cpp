@@ -13,9 +13,12 @@
 #include "oa/app/shell/window_surface.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
 #include "oa/ui/key_bindings/key_codes.hpp"
+#include "oa/ui/kit/theme.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -39,6 +42,25 @@ int8_t notch_sign(float value) {
     if (value < 0.F)
         return -1;
     return 0;
+}
+
+/// Keeps the player from dragging a window under the size the smallest layout
+/// of Open Annihilation's dialogs needs, where their buttons would lie past
+/// its edges. A window left smaller than that opens at it; a size
+/// --resolution names, or a smaller one the game itself opens at, is kept.
+///
+/// @param window the game's window, just opened
+/// @param request what the window's first size was worked out from
+void hold_usable_size(SDL_Window* window, const WindowStartRequest& request) {
+    const oa::platform::display_modes::Size own = request.resolution.value_or(
+        oa::platform::display_modes::Size{request.fallback.width, request.fallback.height}
+    );
+    const oa::platform::display_modes::Size least{
+        std::min(oa::ui::kit::compact_metrics.dialog_width, own.width),
+        std::min(oa::ui::kit::compact_metrics.dialog_height, own.height)
+    };
+    // A window system that refuses leaves the window free to be any size.
+    std::ignore = SDL_SetWindowMinimumSize(window, least.width, least.height);
 }
 
 /// Where a pointer event lies in the window's own pixels; none without a point.
@@ -347,6 +369,7 @@ void GameWindow::open(const char* title, const WindowStart& start, const OpenReq
             take_start_screen(window_, *place.full_screen, place.request, start);
         bind_window_place(place.preferences, place.remember, place.first);
         set_window_place_watcher(&remember_open_window);
+        hold_usable_size(window_, place.request);
         report_window_size(window_, place.desktop, place.steam_game_mode);
     }
     if (request.set_icon)

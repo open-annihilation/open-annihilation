@@ -4,8 +4,8 @@
 // The frame policy both games size their window and their battle by: how the
 // window opens from the stored Screen size, the remembered place and
 // --resolution, the frame a battle is drawn at for the size the game shows
-// at, and the two ranges --resolution is held to. A game supplies only its
-// traits: its menu canvas, the smallest and the longest battle frame it
+// at, and the sizes a scripted battle takes. A window opens at the very size
+// --resolution names, however small. A game supplies only its traits: its menu canvas, the smallest and the longest battle frame it
 // draws, and whether a phone's battle keeps its own size. Its menus keep
 // their canvas and are scaled to the window as the Menu scaling setting says
 // (frame_fit); this policy sizes nothing of theirs.
@@ -30,30 +30,8 @@ struct WindowStart;                 // oa/app/shell/screen_size.hpp
 struct WindowStartRequest;          // oa/app/shell/screen_size.hpp
 enum class PlaceOverride : uint8_t; // oa/app/shell/full_screen.hpp
 
-/// The smallest window --resolution opens; a smaller size named opens this.
-inline constexpr oa::platform::display_modes::Size smallest_window_resolution{640, 480};
-/// The largest window --resolution opens; a larger size named opens this.
-inline constexpr oa::platform::display_modes::Size largest_window_resolution{7680, 4320};
-
 /// The shortest short side of a phone's battle, in points.
 inline constexpr int32_t phone_battle_shortest_side = 393;
-
-/// Returns the window a --resolution size opens for a game whose menus the
-/// shell sizes: each side held between smallest_window_resolution and
-/// largest_window_resolution. Nothing is refused; a battle larger than its
-/// game draws is scaled into the window (FramePolicy::battle_frame).
-///
-/// @param asked the size --resolution names
-/// @return the size the window opens at
-[[nodiscard]] constexpr oa::platform::display_modes::Size
-window_resolution_limit(oa::platform::display_modes::Size asked) noexcept {
-    return {
-        std::clamp(asked.width, smallest_window_resolution.width, largest_window_resolution.width),
-        std::clamp(
-            asked.height, smallest_window_resolution.height, largest_window_resolution.height
-        )
-    };
-}
 
 /// Tells whether a battle size is a phone's: shorter than a tablet
 /// (oa::ui::touch_hud::phone_short_side_points), phone_battle_shortest_side
