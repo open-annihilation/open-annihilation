@@ -869,6 +869,12 @@ void list_controls(Widget root) {
         return item.name.text == "BookOfDarien";
     }));
     OA_CHECK(find(root, "PlayerList").first_row == 4);
+    event(Action::press, 297, 311);
+    event(Action::release, 297, 311);
+    OA_CHECK(choice.player == "Max");
+    choice.key(root, 0x40000052);
+    OA_CHECK(choice.player == "Lin" && choice.iron);
+    OA_CHECK(find(root, "PlayerList").first_row == 4);
     event(Action::press, 136, 203);
     OA_CHECK(pointer.row == "PlayerName4");
     OA_CHECK(choice.click(root, pointer.row, false) == ChoiceResult::stay);

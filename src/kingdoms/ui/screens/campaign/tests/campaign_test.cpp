@@ -2139,18 +2139,29 @@ void added_books(const std::filesystem::path& home, const oa::AssetStore& store)
         OA_CHECK(list.item_count == 14 && list.first_row == 0 && list.last_row == 4);
         OA_CHECK(shown(game.root, "BookOfDarien") == "Book of Darien");
         OA_CHECK(shown(game.root, "CampaignName4") == "campaign 04.tdf");
-        const auto top = control(control(list, "slider"), "sbutton").y;
+        OA_CHECK(control(control(list, "slider"), "sbutton").y == 224);
         using Action = ListPointer::Action;
-        for (int i = 0; i < 3; ++i) {
-            for (auto action : {Action::press, Action::release})
-                OA_CHECK(game.lists.handle(game.root, game.choice, game.rows, action, 494, 311));
+        const auto bar = [&](Action action, int y) {
+            OA_CHECK(game.lists.handle(game.root, game.choice, game.rows, action, 494, y));
+        };
+        for (int y : {311, 311, 311, 311, 214, 288, 250}) {
+            bar(Action::press, y);
+            bar(Action::release, y);
         }
+        bar(Action::press, 230);
+        bar(Action::move, 530);
+        bar(Action::release, 530);
         report(game);
         auto& scrolled = control(game.root, "CampaignList");
         OA_CHECK(scrolled.first_row == 3 && scrolled.last_row == 7 && scrolled.selection == 0);
         OA_CHECK(shown(game.root, "CampaignName3") == "campaign 03.tdf");
         OA_CHECK(shown(game.root, "CampaignName7") == "campaign 07.tdf");
-        OA_CHECK(control(control(scrolled, "slider"), "sbutton").y > top);
+        OA_CHECK(control(control(scrolled, "slider"), "sbutton").y == 241);
+        // Scrolling keeps the selected book but gives the list the next arrow key.
+        game.key(0x40000051);
+        report(game);
+        OA_CHECK(game.choice.file == "campaign 01.tdf");
+        OA_CHECK(control(game.root, "CampaignList").first_row == 1);
     }
     for (int index = 13; index <= 38; ++index)
         add("Campaign " + std::to_string(index) + ".tdf");

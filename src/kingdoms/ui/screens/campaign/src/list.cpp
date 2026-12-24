@@ -154,6 +154,10 @@ bool ListPointer::handle(
             if (slider && hit(*slider, x, y)) {
                 if (!slider->enabled || !slider->hittable || !choice.confirmation.empty())
                     return true;
+                if (name == "CampaignList")
+                    choice.focus_ = Choice::Focus::campaigns;
+                else if (name == "PlayerList")
+                    choice.focus_ = Choice::Focus::players;
                 list_name_ = name;
                 break;
             }

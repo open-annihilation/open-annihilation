@@ -10,8 +10,9 @@ Iron Plague. When only Darien is installed, the second row shows that
 The Iron Plague is unavailable. Added books remain playable without the
 expansion data. The PretendNoExpansion option limits play to Darien.
 
-Click a campaign row to select it and give the list the arrow keys. The
-wheel leaves the selection alone. Both lists have draggable scroll bars.
+Click a row to select it. Pressing a row or its list's scroll bar gives
+that list the arrow keys. Dragging the thumb or turning the wheel leaves
+the selection alone.
 A damaged table leaves the chooser open. A missing mission leaves the
 book open with Play disabled.
 
