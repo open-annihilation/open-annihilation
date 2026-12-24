@@ -3,6 +3,7 @@
 
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
+#include "oa/ui/frontend_renderer/indexed_picture.hpp"
 #include "oa/ui/frontend_renderer/scroll_bars.hpp"
 #include "oa/ui/gui_input.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
@@ -1523,6 +1524,123 @@ void test_label_lines_keep_characters_whole() {
     CHECK(red_at(drawn, 1, 7) == 50 && red_at(drawn, 3, 7) == 52);
 }
 
+// A text list's rows, on the names, the maps and the player counts of 3.1c's
+// list of games, where its layout has them. Its picture lights columns 14 to
+// 119, 131 to 272 and 528 to 564.
+void test_list_row() {
+    oa::ui::frontend_renderer::ScreenResources screen;
+    screen.background.width = 640;
+    screen.background.height = 24;
+    screen.background.rgb.assign(640U * 24U * 3U, 99);
+    for (std::size_t index = 0; index < 256; ++index)
+        for (std::size_t channel = 0; channel < 3; ++channel)
+            screen.gui_palette[index * 4 + channel] = static_cast<uint8_t>(index);
+    oa::formats::fnt::Glyph glyph;
+    glyph.width = 5;
+    glyph.height = 2;
+    glyph.origin_y = -1;
+    glyph.pixels.assign(10, 200);
+    glyph.coverage.assign(10, 1);
+    screen.font.glyphs['A'] = glyph;
+    screen.font.glyphs['I'] = glyph;
+    // Each entry is lit to its row's number and, from 0x80 up, 100 more.
+    screen.light_table.resize(32U * 256U);
+    for (std::size_t level = 0; level < 32; ++level)
+        for (std::size_t index = 0; index < 256; ++index)
+            screen.light_table[level * 256 + index] =
+                static_cast<uint8_t>(index < 0x80 ? level : level + 100);
+
+    const auto list = [&](const char* name, int16_t x, int16_t width, int32_t attributes) {
+        oa::ui::gui_layout::Gadget gadget;
+        gadget.common.type = oa::ui::gui_layout::GadgetType::list_box;
+        gadget.common.name = name;
+        gadget.common.x = x;
+        gadget.common.y = 1;
+        gadget.common.width = width;
+        gadget.common.height = 20;
+        gadget.common.attributes = attributes;
+        gadget.common.active = 1;
+        gadget.fields = oa::ui::gui_layout::ListBoxFields{0};
+        screen.layout.gadgets.push_back(gadget);
+    };
+    list("GAMENAME", 12, 107, 1);
+    list("MAPNAME", 129, 143, 1);
+    list("PLAYERS", 526, 38, 2);
+    list("RIGHT", 600, 12, 4);
+    const std::vector<std::string> rows{"A", "A"};
+    const std::vector<oa::ui::frontend_renderer::ListPresentation> lists{
+        {"gamename", rows, 0, 1},
+        {"mapname", rows, 0, 1},
+        {"players", rows, 0, 1},
+        {"right", rows, 0, 1}
+    };
+    const auto drawn = oa::ui::frontend_renderer::render_screen(screen, {}, lists);
+    const auto at = [&](std::size_t x, std::size_t y) {
+        return static_cast<int>(drawn.rgb[(y * drawn.width + x) * 3U]);
+    };
+    // The first and the last column that hold a colour on a line; -1 for none.
+    const auto span = [&](int colour, std::size_t y, std::size_t from, std::size_t end) {
+        int first = -1;
+        int last = -1;
+        for (std::size_t x = from; x < end; ++x)
+            if (at(x, y) == colour) {
+                first = first < 0 ? static_cast<int>(x) : first;
+                last = static_cast<int>(x);
+            }
+        return std::pair(first, last);
+    };
+    // The row's last line of pixels holds no text.
+    constexpr std::size_t lit_line = 12;
+    CHECK(span(30, lit_line, 0, 125) == std::pair(14, 119));
+    CHECK(span(30, lit_line, 125, 400) == std::pair(131, 272));
+    CHECK(span(30, lit_line, 400, 590) == std::pair(528, 564));
+    CHECK(span(30, lit_line, 590, 640) == std::pair(602, 612));
+    // Words: at the row's left, in the middle of its columns, and ending just
+    // before its last one.
+    constexpr std::size_t plain_text = 4;
+    CHECK(span(200, plain_text, 0, 125) == std::pair(14, 18));
+    CHECK(span(200, plain_text, 400, 590) == std::pair(543, 547));
+    CHECK(span(200, plain_text, 590, 640) == std::pair(607, 611));
+    // An entry from 0x80 up is lit by the row of the table before the level.
+    CHECK(span(129, 9, 0, 125) == std::pair(14, 18));
+    CHECK(span(130, 9, 0, 640) == std::pair(-1, -1));
+}
+
+// A picture is drawn from its second column and row, and leaves the last
+// column and row of its rectangle as they were.
+void test_draw_picture() {
+    oa::PaletteBytes palette{};
+    for (std::size_t index = 0; index < 256; ++index)
+        palette[index * 4] = static_cast<uint8_t>(index);
+    std::vector<uint8_t> pixels(16, 5);
+    for (std::size_t edge = 0; edge < 4; ++edge)
+        pixels[edge] = pixels[edge * 4] = 9;
+    oa::ui::frontend_renderer::Surface surface;
+    surface.width = 12;
+    surface.height = 10;
+    surface.rgb.assign(12U * 10U * 3U, 77);
+    oa::ui::frontend_renderer::draw_picture(
+        surface, palette, {4, 4, pixels}, {2, 1, 6, 5}, {0, 0, 12, 10}
+    );
+    for (std::size_t y = 0; y < 10; ++y)
+        for (std::size_t x = 0; x < 12; ++x) {
+            const bool inside = x >= 2 && x < 7 && y >= 1 && y < 5;
+            CHECK(surface.rgb[(y * 12 + x) * 3] == (inside ? 5 : 77));
+        }
+    // No more than the clip's part of it is drawn, and nothing of a picture
+    // with too few pixels.
+    surface.rgb.assign(12U * 10U * 3U, 77);
+    oa::ui::frontend_renderer::draw_picture(
+        surface, palette, {4, 4, pixels}, {2, 1, 6, 5}, {0, 0, 4, 10}
+    );
+    CHECK(surface.rgb[(2 * 12 + 3) * 3] == 5 && surface.rgb[(2 * 12 + 4) * 3] == 77);
+    surface.rgb.assign(12U * 10U * 3U, 77);
+    oa::ui::frontend_renderer::draw_picture(
+        surface, palette, {4, 5, pixels}, {2, 1, 6, 5}, {0, 0, 12, 10}
+    );
+    CHECK(surface.rgb == std::vector<uint8_t>(12U * 10U * 3U, 77));
+}
+
 int main() {
     check_translated_stage_captions();
     test_label_lines_keep_characters_whole();
@@ -1907,6 +2025,8 @@ int main() {
     test_caption_cut_to_button();
     test_blend_rect();
     test_shade_panel_below();
+    test_list_row();
+    test_draw_picture();
     if (failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
         return 1;

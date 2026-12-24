@@ -1362,7 +1362,7 @@ class Runtime final : public menu::Host,
     [[nodiscard]] const oa::PaletteBytes& screen_palette() const;
 
     /// Returns the frame position of the root of a panel drawn over another screen: the load and
-    /// save dialogs and the in-game briefing. Their records are relative to it.
+    /// save dialogs, the map selection and the in-game briefing. Their records are relative to it.
     ///
     /// @return the root gadget's position on those screens, else (0, 0)
     [[nodiscard]] oa::ui::display_layout::Point panel_origin() const;
@@ -14381,15 +14381,16 @@ class Runtime final : public menu::Host,
     void show_background_in(const oa::PaletteBytes& palette);
 
     /// Reports whether the panel on show is drawn over another screen: the load and save
-    /// dialogs, or the in-game briefing over the paused match.
+    /// dialogs, the map selection, or the in-game briefing over the paused match.
     ///
     /// @return true on those screens
     [[nodiscard]] bool panel_over_screen() const;
 
     /// Returns the frame the panel on show is drawn over.
     ///
-    /// @return the load or save dialog's frame below, or the paused match under the in-game
-    ///         briefing; null on any other screen or when that frame is empty
+    /// @return the load or save dialog's frame below, the skirmish setup under the map
+    ///         selection, or the paused match under the in-game briefing; null on any other
+    ///         screen or when that frame is empty
     [[nodiscard]] const renderer::Surface* panel_parent() const;
 
     /// Composes the panel's face at its root's position over the frame below; its records are
@@ -23867,7 +23868,7 @@ class Runtime final : public menu::Host,
     /// @param[in,out] names the map names
     void order_map_names(std::vector<std::string>& names) override;
 
-    /// Loads SELMAP.GUI as the map selection screen over the skirmish screen's frame.
+    /// Loads SELMAP.GUI as the map selection screen over the skirmish screen's frame, darkened.
     ///
     /// Throws std::runtime_error for any other layout or flags.
     ///
@@ -23875,6 +23876,13 @@ class Runtime final : public menu::Host,
     /// @param flags panel load flags
     /// @return the frontend panel
     map_modal::MenuHandle load_modal(std::string_view resource, uint32_t flags) override;
+
+    /// Places SELMAP.GUI's root on the screen as its load flags do: where the layout has it,
+    /// centred on an axis it would run past.
+    void enter_map_selection();
+
+    /// Draws the selected map's picture over MAPPIC, on the map selection's own face.
+    void draw_map_picture();
 
     /// Installs the map modal's event callback; the runtime dispatches the events itself.
     ///
@@ -25372,6 +25380,7 @@ class Runtime final : public menu::Host,
     bool main_menu_overlay_ = false;
     // Replaces the frontend clock while a headless check steps it.
     std::optional<uint32_t> fake_frontend_tick_;
+    // The skirmish setup's frame the map selection is drawn over, already darkened.
     renderer::Surface modal_parent_surface_;
     // The frame the load and save dialogs are drawn over, the panel below
     // already darkened, and the palette its pixels come from.

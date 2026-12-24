@@ -287,14 +287,16 @@ void Runtime::show_background_in(const oa::PaletteBytes& palette) {
 }
 
 bool Runtime::panel_over_screen() const {
-    return screen_ == Screen::load_game || (screen_ == Screen::briefing && briefing_from_pause_);
+    return screen_ == Screen::load_game || screen_ == Screen::map_selection ||
+           (screen_ == Screen::briefing && briefing_from_pause_);
 }
 
 const renderer::Surface* Runtime::panel_parent() const {
     if (!panel_over_screen())
         return nullptr;
-    const auto& parent =
-        screen_ == Screen::load_game ? load_game_parent_ : in_game_briefing_parent_;
+    const auto& parent = screen_ == Screen::load_game       ? load_game_parent_
+                         : screen_ == Screen::map_selection ? modal_parent_surface_
+                                                            : in_game_briefing_parent_;
     return frame_valid(parent) ? &parent : nullptr;
 }
 

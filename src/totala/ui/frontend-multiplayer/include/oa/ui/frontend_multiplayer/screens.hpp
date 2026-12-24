@@ -559,6 +559,22 @@ void multiplayer_bind_row_key(PresenceCardTrigger* trigger) noexcept;
 /// @param draws returns true when the layer draws the badges; null clears the binding
 void multiplayer_bind_layer_presence_badges(void* context, bool (*draws)(void*)) noexcept;
 
+/// The pointer 3.1c shows on its multiplayer screens.
+enum class ScreenPointer : uint8_t {
+    normal,    ///< the arrow
+    hourglass, ///< while the box that asks for a TCP/IP address is open
+};
+
+/// Tells the multiplayer screens what sets the pointer's picture.
+///
+/// `show` is called as each screen opens. A null binding, the one the screens
+/// start with, leaves the pointer as it is. The binding survives
+/// multiplayer_reset.
+///
+/// @param context handed to show
+/// @param show sets the pointer's picture; null clears the binding
+void multiplayer_bind_pointer(void* context, void (*show)(void*, ScreenPointer)) noexcept;
+
 /// Returns the gadget records of the current base screen as its loader left them.
 [[nodiscard]] const ui::gui_layout::Layout& multiplayer_screen_layout() noexcept;
 

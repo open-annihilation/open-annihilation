@@ -623,6 +623,8 @@ struct BuiltinScreens {
 
     static void enter_load_game(ScreenContext* ctx, void*) { host(ctx).enter_load_game(); }
 
+    static void enter_map_selection(ScreenContext* ctx, void*) { host(ctx).enter_map_selection(); }
+
     static void leave_load_game(ScreenContext* ctx, void*) { host(ctx).leave_load_game(); }
 
     // Dispatcher steps.
@@ -779,12 +781,11 @@ void BuiltinScreens::register_all(ScreenRegistry* registry) {
 
     // Also the fallback for screens without a registration of their own.
     // The map modal's setup asks for DSELECTMAP2 itself.
-    add_screen(
-        registry,
-        gui_screen(
-            Screen::map_selection, "map_selection", "selmap.gui", nullptr, "anims/skirmish.gaf"
-        )
+    desc = gui_screen(
+        Screen::map_selection, "map_selection", "selmap.gui", nullptr, "anims/skirmish.gaf"
     );
+    desc.enter = enter_map_selection;
+    add_screen(registry, desc);
 
     using frontend::Step;
     // A refused step is recorded in the registry, as a refused screen is.

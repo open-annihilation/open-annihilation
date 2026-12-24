@@ -167,6 +167,16 @@ its caption to its left, and a plain button and a label linked to a control the
 quick key its caption gives it, which it underlines, whatever key the file names. `scroll_bars_test.cpp` (`frontend-scroll-bars`)
 pins the art, the drawing and a layout's bars and lists.
 
+A list's row reaches from two pixels inside the list's left edge to the column
+just past its right one, and its words stand at the left, the middle or the
+right of that. The selected row is lit at level 30 of the light table, which
+takes a colour's entry as a signed byte: an entry from 128 up reads the row
+before.
+
+[indexed_picture.hpp](include/oa/ui/frontend_renderer/indexed_picture.hpp)
+draws a map's preview and a player's colour (`draw_picture`): stretched over
+the gadget from one texel in, and short of its last column and row.
+
 ## A room's own parts
 
 [room_parts.hpp](include/oa/ui/frontend_renderer/room_parts.hpp) draws

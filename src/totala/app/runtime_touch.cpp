@@ -798,12 +798,6 @@ TouchDispatchAccess::hud_gadget_at(const Runtime& runtime, float x, float y, boo
 
 std::array<float, 2>
 TouchDispatchAccess::frontend_panel_point(const Runtime& runtime, float x, float y) {
-    const auto& gadgets = runtime.resources_.layout.gadgets;
-    if (runtime.screen_ == Screen::map_selection && !gadgets.empty()) {
-        const auto& modal_root = gadgets.front().common;
-        x -= static_cast<float>((kCanvasWidth - static_cast<int>(modal_root.width)) / 2);
-        y -= static_cast<float>((kCanvasHeight - static_cast<int>(modal_root.height)) / 2);
-    }
     runtime.to_panel_frame(x, y);
     const auto origin = runtime.panel_origin();
     return {x - static_cast<float>(origin.x), y - static_cast<float>(origin.y)};

@@ -218,7 +218,7 @@ void Runtime::check_mod_map_settings() {
     );
     preview_map_index(row_of(settled));
     require(
-        map_picture_ && !map_picture_->rgb.empty() &&
+        map_picture_ && !map_picture_->fitted.empty() &&
             gadget_text(widget("DESCRIPTION")) == kModDescription,
         "the map picker does not preview the pack map with the mod's description"
     );
@@ -231,7 +231,7 @@ void Runtime::check_mod_map_settings() {
     require(
         (title == nullptr || gadget_text(title) == kUnreadyStem) &&
             gadget_text(widget("DESCRIPTION")) == missing &&
-            (!map_picture_ || map_picture_->rgb.empty()) &&
+            (!map_picture_ || map_picture_->fitted.empty()) &&
             map_refusal(kUnreadyStem) ==
                 std::string(entry::message_text(entry::Message::missing_terrain)),
         "a map that does not load still shows the map highlighted before it"

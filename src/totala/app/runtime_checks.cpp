@@ -1599,14 +1599,12 @@ void Runtime::check_navigation() {
     const auto* map_list = widget("MAPNAMES");
     if (map_list == nullptr)
         throw std::runtime_error("map list widget is absent");
-    const auto modal_offset_y =
-        (kCanvasHeight - static_cast<int>(resources_.layout.gadgets.front().common.height)) / 2;
-    select_map_row_at(static_cast<float>(modal_offset_y + map_list->common.y + 3));
+    select_map_row_at(static_cast<float>(panel_origin().y + map_list->common.y + 3));
     if (static_cast<std::size_t>(modal_map_index_) != first_visible)
         throw std::runtime_error("map list row did not update the selected preview");
     state_.player_count = 2;
     const auto alternate_capacity = map_player_capacity();
-    if (alternate_capacity < 2 || !map_picture_ || map_picture_->rgb.empty())
+    if (alternate_capacity < 2 || !map_picture_ || map_picture_->fitted.empty())
         throw std::runtime_error("map selection preview lacks terrain or start positions");
     rebuild_surface();
     write_ppm(report_directory / "native-map-select.ppm", surface_);

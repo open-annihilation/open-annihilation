@@ -859,13 +859,7 @@ struct AutomationHostAccess {
         const auto origin = game.panel_origin();
         placement.x = origin.x;
         placement.y = origin.y;
-        if (game.screen_ == Screen::map_selection) {
-            // The map selection is centred over the skirmish setup.
-            const auto& root = gadgets.front().common;
-            placement.x += (kCanvasWidth - static_cast<int32_t>(root.width)) / 2;
-            placement.y += (kCanvasHeight - static_cast<int32_t>(root.height)) / 2;
-        }
-        if (game.screen_ == Screen::map_selection || game.panel_over_screen()) {
+        if (game.panel_over_screen()) {
             const auto* desc = screen_find(&game.screens_, screen_id(game.screen_));
             placement.dialog = dialog_name(
                 desc != nullptr && desc->assets.layout != nullptr ? desc->assets.layout

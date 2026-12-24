@@ -115,11 +115,6 @@ renderer::LayoutScrolls* Runtime::hud_scrolls() {
 }
 
 oa::ui::display_layout::Point Runtime::frontend_panel_point(float x, float y) const {
-    if (screen_ == Screen::map_selection && !resources_.layout.gadgets.empty()) {
-        const auto& modal_root = resources_.layout.gadgets.front().common;
-        x -= static_cast<float>((kCanvasWidth - static_cast<int>(modal_root.width)) / 2);
-        y -= static_cast<float>((kCanvasHeight - static_cast<int>(modal_root.height)) / 2);
-    }
     to_panel_frame(x, y);
     const auto origin = panel_origin();
     return {static_cast<int>(x) - origin.x, static_cast<int>(y) - origin.y};

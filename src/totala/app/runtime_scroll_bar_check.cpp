@@ -150,15 +150,8 @@ Point Runtime::scroll_canvas_point(int32_t x, int32_t y) const {
         }
         return oa::ui::display_layout::source_to_canvas(match_layout_, x, y);
     }
-    int32_t modal_x = 0;
-    int32_t modal_y = 0;
-    if (screen_ == Screen::map_selection && !resources_.layout.gadgets.empty()) {
-        const auto& root = resources_.layout.gadgets.front().common;
-        modal_x = (kCanvasWidth - root.width) / 2;
-        modal_y = (kCanvasHeight - root.height) / 2;
-    }
     const auto origin = panel_origin();
-    return {x + modal_x + origin.x, y + modal_y + origin.y};
+    return {x + origin.x, y + origin.y};
 }
 
 void Runtime::send_check_pointer(SDL_EventType type, Point canvas, uint8_t button, uint8_t clicks) {
@@ -467,15 +460,15 @@ void Runtime::check_scroll_bars() {
             "SLIDER's knob is not 12/" + std::to_string(maps) + " of 180 pixels"
         );
         frame = frame_without_cursor();
-        const auto& root = resources_.layout.gadgets.front().common;
+        const auto origin = panel_origin();
         require(
             knob_drawn(
                 frame,
                 check_scroll_bar("SLIDER").bar,
                 shared_art(resources_.shared_sprites),
                 frontend_palette(),
-                (kCanvasWidth - root.width) / 2,
-                (kCanvasHeight - root.height) / 2
+                origin.x,
+                origin.y
             ),
             "SLIDER's knob is not drawn where it stands"
         );

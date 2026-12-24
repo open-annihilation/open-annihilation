@@ -816,22 +816,6 @@ void Runtime::stage_exercise_click(std::string_view gadget_name) {
     );
     if (found == resources_.layout.gadgets.end())
         throw std::runtime_error("navigation check lacks button: " + std::string(gadget_name));
-    const float modal_x =
-        screen_ == Screen::map_selection
-            ? static_cast<float>(
-                  (kCanvasWidth -
-                   static_cast<int>(resources_.layout.gadgets.front().common.width)) /
-                  2
-              )
-            : 0.0F;
-    const float modal_y =
-        screen_ == Screen::map_selection
-            ? static_cast<float>(
-                  (kCanvasHeight -
-                   static_cast<int>(resources_.layout.gadgets.front().common.height)) /
-                  2
-              )
-            : 0.0F;
     const auto origin = panel_origin();
     const auto shown = panel_frame_canvas(
         {origin.x + found->common.x,
@@ -839,8 +823,8 @@ void Runtime::stage_exercise_click(std::string_view gadget_name) {
          found->common.width,
          found->common.height}
     );
-    const float x = modal_x + static_cast<float>(shown.x) + static_cast<float>(shown.width) / 2.0F;
-    const float y = modal_y + static_cast<float>(shown.y) + static_cast<float>(shown.height) / 2.0F;
+    const float x = static_cast<float>(shown.x) + static_cast<float>(shown.width) / 2.0F;
+    const float y = static_cast<float>(shown.y) + static_cast<float>(shown.height) / 2.0F;
     update_pointer(x, y);
     selected_ =
         hovered_ && frontend_gadget_pressable(*hovered_) ? static_cast<int32_t>(*hovered_) : -1;

@@ -163,12 +163,11 @@ void Runtime::check_frontend_controls() {
         }
         dispatch_event(event, running);
     };
-    // The canvas point of a layout point: the map modal is centred.
+    // The canvas point of a layout point: 3.1c keeps the map modal at (84, 12).
     const auto canvas_origin = [&]() -> std::pair<int32_t, int32_t> {
-        if (screen_ != Screen::map_selection || resources_.layout.gadgets.empty())
+        if (screen_ != Screen::map_selection)
             return {0, 0};
-        const auto& root = resources_.layout.gadgets.front().common;
-        return {(kCanvasWidth - root.width) / 2, (kCanvasHeight - root.height) / 2};
+        return {84, 12};
     };
     const auto gadget_named = [&](std::string_view name) -> const oa::ui::gui_layout::Gadget& {
         const auto* gadget = widget(name);
@@ -762,6 +761,47 @@ void Runtime::check_frontend_controls() {
     );
     require(bound_map_names_.size() > 1, "SELMAP.GUI lists a single map");
     expect_main_menu_palette("DSELECTMAP2", "SELMAP.GUI");
+    // Round the modal, 494 by 420 pixels, the skirmish menu stays in sight,
+    // darkened: colours of 3.1c's own picture of it, and what each is there
+    // with the modal open.
+    {
+        struct Darkened {
+            std::array<uint8_t, 3> menu;
+            std::array<uint8_t, 3> behind;
+        };
+
+        constexpr std::array<Darkened, 4> colours{{
+            {{35, 31, 19}, {15, 15, 15}},
+            {{155, 155, 155}, {91, 91, 91}},
+            {{31, 31, 31}, {15, 15, 15}},
+            {{23, 19, 15}, {11, 11, 7}},
+        }};
+        const auto behind = frame();
+        const auto [left, top] = canvas_origin();
+        std::size_t compared = 0;
+        std::size_t alike = 0;
+        for (int32_t y = 0; y < kCanvasHeight; ++y)
+            for (int32_t x = 0; x < kCanvasWidth; ++x) {
+                if (x >= left && x < left + 494 && y >= top && y < top + 420)
+                    continue;
+                const auto at =
+                    (static_cast<std::size_t>(y) * kCanvasWidth + static_cast<std::size_t>(x)) * 3U;
+                for (const auto& colour : colours)
+                    if (std::equal(colour.menu.begin(), colour.menu.end(), &before.rgb[at])) {
+                        ++compared;
+                        alike +=
+                            std::equal(colour.behind.begin(), colour.behind.end(), &behind.rgb[at])
+                                ? 1U
+                                : 0U;
+                    }
+            }
+        std::cout << "frontend controls check: " << alike << " of " << compared
+                  << " pixels round the map list are darkened as in 3.1c\n";
+        expect(
+            compared > 5000 && alike * 100 >= compared * 98,
+            "the skirmish menu round the map list is not darkened as in 3.1c"
+        );
+    }
     // The list can name a map twice, one row after the other, so the map
     // chosen is the first row after the selected one that names another map.
     const auto current = static_cast<std::size_t>(std::max<int16_t>(0, modal_map_index_));

@@ -10,7 +10,6 @@
 #include "renderer_effect_events.hpp"
 #include "oa/app/view_rules.hpp"
 #include "oa/data/defs/layout.hpp"
-#include "map_picture_state.hpp"
 #include "oa/data/defs/asset_files.hpp"
 #include "oa/app/game_directory.hpp"
 #include "oa/app/hook_call.hpp"
@@ -533,6 +532,15 @@ Runtime::Runtime(
         preferences_,
         *this,
         view_rules::display_mode_setting(ui_rules())
+    );
+    oa::ui::frontend_multiplayer::multiplayer_bind_pointer(
+        this, [](void* context, oa::ui::frontend_multiplayer::ScreenPointer pointer) {
+            static_cast<Runtime*>(context)->select_cursor_animation(
+                pointer == oa::ui::frontend_multiplayer::ScreenPointer::hourglass
+                    ? skirmish::transition_cursor_index
+                    : skirmish::active_cursor_index
+            );
+        }
     );
     // A room this machine hosts starts with the player's own rules, and the
     // game it starts keeps the ones it plays with. The Location rule is the
@@ -2903,83 +2911,8 @@ void Runtime::rebuild_surface() {
     }
     if (screen_ == Screen::briefing)
         draw_briefing_overlays();
-    if (const auto* picture = map_picture_.get(); screen_ == Screen::map_selection &&
-                                                  picture != nullptr && !picture->rgb.empty() &&
-                                                  picture->width > 0 && picture->height > 0) {
-        const auto* target = widget("MAPPIC");
-        if (target != nullptr && picture->destination_width > 0 &&
-            picture->destination_height > 0) {
-            // The picture drawer clears the gadget-sized picture to index 0 before the
-            // fitted map is drawn into it.
-            for (int y = 0; y < target->common.height; ++y)
-                for (int x = 0; x < target->common.width; ++x) {
-                    const int destination_x = target->common.x + x;
-                    const int destination_y = target->common.y + y;
-                    if (destination_x < 0 || destination_y < 0 ||
-                        destination_x >= static_cast<int>(surface_.width) ||
-                        destination_y >= static_cast<int>(surface_.height))
-                        continue;
-                    std::copy_n(
-                        picture->clear_rgb.begin(),
-                        3,
-                        surface_.rgb.begin() +
-                            static_cast<std::ptrdiff_t>(
-                                (static_cast<std::size_t>(destination_y) * surface_.width +
-                                 static_cast<std::size_t>(destination_x)) *
-                                3U
-                            )
-                    );
-                }
-            for (int y = 0; y < picture->destination_height; ++y) {
-                const auto source_y = static_cast<std::size_t>(y) * picture->source_height /
-                                      static_cast<std::size_t>(picture->destination_height);
-                for (int x = 0; x < picture->destination_width; ++x) {
-                    const int destination_x = target->common.x + picture->destination_x + x;
-                    const int destination_y = target->common.y + picture->destination_y + y;
-                    if (destination_x < 0 || destination_y < 0 ||
-                        destination_x >= static_cast<int>(surface_.width) ||
-                        destination_y >= static_cast<int>(surface_.height))
-                        continue;
-                    const auto source_x = static_cast<std::size_t>(x) * picture->source_width /
-                                          static_cast<std::size_t>(picture->destination_width);
-                    const auto source = (source_y * picture->width + source_x) * 3U;
-                    const auto destination =
-                        (static_cast<std::size_t>(destination_y) * surface_.width +
-                         static_cast<std::size_t>(destination_x)) *
-                        3U;
-                    std::copy_n(
-                        picture->rgb.begin() + static_cast<std::ptrdiff_t>(source),
-                        3,
-                        surface_.rgb.begin() + static_cast<std::ptrdiff_t>(destination)
-                    );
-                }
-            }
-        }
-    }
-    if (screen_ == Screen::map_selection && modal_parent_surface_.width == kCanvasWidth &&
-        modal_parent_surface_.height == kCanvasHeight) {
-        auto composed = modal_parent_surface_;
-        const auto& modal_root = resources_.layout.gadgets.front().common;
-        const auto modal_width = static_cast<uint32_t>(modal_root.width);
-        const auto modal_height = static_cast<uint32_t>(modal_root.height);
-        const int offset_x = (kCanvasWidth - static_cast<int>(modal_width)) / 2;
-        const int offset_y = (kCanvasHeight - static_cast<int>(modal_height)) / 2;
-        for (uint32_t y = 0; y < modal_height; ++y) {
-            for (uint32_t x = 0; x < modal_width; ++x) {
-                const auto source = (static_cast<std::size_t>(y) * surface_.width + x) * 3U;
-                const auto destination =
-                    (static_cast<std::size_t>(offset_y + static_cast<int>(y)) * composed.width +
-                     static_cast<std::size_t>(offset_x + static_cast<int>(x))) *
-                    3U;
-                std::copy_n(
-                    surface_.rgb.begin() + static_cast<std::ptrdiff_t>(source),
-                    3,
-                    composed.rgb.begin() + static_cast<std::ptrdiff_t>(destination)
-                );
-            }
-        }
-        surface_ = std::move(composed);
-    }
+    if (screen_ == Screen::map_selection)
+        draw_map_picture();
     if (screen_ == Screen::campaign_end)
         draw_campaign_end_title();
     if (panel_over_screen())

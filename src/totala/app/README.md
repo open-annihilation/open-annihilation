@@ -4269,8 +4269,8 @@ prompts, Settings › Updates and the headers name one state with one size.
   `runtime_notice_check.cpp` holds the navigation and load-save checks over
   such data.
 - `map_picture_state.hpp`: the map selection's picture, the selected map's
-  minimap and where it is fitted in MAPPIC, which `runtime_skirmish_host.cpp`
-  loads and fits and the frontend frame draws.
+  minimap and the picture fitted from it for MAPPIC, which
+  `runtime_skirmish_host.cpp` loads, fits and draws.
 - A screen package registers through `screens.inc` rather than adding its
   cases to `runtime.cpp`.
 - `check_host.hpp`, `runtime_check_host.cpp`, `check_host_input.*`: the

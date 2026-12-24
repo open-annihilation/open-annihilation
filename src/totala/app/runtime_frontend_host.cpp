@@ -134,14 +134,12 @@ void Runtime::select_map_row_at(float canvas_y) {
             preview_map_index(*row);
         return;
     }
-    const auto modal_offset_y =
-        (kCanvasHeight - static_cast<int>(resources_.layout.gadgets.front().common.height)) / 2;
     auto item_height =
         static_cast<std::size_t>(oa::formats::fnt::line_height(resources_.font)) + 1U;
     if (const auto* fields = std::get_if<oa::ui::gui_layout::ListBoxFields>(&list->fields);
         fields != nullptr && fields->item_height > 0)
         item_height = static_cast<std::size_t>(fields->item_height);
-    const auto local_y = static_cast<int32_t>(canvas_y) - modal_offset_y - list->common.y - 2;
+    const auto local_y = static_cast<int32_t>(canvas_y) - panel_origin().y - list->common.y - 2;
     if (local_y < 0)
         return;
     preview_map_index(map_first_visible() + static_cast<std::size_t>(local_y) / item_height);

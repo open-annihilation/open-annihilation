@@ -551,13 +551,13 @@ void Runtime::check_map_packs() {
     assets_.observe_lookups({});
     require(
         watched.count == 1 && row_of(first_map_name_) < bound_map_names_.size() && map_picture_ &&
-            !map_picture_->rgb.empty(),
+            !map_picture_->fitted.empty(),
         "highlighting a base map does not read its terrain once"
     );
     preview_map_index(row_of(isle));
     require(
         isle_mounted() && shows_title(kIslesPack.title) && map_picture_ &&
-            !map_picture_->rgb.empty() &&
+            !map_picture_->fitted.empty() &&
             gadget_text(widget("DESCRIPTION")) == "A small island the map pack check plays on.",
         "the map picker does not preview the pack map"
     );

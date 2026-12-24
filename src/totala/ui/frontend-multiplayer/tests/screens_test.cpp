@@ -2349,7 +2349,9 @@ struct BoundBaseMaps {
 };
 
 /// Select Map lies over the battle room as the room was drawn before it
-/// opened, its rows, words and buttons in sight, at two fifths of its light.
+/// opened, its rows, words and buttons in sight, darkened. The colours are those
+/// 3.1c's battle room has in its own picture, and what each is there with
+/// Select Map open.
 void check_room_behind_select_map(Driver& d) {
     struct Guard {
         ~Guard() { mp::multiplayer_bind_map_source({}); }
@@ -2372,6 +2374,27 @@ void check_room_behind_select_map(Driver& d) {
         load_art(d.assets, "guis/selmap.gui", "bitmaps/dselectmap2.pcx", "anims/skirmish.gaf");
     const auto& root = modal->controls[0];
     const auto [left, top] = dialog_offset(map_art, root);
+
+    struct Darkened {
+        std::array<uint8_t, 3> room;
+        std::array<uint8_t, 3> behind;
+    };
+
+    constexpr std::array<Darkened, 12> colours{{
+        {{35, 31, 19}, {15, 15, 15}},
+        {{43, 43, 43}, {23, 19, 15}},
+        {{23, 19, 15}, {11, 11, 7}},
+        {{155, 155, 155}, {91, 91, 91}},
+        {{59, 59, 59}, {31, 31, 31}},
+        {{7, 15, 0}, {0, 0, 0}},
+        {{0, 19, 11}, {0, 19, 11}},
+        {{15, 15, 15}, {11, 11, 7}},
+        {{75, 75, 75}, {43, 43, 43}},
+        {{91, 91, 91}, {43, 43, 43}},
+        {{31, 31, 31}, {15, 15, 15}},
+        {{107, 107, 107}, {59, 59, 59}},
+    }};
+    std::array<std::size_t, colours.size()> met{};
     std::size_t outside = 0;
     std::size_t alike = 0;
     for (int32_t y = 0; y < static_cast<int32_t>(room.height); ++y)
@@ -2380,17 +2403,26 @@ void check_room_behind_select_map(Driver& d) {
                 continue;
             const std::size_t at =
                 (static_cast<std::size_t>(y) * room.width + static_cast<std::size_t>(x)) * 3U;
+            const auto known = std::find_if(colours.begin(), colours.end(), [&](const auto& c) {
+                return std::equal(c.room.begin(), c.room.end(), &room.rgb[at]);
+            });
+            if (known == colours.end())
+                continue;
             ++outside;
-            bool same = true;
-            for (std::size_t channel = at; channel < at + 3; ++channel)
-                same = same && d.surface.rgb[channel] == room.rgb[channel] * 2 / 5;
-            alike += same ? 1U : 0U;
+            ++met[static_cast<std::size_t>(known - colours.begin())];
+            alike += std::equal(known->behind.begin(), known->behind.end(), &d.surface.rgb[at])
+                         ? 1U
+                         : 0U;
         }
     // Select Map's own button is drawn pressed until the pointer leaves it,
     // and the chat line's cursor blinks, so a few points may differ.
     expect(
-        outside > 50000 && alike * 100 >= outside * 98,
-        "the room round Select Map is the room as it was, darkened"
+        outside > 40000 && alike * 100 >= outside * 98,
+        "the room round Select Map is the room as it was, darkened as 3.1c darkens it"
+    );
+    expect(
+        std::count(met.begin(), met.end(), std::size_t{0}) == 0,
+        "the room shows every colour its darkening is known for"
     );
 }
 
@@ -4378,8 +4410,19 @@ int main() {
         expect(d.desc(id) != nullptr, "multiplayer screen registered");
     expect(d.registry.rejected == nullptr, "no registration rejected");
 
+    // 3.1c's pointer is an hourglass while the address box is open, and the
+    // arrow on the screens before and after it.
+    std::vector<mp::ScreenPointer> pointers;
+    mp::multiplayer_bind_pointer(&pointers, [](void* shown, mp::ScreenPointer pointer) {
+        static_cast<std::vector<mp::ScreenPointer>*>(shown)->push_back(pointer);
+    });
+
     // SELPROV
     d.go(mp::kScreenProviders);
+    expect(
+        !pointers.empty() && pointers.back() == mp::ScreenPointer::normal,
+        "the list of connections shows the arrow"
+    );
     auto* dplay = mp::panel_control(mp::multiplayer_panel(), "DPLAY");
     expect(dplay != nullptr && dplay->items.size() == 4, "four providers listed");
     d.frame();
@@ -4438,14 +4481,37 @@ int main() {
 
     // TCP
     expect(mp::multiplayer_modal_kind() == mp::ModalKind::tcp, "TCP dialog stacked");
+    expect(
+        !pointers.empty() && pointers.back() == mp::ScreenPointer::hourglass,
+        "the address box shows the hourglass"
+    );
     mp::multiplayer_type(&d.ctx, "127.0.0.1");
     expect(mp::panel_text(mp::multiplayer_panel(), "ADDRESS") == "127.0.0.1", "address typed");
     d.frame();
     expect(d.drawn(), "TCP dialog drawn");
+    // 3.1c's box covers columns 70 to 570 and rows 97 to 250 of a black screen.
+    std::size_t lit_outside = 0;
+    std::size_t lit_edge = 0;
+    for (std::size_t y = 0; y < 480; ++y)
+        for (std::size_t x = 0; x < 640; ++x) {
+            const auto* rgb = &d.surface.rgb[(y * 640 + x) * 3];
+            const bool black = rgb[0] == 0 && rgb[1] == 0 && rgb[2] == 0;
+            if (x < 70 || x > 570 || y < 97 || y > 250)
+                lit_outside += black ? 0U : 1U;
+            else if (x == 70 || x == 570 || y == 97 || y == 250)
+                lit_edge += black ? 0U : 1U;
+        }
+    expect(lit_outside == 0, "the address box is alone on a black screen");
+    expect(lit_edge > 0, "the address box reaches the edges 3.1c gives it");
     d.snapshot("tcp");
     expect(d.click("OK"), "OK clicked");
     if (!d.follow(mp::kScreenGameList, "address accepted opens the game list"))
         return 1;
+    expect(
+        !pointers.empty() && pointers.back() == mp::ScreenPointer::normal,
+        "the list of games shows the arrow again"
+    );
+    mp::multiplayer_bind_pointer(nullptr, nullptr);
     expect(d.host.strings["multiplayer|tcpaddr"] == "127.0.0.1", "address remembered");
 
     // SELGAME

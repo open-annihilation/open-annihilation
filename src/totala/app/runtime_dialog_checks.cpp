@@ -612,13 +612,17 @@ Rect check_backdrop_panel(
         throw std::runtime_error(what + " panel does not fit the frame or its bitmap");
     std::vector<Rect> records;
     for (std::size_t index = 1; index < layout.gadgets.size(); ++index)
-        if (const auto rect = oa::ui::gui_input::gadget_geometry(layout.gadgets, index))
+        if (const auto rect = oa::ui::gui_input::gadget_geometry(layout.gadgets, index)) {
+            // 3.1c lights a list's row to the column just past the list.
+            const bool list =
+                layout.gadgets[index].common.type == oa::ui::gui_layout::GadgetType::list_box;
             records.push_back(
                 {panel.x + rect->left,
                  panel.y + rect->top,
-                 rect->right - rect->left + 1,
+                 rect->right - rect->left + (list ? 2 : 1),
                  rect->bottom - rect->top + 1}
             );
+        }
     std::vector<bool> colours(1U << 24);
     for (std::size_t entry = 0; entry < oa::palette_color_count; ++entry) {
         const auto* rgb = &palette[entry * oa::palette_entry_bytes];

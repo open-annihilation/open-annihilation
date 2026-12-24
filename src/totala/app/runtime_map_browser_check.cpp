@@ -538,10 +538,7 @@ void Runtime::check_map_browser() {
         kit::Rect cancel_in_frame{};
         std::vector<kit::Rect> gadgets_in_frame;
         bool have_map_list = false;
-        const auto& root = gadgets.front().common;
-        const auto origin = panel_origin();
-        const int32_t left = origin.x + (kCanvasWidth - static_cast<int32_t>(root.width)) / 2;
-        const int32_t top = origin.y + (kCanvasHeight - static_cast<int32_t>(root.height)) / 2;
+        const auto [left, top] = panel_origin();
         for (std::size_t index = 1; index < gadgets.size(); ++index) {
             const auto& common = gadgets[index].common;
             const kit::Rect in_frame{

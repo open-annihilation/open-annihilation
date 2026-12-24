@@ -1514,17 +1514,13 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
         const auto& gadgets = runtime_.resources_.layout.gadgets;
         if (gadgets.empty())
             return false;
-        // The map picker is centred over the skirmish setup.
-        const auto& root = gadgets.front().common;
         const auto origin = runtime_.panel_origin();
-        const int32_t left = origin.x + (kCanvasWidth - static_cast<int32_t>(root.width)) / 2;
-        const int32_t top = origin.y + (kCanvasHeight - static_cast<int32_t>(root.height)) / 2;
         bool found = false;
         for (std::size_t index = 1; index < gadgets.size(); ++index) {
             const auto& common = gadgets[index].common;
             const kit::Rect place{
-                left + common.x,
-                top + common.y,
+                origin.x + common.x,
+                origin.y + common.y,
                 static_cast<int32_t>(common.width),
                 static_cast<int32_t>(common.height)
             };

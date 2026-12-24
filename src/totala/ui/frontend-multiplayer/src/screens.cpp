@@ -18,6 +18,7 @@
 #include "oa/data/languages/unit_texts.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
+#include "oa/ui/frontend_renderer/indexed_picture.hpp"
 #include "oa/ui/frontend_renderer/scroll_bars.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
 #include "oa/ui/gui_input/scroll_bar.hpp"
@@ -31,7 +32,6 @@
 #include "oa/netgame/sync/unit_checksum.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/data/unit_definitions.hpp"
-#include "oa/present/model/mesh_raster.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/present/raster.hpp"
 #include "oa/present/surface.hpp"
@@ -325,6 +325,8 @@ LobbyMapSource g_map_source{};
 // binding survives multiplayer_reset.
 void* g_layer_badge_context = nullptr;
 bool (*g_layer_draws_badges)(void*) = nullptr;
+void* g_pointer_context = nullptr;
+void (*g_show_pointer)(void*, ScreenPointer) = nullptr;
 
 /// Tells whether the bound source lists a map by this exact name.
 ///
@@ -1228,7 +1230,7 @@ bool covers_screen(const Resources& res) noexcept {
 // Places a stacked panel. One with its own picture is centred over the screen
 // below. One that names no picture lays the common panel tiles in its
 // rectangle over that screen, and darkens the rectangle when those tiles
-// cannot be drawn.
+// cannot be drawn. The TCP address box stands alone on black.
 bool load_modal(
     ScreenContext* ctx,
     ModalKind kind,
@@ -1255,6 +1257,8 @@ bool load_modal(
         // No picture of its own. The face is the common panel tiles. The
         // rectangle is darkened only when those tiles cannot be drawn.
         image = state.base.screen.background;
+        if (kind == ModalKind::tcp)
+            std::fill(image.rgb.begin(), image.rgb.end(), uint8_t{0});
         state.modal.plain_panel = true;
         if (!paint_plain_panel(state.modal, image)) {
             for (int32_t y = std::max(0, static_cast<int32_t>(root.y));
@@ -2739,8 +2743,6 @@ renderer::Surface render(Resources& res) {
 constexpr size_t kBlankPictureColor = 7;
 // The cross over the picture of a list's row is drawn in this one.
 constexpr size_t kCrossedRowColor = 12;
-// Bytes from a texture's first pixel that the quad sampler may read.
-constexpr size_t kPictureTextureWindowBytes = 0x10000;
 
 /// Tells whether a hot surface shows art, which the renderer draws.
 ///
@@ -2752,90 +2754,6 @@ bool hot_surface_has_art(const Resources& res, const Control& control) {
     const auto source = template_name(res, control);
     return starts_with_nocase(source, kColorTemplatePrefix) ||
            find_sequence(res.screen.sprites, source) != nullptr;
-}
-
-/// A picture as palette indices, rows of `width` from the top.
-struct IndexedPicture {
-    int32_t width{};
-    int32_t height{};
-    std::span<const uint8_t> pixels{};
-};
-
-/// Draws a picture over a rectangle, one texel in from its edges, as 3.1c does.
-///
-/// The picture is stretched from texel (1, 1) to its far edges over every
-/// pixel of the rectangle but its last column and row, which keep what was
-/// drawn under them.
-///
-/// @param[in,out] surface the drawn screen
-/// @param palette the palette the picture's indices select from
-/// @param picture the picture; one without a whole table of pixels draws nothing
-/// @param rect the rectangle on the screen
-/// @param clip the part of the screen drawn on
-/// @param cross the palette entry a cross is drawn over the picture in, as
-///        3.1c crosses out a list's row; none draws no cross
-void draw_picture(
-    renderer::Surface& surface,
-    const PaletteBytes& palette,
-    const IndexedPicture& picture,
-    const renderer::SourceRect& rect,
-    const renderer::SourceRect& clip,
-    std::optional<uint8_t> cross = std::nullopt
-) {
-    const int32_t width = rect.width;
-    const int32_t height = rect.height;
-    if (width < 2 || height < 2 || picture.width < 2 || picture.height < 2 ||
-        picture.width > std::numeric_limits<uint16_t>::max() ||
-        picture.height > std::numeric_limits<uint16_t>::max() ||
-        picture.pixels.size() / static_cast<size_t>(picture.width) <
-            static_cast<size_t>(picture.height))
-        return;
-    std::vector<uint8_t> texels(std::max(picture.pixels.size(), kPictureTextureWindowBytes), 0);
-    std::copy(picture.pixels.begin(), picture.pixels.end(), texels.begin());
-    oa::Sprite texture{};
-    texture.width = static_cast<uint16_t>(picture.width);
-    texture.height = static_cast<uint16_t>(picture.height);
-    texture.encoding = OA_SPRITE_RAW;
-    texture.data = texels.data();
-    auto face = present::create_surface(width, height);
-    const present::PolygonVertex quad[4] = {
-        {0, 0}, {width - 1, 0}, {width - 1, height - 1}, {0, height - 1}
-    };
-    const present::model::TexturePoint uv[4] = {
-        {1, 1},
-        {picture.width - 1, 1},
-        {picture.width - 1, picture.height - 1},
-        {1, picture.height - 1}
-    };
-    present::model::texture_quad(&face.surface, &texture, quad, uv);
-    if (cross) {
-        // Two lines a diagonal, inside the picture's edge.
-        const auto line = [&](int32_t x1, int32_t y1, int32_t x2, int32_t y2) {
-            std::ignore = present::draw_clipped_line(&face.surface, x1, y1, x2, y2, *cross);
-        };
-        line(1, height - 2, width - 3, 1);
-        line(2, height - 2, width - 2, 1);
-        line(1, 2, width - 2, height - 3);
-        line(2, 2, width - 3, height - 3);
-    }
-    const int32_t right = std::min(clip.x + clip.width, static_cast<int32_t>(surface.width));
-    const int32_t bottom = std::min(clip.y + clip.height, static_cast<int32_t>(surface.height));
-    for (int32_t row = 0; row < height - 1; ++row)
-        for (int32_t column = 0; column < width - 1; ++column) {
-            const int32_t px = rect.x + column;
-            const int32_t py = rect.y + row;
-            if (px < std::max(clip.x, 0) || py < std::max(clip.y, 0) || px >= right || py >= bottom)
-                continue;
-            const auto index = face.pixels
-                                   [static_cast<size_t>(row) * static_cast<size_t>(width) +
-                                    static_cast<size_t>(column)];
-            std::memcpy(
-                &surface
-                     .rgb[(static_cast<size_t>(py) * surface.width + static_cast<size_t>(px)) * 3U],
-                &palette[static_cast<size_t>(index) * 4U],
-                3
-            );
-        }
 }
 
 /// Draws the pictures of a list that shows one a row, as 3.1c draws them.
@@ -2879,7 +2797,7 @@ void draw_row_pictures(
         const bool shaded = (flags & renderer::list_row_shaded) != 0;
         const bool crossed = !shaded && (flags & renderer::list_row_crossed) != 0;
         const renderer::SourceRect place{bounds.x + inset, y, bounds.width - inset, pitch};
-        draw_picture(
+        renderer::draw_picture(
             surface,
             palette,
             {static_cast<int32_t>(image.width), static_cast<int32_t>(image.height), image.indices},
@@ -2934,13 +2852,14 @@ void draw_pictures(renderer::Surface& surface, Resources& res) {
         const int32_t x = control.x + res.offset_x;
         const int32_t y = control.y + res.offset_y;
         if (stretched != nullptr || !control.picture.empty()) {
-            const IndexedPicture picture =
+            const renderer::IndexedPicture picture =
                 stretched != nullptr
-                    ? IndexedPicture{stretched->width, stretched->height, stretched->pixels}
-                    : IndexedPicture{
+                    ? renderer::
+                          IndexedPicture{stretched->width, stretched->height, stretched->pixels}
+                    : renderer::IndexedPicture{
                           control.picture_width, control.picture_height, control.picture
                       };
-            draw_picture(
+            renderer::draw_picture(
                 surface,
                 palette,
                 picture,
@@ -3707,13 +3626,17 @@ void say_engine_banner(Ui& state) {
     state.banner_said = std::move(line);
 }
 
-/// Binds the frontend to a screen being entered and turns text input on for its text boxes.
+/// Binds the frontend to a screen being entered, shows its pointer and turns text input on for
+/// its text boxes.
 ///
 /// @param ctx Screen context of the running frontend.
-void begin(ScreenContext* ctx) {
+/// @param pointer The pointer the screen shows.
+void begin(ScreenContext* ctx, ScreenPointer pointer = ScreenPointer::normal) {
     remember_screen(ui(), ctx);
     ui().showing = true;
     bind_boundaries();
+    if (g_show_pointer != nullptr)
+        g_show_pointer(g_pointer_context, pointer);
     set_text_input(ctx, true);
 }
 
@@ -3732,7 +3655,7 @@ void enter_providers(ScreenContext* ctx, void*) {
 }
 
 void enter_tcp(ScreenContext* ctx, void*) {
-    begin(ctx);
+    begin(ctx, ScreenPointer::hourglass);
     auto& state = ui();
     state.screen = kScreenTcp;
     if (!state.base.loaded || state.base.panel.name[0] == '\0' ||
@@ -4826,12 +4749,23 @@ bool room_shows_round_dialog(const Ui& state) noexcept {
 }
 
 /// Puts the battle room, darkened, round the dialog in front of it: the room
-/// as it was, its rows, words and buttons drawn, at two fifths of its light.
+/// as it was, its rows, words and buttons drawn, darkened as a panel that
+/// opens over another darkens it.
 ///
 /// @param[in,out] surface the drawn dialog; every pixel outside it is replaced
 /// @param state the multiplayer screens
 void draw_room_round_dialog(renderer::Surface& surface, Ui& state) {
-    const auto room = draw_base(state);
+    auto room = draw_base(state);
+    const auto& tables = state.base.screen;
+    renderer::shade_panel_below(
+        room,
+        0,
+        0,
+        static_cast<int>(room.width),
+        static_cast<int>(room.height),
+        screen_palette(tables),
+        tables.shade_table.empty() ? nullptr : tables.shade_table.data()
+    );
     if (room.width != surface.width || room.height != surface.height ||
         room.rgb.size() != surface.rgb.size())
         return;
@@ -4843,8 +4777,7 @@ void draw_room_round_dialog(renderer::Surface& surface, Ui& state) {
         for (int32_t x = 0; x < static_cast<int32_t>(room.width); ++x, at += 3) {
             if (x >= left && x < left + root.width && y >= top && y < top + root.height)
                 continue;
-            for (std::size_t channel = at; channel < at + 3; ++channel)
-                surface.rgb[channel] = static_cast<uint8_t>(room.rgb[channel] * 2 / 5);
+            std::copy_n(&room.rgb[at], 3, &surface.rgb[at]);
         }
 }
 
@@ -5678,6 +5611,11 @@ void multiplayer_bind_row_key(PresenceCardTrigger* trigger) noexcept {
 void multiplayer_bind_layer_presence_badges(void* context, bool (*draws)(void*)) noexcept {
     g_layer_badge_context = context;
     g_layer_draws_badges = draws;
+}
+
+void multiplayer_bind_pointer(void* context, void (*show)(void*, ScreenPointer)) noexcept {
+    g_pointer_context = context;
+    g_show_pointer = show;
 }
 
 void multiplayer_reset() noexcept {

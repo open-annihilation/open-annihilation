@@ -13,6 +13,9 @@
 #include "oa/present/gaf_sprites.hpp"
 #include "oa/present/scene/terrain_source.hpp"
 #include "oa/present/surface.h"
+#include "oa/ui/frontend_multiplayer/dialogs.hpp"
+#include "oa/ui/frontend_renderer/indexed_picture.hpp"
+#include "oa/ui/gui_input/gadget_panel.hpp"
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -412,9 +415,35 @@ std::vector<std::string> Runtime::copy_map_names() {
 map_modal::MenuHandle Runtime::load_modal(std::string_view resource, uint32_t flags) {
     if (resource != "SELMAP.GUI" || flags != map_modal::modal_flags)
         throw std::runtime_error("unexpected map modal setup");
-    modal_parent_surface_ = surface_;
+    auto below = frame_without_cursor();
+    renderer::shade_panel_below(
+        below,
+        0,
+        0,
+        static_cast<int>(below.width),
+        static_cast<int>(below.height),
+        screen_palette(),
+        display_.context.shade_table
+    );
+    modal_parent_surface_ = std::move(below);
     load(Screen::map_selection);
     return {kFrontendMenuHandle};
+}
+
+void Runtime::enter_map_selection() {
+    if (resources_.layout.gadgets.empty())
+        return;
+    auto& root = resources_.layout.gadgets.front().common;
+    oa::ui::gui_input::place_root(
+        root.x,
+        root.y,
+        root.width,
+        root.height,
+        map_modal::modal_flags | oa::ui::gui_input::panel_flag::first_draw,
+        kCanvasWidth,
+        kCanvasHeight,
+        oa::ui::gui_input::hud_strip_width
+    );
 }
 
 void Runtime::install_map_event_callback(map_modal::MenuHandle) {
@@ -513,11 +542,9 @@ void Runtime::set_picture(map_modal::PictureHandle picture_value) {
 
 void Runtime::release_picture(map_modal::PictureHandle) {
     auto& picture = map_picture_state();
-    picture.rgb.clear();
-    picture.width = picture.height = 0;
-    picture.source_width = picture.source_height = 0;
-    picture.destination_x = picture.destination_y = 0;
-    picture.destination_width = picture.destination_height = 0;
+    picture.minimap = {};
+    picture.fitted.clear();
+    picture.fitted_width = picture.fitted_height = 0;
 }
 
 map_modal::LoadedPicture Runtime::load_picture(std::string_view terrain_path) {
@@ -540,26 +567,8 @@ map_modal::LoadedPicture Runtime::load_picture(std::string_view terrain_path) {
         selected_tnt_revision_ = oa::present::scene::new_terrain_revision();
     }
     auto& picture = map_picture_state();
-    if (selected_tnt_->minimap) {
-        const auto palette_data = assets_.read("palettes/palette.pal").bytes;
-        if (palette_data.size() != oa::PaletteBytes{}.size())
-            throw std::runtime_error("game palette has invalid size");
-        std::copy_n(palette_data.begin(), picture.clear_rgb.size(), picture.clear_rgb.begin());
-        picture.rgb.resize(selected_tnt_->minimap->palette_indices.size() * 3U);
-        picture.width = selected_tnt_->minimap->width;
-        picture.height = selected_tnt_->minimap->height;
-        picture.source_width = picture.width;
-        picture.source_height = picture.height;
-        for (std::size_t i = 0; i < selected_tnt_->minimap->palette_indices.size(); ++i) {
-            const auto source =
-                static_cast<std::size_t>(selected_tnt_->minimap->palette_indices[i]) * 4U;
-            std::copy_n(
-                palette_data.begin() + static_cast<std::ptrdiff_t>(source),
-                3,
-                picture.rgb.begin() + static_cast<std::ptrdiff_t>(i * 3U)
-            );
-        }
-    }
+    if (selected_tnt_->minimap)
+        picture.minimap = *selected_tnt_->minimap;
     return {
         {++picture.next_handle},
         static_cast<int32_t>(selected_tnt_->attribute_width),
@@ -580,30 +589,37 @@ void Runtime::fit_picture(
     int32_t world_width,
     int32_t world_height
 ) {
-    const auto effective_width = world_width - 32;
-    const auto effective_height = world_height - 128;
-    if (effective_width <= 0 || effective_height <= 0 || widget_width <= 0 || widget_height <= 0)
-        throw std::runtime_error("map preview dimensions are invalid");
     auto& picture = map_picture_state();
-    if (effective_width < effective_height) {
-        picture.destination_width = static_cast<int32_t>(
-            static_cast<int64_t>(effective_width) * widget_width / effective_height
-        );
-        picture.destination_height = widget_height;
-        picture.destination_x = (widget_width - picture.destination_width) / 2;
-        picture.destination_y = 0;
-        picture.source_width = picture.width * static_cast<std::size_t>(effective_width) /
-                               static_cast<std::size_t>(effective_height);
-    } else {
-        picture.destination_width = widget_width;
-        picture.destination_height = static_cast<int32_t>(
-            static_cast<int64_t>(effective_height) * widget_height / effective_width
-        );
-        picture.destination_x = 0;
-        picture.destination_y = (widget_height - picture.destination_height) / 2;
-        picture.source_height = picture.height * static_cast<std::size_t>(effective_height) /
-                                static_cast<std::size_t>(effective_width);
-    }
+    const auto& minimap = picture.minimap;
+    if (minimap.palette_indices.empty())
+        return;
+    picture.fitted = oa::ui::frontend_multiplayer::fit_map_picture(
+        minimap.palette_indices,
+        static_cast<int32_t>(minimap.width),
+        static_cast<int32_t>(minimap.height),
+        widget_width,
+        widget_height,
+        world_width,
+        world_height
+    );
+    if (picture.fitted.empty())
+        throw std::runtime_error("map preview dimensions are invalid");
+    picture.fitted_width = widget_width;
+    picture.fitted_height = widget_height;
+}
+
+void Runtime::draw_map_picture() {
+    const auto* shown = widget("MAPPIC");
+    if (shown == nullptr || !map_picture_ || map_picture_->fitted.empty())
+        return;
+    const auto& place = shown->common;
+    renderer::draw_picture(
+        surface_,
+        screen_palette(),
+        {map_picture_->fitted_width, map_picture_->fitted_height, map_picture_->fitted},
+        {place.x, place.y, place.width, place.height},
+        {0, 0, static_cast<int32_t>(surface_.width), static_cast<int32_t>(surface_.height)}
+    );
 }
 
 int32_t Runtime::select_map(std::string_view name) {

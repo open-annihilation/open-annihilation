@@ -682,7 +682,9 @@ void light_rectangle(
     std::size_t level
 ) {
     constexpr std::size_t shade_levels = 32;
-    if (light_table.size() != shade_levels * palette_color_count || level >= shade_levels)
+    constexpr std::size_t signed_entries = 0x80;
+    if (light_table.size() != shade_levels * palette_color_count || level == 0 ||
+        level >= shade_levels)
         return;
     const int left = std::max(rectangle.left, 0);
     const int right = std::min(rectangle.right, static_cast<int>(surface.width) - 1);
@@ -709,8 +711,10 @@ void light_rectangle(
                         break;
                     }
                 }
+                // The entry indexes the table as a signed byte.
+                const std::size_t row = source < signed_entries ? level : level - 1U;
                 entry->second =
-                    palette_rgb(palette, light_table[level * palette_color_count + source]);
+                    palette_rgb(palette, light_table[row * palette_color_count + source]);
             }
             const auto& rgb = entry->second;
             std::copy(
@@ -1139,22 +1143,29 @@ void draw_list_box(
     const int item_height = fields->item_height == 0 ? font_line_height + 1 : fields->item_height;
     if (item_height <= 0 || list.first_visible >= list.items.size())
         return;
+    // A row reaches from two pixels inside the list's left edge to the column
+    // just past its right one, and its text is placed within that.
     const Rectangle clip{
         gadget.common.x + 2,
         gadget.common.y + 2,
-        gadget.common.x + gadget.common.width - 1,
+        gadget.common.x + gadget.common.width,
         gadget.common.y + gadget.common.height - 1
     };
     const bool in_lines = item_height > font_line_height + list_wrap_margin;
     const bool lights_selection = (static_cast<uint32_t>(gadget.common.attributes) &
                                    ui::gui_layout::attribute::cycle_frames) == 0;
+    ui::gui_layout::Gadget row;
+    row.common.attributes = gadget.common.attributes;
+    row.common.x = static_cast<int16_t>(clip.left);
+    row.common.width = static_cast<int16_t>(clip.right - clip.left);
     int y = gadget.common.y + 2;
     int remaining_height = gadget.common.height;
     for (std::size_t index = list.first_visible;
          index < list.items.size() && remaining_height >= font_line_height;
          ++index, y += item_height, remaining_height -= item_height) {
         const auto& text = list.items[index];
-        const int x = aligned_text_x(gadget, text, selected_font, 2, 2, list.game_text);
+        const int x =
+            std::max(clip.left, aligned_text_x(row, text, selected_font, 0, 0, list.game_text));
         const Rectangle row_clip{clip.left, y, clip.right, std::min(clip.bottom, y + item_height)};
         if (in_lines)
             draw_text_lines(
