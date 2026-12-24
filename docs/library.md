@@ -201,7 +201,8 @@ under them, so the maps pane keeps a row.
   bottom right where the tile is narrow. It opens the base game chooser
   over the Library. **Change…** is
   greyed during a game, while the command line named the choice for this
-  run, and while the command line chose the run's mod.
+  run, and while the command line chose the run's mod. Kingdoms' tile has
+  no **Change…**: the **Games** tab is where you change to another game.
 - **EXPANSIONS**: one pill for each expansion of that base game. A pill
   that is on is filled. One that is copied and off is outlined, in the
   expansion's name. One that is not copied, and that a registry offers,
@@ -1100,7 +1101,8 @@ back button follow whichever of those is showing.
   - **Needs**: the Open Annihilation it needs, "Open Annihilation 0.8.0 or
     later ✓", in amber when this one does not meet it. When the package
     names expansions that must be on, a second Needs follows that one:
-    "Campaign ✓ · Battle Tactics off", in amber when any of them is off;
+    "Campaign ✓ · Battle Tactics off", in amber when any of them is off.
+    Kingdoms says "Iron Plague: not installed";
   - **Hacks**, for a mod: "8 change the game · 4 view only", and any it
     needs that this build lacks;
   - **Rules**, for a mod: its rules hash, "9c1f 4e0b"; with an update,
@@ -1202,7 +1204,9 @@ with that layout selected.
   summary on the row. The same words are on Maps and Languages. **Turn on**
   turns those expansions on in the choice the Library is holding. **PLAY
   NOW** is then offered, and the choice takes effect when the Library
-  closes. A package that cannot run stays in the list, and **Get** stays
+  closes. In Kingdoms, which cannot turn an expansion on, the sentence is
+  "Needs Iron Plague · not installed", and there is no **Turn on**. A
+  package that cannot run stays in the list, and **Get** stays
   on. A folder the game cannot play is
   refused, and a note over the Library says why under **SWITCH MOD**:
   "That folder cannot be played; the log says why.", with **OK**.

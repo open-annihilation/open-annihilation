@@ -6,6 +6,7 @@
 
 The game runs with the arguments after --. With the installed game the tab has
 one pill, which names the expansion, is on and does not turn off when pressed.
+The base game's tile has no Change…, which Kingdoms could not answer.
 Without the expansion's archives, in a folder of links to the others, it has no
 pill and says that none is installed. A game without the expansion to begin
 with is checked only the second way.
@@ -15,10 +16,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+from check_native_lan_captures import linked_game
 from check_native_overlay import BOOKS, Window, play
 
 WINDOW = Window("1280x960", (1280, 960), 100, interface="100")
 PILL = "library.active.expansion.iron-plague"
+CHANGE_BASE = "library.active.change"
+CHANGE_KEYS = "library.active.keys.change"
 HEADING = "Dialog value library.active.expansions EXPANSIONS"
 ALWAYS_ON = "Dialog line Installed with the game, and always on."
 NONE = "Dialog line No expansion is installed."
@@ -58,7 +62,9 @@ def active_tab(command, name):
 
 
 def require(shown, *lines):
-    """Every line is one the game printed, whole."""
+    """Every line is one the game printed, whole, and only the keys can be changed."""
+    if CHANGE_KEYS not in shown.controls or CHANGE_BASE in shown.controls:
+        shown.fail("the tab offers Change… on the base game, or not on the keys")
     printed = shown.report.splitlines()
     for line in lines:
         if line not in printed:
@@ -77,10 +83,9 @@ def main(command):
         if SWITCHED in pressed.report or f"{HEADING} · 0 OF 1 ON" in pressed.report:
             pressed.fail("a press turned the expansion off")
     with tempfile.TemporaryDirectory(prefix="oa-no-expansion-") as folder:
-        for item in installed.iterdir():
-            if not is_expansion(item.name):
-                (Path(folder) / item.name).symlink_to(item)
-        os.environ["OA_KINGDOMS_GAME_DIR"] = folder
+        archives = [item.name.lower() for item in installed.iterdir() if is_expansion(item.name)]
+        without = linked_game(Path(folder) / "game", without=archives)
+        os.environ["OA_KINGDOMS_GAME_DIR"] = str(without)
         shown, _ = active_tab(command, "without The Iron Plague")
         require(shown, HEADING, NONE)
         if PILL in shown.report:

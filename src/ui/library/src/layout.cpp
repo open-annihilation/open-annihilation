@@ -6011,7 +6011,7 @@ void add_visible_map_rows(
 }
 
 /// Returns the base game tile: its icon or "TA", its name, version and check,
-/// and CHANGE….
+/// and CHANGE… where the game offers it.
 ///
 /// @param[in,out] building the layout, which records the label's name
 /// @param content what the tile shows
@@ -6033,7 +6033,7 @@ IdentityTile base_tile(Building& building, const ActiveContent& content) {
         const kit::Colour ink = content.check_good ? kit::colour::accent : kit::colour::lock;
         tile.lines.push_back(TileLine{content.check_line, kit::FontRole::small, ink});
     }
-    tile.button = true;
+    tile.button = content.change_offered;
     tile.button_caption = std::string(shown(building.library->text, words::active_change));
     tile.button_enabled = content.change_enabled;
     tile.button_id = controls::active_change;

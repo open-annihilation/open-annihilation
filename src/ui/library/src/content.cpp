@@ -874,9 +874,9 @@ ActiveContent active_content(const Library& library) {
         std::erase_if(expansions, [&](const bundles::Bundle* bundle) {
             return !holds(pending.choice.expansions, bundle->id);
         });
-    const bool choosable = !stored.locked && !library.inputs.in_match;
-    const bool pills_on = choosable && !stored.fixed;
-    face.change_enabled = choosable && !library.inputs.mod_from_command_line;
+    const bool pills_on = !stored.locked && !library.inputs.in_match && !stored.fixed;
+    face.change_offered = !stored.fixed;
+    face.change_enabled = pills_on && !library.inputs.mod_from_command_line;
     int32_t on_count = 0;
     std::vector<std::string> locked_names;
     face.pills.reserve(expansions.size());
@@ -1354,6 +1354,8 @@ ContentLines content_lines(const Library& library, const Entry& entry) {
         lines.games_mark = game_ok ? Mark::none : Mark::warn;
     }
 
+    // Where no expansion can be turned on, one that is off is not installed.
+    const bool fixed = library.inputs.content.fixed;
     std::vector<std::string> off_names;
     bool any_off = false;
     if (!fit.expansions.empty()) {
@@ -1366,7 +1368,11 @@ ContentLines content_lines(const Library& library, const Entry& entry) {
             } else {
                 any_off = true;
                 off_names.push_back(name);
-                parts.push_back(filled(text, words::name_off, {{"name", name}}));
+                parts.push_back(filled(
+                    text,
+                    fixed ? words::needs_mutator_missing_name : words::name_off,
+                    {{"name", name}}
+                ));
             }
         }
         lines.expansions = join_dot(text, parts);
@@ -1405,6 +1411,10 @@ ContentLines content_lines(const Library& library, const Entry& entry) {
 
     lines.blocks_play = true;
     const std::string joined = join_and(text, off_names);
+    if (fixed) {
+        lines.row = filled(text, words::needs_not_installed, {{"names", joined}});
+        return lines;
+    }
     if (off_names.size() == 1)
         lines.row = filled(text, words::needs_which_off, {{"name", joined}});
     else

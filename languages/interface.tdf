@@ -8645,6 +8645,14 @@
 	it=Richiede il gioco di base {base};
 	}
 
+[Needs {names} · not installed]
+	{
+	de=Braucht {names} · nicht installiert;
+	fr=Requiert {names} · non installé;
+	es=Necesita {names} · no instalado;
+	it=Richiede {names} · non installato;
+	}
+
 [Needs {names} · on]
 	{
 	de=Braucht {names} · an;

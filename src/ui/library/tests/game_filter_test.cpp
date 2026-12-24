@@ -438,7 +438,9 @@ std::optional<kit::Control> control_of(const kit::DisplayList& list, std::string
 
 /// The Active tab's expansions in both games. Total Annihilation's are
 /// switches. Kingdoms plays what its folder holds: an installed expansion is
-/// on and takes no press, and one that is not installed is not named.
+/// on and takes no press, and one that is not installed is not named. Nor is
+/// there another base game to choose, so only Total Annihilation has Change….
+/// A package that needs the expansion says whether it is installed.
 void test_expansions() {
     const std::string iron(oa::platform::kingdoms().expansions.front().id);
     kit::Viewport viewport;
@@ -456,8 +458,25 @@ void test_expansions() {
         });
     };
 
+    // The rows a mod that needs one expansion shows, and its Needs fact.
+    const auto needing = [](std::string game, std::string expansion) {
+        lib::Installed mod = package(lib::Kind::mod, "needing", {std::move(game)});
+        mod.required_expansions = {std::move(expansion)};
+        return mod;
+    };
+    const auto lines_of = [](const lib::Library& library) {
+        const auto entry =
+            std::find_if(library.entries.begin(), library.entries.end(), [](const lib::Entry& one) {
+                return one.id.key == "needing";
+            });
+        OA_CHECK(entry != library.entries.end());
+        return entry == library.entries.end() ? lib::ContentLines{}
+                                              : lib::content_lines(library, *entry);
+    };
+
     lib::Inputs inputs;
     play(inputs, false);
+    inputs.installed.push_back(needing("totala", "music"));
     inputs.content.copied = {"totala", "campaign", "core-contingency", "music"};
     inputs.content.enabled = {"campaign", "core-contingency"};
     lib::Library library;
@@ -471,6 +490,11 @@ void test_expansions() {
     }
     OA_CHECK(!has_control(totala, "library.active.expansion." + iron));
     OA_CHECK(says(totala, "EXPANSIONS · 2 OF 7 ON"));
+    const auto change = control_of(totala, "library.active.change");
+    OA_CHECK(change && change->enabled && change->focusable);
+    OA_CHECK(lines_of(library).row == "Needs Music, which is off");
+    OA_CHECK(lines_of(library).expansions == "Music off");
+    OA_CHECK(lines_of(library).turn_on == std::vector<std::string>{"music"});
     OA_CHECK(lib::press_expansion(library, "music").kind == lib::ContentPressKind::redraw);
     OA_CHECK(says(active(library), "EXPANSIONS · 3 OF 7 ON"));
 
@@ -479,6 +503,7 @@ void test_expansions() {
     with.content.fixed = true;
     with.content.copied = {iron};
     with.content.enabled = {iron};
+    with.installed.push_back(needing(std::string(oa::platform::kingdoms().id), iron));
     lib::Library kingdoms;
     lib::refresh(kingdoms, std::move(with));
     lib::set_tab(kingdoms, lib::Tab::active);
@@ -490,6 +515,11 @@ void test_expansions() {
     OA_CHECK(says(installed, "Installed with the game, and always on."));
     OA_CHECK(lib::press_expansion(kingdoms, iron).kind == lib::ContentPressKind::none);
     OA_CHECK(!kingdoms.content.edited);
+    OA_CHECK(!has_control(installed, "library.active.change"));
+    OA_CHECK(has_control(installed, "library.active.keys.change"));
+    OA_CHECK(lines_of(kingdoms).row == "Needs Iron Plague · on");
+    OA_CHECK(lines_of(kingdoms).expansions == "Iron Plague ✓");
+    OA_CHECK(!lines_of(kingdoms).blocks_play);
 
     // A registry's offer is not an installed expansion.
     lib::Inputs without;
@@ -500,12 +530,17 @@ void test_expansions() {
     offer.registry = "local";
     offer.extends = {std::string(oa::platform::kingdoms().id)};
     without.downloadable_expansions.push_back(std::move(offer));
+    without.installed.push_back(needing(std::string(oa::platform::kingdoms().id), iron));
     lib::refresh(kingdoms, std::move(without));
     lib::set_tab(kingdoms, lib::Tab::active);
     const kit::DisplayList missing = active(kingdoms);
     OA_CHECK(pills(missing) == 0);
     OA_CHECK(says(missing, "EXPANSIONS") && says(missing, "No expansion is installed."));
     OA_CHECK(lib::press_expansion(kingdoms, iron).kind == lib::ContentPressKind::none);
+    OA_CHECK(!has_control(missing, "library.active.change"));
+    OA_CHECK(lines_of(kingdoms).row == "Needs Iron Plague · not installed");
+    OA_CHECK(lines_of(kingdoms).expansions == "Iron Plague: not installed");
+    OA_CHECK(lines_of(kingdoms).blocks_play && lines_of(kingdoms).turn_on.empty());
 }
 
 /// A running game with none of the rows is the game the lists are for: a mod

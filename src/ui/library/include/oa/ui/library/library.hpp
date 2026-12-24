@@ -2066,8 +2066,12 @@ struct ActiveContent {
     /// under the pills: "The command line chose this run's mod, which needs
     /// Campaign." It names every locked pill. Empty when none is locked.
     std::string lock{};
-    /// CHANGE… takes a press. Off during a match, while `--content` locked the
-    /// run, and while the command line chose the mod.
+    /// The tile has CHANGE…. A game that plays what its folder holds
+    /// (ContentSnapshot::fixed) has no other base game to choose here.
+    bool change_offered{true};
+    /// CHANGE… takes a press. Off while it is not offered, during a match,
+    /// while `--content` locked the run, and while the command line chose the
+    /// mod.
     bool change_enabled{true};
 };
 

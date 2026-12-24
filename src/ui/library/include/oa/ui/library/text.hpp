@@ -399,7 +399,8 @@ inline constexpr std::string_view needs_engine_short = "OA {range}";
 inline constexpr std::string_view needs_mutator_missing = "{name} {range}: not installed";
 /// A prerequisite an installed mutator meets, when it names a version range.
 inline constexpr std::string_view needs_mutator_met = "{name} {range} ✓";
-/// A prerequisite with no version range that no installed mutator meets.
+/// A prerequisite with no version range that no installed mutator meets, and
+/// an expansion that is not installed in a game that cannot turn one on.
 inline constexpr std::string_view needs_mutator_missing_name = "{name}: not installed";
 inline constexpr std::string_view hacks_counts = "{game} change the game · {view} view only";
 inline constexpr std::string_view hacks_counts_short = "{game} game · {view} view";
@@ -908,6 +909,8 @@ inline constexpr std::string_view name_met = "{name} ✓";
 inline constexpr std::string_view name_off = "{name} off";
 inline constexpr std::string_view needs_which_off = "Needs {name}, which is off";
 inline constexpr std::string_view needs_which_are_off = "Needs {names}, which are off";
+/// In a game that cannot turn an expansion on (ContentSnapshot::fixed).
+inline constexpr std::string_view needs_not_installed = "Needs {names} · not installed";
 inline constexpr std::string_view needs_which_on = "Needs {name} · on";
 inline constexpr std::string_view needs_which_are_on = "Needs {names} · on";
 inline constexpr std::string_view for_demo_only = "For the Total Annihilation demo only";

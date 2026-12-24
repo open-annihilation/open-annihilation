@@ -400,6 +400,7 @@ inline constexpr std::string_view interface_words[] = {
     words::name_off,
     words::needs_which_off,
     words::needs_which_are_off,
+    words::needs_not_installed,
     words::needs_which_on,
     words::needs_which_are_on,
     words::for_demo_only,

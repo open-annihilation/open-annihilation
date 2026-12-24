@@ -634,7 +634,9 @@ recordings, or has none on Core Prime, clears `export_offered` or
     hint. A game that plays every expansion it has sets
     `ContentSnapshot::fixed`: the tile shows only those that are on, filled
     and without a press, and says they are always on, or that none is
-    installed. No pill is locked during a game, while `--content` named the
+    installed. The base game tile then has no Change…, and a package that
+    needs an expansion that is not there says "Needs Iron Plague · not
+    installed", with no Turn on. No pill is locked during a game, while `--content` named the
     choice or while the mod is chosen in the game. The mod tile has a large badge, the name,
     the version and revision and the author, with Playing as a pill on the
     title's line at the top right, or No Mod with an em dash and "Total
