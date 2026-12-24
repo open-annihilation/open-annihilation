@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The frame policy over two games' traits: one that draws a battle at any
-// size, and one whose battle is at least 640x480, at most 2048 on a side and
-// keeps a phone's size. The battle's frame for the sizes a window shows, for
+// size, and one whose battle is at least 640x480 and at most 2048 on a side.
+// The battle's frame for the sizes a window shows, for
 // --resolution, for a phone and for a window the player resized; the sizes a
 // scripted battle takes; and how the window opens from the stored
 // size, the remembered place and --resolution, which stores nothing. The
@@ -31,12 +31,11 @@ using Size = oa::platform::display_modes::Size;
 constexpr app::FramePolicy any_size{{.menu_canvas = {640, 480}}};
 
 /// A game whose battle is 640x480 art placed in a larger frame, drawn into
-/// one texture of at most 2048 a side, and played on phones.
+/// one texture of at most 2048 a side.
 constexpr app::FramePolicy held{{
     .menu_canvas = {640, 480},
     .min_frame = Size{640, 480},
     .longest_side = 2048,
-    .phone_sizes_allowed = true,
 }};
 
 /// The place of an 800x600 window on the dummy driver's display.
@@ -65,55 +64,39 @@ app::FrameStartInputs start_in(const Profile& profile) {
 
 void test_battle_frame() {
     // The sizes a window shows are the battle's own.
-    OA_CHECK((held.battle_frame({640, 480}, {}, {}) == Size{640, 480}));
-    OA_CHECK((held.battle_frame({1024, 768}, {}, {}) == Size{1024, 768}));
-    OA_CHECK((held.battle_frame({1920, 1080}, {}, {}) == Size{1920, 1080}));
+    OA_CHECK((held.battle_frame({640, 480}, {}) == Size{640, 480}));
+    OA_CHECK((held.battle_frame({1024, 768}, {}) == Size{1024, 768}));
+    OA_CHECK((held.battle_frame({1920, 1080}, {}) == Size{1920, 1080}));
     // Past the longest side the frame keeps its shape.
-    OA_CHECK((held.battle_frame({2560, 1440}, {}, {}) == Size{2048, 1152}));
-    OA_CHECK((held.battle_frame({3840, 2160}, {}, {}) == Size{2048, 1152}));
-    OA_CHECK((held.battle_frame({1440, 2560}, {}, {}) == Size{1152, 2048}));
-    // A smaller window still draws the smallest frame, a side at a time.
-    OA_CHECK((held.battle_frame({500, 400}, {}, {}) == Size{640, 480}));
-    OA_CHECK((held.battle_frame({800, 400}, {}, {}) == Size{800, 480}));
+    OA_CHECK((held.battle_frame({2560, 1440}, {}) == Size{2048, 1152}));
+    OA_CHECK((held.battle_frame({3840, 2160}, {}) == Size{2048, 1152}));
+    OA_CHECK((held.battle_frame({1440, 2560}, {}) == Size{1152, 2048}));
+    // A smaller window's frame keeps the window's shape, grown until the
+    // art fits: a phone's either way up, a window short of it by a pixel and
+    // one short of it on both sides.
+    OA_CHECK((held.battle_frame({852, 393}, {}) == Size{1040, 480}));
+    OA_CHECK((held.battle_frame({393, 852}, {}) == Size{640, 1387}));
+    OA_CHECK((held.battle_frame({800, 479}, {}) == Size{801, 480}));
+    OA_CHECK((held.battle_frame({639, 480}, {}) == Size{640, 480}));
+    OA_CHECK((held.battle_frame({500, 400}, {}) == Size{640, 512}));
+    OA_CHECK((held.battle_frame({320, 240}, {}) == Size{640, 480}));
+    // Of a strip so long that the art would need more than the longest side,
+    // the smallest side is kept.
+    OA_CHECK((held.battle_frame({4000, 100}, {}) == Size{2048, 480}));
     // No window and nothing stored is the smallest frame.
-    OA_CHECK((held.battle_frame({}, {}, {}) == Size{640, 480}));
+    OA_CHECK((held.battle_frame({}, {}) == Size{640, 480}));
 
     // A game without limits draws at the size it is given.
-    OA_CHECK((any_size.battle_frame({2560, 1440}, {}, {}) == Size{2560, 1440}));
-    OA_CHECK((any_size.battle_frame({500, 400}, {}, {}) == Size{500, 400}));
-    OA_CHECK((any_size.battle_frame({}, {}, {}) == Size{}));
-    OA_CHECK((any_size.battle_frame({852, 393}, Size{852, 393}, {}) == Size{852, 393}));
+    OA_CHECK((any_size.battle_frame({2560, 1440}, {}) == Size{2560, 1440}));
+    OA_CHECK((any_size.battle_frame({500, 400}, {}) == Size{500, 400}));
+    OA_CHECK((any_size.battle_frame({}, {}) == Size{}));
+    OA_CHECK((any_size.battle_frame({852, 393}, {}) == Size{852, 393}));
 
     // --resolution wins over the size shown, and is held as any other.
-    OA_CHECK((held.battle_frame({1024, 768}, {}, Size{800, 600}) == Size{800, 600}));
-    OA_CHECK((held.battle_frame({1024, 768}, {}, Size{3840, 2160}) == Size{2048, 1152}));
-    OA_CHECK((any_size.battle_frame({1024, 768}, {}, Size{800, 600}) == Size{800, 600}));
-
-    // A battle launched at a phone's size keeps it, whatever the window is.
-    OA_CHECK((held.battle_frame({852, 393}, Size{852, 393}, {}) == Size{852, 393}));
-    OA_CHECK((held.battle_frame({1024, 768}, Size{852, 393}, {}) == Size{852, 393}));
-    OA_CHECK((held.battle_frame({640, 480}, Size{393, 852}, {}) == Size{393, 852}));
-    // 800x479 is no phone's, and a launch that names no size is none.
-    OA_CHECK((held.battle_frame({800, 479}, Size{800, 479}, {}) == Size{800, 480}));
-    OA_CHECK((held.battle_frame({1024, 768}, Size{}, {}) == Size{1024, 768}));
-    // Without the phone exception the smallest frame holds.
-    app::FramePolicy tablet = held;
-    tablet.traits.phone_sizes_allowed = false;
-    OA_CHECK((tablet.battle_frame({852, 393}, Size{852, 393}, {}) == Size{852, 480}));
-}
-
-void test_phone_sizes() {
-    OA_CHECK(app::phone_battle_size(852, 393));
-    OA_CHECK(app::phone_battle_size(393, 852));
-    OA_CHECK(app::phone_battle_size(786, 393));
-    OA_CHECK(app::phone_battle_size(932, 430));
-    // Under twice as long as it is short.
-    OA_CHECK(!app::phone_battle_size(785, 393));
-    // Too short, and a tablet's short side.
-    OA_CHECK(!app::phone_battle_size(852, 392));
-    OA_CHECK(!app::phone_battle_size(800, 479));
-    OA_CHECK(!app::phone_battle_size(640, 480));
-    OA_CHECK(!app::phone_battle_size(1024, 460));
+    OA_CHECK((held.battle_frame({1024, 768}, Size{800, 600}) == Size{800, 600}));
+    OA_CHECK((held.battle_frame({1024, 768}, Size{3840, 2160}) == Size{2048, 1152}));
+    OA_CHECK((any_size.battle_frame({1024, 768}, Size{800, 600}) == Size{800, 600}));
+    OA_CHECK((held.battle_frame({1024, 768}, Size{852, 393}) == Size{1040, 480}));
 }
 
 void test_scripted_battle_sizes() {
@@ -125,7 +108,7 @@ void test_scripted_battle_sizes() {
     OA_CHECK(!held.scripted_battle_allowed(640, 2049));
     OA_CHECK(!held.scripted_battle_allowed(639, 480));
     OA_CHECK(!held.scripted_battle_allowed(640, 479));
-    OA_CHECK(held.scripted_battle_allowed(852, 393));
+    OA_CHECK(!held.scripted_battle_allowed(852, 393));
     OA_CHECK(!held.scripted_battle_allowed(800, 479));
     OA_CHECK(!held.scripted_battle_allowed(700, 450));
     OA_CHECK(!held.scripted_battle_allowed(0, 480));
@@ -228,13 +211,12 @@ void test_resolution_stores_nothing() {
     // The battle is drawn at that size, though the window is resized.
     const Size shown = app::shown_frame_size(window.get(), full_screen);
     OA_CHECK((shown == Size{800, 500}));
-    OA_CHECK((held.battle_frame(shown, {}, inputs.resolution) == Size{800, 500}));
+    OA_CHECK((held.battle_frame(shown, inputs.resolution) == Size{800, 500}));
     OA_CHECK(SDL_SetWindowSize(window.get(), 900, 700));
     OA_CHECK(SDL_SyncWindow(window.get()));
     OA_CHECK(
-        (held.battle_frame(
-             app::shown_frame_size(window.get(), full_screen), {}, inputs.resolution
-         ) == Size{800, 500})
+        (held.battle_frame(app::shown_frame_size(window.get(), full_screen), inputs.resolution) ==
+         Size{800, 500})
     );
 }
 
@@ -249,16 +231,15 @@ void test_resized_window() {
     app::FullScreenSwitch full_screen;
     app::take_start_screen(window.get(), full_screen, request, start);
     OA_CHECK(
-        (held.battle_frame(app::shown_frame_size(window.get(), full_screen), {}, {}) ==
-         Size{800, 600})
+        (held.battle_frame(app::shown_frame_size(window.get(), full_screen), {}) == Size{800, 600})
     );
 
     // The size the window has now wins over the size stored.
     OA_CHECK(SDL_SetWindowSize(window.get(), 900, 700));
     OA_CHECK(SDL_SyncWindow(window.get()));
     const Size shown = app::shown_frame_size(window.get(), full_screen);
-    OA_CHECK((held.battle_frame(shown, {}, {}) == Size{900, 700}));
-    OA_CHECK((any_size.battle_frame(shown, {}, {}) == Size{900, 700}));
+    OA_CHECK((held.battle_frame(shown, {}) == Size{900, 700}));
+    OA_CHECK((any_size.battle_frame(shown, {}) == Size{900, 700}));
 }
 
 } // namespace
@@ -266,7 +247,6 @@ void test_resized_window() {
 int main() {
     OA_CHECK(SDL_Init(SDL_INIT_VIDEO));
     test_battle_frame();
-    test_phone_sizes();
     test_scripted_battle_sizes();
     test_window_start();
     test_resolution_stores_nothing();

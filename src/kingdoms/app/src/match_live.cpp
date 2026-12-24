@@ -9,6 +9,7 @@
 #include "loading.hpp"
 #include "menu_controls.hpp"
 #include "picture_pace.hpp"
+#include "runtime_camera.hpp"
 
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/app/finish.hpp"
@@ -22,6 +23,7 @@
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -146,6 +148,41 @@ std::span<const formats::gui::Widget> battle_panels(const LiveBattle& battle, bo
     if (over)
         return {state.exit_menu ? &state.exit_root : &state.pause_root, 1};
     return state.drawn_panels;
+}
+
+BattleTouch battle_touch_at(const LiveBattle& battle, int32_t x, int32_t y) {
+    BattleTouch found{};
+    if (!battle.state)
+        return found;
+    const auto& state = *battle.state;
+    constexpr uint8_t placement = 14;
+    found.placing = state.game.order_mode == placement;
+    const auto& field = battle_screen_area(state);
+    found.on_panel = state.network_box() != nullptr || x < field.x1 || x > field.x2 ||
+                     y < field.y1 || y > field.y2;
+    const auto holds = [&](const formats::gui::Widget& widget) {
+        return x >= widget.x && x < widget.x + widget.width && y >= widget.y &&
+               y < widget.y + widget.height;
+    };
+    const auto raise = [&](int32_t top) {
+        found.floor = found.floor == 0 ? top : std::min(found.floor, top);
+    };
+    for (const auto& panel : state.drawn_panels) {
+        if (!panel.enabled)
+            continue;
+        if (!same_name(panel.name.text, "BuildMenu")) {
+            if (same_name(panel.name.text, "BottomBar"))
+                raise(panel.y);
+            found.on_panel = found.on_panel || holds(panel);
+            continue;
+        }
+        // The build menu keeps an empty row over a full one, so its buttons say where it is.
+        for (const auto& button : panel.children) {
+            raise(button.y);
+            found.on_panel = found.on_panel || holds(button);
+        }
+    }
+    return found;
 }
 
 BattleInformation battle_information(const LiveBattle& battle) {

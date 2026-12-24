@@ -37,7 +37,8 @@ against it; the drawing reads both. The gamepad dispatcher writes
   usual ones (`labels`, the first row naming a control), the orders the
   first rail slots are labelled with (`phone_orders`), whether the ring may
   open anywhere inside the safe area or only on the battlefield
-  (`ring_area`), and an optional `DesignTable`. `default_profile` is the
+  (`ring_area`), how many of the phone menu's items the game has
+  (`phone_menu_items`), and an optional `DesignTable`. `default_profile` is the
   ring, labels and computed layouts this page describes, and what a
   viewport and a state hold until the caller sets its own.
 - A `DesignTable` holds fixed places measured on a design canvas: a
@@ -49,6 +50,10 @@ against it; the drawing reads both. The gamepad dispatcher writes
   canvas, the smaller of across and down, at most the table's largest
   scale, each length truncated. A rectangle whose design column is the
   table's anchored column or more keeps its distance from the right edge.
+  A screen's `lifted_row` names its lower controls: those that start at
+  that design row or below it move up together, as far as the lowest needs
+  to stay above `Viewport::design_floor`. SPEED's sheet and the phone
+  menu's open beside their buttons, on the side with room.
   A left hand mirrors the controls across the window and leaves the
   regions. The rings, the leave-out of covered controls and the tip are
   the computed layouts' own.

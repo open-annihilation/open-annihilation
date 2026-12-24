@@ -1730,7 +1730,7 @@ Ticks run: 3000 of 3000.
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_touch_overlays.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
     if(TEST native-kingdoms-touch-overlays)
-      set_tests_properties(native-kingdoms-touch-overlays PROPERTIES TIMEOUT 600)
+      set_tests_properties(native-kingdoms-touch-overlays PROPERTIES TIMEOUT 600 PROCESSORS 4)
     endif()
     # Play the Machine's room: colours, teams, sides, the unit limit, maps and Play.
     oa_add_kingdoms_native_check(native-kingdoms-battle-room ${Python3_EXECUTABLE}

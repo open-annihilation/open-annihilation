@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Every place, in order, of Kingdoms' tablet, phone and pad screens on the
-// shared touch HUD, in both hands; the order ring, the shared pad map, and
-// the commands the overlay asks the battle to run.
+// shared touch HUD, in both hands, clear of the build buttons; the order
+// ring, the shared pad map, a finger's gestures, the sheets, and what the
+// overlay asks the battle to do.
 #include "oa/kingdoms/ui/touch.hpp"
 
 #include "oa/test/check.hpp"
@@ -13,6 +14,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -24,6 +26,7 @@ using oa::kingdoms::ui::touch::Decision;
 using oa::kingdoms::ui::touch::Effect;
 using oa::kingdoms::ui::touch::Mark;
 using oa::kingdoms::ui::touch::Overlay;
+using oa::kingdoms::ui::touch::Step;
 using oa::kingdoms::ui::touch::View;
 
 const hud::ControlRect* find(const hud::Frame& frame, hud::Control control, uint8_t index = 0) {
@@ -44,10 +47,42 @@ void expect_rect(const hud::Rect& rect, int x, int y, int w, int h) {
     OA_CHECK(rect.height == h);
 }
 
+/// The hold delay these presses are timed by, in milliseconds.
+constexpr uint32_t delay = 350;
+/// The row of the bottom bar's top at 480 rows, and the height of a row of build buttons.
+constexpr int bar_top = 431;
+constexpr int build_row = 48;
+
 Overlay laid(int width, int height, bool finger, bool pad_on, bool left = false) {
     Overlay overlay{};
-    const View view{width, height, left, finger, pad_on, "veringame"};
+    const View view{
+        .width = width,
+        .height = height,
+        .left_handed = left,
+        .finger = finger,
+        .pad = pad_on,
+        .faction = "veringame"
+    };
     oa::kingdoms::ui::touch::refresh(overlay, view);
+    return overlay;
+}
+
+/// Returns what the game lays a phone's battle out on: an 852 by 393 window's frame, whose
+/// shorter side is as long as a tablet's.
+View phone_view(bool left = false) {
+    return {
+        .width = 1040,
+        .height = 480,
+        .left_handed = left,
+        .finger = true,
+        .faction = "veringame",
+        .phone = true
+    };
+}
+
+Overlay laid_phone(bool left = false) {
+    Overlay overlay{};
+    oa::kingdoms::ui::touch::refresh(overlay, phone_view(left));
     return overlay;
 }
 
@@ -72,14 +107,14 @@ constexpr std::array<Place, 15> tablet_places{{
     {hud::Control::centre, 0, {8, 136, 56, 28}, "MONARCH"},
     {hud::Control::follow, 0, {8, 168, 56, 28}, "FOLLOW"},
     {hud::Control::next_unit, 0, {8, 200, 56, 28}, "NEXT"},
-    {hud::Control::times_five, 0, {448, 271, 56, 28}, "x5"},
-    {hud::Control::clear, 0, {448, 303, 56, 28}, "CLEAR"},
-    {hud::Control::add, 0, {448, 335, 56, 28}, "ADD"},
-    {hud::Control::queue, 0, {448, 367, 56, 28}, "QUEUE"},
-    {hud::Control::group_chip, 1, {72, 397, 48, 28}, nullptr},
-    {hud::Control::group_chip, 2, {124, 397, 48, 28}, nullptr},
-    {hud::Control::group_chip, 3, {176, 397, 48, 28}, nullptr},
-    {hud::Control::group_store, 0, {228, 397, 56, 28}, "STORE"},
+    {hud::Control::times_five, 0, {448, 255, 56, 28}, "x5"},
+    {hud::Control::clear, 0, {448, 287, 56, 28}, "CLEAR"},
+    {hud::Control::add, 0, {448, 319, 56, 28}, "ADD"},
+    {hud::Control::queue, 0, {448, 351, 56, 28}, "QUEUE"},
+    {hud::Control::group_chip, 1, {72, 351, 48, 28}, nullptr},
+    {hud::Control::group_chip, 2, {124, 351, 48, 28}, nullptr},
+    {hud::Control::group_chip, 3, {176, 351, 48, 28}, nullptr},
+    {hud::Control::group_store, 0, {228, 351, 56, 28}, "STORE"},
 }};
 /// The tablet screen in a 640 by 480 window, left-handed, at 1000 thousandths.
 constexpr std::array<Place, 15> tablet_left_places{{
@@ -90,14 +125,14 @@ constexpr std::array<Place, 15> tablet_left_places{{
     {hud::Control::centre, 0, {576, 136, 56, 28}, "MONARCH"},
     {hud::Control::follow, 0, {576, 168, 56, 28}, "FOLLOW"},
     {hud::Control::next_unit, 0, {576, 200, 56, 28}, "NEXT"},
-    {hud::Control::times_five, 0, {136, 271, 56, 28}, "x5"},
-    {hud::Control::clear, 0, {136, 303, 56, 28}, "CLEAR"},
-    {hud::Control::add, 0, {136, 335, 56, 28}, "ADD"},
-    {hud::Control::queue, 0, {136, 367, 56, 28}, "QUEUE"},
-    {hud::Control::group_chip, 1, {520, 397, 48, 28}, nullptr},
-    {hud::Control::group_chip, 2, {468, 397, 48, 28}, nullptr},
-    {hud::Control::group_chip, 3, {416, 397, 48, 28}, nullptr},
-    {hud::Control::group_store, 0, {356, 397, 56, 28}, "STORE"},
+    {hud::Control::times_five, 0, {136, 255, 56, 28}, "x5"},
+    {hud::Control::clear, 0, {136, 287, 56, 28}, "CLEAR"},
+    {hud::Control::add, 0, {136, 319, 56, 28}, "ADD"},
+    {hud::Control::queue, 0, {136, 351, 56, 28}, "QUEUE"},
+    {hud::Control::group_chip, 1, {520, 351, 48, 28}, nullptr},
+    {hud::Control::group_chip, 2, {468, 351, 48, 28}, nullptr},
+    {hud::Control::group_chip, 3, {416, 351, 48, 28}, nullptr},
+    {hud::Control::group_store, 0, {356, 351, 56, 28}, "STORE"},
 }};
 /// The tablet screen in a 1920 by 1080 window, at 2000 thousandths.
 constexpr std::array<Place, 15> tablet_wide_places{{
@@ -108,58 +143,56 @@ constexpr std::array<Place, 15> tablet_wide_places{{
     {hud::Control::centre, 0, {16, 272, 112, 56}, "MONARCH"},
     {hud::Control::follow, 0, {16, 336, 112, 56}, "FOLLOW"},
     {hud::Control::next_unit, 0, {16, 400, 112, 56}, "NEXT"},
-    {hud::Control::times_five, 0, {1536, 542, 112, 56}, "x5"},
-    {hud::Control::clear, 0, {1536, 606, 112, 56}, "CLEAR"},
-    {hud::Control::add, 0, {1536, 670, 112, 56}, "ADD"},
-    {hud::Control::queue, 0, {1536, 734, 112, 56}, "QUEUE"},
-    {hud::Control::group_chip, 1, {144, 794, 96, 56}, nullptr},
-    {hud::Control::group_chip, 2, {248, 794, 96, 56}, nullptr},
-    {hud::Control::group_chip, 3, {352, 794, 96, 56}, nullptr},
-    {hud::Control::group_store, 0, {456, 794, 112, 56}, "STORE"},
+    {hud::Control::times_five, 0, {1536, 510, 112, 56}, "x5"},
+    {hud::Control::clear, 0, {1536, 574, 112, 56}, "CLEAR"},
+    {hud::Control::add, 0, {1536, 638, 112, 56}, "ADD"},
+    {hud::Control::queue, 0, {1536, 702, 112, 56}, "QUEUE"},
+    {hud::Control::group_chip, 1, {144, 702, 96, 56}, nullptr},
+    {hud::Control::group_chip, 2, {248, 702, 96, 56}, nullptr},
+    {hud::Control::group_chip, 3, {352, 702, 96, 56}, nullptr},
+    {hud::Control::group_store, 0, {456, 702, 112, 56}, "STORE"},
 }};
-/// The phone screen in a 852 by 393 window, at 818 thousandths.
-constexpr std::array<Place, 13> phone_places{{
-    {hud::Control::build_drawer, 0, {777, 132, 68, 22}, nullptr},
-    {hud::Control::queue, 0, {777, 158, 68, 22}, "QUEUE"},
-    {hud::Control::add, 0, {777, 184, 68, 22}, "ADD"},
-    {hud::Control::clear, 0, {777, 211, 68, 22}, "CLEAR"},
-    {hud::Control::order_slot, 0, {6, 80, 52, 27}, "MOVE"},
-    {hud::Control::order_slot, 1, {6, 112, 52, 27}, "ATTACK"},
-    {hud::Control::order_slot, 2, {6, 145, 52, 27}, "PATROL"},
-    {hud::Control::order_slot, 3, {6, 178, 52, 27}, "GUARD"},
-    {hud::Control::order_slot, 4, {6, 211, 52, 27}, "STOP"},
-    {hud::Control::order_slot, 5, {6, 243, 52, 27}, "HEAL"},
-    {hud::Control::more, 0, {6, 276, 52, 27}, "MORE"},
-    {hud::Control::pause, 0, {713, 80, 57, 14}, "PAUSE"},
-    {hud::Control::menu, 0, {713, 98, 57, 14}, "MENU"},
+/// The phone screen in the frame of an 852 by 393 window, at 1000 thousandths.
+constexpr std::array<Place, 12> phone_places{{
+    {hud::Control::queue, 0, {820, 196, 84, 42}, "QUEUE"},
+    {hud::Control::add, 0, {820, 243, 84, 42}, "ADD"},
+    {hud::Control::clear, 0, {820, 290, 84, 42}, "CLEAR"},
+    {hud::Control::order_slot, 0, {8, 8, 64, 42}, "MOVE"},
+    {hud::Control::order_slot, 1, {8, 55, 64, 42}, "ATTACK"},
+    {hud::Control::order_slot, 2, {8, 102, 64, 42}, "PATROL"},
+    {hud::Control::order_slot, 3, {8, 149, 64, 42}, "GUARD"},
+    {hud::Control::order_slot, 4, {8, 196, 64, 42}, "STOP"},
+    {hud::Control::order_slot, 5, {8, 243, 64, 42}, "HEAL"},
+    {hud::Control::more, 0, {8, 290, 64, 42}, "MORE"},
+    {hud::Control::pause, 0, {820, 55, 84, 42}, "PAUSE"},
+    {hud::Control::menu, 0, {820, 8, 84, 42}, "MENU"},
 }};
-/// The phone screen in a 852 by 393 window, left-handed, at 818 thousandths.
-constexpr std::array<Place, 13> phone_left_places{{
-    {hud::Control::build_drawer, 0, {7, 132, 68, 22}, nullptr},
-    {hud::Control::queue, 0, {7, 158, 68, 22}, "QUEUE"},
-    {hud::Control::add, 0, {7, 184, 68, 22}, "ADD"},
-    {hud::Control::clear, 0, {7, 211, 68, 22}, "CLEAR"},
-    {hud::Control::order_slot, 0, {794, 80, 52, 27}, "MOVE"},
-    {hud::Control::order_slot, 1, {794, 112, 52, 27}, "ATTACK"},
-    {hud::Control::order_slot, 2, {794, 145, 52, 27}, "PATROL"},
-    {hud::Control::order_slot, 3, {794, 178, 52, 27}, "GUARD"},
-    {hud::Control::order_slot, 4, {794, 211, 52, 27}, "STOP"},
-    {hud::Control::order_slot, 5, {794, 243, 52, 27}, "HEAL"},
-    {hud::Control::more, 0, {794, 276, 52, 27}, "MORE"},
-    {hud::Control::pause, 0, {82, 80, 57, 14}, "PAUSE"},
-    {hud::Control::menu, 0, {82, 98, 57, 14}, "MENU"},
+/// The phone screen in the frame of an 852 by 393 window, left-handed, at 1000 thousandths.
+constexpr std::array<Place, 12> phone_left_places{{
+    {hud::Control::queue, 0, {136, 196, 84, 42}, "QUEUE"},
+    {hud::Control::add, 0, {136, 243, 84, 42}, "ADD"},
+    {hud::Control::clear, 0, {136, 290, 84, 42}, "CLEAR"},
+    {hud::Control::order_slot, 0, {968, 8, 64, 42}, "MOVE"},
+    {hud::Control::order_slot, 1, {968, 55, 64, 42}, "ATTACK"},
+    {hud::Control::order_slot, 2, {968, 102, 64, 42}, "PATROL"},
+    {hud::Control::order_slot, 3, {968, 149, 64, 42}, "GUARD"},
+    {hud::Control::order_slot, 4, {968, 196, 64, 42}, "STOP"},
+    {hud::Control::order_slot, 5, {968, 243, 64, 42}, "HEAL"},
+    {hud::Control::more, 0, {968, 290, 64, 42}, "MORE"},
+    {hud::Control::pause, 0, {136, 55, 84, 42}, "PAUSE"},
+    {hud::Control::menu, 0, {136, 8, 84, 42}, "MENU"},
 }};
 /// The pad HUD in a 640 by 480 window, at 1000 thousandths.
 constexpr std::array<Place, 3> pad_places{{
-    {hud::Control::queue, 0, {8, 397, 70, 28}, "QUEUE"},
-    {hud::Control::add, 0, {82, 397, 62, 28}, "ADD"},
-    {hud::Control::force, 0, {148, 397, 72, 28}, "FORCE"},
+    {hud::Control::queue, 0, {8, 351, 70, 28}, "QUEUE"},
+    {hud::Control::add, 0, {82, 351, 62, 28}, "ADD"},
+    {hud::Control::force, 0, {148, 351, 72, 28}, "FORCE"},
 }};
 /// The pad HUD in a 640 by 480 window, left-handed, at 1000 thousandths.
 constexpr std::array<Place, 3> pad_left_places{{
-    {hud::Control::queue, 0, {562, 397, 70, 28}, "QUEUE"},
-    {hud::Control::add, 0, {496, 397, 62, 28}, "ADD"},
-    {hud::Control::force, 0, {420, 397, 72, 28}, "FORCE"},
+    {hud::Control::queue, 0, {562, 351, 70, 28}, "QUEUE"},
+    {hud::Control::add, 0, {496, 351, 62, 28}, "ADD"},
+    {hud::Control::force, 0, {420, 351, 72, 28}, "FORCE"},
 }};
 
 /// Checks that an overlay holds exactly these controls, in this order, with these texts.
@@ -220,21 +253,21 @@ void tablet_uses_the_design_places() {
 }
 
 void phone_and_pad_use_their_screens() {
-    const Overlay phone = laid(852, 393, true, false);
+    const Overlay phone = laid_phone();
     OA_CHECK(std::strcmp(phone.screen, "oa_touch_phone") == 0);
-    OA_CHECK(phone.scale_milli == 818);
+    OA_CHECK(phone.scale_milli == 1000);
     expect_places(phone, phone_places);
-    expect_rect(phone.frame.minimap, 777, 81, 68, 45);
-    expect_rect(phone.frame.status, 122, 80, 245, 14);
-    OA_CHECK(phone.frame.side_panel.width == 0);
-    OA_CHECK(phone.frame.bottom_bar.width == 0);
+    // The match draws its own minimap and side panel, whole.
+    OA_CHECK(phone.frame.minimap.width == 0);
+    OA_CHECK(phone.frame.status.width == 0);
+    expect_rect(phone.frame.side_panel, 912, 128, 128, 352);
+    expect_rect(phone.frame.bottom_bar, 0, 431, 512, 49);
     OA_CHECK(find(phone.frame, hud::Control::select_menu) == nullptr);
+    // The window says what a phone is, not the frame, which is the same for a tablet's.
+    OA_CHECK(std::strcmp(laid(1040, 480, true, false).screen, "oa_touch_tablet") == 0);
 
-    // A left hand mirrors the controls. The minimap and the status pill stay.
-    const Overlay phone_left = laid(852, 393, true, false, true);
-    expect_places(phone_left, phone_left_places);
-    expect_rect(phone_left.frame.minimap, 777, 81, 68, 45);
-    expect_rect(phone_left.frame.status, 122, 80, 245, 14);
+    // A left hand mirrors the controls.
+    expect_places(laid_phone(true), phone_left_places);
 
     const Overlay deck = laid(640, 480, false, true);
     OA_CHECK(std::strcmp(deck.screen, "oa_pad_hud") == 0);
@@ -344,14 +377,19 @@ void commands_and_events_follow_the_installed_table() {
             oa::kingdoms::ui::touch::command_for(hud::Control::group_chip, 1), "RetrieveSquad 1"
         ) == 0
     );
-    OA_CHECK(
-        oa::kingdoms::ui::touch::command_for(
-            hud::Control::radial_item, static_cast<uint8_t>(hud::RadialItem::cloak)
-        ) != nullptr
-    );
+    // The installed table has both under UnitCommand.
+    const auto of_ring = [](hud::RadialItem item) {
+        return oa::kingdoms::ui::touch::command_for(
+            hud::Control::radial_item, static_cast<uint8_t>(item)
+        );
+    };
+    OA_CHECK(std::strcmp(of_ring(hud::RadialItem::cloak), "UnitCommand ToggleCloak") == 0);
+    OA_CHECK(std::strcmp(of_ring(hud::RadialItem::special), "UnitCommand SpecialWeapon") == 0);
     OA_CHECK(oa::kingdoms::ui::touch::command_for(hud::Control::info, 0) == nullptr);
     OA_CHECK(oa::kingdoms::ui::touch::command_for(hud::Control::select_menu, 0) == nullptr);
+    // SPEED and CHAT open something of their own.
     OA_CHECK(oa::kingdoms::ui::touch::command_for(hud::Control::speed, 0) == nullptr);
+    OA_CHECK(oa::kingdoms::ui::touch::command_for(hud::Control::chat, 0) == nullptr);
     OA_CHECK(!oa::kingdoms::ui::touch::pinch_zooms());
 
     Overlay finger_only = laid(640, 480, true, false);
@@ -381,7 +419,9 @@ void commands_and_events_follow_the_installed_table() {
     OA_CHECK(force.control);
     const Decision groups = oa::kingdoms::ui::touch::on_key(overlay, 1073741931, true);
     OA_CHECK(groups.effect == Effect::consume);
-    oa::kingdoms::ui::touch::refresh(overlay, View{640, 480, false, false, true, "veringame"});
+    oa::kingdoms::ui::touch::refresh(
+        overlay, View{.width = 640, .height = 480, .pad = true, .faction = "veringame"}
+    );
     OA_CHECK(overlay.hud.pad.group_ring.has_value());
     (void)oa::kingdoms::ui::touch::on_key(overlay, 1073741931, false);
 
@@ -429,8 +469,6 @@ constexpr int left_shoulder = 9;
 constexpr int right_shoulder = 10;
 /// The grip that is FORCE, as the key Steam Input reports.
 constexpr int32_t force_grip = 1073741929;
-/// The hold delay these presses are timed by, in milliseconds.
-constexpr uint32_t delay = 350;
 
 /// Offers a button to a screen over the battle, then gives it to the overlay.
 pad::Action offer(Overlay& overlay, int button, bool down, uint64_t now) {
@@ -476,8 +514,461 @@ void view_has_a_tap_and_holds_a_layer() {
     OA_CHECK(offer(overlay, left_shoulder, true, 5010) == pad::Action::keys_overlay);
 }
 
+/// Checks that nothing of a screen lies over the build buttons, however many rows they fill:
+/// a row fills up from the left, over the bottom bar.
+void nothing_lies_over_the_build_buttons() {
+    struct Screen {
+        const char* name{};
+        View view{};
+        int rows{}; ///< the most rows it makes way for
+    };
+
+    const auto tablet = [](int width, int height, bool left) {
+        return View{
+            .width = width,
+            .height = height,
+            .left_handed = left,
+            .finger = true,
+            .faction = "veringame"
+        };
+    };
+    const View deck{.width = 640, .height = 480, .pad = true, .faction = "veringame"};
+    const std::array<Screen, 7> screens{{
+        {"tablet", tablet(640, 480, false), 3},
+        {"tablet, left", tablet(640, 480, true), 3},
+        {"tablet at 1280x800", tablet(1280, 800, false), 3},
+        {"tablet at 1920x1080", tablet(1920, 1080, false), 3},
+        {"pad", deck, 3},
+        {"phone", phone_view(), 2},
+        {"phone, left", phone_view(true), 2},
+    }};
+    for (const Screen& screen : screens) {
+        for (int rows = 0; rows <= screen.rows; ++rows) {
+            View view = screen.view;
+            view.floor = view.height - (480 - bar_top) - rows * build_row;
+            Overlay overlay{};
+            oa::kingdoms::ui::touch::refresh(overlay, view);
+            OA_CHECK(overlay.frame.control_count > 0);
+            for (uint8_t at = 0; at < overlay.frame.control_count; ++at) {
+                const hud::ControlRect& laid_out = overlay.frame.controls[at];
+                const bool clear = laid_out.rect.y + laid_out.rect.height <= view.floor;
+                if (!clear)
+                    std::fprintf(
+                        stderr,
+                        "%s, %d rows: control %d ends at %d, under %d\n",
+                        screen.name,
+                        rows,
+                        static_cast<int>(laid_out.control),
+                        laid_out.rect.y + laid_out.rect.height,
+                        view.floor
+                    );
+                OA_CHECK(clear);
+                for (uint8_t other = 0; other < at; ++other) {
+                    const hud::Rect& under = overlay.frame.controls[other].rect;
+                    const hud::Rect& over = laid_out.rect;
+                    OA_CHECK(
+                        over.x >= under.x + under.width || under.x >= over.x + over.width ||
+                        over.y >= under.y + under.height || under.y >= over.y + over.height
+                    );
+                }
+            }
+        }
+        // The first row moves nothing, so a selection does not shift the buttons.
+        View bar = screen.view;
+        bar.floor = bar.height - (480 - bar_top);
+        View row = bar;
+        row.floor -= build_row;
+        Overlay without{};
+        Overlay with{};
+        oa::kingdoms::ui::touch::refresh(without, bar);
+        oa::kingdoms::ui::touch::refresh(with, row);
+        for (uint8_t at = 0; at < without.frame.control_count; ++at)
+            OA_CHECK(without.frame.controls[at].rect.y == with.frame.controls[at].rect.y);
+    }
+}
+
+/// One player's touch of an overlay, with the time and what lies under the point.
+struct Hand {
+    Overlay overlay{};
+    View view{};
+
+    explicit Hand(const View& shown) : view(shown) {
+        view.now_ms = 1000;
+        view.hold_ms = delay;
+        oa::kingdoms::ui::touch::refresh(overlay, view);
+        hud::RadialAvailability orders{};
+        orders.orders.fill(true);
+        orders.special = orders.cloak = orders.type = true;
+        orders.orders[static_cast<std::size_t>(hud::Order::heal)] = false;
+        oa::kingdoms::ui::touch::set_orders(overlay, orders);
+    }
+
+    /// Gives one event as the game does, laid out before it and after it.
+    Decision finger(int phase, int x, int y, uint64_t which = 0) {
+        oa::kingdoms::ui::touch::refresh(overlay, view);
+        const Decision answer = oa::kingdoms::ui::touch::on_finger(overlay, phase, which, x, y);
+        oa::kingdoms::ui::touch::refresh(overlay, view);
+        return answer;
+    }
+
+    /// Presses a point, waits and lifts there. Returns what a button answered to the press, or the
+    /// battlefield's gesture on the lift.
+    Decision tap(int x, int y, uint64_t wait = 50) {
+        const Decision down = finger(1, x, y);
+        view.now_ms += wait;
+        const Decision up = finger(2, x, y);
+        view.now_ms += 1000;
+        // On the battlefield the press only brings the pointer there.
+        const bool field = down.effect == Effect::steps && down.steps[0].kind == Step::Kind::move;
+        return field || down.effect == Effect::none ? up : down;
+    }
+
+    /// Taps the middle of a laid-out control. Returns no effect where there is none.
+    Decision tap(hud::Control control, uint8_t index = 0) {
+        for (uint8_t at = 0; at < overlay.frame.control_count; ++at) {
+            const hud::ControlRect& laid_out = overlay.frame.controls[at];
+            if (laid_out.control == control && laid_out.index == index)
+                return tap(
+                    laid_out.rect.x + laid_out.rect.width / 2,
+                    laid_out.rect.y + laid_out.rect.height / 2
+                );
+        }
+        std::fprintf(stderr, "no control %d[%d]\n", static_cast<int>(control), index);
+        OA_CHECK(false);
+        return {};
+    }
+
+    /// Taps a wedge of the open ring.
+    Decision wedge(hud::RadialItem item) {
+        OA_CHECK(overlay.hud.radial.has_value());
+        if (!overlay.hud.radial)
+            return {};
+        const auto slot = hud::radial_slot(*overlay.hud.radial, item);
+        OA_CHECK(slot.has_value());
+        const hud::Point label = overlay.hud.radial->wedges[slot.value_or(0)].label;
+        return tap(label.x, label.y);
+    }
+};
+
+View tablet_view() {
+    return {.width = 640, .height = 480, .finger = true, .faction = "veringame"};
+}
+
+/// Tells whether a decision's steps are exactly these.
+bool steps_are(const Decision& decision, std::span<const Step> wanted) {
+    if (decision.effect != Effect::steps || decision.step_count != wanted.size())
+        return false;
+    for (std::size_t at = 0; at < wanted.size(); ++at) {
+        const Step& step = decision.steps[at];
+        const char* command = step.command == nullptr ? "" : step.command;
+        const char* named = wanted[at].command == nullptr ? "" : wanted[at].command;
+        if (step.kind != wanted[at].kind || step.x != wanted[at].x || step.y != wanted[at].y ||
+            step.double_click != wanted[at].double_click || std::strcmp(command, named) != 0)
+            return false;
+    }
+    return true;
+}
+
+constexpr auto move = Step::Kind::move;
+constexpr auto press = Step::Kind::press;
+constexpr auto lift = Step::Kind::release;
+constexpr auto command = Step::Kind::command;
+
+/// A held finger's ring: it opens on the lift, presses nothing before, and a wedge gives its
+/// order at the held point.
+void a_held_finger_opens_the_order_ring() {
+    for (const View& view : {tablet_view(), phone_view()}) {
+        Hand hand(view);
+        const Decision down = hand.finger(1, 300, 200);
+        const std::array<Step, 1> hover{{{.kind = move, .x = 300, .y = 200}}};
+        OA_CHECK(steps_are(down, hover));
+        hand.view.now_ms += delay;
+        const Decision up = hand.finger(2, 300, 200);
+        OA_CHECK(up.effect == Effect::consume);
+        OA_CHECK(hand.overlay.hud.radial.has_value());
+        if (!hand.overlay.hud.radial)
+            return;
+        OA_CHECK(hand.overlay.hud.radial->anchor.x == 300);
+        OA_CHECK(hand.overlay.hud.radial->anchor.y == 200);
+
+        // A grey wedge leaves the ring open and gives nothing.
+        OA_CHECK(hand.wedge(hud::RadialItem::heal).effect == Effect::consume);
+        OA_CHECK(hand.overlay.hud.radial.has_value());
+
+        const std::array<Step, 4> guard{{
+            {.kind = command, .command = "UnitCommand Guard"},
+            {.kind = move, .x = 300, .y = 200},
+            {.kind = press, .x = 300, .y = 200},
+            {.kind = lift, .x = 300, .y = 200},
+        }};
+        const Decision given = hand.wedge(hud::RadialItem::guard);
+        OA_CHECK(steps_are(given, guard));
+        OA_CHECK(!given.queue);
+        OA_CHECK(!hand.overlay.hud.radial.has_value());
+
+        // The hub queues that one order.
+        (void)hand.tap(300, 200, delay);
+        const hud::Point hub = hand.overlay.hud.radial->centre;
+        (void)hand.tap(hub.x, hub.y);
+        OA_CHECK(hand.overlay.hud.radial.has_value() && hand.overlay.hud.radial->queue_hub);
+        const Decision queued = hand.wedge(hud::RadialItem::guard);
+        OA_CHECK(steps_are(queued, guard));
+        OA_CHECK(queued.queue);
+        (void)hand.tap(300, 200, delay);
+        OA_CHECK(!hand.overlay.hud.radial->queue_hub);
+
+        // Stop and Cloak need no place. The special weapon attacks at it.
+        const std::array<Step, 1> stop{{{.kind = command, .command = "UnitCommand Stop"}}};
+        OA_CHECK(steps_are(hand.wedge(hud::RadialItem::stop), stop));
+        (void)hand.tap(300, 200, delay);
+        const std::array<Step, 1> cloak{{{.kind = command, .command = "UnitCommand ToggleCloak"}}};
+        OA_CHECK(steps_are(hand.wedge(hud::RadialItem::cloak), cloak));
+        (void)hand.tap(300, 200, delay);
+        const std::array<Step, 5> special{{
+            {.kind = command, .command = "UnitCommand SpecialWeapon"},
+            {.kind = command, .command = "UnitCommand Attack"},
+            {.kind = move, .x = 300, .y = 200},
+            {.kind = press, .x = 300, .y = 200},
+            {.kind = lift, .x = 300, .y = 200},
+        }};
+        OA_CHECK(steps_are(hand.wedge(hud::RadialItem::special), special));
+    }
+}
+
+/// What closes an open ring and an open sheet and gives nothing: a press beside it, Escape, a
+/// gamepad's B and the mouse's second button.
+void an_open_ring_or_sheet_closes() {
+    Hand hand(tablet_view());
+    const auto open = [&] {
+        return hand.overlay.hud.radial.has_value() || hand.overlay.hud.sheet != hud::Sheet::none;
+    };
+    const auto close = [&](int way) {
+        switch (way) {
+        case 0:
+            return hand.finger(1, 505, 20);
+        case 1:
+            return oa::kingdoms::ui::touch::on_key(hand.overlay, 27, true);
+        case 2:
+            return oa::kingdoms::ui::touch::on_pad(hand.overlay, 1, true, 0, 0);
+        default:
+            return oa::kingdoms::ui::touch::on_pointer(hand.overlay, 1, 300, 200, true);
+        }
+    };
+    for (int way = 0; way < 4; ++way) {
+        for (const bool sheet : {false, true}) {
+            if (sheet)
+                (void)hand.tap(hud::Control::speed);
+            else
+                (void)hand.tap(200, 300, delay);
+            OA_CHECK(open());
+            OA_CHECK(close(way).effect == Effect::consume);
+            OA_CHECK(!open());
+            (void)hand.finger(2, 505, 20);
+            hand.view.now_ms += 1000;
+        }
+    }
+    // With nothing open each is the battle's.
+    for (int way = 1; way < 4; ++way)
+        OA_CHECK(close(way).effect == Effect::none);
+}
+
+/// A tap clicks, a drag draws the box, and a finger on the match's panels is a mouse.
+void a_finger_on_the_field_makes_gestures() {
+    Hand hand(tablet_view());
+    const std::array<Step, 3> click{{
+        {.kind = move, .x = 200, .y = 150},
+        {.kind = press, .x = 200, .y = 150},
+        {.kind = lift, .x = 200, .y = 150},
+    }};
+    OA_CHECK(steps_are(hand.tap(200, 150), click));
+    // The second tap soon after is a double click.
+    hand.view.now_ms -= 900;
+    std::array<Step, 3> twice = click;
+    twice[1].double_click = true;
+    OA_CHECK(steps_are(hand.tap(200, 150), twice));
+
+    const std::array<Step, 2> began{{
+        {.kind = press, .x = 200, .y = 150},
+        {.kind = move, .x = 240, .y = 180},
+    }};
+    (void)hand.finger(1, 200, 150);
+    OA_CHECK(steps_are(hand.finger(0, 240, 180), began));
+    const std::array<Step, 1> ended{{{.kind = lift, .x = 260, .y = 190}}};
+    OA_CHECK(steps_are(hand.finger(2, 260, 190), ended));
+    OA_CHECK(!hand.overlay.hud.radial.has_value());
+
+    // A finger that drags after it was held draws the box too, and opens no ring.
+    (void)hand.finger(1, 200, 150);
+    hand.view.now_ms += delay;
+    OA_CHECK(steps_are(hand.finger(0, 240, 180), began));
+    OA_CHECK(steps_are(hand.finger(2, 260, 190), ended));
+    OA_CHECK(!hand.overlay.hud.radial.has_value());
+
+    // A second finger ends the box where the first was.
+    (void)hand.finger(1, 200, 150);
+    (void)hand.finger(0, 240, 180);
+    const std::array<Step, 1> dropped{{{.kind = lift, .x = 240, .y = 180}}};
+    OA_CHECK(steps_are(hand.finger(1, 300, 300, 1), dropped));
+    (void)hand.finger(2, 240, 180);
+    (void)hand.finger(2, 300, 300, 1);
+
+    hand.view.on_panel = true;
+    for (int phase : {1, 0, 2})
+        OA_CHECK(hand.finger(phase, 560, 300).effect == Effect::none);
+    hand.view.on_panel = false;
+
+    // A finger the battle's menu took leaves nothing behind.
+    (void)hand.finger(1, 200, 150);
+    oa::kingdoms::ui::touch::drop_fingers(hand.overlay);
+    OA_CHECK(hand.finger(2, 200, 150).effect == Effect::consume);
+    OA_CHECK(steps_are(hand.tap(200, 150), click));
+}
+
+/// While a building waits for its site a hold sets it down, and a drag carries its outline.
+void a_finger_places_a_building() {
+    Hand hand(tablet_view());
+    hand.view.placing = true;
+    const std::array<Step, 3> click{{
+        {.kind = move, .x = 200, .y = 150},
+        {.kind = press, .x = 200, .y = 150},
+        {.kind = lift, .x = 200, .y = 150},
+    }};
+    OA_CHECK(steps_are(hand.tap(200, 150), click));
+    OA_CHECK(steps_are(hand.tap(200, 150, delay), click));
+    OA_CHECK(!hand.overlay.hud.radial.has_value());
+    (void)hand.finger(1, 200, 150);
+    const std::array<Step, 1> carried{{{.kind = move, .x = 240, .y = 180}}};
+    OA_CHECK(steps_are(hand.finger(0, 240, 180), carried));
+    OA_CHECK(hand.finger(2, 240, 180).effect == Effect::consume);
+}
+
+/// A latch held by one finger counts while another taps the field.
+void a_held_latch_serves_another_finger() {
+    Hand hand(tablet_view());
+    const hud::ControlRect* queue = find(hand.overlay.frame, hud::Control::queue);
+    OA_CHECK(queue != nullptr);
+    const int x = queue->rect.x + 10;
+    const int y = queue->rect.y + 10;
+    (void)hand.finger(1, x, y, 7);
+    OA_CHECK(hand.overlay.hud.latches.held(hud::Latch::queue));
+    (void)hand.finger(1, 200, 150, 8);
+    OA_CHECK(hand.finger(2, 200, 150, 8).shift);
+    // It lets go wherever it lifts, and held that long it does not stay on.
+    hand.view.now_ms += delay;
+    (void)hand.finger(2, 300, 300, 7);
+    OA_CHECK(!hand.overlay.hud.latches.active(hud::Latch::queue));
+    // A short tap stays on until the next one.
+    (void)hand.tap(hud::Control::queue);
+    OA_CHECK(hand.overlay.hud.latches.latched(hud::Latch::queue));
+    (void)hand.tap(hud::Control::queue);
+    OA_CHECK(!hand.overlay.hud.latches.active(hud::Latch::queue));
+}
+
+/// Tells whether a decision runs a command.
+bool runs(const Decision& decision, const char* wanted) {
+    return decision.effect == Effect::key && decision.command != nullptr &&
+           std::strcmp(decision.command, wanted) == 0;
+}
+
+/// SPEED's sheet gives Slower and Faster and stays open, and CHAT opens the chat line.
+void speed_and_chat_do_what_they_say() {
+    constexpr auto slower = static_cast<uint8_t>(hud::SpeedItem::slower);
+    constexpr auto faster = static_cast<uint8_t>(hud::SpeedItem::faster);
+    for (const bool left : {false, true}) {
+        View view = tablet_view();
+        view.left_handed = left;
+        Hand hand(view);
+        OA_CHECK(hand.tap(hud::Control::chat).effect == Effect::chat);
+        OA_CHECK(hand.tap(hud::Control::speed).effect == Effect::consume);
+        OA_CHECK(hand.overlay.hud.sheet == hud::Sheet::speed);
+        // The sheet lies beside its button, inside the field.
+        const hud::Rect& sheet = hand.overlay.frame.sheet;
+        const hud::ControlRect* speed = find(hand.overlay.frame, hud::Control::speed);
+        OA_CHECK(speed != nullptr);
+        OA_CHECK(sheet.width > 0 && sheet.x >= 0 && sheet.x + sheet.width <= 640 && sheet.y >= 0);
+        OA_CHECK(left ? sheet.x + sheet.width == speed->rect.x - 8 : sheet.x == 72);
+        const hud::Frame& frame = hand.overlay.frame;
+        int items = 0;
+        for (uint8_t at = 0; at < frame.control_count; ++at)
+            if (frame.controls[at].control == hud::Control::menu_item) {
+                ++items;
+                OA_CHECK(
+                    hud::control_label(
+                        hud::Control::menu_item, frame.controls[at].index, hand.overlay.hud
+                    ) == (frame.controls[at].index == slower ? "SLOWER" : "FASTER")
+                );
+            }
+        OA_CHECK(items == 2);
+        OA_CHECK(runs(hand.tap(hud::Control::menu_item, faster), "IncreaseSpeed"));
+        OA_CHECK(runs(hand.tap(hud::Control::menu_item, faster), "IncreaseSpeed"));
+        OA_CHECK(runs(hand.tap(hud::Control::menu_item, slower), "DecreaseSpeed"));
+        // Between the items the sheet takes the press and does nothing.
+        OA_CHECK(hand.tap(sheet.x + 2, sheet.y + 2).effect == Effect::consume);
+        OA_CHECK(hand.overlay.hud.sheet == hud::Sheet::speed);
+        // The button closes what it opened.
+        (void)hand.tap(hud::Control::speed);
+        OA_CHECK(hand.overlay.hud.sheet == hud::Sheet::none);
+    }
+}
+
+/// A phone has them in MENU's sheet, and MORE opens the ring, which only arms an order there.
+void a_phone_reaches_every_command() {
+    const auto item = [](hud::PhoneMenuItem named) { return static_cast<uint8_t>(named); };
+    for (const bool left : {false, true}) {
+        Hand hand(phone_view(left));
+        const auto from_menu = [&](hud::PhoneMenuItem named) {
+            if (hand.overlay.hud.sheet == hud::Sheet::none)
+                OA_CHECK(hand.tap(hud::Control::menu).effect == Effect::consume);
+            OA_CHECK(hand.overlay.hud.sheet == hud::Sheet::phone_menu);
+            return hand.tap(hud::Control::menu_item, item(named));
+        };
+        OA_CHECK(runs(from_menu(hud::PhoneMenuItem::slower), "DecreaseSpeed"));
+        OA_CHECK(runs(from_menu(hud::PhoneMenuItem::faster), "IncreaseSpeed"));
+        // Kingdoms has no photo mode, the last of them.
+        int items = 0;
+        for (uint8_t at = 0; at < hand.overlay.frame.control_count; ++at)
+            if (hand.overlay.frame.controls[at].control == hud::Control::menu_item)
+                ++items;
+        OA_CHECK(items == 4);
+        OA_CHECK(from_menu(hud::PhoneMenuItem::chat).effect == Effect::chat);
+        OA_CHECK(hand.overlay.hud.sheet == hud::Sheet::none);
+        OA_CHECK(runs(from_menu(hud::PhoneMenuItem::game_menu), "F2Menu"));
+        OA_CHECK(hand.overlay.hud.sheet == hud::Sheet::none);
+
+        (void)hand.tap(hud::Control::more);
+        const std::array<Step, 1> armed{{{.kind = command, .command = "UnitCommand Load"}}};
+        OA_CHECK(steps_are(hand.wedge(hud::RadialItem::load), armed));
+    }
+    // A tablet's MENU opens the game's menu at once.
+    Hand tablet(tablet_view());
+    OA_CHECK(runs(tablet.tap(hud::Control::menu), "F2Menu"));
+}
+
+/// The mouse presses the same buttons, and elsewhere is the battle's own.
+void the_mouse_presses_the_buttons() {
+    namespace touch = oa::kingdoms::ui::touch;
+    Hand hand(tablet_view());
+    OA_CHECK(touch::on_pointer(hand.overlay, 1, 300, 200).effect == Effect::none);
+    OA_CHECK(touch::on_pointer(hand.overlay, 2, 300, 200).effect == Effect::none);
+    OA_CHECK(runs(touch::on_pointer(hand.overlay, 1, 36, 54), "TogglePause"));
+    OA_CHECK(touch::on_pointer(hand.overlay, 2, 36, 54).effect == Effect::consume);
+    OA_CHECK(touch::on_pointer(hand.overlay, 1, 36, 86).effect == Effect::consume);
+    (void)touch::on_pointer(hand.overlay, 2, 36, 86);
+    OA_CHECK(hand.overlay.hud.sheet == hud::Sheet::speed);
+    // The second button on a control is not its press.
+    (void)touch::on_pointer(hand.overlay, 1, 300, 200, true);
+    OA_CHECK(touch::on_pointer(hand.overlay, 1, 36, 54, true).effect == Effect::none);
+    // Over a held finger's ring the mouse aims a wedge, and its press gives the order.
+    (void)hand.tap(300, 200, delay);
+    const hud::Point stop = hand.overlay.hud.radial->wedges[6].label;
+    OA_CHECK(touch::on_pointer(hand.overlay, 0, stop.x, stop.y).effect == Effect::none);
+    OA_CHECK(hand.overlay.hud.pad.radial_aim == uint8_t{6});
+    const std::array<Step, 1> stopped{{{.kind = command, .command = "UnitCommand Stop"}}};
+    OA_CHECK(steps_are(touch::on_pointer(hand.overlay, 1, stop.x, stop.y), stopped));
+}
+
 void a_pinch_does_not_zoom_and_the_phone_picture_is_gilt() {
-    Overlay overlay = laid(852, 393, true, false);
+    Overlay overlay = laid_phone();
     const int scale = overlay.scale_milli;
     (void)oa::kingdoms::ui::touch::on_finger(overlay, 1, 0, 200, 200);
     (void)oa::kingdoms::ui::touch::on_finger(overlay, 1, 1, 280, 200);
@@ -488,10 +979,12 @@ void a_pinch_does_not_zoom_and_the_phone_picture_is_gilt() {
     OA_CHECK(overlay.scale_milli == scale);
     OA_CHECK(!oa::kingdoms::ui::touch::pinch_zooms());
 
-    std::vector<uint16_t> frame(static_cast<std::size_t>(852 * 393));
+    constexpr int wide = 1040;
+    constexpr int high = 480;
+    std::vector<uint16_t> frame(static_cast<std::size_t>(wide * high));
     std::vector<uint32_t> picture(frame.size(), 0x12345678u);
     oa::kingdoms::ui::touch::paint_frame(
-        overlay, frame.data(), 852, 393, 852, picture.data(), static_cast<int>(picture.size())
+        overlay, frame.data(), wide, high, wide, picture.data(), static_cast<int>(picture.size())
     );
     const uint16_t gilt = static_cast<uint16_t>((25 << 10) | (21 << 5) | 13);
     const hud::ControlRect* guard = find(overlay.frame, hud::Control::order_slot, 3);
@@ -500,10 +993,10 @@ void a_pinch_does_not_zoom_and_the_phone_picture_is_gilt() {
     bool lettered = false;
     for (int y = guard->rect.y; y < guard->rect.y + guard->rect.height; ++y) {
         for (int x = guard->rect.x; x < guard->rect.x + guard->rect.width; ++x) {
-            const uint16_t sample = frame[static_cast<std::size_t>(y * 852 + x)];
+            const uint16_t sample = frame[static_cast<std::size_t>(y * wide + x)];
             if (sample == gilt) {
                 filled = true;
-                OA_CHECK(picture[static_cast<std::size_t>(y * 852 + x)] == 0xffcead6bu);
+                OA_CHECK(picture[static_cast<std::size_t>(y * wide + x)] == 0xffcead6bu);
             } else if (sample != 0) {
                 lettered = true;
             }
@@ -524,6 +1017,15 @@ int main() {
     the_ring_and_the_pad_map_are_the_shared_ones();
     commands_and_events_follow_the_installed_table();
     view_has_a_tap_and_holds_a_layer();
+    nothing_lies_over_the_build_buttons();
+    a_held_finger_opens_the_order_ring();
+    an_open_ring_or_sheet_closes();
+    a_finger_on_the_field_makes_gestures();
+    a_finger_places_a_building();
+    a_held_latch_serves_another_finger();
+    speed_and_chat_do_what_they_say();
+    a_phone_reaches_every_command();
+    the_mouse_presses_the_buttons();
     a_pinch_does_not_zoom_and_the_phone_picture_is_gilt();
     return oa::test::check_exit_status();
 }

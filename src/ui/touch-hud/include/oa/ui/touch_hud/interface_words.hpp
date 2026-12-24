@@ -141,6 +141,7 @@ inline constexpr std::string_view interface_words[] = {
     "SELF-DESTRUCT · HOLD",
     "SELF-DESTRUCT: hold to start or stop the selection's self-destruct countdown.",
     "SLOWER",
+    "SPECIAL",
     "SPEED",
     "SPEED: makes the game slower or faster.",
     "STOP",

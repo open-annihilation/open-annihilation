@@ -232,6 +232,7 @@ void test_poll_kinds(app::GameWindow& window) {
     OA_CHECK(poll_kind(window, event, input, automation::InputKind::finger_down));
     OA_CHECK(input.kind == automation::InputKind::finger_down);
     OA_CHECK(input.finger);
+    OA_CHECK(input.finger_id == 1);
 
     SDL_Event pad{};
     pad.type = SDL_EVENT_GAMEPAD_BUTTON_DOWN;
@@ -336,6 +337,12 @@ void test_script_matches_poll(app::GameWindow& window) {
     OA_CHECK(from_click.chord.down == polled.chord.down);
     OA_CHECK(from_click.chord.button == polled.chord.button);
     OA_CHECK(from_click.chord.clicks == polled.chord.clicks);
+
+    automation::InputEvent scripted_finger;
+    scripted_finger.kind = automation::InputKind::finger_move;
+    scripted_finger.finger = 3;
+    const app::InputEvent from_finger = app::input_from_script(scripted_finger);
+    OA_CHECK(from_finger.finger && from_finger.finger_id == 3);
 }
 
 /// SDL's dummy driver has a US keyboard, and the map read from it types what

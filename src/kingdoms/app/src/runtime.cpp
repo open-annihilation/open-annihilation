@@ -351,8 +351,6 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     runtime.finish = launch.finish;
     runtime.messages = launch.messages;
     if (launch.match_width || launch.match_height) {
-        // A phone window may be shorter than the 640x480 tablet, as 852x393 is.
-        // A tablet stays at least 640 by 480. Both stay inside the texture limit.
         ui::hud::HudSize art{};
         ui::hud::reset_hud_size(art);
         // The largest battle a check asks for, whatever a card could take.

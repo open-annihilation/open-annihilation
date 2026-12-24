@@ -363,11 +363,15 @@ paint::Icon radial_icon(hud::RadialItem item) {
         return paint::Icon::info;
     if (item == hud::RadialItem::type)
         return paint::Icon::box_select;
+    if (item == hud::RadialItem::special)
+        return paint::Icon::star;
+    if (item == hud::RadialItem::cloak)
+        return paint::Icon::cloak;
     const auto order = hud::radial_order(item);
     return order ? order_icon(*order) : paint::Icon::none;
 }
 
-/// Returns the label of a radial item: its order's label, INFO or TYPE; the
+/// Returns the label of a radial item: its order's label, INFO, TYPE, SPECIAL or CLOAK; the
 /// repair wedge reads ASSIST when a plain tap would assist.
 ///
 /// @param item the item
@@ -378,6 +382,10 @@ std::string_view radial_label(hud::RadialItem item, const hud::HudState& state) 
         return "INFO";
     if (item == hud::RadialItem::type)
         return "TYPE";
+    if (item == hud::RadialItem::special)
+        return "SPECIAL";
+    if (item == hud::RadialItem::cloak)
+        return "CLOAK";
     if (item == hud::RadialItem::repair && state.tap_action == hud::TapAction::assist)
         return "ASSIST";
     const auto order = hud::radial_order(item);

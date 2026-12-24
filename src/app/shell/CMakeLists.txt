@@ -362,7 +362,7 @@ if(OA_BUILD_PLATFORM)
   target_include_directories(oa-app-shell-screen PUBLIC include)
   target_compile_features(oa-app-shell-screen PUBLIC cxx_std_20)
   target_link_libraries(oa-app-shell-screen PUBLIC oa-platform-display-modes-sdl
-    oa-ui-engine-settings oa-ui-touch-hud SDL3::SDL3
+    oa-ui-engine-settings SDL3::SDL3
     PRIVATE oa-platform-preferences oa-platform-shims oa-options)
   target_compile_definitions(oa-app-shell-screen PRIVATE
     "OA_TOUCH_FIRST=$<BOOL:${OA_TOUCH_FIRST}>")

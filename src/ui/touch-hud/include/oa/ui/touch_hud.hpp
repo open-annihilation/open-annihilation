@@ -67,6 +67,9 @@ struct Viewport {
     /// What the caller's game changes: the ring's slots and area, and a table of fixed places.
     /// Never null; it must outlive the viewport.
     const HudProfile* profile{&default_profile};
+    /// The canvas row a design screen's lower controls stay above (DesignScreen::lifted_row):
+    /// the top of what the match draws along its bottom. 0 leaves them where the table has them.
+    int design_floor{};
     /// The match layout the overlays go beside: on a tablet its chrome (left, top, bottom,
     /// hud_width, bottom_bar_y()); on a phone its battlefield is the whole canvas.
     MatchLayout chrome{};
@@ -363,6 +366,8 @@ enum class PhoneMenuItem : uint8_t {
     chat,       ///< the chat line
     photo_mode, ///< photo mode
 };
+/// The number of phone menu items.
+inline constexpr uint8_t phone_menu_item_count = 5;
 /// MORE sheet touch items, in its last row (the order-page gadgets above are placed regions).
 enum class MoreItem : uint8_t {
     info, ///< the unit info panel for the primary selected unit (as the tablet layout's INFO)
@@ -452,6 +457,9 @@ struct DesignScreen {
     Rect status{};                           ///< Frame::status in design pixels; empty for none
     Rect side_panel{};                       ///< Frame::side_panel in design pixels; empty for none
     Rect bottom_bar{};                       ///< Frame::bottom_bar in design pixels; empty for none
+    /// The controls placed at this design row or lower move up together, as far as the lowest
+    /// needs to stay above Viewport::design_floor; 0 moves none.
+    int lifted_row{};
 };
 
 /// Fixed places for the controls, measured on a design canvas, in place of the computed
@@ -491,6 +499,8 @@ struct HudProfile {
     std::span<const Order> phone_orders{};
     RingArea ring_area{RingArea::battlefield}; ///< where the order ring may open
     const DesignTable* design{};               ///< fixed places; null for the computed layouts
+    /// How many of the phone menu's items the game has, in PhoneMenuItem's order.
+    uint8_t phone_menu_items{phone_menu_item_count};
 };
 
 inline constexpr HudProfile default_profile{};

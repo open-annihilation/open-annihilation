@@ -585,7 +585,8 @@ oa::ui::touch_hud::RadialAvailability battle_order_availability(const LiveBattle
         oa::ui::touch_hud::radial_availability(selection.selected, &selection, selection_can);
     availability.special = (selection.any & OA_KINGDOMS_CAP_CAN_DGUN) != 0;
     availability.cloak = selection.cloak;
-    availability.info = selection.selected;
+    // Kingdoms has no unit information panel to open.
+    availability.info = false;
     availability.type = selection.selected;
     return availability;
 }

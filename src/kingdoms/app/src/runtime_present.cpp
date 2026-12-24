@@ -750,6 +750,7 @@ namespace {
 /// Paints the touch or pad overlay into the battle frame, and into the ground
 /// picture when that picture is what a headless snapshot writes.
 void paint_touch_overlay(Runtime& runtime) {
+    lay_out_battle_touch(runtime);
     auto& frame = whole_battle(runtime);
     auto& picture = runtime.ground.pixels;
     const auto wide = static_cast<std::size_t>(frame.width());

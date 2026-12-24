@@ -4432,8 +4432,7 @@ prompts, Settings › Updates and the headers name one state with one size.
 - `frame_policy.hpp`, `frame_policy.cpp` in [shell](../../app/shell): the frame policy
   both games size their window and their battle by (`FramePolicy`), over the
   traits a game supplies (`GameFrameTraits`: its menu canvas, the smallest
-  and the longest battle frame, and whether a phone's battle keeps its
-  size). `FramePolicy::window_start` plans the window from the stored Screen
+  and the longest battle frame). `FramePolicy::window_start` plans the window from the stored Screen
   size, the remembered place and `--resolution`, which names the size of its
   run and stores nothing; `FramePolicy::battle_frame` gives the frame a
   battle is drawn at for the size the game shows at

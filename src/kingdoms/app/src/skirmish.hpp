@@ -233,6 +233,22 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 [[nodiscard]] std::span<const oa::formats::gui::Widget>
 battle_panels(const LiveBattle& battle, bool& over);
 
+/// What a finger on the battle's frame needs to know of the battle under it.
+struct BattleTouch {
+    /// The top row of what the match draws along the bottom of the field: the build buttons
+    /// where they show, else the bottom bar. 0 before either is drawn.
+    int32_t floor{};
+    bool on_panel{}; ///< the point is on the match's own panels, or a dialog takes every press
+    bool placing{};  ///< a building waits for its site
+};
+
+/// Tells what is under a finger.
+/// @param battle active battle
+/// @param x the finger's column in the battle's frame
+/// @param y its row
+/// @return what is there, as the battle was last drawn
+[[nodiscard]] BattleTouch battle_touch_at(const LiveBattle& battle, int32_t x, int32_t y);
+
 /// @param battle active match
 /// @return whether a chapter's battle still waits under its aims
 [[nodiscard]] bool battle_aims_open(const LiveBattle& battle);

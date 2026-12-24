@@ -49,7 +49,7 @@ SDL_Point Runtime::match_canvas_point() const {
         shown = {scaled.x, scaled.y};
     // The match follows the size shown, a window the player drags included:
     // no size of the launch and no --resolution holds it.
-    const display_modes::Size frame = totala_frame_policy.battle_frame(shown, {}, {});
+    const display_modes::Size frame = totala_frame_policy.battle_frame(shown, {});
     return {frame.width, frame.height};
 }
 

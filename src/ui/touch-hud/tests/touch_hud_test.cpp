@@ -1292,6 +1292,92 @@ void a_design_table_gives_the_places() {
     OA_CHECK(hud::lay_out(small, state).control_count == 0);
 }
 
+/// Checks that a design screen's lower controls make way for what the match draws along its
+/// bottom, all by what the lowest needs, and that the ones above their row stay.
+void a_design_screen_lifts_its_lower_controls() {
+    constexpr std::array<hud::DesignPlace, 3> places{{
+        {Control::menu, 0, {10, 20, 30, 10}},
+        {Control::add, 0, {10, 50, 30, 10}},
+        {Control::queue, 0, {160, 70, 30, 10}},
+    }};
+    hud::DesignTable table = own_table;
+    table.tablet = {places, {}, {}, {}, {}, 50};
+    hud::HudProfile profile = own_profile;
+    profile.design = &table;
+    hud::HudState state = match_state();
+    state.profile = &profile;
+    // Twice the canvas: QUEUE ends at row 160.
+    hud::Viewport viewport = own_viewport(400, 200, hud::DeviceClass::tablet);
+    viewport.profile = &profile;
+    const auto rows = [&] {
+        const hud::Frame frame = hud::lay_out(viewport, state);
+        OA_CHECK(frame.control_count == 3);
+        return std::array<int, 3>{
+            frame.controls[0].rect.y, frame.controls[1].rect.y, frame.controls[2].rect.y
+        };
+    };
+    const std::array<int, 3> designed{40, 100, 140};
+    OA_CHECK(rows() == designed);
+    viewport.design_floor = 160;
+    OA_CHECK(rows() == designed);
+    viewport.design_floor = 130;
+    OA_CHECK((rows() == std::array<int, 3>{40, 70, 110}));
+    // A screen that names no row keeps its places.
+    table.tablet.lifted_row = 0;
+    OA_CHECK(rows() == designed);
+}
+
+/// Checks the sheets of a design screen: beside the button that opens each, on the side with
+/// room, above the match's own controls, with the items the profile has.
+void a_design_screen_opens_its_sheets() {
+    constexpr std::array<hud::DesignPlace, 2> places{{
+        {Control::speed, 0, {10, 330, 60, 30}},
+        {Control::menu, 0, {550, 10, 80, 40}},
+    }};
+    hud::DesignTable table{};
+    table.canvas_width = 640;
+    table.canvas_height = 480;
+    table.anchored_column = 400;
+    table.largest_scale_milli = 1000;
+    table.tablet.controls = places;
+    hud::HudProfile profile{};
+    profile.design = &table;
+    hud::HudState state = match_state();
+    state.profile = &profile;
+    hud::Viewport viewport = own_viewport(640, 480, hud::DeviceClass::tablet);
+    viewport.profile = &profile;
+    const auto items = [](const hud::Frame& frame) {
+        int count = 0;
+        for (uint8_t at = 0; at < frame.control_count; ++at)
+            if (frame.controls[at].control == Control::menu_item) {
+                ++count;
+                OA_CHECK(inside(frame.controls[at].rect, frame.sheet));
+            }
+        return count;
+    };
+    OA_CHECK(empty(hud::lay_out(viewport, state).sheet));
+
+    state.sheet = hud::Sheet::speed;
+    const hud::Frame speed = hud::lay_out(viewport, state);
+    OA_CHECK(items(speed) == 2);
+    // Two rows of 44 with 4 between and 8 around, centred on the button's middle, row 345.
+    OA_CHECK(same(speed.sheet, {78, 291, 176, 108}));
+    viewport.design_floor = 380;
+    OA_CHECK(same(hud::lay_out(viewport, state).sheet, {78, 264, 176, 108}));
+    viewport.left_handed = true;
+    OA_CHECK(same(hud::lay_out(viewport, state).sheet, {386, 264, 176, 108}));
+    viewport.left_handed = false;
+
+    state.sheet = hud::Sheet::phone_menu;
+    const hud::Frame whole = hud::lay_out(viewport, state);
+    OA_CHECK(items(whole) == 5);
+    OA_CHECK(whole.sheet.x + whole.sheet.width == 542 && whole.sheet.y == 8);
+    profile.phone_menu_items = 4;
+    const hud::Frame less = hud::lay_out(viewport, state);
+    OA_CHECK(items(less) == 4);
+    OA_CHECK(less.sheet.height == whole.sheet.height - 48);
+}
+
 /// Checks that a profile gives the ring its items and its area, a control its label and the
 /// first rail slots their orders, and that the default profile changes none of them.
 void a_profile_changes_the_ring_and_the_labels() {
@@ -2440,6 +2526,8 @@ int main() {
     radial_items_have_their_slots();
     a_design_table_grows_with_the_window();
     a_design_table_gives_the_places();
+    a_design_screen_lifts_its_lower_controls();
+    a_design_screen_opens_its_sheets();
     a_profile_changes_the_ring_and_the_labels();
     radial_orders_come_from_the_selection();
     every_window_keeps_the_rules();

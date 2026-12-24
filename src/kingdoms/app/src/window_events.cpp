@@ -43,6 +43,7 @@ bool menu_from_input(const oa::app::InputEvent& input, MenuEvent& made) {
     fresh.focused = made.focused;
     made = fresh;
     made.finger = input.finger;
+    made.finger_id = input.finger_id;
     if (input.frame) {
         made.x = input.frame->x;
         made.y = input.frame->y;

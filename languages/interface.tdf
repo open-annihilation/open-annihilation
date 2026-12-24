@@ -11149,6 +11149,14 @@
 	it=AGGANCIO E CHAT;
 	}
 
+[SPECIAL]
+	{
+	de=SPEZIAL;
+	fr=SPÉCIAL;
+	es=ESPECIAL;
+	it=SPECIALE;
+	}
+
 [SPEED]
 	{
 	de=TEMPO;

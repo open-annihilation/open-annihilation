@@ -278,8 +278,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         (runtime.keyboard.held(0x199) || runtime.left_command || runtime.right_command);
     if (runtime.showing_battle) {
         MenuEvent play = event;
-        if (runtime.battle && !battle_menu_open(*runtime.battle) &&
-            route_battle_touch(runtime, play))
+        // The battle's menu takes the fingers that were down when it opened.
+        if (runtime.battle && battle_menu_open(*runtime.battle))
+            oa::kingdoms::ui::touch::drop_fingers(runtime.touch);
+        else if (runtime.battle && route_battle_touch(runtime, play))
             return true;
         const bool held = runtime.battle && battle_menu_in_front(*runtime.battle);
         // F1, the installed battle menu key, and Start open the menus, and so

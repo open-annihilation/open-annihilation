@@ -39,6 +39,7 @@ struct InputEvent {
     std::optional<oa::ui::kit::Point> window{}; ///< in the window's own pixels; unset from poll
     std::string text{};                         ///< UTF-8 of a text event
     bool finger{};                              ///< the pointer event came from a finger
+    uint64_t finger_id{};                       ///< which finger, as SDL or the script numbers it
     uint8_t pad_button{};                       ///< SDL gamepad button
     SDL_JoystickID joystick_id{};               ///< the pad or joystick the event names
     bool from_touch_pointer{};                  ///< a mouse event SDL synthesised from a finger

@@ -177,14 +177,17 @@ void fill_input(const SDL_Event& event, InputEvent& input) {
     case SDL_EVENT_FINGER_DOWN:
         input.kind = automation::InputKind::finger_down;
         input.finger = true;
+        input.finger_id = event.tfinger.fingerID;
         break;
     case SDL_EVENT_FINGER_MOTION:
         input.kind = automation::InputKind::finger_move;
         input.finger = true;
+        input.finger_id = event.tfinger.fingerID;
         break;
     case SDL_EVENT_FINGER_UP:
         input.kind = automation::InputKind::finger_up;
         input.finger = true;
+        input.finger_id = event.tfinger.fingerID;
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         input.kind = automation::InputKind::pad_down;
@@ -351,6 +354,7 @@ InputEvent input_from_script(const automation::InputEvent& event) {
     case automation::InputKind::finger_move:
     case automation::InputKind::finger_up:
         input.finger = true;
+        input.finger_id = event.finger;
         break;
     }
     if (event.has_point)

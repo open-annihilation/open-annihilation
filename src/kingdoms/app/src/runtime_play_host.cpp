@@ -20,15 +20,6 @@ void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
     runtime.battle = std::move(battle);
     take_menu_pointer(runtime);
     runtime.showing_battle = true;
-    // The overlay uses this frame until the battle draws its own, at the
-    // battle's size. Only a phone battle is shorter than the menu's canvas.
-    if (!runtime.ground.viewport || !runtime.frame)
-        return;
-    const int width = runtime.ground.viewport->first;
-    const int height = runtime.ground.viewport->second;
-    if (oa::app::phone_battle_size(width, height) &&
-        (runtime.frame->width() != width || runtime.frame->height() != height))
-        runtime.frame.emplace(width, height);
 }
 
 void release_battle(Runtime& runtime) {

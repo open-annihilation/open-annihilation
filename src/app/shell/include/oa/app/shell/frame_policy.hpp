@@ -5,8 +5,8 @@
 // window opens from the stored Screen size, the remembered place and
 // --resolution, the frame a battle is drawn at for the size the game shows
 // at, and the sizes a scripted battle takes. A window opens at the very size
-// --resolution names, however small. A game supplies only its traits: its menu canvas, the smallest and the longest battle frame it
-// draws, and whether a phone's battle keeps its own size. Its menus keep
+// --resolution names, however small. A game supplies only its traits: its menu
+// canvas and the smallest and the longest battle frame it draws. Its menus keep
 // their canvas and are scaled to the window as the Menu scaling setting says
 // (frame_fit); this policy sizes nothing of theirs.
 //
@@ -17,7 +17,6 @@
 
 #include "oa/platform/display_modes.hpp"
 #include "oa/ui/engine_settings.hpp"
-#include "oa/ui/touch_hud.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -30,24 +29,6 @@ struct WindowStart;                 // oa/app/shell/screen_size.hpp
 struct WindowStartRequest;          // oa/app/shell/screen_size.hpp
 enum class PlaceOverride : uint8_t; // oa/app/shell/full_screen.hpp
 
-/// The shortest short side of a phone's battle, in points.
-inline constexpr int32_t phone_battle_shortest_side = 393;
-
-/// Tells whether a battle size is a phone's: shorter than a tablet
-/// (oa::ui::touch_hud::phone_short_side_points), phone_battle_shortest_side
-/// or more on its short side and at least twice as long as it is short. 852
-/// by 393 is one; 800 by 479 is not.
-///
-/// @param width the battle's width
-/// @param height the battle's height
-/// @return true for a phone-sized battle
-[[nodiscard]] constexpr bool phone_battle_size(int32_t width, int32_t height) noexcept {
-    const int32_t short_side = std::min(width, height);
-    const int32_t long_side = std::max(width, height);
-    return short_side < oa::ui::touch_hud::phone_short_side_points &&
-           short_side >= phone_battle_shortest_side && long_side >= short_side * 2;
-}
-
 /// What differs between the games in how a frame is sized. It is data only:
 /// the policy has no branch on the game, and where a game places its own
 /// interface in a frame is that game's.
@@ -56,15 +37,13 @@ struct GameFrameTraits {
     /// at with nothing stored and no size given, and the size a game without
     /// a window shows at.
     oa::ui::engine_settings::ScreenSize menu_canvas{};
-    /// The smallest battle frame, a side at a time; none where a battle is
-    /// drawn at any size.
+    /// The smallest battle frame. A smaller window's frame is scaled up in
+    /// proportion until neither side is less, so it fills the window; none
+    /// where a battle is drawn at any size.
     std::optional<oa::platform::display_modes::Size> min_frame{};
     /// The longest side of a battle frame, past which the frame is scaled
     /// down in proportion; none where a battle is drawn at any size.
     std::optional<int32_t> longest_side{};
-    /// A battle launched at a phone's size (phone_battle_size) keeps it,
-    /// though it is under min_frame.
-    bool phone_sizes_allowed{};
 };
 
 /// What a start knows of its window before it opens.
@@ -109,27 +88,33 @@ struct FramePolicy {
     ) const;
 
     /// Returns the frame a battle is drawn at. The size --resolution names
-    /// wins over the size shown; a size with a side over the traits' longest
-    /// is scaled down in proportion, each side rounded down; each side is
-    /// then at least the traits' smallest; and a battle launched at a
-    /// phone's size keeps that size where the traits allow it.
+    /// wins over the size shown; a size with a side under the traits' smallest
+    /// is scaled up in proportion, each side rounded down, so a phone's
+    /// window of 852 by 393 has a frame of 1040 by 480; a size with a side over
+    /// the traits' longest is scaled down in the same way; and each side is
+    /// then at least the traits' smallest.
     ///
     /// @param current the size the game shows at now, which the caller
     ///     measures: its window's, the frame scaled to the screen, or
     ///     without a window the stored size or the traits' menu canvas
-    /// @param launch_size the size the battle was launched at; none for a
-    ///     battle the menus started
     /// @param resolution the size --resolution names for this run
     /// @return the battle's frame
     [[nodiscard]] constexpr oa::platform::display_modes::Size battle_frame(
         oa::platform::display_modes::Size current,
-        std::optional<oa::platform::display_modes::Size> launch_size,
         std::optional<oa::platform::display_modes::Size> resolution
     ) const noexcept {
-        if (traits.phone_sizes_allowed && launch_size &&
-            phone_battle_size(launch_size->width, launch_size->height))
-            return *launch_size;
         oa::platform::display_modes::Size frame = resolution.value_or(current);
+        if (traits.min_frame && frame.width > 0 && frame.height > 0) {
+            // Crossed products tell which side is further under the smallest, as a share of it.
+            // That side becomes the smallest, and the other keeps the shape.
+            const int64_t across = int64_t{traits.min_frame->width} * frame.height;
+            const int64_t down = int64_t{traits.min_frame->height} * frame.width;
+            const oa::platform::display_modes::Size shown = frame;
+            if (across >= down && shown.width < traits.min_frame->width)
+                frame = {traits.min_frame->width, static_cast<int32_t>(across / shown.width)};
+            else if (across < down && shown.height < traits.min_frame->height)
+                frame = {static_cast<int32_t>(down / shown.height), traits.min_frame->height};
+        }
         if (traits.longest_side) {
             const int64_t limit = *traits.longest_side;
             const int64_t extent = std::max<int64_t>({limit, frame.width, frame.height});
@@ -144,9 +129,8 @@ struct FramePolicy {
     }
 
     /// Tells whether a scripted battle may be drawn at a size: no side over
-    /// the traits' longest, and each side at least the traits' smallest or,
-    /// where the traits allow it, a phone's size. The caller reports a
-    /// refusal in its own words.
+    /// the traits' longest, and each side at least the traits' smallest. The
+    /// caller reports a refusal in its own words.
     ///
     /// @param width the width --resolution names
     /// @param height the height --resolution names
@@ -157,8 +141,6 @@ struct FramePolicy {
             return false;
         if (traits.longest_side && (width > *traits.longest_side || height > *traits.longest_side))
             return false;
-        if (traits.phone_sizes_allowed && phone_battle_size(width, height))
-            return true;
         return !traits.min_frame ||
                (width >= traits.min_frame->width && height >= traits.min_frame->height);
     }

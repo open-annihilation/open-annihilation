@@ -401,15 +401,16 @@ void add_menu_items(
 /// Returns how many items a menu sheet lists.
 ///
 /// @param sheet the open sheet
+/// @param profile the game's, which may leave out the phone menu's last items
 /// @return its items; 0 for a sheet that is not a menu
-int menu_item_count(Sheet sheet) noexcept {
+int menu_item_count(Sheet sheet, const HudProfile& profile) noexcept {
     switch (sheet) {
     case Sheet::select_menu:
         return static_cast<int>(select_item_count);
     case Sheet::speed:
         return 2;
     case Sheet::phone_menu:
-        return 5;
+        return std::min(profile.phone_menu_items, phone_menu_item_count);
     case Sheet::none:
     case Sheet::more:
     case Sheet::drawer:
@@ -457,7 +458,7 @@ void add_rail_menu(
     int left_limit,
     int clear_of = 0
 ) noexcept {
-    const int items = menu_item_count(sheet);
+    const int items = menu_item_count(sheet, *builder.viewport.profile);
     const int room = high_bottom - low;
     int columns = 1;
     if (sheet == Sheet::phone_menu && menu_panel_size(builder, items, 1).height > room)
@@ -848,7 +849,7 @@ void lay_out_tablet(
     // Sheets.
     switch (state.sheet) {
     case Sheet::select_menu: {
-        const int items = menu_item_count(Sheet::select_menu);
+        const int items = menu_item_count(Sheet::select_menu, *builder.viewport.profile);
         const int top_limit = field_top + builder.px(edge_points);
         const int columns =
             menu_columns_for(builder, items, select.y - builder.px(edge_points) - top_limit);
@@ -867,7 +868,9 @@ void lay_out_tablet(
         Rect anchor = builder.rect_of(Control::speed);
         if (rects::empty(anchor))
             anchor = builder.rect_of(Control::pause);
-        const int height = menu_panel_size(builder, menu_item_count(Sheet::speed), 1).height;
+        const int height =
+            menu_panel_size(builder, menu_item_count(Sheet::speed, *builder.viewport.profile), 1)
+                .height;
         add_rail_menu(
             builder,
             Sheet::speed,
@@ -1205,7 +1208,7 @@ void lay_out_phone(
         add_more(builder, state, geometry);
         break;
     case Sheet::select_menu: {
-        const int items = menu_item_count(Sheet::select_menu);
+        const int items = menu_item_count(Sheet::select_menu, *builder.viewport.profile);
         const int columns = menu_columns_for(builder, items, room_bottom - room_top);
         Rect panel = menu_panel_size(builder, items, columns);
         panel.x = geometry.column_right + builder.px(edge_points);
@@ -1256,7 +1259,7 @@ void lay_out_phone(
 void add_centred_menu(
     Builder& builder, Sheet sheet, int left, int top, int right, int bottom
 ) noexcept {
-    const int items = menu_item_count(sheet);
+    const int items = menu_item_count(sheet, *builder.viewport.profile);
     if (items == 0)
         return;
     const int columns =
@@ -1508,10 +1511,36 @@ Rect design_place(
     return {left, grown(rect.y), grown(rect.width), grown(rect.height)};
 }
 
+/// Lays out the open menu sheet of a design screen beside the button that opens it, on the side
+/// with more room: SPEED's, or the phone menu's beside MENU. The row it is centred on is the
+/// button's, kept inside the window and above the match's own controls.
+///
+/// @param[in,out] builder receives the panel and its items
+/// @param sheet the open sheet
+void add_design_sheet(Builder& builder, Sheet sheet) noexcept {
+    if (sheet != Sheet::speed && sheet != Sheet::phone_menu)
+        return;
+    const Rect anchor = builder.rect_of(sheet == Sheet::speed ? Control::speed : Control::menu);
+    if (rects::empty(anchor))
+        return;
+    const Viewport& viewport = builder.viewport;
+    const int items = menu_item_count(sheet, *viewport.profile);
+    const int edge = builder.px(edge_points);
+    Rect panel = menu_panel_size(builder, items, 1);
+    const bool rightwards = anchor.x < viewport.width - right_of(anchor);
+    panel.x = rightwards ? right_of(anchor) + edge : anchor.x - edge - panel.width;
+    const int floor = viewport.design_floor > 0 ? viewport.design_floor : viewport.height;
+    panel.y = clamp_low_first(
+        rects::centre(anchor).y - panel.height / 2, edge, floor - edge - panel.height
+    );
+    builder.frame.sheet = panel;
+    add_menu_items(builder, panel, items, 1);
+}
+
 /// Lays out a design table's screen: the pad HUD's, else the phone's or the tablet's.
 ///
 /// @param viewport the window
-/// @param state what is open (the rings and the pad HUD)
+/// @param state what is open (the sheet, the rings and the pad HUD)
 /// @param table the profile's design table
 /// @return the frame
 Frame lay_out_design(
@@ -1527,10 +1556,24 @@ Frame lay_out_design(
     else if (viewport.device == DeviceClass::phone)
         shown = &table.phone;
     const DesignScreen& screen = *shown;
+    const auto lifts = [&](const DesignPlace& place) {
+        return viewport.design_floor > 0 && screen.lifted_row > 0 &&
+               place.at.y >= screen.lifted_row;
+    };
+    int lift = 0;
     for (const DesignPlace& place : screen.controls)
-        builder.add(
-            place.control, place.index, design_place(place.at, table, viewport, scale), Layer::base
-        );
+        if (lifts(place))
+            lift = std::max(
+                lift,
+                bottom_of(design_place(place.at, table, viewport, scale)) - viewport.design_floor
+            );
+    for (const DesignPlace& place : screen.controls) {
+        Rect rect = design_place(place.at, table, viewport, scale);
+        if (lifts(place))
+            rect.y -= lift;
+        builder.add(place.control, place.index, rect, Layer::base);
+    }
+    add_design_sheet(builder, state.sheet);
     add_radial(builder, state);
     add_build_ring(builder, state);
     add_group_ring(builder, state);

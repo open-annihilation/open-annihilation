@@ -9,18 +9,31 @@
 #include "oa/ui/touch_gestures.hpp"
 #include "oa/ui/touch_hud.hpp"
 
+#include <array>
 #include <cstdint>
 
 namespace oa::kingdoms::ui::touch {
 
-/// The battle window the overlay is laid out on.
+/// The battle's frame the overlay is laid out on, and what the battle says of an event's point.
 struct View {
-    int width{};
-    int height{};
+    int width{};           ///< the frame's, in the pixels the events' points are in
+    int height{};          ///< the frame's
     bool left_handed{};    ///< mirror the controls; the side panel stays on the right
     bool finger{};         ///< a finger has landed in this battle
     bool pad{};            ///< a gamepad is open; a grip key alone does not open it
     const char* faction{}; ///< the battle's faction screen while no overlay shows
+    /// The window is a phone's (oa::ui::touch_hud::classify_device over its size in points).
+    /// The frame says nothing of it: a small window's frame is larger than the window.
+    bool phone{};
+    /// The row the lower buttons stay above: the top of the build buttons, or of the bottom bar
+    /// where none show. 0 leaves the buttons where the design has them.
+    int floor{};
+    uint64_t now_ms{};                                       ///< the time of the event
+    uint32_t hold_ms{oa::ui::pad_controls::default_hold_ms}; ///< the player's hold delay
+    /// The event's point is on the match's own panels, or a dialog holds the battle: a finger
+    /// there presses as a mouse does, with no gesture.
+    bool on_panel{};
+    bool placing{}; ///< a building waits for its site
 };
 
 /// What one event asks the battle to do.
@@ -29,16 +42,40 @@ enum class Effect : uint8_t {
     consume, ///< the overlay took the event
     key,     ///< rewrite the event as an installed command
     click,   ///< rewrite the event as a pointer button
+    chat,    ///< open the chat line in place of the event
+    steps,   ///< do Decision::steps in place of the event
 };
+
+/// One thing the battle does for a finger's gesture or a wedge of the order ring.
+struct Step {
+    /// What it is.
+    enum class Kind : uint8_t {
+        move,    ///< the pointer moves to the point
+        press,   ///< the main button goes down there
+        release, ///< the main button comes up there
+        command, ///< an installed command
+    };
+    Kind kind{Kind::move};
+    int x{};               ///< the point's column
+    int y{};               ///< the point's row
+    const char* command{}; ///< the command's text
+    bool double_click{};   ///< the press is a double tap's second
+};
+
+/// The most steps one event gives.
+inline constexpr std::size_t max_steps = 8;
 
 /// The overlay's answer for one event.
 struct Decision {
     Effect effect{Effect::none};
-    const char* command{}; ///< installed command text when effect is key
-    bool shift{};          ///< QUEUE, ADD or x5 is held or latched
-    bool control{};        ///< FORCE is held
-    bool right{};          ///< the click is the secondary button
-    bool down{true};       ///< the click went down, rather than up
+    const char* command{};               ///< installed command text when effect is key
+    bool shift{};                        ///< QUEUE, ADD or x5 is held or latched
+    bool control{};                      ///< FORCE is held
+    bool right{};                        ///< the click is the secondary button
+    bool down{true};                     ///< the click went down, rather than up
+    std::array<Step, max_steps> steps{}; ///< the first step_count are used, in order
+    uint8_t step_count{};
+    bool queue{}; ///< the steps' order is queued, by the ring's QUEUE hub
 };
 
 /// One painted rectangle. Tone 0 is a control, 1 the aimed wedge, 2 the chrome.
@@ -50,7 +87,25 @@ struct Mark {
     uint8_t tone{};
 };
 
-/// The overlay for one battle. The shared HUD keeps the latches and the open rings.
+/// Where a finger landed, which its moves and its lift follow.
+enum class Landed : uint8_t {
+    nowhere, ///< the finger is not down
+    control, ///< on a button, or outside an open ring or sheet
+    panel,   ///< on the match's own panels: it presses as a mouse does
+    field,   ///< on the battlefield: it makes gestures
+};
+
+/// One finger that is down, or the mouse's main button.
+struct Hold {
+    Landed on{Landed::nowhere};
+    uint64_t finger{};                        ///< which finger
+    oa::ui::touch_hud::ControlRect control{}; ///< the button it landed on
+};
+
+/// The most fingers followed at once.
+inline constexpr std::size_t max_fingers = 4;
+
+/// The overlay for one battle. The shared HUD keeps the latches, the open rings and the sheet.
 struct Overlay {
     oa::ui::touch_hud::HudState hud{};
     oa::ui::touch_hud::Viewport viewport{};
@@ -70,16 +125,26 @@ struct Overlay {
     int build_button{-1};
     int layer_button{-1};                          ///< the button that holds a layer, or -1
     oa::ui::pad_controls::HoldTimer layer_press{}; ///< tells that button's tap from its hold
-    uint64_t clock_ms{};
+    uint64_t clock_ms{};                           ///< View::now_ms of the last refresh
+    uint32_t hold_ms{};                            ///< View::hold_ms
+    bool on_panel{};                               ///< View::on_panel
+    bool placing{};                                ///< View::placing
+    std::array<Hold, max_fingers> fingers{};       ///< the fingers that are down
+    Hold mouse{};                                  ///< the mouse's main button, on a button
+    bool dragging{}; ///< a finger's drag holds the battle's main button down
+    /// The open ring came from a held finger, so a wedge gives its order at the held point. Any
+    /// other ring's wedge only arms it.
+    bool ring_at_point{};
 };
 
-/// Lays the overlay out again. Keeps latches and any ring already open.
+/// Lays the overlay out again. Keeps latches and any ring or sheet already open.
 ///
 /// @param[in,out] overlay the battle's overlay
-/// @param view the window and which inputs have been used
+/// @param view the frame, the window's class, the time and which inputs have been used
 void refresh(Overlay& overlay, const View& view) noexcept;
 
-/// The installed command for a control, or null when it is a latch or is left out.
+/// The installed command for a control, or null when it is a latch, opens something of the
+/// overlay's own (SPEED, CHAT, MORE) or is left out.
 ///
 /// @param control the shared control
 /// @param index the control's index (a group, a phone order, a radial item)
@@ -102,22 +167,38 @@ void set_orders(Overlay& overlay, const oa::ui::touch_hud::RadialAvailability& o
 
 /// A finger. `phase` is 0 for a move, 1 for a press and 2 for a release.
 ///
+/// On a button it presses it. On the match's own panels it is the battle's, as a mouse is. On the
+/// battlefield it makes gestures, as in Total Annihilation: a tap clicks, a drag draws the
+/// selection box, and a finger held for the delay opens the order ring when it lifts, so the
+/// selection stays. While a building waits for its site a hold sets it down, and a drag moves
+/// its outline.
+///
 /// @param[in,out] overlay the battle's overlay
 /// @param phase 0 move, 1 down, 2 up
 /// @param finger which finger
-/// @param x the column, in window pixels
-/// @param y the row, in window pixels
+/// @param x the column, in the frame's pixels
+/// @param y the row, in the frame's pixels
 /// @return what the battle should do
-[[nodiscard]] Decision on_finger(Overlay& overlay, int phase, int finger, int x, int y) noexcept;
+[[nodiscard]] Decision
+on_finger(Overlay& overlay, int phase, uint64_t finger, int x, int y) noexcept;
 
-/// A pointer that is not a finger. Moves aim an open ring.
+/// Forgets every finger that is down, for a battle that no longer sees them lift: its menu
+/// opened over them.
+///
+/// @param[in,out] overlay the battle's overlay
+void drop_fingers(Overlay& overlay) noexcept;
+
+/// A pointer that is not a finger. Moves aim an open ring. The main button presses the overlay's
+/// buttons as a finger does, and the second one closes an open ring or sheet.
 ///
 /// @param[in,out] overlay the battle's overlay
 /// @param phase 0 move, 1 down, 2 up
 /// @param x the column
 /// @param y the row
+/// @param secondary the button is the second one
 /// @return what the battle should do
-[[nodiscard]] Decision on_pointer(Overlay& overlay, int phase, int x, int y) noexcept;
+[[nodiscard]] Decision
+on_pointer(Overlay& overlay, int phase, int x, int y, bool secondary = false) noexcept;
 
 /// Says what a gamepad button means to a screen over the battle, which is offered it before
 /// on_pad. Call it once for each press and release, in order.
@@ -134,7 +215,8 @@ void set_orders(Overlay& overlay, const oa::ui::touch_hud::RadialAvailability& o
 [[nodiscard]] oa::ui::pad_controls::Action
 pad_action(Overlay& overlay, int sdl_button, bool down, uint64_t now_ms, uint32_t hold_ms) noexcept;
 
-/// A gamepad button, by its SDL number. B and Start are left to the battle.
+/// A gamepad button, by its SDL number. B closes a ring or a sheet a finger or the mouse opened;
+/// else B and Start are left to the battle.
 ///
 /// @param[in,out] overlay the battle's overlay
 /// @param sdl_button the SDL gamepad button
@@ -144,7 +226,8 @@ pad_action(Overlay& overlay, int sdl_button, bool down, uint64_t now_ms, uint32_
 /// @return what the battle should do
 [[nodiscard]] Decision on_pad(Overlay& overlay, int sdl_button, bool down, int x, int y) noexcept;
 
-/// A key. Grip keys are the shared latches; any other key is the battle's.
+/// A key. Grip keys are the shared latches, and Escape closes a ring or a sheet a finger or the
+/// mouse opened; any other key is the battle's.
 ///
 /// @param[in,out] overlay the battle's overlay
 /// @param keycode the key

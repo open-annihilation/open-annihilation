@@ -61,6 +61,7 @@ struct MenuEvent {
     bool shift{};             ///< Shift was held
     bool middle{};            ///< the middle mouse button on a press or release
     bool finger{};            ///< the press, release or move came from a finger
+    uint64_t finger_id{};     ///< which finger, so two held at once stay apart
     bool released{};          ///< a gamepad button came up (kind stays pad)
     bool repeat{};            ///< a held key's repeat, not a press of its own
     std::string text{};       ///< the characters typed, UTF-8, on a text event

@@ -1077,6 +1077,11 @@ bool issue_command(Runtime& runtime, MenuEvent& event, const char* command);
 /// @return true when the overlay consumed the event
 bool route_battle_touch(Runtime& runtime, MenuEvent& event);
 
+/// Lays the touch and pad overlay out over the battle as it was just drawn: a selection may have
+/// brought the build buttons up, or taken them away, with no event since.
+/// @param[in,out] runtime the run, in a battle whose overlay shows
+void lay_out_battle_touch(Runtime& runtime);
+
 // Defined in runtime_pad.cpp.
 
 /// The panels of the screen that takes input now, outside play.

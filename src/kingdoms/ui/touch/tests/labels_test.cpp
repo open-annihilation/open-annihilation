@@ -28,22 +28,35 @@ namespace hud = oa::ui::touch_hud;
 namespace languages = oa::data::languages;
 namespace touch = oa::kingdoms::ui::touch;
 
-/// A window a player's hands are on.
+/// What the overlay shows open.
+enum class Open : uint8_t {
+    nothing,
+    sheet, ///< SPEED's, or MENU's on a phone
+    ring,  ///< the order ring a held finger opens
+};
+
+/// A battle's frame and the player's hands on it.
 struct Window {
     const char* name{};
     int width{};
     int height{};
     bool finger{}; ///< a finger touched it
     bool pad{};    ///< a pad was used: alone its own screen shows, else the buttons carry badges
+    bool phone{};  ///< the window is a phone's; its frame is larger
+    Open open{};
 };
 
 constexpr Window windows[] = {
     {"tablet", 640, 480, true, false},
     {"tablet with a pad", 640, 480, true, true},
     {"tablet at 1180x820", 1180, 820, true, false},
-    {"phone", 852, 393, true, false},
-    {"phone with a pad", 852, 393, true, true},
-    {"phone at 640x360", 640, 360, true, false},
+    {"tablet's speed", 640, 480, true, false, false, Open::sheet},
+    {"tablet's ring", 640, 480, true, false, false, Open::ring},
+    {"phone", 1040, 480, true, false, true},
+    {"phone with a pad", 1040, 480, true, true, true},
+    {"phone at 640x360", 853, 480, true, false, true},
+    {"phone's menu", 1040, 480, true, false, true, Open::sheet},
+    {"phone's ring", 1040, 480, true, false, true, Open::ring},
     {"pad", 640, 480, false, true},
     {"pad at 1280x800", 1280, 800, false, true},
 };
@@ -117,12 +130,8 @@ std::vector<Word> words_on(const touch::Overlay& overlay) {
         2 * ring.outer_radius,
         2 * ring.outer_radius
     };
-    for (const auto& wedge : ring.wedges) {
-        // The ring draws no caption on these two.
-        if (wedge.item == hud::RadialItem::special || wedge.item == hud::RadialItem::cloak)
-            continue;
+    for (const auto& wedge : ring.wedges)
         add(hud::Control::radial_item, static_cast<uint8_t>(wedge.item), whole);
-    }
     return words;
 }
 
@@ -134,10 +143,37 @@ void words_show_whole(
     OA_CHECK(catalogue.add(catalogue_file));
     languages::set_interface_language(&catalogue, language);
     touch::Overlay overlay{};
-    const touch::View view{
-        window.width, window.height, false, window.finger, window.pad, "veringame"
+    touch::View view{
+        .width = window.width,
+        .height = window.height,
+        .finger = window.finger,
+        .pad = window.pad,
+        .faction = "veringame",
+        .phone = window.phone
     };
     touch::refresh(overlay, view);
+    const auto press = [&](int phase, int x, int y) {
+        (void)touch::on_finger(overlay, phase, 0, x, y);
+        touch::refresh(overlay, view);
+    };
+    if (window.open == Open::sheet) {
+        const auto button = window.phone ? hud::Control::menu : hud::Control::speed;
+        for (std::size_t at = 0; at < overlay.frame.control_count; ++at) {
+            const auto& control = overlay.frame.controls[at];
+            if (control.control != button)
+                continue;
+            press(1, control.rect.x + 4, control.rect.y + 4);
+            break;
+        }
+        OA_CHECK(overlay.frame.sheet.width > 0);
+    }
+    if (window.open == Open::ring) {
+        press(1, window.width / 2, window.height / 2);
+        view.now_ms = 1000;
+        touch::refresh(overlay, view);
+        press(2, window.width / 2, window.height / 2);
+        OA_CHECK(overlay.hud.radial.has_value());
+    }
     if (window.pad && !window.finger) {
         constexpr int right_shoulder = 10;
         (void)touch::on_pad(overlay, right_shoulder, true, window.width / 2, window.height / 2);
