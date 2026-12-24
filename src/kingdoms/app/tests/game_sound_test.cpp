@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "game_sound.hpp"
+#include "oa_screens_probe.hpp"
 #include "runtime.hpp"
 
 #include "oa/audio/sdl_music.hpp"
@@ -357,6 +358,23 @@ void playing(app::GameSound& sound) {
     while (audio::sdl_music_device_position(device) <= 0 && std::chrono::steady_clock::now() < end)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     OA_CHECK(audio::sdl_music_device_position(device) > 0);
+}
+
+/// Waits until every effect has ended. The clicks of a test come within a few
+/// milliseconds, so their sounds fill the eight voices, and the game refuses a
+/// further sound of equal priority until one ends. A player's clicks have
+/// ended before the next.
+void settle(app::GameSound& sound) {
+    const auto busy = [&] {
+        sound.update();
+        return std::ranges::any_of(sound.mixer.voices, [](const audio::Voice& voice) {
+            return voice.buffer != audio::no_buffer;
+        });
+    };
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (busy() && std::chrono::steady_clock::now() < end)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    OA_CHECK(!busy());
 }
 
 /// The option pages, the game list and the game's message box are heard as
@@ -725,6 +743,7 @@ void play(
     toggle_music(app::menu_keys::right);
     playing(sound);
     oa::ui::game_switch::set_switch_hooks({});
+    settle(sound);
 
     run.progress[{"a", "book of darien.tdf"}] = 39;
     run.cinema.input.push_back({Kind::press, 320, 300});
@@ -842,6 +861,136 @@ void soundtrack(
     OA_CHECK(audio::mixer_music_line_volume(sound.mixer) == 33025);
     OA_CHECK(audio::mixer_wave_out_volume(sound.mixer) == 32768);
     OA_CHECK(until([&](const auto& block) { return !silent(block); }));
+    hooks.shutdown(&run);
+}
+
+/// Settings and the Library play what the game's own Options screen plays: its
+/// button on the menu as they open and for each press inside, its OK, and its
+/// Cancel for every way out. Every press is recorded from the mix, and each
+/// recording is, sample for sample, that of the game's own button, so it holds
+/// the sound once. With the effects off nothing is heard.
+void windows_sound_like_the_game(
+    const std::filesystem::path& folder,
+    const std::filesystem::path& file,
+    oa::test::HandMixedOutput& output,
+    bool effects
+) {
+    oa::kingdoms::platform::Options options;
+    options.set_flag("SoundOptions", "SoundMode", effects);
+    options.set_flag("MusicOptions", "MusicOn", false);
+    oa::platform::preferences::save(file, options.preference_entries());
+    // Settings shows the choices of that file, so a changed row does not start
+    // the music.
+    oa::ui::settings::ProfileSettings stored{};
+    stored.current.music_enabled = false;
+    if (!effects)
+        stored.current.effects_volume = 0;
+    oa::ui::game_switch::SwitchHooks profile{};
+    profile.game_controls = true;
+    profile.settings = &stored;
+    oa::ui::game_switch::set_switch_hooks(profile);
+    // The last run's sounds have died away.
+    (void)output.mix(4096);
+    app::Runtime run;
+    run.folder = folder;
+    run.headless = true;
+    run.skip_intro = true;
+    run.frame_limit = 1000;
+    run.preferences_file = file;
+    auto hooks = run.game_hooks();
+    if (!hooks.create(&run) || !run.sound) {
+        OA_CHECK(false);
+        return;
+    }
+    using Mix = std::vector<int16_t>;
+    const auto heard = [](const Mix& mix) {
+        return std::ranges::any_of(mix, [](int16_t value) { return value != 0; });
+    };
+    const auto step = [&] {
+        OA_CHECK(hooks.receive_input(&run));
+        OA_CHECK(hooks.step(&run));
+        hooks.produce_frame(&run);
+    };
+    // What two seconds from a press hold. Every one of these sounds is shorter.
+    const auto recorded = [&] {
+        step();
+        auto mix = output.mix(2 * audio::mixer_output_rate);
+        step();
+        OA_CHECK(!heard(output.mix(4096)));
+        return mix;
+    };
+    const auto click = [&](int32_t x, int32_t y) {
+        for (auto kind : {Kind::move, Kind::press, Kind::release})
+            run.cinema.input.push_back({kind, x, y});
+        return recorded();
+    };
+    const auto own = [&](const char* name) {
+        for (const auto& control : run.options_dialog->drawing().children)
+            if (control.name.text == name)
+                return click(control.x + control.width / 2, control.y + control.height / 2);
+        OA_CHECK(false);
+        return Mix{};
+    };
+    const auto opening = click(553, 434);
+    OA_CHECK(run.options_dialog != nullptr);
+    const auto page = own("Music");
+    const auto cancel = own("Cancel");
+    OA_CHECK(!run.options_dialog);
+    (void)click(553, 434);
+    const auto accept = own("Ok");
+    OA_CHECK(!run.options_dialog);
+    for (const auto* one : {&opening, &page, &cancel, &accept})
+        OA_CHECK(heard(*one) == effects);
+    if (effects)
+        OA_CHECK(cancel != accept && cancel != page && accept != page);
+
+    const app::OaScreensProbe probe{*run.oa_screens};
+    const auto press = [&](const char* name) {
+        OA_CHECK(probe.press(name));
+        return recorded();
+    };
+    const auto key = [&](int32_t code) {
+        OA_CHECK(probe.key(code));
+        return recorded();
+    };
+    const auto open = [&](int32_t x, const char* screen) {
+        OA_CHECK(click(x, 36) == opening);
+        OA_CHECK(run.oa_screens->screen_id() == screen);
+    };
+    const auto closed = [&] { OA_CHECK(!run.oa_screens->modal()); };
+
+    // Settings: a section, a switch, a strip, a drop-down and its item.
+    open(604, "oa_settings");
+    OA_CHECK(press("settings.nav.graphics") == page);
+    OA_CHECK(press("settings.vertical-sync") == page);
+    OA_CHECK(press("settings.renderer") == page);
+    OA_CHECK(press("settings.nav.user-interface") == page);
+    OA_CHECK(press("settings.interface-size") == page);
+    OA_CHECK(key(app::menu_keys::enter) == page);
+    OA_CHECK(press("settings.cancel") == cancel);
+    closed();
+    open(604, "oa_settings");
+    OA_CHECK(press("settings.close-x") == cancel);
+    closed();
+    open(604, "oa_settings");
+    OA_CHECK(key(app::menu_keys::escape) == cancel);
+    closed();
+    open(604, "oa_settings");
+    OA_CHECK(press("settings.ok") == accept);
+    closed();
+
+    // The Library: a tab, and its three ways out.
+    open(544, "oa_library");
+    OA_CHECK(press("library.tab.languages") == page);
+    OA_CHECK(press("library.close") == cancel);
+    closed();
+    open(544, "oa_library");
+    OA_CHECK(press("library.close-x") == cancel);
+    closed();
+    open(544, "oa_library");
+    OA_CHECK(key(app::menu_keys::escape) == cancel);
+    closed();
+    oa::ui::game_switch::set_switch_hooks({});
     hooks.shutdown(&run);
 }
 
@@ -1021,6 +1170,8 @@ int main() {
     oa::test::HandMixedOutput output;
     audio::set_sound_output(&output);
     soundtrack(folder, file, output);
+    windows_sound_like_the_game(folder, scratch / "windows.conf", output, true);
+    windows_sound_like_the_game(folder, scratch / "silent.conf", output, false);
     OA_CHECK(output.mixer.stream_count() == 0);
     audio::set_sound_output(nullptr);
     menu_screens(folder, scratch);

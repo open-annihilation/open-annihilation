@@ -220,6 +220,9 @@ struct ScreenResult {
     /// True when KEEP keeps them; false when KEPT stops keeping them.
     bool keep{};
     bool redraw{}; ///< what the screen shows changed: lay it out and draw it again
+    /// A page, a tab, a switch, a drop-down or a button was pressed and did
+    /// something: the host plays the click of the game's own buttons.
+    bool clicked{};
     /// The game whose action was pressed. The host checks its state again
     /// before playing it, locating files, installing a demo or cancelling.
     std::optional<GameSlot> game{};

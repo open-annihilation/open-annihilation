@@ -1355,6 +1355,10 @@ struct Dialog {
     /// until an arrow or a press chooses another.
     int32_t nav_part{no_control};
     bool dragging{}; ///< the held press drags a slider's knob or the scroll bar's thumb
+    /// The last release or key worked a section, a switch, a drop-down or a
+    /// button. The host clears it as it plays the click of the game's own
+    /// buttons.
+    bool clicked{};
     /// Each section's scroll offset, in source pixels from its top; clamped
     /// to the section's limit wherever it is used. Every section starts at
     /// its top when the dialog opens.

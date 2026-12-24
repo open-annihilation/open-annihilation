@@ -393,6 +393,29 @@ const Control* control_of(const DisplayList& list, ControlId id) noexcept {
     return nullptr;
 }
 
+bool clicks(const Control& control) noexcept {
+    if (!control.enabled)
+        return false;
+    switch (control.kind) {
+    case ControlKind::button:
+    case ControlKind::toggle:
+    case ControlKind::choice:
+    case ControlKind::levels:
+    case ControlKind::buttons:
+    case ControlKind::tab:
+    case ControlKind::link:
+        return true;
+    case ControlKind::slider:
+    case ControlKind::list:
+    case ControlKind::list_item:
+    case ControlKind::text_field:
+    case ControlKind::scroll_bar:
+    case ControlKind::area:
+        return false;
+    }
+    return false;
+}
+
 int32_t canvas_pixels(const Typesetter& type, float points) noexcept {
     return static_cast<int32_t>(std::lround(points * type.px_per_point));
 }

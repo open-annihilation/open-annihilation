@@ -1927,8 +1927,7 @@ bool open_key_editor(
         return false;
     editor::EditorInputs inputs;
     fill_inputs(host, *resolver, inputs);
-    if (game.play_sound != nullptr)
-        game.play_sound(game.context, oa::app::LayerSound::open);
+    layer.play_sound(oa::app::LayerSound::open);
     layer.push(
         std::make_unique<KeyEditorScreen>(
             host, std::move(inputs), over_settings, filter, std::move(select), in_match

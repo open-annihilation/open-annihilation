@@ -298,7 +298,7 @@ by L1 and R1, closes by View and leads to the editor by Y.
 | Member | What it answers | Total Annihilation |
 |---|---|---|
 | `classic_fonts` | the game's own fonts for the Classic look. With `classic_fonts_optional`, as in Kingdoms, a game that lacks them shows its screens in the interface's own | its two dialog fonts |
-| `play_sound` | the game's sound when a screen opens or is cancelled | `play_ui_sound` with "Options" and "Previous" |
+| `play_sound` | the game's sound when a screen opens, when OK closes it, when it is cancelled or closed, and for a press on a page, a tab, a switch, a drop-down or a button inside Settings and the Library. One press makes one sound: a press that opens another screen has that screen's | `play_ui_sound` with "Options" for the first two, "Previous" and "smlbutton". Kingdoms plays the waves of its own Options screen: `menubutton.wav`, `ok.wav`, `cancel.wav` and `menubutton.wav` |
 | `library_facts` | the base the packages name, the mod being played, the stored content choice, the recordings folder and the reader for the game's own recordings | `fill_library_facts`, with no reader |
 | `library_facts_generation` | a count that moves when those facts would; the OA button's mark builds the Library again when it moved. Null for facts that hold for the whole run, as Kingdoms' do | the offered-mod generation plus the content service's |
 | `library_allowed_here` | whether the Library may open where it otherwise may not, such as a game's own connection screen; null adds no place | null |

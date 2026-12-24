@@ -172,8 +172,10 @@ struct SetupShown {
 
 /// What the layer asks a game to play. The sound files are the game's.
 enum class LayerSound : uint8_t {
-    open,  ///< a screen of the layer opens, or OK closes it
-    cancel ///< Cancel or Escape closes it
+    open,   ///< a screen of the layer opens
+    accept, ///< OK closes it
+    cancel, ///< Cancel, Close, the X or Escape closes it
+    press   ///< a page, a tab, a switch, a drop-down or a button inside it is pressed
 };
 
 /// What a game provides so the OA layer can show over it. The layer keeps a

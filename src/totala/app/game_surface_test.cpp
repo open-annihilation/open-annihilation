@@ -221,7 +221,8 @@ GameSurface whole_game(World& world) {
         world_of(context).note("mod options " + word(step));
     };
     game.play_sound = [](void* context, LayerSound sound) {
-        world_of(context).note(sound == LayerSound::open ? "sound open" : "sound cancel");
+        constexpr std::array names{"sound open", "sound accept", "sound cancel", "sound press"};
+        world_of(context).note(names.at(static_cast<std::size_t>(sound)));
     };
     game.screen_registry = [](void* context) -> const ScreenRegistry* {
         return &world_of(context).registry;
@@ -1939,6 +1940,177 @@ void check_shared_library() {
     open_in_match(true);
 }
 
+/// Settings and the Library ask the game for one sound a press: at opening,
+/// for a section, a tab, a switch and a drop-down, and at every way out. A
+/// press that opens another screen has that screen's sound alone. A press on
+/// nothing, a key that only moves the focus and Escape in an open list have
+/// none.
+void check_window_sounds() {
+    using Heard = std::vector<std::string>;
+    World world;
+    world.place = GamePlace::main_menu;
+    LibraryHost host;
+    host.context = &world;
+    host.perform = [](void*, LibraryHost&, const oa::ui::library::ScreenResult* result) {
+        if (result == nullptr)
+            return LayerAnswer::none;
+        return result->action == oa::ui::library::Action::close ? LayerAnswer::close
+                                                                : LayerAnswer::redraw;
+    };
+    EngineServices engine = whole_engine(world);
+    engine.library_host = &host;
+    engine.open_library = open_library;
+    OaLayer layer(whole_game(world), engine);
+    host.layer = &layer;
+    LayerView view;
+    view.frame.area = {0, 0, 640, 480};
+
+    const auto heard = [&] {
+        Heard sounds;
+        for (const std::string& call : world.calls)
+            if (call.starts_with("sound "))
+                sounds.push_back(call.substr(6));
+        world.calls.clear();
+        return sounds;
+    };
+    const auto click = [&](std::string_view screen, std::string_view name) {
+        LayerScreen* shown = layer.find(screen);
+        OA_CHECK(shown != nullptr);
+        if (shown == nullptr)
+            return LayerAnswer::none;
+        shown->lay_out(view);
+        const kit::DisplayList list = shown->display_list();
+        const kit::Control* control = kit::control_of(list, kit::control_named(list, name));
+        if (control == nullptr)
+            std::fprintf(stderr, "Missing control %s\n", std::string(name).c_str());
+        OA_CHECK(control != nullptr);
+        if (control == nullptr)
+            return LayerAnswer::none;
+        // A press reaches the part of its place its clip leaves, such as a
+        // row's switch or a card's button.
+        kit::Rect reached = control->rect;
+        if (const kit::Rect& clip = control->clip; clip.width > 0) {
+            const int32_t right = std::min(reached.x + reached.width, clip.x + clip.width);
+            const int32_t bottom = std::min(reached.y + reached.height, clip.y + clip.height);
+            reached.x = std::max(reached.x, clip.x);
+            reached.y = std::max(reached.y, clip.y);
+            reached.width = right - reached.x;
+            reached.height = bottom - reached.y;
+        }
+        const kit::Point at{reached.x + reached.width / 2, reached.y + reached.height / 2};
+        std::ignore = shown->pointer(ScreenInputKind::pointer_move, 0, at, 0);
+        std::ignore = shown->pointer(ScreenInputKind::pointer_down, 1, at, 0);
+        return shown->pointer(ScreenInputKind::pointer_up, 1, at, 0);
+    };
+    const auto key = [&](std::string_view screen, kit::Key pressed) {
+        LayerScreen* shown = layer.find(screen);
+        OA_CHECK(shown != nullptr);
+        return shown != nullptr ? shown->key(pressed, 0) : LayerAnswer::none;
+    };
+    const auto open_settings = [&] {
+        std::ignore = layer.make_settings_dialog(settings::DialogKind::engine);
+        layer.push_settings(false);
+        OA_CHECK(heard() == Heard{"open"});
+    };
+
+    open_settings();
+    for (const char* name : {"settings.nav.graphics", "settings.nav.user-interface"}) {
+        std::ignore = click("settings", name);
+        OA_CHECK(heard() == Heard{"press"});
+    }
+    std::ignore = click("settings", "settings.hud-scaling");
+    OA_CHECK(heard() == Heard{"press"});
+    // A drop-down clicks as it opens and as an item is taken, not as Escape
+    // closes it.
+    std::ignore = click("settings", "settings.nav.accessibility");
+    std::ignore = heard();
+    std::ignore = click("settings", "settings.colour-vision");
+    OA_CHECK(heard() == Heard{"press"});
+    std::ignore = key("settings", kit::Key::down);
+    OA_CHECK(heard().empty());
+    std::ignore = key("settings", kit::Key::enter);
+    OA_CHECK(heard() == Heard{"press"});
+    std::ignore = click("settings", "settings.colour-vision");
+    std::ignore = heard();
+    std::ignore = key("settings", kit::Key::escape);
+    OA_CHECK(heard().empty());
+    // Moving the focus is silent.
+    std::ignore = click("settings", "settings.nav.controls");
+    std::ignore = heard();
+    std::ignore = key("settings", kit::Key::tab);
+    std::ignore = key("settings", kit::Key::back_tab);
+    OA_CHECK(heard().empty());
+    // With the ring on a switch, Space flips it and Left and Right set it: a
+    // key that changes nothing is silent, as every step of a slider is.
+    const auto focus = [&](const char* section, const char* name) {
+        std::ignore = click("settings", section);
+        const kit::DisplayList list = layer.find("settings")->display_list();
+        settings::Dialog& dialog = *layer.settings_dialog();
+        dialog.focused = kit::control_named(list, name);
+        dialog.focus_shown = true;
+        dialog.pointer_hid_ring = false;
+        OA_CHECK(dialog.focused != kit::no_control);
+        std::ignore = heard();
+    };
+    focus("settings.nav.user-interface", "settings.hud-scaling");
+    std::ignore = key("settings", kit::Key::space);
+    OA_CHECK(heard() == Heard{"press"});
+    std::ignore = key("settings", kit::Key::left);
+    std::ignore = heard();
+    std::ignore = key("settings", kit::Key::right);
+    OA_CHECK(heard() == Heard{"press"});
+    std::ignore = key("settings", kit::Key::right);
+    OA_CHECK(heard().empty());
+    focus("settings.nav.graphics", "settings.max-frame-rate");
+    std::ignore = key("settings", kit::Key::left);
+    std::ignore = key("settings", kit::Key::right);
+    OA_CHECK(heard().empty());
+    std::ignore = click("settings", "settings.nav.controls");
+    std::ignore = heard();
+    // Nothing lies in the dialog's corner.
+    LayerScreen* shown = layer.find("settings");
+    std::ignore = shown->pointer(ScreenInputKind::pointer_down, 1, {1, 1}, 0);
+    std::ignore = shown->pointer(ScreenInputKind::pointer_up, 1, {1, 1}, 0);
+    OA_CHECK(heard().empty());
+    // The button that opens the Library has the Library's sound.
+    std::ignore = click("settings", "settings.key-layout.change");
+    OA_CHECK(layer.find(library_screen_name) != nullptr);
+    OA_CHECK(heard() == Heard{"open"});
+
+    for (const char* name : {"library.tab.languages", "library.tab.mods"}) {
+        std::ignore = click(library_screen_name, name);
+        OA_CHECK(heard() == Heard{"press"});
+    }
+    // A gamepad's shoulder button turns the tabs.
+    std::ignore =
+        layer.find(library_screen_name)->pad_action(oa::ui::pad_controls::Action::focus_next);
+    OA_CHECK(heard() == Heard{"press"});
+    OA_CHECK(click(library_screen_name, "library.close") == LayerAnswer::close);
+    OA_CHECK(heard() == Heard{"cancel"});
+    OA_CHECK(click(library_screen_name, "library.close-x") == LayerAnswer::close);
+    OA_CHECK(heard() == Heard{"cancel"});
+    OA_CHECK(key(library_screen_name, kit::Key::escape) == LayerAnswer::close);
+    OA_CHECK(heard() == Heard{"cancel"});
+    layer.close_top();
+
+    // Settings' ways out: Cancel, the X, Escape and OK.
+    OA_CHECK(click("settings", "settings.cancel") == LayerAnswer::close);
+    OA_CHECK(heard() == Heard{"cancel"});
+    layer.close_top();
+    open_settings();
+    OA_CHECK(click("settings", "settings.close-x") == LayerAnswer::close);
+    OA_CHECK(heard() == Heard{"cancel"});
+    layer.close_top();
+    open_settings();
+    OA_CHECK(key("settings", kit::Key::escape) == LayerAnswer::close);
+    OA_CHECK(heard() == Heard{"cancel"});
+    layer.close_top();
+    open_settings();
+    OA_CHECK(click("settings", "settings.ok") == LayerAnswer::close);
+    OA_CHECK(heard() == Heard{"accept"});
+    layer.destroy_textures();
+}
+
 /// Off the main menu the Library opens, stays and closes as the game's
 /// library_allowed_here says, and a game without that member never opens it.
 void check_library_allowed_elsewhere() {
@@ -1987,6 +2159,7 @@ int main() {
     check_shared_library();
     check_mark_follows_facts();
     check_library_allowed_elsewhere();
+    check_window_sounds();
     check_front_button_picture();
     check_front_buttons_scaled();
     check_settings_steps();

@@ -2110,6 +2110,32 @@ DialogAction choose(Dialog& dialog, const OpenList& list, int32_t item) {
     return changed_or_redraw(dialog, before);
 }
 
+/// Chooses an open list's item as choose does, and notes the click of an item
+/// taken. An item that cannot be chosen leaves the list open, and is silent.
+///
+/// @param[in,out] dialog the dialog
+/// @param list the list
+/// @param item the item, from 0
+/// @return what choose returned
+DialogAction choose_with_click(Dialog& dialog, const OpenList& list, int32_t item) {
+    const DialogAction action = choose(dialog, list, item);
+    dialog.clicked = dialog.open_list == no_control;
+    return action;
+}
+
+/// Tells whether a press on a control clicks: one of those kit::clicks names,
+/// or a row of Developer's list, which opens, closes or flips.
+///
+/// @param dialog the dialog
+/// @param control the control
+/// @return true when it does
+bool control_clicks(const Dialog& dialog, int32_t control) {
+    const kit::DisplayList list = layout::dialog_list(dialog, dialog.drawn_fonts);
+    const kit::Control* found = kit::control_of(list, control);
+    return found != nullptr &&
+           (kit::clicks(*found) || (found->enabled && found->kind == kit::ControlKind::list_item));
+}
+
 /// Takes a key while a drop-down list is open: Up and Down mark the item
 /// above or below, Page Up and Page Down a list's height of items away, Home
 /// and End the first and the last; Enter and Space choose the marked item;
@@ -2164,7 +2190,7 @@ list_key(Dialog& dialog, layout::ScrolledRows& open, const OpenList& list, Dialo
         break;
     case DialogKey::enter:
     case DialogKey::space:
-        return choose(dialog, list, std::clamp(marked, int32_t{0}, last));
+        return choose_with_click(dialog, list, std::clamp(marked, int32_t{0}, last));
     case DialogKey::escape:
         close_list(dialog);
         return DialogAction::redraw;
@@ -3065,6 +3091,7 @@ DialogAction dialog_finger_down(Dialog& dialog, int32_t x, int32_t y, int32_t re
 }
 
 DialogAction dialog_pointer_up(Dialog& dialog, int32_t x, int32_t y) {
+    dialog.clicked = false;
     dialog.nav_finger_y.reset();
     // A finger's release lands as its press was moved; the next press
     // starts afresh.
@@ -3081,7 +3108,7 @@ DialogAction dialog_pointer_up(Dialog& dialog, int32_t x, int32_t y) {
         const int32_t held = dialog.list_pressed;
         dialog.list_pressed = -1;
         if (held >= 0 && list_item_at(dialog, x, y) == held)
-            return choose(dialog, *list, held);
+            return choose_with_click(dialog, *list, held);
         return held >= 0 ? DialogAction::redraw : DialogAction::none;
     }
     const int32_t pressed = dialog.pressed;
@@ -3095,6 +3122,7 @@ DialogAction dialog_pointer_up(Dialog& dialog, int32_t x, int32_t y) {
     dialog.hovered = control;
     if (dragged || control != pressed)
         return DialogAction::redraw;
+    dialog.clicked = control_clicks(dialog, control);
     if (const std::optional<DialogAction> registered =
             press_registered_row(dialog, control, {x, y}))
         return *registered;
@@ -3155,6 +3183,7 @@ DialogAction dialog_pointer_up(Dialog& dialog, int32_t x, int32_t y) {
 }
 
 DialogAction dialog_key(Dialog& dialog, DialogKey key) {
+    dialog.clicked = false;
     layout::ScrolledRows open = drawn_rows(dialog);
     const layout::Rows& rows = open.rows;
     if (const auto list = open_list(dialog, open))
@@ -3167,7 +3196,9 @@ DialogAction dialog_key(Dialog& dialog, DialogKey key) {
     if (key == DialogKey::enter) {
         if (!ring_drawn(dialog))
             return accept(dialog);
+        const bool clicks = control_clicks(dialog, dialog.focused);
         const DialogAction pressed = activate(dialog, open, dialog.focused);
+        dialog.clicked = clicks && pressed != DialogAction::none;
         // A drop-down's list that Return opened keeps the ring, so the list
         // outlines its marked item as the keys move it, as after Space.
         if (dialog.open_list == no_control)
@@ -3280,19 +3311,38 @@ DialogAction dialog_key(Dialog& dialog, DialogKey key) {
     const auto or_shown = [shown](DialogAction action) {
         return action == DialogAction::none ? shown : action;
     };
-    if (key == DialogKey::space)
-        return or_shown(activate(dialog, open, dialog.focused));
+    const bool clicks = control_clicks(dialog, dialog.focused);
+    if (key == DialogKey::space) {
+        const DialogAction pressed = activate(dialog, open, dialog.focused);
+        dialog.clicked = clicks && pressed != DialogAction::none;
+        return or_shown(pressed);
+    }
+    // A step clicks when it moved a switch, a strip or a drop-down.
+    const auto stepped = [&](DialogAction action) {
+        dialog.clicked = clicks && action == DialogAction::changed;
+        return or_shown(action);
+    };
     const bool up = key == DialogKey::right;
     if (layout::developer_page(dialog)) {
-        if (dialog.focused == active_only_control)
-            return or_shown(developer::set_active_only(dialog, up));
-        if (const layout::ListRow* row = layout::list_row(open.list, dialog.focused))
-            return or_shown(developer::step(dialog, *row, up));
+        if (dialog.focused == active_only_control) {
+            const bool moves = dialog.developer.active_only != up;
+            const DialogAction action = or_shown(developer::set_active_only(dialog, up));
+            dialog.clicked = clicks && moves;
+            return action;
+        }
+        if (const layout::ListRow* row = layout::list_row(open.list, dialog.focused)) {
+            const bool opens = row->kind == layout::ListRowKind::area;
+            const DialogAction action = developer::step(dialog, *row, up);
+            if (!opens)
+                return stepped(action);
+            dialog.clicked = clicks && action != DialogAction::none;
+            return or_shown(action);
+        }
     }
     if (key == DialogKey::left || key == DialogKey::right) {
-        if (const std::optional<DialogAction> stepped =
+        if (const std::optional<DialogAction> moved =
                 step_registered_row(dialog, dialog.focused, key == DialogKey::right))
-            return or_shown(*stepped);
+            return stepped(*moved);
     }
     const layout::Row* row = row_of(rows, dialog.focused);
     if (row != nullptr && row->content >= 0)
@@ -3300,12 +3350,12 @@ DialogAction dialog_key(Dialog& dialog, DialogKey key) {
     if (row != nullptr && row->downloads >= 0) {
         if (row->lock != Lock::none)
             return shown;
-        return or_shown(downloads::step(dialog, *row, up));
+        return stepped(downloads::step(dialog, *row, up));
     }
     if (row != nullptr && row->updates >= 0) {
         if (row->lock != Lock::none)
             return shown;
-        return or_shown(updates::step(dialog, *row, up));
+        return stepped(updates::step(dialog, *row, up));
     }
     const kit::RowKind kind = row != nullptr ? layout::kind_of(row->setting) : kit::RowKind::text;
     if (row != nullptr && row->lock == Lock::none && kind == kit::RowKind::buttons) {
@@ -3323,7 +3373,7 @@ DialogAction dialog_key(Dialog& dialog, DialogKey key) {
         return shown;
     const EngineSettings before = dialog.chosen;
     step(dialog, row->setting, up);
-    return changed_or_redraw(dialog, before);
+    return stepped(changed_or_redraw(dialog, before));
 }
 
 /// Scrolls the section list when the pointer is over it and the list is

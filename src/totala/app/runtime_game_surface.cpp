@@ -80,6 +80,8 @@ constexpr int16_t kLayerOverlayZ = 100;
 constexpr std::string_view kOpenSound = "Options";
 /// The sound Cancel plays.
 constexpr std::string_view kCancelSound = "Previous";
+/// The sound of a press inside such a screen, as the game's small buttons make it.
+constexpr std::string_view kPressSound = "smlbutton";
 
 /// Returns the runtime a record's context is.
 ///
@@ -611,9 +613,11 @@ GameSurface Runtime::game_surface() {
         }
     };
     game.play_sound = [](void* context, LayerSound sound) {
-        runtime_of(context).play_ui_sound(
-            sound == LayerSound::cancel ? kCancelSound : kOpenSound, 0
-        );
+        // OK plays what opening plays, as the game's own OK does.
+        const std::string_view name = sound == LayerSound::cancel  ? kCancelSound
+                                      : sound == LayerSound::press ? kPressSound
+                                                                   : kOpenSound;
+        runtime_of(context).play_ui_sound(name, 0);
     };
     // Total Annihilation's keys are the engine's defaults: its table is
     // empty. Its menus' keys are the quick keys of the GUI files.

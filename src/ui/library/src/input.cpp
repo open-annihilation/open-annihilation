@@ -1294,7 +1294,7 @@ ScreenResult share_press(Library& library, kit::ControlId id) {
 /// @param id the control
 /// @param key the key, when one was pressed on the control; none for a press
 /// @return what the host is to do
-ScreenResult activate(
+ScreenResult work_control(
     Library& library,
     ScreenState& state,
     const kit::DisplayList& list,
@@ -1585,6 +1585,32 @@ ScreenResult activate(
     return {};
 }
 
+/// Works a control as work_control does, and says whether the press clicks:
+/// a control that clicks (kit::clicks) or a drop-down's item, which did
+/// something.
+///
+/// @param[in,out] library the model
+/// @param[in,out] state the screen's state
+/// @param list the display list
+/// @param id the control
+/// @param key the key, when one was pressed on the control; none for a press
+/// @return what the host is to do
+ScreenResult activate(
+    Library& library,
+    ScreenState& state,
+    const kit::DisplayList& list,
+    kit::ControlId id,
+    std::optional<kit::Key> key
+) {
+    const kit::Control* control = kit::control_of(list, id);
+    // The key icon only shows its card, which the pointer over it does too.
+    const bool clicks = control != nullptr && !controls::registry_key_control(id) &&
+                        (kit::clicks(*control) || menu_item_control(id));
+    ScreenResult result = work_control(library, state, list, id, key);
+    result.clicked = clicks && (result.redraw || result.action || result.game);
+    return result;
+}
+
 /// Takes a key while a drop-down is open: Up, Down, Page Up, Page Down,
 /// Home and End move its mark, Enter and Space choose the marked item and
 /// Escape closes it. Tab and Shift+Tab close it and move on.
@@ -1624,8 +1650,11 @@ menu_key(Library& library, ScreenState& state, const kit::DisplayList& list, kit
         mark_item(state, items, count - 1);
         return redrawn();
     case kit::Key::enter:
-    case kit::Key::space:
-        return choose_item(library, state, list, state.menu_marked);
+    case kit::Key::space: {
+        ScreenResult result = choose_item(library, state, list, state.menu_marked);
+        result.clicked = result.redraw;
+        return result;
+    }
     case kit::Key::tab:
     case kit::Key::back_tab:
         state.menu = MenuKind::none;
@@ -2651,7 +2680,9 @@ ScreenResult library_command(
         const int32_t step = command == ScreenCommand::next_tab ? 1 : tab_controls - 1;
         const auto tab =
             static_cast<Tab>((static_cast<int32_t>(library.tab) + step) % tab_controls);
-        return show_tab(library, state, list, tab, false);
+        ScreenResult result = show_tab(library, state, list, tab, false);
+        result.clicked = true;
+        return result;
     }
     case ScreenCommand::back:
         if (state.menu != MenuKind::none) {

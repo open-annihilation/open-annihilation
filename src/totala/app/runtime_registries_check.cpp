@@ -322,10 +322,31 @@ void Runtime::check_registries() {
         return top->display_list();
     };
 
+    // Settings and the Library sound like the game: the names heard since
+    // the last time this was asked.
+    std::vector<std::string> heard;
+    heard_ui_sounds_ = &heard;
+
+    struct StopListening {
+        Runtime& runtime;
+
+        ~StopListening() { runtime.heard_ui_sounds_ = nullptr; }
+    } stop_listening{*this};
+
+    const auto sounded = [&heard](std::string_view what, const std::vector<std::string>& wanted) {
+        std::string line;
+        for (const std::string& name : heard)
+            line += " " + name;
+        std::cout << "registries check: " << what << " played" << line << '\n';
+        require(heard == wanted, std::string(what) + " did not make the game's sounds, once each");
+        heard.clear();
+    };
+
     // The tab lists the added registry with REMOVE, and every built-in
     // registry this build has with its switch, its key icon and REFRESH,
     // and no REMOVE.
     open_registries();
+    sounded("Settings, its section and the Library", {"Options", "smlbutton", "Options"});
     const std::string added_switch = "oa.library.registry." + std::string(kAddedId);
     require(named(added_switch).has_value(), "the added registry is not listed");
     require(named(added_switch + ".remove").has_value(), "the added registry has no REMOVE");
@@ -452,7 +473,9 @@ void Runtime::check_registries() {
     std::cout << "registries check: REFRESH was refused for " << kAddedId << '\n';
 
     // Off applies at once, without OK.
+    heard.clear();
     click_named(added_switch + ".off");
+    sounded("a switch", {"smlbutton"});
     {
         const registry::PlayerRegistries list = read_list(list_file);
         const registry::AddedRegistry* added = added_of(list, kAddedId);
@@ -474,7 +497,9 @@ void Runtime::check_registries() {
         require(added != nullptr && added->enabled, "the switch did not store the registry on");
     }
     const std::string before_close = file_bytes(list_file);
+    heard.clear();
     close_library_and_settings();
+    sounded("CLOSE and Cancel", {"Previous", "Previous"});
     require(file_bytes(list_file) == before_close, "CLOSE changed the registry list");
     std::cout << "registries check: CLOSE left the registry list as the switch wrote it\n";
 

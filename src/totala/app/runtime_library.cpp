@@ -112,8 +112,6 @@ namespace mutators = oa::data::mutators;
 
 namespace {
 
-/// The sound CLOSE plays: the settings' Cancel.
-constexpr std::string_view kCloseSound = "Previous";
 /// The settings' screen's name on the OA layer.
 constexpr std::string_view kSettingsScreen = "settings";
 
@@ -3068,7 +3066,6 @@ struct Runtime::LibraryPerformer {
             open_settings();
             return false;
         case library::Action::close:
-            runtime_.play_ui_sound(kCloseSound, 0);
             return true;
         case library::Action::details:
         case library::Action::back:

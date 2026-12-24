@@ -1130,6 +1130,22 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
             return false;
         }
     };
+    // What the game's own Options screen plays: its button on the main menu,
+    // its OK, its Cancel and the buttons of its pages.
+    game.play_sound = [](void* context, oa::app::LayerSound sound) {
+        const auto& device = of(context).runtime.sound;
+        if (!device)
+            return;
+        switch (sound) {
+        case oa::app::LayerSound::open:
+        case oa::app::LayerSound::press:
+            return device->button("menubutton.wav");
+        case oa::app::LayerSound::accept:
+            return device->button("ok.wav");
+        case oa::app::LayerSound::cancel:
+            return device->button("cancel.wav");
+        }
+    };
     game.registered_pages = [](void* context) {
         Parts& parts = of(context);
         // The Library may have installed or removed one since the last time.

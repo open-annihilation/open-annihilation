@@ -459,7 +459,16 @@ LayerAnswer LibraryScreen::apply(const library::ScreenResult& result) {
         relay_out();
         return LayerAnswer::redraw;
     }
+    // A press that opened another screen has had that screen's sound.
+    const OaLayer* layer = host_->layer;
+    const uint64_t played = layer != nullptr ? layer->sounds_played() : 0;
     const LayerAnswer answer = host_->perform(host_->context, *host_, &result);
+    if (layer != nullptr && layer->sounds_played() == played) {
+        if (answer == LayerAnswer::close && result.action == library::Action::close)
+            layer->play_sound(oa::app::LayerSound::cancel);
+        else if (result.clicked)
+            layer->play_sound(oa::app::LayerSound::press);
+    }
     if (answer == LayerAnswer::redraw)
         relay_out();
     return answer;

@@ -811,6 +811,7 @@ if(BUILD_TESTING)
     add_executable(oa-kingdoms-app-sound-test tests/game_sound_test.cpp)
     target_include_directories(oa-kingdoms-app-sound-test PRIVATE src)
     target_link_libraries(oa-kingdoms-app-sound-test PRIVATE oa-kingdoms-app oa-kingdoms-ui-gui oa-audio-sdl ${oa_kingdoms_app_test_pattern}
+      oa-ui-oa-layer oa-ui-kit
       oa-kingdoms-ui-screens-skirmish
       oa-kingdoms-ui-screens-dialogs
       oa-kingdoms-ui-screens-multiplayer

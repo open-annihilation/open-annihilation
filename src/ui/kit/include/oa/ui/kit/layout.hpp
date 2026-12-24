@@ -889,6 +889,15 @@ hit(const DisplayList& list, Point point, DisabledControl disabled) noexcept;
 /// @return the control, or null when the list has none of that number; the first when it has several
 [[nodiscard]] const Control* control_of(const DisplayList& list, ControlId id) noexcept;
 
+/// Tells whether a press on a control sounds like one of the game's own
+/// buttons: a button, a tab, a link, a switch, a drop-down and a strip do. A
+/// slider, a text field, a scroll bar, a list and its rows, and a control that
+/// takes no press now stay silent.
+///
+/// @param control the control
+/// @return true when its press clicks
+[[nodiscard]] bool clicks(const Control& control) noexcept;
+
 /// A temporary list would be freed before its control is read: name the list.
 const Control* control_of(DisplayList&& list, ControlId id) = delete;
 

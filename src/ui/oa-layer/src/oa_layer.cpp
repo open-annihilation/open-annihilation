@@ -1361,20 +1361,27 @@ struct OaLayer::SettingsScreen final : LayerScreen {
             std::ignore = layer_.take_settings_action(settings::DialogAction::cancelled);
     }
 
-    /// Puts an action of the dialog in effect and plays its sound: OK plays
-    /// the opening sound, Cancel its own.
+    /// Puts an action of the dialog in effect and plays its sound: OK and
+    /// Cancel have their own, and a press that worked a control clicks,
+    /// unless it opened a screen, which had its sound as it opened.
     ///
     /// @param action what the dialog's event asked
     /// @return close when the dialog closed; none when it asked nothing
     LayerAnswer take_action(settings::DialogAction action) {
+        auto* dialog = layer_.settings_dialog();
+        const bool clicked = dialog != nullptr && std::exchange(dialog->clicked, false);
+        const uint64_t played = layer_.sounds_played();
         if (action == settings::DialogAction::accepted)
-            layer_.play_sound(LayerSound::open);
+            layer_.play_sound(LayerSound::accept);
         else if (action == settings::DialogAction::cancelled)
             layer_.play_sound(LayerSound::cancel);
         if (action == settings::DialogAction::none)
             return LayerAnswer::none;
         ++revision_;
-        return layer_.take_settings_action(action) ? LayerAnswer::close : LayerAnswer::redraw;
+        const bool closed = layer_.take_settings_action(action);
+        if (clicked && layer_.sounds_played() == played)
+            layer_.play_sound(LayerSound::press);
+        return closed ? LayerAnswer::close : LayerAnswer::redraw;
     }
 
   private:
@@ -1478,6 +1485,7 @@ std::vector<settings::RegisteredPage> registered_pages(const SettingsRegistry& r
 
 void OaLayer::push_settings(bool in_match) {
     push(std::make_unique<SettingsScreen>(*this, in_match));
+    play_sound(LayerSound::open);
 }
 
 void OaLayer::take_settings_screen_action(settings::DialogAction action) {
@@ -1608,7 +1616,6 @@ void OaLayer::open_settings_in_match(settings::DialogKind kind) {
         close_top();
     }
     make_settings_dialog(kind);
-    play_sound(LayerSound::open);
     push_settings(true);
 }
 
@@ -2641,6 +2648,7 @@ std::span<const oa::ui::key_bindings::ActionEvent> OaLayer::action_events() cons
 }
 
 void OaLayer::play_sound(LayerSound sound) const {
+    ++sounds_played_;
     if (game_.play_sound != nullptr)
         game_.play_sound(game_.context, sound);
 }

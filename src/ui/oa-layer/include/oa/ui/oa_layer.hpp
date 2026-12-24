@@ -1780,6 +1780,17 @@ class OaLayer {
     /// @param host the Library's host
     void bind_library_host(void* host) { engine_.library_host = host; }
 
+    /// Plays the game's own sound for what a screen of the layer did.
+    ///
+    /// @param sound the sound
+    void play_sound(oa::app::LayerSound sound) const;
+
+    /// Returns how many sounds play_sound was asked for. A press inside a
+    /// screen that opened another one has had its sound.
+    ///
+    /// @return the count, since the layer was made
+    [[nodiscard]] uint64_t sounds_played() const noexcept { return sounds_played_; }
+
   private:
 
     /// The main menu's buttons ask the two records and the layer's gamma.
@@ -1903,11 +1914,6 @@ class OaLayer {
     ///
     /// @return the actions
     [[nodiscard]] std::span<const oa::ui::key_bindings::ActionEvent> action_events() const;
-
-    /// Plays the game's own sound for what a screen of the layer did.
-    ///
-    /// @param sound the sound
-    void play_sound(oa::app::LayerSound sound) const;
 
     /// Opens the Library.
     ///
@@ -2317,6 +2323,7 @@ class OaLayer {
     mutable bool settings_icon_missing_{}; ///< decoding it failed; it is not tried again
     /// What preferences gives without the engine's: emptied at each call.
     mutable std::map<std::string, std::string> no_preferences_{};
+    mutable uint64_t sounds_played_{}; ///< the times play_sound was asked for one
     /// The kit's ring is drawn on the focused control of a screen that does
     /// not draw that ring itself. Hidden as a screen opens, unless Always
     /// show focus is on.

@@ -49,8 +49,6 @@ static_assert(renderer::menu_picture_height == kCanvasHeight);
 /// The button overlay's z: under the extensions' overlays, which draw over
 /// the button and see input before it.
 constexpr int16_t kButtonOverlayZ = -100;
-/// The sound Settings plays as it opens on the main menu.
-constexpr std::string_view kOpenSound = "Options";
 
 /// Places the buttons as 0.8.14 did on every menu: in the bottom right
 /// corner, and in the top right one while an extension's overlay stands over the main
@@ -192,7 +190,6 @@ void Runtime::open_engine_settings_from_menu() {
     buttons.button_pressed = false;
     buttons.settings_hovered = false;
     buttons.settings_pressed = false;
-    play_ui_sound(kOpenSound, 0);
 }
 
 bool Runtime::engine_settings_shortcut(uint32_t key, uint16_t modifiers) noexcept {
