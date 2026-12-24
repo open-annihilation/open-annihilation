@@ -113,7 +113,7 @@ enum class LanPace : uint8_t {
 /// What became of a click on the name in a battle-room row.
 enum class RowClick : uint8_t {
     none,    ///< the row has nothing to change for this player, or the room is still settling
-    changed, ///< a computer player was seated or removed
+    changed, ///< the player changed between watching and playing, or a computer row changed
     ask,     ///< the host is to be asked whether to put this player out
     full,    ///< the session has no place for another player
     failed,  ///< the change could not be sent
@@ -342,6 +342,10 @@ class LanRoom {
     /// Tells whether a computer player, of this machine or another, has a row.
     /// @param seat the row, from 0
     [[nodiscard]] bool computer(uint8_t seat) const;
+    /// Tells whether a seat watches the battle without taking a start.
+    /// @param seat the row, from 0
+    /// @return true for an occupied watching seat
+    [[nodiscard]] bool watching(uint8_t seat) const;
     /// Tells how long the way to a player's machine and back took when it was last measured.
     /// @param seat the player's row, from 0
     /// @return milliseconds; 0 for the players of this machine
@@ -349,13 +353,13 @@ class LanRoom {
     /// Tells whether the host closed a row: nobody can take it until it is opened again.
     /// @param seat the row, from 0
     [[nodiscard]] bool closed(uint8_t seat) const;
-    /// Tells whether the host can start the game: somebody has joined and every guest is ready.
+    /// Tells whether the host has two players and every guest is ready.
     [[nodiscard]] bool may_start() const;
     /// @param seat playing seat index
     /// @return true for this machine's player and the computer players it runs
     [[nodiscard]] bool own_seat(uint8_t seat) const;
-    /// Applies a click on the name in a room row, as the skirmish room does: an
-    /// empty row seats a computer player that this machine runs, and the name of
+    /// Switches the local player between playing and watching on a click on their
+    /// name. Watching clears the team. An empty row seats a computer and the name of
     /// such a player removes it. Any player may seat computers. The room then
     /// settles again, and a guest who was ready no longer is. A row the host
     /// empties is closed until the host clicks it again. The name of another

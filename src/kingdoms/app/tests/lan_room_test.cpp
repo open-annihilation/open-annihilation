@@ -1385,7 +1385,7 @@ void a_host_puts_guests_out() {
             }
         // The host is asked about anybody but its own players. The click alone changes nothing.
         on_host([&] {
-            OA_CHECK(!host.may_reject(0) && host.click_name(0, names) == RowClick::none);
+            OA_CHECK(!host.may_reject(0));
             for (const uint8_t seat : {1, 2, 3})
                 OA_CHECK(host.may_reject(seat) && host.click_name(seat, names) == RowClick::ask);
             OA_CHECK(!host.may_reject(4) && !host.may_reject(8));
@@ -1477,6 +1477,13 @@ void two_players_seat_computers() {
     // A host who waits alone has its row, and turns its colour there.
     OA_CHECK(host.stage() == LanStage::waiting && host.game().player_count == 1);
     OA_CHECK(host.player_name(0) == "Ada" && host.info(0).host);
+    OA_CHECK(host.choose_team(2, 0).empty());
+    OA_CHECK(host.click_name(0, host_names) == RowClick::changed);
+    OA_CHECK((host.info(0).flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0);
+    OA_CHECK(host.seat_team(0) == 4 && host.game().player_count == 1);
+    OA_CHECK(host.click_name(0, host_names) == RowClick::changed);
+    OA_CHECK((host.info(0).flags_hi & OA_KINGDOMS_INFO_HI_OPEN) == 0);
+    OA_CHECK(host.seat_team(0) == 4 && host.player_name(0) == "Ada");
     const auto first_colour = host.info(0).colour;
     OA_CHECK(first_colour == 0);
     OA_CHECK(host.choose_colour().empty());
@@ -1577,8 +1584,21 @@ void two_players_seat_computers() {
         OA_CHECK(guest.choose_colour(1).empty());
         OA_CHECK(on_host([&] { return host.choose_colour(1); }).empty());
         OA_CHECK(host.info(1).colour == 2 && guest.info(1).colour == 3);
-        // Rows with a person do not change, and neither does a row past the last seat.
-        OA_CHECK(guest.click_name(0, guest_names) == RowClick::none);
+        // A guest can watch and return, without the team, on both machines.
+        OA_CHECK(guest.choose_team(0, 0).empty());
+        if (!until("the guest's team", [&] { return host.seat_team(1) == 0; }))
+            return false;
+        for (const bool watching : {true, false}) {
+            OA_CHECK(guest.click_name(0, guest_names) == RowClick::changed);
+            OA_CHECK(bool(guest.info(0).flags_hi & OA_KINGDOMS_INFO_HI_OPEN) == watching);
+            OA_CHECK(guest.seat_team(0) == 4 && guest.player_name(0) == "Bea");
+            if (!until("the guest's place", [&] {
+                    return bool(host.info(1).flags_hi & OA_KINGDOMS_INFO_HI_OPEN) == watching &&
+                           host.seat_team(1) == 4 && open(2) && agreed(3, 2);
+                }))
+                return false;
+        }
+        // Neither another human nor a row past the last seat changes.
         OA_CHECK(guest.click_name(1, guest_names) == RowClick::none);
         OA_CHECK(guest.click_name(8, guest_names) == RowClick::none);
 

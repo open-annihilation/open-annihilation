@@ -6,6 +6,8 @@
 
 Each scene is a host and a guest who meet through the installed menus.
 
+- Room: both players open Options, cancel it and press Escape again. Both stay.
+- Watching: a guest watches two others play, without a starting place or an army.
 - Menu: the Diplomacy button opens the box the D key opens, over the menu, and
   Escape goes back to the menu. The guest's Control button opens nothing.
 - Control: the host opens Control from the menu, lights the guest's lamp,
@@ -35,7 +37,7 @@ import shutil
 import sys
 
 import check_native_lan_captures as lan
-from kingdoms_lan import HOST_BUTTONS, JOIN_BUTTONS, click, key, text_of, type_keys
+from kingdoms_lan import HOST_BUTTONS, JOIN_BUTTONS, SEAT, click, key, text_of, type_keys
 
 MENU, DIPLOMACY_KEY, ESCAPE = key((58, 1073741882)), key((7, 100)), key((41, 27))
 # The battle menu's buttons, with the menu in the middle of a 512 by 432 battlefield.
@@ -85,6 +87,50 @@ def scene(command, scratch, pair, host, guest, host_facts, guest_facts, never=((
         for word in words:
             if re.search(word, text_of(path), re.M):
                 return f"{path.stem} should not have {word!r}", paths
+    return "", paths
+
+
+def room(command, scratch, pair):
+    """Escape closes Options and leaves both players in the room."""
+    steps = at(300, click(500, 434), ESCAPE, ESCAPE)
+    facts = ("^OA screen battlemenumulti", "^Options page interfaceoptions$", "^Options cancelled$", "^Tick 300: ")
+
+    def finished(*paths):
+        left = ("^OA screen battlemenumulti", "^OA screen selectgame")
+        if any(not ordered(path, left) for path in paths):
+            return True
+        return all(re.search("^Tick 300: ", text_of(path), re.M) for path in paths)
+
+    problem, paths = lan.battle(command, scratch, pair, finished, steps, steps)
+    if not problem:
+        for path in paths:
+            if missing := ordered(path, facts):
+                return f"{path.stem} missed {missing}, screens: {re.findall('OA screen .*', text_of(path))}", paths
+    return problem, paths
+
+
+def watching(command, scratch, pair):
+    """Only the two players have starts. The watcher receives both monarchs and plays on."""
+    name = click(115, 72)
+    host = at(300, name, name)
+    guest = at(300, click(340, 72), name)
+
+    def finished(*paths):
+        return all(re.search("^Tick 300: ", text_of(path), re.M) for path in paths)
+
+    problem, paths = lan.battle(command, scratch, pair, finished, host, guest, more_guests=(None,))
+    if problem:
+        return problem, paths
+    for path in paths:
+        text = text_of(path)
+        seats = SEAT.findall(text)
+        roles = ["remote", "remote"] if path == paths[1] else ["local", "remote"]
+        if sorted(row[1] for row in seats) != roles or {row[-1] for row in seats} != {"StartPos1", "StartPos2"}:
+            return f"{path.stem} placed the wrong players: {seats}", paths
+        if not re.search(r"^Tick 300: .* units 2, players 3,", text, re.M):
+            return f"{path.stem} did not play with two monarchs and a watcher", paths
+    if "Watching the battle. Units in sight: 2 of 2." not in text_of(paths[1]):
+        return "the watcher cannot see both monarchs", paths
     return "", paths
 
 
@@ -244,7 +290,7 @@ def main():
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
     scenes = {"menu": menu, "control": control, "leave": leave, "back": back, "lost": lost, "three": three,
-              "gone": gone}  # fmt: skip
+              "gone": gone, "room": room, "watching": watching}  # fmt: skip
     # Only Linux gives each game an address of its own.
     with ThreadPoolExecutor(len(scenes) if sys.platform.startswith("linux") else 1) as pool:
         runs = {name: pool.submit(part, command, args.scratch / name, pair)

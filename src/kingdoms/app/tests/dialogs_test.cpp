@@ -2739,8 +2739,8 @@ void rejection_is_asked(const fs::path& folder) {
         send({Kind::key, 0, 0, menu_keys::escape});
         OA_CHECK(!game.requester && game.room_open());
         OA_CHECK(game.lan->game().players[1].occupied && game.lan->player_name(1) == "Kirenna");
-        // The host's own name asks nothing either.
-        OA_CHECK(!click_name(0) && !game.requester && game.room_open());
+        // The host's own name changes the row without asking about rejection.
+        OA_CHECK(click_name(0) && !game.requester && game.room_open());
     }
     open(false, "english");
     for (const uint8_t row : {0, 1})
@@ -3156,8 +3156,19 @@ void lone_room(const fs::path& folder) {
                 game.frame->pixels()[y * game.frame->stride() + x])
                 ++(x >= 186 && x < 228 && y >= 61 && y < 81 ? inside : outside);
     OA_CHECK(inside > 20 && outside == 0);
-    // Leaving goes back to the choice of a game.
+    // A watcher keeps the name button and the ready lamp, but no playing controls.
+    click(115, 72);
+    OA_CHECK(shown("PlayerName")[0] == "Watching" && field("PlayerReady"));
+    OA_CHECK(shown("PlayerPing").empty() && shown("PlayerSide").empty());
+    OA_CHECK(shown("PlayerColor").empty() && shown("PlayerTeam").empty());
+    click(115, 72);
+    OA_CHECK(shown("PlayerName") == names);
+    OA_CHECK(shown("PlayerSide") == std::vector<std::string>{"Taros"});
+    OA_CHECK(shown("PlayerColor").size() == 1 && shown("PlayerTeam").size() == 1);
+    // Escape leaves the room alone. Back returns to the choice of a game.
     send({Kind::key, 0, 0, menu_keys::escape});
+    OA_CHECK(game.room_open() && !game.requester);
+    click(77, 435);
     OA_CHECK(!game.in_room && !game.lan && game.oa_screens->screen_id() == "selectgame");
     ::unsetenv("OA_KINGDOMS_BIND_ADDRESS");
 }

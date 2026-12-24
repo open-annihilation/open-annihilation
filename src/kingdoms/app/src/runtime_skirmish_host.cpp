@@ -335,6 +335,8 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
             .ready = info.host || room.computer(slot) || (info.session_flags & ready_flag) != 0,
             .team = room.seat_team(slot),
         };
+        if (room.watching(slot))
+            shown.name = runtime.computer_names->label("Watching");
         if (room.computer(slot))
             shown.help = runtime.computer_names->label(
                 room.own_seat(slot) ? "LOCALLY_HOSTED_AI" : "REMOTELY_HOSTED_AI"
@@ -348,8 +350,10 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
         setup::show_seat(*row, shown);
         for (auto& part : row->children) {
             const auto& name = part.name.text;
-            // A click on a name seats a computer player, removes this machine's own, or asks
-            // the host about putting another player out.
+            // A watcher's own row keeps just the name and the ready lamp.
+            if (slot == room.game().local_seat && room.watching(slot) &&
+                !same_name(name, "PlayerName") && !same_name(name, "PlayerReady"))
+                part.enabled = false;
             if (same_name(name, "PlayerName"))
                 part.hittable = !seated || room.own_seat(slot) || room.may_reject(slot);
             else if (same_name(name, "PlayerReady"))

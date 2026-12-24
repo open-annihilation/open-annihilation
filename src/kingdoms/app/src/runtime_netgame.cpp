@@ -694,7 +694,8 @@ std::string room_rows(const LanRoom& lan) {
         if (!lan.game().players[slot].occupied)
             continue;
         const auto& info = lan.info(slot);
-        rows += std::to_string(slot) + ' ' + lan.player_name(slot);
+        rows += std::to_string(slot) + ' ' + lan.player_name(slot) + ' ' +
+                std::to_string(lan.watching(slot));
         for (const int shown :
              {+info.side, +lan.seat_team(slot), +info.colour, info.session_flags & ready_flag})
             rows += ' ' + std::to_string(shown);
@@ -713,6 +714,8 @@ bool show_pings(Runtime& runtime) {
     const auto& players = runtime.lan->game().players;
     auto* const end = std::end(players);
     auto* player = std::begin(players);
+    if (runtime.lan->watching(runtime.lan->game().local_seat))
+        ++player;
     bool changed = false;
     // The rows stand in the order of the seats, and an empty one has no number.
     for (auto& cell : runtime.panel_root.children) {
@@ -892,7 +895,7 @@ bool click_room_name(Runtime& runtime, uint8_t row) {
     case RowClick::failed:
         break;
     }
-    return connection_error(runtime, "Could not send the computer player's settings.");
+    return connection_error(runtime, "Could not send the player's settings.");
 }
 
 bool answer_rejection(Runtime& runtime, uint32_t player, int32_t choice) {
@@ -910,6 +913,7 @@ bool answer_rejection(Runtime& runtime, uint32_t player, int32_t choice) {
 static bool show_room_closed(Runtime& runtime) {
     if (runtime.headless || runtime.war_room_launch_active || !runtime.computer_names)
         return false;
+    runtime.options_dialog.reset();
     drop_message(runtime);
     if (runtime.in_room && runtime.skirmish) {
         close_room_map(runtime);
@@ -949,6 +953,7 @@ bool poll_room(Runtime& runtime) {
             !(runtime.room_open() && !runtime.match_ticks && lan.stage() == LanStage::waiting));
     }
     if (lan.stage() == LanStage::starting) {
+        runtime.options_dialog.reset();
         drop_message(runtime);
         close_room_map(runtime);
         release_menu_pictures(runtime);
@@ -1058,8 +1063,8 @@ bool poll_room(Runtime& runtime) {
     runtime.room_stale = runtime.room_stale || (settled && before != lan.stage()) ||
                          runtime.room_rows != room_rows(lan) ||
                          before_map != lan.host_info().map_name;
-    // Wait for a message to be answered before changing the panel beneath it.
-    if (runtime.requester && runtime.behind_dialog)
+    // Wait for Options or a message to close before changing the panel beneath it.
+    if (runtime.options_dialog || (runtime.requester && runtime.behind_dialog))
         return false;
     // View Map follows the host even when the guest has no files for the new map.
     // The missing-map message covers the updated viewer until the guest answers.

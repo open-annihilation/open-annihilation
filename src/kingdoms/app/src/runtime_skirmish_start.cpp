@@ -420,8 +420,10 @@ std::string check_match(
         setup->schema.header = setup->selected.header;
         if (setup->rules.unit_modulus <= 0 || setup->rules.unit_modulus > max_seat_units)
             return "The network unit limit is outside the pool.";
-        // One start marker for each player the room seated.
-        setup->markers.resize(setup->game.player_count);
+        // Watching seats join the load but take no start on the map.
+        setup->markers.resize(
+            netgame::lobby::net_count_battle_players(setup->game, match_roster(*setup))
+        );
     }
     setup->terrain_file = std::move(terrain_file);
     setup->walk_state.keyboard = &keyboard;
@@ -685,7 +687,7 @@ std::string check_match(
                 continue;
             const auto& info = setup->info[player.player_info - 1];
             const auto& side = game.sides[info.side];
-            if (watch && player.index == game.local_seat)
+            if ((watch && player.index == game.local_seat) || (lan && lan->watching(player.index)))
                 continue;
             const auto* unit = defs::find_by_unitname(&types, side.commander);
             if (!unit || unit->def.id == 0 || unit->def.id >= env.def_count)
@@ -834,7 +836,7 @@ std::string check_match(
         std::array<uint16_t, OA_KINGDOMS_PLAYER_COUNT> commanders{};
         for (std::size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
             const auto& seat = game.players[i];
-            if (!seat.occupied || lan->own_seat(static_cast<uint8_t>(i)))
+            if (!seat.occupied || lan->own_seat(seat.index) || lan->watching(seat.index))
                 continue;
             const auto side = script.player_info(script.context, seat)->side;
             commanders[i] =
@@ -884,6 +886,14 @@ std::string check_match(
     const auto live_count = report_units(*setup, "LIVE", out);
     if (!live_count)
         return "Live unit has an invalid type or order queue.";
+    if (lan && lan->watching(game.local_seat)) {
+        const auto& viewer = game.players[game.local_seat];
+        const auto seen = std::ranges::count_if(setup->slots, [&](const auto& unit) {
+            return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) &&
+                   unit_in_sight(setup.get(), viewer, unit);
+        });
+        out << "Watching the battle. Units in sight: " << seen << " of " << *live_count << ".\n";
+    }
     if (!pending.empty()) {
         out << "Match start blocked. Units placed: " << *live_count << ".";
         if (!*live_count)
@@ -898,8 +908,7 @@ std::string check_match(
         const auto& script = setup->load.script_hooks.owner;
         for (std::size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
             const auto& seat = game.players[i];
-            // Match start names every seat. A seat with no player has no commander.
-            if (!seat.occupied || seat.status == 0)
+            if (!seat.occupied || seat.status == 0 || (lan && lan->watching(seat.index)))
                 continue;
             // A map's script starts a player with any units, or with none yet.
             if (scripted) {

@@ -179,7 +179,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                                  runtime.battle && battle_console_open(*runtime.battle);
         if (!battle_text)
             return event.kind == MenuEvent::Kind::text && runtime.room_open() &&
-                           !runtime.oa_screens->modal()
+                           !runtime.options_dialog && !runtime.oa_screens->modal()
                        ? type_room_line(runtime, event.text)
                        : take_war_room_input(runtime, event);
     }
@@ -450,13 +450,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     }
     if (key && event.key == ',' && event.primary)
         return oa_screens.open_settings();
+    if (runtime.options_dialog)
+        return take_options_dialog(runtime, event);
     // The window gives the letters of these keys as typed text. The space bar
     // presses the room's buttons until a line is begun.
     if (key && typing && chatting && room_line && runtime.window &&
         (event.key != ' ' || !runtime.menu->edit_text().empty()))
         return false;
-    if (runtime.options_dialog)
-        return take_options_dialog(runtime, event);
     if (runtime.opponents) {
         auto& screens = *runtime.opponents;
         const auto before = screens.current();
@@ -551,6 +551,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                         (pad && event.key == static_cast<int32_t>(Button::b));
     if (resume && runtime.lan_background)
         return close_room_dialog(runtime);
+    if (chatting && key && event.key == menu_keys::escape)
+        return false;
     if (panel && resume) {
         leave_panel(runtime);
         return true;
@@ -702,7 +704,6 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     case MenuAction::prior_page:
         break;
     case MenuAction::player_name:
-        // The row is empty, or a computer player's that this machine runs.
         if (runtime.in_room)
             return click_room_name(runtime, runtime.menu->action_row()) || changed;
         break;
@@ -805,9 +806,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         return true;
     }
     if (panel && same_name(choice, "Options")) {
-        // The room goes on being drawn behind Settings.
-        runtime.menu->cover();
-        return oa_screens.open_settings() || changed;
+        open_installed_options(runtime);
+        return true;
     }
     if (covering && !runtime.in_multiplayer && !runtime.story && !runtime.showing_battle &&
         !choice.empty())

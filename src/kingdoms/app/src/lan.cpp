@@ -3139,6 +3139,11 @@ bool LanRoom::computer(uint8_t seat) const {
     return room->remote_computer[seat] || (seat != room->local && room->own_seat(seat));
 }
 
+bool LanRoom::watching(uint8_t seat) const {
+    return seat < seat_limit && room->game.players[seat].occupied &&
+           (room->info[seat].flags_hi & OA_KINGDOMS_INFO_HI_OPEN);
+}
+
 int32_t LanRoom::round_trip(uint8_t seat) const {
     return room->game.players[room->measured_seat(seat)].clock_delta;
 }
@@ -3148,7 +3153,10 @@ bool LanRoom::closed(uint8_t seat) const {
 }
 
 bool LanRoom::may_start() const {
-    return room->hosting && stage() == LanStage::ready;
+    if (!room->hosting || stage() != LanStage::ready)
+        return false;
+    const lobby::RosterHooks hooks{.context = room.get(), .info_for = Room::info_for};
+    return lobby::net_count_battle_players(room->game, hooks) >= 2;
 }
 
 bool LanRoom::may_reject(uint8_t seat) const {
@@ -3170,6 +3178,15 @@ RowClick LanRoom::click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& 
     auto& r = *room;
     if (seat >= seat_limit || !r.rows_open())
         return RowClick::none;
+    if (seat == r.local) {
+        if (options_locked() || !(r.info[r.host_seat].flags & OA_KINGDOMS_INFO_LOW_OPTION))
+            return RowClick::none;
+        auto& own = r.info[seat];
+        own.flags_hi ^= OA_KINGDOMS_INFO_HI_OPEN;
+        sim::core::phases::info_alliance_mark(own).mark = ui::multiplayer::no_team;
+        r.unready();
+        return r.publish() ? RowClick::changed : RowClick::failed;
+    }
     if (r.closed[seat])
         return r.close_seat(seat, false) ? RowClick::changed : RowClick::failed;
     switch (ui::screens_skirmish::click_name(r.game.players[seat])) {
@@ -3688,6 +3705,11 @@ bool LanRoom::poll_load(void* owner, uint32_t (*send)(void*)) {
     namespace tick = sim::core::tick;
     const bool first = stage() == LanStage::agreed;
     if (first) {
+        // Unlike a local spectator, a network watcher needs the host's start
+        // assignments to place the other players on the map.
+        for (uint8_t slot = 0; slot < seat_limit; ++slot)
+            if (watching(slot))
+                g.roster_ack[slot] = 0;
         r.stage = LanStage::loading;
         r.began = sock::host_now_ms(&r.socket);
     }
@@ -3957,17 +3979,20 @@ std::string LanRoom::exchange_commanders(
     sim::orders::ConstructionEnv& build, const std::array<uint16_t, OA_KINGDOMS_PLAYER_COUNT>& types
 ) {
     auto& r = *room;
-    if (stage() != LanStage::loaded || !r.game.players[r.local].unit_limit)
+    if (stage() != LanStage::loaded || (!watching(r.local) && !r.game.players[r.local].unit_limit))
         return "Missing starting commander.";
     for (uint8_t slot = Room::remote; slot < seat_limit; ++slot) {
-        r.commander_types[slot] = r.other_player(slot) ? types[slot] : 0;
+        const bool expected = r.other_player(slot) && !watching(slot);
+        r.commander_types[slot] = expected ? types[slot] : 0;
         r.commander_slots[slot] = 0;
-        // A seat with no other player has no placement to wait for.
-        r.commander_built[slot] = !r.other_player(slot);
-        if (r.other_player(slot) && (!types[slot] || types[slot] >= r.env.def_count))
+        r.commander_built[slot] = !expected;
+        if (expected && (!types[slot] || types[slot] >= r.env.def_count))
             return "Missing starting commander.";
     }
     r.commander_built[Room::local] = true;
+    // A host playing its own computers may have only watchers on the other machines.
+    if (std::ranges::all_of(r.commander_built, [](bool built) { return built; }))
+        r.stage = LanStage::placed;
     r.construction = &build;
     r.bind_completions();
     r.began = sock::host_now_ms(&r.socket);
