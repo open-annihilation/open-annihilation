@@ -1026,10 +1026,22 @@ void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y, double 
         }
         state_->zoom = zoom;
         const Viewport after = viewport();
-        const double x = (after.map[0] - after.visible_x) / 2 +
-                         rate_x * std::max(0.0, after.zoom - fit_x) / after.zoom;
-        const double z = (after.map[1] - after.visible_z) / 2 +
-                         rate_z * std::max(0.0, after.zoom - fit_z) / after.zoom;
+        // On an odd span the middle pixel is half a pixel from the exact
+        // centre. If both the map and the focus are already in the middle,
+        // keep the point under the pointer where the margins allow it.
+        const auto keep_focus = [&](double distance, double focus, int span, int map) {
+            const double margin = (span - map * fit) / 2;
+            return !on_map && !shows_turn() && margin >= kSameMiddle &&
+                   std::abs(distance) <= kSameMiddle && std::abs(focus - span / 2.0) <= kSameMiddle;
+        };
+        const double x = keep_focus(dx, focus_x, before.area.width, before.map[0])
+                             ? from[0] + focus_x / before.zoom - focus_x / after.zoom
+                             : (after.map[0] - after.visible_x) / 2 +
+                                   rate_x * std::max(0.0, after.zoom - fit_x) / after.zoom;
+        const double z = keep_focus(dz, focus_y, before.area.height, before.map[1])
+                             ? from[1] + focus_y / before.zoom - focus_y / after.zoom
+                             : (after.map[1] - after.visible_z) / 2 +
+                                   rate_z * std::max(0.0, after.zoom - fit_z) / after.zoom;
         put_exact(x, z);
         remember_view(x, z);
         return;
