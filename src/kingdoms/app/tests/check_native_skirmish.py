@@ -563,7 +563,7 @@ FRAMES = {
              "0c48d12bba943ee0e6b30da90706be13a22ca40b881e155ed40fbb56677f6be9"),
     "remains": (6447, 277, "74823cb60850df543585f655a1fb73d0b0733d0edb9e6f992e2967a34a54c157",
                 "7adfd8a80e2f9afc92ca2d2e56bf49bd00de2b2137aa5585c4b81f49fb869ad6"),
-    "ruins": (12950, 277, "5f1ebc289f6082bb2850058d45a32e27645b4d1435ca7b2d422a9fa549c0ff8e",
+    "ruins": (12950, 277, "a0e1f89c5a5f1882643dae5922a148c712f9189e3715d5383a266e3e66653731",
               "d8ef865f335673135475323b512bb1ccc5c0198b5e8553429f7ca448c21f5f1e"),
     # The king, beside his tower at (161, 62) and stepped to (149, 47),
     # drops the enemy monarch at tick 6000. The picture is that finish.

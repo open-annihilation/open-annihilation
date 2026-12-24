@@ -515,6 +515,15 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-battle-picture-data COMMAND oa-kingdoms-app-battle-picture-test)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-picture-data)
 
+  add_executable(oa-kingdoms-app-cast-ring-test tests/cast_ring_test.cpp)
+  target_include_directories(oa-kingdoms-app-cast-ring-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+  target_link_libraries(oa-kingdoms-app-cast-ring-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-data-defs-sides oa-kingdoms-data-defs-effects oa-formats-hpi
+    oa-test-game-data oa-test-support oa-options)
+  add_test(NAME kingdoms-app-cast-ring-data COMMAND oa-kingdoms-app-cast-ring-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-cast-ring-data)
+
   # A test that plays the installed game from its main menu links all it opens.
   set(oa_kingdoms_menu_play_libraries oa-kingdoms-app
     oa-kingdoms-ui-frontend oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign
@@ -586,7 +595,7 @@ if(BUILD_TESTING)
     target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
-    foreach(oa_battle_test map-side match-motion flying-repair display-clock viewed-poses undrawn-battle mission-players owner-stream-flyer mirror-stop capture playback
+    foreach(oa_battle_test map-side match-motion flying-repair display-clock viewed-poses undrawn-battle cast-ring mission-players owner-stream-flyer mirror-stop capture playback
         lan-room launch-rules lan-control match-display battle-picture battle-boxes connection-boxes card-models enhanced-models match-turned)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
@@ -3002,7 +3011,7 @@ Ticks run: 1470 of 1470.
       "Mixed shroud cells: 27.\n"
       "Ticks run: 6300 of 6300.\n")
     oa_skirmish_frame_check("Inner Circle" gate 6300
-      258c9ce86d4e046b5b24b356ebd59581d90e8e35523c8458445712af31144cbd
+      0c10cb73efe0d934389e22b6a518ca7d81d843f056b5c897811600386619b90e
       22f47c9e3f9135e06467f034684858b801bd1284a9ff2f53cca1f98dc9947bc0
       gate --input-events "${oa_setup_path}-gate.json")
 
@@ -3272,8 +3281,8 @@ Ticks run: 1470 of 1470.
       oa_kingdoms_battle_renderer(tower "2 21 2 0 0" ${oa_replay_tower})
       oa_kingdoms_battle_renderer(destruct "1 3 1 0 0" ${oa_replay_destruct})
       oa_kingdoms_battle_renderer(fire "3 9 4 84 0" ${oa_replay_fire})
-      oa_kingdoms_battle_renderer(gate "2 10 2 161 0" ${oa_replay_gate})
-      oa_kingdoms_battle_renderer(wreck "2 4 2 152 0" ${oa_replay_wreck})
+      oa_kingdoms_battle_renderer(gate "2 9 2 161 0" ${oa_replay_gate})
+      oa_kingdoms_battle_renderer(wreck "2 3 2 152 0" ${oa_replay_wreck})
       foreach(scene IN ITEMS aramon taros factory factory-late siege duel remains ruins
           lightning victory defeat victory-close defeat-close alkhest
           darien darien-selection darien-shots darien-death darien-wreck)

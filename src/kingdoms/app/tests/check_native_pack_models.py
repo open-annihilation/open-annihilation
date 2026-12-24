@@ -321,7 +321,7 @@ VIEWS = {
                  "57655f0df20428a01ddcc7945f8ab83151e8a590b5adc851aa924fa26e479905"),
     "damaged": ("Mud Fern Lakes", LAKES, LAKES_MOVES, 11500, 131,
                 "Viewing seat 0, slot 131, build remaining 0.", [HALL_NOTE, LODESTONE_NOTE],
-                "6e3a67fea1e3aaf29dfbacf06d910cf701a81c34895dcb15f03cba8a5903774d"),
+                "117cb739847b858d53ac1ef4f7c12a3562a63124c4424b5ffebf1a542ea02b44"),
     "hall": ("Mud Fern Lakes", LAKES, LAKES_MOVES, 2500, 30,
              "Viewing seat 0, slot 30, build remaining 0.", [HALL_NOTE, LODESTONE_NOTE],
              "376ba281ca10a3cd161f38c1aa36682db1d2c2240a10651002e50165663d18d6"),
@@ -381,7 +381,7 @@ TURNED_VIEWS = {
 PROCESSOR_FRAMES = {
     "being built": "2331f8d5aadffbe0ce2e0fa0d0f4afa2ebefd97d64397780ee4285d2bbaf9264",
     "finished": "39aa74feabe56e1b84afb5793831af3dca435a4c40a25ef1ff1de98ba1e2f760",
-    "damaged": "f767b1462efdb84d68f0debcc62f79a030441c17df851223d0f1f83c5f46565a",
+    "damaged": "e41c6952a442b55b7a44d031e9a4f52e19db3c37d091fd043a8e1d23f3427012",
     "other owner": "8fa2366abb47d12d744d0406c2ccb6fc6b90bc1d2f563dde4bde7359b46ba347",
     OTHER_BUILT: "61d91cb2af7125613461258e62d52601af0d0f6ec3bdec0670dc806fee4f2146",
     OTHER_HURT: "d11f5f49bf1122075b3594f36e8fe62474898a16b8eec6a52f5b4a6b8b16358e",

@@ -647,8 +647,12 @@ void bind_model_effects(Setup& setup) {
         if (side.resurrect_sparkle)
             side.resurrect_sparkle =
                 animation(setup, assets.resurrect.file, assets.resurrect.frame);
-        if (side.nimbus)
+        if (side.nimbus) {
             side.nimbus = animation(setup, assets.nimbus, assets.nimbus);
+            // The ring round a caster turns once a cast, whatever its file says.
+            if (auto* flags = setup.animations.repeat_flags(side.nimbus))
+                set_feature_mode(*flags, 0);
+        }
     }
     auto& store = setup.energy;
     store.nodes.context = &setup;
