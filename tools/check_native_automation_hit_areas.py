@@ -254,8 +254,11 @@ def close_settings(client):
 
 def show_section(client, entry):
     """Shows a section by its entry, scrolling the list where it hides it."""
-    click_named(client, entry)
-    wait_for(client, f"{entry} did not show its section",
+    control = section_control(client, entry)
+    if control is None or not control.get("visible") or not has_room(control):
+        raise AutomationFailure(f"{entry} does not show")
+    click(client, control)
+    wait_for(client, f"{entry} clicked at {centre(control)} did not show its section",
              lambda found: (named(found, entry) or {}).get("checked"))
 
 
@@ -270,8 +273,10 @@ def bring_into_view(client, name):
         if bar is None:
             break
         x, y, _, height = bar["window_rect"]
-        send(client, [{"kind": "wheel", "dx": 0, "dy": -1, "x": x - 4, "y": y + height // 2,
-                       "space": "window"}], "the wheel")
+        point = x - 4, y + height // 2
+        direction = 1 if control and centre(control)[1] < y else -1
+        send(client, [at_window("pointer_move", point),
+                      at_window("wheel", point, dx=0, dy=direction)], f"scrolling to {name}")
     raise AutomationFailure(f"{name} never came into view")
 
 
@@ -444,7 +449,8 @@ def section_control(client, entry):
             break
         middle = showing[len(showing) // 2]
         direction = 1 if entries.index(target) < entries.index(middle) else -1
-        send(client, [at_window("wheel", centre(middle), dx=0, dy=direction)],
+        send(client, [at_window("pointer_move", centre(middle)),
+                      at_window("wheel", centre(middle), dx=0, dy=direction)],
              f"scrolling the section list to {entry}")
     return named(listed(client), entry)
 
@@ -459,15 +465,9 @@ def walk_settings(client, walk):
         raise AutomationFailure("Settings lists no section's entry")
     frame_done = set()
     for entry in entries:
-        control = section_control(client, entry)
-        if control is None or not control.get("visible") or not has_room(control):
-            walk.fail(f"{entry} does not show")
-            continue
-        click(client, control)
-        walk.pressed += 1
         try:
-            wait_for(client, f"{entry} clicked at {centre(control)} did not show its section",
-                     lambda found: (named(found, entry) or {}).get("checked"))
+            show_section(client, entry)
+            walk.pressed += 1
         except AutomationFailure as failure:
             walk.fail(str(failure))
             continue

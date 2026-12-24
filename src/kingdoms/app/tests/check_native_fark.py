@@ -37,6 +37,7 @@ import time
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "tools"))
 import check_native_automation as automation  # noqa: E402
+import check_native_automation_hit_areas as hits  # noqa: E402
 
 Failure = automation.AutomationFailure
 SCALE = max(1.0, float(os.environ.get("OA_TEST_TIMEOUT_SCALE", "1")))
@@ -370,12 +371,6 @@ def listed(client):
     return {control["name"]: control for control in client.ask("controls")["controls"]}
 
 
-def click_own(client, control):
-    """Clicks the middle of a control of Open Annihilation's, where the window shows it."""
-    x, y, width, height = control["window_rect"]
-    client.ask("input", events=automation.click_events(x + width // 2, y + height // 2, "window"))
-
-
 def check_focus(player):
     """Walks the main menu's two buttons, then opens Settings with the focused one."""
     client = player.client
@@ -388,9 +383,8 @@ def check_focus(player):
         client.ask("input", events=[{"kind": "pad_up", "button": button}])
 
     def point(name):
-        x, y, width, height = listed(client)[name]["window_rect"] if name else (0, 0, 2, 2)
-        client.ask("input", events=[{"kind": "pointer_move", "x": x + width // 2,
-                                     "y": y + height // 2, "space": "window"}])
+        at = hits.centre(listed(client)[name]) if name else hits.AWAY
+        hits.send(client, [hits.at_window("pointer_move", at)], f"pointing at {name}")
 
     expect("the focus of a menu that opens", player.screen()["focused"], None)
     steps = [("Tab", lambda: player.key(TAB), library), ("Tab again", lambda: player.key(TAB), settings),
@@ -411,55 +405,29 @@ def check_focus(player):
     player.until("Settings", lambda shown: shown["dialogs"] == ["oa.settings"])
 
 
-def turn_wheel(client, over, notches):
-    x, y, width, height = over["window_rect"]
-    at = {"x": x + width // 2, "y": y + height // 2, "space": "window"}
-    client.ask("input", events=[{"kind": "pointer_move", **at}]
-               + [{"kind": "wheel", "dx": 0, "dy": 1 if notches > 0 else -1, **at}] * abs(notches))
-
-
-def scrolled_to(client, name, area):
-    """Turns the wheel over an area until a control shows; returns the control."""
-    for notches in [0] + [-1] * 60 + [1] * 60:
-        if notches:
-            turn_wheel(client, {"window_rect": area}, notches)
-        control = listed(client)[name]
-        if control["visible"]:
-            return control
-    raise Failure(f"{name} never came into view")
-
-
-def open_section(client, section):
-    """Opens a section of Settings from the list of them, which scrolls in a small window."""
-    controls = listed(client)
-    x, _, width, _ = controls["oa.settings.nav.graphics"]["window_rect"]
-    _, y, _, height = view_of(controls)
-    click_own(client, scrolled_to(client, f"oa.settings.nav.{section}", [x, y, width, height]))
-
-
 def check_places(client):
-    """Finds each button of two sections in the columns it was listed in before it came into view."""
+    """Press each button at its reported centre, keeping its columns as it scrolls into view."""
     out_of_view = 0
     for section, buttons in (("game-content", ("content-check.check-again", "content-copy.copy-again",
                                                "content-open.open-folder")),
+                             ("common", ("common.keys.change",)),
                              ("system", ("first-run", "user-folder.mods"))):
-        open_section(client, section)
+        hits.show_section(client, f"oa.settings.nav.{section}")
+        hits.show_focus(client, hits.SETTINGS)
         top = listed(client)
-        for name in (f"oa.settings.{button}" for button in buttons):
+        for suffix in buttons:
+            name = hits.SETTINGS + suffix
             first = top[name]
-            out_of_view += not first["visible"]
-            now = scrolled_to(client, name, view_of(top))
-            expect(f"{name}'s columns", first["window_rect"][::2], now["window_rect"][::2])
-            expect(f"{name}'s width beside its section's", now["window_rect"][2] * 2 < view_of(top)[2], True)
+            button = hits.bring_into_view(client, name)
+            owner = name.rpartition(".")[0] if hits.is_part(button, top) else name
+            failure = hits.press_answers(client, button, owner)
+            hits.send(client, [], f"releasing away from {name}")
+            if failure:
+                raise Failure(failure)
+            if not first["visible"]:
+                out_of_view += 1
+                expect(f"{name}'s columns", first["window_rect"][::2], button["window_rect"][::2])
     return out_of_view
-
-
-def view_of(controls):
-    """The section shown: right of the list of sections and above the footer."""
-    left, _, width, _ = controls["oa.settings.nav.graphics"]["window_rect"]
-    ok, close = (controls[f"oa.settings.{name}"]["window_rect"] for name in ("ok", "close-x"))
-    top = close[1] + 2 * close[3]
-    return [left + width, top, close[0] - left - width, ok[1] - top - ok[3]]
 
 
 def check_preferences(player):
@@ -475,12 +443,11 @@ def check_preferences(player):
     for on in (True, False):
         for section, row, value in (("graphics", "vertical-sync", on),
                                     ("controls", "left-click-orders", not on)):
-            open_section(client, section)
-            half = scrolled_to(client, f"oa.settings.{row}." + ("on" if value else "off"),
-                               view_of(listed(client)))
+            hits.show_section(client, f"oa.settings.nav.{section}")
+            half = hits.bring_into_view(client, f"oa.settings.{row}." + ("on" if value else "off"))
             if not half["checked"]:
-                click_own(client, half)
-        click_own(client, listed(client)["oa.settings.ok"])
+                hits.click(client, half)
+        hits.click_named(client, "oa.settings.ok")
         player.until("menu", lambda shown: shown["dialogs"] == [])
         stored = player.game.preferences.read_text(encoding="utf-8")
         values = answered()
@@ -490,16 +457,18 @@ def check_preferences(player):
             line = '"{}" "{}"'.format(name.replace("\\", "\\\\"), value)
             expect(f"{line} is stored", line in stored, True)
         if on:
-            click_own(client, listed(client)["oa.settings-button"])
-            player.until("Settings", lambda shown: shown["dialogs"] == ["oa.settings"])
+            hits.open_settings(client)
 
 
 def own(player):
     player.reach("mainmenu1", [])
     check_focus(player)
     out_of_view = check_places(player.client)
-    if player.client.canvas["rect"][3] == 480 and not out_of_view:
-        raise Failure("no button was out of view at 640x480")
+    if player.client.canvas["rect"][3] == 480:
+        if not out_of_view:
+            raise Failure("no button was out of view at 640x480")
+        expect("Graphics needs scrolling back from System",
+               listed(player.client)["oa.settings.nav.graphics"]["visible"], False)
     check_preferences(player)
 
 

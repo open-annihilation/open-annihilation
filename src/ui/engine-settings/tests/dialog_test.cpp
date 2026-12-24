@@ -13008,36 +13008,32 @@ void game_content_sentence_breaks_where_measured() {
     }
 }
 
-/// A row's button below the view is reported in the columns it is pressed in
-/// once the section scrolls to it, not across its whole row.
+/// A row below the view and a card above it keep their buttons' drawn bounds.
 void a_button_out_of_view_is_reported_where_it_is_drawn() {
-    std::size_t compared = 0;
-    for (const Page page : {Page::controls, Page::accessibility, Page::game_content}) {
-        settings::Dialog dialog = opened(page);
-        if (page == Page::game_content)
-            dialog.game_content.resize(6);
-        const auto entries = [&dialog](int32_t scroll) {
-            dialog.scroll[static_cast<std::size_t>(dialog.page)] = scroll;
-            return oa::ui::kit::automation_parts(geometry::dialog_list(dialog, nullptr), {});
-        };
-        const int32_t limit = geometry::open_rows(dialog).limit;
-        for (const oa::ui::kit::AutomationEntry& hidden : entries(0)) {
-            if (hidden.shown || hidden.part || hidden.kind != oa::ui::kit::ControlKind::button)
-                continue;
-            for (int32_t scroll = 1; scroll <= limit; ++scroll) {
-                const auto scrolled = entries(scroll);
-                const auto seen =
-                    std::ranges::find(scrolled, hidden.name, &oa::ui::kit::AutomationEntry::name);
-                if (seen == scrolled.end() || !seen->shown)
-                    continue;
-                CHECK(hidden.rect.x == seen->rect.x);
-                CHECK(hidden.rect.width == seen->rect.width);
-                ++compared;
-                break;
-            }
-        }
-    }
-    CHECK(compared >= 3);
+    const auto check_button = [](const settings::Dialog& dialog, std::string_view name) {
+        const kit::DisplayList list = geometry::dialog_list(dialog, nullptr);
+        const kit::ControlId id = kit::control_named(list, name);
+        CHECK(id != kit::no_control);
+        const auto button = std::ranges::find_if(list.items, [id](const kit::Item& item) {
+            return item.role == kit::Role::button && item.control == id;
+        });
+        const auto entries = kit::automation_parts(list, {});
+        const auto reported = std::ranges::find(entries, name, &kit::AutomationEntry::name);
+        CHECK(button != list.items.end());
+        CHECK(reported != entries.end());
+        if (button == list.items.end() || reported == entries.end())
+            return;
+        CHECK(!reported->shown);
+        CHECK(same_rect(reported->rect, button->rect));
+    };
+
+    settings::Dialog content = opened(Page::game_content);
+    content.game_content.resize(6);
+    check_button(content, "settings.content-copy.copy-again");
+
+    settings::Dialog controls = opened(Page::controls);
+    controls.scroll[static_cast<std::size_t>(Page::controls)] = geometry::open_rows(controls).limit;
+    check_button(controls, "settings.key-layout.edit");
 }
 
 void game_content_lists_each_bundle_and_three_actions() {
