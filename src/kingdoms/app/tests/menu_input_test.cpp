@@ -1783,6 +1783,10 @@ void the_input_file_is_read_step_by_step() {
     const auto above = read_input_script(R"({"from_above":true,"steps":[]})");
     OA_CHECK(above.problem.empty() && above.from_above && !edges.from_above);
     OA_CHECK(!read_input_script(R"({"from_above":1,"steps":[]})").problem.empty());
+    const auto circle = read_input_script(R"({"full_turn":50,"steps":[]})");
+    OA_CHECK(circle.problem.empty() && circle.full_turn == 0.5F && !above.full_turn);
+    OA_CHECK(!read_input_script(R"({"full_turn":0,"steps":[]})").problem.empty());
+    OA_CHECK(!read_input_script(R"({"full_turn":true,"steps":[]})").problem.empty());
     const auto camera = read_input_script(R"({"view_unit":235,"steps":[]})");
     OA_CHECK(camera.problem.empty() && camera.view_unit == 235);
     OA_CHECK(!read_input_script(R"({"view_unit":0,"steps":[]})").problem.empty());

@@ -474,6 +474,8 @@ struct ShadowBand {
 /// once, and whose texels are written once the passes before are joined.
 struct FrameWrite {
     AtlasRect rectangle{};
+    uint32_t width{};     ///< the material's own width
+    uint32_t height{};    ///< its height
     std::size_t band{};   ///< the ShadowBand holding its coverage
     std::size_t texels{}; ///< where its coverage starts in that band's texels
     bool alpha_coverage{};
@@ -641,6 +643,14 @@ struct Scene {
     /// The frame is not tried again in an emptied atlas: a picture of a pack's
     /// model that finds no room now is left out, instead of asking for one.
     bool last_attempt{};
+    /// How many times the pictures' edges are halved in the atlas: none while
+    /// a frame's pictures fit at their own size beside the smallest ground.
+    /// Everything but the ground is a picture; the ground takes less room by
+    /// its own plan. A frame draws a reduced picture over the same place.
+    uint32_t coarseness{};
+    /// The pictures do not fit at twice their edges, or have not been tried
+    /// since the camera last moved and came to rest.
+    bool finer_refused{};
     /// Rows at the atlas's foot kept for the materials that change from
     /// frame to frame, unit shadows and colored effects: packed
     /// afresh each frame, they never fill the rows the ground and the other

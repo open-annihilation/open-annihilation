@@ -1908,6 +1908,71 @@ void emptied_atlas_uploads_packed_rows() {
     }
 }
 
+/// Pictures of more texels than the atlas holds are packed at half their
+/// edges, over the same places and in the same colours, and the frame is
+/// drawn. They stay so while the camera does, and are whole again once fewer
+/// are left and the camera has moved and come to rest.
+void pictures_beyond_atlas() {
+    constexpr int32_t edge = 512;
+    constexpr std::size_t pictures = 90;
+    constexpr std::size_t corners = 6;
+    constexpr int settling = 12;
+    Fixture crowded;
+    wide_terrain(crowded, 40, 40);
+    crowded.inputs.clip_width = crowded.inputs.clip_height = 40 * tile_edge;
+    std::vector<oa::formats::gaf::RenderedFrame> frames(pictures);
+    for (std::size_t index = 0; index < pictures; ++index) {
+        auto& frame = frames[index];
+        frame.width = frame.height = edge;
+        frame.pixels.assign(
+            static_cast<std::size_t>(edge) * edge, static_cast<uint8_t>(wide_first_colour + index)
+        );
+        frame.coverage.assign(static_cast<std::size_t>(edge) * edge, 1);
+        crowded.draws.sprites.push_back(
+            {&frame, {static_cast<int32_t>(index) * 8, static_cast<int32_t>(index) * 8}}
+        );
+    }
+    auto& scene = crowded.scene;
+    OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
+    OA_CHECK(!scene.out_of_room && scene.coarseness == 1);
+    OA_CHECK(scene.texture_width == 4096 && scene.texture_height == 4096);
+    OA_CHECK(scene.sprite_count == pictures);
+    OA_CHECK(scene.vertices.size() == scene.terrain_vertex_count + pictures * corners);
+    if (scene.vertices.size() != scene.terrain_vertex_count + pictures * corners)
+        return;
+    const auto same_place = [](const oa::app::renderer_live_gpu::Vertex& a,
+                               const oa::app::renderer_live_gpu::Vertex& b) {
+        return a.x == b.x && a.z == b.z && a.height == b.height;
+    };
+    for (const std::size_t index : {std::size_t{0}, pictures / 2, pictures - 1}) {
+        Fixture alone;
+        wide_terrain(alone, 40, 40);
+        alone.draws.sprites.push_back(crowded.draws.sprites[index]);
+        OA_CHECK(live::build(alone.inputs, alone.scene, alone.error));
+        OA_CHECK(alone.scene.coarseness == 0);
+        const auto here = scene.terrain_vertex_count + index * corners;
+        const auto there = alone.scene.terrain_vertex_count;
+        for (std::size_t corner = 0; corner < corners; ++corner)
+            OA_CHECK(same_place(
+                scene.vertices.at(here + corner), alone.scene.vertices.at(there + corner)
+            ));
+        OA_CHECK(triangle_color(scene, here) == triangle_color(alone.scene, there));
+    }
+    // The camera at rest does not try the same frame at full size again.
+    const auto revision = scene.texture_revision;
+    for (int frame = 0; frame < settling; ++frame)
+        OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
+    OA_CHECK(scene.coarseness == 1 && scene.texture_revision == revision);
+
+    crowded.draws.sprites.resize(1);
+    crowded.inputs.clip_projection[3] = 0.25F;
+    OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
+    OA_CHECK(scene.coarseness == 1);
+    for (int frame = 0; frame < settling; ++frame)
+        OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
+    OA_CHECK(!scene.out_of_room && scene.coarseness == 0);
+}
+
 /// Repacking due to a sprite also invalidates unchanged cached terrain rectangles.
 void terrain_material_repack() {
     Fixture fixture;
@@ -12645,6 +12710,7 @@ int main() {
     ground_kept_while_unchanged();
     atlas_repack_rows();
     emptied_atlas_uploads_packed_rows();
+    pictures_beyond_atlas();
     terrain_material_repack();
     planned_model_visibility();
     directional_preview_scan();

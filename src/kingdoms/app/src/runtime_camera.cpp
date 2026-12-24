@@ -471,19 +471,26 @@ std::optional<CardAim> MatchCamera::card_aim() const {
     };
 }
 
-void MatchCamera::keep_turned() {
-    turned_drawn_ = TurnedPlace{camera_.pose(), camera_.view_place(), camera_.zoom()};
-}
-
-bool MatchCamera::return_to_drawn() {
+bool MatchCamera::at_drawn() const {
     if (!turned_drawn_)
         return false;
     const auto& pose = camera_.pose();
     const auto& last = *turned_drawn_;
-    if (pose.yaw_degrees == last.pose.yaw_degrees &&
-        pose.pitch_degrees == last.pose.pitch_degrees && camera_.view_place() == last.corner &&
-        camera_.zoom() == last.zoom)
+    return pose.yaw_degrees == last.pose.yaw_degrees &&
+           pose.pitch_degrees == last.pose.pitch_degrees && camera_.view_place() == last.corner &&
+           camera_.zoom() == last.zoom;
+}
+
+bool MatchCamera::keep_turned() {
+    const bool moved = !at_drawn();
+    turned_drawn_ = TurnedPlace{camera_.pose(), camera_.view_place(), camera_.zoom()};
+    return moved;
+}
+
+bool MatchCamera::return_to_drawn() {
+    if (!turned_drawn_ || at_drawn())
         return false;
+    const auto& last = *turned_drawn_;
     auto& state = camera_.state();
     state.pose = last.pose;
     state.zoom = state.zoom_target = last.zoom;
@@ -497,6 +504,15 @@ void MatchCamera::turn_for_check() {
         return;
     std::ignore = camera_.turn_to(check_yaw, check_pitch);
     fit();
+}
+
+bool MatchCamera::turn_for_check(float yaw_degrees, float pitch_degrees, float zoom) {
+    const auto limits = camera_.zoom_limits();
+    auto& state = camera_.state();
+    state.zoom = state.zoom_target = std::clamp(zoom, limits[0], limits[1]);
+    const bool turns = camera_.turn_to(yaw_degrees, pitch_degrees);
+    fit();
+    return turns;
 }
 
 std::optional<oa::app::GroundPoint> MatchCamera::pick(float x, float y) const {

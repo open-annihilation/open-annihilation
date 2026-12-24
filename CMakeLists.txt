@@ -2084,6 +2084,12 @@ if(OA_BUILD_PLATFORM)
           "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_turned_frame.py"
           $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
         set_tests_properties(native-live-turned-frame PROPERTIES TIMEOUT 180)
+        # The view turned all the way round over crowded maps shows the angle
+        # and the zoom asked for in every frame.
+        add_test(NAME native-live-full-turn COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_full_turn.py"
+          $<TARGET_FILE:oa-game> "${OA_GAME_DIR}")
+        set_tests_properties(native-live-full-turn PROPERTIES TIMEOUT 300 PROCESSORS 5)
       endif()
       add_test(NAME native-renderer-proof COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --check-renderer-proof --snapshot "${CMAKE_CURRENT_BINARY_DIR}/native-checks/renderer-proof"

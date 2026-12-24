@@ -154,6 +154,13 @@ InputScript read_input_script(std::string_view text) {
             return refused("The view from above needs a boolean.");
         script.from_above = *enabled;
     }
+    if (const auto* value = parsed->find("full_turn")) {
+        constexpr int64_t most_percent = 1000;
+        const auto percent = value->integer();
+        if (!percent || *percent <= 0 || *percent > most_percent)
+            return refused("A full turn needs its zoom in percent.");
+        script.full_turn = static_cast<float>(*percent) / 100.0F;
+    }
     if (const auto* value = parsed->find("select_visible")) {
         const auto enabled = value->boolean();
         if (!enabled)

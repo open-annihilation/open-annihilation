@@ -125,6 +125,9 @@ constexpr int32_t coarsest_terrain_step = 8;
 /// The frames a camera that has moved stands still for before it counts as
 /// settled (Inputs::tiles_hold_while_moving): a pause in a drag is no stop.
 constexpr uint32_t camera_settle_frames = 10;
+/// The most times a frame halves its pictures' edges for room
+/// (Scene::coarseness): the largest effect is then a few texels.
+constexpr uint32_t coarsest_pictures = 4;
 
 /// A frame that needs more room than the renderer has: a camera that drew
 /// can still draw.
@@ -973,29 +976,121 @@ void note_rows(const Scene& scene, uint32_t& first_row, uint32_t& end_row, const
     end_row = std::max(end_row, std::min(rect.y + rect.height + 1, scene.texture_height));
 }
 
+/// @param scene the frame, for how much it reduces its pictures
+/// @param edge a picture's width or height
+/// @return the edge the atlas holds it at (Scene::coarseness)
+uint32_t packed_edge(const Scene& scene, uint32_t edge) {
+    return (edge + (1U << scene.coarseness) - 1) >> scene.coarseness;
+}
+
+/// Where a picture's texels are written.
+struct TexelRows {
+    uint8_t* first{};        ///< its first texel
+    std::size_t row_bytes{}; ///< from one row to the next
+};
+
+/// Averages a picture into the smaller rectangle that holds it, each colour
+/// weighted by how much its texel covers.
+///
+/// @param[in,out] scene the atlas
+/// @param rect the rectangle
+/// @param texels the picture, packed red, green, blue, alpha
+/// @param width its width
+/// @param height its height
+/// @param hard a texel covers wholly or not at all: one covered by half or
+///     more covers
+void write_average(
+    Scene& scene,
+    const AtlasRect& rect,
+    std::span<const uint8_t> texels,
+    uint32_t width,
+    uint32_t height,
+    bool hard
+) {
+    const uint32_t step = 1U << scene.coarseness;
+    for (uint32_t y = 0; y < rect.height; ++y)
+        for (uint32_t x = 0; x < rect.width; ++x) {
+            const uint32_t right = std::min(width, (x + 1) * step);
+            const uint32_t bottom = std::min(height, (y + 1) * step);
+            std::array<uint32_t, 3> plain{};
+            std::array<uint32_t, 3> weighted{};
+            uint32_t alpha = 0;
+            uint32_t count = 0;
+            for (uint32_t row = y * step; row < bottom; ++row)
+                for (uint32_t column = x * step; column < right; ++column, ++count) {
+                    const auto* texel =
+                        texels.data() + (static_cast<std::size_t>(row) * width + column) * channels;
+                    for (std::size_t channel = 0; channel < plain.size(); ++channel) {
+                        plain[channel] += texel[channel];
+                        weighted[channel] += uint32_t{texel[channel]} * texel[3];
+                    }
+                    alpha += texel[3];
+                }
+            auto* out = scene.texture_rgba.data() +
+                        (static_cast<std::size_t>(rect.y + y) * scene.texture_width + rect.x + x) *
+                            channels;
+            const bool clear = hard && alpha * 2 < count * 255;
+            for (std::size_t channel = 0; channel < plain.size(); ++channel)
+                out[channel] = static_cast<uint8_t>(
+                    clear        ? 0
+                    : alpha != 0 ? (weighted[channel] + alpha / 2) / alpha
+                                 : (plain[channel] + count / 2) / count
+                );
+            out[3] = static_cast<uint8_t>(clear ? 0 : hard ? 255 : (alpha + count / 2) / count);
+        }
+}
+
+/// Writes a picture into the rectangle that holds it: as it is, or averaged
+/// where the frame reduces its pictures (Scene::coarseness).
+///
+/// @param[in,out] scene the atlas
+/// @param rect the rectangle
+/// @param width the picture's own width
+/// @param height its height
+/// @param hard its texels cover wholly or not at all (write_average)
+/// @param write writes the picture at its own size, given a TexelRows
+template <typename Write>
+void write_picture(
+    Scene& scene, const AtlasRect& rect, uint32_t width, uint32_t height, bool hard, Write write
+) {
+    if (rect.width == width && rect.height == height) {
+        write(
+            TexelRows{
+                scene.texture_rgba.data() +
+                    (static_cast<std::size_t>(rect.y) * scene.texture_width + rect.x) * channels,
+                static_cast<std::size_t>(scene.texture_width) * channels
+            }
+        );
+        return;
+    }
+    std::vector<uint8_t> whole(static_cast<std::size_t>(width) * height * channels);
+    write(TexelRows{whole.data(), static_cast<std::size_t>(width) * channels});
+    write_average(scene, rect, whole, width, height, hard);
+}
+
 /// Writes a black material's texels: black, and opaque where covered or
 /// as much as the coverage says.
 ///
-/// @param[in,out] scene the atlas
-/// @param rect where the material goes
+/// @param target where the material goes
+/// @param width its width
+/// @param height its height
 /// @param pixels its palette indices, read where it has no coverage
 /// @param coverage each texel's coverage, zero where clear, or none
 /// @param transparent the index of a clear pixel where it has no coverage
 /// @param alpha_coverage the coverage is each texel's alpha
 void write_black(
-    Scene& scene,
-    const AtlasRect& rect,
+    const TexelRows& target,
+    uint32_t width,
+    uint32_t height,
     std::span<const uint8_t> pixels,
     std::span<const uint8_t> coverage,
     int32_t transparent,
     bool alpha_coverage
 ) {
-    for (uint32_t y = 0; y < rect.height; ++y) {
-        auto* row =
-            scene.texture_rgba.data() +
-            (static_cast<std::size_t>(rect.y + y) * scene.texture_width + rect.x) * channels;
-        for (uint32_t x = 0; x < rect.width; ++x) {
-            const auto source = static_cast<std::size_t>(y) * rect.width + x;
+    for (uint32_t y = 0; y < height; ++y) {
+        auto* row = target.first + y * target.row_bytes;
+        for (uint32_t x = 0; x < width; ++x) {
+            const auto source = static_cast<std::size_t>(y) * width + x;
             const bool covered =
                 coverage.empty() ? pixels[source] != transparent : coverage[source] != 0;
             row[x * channels] = row[x * channels + 1] = row[x * channels + 2] = 0;
@@ -1072,8 +1167,9 @@ uint64_t material_digest(
 }
 
 /// Writes exactly the palette, coverage, fog and flash representation of a material.
-/// @param[in,out] scene the atlas
-/// @param rect the material's destination
+/// @param target where the material goes
+/// @param width its width
+/// @param height its height
 /// @param palette its palette bytes
 /// @param pixels its row-major indices
 /// @param coverage its row-major coverage, or empty for its transparent index
@@ -1083,8 +1179,9 @@ uint64_t material_digest(
 /// @param flash_strength the flash brightness choice
 /// @param alpha_coverage its coverage bytes hold alpha values
 void write_material(
-    Scene& scene,
-    const AtlasRect& rect,
+    const TexelRows& target,
+    uint32_t width,
+    uint32_t height,
     const PaletteBytes& palette,
     std::span<const uint8_t> pixels,
     std::span<const uint8_t> coverage,
@@ -1096,13 +1193,11 @@ void write_material(
 ) {
     const bool black = fog == Fog::black && !light_mask;
     if (black)
-        write_black(scene, rect, pixels, coverage, transparent, alpha_coverage);
-    for (uint32_t y = 0; y < rect.height && !black; ++y) {
-        for (uint32_t x = 0; x < rect.width; ++x) {
-            const auto source = static_cast<std::size_t>(y) * rect.width + x;
-            const auto target =
-                (static_cast<std::size_t>(rect.y + y) * scene.texture_width + rect.x + x) *
-                channels;
+        write_black(target, width, height, pixels, coverage, transparent, alpha_coverage);
+    for (uint32_t y = 0; y < height && !black; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            const auto source = static_cast<std::size_t>(y) * width + x;
+            auto* texel = target.first + y * target.row_bytes + x * channels;
             const auto color = static_cast<std::size_t>(pixels[source]) * palette_entry_bytes;
             const bool covered =
                 coverage.empty() ? pixels[source] != transparent : coverage[source] != 0;
@@ -1114,14 +1209,14 @@ void write_material(
                     );
                 if (fog == Fog::black)
                     value = 0;
-                scene.texture_rgba[target + channel] = value;
+                texel[channel] = value;
             }
-            scene.texture_rgba[target + 3] = static_cast<uint8_t>(
+            texel[3] = static_cast<uint8_t>(
                 alpha_coverage && !coverage.empty() ? coverage[source] : (covered ? 255 : 0)
             );
             // Transparent texels carry zero RGB so filtered effect edges interpolate premultiplied colour.
             if (!covered)
-                std::fill_n(scene.texture_rgba.data() + target, 3, 0);
+                std::fill_n(texel, 3, 0);
             if (light_mask) {
                 // Flash bytes name light-table rows, not palette colours. The
                 // spatial pass approximates relighting with a translucent mask.
@@ -1132,8 +1227,8 @@ void write_material(
                 const float alpha =
                     valid ? maximum_flash_opacity * strength / (present::ramp_table_rows - 1)
                           : 0.0F;
-                std::fill_n(scene.texture_rgba.data() + target, 3, 255);
-                scene.texture_rgba[target + 3] = static_cast<uint8_t>(std::lround(alpha * 255));
+                std::fill_n(texel, 3, 255);
+                texel[3] = static_cast<uint8_t>(std::lround(alpha * 255));
             }
         }
     }
@@ -1266,27 +1361,37 @@ AtlasRect material(
         pass,
         scene.materials,
         digest,
-        width,
-        height,
+        packed_edge(scene, width),
+        packed_edge(scene, height),
         kind,
         [&](const AtlasRect& rect) {
-            write_material(
+            write_picture(
                 scene,
                 rect,
-                palette,
-                pixels,
-                coverage,
-                transparent,
-                fog,
-                light_mask,
-                flash_strength,
-                alpha_coverage
+                width,
+                height,
+                !light_mask && !alpha_coverage,
+                [&](const TexelRows& target) {
+                    write_material(
+                        target,
+                        width,
+                        height,
+                        palette,
+                        pixels,
+                        coverage,
+                        transparent,
+                        fog,
+                        light_mask,
+                        flash_strength,
+                        alpha_coverage
+                    );
+                }
             );
         },
         [&](bool oversize) {
             if (oversize)
                 throw std::runtime_error("experimental material is larger than its atlas");
-            throw AtlasFull(height);
+            throw AtlasFull(packed_edge(scene, height));
         }
     );
     return placed.value();
@@ -1330,12 +1435,21 @@ uint64_t frame_material_digest(
 ///
 /// @param[in,out] scene the atlas
 /// @param rect where the material goes
+/// @param width the material's width
+/// @param height its height
 /// @param coverage each texel's coverage, zero where clear
 /// @param alpha_coverage the coverage is each texel's alpha
 void write_frame_material(
-    Scene& scene, const AtlasRect& rect, std::span<const uint8_t> coverage, bool alpha_coverage
+    Scene& scene,
+    const AtlasRect& rect,
+    uint32_t width,
+    uint32_t height,
+    std::span<const uint8_t> coverage,
+    bool alpha_coverage
 ) {
-    write_black(scene, rect, coverage, coverage, -1, alpha_coverage);
+    write_picture(scene, rect, width, height, !alpha_coverage, [&](const TexelRows& target) {
+        write_black(target, width, height, coverage, coverage, -1, alpha_coverage);
+    });
     ++scene.texture_revision;
     note_rows(scene, scene.atlas_update.frame_first_row, scene.atlas_update.frame_end_row, rect);
 }
@@ -1352,6 +1466,8 @@ std::optional<AtlasRect> frame_rectangle(
     Pass& pass, FramePacking& frame, uint64_t digest, uint32_t width, uint32_t height, bool& written
 ) {
     auto& scene = pass.scene;
+    width = packed_edge(scene, width);
+    height = packed_edge(scene, height);
     written = false;
     uint32_t x = frame.next_x;
     uint32_t y = frame.next_y;
@@ -1416,10 +1532,11 @@ AtlasRect frame_material(
     coverage = coverage.first(count);
     if (const auto found = frame.materials.find(digest); found != frame.materials.end())
         return found->second;
-    frame.material_area += uint64_t{width} * height;
+    const uint64_t area = uint64_t{packed_edge(scene, width)} * packed_edge(scene, height);
+    frame.material_area += area;
     if (const auto rect = frame_rectangle(pass, frame, digest, width, height, written))
         return *rect;
-    frame.spilled_area += uint64_t{width} * height;
+    frame.spilled_area += area;
     // Measured with the frame's own materials, not twice.
     const uint64_t packed = scene.packed_material_area;
     const auto rect = material(
@@ -4275,14 +4392,15 @@ void decal(
     constexpr float surface_lift = 0.05F;
     const auto& scene = pass.scene;
     if (in.detail_scale > 0 && in.detail_scale < 1) {
-        const float diameter =
-            std::min(rect.width, rect.height) * in.detail_scale * footprint_scale;
+        const float diameter = std::min(rect.width, rect.height) *
+                               static_cast<float>(1U << scene.coarseness) * in.detail_scale *
+                               footprint_scale;
         opacity *= std::clamp((diameter - 0.25F) / 0.75F, 0.0F, 1.0F);
         if (opacity == 0)
             return;
     }
     // The map pixels a texel covers: the picture's own size, or the size of
-    // the box a graphics pack's picture is stretched over.
+    // the box a graphics pack's picture, or a reduced one, is stretched over.
     const float texel_x = box[0] > 0 ? box[0] / rect.width : footprint_scale;
     const float texel_y = box[1] > 0 ? box[1] / rect.height : footprint_scale;
     const float right = left + (box[0] > 0 ? box[0] : rect.width * footprint_scale);
@@ -4378,9 +4496,9 @@ void decal(
                         corners[corner].terrain_size = soft_edges ? -7.0F : -6.0F;
                         if (grey != nullptr) {
                             corners[corner].terrain_x =
-                                (grey->x + (p.x - left) / footprint_scale) / scene.texture_width;
+                                (grey->x + (p.x - left) / texel_x) / scene.texture_width;
                             corners[corner].terrain_y =
-                                (grey->y + (p.y - top) / footprint_scale) / scene.texture_height;
+                                (grey->y + (p.y - top) / texel_y) / scene.texture_height;
                             const auto ground =
                                 fog_of_ground(in, p.x, painted_y, corners[corner].brightness);
                             corners[corner].terrain_known = ground.known;
@@ -5084,9 +5202,18 @@ std::size_t pack_shadows(
         if (!written)
             continue;
         if (writes != nullptr)
-            writes->push_back({picture.rectangle, band_index, picture.texels, picture.soft});
+            writes->push_back(
+                {picture.rectangle,
+                 picture.width,
+                 picture.height,
+                 band_index,
+                 picture.texels,
+                 picture.soft}
+            );
         else
-            write_frame_material(pass.scene, picture.rectangle, texels, picture.soft);
+            write_frame_material(
+                pass.scene, picture.rectangle, picture.width, picture.height, texels, picture.soft
+            );
     }
     return last;
 }
@@ -5106,22 +5233,22 @@ void draw_shadows(
     for (std::size_t index = first; index < last; ++index) {
         const auto& picture = band.pictures[index];
         const float opacity = half * picture.strength;
-        if (picture.soft)
-            decal(
-                in,
-                pass,
-                picture.rectangle,
-                picture.left,
-                picture.top,
-                opacity,
-                true,
-                nullptr,
-                1,
-                true,
-                true
-            );
-        else
-            decal(in, pass, picture.rectangle, picture.left, picture.top, opacity, true);
+        decal(
+            in,
+            pass,
+            picture.rectangle,
+            picture.left,
+            picture.top,
+            opacity,
+            true,
+            nullptr,
+            1,
+            picture.soft,
+            picture.soft,
+            false,
+            nullptr,
+            {static_cast<float>(picture.width), static_cast<float>(picture.height)}
+        );
         ++pass.list.drawn;
     }
 }
@@ -7530,30 +7657,29 @@ std::optional<AtlasRect> replacement_material(
         pass,
         scene.installed_faces,
         digest,
-        width,
-        height,
+        packed_edge(scene, width),
+        packed_edge(scene, height),
         bench_timers::MaterialKind::surface,
         [&](const AtlasRect& rect) {
-            for (uint32_t y = 0; y != height; ++y) {
-                const std::size_t source = static_cast<std::size_t>(y) * width * channels;
-                const std::size_t target =
-                    (static_cast<std::size_t>(rect.y + y) * scene.texture_width + rect.x) *
-                    channels;
-                std::copy_n(
-                    pixels.data() + source,
-                    static_cast<std::size_t>(width) * channels,
-                    scene.texture_rgba.data() + target
-                );
-                if (alpha == PackedAlpha::stored)
-                    continue;
-                constexpr std::size_t alpha_byte = 3;
-                for (uint32_t x = 0; x != width; ++x) {
-                    uint8_t& cover = scene.texture_rgba[target + x * channels + alpha_byte];
-                    const bool clear = alpha == PackedAlpha::cut_out &&
-                                       cover < present::scene::colour_cut_out_alpha;
-                    cover = clear ? 0 : 255;
+            const auto copy = [&](const TexelRows& target) {
+                for (uint32_t y = 0; y != height; ++y) {
+                    const std::size_t source = static_cast<std::size_t>(y) * width * channels;
+                    auto* row = target.first + y * target.row_bytes;
+                    std::copy_n(
+                        pixels.data() + source, static_cast<std::size_t>(width) * channels, row
+                    );
+                    if (alpha == PackedAlpha::stored)
+                        continue;
+                    constexpr std::size_t alpha_byte = 3;
+                    for (uint32_t x = 0; x != width; ++x) {
+                        uint8_t& cover = row[x * channels + alpha_byte];
+                        const bool clear = alpha == PackedAlpha::cut_out &&
+                                           cover < present::scene::colour_cut_out_alpha;
+                        cover = clear ? 0 : 255;
+                    }
                 }
-            }
+            };
+            write_picture(scene, rect, width, height, alpha != PackedAlpha::stored, copy);
         },
         [&](bool) { scene.installed_faces.emplace(digest, AtlasRect{}); }
     );
@@ -10217,7 +10343,8 @@ float surface_effect_lift(
 /// @param in the frame, whose game widens a texel of 5 bits a channel
 /// @param[in,out] pass the sprites pass
 /// @param picture the picture
-/// @return its place, or none where the atlas has no room for it
+/// @return its place, or none where the smallest pictures leave it no room
+/// @throws AtlasFull when an emptied atlas, or smaller pictures, may have room
 std::optional<AtlasRect>
 packed_material(const Inputs& in, Pass& pass, const present::scene::PackedPicture& picture) {
     if (picture.width <= 0 || picture.height <= 0)
@@ -10252,13 +10379,19 @@ packed_material(const Inputs& in, Pass& pass, const present::scene::PackedPictur
     uint64_t digest = mix_word(hash_start, static_cast<uint64_t>(picture.width));
     digest = mix_word(digest, static_cast<uint64_t>(picture.height));
     digest = mix_bytes(digest, pixels);
-    return replacement_material(
+    const auto& scene = pass.scene;
+    const bool left_out = scene.installed_faces.contains(digest);
+    const auto place = replacement_material(
         pass,
         static_cast<uint32_t>(picture.width),
         static_cast<uint32_t>(picture.height),
         pixels,
         digest
     );
+    // The sprite has no other picture to show: the frame makes room for it.
+    if (!place && !left_out && !(scene.last_attempt && scene.coarseness == coarsest_pictures))
+        throw AtlasFull(packed_edge(scene, static_cast<uint32_t>(picture.height)));
+    return place;
 }
 
 /// Applies the same visibility and crop tests before sprite material packing and drawing.
@@ -10419,32 +10552,45 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
             ) {
                 cached.rectangle = digest_found->second;
             } else {
-                frame.material_area += count;
-                frame.effect_area += count;
-                if (wanted_x + art.width > scene.texture_width) {
+                const uint32_t packed_width = packed_edge(scene, art.width);
+                const uint32_t packed_height = packed_edge(scene, art.height);
+                const uint64_t area = uint64_t{packed_width} * packed_height;
+                frame.material_area += area;
+                frame.effect_area += area;
+                if (wanted_x + packed_width > scene.texture_width) {
                     wanted_x = 0;
                     wanted_y += wanted_height;
                     wanted_height = 0;
                 }
-                wanted_x += art.width;
-                wanted_height = std::max<uint32_t>(wanted_height, art.height);
+                wanted_x += packed_width;
+                wanted_height = std::max(wanted_height, packed_height);
                 frame.row_demand = std::max(frame.row_demand, wanted_y + wanted_height);
                 bool written{};
                 cached.rectangle =
                     frame_rectangle(pass, frame, digest, art.width, art.height, written);
                 if (cached.rectangle) {
                     if (written) {
-                        write_material(
+                        write_picture(
                             scene,
                             *cached.rectangle,
-                            palette,
-                            art.pixels,
-                            coverage,
-                            art.transparency_index,
-                            Fog::seen,
-                            light,
-                            in.frame->flash_strength,
-                            false
+                            art.width,
+                            art.height,
+                            !light,
+                            [&](const TexelRows& target) {
+                                write_material(
+                                    target,
+                                    art.width,
+                                    art.height,
+                                    palette,
+                                    art.pixels,
+                                    coverage,
+                                    art.transparency_index,
+                                    Fog::seen,
+                                    light,
+                                    in.frame->flash_strength,
+                                    false
+                                );
+                            }
                         );
                         ++scene.texture_revision;
                         note_rows(
@@ -10455,7 +10601,7 @@ bool prepare_frame_effects(const Inputs& in, Scene& scene, bool find_surface_que
                         );
                     }
                 } else {
-                    frame.spilled_area += count;
+                    frame.spilled_area += area;
                 }
                 digests.emplace(digest, cached.rectangle);
             }
@@ -10633,9 +10779,7 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                 false,
                 scenery,
                 grey_rect ? &*grey_rect : nullptr,
-                own_place
-                    ? std::array{static_cast<float>(frame.width), static_cast<float>(frame.height)}
-                    : std::array{0.0F, 0.0F}
+                {static_cast<float>(frame.width), static_cast<float>(frame.height)}
             );
             ++pass.list.drawn;
             continue;
@@ -10665,9 +10809,10 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                       up
                   )
                 : 0;
-        // A pack's picture may have more texels than the box it is drawn over.
-        const float texels_across = own_place ? float(rect.width) / frame.width : 1.0F;
-        const float texels_down = own_place ? float(rect.height) / frame.height : 1.0F;
+        // A pack's picture may have more texels than the box it is drawn over,
+        // and a reduced one has fewer.
+        const float texels_across = float(rect.width) / frame.width;
+        const float texels_down = float(rect.height) / frame.height;
         const auto vertex = [&](float box_x, float box_y) {
             const float across = (box_x - frame.origin_x) * sprite.effect_scale;
             const float above = (frame.origin_y - box_y) * sprite.effect_scale;
@@ -11328,9 +11473,8 @@ void write_frame_materials(const Inputs& in, Scene& scene) {
     const auto& writes = scene.passes.frame_writes;
     const auto& bands = scene.passes.shadow_bands;
     const auto texels = [&](const FrameWrite& write) {
-        const auto& rect = write.rectangle;
         return std::span<const uint8_t>(bands[write.band].texels)
-            .subspan(write.texels, static_cast<std::size_t>(rect.width) * rect.height);
+            .subspan(write.texels, static_cast<std::size_t>(write.width) * write.height);
     };
     platform::job_pool::run_bands(
         in.pool,
@@ -11338,15 +11482,28 @@ void write_frame_materials(const Inputs& in, Scene& scene) {
         [&](uint32_t band) {
             const std::size_t first = std::size_t{band} * frame_write_band;
             const std::size_t last = std::min(writes.size(), first + frame_write_band);
-            for (std::size_t index = first; index < last; ++index)
-                write_black(
+            for (std::size_t index = first; index < last; ++index) {
+                const auto& write = writes[index];
+                const auto coverage = texels(write);
+                write_picture(
                     scene,
-                    writes[index].rectangle,
-                    texels(writes[index]),
-                    texels(writes[index]),
-                    -1,
-                    writes[index].alpha_coverage
+                    write.rectangle,
+                    write.width,
+                    write.height,
+                    !write.alpha_coverage,
+                    [&](const TexelRows& target) {
+                        write_black(
+                            target,
+                            write.width,
+                            write.height,
+                            coverage,
+                            coverage,
+                            -1,
+                            write.alpha_coverage
+                        );
+                    }
                 );
+            }
         }
     );
     for (const auto& write : writes) {
@@ -12665,6 +12822,52 @@ bool root_prefix_supported(
     return true;
 }
 
+namespace {
+
+/// Empties the atlas for a frame that packs everything it draws afresh from
+/// the first row. Only what it writes is uploaded, against the revision the
+/// frame began with: no triangle samples the rest, which may hold texels
+/// written here by the attempts before and never sent (note_rows).
+///
+/// @param[in,out] scene the atlas, left at its largest
+void empty_atlas(Scene& scene) {
+    scene.texture_width = maximum_atlas_edge;
+    scene.texture_height = maximum_atlas_edge;
+    auto& update = scene.atlas_update;
+    update.first_row = update.frame_first_row = scene.texture_height;
+    update.end_row = update.frame_end_row = 0;
+    update.regions.clear();
+    scene.materials.clear();
+    scene.installed_faces.clear();
+    scene.terrain_materials.clear();
+    scene.frame.order.clear();
+    scene.frame.aircraft_shadows.clear();
+    for (auto& spare : scene.spare_terrain_squares)
+        spare.clear();
+    scene.split_terrain_squares.clear();
+    scene.next_x = 0;
+    scene.next_y = 0;
+    scene.row_height = 0;
+    ++scene.texture_revision;
+}
+
+/// Has the frames from here on hold their pictures at half their present
+/// edges, in a quarter of the room: every figure measured from the larger
+/// ones goes with them.
+///
+/// @param[in,out] scene the frame that did not fit
+void coarsen_pictures(Scene& scene) {
+    ++scene.coarseness;
+    scene.finer_refused = true;
+    scene.frame_rows = 0;
+    scene.frame_material_room = 0;
+    scene.material_area /= 4;
+    scene.material_rows /= 4;
+    scene.last_frame_material_area /= 4;
+}
+
+} // namespace
+
 bool shaders_draw(
     const oa::present::scene::Frame& frame, const present::shader_packs::UnitShading& shading
 ) noexcept {
@@ -12753,6 +12956,22 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         // materials: in full squares while every tile it draws fits so, and
         // otherwise the tiles nearest the camera in the larger squares that fit.
         constexpr uint64_t atlas_area = uint64_t{maximum_atlas_edge} * maximum_atlas_edge;
+        // A camera at rest tries its reduced pictures at twice their edges.
+        // While it moves it keeps them, so that they do not change with
+        // every frame, and it asks once each time it comes to rest.
+        if (camera_moved)
+            scene.finer_refused = false;
+        const bool finer =
+            scene.coarseness != 0 && scene.camera_settling_frames == 0 && !scene.finer_refused;
+        if (finer) {
+            --scene.coarseness;
+            scene.material_area *= 4;
+            scene.material_rows *= 4;
+            scene.last_frame_material_area *= 4;
+            scene.moving_packing = false;
+            scene.ground_ahead.active = false;
+            empty_atlas(scene);
+        }
         uint64_t starting_room = atlas_area - std::min(atlas_area, material_room(scene));
         bench_timers::Span surveying(bench_timers::Stage::survey);
         std::vector<TileDemand> measured_demand;
@@ -12781,7 +13000,8 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         // maximum when the smaller atlas has filled. Old map and animation
         // variants therefore cannot exhaust the cache permanently. A frame
         // whose materials still do not fit gives its terrain half the room,
-        // and then a quarter, before the frame is given up.
+        // and then a quarter. One that is still too much holds its pictures
+        // at half their edges, and again, before the frame is given up.
         constexpr uint32_t attempts = 4;
         bool emptied = scene.next_x == 0 && scene.next_y == 0 && scene.materials.empty() &&
                        scene.terrain_materials.empty();
@@ -12926,10 +13146,22 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                 const bool release_frame_rows =
                     !frame_rows_released && emptied && scene.frame_rows != 0 &&
                     (full.material_height != 0 || attempt + 1 == attempts);
-                if (release_frame_rows)
+                if (release_frame_rows) {
                     frame_rows_released = true;
-                else if (++attempt == attempts)
-                    throw;
+                } else if (++attempt == attempts) {
+                    if (scene.coarseness == coarsest_pictures)
+                        throw;
+                    coarsen_pictures(scene);
+                    empty_atlas(scene);
+                    attempt = 1;
+                    emptied = true;
+                    frame_rows_released = false;
+                    starting_room = atlas_area - std::min(atlas_area, material_room(scene));
+                    room = std::min(starting_room, atlas_area / 2);
+                    plan = plan_terrain(demand, room, holding);
+                    plan.exact = scene.moving_packing;
+                    continue;
+                }
                 // The rows kept for the frame's own materials hold half as
                 // much again as a frame packs, as the terrain leaves the
                 // other materials room.
@@ -12953,7 +13185,6 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                     )
                 );
                 scene.frame_rows = frame_rows;
-                scene.frame.order.clear();
                 // The terrain leaves the rows now kept for the frame's own
                 // materials beside the others', from this attempt on and in
                 // the frames after it (Scene::frame_material_room). Only a
@@ -12994,28 +13225,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                 }
                 plan.exact = scene.moving_packing;
                 emptied = true;
-                scene.texture_width = maximum_atlas_edge;
-                scene.texture_height = maximum_atlas_edge;
-                // Old atlas coordinates are discarded, including when already
-                // at maximum size. The frame packs everything it draws afresh
-                // from the first row, and only what it writes is uploaded,
-                // against the original base revision: no triangle samples
-                // the rest, which may hold texels written here by the
-                // attempts before and never sent (note_rows).
-                update.first_row = update.frame_first_row = scene.texture_height;
-                update.end_row = update.frame_end_row = 0;
-                update.regions.clear();
-                scene.materials.clear();
-                scene.installed_faces.clear();
-                scene.terrain_materials.clear();
-                scene.frame.aircraft_shadows.clear();
-                for (auto& spare : scene.spare_terrain_squares)
-                    spare.clear();
-                scene.split_terrain_squares.clear();
-                scene.next_x = 0;
-                scene.next_y = 0;
-                scene.row_height = 0;
-                ++scene.texture_revision;
+                empty_atlas(scene);
             }
         }
         grow_frame_rows(scene);

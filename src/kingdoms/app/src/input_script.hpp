@@ -100,6 +100,8 @@ struct InputScript {
     bool tile_edges{};
     /// Leave the view as it is where a check of the live renderer turns it.
     bool from_above{};
+    /// Turn the view all the way round after the last frame, at this zoom.
+    std::optional<float> full_turn{};
     /// Add visible local units to the selection before drawing the last frame.
     bool select_visible{};
     /// The steps, their frames rising.

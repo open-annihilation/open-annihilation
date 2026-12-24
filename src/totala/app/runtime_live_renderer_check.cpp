@@ -122,6 +122,10 @@ int Runtime::check_live_renderer() {
     const auto turned_frame = oa::platform::environment_value("OA_TURNED_FRAME");
     if (turned_frame.has_value() && !turned_frame->empty() && turned_frame->front() == '1')
         return check_turned_frame();
+    // OA_FULL_TURN names a map to turn the view all the way round on.
+    const auto full_turn = oa::platform::environment_value("OA_FULL_TURN");
+    if (full_turn.has_value() && !full_turn->empty())
+        return check_full_turn(*full_turn);
     // OA_MOD_PACKS=draws or none runs the mod's graphics packs match.
     const auto mod_packs = oa::platform::environment_value("OA_MOD_PACKS");
     if (mod_packs.has_value() && !mod_packs->empty())

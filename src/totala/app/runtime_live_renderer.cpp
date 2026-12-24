@@ -302,7 +302,8 @@ struct Runtime::LiveRenderer : LivePicture {
 
     Drawn drawn{};
     /// The view has gone back for lack of room since a frame last drew
-    /// where it was asked to: reported once until then.
+    /// from another camera than the one it went back to: reported once until
+    /// then, however long a drag asks for more.
     bool out_of_room{};
     /// The frame being drawn again is drawn from the camera last drawn.
     bool went_back{};
@@ -796,6 +797,18 @@ std::array<float, 2> Runtime::live_camera_angles() const noexcept {
     if (!live_renderer_)
         return {};
     return {live_renderer_->camera.yaw_degrees, live_renderer_->camera.pitch_degrees};
+}
+
+bool Runtime::live_picture_built_at(float yaw_degrees, float pitch_degrees, float zoom) {
+    if (!live_renderer_ || live_renderer_->view.zoom != zoom)
+        return false;
+    auto& live = *live_renderer_;
+    renderer_live_camera::Matrix asked{};
+    if (!renderer_live_camera::projection({yaw_degrees, pitch_degrees, true}, live.view, asked))
+        return false;
+    bool built = false;
+    live.turned([&](auto& parts) { built = parts.scene.camera_projection == asked; });
+    return built;
 }
 
 bool Runtime::live_renderer_failed() const noexcept {
@@ -1680,7 +1693,7 @@ bool Runtime::render_live_match_surface() {
             live.went_back = false;
             if (result == Parts::Result::success && parts.gpu.kept_on_card) {
                 live.drawn = {true, live.camera, live.view, place, zoom, view_hold_};
-                live.out_of_room = false;
+                live.out_of_room = live.out_of_room && at_last;
                 // The battlefield layer is the overlay canvas, cleared to the key
                 // colour; the card holds the picture with its lights.
                 auto& overlay = live.overlay;
@@ -1693,7 +1706,7 @@ bool Runtime::render_live_match_surface() {
                 );
             } else if (result == Parts::Result::success) {
                 live.drawn = {true, live.camera, live.view, place, zoom, view_hold_};
-                live.out_of_room = false;
+                live.out_of_room = live.out_of_room && at_last;
                 Span copying(Stage::rgb_copy);
                 for (std::size_t pixel = 0; pixel < match_world_cpu_.rgb.size() / 3; ++pixel)
                     std::copy_n(

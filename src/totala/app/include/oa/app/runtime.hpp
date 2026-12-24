@@ -11324,6 +11324,13 @@ class Runtime final : public menu::Host,
     /// change from the classic view, in degrees; both zero before the live
     /// renderer is made.
     [[nodiscard]] std::array<float, 2> live_camera_angles() const noexcept;
+    /// Tells whether the turned picture last built was built from an angle, by
+    /// the transform its scene was given, for a check.
+    ///
+    /// @param yaw_degrees the turn about the vertical
+    /// @param pitch_degrees the elevation change from the classic view
+    /// @param zoom the screen pixels a map pixel covers
+    [[nodiscard]] bool live_picture_built_at(float yaw_degrees, float pitch_degrees, float zoom);
     /// Reports a scene or GPU failure from the last attempted frame.
     [[nodiscard]] bool live_renderer_failed() const noexcept;
 
@@ -11725,6 +11732,14 @@ class Runtime final : public menu::Host,
     /// under some of its points.
     /// @return zero when the picture was drawn and its picks lie on its ground
     int check_turned_frame();
+    /// One windowless match on a map, seen whole, whose view turns all the
+    /// way round at several zooms and tilts, drawn as the match draws its
+    /// battlefield. It prints how many frames did not show the angle and the
+    /// zoom asked for.
+    ///
+    /// @param map the map's name
+    /// @return zero when every frame showed what was asked
+    int check_full_turn(std::string_view map);
     /// One windowless match of the mod played. With OA_MOD_PACKS=draws the
     /// mod carries graphics packs: the last one, written with a picture for
     /// each of the commander's faces, is drawn; a pack of the player's own at

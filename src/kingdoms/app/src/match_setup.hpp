@@ -695,6 +695,7 @@ struct Setup {
     bool picked_drawn_ground{};  ///< the last turned pick found the ground the picture shows
     bool turn_failed_as_asked{}; ///< the turned frame a check has fail was asked for
     bool told_turn_failed{};     ///< the report names a turned view that could not be drawn
+    bool told_view_kept{};       ///< the report names a view kept, until another is drawn
     /// The card scene draws the view from above without a graphics pack's
     /// shaders at this zoom and further out: the renderer that runs them had
     /// no room for it, or failed, which refuses every zoom. 0 for none.
@@ -2096,6 +2097,18 @@ void aim_turned_view(Setup& state, bool drawing);
 /// @param[in,out] picture takes the picture
 /// @return false when the frame before stays up instead
 [[nodiscard]] bool draw_turned_view(Setup& state, GroundPicture& picture);
+
+/// Places one of every unit type about the middle of the view, turns the view
+/// all the way round at three tilts and draws every frame, for a check. The report says how many frames did not show the angle and the
+/// zoom asked for.
+///
+/// @param[in,out] state the match, its last frame drawn
+/// @param[in,out] picture takes the pictures
+/// @param zoom the scale, held within the player's limits
+/// @param out the report
+/// @return the problem that ended the check, or empty
+[[nodiscard]] std::string
+draw_full_turn(Setup& state, GroundPicture& picture, float zoom, std::ostream& out);
 
 // Defined in runtime_pointer_roles.cpp.
 

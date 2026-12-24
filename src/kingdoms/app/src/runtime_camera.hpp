@@ -185,7 +185,9 @@ class MatchCamera {
     void forget_turned() noexcept { turned_camera_.reset(); }
 
     /// Notes that the turned view was drawn as it is now, for return_to_drawn.
-    void keep_turned();
+    ///
+    /// @return whether it was last drawn from another angle, place or zoom
+    bool keep_turned();
 
     /// Puts the view back to where its turned picture was last drawn, after
     /// one that needs more room than the renderer holds.
@@ -195,6 +197,15 @@ class MatchCamera {
 
     /// Turns the view for a check that moves no camera, unless it is turned.
     void turn_for_check();
+
+    /// Turns the view to an angle at a zoom, for a check that turns it all the
+    /// way round.
+    ///
+    /// @param yaw_degrees the turn
+    /// @param pitch_degrees the tilt
+    /// @param zoom the scale, held within the player's limits
+    /// @return false where the view does not turn
+    bool turn_for_check(float yaw_degrees, float pitch_degrees, float zoom);
 
     /// @return whether the player has a map's sun cast shadows
     [[nodiscard]] bool sun_shadows() const noexcept { return settings_.sun_shadows; }
@@ -294,6 +305,9 @@ class MatchCamera {
 
     /// The camera action this event matches in the layout in use, or empty.
     [[nodiscard]] std::string_view matched_action(const MenuEvent& event) const;
+
+    /// @return whether the turned view was last drawn as it is now
+    [[nodiscard]] bool at_drawn() const;
 
     /// @return the current frame's time in nanoseconds
     [[nodiscard]] uint64_t frame_time();

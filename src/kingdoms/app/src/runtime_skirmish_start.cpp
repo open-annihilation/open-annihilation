@@ -1198,6 +1198,14 @@ std::string check_match(
             std::ignore = match_calls::draw_turned_view(*setup, *setup->picture);
             setup->software->present(*setup->picture, setup->battle, out);
         }
+        if (picture && picture->full_turn) {
+            if (!setup->picture)
+                return "A full turn needs the Full 3D renderer.";
+            if (auto problem =
+                    match_calls::draw_full_turn(*setup, *setup->picture, *picture->full_turn, out);
+                !problem.empty())
+                return problem;
+        }
         snapshot->emplace(std::move(frame));
     }
     if (ticks)

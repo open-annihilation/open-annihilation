@@ -13,10 +13,12 @@
 #include "oa/sim/sight.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstring>
 #include <limits>
 #include <optional>
+#include <ostream>
 #include <string>
 #include <utility>
 
@@ -198,8 +200,8 @@ bool draw_turned_view(Setup& state, GroundPicture& picture) {
     std::string reason;
     const auto stop = draw_walked(state, picture, reason);
     if (stop == oa::app::LiveStop::none) {
-        if (picture.turned.drawn && !picture.turned.from_above)
-            state.camera->keep_turned();
+        if (picture.turned.drawn && !picture.turned.from_above && state.camera->keep_turned())
+            state.told_view_kept = false;
         return true;
     }
     if (picture.turned.from_above) {
@@ -210,12 +212,96 @@ bool draw_turned_view(Setup& state, GroundPicture& picture) {
                       << ").\n";
         return true;
     }
-    if (stop == oa::app::LiveStop::room && state.camera->return_to_drawn())
+    if (stop == oa::app::LiveStop::room && state.camera->return_to_drawn()) {
+        if (!std::exchange(state.told_view_kept, true))
+            *state.report << "3D view: " << reason << "; the view stays where it was last drawn.\n";
         return false;
+    }
     state.camera->refuse_turn();
     if (!std::exchange(state.told_turn_failed, true))
         *state.report << present::live::refused_message << " (" << reason << ")\n";
     return true;
+}
+
+namespace {
+
+/// Places one finished unit of every type of the match in a square about the
+/// middle of the view, as many as the seat may have.
+///
+/// @return how many were placed
+std::size_t place_every_type(Setup& state) {
+    constexpr int32_t world = 1 << 16;
+    constexpr int32_t spacing = 40;
+    constexpr int32_t per_row = 16;
+    const auto& area = state.camera->screen_area();
+    auto& game = state.game;
+    const int32_t left = game.view_x + (area.x2 - area.x1 - per_row * spacing) / 2;
+    const int32_t top = game.view_y + (area.y2 - area.y1 - per_row * spacing) / 2;
+    const auto standing = std::ranges::find_if(state.slots, [](const auto& unit) {
+        return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0;
+    });
+    const int32_t height = standing == state.slots.end() ? 0 : standing->pos_y;
+    int32_t at = 0;
+    std::size_t placed = 0;
+    for (int32_t type = 1; type < game.unit_def_count; ++type) {
+        if ((state.env.defs[type].trait_flags & OA_KINGDOMS_TRAIT_ACCEPTED) == 0)
+            continue;
+        const int32_t x = std::clamp(left + at % per_row * spacing, spacing, game.map_pixels_x);
+        const int32_t z = std::clamp(top + at / per_row * spacing, spacing, game.map_pixels_y);
+        ++at;
+        if (units::sim_place_unit(
+                state.env,
+                game.local_seat,
+                static_cast<uint32_t>(type),
+                x * world,
+                height,
+                z * world,
+                1,
+                1,
+                0,
+                0,
+                0
+            ) != nullptr)
+            ++placed;
+    }
+    return placed;
+}
+
+} // namespace
+
+std::string draw_full_turn(Setup& state, GroundPicture& picture, float zoom, std::ostream& out) {
+    constexpr std::array pitches{0.0F, -38.0F, 17.0F};
+    constexpr int step = 15;
+    constexpr int circle = 360;
+    const auto units = place_every_type(state);
+    std::size_t frames = 0;
+    std::size_t still = 0;
+    for (const float pitch : pitches)
+        for (int angle = step; angle <= circle; angle += step) {
+            // Half a degree on, so that no frame asks for the view from above.
+            const float yaw =
+                static_cast<float>(angle < circle / 2 ? angle : angle - circle) + 0.5F;
+            if (!state.camera->turn_for_check(yaw, pitch, zoom))
+                return "The view did not turn.";
+            const float scale = state.camera->zoom();
+            // As a battle that is paused draws its next frame.
+            state.hooks.list_units(&state);
+            state.hooks.refresh_desktop(&state, 1, 1);
+            const bool shown = draw_turned_view(state, picture) && picture.turned.drawn;
+            ++frames;
+            // The transform the picture was built from, beside the angle's own.
+            const auto* drawn = state.camera->turned_camera();
+            oa::app::renderer_live_camera::Matrix asked{};
+            if (!shown || drawn == nullptr || drawn->view.zoom != scale ||
+                !oa::app::renderer_live_camera::projection(
+                    {yaw, pitch, true}, drawn->view, asked
+                ) ||
+                drawn->projection != asked)
+                ++still;
+        }
+    out << "Full turn: zoom " << state.camera->zoom() << ", " << units << " units, " << frames
+        << " frames, " << still << " not as asked.\n";
+    return {};
 }
 
 } // namespace match_calls

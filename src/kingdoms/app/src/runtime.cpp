@@ -427,7 +427,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
         }
     }
     if ((runtime.script.view_unit || runtime.script.show_damage || runtime.script.tile_edges ||
-         runtime.script.from_above || runtime.script.select_visible) &&
+         runtime.script.from_above || runtime.script.full_turn || runtime.script.select_visible) &&
         (!launch.match_ticks || launch.snapshot.empty())) {
         write_problem("Battle display settings need --match-ticks and --snapshot.");
         return 2;
@@ -441,6 +441,7 @@ int started(const Launch& launch, const RunningExtensions* active_extensions) {
     runtime.ground.show_damage = runtime.script.show_damage;
     runtime.ground.tile_edges = runtime.script.tile_edges;
     runtime.ground.from_above = runtime.script.from_above;
+    runtime.ground.full_turn = runtime.script.full_turn;
     runtime.ground.select_visible = runtime.script.select_visible;
     if (launch.match_ticks && scripted_match) {
         // Battle steps reach the match the menus start, at their ticks.

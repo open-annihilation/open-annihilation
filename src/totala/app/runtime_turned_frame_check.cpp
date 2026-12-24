@@ -9,14 +9,19 @@
 
 #include "engine_settings_state.hpp"
 #include "oa/app/app.hpp"
+#include "oa/platform/system.hpp"
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace oa::app {
@@ -91,6 +96,91 @@ int Runtime::check_turned_frame() {
     if (!options_.snapshot.empty())
         write_ppm(options_.snapshot / "turned-frame.ppm", match_world_cpu_);
     return 0;
+}
+
+int Runtime::check_full_turn(std::string_view map) {
+    const auto require = [&map](bool met, const std::string& what) {
+        if (!met)
+            throw std::runtime_error("full turn on " + std::string(map) + ": " + what);
+    };
+    turned_frame_check_ = true;
+    require(SDL_InitSubSystem(SDL_INIT_VIDEO), "could not initialize windowless video");
+    auto settings = engine_settings();
+    settings.allow_full_3d = true;
+    settings.set_renderer(oa::ui::engine_settings::Renderer::full_3d);
+    settings.max_zoom_out = oa::ui::engine_settings::ZoomOutLimit::whole_map;
+    apply_engine_settings(settings);
+    load(Screen::main_menu);
+    exercise_click(menu::resource_name(menu::Button::single_player));
+    exercise_click(entry::resource_name(entry::Button::skirmish));
+    skirmish_settings_.map_name = std::string(map);
+    require(select_map(map) != 0, "the map is not installed");
+    state_.player_count = 2;
+    require(map_player_capacity() >= 2, "the map lacks two start positions");
+    exercise_click(skirmish::resource_name(skirmish::Button::start));
+    require(screen_ == Screen::match && match_ && selected_tnt_, "the match did not start");
+    enter_console_check_line("+nowisee");
+    clear_local_selection();
+
+    // One of every type the game has, in a square about the map's middle.
+    const uint32_t middle_x = selected_tnt_->tile_width * 16;
+    const uint32_t middle_z = selected_tnt_->tile_height * 16;
+    const auto types = static_cast<uint32_t>(spawn_type_names_.size());
+    const auto side = static_cast<uint32_t>(std::ceil(std::sqrt(static_cast<double>(types))));
+    const uint32_t spacing = std::min({64U, middle_x * 2 / (side + 1), middle_z * 2 / (side + 1)});
+    std::size_t units = 0;
+    for (uint32_t type = 1; type < types; ++type) {
+        const uint32_t x = middle_x + type % side * spacing - side * spacing / 2;
+        const uint32_t z = middle_z + type / side * spacing - side * spacing / 2;
+        oa::sim::unit_spawn::Request request;
+        request.player = static_cast<uint8_t>(type % 2);
+        request.type = static_cast<uint16_t>(type);
+        request.finished = true;
+        request.state = kGroundOccupancyState;
+        request.position = {
+            x << 16, static_cast<uint32_t>(match_->map_height(x << 16, z << 16)) << 16, z << 16
+        };
+        const auto* placed = match_->create(request);
+        units += placed != nullptr && placed->unit != nullptr;
+    }
+    match_layout_ = lay_out_match(1920, 1080);
+
+    // OA_FULL_TURN_ZOOM is one zoom, held within the whole map's.
+    const auto named = oa::platform::environment_value("OA_FULL_TURN_ZOOM");
+    const float zoom = std::clamp(
+        named.has_value() ? std::strtof(named->c_str(), nullptr) : 1.0F,
+        least_match_zoom(),
+        most_match_zoom()
+    );
+    constexpr std::array pitches{0.0F, -38.0F, 17.0F};
+    constexpr int step = 15;
+    std::size_t frames = 0;
+    std::size_t still = 0;
+    for (const float pitch : pitches)
+        for (int angle = step; angle <= 360; angle += step) {
+            // Half a degree on, so that no frame asks for the classic view.
+            const float yaw = static_cast<float>(angle < 180 ? angle : angle - 360) + 0.5F;
+            match_zoom_ = match_zoom_target_ = zoom;
+            require(turn_live_camera(yaw, pitch), "the camera did not turn");
+            place_match_view(
+                middle_x - visible_map_width() / 2.0, middle_z - visible_map_height() / 2.0
+            );
+            render_match_surface();
+            require(!live_renderer_failed(), "the turned view failed");
+            ++frames;
+            const auto drawn = live_camera_angles();
+            if (live_picture_built_at(yaw, pitch, zoom))
+                continue;
+            if (still++ == 0)
+                std::cout << "full turn: asked for yaw " << yaw << " pitch " << pitch << " zoom "
+                          << zoom << ", drawn at yaw " << drawn[0] << " pitch " << drawn[1]
+                          << " zoom " << match_zoom() << '\n';
+        }
+    std::cout << "full turn: " << map << " zoom " << zoom << ", " << units << " units, " << frames
+              << " frames, " << still << " not as asked\n";
+    if (!options_.snapshot.empty())
+        write_ppm(options_.snapshot / "full-turn.ppm", match_world_cpu_);
+    return still == 0 ? 0 : 1;
 }
 
 } // namespace oa::app
