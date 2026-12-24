@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The game's own two text fonts, for Open Annihilation's screens in the
-// Classic look (GameSurface::classic_fonts).
+// Classic look. This fills GameSurface::classic_fonts and draws nothing, so
+// the fonts' type comes from that seam's header.
 #pragma once
 
+#include "oa/app/shell/game_surface.hpp"
 #include "oa/formats/hpi.hpp"
-#include "oa/ui/kit/text.hpp"
 
 #include <optional>
 
