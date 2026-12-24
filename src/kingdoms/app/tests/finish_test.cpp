@@ -222,18 +222,22 @@ void finish_battle(bool win) {
     OA_CHECK(play.saw(win ? "Victory at tick 4620." : "Defeat at tick 4950."));
     const auto* pixels = run.frame->pixels();
     const std::vector<uint16_t> banner(pixels, pixels + run.frame->pixel_count());
-    for (int i = 0; i < 90; ++i) {
+    // The battle goes on under the word. The wait is 90 ticks, and the match looks every 30
+    // whether it is over.
+    const uint32_t decided = win ? 4620 : 4950;
+    for (uint32_t tick = decided; tick < decided + 120; ++tick) {
+        OA_CHECK(battle_game(*run.battle)->sim_tick == tick);
         OA_CHECK(battle_cursor(*run.battle) == wait_cursor_sequence);
         OA_CHECK(play.hooks.step(&run));
+        OA_CHECK(!run.match && run.showing_battle);
     }
-    OA_CHECK(!run.match && run.showing_battle);
-    OA_CHECK(std::equal(banner.begin(), banner.end(), run.frame->pixels()));
     play.send({MenuEvent::Kind::move, 307, 257});
     OA_CHECK(play.hooks.step(&run));
     OA_CHECK(run.menu->pointer_x() == 307 && run.menu->pointer_y() == 257);
     OA_CHECK(run.match && !run.showing_battle && run.battle);
     if (!run.match)
         return;
+    OA_CHECK(battle_game(*run.battle)->sim_tick == decided + 120);
     OA_CHECK(run.match->cursor() == cursor_sequence);
     OA_CHECK(!run.in_setup && !run.covered_menu);
     OA_CHECK(play.saw(win ? "VictoryARA.gui" : "Defeat.gui"));

@@ -2449,14 +2449,22 @@ void test_live_battle_with_a_silent_guest() {
                  return line.starts_with("Network battle at tick ");
              }) == 2);
 
-    // A match on fixed steps ends on its last picture instead, even with its deadline at the
-    // clock's first tick.
+    // A match on fixed steps plays on under its result too, until the deadline has gone.
     game.link_flags = static_cast<uint16_t>(game.link_flags & ~OA_KINGDOMS_LINK_LOCAL_LOST);
-    game.finish_clock = 0;
+    game.clock_accum = 0.0F; // fixed steps leave no part of a tick over
+    host.victory.reset();
     const auto last = game.sim_tick;
-    host.problem =
-        app::step_battle(*host.battle, host.victory, host.store, *host.frame, true, host.messages);
-    OA_CHECK(host.problem.empty() && game.sim_tick == last);
+    const auto step = [&] {
+        host.problem = app::step_battle(
+            *host.battle, host.victory, host.store, *host.frame, true, host.messages
+        );
+        return host.problem.empty();
+    };
+    OA_CHECK(step() && !host.victory && game.sim_tick == last + 1);
+    if (!host.problem.empty())
+        std::fprintf(stderr, "fixed step: %s\n", host.problem.c_str());
+    game.link_flags = static_cast<uint16_t>(game.link_flags | OA_KINGDOMS_LINK_LOCAL_LOST);
+    OA_CHECK(step() && host.victory == true && game.sim_tick == last + 1);
     std::puts("live 2-room battle: slowed, rejected the silent guest and played on to victory");
 }
 

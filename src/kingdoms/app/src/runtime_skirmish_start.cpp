@@ -619,6 +619,13 @@ std::string check_match(
     setup->report = &out;
     setup->snapshot_tick = setup->fixed_view.last_tick = ticks;
     setup->play_past_end = picture && picture->play_past_end;
+    if (ticks) {
+        // A player's wait under the result is three seconds. This run is as long at any speed.
+        setup->counted_run = true;
+        setup->status.finish.clock = {setup.get(), [](void* owner) {
+                                          return frame_middle(match(owner).sampled);
+                                      }};
+    }
     setup->packs.player = picture;
     // The card holds one match's ground: this is another.
     if (picture)
@@ -1052,7 +1059,7 @@ std::string check_match(
         std::string panel_error;
         const auto advance = [&](std::size_t count) {
             std::size_t done = 0;
-            while (picture && plays_on(*setup) && next_input < picture->input.size()) {
+            while (picture && takes_orders(*setup) && next_input < picture->input.size()) {
                 const auto& [frame, event] = picture->input[next_input];
                 if (frame > setup->sampled + count - done)
                     break;
@@ -1060,8 +1067,10 @@ std::string check_match(
                 if (wait) {
                     const auto ran = advance_match(*setup, wait, output);
                     done += ran;
-                    if (ran != wait || !plays_on(*setup))
+                    if (ran != wait)
                         return done;
+                    if (!takes_orders(*setup))
+                        break;
                 }
                 // An order due after the last tick comes before the next frame's input.
                 setup->give_due_orders();
@@ -1101,7 +1110,7 @@ std::string check_match(
         // Called inside the frame, so an order never shortens the frame it falls in.
         setup->give_due_orders = [&] {
             const auto played = setup->sampled;
-            if (!setup->order_problem.empty() || !plays_on(*setup))
+            if (!setup->order_problem.empty() || !takes_orders(*setup))
                 return;
             if (opening_due && played == 1) {
                 opening_due = false;
@@ -1131,7 +1140,7 @@ std::string check_match(
             return panel_error;
         if (!setup->order_problem.empty())
             return setup->order_problem;
-        if (plays_on(*setup) && !setup->trace_failed) {
+        if (takes_orders(*setup) && !setup->trace_failed) {
             if (opening_due)
                 return "The mission stopped before its first order.";
             if (next_move != moves.size())
@@ -1186,7 +1195,7 @@ std::string check_match(
                 (setup->sampled == ticks || !plays_on(*setup) || brain_done);
     // Unit removal at shutdown can also notify the mission. Only a result
     // reached during play belongs to the player returning to the book.
-    if (story && completed)
+    if (story && completed && result_opens(game))
         story->victory = match_result(game);
     if (snapshot && completed && !(story && story->victory)) {
         if (picture && picture->view_unit && !setup->focused)

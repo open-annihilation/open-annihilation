@@ -16,7 +16,6 @@
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/net.h"
 #include "oa/kingdoms/core/unit.h"
-#include "oa/kingdoms/netgame/match_status/status.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/present/view/camera.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
@@ -84,6 +83,15 @@ std::optional<bool> match_result(const KingdomsGame& game) {
     if (game.finish_clock < 0)
         return std::nullopt;
     return (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
+}
+
+double frame_middle(std::size_t frame) noexcept {
+    constexpr double half = 0.5;
+    return (static_cast<double>(frame) + half) / normal_clock_scale;
+}
+
+bool result_opens(const KingdomsGame& game) noexcept {
+    return game.finish_clock >= 0 && (game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) != 0;
 }
 
 void report_move(const Setup& state, std::ostream& out) {
@@ -266,31 +274,17 @@ std::string step_battle(
         clock.context = &battle;
         clock.seconds = [](void* context) {
             const auto& live = *static_cast<LiveBattle*>(context);
-            return static_cast<double>(live.display_frames) / normal_clock_scale;
+            return frame_middle(live.display_frames);
         };
         ++battle.display_frames;
     }
     const bool decided = game.finish_clock >= 0;
-    // A live network match plays on under its result, so the other machines keep
-    // hearing this one. Its own status pass closes it once the deadline has gone.
-    const bool plays_on = decided && state.room && !fixed;
-    if (decided) {
-        // Keep presenting the final image while the display clock runs on.
-        if (!plays_on)
-            netgame::match_status::net_check_finish_clock(game, state.status.finish);
-        const bool ended = (game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) != 0;
-        // A live network match stays open until every other machine has this
-        // player's last scores and has sent its own.
-        const bool closed = ended && (!plays_on || state.room->scores_settled());
-        if (closed)
-            victory = match_result(game);
-        else if (!plays_on) {
-            frame = state.software->frame;
-            if (battle.ground)
-                battle.ground->shown = battle.shown;
-        }
-        if (closed || !plays_on)
-            return {};
+    // The battle plays on under "Victory" or "Defeat". Its own status pass closes it once the
+    // deadline has gone. A live network match stays open until every other machine has this
+    // player's last scores and has sent its own.
+    if (result_opens(game) && (fixed || !state.room || state.room->scores_settled())) {
+        victory = match_result(game);
+        return {};
     }
     sim::core::phases::sim_calibrate_and_roll_phases(
         game.phase_timer, state.snapshots, state.env.phase

@@ -515,9 +515,13 @@ void bind_session(Setup& setup) {
         hooks.send_ping = [](void* owner) { match(owner).room->send_ping(); };
         hooks.sync_object = [](void* owner, int32_t force) {
             auto& active = match(owner);
-            // Channel deadlines follow the display even when the match clock stops.
-            const auto now =
-                video::video_scale_display_clock(active.display, active.status.finish.clock);
+            // Channel deadlines follow the display even when the match clock stops. A counted
+            // run has no display, and its channels keep to the machine's clock.
+            const auto now = video::video_scale_display_clock(
+                active.display,
+                active.counted_run ? video::ClockHooks{.seconds = elapsed}
+                                   : active.status.finish.clock
+            );
             if (active.load_failure.empty() && !active.room->flush(now, force != 0))
                 active.load_failure = "network channel flush";
         };
@@ -1190,9 +1194,14 @@ void bind_session(Setup& setup) {
     bind_player_status(setup);
     hooks.tick_player_status = [](void* owner, int32_t iterations, int32_t remaining) {
         auto& state = match(owner);
+        const bool waiting = !result_opens(state.game);
         netgame::match_status::net_tick_player_status(
             state.game, iterations, remaining, state.status
         );
+        // The result can open before the requested picture. Capture that same frame, which ends
+        // with its last step.
+        if (state.counted_run && !state.play_past_end && waiting && result_opens(state.game))
+            state.snapshot_tick = state.sampled + static_cast<std::size_t>(remaining);
     };
     hooks.mission_name = [](void* owner, oa_ref32 ref) -> const char* {
         auto& state = match(owner);

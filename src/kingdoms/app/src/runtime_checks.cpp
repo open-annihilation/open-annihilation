@@ -386,7 +386,11 @@ report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ost
 }
 
 bool plays_on(const Setup& state) noexcept {
-    return state.game.finish_clock < 0 || state.play_past_end;
+    return state.play_past_end || !result_opens(state.game);
+}
+
+bool takes_orders(const Setup& state) noexcept {
+    return state.play_past_end || state.game.finish_clock < 0;
 }
 
 std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput output) {

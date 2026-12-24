@@ -366,20 +366,22 @@ def main(command):
                                     early + [None] * (1100 - len(early)), None, *ordered))
     if lost != 930:
         sys.exit(f"unescorted arrival: expected the defeat at tick 930, not {lost}")
-    # The banner is still up 1025 frames from the menu, and the result panel
-    # opens on frame 1026. It stays up until Proceed: the chapter is not left early.
-    for frames in (1025, 1026):
+    # The battle goes on for 120 ticks under the banner, which is still up 1054 frames
+    # from the menu, and the result panel opens on frame 1055. It stays up until
+    # Proceed: the chapter is not left early.
+    for frames, opened in ((1054, False), (1055, True)):
         report = check([*command, "--seed", "7"], f"live defeat frame {frames}",
                        early + [None] * (frames - len(early)), None, *ordered,
                        'text "Defeat": its text is drawn.')
         lost = lost_after_arrival(f"live defeat frame {frames}", report)
         if (report.count("Book of Darien, chapter 1: All Hell Broken Loose") != 1 or
                 report.count("Ready for play.") != 1 or "\nProceed\n" in report or
-                lost != 930 or "Campaign battle at tick 930," not in report):
+                lost != 930 or "Campaign battle at tick 930," not in report or
+                "Tick 1000: state " not in report or ("Opened guis/Defeat.gui" in report) != opened):
             sys.exit(f"The defeat left the chapter before Proceed on frame {frames}\n{report}")
     # Proceed on the next frame plays the chapter again, without the book.
     # Defeat Proceed is 534,407 36x51, so its centre is 552,432.
-    restart = early + [None] * (1026 - len(early)) + [click(552, 432) + key(27, 41)]
+    restart = early + [None] * (1055 - len(early)) + [click(552, 432) + key(27, 41)]
     report = check([*command, "--seed", "7"], "live defeat restart",
                    restart, None, *ordered,
                    "Campaign battle at tick 930,", 'text "Defeat": its text is drawn.',

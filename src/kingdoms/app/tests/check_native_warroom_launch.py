@@ -752,6 +752,7 @@ def play_wrong(args):
 
 
 RESULT_TICKS = 6000
+FINISH_WAIT = 120  # ticks a decided match plays on for before its result opens
 VICTORY = re.compile(r"^Victory at tick (\d+)\.$", re.M)
 DEFEAT = re.compile(r"^Defeat at tick (\d+)\.$", re.M)
 ATTACK = re.compile(r"^ATTACK slot \d+ \S+ target slot \d+$", re.M)
@@ -765,7 +766,7 @@ SCORE_BODY = re.compile(
 # current units, kills, losses, mana wasted, peak units, score, total mana,
 # total score, winner. None is a column the lockstep's arrival changes (the tick, the
 # mana, and sometimes a second loss on the seat that died). "score" is the
-# victory tick divided by 30. The winner's total score is what the monarch it
+# last tick played, FINISH_WAIT after the victory, divided by 30. The winner's total score is what the monarch it
 # killed is worth, which the Crusades' own unit table raises. DirectPlay ids
 # are not in these columns.
 MONARCH, CRUSADES_MONARCH = 151, 350
@@ -852,7 +853,7 @@ def play_result(args, pair="result", crusades=False):
         return False
     _side, _code, winner_text, (tick, rows) = winners[0]
     loser = losers[0]
-    expect_score = tick // 30
+    expect_score = (tick + FINISH_WAIT) // 30
     winner_rows = [row for row in rows if row[-1] == 1]
     other_rows = [row for row in rows if row[-1] == 0]
     pinned = (
@@ -868,7 +869,7 @@ def play_result(args, pair="result", crusades=False):
     winner_ok = judge(pair, winners[0][0].role, winners[0][1], winner_text, {
         "listed seats": len(rows) == 2,
         "one local winner": len(winner_rows) == 1 and len(other_rows) == 1,
-        "winner score is the victory tick": any(
+        "winner score is the last tick": any(
             row[-1] == 1 and row[5] == expect_score for row in rows
         ),
         "the battle's figures": pinned,

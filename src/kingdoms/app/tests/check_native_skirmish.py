@@ -522,7 +522,7 @@ def attack(flight, command):
                     "--resolution", "640x480", "--match-ticks", "8000"],
                    "attack the opposing monarch", [None], None, "Selected slot 54",
                    "ORDER slot 54 Attack_Chase target XYZ 166461440,4128768,37683200 target slot 277",
-                   "Victory at tick 4470.", "Ticks run: 4470 of 8000.",
+                   "Victory at tick 4470.", f"Ticks run: {4470 + FINISH_WAIT} of 8000.",
                    "FINAL slot 54 ARAKING #14 XYZ 166340554,4128768,41464410 ",
                    "Battle view: 640x480 at 2272,264 pixels, visible units: 1.",
                    "Leader board at 250,0: [Player 1 0 151] [(AI Matt) 0 1 0]",
@@ -532,7 +532,8 @@ def attack(flight, command):
 
 
 # Full PPM and OAT1 hashes for the same seed and move queue, including the
-# last tick when a result interrupts a longer request.
+# last tick when a result interrupts a longer request. The hash of a match with a
+# result is of the ticks up to that result.
 BASE_TRACE = "494b5632f098f304659dc30aad595e3a21c139c17cf94c97ae62d9823a286598"
 # The pictures with a Taros player moved when the bottom bar's unit-info
 # group began aligning on its card windows: seven pixels left.
@@ -566,15 +567,19 @@ FRAMES = {
     "ruins": (12950, 277, "a0e1f89c5a5f1882643dae5922a148c712f9189e3715d5383a266e3e66653731",
               "d8ef865f335673135475323b512bb1ccc5c0198b5e8553429f7ca448c21f5f1e"),
     # The king, beside his tower at (161, 62) and stepped to (149, 47),
-    # drops the enemy monarch at tick 6000. The picture is that finish.
-    "Victory": (6000, None, "f83938cfc33ecbe094d343306273c1cc25520bd3cc199bf9d19e0a40fa0c3cb7",
+    # drops the enemy monarch at tick 6000. The picture is the last under the word.
+    "Victory": (6000, None, "4efddf6762827018b1806d6634dbc26033e5b609c5aab5ad80dbd3c9a007c8a1",
                 "18107d1cd221a0b119f82c0ef78e9cbc4f85d3dcda7731f7204f31780385abb1"),
     # The king, walked onto the computer's buildings and stepped to
     # (164, 45), falls at tick 4650.
-    "Defeat": (4650, None, "f49d1650845df349bb868061925d7becb64a6502fed285cdc31890e691ad6bba",
+    "Defeat": (4650, None, "c1d4facb84ad02ee76aba9fa462de1398fb5b981b98f8c8f8072b1cba0062931",
                "89e0f1d8f93d7a8e1adb4e3205d28c1c584391be642501f2cb87723293f3decb"),
 }
 
+
+# A decided match plays on under "Victory" or "Defeat" for this many ticks. The word stands for
+# three seconds, and the result is looked at every 30 ticks. Then the result screen opens.
+FINISH_WAIT = 120
 
 # The views of these with a finished structure in them (UNSMOOTHED).
 SMOOTHED = ("aramon", "factory", "siege", "duel", "remains", "ruins", "target-tower",
@@ -588,7 +593,9 @@ def frame(command, name, moves, *facts, terrain="Inner Circle", **options):
     if moves:
         # These routes and cameras use the fixed-start Inner Circle battle.
         display.update(moves=moves, random_start_locations=False)
-    requested = 8000 if name in ("Victory", "Defeat") else ticks
+    decided = name in ("Victory", "Defeat")
+    requested = 8000 if decided else ticks
+    played = ticks + FINISH_WAIT if decided else ticks
     if focus is not None:
         display["view_unit"] = focus
     command = [*command, "--terrain", terrain, "--seed", "7", "--resolution", "640x480",
@@ -603,10 +610,10 @@ def frame(command, name, moves, *facts, terrain="Inner Circle", **options):
     with tempfile.TemporaryDirectory() as folder:
         trace = Path(folder) / "battle.oat"
         report = check([*command, *compare, "--trace-digest", trace], name, [None], picture,
-                       f"Ticks run: {ticks} of {requested}.", *ladder, *facts, display=display)
+                       f"Ticks run: {played} of {requested}.", *ladder, *facts, display=display)
         data = trace.read_bytes()
-        actual = hashlib.sha256(data).hexdigest()
-        if len(data) != 16 + 144 * ticks or actual != digest:
+        actual = hashlib.sha256(data[:16 + 144 * ticks]).hexdigest()
+        if len(data) != 16 + 144 * played or actual != digest:
             sys.exit(f"{name} trace {actual} ({len(data)} bytes) differs from {digest} at tick {ticks}")
         return report
 
@@ -721,7 +728,7 @@ def outcome_orders(flight, victory):
 
 
 def result(flight, command, victory):
-    """Stop on the first result even with a later order waiting."""
+    """Play on under the first result and stop when it opens, even with a later order waiting."""
     moves, retreat = outcome_orders(flight, victory)
     outcome, survivor, fallen = ("Victory", "54 ARAKING", "277") if victory else (
         "Defeat", "277 TARNECRO", "54")
@@ -747,7 +754,7 @@ def contact(command, hover):
         # The lodestone west of the yard is the building left standing.
         route = [(690, 154, 164), (1969, 154, 135), (2299, 162, 131), (2459, 162, 36), (3499, 150, 36)]
         # A frame is two steps: he falls on the second, and no other runs.
-        facts = ("Defeat at tick 5190.", "Ticks run: 5190 of 6000.", "FINAL slot 277 TARNECRO ",
+        facts = ("Defeat at tick 5190.", f"Ticks run: {5190 + FINISH_WAIT} of 6000.", "FINAL slot 277 TARNECRO ",
                  "FINAL slot 299 tarlode ")
     else:
         # The tower order takes the king off the road to the enemy start

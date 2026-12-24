@@ -12,7 +12,7 @@ import tempfile
 
 from battle_steps import (CARD_LADDER, DARIEN_FRAME, UNSMOOTHED, beside_software, check, click,
                           darien_steps, key)
-from check_native_skirmish import FRAMES, fallen_gate, outcome_orders
+from check_native_skirmish import FINISH_WAIT, FRAMES, fallen_gate, outcome_orders
 
 
 # Where a finished structure is in view, which Software alone smooths.
@@ -35,7 +35,8 @@ CIRCLE = {
     # The close victory camera sits on the king at (149, 47). The tower
     # that stands beside him is the second unit in that view.
     "victory-close": (2128, 511, 2, 51),
-    "defeat-close": (2356, 446, 1, 53),
+    # The enemy monarch walks on under the word: the view is where he is when the result opens.
+    "defeat-close": (2332, 494, 1, 82),
 }
 # What the turned view draws: models, pictures, shadows of models, points and lines.
 TURNED = {
@@ -51,8 +52,8 @@ TURNED = {
     "bolt": (1, 39, 1, 0, 560),
     "victory": (0, 3, 0, 0, 0),
     "defeat": (0, 3, 0, 0, 0),
-    "victory-close": (2, 4, 2, 560, 0),
-    "defeat-close": (1, 3, 1, 442, 0),
+    "victory-close": (2, 3, 2, 582, 0),
+    "defeat-close": (1, 3, 1, 441, 0),
     "alkhest": (1, 7, 1, 0, 0),
     "darien": (12, 81, 0, 0, 0),
     "darien-selection": (12, 81, 0, 0, 144),
@@ -95,10 +96,10 @@ def circle_frame(scene, setup, facts):
         display = dict(moves=[*orders, retreat])
         if scene.endswith("-close"):
             display.update(view_unit=54 if won else 277)
-            frame = ("2236fe4ad4e55ce978337b012bc9d5a976e71174f60f82e0a0b1bac05eb52620" if won else
-                     "337a66879cffd8959008d8fbeaa4a84cd964524549c121b070c7e9505ff78778")
-        # The result is after the old yard. Keep the retreat inside the
-        # requested match so the stop is the monarch's death, not the clock.
+            frame = ("0776d47a960c5df33f4a42d4547a723928e5d5d682ac9c999fe63e15a3cf8ded" if won else
+                     "207120d4cf551cfb9dc1fd6890f1efac6b2f10fee9e62da89ccac18dee637055")
+        # The result is after the old yard. Keep the retreat inside the requested
+        # match so the stop is the end of the wait under the word, not the clock.
         return ticks, 8000, display, frame, trace
 
     base = scene in ("aramon", "taros", "factory", "factory-late")
@@ -262,7 +263,7 @@ def main(scene, setup, renderer, comparison, *args):
     if scene not in CIRCLE:
         requested = ticks
     facts += [f"Battle view: 640x480 at {view}.", f"Mixed shroud cells: {mixed}.",
-              f"Ticks run: {ticks} of {requested}."]
+              f"Ticks run: {ticks if ticks == requested else ticks + FINISH_WAIT} of {requested}."]
     if card:
         # The ladder's rule holds the card's picture, which blends more finely.
         frame = None
@@ -287,7 +288,8 @@ def main(scene, setup, renderer, comparison, *args):
             fallen_gate(report, scene)
         if scene in ("darien-death", "darien-wreck") and "FINAL slot 265 " in report:
             sys.exit(f"Taros slot 265 still present\n{report}")
-        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        # The digest of a match with a result is of the ticks up to that result.
+        actual = hashlib.sha256(path.read_bytes()[:16 + 144 * ticks]).hexdigest()
         if actual != trace:
             sys.exit(f"{scene} trace {actual} differs from {trace}\n{report}")
 

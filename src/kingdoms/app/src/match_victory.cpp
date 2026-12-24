@@ -166,9 +166,10 @@ uint32_t query_objective(void* owner, oa_ref32 ref) {
     }
 }
 
-/// The result can arrive before the requested picture. Capture that same frame.
+/// Reports the result. A live battle also names what its picture shows in that frame.
 void report_result(Setup& state, const char* result) {
-    state.snapshot_tick = state.sampled;
+    if (!state.counted_run)
+        state.snapshot_tick = state.sampled;
     *state.report << result << " at tick " << state.game.sim_tick << ".\n";
 }
 

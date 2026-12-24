@@ -1055,8 +1055,10 @@ struct Setup {
     std::function<void()> give_due_orders{};
     /// Why a scripted order could not be given. The run stops there.
     std::string order_problem{};
-    /// The bounded run keeps ticking once the match has its result.
+    /// The bounded run keeps ticking once its result would open.
     bool play_past_end{};
+    /// The run plays a number of ticks at any speed, so its finish wait is counted in them.
+    bool counted_run{};
     bool presenting{};
     std::optional<formats::gui::Widget> panel_root{};
     /// The panels of the last picture, each with the controls drawn on it.
@@ -2520,9 +2522,13 @@ bool issue_network_attack(Setup& state, uint32_t slot, std::ostream& out);
 std::string
 report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ostream& out);
 
-/// Whether a bounded run still has ticks to play: the match has no result
+/// Whether a bounded run still has ticks to play: the result does not open
 /// yet, or the run was asked to play past it.
 bool plays_on(const Setup& state) noexcept;
+
+/// Whether a bounded run still gives orders and input. A player gives none once the
+/// match is decided.
+bool takes_orders(const Setup& state) noexcept;
 
 /// The local result is latched by the match, even if more input is scheduled.
 std::size_t advance_match(Setup& state, std::size_t count, tick::ReplayOutput output);
@@ -2615,6 +2621,13 @@ void focus_snapshot(Setup& active);
 
 /// Reads the local result before shutdown can trigger any further unit events.
 std::optional<bool> match_result(const KingdomsGame& game);
+
+/// Whether the wait under "Victory" or "Defeat" is over, so the result screen opens.
+bool result_opens(const KingdomsGame& game) noexcept;
+
+/// The middle of a frame of a display that shows 30 a second, in seconds. The clock's count
+/// drops the fraction, and a time in the frame's middle always counts as that frame.
+double frame_middle(std::size_t frame) noexcept;
 
 /// Copies listed seats. A seat is listed while it is occupied or it has
 /// built units. A seat whose player left has no id of its own, so it keeps

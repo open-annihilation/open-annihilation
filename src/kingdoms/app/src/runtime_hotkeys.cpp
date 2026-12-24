@@ -298,7 +298,8 @@ oa::ui::key_bindings::Contexts key_contexts(const Setup& state) {
 void tick_battle_keys(Setup& state, uint64_t now_ms) {
     if (!state.battle_keys.ready())
         return;
-    if (dialog_open(state))
+    // A decided battle takes no keys, so it would not hear one let go either.
+    if (dialog_open(state) || state.game.finish_clock >= 0)
         state.battle_keys.release();
     const auto answer = state.battle_keys.advance(now_ms, key_contexts(state));
     // No action a layout holds a key for asks the application for a screen.
