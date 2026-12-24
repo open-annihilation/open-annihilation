@@ -16,8 +16,10 @@
 #include "oa/kingdoms/netgame/match_status/status.hpp"
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/netgame/records/delivery.hpp"
+#include "oa/kingdoms/netgame/records/status_records.hpp"
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/core/session.hpp"
+#include "oa/kingdoms/sim/economy/pool.hpp"
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
@@ -264,6 +266,36 @@ void bind_player_status(Setup& setup) {
     };
     services.pool = [](void* owner, oa_ref32 ref) -> const KingdomsPlayerPool& {
         return match(owner).pools.at(ref - 1);
+    };
+    auto& sharing = setup.commands.state.sharing;
+    sharing.context = &setup;
+    sharing.net_send_shared_resource = [](void* owner,
+                                          uint8_t from,
+                                          uint8_t to,
+                                          float amount,
+                                          uint8_t hops) {
+        auto& active = match(owner);
+        // Any return from the recipient is itself in the recording.
+        if (active.recorded)
+            return;
+        records::StatusSession sender{
+            active.delivery,
+            std::span(active.info).first<OA_KINGDOMS_PLAYER_COUNT>(),
+            {&active.delivery,
+             [](void* context, uint32_t source, uint32_t target, std::span<const uint8_t> bytes) {
+                 return records::net_send_directed_guaranteed(
+                     *static_cast<records::RecordSession*>(context), source, target, bytes
+                 );
+             }}
+        };
+        records::net_send_shared_resource(sender, from, to, amount, hops);
+    };
+    setup.session.hooks.share = sharing.net_send_shared_resource;
+    services.give = [](void* owner, KingdomsPlayer& from, KingdomsPlayer& to, float amount) {
+        auto& active = match(owner);
+        sim::economy::pool::sim_transfer_seat_resource(
+            from, to, amount, active.pools, active.commands.state.sharing
+        );
     };
     services.squads = [](void* owner, oa_ref32 ref) -> netgame::match_status::SquadStep {
         auto& active = match(owner);

@@ -264,6 +264,9 @@ void save_read_player_scores(KingdomsGame& game, sb::Bank& bank, const PlayerSco
         if (sb::bank_blob_size(&bank) == OA_KINGDOMS_PLAYER_RECORD_COUNT)
             sb::bank_blob_read(&bank, player.allied, sizeof player.allied);
         player.allied[seat] = 1;
+        const auto sharing = static_cast<uint32_t>(sb::bank_get_int(&bank, "AutoShareMana", 0));
+        for (size_t other = 0; other < std::size(player.share_with); ++other)
+            player.share_with[other] = (sharing >> other) & 1u;
         if (score_mission_kind(game, hooks) != individual_mission) {
             if (!hooks.set_team)
                 not_implemented("set_team");
@@ -316,6 +319,13 @@ void save_write_player_scores(
         sb::bank_set_real(&bank, "MogriumWasted", pool.wasted);
         sb::bank_open_blob_name(&bank, "Alliances");
         sb::bank_blob_write(&bank, player.allied, sizeof player.allied);
+        // Keep the alliance blob unchanged. Each set bit names a mana recipient.
+        int32_t sharing = 0;
+        for (size_t other = 0; other < std::size(player.share_with); ++other)
+            if (player.share_with[other])
+                sharing |= 1 << other;
+        if (sharing || sb::bank_get_int(&bank, "AutoShareMana", 0))
+            sb::bank_set_int(&bank, "AutoShareMana", sharing);
         if (score_mission_kind(game, hooks) != individual_mission) {
             if (!hooks.team)
                 not_implemented("team");

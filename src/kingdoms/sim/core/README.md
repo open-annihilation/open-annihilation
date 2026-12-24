@@ -60,13 +60,12 @@ The remaining unbound calls have these conditions in a running match.
 
 ### Network battle dispatch
 
-The LAN room's `accept` and the demo reader's `battle_takes` both exclude
-alliance record 33 and mana record 40. Consequently `dispatch` cannot call
-`alliance_sound` for two resolved players, and `apply_share` cannot call
-`share` to return excess mana with hops left. Players can reach two stops
-before a mana record is sent. Giving mana to a remote seat with GiveMana
-needs `net_send_shared_resource`. Enabling automatic sharing with an ally in
-Diplomacy needs `StatusHooks::give` once the pool is over half full.
+The LAN room and demo reader exclude alliance record 33, so `dispatch`
+cannot call `alliance_sound` for two resolved players. Both accept mana
+record 40. GiveMana and automatic sharing in Diplomacy use the same pool
+transfer. A remote recipient gets a guaranteed message and returns any
+overflow with one fewer hop. Playback delivers each recorded gift to its
+addressed seat and leaves replies to the recording.
 
 System messages take a separate route. During live play with units placed
 and the match in phase 3, the room forwards them through

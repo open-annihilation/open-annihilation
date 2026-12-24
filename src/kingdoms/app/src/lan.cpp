@@ -109,7 +109,7 @@ constexpr uint8_t left_the_game = 1; ///< why a player was taken out: it left
 constexpr uint8_t reject = 0x19, disconnect = 0x1a, integrity_mismatch = 0x23;
 constexpr uint8_t seat_status = 0x24, seat_status_reply = 0x25, match_finish = 0x2a,
                   file_transfer = 0x2e;
-constexpr uint8_t unit_position = 0x29, owner_state = 0x2c;
+constexpr uint8_t mana = 0x28, unit_position = 0x29, owner_state = 0x2c;
 constexpr uint8_t placement = 0x06, hit = 0x08, death = 0x09, given_name = 0x0a, projectile = 0x0b;
 constexpr uint8_t feature_change = 0x0c, feature_damage = 0x0d, conversion = 0x13;
 constexpr uint8_t script_call = 0x0e, aim = 0x0f, fire = 0x10, activity = 0x11, completion = 0x12;
@@ -1802,6 +1802,9 @@ struct LanRoom::Room : MatchState {
             records::wire::UnitNameMessage named{};
             std::memcpy(&named, bytes.data(), sizeof named);
             return remote_slot(base::bytes::load_le16(named.unit));
+        } else if (type == mana) {
+            return stage == LanStage::placed && events && own_player(recipient) &&
+                   bytes.size() == sizeof(records::wire::ManaMessage);
         } else if (type == team) {
             return events && bytes.size() == sizeof(records::wire::DirectedMessage);
         } else if (type == completion) {
@@ -2074,12 +2077,13 @@ struct LanRoom::Room : MatchState {
     /// @param records a frame's records, without its header
     /// @return true when one of them can only be sent by a player whose match has begun
     static bool of_play(std::span<const uint8_t> records) {
-        constexpr std::array<uint8_t, 19> begun{
+        constexpr std::array<uint8_t, 20> begun{
             owner_state,
             seat_status,
             seat_status_reply,
             speed,
             match_finish,
+            mana,
             unit_position,
             OA_KINGDOMS_NET_CARRY_LINK,
             team,
@@ -3899,6 +3903,10 @@ bool LanRoom::dispatch(
                                std::span<const uint8_t> bytes) {
         const auto& calls = static_cast<Room*>(owner)->events->hooks;
         calls.convert(calls.context, unit, receiver, bytes);
+    };
+    r.match.hooks.share = [](void* owner, uint8_t from, uint8_t to, float amount, uint8_t hops) {
+        const auto& calls = static_cast<Room*>(owner)->events->hooks;
+        calls.share(calls.context, from, to, amount, hops);
     };
     // A shared or withheld sight reaches the battle that owns the units.
     r.match.hooks.team = [](void* owner, KingdomsPlayer& receiver, uint8_t sender, uint8_t value) {

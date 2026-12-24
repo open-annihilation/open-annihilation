@@ -2718,6 +2718,30 @@ void test_score_load() {
     }
 }
 
+/// Checks the optional recipient mask independently in both directions.
+void test_mana_recipients() {
+    ScoreState state{};
+    auto& player = state.game.players[0];
+    player.status = 1;
+    player.player_info = 1;
+    player.float_object = 2;
+    player.share_with[1] = player.share_with[9] = 1;
+    sb::Bank bank{};
+    OA_CHECK(sb::bank_reset(&bank));
+    save_write_player_scores(state.game, bank, state.hooks());
+    OA_CHECK(sb::bank_open_account(&bank, "Player0"));
+    OA_CHECK(sb::bank_get_int(&bank, "AutoShareMana", 0) == 514);
+    OA_CHECK(sb::bank_set_int(&bank, "AutoShareMana", 4));
+    save_read_player_scores(state.game, bank, state.hooks());
+    for (size_t seat = 0; seat < std::size(player.share_with); ++seat)
+        OA_CHECK(player.share_with[seat] == (seat == 2));
+    player.share_with[2] = 0;
+    save_write_player_scores(state.game, bank, state.hooks());
+    OA_CHECK(sb::bank_open_account(&bank, "Player0"));
+    OA_CHECK(sb::bank_get_int(&bank, "AutoShareMana", 0) == 0);
+    sb::bank_destroy(&bank);
+}
+
 void test_score_save() {
     constexpr const char* players[] = {"Player9", "Player9", "Player9", "Player0"};
     static_assert(std::size(players) == std::size(score_save_cases));
@@ -3930,6 +3954,7 @@ int main() {
     check_saved_mission_rows();
     test_score_load();
     test_score_save();
+    test_mana_recipients();
 #ifndef _WIN32
     check_owner_bounds();
 #endif

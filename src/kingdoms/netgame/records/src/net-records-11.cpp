@@ -105,6 +105,14 @@ uint32_t net_send_directed_unguaranteed(
     });
 }
 
+uint32_t net_send_directed_guaranteed(
+    RecordSession& session, uint32_t sender, uint32_t target, std::span<const uint8_t> bytes
+) {
+    return with_delivery(session, true, [&] {
+        return send_directed(session, sender, target, bytes);
+    });
+}
+
 uint32_t
 net_broadcast_record(RecordSession& session, uint32_t sender, std::span<const uint8_t> bytes) {
     const auto& game = session.game;

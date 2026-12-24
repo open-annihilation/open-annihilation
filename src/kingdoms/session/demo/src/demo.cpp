@@ -30,7 +30,7 @@ constexpr uint8_t chat = 0x05, spawn = 0x06, carry = 0x07, hit = 0x08, death = 0
 constexpr uint8_t projectile = 0x0b, feature = 0x0c, script = 0x0e, aim = 0x0f, fire = 0x10;
 constexpr uint8_t activity = 0x11, completion = 0x12, speed = 0x18, roster = 0x1c;
 constexpr uint8_t player_setup = 0x1e, player_status = 0x24, move = 0x29, unit_state = 0x2c;
-constexpr uint8_t unit_names = 0x2d;
+constexpr uint8_t mana = 0x28, unit_names = 0x2d;
 constexpr uint8_t playing = 1, watching = 2;
 constexpr int8_t local_seat = 1, mirrored_seat = 3;
 constexpr uint32_t no_id = static_cast<uint32_t>(OA_KINGDOMS_NET_NO_ID);
@@ -75,6 +75,7 @@ bool battle_takes(std::span<const uint8_t> bytes, uint32_t tick) {
     case activity:
     case completion:
     case player_status:
+    case mana:
     case move:
     case unit_state:
         return true;
@@ -207,8 +208,10 @@ Watch prepare_watch(const std::filesystem::path& path) {
         }
         if (battle_takes(record.bytes, record.tick)) {
             (void)seat_for(watch, record.sender);
+            // Mana belongs to the addressed player, even when watching from another seat.
+            const auto target = record.bytes.front() == mana ? record.target : 0u;
             watch.records.push_back(
-                {{record.bytes.begin(), record.bytes.end()}, record.sender, record.tick}
+                {{record.bytes.begin(), record.bytes.end()}, record.sender, record.tick, target}
             );
             watch.largest = std::max(watch.largest, record.bytes.size());
         }
@@ -324,7 +327,7 @@ std::size_t Playback::receive(
         return 0;
     ++next_;
     network.receive_from = record.sender;
-    network.receive_to = watcher;
+    network.receive_to = record.target ? record.target : watcher;
     const auto size = std::min(packet.size(), record.bytes.size());
     std::memcpy(packet.data(), record.bytes.data(), size);
     return record.bytes.size();

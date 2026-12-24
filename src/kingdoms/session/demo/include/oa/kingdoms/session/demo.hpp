@@ -24,6 +24,7 @@ struct WatchRecord {
     std::vector<uint8_t> bytes;
     uint32_t sender{};
     uint32_t tick{};
+    uint32_t target{}; ///< network recipient of a directed gift, zero for the watcher
 };
 
 /// A player who left the recorded battle.
@@ -114,7 +115,7 @@ class Playback {
     ///
     /// @param tick tick the battle is on
     /// @param[out] packet receives the record's bytes; at least `Watch::largest` long
-    /// @param[out] network receives the sender and the watcher as recipient
+    /// @param[out] network receives the sender and the gift recipient or watcher
     /// @param watcher network id of the watcher's seat
     /// @return the record's size, or zero when no further record is due
     [[nodiscard]] std::size_t receive(

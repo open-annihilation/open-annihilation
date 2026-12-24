@@ -291,6 +291,34 @@ void records_leave_at_their_ticks(const std::filesystem::path& corpus) {
     OA_CHECK(game->players[2 - shorter].body_tick == 0);
 }
 
+/// A gift goes to the recorded recipient even when a third seat is watching.
+void directed_mana() {
+    namespace game_file = session::recording::game_file;
+    const auto folder = oa::test::make_scratch_directory("kingdoms-demo-mana");
+    const auto file = folder / "gift.tkd";
+    constexpr uint8_t sealed[]{3, 45, 4, 252, 251, 250, 249, 47, 11, 9, 0, 72, 66};
+    const auto payload = game_file::datagram_payload(123, 789, sealed);
+    std::vector<uint8_t> bytes;
+    game_file::put_header({}, bytes);
+    game_file::put_chunk({.kind = game_file::ChunkKind::received, .payload = payload}, bytes);
+    game_file::put_chunk({.kind = game_file::ChunkKind::end}, bytes);
+    std::ofstream(file, std::ios::binary)
+        .write(
+            reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())
+        );
+    // This fragment contains just the gift, without a map or units.
+    const auto watch = demo::prepare_watch(file);
+    demo::Playback playback(watch);
+    KingdomsNetSession network{};
+    uint8_t packet[6]{};
+    OA_CHECK(playback.receive(1, packet, network, 77) == 6);
+    OA_CHECK(network.receive_from == 123);
+    OA_CHECK(network.receive_to == 789);
+    constexpr uint8_t gift[]{40, 3, 0, 0, 72, 66};
+    OA_CHECK(std::ranges::equal(packet, gift));
+    OA_CHECK(playback.ended());
+}
+
 /// A player the recording says was dropped leaves at that tick, once.
 void dropped_players_leave(const std::filesystem::path& corpus) {
     namespace game_file = session::recording::game_file;
@@ -355,6 +383,7 @@ int main() {
     unplayable_seats_are_refused(corpus);
     battle_chat_and_speed_are_kept(corpus);
     records_leave_at_their_ticks(corpus);
+    directed_mana();
     dropped_players_leave(corpus);
     other_files_are_refused(corpus);
     return oa::test::check_exit_status();

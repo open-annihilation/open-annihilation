@@ -69,6 +69,16 @@ uint32_t net_send_directed_unguaranteed(
     RecordSession& session, uint32_t sender, uint32_t target, std::span<const uint8_t> bytes
 );
 
+/// Sends one record to one remote seat with guaranteed delivery.
+/// @param[in,out] session match and delivery state, restored to its prior mode
+/// @param sender local player id
+/// @param target remote player id
+/// @param bytes complete record including the type byte
+/// @return directed send result
+uint32_t net_send_directed_guaranteed(
+    RecordSession& session, uint32_t sender, uint32_t target, std::span<const uint8_t> bytes
+);
+
 /// Broadcasts from a local seat in the current delivery mode.
 /// @param[in,out] session match, queues and traffic counters
 /// @param sender local player id

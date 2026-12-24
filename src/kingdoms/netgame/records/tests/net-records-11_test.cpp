@@ -2401,6 +2401,90 @@ inline constexpr UnreliableCall unreliable_calls[] = {
 };
 
 // End of reference cases yvyxphthpm.
+// Reference cases, generated: set sjymzvxthr, 2 cases. Do not edit by hand.
+enum ManaDeliveryBuffer : int8_t { mana_delivery_payload };
+
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ManaDeliveryRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+
+struct ManaDeliveryCase {
+    uint32_t sender{};
+    uint32_t target{};
+    ManaDeliveryRef message{};
+    uint32_t size{};
+    uint8_t payload_data[6]{};
+    uint32_t queued{};
+    uint32_t result{};
+    bool queued_written{};
+    uint32_t queued_after{};
+    /// Index into mana_delivery_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+
+inline constexpr ManaDeliveryCase mana_delivery_cases[] = {
+    {123u,
+     789u,
+     {mana_delivery_payload, 0},
+     6u,
+     {40u, 3u, 0u, 0u, 72u, 66u},
+     1u,
+     1u,
+     false,
+     0,
+     0,
+     6},
+    {123u,
+     789u,
+     {mana_delivery_payload, 0},
+     6u,
+     {40u, 3u, 0u, 0u, 72u, 66u},
+     1u,
+     1u,
+     false,
+     0,
+     6,
+     2},
+};
+
+enum ManaDeliveryCalled : uint8_t {
+    mana_delivery_calls_mode,
+    mana_delivery_calls_flush,
+    mana_delivery_calls_set,
+    mana_delivery_calls_send
+};
+
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ManaDeliveryCall {
+    ManaDeliveryCalled called{};
+    uint8_t argument_count{};
+    ManaDeliveryRef arguments[4]{};
+    ManaDeliveryRef result{};
+};
+
+inline constexpr ManaDeliveryCall mana_delivery_calls[] = {
+    {mana_delivery_calls_mode, 0, {}, {-1, 0}},
+    {mana_delivery_calls_flush, 2, {{-3, 0}, {-1, 1}}, {-1, 0}},
+    {mana_delivery_calls_set, 1, {{-1, 1}}, {-1, 0}},
+    {mana_delivery_calls_send,
+     4,
+     {{-1, 123}, {-1, 789}, {mana_delivery_payload, 0}, {-1, 6}},
+     {-1, 1}},
+    {mana_delivery_calls_flush, 2, {{-3, 0}, {-1, 1}}, {-1, 0}},
+    {mana_delivery_calls_set, 1, {{-1, 0}}, {-1, 0}},
+    {mana_delivery_calls_mode, 0, {}, {-1, 1}},
+    {mana_delivery_calls_send,
+     4,
+     {{-1, 123}, {-1, 789}, {mana_delivery_payload, 0}, {-1, 6}},
+     {-1, 1}},
+};
+// End of reference cases sjymzvxthr.
+
 /// Checks the sender, destination and delivery mode at each flush and send.
 struct ModeLog {
     RecordSession& session;
@@ -2487,6 +2571,10 @@ void check_mode(const Row& row, const Call* calls, Action action) {
 
 /// Exercises both existing settings with and without a queue.
 void check_modes() {
+    for (const auto& c : mana_delivery_cases)
+        check_mode(c, mana_delivery_calls, [&](RecordSession& s) {
+            return net_send_directed_guaranteed(s, c.sender, c.target, c.payload_data);
+        });
     for (const auto& c : direct_cases)
         check_mode(c, direct_calls, [&](RecordSession& s) {
             return net_send_directed_unguaranteed(s, c.sender, c.target, c.payload_data);
