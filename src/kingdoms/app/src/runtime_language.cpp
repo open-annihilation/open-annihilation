@@ -80,6 +80,15 @@ void set_language_choice(void* context, std::string_view choice) {
     change_interface_language(runtime, std::string(choice));
 }
 
+void show_command_language(const Runtime& runtime) {
+    const auto& hooks = game_switch::switch_hooks();
+    const char* const word = ui::language::command_word(runtime.interface_language);
+    if (hooks.show_language == nullptr || word == nullptr)
+        return;
+    if (const auto* language = oa::data::languages::find_by_game_name(word))
+        hooks.show_language(hooks.context, language->tag);
+}
+
 } // namespace runtime_calls
 
 /// Offers the language packs this game can use. A pack that names only
@@ -151,6 +160,7 @@ void show_interface_language(Runtime& runtime) {
     if (runtime.options.language() != word)
         runtime.options.set_text("InterfaceOptions", "Language", word);
     ui::language::bind_word(word);
+    runtime_calls::show_command_language(runtime);
     if (runtime.store) {
         ui::language::scan_speech(*runtime.store);
         ui::language::bind_files(runtime.store.get());

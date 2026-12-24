@@ -12,6 +12,7 @@ made with the pointer from the main menu on:
   all of them and the seat plays its brain;
 - the same pickers closed with CANCEL leave nothing in the match;
 - a computer player's button shows in the room only with a brain installed;
+- the buttons speak the language the command line names, as the room does;
 - two machines, the host's list chosen before the guest joins;
 - two machines, the host's list changed once the guest is in the room, and then
   twice in one frame, so that the guest cannot answer in between. The room stays
@@ -192,6 +193,31 @@ def button_shows(command, folder):
     return ""
 
 
+def speaks(command, folder):
+    """--language shows the whole room, buttons included, as the same language stored does."""
+    pictures = {}
+    for name, stored, arguments in (
+        ("english", "en", ()), ("stored", "de", ()), ("named", "en", ("--language", "german")),
+    ):  # fmt: skip
+        (folder / name).mkdir()
+        preferences = native_offline.ensure(folder / name / "preferences.conf")
+        with open(preferences, "a", encoding="utf-8") as file:
+            file.write(f'"open-annihilation.language" "{stored}"\n')
+        picture = folder / name / "room.ppm"
+        problem, _report = alone(command, folder / name, [PLAY_THE_MACHINE, []], "--snapshot",
+                                 str(picture), *arguments)  # fmt: skip
+        if problem:
+            return f"{name}: {problem}"
+        pictures[name] = picture.read_bytes()
+    if pictures["named"] != pictures["stored"]:
+        return "the room of --language german differs from the one with German stored"
+    left, top, width, height = BRAIN_PLACE
+    if all(ppm_pixel(pictures["english"], x, y) == ppm_pixel(pictures["stored"], x, y)
+           for y in range(top, top + height) for x in range(left, left + width)):  # fmt: skip
+        return "the brain button reads the same in German and in English"
+    return ""
+
+
 def wait_for(found, seconds, processes):
     """Polls until found() is true; false when the time runs out or a game has stopped."""
     deadline = time.monotonic() + seconds
@@ -294,7 +320,7 @@ def main():
     if not command:
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
-    checks = (picks, cancels, button_shows, set_before, set_after)
+    checks = (picks, cancels, button_shows, speaks, set_before, set_after)
     # Only Linux gives each game an address of its own.
     with ThreadPoolExecutor(len(checks) if sys.platform.startswith("linux") else 1) as pool:
         runs = []

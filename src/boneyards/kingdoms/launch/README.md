@@ -60,15 +60,15 @@ Target `oa-boneyards-kingdoms-launch`, header
   battle themselves, with a chat line, Ready and Play, and leave it with
   Escape; stay in the room while the guest is not ready; leave the War Room
   while looking for a host that opens its room later; leave the open battle
-  room, in which the host stays and waits; and give the wrong password. One launched battle is played until a side wins: that side's
-  replay holds one score request per listed seat, and the other side's holds
-  none. In another the joiner leaves and the host wins: the host reports both
-  seats, the joiner's under the id it played with. In the last three the
-  players enter the Crusades and ask from the Crusades' war room, and the
-  launch names a territory's battle of
-  250 units, a tournament with nobody watching. One is played over the relay
-  until a side wins, and each of its score requests names the territory. One
-  has a locked room, where the host's presses change neither the map nor the
-  team and pass over two refused kingdoms, and where the battle menu's
-  Control, grey in every battle, does nothing. One has four players, who all
-  play to tick 300 over one relay.
+  room, in which the host stays and waits; and give the wrong password. One
+  launched battle is played until a side wins: that side's replay holds one
+  score request per listed seat, and the other side's holds none. In another
+  the joiner leaves and the host wins: the host reports both seats, the
+  joiner's under the id it played with. In the last three the players enter
+  the Crusades and ask from the Crusades' war room, and the launch names a
+  territory's battle of 250 units, a tournament with nobody watching. One is
+  played over the relay until a side wins, and each of its score requests
+  names the territory. One has a locked room, where the host's presses change
+  neither the map nor the team and pass over two refused kingdoms, and where
+  the battle menu's Control, grey in every battle, does nothing. One has four
+  players, who all play to tick 300 over one relay.

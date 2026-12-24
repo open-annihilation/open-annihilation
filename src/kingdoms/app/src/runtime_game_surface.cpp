@@ -1002,6 +1002,7 @@ oa::app::SettingsHost OaScreens::Parts::settings_host() {
             if (!dialog.restored && chosen.frame_stats == dialog.opened.frame_stats)
                 stored.frame_stats = of(context).stored_stats;
             hooks.accept_settings(hooks.context, stored, dialog.restored);
+            show_command_language(of(context).runtime);
             of(context).keep_downloads(dialog);
             if (hooks.updates.keep != nullptr)
                 hooks.updates.keep(hooks.updates.context, dialog);

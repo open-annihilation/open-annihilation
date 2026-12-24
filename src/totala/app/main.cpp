@@ -1989,6 +1989,7 @@ struct GameLibrary {
         void* context, const oa::ui::engine_settings::EngineSettings& chosen, bool restored
     ) {
         auto& self = *static_cast<GameLibrary*>(context);
+        const bool another_language = chosen.language != self.stored.current.language;
         if (oa::ui::settings::accept_kingdoms_settings(
                 self.settings_file, self.stored, chosen, restored, self.game_options
             )) {
@@ -1999,7 +2000,10 @@ struct GameLibrary {
                 self.battle_renderer->named = false;
             }
         }
-        apply_stored_interface_language(*self.active_options);
+        // The words keep the language they are in otherwise, which the
+        // command line may have named for this run.
+        if (another_language)
+            apply_stored_interface_language(*self.active_options);
     }
 
     /// Returns what Game Content lists while Kingdoms runs.

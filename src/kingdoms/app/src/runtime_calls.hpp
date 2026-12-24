@@ -1105,6 +1105,11 @@ void change_interface_language(Runtime& runtime, const std::string& choice);
 /// name now, as after Settings' Cancel has put the options back.
 void follow_interface_language(Runtime& runtime);
 
+/// Shows the shared words in the command line's language, when it names one.
+/// The shell knows only the stored language, and shows them in that at the
+/// start and when it accepts another one.
+void show_command_language(const Runtime& runtime);
+
 /// Shows the language chosen: this game's server of the language row of the
 /// shared apply step (oa::app::EngineServices::set_language_choice). A
 /// choice that is the one stored changes nothing. With none stored, the

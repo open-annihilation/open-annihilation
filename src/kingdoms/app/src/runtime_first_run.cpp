@@ -134,6 +134,7 @@ void apply_language(Runtime& runtime, const std::string& tag) {
         auto chosen = settings::active_settings(hooks, hooks.request.profile);
         chosen.language = tag;
         hooks.accept_settings(hooks.context, chosen, false);
+        runtime_calls::show_command_language(runtime);
     }
     runtime.oa_screens->marks.relabel();
     runtime.oa_screens->read_settings();

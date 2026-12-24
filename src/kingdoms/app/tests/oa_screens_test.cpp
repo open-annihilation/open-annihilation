@@ -1243,6 +1243,37 @@ void a_language_shows_as_it_is_chosen() {
     languages::set_interface_language(nullptr, languages::english());
 }
 
+/// The command line's language holds for the shared words as for the game's
+/// own, at the start and after an OK, though the shell shows the stored one.
+void the_command_line_names_the_language_of_every_word() {
+    Shell shell("oa-screens-language-named", {{std::string(stored::language), "en"}});
+    static languages::InterfaceText catalogue;
+    OA_CHECK(catalogue.add("[Cancel]{de=Abbrechen;}"));
+    shell.hooks.show_language = [](void*, std::string_view choice) {
+        languages::set_interface_language(&catalogue, languages::chosen_language(choice, {}));
+    };
+    static bool accepted;
+    accepted = false;
+    shell.hooks.accept_settings = [](void*, const engine::EngineSettings&, bool) {
+        accepted = true;
+        languages::set_interface_language(&catalogue, languages::english());
+    };
+    shell.bind();
+    languages::set_interface_language(&catalogue, languages::english());
+    Run run;
+    run.runtime.interface_language = "german";
+    app::show_interface_language(run.runtime);
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(run.control("settings.cancel").text == "Abbrechen");
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(accepted);
+    OA_CHECK(languages::interface_language().tag == "de");
+    OA_CHECK(std::string_view(oa::kingdoms::ui::language::active_word()) == "german");
+    languages::set_interface_language(nullptr, languages::english());
+    oa::kingdoms::ui::language::bind_word("english");
+    settings::set_kingdoms_language_hooks({});
+}
+
 /// Game Content lists what the shell gives over its three buttons, follows
 /// the check, and hands the buttons on. Remove… asks before anything goes.
 void game_content_lists_the_shells_files() {
@@ -1451,6 +1482,7 @@ int main() {
     uninstall_asks_first();
     a_language_changes_the_menus_words();
     a_language_shows_as_it_is_chosen();
+    the_command_line_names_the_language_of_every_word();
     game_content_lists_the_shells_files();
     updates_follow_the_shells_check();
     rows_that_do_nothing_are_left_out();
