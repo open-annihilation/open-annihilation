@@ -404,9 +404,10 @@ not finish, "The roll back failed. The game could not be put back."
 
 ## Turning it off
 
-On the welcome's online step, **Not now** sets Check for updates to Never.
-**Next** on Turn on online features sets it to Automatically. Settings ›
-Updates sets the same choice, and it takes effect when you press OK.
+On the welcome's online step, changing to **Not now** sets Check for updates
+to Never, and changing to **Turn on online features** sets it to
+Automatically. **Next** on the answer the step opened on leaves it as it is.
+Settings › Updates sets the same choice, and it takes effect when you press OK.
 Never makes no request. The setting is `open-annihilation.update-check` in
 the [preferences](../src/platform/preferences/README.md).
 

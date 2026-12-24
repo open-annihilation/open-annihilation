@@ -4,12 +4,12 @@
 // --check-first-run: walks the five-step setup over the main menu. It switches
 // to Deutsch, downloads a language pack from the check's own registry
 // (missing, then Retry), quits, and shows again because the welcome was not
-// recorded. The second walk stays in
-// Deutsch, copies a small fixture install into the player's folder, checks
-// it, then applies both online choices. Then SHOW AGAIN brings the welcome
-// back over several stored answers, which Next on every step keeps. The pack cannot be signed as Core
-// Prime, so the registry is the made-up one Ridge and the setup reads it
-// only while this check runs. The named game folder is not copied.
+// recorded. The second walk stays in Deutsch, copies a small fixture install
+// into the player's folder, checks it, then applies both online choices. Then
+// SHOW AGAIN brings the welcome back over several stored answers, which Next
+// on every step keeps. The pack cannot be signed as Core Prime, so the
+// registry is the made-up one Ridge and the setup reads it only while this
+// check runs. The named game folder is not copied.
 //
 // --check-setup-window walks language, the game and the copy in the pre-game
 // window, then checks that online features continue over the main menu in
