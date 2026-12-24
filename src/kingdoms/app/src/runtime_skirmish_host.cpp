@@ -59,14 +59,7 @@ namespace {
 /// Binds the desktop to the current setup page, preserving the pointer when pages change.
 void bind_setup(Runtime& runtime) {
     auto menu = std::make_unique<MenuInput>(
-        runtime.skirmish->panel(),
-        nullptr,
-        nullptr,
-        runtime.sound.get(),
-        false,
-        std::string_view{},
-        std::string_view{},
-        true
+        runtime.skirmish->panel(), nullptr, nullptr, runtime.sound.get(), false, true
     );
     menu->hold_caret();
     if (runtime.skirmish->page() == setup::Page::room)
@@ -75,6 +68,22 @@ void bind_setup(Runtime& runtime) {
     const auto& previous = runtime.menu ? runtime.menu : runtime.covered_menu;
     menu->handle({MenuEvent::Kind::move, previous->pointer_x(), previous->pointer_y()});
     runtime.menu = std::move(menu);
+}
+
+/// Makes the owner of the setup's pages, none of them open.
+void make_setup(Runtime& runtime) {
+    runtime.last_list.reset();
+    runtime.skirmish = std::make_unique<setup::Setup>(
+        *runtime.store,
+        *runtime.setup_battle,
+        runtime.player_profiles,
+        runtime.options,
+        [&runtime](const formats::gui::Widget& label, std::string& text) {
+            wrap_caption(*runtime.store, *runtime.frame, runtime.pictures, label, text);
+        },
+        runtime.played_side(),
+        runtime.user_folder
+    );
 }
 
 /// Copies `--brain-match` library specs onto the room's seats. Empty pieces are skipped, and
@@ -121,18 +130,8 @@ bool open_setup(Runtime& runtime, std::string_view name) {
             page == setup::Page::view_map
         ))
         return false;
-    runtime.last_list.reset();
     runtime.setup_battle->unit_ceiling = settings_unit_ceiling();
-    runtime.skirmish = std::make_unique<setup::Setup>(
-        *runtime.store,
-        *runtime.setup_battle,
-        runtime.player_profiles,
-        runtime.options,
-        [&runtime](const formats::gui::Widget& label, std::string& text) {
-            wrap_caption(*runtime.store, *runtime.frame, runtime.pictures, label, text);
-        },
-        runtime.played_side()
-    );
+    make_setup(runtime);
     const auto& current = page == setup::Page::players ? runtime.player_profiles.current
                           : page == setup::Page::room  ? runtime.setup_battle->map
                                                        : runtime.network_map;
@@ -196,21 +195,16 @@ PicturePace* live_pace(Runtime& runtime) {
 }
 
 bool prepare_captions(Runtime& runtime) {
-    const auto text = runtime.store->read_if_present("translate/gui_text.tdf");
-    oa::formats::tdf::OwnedDocument labels;
-    if (text &&
-        !labels.parse({reinterpret_cast<const char*>(text->bytes.data()), text->bytes.size()})) {
+    data::languages::TranslationTable words{};
+    if (!data::languages::load_translation_table(
+            &words, *runtime.store, runtime.options.language().c_str()
+        )) {
         fail(runtime, "The interface text could not be read.");
         return false;
     }
     // The words in a group, such as a room's unit limit, are looked up too.
     ui::gui::panel::word_captions(runtime.panel_root, [&](const char* written) {
-        const std::string_view key = written;
-        if (!labels.root() || key.size() < 2 || key.front() != '_' || key.back() != '_')
-            return written;
-        const auto* block = oa::formats::tdf::find_child(labels.root(), written);
-        const auto* value = oa::formats::tdf::find_value(block, "English");
-        return value ? value : written;
+        return data::languages::translate(&words, written);
     });
     return true;
 }
@@ -249,6 +243,28 @@ void show_listing(Runtime& runtime) {
         controls.push_back(std::move(label));
 }
 
+bool open_room_map(Runtime& runtime) {
+    const bool chooses = runtime.lan->may_choose_map();
+    const char* name = chooses ? "choosemap" : "viewmap";
+    if (runtime.menu && runtime.menu->chatting())
+        runtime.room_typed = runtime.menu->edit_text();
+    // The host can change the map while a guest looks at it, over the same room.
+    if (!runtime.behind_dialog)
+        runtime.behind_dialog = runtime.composed;
+    make_setup(runtime);
+    if (!runtime.skirmish->open(
+            chooses ? setup::Page::choose_map : setup::Page::view_map,
+            runtime.lan->host_info().map_name
+        )) {
+        fail(runtime, "Could not open " + std::string(name) + ".");
+        return false;
+    }
+    bind_setup(runtime);
+    runtime.pending.push_back(std::string("Multiplayer screen ") + name);
+    runtime.oa_screens->open_menu(name);
+    return true;
+}
+
 bool list_room_maps(Runtime& runtime) {
     auto& maps = runtime.room_maps;
     maps = setup::map_names(*runtime.store, false, runtime.played_side(), runtime.user_folder);
@@ -259,9 +275,145 @@ bool list_room_maps(Runtime& runtime) {
     return true;
 }
 
+/// Shows a network room in the panel just read.
+///
+/// The network room and the War Room's room have the same rows and settings,
+/// which the skirmish room shares.
+///
+/// @param[in,out] runtime the run, with the panel's groups still nested
+/// @param room the open room
+/// @param sides the installed sides
+void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides::SideTable& sides) {
+    using formats::gui::Kind;
+    using formats::gui::Widget;
+    namespace face = ui::gui::toolkit_ops::face;
+    namespace panel = ui::gui::panel;
+    auto& root = runtime.panel_root;
+    const auto& players = room.game().players;
+    const auto& own = room.info(room.game().local_seat);
+    if (!runtime.computer_names) {
+        // Each machine shuffles the names by its own player's id, so two rarely agree.
+        uint32_t seed = players[room.game().local_seat].directplay_id;
+        runtime.computer_names = std::make_unique<ui::screens_skirmish::ComputerNames>();
+        runtime.computer_names->load(*runtime.store, seed);
+    }
+
+    for (uint8_t slot = 0; slot < OA_KINGDOMS_PLAYER_COUNT; ++slot) {
+        auto* row = setup::seat_row(root, slot);
+        if (row == nullptr)
+            continue;
+        constexpr uint8_t ready_flag = 0x20;
+        const auto& info = room.info(slot);
+        const bool seated = players[slot].occupied != 0;
+        setup::SeatRow shown{
+            .name = seated ? room.player_name(slot)
+                           : runtime.computer_names->label(room.closed(slot) ? "Blocked" : "Empty"),
+            .seated = seated,
+            .ping = std::to_string(players[slot].clock_delta),
+            // The host waits for the others and has nothing to be ready for, nor has a computer.
+            .ready = info.host || room.computer(slot) || (info.session_flags & ready_flag) != 0,
+            .team = room.seat_team(slot),
+        };
+        if (room.computer(slot))
+            shown.help = runtime.computer_names->label(
+                room.own_seat(slot) ? "LOCALLY_HOSTED_AI" : "REMOTELY_HOSTED_AI"
+            );
+        if (info.side < sides.count) {
+            shown.side = sides.sides[info.side].name;
+            shown.logo = sides.sides[info.side].nameprefix;
+        }
+        if (info.colour < OA_KINGDOMS_PLAYER_COUNT)
+            shown.colour = info.colour;
+        setup::show_seat(*row, shown);
+        for (auto& part : row->children) {
+            const auto& name = part.name.text;
+            // A click on a name seats a computer player, or removes this machine's own.
+            if (same_name(name, "PlayerName"))
+                part.hittable = !seated || room.own_seat(slot);
+            else if (same_name(name, "PlayerReady"))
+                part.hittable = slot == room.game().local_seat && !info.host;
+            else if (same_name(name, "PlayerPing"))
+                part.hittable = false;
+            else if (same_name(name, "PlayerColor") || same_name(name, "PlayerTeam"))
+                part.hittable = room.own_seat(slot);
+        }
+    }
+
+    // A guest's box for the monarch rule is out of use from the start.
+    if (auto* box = panel::find_deep(root, "MonarchDeath"); box != nullptr && !own.host)
+        box->state = face::disabled;
+    const auto rules = room.settings();
+    const auto units = setup::show_rules(root, rules, room.unit_ceiling(), true);
+
+    std::vector<Widget> fields;
+    // A slider the room moves itself has its arrows and its thumb after it.
+    const auto add_with_parts = [&](Widget& control) {
+        Widget flat;
+        panel::append(flat, std::move(control));
+        std::ranges::move(flat.children, std::back_inserter(fields));
+    };
+    for (auto& control : root.children) {
+        const auto& name = control.name.text;
+        if (same_name(name, room.may_choose_map() ? "ViewMap" : "Map"))
+            continue;
+        if (same_name(name, "MapName"))
+            panel::caption_existing(
+                control, setup::titled_map_name(setup::shown_map_name(room.host_info().map_name))
+            );
+        else if (same_name(name, "Play"))
+            control.state = room.may_start() ? face::unpressed : face::disabled;
+        if (same_name(name, "UserChat")) {
+            // The layout's example says how a line of talk looks.
+            const auto example = std::ranges::find_if(control.children, [](const auto& part) {
+                return same_name(part.name.text, "ChatTemplate");
+            });
+            runtime.talk_row.clear();
+            if (example != control.children.end()) {
+                runtime.talk_row = std::move(example->children);
+                control.children.erase(example);
+            }
+            add_with_parts(control);
+            continue;
+        }
+        if (control.kind != Kind::group_box) {
+            if (control.kind == Kind::check_box && setup::rule_ticked(rules, name))
+                control.hittable = room.may_choose_rules();
+            fields.push_back(std::move(control));
+            continue;
+        }
+        const auto holds = [&](std::string_view part) {
+            return std::ranges::any_of(control.children, [&](const auto& child) {
+                return same_name(child.name.text, part);
+            });
+        };
+        const bool row = holds("PlayerName");
+        // Slow Game stands behind the unit limit, which took its place.
+        const bool option = !holds("SlowGame") &&
+                            (holds("NumberOfUnits") ||
+                             std::ranges::any_of(control.children, [&](const auto& child) {
+                                 return setup::rule_ticked(rules, child.name.text).has_value();
+                             }));
+        for (auto& child : control.children) {
+            const auto& part = child.name.text;
+            const bool player = part.starts_with("Player");
+            if (row ? !player || !child.enabled : !option)
+                continue;
+            if (setup::rule_ticked(rules, part))
+                child.hittable = room.may_choose_rules();
+            add_with_parts(child);
+        }
+    }
+    root.children = std::move(fields);
+    panel::place_slider(
+        root, units.range, units.position, units_slider_name, room.may_choose_rules()
+    );
+    // A guest reads the host's number: the track stays lit and the rest is out of use.
+    if (auto* track = panel::find(root, units_slider_name); track != nullptr && units.range > 0)
+        track->state = face::normal;
+}
+
 bool prepare_setup(Runtime& runtime) {
-    const auto& room = runtime.lan;
-    const auto rules = room->settings();
+    const auto rules = runtime.lan->settings();
     const auto source = runtime.store->read_if_present("gamedata/sidedata.tdf");
     data::defs_sides::SideTable sides;
     if (!source || source->bytes.size() > UINT32_MAX ||
@@ -277,164 +429,12 @@ bool prepare_setup(Runtime& runtime) {
         return false;
     }
 
-    std::string row_title;
     if (runtime.playable_sides.empty()) {
         for (int32_t i = 0; i < sides.count; ++i)
             if (sides.sides[i].commander[0])
                 runtime.playable_sides.emplace_back(static_cast<uint8_t>(i), sides.sides[i].name);
     }
-
-    if (!runtime.computer_names) {
-        // Each machine shuffles the names by its own player's id, so two rarely agree.
-        uint32_t seed = room->game().players[room->game().local_seat].directplay_id;
-        runtime.computer_names = std::make_unique<ui::screens_skirmish::ComputerNames>();
-        runtime.computer_names->load(*runtime.store, seed);
-    }
-    auto& controls = runtime.panel_root.children;
-    std::vector<oa::formats::gui::Widget> fields;
-    // A slider the room moves itself has its arrows and its thumb after it.
-    const auto add_with_parts = [&](oa::formats::gui::Widget& control) {
-        oa::formats::gui::Widget flat;
-        ui::gui::panel::append(flat, std::move(control));
-        std::ranges::move(flat.children, std::back_inserter(fields));
-    };
-    for (auto& control : controls) {
-        if (same_name(control.name.text, room->may_choose_map() ? "ViewMap" : "Map"))
-            continue;
-        if (same_name(control.name.text, "MapName"))
-            ui::gui::panel::caption_existing(
-                control, setup::shown_map_name(room->host_info().map_name)
-            );
-        if (same_name(control.name.text, "MapDescription"))
-            ui::gui::panel::caption_existing(
-                control, setup::shown_map_name(room->host_info().map_name)
-            );
-        if (runtime.choosing_map() && same_name(control.name.text, "MapList")) {
-            if (auto error = append_list_rows(
-                    control,
-                    "MapName",
-                    runtime.map_list,
-                    fields,
-                    [&](size_t index) -> const std::string& {
-                        row_title = setup::shown_map_name(runtime.room_maps.at(index));
-                        return row_title;
-                    }
-                );
-                !error.empty()) {
-                fail(runtime, std::move(error));
-                return false;
-            }
-            append_list_bar(control, fields, &runtime.map_list);
-            continue;
-        }
-        if (same_name(control.name.text, "UserChat")) {
-            // The list makes its own rows, so the layout's example is left out.
-            std::erase_if(control.children, [](const auto& part) {
-                return same_name(part.name.text, "ChatTemplate");
-            });
-            add_with_parts(control);
-            continue;
-        }
-        if (control.kind != oa::formats::gui::Kind::group_box) {
-            fields.push_back(std::move(control));
-            continue;
-        }
-        // Each player's row is a group named by its number. An option row can have one
-        // of the same names, but holds no player's name.
-        const auto slot = static_cast<uint8_t>(
-            control.name.text.size() == 1 ? control.name.text[0] - '0' : OA_KINGDOMS_PLAYER_COUNT
-        );
-        const bool row =
-            slot < OA_KINGDOMS_PLAYER_COUNT &&
-            std::ranges::any_of(
-                control.children,
-                [](const auto& child) { return same_name(child.name.text, "PlayerName"); }
-            );
-        const bool seated = row && room->game().players[slot].occupied;
-        const auto colour = std::ranges::find_if(control.children, [](const auto& child) {
-            return same_name(child.name.text, "PlayerColor");
-        });
-        bool show_labels = false;
-        for (const auto& child : control.children)
-            if (same_name(child.name.text, "NumberOfUnits") ||
-                (child.kind == oa::formats::gui::Kind::check_box &&
-                 setup_rule(child.name.text, rules)))
-                show_labels = true;
-        for (auto& child : control.children) {
-            if (row && same_name(child.name.text, "PlayerName")) {
-                // A click on an empty row seats a computer player there.
-                ui::gui::panel::caption_existing(
-                    child, seated ? room->player_name(slot) : runtime.computer_names->label("Empty")
-                );
-                child.hittable = !seated || room->own_seat(slot);
-            } else if (row && !seated && !same_name(child.name.text, "NumberOfUnits")) {
-                continue;
-            } else if (row && same_name(child.name.text, "PlayerSide")) {
-                const int32_t played = room->info(slot).side;
-                if (played >= sides.count)
-                    continue;
-                const std::string side = setup::side_caption(sides.sides[played].name);
-                // The room has a narrower side column. Use the gap up to the colour swatch.
-                if (colour != control.children.end() && colour->x > child.x)
-                    child.width = colour->x - child.x;
-                ui::gui::panel::caption_existing(child, side);
-                if (child.state >= 0 && static_cast<size_t>(child.state) < child.texts.size()) {
-                    const auto text = child.texts[static_cast<size_t>(child.state)].text;
-                    for (auto& line : child.texts)
-                        line.text = text;
-                }
-            } else if (row && same_name(child.name.text, "PlayerReady")) {
-                namespace face = oa::boneyards::ops::face;
-                child.hittable = slot == room->game().local_seat && !room->info(slot).host;
-                constexpr uint8_t ready_flag = 0x20;
-                // The host waits for the others and has nothing to be ready for.
-                child.state = room->info(slot).host || (room->info(slot).session_flags & ready_flag)
-                                  ? face::checked_up
-                                  : face::unchecked_up;
-            } else if (row && same_name(child.name.text, "PlayerPing")) {
-                child.enabled = true;
-                child.hittable = false;
-                ui::gui::panel::caption_existing(
-                    child, std::to_string(room->game().players[slot].clock_delta)
-                );
-            } else if (row && same_name(child.name.text, "PlayerColor")) {
-                const auto& info = room->info(slot);
-                // The host has not given a player who just came in a colour yet.
-                if (info.colour >= OA_KINGDOMS_PLAYER_COUNT || info.side >= sides.count)
-                    continue;
-                child.enabled = true;
-                child.hittable = room->own_seat(slot);
-                ui::gui::panel::show_logo(child, sides.sides[info.side].nameprefix, info.colour);
-            } else if (row && same_name(child.name.text, "PlayerTeam")) {
-                child.enabled = true;
-                child.hittable = room->own_seat(slot);
-                const uint8_t clamped = std::min(room->seat_team(slot), ui::multiplayer::no_team);
-                child.state = ui::multiplayer::team_stage_base + static_cast<int32_t>(clamped);
-            } else if (same_name(child.name.text, "NumberOfUnits"))
-                ui::gui::panel::caption_existing(child, std::to_string(rules.unit_modulus));
-            else if (same_name(child.name.text, "MaxUnits")) {
-                if (room->may_choose_units())
-                    add_with_parts(child);
-                continue;
-            } else if (child.kind == oa::formats::gui::Kind::check_box) {
-                const auto value = setup_rule(child.name.text, rules);
-                if (!value)
-                    continue;
-                namespace face = oa::boneyards::ops::face;
-                child.state = *value ? face::checked_up : face::unchecked_up;
-            } else if (!show_labels || child.kind != oa::formats::gui::Kind::static_widget)
-                continue;
-            fields.push_back(std::move(child));
-        }
-    }
-    controls = std::move(fields);
-    if (room->may_choose_units())
-        ui::gui::panel::place_slider(
-            runtime.panel_root,
-            room->unit_ceiling() - OA_KINGDOMS_UNIT_MODULUS_MIN,
-            rules.unit_modulus - OA_KINGDOMS_UNIT_MODULUS_MIN,
-            units_slider_name
-        );
+    prepare_room(runtime, *runtime.lan, sides);
     return true;
 }
 
@@ -487,11 +487,18 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
         result == setup::Outcome::cancelled) {
         if (result == setup::Outcome::accepted) {
             runtime.pending.push_back("Selected " + screen.selection() + ".");
-            if (before == setup::Page::choose_map)
+            if (before == setup::Page::choose_map && !runtime.in_room)
                 runtime.network_map = screen.selection();
         }
+        const auto map = screen.selection();
         runtime.skirmish.reset();
         runtime.behind_dialog.reset();
+        if (runtime.in_room) {
+            if (result == setup::Outcome::accepted && before == setup::Page::choose_map)
+                if (auto error = runtime.lan->choose_map(map); !error.empty())
+                    return connection_error(runtime, std::move(error));
+            return open_room(runtime);
+        }
         if (runtime.caller && result != setup::Outcome::back) {
             bind_caller(runtime);
             runtime.pending.push_back("Returned to " + runtime.caller->name.text + ".");

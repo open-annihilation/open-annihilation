@@ -138,7 +138,12 @@ struct Cells {
     /// Breaks words into rows of their own.
     [[nodiscard]] std::vector<std::string> broken(const DialogueRow& row, std::string text) const {
         const int32_t room = list.wrap > 0 ? list.wrap : width - words_margin;
-        const auto font = face(row);
+        return broken(face(row), room, std::move(text));
+    }
+
+    /// Breaks words into rows of a width.
+    [[nodiscard]] std::vector<std::string>
+    broken(const std::string& font, int32_t room, std::string text) const {
         const bool installed = std::ranges::all_of(text, [](char letter) {
             return static_cast<unsigned char>(letter) < 0x80;
         });
@@ -166,6 +171,31 @@ struct Cells {
         });
     }
 
+    /// Makes the rows of what somebody says: the name, and the words after it.
+    void
+    say(const DialogueRow& row,
+        const std::string& text,
+        std::vector<std::vector<Widget>>& made) const {
+        if (list.example.size() != DialogueList::spoken_cells)
+            frontend::not_implemented("spoken row");
+        Widget name = list.example[0], words = list.example[1];
+        if (session.text_width) {
+            const int32_t room =
+                row.speaker.empty()
+                    ? name.width
+                    : session.text_width(name.font.name.text.c_str(), row.speaker) + 1;
+            words.x += room - name.width;
+            words.width += name.width - room;
+            name.width = room;
+        }
+        gui::panel::caption(name, row.speaker);
+        for (const auto& part : broken(words.font.name.text, words.width, text)) {
+            gui::panel::caption(words, part);
+            made.push_back({name, words});
+            gui::panel::caption(name, {});
+        }
+    }
+
     /// Returns the rows as cells.
     [[nodiscard]] std::vector<std::vector<Widget>> rows() const {
         std::vector<std::vector<Widget>> made;
@@ -191,6 +221,9 @@ struct Cells {
                 );
                 break;
             }
+            case DialogueRows::spoken:
+                say(row, text, made);
+                break;
             case DialogueRows::people:
                 made.push_back(
                     {shade(row.shade),

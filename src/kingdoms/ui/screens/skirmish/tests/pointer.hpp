@@ -31,7 +31,7 @@ inline Outcome press_at(
     int32_t drag_x = -1
 ) {
     using Kind = app::MenuEvent::Kind;
-    app::MenuInput input(setup.panel(), nullptr, nullptr, nullptr, false, {}, {}, true);
+    app::MenuInput input(setup.panel(), nullptr, nullptr, nullptr, false, true);
     std::string sender;
     Outcome result = Outcome::stay;
     const auto send = [&](Kind kind) {

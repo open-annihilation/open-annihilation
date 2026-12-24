@@ -186,6 +186,8 @@ struct Widget {
     int32_t first_row = 0;
     int32_t selection = 0;
     int32_t last_row = 0;
+    /// Set while the panel is open for a list whose rows stand on its lower edge.
+    int32_t rows_at_bottom = 0;
 
     /// Edit box. The text is empty in the shipped screens. `anchor` is the
     /// index the caret is pulled back to, `caret` is the moving index,

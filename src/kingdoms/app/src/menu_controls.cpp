@@ -951,7 +951,10 @@ std::string draw_control(
         const int32_t slot = font_slot(cache, control.font.name.text);
         if (!cache.problem.empty())
             return {};
-        draw_text_box(cache, control, text, style, slot);
+        gui::Widget box = control;
+        if (control.kind == gui::Kind::stage_button)
+            box.x += stage_caption_inset;
+        draw_text_box(cache, box, text, style, slot);
         text_drawn = true;
     }
     if (picture_drawn && text_drawn)

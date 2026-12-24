@@ -92,13 +92,6 @@ struct BattleFrameHooks;
 
 namespace oa::kingdoms::app {
 
-/// Reads the face of a solo or network room checkbox.
-/// @param name installed control name
-/// @param rules current match settings
-/// @return checked state, empty for other controls
-[[nodiscard]] std::optional<bool>
-setup_rule(std::string_view name, const KingdomsMatchSettings& rules);
-
 struct InterfaceLabels;
 struct PictureCache;
 class GameSound;
@@ -190,6 +183,7 @@ enum class MenuAction : uint8_t {
     refresh,
     join,
     toggle_ready,
+    room_rule,
     play,
     chat,
     previous,
@@ -211,8 +205,6 @@ class MenuInput {
     /// @param owner the game's panel and movie services, if attached
     /// @param sound session mixer, null for control inspection
     /// @param adventure whether this is a campaign panel
-    /// @param room_map current mission in the room, empty outside the map chooser
-    /// @param selected_map highlighted mission, empty for the read-only map viewer
     /// @param setup true when the setup owner handles child activations
     explicit MenuInput(
         const oa::formats::gui::Widget& root,
@@ -220,8 +212,6 @@ class MenuInput {
         menu::MenuSession* owner = nullptr,
         GameSound* sound = nullptr,
         bool adventure = false,
-        std::string_view room_map = {},
-        std::string_view selected_map = {},
         bool setup = false
     );
 
@@ -268,6 +258,13 @@ class MenuInput {
     /// Binds the solo setup's start locations, visibility, monarch rule and unit set.
     /// @param[in,out] settings rules kept by the room for the life of the menu
     void bind_skirmish(KingdomsMatchSettings& settings);
+
+    /// Lets the setting boxes of a network room take presses. Each one asks for
+    /// MenuAction::room_rule, with the box's name as the choice.
+    void bind_room_rules();
+
+    /// Returns whether a control holds the pointer: it was pressed and not let go yet.
+    [[nodiscard]] bool pressing() const;
 
     /// Fits the installed battle panels and their controls to the frame.
     /// @param[in,out] root desktop with the requested dimensions

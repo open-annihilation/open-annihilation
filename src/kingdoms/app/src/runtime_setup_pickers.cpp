@@ -13,6 +13,8 @@
 #include "oa/app/shell/game_surface.hpp"
 #include "oa/app/shell/picker_feeds.hpp"
 #include "oa/data/brain_library/library.hpp"
+#include "oa/data/languages/interface_text.hpp"
+#include "oa/ui/library/text.hpp"
 #include "oa/ui/oa_layer/picker_lists.hpp"
 #include "oa/ui/oa_layer/setup_pickers.hpp"
 
@@ -34,8 +36,9 @@ struct SetupPickers {
 
 namespace {
 
-/// The Mutators button of a battle room, over the player rows, in the room's pixels.
-constexpr oa::ui::kit::Rect kMutatorsButton{456, 4, 160, 22};
+/// The Mutators button of a battle room, on the frame over the room's settings, in the
+/// room's pixels.
+constexpr oa::ui::kit::Rect kMutatorsButton{444, 2, 140, 18};
 /// The brain button of the first player row, left of the row's name.
 constexpr oa::ui::kit::Rect kBrainButton{2, 62, 60, 18};
 /// From one player row to the next.
@@ -154,6 +157,7 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     shown.kind = room == BattleRoom::network ? picker::Setup::multiplayer : picker::Setup::skirmish;
     shown.host = room != BattleRoom::network || hosts(*runtime.lan);
     shown.mutators_button = kMutatorsButton;
+    shown.mutators_drawn = true;
     // The computer player's level is the room's, not the seat's. The picker
     // names the levels Easy, Medium and Hard itself, in the language shown.
     shown.level_fixed = true;
@@ -161,6 +165,56 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
         fill_seats(*runtime.setup_battle, shown.seats);
     list_stops(shown, runtime.setup_stops);
     return true;
+}
+
+std::string draw_room_mutators(Runtime& runtime, Frame& frame) {
+    using formats::gui::Kind;
+    using formats::gui::Widget;
+    namespace face = ui::gui::toolkit_ops::face;
+    constexpr int32_t alignment = 1; // on the left, half-way down
+    constexpr int32_t margin = 6;
+    constexpr int32_t lamp_size = 13;
+    // The dark ground of the room's boxes.
+    constexpr int32_t ground_kind = 3, ground_colour[] = {0, 0, 0, 190};
+    const auto& place = kMutatorsButton;
+    Widget ground;
+    ground.kind = Kind::framed_window;
+    ground.fill_client = 1;
+    ground.x = place.x;
+    ground.y = place.y;
+    ground.width = place.width;
+    ground.height = place.height;
+    ground.colour.kind = ground_kind;
+    std::ranges::copy(ground_colour, std::begin(ground.colour.component));
+    Widget words;
+    words.kind = Kind::static_widget;
+    words.x = place.x + margin;
+    words.y = place.y;
+    words.width = place.width - 3 * margin - lamp_size;
+    words.height = place.height;
+    words.state_count = 1;
+    words.font.name.text = "times new roman (100).gaf";
+    ui::gui::panel::caption(
+        words, oa::data::languages::interface_text(oa::ui::library::words::tab_mutators), alignment
+    );
+    // Lit while the room has a mutator, as a setting's lamp is.
+    Widget lamp;
+    lamp.kind = Kind::check_box;
+    lamp.x = place.x + place.width - margin - lamp_size;
+    lamp.y = place.y + (place.height - lamp_size) / 2;
+    lamp.width = lamp.height = lamp_size;
+    lamp.state = room_mutators(runtime).empty() ? face::unchecked_up : face::checked_up;
+    lamp.state_count = face::check_count;
+    for (int32_t shown = 0; shown < face::check_count; ++shown) {
+        auto& picture = lamp.frames.emplace_back();
+        picture.gaf.text = "scrollbars.gaf";
+        picture.sequence.text = "CheckBox";
+        picture.frame = shown;
+    }
+    Widget button;
+    for (auto* part : {&ground, &lamp, &words})
+        button.children.push_back(std::move(*part));
+    return draw_controls(*runtime.store, button, frame, runtime.pictures, runtime.version).problem;
 }
 
 std::vector<picker::Chosen> room_mutators(const Runtime& runtime) {

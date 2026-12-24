@@ -34,8 +34,6 @@ MAP_OVERVIEW = (67, 276, 110, 110)
 MAP_BUTTON = (136, 420)
 # View Map's frame overlaps the overview's last row, so the box stops above it.
 DIALOG_OVERVIEW = (378, 97, 128, 127)
-# The network room lays the same dialogs out one row lower.
-NETWORK_OVERVIEW = (378, 98, 128, 127)
 BAR = 224
 LEFT_ARROW, RIGHT_ARROW = click(421, BAR), click(566, BAR)
 # The slider's thumb at 150 units, by the limit in Settings. None is the default, 1500.
@@ -184,8 +182,8 @@ def network_overviews(command):
     hosting = {**lan.DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": host_address}
     joining = {**lan.DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": guest_address,
                "OA_KINGDOMS_JOIN_ADDRESS": host_address}
-    # One player presses the room's map button in place of Play. The other presses
-    # Play, which holds the room open, and is stopped once the picture is taken.
+    # One player presses the room's map button in place of its last one. The other's
+    # last press holds the room open, and it is stopped once the picture is taken.
     for looker, dialog in (("host", "choosemap"), ("guest", "viewmap")):
         with tempfile.TemporaryDirectory(prefix="oa-kingdoms-battle-room-") as scratch:
             root = Path(scratch)
@@ -210,7 +208,7 @@ def network_overviews(command):
                 # Status 2: the run offered a match and the room played none.
                 require(status == 2 and f"Multiplayer screen {dialog}" in text,
                         f"The {looker} exited {status} without {dialog}\n{text}")
-                drawn = box((root / "dialog.ppm").read_bytes(), NETWORK_OVERVIEW)
+                drawn = box((root / "dialog.ppm").read_bytes(), DIALOG_OVERVIEW)
                 require(drawn == expected, f"The {looker}'s {dialog} draws a different overview")
                 print(f"network {looker} {dialog}: {len(set(drawn))} colours, the room's overview")
             finally:

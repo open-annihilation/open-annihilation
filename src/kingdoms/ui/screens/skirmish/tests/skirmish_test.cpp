@@ -199,11 +199,18 @@ void check_return(
 void check_maps(Setup& setup) {
     OA_CHECK(setup.open(Page::choose_map, "Athri Cay"));
     OA_CHECK(setup.selection() == "Athri Cay");
-    // Map keys move the room list only. The chooser keeps the name it opened with.
-    const auto held = setup.selection();
-    OA_CHECK(!setup.navigate_maps([](auto&) { return true; }));
-    OA_CHECK(setup.selection() == held);
+    // Map keys move the chooser's list as they move the room's.
     OA_CHECK(text(setup, "MapName") == "Athri Cay");
+    const auto opened = setup.navigate_maps([](auto& list) {
+        ++list.selection;
+        return true;
+    });
+    OA_CHECK(opened && setup.selection() != "Athri Cay");
+    OA_CHECK(setup.navigate_maps([](auto& list) {
+        --list.selection;
+        return true;
+    }));
+    OA_CHECK(setup.selection() == "Athri Cay");
     OA_CHECK(press(setup, "MapList", 19) == Outcome::stay);
     const auto second = setup.selection();
     OA_CHECK(second != "Athri Cay");
@@ -218,6 +225,7 @@ void check_maps(Setup& setup) {
     OA_CHECK(press(setup, "OK") == Outcome::accepted);
     OA_CHECK(setup.selection() == "Alkhest Quadrille");
     OA_CHECK(setup.open(Page::view_map, "Athri Cay"));
+    OA_CHECK(!setup.navigate_maps([](auto&) { return true; }));
     OA_CHECK(text(setup, "MapName") == "Athri Cay");
     OA_CHECK(press(setup, "decbutton") == Outcome::stay);
     OA_CHECK(press(setup, "OK") == Outcome::accepted);

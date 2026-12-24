@@ -340,6 +340,27 @@ void check_no_button() {
     OA_CHECK(!listed(layer, "oa.mutators") && !listed(layer, "oa.brain.2"));
 }
 
+/// A game that draws the Mutators button itself leaves the layer its presses and no picture.
+void check_drawn_button() {
+    World world;
+    fill(world);
+    world.shown.seats.clear();
+    OaLayer layer(game_of(world), engine_of(world));
+    layer.tick();
+    const auto pictures = [&] {
+        const auto* buttons = layer.find("setup-buttons");
+        return buttons == nullptr ? std::size_t{} : buttons->display_list().items.size();
+    };
+    OA_CHECK(pictures() == 1);
+    world.shown.mutators_drawn = true;
+    layer.tick();
+    OA_CHECK(pictures() == 0);
+    const auto button = listed(layer, "oa.mutators");
+    OA_CHECK(button && button->x == 40 && button->y == 60 && button->width == 120);
+    click_at(layer, 100.0F, 72.0F);
+    OA_CHECK(layer.find(mutators::screen_name) != nullptr);
+}
+
 /// Without a feed the buttons show and open nothing.
 void check_no_feed() {
     World world;
@@ -361,6 +382,7 @@ int main() {
     check_mutators_button();
     check_brain_button();
     check_no_button();
+    check_drawn_button();
     check_no_feed();
     SDL_Quit();
     return oa::test::check_exit_status();

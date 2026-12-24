@@ -147,6 +147,18 @@ std::string_view shown_map_name(std::string_view name) {
     return name.starts_with(' ') ? name.substr(1) : name;
 }
 
+std::string titled_map_name(std::string_view name) {
+    std::string titled(name);
+    for (auto i = titled.find_first_not_of(' '); i != std::string::npos;) {
+        const auto end = titled.find(' ', i);
+        const auto word = std::string_view(titled).substr(i, end - i);
+        if ((i == 0 || word != "and") && titled[i] >= 'a' && titled[i] <= 'z')
+            titled[i] = static_cast<char>(titled[i] - 'a' + 'A');
+        i = titled.find_first_not_of(' ', end);
+    }
+    return titled;
+}
+
 bool network_map_present(
     const AssetStore& store, std::string_view name, const std::filesystem::path& downloads
 ) {
@@ -277,14 +289,7 @@ std::vector<std::string> map_names(
             continue;
         if (!map_within_played_side(store, name, map_side))
             continue;
-        for (auto i = name.find_first_not_of(' '); i != std::string::npos;) {
-            const auto end = name.find(' ', i);
-            const auto word = std::string_view(name).substr(i, end - i);
-            if ((i == 0 || word != "and") && name[i] >= 'a' && name[i] <= 'z')
-                name[i] = static_cast<char>(name[i] - 'a' + 'A');
-            i = name.find_first_not_of(' ', end);
-        }
-        result.push_back(std::move(name));
+        result.push_back(titled_map_name(name));
     }
     if (!local) {
         std::ranges::move(network_packages(store, downloads), std::back_inserter(result));
@@ -368,6 +373,7 @@ struct Setup::State {
     Dialogs dialogs;
     std::vector<std::string> maps{};
     const oa::data::limits::MapSide* map_side{};
+    std::filesystem::path downloads{};
     int32_t selected{};
     Preview preview{};
     std::vector<Widget*> sources{};
@@ -378,10 +384,11 @@ struct Setup::State {
         PlayerProfiles& users,
         platform::Options& options,
         Wrap measure,
-        const oa::data::limits::MapSide* side
+        const oa::data::limits::MapSide* side,
+        std::filesystem::path sent
     )
         : store(files), match(current), live(options), wrap(std::move(measure)),
-          dialogs(&files, users), map_side(side) {}
+          dialogs(&files, users), map_side(side), downloads(std::move(sent)) {}
 
     /// A changed page or a new press ends keyboard routing to the previous slider.
     void clear_focus() {
@@ -414,7 +421,7 @@ struct Setup::State {
 
     void select(int32_t index) {
         selected = index;
-        preview.read(store, maps[index], map_side);
+        preview.read(store, maps[index], map_side, downloads);
         if (auto* list = find_deep(root(), "MapList"))
             list->selection = selected;
         if (auto* label = find_deep(root(), "MapDescription"))
@@ -467,7 +474,7 @@ struct Setup::State {
                 continue;
             auto line = *label;
             line.y = row.top;
-            gui::panel::caption(line, names[i]);
+            gui::panel::caption(line, &names == &maps ? shown_map_name(names[i]) : names[i]);
             if (info && line.state >= 0 && static_cast<size_t>(line.state) < line.texts.size()) {
                 constexpr int32_t align_left = 1;
                 line.texts[static_cast<size_t>(line.state)].alignment = align_left;
@@ -631,9 +638,14 @@ Setup::Setup(
     PlayerProfiles& profiles,
     platform::Options& options,
     Wrap wrap,
-    const oa::data::limits::MapSide* map_side
+    const oa::data::limits::MapSide* map_side,
+    std::filesystem::path downloads
 )
-    : state_(std::make_unique<State>(store, match, profiles, options, std::move(wrap), map_side)) {
+    : state_(
+          std::make_unique<State>(
+              store, match, profiles, options, std::move(wrap), map_side, std::move(downloads)
+          )
+      ) {
 }
 
 Setup::~Setup() = default;
@@ -688,7 +700,7 @@ bool Setup::open(Page page, std::string_view current) {
         if (!s.dialogs.open_players(s.dialog, current))
             return false;
     } else if (page == Page::room || page == Page::choose_map || page == Page::view_map) {
-        s.maps = map_names(s.store, page == Page::room, s.map_side);
+        s.maps = map_names(s.store, page == Page::room, s.map_side, s.downloads);
         if (s.maps.empty() || s.maps.size() > INT32_MAX)
             return false;
         auto selected = std::ranges::find_if(s.maps, [&](const auto& name) {
@@ -822,7 +834,7 @@ bool Setup::release() {
 
 bool Setup::navigate_maps(const std::function<bool(KingdomsListBox&)>& navigate) {
     auto& s = *state_;
-    if (s.page != Page::room || s.focused || s.limit_focus)
+    if ((s.page != Page::room && s.page != Page::choose_map) || s.focused || s.limit_focus)
         return false;
     for (auto& scroll : s.scrolls) {
         if (!scroll.list || scroll.list->name.text != "MapList")

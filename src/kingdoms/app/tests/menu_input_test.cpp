@@ -737,7 +737,7 @@ void setup_buttons() {
         auto button = control(gui::Kind::button, name, 10, 10, 21, 22, 2, 3, {}, "");
         button.hittable = 1;
         root.children = {button};
-        MenuInput menu(root, nullptr, nullptr, nullptr, false, {}, {}, true);
+        MenuInput menu(root, nullptr, nullptr, nullptr, false, true);
         (void)menu.handle(press(18, 18));
         const auto down = menu.take_setup_child();
         (void)menu.handle(release(18, 18));

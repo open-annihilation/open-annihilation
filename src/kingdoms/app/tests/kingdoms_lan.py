@@ -25,7 +25,7 @@ import native_offline
 
 COMPUTER_ROWS = {"join": (138, 114), "host": (138, 136)}  # the third and the fourth row's name
 HOST_BUTTONS = [(518, 300), (495, 435), (560, 430)]  # Play an Opponent, Host Game, Play
-JOIN_BUTTONS = [(518, 300), (212, 389), (558, 430), (560, 430)]  # the same, Update, Join, Play
+JOIN_BUTTONS = [(518, 300), (212, 389), (558, 430), (76, 72)]  # the same, Update, Join, the lamp
 SEAT = re.compile(r"^Seat (\d+) \((local|remote|computer), ([A-Z]+)\), slots (\d+)-(\d+): (\S+) ", re.M)
 DRIVERS = {"SDL_VIDEO_DRIVER": "dummy", "SDL_AUDIO_DRIVER": "dummy", "SDL_RENDER_DRIVER": "software"}
 
@@ -82,31 +82,32 @@ def type_line(text):
 def live_steps(host, line="", ready=None):
     """The steps that take a windowed game without --match-ticks into a battle.
 
-    Such a game opens the full connection screens, which ask for the names. It
-    presses Play once a second for a minute: the guest's press counts once it
-    is seated, the host's once the guest is ready, and the rest do nothing.
+    Such a game opens the full connection screens, which ask for the names. For
+    a minute the host presses Play once a second, which counts once the guest is
+    ready. The guest presses the lamp before its name every four seconds: a
+    press counts once it is seated, and the next one would clear the lamp again.
     A guest given a line types it in the battle room before its first press,
     which then comes four seconds later, when it has been seated.
 
     A room of more than two waits for every guest: given ready, a frame, the
-    host's presses start there and a guest presses Play once, at that frame,
-    since a second press would clear its ready lamp while another guest is
-    not yet ready.
+    host's presses start there and a guest presses its lamp once, at that frame,
+    since a second press would clear it while another guest is not yet ready.
     """
-    opponent, play = HOST_BUTTONS[0], HOST_BUTTONS[-1]
+    opponent, last_button = HOST_BUTTONS[0], (HOST_BUTTONS if host else JOIN_BUTTONS)[-1]
     if host:
         steps = {2: click(*opponent), 5: click(*HOST_BUTTONS[1]), 8: type_keys("host\tmatch\r")}
     else:
-        _opponent, update, join, _play = JOIN_BUTTONS
+        _opponent, update, join, _lamp = JOIN_BUTTONS
         steps = {
             2: click(*opponent), 5: click(*update), 30: type_keys("\tguest"), 60: click(*join),
         }  # fmt: skip
     if ready is not None and not host:
-        return steps | {ready: click(*play)}
+        return steps | {ready: click(*last_button)}
     first, last = (360 if line else 120, 3720) if ready is None else (ready, ready + 3600)
     typed = type_line(line) if line else []
     return steps | {
-        frame: (typed if frame == first else []) + click(*play) for frame in range(first, last, 60)
+        frame: (typed if frame == first else []) + click(*last_button)
+        for frame in range(first, last, 60 if host else 240)
     }
 
 

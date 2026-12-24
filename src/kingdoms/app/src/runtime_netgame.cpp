@@ -33,9 +33,12 @@ constexpr const char* long_name = "The player's name is longer than 12 character
 /// The chat list of the battle rooms.
 constexpr std::string_view room_list = "UserChat";
 
-/// Puts the room's chat lines in its list, broken into rows as the War
-/// Room's own chat is. The list follows the newest line unless the player has
-/// scrolled back.
+/// Puts the room's chat lines in its list. A long line takes more rows. The
+/// list follows the newest line unless the player has scrolled back.
+///
+/// The network room writes the name and the words side by side, as its layout
+/// shows them, and the lines stand on the list's lower edge. The War Room's
+/// battle room writes them as the War Room's own chat does.
 ///
 /// @param[in,out] runtime the run, with the room's panel open
 void fill_room_list(Runtime& runtime) {
@@ -45,7 +48,7 @@ void fill_room_list(Runtime& runtime) {
     if (runtime.slider_held && runtime.slider_held->moves_rows())
         return;
     auto& root = runtime.panel_root;
-    const auto* box = ui::gui::panel::find(root, room_list);
+    auto* box = ui::gui::panel::find(root, room_list);
     if (box == nullptr)
         return;
     const auto place = static_cast<std::size_t>(box - root.children.data());
@@ -54,10 +57,16 @@ void fill_room_list(Runtime& runtime) {
         return;
     multiplayer::DialogueList list;
     list.control = room_list;
-    list.shape = multiplayer::DialogueRows::wrapped;
     list.rows = runtime.room_lines;
     list.follows = true;
-    list.wrap = bar.front().x - box->x - before_bar;
+    if (runtime.talk_row.size() == multiplayer::DialogueList::spoken_cells) {
+        list.shape = multiplayer::DialogueRows::spoken;
+        list.example = runtime.talk_row;
+        box->rows_at_bottom = 1;
+    } else {
+        list.shape = multiplayer::DialogueRows::wrapped;
+        list.wrap = bar.front().x - box->x - before_bar;
+    }
     const auto as_written = [](const std::string& text) { return text; };
     multiplayer::fill_list(root, place, list, as_written, runtime.session);
 }
@@ -72,11 +81,17 @@ void show_room_line(Runtime& runtime, uint32_t seat, std::string_view text) {
     constexpr auto most_lines = static_cast<std::size_t>(ui::gui::panel::RowList::usual_limit);
     const auto name = runtime.lan->player_name(seat);
     multiplayer::DialogueRow line;
-    line.text = name.empty() ? std::string(text) : name + ": " + std::string(text);
-    line.colour = player_line;
+    const auto said = name.empty() ? std::string(text) : name + ": " + std::string(text);
+    if (runtime.talk_row.empty()) {
+        line.text = said;
+        line.colour = player_line;
+    } else {
+        line.speaker = name.empty() ? name : name + ":";
+        line.text = text;
+    }
     std::cout << (runtime.war_room_launch_active ? "Kingdoms war room chat "
                                                  : "Kingdoms room chat ")
-              << line.text << '\n'
+              << said << '\n'
               << std::flush;
     auto& lines = runtime.room_lines;
     if (lines.size() == most_lines)
@@ -126,7 +141,15 @@ bool open_room(Runtime& runtime) {
 }
 
 bool close_room_dialog(Runtime& runtime) {
-    return runtime.in_room ? open_room(runtime) : open_panel(runtime, "selectgame");
+    return open_panel(runtime, "selectgame");
+}
+
+/// Closes the map box over a room that ends or starts its battle.
+void close_room_map(Runtime& runtime) {
+    if (!runtime.in_room || !runtime.skirmish)
+        return;
+    runtime.skirmish.reset();
+    runtime.behind_dialog.reset();
 }
 
 void forget_room(Runtime& runtime) {
@@ -137,6 +160,7 @@ void forget_room(Runtime& runtime) {
 }
 
 WarRoomLaunchEnd end_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores) {
+    close_room_map(runtime);
     runtime.lan.reset();
     runtime.in_room = false;
     runtime.war_room_launch_active = false;
@@ -206,6 +230,7 @@ bool launch_failed(Runtime& runtime, std::string problem) {
 namespace runtime_calls {
 
 bool connection_error(Runtime& runtime, std::string problem) {
+    close_room_map(runtime);
     if (runtime.war_room_launch_active)
         return launch_failed(runtime, std::move(problem));
     runtime.lan.reset();
@@ -625,10 +650,13 @@ bool report_missing_map(Runtime& runtime) {
 /// Everything the room's rows show, to tell when they must be drawn anew.
 ///
 /// @param lan the open room
-/// @return one line for each player: row, name, side, team, colour and ready mark
+/// @return the host's settings, then one line for each player: row, name, side, team, colour
+///     and ready mark
 std::string room_rows(const LanRoom& lan) {
     constexpr uint8_t ready_flag = 0x20;
-    std::string rows;
+    const auto& host = lan.host_info();
+    std::string rows = std::to_string(host.unit_modulus_low) + ' ' + std::to_string(host.flags) +
+                       ' ' + std::to_string(host.flags_hi) + '\n';
     for (uint8_t slot = 0; slot < OA_KINGDOMS_PLAYER_COUNT; ++slot) {
         if (!lan.game().players[slot].occupied)
             continue;
@@ -715,7 +743,8 @@ std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
         if (!chat && !same_name(parts.front().name.text, units_slider_name))
             return {};
         (void)runtime.menu->handle({MenuEvent::Kind::move, event.x, event.y});
-        if (chat && parts.front().state == oa::boneyards::ops::face::disabled)
+        // A guest's unit limit keeps its lit track, so the arrows tell that it is out of use.
+        if (parts[1].state == oa::boneyards::ops::face::disabled)
             return false;
         if (chat)
             held = std::make_unique<panel::RowList>(root, track - 1);
@@ -782,19 +811,37 @@ bool click_room_name(Runtime& runtime, uint8_t row) {
     return connection_error(runtime, "Could not send the computer player's settings.");
 }
 
+/// Tells a guest over the room that its host has left. The answer leads to the game list.
+/// @return false when nobody is there to read it, or the War Room has its own way out
+static bool show_creator_left(Runtime& runtime) {
+    if (runtime.headless || runtime.war_room_launch_active || !runtime.computer_names)
+        return false;
+    drop_message(runtime);
+    if (runtime.in_room && runtime.skirmish) {
+        close_room_map(runtime);
+        if (!open_room(runtime))
+            return false;
+    }
+    return show_message(
+        runtime,
+        {"ok", runtime.computer_names->label("CREATOR_WENT_AWAY"), runtime.options.language()}
+    );
+}
+
 bool poll_room(Runtime& runtime) {
     if (!runtime.lan || runtime.lan->stage() < LanStage::waiting ||
-        runtime.lan->stage() >= LanStage::catalogue)
+        runtime.lan->stage() >= LanStage::catalogue || runtime.lan->creator_left())
         return false;
     auto& lan = *runtime.lan;
     const auto before = lan.stage();
     const std::string before_map = lan.host_info().map_name;
-    const auto before_units = lan.settings().unit_modulus;
     const bool host = lan.info(lan.game().local_seat).host != 0;
     if (before != LanStage::starting) {
         do {
             if (auto error = lan.poll(!runtime.headless); !error.empty())
-                return connection_error(runtime, std::move(error));
+                return lan.creator_left() && show_creator_left(runtime)
+                           ? true
+                           : connection_error(runtime, std::move(error));
         } while (
             runtime.headless && !runtime.opponents && lan.stage() < LanStage::starting &&
             !(host && lan.stage() == LanStage::ready) &&
@@ -804,6 +851,7 @@ bool poll_room(Runtime& runtime) {
     }
     if (lan.stage() == LanStage::starting) {
         drop_message(runtime);
+        close_room_map(runtime);
         release_menu_pictures(runtime);
         auto battle =
             runtime.match_ticks
@@ -902,10 +950,6 @@ bool poll_room(Runtime& runtime) {
             return true;
         }
     }
-    if (runtime.viewing_map)
-        return before_map != lan.host_info().map_name && open_panel(runtime, "viewmap");
-    if (runtime.choosing_map())
-        return false;
     const bool settled = lan.stage() >= LanStage::seated;
     // The host of a War Room battle can still refuse its guest.
     if (runtime.war_room_launch_active && !host && !settled)
@@ -914,11 +958,16 @@ bool poll_room(Runtime& runtime) {
     const bool opening = runtime.opponents || !runtime.in_room;
     runtime.room_stale = runtime.room_stale || (settled && before != lan.stage()) ||
                          runtime.room_rows != room_rows(lan) ||
-                         before_map != lan.host_info().map_name ||
-                         before_units != lan.settings().unit_modulus;
+                         before_map != lan.host_info().map_name;
+    // So does the map box, which shows a guest the map the host has now.
+    if (runtime.skirmish)
+        return !lan.may_choose_map() && before_map != lan.host_info().map_name &&
+               open_room_map(runtime);
     // A message over the room stays until it is answered; the room under it is then drawn anew.
-    // So does the unit slider while the host holds it.
-    if ((runtime.requester && runtime.behind_dialog) || runtime.slider_held)
+    // So does the unit slider while the host holds it, and any control between its press and
+    // its release: a new panel in between would lose the click.
+    if ((runtime.requester && runtime.behind_dialog) || runtime.slider_held ||
+        (runtime.room_open() && runtime.menu->pressing()))
         return false;
     if (!runtime.room_stale)
         return show_pings(runtime);

@@ -274,7 +274,6 @@ struct Runtime {
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     /// The maps a network game's host can choose, as its players name them.
     std::vector<std::string> room_maps{};
-    KingdomsListBox map_list{};
     /// The unspent part of a wheel turn over the open map or campaign list.
     oa::ui::kit::WheelCarry list_wheel{};
     /// The menu control the gamepad's focus rests on, or none.
@@ -283,17 +282,8 @@ struct Runtime {
     /// of them; runtime_calls::setup_buttons gives those that show now. The pad
     /// and Tab reach them after the room's own controls.
     std::vector<pad_menus::Stop> setup_stops{};
-    /// The room or game list behind its map or address dialog.
+    /// The game list behind its address dialog.
     std::optional<present::surface::Frame> lan_background{};
-
-    /// The network room's map overview, read when the dialog or selection changes.
-    std::optional<ui::screens_skirmish::Preview> map_picture{};
-    bool viewing_map{};
-
-    /// Returns whether the host is selecting a map.
-    [[nodiscard]] bool choosing_map() const {
-        return in_room && !viewing_map && lan_background.has_value();
-    }
 
     /// Returns whether the guest is entering a search address.
     [[nodiscard]] bool entering_address() const { return !in_room && lan_background.has_value(); }
@@ -352,6 +342,9 @@ struct Runtime {
     std::optional<HeldWarRoomScores> launch_scores{};
     /// The battle room's chat lines, the oldest first.
     std::vector<ui::screens_multiplayer::DialogueRow> room_lines{};
+    /// How the open room writes a line of talk: the layout's name and words. Empty in the
+    /// War Room's battle room, whose layout has no such example.
+    std::vector<formats::gui::Widget> talk_row{};
     /// The chat line being typed, kept while a dialog covers the battle room.
     std::string room_typed{};
     /// The name the player last gave for a network game, for the next one.
@@ -360,8 +353,8 @@ struct Runtime {
     /// Returns whether a network battle room is the panel on screen: not a
     /// map dialog over it, the War Room or the battle.
     [[nodiscard]] bool room_open() const {
-        return lan != nullptr && in_room && !opponents && !lan_background && !showing_battle &&
-               menu != nullptr;
+        return lan != nullptr && in_room && !opponents && !lan_background && !skirmish &&
+               !showing_battle && menu != nullptr;
     }
 
     Extension online_table{};

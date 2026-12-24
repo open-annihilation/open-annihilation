@@ -52,6 +52,7 @@
 #include "oa/kingdoms/ui/frontend/messages.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room_controls.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
 #include "oa/netgame/transport/presence_codec.hpp"
 #include "oa/netgame/socket/socket_host.hpp"
@@ -302,6 +303,8 @@ struct LanRoom::Room : MatchState {
     // The seats of computer players that other machines run. A machine's own
     // player joins first, so a later player from the same machine is a computer.
     std::array<bool, seat_limit> remote_computer{};
+    // The rows the host closed: nobody can take them until it opens them again.
+    std::array<bool, seat_limit> closed{};
     std::array<std::optional<wire::PresenceRecord>, seat_limit> peer_room{};
     // Each player's agreement digests, in the order exchange_units sends them:
     // unit and weapon values, then scripts, models, features and menus.
@@ -336,7 +339,7 @@ struct LanRoom::Room : MatchState {
     std::array<bool, seat_limit> setup_from{}, colour_from{};
     // The ids of the player whose record is being judged and of the player it was sent to.
     uint32_t sender{}, recipient{};
-    // A player was seated or a computer player left after the room opened.
+    // A player was seated or left after the room opened.
     bool joined{};
     // The host gave one of this machine's computer players another colour.
     bool recoloured{};
@@ -604,12 +607,23 @@ struct LanRoom::Room : MatchState {
     /// @return true for the id of a player of this machine
     bool own_player(uint32_t id) const { return id && (id == local_id || own_seat(seat_of(id))); }
 
-    /// @return the first empty seat, or seat_limit when every one is taken
+    /// @return the first empty seat that is not closed, or seat_limit when there is none
     uint8_t free_seat() const {
         uint8_t slot = 0;
-        while (slot < seat_limit && game.players[slot].occupied)
+        while (slot < seat_limit && (game.players[slot].occupied || closed[slot]))
             ++slot;
         return slot;
+    }
+
+    /// Closes an empty seat, or opens it again. The session offers as many places
+    /// as the room has, so nobody comes in to find no row.
+    void close_seat(uint8_t slot, bool shut) {
+        if (closed[slot] == shut)
+            return;
+        closed[slot] = shut;
+        auto& places = socket.engine.desc.max_players;
+        if (places != 0)
+            places = shut ? places - 1 : places + 1;
     }
 
     /// @return true when a seated player joined from the same machine as this one
@@ -698,7 +712,7 @@ struct LanRoom::Room : MatchState {
             if (id == local_id || seat_of(id) != seat_limit)
                 continue;
             const bool first = !remote_id;
-            if (!first && free_seat() == seat_limit) {
+            if (free_seat() == seat_limit) {
                 out << "Kingdoms room is full: player " << id << " was not seated\n";
                 continue;
             }
@@ -819,8 +833,24 @@ struct LanRoom::Room : MatchState {
                 );
     }
 
-    /// Settles the room again after a change of its players.
+    /// Takes a computer player out of a room nobody has joined, so nobody has to hear of it.
+    void unseat_computer(uint8_t slot) {
+        auto& seat = game.players[slot];
+        lobby::net_release_player_colour(owners, seat);
+        (void)session::session_remove_player(&connection, seat.directplay_id);
+        seat.directplay_id = 0;
+        seat.occupied = 0;
+        lobby::set_status<info_for>(this, seat, 0);
+        --game.player_count;
+    }
+
+    /// Settles the room again after a change of its players. A host who is alone
+    /// has nobody to settle with.
     bool reopen() {
+        if (stage == LanStage::waiting) {
+            note_machines();
+            return true;
+        }
         if (!hosting)
             set_own_ready(false);
         records::net_send_player_setup(match);
@@ -1350,13 +1380,15 @@ struct LanRoom::Room : MatchState {
     /// Drops a rejected or disconnected seat and updates host ownership on handover.
     void drop_seat(uint32_t id) {
         if (stage < LanStage::starting) {
-            // Only a computer player leaves a room that stays open.
             const auto slot = seat_of(id);
             if (slot == seat_limit)
                 return;
-            out << "Kingdoms computer " << game.players[slot].name << " left the room.\n";
+            out << "Kingdoms " << (remote_computer[slot] ? "computer " : "player ")
+                << game.players[slot].name << " left the room.\n";
             remote_computer[slot] = false;
             setup_from[slot] = false;
+            peer_room[slot].reset();
+            std::erase_if(early, [&](const auto& item) { return item.from == id; });
             joined = true;
         } else if (recorder)
             recorder->left(game.sim_tick, id);
@@ -1953,12 +1985,17 @@ struct LanRoom::Room : MatchState {
                 wire::dplay::decode_player_destroyed_image(packet.data(), size, &player) &&
                 player.player_type == wire::dplay::system_message::player_type_player;
             const auto slot = destroyed ? seat_of(player.id) : seat_limit;
-            // Another machine's computer player can leave the open room. Its machine stays.
-            if (open_room && slot != seat_limit && remote_computer[slot]) {
+            // Anybody but the host can leave the open room, which the others stay in. A host
+            // who is then alone waits for the next guest.
+            if (open_room && other_player(slot) && slot != host_seat) {
                 drop_seat(player.id);
+                if (!remote_id)
+                    stage = LanStage::waiting;
+                note_machines();
                 return true;
             }
             if (other_player(slot)) {
+                creator_left = open_room;
                 // The losing player may already be back at the menu. Let the
                 // normal result check run after the final death has completed.
                 if (!stream || (!stepped && awaiting_owner(slot))) {
@@ -2689,7 +2726,7 @@ std::string LanRoom::choose_colour(uint8_t seat) {
     return {};
 }
 
-bool LanRoom::may_choose_units() const {
+bool LanRoom::may_choose_rules() const {
     return may_choose_map();
 }
 
@@ -2699,12 +2736,28 @@ int32_t LanRoom::unit_ceiling() const {
 
 std::string LanRoom::choose_units(int32_t units) {
     auto& r = *room;
-    if (!may_choose_units() || !r.rows_open())
+    if (!may_choose_rules() || !r.rows_open())
         return "Only the host can set the unit limit before play.";
     r.info[r.local].unit_modulus_low =
         static_cast<uint16_t>(ui::frontend::room_units(units, r.unit_ceiling()));
     if (!r.publish())
         return "Could not send the unit limit.";
+    return {};
+}
+
+std::string LanRoom::choose_rule(std::string_view name, bool ticked) {
+    auto& r = *room;
+    auto& own = r.info[r.local];
+    auto rules = host_settings(own);
+    if (!may_choose_rules() || !r.rows_open())
+        return "Only the host can change the settings before play.";
+    if (!ui::screens_skirmish::change_rule(rules, name, ticked))
+        return "The room has no such setting.";
+    // No map's script runs in a network battle yet, so the room does not promise one.
+    rules.disable_map_script = 1;
+    store_settings(own, rules);
+    if (!r.publish())
+        return "Could not send the changed setting.";
     return {};
 }
 
@@ -2730,17 +2783,39 @@ bool LanRoom::own_seat(uint8_t seat) const {
     return room->own_seat(seat);
 }
 
+bool LanRoom::computer(uint8_t seat) const {
+    return room->remote_computer[seat] || (seat != room->local && room->own_seat(seat));
+}
+
+bool LanRoom::closed(uint8_t seat) const {
+    return seat < seat_limit && room->closed[seat];
+}
+
+bool LanRoom::may_start() const {
+    return room->hosting && stage() == LanStage::ready;
+}
+
 RowClick LanRoom::click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& names) {
     using ui::screens_skirmish::NameClick;
     auto& r = *room;
-    if (seat >= seat_limit || (stage() != LanStage::seated && stage() != LanStage::ready))
+    if (seat >= seat_limit || !r.rows_open())
         return RowClick::none;
+    if (r.closed[seat]) {
+        r.close_seat(seat, false);
+        return RowClick::changed;
+    }
     switch (ui::screens_skirmish::click_name(r.game.players[seat])) {
     case NameClick::none:
         return RowClick::none;
     case NameClick::clear:
         // The other players hear that it leaves, and the drop frees its seat.
-        records::net_send_reject(r.match, r.game.players[seat].directplay_id, left_the_game);
+        if (stage() == LanStage::waiting)
+            r.unseat_computer(seat);
+        else
+            records::net_send_reject(r.match, r.game.players[seat].directplay_id, left_the_game);
+        // The host's click takes the place away with the player, and the next one gives it back.
+        if (r.hosting)
+            r.close_seat(seat, true);
         break;
     case NameClick::seat: {
         const auto taken = [&](const char* name) {
@@ -2851,12 +2926,28 @@ KingdomsMatchSettings LanRoom::settings() const {
     return rules;
 }
 
+void store_settings(KingdomsPlayerInfo& host, const KingdomsMatchSettings& rules) {
+    const auto mark = [](uint8_t& flags, uint8_t flag, bool on) {
+        flags = static_cast<uint8_t>(on ? flags | flag : flags & ~flag);
+    };
+    mark(host.flags, OA_KINGDOMS_INFO_MAPPING, rules.mapping_on != 0);
+    mark(host.flags, OA_KINGDOMS_INFO_LINE_OF_SIGHT, rules.los_on != 0);
+    mark(host.flags, OA_KINGDOMS_INFO_MONARCH_DEATH, rules.monarch_death != 0);
+    mark(host.flags, OA_KINGDOMS_INFO_RULE_BIT, rules.allow_cheating != 0);
+    mark(host.flags, OA_KINGDOMS_INFO_RANDOM_START, rules.random_start_locations != 0);
+    mark(host.flags, OA_KINGDOMS_INFO_NO_MAP_SCRIPT, rules.disable_map_script != 0);
+    mark(host.flags, OA_KINGDOMS_INFO_LOW_OPTION, rules.option_low != 0);
+    mark(host.flags, OA_KINGDOMS_INFO_HIGH_OPTION, rules.option_high != 0);
+    mark(host.flags_hi, OA_KINGDOMS_INFO_HI_CRUSADES, rules.crusades_balance != 0);
+}
+
 KingdomsMatchSettings host_settings(const KingdomsPlayerInfo& host) {
     auto rules = skirmish_settings();
     rules.unit_modulus = host.unit_modulus_low;
     rules.mapping_on = (host.flags & OA_KINGDOMS_INFO_MAPPING) != 0;
     rules.los_on = (host.flags & OA_KINGDOMS_INFO_LINE_OF_SIGHT) != 0;
     rules.monarch_death = (host.flags & OA_KINGDOMS_INFO_MONARCH_DEATH) != 0;
+    rules.allow_cheating = (host.flags & OA_KINGDOMS_INFO_RULE_BIT) != 0;
     rules.random_start_locations = (host.flags & OA_KINGDOMS_INFO_RANDOM_START) != 0;
     rules.crusades_balance = (host.flags_hi & OA_KINGDOMS_INFO_HI_CRUSADES) != 0;
     rules.disable_map_script = (host.flags & OA_KINGDOMS_INFO_NO_MAP_SCRIPT) != 0;
@@ -2870,7 +2961,7 @@ MatchState& LanRoom::state() {
 }
 
 bool LanRoom::start_host() {
-    if (!room->hosting || stage() != LanStage::ready)
+    if (!may_start())
         return false;
     room->stage = LanStage::starting;
     return true;

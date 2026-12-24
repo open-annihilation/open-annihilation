@@ -62,6 +62,7 @@ enum class DialogueRows {
     wrapped,  ///< words over as many rows as they need; the player cannot choose one
     counted,  ///< words, and a number at the right
     people,   ///< a name between two pictures, with no shade but the row's own
+    spoken,   ///< a speaker's name and words beside it, over as many rows as they need
 };
 
 /// Red, green, blue and opacity, each 0 to 255.
@@ -88,6 +89,7 @@ struct DialogueRow {
     DialogueIcon before{}, after{};         ///< a person's pictures, or a line's first one
     /// Shades under a person's row, the lower one first, and the one over it.
     std::optional<DialogueColour> shade{}, second_shade{}, cover{};
+    std::string speaker{}; ///< who says a spoken row's words
     bool operator==(const DialogueRow&) const = default;
 };
 
@@ -121,6 +123,11 @@ struct DialogueList {
     /// which it reports by WarRoomDialogue::press_row(). The primary button
     /// and the keys still choose nothing there.
     bool menus{};
+    /// Cells of a spoken row: the name, then the words.
+    static constexpr std::size_t spoken_cells = 2;
+    /// How a spoken row looks: the layout's own cells for the name and the words. The
+    /// words start as far after the name as they do there.
+    std::span<const formats::gui::Widget> example{};
     /// Columns before the words of a line with a picture, and rows over the picture.
     int32_t words_from{14}, picture_from{2};
 };

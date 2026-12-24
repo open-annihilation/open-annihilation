@@ -129,6 +129,14 @@ struct LanChatLine {
 /// @return the rules, with the sides left at their defaults
 [[nodiscard]] KingdomsMatchSettings host_settings(const KingdomsPlayerInfo& host);
 
+/// Writes the match rules into a host's setup block, as host_settings() reads them.
+///
+/// The unit limit and the sides stand elsewhere in the block and stay.
+///
+/// @param[in,out] host the host's setup block
+/// @param rules the rules
+void store_settings(KingdomsPlayerInfo& host, const KingdomsMatchSettings& rules);
+
 /// Keeps one session from a connection screen search through loading.
 class LanRoom {
   public:
@@ -294,9 +302,9 @@ class LanRoom {
     /// @param seat this machine's player, or a computer player it seated; any other is left alone
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string choose_team(uint8_t team, uint8_t seat = 0);
-    /// Tells whether this machine's player sets the unit limit: a host whose launch does
-    /// not lock the options.
-    [[nodiscard]] bool may_choose_units() const;
+    /// Tells whether this machine's player changes the unit limit and the other settings:
+    /// a host whose launch does not lock the options.
+    [[nodiscard]] bool may_choose_rules() const;
     /// Returns the highest unit limit the room offers: the unit limit in Settings, or the
     /// original game's highest while one of its players is seated.
     [[nodiscard]] int32_t unit_ceiling() const;
@@ -304,13 +312,27 @@ class LanRoom {
     /// @param units units per player
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string choose_units(int32_t units);
+    /// Publishes a change of one of the host's settings.
+    /// @param name the setting's box in the room's panel
+    /// @param ticked whether the box is ticked now
+    /// @return empty on success or the reason the change failed
+    [[nodiscard]] std::string choose_rule(std::string_view name, bool ticked);
+    /// Tells whether a computer player, of this machine or another, has a row.
+    /// @param seat the row, from 0
+    [[nodiscard]] bool computer(uint8_t seat) const;
+    /// Tells whether the host closed a row: nobody can take it until it is opened again.
+    /// @param seat the row, from 0
+    [[nodiscard]] bool closed(uint8_t seat) const;
+    /// Tells whether the host can start the game: somebody has joined and every guest is ready.
+    [[nodiscard]] bool may_start() const;
     /// @param seat playing seat index
     /// @return true for this machine's player and the computer players it runs
     [[nodiscard]] bool own_seat(uint8_t seat) const;
     /// Applies a click on the name in a room row, as the skirmish room does: an
     /// empty row seats a computer player that this machine runs, and the name of
     /// such a player removes it. Any player may seat computers. The room then
-    /// settles again, and a guest who was ready no longer is.
+    /// settles again, and a guest who was ready no longer is. A row the host
+    /// empties is closed until the host clicks it again.
     /// @param seat the row, from 0
     /// @param[in,out] names the installed names of computer players
     /// @return what became of the click
@@ -477,7 +499,8 @@ class LanRoom {
     [[nodiscard]] bool close_load_screen();
     /// @return true until the load screen has been closed
     [[nodiscard]] bool load_screen_open() const;
-    /// @return true when the advertising machine left before the load screen closed
+    /// @return true when the advertising machine left the open room, or left before the load
+    /// screen closed
     [[nodiscard]] bool creator_left() const;
     /// @return the stage reached by both the connection and room controls
     [[nodiscard]] LanStage stage() const;

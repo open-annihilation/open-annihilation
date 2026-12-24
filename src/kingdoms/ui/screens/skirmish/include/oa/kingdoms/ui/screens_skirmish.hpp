@@ -66,6 +66,10 @@ void sort_network_maps(std::vector<std::string>& names);
 /// @return the name as the screens show it, without the leading space of a package
 [[nodiscard]] std::string_view shown_map_name(std::string_view name);
 
+/// @param name a map name, which can be in small letters
+/// @return the name with a capital at the start of each word but "and", as the map lists show it
+[[nodiscard]] std::string titled_map_name(std::string_view name);
+
 /// @param store mounted game files
 /// @param name a map name as a network game sends it
 /// @param downloads folder that keeps the maps other players sent, or empty
@@ -162,13 +166,16 @@ class Setup {
     /// @param[in,out] options application settings, updated only on OK
     /// @param wrap desktop font service, empty for text with explicit breaks
     /// @param map_side the played profile's side, or null for the side the original game ships
+    /// @param downloads folder that keeps the maps other players sent, or empty; read by the
+    ///        map dialogs of a network game only
     Setup(
         const AssetStore& store,
         Battle& battle,
         PlayerProfiles& profiles,
         platform::Options& options,
         Wrap wrap = {},
-        const oa::data::limits::MapSide* map_side = nullptr
+        const oa::data::limits::MapSide* map_side = nullptr,
+        std::filesystem::path downloads = {}
     );
     /// Releases the open screen and its pictures.
     ~Setup();
@@ -232,7 +239,7 @@ class Setup {
     /// @return true if a slider held capture
     bool release();
 
-    /// Moves the room's map selection unless a slider has keyboard focus.
+    /// Moves the map selection of the room or its map box unless a slider has keyboard focus.
     /// @param navigate desktop key or wheel handler for the map list
     /// @return true when the selected map changed
     [[nodiscard]] bool navigate_maps(const std::function<bool(KingdomsListBox&)>& navigate);

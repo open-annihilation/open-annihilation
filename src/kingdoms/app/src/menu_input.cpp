@@ -37,6 +37,7 @@
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room_controls.hpp"
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
 #include "oa/kingdoms/ui/hud/desktop.hpp"
 #include "oa/kingdoms/ui/ingame_menus.hpp"
@@ -236,9 +237,9 @@ struct MenuInput::Records {
     std::span<const oa_ref32> cursors{};
     oa_ref32* battle_cursor{};
     oa_ref32 held_cursor{};
-    bool choosing_map{};
     bool entering_address{};
     bool chatting{};
+    bool room_rules{}; ///< the setting boxes of a network room take presses
     oa_ref32 line_edit{};
     oa_ref32 accept{};
     static constexpr uint32_t player_limit = OA_KINGDOMS_PLAYER_NAME_BYTES - 1;
@@ -686,6 +687,11 @@ struct MenuInput::Records {
             action = MenuAction::toggle_ready;
             return;
         }
+        if (room_rules && ui::screens_skirmish::rule_ticked({}, name)) {
+            action = MenuAction::room_rule;
+            choice = name;
+            return;
+        }
         if (same_name(name, "Play")) {
             action = MenuAction::play;
             return;
@@ -920,12 +926,7 @@ struct MenuInput::Records {
         }
     }
 
-    void build(
-        const oa::formats::gui::Widget& root,
-        std::string_view room_map = {},
-        std::string_view selected_map = {},
-        oa_ref32 supplied = 0
-    ) {
+    void build(const oa::formats::gui::Widget& root, oa_ref32 supplied = 0) {
         controls.clear();
         help_text.clear();
         held = 0;
@@ -935,7 +936,6 @@ struct MenuInput::Records {
             desktop = allocate(sizeof(KingdomsUiBlock));
         const oa_ref32 list = allocate(4);
         panel_kind = root.kind;
-        choosing_map = !room_map.empty();
         entering_address = std::ranges::any_of(root.children, [](const auto& child) {
             return same_name(child.name.text, "TCPIPAddress");
         });
@@ -945,13 +945,6 @@ struct MenuInput::Records {
             using netgame::lobby::AddressDialog;
             panel = allocate(sizeof(AddressDialog));
             std::construct_at(reinterpret_cast<AddressDialog*>(at(panel)));
-        } else if (choosing_map) {
-            using ui::frontend::profiles::MapChooser;
-            panel = allocate(sizeof(MapChooser));
-            auto& chooser = *std::construct_at(reinterpret_cast<MapChooser*>(at(panel)));
-            chooser.original = text(room_map);
-            chooser.view_only = selected_map.empty();
-            chooser.selected = text(chooser.view_only ? room_map : selected_map);
         } else if (modal) {
             panel = allocate(sizeof(ui::frontend::KingdomsMesgBox));
         } else if (same_name(root.name.text, "InGameDesktop")) {
@@ -1229,47 +1222,13 @@ struct MenuInput::Records {
                     self.choice = self.name_of(note->source);
                 return;
             }
-            if (self.choosing_map) {
-                auto& chooser = self.record<ui::frontend::profiles::MapChooser>(self.panel);
-                ui::frontend::MapChoiceHooks actions{};
-                actions.context = &self;
-                actions.store.context = &self;
-                actions.store.bytes = self.store.bytes;
-                actions.named =
-                    [](void* context, const KingdomsWindow& button, const char* name) -> uint8_t {
-                    auto& r = *static_cast<Records*>(context);
-                    return same_name(r.name_of(r.reference_of(&button)), name);
-                };
-                actions.take_map = [](void* context, oa_ref32 name) {
-                    auto& r = *static_cast<Records*>(context);
-                    r.choice = r.store.name_text(&r, name);
-                };
-                actions.confirm_map = [](void* context) {
-                    static_cast<Records*>(context)->action = MenuAction::accept;
-                };
-                ui::frontend::choose_map_menu_handle_map_choice(
-                    chooser, {static_cast<uint32_t>(note->code), note->source}, actions
-                );
-                if (chooser.dialog.close && self.action == MenuAction::none)
-                    self.action = MenuAction::previous;
-                return;
-            }
             const Role role = self.role(note->source);
             if (solo_rule(role)) {
                 const auto& box = self.record<KingdomsCheckBox>(note->source);
                 const bool checked = gui::gui_is_checked_up(box);
-                auto& rules = *self.battle_settings;
-                if (role == Role::start_rule)
-                    rules.random_start_locations = checked;
-                else if (role == Role::sight_rule)
-                    rules.los_on = checked;
-                else if (role == Role::map_rule)
-                    rules.mapping_on = !checked;
-                else if (role == Role::balance_rule)
-                    rules.crusades_balance = checked;
-                else
-                    rules.monarch_death =
-                        checked ? OA_KINGDOMS_MONARCH_DEATH_OFF : OA_KINGDOMS_MONARCH_DEATH_ON;
+                (void)ui::screens_skirmish::change_rule(
+                    *self.battle_settings, self.name_of(note->source), checked
+                );
                 return;
             }
             if (!self.battle_game) {
@@ -1913,8 +1872,6 @@ MenuInput::MenuInput(
     menu::MenuSession* owner,
     GameSound* sound,
     bool adventure,
-    std::string_view room_map,
-    std::string_view selected_map,
     bool setup
 )
     : records_(std::make_unique<Records>()) {
@@ -1925,7 +1882,7 @@ MenuInput::MenuInput(
     records_->adventure = adventure;
     records_->setup = setup;
     records_->bind();
-    records_->build(root, room_map, selected_map);
+    records_->build(root);
 }
 
 MenuInput::MenuInput(ui::screens_dialogs::Screen& screen, MenuInput* requester)
@@ -1966,7 +1923,7 @@ MenuInput::~MenuInput() {
 }
 
 void MenuInput::install(const oa::formats::gui::Widget& root, KingdomsWindow& panel) {
-    records_->build(root, {}, {}, records_->reference_of(&panel));
+    records_->build(root, records_->reference_of(&panel));
 }
 
 KingdomsWindow& MenuInput::panel() {
@@ -2039,22 +1996,6 @@ void MenuInput::update(
     root.children = std::move(visible);
 }
 
-std::optional<bool> setup_rule(std::string_view name, const KingdomsMatchSettings& rules) {
-    if (same_name(name, "LineOfSight"))
-        return rules.los_on != 0;
-    if (same_name(name, "Mapping"))
-        return rules.mapping_on == 0;
-    if (same_name(name, "MonarchDeath"))
-        return rules.monarch_death == OA_KINGDOMS_MONARCH_DEATH_OFF;
-    if (same_name(name, "StartLocations"))
-        return rules.random_start_locations != 0;
-    if (same_name(name, "CheatCodes"))
-        return rules.allow_cheating != 0;
-    if (same_name(name, "CrusadesBalance"))
-        return rules.crusades_balance != 0;
-    return {};
-}
-
 void MenuInput::bind_skirmish(KingdomsMatchSettings& settings) {
     auto& r = *records_;
     r.battle_settings = &settings;
@@ -2077,8 +2018,23 @@ void MenuInput::bind_skirmish(KingdomsMatchSettings& settings) {
         // Rebuilding the desktop after a map change keeps the last released faces.
         namespace face = oa::boneyards::ops::face;
         r.record<KingdomsWindow>(child.window).state_index =
-            *setup_rule(name, settings) ? face::checked_up : face::unchecked_up;
+            *ui::screens_skirmish::rule_ticked(settings, name) ? face::checked_up
+                                                               : face::unchecked_up;
     }
+}
+
+void MenuInput::bind_room_rules() {
+    auto& r = *records_;
+    r.room_rules = true;
+    for (auto& child : r.controls)
+        if (child.kind == formats::gui::Kind::check_box &&
+            r.record<KingdomsWindow>(child.window).hittable &&
+            ui::screens_skirmish::rule_ticked({}, r.name_of(child.window)))
+            child.role = Role::ready_box;
+}
+
+bool MenuInput::pressing() const {
+    return gui::desktop_captured(records_->desk()) != nullptr;
 }
 
 /// The panel rebuilds its visible labels, slider and map preview on a selection notice.

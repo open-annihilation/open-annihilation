@@ -1252,7 +1252,7 @@ int play_as_guest(
     const auto events = scratch / "guest.json";
     write_steps(
         events,
-        {{2, click(518, 300)}, {3, click(212, 389)}, {4, click(558, 430)}, {5, click(560, 430)}},
+        {{2, click(518, 300)}, {3, click(212, 389)}, {4, click(558, 430)}, {5, click(76, 72)}},
         battle
     );
     const auto preferences = scratch / "guest.conf";

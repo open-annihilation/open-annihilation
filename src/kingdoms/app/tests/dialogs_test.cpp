@@ -12,8 +12,10 @@
 #include "runtime_calls.hpp"
 #include "unit_ceiling.hpp"
 #include "oa/kingdoms/app/start.hpp"
+#include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room_controls.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/kingdoms_frame.hpp"
@@ -31,6 +33,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -864,10 +867,7 @@ void network_units(const fs::path& folder, bool hosting, uint16_t stored, bool p
     LoadProbe::info(room, 0).host = hosting;
     LoadProbe::info(room, 1).host = !hosting;
     LoadProbe::info(room, hosting ? 0 : 1).unit_modulus_low = 150;
-    game.in_room = true;
-    game.lan_background = game.composed;
-    game.cinema.input.push_back({Kind::key, 0, 0, 27});
-    OA_CHECK(hooks.receive_input(hooks.context));
+    OA_CHECK(runtime_calls::open_room(game));
     OA_CHECK(game.oa_screens->screen_id() == "battlemenumulti");
     const auto field = [&](std::string_view name, std::size_t after = 0) {
         const auto& all = game.panel_root.children;
@@ -882,7 +882,14 @@ void network_units(const fs::path& folder, bool hosting, uint16_t stored, bool p
     };
     OA_CHECK(shown() == "150");
     if (!hosting) {
-        OA_CHECK(field("MaxUnits") == nullptr);
+        // A guest sees where the host's limit stands and cannot move it.
+        const auto* bar = field("MaxUnits");
+        OA_CHECK(bar != nullptr && bar->value == 130);
+        for (const auto kind : {Kind::move, Kind::press, Kind::release}) {
+            game.cinema.input.push_back({kind, 539, 225});
+            OA_CHECK(hooks.receive_input(hooks.context));
+        }
+        OA_CHECK(shown() == "150");
         return;
     }
     const auto* track = field("MaxUnits");
@@ -1052,6 +1059,26 @@ void room_pings(const fs::path& folder) {
 }
 #endif
 
+/// Reads the lines of talk a room shows. The network room has the name and the words of a
+/// line in cells of their own.
+std::vector<std::string> talk(const oa::formats::gui::Widget& panel) {
+    std::vector<std::string> shown;
+    int32_t row = -1;
+    for (const auto& list : panel.children) {
+        if (list.name.text != "UserChat")
+            continue;
+        for (const auto& cell : list.children) {
+            const auto& words = cell.texts.at(static_cast<size_t>(cell.state)).text.text;
+            if (shown.empty() || cell.y != row)
+                shown.push_back(words);
+            else
+                shown.back() += ' ' + words;
+            row = cell.y;
+        }
+    }
+    return shown;
+}
+
 /// The network room's two rows and its map dialog, for a host and for a guest.
 /// Leaving a dialog and opening one both keep the pointer where it was. The War
 /// Room's battle room has a panel of its own and shows the same rows and chat.
@@ -1101,14 +1128,9 @@ void network_room(const fs::path& folder, bool hosting, bool war_room = false) {
     LoadProbe::info(room, 0).colour = 3;
     LoadProbe::info(room, 1).colour = 5;
     LoadProbe::game(room).players[1].clock_delta = 137;
-    game.in_room = true;
     game.war_room_launch_active = war_room;
-    game.lan_background = game.composed;
     send({Kind::move, 333, 222});
-    if (war_room)
-        OA_CHECK(runtime_calls::open_room(game));
-    else
-        send({Kind::key, 0, 0, escape});
+    OA_CHECK(runtime_calls::open_room(game));
     OA_CHECK(game.oa_screens->screen_id() == (war_room ? "bybattlemenumulti" : "battlemenumulti"));
     OA_CHECK(game.menu->pointer_x() == 333 && game.menu->pointer_y() == 222);
 
@@ -1134,7 +1156,7 @@ void network_room(const fs::path& folder, bool hosting, bool war_room = false) {
     OA_CHECK(reads(*names[0]) == (hosting ? "Host" : "Join"));
     OA_CHECK(reads(*names[1]) == (hosting ? "Join" : "Host"));
     OA_CHECK(reads(*sides[0]) == "Aramon" && reads(*sides[1]) == "Taros");
-    // A side's name may use the gap up to the colour the layout puts after it.
+    // A side's name stands in the middle of the place the layout gives it.
     oa::formats::gui::Widget layout;
     OA_CHECK(
         oa::kingdoms::ui::screens_skirmish::load_screen(
@@ -1149,10 +1171,8 @@ void network_room(const fs::path& folder, bool hosting, bool war_room = false) {
         return at == parent.children.end() ? oa::formats::gui::Widget{} : *at;
     };
     for (size_t row = 0; row < sides.size(); ++row) {
-        const auto group = child(layout, std::to_string(row));
-        const auto side = child(group, "PlayerSide"), colour = child(group, "PlayerColor");
-        OA_CHECK(colour.x - side.x > side.width);
-        OA_CHECK(sides[row]->width == colour.x - side.x);
+        const auto side = child(child(layout, std::to_string(row)), "PlayerSide");
+        OA_CHECK(sides[row]->x == side.x && sides[row]->width == side.width);
     }
     // The second player is ready, and a host always is. Only a guest can press the
     // mark, and only their own.
@@ -1204,13 +1224,7 @@ void network_room(const fs::path& folder, bool hosting, bool war_room = false) {
     // What a player types is shown to everybody, themself included. A text comes as the
     // window gives it, or as keys: here with Shift held.
     constexpr int left_shift = 0x400000e1;
-    const auto lines = [&] {
-        std::vector<std::string> shown;
-        for (const auto* list : fields("UserChat"))
-            for (const auto& line : list->children)
-                shown.push_back(line.texts.front().text.text);
-        return shown;
-    };
+    const auto lines = [&] { return talk(game.panel_root); };
     const auto mine = room.player_name(0), theirs = room.player_name(1);
     static_cast<void>(LoadProbe::take_sent(room));
     send({Kind::key, 0, 0, left_shift});
@@ -1237,20 +1251,502 @@ void network_room(const fs::path& folder, bool hosting, bool war_room = false) {
         return;
 
     // The host chooses a map and the guest views it. Both see its overview.
-    OA_CHECK(!game.map_picture);
+    OA_CHECK(!game.skirmish);
     click(136, 420);
     OA_CHECK(game.oa_screens->screen_id() == (hosting ? "choosemap" : "viewmap"));
     OA_CHECK(game.menu->pointer_x() == 136 && game.menu->pointer_y() == 420);
     // The map's file says "10 x 6  2 Player  32MB (Scripted)". The English table words it so.
-    OA_CHECK(game.map_picture && game.map_picture->description == "Scripted Multiplayer Only");
-    OA_CHECK(fields("MapView").size() == 1);
+    OA_CHECK(game.skirmish && game.skirmish->selection() == "Varro Passage");
+    if (!game.skirmish)
+        return;
+    const auto& box = game.skirmish->panel().children;
+    OA_CHECK(std::ranges::any_of(box, [&](const auto& field) {
+        return field.name.text == "TextLine" && reads(field) == "Scripted Multiplayer Only";
+    }));
+    // The list's own keys choose a map for the host. A guest has no list.
+    send({Kind::key, 0, 0, menu_keys::end});
+    OA_CHECK(game.skirmish->selection() == (hosting ? game.room_maps.back() : "Varro Passage"));
+    send({Kind::key, 0, 0, menu_keys::home});
+    OA_CHECK(game.skirmish->selection() == (hosting ? game.room_maps.front() : "Varro Passage"));
     send({Kind::key, 0, 0, escape});
     OA_CHECK(game.oa_screens->screen_id() == "battlemenumulti");
-    OA_CHECK(!game.map_picture);
+    OA_CHECK(!game.skirmish && !game.behind_dialog);
     OA_CHECK(game.problem.empty());
 }
 
+/// Somebody in a row of a room picture.
+struct PictureSeat {
+    const char* name{};
+    uint8_t side{}, colour{}, team{};
+    bool ready{};
+};
+
+/// A state of the network room and what the original game showed in it.
+struct RoomPicture {
+    const char* state{};
+    const char* language{};
+    std::string_view map{};
+    bool hosting{};
+    std::array<PictureSeat, OA_KINGDOMS_PLAYER_COUNT> seats{};
+    std::span<const std::string_view> ticked{};
+    std::size_t lines{};
+    std::array<uint64_t, 6> digests{};
+};
+
+constexpr uint8_t no_team = 4;
+constexpr std::array<std::string_view, 2> usual_rules{"LineOfSight", "StartLocations"};
+constexpr std::array<std::string_view, 4> turned_rules{
+    "Mapping", "MonarchDeath", "CheatCodes", "CrusadesBalance"
+};
+
+/// The parts of the picture that are compared: the headings, the marks and names, the sides,
+/// colours and teams, the settings' words and lamps, the talk, and the map's name with the help
+/// line. The
+/// pings, the unit limit's slider and the pointer are not in them.
+constexpr std::array<std::array<int32_t, 4>, 6> picture_parts{
+    {{62, 34, 590, 50},
+     {62, 52, 186, 238},
+     {228, 52, 384, 238},
+     {400, 52, 584, 214},
+     {62, 268, 555, 364},
+     {318, 414, 432, 478}}
+};
+
+/// Digests of the original game's own screen, two copies of it in one room at 640 by 480.
+constexpr RoomPicture room_pictures[]{
+    {"the host alone",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, no_team, true}}},
+     usual_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0xd31c62379307db49,
+      0xc5b1a3df179a8f1c,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"a guest joined",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, no_team, true}, {"Kirenna", 0, 1, no_team, false}}},
+     usual_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0x9014697ac8686222,
+      0xce3281ef10ba4914,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"the guest beside the host",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 0, 1, no_team, false}, {"Elsin", 0, 0, no_team, true}}},
+     usual_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0xa22a00741fac8951,
+      0x3cf28845dbe76af8,
+      0x6d69963ce8fce429,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"the host playing for Taros",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 1, 0, no_team, true}, {"Kirenna", 0, 1, no_team, false}}},
+     usual_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0x9014697ac8686222,
+      0x9a6b044371c1ed74,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"the host playing for Veruna",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 2, 0, no_team, true}, {"Kirenna", 0, 1, no_team, false}}},
+     usual_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0x9014697ac8686222,
+      0x8d697c5b8674986d,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"the host playing for Zhon",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 3, 0, no_team, true}, {"Kirenna", 0, 1, no_team, false}}},
+     usual_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0x9014697ac8686222,
+      0x0385f6af1d30f644,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"the host playing for Creon",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 7, 0, no_team, true}, {"Kirenna", 0, 1, no_team, false}}},
+     usual_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0x9014697ac8686222,
+      0xb2e6ec73f9eb6481,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"colours and teams",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 2, 0, true}, {"Kirenna", 1, 1, 1, false}}},
+     usual_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0x9014697ac8686222,
+      0xf9380828dc58a810,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"colours and teams, for the guest",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 1, 1, 1, false}, {"Elsin", 0, 2, 0, true}}},
+     usual_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0xa22a00741fac8951,
+      0x597e1cf17411634a,
+      0x6d69963ce8fce429,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"every setting turned",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 2, 0, true}, {"Kirenna", 1, 1, 1, false}}},
+     turned_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0x9014697ac8686222,
+      0xf9380828dc58a810,
+      0x6f87dc5678136d2d,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"every setting turned, for the guest",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 1, 1, 1, false}, {"Elsin", 0, 2, 0, true}}},
+     turned_rules,
+     0,
+     {0xe8cebe7da846e4e8,
+      0xa22a00741fac8951,
+      0x597e1cf17411634a,
+      0x2f59014ac28cd677,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094}},
+    {"talk",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 1, 1, 1, false}, {"Elsin", 0, 2, 0, true}}},
+     usual_rules,
+     2,
+     {0xe8cebe7da846e4e8,
+      0xa22a00741fac8951,
+      0x597e1cf17411634a,
+      0x6d69963ce8fce429,
+      0xa9b88b244542fe8c,
+      0xd2b8f243c33d9094}},
+    {"a guest ready",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 1, 1, 1, true}, {"Elsin", 0, 2, 0, true}}},
+     usual_rules,
+     2,
+     {0xe8cebe7da846e4e8,
+      0x98ab23565e5a7f2f,
+      0x597e1cf17411634a,
+      0x6d69963ce8fce429,
+      0xa9b88b244542fe8c,
+      0xd2b8f243c33d9094}},
+    {"eight players, six of them computers",
+     "english",
+     "angvir's maze",
+     true,
+     {{{"Elsin", 0, 2, 0, true},
+       {"enna", 0, 7, no_team, false},
+       {"AI Steve", 0, 6, no_team, true},
+       {"AI Jim", 0, 5, no_team, true},
+       {"AI Nicole", 0, 4, no_team, true},
+       {"AI Eric", 0, 3, no_team, true},
+       {"AI Matt", 0, 1, no_team, true},
+       {"AI Culin", 0, 0, no_team, true}}},
+     usual_rules,
+     2,
+     {0xe8cebe7da846e4e8,
+      0x94c43cf58cb19125,
+      0x15c186769696974b,
+      0x15490be550ce7c25,
+      0xa9b88b244542fe8c,
+      0x5f112da168d5a2bf}},
+    {"an empty row between the players once a guest left",
+     "english",
+     "angvir's maze",
+     true,
+     {{{"Elsin", 0, 2, 0, true},
+       {},
+       {"AI Steve", 0, 6, no_team, true},
+       {"AI Jim", 0, 5, no_team, true},
+       {"AI Nicole", 0, 4, no_team, true},
+       {"AI Eric", 0, 3, no_team, true},
+       {"AI Matt", 0, 1, no_team, true},
+       {"AI Culin", 0, 0, no_team, true}}},
+     usual_rules,
+     2,
+     {0xe8cebe7da846e4e8,
+      0x9d7982e0e10df041,
+      0x2d6639669820b7b1,
+      0x15490be550ce7c25,
+      0xa9b88b244542fe8c,
+      0x5f112da168d5a2bf}},
+    {"the host in German",
+     "german",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, 0, true}}},
+     usual_rules,
+     0,
+     {0x068cdae7af33583e,
+      0x800e73b90ce0c8c8,
+      0x4f1e49d621077756,
+      0x52df7753294613f2,
+      0x9742041224600f64,
+      0xa1f43b7d709ef738}},
+    {"the host in French",
+     "french",
+     "abnar's terrace",
+     true,
+     {{{"Elsan", 0, 0, 0, true}}},
+     usual_rules,
+     0,
+     {0x23afad4bfe91bb57,
+      0x5fe74f69940cf28a,
+      0x8933f204fc86cc70,
+      0x42bbd846b74e5541,
+      0x9742041224600f64,
+      0xbebc0f2980255a1c}},
+    {"the host in Italian",
+     "italian",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, 0, true}}},
+     usual_rules,
+     0,
+     {0x0a7ddf609a57cda2,
+      0x97229abdb0efccf7,
+      0x4f1e49d621077756,
+      0xdd5317105f8e2ced,
+      0x9742041224600f64,
+      0x28aa6e68d060c0e0}},
+    {"the host in Spanish",
+     "spanish",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, 0, true}}},
+     usual_rules,
+     0,
+     {0x533a320ebe9e2a4f,
+      0x0b562b84c709e522,
+      0x931809007865c170,
+      0x3864be25fd783b01,
+      0x9742041224600f64,
+      0x07a1d0baf0599bf8}},
+};
+
+/// Digests one part of a picture: FNV-1a over its 5-5-5 samples, row by row.
+uint64_t part_digest(
+    const oa::kingdoms::present::surface::Frame& frame, const std::array<int32_t, 4>& part
+) {
+    uint64_t digest = 0xcbf29ce484222325;
+    const auto [left, top, right, bottom] = part;
+    for (int32_t y = top; y < bottom; ++y)
+        for (int32_t x = left; x < right; ++x) {
+            const uint32_t sample = frame.pixels()[y * frame.stride() + x] & 0x7fffU;
+            for (const uint32_t byte : {sample & 0xffU, sample >> 8U})
+                digest = (digest ^ byte) * 0x100000001b3;
+        }
+    return digest;
+}
+
+/// The network room looks as the original game's does in each state, for the host and for a guest.
+void room_pictures_match(const fs::path& folder) {
+    namespace setup = oa::kingdoms::ui::screens_skirmish;
+    std::ostringstream log;
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    // A scripted match uses the plain connection screens.
+    game.match_ticks = 1;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    bind_lan(game);
+    fixture::bind_chat_font(game.session, *game.store);
+    fixture::bind_measures(game.session, *game.store);
+    const auto send = [&](const MenuEvent& event) {
+        game.cinema.input.push_back(event);
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    for (const auto kind : {Kind::move, Kind::press, Kind::release})
+        send({kind, 518, 300});
+    for (const auto& picture : room_pictures) {
+        game.options.set_text("InterfaceOptions", "Language", picture.language);
+        show_interface_language(game);
+        game.computer_names.reset();
+        game.lan = std::make_unique<LanRoom>(picture.hosting, log);
+        auto& room = *game.lan;
+        LoadProbe::arm(room, picture.hosting ? 1 : 2, picture.hosting ? 2 : 1);
+        oa::kingdoms::KingdomsMatchSettings rules{};
+        for (const std::string_view rule :
+             {"MapScript",
+              "LineOfSight",
+              "Mapping",
+              "MonarchDeath",
+              "StartLocations",
+              "CheatCodes",
+              "CrusadesBalance"})
+            OA_CHECK(
+                setup::change_rule(
+                    rules, rule, std::ranges::find(picture.ticked, rule) != picture.ticked.end()
+                )
+            );
+        for (uint8_t seat = 0; seat < picture.seats.size(); ++seat) {
+            const auto& shown = picture.seats[seat];
+            auto& player = LoadProbe::game(room).players[seat];
+            auto& info = LoadProbe::info(room, seat);
+            player.occupied = shown.name != nullptr;
+            player.player_info = seat + 1U;
+            if (shown.name == nullptr)
+                continue;
+            std::ranges::fill(player.name, '\0');
+            std::ranges::copy(std::string_view(shown.name), player.name);
+            info.host = (seat == 0) == picture.hosting;
+            info.side = shown.side;
+            info.colour = shown.colour;
+            oa::kingdoms::sim::core::phases::info_alliance_mark(info).mark = shown.team;
+            constexpr uint8_t ready = 0x20;
+            info.session_flags = shown.ready ? ready : 0;
+            info.unit_modulus_low = 150;
+            std::ranges::fill(info.map_name, '\0');
+            std::ranges::copy(picture.map, info.map_name);
+            store_settings(info, rules);
+        }
+        constexpr std::array<std::array<std::string_view, 2>, 2> said{
+            {{"Elsin:", "Will Aramon hold tonight?"},
+             {"Kirenna:", "It will, and longer than you think"}}
+        };
+        game.room_lines.clear();
+        for (const auto& [name, words] : std::span(said).first(picture.lines)) {
+            auto& line = game.room_lines.emplace_back();
+            line.speaker = name;
+            line.text = words;
+        }
+        OA_CHECK(runtime_calls::open_room(game));
+        send({Kind::move, 300, 408});
+        if (!game.problem.empty())
+            std::cerr << picture.state << ": " << game.problem << '\n';
+        for (size_t part = 0; part < picture_parts.size(); ++part) {
+            const auto digest = part_digest(*game.composed, picture_parts[part]);
+            if (digest != picture.digests[part])
+                std::cerr << "The room with " << picture.state << " differs in part " << part
+                          << ": " << std::hex << digest << std::dec << '\n';
+            OA_CHECK(digest == picture.digests[part]);
+        }
+    }
+}
+
 #if defined(__linux__)
+/// A guest whose host leaves is told so over the room, in a box that is the original's to the
+/// pixel. The answer leads to the game list.
+void host_leaves(const fs::path& folder) {
+    const auto address = tests::loopback_address;
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    bind_lan(game);
+    fixture::bind_chat_font(game.session, *game.store);
+    fixture::bind_measures(game.session, *game.store);
+    const auto send = [&](const MenuEvent& event) {
+        game.cinema.input.push_back(event);
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    for (const auto kind : {Kind::move, Kind::press, Kind::release})
+        send({kind, 518, 300});
+    std::ostringstream host_log, guest_log;
+    std::atomic<bool> leave{};
+    std::thread hosting([&] {
+        LanRoom host(true, host_log);
+        OA_CHECK(host.name("Elsin", "Leaving") && host.addresses(address(89), ""));
+        std::string error = host.connect();
+        while (error.empty() && !leave) {
+            error = host.poll(true);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    });
+    game.lan = std::make_unique<LanRoom>(false, guest_log);
+    auto& guest = *game.lan;
+    OA_CHECK(guest.name("Kirenna", "Leaving") && guest.addresses(address(88), address(89)));
+    for (int attempt = 0; attempt < 40 && !guest.selection(); ++attempt)
+        OA_CHECK(guest.search().empty());
+    OA_CHECK(guest.selection() != nullptr && guest.connect().empty());
+    game.headless = false;
+    const auto until = [&](auto done) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (!done() && std::chrono::steady_clock::now() < deadline) {
+            (void)runtime_calls::poll_room(game);
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return done();
+    };
+    OA_CHECK(until([&] { return guest.stage() == LanStage::seated; }));
+    OA_CHECK(runtime_calls::open_room(game) && game.room_open());
+    leave = true;
+    hosting.join();
+    OA_CHECK(until([&] { return game.requester != nullptr; }));
+    OA_CHECK(game.lan && game.lan->creator_left());
+    send({Kind::move, 115, 117});
+    const auto digest = part_digest(*game.composed, {80, 145, 560, 344});
+    if (digest != 0x7ede9b03acf853a8)
+        std::cerr << "The box differs: " << std::hex << digest << std::dec << '\n'
+                  << host_log.str() << guest_log.str();
+    OA_CHECK(digest == 0x7ede9b03acf853a8);
+    for (const auto kind : {Kind::move, Kind::press, Kind::release})
+        send({kind, 500, 310});
+    OA_CHECK(!game.requester && !game.lan && !game.room_open());
+    OA_CHECK(game.oa_screens->screen_id() == "selectgame");
+}
+
 /// Hosts from the menus. The host is alone in the room and it is the room all the
 /// same: their own row, seven empty ones, one label for each thing, and a chat
 /// list that shows what they say.
@@ -1317,6 +1813,46 @@ void lone_room(const fs::path& folder) {
             if (words(controls[a]) && words(controls[b]))
                 OA_CHECK(controls[a].x != controls[b].x || controls[a].y != controls[b].y);
         }
+    // Play waits for somebody to join.
+    const auto field = [&](std::string_view name, std::size_t at = 0) {
+        for (const auto& control : game.panel_root.children)
+            if (control.name.text == name && at-- == 0)
+                return &control;
+        return static_cast<const oa::formats::gui::Widget*>(nullptr);
+    };
+    namespace face = oa::kingdoms::ui::gui::toolkit_ops::face;
+    OA_CHECK(field("Play")->state == face::disabled);
+    // A press on an empty row seats a computer player, the next closes the row and the next
+    // opens it again.
+    click(115, 94);
+    OA_CHECK(shown("PlayerName")[1].starts_with("AI ") && shown("PlayerSide").size() == 2);
+    OA_CHECK(field("PlayerReady", 1)->state == face::checked_up);
+    OA_CHECK(field("PlayerName", 1)->help.text.text == "Local AI");
+    OA_CHECK(field("PlayerName", 2)->help.text.text == "Select player or AI");
+    OA_CHECK(field("Play")->state == face::disabled);
+    click(115, 94);
+    OA_CHECK(shown("PlayerName")[1] == "Blocked" && shown("PlayerSide").size() == 1);
+    click(115, 94);
+    OA_CHECK(shown("PlayerName")[1] == "Empty");
+    // Each setting's box turns its setting and shows it.
+    constexpr std::array<std::string_view, 6> boxes{
+        "LineOfSight", "Mapping", "MonarchDeath", "StartLocations", "CheatCodes", "CrusadesBalance"
+    };
+    for (std::size_t box = 0; box < boxes.size(); ++box) {
+        const auto ticked = [&] {
+            return oa::kingdoms::ui::screens_skirmish::rule_ticked(
+                game.lan->settings(), boxes[box]
+            );
+        };
+        const auto before = ticked();
+        for (const bool turned : {true, false}) {
+            click(565, 94 + 22 * static_cast<int>(box));
+            OA_CHECK(ticked() == (*before != turned));
+            OA_CHECK(
+                field(boxes[box])->state == (*ticked() ? face::checked_up : face::unchecked_up)
+            );
+        }
+    }
     // The host turns their own colour and side, and reads their own words.
     const auto colour = game.lan->info(0).colour;
     click(304, 70);
@@ -1324,12 +1860,7 @@ void lone_room(const fs::path& folder) {
     click(231, 70);
     OA_CHECK(shown("PlayerSide") == std::vector<std::string>{"Taros"});
     type("anybody\r");
-    for (const auto& list : controls)
-        if (list.name.text == "UserChat")
-            OA_CHECK(
-                list.children.size() == 1 &&
-                list.children.front().texts.front().text.text == "ada: anybody"
-            );
+    OA_CHECK(talk(game.panel_root) == std::vector<std::string>{"ada: anybody"});
     OA_CHECK(shown("UserChat").size() == 1);
     // A ping that changes is written over the old one, and nothing else is drawn anew.
     const auto before = *game.frame;
@@ -1632,8 +2163,10 @@ int main(int argc, char** argv) {
     network_room(folder, false);
     network_room(folder, true, true);
     network_room(folder, false, true);
+    room_pictures_match(folder);
 #if defined(__linux__)
     lone_room(folder);
+    host_leaves(folder);
 #endif
     room(folder, argc == 3 && std::string_view(argv[1]) == "--capture" ? argv[2] : "");
     modal(folder, scratch);

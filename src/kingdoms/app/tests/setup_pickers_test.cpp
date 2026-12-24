@@ -123,14 +123,7 @@ struct World {
         OA_CHECK(runtime.skirmish->open(setup::Page::room));
         // The desktop the room's own controls and the battle take input from.
         runtime.menu = std::make_shared<app::MenuInput>(
-            runtime.skirmish->panel(),
-            nullptr,
-            nullptr,
-            runtime.sound.get(),
-            false,
-            std::string_view{},
-            std::string_view{},
-            true
+            runtime.skirmish->panel(), nullptr, nullptr, runtime.sound.get(), false, true
         );
         runtime.menu->bind_skirmish(runtime.setup_battle->rules);
         runtime.in_setup = true;
@@ -193,7 +186,7 @@ void mutators_are_chosen(World& world) {
     auto& runtime = world.runtime;
     runtime.no_mutators = true;
     world.open_room();
-    OA_CHECK(stands_at(world.find("oa.mutators"), 456, 4, 160, 22));
+    OA_CHECK(stands_at(world.find("oa.mutators"), 444, 2, 140, 18));
     // No brain is installed, so no seat has a choice to offer.
     OA_CHECK(!world.find("oa.brain.1"));
 

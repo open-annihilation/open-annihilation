@@ -27,12 +27,12 @@ def key(code, scan):
 
 
 def inputs(folder, role, battle):
-    """Play an Opponent, then Host Game and Play, or Update, Join and Play; then battle steps."""
+    """Play an Opponent, then Host Game and Play, or Update, Join and the lamp; then battle steps."""
     buttons = [(518, 300)]
     if role == "host":
         buttons += [(495, 435), (560, 430)]
     else:
-        buttons += [(212, 389), (558, 430), (560, 430)]
+        buttons += [(212, 389), (558, 430), (76, 72)]  # Update, Join, the lamp
     steps = [dict(frame=frame, events=click(x, y)) for frame, (x, y) in enumerate(buttons, 2)]
     script = folder / f"{role}.json"
     script.write_text(json.dumps({

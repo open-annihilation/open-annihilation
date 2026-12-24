@@ -117,10 +117,25 @@ std::vector<std::string> last_roster(const std::string& log) {
     return rows;
 }
 
+/// Holds a room open until every room is done: the rooms that stay settle again without
+/// the one that closes.
+struct LeaveTogether {
+    std::latch& done;
+
+    ~LeaveTogether() { done.arrive_and_wait(); }
+};
+
 /// Polls one room until every room has settled with all four players.
-void play(Machine& machine, std::size_t index, const std::string& host, std::atomic<bool>& stop) {
+void play(
+    Machine& machine,
+    std::size_t index,
+    const std::string& host,
+    std::atomic<bool>& stop,
+    std::latch& done
+) {
     const bool hosting = index == 0;
     LanRoom room(hosting, machine.log);
+    const LeaveTogether leave{done};
     if (!room.name(names[index], "Quartet") ||
         !room.addresses(machine.address, hosting ? "" : host)) {
         stop_with(machine, "could not set the names or addresses");
@@ -146,10 +161,6 @@ void play(Machine& machine, std::size_t index, const std::string& host, std::ato
     bool toggled = false;
     while (!stop) {
         if (auto error = room.poll(true); !error.empty()) {
-            // Once the check is over, the rooms close one by one and the
-            // others see their players leave.
-            if (stop)
-                break;
             stop_with(machine, error);
             return;
         }
@@ -250,10 +261,15 @@ void four_players_settle_the_room() {
     }
     std::atomic<bool> stop{};
     std::vector<std::thread> threads;
-    threads.emplace_back(play, std::ref(machines[0]), 0, machines[0].address, std::ref(stop));
+    std::latch done(static_cast<std::ptrdiff_t>(players));
+    threads.emplace_back(
+        play, std::ref(machines[0]), 0, machines[0].address, std::ref(stop), std::ref(done)
+    );
     std::this_thread::sleep_for(std::chrono::seconds(1));
     for (std::size_t i = 1; i < players; ++i) {
-        threads.emplace_back(play, std::ref(machines[i]), i, machines[0].address, std::ref(stop));
+        threads.emplace_back(
+            play, std::ref(machines[i]), i, machines[0].address, std::ref(stop), std::ref(done)
+        );
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
     }
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(90);
@@ -1075,6 +1091,150 @@ void launched_room_waits_for_its_players() {
     live = {};
 }
 
+/// A host changes its room before anybody has joined, and the first guest finds it so.
+void a_lone_host_sets_up_its_room() {
+    using oa::kingdoms::app::RowClick;
+    using oa::kingdoms::ui::screens_skirmish::ComputerNames;
+    const auto address = oa::kingdoms::app::tests::loopback_address;
+    std::ostringstream host_log, guest_log;
+    std::optional<LanRoom> hosted(std::in_place, true, host_log);
+    std::optional<LanRoom> joined(std::in_place, false, guest_log);
+    auto& host = *hosted;
+    auto& guest = *joined;
+    ComputerNames names;
+    OA_CHECK(host.name("Ada", "Alone") && guest.name("Join", "Alone"));
+    OA_CHECK(host.addresses(address(95), "") && guest.addresses(address(96), address(95)));
+    OA_CHECK(host.connect().empty());
+    // A press on an empty row seats a computer player, one on that closes the row and one on
+    // a closed row opens it.
+    OA_CHECK(host.click_name(1, names) == RowClick::changed);
+    OA_CHECK(host.computer(1) && host.own_seat(1) && host.game().player_count == 2);
+    OA_CHECK(!host.may_start());
+    OA_CHECK(host.click_name(1, names) == RowClick::changed);
+    OA_CHECK(host.closed(1) && !host.computer(1) && host.game().player_count == 1);
+    OA_CHECK(host.click_name(1, names) == RowClick::changed);
+    OA_CHECK(!host.closed(1) && host.game().player_count == 1);
+    // Row 1 is closed again and row 2 has a computer player when the guest comes.
+    OA_CHECK(host.click_name(1, names) == RowClick::changed);
+    OA_CHECK(host.click_name(1, names) == RowClick::changed);
+    OA_CHECK(host.click_name(2, names) == RowClick::changed);
+    OA_CHECK(host.closed(1) && host.computer(2));
+    const auto sight = host.settings().los_on;
+    OA_CHECK(host.choose_rule("LineOfSight", sight == 0).empty());
+    OA_CHECK((host.settings().los_on != 0) == (sight == 0));
+
+    std::mutex host_turn;
+    std::atomic<bool> stop{};
+    std::string host_error;
+    std::thread pump([&] {
+        while (!stop) {
+            {
+                const std::scoped_lock turn(host_turn);
+                if (host_error.empty())
+                    host_error = host.poll(true);
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+    });
+    std::string guest_error;
+    for (int attempt = 0; attempt < 20 && !guest.selection(); ++attempt)
+        guest_error = guest.search();
+    OA_CHECK(guest.selection() != nullptr && guest.name_player("Bea"));
+    if (guest.selection() && guest_error.empty())
+        guest_error = guest.connect();
+    const auto settles = [&](LanRoom& guest, uint32_t players) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (guest_error.empty() && std::chrono::steady_clock::now() < deadline) {
+            guest_error = guest.poll(true);
+            {
+                const std::scoped_lock turn(host_turn);
+                if (host.stage() == LanStage::seated && guest.stage() == LanStage::seated &&
+                    host.game().player_count == players && guest.game().player_count == players)
+                    return true;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return false;
+    };
+    const bool settled = settles(guest, 3);
+    // The host opens the row again and fills the room, then gives one row up. A guest can
+    // take that one for a computer player of its own.
+    const auto host_clicks = [&](uint8_t seat) {
+        const std::scoped_lock turn(host_turn);
+        return host.click_name(seat, names) == RowClick::changed;
+    };
+    ComputerNames guest_names;
+    bool filled = settled;
+    if (settled) {
+        OA_CHECK(host_clicks(1));
+        uint32_t players = 3;
+        for (const uint8_t seat : {1, 4, 5, 6, 7}) {
+            OA_CHECK(host_clicks(seat));
+            filled = filled && settles(guest, ++players);
+        }
+        OA_CHECK(filled && host_clicks(7) && settles(guest, 7));
+        OA_CHECK(host_clicks(7));
+        uint8_t row = 0;
+        while (row < OA_KINGDOMS_PLAYER_COUNT && guest.game().players[row].occupied)
+            ++row;
+        filled = guest.click_name(row, guest_names) == RowClick::changed && settles(guest, 8);
+        OA_CHECK(guest.own_seat(row));
+    }
+    // The guest leaves with its computer player. The host keeps its room, its own computer
+    // players and its settings, and the next guest takes the row.
+    OA_CHECK(host.computer(2) && host.player_name(3) == "Bea" && !host.may_start());
+    int computers = 0;
+    for (uint8_t seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat)
+        computers += guest.computer(seat);
+    OA_CHECK(computers == 6);
+    OA_CHECK((guest.settings().los_on != 0) == (sight == 0));
+    joined.reset();
+    const auto alone = [&] {
+        const std::scoped_lock turn(host_turn);
+        return host.stage() == LanStage::waiting || !host_error.empty();
+    };
+    for (int wait = 0; wait < 2000 && !alone(); ++wait)
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    {
+        const std::scoped_lock turn(host_turn);
+        OA_CHECK(host_error.empty() && host.stage() == LanStage::waiting);
+        OA_CHECK(host.game().player_count == 6 && !host.may_start());
+        OA_CHECK(!host.game().players[3].occupied && !host.closed(3));
+        OA_CHECK(host.computer(1) && host.computer(6) && !host.computer(7));
+        OA_CHECK((host.settings().los_on != 0) == (sight == 0));
+    }
+    joined.emplace(false, guest_log);
+    guest_error.clear();
+    OA_CHECK(guest.name("Join", "Alone") && guest.addresses(address(96), address(95)));
+    for (int attempt = 0; attempt < 20 && !guest.selection(); ++attempt)
+        guest_error = guest.search();
+    OA_CHECK(guest.selection() != nullptr && guest.name_player("Cyd"));
+    if (guest.selection() && guest_error.empty())
+        guest_error = guest.connect();
+    const bool again = settles(guest, 7);
+    OA_CHECK(again && host.player_name(3) == "Cyd");
+    stop = true;
+    pump.join();
+    if (!settled || !filled || !again)
+        std::fprintf(
+            stderr,
+            "host '%s', guest '%s'\n%s\n%s\n",
+            host_error.c_str(),
+            guest_error.c_str(),
+            host_log.str().c_str(),
+            guest_log.str().c_str()
+        );
+    OA_CHECK(settled && filled);
+    // A host who leaves ends the room for its guest.
+    hosted.reset();
+    guest_error.clear();
+    for (int wait = 0; wait < 2000 && guest_error.empty(); ++wait) {
+        guest_error = guest.poll(true);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    OA_CHECK(!guest_error.empty() && guest.creator_left());
+}
+
 /// Both players of a room seat computer players. Each machine runs its own, and
 /// every machine sees the same four players, in two groups, one for each machine.
 ///
@@ -1685,6 +1845,7 @@ int main() {
     launched_room_waits_for_its_players();
     a_listed_game_shows_its_new_map();
     four_players_settle_the_room();
+    a_lone_host_sets_up_its_room();
     two_players_seat_computers();
     guest_announces_the_advertised_address();
     rooms_say_what_they_play();

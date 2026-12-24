@@ -448,20 +448,12 @@ bool compose_menu(Runtime& runtime) {
         using Kind = oa::formats::gui::Kind;
         for (auto& child : shown.children) {
             // Faces with their own caption use the same font layout as a label.
+            if (child.kind == Kind::stage_button)
+                child.x += stage_caption_inset;
             if (!child.font.name.text.empty() && child.name.text != "PlayerColor")
                 child.kind = Kind::static_widget;
             else
                 child.kind = Kind::window;
-        }
-    }
-    if (runtime.choosing_map()) {
-        auto& frame = *runtime.composed;
-        const auto& choices = runtime.map_list;
-        int32_t row = choices.first_visible;
-        for (const auto& field : shown.children) {
-            if (!same_name(field.name.text, "MapName") || row++ != choices.selection)
-                continue;
-            highlight_row(frame, choices.window.left, choices.window.width, field);
         }
     }
     auto drawn = draw_controls(
@@ -484,11 +476,6 @@ bool compose_menu(Runtime& runtime) {
         if (!runtime.oa_screens->modal())
             return true;
     }
-    if (runtime.map_picture) {
-        for (const auto& field : shown.children)
-            if (same_name(field.name.text, "MapView"))
-                runtime.map_picture->draw(*runtime.composed, field);
-    }
     if (!draw_chooser(runtime, *runtime.composed))
         return false;
     if (!battle_dialog && (setup_visible(runtime) || runtime.in_setup || runtime.in_multiplayer) &&
@@ -497,6 +484,11 @@ bool compose_menu(Runtime& runtime) {
     if (runtime.playback_menu && runtime.dialog == Destination::pause &&
         !grey_diplomacy(runtime, shown))
         return false;
+    if (!setup_buttons(runtime).empty())
+        if (auto problem = draw_room_mutators(runtime, *runtime.composed); !problem.empty()) {
+            fail(runtime, std::move(problem));
+            return false;
+        }
     if (!runtime.chooser && runtime.destination == menu::Destination::none)
         runtime.oa_screens->draw(*runtime.composed);
     return true;

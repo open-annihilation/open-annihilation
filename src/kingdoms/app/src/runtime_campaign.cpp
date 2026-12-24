@@ -297,13 +297,6 @@ bool choose_row(
     if (event.kind == MenuEvent::Kind::press) {
         int32_t row = list.first_visible;
         for (const auto& field : runtime.panel_root.children) {
-            if (runtime.choosing_map() && event.x >= field.x && event.x - field.x < field.width &&
-                event.y >= field.y && event.y - field.y < field.height) {
-                if (same_name(field.name.text, "incbutton"))
-                    --selected;
-                if (same_name(field.name.text, "decbutton"))
-                    ++selected;
-            }
             if (!same_name(field.name.text, label))
                 continue;
             if (event.x >= list.window.left && event.x - list.window.left < list.window.width &&

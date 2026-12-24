@@ -650,6 +650,7 @@ RowList::RowList(Widget& root, std::size_t place, std::size_t more, int32_t limi
     list.first_visible = box.first_row;
     list.selection = box.selection;
     list.last_visible = box.last_row;
+    list.rows_at_bottom = static_cast<uint8_t>(box.rows_at_bottom != 0);
 }
 
 KingdomsWindow& RowList::row(int32_t index) {

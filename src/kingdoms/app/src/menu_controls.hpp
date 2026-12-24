@@ -81,6 +81,8 @@ scale_menu_picture(const present::blit::Picture& picture, int32_t width, int32_t
 
 /// The picture file that holds the pointer's cursor.
 inline constexpr std::string_view cursor_file = "cursors.gaf";
+/// How far right of its place a stage button, such as a seat's team, writes its caption.
+inline constexpr int32_t stage_caption_inset = 5;
 
 /// The sequence of cursor_file the resting pointer shows.
 inline constexpr std::string_view cursor_sequence = "cursornormal";

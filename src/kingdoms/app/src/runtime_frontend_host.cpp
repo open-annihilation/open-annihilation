@@ -158,16 +158,8 @@ void bind_caller(Runtime& runtime) {
                 runtime.player_profiles.current
             };
     }
-    runtime.menu = std::make_unique<MenuInput>(
-        root,
-        nullptr,
-        nullptr,
-        runtime.sound.get(),
-        false,
-        std::string_view{},
-        std::string_view{},
-        true
-    );
+    runtime.menu =
+        std::make_unique<MenuInput>(root, nullptr, nullptr, runtime.sound.get(), false, true);
 }
 
 } // namespace runtime_calls

@@ -132,12 +132,12 @@ def install_mutator(user):
 
 
 def inputs(folder, role):
-    """Play an Opponent, then Host Game and Play, or Update, Join and Play."""
+    """Play an Opponent, then Host Game and Play, or Update, Join and the lamp."""
     buttons = [(518, 300)]
     if role == "host":
         buttons += [(495, 435), (560, 430)]
     else:
-        buttons += [(212, 389), (558, 430), (560, 430)]
+        buttons += [(212, 389), (558, 430), (76, 72)]  # Update, Join, the lamp
     steps = []
     for frame, (x, y) in enumerate(buttons, 2):
         events = [dict(kind=kind, x=x, y=y) for kind in ("pointer_move", "button_down", "button_up")]

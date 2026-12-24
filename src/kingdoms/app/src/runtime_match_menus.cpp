@@ -26,27 +26,12 @@ bool open_panel(
     }
     runtime.single_player = std::string_view(name) == "f2menusingleplayer";
     runtime.in_setup = false;
-    runtime.map_picture.reset();
-    runtime.viewing_map = same_name(name, "viewmap");
-    const bool choosing_map = same_name(name, "choosemap");
-    const bool map_dialog = choosing_map || runtime.viewing_map;
     const bool address = same_name(name, "entertcpipaddress");
-    if (!map_dialog && !address)
+    if (!address)
         runtime.lan_background.reset();
-    const bool opening = !runtime.lan_background && (map_dialog || address);
-    if (opening)
+    else if (!runtime.lan_background)
         runtime.lan_background = runtime.composed;
-    if (opening && choosing_map) {
-        const auto& maps = runtime.room_maps;
-        const auto current = std::ranges::find_if(maps, [&](const auto& item) {
-            return same_name(item, runtime.lan->host_info().map_name);
-        });
-        runtime.map_list = {};
-        runtime.map_list.item_count = static_cast<int32_t>(maps.size());
-        if (current != maps.end())
-            runtime.map_list.selection = static_cast<int32_t>(current - maps.begin());
-    }
-    runtime.in_room = map_dialog || same_name(name, room_panel(runtime));
+    runtime.in_room = same_name(name, room_panel(runtime));
     runtime.in_multiplayer = runtime.in_room || address || same_name(name, "selectgame");
     if (runtime.in_multiplayer && !prepare_captions(runtime))
         return false;
@@ -55,14 +40,6 @@ bool open_panel(
         show_listing(runtime);
     if (runtime.in_room && !prepare_setup(runtime))
         return false;
-    if (map_dialog)
-        runtime.map_picture.emplace().read(
-            *runtime.store,
-            runtime.viewing_map ? std::string(runtime.lan->host_info().map_name)
-                                : runtime.room_maps.at(runtime.map_list.selection),
-            runtime.played_side(),
-            runtime.user_folder
-        );
     if (!runtime.in_multiplayer && next == Destination::pause && runtime.binding &&
         runtime.pause_mode == SaveMode::multiplayer && !runtime.binding->control_enabled()) {
         for (auto& widget : runtime.panel_root.children) {
@@ -106,25 +83,15 @@ bool open_panel(
     }
     if (!runtime.covered_menu)
         runtime.covered_menu = std::move(runtime.menu);
-    if (map_dialog)
-        runtime.menu = std::make_unique<MenuInput>(
-            runtime.panel_root,
-            nullptr,
-            nullptr,
-            runtime.sound.get(),
-            false,
-            runtime.lan->host_info().map_name,
-            runtime.viewing_map ? std::string_view{}
-                                : std::string_view(runtime.room_maps.at(runtime.map_list.selection))
-        );
-    else
-        runtime.menu =
-            std::make_unique<MenuInput>(runtime.panel_root, nullptr, nullptr, runtime.sound.get());
+    runtime.menu =
+        std::make_unique<MenuInput>(runtime.panel_root, nullptr, nullptr, runtime.sound.get());
     // The room of an online battle is drawn on every frame, and its caret blinks.
     if (runtime.in_room && !runtime.war_room_launch_active)
         runtime.menu->hold_caret();
     if (!runtime.room_typed.empty())
         runtime.menu->set_chat(runtime.room_typed, {});
+    if (runtime.room_open())
+        runtime.menu->bind_room_rules();
     if (address) {
         if (!runtime.lan) {
             runtime.lan = std::make_unique<LanRoom>(false, std::cout);
@@ -180,7 +147,6 @@ void close_panel(Runtime& runtime) {
         runtime.story.reset();
         runtime.in_setup = false;
         runtime.playable_sides.clear();
-        runtime.map_list = {};
         runtime.lan_background.reset();
         runtime.in_multiplayer = false;
         runtime.in_room = false;

@@ -196,6 +196,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         drop_message(runtime);
         if (runtime.showing_battle)
             return true;
+        if (runtime.lan && runtime.lan->creator_left() &&
+            runtime.lan->stage() < LanStage::starting) {
+            leave_panel(runtime);
+            return true;
+        }
         return runtime.menu->handle(pointer);
     }
     // A held Escape takes back one thing, and never closes the menu it opened.
@@ -394,8 +399,6 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (runtime.story)
         return adventure_input(runtime, event);
     const bool panel = runtime.in_multiplayer;
-    if (runtime.choosing_map() && choose_row(runtime, runtime.map_list, "MapName", event))
-        return open_panel(runtime, "choosemap");
     const bool chatting = runtime.room_open();
     const bool room_line = runtime.in_room && runtime.menu->chatting();
     const bool typing = (runtime.opponents || chatting) && event.key >= ' ' && event.key <= '~';
@@ -653,11 +656,6 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             runtime.lan.reset();
             return connect_room(runtime, MenuAction::refresh);
         }
-        if (runtime.choosing_map()) {
-            if (auto error = runtime.lan->choose_map(runtime.menu->take_choice()); !error.empty())
-                return connection_error(runtime, std::move(error));
-            return open_room(runtime);
-        }
         if ((runtime.covered_menu || runtime.paused) && !panel)
             return follow_dialog(runtime, "Ok") || changed;
         break;
@@ -697,6 +695,17 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return open_room(runtime);
         }
         break;
+    case MenuAction::room_rule:
+        if (runtime.in_room && runtime.lan) {
+            const auto rule = runtime.menu->take_choice();
+            const auto ticked = setup::rule_ticked(runtime.lan->settings(), rule);
+            if (!ticked)
+                break;
+            if (auto error = runtime.lan->choose_rule(rule, !*ticked); !error.empty())
+                return connection_error(runtime, std::move(error));
+            return open_room(runtime);
+        }
+        break;
     case MenuAction::player_colour:
         if (runtime.in_room && runtime.lan) {
             const auto row = runtime.menu->action_row();
@@ -727,17 +736,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 std::cout << "Kingdoms war room launch: the host pressed Play\n" << std::flush;
             return true;
         }
-        [[fallthrough]];
+        break;
     case MenuAction::toggle_ready:
         if (runtime.in_room && !runtime.lan->info(runtime.lan->game().local_seat).host &&
-            (runtime.lan->stage() == LanStage::seated ||
-             (action == MenuAction::toggle_ready && runtime.lan->stage() == LanStage::ready))) {
+            (runtime.lan->stage() == LanStage::seated || runtime.lan->stage() == LanStage::ready)) {
             if (auto error = runtime.lan->toggle_guest_ready(); !error.empty())
                 return connection_error(runtime, std::move(error));
             if (runtime.war_room_launch_active)
-                std::cout << "Kingdoms war room launch: the guest pressed "
-                          << (action == MenuAction::play ? "Play" : "Ready") << '\n'
-                          << std::flush;
+                std::cout << "Kingdoms war room launch: the guest pressed Ready\n" << std::flush;
             return open_room(runtime);
         }
         break;
@@ -753,10 +759,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (runtime.in_multiplayer && !runtime.in_room && same_name(choice, "EnterTCPIPAddress") &&
         (!runtime.lan || runtime.lan->stage() < LanStage::waiting))
         return open_panel(runtime, "entertcpipaddress") || changed;
-    if (runtime.in_room && same_name(choice, "Map") && runtime.lan->may_choose_map())
-        return open_panel(runtime, "choosemap") || changed;
-    if (runtime.in_room && same_name(choice, "ViewMap") && !runtime.lan->may_choose_map())
-        return open_panel(runtime, "viewmap") || changed;
+    if (runtime.in_room && same_name(choice, runtime.lan->may_choose_map() ? "Map" : "ViewMap"))
+        return open_room_map(runtime) || changed;
     if (covering && !runtime.binding && !runtime.showing_battle && !runtime.story &&
         (choice == "LoadGame" || choice == "SaveGame")) {
         open_chooser(runtime, choice);

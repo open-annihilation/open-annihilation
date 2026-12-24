@@ -2033,7 +2033,7 @@ void walk_map(Walk& path) {
     OA_CHECK(path.setup.selection() == "Abnar's Terrace");
     namespace app = oa::kingdoms::app;
     const auto move = [&](int32_t key) {
-        app::MenuInput menu(path.setup.panel(), nullptr, nullptr, nullptr, false, {}, {}, true);
+        app::MenuInput menu(path.setup.panel(), nullptr, nullptr, nullptr, false, true);
         const app::MenuEvent event{app::MenuEvent::Kind::key, 0, 0, key};
         return path.setup.navigate_maps([&](oa::kingdoms::KingdomsListBox& list) {
             return menu.navigate_list(list, event, false);

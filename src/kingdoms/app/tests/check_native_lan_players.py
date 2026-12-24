@@ -129,7 +129,7 @@ def problem_of(paths, killed):
     heir = str(max(ids))
     if not killed and not REMOVED.search(texts[0]):
         return "the host left without the end of its monarch"
-    gone = int(LOCAL.search(guests[0])[2]).to_bytes(4, "little").hex()
+    gone = int(LOCAL.search(texts[0])[1]).to_bytes(4, "little").hex()
     left = re.compile(f"^Kingdoms sent frame [0-9a-f]{{8}}[0-9a-f]*19{gone}{SILENT if killed else LEFT}", re.M)
     for path, text, own in zip(paths[1:], guests, ids):
         dropped = DROPPED.findall(text)

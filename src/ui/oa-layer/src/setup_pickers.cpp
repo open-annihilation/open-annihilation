@@ -1741,6 +1741,7 @@ struct SetupButton {
     std::string control{}; ///< the control's name, for automation
     std::string caption{}; ///< its words
     bool brain{};          ///< a seat's brain button; otherwise the Mutators button
+    bool drawn{};          ///< the game draws it
     SetupSeat seat{};      ///< the seat a brain button is for
 
     /// Tells whether two buttons draw and answer alike.
@@ -1751,7 +1752,7 @@ struct SetupButton {
         return place.x == other.place.x && place.y == other.place.y &&
                place.width == other.place.width && place.height == other.place.height &&
                control == other.control && caption == other.caption && brain == other.brain &&
-               seat.slot == other.seat.slot;
+               drawn == other.drawn && seat.slot == other.seat.slot;
     }
 };
 
@@ -1897,6 +1898,7 @@ class SetupButtonsScreen final : public LayerScreen {
             const SetupButton& button = buttons_[index];
             const kit::ControlId id = static_cast<kit::ControlId>(index + 1);
             const kit::Rect at = frame_to_points(view_, button.place);
+            const kit::Rect place{at.x - bounds.x, at.y - bounds.y, at.width, at.height};
             kit::ButtonLook look;
             look.caption = button.caption;
             // The room's Mutators button stands on the panel's own picture.
@@ -1907,13 +1909,10 @@ class SetupButtonsScreen final : public LayerScreen {
             }
             look.hovered = interaction_.hovered == id;
             look.held = interaction_.pressed == id && interaction_.hovered == id;
-            kit::add_button(
-                list,
-                {at.x - bounds.x, at.y - bounds.y, at.width, at.height},
-                look,
-                id,
-                button.control
-            );
+            kit::add_button(list, place, look, id, button.control);
+            // The game's own picture of it stands there; the layer keeps the control.
+            if (button.drawn)
+                list.items.pop_back();
         }
         return list;
     }
@@ -2070,6 +2069,7 @@ void keep_setup_pickers(OaLayer& layer) {
         if (shown.mutators_button.width > 0 && shown.mutators_button.height > 0) {
             SetupButton button;
             button.place = shown.mutators_button;
+            button.drawn = shown.mutators_drawn;
             button.control = std::string(setup_mutators_control);
             button.caption = std::string(oa::data::languages::interface_text(kMutatorsWords));
             buttons.push_back(std::move(button));

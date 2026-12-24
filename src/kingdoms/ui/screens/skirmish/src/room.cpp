@@ -17,6 +17,7 @@
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/multiplayer.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room_controls.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/seating.hpp"
 #include "slider.hpp"
 #include "window_store.hpp"
@@ -48,7 +49,6 @@ constexpr uint8_t no_colour = 255;
 constexpr uint8_t ready = 0x20;
 constexpr int32_t unchecked = 3;
 constexpr int32_t checked = 4;
-constexpr int32_t regular_limit = 200;
 constexpr int32_t initial_limit = 150;
 constexpr int32_t initial_opponent = 1;
 constexpr uint32_t skirmish = 2;
@@ -177,6 +177,7 @@ struct Room::State {
     std::string warning{};
     bool bound{};
     bool expansion{};
+    bool network{}; ///< behind a network room's map dialog
 
     explicit State(Battle& match)
         : battle(match), game(match.game), info(match.info), rules(match.rules) {}
@@ -203,22 +204,7 @@ struct Room::State {
         return owner;
     }
 
-    Widget* row(size_t index) {
-        for (auto& group : panel.root->children)
-            if (group.kind == Kind::group_box && group.name.text.size() == 1 &&
-                group.name.text[0] == '0' + static_cast<int>(index) &&
-                find_deep(group, "PlayerName"))
-                return &group;
-        return nullptr;
-    }
-
-    Widget& widget(KingdomsWindow& window) {
-        const auto ref = window_reference(*this, &window);
-        for (size_t i = 0; i < std::size(option_names); ++i)
-            if (menu.options.picture[i] == ref)
-                return *find_deep(*panel.root, option_names[i]);
-        lobby::not_implemented("battle option window");
-    }
+    Widget* row(size_t index) { return seat_row(*panel.root, index); }
 
     static State& get(void* p) { return *static_cast<State*>(p); }
 
@@ -297,32 +283,24 @@ struct Room::State {
         seat_info(slot).colour = next_colour(game, info, slot);
     }
 
-    /// Updates only the row's stage faces and labels, retaining their layout.
+    /// Shows the seat in its row.
     void paint_row(size_t index) {
-        auto& group = *row(index);
         const auto& seat = game.players[index];
         auto& player = seat_info(index);
-        auto& side = *find_deep(group, "PlayerSide");
-        auto& team = *find_deep(group, "PlayerTeam");
-        auto& colour = *find_deep(group, "PlayerColor");
-        set_caption(
-            *find_deep(group, "PlayerName"), seat.occupied ? seat.name : names.label("Empty")
-        );
-        if (auto* ping = find_deep(group, "PlayerPing")) {
-            ping->enabled = seat.occupied != 0;
-            set_caption(*ping, "0");
+        SeatRow shown{
+            .name = seat.occupied ? seat.name : names.label("Empty"),
+            .seated = seat.occupied != 0,
+            .ping = "0",
+            .ready = seat.status == human,
+        };
+        if (shown.seated) {
+            const auto& faction = game.sides[player.side];
+            shown.side = faction.name;
+            shown.logo = faction.nameprefix;
+            shown.colour = player.colour;
+            shown.team = info_alliance_mark(player).mark;
         }
-        if (auto* button = find_deep(group, "PlayerReady")) {
-            button->enabled = seat.occupied != 0;
-            button->state = seat.status == human ? checked : unchecked;
-        }
-        side.enabled = team.enabled = colour.enabled = seat.occupied != 0;
-        if (!seat.occupied)
-            return;
-        const auto& faction = game.sides[player.side];
-        set_caption(side, side_caption(faction.name).c_str());
-        team.state = multiplayer::team_stage_base + info_alliance_mark(player).mark;
-        gui::panel::show_logo(colour, faction.nameprefix, player.colour);
+        show_seat(*row(index), shown);
     }
 
     enum Rule : size_t {
@@ -341,33 +319,9 @@ struct Room::State {
     };
 
     void paint_rules() {
-        frontend::MatchOptionHooks h{};
-        h.context = this;
-        h.store.context = this;
-        h.store.bytes = store().bytes;
-        h.set_state = [](void* p, KingdomsWindow& w, int32_t state) {
-            w.state_index = state;
-            get(p).widget(w).state = state;
-        };
-        h.cheat_picture = [](void*, const KingdomsMatchSettings* settings, const int32_t*) {
-            return settings->allow_cheating;
-        };
-        h.unit_ceiling = battle.unit_ceiling;
-        h.set_range = [](void* p, KingdomsWindow&, int32_t maximum) {
-            get(p).slider.range(maximum);
-        };
-        h.set_position = [](void* p, KingdomsWindow&, int32_t value) {
-            get(p).slider.position(value);
-        };
-        h.set_caption = [](void* p, KingdomsWindow& w, const char* text, int32_t alignment) {
-            auto& label = get(p).widget(w);
-            set_caption(label, text);
-            for (auto& face : label.texts)
-                face.alignment = alignment;
-        };
-        frontend::ui_apply_match_option_widgets(
-            menu.options, 0, 1, rules, seat_info(0), nullptr, 0, h
-        );
+        const auto units = show_rules(*panel.root, rules, battle.unit_ceiling, network);
+        slider.range(units.range);
+        slider.position(units.position);
     }
 
     /// Both room panels start with the same sides and match settings.
@@ -444,6 +398,7 @@ struct Room::State {
                           !find_deep(*group, "PlayerColor")))
                 return false;
         }
+        network = local != nullptr;
         for (size_t i = 0; i < std::size(option_names); ++i) {
             if (i == watching || i == status || (i == script && !local))
                 continue;
@@ -543,27 +498,15 @@ struct Room::State {
         const bool on = value == checked;
         switch (index) {
         case monarch:
-            rules.monarch_death = !on;
-            break;
         case starts:
-            rules.random_start_locations = on;
-            break;
         case mapping:
-            rules.mapping_on = !on;
-            break;
         case sight:
-            rules.los_on = on;
-            break;
         case power:
-            rules.allow_cheating = on;
-            break;
         case slow:
-            rules.option_high = on;
-            if (!on && rules.unit_modulus > regular_limit)
-                rules.unit_modulus = regular_limit;
-            break;
         case balance:
-            rules.crusades_balance = on;
+            (void)change_rule(rules, option_names[index], on);
+            if (index != balance)
+                break;
             if (on)
                 seat_info(0).flags_hi |= OA_KINGDOMS_INFO_HI_CRUSADES;
             else

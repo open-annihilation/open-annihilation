@@ -77,6 +77,7 @@
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
+#include "oa/kingdoms/ui/screens_skirmish/room_controls.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/ui/engine_settings.hpp"
@@ -453,6 +454,13 @@ bool prepare_captions(Runtime& runtime);
 /// Shows the selected instance using the list row and labels from the installed screen.
 void show_listing(Runtime& runtime);
 
+/// Opens the network room's map box over the room: the host chooses a map in it, and a guest
+/// looks at the host's.
+///
+/// @param runtime the run, with the room open
+/// @return false when the box cannot be opened
+bool open_room_map(Runtime& runtime);
+
 /// Lists the maps a network game's host can choose: the installed ones by
 /// name, then the packages by file name, with those other players have sent.
 bool list_room_maps(Runtime& runtime);
@@ -506,6 +514,15 @@ enum class BattleRoom : uint8_t {
 /// @param[out] shown the room's setup
 /// @return false when no battle room shows
 bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown);
+
+/// Draws the Mutators button of the open battle room as the room's own settings are drawn:
+/// its words in the game's letters on a dark ground, and a lamp that is lit while the room
+/// has a mutator.
+///
+/// @param runtime the running session, with a battle room open
+/// @param[in,out] frame the room's picture
+/// @return empty, or why a picture or a font could not be read
+[[nodiscard]] std::string draw_room_mutators(Runtime& runtime, Frame& frame);
 
 /// Returns the mutators of the room shown (GameSurface::chosen_mutators).
 ///
@@ -891,7 +908,7 @@ const char* room_panel(const Runtime& runtime);
 ///         online room ends the launch and shows the War Room instead
 bool open_room(Runtime& runtime);
 
-/// Opens what lies under a map or address dialog.
+/// Opens the game list under the address dialog.
 ///
 /// @param[in,out] runtime the run
 /// @return false when the panel cannot be opened
