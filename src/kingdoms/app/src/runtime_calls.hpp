@@ -755,6 +755,13 @@ bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request)
 /// Takes a message off the screen without an answer when what it covers goes away.
 void drop_message(Runtime& runtime);
 
+/// Tells whether the game this run plays has the Iron Plague.
+///
+/// @param runtime the running session
+/// @return true when its files hold the expansion and no option hides it;
+///     false before the files are open
+[[nodiscard]] bool iron_plague_installed(const Runtime& runtime);
+
 /// Shows the Iron Plague notice once on this main menu when the data is absent.
 void maybe_iron_plague_notice(Runtime& runtime);
 

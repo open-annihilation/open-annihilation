@@ -535,6 +535,8 @@ std::string expansion_download_hint(const Library& library) {
 /// @param base the pending base game
 /// @return the words; empty when every offered arrow can be pressed
 std::string expansion_blocked_hint(const Library& library, std::string_view base) {
+    if (library.inputs.content.fixed)
+        return {};
     for (const bundles::Bundle* bundle : expansions_of(base)) {
         if (holds(library.inputs.content.copied, bundle->id))
             continue;
@@ -866,9 +868,15 @@ ActiveContent active_content(const Library& library) {
     }
     face.read = version.empty() ? face.name : face.name + " · " + version;
 
-    const std::vector<const bundles::Bundle*> expansions = expansions_of(pending.base);
-    const bool pills_on = !stored.locked && !library.inputs.in_match;
-    face.change_enabled = pills_on && !library.inputs.mod_from_command_line;
+    std::vector<const bundles::Bundle*> expansions = expansions_of(pending.base);
+    const bool has_expansions = !expansions.empty();
+    if (stored.fixed)
+        std::erase_if(expansions, [&](const bundles::Bundle* bundle) {
+            return !holds(pending.choice.expansions, bundle->id);
+        });
+    const bool choosable = !stored.locked && !library.inputs.in_match;
+    const bool pills_on = choosable && !stored.fixed;
+    face.change_enabled = choosable && !library.inputs.mod_from_command_line;
     int32_t on_count = 0;
     std::vector<std::string> locked_names;
     face.pills.reserve(expansions.size());
@@ -901,6 +909,7 @@ ActiveContent active_content(const Library& library) {
         else
             pill.text = bundle_name(text, bundle->id);
         pill.enabled = pills_on;
+        pill.fixed = stored.fixed;
         if (!copied && !on)
             set_download_arrow(pill, library, offer, pills_on);
         if (locked_by_command_line(library, pending, bundle->id)) {
@@ -917,7 +926,9 @@ ActiveContent active_content(const Library& library) {
 
     if (expansions.empty()) {
         face.expansions_heading = std::string(shown(text, words::active_heading_expansions));
-        face.hint = std::string(shown(text, words::active_no_expansions));
+        face.hint = std::string(
+            shown(text, has_expansions ? words::active_none_installed : words::active_no_expansions)
+        );
     } else {
         const std::string on_text = std::to_string(on_count);
         const std::string count_text = std::to_string(static_cast<int32_t>(expansions.size()));
@@ -952,6 +963,8 @@ ActiveContent active_content(const Library& library) {
         const std::string blocked = expansion_blocked_hint(library, pending.base); !blocked.empty()
     ) {
         face.hint = blocked;
+    } else if (stored.fixed && !expansions.empty()) {
+        face.hint = std::string(shown(text, words::active_expansions_fixed));
     } else if (!expansions.empty()) {
         for (const bundles::Bundle* bundle : expansions) {
             if (holds(pending.choice.expansions, bundle->id) || bundle->needs.empty())
@@ -979,6 +992,8 @@ ContentPress press_expansion(Library& library, std::string_view id) {
         !extends_game(*bundle, pending.base))
         return result;
 
+    if (library.inputs.content.fixed)
+        return result;
     const bool copied = holds(library.inputs.content.copied, id);
     const bool on_now = holds(pending.choice.expansions, id);
     if (!copied && !on_now)

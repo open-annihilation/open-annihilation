@@ -26,6 +26,7 @@
 #include "oa/data/key_library/library.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/log_files.hpp"
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/platform/trash.hpp"
 #include "oa/ui/engine_settings/challenge.hpp"
 #include "oa/ui/oa_layer.hpp"
@@ -834,6 +835,15 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     game.library_facts = [](void* context, oa::app::LibraryFacts& facts) {
         facts.base_game = oa::data::mod_profile::kingdoms_base_game_id;
         facts.played = listed_mod(of(context).runtime);
+        // Every archive in the folder is mounted when the game starts, so an
+        // expansion is a part of the game and not a choice.
+        facts.content.fixed = true;
+        const Runtime& runtime = of(context).runtime;
+        if (!runtime.demo && runtime_calls::iron_plague_installed(runtime)) {
+            const std::string iron_plague(oa::platform::kingdoms().expansions.front().id);
+            facts.content.copied = {iron_plague};
+            facts.content.enabled = {iron_plague};
+        }
         facts.recordings = of(context).recordings_root();
         // A relay log leaves the list once the recording made of it is there.
         facts.replay_reader = {
@@ -1297,13 +1307,11 @@ void OaScreens::Parts::read_library() {
     // Packages are installed in the folder every game reads, not in the one
     // Kingdoms keeps its own files in.
     const auto request = game_switch::current_request();
+    const oa::app::LibraryFacts facts = library_facts();
+    inputs.content = facts.content;
     if (request.files != nullptr) {
         const std::string problems = content::fill_library_packages(
-            inputs,
-            *request.files,
-            chosen_mod.value_or(runtime.mod_folder),
-            runtime.folder,
-            library_facts()
+            inputs, *request.files, chosen_mod.value_or(runtime.mod_folder), runtime.folder, facts
         );
         if (!problems.empty())
             std::cerr << "open-annihilation: library: " << problems << '\n';

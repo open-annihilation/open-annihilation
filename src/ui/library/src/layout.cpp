@@ -6283,8 +6283,9 @@ void place_expansions(
                 pill.face == ExpansionFace::on ? kit::PillState::active : kit::PillState::tag;
             look.hovered = pressable && hovered(building, id);
             look.focused = pressable && focused(building, id);
-            // A locked pill keeps its face, faded below, so it still reads as on.
-            look.disabled = !pressable && !pill.locked;
+            // A locked pill keeps its face, faded below, so it still reads as
+            // on. One that is part of the game keeps it unfaded.
+            look.disabled = !pressable && !pill.locked && !pill.fixed;
             const kit::Rect rect{column, row_y, width, pill_height};
             const std::size_t before = building.list.controls.size();
             kit::add_pill(

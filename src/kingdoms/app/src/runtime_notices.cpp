@@ -85,6 +85,13 @@ void drop_message(Runtime& runtime) {
     runtime.behind_dialog.reset();
 }
 
+bool iron_plague_installed(const Runtime& runtime) {
+    return runtime.store != nullptr &&
+           campaign::expansion_installed(
+               *runtime.store, runtime.options.flag("", "PretendNoExpansion", false)
+           );
+}
+
 void maybe_iron_plague_notice(Runtime& runtime) {
     // This launch presses Play the Adventure itself. The notice would take that press.
     if (runtime.campaign_walk)
@@ -95,9 +102,7 @@ void maybe_iron_plague_notice(Runtime& runtime) {
     // Without the Book of Darien this is not a campaign folder missing the expansion.
     if (!runtime.store->read_if_present("camps/book of darien.tdf"))
         return;
-    const bool missing = !campaign::expansion_installed(
-        *runtime.store, runtime.options.flag("", "PretendNoExpansion", false)
-    );
+    const bool missing = !iron_plague_installed(runtime);
     const auto remembered = runtime.options.text("", "IronPlagueNoticeFolder").value_or("");
     if (!missing || remembered == oa::platform::path_to_utf8(runtime.folder))
         return;

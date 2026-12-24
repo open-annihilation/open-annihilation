@@ -228,7 +228,11 @@ under them, so the maps pane keeps a row.
   archive without leaving the menu, then opens the Boneyards. Until
   `by.ccx` is mounted the main-menu strip is drawn from the graphic
   embedded in the game, and from that archive once it is. A game
-  with none says "EXPANSIONS" and "This game has no expansions." A hint
+  with none says "EXPANSIONS" and "This game has no expansions." Kingdoms
+  plays The Iron Plague whenever its folder holds it, and cannot turn it
+  off. Its pill is then filled and takes no press, and the line under it
+  is "Installed with the game, and always on." Without it there is no
+  pill, and the line is "No expansion is installed." A hint
   under the pills names what the first expansion that is off still needs
   ("Core Contingency needs Campaign."). Pressing a pill follows the
   rules for turning an expansion on or off, and the choice waits on this

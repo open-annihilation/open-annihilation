@@ -368,6 +368,8 @@ inline constexpr std::string_view interface_words[] = {
     words::get_with_body_one,
     words::active_as_made,
     words::active_no_expansions,
+    words::active_expansions_fixed,
+    words::active_none_installed,
     words::active_game_name,
     words::active_version,
     words::active_version_demo,

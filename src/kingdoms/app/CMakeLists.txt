@@ -1026,6 +1026,13 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-library)
       set_tests_properties(native-kingdoms-library PROPERTIES TIMEOUT 180)
     endif()
+    # The Active tab's expansions, with The Iron Plague and without its archives.
+    oa_add_kingdoms_native_check(native-kingdoms-library-expansions ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_library_expansions.py"
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-library-expansions)
+      set_tests_properties(native-kingdoms-library-expansions PROPERTIES TIMEOUT 300)
+    endif()
     # The same Library while its mod is played: what is made for that mod fits.
     oa_add_kingdoms_native_check(native-kingdoms-library-played ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_library.py" --played

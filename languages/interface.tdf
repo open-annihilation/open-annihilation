@@ -13533,6 +13533,22 @@
 	it=Questa cartella contiene {size}, molto più di un'installazione di Total Annihilation (circa 1.1 GB con tutto).;
 	}
 
+[Installed with the game, and always on.]
+	{
+	de=Mit dem Spiel installiert und immer an.;
+	fr=Installé avec le jeu, et toujours activé.;
+	es=Instalado con el juego y siempre activado.;
+	it=Installato con il gioco e sempre attivo.;
+	}
+
+[No expansion is installed.]
+	{
+	de=Keine Erweiterung ist installiert.;
+	fr=Aucune extension n'est installée.;
+	es=No hay ninguna expansión instalada.;
+	it=Nessuna espansione è installata.;
+	}
+
 [This game has no expansions.]
 	{
 	de=Dieses Spiel hat keine Erweiterungen.;

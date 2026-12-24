@@ -740,6 +740,11 @@ inline constexpr std::string_view active_turns_on = "{name} turns on when the Li
 inline constexpr std::string_view active_needs = "{name} needs {need}.";
 inline constexpr std::string_view active_as_made = "{game} as it was made";
 inline constexpr std::string_view active_no_expansions = "This game has no expansions.";
+/// Under the pills of a game that plays every expansion it has.
+inline constexpr std::string_view active_expansions_fixed =
+    "Installed with the game, and always on.";
+/// The same game, with none of its expansions installed.
+inline constexpr std::string_view active_none_installed = "No expansion is installed.";
 inline constexpr std::string_view active_game_name = "Total Annihilation";
 inline constexpr std::string_view active_version = "3.1c";
 inline constexpr std::string_view active_version_demo = "Demo";

@@ -171,6 +171,11 @@ Settings, beside one placed in Kingdoms' own Mods folder, and no run names the
 map pack the registry also lists. They and the replay checks share
 the registry in `tools/native_registry.py`.
 
+`native-kingdoms-library-expansions`
+(`src/kingdoms/app/tests/check_native_library_expansions.py`) reads the
+Active tab of Kingdoms' Library: The Iron Plague is on and a press does not
+turn it off, and without its archives the tab names no expansion.
+
 `native-replays-core-prime` (`--check-replays-core-prime`,
 `tools/check_native_replays_core_prime.py`) records one loopback game, then
 serves a made-up replay feed and its download keys on 127.0.0.1. The list

@@ -568,6 +568,10 @@ struct ContentSnapshot {
     std::vector<std::string> mod_required{};
     /// `--content` named the choice. Pills do not change it.
     bool locked{};
+    /// The game plays every expansion its folder holds and cannot turn one
+    /// off. The Active tab then shows only the expansions in `enabled`, each
+    /// as a part of the game that takes no press.
+    bool fixed{};
     /// The stored note says a mod was cleared because an expansion it needs
     /// went off. The Active tab says so, and refresh keeps that for the run.
     bool expansion_cleared{};
@@ -2034,6 +2038,9 @@ struct ExpansionPill {
     /// while that is the one reason a press is refused: never during a match,
     /// while `--content` locked the run, or on a pill that is off.
     bool locked{};
+    /// The expansion is part of the game (ContentSnapshot::fixed). The pill is
+    /// on, keeps its full colour and takes no press.
+    bool fixed{};
 };
 
 /// What the Active tab shows of the base game and its expansions.

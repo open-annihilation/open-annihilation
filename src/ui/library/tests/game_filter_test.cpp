@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -423,6 +424,90 @@ void test_empty_maps() {
     OA_CHECK(!says(totala, "Map packs cannot be played in Kingdoms yet."));
 }
 
+/// Finds a control of a laid-out screen by its name.
+///
+/// @param list the display list
+/// @param name the control's name
+/// @return the control; empty when the screen has none
+std::optional<kit::Control> control_of(const kit::DisplayList& list, std::string_view name) {
+    for (const kit::Control& control : list.controls)
+        if (control.name == name)
+            return control;
+    return std::nullopt;
+}
+
+/// The Active tab's expansions in both games. Total Annihilation's are
+/// switches. Kingdoms plays what its folder holds: an installed expansion is
+/// on and takes no press, and one that is not installed is not named.
+void test_expansions() {
+    const std::string iron(oa::platform::kingdoms().expansions.front().id);
+    kit::Viewport viewport;
+    viewport.width = 1280;
+    viewport.height = 960;
+    viewport.scale_percent = 100;
+    const kit::Frame frame = kit::frame_of(viewport);
+    const kit::Fonts fonts = block_fonts();
+    const auto active = [&](const lib::Library& library) {
+        return lib::library_layout(library, {}, frame, fonts);
+    };
+    const auto pills = [](const kit::DisplayList& list) {
+        return std::count_if(list.controls.begin(), list.controls.end(), [](const auto& control) {
+            return control.name.starts_with("library.active.expansion.");
+        });
+    };
+
+    lib::Inputs inputs;
+    play(inputs, false);
+    inputs.content.copied = {"totala", "campaign", "core-contingency", "music"};
+    inputs.content.enabled = {"campaign", "core-contingency"};
+    lib::Library library;
+    lib::refresh(library, std::move(inputs));
+    lib::set_tab(library, lib::Tab::active);
+    const kit::DisplayList totala = active(library);
+    OA_CHECK(pills(totala) == 7);
+    for (const char* name : {"campaign", "core-contingency", "music"}) {
+        const auto pill = control_of(totala, std::string("library.active.expansion.") + name);
+        OA_CHECK(pill && pill->enabled && pill->focusable);
+    }
+    OA_CHECK(!has_control(totala, "library.active.expansion." + iron));
+    OA_CHECK(says(totala, "EXPANSIONS · 2 OF 7 ON"));
+    OA_CHECK(lib::press_expansion(library, "music").kind == lib::ContentPressKind::redraw);
+    OA_CHECK(says(active(library), "EXPANSIONS · 3 OF 7 ON"));
+
+    lib::Inputs with;
+    play(with, true);
+    with.content.fixed = true;
+    with.content.copied = {iron};
+    with.content.enabled = {iron};
+    lib::Library kingdoms;
+    lib::refresh(kingdoms, std::move(with));
+    lib::set_tab(kingdoms, lib::Tab::active);
+    const kit::DisplayList installed = active(kingdoms);
+    OA_CHECK(pills(installed) == 1);
+    const auto pill = control_of(installed, "library.active.expansion." + iron);
+    OA_CHECK(pill && pill->text == "Iron Plague" && !pill->enabled && !pill->focusable);
+    OA_CHECK(says(installed, "EXPANSIONS · 1 OF 1 ON"));
+    OA_CHECK(says(installed, "Installed with the game, and always on."));
+    OA_CHECK(lib::press_expansion(kingdoms, iron).kind == lib::ContentPressKind::none);
+    OA_CHECK(!kingdoms.content.edited);
+
+    // A registry's offer is not an installed expansion.
+    lib::Inputs without;
+    play(without, true);
+    without.content.fixed = true;
+    lib::DownloadableExpansion offer;
+    offer.id = iron;
+    offer.registry = "local";
+    offer.extends = {std::string(oa::platform::kingdoms().id)};
+    without.downloadable_expansions.push_back(std::move(offer));
+    lib::refresh(kingdoms, std::move(without));
+    lib::set_tab(kingdoms, lib::Tab::active);
+    const kit::DisplayList missing = active(kingdoms);
+    OA_CHECK(pills(missing) == 0);
+    OA_CHECK(says(missing, "EXPANSIONS") && says(missing, "No expansion is installed."));
+    OA_CHECK(lib::press_expansion(kingdoms, iron).kind == lib::ContentPressKind::none);
+}
+
 /// A running game with none of the rows is the game the lists are for: a mod
 /// of another game, or of none it names, is off them, and the running game's
 /// and a package for every game are on.
@@ -449,6 +534,7 @@ void test_game_without_a_row() {
 int main() {
     test_swap();
     test_empty_maps();
+    test_expansions();
     test_game_without_a_row();
     test_graphics();
     test_slot_ids();
