@@ -4825,6 +4825,13 @@ CellGround cell_ground(const TerrainGrid& map, int32_t x, int32_t y, const Place
     return ground;
 }
 
+/// Keeps nearest reads just inside the picture. A pixel centre on the
+/// closing edge otherwise reads the next column or row of the atlas.
+float scenery_texel(float at, uint32_t size) {
+    constexpr float inset = 1.0F / 256;
+    return std::clamp(at, inset, float(size) - inset);
+}
+
 /// Drapes a cutout over the exact terrain triangles, preserving its painted footprint.
 /// A turned one lies about its anchor as the camera sees it from above.
 void decal(
@@ -4963,6 +4970,12 @@ void decal(
                         shown.x = std::clamp(shown.x, left, right);
                         shown.y = std::clamp(shown.y, top, bottom);
                     }
+                    float u = (shown.x - left) / texel_x;
+                    float v = (shown.y - top) / texel_y;
+                    if (turn != nullptr) {
+                        u = scenery_texel(u, rect.width);
+                        v = scenery_texel(v, rect.height);
+                    }
                     const float h = p.height + surface_lift;
                     const float painted_y =
                         p.y + (anchor ? anchor_lift - p.height * height_lift : 0);
@@ -4970,8 +4983,8 @@ void decal(
                         p.x,
                         h,
                         p.y + (anchor ? anchor_lift : p.height * height_lift),
-                        (rect.x + (shown.x - left) / texel_x) / scene.texture_width,
-                        (rect.y + (shown.y - top) / texel_y) / scene.texture_height,
+                        (rect.x + u) / scene.texture_width,
+                        (rect.y + v) / scene.texture_height,
                         shadow ? 1.0F : brightness_at(in, p.x, painted_y),
                         opacity
                     };
@@ -4981,10 +4994,8 @@ void decal(
                     if (scenery) {
                         corners[corner].terrain_size = soft_edges ? -7.0F : -6.0F;
                         if (grey != nullptr) {
-                            corners[corner].terrain_x =
-                                (grey->x + (shown.x - left) / texel_x) / scene.texture_width;
-                            corners[corner].terrain_y =
-                                (grey->y + (shown.y - top) / texel_y) / scene.texture_height;
+                            corners[corner].terrain_x = (grey->x + u) / scene.texture_width;
+                            corners[corner].terrain_y = (grey->y + v) / scene.texture_height;
                             const auto ground =
                                 fog_of_ground(in, p.x, painted_y, corners[corner].brightness);
                             corners[corner].terrain_known = ground.known;
@@ -6226,6 +6237,29 @@ struct StandingAxes {
     std::array<float, 3> right{}, up{};
     std::array<float, 3> toward{}; ///< the unit step towards the camera
 };
+
+/// Tests the fog cells that contribute to a painted rectangle.
+bool uneven_fog(
+    const Inputs& in, const std::array<float, 2>& least, const std::array<float, 2>& most
+) {
+    constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
+    if (in.sight.width <= 0 || in.sight.height <= 0)
+        return false;
+    // Each cell blends into the ones about it.
+    const auto cell = [](float at, int32_t more, int32_t count) {
+        return std::clamp(static_cast<int32_t>(std::floor(at / fog_edge)) + more, 0, count - 1);
+    };
+    const int32_t left = cell(least[0], -1, in.sight.width);
+    const int32_t right = cell(most[0], 1, in.sight.width);
+    const int32_t top = cell(least[1], -1, in.sight.height);
+    const int32_t bottom = cell(most[1], 1, in.sight.height);
+    const auto fog = fog_at(in.sight, left * fog_edge, top * fog_edge);
+    for (int32_t row = top; row <= bottom; ++row)
+        for (int32_t column = left; column <= right; ++column)
+            if (fog_at(in.sight, column * fog_edge, row * fog_edge) != fog)
+                return true;
+    return false;
+}
 
 /// Where the ground behind a model or card point is painted on the map.
 std::array<float, 2> fog_place(
@@ -9728,43 +9762,92 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
         // tell how much of its entrance shows.
         const bool ground_fog = mesh.structure && in.sight.mapping &&
                                 in.fog.explored == present::ExploredLook::darkened;
-        const auto visible = [&](const Vertex& point) {
-            const auto [column, row] =
-                fog_place(*in.map, away, h, {point.x, point.height, point.z});
-            return brightness_at(in.sight, column, row, 1);
+
+        // Cut in the painted map's coordinates. Even a wall whose corners
+        // are all in sight can span a whole unexplored cell.
+        struct FogCorner {
+            Vertex vertex;
+            std::array<float, 2> place;
         };
-        // A single textured face can span several cells. Interpolating the
-        // fog from its far corners would show its middle over black ground.
-        // Refine only triangles the edge of the fog crosses.
-        const auto triangle = [&](auto& self, Vertex a, Vertex b, Vertex c, int depth) -> void {
-            const float fa = visible(a), fb = visible(b), fc = visible(c);
-            const auto [low, high] = std::minmax({fa, fb, fc});
-            if (high == 0)
-                return;
-            if (depth > 0 && low == 0) {
-                const auto middle = [](const Vertex& from, const Vertex& to) {
-                    return band_edge(ShadeCorner{from}, ShadeCorner{to}, 0.5F).vertex;
-                };
-                const auto ab = middle(a, b), bc = middle(b, c), ca = middle(c, a);
-                self(self, a, ab, ca, depth - 1);
-                self(self, b, bc, ab, depth - 1);
-                self(self, c, ca, bc, depth - 1);
-                self(self, ab, bc, ca, depth - 1);
+
+        const auto project = [&](const Vertex& point) {
+            return FogCorner{point, fog_place(*in.map, away, h, {point.x, point.height, point.z})};
+        };
+        const auto draw_piece = [&](auto& self, std::span<const FogCorner> part) -> void {
+            // A triangle clipped to a rectangle has at most seven corners.
+            constexpr std::size_t capacity = 7;
+            // Keep a sample in the middle of an isolated visible cell.
+            constexpr float edge = present::world_renderer::fog_cell_pixels / 2;
+            for (std::size_t axis = 0; axis < 2; ++axis) {
+                const auto at = [axis](const FogCorner& corner) { return corner.place[axis]; };
+                const auto [low, high] = std::ranges::minmax_element(part, {}, at);
+                const float first = std::floor(at(*low) / edge);
+                const float last = std::ceil(at(*high) / edge);
+                if (last - first <= 1)
+                    continue;
+                const float line = std::floor((first + last) / 2) * edge;
+                std::array<FogCorner, capacity> before, after;
+                std::size_t left = 0, right = 0;
+                auto previous = part.back();
+                for (const auto& point : part) {
+                    if ((at(previous) < line && at(point) > line) ||
+                        (at(previous) > line && at(point) < line)) {
+                        const auto& from = at(previous) < line ? previous : point;
+                        const auto& to = at(previous) < line ? point : previous;
+                        const float t = (line - at(from)) / (at(to) - at(from));
+                        FogCorner cut{
+                            band_edge(ShadeCorner{from.vertex}, ShadeCorner{to.vertex}, t).vertex,
+                            {}
+                        };
+                        cut.place[axis] = line;
+                        cut.place[1 - axis] =
+                            std::lerp(from.place[1 - axis], to.place[1 - axis], t);
+                        before[left++] = after[right++] = cut;
+                    }
+                    if (at(point) <= line)
+                        before[left++] = point;
+                    if (at(point) >= line)
+                        after[right++] = point;
+                    previous = point;
+                }
+                self(self, std::span(before).first(left));
+                self(self, std::span(after).first(right));
                 return;
             }
-            a.brightness *= fa;
-            b.brightness *= fb;
-            c.brightness *= fc;
-            polygon(pass, std::array{a, b, c});
+            std::array<Vertex, capacity> vertices;
+            bool known = false;
+            for (std::size_t i = 0; i < part.size(); ++i) {
+                auto& point = vertices[i] = part[i].vertex;
+                const auto [column, row] = part[i].place;
+                const float light = brightness_at(in.sight, column, row, 1);
+                known = known || light > 0;
+                point.brightness *= light;
+                point.emission_r *= light;
+                point.emission_g *= light;
+                point.emission_b *= light;
+            }
+            if (known)
+                polygon(pass, std::span(vertices).first(part.size()));
         };
         const auto draw_surface = [&](std::span<const Vertex> face) {
             if (!ground_fog) {
                 polygon(pass, face);
                 return;
             }
-            constexpr int divisions = 5;
-            for (std::size_t i = 2; i < face.size(); ++i)
-                triangle(triangle, face[0], face[i - 1], face[i], divisions);
+            for (std::size_t i = 2; i < face.size(); ++i) {
+                const std::array triangle{project(face[0]), project(face[i - 1]), project(face[i])};
+                // Leave the original texture interpolation intact away from fog.
+                auto low = triangle.front().place, high = low;
+                for (const auto& point : triangle)
+                    for (std::size_t axis = 0; axis < low.size(); ++axis) {
+                        low[axis] = std::min(low[axis], point.place[axis]);
+                        high[axis] = std::max(high[axis], point.place[axis]);
+                    }
+                if (uneven_fog(in, low, high))
+                    draw_piece(draw_piece, triangle);
+                else if (brightness_at(in.sight, low[0], low[1], 1) > 0)
+                    polygon(pass, std::array{face[0], face[i - 1], face[i]});
+            }
         };
         const bool image = uses_model_image(drawn);
         for (const auto& piece : drawn.pieces) {
@@ -11878,9 +11961,7 @@ CardFog card_fog(const Inputs& in, const SceneryCard& card, const CardCorner& co
 
 /// Tells whether the fog is not the same all over a card.
 bool uneven_fog(const Inputs& in, const SceneryCard& card, std::span<const CardPiece> pieces) {
-    constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
-    if (in.sight.width <= 0 || in.sight.height <= 0 || pieces.empty() ||
-        (!in.sight.mapping && !in.sight.line_of_sight))
+    if (pieces.empty() || (!in.sight.mapping && !in.sight.line_of_sight))
         return false;
     constexpr float infinity = std::numeric_limits<float>::infinity();
     std::array<float, 2> least{infinity, infinity};
@@ -11893,20 +11974,7 @@ bool uneven_fog(const Inputs& in, const SceneryCard& card, std::span<const CardP
                 most[axis] = std::max(most[axis], place[axis]);
             }
         }
-    // Each cell blends into the ones about it.
-    const auto cell = [](float at, int32_t more, int32_t count) {
-        return std::clamp(static_cast<int32_t>(std::floor(at / fog_edge)) + more, 0, count - 1);
-    };
-    const int32_t left = cell(least[0], -1, in.sight.width);
-    const int32_t right = cell(most[0], 1, in.sight.width);
-    const int32_t top = cell(least[1], -1, in.sight.height);
-    const int32_t bottom = cell(most[1], 1, in.sight.height);
-    const auto fog = fog_at(in.sight, left * fog_edge, top * fog_edge);
-    for (int32_t row = top; row <= bottom; ++row)
-        for (int32_t column = left; column <= right; ++column)
-            if (fog_at(in.sight, column * fog_edge, row * fog_edge) != fog)
-                return true;
-    return false;
+    return uneven_fog(in, least, most);
 }
 
 /// Cuts pieces into squares small enough for the fog to change across each
@@ -12272,6 +12340,64 @@ bool nears_map_edge(const Inputs& in, const SceneryCard& card) {
            card.place[2] > drawn.bottom - reach;
 }
 
+/// The wall nearest the viewer can project through an overlapping
+/// crown when the depth buffer takes over from the order of the pictures.
+struct BuildingFront {
+    PaintedBox bounds;
+    float nearest{};
+};
+
+/// Returns the extent of the visible pieces from the south or north.
+/// Measuring from the north reverses the rows of the straight view.
+BuildingFront building_front(
+    const present::scene::Frame& frame, const present::scene::MeshDraw& mesh, float side
+) {
+    constexpr float far = std::numeric_limits<float>::infinity();
+    BuildingFront front{{far, far, -far, -far}, -far};
+    for (const auto& piece : present::scene::pieces_of(frame, mesh)) {
+        if (!(piece.flags & present::scene::piece_visible))
+            continue;
+        for (const auto& point : piece.points) {
+            const float x = (float(mesh.position.x) + point.x) / fixed_scale;
+            const float z = side * (float(mesh.position.z) - point.z) / fixed_scale;
+            const float y = z - (float(mesh.position.y) + point.y) * height_lift / fixed_scale;
+            front.bounds.left = std::min(front.bounds.left, x);
+            front.bounds.right = std::max(front.bounds.right, x);
+            front.bounds.top = std::min(front.bounds.top, y);
+            front.bounds.bottom = std::max(front.bounds.bottom, y);
+            front.nearest = std::max(front.nearest, z);
+        }
+    }
+    return front;
+}
+
+/// Keeps the crown ahead of protruding pieces of a building behind it.
+/// The correction is along the line of sight and disappears side on.
+float crown_depth(
+    const TerrainGrid& map,
+    const SceneryCard& card,
+    std::span<const BuildingFront> buildings,
+    float side
+) {
+    const float x = card.place[0];
+    const float z = card.place[2] * side;
+    const float y = z - card.place[1] * height_lift;
+    float forward = 0;
+    for (const auto& building : buildings) {
+        const auto& box = building.bounds;
+        if (box.right <= x + card.left || box.left >= x + card.right_edge ||
+            box.bottom <= y - card.top || box.top >= y - card.bottom)
+            continue;
+        forward = std::max(forward, building.nearest - z);
+    }
+    const float reach = std::hypot(card.toward[0], card.toward[2]);
+    if (forward <= 0 || reach == 0)
+        return 0;
+    return way_before_hill(
+        map, card, (forward + ground_clearance) * std::abs(card.toward[2]) / (reach * reach)
+    );
+}
+
 /// Lifts sprites into upright cutouts preserving their classic pixel placement.
 ///
 /// @param in the frame
@@ -12300,7 +12426,24 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
     const auto turn = picture_turn(in.view_direction);
     const auto light_masks = flash_sprites(*in.frame);
     std::vector<bool> blended_sprites(in.frame->sprites.size());
+    // From the north it is the later buildings that lie behind the tree.
+    const float side = turn.down[1] < 0 ? -1.0F : 1.0F;
+    std::vector<BuildingFront> buildings;
+    std::vector<std::size_t> preceding;
     for (const auto& draw : in.frame->draws) {
+        using Kind = present::scene::DrawKind;
+        if (!ground_pass && draw.kind == Kind::model && draw.index < in.frame->meshes.size()) {
+            const auto& mesh = in.frame->meshes[draw.index];
+            if (mesh.drawn && mesh.layered && mesh.structure) {
+                if (buildings.empty())
+                    preceding.resize(in.frame->sprites.size());
+                buildings.push_back(building_front(*in.frame, mesh, side));
+            }
+        }
+        if (!buildings.empty() &&
+            (draw.kind == Kind::sprite || draw.kind == Kind::blended_sprite) &&
+            draw.index < preceding.size())
+            preceding[draw.index] = buildings.size();
         if (draw.index >= light_masks.size())
             continue;
         if (draw.kind == present::scene::DrawKind::blended_sprite)
@@ -12501,15 +12644,27 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         const bool stands = sprite.grounded && sprite.world_position;
         // The picture keeps its size, and the ground does not: its foot goes
         // where the ground under it goes, as its shadow does.
-        const float raised = stands && !sprite.one_card
-                                 ? static_cast<float>(scenery_foot(in, index, feet)) *
-                                       sprite.effect_scale * (1 - ground_foreshortening(toward))
-                                 : 0.0F;
+        float raised = 0;
+        if (stands && !sprite.one_card) {
+            const float foot =
+                static_cast<float>(scenery_foot(in, index, feet)) * sprite.effect_scale;
+            const auto under = drawn_ground(
+                *in.map, origin_x + turn.down[0] * foot, origin_z + turn.down[1] * foot
+            );
+            const float rise = under.value_or(origin_h) - origin_h;
+            const float vertical =
+                std::hypot(toward[0], toward[2]) * std::sqrt(1 + height_lift * height_lift);
+            raised = foot * (1 - ground_foreshortening(toward)) + rise * vertical;
+        }
         const auto vertex = [&](float box_x, float box_y, float nearer = 0) {
             const float across = (box_x - frame.origin_x) * sprite.effect_scale;
             const float above = (frame.origin_y - box_y) * sprite.effect_scale + raised;
-            const float dx = box_x * texels_across;
-            const float dy = box_y * texels_down;
+            float dx = box_x * texels_across;
+            float dy = box_y * texels_down;
+            if (stands && !sprite.one_card) {
+                dx = scenery_texel(dx, rect.width);
+                dy = scenery_texel(dy, rect.height);
+            }
             const bool facing = sprite.world_position.has_value() && (!sprite.on_map || stands);
             const float sample_x =
                 sprite.soft_effect ? std::clamp(dx, 0.5F, float(rect.width) - 0.5F) : dx;
@@ -12563,6 +12718,10 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         if (stands && !sprite.one_card) {
             const float scale = sprite.effect_scale;
             const auto card = facing_card(sprite, frame, basis, raised);
+            const auto walls = std::span(buildings);
+            const auto count = preceding.empty() ? 0 : preceding[index];
+            const auto behind = side > 0 ? walls.first(count) : walls.subspan(count);
+            const float depth = crown_depth(*in.map, card, behind, side);
             stand_on_ground(*in.map, card, pieces);
             cut_at_map_edges(in, card, pieces);
             if (uneven_fog(in, card, pieces))
@@ -12584,7 +12743,7 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
                             0.0F,
                             static_cast<float>(frame.height)
                         ),
-                        at.nearer
+                        at.nearer + depth
                     );
                     const auto fog = card_fog(in, card, at);
                     shown[corner].brightness = fog.brightness;

@@ -435,6 +435,17 @@ struct SceneryStage {
         return fixture.scene.terrain_vertex_count;
     }
 
+    /// Finds this picture by its size in the atlas, independently of
+    /// the triangle coordinates used to read it.
+    [[nodiscard]] std::optional<live::AtlasRect> material() const {
+        const auto& scene = fixture.scene;
+        for (const auto* list : {&scene.materials, &scene.frame.materials})
+            for (const auto& [key, rect] : *list)
+                if (rect.width == width && rect.height == height)
+                    return rect;
+        return scene.passes.effect_materials.at(0);
+    }
+
     /// Where a point of the map shows.
     [[nodiscard]] std::array<float, 2> shown(float x, float up, float z) const {
         return {
@@ -536,7 +547,12 @@ void scenery_stands_whole(SceneryStage::As as) {
                 OA_CHECK(above_ground);
                 const auto box = stage.box(first, {128, 100, 128});
                 constexpr float half_across = SceneryStage::width / 2;
-                const float foot = SceneryStage::half * stage.down_a_step();
+                // The shadow touches the centre of the last row, on the slope.
+                const auto& view = stage.fixture.inputs.view_direction;
+                const float reach = SceneryStage::half / std::hypot(view[0], view[2]);
+                const float dx = view[0] * reach, dz = view[2] * reach;
+                const float rise = (across * dx + down * dz) / cell_edge;
+                const float foot = stage.shown(dx, rise, dz)[1] - stage.shown(0, 0, 0)[1];
                 OA_CHECK(
                     std::abs(box[0] + half_across) < level &&
                     std::abs(box[1] - half_across) < level &&
@@ -667,6 +683,150 @@ void scenery_is_upright() {
         }
 }
 
+/// Place the anchor at the centre pixel of a battle view.
+constexpr std::array<std::array<int, 2>, 3> scenery_views{{{640, 480}, {1920, 1080}, {2560, 1080}}};
+
+void centre_scenery(SceneryStage& stage, std::array<int, 2> view, float zoom) {
+    for (int i = 0; i < 8; ++i)
+        stage.camera[i] *= zoom;
+    const auto anchor = stage.shown(128, 0, 128);
+    stage.camera[3] += view[0] / 2 + 0.5F - anchor[0];
+    stage.camera[7] += view[1] / 2 + 0.5F - anchor[1];
+}
+
+/// Reads the foremost texel at a screen point from the submitted triangles.
+std::array<uint8_t, 4> scenery_pixel(const SceneryStage& stage, float x, float y) {
+    const auto& scene = stage.fixture.scene;
+    std::array<uint8_t, 4> result{};
+    float nearest = -std::numeric_limits<float>::infinity();
+    for (std::size_t first = scene.terrain_vertex_count; first + 2 < scene.vertices.size();
+         first += 3) {
+        std::array<std::array<float, 3>, 3> triangle{};
+        const auto& view = stage.fixture.inputs.view_direction;
+        for (std::size_t i = 0; i < triangle.size(); ++i) {
+            const auto& v = scene.vertices[first + i];
+            const auto at = stage.shown(v.x, v.height, v.z);
+            triangle[i] = {at[0], at[1], view[0] * v.x + view[1] * v.height + view[2] * v.z};
+        }
+        std::array<float, 3> weights{};
+        float depth{};
+        if (!oa::app::renderer_live_camera::triangle_hit(triangle, x, y, weights, depth) ||
+            depth < nearest)
+            continue;
+        float u = 0, v = 0;
+        for (std::size_t i = 0; i < weights.size(); ++i) {
+            u += weights[i] * scene.vertices[first + i].u;
+            v += weights[i] * scene.vertices[first + i].v;
+        }
+        const auto column = static_cast<std::size_t>(u * scene.texture_width);
+        const auto row = static_cast<std::size_t>(v * scene.texture_height);
+        const auto offset = (row * scene.texture_width + column) * 4;
+        if (offset + 3 < scene.texture_rgba.size() && scene.texture_rgba[offset + 3]) {
+            std::copy_n(scene.texture_rgba.data() + offset, 4, result.begin());
+            nearest = depth;
+        }
+    }
+    return result;
+}
+
+/// A tower's front wall is nearer than a tree on the same row. Where
+/// the straight battle draws the crown last, it still covers that wall
+/// on the first tilt in either direction and on the way back.
+void crown_over_tower() {
+    SceneryStage stage([](int, int) { return 0; });
+    auto& fixture = stage.fixture;
+    SecondGame game;
+    game.profile.models_open_behind = true;
+    game.paint(0, alternate_index, alternate_color);
+    game.paint(0, ground_index, ground_color);
+    fixture.inputs.profile = &game.profile;
+    stage.draw(0, 0, {128, 0, 128});
+    SingleWall tower(fixture, alternate_index);
+    constexpr int32_t fixed = SceneryStage::fixed;
+    tower.unit.position = {120 * fixed, 0, 128 * fixed};
+    live::BoundTestInputs bound(fixture.inputs);
+    auto& mesh = fixture.draws.meshes[0];
+    mesh.layered = mesh.structure = true;
+    std::array<oa::present::scene::FixedPoint, 3> wall{
+        {{0, 0, -4 * fixed}, {32 * fixed, 0, -4 * fixed}, {0, 32 * fixed, -4 * fixed}}
+    };
+    fixture.draws.mesh_pieces[0].points = wall;
+    using Kind = oa::present::scene::DrawKind;
+    fixture.draws.draws = {{Kind::model, 0}, {Kind::sprite, 0}};
+    for (const auto view : scenery_views) {
+        for (const float pitch : {0.0F, -1.0F, 0.0F, 1.0F, 0.0F}) {
+            OA_CHECK(oa::app::renderer_live_camera::projection({0, pitch, true}, {}, stage.camera));
+            bound.get().view_direction = {stage.camera[8], stage.camera[9], stage.camera[10]};
+            fixture.inputs.view_direction = bound.get().view_direction;
+            OA_CHECK(live::build(bound.get(), fixture.scene, fixture.error));
+            centre_scenery(stage, view, 1);
+            const auto anchor = stage.shown(128, 0, 128);
+            const auto in_front = scenery_pixel(stage, anchor[0] - 2, anchor[1] - 4);
+            OA_CHECK(std::ranges::equal(std::span(in_front).first(3), ground_color));
+            std::ranges::reverse(fixture.draws.draws);
+            OA_CHECK(live::build(bound.get(), fixture.scene, fixture.error));
+            const auto behind = scenery_pixel(stage, anchor[0] - 2, anchor[1] - 4);
+            OA_CHECK(std::ranges::equal(std::span(behind).first(3), alternate_color));
+            std::ranges::reverse(fixture.draws.draws);
+        }
+    }
+
+    // Half a turn later, the building on the next row is behind the
+    // tree. Two dark points project towards us past the tree's row.
+    // Both points lie inside solid ink, away from its transparent edge.
+    mesh.position.z = 132 * fixed;
+    std::ranges::reverse(fixture.draws.draws);
+    game.paint(0, alternate_index, {0, 0, 0});
+    for (const auto view : scenery_views) {
+        OA_CHECK(oa::app::renderer_live_camera::projection({180, 0, true}, {}, stage.camera));
+        bound.get().view_direction = {stage.camera[8], stage.camera[9], stage.camera[10]};
+        fixture.inputs.view_direction = bound.get().view_direction;
+        centre_scenery(stage, view, 1);
+        const auto anchor = stage.shown(128, 0, 128);
+        for (const int offset : {-3, 3}) {
+            const int x = 8 + offset;
+            wall = {
+                {{(x - 2) * fixed, 12 * fixed, 8 * fixed},
+                 {(x + 2) * fixed, 12 * fixed, 8 * fixed},
+                 {x * fixed, 24 * fixed, 8 * fixed}}
+            };
+            OA_CHECK(live::build(bound.get(), fixture.scene, fixture.error));
+            const auto leaf = scenery_pixel(stage, anchor[0] - offset, anchor[1] - 4);
+            OA_CHECK(std::ranges::equal(std::span(leaf).first(3), ground_color));
+        }
+    }
+}
+
+/// A transparent last row over grass must stay clear, even when a pixel
+/// centre lands on its lower edge and the next atlas row holds dark ink.
+void clear_row_over_grass() {
+    SceneryStage stage([](int, int) { return 0; });
+    std::fill_n(stage.picture.coverage.end() - SceneryStage::width, SceneryStage::width, 0);
+    auto& scene = stage.fixture.scene;
+    stage.draw(0, 0, {128, 0, 128});
+    const auto rect = stage.material();
+    OA_CHECK(rect && rect->y + rect->height < scene.texture_height);
+    if (!rect || rect->y + rect->height >= scene.texture_height)
+        return;
+    for (unsigned x = 0; x < rect->width; ++x) {
+        const auto offset = ((rect->y + rect->height) * scene.texture_width + rect->x + x) * 4;
+        std::fill_n(scene.texture_rgba.data() + offset, 3, 0);
+        scene.texture_rgba[offset + 3] = 255;
+    }
+    const auto camera = stage.camera;
+    for (const auto view : scenery_views)
+        for (const float zoom : {0.5F, 0.75F, 1.0F}) {
+            stage.camera = camera;
+            centre_scenery(stage, view, zoom);
+            const auto anchor = stage.shown(128, 0, 128);
+            for (int x = 0; x < SceneryStage::width * zoom; ++x) {
+                const float column = anchor[0] - SceneryStage::width * zoom / 2 + x;
+                OA_CHECK(scenery_pixel(stage, column, anchor[1] + 12 * zoom)[3] == 0);
+                OA_CHECK(scenery_pixel(stage, column, anchor[1] + 12 * zoom - 2)[3] == 255);
+            }
+        }
+}
+
 /// No corner of what stands, or of its shadow, shows from past the edge of its
 /// picture, by however little: the card refuses a frame that reaches out of
 /// the atlas.
@@ -686,7 +846,7 @@ void scenery_keeps_to_its_picture() {
         return found;
     };
     const std::array<int32_t, 3> place{128, 100, 128};
-    const auto whole = part(stage.draw(0, 0, place, SceneryStage::As::lying));
+    const auto& scene = stage.fixture.scene;
     bool kept = true;
     bool aligned = true;
     for (int yaw = -180; yaw < 180; yaw += 15)
@@ -694,20 +854,28 @@ void scenery_keeps_to_its_picture() {
             for (const auto as : {SceneryStage::As::standing, SceneryStage::As::shadow}) {
                 const auto first =
                     stage.draw(static_cast<float>(yaw), static_cast<float>(pitch), place, as);
+                const auto rect = stage.material();
+                OA_CHECK(rect.has_value());
+                if (!rect)
+                    return;
                 const auto taken = part(first);
+                const float left = float(rect->x) / scene.texture_width;
+                const float right = float(rect->x + rect->width) / scene.texture_width;
+                const float top = float(rect->y) / scene.texture_height;
+                const float bottom = float(rect->y + rect->height) / scene.texture_height;
                 // The same column of both pictures shows at the same screen x.
                 const float middle = stage.shown(128, 100, 128)[0];
                 const auto& vertices = stage.fixture.scene.vertices;
                 for (std::size_t at = first; at < vertices.size(); ++at) {
                     const auto& v = vertices[at];
                     const float x = stage.shown(v.x, v.height, v.z)[0] - middle;
-                    const float column = (v.u - whole[0]) / (whole[1] - whole[0]);
+                    const float column = (v.u - left) / (right - left);
                     constexpr float level = 0.01F;
                     const float offset = (column - 0.5F) * SceneryStage::width;
                     aligned = aligned && std::abs(x - offset) < level;
                 }
-                kept = kept && taken[0] >= whole[0] && taken[1] <= whole[1] &&
-                       taken[2] >= whole[2] && taken[3] <= whole[3];
+                kept = kept && taken[0] >= left && taken[1] < right && taken[2] >= top &&
+                       taken[3] < bottom;
             }
         }
     OA_CHECK(kept);
@@ -718,6 +886,13 @@ void scenery_keeps_to_its_picture() {
 /// picture is, and reaches from the picture's own foot.
 void shadows_stay_with_their_scenery() {
     constexpr float level = 0.1F;
+    SceneryStage slope([](int, int row) { return 100 - 3 * (row - 8); });
+    const auto bottom = slope.box(slope.draw(0, -38, {128, 100, 128}), {128, 100, 128});
+    slope.picture.origin_y = -12;
+    const auto start =
+        slope.box(slope.draw(0, -38, {128, 100, 128}, SceneryStage::As::shadow), {128, 100, 128});
+    OA_CHECK(std::abs(bottom[3] - start[2]) < level);
+
     SceneryStage stage([](int, int) { return 100; });
     for (int yaw = -180; yaw < 180; yaw += 45)
         for (const float pitch : {-53.0F, -30.0F, 0.0F, 17.0F}) {
@@ -861,6 +1036,34 @@ void building_at_the_edge_of_sight() {
         nearest = std::max(nearest, vertex.x);
     }
     OA_CHECK(nearest >= 128 && nearest <= 129);
+
+    // Both ends are visible. The whole middle column is unexplored even
+    // where no corner lands in it. Sample the interiors as the card does.
+    points[1].x = 64 * fixed;
+    points[2].y = 16 * fixed;
+    OA_CHECK(live::build(bound.get(), fixture.scene, fixture.error));
+    const auto wide = std::span(fixture.scene.vertices).subspan(fixture.scene.terrain_vertex_count);
+    bool left = false, right = false;
+    float leak = 0;
+    for (std::size_t i = 0; i + 2 < wide.size(); i += 3) {
+        const auto &a = wide[i], &b = wide[i + 1], &c = wide[i + 2];
+        constexpr int steps = 12;
+        for (int u = 1; u < steps; ++u)
+            for (int v = 1; u + v < steps; ++v) {
+                const int w = steps - u - v;
+                const float x = (a.x * u + b.x * v + c.x * w) / steps;
+                const float light =
+                    (a.brightness * u + b.brightness * v + c.brightness * w) / steps;
+                if (x < 128)
+                    left = left || light > 0;
+                else if (x >= 160)
+                    right = right || light > 0;
+                else
+                    leak = std::max(leak, light);
+            }
+    }
+    OA_CHECK(left && right);
+    OA_CHECK(leak == 0);
 }
 
 /// A model painted to be seen from the south faces the camera at every turn,
@@ -989,6 +1192,8 @@ void second_game_scene_tests() {
     scenery_ends_with_the_seen_ground();
     lying_scenery_ends_with_the_seen_ground();
     scenery_is_upright();
+    crown_over_tower();
+    clear_row_over_grass();
     scenery_keeps_to_its_picture();
     shadows_stay_with_their_scenery();
     scenery_meets_the_ground_at_its_foot();
