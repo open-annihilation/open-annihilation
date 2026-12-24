@@ -290,7 +290,8 @@ def play_mission(player, lose=False):
     player.key(ENTER)
     opening = player.reach("battle", [])["camera"]
     if lose:
-        # An order given at the first tick does not hold.
+        # Emen can only be selected once the first tick is played, and he must
+        # die with the others.
         player.until("second of battle", lambda shown: shown["tick"] >= TICKS_A_SECOND)
         player.key(CTRL, A)
         player.key(CTRL, D)

@@ -1595,7 +1595,7 @@ Ticks run: 3000 of 3000.
     endforeach()
     oa_kingdoms_hosting_checks(native-kingdoms-view-network)
     # Openings of campaign missions beside the original game's traces.
-    foreach(opening IN ITEMS sight yard effects height pose)
+    foreach(opening IN ITEMS sight yard effects height pose orders)
       oa_add_kingdoms_native_check(native-kingdoms-opening-${opening} ${Python3_EXECUTABLE}
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_openings.py" ${opening} $<TARGET_FILE:oa-game>)
     endforeach()
