@@ -6,6 +6,7 @@
 #pragma once
 
 #include "oa/app/shell/live_picture.hpp"
+#include "oa/app/shell/turned_frame_log.hpp"
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/kingdoms/present/core/render_core_05.hpp"
 
@@ -42,6 +43,7 @@ struct TurnedPicture {
     float zoom{1};                  ///< screen pixels to a map pixel
     std::vector<uint32_t> pixels{}; ///< an opaque XRGB pixel for each of the battlefield's
     oa::app::LiveCounts counts{};   ///< what it was drawn from
+    oa::app::TurnedFrameLog log{};  ///< writes the run's first turned frame to the log
 };
 
 /// How a check that moves no camera turns the view: enough to show every side

@@ -3652,6 +3652,125 @@ RecorderCounts recorder_counts(int32_t units, bool again_first, bool again_secon
     return counts;
 }
 
+// Records a guest sent while a test drove it. The host is fed them.
+std::vector<SentHandshake> guest_handshakes;
+
+void capture_guest_handshake(void*, uint32_t to, const uint8_t* data, std::size_t size) {
+    if (size != 14 || data[0] != 0x1a)
+        return;
+    SentHandshake sent{to, {}};
+    std::memcpy(sent.bytes.data(), data, 14);
+    guest_handshakes.push_back(sent);
+}
+
+/// A unit table of one unit a key, after the unused type 0. Each unit's
+/// content checksum is already worked out.
+///
+/// @param keys the units' FBI hashes, in type order
+/// @return the table
+std::vector<mp::LobbyUnit> unit_table(const std::vector<uint32_t>& keys) {
+    std::vector<mp::LobbyUnit> units{{"", "", 0, 0, 0, 0, nullptr, 0, 0}};
+    for (const uint32_t key : keys)
+        units.push_back({"U", "ARM", 100, 10, 0, key, nullptr, key ^ 0x5a5a0000u, 0});
+    return units;
+}
+
+/// Keys 0x1000 on, one a unit.
+///
+/// @param count how many
+/// @return the keys
+std::vector<uint32_t> unit_keys(uint32_t count) {
+    std::vector<uint32_t> keys;
+    for (uint32_t at = 0; at < count; ++at)
+        keys.push_back(0x1000u + at);
+    return keys;
+}
+
+/// How the host's unit sync with one guest ended.
+struct TwoRoomSync {
+    bool complete{};   ///< the host's sync completed
+    uint16_t differ{}; ///< the units the host found not alike on both machines
+};
+
+/// A host and a guest battle room, each with its own unit table, played
+/// frame by frame. Each machine's records reach the other on the next frame.
+///
+/// @param host_keys the host's units' FBI hashes
+/// @param guest_keys the guest's
+/// @return whether the host's sync completed within 2000 frames, and what it found
+TwoRoomSync
+sync_two_rooms(const std::vector<uint32_t>& host_keys, const std::vector<uint32_t>& guest_keys) {
+    host_handshakes.clear();
+    guest_handshakes.clear();
+    auto game = std::make_unique<oa::Game>();
+    mp::Lobby host{};
+    mp::LoopbackNet loopback{};
+    mp::loopback_reset(loopback);
+    mp::lobby_reset(host, *game);
+    host.net = mp::loopback_lobby_net(loopback);
+    host.net.send = capture_host_handshake;
+    game->session_flags |= 1;
+    game->players[0].player_id = 0x100;
+    mp::lobby_seat_local(host, 0, true, "Host");
+    std::vector<mp::LobbyUnit> host_units = unit_table(host_keys);
+    host.units = host_units.data();
+    host.unit_count = static_cast<int32_t>(host_units.size());
+    mp::LobbyEvent joined{};
+    joined.kind = mp::LobbyEventKind::player_joined;
+    joined.player_id = 0x200;
+    (void)mp::lobby_apply_event(host, joined);
+    mp::unit_sync_create(host, true);
+    const auto guest_slot = static_cast<uint8_t>(mp::slot_for_player_id(host, 0x200));
+
+    auto guest = seat_viewer("", true);
+    guest.lobby.net.send = capture_guest_handshake;
+    std::vector<mp::LobbyUnit> guest_units = unit_table(guest_keys);
+    guest.lobby.units = guest_units.data();
+    guest.lobby.unit_count = static_cast<int32_t>(guest_units.size());
+    mp::unit_sync_create(guest.lobby, false);
+
+    TwoRoomSync result;
+    for (int32_t frame = 0; frame < 2000 && !result.complete; ++frame) {
+        mp::unit_sync_tick(host);
+        mp::unit_sync_tick(guest.lobby);
+        const std::vector<SentHandshake> to_guest = std::exchange(host_handshakes, {});
+        const std::vector<SentHandshake> to_host = std::exchange(guest_handshakes, {});
+        for (const auto& sent : to_guest)
+            if (sent.to == 0x200)
+                mp::unit_sync_receive(guest.lobby, std::span<const uint8_t>(sent.bytes), 1);
+        for (const auto& sent : to_host)
+            if (sent.to == 0x100)
+                mp::unit_sync_receive(host, std::span<const uint8_t>(sent.bytes), guest_slot);
+        result.complete = mp::unit_sync_complete(host);
+    }
+    result.differ = mp::unit_sync_differences(host).total;
+    return result;
+}
+
+// Two machines with the same units finish their sync whatever the count,
+// past what the battle room keeps in step too, and a unit file that repeats
+// another one's bytes under a second name is one unit.
+void test_unit_sync_finishes() {
+    for (const uint32_t count : {300u, 1024u, 1025u, 1100u}) {
+        const TwoRoomSync same = sync_two_rooms(unit_keys(count), unit_keys(count));
+        const std::string units = std::to_string(count) + " units";
+        expect(same.complete, ("the host's sync with " + units + " finishes").c_str());
+        expect(same.differ == 0, ("the same " + units + " do not differ").c_str());
+    }
+    std::vector<uint32_t> repeated = unit_keys(300);
+    repeated.insert(repeated.begin() + 150, repeated[20]);
+    const TwoRoomSync twice = sync_two_rooms(repeated, repeated);
+    expect(twice.complete, "a unit reported under two names finishes the sync");
+    expect(twice.differ == 0, "a unit under two names does not differ");
+    const TwoRoomSync guest_only = sync_two_rooms(unit_keys(300), repeated);
+    expect(guest_only.complete, "the guest's unit under two names finishes the sync");
+    expect(guest_only.differ == 0, "the guest's unit under two names does not differ");
+    std::vector<uint32_t> fewer = unit_keys(300);
+    fewer.pop_back();
+    const TwoRoomSync missing = sync_two_rooms(unit_keys(300), fewer);
+    expect(missing.complete && missing.differ == 1, "a unit missing on the guest differs");
+}
+
 // TADR's replayer starts its unit check again in the middle of a pass. Every
 // other host keeps the count running, including when it sends the same
 // verdict again because another player joined or left.
@@ -7844,6 +7963,7 @@ int main(int argc, char** argv) {
         test_waiting_player_not_seated_after_reject_or_start();
         test_add_player_and_description();
         test_client_unit_sync();
+        test_unit_sync_finishes();
         test_count_starts_again_mid_sync();
         test_unit_sync_reevaluation();
         test_machine_groups();

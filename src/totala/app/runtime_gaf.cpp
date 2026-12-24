@@ -553,8 +553,11 @@ std::optional<uint8_t> Runtime::shown_match_cursor() {
     // the cursor is the arrow: a click gives the battlefield no order.
     // Photo mode's pointer reads nothing of the match, and the battlefield
     // under an OA screen or a chip, which take its clicks, is not picked.
+    // The same holds over the F1 unit info panel, which takes the pointer
+    // while it is open: what lies behind it gives no order.
     if (hovered_ || !match_ || order_wheel_mouse_open() || photo_mode() ||
-        oa_layer().covers_pointer(pointer_x_, pointer_y_) || pointer_over_key_latch_chip())
+        oa_layer().covers_pointer(pointer_x_, pointer_y_) || pointer_over_key_latch_chip() ||
+        unit_info_point(pointer_x_, pointer_y_).has_value())
         return static_cast<uint8_t>(input::OrderCursor::normal);
     auto& world = match_->state();
     world.game.local_player_index = match_local_player_;

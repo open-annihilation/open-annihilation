@@ -789,6 +789,18 @@ the switch in your preferences, as
 `open-annihilation.brain-lab.ignore-pauses`. A replay runs past the
 calls it meets again on its way to its tick.
 
+A brain that stops pauses the match too. When its script raises an error,
+or runs fifteen seconds without finishing a turn, the match pauses at the
+end of that tick, before the built-in player plays on in its seat. The
+editor opens at the line of the error, and the line under the lines says
+which seat stopped and why: "Paused at tick 95: seat 1 stopped:
+brain.lua:17: chatty stops here". The stop is listed over the lines like a
+call, the seat's name in the seat bar is red, and the console has its
+usual stop lines. **Resume** plays on with the built-in player in the
+seat, as it does without the pause. **Ignore pauses** and a replay run
+past a stop as they run past a call; standard error says `brain lab: ran
+past a pause of seat 1 at tick 95: stopped: …`.
+
 A pause is the clock's own pause, so the match plays the same whether its
 pauses stop it or not, and a replay reaches the same state either way.
 Outside Brain Lab the call does nothing.

@@ -165,8 +165,12 @@ oa::app::LiveStop draw_walked(Setup& state, GroundPicture& picture, std::string&
     turned.pixels.resize(
         static_cast<std::size_t>(view.width) * static_cast<std::size_t>(view.height)
     );
+    if (!turned.from_above)
+        turned.log.starts();
     const auto stop = live->draw(live->context, view, turned.pixels, turned.counts, reason);
     turned.drawn = stop == oa::app::LiveStop::none;
+    if (turned.drawn && !turned.from_above)
+        turned.log.ends();
     return stop;
 }
 

@@ -945,6 +945,25 @@ std::string brain_lab_shown_text(const BrainLabLine& line) {
            std::to_string(line.first_tick) + "-" + std::to_string(line.tick) + ")";
 }
 
+void BrainLabStreams::take_stop_pause(
+    uint8_t seat, uint32_t tick, std::string_view path, int32_t line, std::string_view reason
+) {
+    if (seat >= seats_)
+        return;
+    if (pauses_.size() >= pauses_kept) {
+        ++pauses_dropped_;
+        return;
+    }
+    BrainLabPause pause;
+    pause.seat = seat;
+    pause.tick = tick;
+    pause.path = path.empty() ? "?" : std::string(path);
+    pause.line = line;
+    pause.message = std::string(reason);
+    pause.stopped = true;
+    pauses_.push_back(std::move(pause));
+}
+
 std::vector<BrainLabPause> BrainLabStreams::take_pauses(uint32_t& dropped) {
     dropped = std::exchange(pauses_dropped_, 0);
     return std::exchange(pauses_, {});

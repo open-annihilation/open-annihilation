@@ -1954,4 +1954,20 @@ void key_editor_key_up(
     );
 }
 
+bool take_held_editor_escape(
+    const OaLayer& layer, uint32_t sdl_key, bool down, bool repeat, bool& held
+) {
+    if (sdl_key != SDLK_ESCAPE)
+        return false;
+    if (!down) {
+        held = false;
+        return false;
+    }
+    if (!repeat) {
+        held = key_editor_capturing(layer);
+        return false;
+    }
+    return held;
+}
+
 } // namespace oa::ui::oa_layer

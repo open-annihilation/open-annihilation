@@ -642,10 +642,20 @@ void test_no_card_presentation_on_software() {
         host.follow_presentation(false, drop, error) == oa::app::PresentationChange::none &&
         dropped == 0 && error.empty()
     );
-    OA_CHECK(
-        host.follow_presentation(true, drop, error) == oa::app::PresentationChange::refused &&
-        dropped == 1 && !error.empty()
-    );
+    // The log has the start of the first change, and no end where it failed.
+    constexpr std::string_view starting =
+        "the window starts presenting the 3D view through the graphics device\n";
+    std::ostringstream log;
+    std::streambuf* const console = std::cout.rdbuf(log.rdbuf());
+    const auto change = host.follow_presentation(true, drop, error);
+    const auto again = host.follow_presentation(true, drop, error);
+    std::cout.rdbuf(console);
+    OA_CHECK(change == oa::app::PresentationChange::refused && again == change);
+    OA_CHECK(dropped == 2 && !error.empty());
+    const std::string logged = log.str();
+    OA_CHECK(logged.ends_with(starting));
+    OA_CHECK(logged.find(starting) == logged.rfind(starting));
+    OA_CHECK(logged.find("the window presents") == std::string::npos);
     OA_CHECK(host.renderer() != nullptr && !host.presenting_on_card());
     OA_CHECK(SDL_RenderClear(host.renderer()) && SDL_RenderPresent(host.renderer()));
     host.close();

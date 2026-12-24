@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -37,6 +38,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -753,6 +755,48 @@ void edit_keys_changes_the_players_layout() {
     OA_CHECK(!run.screens.modal());
 }
 
+/// Escape held for a second in the editor's capture offers Escape itself, and
+/// the held key's repeats close nothing: not the capture, the editor or
+/// Settings under it. A tap still cancels.
+void a_held_escape_leaves_the_capture_open() {
+    Shell shell("oa-screens-held-escape", {});
+    app::Launch launch;
+    launch.preferences_file = shell.profile;
+    launch.user_folder = shell.files;
+    Run run;
+    run.runtime.launch = &launch;
+    run.runtime.preferences_file = shell.profile;
+    const auto& probe = run.probe;
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(probe.press("settings.nav.controls"));
+    OA_CHECK(probe.press("settings.key-layout.edit"));
+    OA_CHECK(probe.press("key-editor.row.order.stop"));
+    OA_CHECK(probe.key(keys::enter));
+    OA_CHECK(probe.press("key-editor.detail.chord.1"));
+    OA_CHECK(probe.control("key-editor.capture").has_value());
+
+    app::MenuEvent escape{Kind::key, 0, 0, keys::escape};
+    (void)probe.send(escape);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
+    (void)run.screens.update();
+    escape.repeat = true;
+    for (int repeat = 0; repeat < 4; ++repeat) {
+        (void)probe.send(escape);
+        (void)run.screens.update();
+    }
+    OA_CHECK(run.shows("oa_key-editor"));
+    OA_CHECK(probe.control("key-editor.capture").has_value());
+    escape.repeat = false;
+    escape.kind = Kind::key_up;
+    (void)probe.send(escape);
+    OA_CHECK(probe.control("key-editor.capture").has_value());
+
+    // The next press is a tap of its own.
+    OA_CHECK(probe.key(keys::escape));
+    OA_CHECK(run.shows("oa_key-editor"));
+    OA_CHECK(!probe.control("key-editor.capture").has_value());
+}
+
 /// A shell that uninstalls the packages of the player's folder, as the
 /// program's does.
 struct PackageShell : Shell {
@@ -1174,6 +1218,7 @@ int main() {
     interface_size_scales_the_dialog();
     links_open_their_library_tab();
     edit_keys_changes_the_players_layout();
+    a_held_escape_leaves_the_capture_open();
     the_library_uses_a_layout();
     common_tweaks_asks_for_the_games_own_keys();
     the_library_button_counts_the_packages();

@@ -1168,6 +1168,8 @@ bool Runtime::render_live_match_surface() {
     // tile's smaller picture would show a different part of the map.
     if (!live_renderer_active() || (!live.failed && !photo_tile_frame_))
         camera_->settle_turn();
+    if (live_renderer_active() && !live.failed)
+        turned_frame_log_.starts();
     const auto place = match_view_place();
     const float zoom = match_zoom();
     // A tile's picture is one piece. The view is the whole photo's, and the
@@ -1815,6 +1817,7 @@ bool Runtime::render_live_match_surface() {
         }
         const Span on_screen(Stage::on_screen_units);
         rebuild_on_screen_units();
+        turned_frame_log_.ends();
     }
     return true;
 }

@@ -1202,7 +1202,18 @@ PresentationChange RendererHost::follow_presentation(
         present_walked();
         return PresentationChange::made;
     }
-    return present_on_card(error) ? PresentationChange::made : PresentationChange::refused;
+    const bool first_change = !std::exchange(card_presentation_logged_, true);
+    if (first_change)
+        std::cout << graphics_log_prefix
+                  << "the window starts presenting the 3D view through the graphics device\n"
+                  << std::flush;
+    if (!present_on_card(error))
+        return PresentationChange::refused;
+    if (first_change)
+        std::cout << graphics_log_prefix
+                  << "the window presents the 3D view through the graphics device\n"
+                  << std::flush;
+    return PresentationChange::made;
 }
 
 bool RendererHost::presenting_on_card() const noexcept {

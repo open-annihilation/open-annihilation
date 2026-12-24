@@ -1460,7 +1460,31 @@ void Runtime::check_brain_lab() {
     frames(2);
     while (match_->state().game.tick < kBrainTicks && run_granted_ticks(10, false).ran > 0) {
     }
-    require(match_->state().game.tick >= kBrainTicks, "the brain match did not play");
+    // The brain stops at tick 95: Brain Lab holds the match there, with the
+    // built-in player not yet played on, and says which brain stopped.
+    const uint32_t held_at = match_->state().game.tick;
+    require(
+        brain_lab_paused() && held_at >= 95 && held_at <= 96 && brain_lab_state().pause_stops == 1,
+        "the match did not pause where the brain stopped, but at tick " + std::to_string(held_at)
+    );
+    frames(2);
+    const BrainLabEditor& stop_editor = brain_lab_state().editor;
+    require(
+        match_->state().game.tick == held_at && !stop_editor.pauses.empty() &&
+            stop_editor.pauses.front().stopped && stop_editor.pauses.front().seat == 0 &&
+            stop_editor.status.find("seat 1 stopped") != std::string::npos &&
+            stop_editor.status.find("chatty stops here") != std::string::npos,
+        "the pause does not say the brain stopped: " + stop_editor.status
+    );
+    // Resume plays on with the built-in player in the seat.
+    set_brain_lab_paused(false);
+    while (match_->state().game.tick < kBrainTicks && run_granted_ticks(10, false).ran > 0) {
+    }
+    require(
+        !brain_lab_paused() && match_->state().game.tick >= kBrainTicks &&
+            brain_lab_state().pause_stops == 1,
+        "the match did not play on after the stop's pause"
+    );
     frames(2);
     const BrainLabStreams& streams = brain_lab_state().streams;
     const auto kind = [](BrainLabLineKind line) { return brain_lab_kind_bit(line); };
@@ -2363,10 +2387,12 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
     // A run to tick 100 stops at tick 30, where the brain paused: the
     // editor opens at the first call's line, every call of the tick listed,
     // the keys left to the match, and each call has its console line.
+    const uint32_t stops_base = brain_lab_state().pause_stops;
     uint32_t stopped = run_toward(100);
     const BrainLabBuffer* paused_file = brain_lab_current(editor);
     require(
-        stopped == kPauserFirstTick && brain_lab_paused() && brain_lab_state().pause_stops == 1,
+        stopped == kPauserFirstTick && brain_lab_paused() &&
+            brain_lab_state().pause_stops == stops_base + 1,
         "the run did not stop at tick " + std::to_string(kPauserFirstTick) + " but at " +
             std::to_string(stopped)
     );
@@ -2411,7 +2437,7 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
     // On, it stops at tick 50; the list is that tick's.
     stopped = run_toward(100);
     require(
-        stopped == kPauserSecondTick && brain_lab_state().pause_stops == 2 &&
+        stopped == kPauserSecondTick && brain_lab_state().pause_stops == stops_base + 2 &&
             editor.pauses.size() == 1 && editor.pauses[0].line == 8 &&
             editor.pauses[0].message == "second stop 50" &&
             brain_lab_current(editor)->area.caret.line + 1 == 8,
@@ -2432,7 +2458,7 @@ void Runtime::check_brain_lab_pauses(const BrainLabSetup& base, const std::strin
     );
     stopped = run_toward(100);
     require(
-        stopped == 100 && brain_lab_state().pause_stops == 2,
+        stopped == 100 && brain_lab_state().pause_stops == stops_base + 2,
         "the match stopped at tick " + std::to_string(stopped) + " with pauses ignored"
     );
 

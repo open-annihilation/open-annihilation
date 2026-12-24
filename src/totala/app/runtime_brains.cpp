@@ -168,6 +168,7 @@ void Runtime::brain_stopped(
             described = notice_reason(error);
         runtime->brain_stop_text_[player] = std::move(described);
         runtime->brain_lab_take_stop(player, tick, error);
+        runtime->brain_lab_pause_for_stop(player, tick, error);
         BrainLog& log = runtime->brain_logs_[player];
         log.stop(tick, error);
         const bool shadow = runtime->match_ != nullptr &&

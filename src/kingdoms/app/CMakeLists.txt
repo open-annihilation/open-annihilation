@@ -70,7 +70,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-app-battle-car
   oa-app-automation-input oa-formats-json oa-base-threads oa-kingdoms-core-ui
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
   oa-app-shell-web-address oa-app-shell-window-icon oa-platform-game-installs
-  oa-app-shell-settings-store oa-app-shell-graphics-packs
+  oa-app-shell-settings-store oa-app-shell-graphics-packs oa-app-shell-render-policy
   oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
@@ -3007,7 +3007,12 @@ Ticks run: 1470 of 1470.
         endif()
       endif()
       set(objects "")
+      set(first_turned "")
       if(turn)
+        # The log has the first turned frame as it is drawn, ahead of the
+        # report, which is written when the run ends.
+        string(CONCAT first_turned "3D view: drawing the first turned frame\n"
+          "3D view: the first turned frame is drawn\n")
         set(battle_digest "")
         set(ladder "")
         string(REPLACE " " ";" counts "${counts}")
@@ -3061,7 +3066,7 @@ Ticks run: 1470 of 1470.
         string(APPEND result "${card}${objects}${ladder}")
         string(REGEX REPLACE "(Mixed shroud cells: [0-9]+\\.\n)([BR][a-z]+[ a-z]*: [^\n]*\n)*" "\\1${result}"
           selected "${desktop}")
-        file(WRITE "${battle}-${index}.txt" "${selected}")
+        file(WRITE "${battle}-${index}.txt" "${first_turned}${selected}")
         list(APPEND battle_outputs --stdout "${battle}-${index}.txt")
       endforeach()
       # The rotated view checks its desktop and its reset against Software.

@@ -223,6 +223,18 @@ void Runtime::key_editor_capture_event(const SDL_Event& event) {
     );
 }
 
+bool Runtime::take_held_editor_escape(const SDL_Event& event) {
+    if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP)
+        return false;
+    return layer::take_held_editor_escape(
+        oa_layer(),
+        static_cast<uint32_t>(event.key.key),
+        event.type == SDL_EVENT_KEY_DOWN,
+        event.key.repeat,
+        escape_held_in_editor_prompt_
+    );
+}
+
 bool Runtime::open_key_editor(KeyEditorRequest request) {
     return layer::open_key_editor(
         key_editor_host(), request.over_settings, request.filter, std::move(request.select)

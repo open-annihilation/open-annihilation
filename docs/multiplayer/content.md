@@ -58,6 +58,12 @@ or the units change, asks again.
 A room whose units all match is as before: no line, and **START** starts at
 the first press.
 
+The unit sync keeps 1024 units of each machine in step. A unit file that
+repeats another one's bytes under a second name counts as one unit. A
+machine with more units writes how many to the log, after
+`multiplayer: unit sync: `, and the sync still finishes. Its other units
+can't be built in that battle.
+
 The finding is the Open Annihilation host's. It reaches the other players on
 Open Annihilation in the host's presence record, and nothing new is sent to
 a player on Total Annihilation 3.1c, who sees the units greyed out as

@@ -533,7 +533,9 @@ class RendererHost {
     /// Makes the window present through the card's device, or through the
     /// walked driver, for the frames that follow (present_on_card,
     /// present_walked). Where that changes the renderer, everything made on
-    /// the old one goes first.
+    /// the old one goes first. The run's first change to the card's device is
+    /// written to the log before and after it, so that a run that stops while
+    /// the window changes over says so.
     ///
     /// Throws std::runtime_error when no renderer can be made.
     ///
@@ -958,8 +960,9 @@ class RendererHost {
     /// The device the turned 3D view draws on and the window may present
     /// through (card_device); null until asked for.
     SDL_GPUDevice* card_device_{};
-    bool card_device_refused_{}; ///< SDL made no card device, or none can be made here
-    bool presenting_on_card_{};  ///< the renderer is SDL's GPU renderer on card_device_
+    bool card_device_refused_{};      ///< SDL made no card device, or none can be made here
+    bool presenting_on_card_{};       ///< the renderer is SDL's GPU renderer on card_device_
+    bool card_presentation_logged_{}; ///< the log has the run's first change to card_device_
     /// The name Full 3D's records of its 3D device go under (full_3d_device);
     /// empty until asked for.
     std::string full_3d_device_{};

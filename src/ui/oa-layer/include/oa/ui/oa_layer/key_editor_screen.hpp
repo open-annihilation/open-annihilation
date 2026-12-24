@@ -213,4 +213,20 @@ void key_editor_key_up(
     OaLayer& layer, uint32_t sdl_key, uint16_t modifiers, bool repeat, uint16_t scancode
 );
 
+/// Takes the repeats of an Escape pressed while a key editor prompt was open,
+/// until that Escape goes up. A held Escape that binds Escape, looks it up or
+/// closes the prompt then leaves the prompt's answer standing, and closes
+/// nothing under it. A game asks it of each key before anything else reads
+/// the key.
+///
+/// @param layer the layer
+/// @param sdl_key the key code
+/// @param down the key went down; false when it went up
+/// @param repeat the platform repeated the key
+/// @param[in,out] held Escape went down while a prompt was open and has not
+///        come up. The game keeps it from one key to the next
+/// @return true when the key is such a repeat and reaches nothing
+[[nodiscard]] bool
+take_held_editor_escape(const OaLayer& layer, uint32_t sdl_key, bool down, bool repeat, bool& held);
+
 } // namespace oa::ui::oa_layer

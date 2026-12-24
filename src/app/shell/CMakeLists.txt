@@ -119,10 +119,10 @@ target_link_libraries(oa-app-shell-window-icon PRIVATE oa-formats-png oa-options
 # The render policy: the walk of SDL's render drivers, the tier each frame
 # is drawn in, the records, the step-down ladder, the chrome's filter and
 # the tiles of a texture larger than the renderer allows; the memory guard
-# of the accelerated tier; the renderers' selection; and the picture of a
-# renderer the settings dialog draws.
+# of the accelerated tier; the renderers' selection; the picture of a
+# renderer the settings dialog draws; and the log of the first turned frame.
 add_library(oa-app-shell-render-policy src/render_policy.cpp src/memory_guard.cpp
-  src/renderer_registry.cpp src/renderer_picture.cpp)
+  src/renderer_registry.cpp src/renderer_picture.cpp src/turned_frame_log.cpp)
 add_library(oa::app::shell_render_policy ALIAS oa-app-shell-render-policy)
 target_include_directories(oa-app-shell-render-policy PUBLIC include)
 target_compile_features(oa-app-shell-render-policy PUBLIC cxx_std_20)
@@ -579,6 +579,12 @@ if(BUILD_TESTING)
   target_link_libraries(oa-app-renderer-registry-test PRIVATE oa-app-shell-render-policy oa-app-headers
     oa-test-support oa-options)
   add_test(NAME app-renderer-registry COMMAND oa-app-renderer-registry-test)
+
+  # The log has the run's first turned frame once, before and after it.
+  add_executable(oa-app-turned-frame-log-test tests/turned_frame_log_test.cpp)
+  target_link_libraries(oa-app-turned-frame-log-test PRIVATE oa-app-shell-render-policy
+    oa-test-support oa-options)
+  add_test(NAME app-turned-frame-log COMMAND oa-app-turned-frame-log-test)
 
   # The picture bind reads the player's Graphics folder and a mod's own packs
   # once, and binds the models alone for the renderers the processor draws.

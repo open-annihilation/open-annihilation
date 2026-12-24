@@ -9,7 +9,10 @@
 // first call's line with every call of that tick listed over its text.
 // The person's Ignore pauses, kept in the preferences, runs past every
 // call, and a replay to a tick runs past the calls it meets again; either
-// way each call keeps its console line. Pausing is the clock's own pause,
+// way each call keeps its console line. A brain that stops, because its
+// script raised an error or ran too long, pauses the match the same way,
+// before the built-in player plays on in its seat; Resume lets the match
+// run on. Pausing is the clock's own pause,
 // which the match plays the same with or without.
 
 #include "oa/app/runtime.hpp"
@@ -36,13 +39,16 @@ constexpr std::string_view kPausedAt = "Paused at tick {tick} by brain.debug.pau
 /// The same, with the call's message.
 constexpr std::string_view kPausedAtSaying =
     "Paused at tick {tick} by brain.debug.pause: {message}";
+/// The status line when a brain stopped, which is also a pause.
+constexpr std::string_view kPausedAtStop = "Paused at tick {tick}: seat {seat} stopped: {message}";
 
 /// Writes a call's place and message for the report on the standard error.
 ///
 /// @param pause the call
 /// @return `<path>:<line>`, and the message after a space when it has one
 std::string pause_place(const BrainLabPause& pause) {
-    std::string text = pause.path + ":" + std::to_string(pause.line);
+    std::string text = pause.stopped ? "stopped: " : "";
+    text += pause.path + ":" + std::to_string(pause.line);
     if (!pause.message.empty())
         text += " " + pause.message;
     return text;
@@ -116,8 +122,10 @@ void Runtime::show_brain_lab_pauses() {
     editor.focused = false;
     editor.find_focused = false;
     editor.status = brain_lab_word(
-        first.message.empty() ? kPausedAt : kPausedAtSaying,
-        {{"tick", std::to_string(first.tick)}, {"message", first.message}}
+        first.stopped ? kPausedAtStop : (first.message.empty() ? kPausedAt : kPausedAtSaying),
+        {{"tick", std::to_string(first.tick)},
+         {"seat", std::to_string(first.seat + 1)},
+         {"message", first.message}}
     );
     editor.status_mistake = false;
     // The listed calls take rows over the text: the line goes to the

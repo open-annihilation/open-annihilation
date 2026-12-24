@@ -32531,6 +32531,14 @@
 	it={file} alla riga {line} non è uno dei file di questo cervello;
 	}
 
+[Paused at tick {tick}: seat {seat} stopped: {message}]
+	{
+	de=Bei Tick {tick} angehalten: Platz {seat} wurde gestoppt: {message};
+	fr=En pause au tick {tick} : la place {seat} s'est arrêtée : {message};
+	es=En pausa en el tick {tick}: el puesto {seat} se detuvo: {message};
+	it=In pausa al tick {tick}: il posto {seat} si è fermato: {message};
+	}
+
 [Brain Lab could not start: {reason}]
 	{
 	de=Brain Lab konnte nicht starten: {reason};

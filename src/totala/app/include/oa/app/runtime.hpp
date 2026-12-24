@@ -31,6 +31,7 @@
 #include "far_view.hpp"
 #include "presence_facts.hpp"
 #include "oa/app/shell/renderer_registry.hpp"
+#include "oa/app/shell/turned_frame_log.hpp"
 #include "oa/ui/display_layout.hpp"
 #include "oa/audio/sdl_audio.hpp"
 #include "oa/audio/sound_output.hpp"
@@ -2785,6 +2786,17 @@ class Runtime final : public menu::Host,
         uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
     ) noexcept;
 
+    /// Asks a Brain Lab match to pause where a seat's brain stopped, as a
+    /// brain.debug.pause does. Does nothing unless brain_lab_collecting
+    /// holds.
+    ///
+    /// @param player player index, 0 to 9
+    /// @param tick the match tick
+    /// @param error the script error that stopped the brain
+    void brain_lab_pause_for_stop(
+        uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+    ) noexcept;
+
     /// Hands a Brain Lab match's streams a seat's turn cut short: its error
     /// and where the turn was. Does nothing unless brain_lab_collecting holds.
     ///
@@ -4673,6 +4685,15 @@ class Runtime final : public menu::Host,
     ///
     /// @param event the event dispatch_event is given
     void key_editor_capture_event(const SDL_Event& event);
+
+    /// Takes the repeats of an Escape pressed while a key editor prompt was
+    /// open, until that Escape goes up. A held Escape that binds Escape, looks
+    /// it up or closes the prompt then leaves the prompt's answer standing,
+    /// and closes nothing under it. [runtime_key_editor.cpp]
+    ///
+    /// @param event the event dispatch_event is given
+    /// @return true when the event is such a repeat and reaches nothing
+    bool take_held_editor_escape(const SDL_Event& event);
 
     /// Replays a mouse button the order wheel held back, at the press's point.
     ///
@@ -25808,6 +25829,8 @@ class Runtime final : public menu::Host,
     /// The window cannot present through the card's device in this run, so
     /// the turned view reads its pictures back.
     bool card_presentation_refused_ = false;
+    /// Writes the run's first turned frame to the log.
+    TurnedFrameLog turned_frame_log_{};
     /// A check draws the turned frame on the card without a window to
     /// present it (draw_turned_frame_both_ways).
     bool turned_overlay_checked_ = false;
@@ -26671,6 +26694,8 @@ class Runtime final : public menu::Host,
     uint16_t key_latch_chip_buttons_{0};
     /// The key of the press being handled, so a hold can tell which key lets it go.
     uint16_t hold_key_scancode_{0};
+    /// Escape went down while a key editor prompt was open and has not come up.
+    bool escape_held_in_editor_prompt_{false};
     /// The button release just seen started a hold, so that release activates nothing.
     bool hold_confirm_ate_release_{false};
     /// The hold ring snaps to quarters. No setting turns this on. The check sets it.

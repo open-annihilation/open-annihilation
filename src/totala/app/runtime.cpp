@@ -1644,6 +1644,10 @@ void Runtime::dispatch_event(SDL_Event& event, bool& running) {
     // The keypad's Enter is Return to everything after this, as it is in
     // 3.1c: it opens and sends the chat line and answers dialogs.
     remap_keypad_enter(event);
+    // Escape held in a key editor prompt binds Escape, looks it up or closes
+    // that prompt, and its repeats close nothing under it.
+    if (take_held_editor_escape(event))
+        return;
     // Each key press, whichever screen takes it, forgets the quick key the
     // last one answered a panel with; the press records its own again.
     if (event.type == SDL_EVENT_KEY_DOWN) {

@@ -231,7 +231,9 @@ struct OaScreens::Parts {
     bool finger{}; ///< the pointer is a finger now
     bool wants_text{};
     uint16_t held_modifiers{}; ///< the modifier keys the last event came with
-    float pointer_x{};         ///< where the last pointer event was, as the layer reads it
+    /// Escape went down while a key editor prompt was open and has not come up.
+    bool escape_held_in_editor_prompt{};
+    float pointer_x{}; ///< where the last pointer event was, as the layer reads it
     float pointer_y{};
     bool field_pressed{}; ///< the battle took a press that is not let go yet
     bool overlay_noted{}; ///< the run has reported that the keys overlay shows
@@ -2163,6 +2165,15 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
         held.kind = MenuEvent::Kind::key_up;
         std::ignore = parts.layer->take_input(parts.input_of(held));
     };
+    // Escape held in a key editor prompt closes nothing under that prompt.
+    if (key && oa_layer::take_held_editor_escape(
+                   *parts.layer,
+                   static_cast<uint32_t>(event.key),
+                   event.kind == MenuEvent::Kind::key,
+                   event.repeat,
+                   parts.escape_held_in_editor_prompt
+               ))
+        return false;
     if (event.kind == MenuEvent::Kind::key && !event.repeat)
         let_go(event);
     parts.held_modifiers = parts.modifiers_of(event);
