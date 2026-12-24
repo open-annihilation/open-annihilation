@@ -8,6 +8,7 @@
 #include <bit>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <type_traits>
 
 namespace {
@@ -1262,7 +1263,12 @@ struct PictureTrace {
     const size_t stop{};
     std::array<Frame, 203> frames{};
     const KingdomsGame* game{};
-    sim::map::CellPoint placed{}; ///< the next picture's map place
+    std::optional<sim::map::CellPoint> placed{};        ///< the next picture's map place
+    decltype(present::model::FeatureDraw::draw) draw{}; ///< checks a picture
+    const Frame* shade{};                               ///< the shadow's picture
+    oa_ref32 shadow_name{};
+    int32_t elevation{};
+    bool upright{};
 
     const auto& take(uint8_t which) {
         OA_CHECK(index < stop);
@@ -1794,8 +1800,10 @@ inline constexpr FeatureModelCall feature_model_calls[] = {
 };
 // End of reference cases nngjvvyvtm.
 
+/// Draws a case's feature, whose pictures must be the recorded ones.
+/// @param stands it has a height, and is drawn for a view from another side
 template <typename Case>
-void check(const Case& c) {
+void check(const Case& c, bool stands = false) {
     auto game = std::make_unique<KingdomsGame>();
     game->view_x = c.game_vx;
     game->view_y = c.game_vy;
@@ -1947,13 +1955,20 @@ void check(const Case& c) {
         auto& log = Draws::get(p);
         const auto& call = log.take(draw_map_feature_calls_current);
         OA_CHECK(cursor.frame == call.arguments[0].offset);
-        return &log.frames.at(static_cast<size_t>(call.result.offset));
+        const auto* frame = &log.frames.at(static_cast<size_t>(call.result.offset));
+        if (cursor.frame == offsetof(KingdomsFeature, shadow_cursor) ||
+            cursor.frame == offsetof(FeatureAnimation, pos_z))
+            log.shade = frame;
+        return frame;
     };
     h.first = [](void* p, oa_ref32 link) -> const Frame* {
         auto& log = Draws::get(p);
         const auto& call = log.take(draw_map_feature_calls_first);
         OA_CHECK(link == call.arguments[0].offset && call.arguments[1].offset == 0);
-        return &log.frames.at(static_cast<size_t>(call.result.offset));
+        const auto* frame = &log.frames.at(static_cast<size_t>(call.result.offset));
+        if (link == log.shadow_name)
+            log.shade = frame;
+        return frame;
     };
     h.draw = [](void* p,
                 const Frame* frame,
@@ -1969,12 +1984,32 @@ void check(const Case& c) {
         OA_CHECK(x == static_cast<int32_t>(args[1].offset));
         OA_CHECK(y == static_cast<int32_t>(args[2].offset));
         // The picture is drawn where its place on the map shows.
-        const auto& at = log.placed;
-        OA_CHECK((at.x >> 16) - log.game->view_x == x);
-        OA_CHECK((at.z >> 16) - (at.y >> 17) - log.game->view_y == y);
+        OA_CHECK(log.placed.has_value() != log.upright);
+        if (log.placed) {
+            const auto& at = *log.placed;
+            OA_CHECK((at.x >> 16) - log.game->view_x == x);
+            OA_CHECK((at.z >> 16) - (at.y >> 17) - log.game->view_y == y);
+        }
         OA_CHECK(shade == static_cast<uint8_t>(args[3].offset));
         OA_CHECK(fade == args[4].offset && alpha == args[5].offset);
     };
+    if (stands) {
+        // All its pictures stand together, and only its shadow lies.
+        type.height = 40;
+        h.standing = [](void* p, const present::model::StandingPicture& picture) {
+            auto& log = Draws::get(p);
+            OA_CHECK(!log.placed);
+            log.draw(
+                p, picture.frame, picture.x, picture.y, picture.blend, picture.mode, picture.alpha
+            );
+            OA_CHECK(picture.elevation == log.elevation);
+            OA_CHECK(picture.shadow == (picture.frame == log.shade));
+        };
+        trace.upright = !(type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS);
+        trace.draw = h.draw;
+        trace.shadow_name = c.type_shade;
+        trace.elevation = (c.plots_h0 + c.plots_h1 + c.plots_h2 + c.plots_h3) >> 3 << 1;
+    }
     present::model::render_draw_map_feature(*game, cells, type, {&live, 1}, c.x, c.z, h);
     OA_CHECK(trace.index == trace.stop);
 }
@@ -1983,9 +2018,11 @@ void check(const Case& c) {
 int main() {
     for (const auto& c : feature_model_cases)
         check(c);
-    for (const auto& c : feature_smoke_cases)
-        check(c);
-    for (const auto& c : draw_map_feature_cases)
-        check(c);
+    for (const bool stands : {false, true}) {
+        for (const auto& c : feature_smoke_cases)
+            check(c, stands);
+        for (const auto& c : draw_map_feature_cases)
+            check(c, stands);
+    }
     return oa::test::check_exit_status();
 }

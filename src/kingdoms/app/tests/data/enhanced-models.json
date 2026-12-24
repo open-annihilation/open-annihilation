@@ -19,8 +19,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "ffaa561235626ac0b81a717596d62df5e66415a6782e41680a54b71391bf9d06",
-        "approved": true
+        "sha256": "607bc63177faf03e2fa13ab4dbf4426e8160d6158f2988228501a21de17c9efe",
+        "approved": false
       }
     },
     "taros-lodestone": {
@@ -36,8 +36,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "dbcad2e06b1c26199c1d88a86cf6176731fec5fa54ce5ec054e4d4ba9eaf0cb8",
-        "approved": true
+        "sha256": "d3a32dde661bc2b0046194ec1142b78064b644dbf77901fd712a245e469fe633",
+        "approved": false
       }
     },
     "veruna-lodestone": {
@@ -53,8 +53,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "87268b418c707754c1d4ed9b94596d0949204a22610286f2586e58f2713ab97d",
-        "approved": true
+        "sha256": "d50ba608d634290614e3af1805673ecbbeb5d95ce76cbb23d47c38eacbc1caa4",
+        "approved": false
       }
     },
     "zhon-lodestone": {
@@ -70,8 +70,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "e340278c8efed930a485ec3645a224fc2b3f8748f520fcaa9c64df0aedc22a56",
-        "approved": true
+        "sha256": "47cf520d21f86a8bf4099650b9fff88a2ab4d8d567060576d1a589ff67623cb0",
+        "approved": false
       }
     },
     "aramon-divine-lodestone": {
@@ -87,8 +87,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "c7b9f0242afb42e7244349dd7eabfd5192818d0a06a8f8e72e6997e2cce7cff0",
-        "approved": true
+        "sha256": "51fcff1ae69a9c85df42a6d554c87c662603325a6ccfcb7411732da4c32fee7f",
+        "approved": false
       }
     },
     "taros-divine-lodestone": {
@@ -104,8 +104,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "90d77f38dc584e5e501df9b9be717da702d95ca22246b07d2341741852c393b7",
-        "approved": true
+        "sha256": "9c16fa8dddb84d7a80c91fdc1dfbad2d49db4861f5a65b8fdbfbba1b4ba59707",
+        "approved": false
       }
     },
     "veruna-divine-lodestone": {
@@ -121,8 +121,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "cb13e736a1c5cfee1090f3e306a9d1724f45d4dee862bf66870403c056e8251c",
-        "approved": true
+        "sha256": "7fd9663a4113dc78d8414a8b1b1f21cc1c1927962b97dfb17f4a014b4c489e09",
+        "approved": false
       }
     },
     "zhon-divine-lodestone": {
@@ -138,8 +138,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "2b5dcc4ad1eb7e411edfa74144c4c1af724f2c73452bf09ce4d5f8ed6bb2115e",
-        "approved": true
+        "sha256": "503aa0bfcda2c9b1aea16dc7c176d2f934e626c8620943a6bf5d7ed3376106e3",
+        "approved": false
       }
     },
     "sacred-fire": {
@@ -155,8 +155,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "dc3073b5c530b873555bfd638bff6e87e6b07a10fe82698a9192a3d125806a21",
-        "approved": true
+        "sha256": "a0126de955888a7abb7cfd2af91c60cd191632df99c10a10433027527146cbe4",
+        "approved": false
       }
     },
     "death-totem": {
@@ -172,8 +172,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "8fee7c651082337bfcda4f6e6a7a998b1dbb5a8db48d4f92aea32341b8715c80",
-        "approved": true
+        "sha256": "53c7beab1e32cfb20e0be8059783b0b55273fcff494ce1508d6951cbefeacc51",
+        "approved": false
       }
     },
     "heart-of-thesh": {
@@ -189,8 +189,8 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "2793f47be125cc3df31f96c63dc27b66e976da44b8d0850bebec3d91c0ba5937",
-        "approved": true
+        "sha256": "8206312db9edc9bfd1b411b10f8436e1f1b928b2aa5413abe5d8ffc105a33cc2",
+        "approved": false
       }
     }
   }

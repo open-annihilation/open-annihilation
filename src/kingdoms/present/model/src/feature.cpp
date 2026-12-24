@@ -43,7 +43,7 @@ void render_draw_map_feature(
     // Its pictures lie on the ground at its middle, at the height they are
     // raised by.
     const auto lay =
-        [&](const formats::gaf::Frame* frame, uint8_t blend, int32_t mode = 0, uint32_t alpha = 0) {
+        [&](const formats::gaf::Frame* frame, uint8_t blend, int32_t mode, uint32_t alpha) {
             if (hooks.place) {
                 const auto whole = [](int32_t pixels) {
                     constexpr int fraction_bits = 16;
@@ -56,6 +56,19 @@ void render_draw_map_feature(
             }
             hooks.draw(ctx, frame, left, top, blend, mode, alpha);
         };
+    // All the pictures of what stands go together.
+    const bool stands =
+        hooks.standing && type.height && !(type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS);
+    const auto show = [&](const formats::gaf::Frame* frame,
+                          uint8_t blend,
+                          bool shadow = false,
+                          int32_t mode = 0,
+                          uint32_t alpha = 0) {
+        if (stands)
+            hooks.standing(ctx, {frame, left, top, lift * 2, blend, mode, alpha, shadow});
+        else
+            lay(frame, blend, mode, alpha);
+    };
     const formats::gaf::Frame *shade{}, *back{}, *body{}, *front{};
     const FeatureAnimation* live{};
     if (plot.marks & animated) {
@@ -105,7 +118,13 @@ void render_draw_map_feature(
             constexpr double opaque = 255.0;
             const auto opacity = static_cast<int32_t>(static_cast<double>(live->scale) * opaque);
             constexpr int32_t vertex_opacity = 1;
-            lay(hooks.whitened(ctx, picture), 0, vertex_opacity, static_cast<uint32_t>(opacity));
+            show(
+                hooks.whitened(ctx, picture),
+                0,
+                false,
+                vertex_opacity,
+                static_cast<uint32_t>(opacity)
+            );
             hooks.release(ctx);
             return;
         }
@@ -129,15 +148,13 @@ void render_draw_map_feature(
             body = lookup(type.seq_name, type.animation_cursor);
     }
     if (shade && !(type.flags & OA_KINGDOMS_FEATURE_NO_SHADOW))
-        lay(shade, (type.flags & OA_KINGDOMS_FEATURE_SHAD_TRANS) != 0);
+        show(shade, (type.flags & OA_KINGDOMS_FEATURE_SHAD_TRANS) != 0, true);
     if (back)
-        lay(back, 1);
-    if (body && hooks.standing && type.height && !(type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS))
-        hooks.standing(ctx, body, left, top, lift * 2);
-    else if (body)
-        lay(body, (type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS) != 0);
+        show(back, 1);
+    if (body)
+        show(body, (type.flags & OA_KINGDOMS_FEATURE_ANIM_TRANS) != 0);
     if (front)
-        lay(front, 1);
+        show(front, 1);
     if (live) {
         if (!hooks.state)
             not_implemented("feature drawing state");

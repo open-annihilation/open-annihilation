@@ -143,9 +143,11 @@ struct SpriteDraw {
     /// An effect's picture, cut off where the map ends as `on_map` cuts a
     /// feature's, though it is none.
     bool ends_with_map{};
-    /// Scenery that turns to face a camera that turns. What its picture shows
-    /// below its place then lies on the ground in front of it, and nothing of
-    /// it shows below the map's edge.
+    /// Scenery that turns to face a camera that turns, standing where the
+    /// ground at its foot shows. What its picture shows below its place then
+    /// lies on the ground in front of it, and nothing of it shows below the
+    /// map's edge. Its shadow (`shadow` or `terrain_decal`) has the mark too,
+    /// and lies on the ground turned as the picture is.
     bool grounded{};
     /// A size and an opacity of the picture's own, for the compact effects of
     /// rapid fire.
@@ -318,6 +320,10 @@ struct MeshModel {
     /// pictures of its own or without: it is drawn from its own faces, never
     /// from a stand-in for them.
     bool from_pack{};
+    /// Its faces are pictures painted to be seen from the south alone, as a
+    /// lodestone's are in Kingdoms. It turns to face a camera that turns, and
+    /// its shadow with it, as scenery does (SpriteDraw::grounded).
+    bool painted{};
 };
 
 // Bits of MeshPiece::flags.

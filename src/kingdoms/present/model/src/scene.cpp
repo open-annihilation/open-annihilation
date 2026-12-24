@@ -10,6 +10,8 @@
 #include "oa/present/model_pipeline.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstddef>
 #include <numeric>
 
@@ -104,6 +106,41 @@ frame::MeshFace drawn_face(
     return face;
 }
 
+/// Tells whether a model is painted (MeshModel::painted): most of what it
+/// shows leans back from the south. The game's lodestones, its sacred fire
+/// and their ruins do, all of them or nearly; of its other models a fifth.
+bool is_painted(const formats::objects3d::Model& model) {
+    double south = 0;
+    double all = 0;
+    for (const auto& object : model.objects)
+        for (std::size_t face = 0; face < object.primitives.size(); ++face) {
+            const auto& corners = object.primitives[face].vertex_indices;
+            if (static_cast<int32_t>(face) == object.selection_primitive || corners.size() < 3)
+                continue;
+            // The face's area along each axis, in the file's axes: its z runs
+            // north.
+            std::array<double, 3> area{};
+            for (std::size_t corner = 0; corner < corners.size(); ++corner) {
+                const auto& from = object.vertices.at(corners[corner]);
+                const auto& to = object.vertices.at(corners[(corner + 1) % corners.size()]);
+                const std::array<double, 3> a{double(from.x), double(from.y), double(from.z)};
+                const std::array<double, 3> b{double(to.x), double(to.y), double(to.z)};
+                for (std::size_t axis = 0; axis < area.size(); ++axis) {
+                    const auto next = (axis + 1) % area.size();
+                    const auto last = (axis + 2) % area.size();
+                    area[axis] += a[next] * b[last] - a[last] * b[next];
+                }
+            }
+            const double size = std::hypot(area[0], area[1], area[2]);
+            all += size;
+            constexpr double least = 0.02;
+            if (std::abs(area[0]) < least * size && area[1] > least * size &&
+                area[2] < -least * size)
+                south += size;
+        }
+    return south * 2 > all;
+}
+
 /// Readies a drawn model's faces for one colour set (prepare_mesh_model).
 void prepare_drawn_mesh(
     ModelCache& cache,
@@ -141,7 +178,7 @@ void prepare_drawn_mesh(
         mesh.objects.push_back({std::span(mesh.faces).subspan(first), false});
     }
     mesh.object_of = loaded.object_of;
-    mesh.model = {drawn.get(), drawn, mesh.objects};
+    mesh.model = {drawn.get(), drawn, mesh.objects, false, is_painted(*drawn)};
     std::size_t first = 0;
     for (std::size_t object = 0; object < mesh.objects.size(); ++object) {
         const auto faces = std::span(mesh.faces).subspan(first, mesh.objects[object].faces.size());
@@ -380,7 +417,7 @@ void prepare_mesh_model(ModelCache& cache, oa_ref32 root) {
     }
     if (mesh.objects.size() != objects.size())
         not_implemented("model piece count");
-    mesh.model = {source.model.get(), source.model, mesh.objects};
+    mesh.model = {source.model.get(), source.model, mesh.objects, false, is_painted(*source.model)};
     sync_mesh_cursors(cache);
 }
 

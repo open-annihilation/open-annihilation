@@ -1482,6 +1482,7 @@ void check_shimmers() {
     scene::record_shimmer(frame, small.layer(2), {30, 40}, unit, 200, 12);
     OA_CHECK(frame.sprites.size() == 3 && frame.shimmers.size() == 3 && frame.labels.empty());
     const auto& glow = frame.sprites.front();
+    OA_CHECK(glow.grounded && !glow.surface_effect);
     OA_CHECK(glow.opacity == uint8_t{200} && glow.colour_set == 12);
     OA_CHECK(glow.place.x == 30 && glow.place.y == 40);
     OA_CHECK(glow.world_position && glow.world_position->z == 5 << 16);

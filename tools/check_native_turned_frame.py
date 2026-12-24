@@ -24,9 +24,9 @@ import tempfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_offline
 
-# The renderer that built its scene from Total Annihilation's own records drew
-# this same frame before it read the frame both games share.
-FRAME = "turned frame: 512x416 yaw 25 pitch -20 zoom 1.5 by the processor, digest 1e6709d33bebdfb5"
+# The leafy plant at the lower left faces the camera, and the outline of the
+# chosen commander lies on the ground. The game holds the outline to that.
+FRAME = "turned frame: 512x416 yaw 25 pitch -20 zoom 1.5 by the processor, digest 8664a9cf90876ca4"
 COMMANDER = "turned commander: 387,141..434,202"
 PICKS = ("turned pick: 60,50 is ground 128,86,1718", "turned pick: 256,200 is ground 301,86,1781",
          "turned pick: 400,90 is ground 348,86,1654", "turned pick: 130,330 is ground 273,86,1919",

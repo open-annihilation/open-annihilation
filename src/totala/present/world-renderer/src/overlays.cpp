@@ -214,6 +214,16 @@ void overlay_rotated_box(
     }
 }
 
+std::array<FixedVec3, 4> selection_box_corners(const formats::objects3d::Object& root) {
+    const auto [low, high] = formats::objects3d::object_bounds(root);
+    return {{
+        {low.x, low.y, low.z},
+        {high.x, low.y, low.z},
+        {high.x, low.y, high.z},
+        {low.x, low.y, high.z},
+    }};
+}
+
 void overlay_selection_box(
     const Game& game,
     const OverlayRaster& raster,
@@ -224,13 +234,8 @@ void overlay_selection_box(
     const uint16_t options = game.console_flags;
     if ((options & console_flag_selection_boxes) == 0)
         return;
-    const auto [low, high] = formats::objects3d::object_bounds(root);
-    const FixedVec3 corners[4] = {
-        {low.x, low.y, low.z},
-        {high.x, low.y, low.z},
-        {high.x, low.y, high.z},
-        {low.x, low.y, high.z},
-    };
+    const auto outline = selection_box_corners(root);
+    const FixedVec3 corners[4] = {outline[0], outline[1], outline[2], outline[3]};
     const FixedVec3 origin{
         wrap_sub(unit.position.x, static_cast<int32_t>(game.camera_x << 16)),
         unit.position.y,

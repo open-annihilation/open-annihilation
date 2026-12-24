@@ -7721,6 +7721,28 @@ void check_indexed_scene() {
             );
             OA_CHECK(sprites.front().key != sprites.back().key);
             OA_CHECK(!screen.holder.use_count && !screen.holder.flag);
+            // A tree's fading body and the flames on it stand as it does, and
+            // its shadow lies on the ground at its foot.
+            constexpr int32_t elevation = 24;
+            const present::scene::SpriteRequest body{
+                .at = {c.x, c.y}, .elevation = elevation, .attached = true, .scenery = true
+            };
+            auto flame = body, fading = body, shadow = body, dark_shadow = body;
+            flame.shadow = 1;
+            fading.fade = 1;
+            fading.alpha = 100;
+            shadow.shadow = 1;
+            shadow.lies = dark_shadow.lies = true;
+            for (const auto& request : {body, flame, fading, shadow, dark_shadow}) {
+                screen.begin_picture(true);
+                screen.draw_animation(indexed_frame(c), request, PictureUse::feature);
+                OA_CHECK(screen.world.sprites.size() == 1);
+                if (screen.world.sprites.size() != 1)
+                    continue;
+                const auto& drawn = screen.world.sprites.front();
+                OA_CHECK(drawn.grounded && drawn.terrain_decal == request.lies);
+                OA_CHECK(drawn.world_position && drawn.world_position->y >> 16 == elevation);
+            }
         }
     }
 }

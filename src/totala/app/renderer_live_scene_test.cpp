@@ -2426,39 +2426,52 @@ void preview_sweep_hides_far_faces() {
     OA_CHECK(every.outline == 6 * 4 * 2);
 }
 
+/// One upright wall seen from its front or back.
+struct SingleWall {
+    oa::sim::model_runtime::Instance instance{};
+    oa::present::model::PreparedModel wall{};
+    oa::Unit unit{};
+
+    SingleWall(Fixture& fixture, uint8_t color) {
+        namespace models = oa::formats::objects3d;
+        namespace drawing = oa::present::model;
+        auto source = std::make_shared<models::Model>();
+        source->objects.resize(1);
+        constexpr int32_t fixed = models::kThreeDoUnitsPerWorldUnit;
+        source->objects[0].vertices = {{0, 0, 0}, {fixed, 0, 0}, {0, fixed, 0}};
+        source->objects[0].primitives.resize(1);
+        source->objects[0].primitives[0].vertex_indices = {0, 1, 2};
+        instance = oa::sim::model_runtime::make_instance(source);
+        instance.rebuild_transforms();
+        wall.objects.resize(1);
+        wall.objects[0].primitives.resize(1);
+        wall.objects[0].primitives[0].flags = drawing::primitive_colored;
+        wall.objects[0].primitives[0].color = color;
+        unit.position = {8 * fixed, 0, 8 * fixed};
+        unit.id = 7;
+        fixture.draws.models.resize(1);
+        auto& draw = fixture.draws.models[0];
+        draw.model.instance = &instance;
+        draw.model.prepared = &wall;
+        draw.model.unit = &unit;
+        draw.plan.linked.drawn = true;
+    }
+};
+
 /// A pictured unit's walls of the image key draw nothing, as its picture
 /// leaves them clear, while a unit drawn flat keeps them as a colour; a
 /// cloaked unit, or every unit under the debug overlay, is drawn at half
 /// opacity after the opaque units, and keeps its range for picking.
 void model_key_walls_and_cloak() {
     Fixture fixture;
-    namespace models = oa::formats::objects3d;
     namespace drawing = oa::present::model;
-    auto source = std::make_shared<models::Model>();
-    source->objects.resize(1);
-    constexpr int32_t fixed = models::kThreeDoUnitsPerWorldUnit;
-    source->objects[0].vertices = {{0, 0, 0}, {fixed, 0, 0}, {0, fixed, 0}};
-    source->objects[0].primitives.resize(1);
-    source->objects[0].primitives[0].vertex_indices = {0, 1, 2};
-    auto instance = oa::sim::model_runtime::make_instance(source);
-    instance.rebuild_transforms();
-    drawing::PreparedModel wall{};
-    wall.objects.resize(1);
-    wall.objects[0].primitives.resize(1);
-    wall.objects[0].primitives[0].flags = drawing::primitive_colored;
-    wall.objects[0].primitives[0].color = drawing::image_key;
+    constexpr int32_t fixed = oa::formats::objects3d::kThreeDoUnitsPerWorldUnit;
+    SingleWall model(fixture, drawing::image_key);
+    auto& unit = model.unit;
     drawing::ModelState state{};
     state.image = oa::present::create_sprite(8, 8);
-    oa::Unit unit{};
-    unit.position = {8 * fixed, 0, 8 * fixed};
-    unit.id = 7;
-    fixture.draws.models.resize(1);
     auto& draw = fixture.draws.models[0];
-    draw.model.instance = &instance;
-    draw.model.prepared = &wall;
-    draw.model.unit = &unit;
     draw.model.state = &state;
-    draw.plan.linked.drawn = true;
     draw.plan.model.from_image = true;
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     check_deferred_image_draw(fixture.inputs, state);
@@ -2475,7 +2488,7 @@ void model_key_walls_and_cloak() {
     OA_CHECK(fixture.scene.vertices.size() == fixture.scene.terrain_vertex_count + 3);
 
     // A cloaked unit first in the plan, an opaque one after it.
-    drawing::PreparedModel solid = wall;
+    drawing::PreparedModel solid = model.wall;
     solid.objects[0].primitives[0].color = alternate_index;
     draw.model.prepared = &solid;
     unit.state_flags = OA_UNIT_STATE_CLOAKED;

@@ -40,26 +40,26 @@ CIRCLE = {
 }
 # What the turned view draws: models, pictures, shadows of models, points and lines.
 TURNED = {
-    "aramon": (2, 3, 2, 0, 0),
-    "taros": (1, 88, 1, 0, 0),
-    "factory": (2, 3, 2, 0, 0),
-    "factory-late": (2, 88, 2, 0, 0),
-    "siege": (2, 4, 2, 161, 0),
+    "aramon": (2, 4, 2, 0, 0),
+    "taros": (1, 89, 1, 0, 0),
+    "factory": (2, 4, 2, 0, 0),
+    "factory-late": (2, 89, 2, 0, 0),
+    "siege": (2, 5, 2, 161, 0),
     "duel": (2, 7, 2, 5, 0),
     "remains": (2, 7, 2, 5, 0),
-    "ruins": (4, 41, 3, 115, 0),
+    "ruins": (4, 45, 3, 115, 0),
     "lightning": (2, 5, 2, 6, 0),
     "bolt": (1, 39, 1, 0, 560),
-    "victory": (0, 3, 0, 0, 0),
-    "defeat": (0, 3, 0, 0, 0),
-    "victory-close": (2, 3, 2, 582, 0),
-    "defeat-close": (1, 3, 1, 441, 0),
+    "victory": (0, 4, 0, 0, 0),
+    "defeat": (0, 4, 0, 0, 0),
+    "victory-close": (2, 5, 2, 582, 0),
+    "defeat-close": (1, 1, 1, 441, 0),
     "alkhest": (1, 7, 1, 0, 0),
-    "darien": (12, 81, 0, 0, 0),
-    "darien-selection": (12, 81, 0, 0, 144),
-    "darien-shots": (5, 91, 0, 28, 0),
-    "darien-death": (4, 93, 0, 47, 0),
-    "darien-wreck": (4, 93, 0, 47, 0),
+    "darien": (12, 59, 0, 0, 0),
+    "darien-selection": (12, 59, 0, 0, 144),
+    "darien-shots": (5, 82, 0, 28, 0),
+    "darien-death": (4, 84, 0, 47, 0),
+    "darien-wreck": (4, 84, 0, 47, 0),
 }
 
 
@@ -362,7 +362,7 @@ if __name__ == "__main__":
         check([*sys.argv[3:], "--terrain", "Abnar's Terrace", "--resolution", "640x2048",
                "--match-ticks", "100", "--seed", "7", f"--renderer={renderer}", "--check-live-renderer"],
               "tall battlefield", [None], None, "Battle view: 640x2048", "Turned view: 512x2000 at zoom 1, ",
-              " ground triangles, 1 models, 4 sprites, 1 shadows, 0 points, 0 lines.",
+              " ground triangles, 1 models, 5 sprites, 1 shadows, 0 points, 0 lines.",
               turned=True, size=(640, 2048), without=("Without a place in the turned view",))
     elif sys.argv[1] == "play":
         play(*sys.argv[2:])

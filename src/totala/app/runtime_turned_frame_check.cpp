@@ -76,6 +76,37 @@ int Runtime::check_turned_frame() {
     std::cout << "turned commander: " << bounds->x1 << ',' << bounds->y1 << ".." << bounds->x2
               << ',' << bounds->y2 << '\n';
 
+    // The chosen commander's outline lies on the ground and is turned with the
+    // view: no column of the picture holds a whole side of it.
+    const auto outlined = [&](int x, int y) {
+        const auto at = (static_cast<std::size_t>(y) * match_world_cpu_.width + x) * 3;
+        const auto* pixel = match_world_cpu_.rgb.data() + at;
+        return pixel[0] == 0 && pixel[1] == 255 && pixel[2] == 0;
+    };
+    const int picture_width = static_cast<int>(match_world_cpu_.width);
+    const int picture_height = static_cast<int>(match_world_cpu_.height);
+    int outline_top = picture_height;
+    int outline_bottom = -1;
+    int longest_side = 0;
+    for (int x = 0; x < picture_width; ++x) {
+        int run = 0;
+        for (int y = 0; y < picture_height; ++y) {
+            run = outlined(x, y) ? run + 1 : 0;
+            longest_side = std::max(longest_side, run);
+            if (run > 0) {
+                outline_top = std::min(outline_top, y);
+                outline_bottom = std::max(outline_bottom, y);
+            }
+        }
+    }
+    const int outline_height = outline_bottom - outline_top + 1;
+    require(outline_height > 8, "the commander has no outline");
+    require(
+        longest_side * 2 < outline_height,
+        "the commander's outline stands upright, " + std::to_string(longest_side) + " of " +
+            std::to_string(outline_height) + " rows in one column"
+    );
+
     // The ground picked under a point shows at that point again.
     std::size_t picked = 0;
     for (const auto& [x, y] : {std::pair{60, 50}, {256, 200}, {400, 90}, {130, 330}, {380, 300}}) {

@@ -457,6 +457,9 @@ struct ShadowPicture {
     float strength{1}; ///< how dark it is, of the frame's own shadows' half
     /// An aircraft's soft shadow, which lies on the water under it.
     bool soft{};
+    /// The place a painted model's shadow turns about with it
+    /// (present::scene::MeshModel::painted).
+    std::optional<present::scene::FixedPoint> turns_about{};
     AtlasRect rectangle{}; ///< its material in the atlas, once packed
 };
 

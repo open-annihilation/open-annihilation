@@ -44,28 +44,28 @@ from check_native_start import ppm_size, region_digest
 
 # Abnar's Terrace, seed 7, the finished Aramon tower and the king beside it.
 # Alt-drag from (200, 200) to (240, 270) is yaw 10, pitch 17.5.
-BASE = (244, 184, 24, 24, "717fe9348c2be737c3cce2600c36117481c2db815bcf10d2a6e740cb02c9f324")
+BASE = (244, 184, 24, 24, "a67720638cf874fd82c14ad1c8078e341a5b1ce6317f84b69b4678adf29429b4")
 GROUND = (280, 248, 16, 16, "b88f02f9c715bf454ceb0d56ccae00a9a5b860a6877dd4462dcd8e411cb48bf9")
 # The roof in the top rows. The classic anchor of that tower is at y -14.
 TALL = (276, 0, 24, 16, "6c3865e1a911af66555f551faa1ed20c57bbacb1db96a60c2fd9f195d244c7b4")
 
 # The whole battlefield left of the panel and above the build buttons, at the
 # tick the bolt strikes the ground two notches of zoom nearer.
-ZOOM = (0, 0, 512, 380, "cd9867d80433c7880f8d83ab8051b02f505fffab9ac417b8131d00f6286a0344")
+ZOOM = (0, 0, 512, 380, "ae6ce50cfa5263e80e8be2fe1e159459d5da44686cfc7bd63768c431e958dc77")
 ZOOM_TICKS = 245
 
 # Per Mare Per Terras, seed 7: two standing stones, a lodestone and two more
 # features east of the king. The view from above ends west of all five.
-REACH = (404, 160, 84, 120, "540e42a422be47c66d79b8c370dc03390cbbbe1028d7ee6b0be77b8ea5688596")
+REACH = (404, 160, 84, 120, "fbc5ee87355ddae60e9949c9cdf72bce0b91f64e9f7a1faff0049d1e4a72faa1")
 
 # Mithril Run, seed 7, turned by 30 and tilted 30 down: the bush, and the two
 # stones with the fire between them, south of the king.
-BUSH = (376, 234, 70, 64, "d91b3734e3532410c98f4bfc0384dcf3f4f6dbfae913b04c38b7c81c138339aa")
-STONES = (170, 244, 184, 94, "961f54eecdc91ae699d48e9e5bd5f993fb500117d0e033f5a5ce70b8bff2f484")
+BUSH = (376, 234, 70, 64, "4e07e186ded79658703ca1ecbfdb71323035977b68161a2aa66155f4d7f30be7")
+STONES = (170, 244, 184, 94, "348f083c66039134a1fb87006dcbd0d562bf03c9a9dd3ebeb06aaf119d706e88")
 # The bottom of Terror Hamlet, seed 7, where the king walks to: a dead tree
 # whose roots reach over the map's edge, a rock, and what is below the edge.
-TREE = (8, 224, 120, 136, "e2e87bf84ccdb6c47a9cf37ab0576715dbd60e34616d4a414d21ad4c3d166990")
-ROCK = (140, 114, 46, 48, "e76da1c68f458b57198a7b34d64352e9cf843b79aa8a3defa3373eb4fa8c5317")
+TREE = (8, 224, 120, 136, "426fe14e4b3e9b3938724ec8d4f3e505cdde9a56a2a0923305b2982db991ade4")
+ROCK = (140, 114, 46, 48, "a0b7a38104550b733d55c5464f3559b54efd70ddf962106dfd16cc9f8faf6907")
 BELOW = (30, 352, 40, 40)
 EDGE_WALK = (54, 30, 217)
 EDGE_TICKS = 1500
@@ -351,7 +351,7 @@ def main(mode, game):
                 report,
                 CAMERA,
                 "Battle view: 640x480 at 408,2737 pixels, visible units: 2.",
-                " ground triangles, 2 models, 4 sprites, 2 shadows, 0 points, 0 lines.",
+                " ground triangles, 2 models, 5 sprites, 2 shadows, 0 points, 0 lines.",
             )
             pin(mode, data, BASE)
         elif mode == "ground":
@@ -360,7 +360,7 @@ def main(mode, game):
                 report,
                 CAMERA,
                 "Battle view: 640x480 at 408,2737 pixels, visible units: 2.",
-                " ground triangles, 2 models, 4 sprites, 2 shadows, 0 points, 0 lines.",
+                " ground triangles, 2 models, 5 sprites, 2 shadows, 0 points, 0 lines.",
             )
             pin(mode, data, GROUND)
         elif mode == "tall":
@@ -370,7 +370,7 @@ def main(mode, game):
                 CAMERA,
                 "Model slot 131 at 303,-14 layers 277,-83..329,12 287,-86..319,-34 ",
                 "Battle view: 640x480 at 361,2967 pixels, visible units: 2.",
-                " ground triangles, 2 models, 4 sprites, 2 shadows, 0 points, 0 lines.",
+                " ground triangles, 2 models, 5 sprites, 2 shadows, 0 points, 0 lines.",
             )
             pin(mode, data, TALL)
         elif mode == "pick":
@@ -393,7 +393,7 @@ def main(mode, game):
                 "Camera yaw 10 pitch 17.5 zoom 1.3225",
                 "Mixed shroud cells: 46.",
                 "Turned view: 512x432 at zoom 1.3225, ",
-                " ground triangles, 1 models, 9 sprites, 1 shadows, 0 points, 642 lines.",
+                " ground triangles, 1 models, 10 sprites, 1 shadows, 0 points, 642 lines.",
             )
             pin(mode, data, ZOOM)
         elif mode == "reach":

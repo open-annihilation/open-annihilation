@@ -145,6 +145,7 @@ KingdomsRenderProfile::KingdomsRenderProfile() noexcept {
     constexpr uint8_t channel_steps = 32;
     rules.blend_steps = channel_steps;
     rules.turned_blends_half = true;
+    rules.models_open_behind = true;
     rules.widen_sample = widen_sample;
 }
 

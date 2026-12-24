@@ -191,8 +191,9 @@ struct SpriteWalk {
         const auto& state = backend.record;
         const bool weighted = mixes && state.weighted_blend;
         const bool half = mixes && !weighted && state.blend_enabled;
-        const bool stands =
-            mixes && ((request.elevation && !half && !weighted) || (request.attached && half));
+        const bool stands = mixes && !request.lies &&
+                            ((request.elevation && !half && !weighted) ||
+                             (request.attached && (half || (weighted && request.scenery))));
         std::optional<oa::present::scene::FixedPoint> world;
         if (request.elevation) {
             const auto height = *request.elevation;
@@ -241,7 +242,7 @@ struct SpriteWalk {
             draw.opacity = static_cast<uint8_t>(colour >> 24);
         draw.world_position = world;
         draw.surface_effect = level;
-        draw.grounded = stands && request.scenery;
+        draw.grounded = request.scenery && request.elevation;
         append(frame, half ? DrawKind::blended_sprite : DrawKind::sprite, frame.sprites, draw);
     }
 };

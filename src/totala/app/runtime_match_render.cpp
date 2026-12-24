@@ -3265,11 +3265,9 @@ bool Runtime::draw_match_surface() {
             // still stands as it stood.
             const bool bursting =
                 !sprite.shadow && record != nullptr && oa::sim::feature_runtime::is_dying(*record);
-            const bool lies_on_terrain =
-                sprite.shadow ||
-                (!bursting && !oa::present::world_renderer::feature_stands(height));
+            const bool upright = bursting || oa::present::world_renderer::feature_stands(height);
+            const bool lies_on_terrain = sprite.shadow || !upright;
             draw_list.sprites.push_back({image, place, sprite.shadow, true, lies_on_terrain});
-            draw_list.sprites.back().grounded = bursting;
             draw_list.sprites.back().one_card = bursting;
             draw_list.sprites.back().key = sprite_key(*image);
             draw_list.sprites.back().world_position = oa::present::scene::FixedPoint{
@@ -3277,6 +3275,7 @@ bool Runtime::draw_match_surface() {
                 static_cast<int32_t>(stands[1]),
                 static_cast<int32_t>(stands[2])
             };
+            draw_list.sprites.back().grounded = upright;
             add_draw(
                 sprite.translucent ? WorldDrawKind::blended_sprite : WorldDrawKind::sprite,
                 draw_list.sprites.size() - 1

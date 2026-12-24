@@ -14,6 +14,7 @@
 #include "oa/present/surface.h"
 #include "oa/present/world_renderer/world_camera.hpp"
 
+#include <array>
 #include <cstdint>
 
 namespace oa::present::world_renderer {
@@ -121,6 +122,14 @@ void overlay_rotated_box(
 // Game.console_flags bit ("SelBoxes") under which selected units are
 // outlined.
 inline constexpr uint16_t console_flag_selection_boxes = OA_CONSOLE_FLAG_SELECTION_BOXES;
+
+/// Returns the corners of the outline of a selected unit, from the unit's
+/// place and before its turn: the box of its model's root object, at the
+/// box's lowest height. Their z runs north, against the map's rows.
+///
+/// @param root the root object of the unit's model
+[[nodiscard]] std::array<FixedVec3, 4>
+selection_box_corners(const formats::objects3d::Object& root);
 
 /// Outlines one selected unit while SelBoxes is on.
 ///

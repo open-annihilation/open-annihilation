@@ -19,6 +19,19 @@ struct FeatureModel {
     KingdomsModelObject& object;
 };
 
+/// One picture of a feature that stands on the map: its body, a flame on it,
+/// or its shadow on the ground.
+struct StandingPicture {
+    const formats::gaf::Frame* frame{};
+    int32_t x{}; ///< where its hotspot lies, frame pixels
+    int32_t y{};
+    int32_t elevation{}; ///< how high the ground is at the feature, map pixels
+    uint8_t blend{};     ///< nonzero to mix it half and half
+    int32_t mode{};      ///< a low byte other than 0 mixes it by `alpha`
+    uint32_t alpha{};
+    bool shadow{}; ///< it lies on the ground
+};
+
 /// Scene and frame lookups for the map's depth-ordered picture layers.
 struct FeatureDraw {
     void* context{};
@@ -30,8 +43,9 @@ struct FeatureDraw {
     void (*state)(void*, oa_ref32, int32_t){};
     const formats::gaf::Frame* (*first)(void*, oa_ref32){};
     const formats::gaf::Frame* (*current)(void*, const KingdomsFeatureCursor&){};
-    /// Optional submission of a standing body with its terrain elevation.
-    void (*standing)(void*, const formats::gaf::Frame*, int32_t, int32_t, int32_t){};
+    /// Optional. Draws a picture of a feature with a height in place of `draw`,
+    /// for a view from another side.
+    void (*standing)(void*, const StandingPicture& picture){};
     void (*draw)(void*, const formats::gaf::Frame*, int32_t, int32_t, uint8_t, int32_t, uint32_t){};
     /// Optional. Hands over the 16.16 map place of the next `draw`'s picture, for a
     /// view from another side.

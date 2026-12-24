@@ -868,6 +868,26 @@ void check_team_ramps(Game& game) {
     OA_CHECK(rows != 0);
 }
 
+/// The lodestones, the death totem, the sacred fire and the ruins of a
+/// lodestone are painted, and face a camera that turns. What has walls is not.
+void check_painted(Game& game) {
+    for (const char* name :
+         {"aralode",
+          "tarlode",
+          "verlode",
+          "zonlode",
+          "aramana",
+          "tarmana",
+          "vermana",
+          "zonmana",
+          "zonglyph",
+          "zonfire",
+          "verlode_dead"})
+        OA_CHECK(game.load(name).mesh.model.painted);
+    for (const char* name : {"arakeep", "tarsh", "verat", "tarwall", "araknigh", "aratrans"})
+        OA_CHECK(!game.load(name).mesh.model.painted);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -944,5 +964,6 @@ int main(int argc, char** argv) {
     OA_CHECK(compare_shot(game, card, "verbal1", {-0x6000, -0x5800, 0x6000}) > 10);
 
     check_turned(game);
+    check_painted(game);
     return oa::test::check_exit_status();
 }

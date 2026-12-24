@@ -49,6 +49,7 @@
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/renderer.hpp"
 #include "oa/present/photo/looks.hpp"
+#include "oa/present/world_renderer/world_overlays.hpp"
 #include "oa/sim/unit_movement/terrain.hpp"
 #include "oa/ui/hud/health_bar.hpp"
 #include "oa/ui/hud/shared_views.hpp"
@@ -2294,13 +2295,54 @@ void Runtime::draw_live_selection(bool selection_only) {
     };
     const std::array<uint8_t, 3> selection_color =
         mark_colour(kBuildSiteClearColor, plain_selection);
+    // The outline lies on the ground about the unit and turns with it, as in
+    // the classic view. A unit shown as a dot has the box of its dot.
+    std::vector<const ModelDraw*> drawn_as;
+    const auto outline = [&](uint16_t id, const std::array<uint8_t, 3>& color) {
+        const auto bounds = live_unit_bounds(id);
+        if (!bounds)
+            return;
+        if (drawn_as.empty()) {
+            drawn_as.resize(match_->world().slots.size());
+            for (const auto& draw : match_models().draws.models)
+                if (!draw.on_map && draw.stand_in < 0 && draw.model.unit != nullptr &&
+                    draw.model.instance != nullptr && draw.model.unit->id < drawn_as.size() &&
+                    !draw.model.instance->model().objects.empty())
+                    drawn_as[draw.model.unit->id] = &draw;
+        }
+        if (const auto* found = drawn_as[id]; found != nullptr) {
+            const auto& draw = *found;
+            const auto* unit = draw.model.unit;
+            constexpr float fixed_scale = 65536.0F;
+            const auto place = draw.shown_position.value_or(unit->position);
+            const auto corners = oa::present::world_renderer::selection_box_corners(
+                draw.model.instance->model().objects.front()
+            );
+            std::array<oa::present::world_renderer::ScreenPoint, 4> shown{};
+            for (std::size_t corner = 0; corner < corners.size(); ++corner) {
+                const auto turned = oa::sim::model_runtime::rotate_vector(
+                    {corners[corner].x, corners[corner].y, corners[corner].z},
+                    {unit->bank, static_cast<int16_t>(unit->heading), unit->pitch}
+                );
+                shown[corner] = live_project_world(
+                    (static_cast<float>(place.x) + static_cast<float>(turned.x)) / fixed_scale,
+                    (static_cast<float>(place.y) + static_cast<float>(turned.y)) / fixed_scale,
+                    (static_cast<float>(place.z) - static_cast<float>(turned.z)) / fixed_scale
+                );
+            }
+            for (std::size_t corner = 0; corner < shown.size(); ++corner) {
+                const auto& next = shown[(corner + 1) % shown.size()];
+                line(shown[corner].x, shown[corner].y, next.x, next.y, color);
+            }
+            return;
+        }
+        box(*bounds, color);
+    };
     for (const auto id : selected_local_ids())
-        if (const auto bounds = live_unit_bounds(id))
-            box(*bounds, selection_color);
+        outline(id, selection_color);
     // Brain Lab's inspected unit is boxed as a selected one is.
     if (const uint16_t inspected = brain_lab_inspected(); inspected != 0)
-        if (const auto bounds = live_unit_bounds(inspected))
-            box(*bounds, selection_color);
+        outline(inspected, selection_color);
     // Photo mode draws the selection without the unit overlay, so the
     // markers go here. The ordinary turned view stamps them with that overlay.
     if (selection_only) {
@@ -2339,8 +2381,7 @@ void Runtime::draw_live_selection(bool selection_only) {
         }
         return;
     }
-    if (const auto bounds = live_unit_bounds(hovered_match_unit_))
-        box(*bounds, hover_color);
+    outline(hovered_match_unit_, hover_color);
     const bool queue_drag = build_queue_drag_ && build_queue_drag_->moved;
     if (match_command_ == MatchCommand::build || queue_drag) {
         const auto ground = build_cursor_point(match_pointer_x_, match_pointer_y_);

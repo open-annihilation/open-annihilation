@@ -180,6 +180,12 @@ struct GameRenderProfile {
     /// picture whole.
     bool turned_blends_half{};
 
+    /// The game's buildings and 3D scenery were made to be seen from the
+    /// south alone, and many have no walls to the north. The turned view then
+    /// shows the insides of the walls they have. False: every face shows from
+    /// its front alone.
+    bool models_open_behind{};
+
     /// Widens a texel of PackedFormat::argb1555 to the colour the player
     /// sees. Null: each 5 bits repeat their highest ones below them.
     ///
