@@ -69,12 +69,13 @@ HIDDEN_AGAIN = "System pointer hidden, a game cursor"
 MENU_POINTS = ((24, 200), (24, 24))
 # The battle menu's key, its Options button, the Visual tab, the
 # hardware-cursor box, Ok on the question the box asks when it is turned on,
-# and the page's OK. Escape then closes the battle menu.
+# and the page's OK. Escape then closes the battle menu. The page stands in the
+# middle of the battlefield, left of and above its place over the main menu.
 BATTLE_MENU = key(1073741882, 58)
-VISUAL_PAGE = [BATTLE_MENU, None, click(60, 204), None, click(425, 125), None]
-CURSOR_BOX = click(450, 268)
-CONFIRM = click(501, 308)
-PAGE_OK = click(500, 368)
+VISUAL_PAGE = [BATTLE_MENU, None, click(60, 204), None, click(361, 101), None]
+CURSOR_BOX = click(386, 244)
+CONFIRM = click(437, 284)
+PAGE_OK = click(436, 344)
 ESCAPE = key(27, 41)
 TURN_ON = VISUAL_PAGE + [CURSOR_BOX, None, CONFIRM, None, PAGE_OK, None, ESCAPE, None]
 TURN_OFF = VISUAL_PAGE + [CURSOR_BOX, None, PAGE_OK, None, ESCAPE, None]
@@ -279,8 +280,8 @@ def cursor_in_settings(window):
         run("start after Settings", [], without=("System pointer hidden",), ordered=(SHOWN,))
         # Settings opened after the Options page holds what that page saved.
         turned_off = run("Options page, then Settings",
-                         [click(553, 434), None, click(425, 125), None, CURSOR_BOX, None, PAGE_OK,
-                          None, GEAR, None, accept],
+                         [click(553, 434), None, click(425, 125), None, click(450, 268), None,
+                          click(500, 368), None, GEAR, None, accept],
                          ordered=(SHOWN, HIDDEN_AGAIN, "Options saved", "OA screen oa_settings",
                                   "OA screen mainmenu1"))
         if SHOWN in turned_off.report[turned_off.report.index("Options saved"):]:

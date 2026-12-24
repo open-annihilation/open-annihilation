@@ -313,9 +313,10 @@ def paused_options(command):
     battle = [click(121, 298), click(563, 432)]
     pause = key(1073741882, 58)
     options = click(88, 204)
-    music = click(275, 125)
-    lower = click(283, 223)
-    accept = click(500, 368)
+    # The dialog stands in the middle of the battlefield, beside the side panel.
+    music = click(211, 101)
+    lower = click(219, 199)
+    accept = click(436, 344)
     cancel = tap("key", "cancel")
     settings = click(76, 278)
     aside = [dict(kind="pointer_move", x=5, y=5)]

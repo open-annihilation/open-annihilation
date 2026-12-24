@@ -325,9 +325,9 @@ def play(renderer, backend, *args):
                path, "Selected slot 127", "MOVE slot 127 final XYZ 42555000,4063232,199304480 arrived at tick 46")
     if walk.count("Renderer: ") != 1 or walk.count("Card scene: 640x480, ") != card:
         sys.exit(f"Unexpected presentation during the walk\n{walk}")
-    # Includes the Settings icon at (52, 254), across the panel from Resume.
+    # The menu dims the battle and empties the unit card. The Settings icon is at (52, 254).
     run("pause over selection", king + [key(1073741882, 58), None, None],
-        "53271ce76ca369667950e05a81b5cc2b340c41a66ecbfaedcecf0fd96115a5c9",
+        "40f1d6844dd297b2f3e281069bac6f403161e561b62377b7d22363891d53b770",
         path, "F2Menu at 13,116 opened at tick 5.")
     if renderer in ("software", "full-3d"):
         # Keep the king selected while changing Graphics, then issue the move without restarting.
