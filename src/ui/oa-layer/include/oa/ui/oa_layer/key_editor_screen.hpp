@@ -14,6 +14,7 @@
 #include "oa/ui/key_bindings/layout.hpp"
 #include "oa/ui/key_bindings/resolver.hpp"
 #include "oa/ui/key_editor/model.hpp"
+#include "oa/ui/key_editor/text.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/text.hpp"
 #include "oa/ui/oa_layer.hpp"
@@ -21,6 +22,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -67,6 +69,10 @@ struct KeyEditorHost {
 
     /// Returns the played mod's name. Null, or empty, is no mod.
     std::string (*mod_name)(void* context){};
+
+    /// The game's own words for some actions, in English. They outlive the
+    /// screen. Empty names every action as the registry does.
+    std::span<const oa::ui::key_editor::ActionWords> action_words{};
 
     /// Returns the player's Keys folder. Null opens nothing.
     std::filesystem::path (*keys_folder)(void* context){};

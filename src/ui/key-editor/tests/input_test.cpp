@@ -506,7 +506,8 @@ void enter_opens_details() {
 }
 
 /// The wheel over Large's nav scrolls it and chooses nothing; a click on an
-/// entry leaves the nav where it is; and Down reaches All actions, in view.
+/// entry leaves the nav where it is; a notch over the list still moves it by
+/// one row; and Down reaches All actions, in view.
 void the_nav_scrolls() {
     Session session(frame_for(1280, 720, 100));
     const auto shown = [&](std::string_view name) {
@@ -529,6 +530,15 @@ void the_nav_scrolls() {
     camera = find_named(session.list, "key-editor.nav.camera");
     OA_CHECK(session.state.category == "camera");
     OA_CHECK(camera != nullptr && camera->rect.y == before);
+    const std::vector<editor::Row> rows = session.model.rows("camera", editor::Filter::all, "");
+    OA_CHECK(rows.size() > 2 && shown("key-editor.row." + rows[0].id));
+    const kit::Control* second = find_named(session.list, "key-editor.row." + rows[1].id);
+    OA_CHECK(second != nullptr);
+    if (second == nullptr)
+        return;
+    const kit::Point row = centre_of(*second);
+    session.take(editor::editor_wheel(session.model, session.state, session.list, row, -1.0F, 0));
+    OA_CHECK(!shown("key-editor.row." + rows[0].id) && shown("key-editor.row." + rows[1].id));
     for (int step = 0; step < 30; ++step)
         session.take(
             editor::editor_key(session.model, session.state, session.list, kit::Key::down)

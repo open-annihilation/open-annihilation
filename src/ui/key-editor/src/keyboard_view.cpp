@@ -242,7 +242,7 @@ bool modifier_held(std::string_view code, uint8_t layer) noexcept {
 /// @return the name
 std::string action_name(const Editor& editor, const keys::Bound& bound, const TextHooks& hooks) {
     if (bound.entry != nullptr && !bound.entry->words.name.empty())
-        return show(hooks, bound.entry->words.name);
+        return key_editor::action_name(hooks, bound.id, bound.entry->words.name);
     const std::string named = editor.details(bound.id).name;
     if (!named.empty())
         return named;
@@ -482,8 +482,9 @@ chord_note(const keys::Bound& bound, const keys::BoundChord& chord, const TextHo
         note = show(hooks, words::a_release);
     if (bound.entry != nullptr && !bound.entry->replaces.empty() && !bound.entry->source.empty()) {
         const acts::Action* replaced = acts::find(bound.entry->replaces);
-        const std::string instead = replaced != nullptr ? show(hooks, replaced->words.name)
-                                                        : std::string(bound.entry->replaces);
+        const std::string instead =
+            replaced != nullptr ? key_editor::action_name(hooks, replaced->id, replaced->words.name)
+                                : std::string(bound.entry->replaces);
         const std::string standing = pretty_source(bound.entry->source.front()) + ", " +
                                      std::string(show(hooks, words::in_place_of)) + " " + instead;
         if (!note.empty())

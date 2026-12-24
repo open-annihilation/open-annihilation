@@ -903,6 +903,7 @@ void fill_inputs(
     inputs.text.shown = [](void*, std::string_view english) {
         return std::string(oa::data::languages::interface_text(english));
     };
+    inputs.text.actions = host.action_words;
 
     const bool one_run = host.one_run != nullptr && host.one_run(host.context);
     const fs::path keys_folder = keys_folder_of(host);

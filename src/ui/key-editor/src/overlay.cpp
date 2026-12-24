@@ -558,7 +558,7 @@ std::vector<OverlayGroup> overlay_groups(const OverlayInputs& inputs) {
         if (chord == nullptr)
             continue;
         Row row;
-        row.name = show(inputs.text, bound.entry->words.name);
+        row.name = action_name(inputs.text, bound.id, bound.entry->words.name);
         row.chord = keys::display_text(*chord, inputs.keyboard, inputs.platform);
         const std::vector<keys::KeyCap> caps =
             keys::keycaps(*chord, inputs.keyboard, inputs.platform);

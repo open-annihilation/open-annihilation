@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "oa/ui/key_editor/screen.hpp"
+#include "oa/ui/key_editor/text.hpp"
 
 #include "oa/ui/kit/input.hpp"
 
 #include <string>
+#include <string_view>
 
 namespace oa::ui::key_editor {
 
@@ -20,6 +22,19 @@ std::string row_control_name(std::string_view action_id, std::size_t index) {
     if (!long_gui && named.size() <= 100 && kit::name_problem(probe).empty())
         return named;
     return std::string(name_row_prefix) + "n" + std::to_string(index);
+}
+
+const ActionWords* game_words(const TextHooks& hooks, std::string_view action) {
+    for (const ActionWords& own : hooks.actions) {
+        if (own.action == action)
+            return &own;
+    }
+    return nullptr;
+}
+
+std::string action_name(const TextHooks& hooks, std::string_view action, std::string_view english) {
+    const ActionWords* own = game_words(hooks, action);
+    return show(hooks, own != nullptr && !own->name.empty() ? own->name : english);
 }
 
 } // namespace oa::ui::key_editor

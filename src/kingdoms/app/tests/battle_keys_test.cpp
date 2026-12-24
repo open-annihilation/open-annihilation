@@ -14,6 +14,7 @@
 #include "oa/test/game_data.hpp"
 #include "oa/ui/key_bindings/input.hpp"
 #include "oa/ui/key_bindings/key_codes.hpp"
+#include "oa/ui/key_editor/text.hpp"
 
 #include <algorithm>
 #include <cstdio>
@@ -549,6 +550,10 @@ void moved_actions(const console::UnitKeys& table) {
     OA_CHECK(words.press(letter('f'), Modifier::ctrl | Modifier::shift).empty());
     OA_CHECK(words.press(letter('i')) == "SelectUnits Monarch, TrackUnit");
 
+    // The special order is Kingdoms' special weapon.
+    Battle special(table, {{"order.dgun", "J"}});
+    OA_CHECK(special.press(letter('j')) == "UnitCommand SpecialWeapon");
+
     // The numbered actions run the plain command, not the formation's.
     Battle squads(table, {{"group.assign-1", "J"}});
     OA_CHECK(squads.press(letter('j')) == "CreateSquad 1");
@@ -608,6 +613,36 @@ void actions_the_table_leaves_out(const console::UnitKeys& table) {
     OA_CHECK(battle.press(pause) == "TogglePause");
 }
 
+/// Every tag the installed table selects by has a name of Kingdoms' own, and
+/// the special weapon has its name and the table's key.
+void named_actions(const console::UnitKeys& table) {
+    const auto name_of = [](std::string_view action) -> std::string_view {
+        for (const auto& own : app::action_words())
+            if (own.action == action)
+                return own.name;
+        return {};
+    };
+    std::vector<std::string> tags;
+    bool special = false;
+    for (const auto& row : app::table_rows(table)) {
+        if (row.action.starts_with("select.tag-")) {
+            if (name_of(row.action).empty())
+                std::fprintf(stderr, "%s has no name\n", row.action.c_str());
+            OA_CHECK(!name_of(row.action).empty());
+            if (std::find(tags.begin(), tags.end(), row.action) == tags.end())
+                tags.push_back(row.action);
+        }
+        special =
+            special || (row.action == "order.dgun" && row.text == "UnitCommand SpecialWeapon");
+    }
+    OA_CHECK(tags.size() == 11);
+    OA_CHECK(special);
+    OA_CHECK(name_of("order.dgun") == "Special weapon");
+    OA_CHECK(name_of("select.tag-attack") == "Select attackers");
+    // The usual name is right for every order both games have.
+    OA_CHECK(name_of("order.attack").empty());
+}
+
 /// Adds a row; the rows go in by rising number.
 void add(console::UnitKeys& table, int32_t code, const char* command) {
     auto& row = table.rows[table.count++];
@@ -648,6 +683,7 @@ int main(int argc, char** argv) {
         *table = {};
         console::tdf_load_keys(*table, store);
         OA_CHECK(table->count == 152);
+        named_actions(*table);
     } else {
         digits_as_the_original();
         symbols_of_another_keyboard();

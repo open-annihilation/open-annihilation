@@ -72,7 +72,36 @@ editor::Editor crowded_editor() {
     inputs.scheme = keys::PointerScheme::left_click;
     inputs.hacks_on = {"ui.megamap", "ui.whiteboard"};
     inputs.developer_mode = true;
-    inputs.mod.tags = {"ATTACK", "BALLISTIC", "FLYING"};
+    // Kingdoms' tags and its names for them.
+    namespace words = editor::words;
+    static constexpr editor::ActionWords own[] = {
+        {"order.dgun", words::special_weapon, words::special_weapon_does},
+        {"select.tag-attack", words::select_attackers},
+        {"select.tag-ballistic", words::select_ballistic},
+        {"select.tag-boat", words::select_boats},
+        {"select.tag-builder", words::select_builder_units},
+        {"select.tag-factory", words::select_factory_units},
+        {"select.tag-fly", words::select_flying},
+        {"select.tag-magic", words::select_magic},
+        {"select.tag-melee", words::select_melee},
+        {"select.tag-monarch", words::select_monarch},
+        {"select.tag-naval", words::select_naval},
+        {"select.tag-troops", words::select_troops},
+    };
+    inputs.text.actions = own;
+    inputs.mod.tags = {
+        "ATTACK",
+        "BALLISTIC",
+        "BOAT",
+        "BUILDER",
+        "FACTORY",
+        "FLY",
+        "MAGIC",
+        "MELEE",
+        "Monarch",
+        "NAVAL",
+        "TROOPS"
+    };
     for (int number = 0; number < 150; ++number) {
         keys::GuiKey key;
         key.action = "gui.screen.button-" + std::to_string(number);
@@ -85,6 +114,21 @@ editor::Editor crowded_editor() {
     keys::LayoutBinding attack = key_editor_fixture::binding_of("order.attack", "Shift+A");
     attack.chords.push_back(key_editor_fixture::parsed_chord("A"));
     inputs.own.bindings.push_back(std::move(attack));
+    // And most tags one that adds to the selection.
+    for (const auto& [tag, letter] :
+         {std::pair{"ballistic", "R"},
+          {"builder", "B"},
+          {"factory", "F"},
+          {"magic", "G"},
+          {"melee", "E"}}) {
+        keys::LayoutBinding both = key_editor_fixture::binding_of(
+            std::string("select.tag-") + tag, std::string("Ctrl+") + letter
+        );
+        both.chords.push_back(
+            key_editor_fixture::parsed_chord(std::string("Ctrl+Shift+") + letter)
+        );
+        inputs.own.bindings.push_back(std::move(both));
+    }
     inputs.text.shown = [](void*, std::string_view english) {
         return std::string(languages::interface_text(english));
     };
@@ -165,6 +209,29 @@ std::vector<std::string> unreadable_lines(const kit::DisplayList& list, const ki
                 continue;
             if (meet(letters, other.rect) && !kit::wholly_in(item.rect, other.rect))
                 problems.push_back("\"" + item.text + "\" lies over the edge of a key");
+        }
+    }
+    return problems;
+}
+
+/// Lists the rows whose name runs under their keys.
+///
+/// @param list the display list
+/// @param fonts the fonts it was laid out in
+/// @return a line for each
+std::vector<std::string> covered_names(const kit::DisplayList& list, const kit::Fonts& fonts) {
+    std::vector<std::string> problems;
+    const kit::Metrics& metrics = kit::metrics_of(fonts.size_class);
+    for (const kit::Item& row : list.items) {
+        const auto* look = std::get_if<kit::ListRowLook>(&row.look);
+        if (look == nullptr)
+            continue;
+        const int32_t end = row.rect.x + metrics.list_row_inset + look->lead +
+                            kit::text_width(fonts, kit::FontRole::regular, look->title);
+        for (const kit::Item& chip : list.items) {
+            if (chip.role == kit::Role::chord_chip && kit::wholly_in(chip.rect, row.rect) &&
+                chip.rect.x < end)
+                problems.push_back("\"" + look->title + "\" runs under its keys");
         }
     }
     return problems;
@@ -268,6 +335,29 @@ void commands_page(
     }
     if (frame.size_class == kit::SizeClass::large)
         OA_CHECK(met.size() > 15);
+}
+
+/// The names of the actions with the longest ones: each is whole beside its keys.
+///
+/// @param model the editor
+/// @param frame the frame
+/// @param fonts the fonts
+/// @param where the case
+void whole_names(
+    const editor::Editor& model,
+    const kit::Frame& frame,
+    const kit::Fonts& fonts,
+    const std::string& where
+) {
+    for (const char* category : {"common", "selection", "mod.categories"}) {
+        for (const int32_t scroll : {0, 100, 200, 300, 400}) {
+            editor::ScreenState state;
+            state.category = category;
+            state.list_scroll = scroll;
+            const kit::DisplayList list = editor::editor_layout(model, state, frame, fonts);
+            expect_none(covered_names(list, fonts), where + " " + category);
+        }
+    }
 }
 
 /// The Keyboard page: the picture is as wide as the page, to a point a
@@ -387,6 +477,27 @@ int main(int argc, char** argv) {
     kit::Fonts fonts = key_editor_fixture::block_fonts();
     fonts.modern = &*stack;
 
+    for (const char* tag : {"de", "es", "it"}) {
+        const languages::Language* language = languages::find_by_tag(tag);
+        OA_CHECK(language != nullptr);
+        if (language == nullptr)
+            continue;
+        languages::set_interface_language(&catalogue, *language);
+        const editor::Editor model = crowded_editor();
+        for (const Window& window : windows) {
+            const kit::Frame frame =
+                key_editor_fixture::frame_for(window.width, window.height, window.scale_percent);
+            fonts.size_class = frame.size_class;
+            whole_names(
+                model,
+                frame,
+                fonts,
+                std::string(tag) + " " + std::to_string(window.width) + "x" +
+                    std::to_string(window.height) + " at " + std::to_string(window.scale_percent)
+            );
+        }
+    }
+
     const std::pair<const char*, const char*> spoken[] = {
         {"en", "Double-click: select all of that type"},
         {"fr", "Double clic : sélectionner tout ce type"},
@@ -405,6 +516,7 @@ int main(int argc, char** argv) {
             const std::string where = std::string(tag) + " " + std::to_string(window.width) + "x" +
                                       std::to_string(window.height) + " at " +
                                       std::to_string(window.scale_percent) + "%";
+            whole_names(model, frame, fonts, where);
             commands_page(model, frame, fonts, where);
             keyboard_page(model, frame, fonts, where);
             mouse_page(model, frame, fonts, where, double_click);

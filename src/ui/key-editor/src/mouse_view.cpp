@@ -80,7 +80,7 @@ struct PlaceWant {
 /// @return the name
 std::string action_name(const keys::Bound& bound, const TextHooks& hooks) {
     if (bound.entry != nullptr && !bound.entry->words.name.empty())
-        return show(hooks, bound.entry->words.name);
+        return key_editor::action_name(hooks, bound.id, bound.entry->words.name);
     return bound.id;
 }
 

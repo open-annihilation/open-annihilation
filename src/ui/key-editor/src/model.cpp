@@ -448,6 +448,24 @@ std::string tag_sentence(const TextHooks& hooks, std::string_view pattern, std::
     return fill(show(hooks, pattern), {{"word", word}});
 }
 
+/// Names a `select.tag-` action. The game's own name for it wins over the
+/// family's; the description keeps the data's word, so a search finds it.
+///
+/// @param hooks the lookup
+/// @param word the data's spelling, or an unknown id's suffix
+/// @param[in,out] listed the row, its id set
+void name_tag(const TextHooks& hooks, std::string_view word, Listed& listed) {
+    const acts::Family* family = tag_family();
+    if (family == nullptr || word.empty()) {
+        listed.name = listed.id;
+        return;
+    }
+    const ActionWords* own = game_words(hooks, listed.id);
+    listed.name =
+        own != nullptr ? show(hooks, own->name) : tag_sentence(hooks, family->words.name, word);
+    listed.description = tag_sentence(hooks, family->words.description, word);
+}
+
 /// A source token as the details say it.
 ///
 /// @param hooks the lookup
@@ -934,11 +952,18 @@ Listed list_bound(
     listed.entry = bound.entry;
     const keys::GuiKey* made = gui_key(inputs.mod, bound.id);
     if (bound.entry != nullptr) {
-        listed.name = show(hooks, bound.entry->words.name);
-        listed.description = show(hooks, bound.entry->words.description);
+        const ActionWords* own = game_words(hooks, bound.id);
+        listed.name = action_name(hooks, bound.id, bound.entry->words.name);
+        listed.description = show(
+            hooks,
+            own != nullptr && !own->description.empty() ? own->description
+                                                        : bound.entry->words.description
+        );
         listed.latchable = bound.entry->latchable;
         listed.confirmable = bound.entry->confirmable;
-        listed.gadget = std::string(bound.entry->gadget);
+        // An order the game names itself is not on Total Annihilation's button.
+        if (own == nullptr)
+            listed.gadget = std::string(bound.entry->gadget);
     } else if (made != nullptr) {
         if (!made->caption.empty())
             listed.name = button_name(made->caption);
@@ -953,14 +978,7 @@ Listed list_bound(
     ) {
         listed.name = utf8_of(static_cast<char32_t>(bound.id.back() - 'a' + 'A'));
     } else if (bound.id.starts_with("select.tag-")) {
-        const std::string word = tag_display_word(inputs, bound.id);
-        const acts::Family* family = tag_family();
-        if (family != nullptr && !word.empty()) {
-            listed.name = tag_sentence(hooks, family->words.name, word);
-            listed.description = tag_sentence(hooks, family->words.description, word);
-        } else {
-            listed.name = bound.id;
-        }
+        name_tag(hooks, tag_display_word(inputs, bound.id), listed);
     } else {
         listed.name = bound.id;
     }
@@ -1049,14 +1067,7 @@ Listed list_unknown(
         inputs.text, listed.category, inputs, listed.category_title, listed.tint, listed.letter
     );
     if (missing_tag) {
-        const std::string word(binding.action.substr(prefix.size()));
-        const acts::Family* family = tag_family();
-        if (family != nullptr) {
-            listed.name = tag_sentence(inputs.text, family->words.name, word);
-            listed.description = tag_sentence(inputs.text, family->words.description, word);
-        } else {
-            listed.name = binding.action;
-        }
+        name_tag(inputs.text, std::string_view(binding.action).substr(prefix.size()), listed);
         listed.aside = show(inputs.text, words::not_in_loaded_units);
     } else {
         listed.name = binding.action;
@@ -1958,7 +1969,7 @@ Details Editor::details(std::string_view id) const {
                 continue;
             shown.id = std::string(id);
             if (const acts::Action* action = acts::find(id))
-                shown.name = std::string(action->words.name);
+                shown.name = action_name(inputs_.text, id, action->words.name);
             for (const keys::Chord& chord : binding.chords) {
                 ChordDetail detail;
                 detail.chord = chord;

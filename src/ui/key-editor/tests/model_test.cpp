@@ -901,6 +901,56 @@ void tag_group() {
     }
 }
 
+/// A game's own words name an order and a tag everywhere the list and the
+/// details do, a tag the loaded units lack among them. Every other action, and
+/// a game with no words of its own, keeps the usual names.
+void game_named_actions() {
+    static constexpr editor::ActionWords own[] = {
+        {"order.dgun", "Special weapon", "Uses the special weapon"},
+        {"select.tag-kbot", "Select walkers"},
+        {"select.tag-ridge-lancer", "Select lancers"},
+    };
+    editor::EditorInputs inputs = editor_fixture();
+    inputs.own.bindings.push_back(binding_of("select.tag-ridge-lancer", "Y"));
+    inputs.text.actions = own;
+    const editor::Editor model(std::move(inputs));
+    const std::vector<editor::Row> common = model.rows("common", editor::Filter::all, "");
+    const editor::Row* special = row_named(common, "order.dgun");
+    expect(
+        special != nullptr && special->name == "Special weapon",
+        "Common commands does not have the game's name for the order"
+    );
+    const editor::Details details = model.details("order.dgun");
+    expect(details.name == "Special weapon", "the details name it " + details.name);
+    expect(
+        details.description == "Uses the special weapon", "the details say " + details.description
+    );
+    expect(details.technical == "order.dgun", "it is also known as " + details.technical);
+    expect(model.rows("all", editor::Filter::all, "d-gun").empty(), "a search still finds D-gun");
+
+    const std::vector<editor::Row> tags = model.rows("mod.categories", editor::Filter::all, "");
+    const editor::Row* kbot = row_named(tags, "select.tag-kbot");
+    expect(kbot != nullptr && kbot->name == "Select walkers", "KBOT is not Select walkers");
+    const editor::Row* lancer = row_named(tags, "select.tag-ridge-lancer");
+    expect(lancer != nullptr && lancer->name == "Select lancers", "the missing tag is not named");
+    const editor::Row* scout = row_named(tags, "select.tag-ridge-scout");
+    expect(
+        scout != nullptr && scout->name == "Select RIDGE_SCOUT",
+        "a tag the game does not name lost its own word"
+    );
+    expect(
+        has_row(model.rows("all", editor::Filter::all, "kbot"), "select.tag-kbot"),
+        "the data's word no longer finds its tag"
+    );
+
+    const editor::Editor plain(editor_fixture());
+    expect(plain.details("order.dgun").name == "D-gun", "D-gun lost its usual name");
+    expect(
+        plain.details("order.dgun").technical == "order.dgun · BLAST",
+        "D-gun lost the word on its button"
+    );
+}
+
 /// Developer keys appear only while developer mode is on.
 void developer_category() {
     const editor::Editor off(editor_fixture());
@@ -1199,6 +1249,7 @@ int main() {
     draft_chord_blocks_save();
     unknown_binding();
     tag_group();
+    game_named_actions();
     developer_category();
     menu_button_names();
     button_names_follow_the_interface_language();

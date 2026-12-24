@@ -79,13 +79,22 @@ EditorResult leave(const Editor& editor, ScreenState& state) {
     return redrawn();
 }
 
+/// True when the list shows Large's nav, wherever the nav is scrolled to.
+///
+/// @param list the display list
+/// @return true when one of its entries is in view
+bool nav_shown(const kit::DisplayList& list) {
+    return std::any_of(list.controls.begin(), list.controls.end(), [](const kit::Control& control) {
+        return control.id >= controls::nav_first && control.id < controls::row_first;
+    });
+}
+
 /// True at Compact, where the filters live in the category menu and there is no nav.
 ///
 /// @param list the display list
 /// @return true at Compact, including its details page
 bool compact_list(const kit::DisplayList& list) {
-    return kit::control_of(list, controls::filter_all) == nullptr &&
-           kit::control_of(list, controls::nav_first) == nullptr;
+    return kit::control_of(list, controls::filter_all) == nullptr && !nav_shown(list);
 }
 
 /// The size class the list was laid out for, read from which controls it has.
@@ -93,7 +102,7 @@ bool compact_list(const kit::DisplayList& list) {
 /// @param list the display list
 /// @return the class
 kit::SizeClass size_of(const kit::DisplayList& list) {
-    if (kit::control_of(list, controls::nav_first) != nullptr)
+    if (nav_shown(list))
         return kit::SizeClass::large;
     if (kit::control_of(list, controls::filter_all) != nullptr)
         return kit::SizeClass::regular;

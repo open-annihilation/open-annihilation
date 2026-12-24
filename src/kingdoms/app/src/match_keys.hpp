@@ -21,6 +21,10 @@ namespace oa::kingdoms::ui::console {
 struct UnitKeys;
 }
 
+namespace oa::ui::key_editor {
+struct ActionWords;
+}
+
 namespace oa::kingdoms::app {
 
 /// @param code Kingdoms control code
@@ -80,6 +84,12 @@ struct TableRow {
 /// @param table the installed key table
 /// @return the rows, in the table's order, each marked as kept
 [[nodiscard]] std::vector<TableRow> table_rows(const ui::console::UnitKeys& table);
+
+/// Returns Kingdoms' own words for the actions the engine names otherwise: the
+/// special weapon, and the units the installed table selects by a tag.
+///
+/// @return the words, in English, for the Keys screen and the keys panel
+[[nodiscard]] std::span<const oa::ui::key_editor::ActionWords> action_words();
 
 /// Returns the installed key table as the step of key resolution that lies
 /// under the player's layout, and the words its rows select units by.

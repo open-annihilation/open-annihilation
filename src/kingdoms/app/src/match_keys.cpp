@@ -9,6 +9,7 @@
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/ui/key_bindings/tags.hpp"
+#include "oa/ui/key_editor/text.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -54,6 +55,8 @@ constexpr CommandAction command_actions[] = {
     {"UnitCommand Load", "order.load"},
     {"UnitCommand Unload", "order.unload"},
     {"UnitCommand ToggleCloak", "order.cloak"},
+    // The order of a unit's own weapon, as the D-gun is the commander's.
+    {"UnitCommand SpecialWeapon", "order.dgun"},
     {"SelfDestruct", "order.self-destruct"},
     {"TogglePause", "game.pause"},
     {"F2Menu", "game.menu"},
@@ -296,6 +299,25 @@ std::vector<TableRow> table_rows(const ui::console::UnitKeys& table) {
         rows.push_back({key.code, *chord, std::move(action), std::string(text), true});
     }
     return rows;
+}
+
+std::span<const oa::ui::key_editor::ActionWords> action_words() {
+    namespace words = oa::ui::key_editor::words;
+    static constexpr oa::ui::key_editor::ActionWords own[] = {
+        {"order.dgun", words::special_weapon, words::special_weapon_does},
+        {"select.tag-attack", words::select_attackers},
+        {"select.tag-ballistic", words::select_ballistic},
+        {"select.tag-boat", words::select_boats},
+        {"select.tag-builder", words::select_builder_units},
+        {"select.tag-factory", words::select_factory_units},
+        {"select.tag-fly", words::select_flying},
+        {"select.tag-magic", words::select_magic},
+        {"select.tag-melee", words::select_melee},
+        {"select.tag-monarch", words::select_monarch},
+        {"select.tag-naval", words::select_naval},
+        {"select.tag-troops", words::select_troops},
+    };
+    return own;
 }
 
 oa::app::GameKeys game_keys(std::span<const TableRow> rows) {

@@ -1249,6 +1249,7 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
             parts.layer->screen_fonts(),
             inputs
         );
+        inputs.text.actions = action_words();
         // The registry also names what only the other game does.
         std::erase_if(inputs.resolved.actions, [&parts](const keys::Bound& bound) {
             return !parts.battle_answers(bound);
@@ -1386,6 +1387,7 @@ oa_layer::KeyEditorHost OaScreens::Parts::key_editor_host() {
         const auto& mod = of(context).runtime.profile;
         return mod ? mod->name : std::string{};
     };
+    host.action_words = action_words();
     host.one_run = [](void* context) { return of(context).runtime.run_keys.chosen(); };
     host.keys_folder = [](void* context) { return keys_folder(of(context).runtime); };
     host.log = [](void* context, std::string_view line) {

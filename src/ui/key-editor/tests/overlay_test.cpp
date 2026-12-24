@@ -235,6 +235,20 @@ void test_broken_run() {
     }
 }
 
+/// The panel names an order as the game does.
+void test_game_words() {
+    static constexpr editor::ActionWords own[] = {{"order.dgun", "Special weapon"}};
+    const ResolvedFixture fixture;
+    const uint32_t active = context_bit("global") | context_bit("match") | context_bit("play");
+    editor::OverlayInputs inputs = inputs_for(fixture.resolve({}, nullptr), active, 0);
+    OA_CHECK(find_line(editor::overlay_groups(inputs), "D-gun") != nullptr);
+    inputs.text.actions = own;
+    const std::vector<editor::OverlayGroup> groups = editor::overlay_groups(inputs);
+    const editor::OverlayLine* special = find_line(groups, "Special weapon");
+    OA_CHECK(special != nullptr && special->chord == "D");
+    OA_CHECK(find_line(groups, "D-gun") == nullptr);
+}
+
 /// Watching lists Speed up and does not list Attack.
 void test_watching() {
     const ResolvedFixture fixture;
@@ -481,6 +495,7 @@ void test_names() {
 int main() {
     test_playing();
     test_broken_run();
+    test_game_words();
     test_watching();
     test_photo();
     test_placing();

@@ -311,6 +311,9 @@ applies in both. So does a layout you put in effect with **Use** in
 either game's [Library](library.md). A row of the table that no command
 stands for, such as SaveGame on Ctrl+S, can lose its key too: the editor
 names it, before you take the key and on the command that has it.
+In Kingdoms the D-gun's command is **Special weapon**, the table's
+Ctrl+F3, and the words the table selects units by read as **Select
+attackers**, **Select boats** and so on.
 
 Your own changes are a layout of their own, `Keys/own-<id>/`, whose base
 is the layout you changed. The card counts them ("4 changes of your

@@ -8,6 +8,9 @@ With none, each key runs its own row of the installed key table. With one, a
 key of the layout runs its action, the action's old keys do nothing, and the
 rest of the table stays. A binding changed in the key editor does the same.
 
+The editor and the panel name the special weapon and the table's tags as
+Kingdoms does, not in Total Annihilation's words or the data's.
+
 The keys panel lists the keys over a running battle, and leads to the editor.
 A gamepad opens, pages and closes it too.
 On Linux the editor's Import and Share reach a file the system's dialog named.
@@ -22,7 +25,8 @@ import sys
 import tempfile
 import zipfile
 
-from battle_steps import check, click, key
+from battle_steps import check, click, key, without_seed
+from check_native_overlay import GEAR, SKIRMISH, Window, play as show
 from check_native_skirmish import fixed_start
 from check_native_touch_overlays import FORCE, order_ring, pad
 
@@ -165,6 +169,11 @@ def chosen_layout(command):
     if report.count("Camera yaw ") != 1:
         sys.exit(f"{name}: J did not reach the camera once\n{report}")
 
+    # The special order arms the special weapon, on the layout's key.
+    name = "special weapon on J"
+    report = installed(command, name, {"order.dgun": "J"}, [letter("j")])
+    expect(name, report, ["UnitCommand SpecialWeapon"])
+
     # A held chord fires while the battle runs, with no key event of its own.
     name = "pause on a held J"
     down, up = letter("j")
@@ -265,6 +274,52 @@ def used_from_the_library(command):
                            ordered=["OA screen oa_library", *shown, "Key command at tick "],
                            profile_home=folder, extra=["--user-folder", folder])
             expect(name, report, ["UnitCommand Stop", "UnitCommand Guard"])
+
+
+# What the Tags page lists: the units the installed table selects by a tag.
+TAGS = ["Select attackers", "Select ballistic units", "Select boats", "Select builder units",
+        "Select factory units", "Select flying units", "Select magic units", "Select melee units",
+        "Select monarch", "Select naval units", "Select troops"]
+
+
+def game_names(command):
+    """The Keys screen and the keys panel speak Kingdoms' words."""
+    window = Window("Kingdoms' names", (1280, 960), 100, interface="100")
+    # Only a run with a window takes its size.
+    command = [word for word in without_seed(command) if word != "--headless-check"]
+
+    def run(name, *steps):
+        shown = show(command, None, window, name, steps)
+        if re.search(r"^Dialog (?:line|value) .*(?:D-gun|BLAST)", shown.report, re.M):
+            shown.fail("it names the D-gun")
+        return shown
+
+    def lines(shown):
+        return re.findall(r"^Dialog line (.*)$", shown.report, re.M)
+
+    # Tab goes from the page's name to Change layout, then to Edit keys.
+    steps = [GEAR, run("Settings", GEAR).press("settings.nav.controls"),
+             key(9, 43) + key(9, 43) + key(32, 44)]
+    keys = run("Common commands", *steps, [])
+    if "Special weapon" not in lines(keys):
+        keys.fail("Common commands does not list the special weapon")
+
+    def to_the_end(shown, control):
+        return shown.press(control)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 30
+
+    # The Tags category is below the last one in sight, and so is the last tag.
+    steps.append(to_the_end(keys, "key-editor.nav.game"))
+    keys = run("the last categories", *steps, [])
+    steps.append(keys.press("key-editor.nav.mod.categories"))
+    tags = run("Tags", *steps, [])
+    last = run("the last tags", *steps, to_the_end(tags, "key-editor.list"), [])
+    listed = {line for line in lines(tags) + lines(last) if line.startswith("Select ")}
+    if listed != set(TAGS):
+        last.fail(f"Tags lists {sorted(listed)}")
+    panel = run("the keys panel", *SKIRMISH, PANEL, [])
+    if "Special weapon" not in panel.report:
+        panel.fail("the keys panel does not list the special weapon")
+    print(f"{window.name}: Special weapon, {', '.join(TAGS)}")
 
 
 def keys_panel(command):
@@ -390,7 +445,7 @@ esac
 def main(command):
     """Run the battles, two at a time."""
     parts = [no_layout, chosen_layout, named_for_one_run, used_from_the_library, edited_keys,
-             keys_panel, keys_panel_by_pad]
+             keys_panel, keys_panel_by_pad, game_names]
     # Elsewhere the system's own dialog asks, and nobody would answer it.
     if sys.platform.startswith("linux"):
         parts.append(chosen_files)

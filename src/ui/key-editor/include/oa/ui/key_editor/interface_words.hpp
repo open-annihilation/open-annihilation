@@ -380,6 +380,19 @@ inline constexpr std::string_view interface_words[] = {
     words::rotate_key,
     words::rotate_wheel,
     words::wheel_word,
+    words::special_weapon,
+    words::special_weapon_does,
+    words::select_attackers,
+    words::select_ballistic,
+    words::select_boats,
+    words::select_builder_units,
+    words::select_factory_units,
+    words::select_flying,
+    words::select_magic,
+    words::select_melee,
+    words::select_monarch,
+    words::select_naval,
+    words::select_troops,
 };
 
 } // namespace oa::ui::key_editor

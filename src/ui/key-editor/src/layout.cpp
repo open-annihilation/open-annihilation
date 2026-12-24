@@ -1127,6 +1127,20 @@ void add_list(
         );
         int32_t chip_right = shown.x + shown.width - metrics.list_row_inset;
         const int32_t chip_left = std::max(chip_right - chord_room, shown.x);
+        // Where the name ends, with the gap that follows it.
+        int32_t name_end = shown.x + look.lead + metrics.list_row_inset +
+                           kit::text_width(fonts, kit::FontRole::regular, row->name) +
+                           metrics.list_row_gap;
+        if (!row->aside.empty())
+            name_end +=
+                kit::text_width(fonts, kit::FontRole::small, row->aside) + metrics.list_row_gap;
+        // What stands for the chords not drawn.
+        const auto more_after = [&](std::size_t shown_chords) {
+            return fill(
+                show(editor.text(), words::more_chords),
+                {{"n", std::to_string(row->chords.size() - shown_chords)}}
+            );
+        };
         std::size_t drawn = 0;
         const std::size_t most = compact ? 1 : row->chords.size();
         for (std::size_t chord_at = 0; chord_at < row->chords.size() && drawn < most; ++chord_at) {
@@ -1135,6 +1149,15 @@ void add_list(
             const int32_t natural = kit::chord_chip_width(fonts, chip);
             if (natural <= 0 || chip_right - natural < chip_left)
                 break;
+            // The first chord is always shown. Another gives way to the name.
+            if (drawn > 0) {
+                int32_t left = chip_right - natural;
+                if (drawn + 1 < row->chords.size())
+                    left -= metrics.chip_gap +
+                            kit::text_width(fonts, kit::FontRole::small, more_after(drawn + 1));
+                if (left < name_end)
+                    break;
+            }
             chip_right -= natural;
             const kit::Rect chip_rect{chip_right, chip_top, natural, chip_h};
             if (roomy(chip_rect) && kit::wholly_in(chip_rect, shown))
@@ -1143,10 +1166,7 @@ void add_list(
             ++drawn;
         }
         if (drawn < row->chords.size()) {
-            const std::string more = fill(
-                show(editor.text(), words::more_chords),
-                {{"n", std::to_string(row->chords.size() - drawn)}}
-            );
+            const std::string more = more_after(drawn);
             const int32_t more_w = kit::text_width(fonts, kit::FontRole::small, more);
             if (chip_right - more_w >= chip_left) {
                 chip_right -= more_w;
@@ -1165,12 +1185,7 @@ void add_list(
         // else the area of a row listed outside its own category. The words
         // keep clear of the name.
         if (!compact) {
-            int32_t name_end = shown.x + look.lead + metrics.list_row_inset +
-                               kit::text_width(fonts, kit::FontRole::regular, row->name) +
-                               metrics.list_row_gap * 2;
-            if (!row->aside.empty())
-                name_end +=
-                    kit::text_width(fonts, kit::FontRole::small, row->aside) + metrics.list_row_gap;
+            name_end += metrics.list_row_gap;
             if (row->changed) {
                 kit::PillLook pill;
                 pill.text = show(editor.text(), words::filter_changed);
@@ -2282,7 +2297,7 @@ std::string listed_name(const Editor& editor, std::string_view id) {
     if (!details.name.empty())
         return details.name;
     if (const oa::data::input_actions::Action* action = oa::data::input_actions::find(id))
-        return show(editor.text(), action->words.name);
+        return action_name(editor.text(), id, action->words.name);
     return std::string(id);
 }
 

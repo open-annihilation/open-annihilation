@@ -8,11 +8,20 @@
 // looked up through the same hook.
 #pragma once
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 
 namespace oa::ui::key_editor {
+
+/// The words a game has of its own for one action, in English. They stand in
+/// place of the registry's, and are looked up as those are.
+struct ActionWords {
+    std::string_view action{};      ///< the action's id
+    std::string_view name{};        ///< its name
+    std::string_view description{}; ///< what it does; empty keeps the usual words
+};
 
 /// How the screen looks a word up. `shown` null returns the English.
 struct TextHooks {
@@ -20,6 +29,8 @@ struct TextHooks {
     /// until the next lookup.
     std::string (*shown)(void* user, std::string_view english) = nullptr;
     void* user = nullptr; ///< passed to shown
+    /// The actions the game names in its own words. They outlive the hooks.
+    std::span<const ActionWords> actions{};
 };
 
 /// Looks a word up. A null hook returns the English.
@@ -28,6 +39,22 @@ struct TextHooks {
 /// @param english the English word, as written in this file
 /// @return the text to show
 [[nodiscard]] std::string show(const TextHooks& hooks, std::string_view english);
+
+/// Returns the game's own words for an action.
+///
+/// @param hooks the lookup
+/// @param action the action's id
+/// @return the words, or null where the game uses the usual ones
+[[nodiscard]] const ActionWords* game_words(const TextHooks& hooks, std::string_view action);
+
+/// Returns an action's name: the game's own, or else the usual one.
+///
+/// @param hooks the lookup
+/// @param action the action's id
+/// @param english the registry's name for it
+/// @return the name, looked up
+[[nodiscard]] std::string
+action_name(const TextHooks& hooks, std::string_view action, std::string_view english);
 
 /// Fills the places of a pattern that has already been looked up.
 ///
@@ -696,6 +723,24 @@ inline constexpr std::string_view rotate_key = "Press {key} to rotate";
 inline constexpr std::string_view rotate_wheel = "{wheel} rotates";
 /// The wheel, in a composed chord such as Alt and this word.
 inline constexpr std::string_view wheel_word = "wheel";
+
+/// Kingdoms' name for the order of a unit's third weapon.
+inline constexpr std::string_view special_weapon = "Special weapon";
+/// What that order does.
+inline constexpr std::string_view special_weapon_does =
+    "The selected units attack with their special weapon";
+/// Kingdoms' names for the units its key table selects by a tag.
+inline constexpr std::string_view select_attackers = "Select attackers";
+inline constexpr std::string_view select_ballistic = "Select ballistic units";   ///< BALLISTIC
+inline constexpr std::string_view select_boats = "Select boats";                 ///< BOAT
+inline constexpr std::string_view select_builder_units = "Select builder units"; ///< BUILDER
+inline constexpr std::string_view select_factory_units = "Select factory units"; ///< FACTORY
+inline constexpr std::string_view select_flying = "Select flying units";         ///< FLY
+inline constexpr std::string_view select_magic = "Select magic units";           ///< MAGIC
+inline constexpr std::string_view select_melee = "Select melee units";           ///< MELEE
+inline constexpr std::string_view select_monarch = "Select monarch";             ///< Monarch
+inline constexpr std::string_view select_naval = "Select naval units";           ///< NAVAL
+inline constexpr std::string_view select_troops = "Select troops";               ///< TROOPS
 
 } // namespace words
 

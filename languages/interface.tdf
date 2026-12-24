@@ -27216,6 +27216,110 @@
 	it=Seleziona {word};
 	}
 
+[Special weapon]
+	{
+	de=Spezialwaffe;
+	fr=Arme spéciale;
+	es=Arma especial;
+	it=Arma speciale;
+	}
+
+[The selected units attack with their special weapon]
+	{
+	de=Die ausgewählten Einheiten greifen mit ihrer Spezialwaffe an;
+	fr=Les unités sélectionnées attaquent avec leur arme spéciale;
+	es=Las unidades seleccionadas atacan con su arma especial;
+	it=Le unità selezionate attaccano con la loro arma speciale;
+	}
+
+[Select attackers]
+	{
+	de=Angreifer auswählen;
+	fr=Sélectionner les attaquants;
+	es=Seleccionar atacantes;
+	it=Seleziona attaccanti;
+	}
+
+[Select ballistic units]
+	{
+	de=Ballistische Einheiten auswählen;
+	fr=Sélectionner les unités balistiques;
+	es=Seleccionar unidades balísticas;
+	it=Seleziona unità balistiche;
+	}
+
+[Select boats]
+	{
+	de=Boote auswählen;
+	fr=Sélectionner les bateaux;
+	es=Seleccionar barcos;
+	it=Seleziona barche;
+	}
+
+[Select builder units]
+	{
+	de=Baueinheiten auswählen;
+	fr=Sélectionner les unités bâtisseuses;
+	es=Seleccionar unidades constructoras;
+	it=Seleziona unità costruttrici;
+	}
+
+[Select factory units]
+	{
+	de=Produktionseinheiten auswählen;
+	fr=Sélectionner les fabriques;
+	es=Seleccionar unidades de producción;
+	it=Seleziona unità di produzione;
+	}
+
+[Select flying units]
+	{
+	de=Fliegende Einheiten auswählen;
+	fr=Sélectionner les unités volantes;
+	es=Seleccionar unidades voladoras;
+	it=Seleziona unità volanti;
+	}
+
+[Select magic units]
+	{
+	de=Magische Einheiten auswählen;
+	fr=Sélectionner les unités magiques;
+	es=Seleccionar unidades mágicas;
+	it=Seleziona unità magiche;
+	}
+
+[Select melee units]
+	{
+	de=Nahkampfeinheiten auswählen;
+	fr=Sélectionner les unités de mêlée;
+	es=Seleccionar unidades cuerpo a cuerpo;
+	it=Seleziona unità da mischia;
+	}
+
+[Select monarch]
+	{
+	de=Monarch auswählen;
+	fr=Sélectionner le monarque;
+	es=Seleccionar monarca;
+	it=Seleziona monarca;
+	}
+
+[Select naval units]
+	{
+	de=Marineeinheiten auswählen;
+	fr=Sélectionner les unités navales;
+	es=Seleccionar unidades navales;
+	it=Seleziona unità navali;
+	}
+
+[Select troops]
+	{
+	de=Truppen auswählen;
+	fr=Sélectionner les troupes;
+	es=Seleccionar tropas;
+	it=Seleziona truppe;
+	}
+
 [Selects your units tagged {word}: those on screen, then the whole map on a second press.]
 	{
 	de=Wählt deine Einheiten mit dem Stichwort {word}: die auf dem Bildschirm, beim zweiten Druck die ganze Karte.;
