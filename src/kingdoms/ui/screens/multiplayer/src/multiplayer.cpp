@@ -1615,7 +1615,7 @@ bool Screens::open(std::string_view id) {
             return false;
         for (std::size_t i = 0; i < controls().size(); ++i) {
             if (controls()[i].name.text == (id == briefing ? "Briefing" : "GameSettings")) {
-                choose(i);
+                activate(i);
                 return s.screen == id;
             }
         }
@@ -2028,13 +2028,13 @@ void Screens::discovered(std::span<const messages::ListedGame> games) {
     messages::ui_fill_game_summary(s.list);
 }
 
-Action Screens::activate(std::size_t index, bool twice) {
+Action Screens::press(std::size_t index) {
     if (index < controls().size())
         state_->press_sound(controls()[index]);
-    return choose(index, twice);
+    return activate(index);
 }
 
-Action Screens::choose(std::size_t index, bool twice) {
+Action Screens::activate(std::size_t index, bool twice) {
     auto& s = *state_;
     if (s.layers.empty() || index >= controls().size())
         return Action::none;
@@ -2339,17 +2339,17 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
             s.last_row = item;
             s.clicked = now;
             s.select_game(item);
-            return choose(hit, twice);
+            return activate(hit, twice);
         }
     }
-    return choose(hit);
+    return activate(hit);
 }
 
 Action Screens::key(int32_t code) {
     constexpr int enter = 13, escape = 27, tab = 9, up = 0x40000052, down = 0x40000051;
     auto& s = *state_;
     if (s.on_message())
-        return activate(s.message_key(code));
+        return press(s.message_key(code));
     if (auto* shown = s.on_dialogue() ? s.dialogue() : nullptr) {
         const int32_t taken = code >= ' ' && code < 127 ? code : toolkit_key(code);
         if (taken != 0 && shown->key(s.active(), taken)) {
@@ -2516,7 +2516,7 @@ Action Screens::key(int32_t code) {
     }
     for (std::size_t i = 0; i < controls().size(); ++i)
         if (controls()[i].name.text == name)
-            return activate(i);
+            return press(i);
     if (auto* shown = code == escape && s.on_dialogue() ? s.dialogue() : nullptr) {
         shown->dismiss();
         static_cast<void>(follow_dialogue());

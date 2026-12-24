@@ -253,7 +253,8 @@ class Screens {
     /// @param x horizontal position
     /// @param y vertical position
     void hover(int x, int y);
-    /// Activates one control, with the sounds of a click.
+    /// Does what a pressed control stands for, with the sound of letting it go.
+    /// The press itself was heard where it was made.
     /// @param index control in file order
     /// @param twice true for a double click
     /// @return the work for the session or another screen family
@@ -297,11 +298,10 @@ class Screens {
 
   private:
 
-    /// Does what a pressed control stands for, with the sound of letting it go.
+    /// Presses and releases one control for a key, with the sounds of a click.
     /// @param index control in file order
-    /// @param twice true for a double click
     /// @return the work for the session or another screen family
-    Action choose(std::size_t index, bool twice = false);
+    Action press(std::size_t index);
 
     /// Opens, refreshes and closes the panels of the War Room's dialogue and
     /// shows what it has to say.

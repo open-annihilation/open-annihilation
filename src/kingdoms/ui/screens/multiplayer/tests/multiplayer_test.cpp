@@ -1597,6 +1597,10 @@ void list_sounds(oa::AssetStore& store) {
     Screens keyed(store, session);
     keyed.key(27);
     one("cancel.wav");
+    // The plain game list was already heard when it hands its Join to this one.
+    Screens handed(store, session);
+    handed.activate(index_of(handed, "HostGame"));
+    OA_CHECK(handed.current() == "hostgame" && heard.empty());
 }
 
 /// A custom layout can give a slider's button a sound; the installed ones are silent.
@@ -1640,7 +1644,8 @@ void slider_button_sound(oa::AssetStore& installed) {
     }
     s.discovered(games);
     const auto& box = s.controls()[index_of(s, "GameList")];
-    OA_CHECK(click(s, "decbutton") == Action::none);
+    const auto& arrow = s.controls()[index_of(s, "decbutton")];
+    OA_CHECK(tap(s, arrow.x + 1, arrow.y + 1) == Action::none);
     OA_CHECK(box.first_row == 1);
     OA_CHECK(sounds == std::vector<std::string>{"step.wav"});
     fs::remove_all(root);
