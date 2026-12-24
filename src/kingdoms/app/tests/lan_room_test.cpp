@@ -935,6 +935,59 @@ void launched_room_advertises_its_launch() {
     live = {};
 }
 
+/// A host who is alone chooses another map, and a player who searches after
+/// that sees it in the list and joins it. A player given the game's name finds
+/// it on any map; one given only a map sees no game on another.
+void a_listed_game_shows_its_new_map() {
+    const auto address = oa::kingdoms::app::tests::loopback_address;
+    const std::vector<std::string> maps{"abnar's terrace", "Two Castles"};
+    std::ostringstream log;
+    LanRoom host(true, log);
+    OA_CHECK(host.name("Ada", "Quartet") && host.addresses(address(102), ""));
+    OA_CHECK(host.connect(maps).empty());
+    const auto listed = [&](LanRoom& guest) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+        while (!guest.selection() && std::chrono::steady_clock::now() < deadline) {
+            OA_CHECK(host.poll(true).empty() && guest.search(false).empty());
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return guest.selection() ? std::string(guest.selection()->map) : std::string("nothing");
+    };
+    LanRoom early(false, log);
+    OA_CHECK(early.addresses(address(103), address(102)));
+    OA_CHECK(listed(early) == "abnar's terrace");
+    OA_CHECK(host.choose_map("Two Castles").empty());
+    OA_CHECK(host.stage() == LanStage::waiting);
+
+    LanRoom guest(false, log);
+    OA_CHECK(guest.addresses(address(104), address(102)));
+    OA_CHECK(listed(guest) == "two castles");
+    LanRoom named(false, log);
+    OA_CHECK(named.name("", "Quartet") && named.battle_map("abnar's terrace"));
+    OA_CHECK(named.addresses(address(105), address(102)));
+    OA_CHECK(listed(named) == "two castles");
+    LanRoom elsewhere(false, log);
+    OA_CHECK(elsewhere.battle_map("abnar's terrace"));
+    OA_CHECK(elsewhere.addresses(address(106), address(102)));
+    OA_CHECK(listed(elsewhere) == "nothing");
+
+    // Joining waits for the host's answers, which come from a thread of its own.
+    std::atomic<bool> stop{};
+    std::thread pump([&] {
+        while (!stop && host.poll(true).empty())
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    });
+    OA_CHECK(guest.connect(maps).empty());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline && guest.stage() < LanStage::seated &&
+           guest.poll(true).empty())
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    stop = true;
+    pump.join();
+    OA_CHECK(guest.stage() == LanStage::seated);
+    OA_CHECK(std::string(guest.host_info().map_name) == "two castles");
+}
+
 /// One room of a scripted launch, driven on a thread of its own.
 struct LaunchedMachine {
     std::ostringstream log;
@@ -1630,6 +1683,7 @@ int main() {
     launched_room_reaches_the_start();
     launched_room_advertises_its_launch();
     launched_room_waits_for_its_players();
+    a_listed_game_shows_its_new_map();
     four_players_settle_the_room();
     two_players_seat_computers();
     guest_announces_the_advertised_address();

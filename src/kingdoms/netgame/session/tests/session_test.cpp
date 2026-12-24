@@ -14,6 +14,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -268,6 +269,25 @@ void check_publish() {
     OA_CHECK(std::strcmp(engine->session_name, "7 Capture 4 Host 15 abnar's terrace") == 0);
     for (int i = 0; i < 4; ++i)
         OA_CHECK(engine->desc.user[i] == words[i]);
+
+    // The host chooses another map: the same game is listed under it, with its new words.
+    const auto instance = engine->desc;
+    info.version ^= 0x0101;
+    identity::user_words(info, words);
+    OA_CHECK(identity::update_advertisement(session, "Capture", "Host", "two castles", info));
+    OA_CHECK(std::strcmp(engine->session_name, "7 Capture 4 Host 11 two castles") == 0);
+    for (int i = 0; i < 4; ++i)
+        OA_CHECK(engine->desc.user[i] == words[i]);
+    OA_CHECK(std::ranges::equal(engine->desc.instance_guid, instance.instance_guid));
+    OA_CHECK(engine->desc.max_players == instance.max_players);
+
+    // A session that hosts nothing has no listing to change.
+    auto idle = std::make_unique<play::Engine>();
+    play::engine_init(idle.get(), config, io);
+    backend.engine = idle.get();
+    shared::Session none{};
+    OA_CHECK(identity::bind_identity(none, *idle, backend));
+    OA_CHECK(!identity::update_advertisement(none, "Capture", "Host", "two castles", info));
 }
 
 void check_recording(const std::filesystem::path& corpus) {

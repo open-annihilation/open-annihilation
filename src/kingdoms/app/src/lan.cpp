@@ -350,7 +350,8 @@ struct LanRoom::Room : MatchState {
     std::string recording_note;
     std::string battle_map_name{map};
     bool game_named{};
-    bool launched{}; ///< a launch named the rules
+    bool map_named{}; ///< a launch named the map
+    bool launched{};  ///< a launch named the rules
     /// A search that does not wait asks again this long after its last request.
     static constexpr uint32_t request_interval_ms = 1000;
     std::optional<uint32_t> asked{};
@@ -443,6 +444,18 @@ struct LanRoom::Room : MatchState {
         );
     }
 
+    /// Lists the host's game again under the map now chosen.
+    bool advertise_map() {
+        battle_map_name = info[local].map_name;
+        return identity::update_advertisement(
+            connection,
+            game_title.c_str(),
+            player_name.c_str(),
+            battle_map_name.c_str(),
+            info[local]
+        );
+    }
+
     /// Reads the complete enumerated name before selecting the requested game.
     ///
     /// @param wait true to wait for answers, false to list those already here
@@ -473,10 +486,14 @@ struct LanRoom::Room : MatchState {
                 ))
                 return false;
             const auto& row = rows[i];
-            // Without a game name, any compatible game will do.
-            if ((game_named && std::strncmp(row.game, game_title.c_str(), sizeof row.game)) ||
-                std::strncmp(row.map, battle_map_name.c_str(), sizeof row.map) ||
-                row.description.version != connection.join_version_word ||
+            // A game name finds its game whatever map the host has since chosen.
+            // Without any name, any compatible game will do.
+            const bool another =
+                game_named
+                    ? std::strncmp(row.game, game_title.c_str(), sizeof row.game) != 0
+                    : map_named &&
+                          std::strncmp(row.map, battle_map_name.c_str(), sizeof row.map) != 0;
+            if (another || row.description.version != connection.join_version_word ||
                 row.description.stored_mark != transport::net_player_data_size())
                 continue;
             out << "Kingdoms game " << row.session_name << '\n';
@@ -2457,6 +2474,7 @@ bool LanRoom::battle_map(std::string_view name) {
     if (name.empty() || name.size() >= sizeof r.info[Room::local].map_name)
         return false;
     r.battle_map_name = room_map_name(name);
+    r.map_named = true;
     if (r.hosting) {
         auto& current = r.info[Room::local].map_name;
         std::memset(current, 0, sizeof current);
@@ -2644,7 +2662,7 @@ std::string LanRoom::choose_map(std::string_view name) {
     if (r.stage == LanStage::ready)
         r.stage = LanStage::seated;
     r.began = sock::host_now_ms(&r.socket);
-    if (!r.publish())
+    if (!r.advertise_map() || !r.publish())
         return "Could not send the selected map.";
     return {};
 }

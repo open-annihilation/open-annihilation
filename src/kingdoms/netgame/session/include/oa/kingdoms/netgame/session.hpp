@@ -94,6 +94,25 @@ void user_words(const KingdomsPlayerInfo& info, uint32_t out[4]) noexcept;
     const KingdomsPlayerInfo& info
 ) noexcept;
 
+/// Lists a hosted game under new names and user words.
+///
+/// Players who search from then on see them, and the players already in the
+/// game are told. Fails, and changes nothing, when the name does not fit.
+///
+/// @param[in,out] session Session that hosts the game.
+/// @param game Game name.
+/// @param host Host name.
+/// @param map Map name.
+/// @param info Host player information.
+/// @return False when the name does not fit or the session does not host a game.
+[[nodiscard]] bool update_advertisement(
+    oa::netgame::session::Session& session,
+    std::string_view game,
+    std::string_view host,
+    std::string_view map,
+    const KingdomsPlayerInfo& info
+) noexcept;
+
 /// What an Open Annihilation machine puts before a player's name in the
 /// short name it registers. The game shows and reads only the long name, so
 /// the short name tells another Open Annihilation machine which peer it can

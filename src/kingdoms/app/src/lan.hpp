@@ -156,7 +156,7 @@ class LanRoom {
     ///        opens, and `CanDropPlayer`, which never counts a player down when off
     void read_drop_rule(const platform::Options& options);
     /// Names the map a launched battle plays, before opening the room.
-    /// A host advertises and plays it; a guest looks for a game on it.
+    /// A host advertises and plays it; a guest who was given no game name looks for a game on it.
     /// @param name installed map the launch's mission names
     /// @return false once the room is open, or for a name too long to carry
     [[nodiscard]] bool battle_map(std::string_view name);
@@ -268,6 +268,7 @@ class LanRoom {
     /// @return empty on success, otherwise a description of the problem
     [[nodiscard]] std::string connect(std::span<const std::string> maps = {});
     /// Publishes the host's selection and waits for the guest to return the same name.
+    /// Players who search for games from then on see the new map.
     /// @param name installed map from the battle room list
     /// @return empty on success or the reason the change failed
     [[nodiscard]] std::string choose_map(std::string_view name);

@@ -5,7 +5,8 @@ identity, flags, the published player limit and the seat limit, the join
 version words, and a session name of three length-prefixed fields. The battle
 room supplies the four user words from the host's player information.
 `lan.cpp` binds this identity when a local network game opens and publishes
-the name and user words when the host advertises. `engine_short_name` and
+the name and user words when the host advertises, and again when the host
+chooses another map. `engine_short_name` and
 `engine_named` mark and recognise the short name an Open Annihilation
 machine registers, which the game itself does not read.
 

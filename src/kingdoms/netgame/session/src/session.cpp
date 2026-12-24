@@ -110,6 +110,21 @@ bool publish_advertisement(
     );
 }
 
+bool update_advertisement(
+    oa::netgame::session::Session& session,
+    std::string_view game,
+    std::string_view host,
+    std::string_view map,
+    const KingdomsPlayerInfo& info
+) noexcept {
+    char name[OA_KINGDOMS_NET_SESSION_NAME_BYTES];
+    if (!write_session_name(name, sizeof name, game, host, map))
+        return false;
+    user_words(info, session.desc.user);
+    return oa::netgame::session::session_update_game_info(&session, name) ==
+           oa::netgame::dplay::result::ok;
+}
+
 std::string engine_short_name(std::string_view long_name) {
     std::string name(engine_name_mark);
     name.append(long_name);
