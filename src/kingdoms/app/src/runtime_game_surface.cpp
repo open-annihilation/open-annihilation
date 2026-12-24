@@ -2978,6 +2978,15 @@ void OaScreens::read_settings() {
     parts_->read_settings();
 }
 
+void OaScreens::keyboard_changed() {
+    const auto& battle = parts_->runtime.battle;
+    // A battle that has no camera yet reads the keyboard when it gets one.
+    if (battle && battle_camera_ready(*battle))
+        parts_->reload_keys();
+    else
+        parts_->screen_keys.reload();
+}
+
 oa::platform::screen_reader::Preference OaScreens::reader() const {
     return reader_preference(parts_->current);
 }

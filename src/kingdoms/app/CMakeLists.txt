@@ -588,6 +588,15 @@ if(BUILD_TESTING)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
     endforeach()
+    add_executable(oa-kingdoms-app-keyboard-change-test tests/keyboard_change_test.cpp)
+    target_include_directories(oa-kingdoms-app-keyboard-change-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    target_link_libraries(oa-kingdoms-app-keyboard-change-test PRIVATE
+      ${oa_kingdoms_menu_play_libraries} ${oa_kingdoms_app_test_pattern} SDL3::SDL3)
+    add_test(NAME kingdoms-app-keyboard-change-data COMMAND oa-kingdoms-app-keyboard-change-test)
+    oa_kingdoms_game_data_tests(kingdoms-app-keyboard-change-data)
+    set_tests_properties(kingdoms-app-keyboard-change-data PROPERTIES
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
     # start_from_command_line pulls the shell renderer. Its pattern picture is a
     # separate archive, so the linker has to see the two together. A linker that
     # walks each archive once keeps the pair in a rescan group. A linker with no

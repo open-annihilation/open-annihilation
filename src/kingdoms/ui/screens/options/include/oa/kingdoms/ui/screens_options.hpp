@@ -34,6 +34,7 @@ inline constexpr int32_t function_key_1 = 0x4000003a;
 ///
 /// Letters, digits and the first twelve function keys fold in Shift, Control
 /// and Alt. Pause uses its own binding. Every other key is unchanged.
+/// A digit with both Control and Alt has no binding, which is code 0.
 [[nodiscard]] int32_t battle_binding_code(int32_t key, bool shift, bool control, bool alt) noexcept;
 
 /// The Visual page's choices a battle plays by.

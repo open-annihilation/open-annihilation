@@ -63,6 +63,8 @@ struct Window::Parts {
     std::optional<bool> pixelart{};
     /// A reader's button press in the menu's own points, for the next pump.
     std::optional<oa::ui::kit::Point> reader_press{};
+    /// The system changed the keyboard's layout since take_keyboard_change().
+    bool keyboard_changed{};
     oa::ui::settings::MenuDisplay display{};
     uint64_t last_present{};
     uint64_t present_wait{}; ///< nanoseconds the last present waited to be due

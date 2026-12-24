@@ -125,6 +125,9 @@ TourAnswer OaScreens::take_tour_answer() {
 void OaScreens::read_settings() {
 }
 
+void OaScreens::keyboard_changed() {
+}
+
 oa::platform::screen_reader::Preference OaScreens::reader() const {
     return {};
 }

@@ -883,6 +883,9 @@ bool receive_input(void* context) {
     }
     const bool open =
         !runtime.window || runtime.window->pump(runtime.oa_screens->frame_wait_ms(), events);
+    // Before the keys typed on the new layout are taken.
+    if (runtime.window && runtime.window->take_keyboard_change())
+        runtime.oa_screens->keyboard_changed();
     follow_window(runtime);
     const bool toured = step_tour(runtime);
     const int32_t x = runtime.menu->pointer_x();

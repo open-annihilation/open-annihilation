@@ -307,6 +307,12 @@ class Window {
     /// @return false once the window was asked to close
     [[nodiscard]] bool pump(uint32_t wait_ms, std::vector<MenuEvent>& events);
 
+    /// Tells whether an event pump() took said that the system changed the
+    /// keyboard's layout, so what the keys type is read again.
+    ///
+    /// @return true once for each change since the last call
+    [[nodiscard]] bool take_keyboard_change();
+
     /// Pushes device events onto SDL's event queue as the window's own, as
     /// the automation endpoint pushes an input request's
     /// (oa/app/automation device_events.hpp): a point in the game's space is

@@ -104,6 +104,7 @@ bool contains(const Window& w, int x, int y) {
 } // namespace
 
 int32_t battle_binding_code(int32_t key, bool shift, bool control, bool alt) noexcept {
+    constexpr int32_t no_binding = 0;
     constexpr int32_t pause = 0x40000048;
     constexpr int32_t pause_binding = 407;
     constexpr int32_t first_function = 256;
@@ -124,6 +125,8 @@ int32_t battle_binding_code(int32_t key, bool shift, bool control, bool alt) noe
         return first + (key - function_key_1);
     }
     if (key >= '0' && key <= '9') {
+        if (control && alt)
+            return no_binding;
         if (alt)
             return (shift ? alt_shift_digit : alt_digit) + (key - '0');
         if (control)

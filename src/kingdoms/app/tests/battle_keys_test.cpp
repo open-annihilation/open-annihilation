@@ -33,7 +33,7 @@ namespace console = oa::kingdoms::ui::console;
 namespace keys = oa::ui::key_bindings;
 using keys::Modifier;
 
-// Reference cases, generated: set ykkrknqmqs, 24 cases. Do not edit by hand.
+// Reference cases, generated: set tvhkpgzpsz, 32 cases. Do not edit by hand.
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
 struct QueueKeyDownRef {
@@ -79,6 +79,14 @@ inline constexpr QueueKeyDownCase queue_key_down_cases[] = {
     {"8 shift ctrl", 56u, 0u, 13234960u, 1u, false, 0, 76, 4},
     {"8 alt", 56u, 0u, 13234960u, 1u, false, 0, 80, 4},
     {"8 shift alt", 56u, 0u, 13234960u, 1u, false, 0, 84, 4},
+    {"1 ctrl alt", 49u, 0u, 13234960u, 0u, false, 0, 88, 3},
+    {"1 shift ctrl alt", 49u, 0u, 13234960u, 0u, false, 0, 91, 3},
+    {"2 ctrl alt", 50u, 0u, 13234960u, 0u, false, 0, 94, 3},
+    {"2 shift ctrl alt", 50u, 0u, 13234960u, 0u, false, 0, 97, 3},
+    {"3 ctrl alt", 51u, 0u, 13234960u, 0u, false, 0, 100, 3},
+    {"3 shift ctrl alt", 51u, 0u, 13234960u, 0u, false, 0, 103, 3},
+    {"8 ctrl alt", 56u, 0u, 13234960u, 0u, false, 0, 106, 3},
+    {"8 shift ctrl alt", 56u, 0u, 13234960u, 0u, false, 0, 109, 3},
 };
 
 enum QueueKeyDownCalled : uint8_t {
@@ -184,10 +192,34 @@ inline constexpr QueueKeyDownCall queue_key_down_calls[] = {
     {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
     {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
     {queue_key_down_calls_queue_key, 1, {{-1, 395}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 0}},
+    {queue_key_down_calls_key_state, 1, {{-1, 18}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_key_down_calls_key_state, 1, {{-1, 16}}, {-1, 4294934528}},
 };
-// End of reference cases ykkrknqmqs.
+// End of reference cases tvhkpgzpsz.
 
-// Reference cases, generated: set rjygzgvxtp, 8 cases. Do not edit by hand.
+// Reference cases, generated: set yvnvwtmhvy, 16 cases. Do not edit by hand.
 /// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
 /// -2 the caller's stack, -3 the game's own data.
 struct QueueCharacterRef {
@@ -219,6 +251,14 @@ inline constexpr QueueCharacterCase queue_character_cases[] = {
     {"@", 1u, 258u, 64u, 1u, 13234960u, 0u, false, 0, 15, 3},
     {"#", 1u, 258u, 35u, 1u, 13234960u, 0u, false, 0, 18, 3},
     {"*", 1u, 258u, 42u, 1u, 13234960u, 0u, false, 0, 21, 3},
+    {"1 ctrl alt", 1u, 258u, 49u, 1u, 13234960u, 0u, false, 0, 24, 1},
+    {"2 ctrl alt", 1u, 258u, 50u, 1u, 13234960u, 0u, false, 0, 25, 1},
+    {"3 ctrl alt", 1u, 258u, 51u, 1u, 13234960u, 0u, false, 0, 26, 1},
+    {"8 ctrl alt", 1u, 258u, 56u, 1u, 13234960u, 0u, false, 0, 27, 1},
+    {"! ctrl alt", 1u, 258u, 33u, 1u, 13234960u, 0u, false, 0, 28, 1},
+    {"@ ctrl alt", 1u, 258u, 64u, 1u, 13234960u, 0u, false, 0, 29, 1},
+    {"# ctrl alt", 1u, 258u, 35u, 1u, 13234960u, 0u, false, 0, 30, 1},
+    {"* ctrl alt", 1u, 258u, 42u, 1u, 13234960u, 0u, false, 0, 31, 1},
 };
 
 enum QueueCharacterCalled : uint8_t {
@@ -260,8 +300,16 @@ inline constexpr QueueCharacterCall queue_character_calls[] = {
     {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 0}},
     {queue_character_calls_key_state, 1, {{-1, 18}}, {-1, 0}},
     {queue_character_calls_queue_key, 1, {{-1, 42}}, {-1, 0}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
+    {queue_character_calls_key_state, 1, {{-1, 17}}, {-1, 4294934528}},
 };
-// End of reference cases rjygzgvxtp.
+// End of reference cases yvnvwtmhvy.
 
 constexpr uint64_t apart_ms = 5000; ///< far enough that two presses are not one gesture
 
@@ -444,17 +492,21 @@ void every_press(const console::UnitKeys& table, bool whole) {
 ///
 /// @param pressed the recorded press
 /// @param shift Shift is held
-/// @return the number, or 0 when none was recorded
-int32_t queued_number(const QueueKeyDownCase& pressed, bool shift) {
+/// @param both Control and Alt are held
+/// @return the number, or 0 when the game queues neither
+int32_t queued_number(const QueueKeyDownCase& pressed, bool shift, bool both) {
     for (uint32_t i = 0; i < pressed.call_count; ++i) {
         const auto& call = queue_key_down_calls[pressed.first_call + i];
         if (call.called == queue_key_down_calls_queue_key)
             return static_cast<int32_t>(call.arguments[0].offset);
     }
-    const auto typed =
-        shift ? static_cast<uint32_t>(shifted_digits[pressed.key - '0']) : pressed.key;
+    std::string typed(
+        1, shift ? shifted_digits[pressed.key - '0'] : static_cast<char>(pressed.key)
+    );
+    if (both)
+        typed += " ctrl alt";
     for (const auto& character : queue_character_cases)
-        for (uint32_t i = 0; character.character == typed && i < character.call_count; ++i) {
+        for (uint32_t i = 0; character.name == typed && i < character.call_count; ++i) {
             const auto& call = queue_character_calls[character.first_call + i];
             if (call.called == queue_character_calls_queue_key)
                 return static_cast<int32_t>(call.arguments[0].offset);
@@ -463,7 +515,7 @@ int32_t queued_number(const QueueKeyDownCase& pressed, bool shift) {
 }
 
 /// A digit runs the row the original game looks its press up by, with every
-/// modifier: Shift with 1 is the `!` row.
+/// modifier: Shift with 1 is the `!` row, and Control and Alt together run none.
 void digits_as_the_original() {
     struct Press {
         Key key{};
@@ -473,6 +525,7 @@ void digits_as_the_original() {
 
     std::vector<Press> presses;
     std::set<int32_t> numbers;
+    std::size_t unanswered = 0;
     for (const auto& recorded : queue_key_down_cases) {
         const std::string_view name = recorded.name;
         const auto has = [&](std::string_view word) { return name.find(word) != name.npos; };
@@ -482,12 +535,16 @@ void digits_as_the_original() {
         );
         constexpr uint32_t place_1 = 30;
         const Key key{recorded.key, static_cast<uint16_t>(place_1 + recorded.key - '1')};
-        const int32_t number = queued_number(recorded, has("shift"));
-        OA_CHECK(number != 0);
+        const bool both = has("ctrl") && has("alt");
+        const int32_t number = queued_number(recorded, has("shift"), both);
+        OA_CHECK((number == 0) == both);
         presses.push_back({key, held, number});
-        numbers.insert(number);
+        if (number != 0)
+            numbers.insert(number);
+        else
+            ++unanswered;
     }
-    OA_CHECK(numbers.size() == presses.size());
+    OA_CHECK(unanswered == 8 && numbers.size() + unanswered == presses.size());
     const auto table = std::make_unique<console::UnitKeys>();
     for (const int32_t number : numbers) {
         auto& row = table->rows[table->count++];
@@ -496,7 +553,10 @@ void digits_as_the_original() {
     }
     Battle battle(*table);
     for (const auto& press : presses)
-        OA_CHECK(battle.press(press.key, press.held) == "Row " + std::to_string(press.number));
+        OA_CHECK(
+            battle.press(press.key, press.held) ==
+            (press.number != 0 ? "Row " + std::to_string(press.number) : std::string{})
+        );
 }
 
 /// Shift types what the player's own keyboard has on the key: on a German one

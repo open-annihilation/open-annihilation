@@ -1068,8 +1068,10 @@ def custom_key(command):
     ctrl_c = held_key(ctrl, key(99, 6))
     ctrl_d = held_key(ctrl, key(100, 7))
     ctrl_j = held_key(ctrl, key(106, 13))
+    # The page takes the symbol Shift types, as the battle does: ! and not 1.
+    exclamation = held_key(key(1073742049, 225), key(49, 30))
     arms = []
-    for press in (f3, f4, f10, ctrl_c, ctrl_d):
+    for press in (f3, f4, f10, ctrl_c, ctrl_d, exclamation):
         arms += [press, enter]
     with tempfile.TemporaryDirectory() as folder:
         player = Path(folder) / "player"
@@ -1081,7 +1083,8 @@ def custom_key(command):
                         [f4, bind, f4, ctrl_j, move, f6, enter, escape, None],
                         None, "Press a key for MoveToLastReport", "Press a key for NetScorecard",
                         "Press a key for DebugCycleMode", "Press a key for CopyUnitToClipboard",
-                        "Press a key for SelfDestruct", "Keys saved", hint,
+                        "Press a key for SelfDestruct", "Press a key for ToggleDamageBars",
+                        "Keys saved", hint,
                         without=("Press a key for UnitCommand Clear",),
                         extra=extra, profile_home=folder)
         if rebound.count("Keys saved") != 1:

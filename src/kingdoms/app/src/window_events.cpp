@@ -141,6 +141,8 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
             parts_->game.open_pad(event.gdevice.which);
         } else if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
             parts_->game.close_pad(event.gdevice.which);
+        } else if (event.type == SDL_EVENT_KEYMAP_CHANGED) {
+            parts_->keyboard_changed = true;
         } else if (parts_->game.take_render(event)) {
             parts_->remake();
         } else {
@@ -155,6 +157,10 @@ bool Window::pump(uint32_t wait_ms, std::vector<MenuEvent>& events) {
         waiting = parts_->game.poll(event, input, 0);
     }
     return open;
+}
+
+bool Window::take_keyboard_change() {
+    return std::exchange(parts_->keyboard_changed, false);
 }
 
 std::string Window::push(const std::vector<oa::app::automation::InputEvent>& events) {

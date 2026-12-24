@@ -109,6 +109,10 @@ bool Window::pump(uint32_t, std::vector<MenuEvent>&) {
     return false;
 }
 
+bool Window::take_keyboard_change() {
+    return false;
+}
+
 std::string Window::push(const std::vector<oa::app::automation::InputEvent>&) {
     return "This build opens no window.";
 }

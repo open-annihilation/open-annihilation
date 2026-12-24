@@ -244,6 +244,10 @@ class OaScreens {
     /// Reads the settings in effect again, once the host has stored some.
     void read_settings();
 
+    /// Reads the player's keyboard again for the screens and the battle, once
+    /// the system has changed its layout.
+    void keyboard_changed();
+
     /// Returns how the window presents the game.
     ///
     /// @return the choices, the open dialog's own while it changes them
