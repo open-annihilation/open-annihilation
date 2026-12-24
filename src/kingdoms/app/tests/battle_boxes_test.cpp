@@ -5,6 +5,7 @@
 // battle behind a menu, where the boxes stand, and the unit card under a typed
 // line. On a wide screen the bottom bar reaches the side panel, with the unit's
 // card in its middle, and every box stands in the middle of the battlefield.
+// Escape in a box of a chapter closes the box and never leaves the chapter.
 #include "leader_board.hpp"
 #include "match_display.hpp"
 #include "match_radar.hpp"
@@ -508,6 +509,80 @@ void boxes_stand_in_the_middle_of_the_battlefield() {
     }
 }
 
+/// Escape closes each box of a chapter, and the chapter is played on. The box
+/// that asks before the game ends goes back to the menu it was asked from.
+void escape_in_a_chapters_boxes_keeps_the_chapter() {
+    MenuPlay play;
+    auto& run = play.run;
+    OA_CHECK(play.hooks.create(&run));
+    play.click(320, 300);
+    play.key('a');
+    play.key(menu_keys::enter);
+    // Escape leaves the chapter's film in the step that begins it.
+    run.cinema.input.push_back({MenuEvent::Kind::key, 0, 0, menu_keys::enter});
+    play.key(menu_keys::escape);
+    play.steps(1);
+    OA_CHECK(run.story && run.showing_battle && run.battle);
+    if (!run.showing_battle || !run.battle)
+        return;
+    const auto* played = run.battle.get();
+    const auto tap = [&](int code) {
+        play.key(code);
+        run.cinema.input.push_back({MenuEvent::Kind::key_up, 0, 0, code});
+        OA_CHECK(play.hooks.receive_input(&run));
+        play.steps(2);
+    };
+    const auto in_chapter = [&] {
+        return run.story && run.showing_battle && run.battle.get() == played && !run.paused;
+    };
+    // The aims stand over the chapter as it opens.
+    OA_CHECK(battle_aims_open(*run.battle));
+    tap(menu_keys::escape);
+    OA_CHECK(in_chapter() && !battle_aims_open(*run.battle));
+
+    tap(menu_keys::f2);
+    OA_CHECK(run.options_dialog != nullptr);
+    tap(menu_keys::escape);
+    OA_CHECK(in_chapter() && !run.options_dialog && !battle_menu_open(*run.battle));
+
+    oa::AssetStore store(oa::test::require_kingdoms_game_directory("battle boxes"));
+    store.discover(oa::kingdoms_discovery_plan());
+    const auto press = [&](const char* panel, const char* button) {
+        oa::formats::gui::Widget root;
+        OA_CHECK(read_panel(store, panel, root).empty());
+        const auto* control = ui::gui::panel::find(root, button);
+        OA_CHECK(control != nullptr);
+        if (control == nullptr)
+            return;
+        const auto [dx, dy] = battle_menu_shift(*run.battle);
+        play.click(control->x + control->width / 2 + dx, control->y + control->height / 2 + dy);
+        play.steps(2);
+    };
+    constexpr const char* menu = "f2menusingleplayer";
+    constexpr const char* leave = "singleplayerexitmenu";
+    const auto in_menu = [&] { return in_chapter() && battle_menu_open(*run.battle); };
+    tap(menu_keys::f1);
+    OA_CHECK(in_menu());
+    for (const char* button : {"Options", "GameInfo"}) {
+        press(menu, button);
+        OA_CHECK(run.options_dialog != nullptr);
+        tap(menu_keys::escape);
+        OA_CHECK(in_menu() && !run.options_dialog);
+    }
+    press(menu, "SaveGame");
+    OA_CHECK(run.chooser != nullptr);
+    tap(menu_keys::escape);
+    OA_CHECK(in_menu() && !run.chooser);
+
+    press(menu, "Exit");
+    press(leave, "ExitToWindows");
+    OA_CHECK(run.paused != nullptr);
+    tap(menu_keys::escape);
+    OA_CHECK(in_menu());
+    tap(menu_keys::escape);
+    OA_CHECK(in_chapter());
+}
+
 /// The load box and Options each dim the skirmish room behind them once, with its Mutators
 /// button in the picture, which takes no press until the box closes.
 void boxes_dim_the_room_and_its_buttons() {
@@ -585,6 +660,7 @@ int main() {
     card_and_presses_follow_the_bar();
     menu_opens_after_every_box();
     boxes_stand_in_the_middle_of_the_battlefield();
+    escape_in_a_chapters_boxes_keeps_the_chapter();
     boxes_dim_the_room_and_its_buttons();
     return oa::test::check_exit_status();
 }

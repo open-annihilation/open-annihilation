@@ -1933,8 +1933,11 @@ void Runtime::activate_briefing_gadget() {
 }
 
 bool Runtime::press_briefing_default(bool escape) {
-    if (briefing_from_pause_)
-        return false;
+    // The briefing over a paused mission has one way out for both keys.
+    if (briefing_from_pause_) {
+        click_briefing_gadget("OK");
+        return true;
+    }
     const auto* gadget = widget(escape ? kBriefingEscapeDefault : kBriefingEnterDefault);
     if (gadget == nullptr || gadget->common.active == 0)
         return false;

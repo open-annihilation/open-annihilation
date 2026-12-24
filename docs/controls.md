@@ -527,7 +527,8 @@ On the other screens Tab reads the screen:
 - **Options, Sound, Visuals, Speeds and Music.** The section buttons, then
   that page's settings. On Music the track buttons are one row.
 - **Briefing.** Start, then Back, then No Narration. Page Up and Page Down
-  turn the pages, whichever control is focused.
+  turn the pages, whichever control is focused. Opened from the game menu
+  during a mission, Enter and Escape press OK, which goes back to the menu.
 - **The campaign's end.** Start, then Back, then the rest of that column.
   Page Up and Page Down move through the mission list, whichever control is
   focused.

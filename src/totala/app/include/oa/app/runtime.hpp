@@ -2299,12 +2299,39 @@ class Runtime final : public menu::Host,
     /// window, shows its bitmap in the match palette outside its records, and
     /// every pixel outside it matches the paused match; its first row holds the
     /// first line of the mission's briefing file as the frontend briefing shows
-    /// it, a click on MOREBAR turns the page and OK at its presented position
-    /// returns to the paused match with the pause menu. Throws
-    /// std::runtime_error on a failure.
+    /// it, a click on MOREBAR turns the page and OK at its presented position,
+    /// Escape and Enter each return to the paused match with the pause menu;
+    /// Escape there lets the same mission run on. Throws std::runtime_error on
+    /// a failure.
     ///
     /// @param report_directory directory the frames are written to
     void check_in_game_briefing(const fs::path& report_directory);
+
+    /// Opens each window of a campaign mission and of a skirmish in turn and
+    /// presses Escape in it.
+    ///
+    /// The briefing or Game Settings, the load and save pages, the options and
+    /// their four pages, Help, the exit menu, both surrender questions,
+    /// Restart, the in-game menu itself, the unit information, the chat line,
+    /// Open Annihilation's Settings and the Library, each through
+    /// check_escape_keeps_match(). Throws std::runtime_error on a failure.
+    void check_match_windows_escape();
+
+    /// Presses a key and lets it go, as the window's events do, for a check.
+    ///
+    /// @param code the key
+    /// @param scancode its place on the keyboard
+    void check_press_and_release(SDL_Keycode code, SDL_Scancode scancode);
+
+    /// Presses Escape in an open window of the match and checks that it closes
+    /// the window and leaves the same match on the screen.
+    ///
+    /// Throws std::runtime_error when the window is not open, stays open, or
+    /// the key left the match or ended the run.
+    ///
+    /// @param window the window's name, for the failure
+    /// @param shown tells whether the window is open
+    void check_escape_keeps_match(const std::string& window, const std::function<bool()>& shown);
 
     /// Checks the dialogs placed over a paused skirmish and the panels under them.
     ///
@@ -12864,11 +12891,11 @@ class Runtime final : public menu::Host,
     /// Clicks the hovered gadget of a briefing.
     void activate_briefing_gadget();
 
-    /// Clicks the mission briefing's gadget for Enter or Escape.
+    /// Clicks the briefing's gadget for Enter or Escape.
     ///
-    /// Enter clicks Start and Escape clicks PrevMenu, so either key leaves the
-    /// briefing as its button does. The briefing opened from the pause menu
-    /// takes neither key.
+    /// Before a mission Enter clicks Start and Escape clicks PrevMenu, so
+    /// either key leaves the briefing as its button does. Over a paused
+    /// mission both click OK, which goes back to the in-game menu.
     ///
     /// @param escape true for Escape, false for Enter
     /// @return whether the key clicked a gadget

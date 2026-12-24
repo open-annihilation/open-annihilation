@@ -398,6 +398,7 @@ constexpr std::size_t kBriefingCheckMission = 2;
 // The preferences a match opens, in the in-game menu's place.
 constexpr std::string_view kPreferencesLayout = "PREFS.GUI";
 constexpr std::string_view kInGameMenuLayout = "ARMOPT.GUI";
+constexpr std::string_view kGameSettingsLayout = "GAMEOPTIONS.GUI";
 // Frames the OPTIONS lightbar check draws: the sweep's thirteen steps and
 // three held frames.
 constexpr int kSweepFrames = 16;
@@ -980,6 +981,7 @@ void Runtime::check_match_dialogs() {
     std::cout << "match dialog check: HELP.GUI at " << panel.x << ',' << panel.y << " on the "
               << match_layout_.width << 'x' << match_layout_.height << " match canvas\n";
     check_in_game_briefing(report_directory);
+    check_match_windows_escape();
     check_placed_dialogs(report_directory);
 
     // Over a new skirmish: the window's close request, a held Escape, held
@@ -1883,6 +1885,18 @@ void Runtime::check_match_dialogs() {
               << " frames, captioned speech, the return label\n";
 }
 
+void Runtime::check_press_and_release(SDL_Keycode code, SDL_Scancode scancode) {
+    bool running = true;
+    for (const auto type : {SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP}) {
+        SDL_Event event{};
+        event.type = type;
+        event.key.key = code;
+        event.key.scancode = scancode;
+        event.key.down = type == SDL_EVENT_KEY_DOWN;
+        dispatch_event(event, running);
+    }
+}
+
 void Runtime::check_in_game_briefing(const fs::path& report_directory) {
     const std::string what = "match briefing check: BRIEFING.GUI";
     const auto bitmap = oa::ui::decoded::require(
@@ -2009,15 +2023,33 @@ void Runtime::check_in_game_briefing(const fs::path& report_directory) {
             screen_ == Screen::briefing && briefing_row(0) != heading,
             "MOREBAR did not turn the page"
         );
+        const auto back_in_menu = [this] {
+            return screen_ == Screen::match && match_paused_ && match_hud_ &&
+                   std::any_of(
+                       match_hud_->layout.gadgets.begin(),
+                       match_hud_->layout.gadgets.end(),
+                       [](const auto& gadget) { return gadget.common.name == "MISSION"; }
+                   );
+        };
         click(root, "OK");
+        require(back_in_menu(), "OK did not return to the pause menu");
+        // Escape and Enter close it as OK does, and leave the mission under it.
+        const auto* mission = match_.get();
+        for (const auto& [code, scancode, key_name] :
+             {std::tuple{SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, "Escape"},
+              std::tuple{SDLK_RETURN, SDL_SCANCODE_RETURN, "Enter"}}) {
+            activate_pause_gadget("MISSION");
+            require(screen_ == Screen::briefing, "did not open again from MISSION");
+            check_press_and_release(code, scancode);
+            require(
+                match_.get() == mission && back_in_menu(),
+                std::string(key_name) + " did not return to the pause menu"
+            );
+        }
+        check_press_and_release(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
         require(
-            screen_ == Screen::match && match_paused_ && match_hud_ &&
-                std::any_of(
-                    match_hud_->layout.gadgets.begin(),
-                    match_hud_->layout.gadgets.end(),
-                    [](const auto& gadget) { return gadget.common.name == "MISSION"; }
-                ),
-            "OK did not return to the pause menu"
+            match_.get() == mission && screen_ == Screen::match && !match_paused_,
+            "is closed, but Escape in the pause menu did not let the mission run on"
         );
         std::cout << what << " at " << panel.x << ',' << panel.y << " on the " << size
                   << " window\n";
@@ -2026,6 +2058,131 @@ void Runtime::check_in_game_briefing(const fs::path& report_directory) {
     if (!SDL_SetWindowSize(sdl_.window, kDefaultWindowWidth, kDefaultWindowHeight) ||
         !SDL_SyncWindow(sdl_.window))
         throw std::runtime_error(std::string("SDL_SetWindowSize: ") + SDL_GetError());
+}
+
+void Runtime::check_escape_keeps_match(
+    const std::string& window, const std::function<bool()>& shown
+) {
+    const auto require = [&window](bool ok, const std::string& failure) {
+        if (!ok)
+            throw std::runtime_error("match escape check: " + window + ' ' + failure);
+    };
+    const auto* played = match_.get();
+    require(played != nullptr && shown(), "did not open");
+    check_press_and_release(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+    require(
+        match_.get() == played && !match_finished_ && screen_ == Screen::match && !exit_requested_,
+        "left the match on Escape"
+    );
+    require(!shown(), "stayed open on Escape");
+}
+
+void Runtime::check_match_windows_escape() {
+    namespace dialogs = oa::ui::frontend_dialogs;
+
+    struct Window {
+        std::string name;
+        std::vector<std::string_view> presses; ///< the buttons, from the in-game menu
+        std::function<bool()> shown;
+    };
+
+    const auto panel = [this](std::string_view layout) {
+        return [this, file = oa::data::defs::gui_path(layout)] {
+            return screen_ == Screen::match && match_paused_ && match_hud_ &&
+                   match_hud_panel_ == file;
+        };
+    };
+    const auto on_screen = [this](Screen screen) {
+        return [this, screen] { return screen_ == screen; };
+    };
+    const auto preferences = panel(kPreferencesLayout);
+    const auto question = panel(kConfirmLayout);
+    const auto check_windows = [&](const std::string& played, Window mission_button) {
+        const std::vector<Window> windows{
+            std::move(mission_button),
+            {"Load Game", {"LOADGAME"}, on_screen(Screen::load_game)},
+            {"Save Game", {"SAVEGAME"}, on_screen(Screen::load_game)},
+            {"the options", {"PREFS"}, preferences},
+            {"the options' Sound", {"PREFS", "SOUND"}, preferences},
+            {"the options' Music", {"PREFS", "MUSIC"}, preferences},
+            {"the options' Interface", {"PREFS", "SPEEDS"}, preferences},
+            {"the options' Visuals", {"PREFS", "VISUALS"}, preferences},
+            {"Help", {"HELP"}, [] { return dialogs::dialog_kind() == dialogs::DialogKind::help; }},
+            {"the exit menu", {"EXIT"}, panel(kExitMenuLayout)},
+            {"the question before the main menu", {"EXIT", "MAINMENU"}, question},
+            {"the question before the end of the run", {"EXIT", "EXITGAME"}, question},
+            {"Restart", {"EXIT", "RESTART"}, panel(kRestartLayout)},
+            {"the in-game menu", {}, panel(kInGameMenuLayout)},
+        };
+        for (const auto& window : windows) {
+            show_match_pause_menu();
+            for (const auto button : window.presses)
+                activate_pause_gadget(button);
+            check_escape_keeps_match(played + window.name, window.shown);
+            if (match_paused_)
+                resume_match_pause();
+        }
+
+        // The windows opened over the running match.
+        auto& game = match_->state().game;
+        const auto& slots = match_->world().slots;
+        const auto own = std::find_if(slots.begin(), slots.end(), [this](const auto& slot) {
+            return slot.unit != nullptr && slot.record.type_index != 0 &&
+                   slot.record.owner_index == match_local_player_;
+        });
+        if (own == slots.end())
+            throw std::runtime_error("match escape check: " + played + "no unit to point at");
+        game.cursor_unit_id = own->unit_index;
+        std::ignore = open_unit_info();
+        game.cursor_unit_id = 0;
+        check_escape_keeps_match(played + "the unit information", [this] {
+            return unit_info_panel_.has_value();
+        });
+        open_chat_line();
+        check_escape_keeps_match(played + "the chat line", [this] { return chat_composing_; });
+        open_engine_settings_in_match(oa::ui::engine_settings::DialogKind::engine);
+        check_escape_keeps_match(played + "Open Annihilation's Settings", [this] {
+            return engine_settings_dialog() != nullptr;
+        });
+        if (match_paused_)
+            resume_match_pause();
+        // The switch between the games opens the Library over the in-game menu.
+        show_match_pause_menu();
+        open_library(oa::ui::library::Tab::games);
+        check_escape_keeps_match(played + "the Library", [this] {
+            return oa_layer().find("library") != nullptr;
+        });
+        if (match_paused_)
+            resume_match_pause();
+        std::cout << "match escape check: " << played << windows.size() + 4
+                  << " windows closed by Escape, the match kept\n";
+    };
+
+    preferences_.side = 0;
+    discover_campaigns();
+    selected_mission_index_ = 0;
+    show_mission_briefing();
+    start_campaign_mission();
+    if (screen_ != Screen::match || !match_ || !campaign_mission_)
+        throw std::runtime_error("match escape check: no mission started: " + status_);
+    if (match_paused_)
+        resume_match_pause();
+    check_windows(
+        "a mission's windows: ", {"the briefing", {"MISSION"}, on_screen(Screen::briefing)}
+    );
+    leave_match();
+    load(Screen::main_menu);
+
+    start_benchmark_skirmish();
+    if (screen_ != Screen::match || !match_)
+        throw std::runtime_error("match escape check: no skirmish started: " + status_);
+    if (match_paused_)
+        resume_match_pause();
+    check_windows(
+        "a skirmish's windows: ", {"Game Settings", {"MISSION"}, panel(kGameSettingsLayout)}
+    );
+    leave_match();
+    load(Screen::main_menu);
 }
 
 void Runtime::check_placed_dialogs(const fs::path& report_directory) {
@@ -2701,6 +2858,26 @@ void Runtime::check_placed_dialogs(const fs::path& report_directory) {
             check_focus("CONTROL.GUI after the removal question" + on, "OK");
             click_team_panel("OK");
             require(!team_panel_open(), "OK did not close CONTROL.GUI" + on);
+            // Escape in each window of a network match, the question last.
+            const auto team_window = [this](std::string_view layout) {
+                return [this, file = oa::data::defs::gui_path(layout)] {
+                    return screen_ == Screen::match && team_panel_open() &&
+                           match_hud_panel_ == file;
+                };
+            };
+            toggle_team_menu();
+            check_escape_keeps_match("the tab menu", team_window("TABMENU.GUI"));
+            open_team_share_panel();
+            check_escape_keeps_match("Share", team_window("SHARE.GUI"));
+            open_allies_team_panel();
+            check_escape_keeps_match("Allies", team_window("ALLIES.GUI"));
+            open_control_team_panel(false);
+            check_escape_keeps_match("Control", team_window("CONTROL.GUI"));
+            open_control_team_panel(false);
+            open_removal_question(other);
+            check_escape_keeps_match("the removal question", team_window(kConfirmLayout));
+            if (team_panel_open())
+                click_team_panel("OK");
             std::cout << "placed dialog check: the removal question at " << asked.x << ','
                       << asked.y << " over its BackTile face and CONTROL.GUI" << on << '\n';
         } catch (...) {
