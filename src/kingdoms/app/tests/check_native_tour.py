@@ -127,13 +127,12 @@ class Shown:
             if getattr(self, what) != value:
                 self.fail(f"{what} are {getattr(self, what)}, not {value}")
 
-    def press(self, control, from_right=None):
-        """A click on a control's middle, or this many pixels in from its right."""
+    def press(self, control):
+        """A click on a control's middle."""
         if control not in self.controls:
             self.fail(f"no control {control}")
         x, y, width, height = self.controls[control]
-        across = width // 2 if from_right is None else width - from_right
-        at = {"x": x + across, "y": y + height // 2, "space": "window"}
+        at = {"x": x + width // 2, "y": y + height // 2, "space": "window"}
         return [{"kind": kind, **at} for kind in ("pointer_move", "button_down", "button_up")]
 
     def in_window(self, button, points):
@@ -443,8 +442,7 @@ def check_again(command, keep):
     # The row's hint names the tour's steps.
     if HINT not in " ".join(page.lines):
         page.fail(f"Welcome setup's hint is not {HINT!r}")
-    # The row's button is at its right.
-    show = page.press("settings.first-run", from_right=20)
+    show = page.press("settings.first-run")
     accepted = run("again: show", GEAR, to_the_end, system, show, page.press("settings.ok"), [], **done)
     accepted.require(screens=["oa_settings", "mainmenu1", "oa_first_run"],
                      tour=["not showing: done", LANGUAGE])

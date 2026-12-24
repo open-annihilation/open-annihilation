@@ -1653,8 +1653,7 @@ automation_parts(const DisplayList& list, const Interaction& interaction) {
         AutomationEntry entry = entry_of(control, interaction);
         describe_entry(list, control, entry);
         const Rect area = press_area(control);
-        if (has_room(area))
-            entry.rect = area;
+        entry.rect = has_room(area) ? area : drawn_rect(control);
         std::vector<AutomationEntry> parts;
         for (Part& part : parts_of(list, control)) {
             AutomationEntry added;

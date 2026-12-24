@@ -359,13 +359,17 @@ void send_events(void* context, automation::Endpoint& endpoint) {
     const auto hooks = automation::endpoint_hooks(endpoint);
     automation::ObservedScreen now;
     now.screen = screen_of(runtime);
-    if (automation::screen_event_due(watch(), now.screen)) {
+    const bool changed = automation::screen_event_due(watch(), now.screen);
+    // The controls are listed only for a client that is told of them.
+    now.focus_read = endpoint.subscribed(automation::event_kind::focus);
+    if (changed || now.focus_read) {
         std::vector<AutomationControl> controls;
         controls_of(runtime, controls);
-        now.dialogs = automation::dialog_names(controls);
+        if (changed)
+            now.dialogs = automation::dialog_names(controls);
+        if (now.focus_read)
+            automation::read_shown_focus(now, controls);
     }
-    // The menus draw no focus of their own that this could name.
-    now.focus_read = false;
     automation::watch_screen(watch(), now, hooks);
     watch_match(runtime, hooks);
 }
@@ -428,12 +432,7 @@ automation::ServedGameHooks hooks_of(Served& run) {
     };
     hooks.preferences = [](void* context) -> const std::map<std::string, std::string>* {
         Served& run = served(context);
-        run.preferences.clear();
-        for (const auto& [key, value] : prefs::load(run.file))
-            run.preferences[key] = value;
-        // What the run changed is in its options before it is in the file.
-        for (const auto& [key, value] : run.runtime.options.preference_entries())
-            run.preferences[key] = value;
+        run.preferences = runtime_calls::current_preferences(run.runtime, run.file);
         return &run.preferences;
     };
     hooks.preferences_file = [](void* context) -> const std::filesystem::path* {

@@ -209,15 +209,16 @@ def wait_screen(client, name):
 class Game:
     """The running game, whose output the check keeps; arguments are added to its command line.
 
-    keeps_data is false for a game that takes no --data-dir."""
+    keeps_data is false for a game that takes no --data-dir. stored is more lines of
+    the preferences it starts with."""
 
-    def __init__(self, native, game_dir, workdir, arguments=(), keeps_data=True):
+    def __init__(self, native, game_dir, workdir, arguments=(), keeps_data=True, stored=""):
         self.lines = []
         self._queue = queue.Queue()
         self.preferences = workdir / "automation.conf"
         enters = "-y" in arguments
         self.preferences.write_text(
-            entry_preferences(PREFERENCES) if enters else PREFERENCES, encoding="utf-8")
+            (entry_preferences(PREFERENCES) if enters else PREFERENCES) + stored, encoding="utf-8")
         data_dir = workdir / "data"
         data_dir.mkdir(parents=True, exist_ok=True)
         self.file = workdir / "endpoint" / "automation.json"

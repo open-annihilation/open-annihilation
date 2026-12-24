@@ -126,7 +126,7 @@ void note_dialog_place(
               << canvas.scale_percent << " at " << place.x << ' ' << place.y << ' ' << place.width
               << ' ' << place.height << '\n';
     for (const kit::Control& control : list.controls) {
-        const kit::Rect at = kit::to_canvas(control.rect, canvas.scale_percent);
+        const kit::Rect at = kit::to_canvas(kit::drawn_rect(control), canvas.scale_percent);
         std::cout << "Dialog control " << control.name << ' ' << place.x + at.x << ' '
                   << place.y + at.y << ' ' << at.width << ' ' << at.height << '\n';
         if (!control.text.empty())

@@ -121,6 +121,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -731,6 +732,16 @@ void share_game_options();
 void set_game_options(
     platform::Options& options, const oa::ui::engine_settings::EngineSettings& chosen
 );
+
+/// Returns the preferences as they are now: a profile's, with this game's own
+/// options as the run holds them, which it may not have written yet. The run
+/// holds the settings both games share only as they were when it started.
+///
+/// @param runtime the runtime
+/// @param file the profile
+/// @return the values by their keys
+[[nodiscard]] std::map<std::string, std::string>
+current_preferences(const Runtime& runtime, const std::filesystem::path& file);
 
 /// Writes this game's own options into the player's profile. The options
 /// were read with the whole profile when the game started, so the settings

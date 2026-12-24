@@ -157,7 +157,7 @@ print(read(sock)[0]["screen"])  # main_menu
 | `controls` | an extension's windows first, then a message box's, then Open Annihilation's own screens' ([below](#oas-own-screens)), then every control of the panel that takes the pointer, a dialog's first: its name, its kind, the extension window it belongs to (or none), its place on the canvas and in the window, its state and text, and a list's rows. A map list's rows are the words it shows, and `item_keys` names each row ([below](#a-map-lists-names)). Each control also has `role` and `label`, and `hidden`, `expanded`, `pressed`, `modal` and, except on a list, `selected`. A slider has `value`, `min`, `max` and `step`. A control in a set has `position` and `set_size`. An extension's windows, a package's windows and a screen's own controls under a modal stay listed, with `hidden` true and `enabled` false. A screen button that an extension's button covers, or that lies wholly inside the rectangle where an extension window's art takes the press, is listed with `hidden` true. It stays enabled. Open Annihilation's own screens under a modal one are not listed, as before |
 | `input` | once the game has taken the events it was given, the frame and tick at which it took them ([below](#input)) |
 | `frame` | the frame the game presented in its window, or the one it composed, whole or a region of it, as RGB pixels, a PNG file, or a hash and mean colour |
-| `prefs` | the preferences as the game holds them now, and their file |
+| `prefs` | the preferences as they are now, with what Settings has stored since the game started, and their file |
 | `match` | the running match: pause, speed, each player's name, side, team, allies, units, kills and losses, the outcome and winner; with `state_hash`, the digest of its state that a saved game carries |
 | `room` | the battle room: the game's name, its host, the seated players with their ready flags, sides, colours, teams and pings, the map, the options and the chat |
 | `subscribe` | the kinds of event the client is sent from then on |
@@ -195,8 +195,11 @@ differs is what the game has to tell:
   changes the match in between.
 - **`room`** is refused as `unsupported`: the battle room is read from its
   controls.
-- **Events** are `screen`, `match`, `pause`, `speed` and `game_over`. The
-  others can be subscribed to and are never sent.
+- **The focus** is reported for the main menu's two buttons and for Open
+  Annihilation's own screens. The button under the pointer has it too, as
+  Enter presses that one.
+- **Events** are `screen`, `focus`, `match`, `pause`, `speed` and
+  `game_over`. The others can be subscribed to and are never sent.
 - `--fark` is refused with `--headless-check`, and so with every option that
   needs it.
 
@@ -335,6 +338,8 @@ are drawn in the window's pixels: `window_rect` is the exact rectangle in
 the window, and `rect` that rectangle's corners mapped back onto the
 canvas, rounded outwards, so it may reach past 640. A click at `rect`'s
 centre through `input` presses the control or part at every window size.
+A control scrolled out of view has `visible` false, and its place is where
+it would be drawn: a button at the end of a row is the button, not the row.
 
 **Every other OA screen** is listed by the same rule, with no table of its
 own: each control `oa.` and its kit name, each part as above, `dialog`
@@ -762,9 +767,10 @@ native checks `native-automation-menus`, `native-automation-input`,
 `native-automation-hit-areas` and `native-automation-digest`, which run
 the game with `--fark` on the dummy drivers over an installed game.
 `native-kingdoms-fark-defeat`, `native-kingdoms-fark-victory`,
-`native-kingdoms-fark-scaled` and `native-kingdoms-fark-switch` drive
+`native-kingdoms-fark-scaled`, `native-kingdoms-fark-own-640x480`,
+`native-kingdoms-fark-own-1920x1080` and `native-kingdoms-fark-switch` drive
 Kingdoms the same way: to both results of a battle, in a window larger than
-the menu, and from the other game.
+the menu, through Open Annihilation's own controls, and from the other game.
 `mcp-server-selftest` and `native-mcp-server` check the MCP server
 ([below](#through-mcp)).
 [testing.md](development/testing.md#the-automation-endpoint) says how to run them,

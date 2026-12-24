@@ -2485,6 +2485,16 @@ std::string OaScreens::screen_id() const {
 
 void OaScreens::list_controls(std::vector<oa::app::AutomationControl>& controls) const {
     layer_->automation_controls(controls);
+    // The menu's keys, its pad and its pointer rest on a button through the marks.
+    const Action library = marks.in_battle() ? Action::open_settings : Action::open_library;
+    for (auto& control : controls) {
+        if (control.hidden || !control.dialog.empty())
+            continue;
+        if ((control.name == "oa.button" && marks.focused(library)) ||
+            (control.name == oa_layer::OaLayer::settings_button_name &&
+             marks.focused(Action::open_settings)))
+            control.focused = control.focus_shown = true;
+    }
 }
 
 std::string OaScreens::screen_line() const {

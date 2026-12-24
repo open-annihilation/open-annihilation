@@ -805,7 +805,18 @@ struct Control {
     /// drop-down's items. A part without one is named by its place from 1;
     /// a switch's halves are always off and on (automation_parts).
     std::vector<std::string> parts{};
+    /// Where it is drawn, when `rect` is wider for the arrows' sake, as a
+    /// Settings row's is; empty means `rect` (drawn_rect).
+    Rect drawn{};
 };
+
+/// Returns where a control is drawn, scrolled out of view or not.
+///
+/// @param control the control
+/// @return its own rectangle, not the row's it stands in
+[[nodiscard]] constexpr Rect drawn_rect(const Control& control) noexcept {
+    return control.drawn.width > 0 && control.drawn.height > 0 ? control.drawn : control.rect;
+}
 
 /// How a composite's parts are arranged, and which arrows move among them.
 enum class CompositeAxis : uint8_t {

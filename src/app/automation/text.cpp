@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Control text as the MCP server reports it (include/oa/app/automation/view.hpp).
-#include "oa/app/automation/view.hpp"
-
+// Control text and the focus as every game's endpoint and the MCP server
+// report them (include/oa/app/automation/tree.hpp, event_feed.hpp).
+#include "event_feed.hpp"
+#include "oa/app/automation/tree.hpp"
 #include "oa/present/game_text.hpp"
 
 #include <string>
@@ -12,7 +13,7 @@
 
 namespace oa::app::automation {
 
-void read_shown_focus(Observed& now, const std::vector<AutomationControl>& controls) {
+void read_shown_focus(ObservedScreen& now, const std::vector<AutomationControl>& controls) {
     now.focus_name.clear();
     now.focus_label.clear();
     now.focus_role.clear();

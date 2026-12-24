@@ -13013,6 +13013,38 @@ void game_content_sentence_breaks_where_measured() {
     }
 }
 
+/// A row's button below the view is reported in the columns it is pressed in
+/// once the section scrolls to it, not across its whole row.
+void a_button_out_of_view_is_reported_where_it_is_drawn() {
+    std::size_t compared = 0;
+    for (const Page page : {Page::controls, Page::accessibility, Page::game_content}) {
+        settings::Dialog dialog = opened(page);
+        if (page == Page::game_content)
+            dialog.game_content.resize(6);
+        const auto entries = [&dialog](int32_t scroll) {
+            dialog.scroll[static_cast<std::size_t>(dialog.page)] = scroll;
+            return oa::ui::kit::automation_parts(geometry::dialog_list(dialog, nullptr), {});
+        };
+        const int32_t limit = geometry::open_rows(dialog).limit;
+        for (const oa::ui::kit::AutomationEntry& hidden : entries(0)) {
+            if (hidden.shown || hidden.part || hidden.kind != oa::ui::kit::ControlKind::button)
+                continue;
+            for (int32_t scroll = 1; scroll <= limit; ++scroll) {
+                const auto scrolled = entries(scroll);
+                const auto seen =
+                    std::ranges::find(scrolled, hidden.name, &oa::ui::kit::AutomationEntry::name);
+                if (seen == scrolled.end() || !seen->shown)
+                    continue;
+                CHECK(hidden.rect.x == seen->rect.x);
+                CHECK(hidden.rect.width == seen->rect.width);
+                ++compared;
+                break;
+            }
+        }
+    }
+    CHECK(compared >= 3);
+}
+
 void game_content_lists_each_bundle_and_three_actions() {
     settings::Dialog dialog = opened(Page::game_content);
     settings::GameContentRow base;
@@ -13940,6 +13972,7 @@ int main(int argc, char** argv) {
         every_part_lies_inside_the_dialog_and_apart();
         each_section_shows_its_rows();
         the_mod_limits_rows_show_the_counts_and_take_no_input();
+        a_button_out_of_view_is_reported_where_it_is_drawn();
         game_content_lists_each_bundle_and_three_actions();
         game_content_sentence_breaks_where_measured();
         a_click_on_an_entry_shows_its_section();

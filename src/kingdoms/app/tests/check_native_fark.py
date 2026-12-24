@@ -15,6 +15,10 @@
            screen's Main Menu button goes back to the main menu.
   scaled   In a window wider than the menu's picture, a frame is the picture without
            its bars, and a region in the game's space covers what shows there.
+  own      Open Annihilation's own controls, at 640x480 and 1920x1080: the main menu's
+           two buttons say which has the focus, by keys, gamepad and pointer; a
+           button of Settings is listed where it is drawn, in view or not; and the
+           preferences answered are the stored ones once Settings has changed them.
   switch   Total Annihilation goes to Kingdoms from its Library and the same
            client goes on: it is told Kingdoms' screen and quits the game.
 
@@ -37,7 +41,7 @@ import check_native_automation as automation  # noqa: E402
 Failure = automation.AutomationFailure
 SCALE = max(1.0, float(os.environ.get("OA_TEST_TIMEOUT_SCALE", "1")))
 TIMEOUT = 45.0 * SCALE
-CTRL, SHIFT, ESCAPE, ENTER, F1, FASTER = 224, 225, 41, 40, 58, 46
+CTRL, SHIFT, ESCAPE, ENTER, TAB, F1, FASTER = 224, 225, 41, 40, 43, 58, 46
 A, D, K, L, M, W = 4, 7, 14, 15, 16, 26
 RIGHT, LEFT, DOWN, UP = 79, 80, 81, 82
 TICKS_A_SECOND = 30
@@ -362,6 +366,143 @@ def scaled(player):
             raise Failure(f"{region} is not that part of the picture")
 
 
+def listed(client):
+    return {control["name"]: control for control in client.ask("controls")["controls"]}
+
+
+def click_own(client, control):
+    """Clicks the middle of a control of Open Annihilation's, where the window shows it."""
+    x, y, width, height = control["window_rect"]
+    client.ask("input", events=automation.click_events(x + width // 2, y + height // 2, "window"))
+
+
+def check_focus(player):
+    """Walks the main menu's two buttons, then opens Settings with the focused one."""
+    client = player.client
+    library, settings = "oa.button", "oa.settings-button"
+    said = {name: {"name": name, "label": listed(client)[name]["text"], "role": "button"}
+            for name in (library, settings)}
+
+    def tap(button):
+        client.ask("input", events=[{"kind": "pad_down", "button": button}])
+        client.ask("input", events=[{"kind": "pad_up", "button": button}])
+
+    def point(name):
+        x, y, width, height = listed(client)[name]["window_rect"] if name else (0, 0, 2, 2)
+        client.ask("input", events=[{"kind": "pointer_move", "x": x + width // 2,
+                                     "y": y + height // 2, "space": "window"}])
+
+    expect("the focus of a menu that opens", player.screen()["focused"], None)
+    steps = [("Tab", lambda: player.key(TAB), library), ("Tab again", lambda: player.key(TAB), settings),
+             ("Left", lambda: player.key(LEFT), library),
+             ("the pointer off the buttons", lambda: point(None), None),
+             ("the pointer on Settings", lambda: point(settings), settings),
+             ("the pointer on the Library", lambda: point(library), library),
+             ("the gamepad", lambda: tap("right"), settings)]
+    for what, act, name in steps:
+        before = len(client.heard("focus"))
+        act()
+        player.until(f"focus on {name} after {what}", lambda shown: shown["focused"] == name)
+        focused = [control for control, shown in listed(client).items() if shown["focused"]]
+        expect(f"the controls focused after {what}", focused, [name] if name else [])
+        expect(f"the focus told after {what}", client.heard("focus")[before:],
+               [said[name] if name else {"name": None, "label": "", "role": ""}])
+    player.key(ENTER)
+    player.until("Settings", lambda shown: shown["dialogs"] == ["oa.settings"])
+
+
+def turn_wheel(client, over, notches):
+    x, y, width, height = over["window_rect"]
+    at = {"x": x + width // 2, "y": y + height // 2, "space": "window"}
+    client.ask("input", events=[{"kind": "pointer_move", **at}]
+               + [{"kind": "wheel", "dx": 0, "dy": 1 if notches > 0 else -1, **at}] * abs(notches))
+
+
+def scrolled_to(client, name, area):
+    """Turns the wheel over an area until a control shows; returns the control."""
+    for notches in [0] + [-1] * 60 + [1] * 60:
+        if notches:
+            turn_wheel(client, {"window_rect": area}, notches)
+        control = listed(client)[name]
+        if control["visible"]:
+            return control
+    raise Failure(f"{name} never came into view")
+
+
+def open_section(client, section):
+    """Opens a section of Settings from the list of them, which scrolls in a small window."""
+    controls = listed(client)
+    x, _, width, _ = controls["oa.settings.nav.graphics"]["window_rect"]
+    _, y, _, height = view_of(controls)
+    click_own(client, scrolled_to(client, f"oa.settings.nav.{section}", [x, y, width, height]))
+
+
+def check_places(client):
+    """Finds each button of two sections in the columns it was listed in before it came into view."""
+    out_of_view = 0
+    for section, buttons in (("game-content", ("content-check.check-again", "content-copy.copy-again",
+                                               "content-open.open-folder")),
+                             ("system", ("first-run", "user-folder.mods"))):
+        open_section(client, section)
+        top = listed(client)
+        for name in (f"oa.settings.{button}" for button in buttons):
+            first = top[name]
+            out_of_view += not first["visible"]
+            now = scrolled_to(client, name, view_of(top))
+            expect(f"{name}'s columns", first["window_rect"][::2], now["window_rect"][::2])
+            expect(f"{name}'s width beside its section's", now["window_rect"][2] * 2 < view_of(top)[2], True)
+    return out_of_view
+
+
+def view_of(controls):
+    """The section shown: right of the list of sections and above the footer."""
+    left, _, width, _ = controls["oa.settings.nav.graphics"]["window_rect"]
+    ok, close = (controls[f"oa.settings.{name}"]["window_rect"] for name in ("ok", "close-x"))
+    top = close[1] + 2 * close[3]
+    return [left + width, top, close[0] - left - width, ok[1] - top - ok[3]]
+
+
+def check_preferences(player):
+    """Changes a setting both games share and one of Kingdoms' own, and asks for them.
+
+    The shared one was stored as off before the game started."""
+    client = player.client
+    shared, own = "open-annihilation.vertical-sync", "InterfaceOptions\\UseLeftClickIface"
+
+    def answered():
+        return client.ask("prefs", names=[shared, own])["values"]
+
+    for on in (True, False):
+        for section, row, value in (("graphics", "vertical-sync", on),
+                                    ("controls", "left-click-orders", not on)):
+            open_section(client, section)
+            half = scrolled_to(client, f"oa.settings.{row}." + ("on" if value else "off"),
+                               view_of(listed(client)))
+            if not half["checked"]:
+                click_own(client, half)
+        click_own(client, listed(client)["oa.settings.ok"])
+        player.until("menu", lambda shown: shown["dialogs"] == [])
+        stored = player.game.preferences.read_text(encoding="utf-8")
+        values = answered()
+        expect("the shared setting's value", values.get(shared), "1" if on else "0")
+        expect("Kingdoms' own setting's value", values.get(own), "0" if on else "1")
+        for name, value in values.items():
+            line = '"{}" "{}"'.format(name.replace("\\", "\\\\"), value)
+            expect(f"{line} is stored", line in stored, True)
+        if on:
+            click_own(client, listed(client)["oa.settings-button"])
+            player.until("Settings", lambda shown: shown["dialogs"] == ["oa.settings"])
+
+
+def own(player):
+    player.reach("mainmenu1", [])
+    check_focus(player)
+    out_of_view = check_places(player.client)
+    if player.client.canvas["rect"][3] == 480 and not out_of_view:
+        raise Failure("no button was out of view at 640x480")
+    check_preferences(player)
+
+
 def switch(player):
     client = player.client
     player.reach("main_menu", [])
@@ -380,8 +521,9 @@ def switch(player):
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("part", choices=("defeat", "victory", "scaled", "switch"))
+    parser.add_argument("part", choices=("defeat", "victory", "scaled", "own", "switch"))
     parser.add_argument("--native", required=True, type=Path)
+    parser.add_argument("--resolution", help="the window's size, for own")
     parser.add_argument("--totala-dir", help="Total Annihilation's folder, for switch")
     args = parser.parse_args()
     args.kingdoms_dir = os.environ["OA_KINGDOMS_GAME_DIR"]
@@ -395,13 +537,15 @@ def main():
             game = automation.Game(
                 args.native, args.kingdoms_dir, scratch,
                 ["--game", "kingdoms", "--user-folder", str(scratch / "player"),
-                 *(["--resolution", "1280x720"] if args.part == "scaled" else [])], keeps_data=False)
+                 *(["--resolution", "1280x720"] if args.part == "scaled" else []),
+                 *(["--resolution", args.resolution] if args.resolution else [])], keeps_data=False,
+                stored='"open-annihilation.vertical-sync" "0"\n' if args.part == "own" else "")
         client = None
         try:
             client = connect(game)
             player = Player(client, game)
             {"defeat": defeat, "victory": victory, "scaled": scaled,
-             "switch": switch}[args.part](player)
+             "own": own, "switch": switch}[args.part](player)
             if args.part == "defeat":
                 exit_button = automation.find_control(client, "Exit")["rect"]
                 x, y = exit_button[0] + exit_button[2] // 2, exit_button[1] + exit_button[3] // 2

@@ -390,6 +390,7 @@ text in a code page that is not UTF-8 comes out so: the four bytes of
 | `frames.cpp` | the frame request |
 | `controls.cpp` | Total Annihilation's controls: the automation host's controls, the multiplayer screens' from their panel with Open Annihilation's own screens over them, the windows extensions show, and a screen package's windows when it reports any (`oa-app-automation-core`) |
 | `tree.cpp` | each control's parent and the tree beside the flat list (`oa-app-automation-core`; `include/oa/app/automation/tree.hpp`) |
+| `text.cpp` | the controls' text as UTF-8, and the focus a screen reader hears, for every game (`include/oa/app/automation/tree.hpp`, `event_feed.hpp`) |
 | `screen.cpp` | the name both servers give a screen (`include/oa/app/automation/screen.hpp`) |
 | `view.cpp` | the screen object, the control tree as JSON, and the point a named control is clicked at (`include/oa/app/automation/view.hpp`) |
 | `input.cpp` | `DriveInput`, the MCP server's own hold (`oa-app-automation-core`) |

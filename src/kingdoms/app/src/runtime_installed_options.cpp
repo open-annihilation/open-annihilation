@@ -36,14 +36,19 @@ void set_game_options(
     options.set_flag("RendererOptions", "UseHardwareCursor", chosen.hardware_cursor);
 }
 
-void save_game_options(const Runtime& runtime) {
-    if (!runtime.preferences_file)
-        return;
-    auto entries = prefs::load(*runtime.preferences_file);
+std::map<std::string, std::string>
+current_preferences(const Runtime& runtime, const std::filesystem::path& file) {
+    auto entries = prefs::load(file);
     for (const auto& [name, value] : runtime.options.preference_entries())
         if (!name.starts_with("open-annihilation.") && name.find('|') == std::string::npos)
             entries[name] = value;
-    prefs::save(*runtime.preferences_file, entries);
+    return entries;
+}
+
+void save_game_options(const Runtime& runtime) {
+    if (!runtime.preferences_file)
+        return;
+    prefs::save(*runtime.preferences_file, current_preferences(runtime, *runtime.preferences_file));
     share_game_options();
 }
 

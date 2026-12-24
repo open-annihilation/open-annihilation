@@ -474,6 +474,23 @@ void add_nav(Building& building, const Dialog& dialog) {
     }
 }
 
+/// Moves the section's controls into the dialog. The arrows use the whole
+/// row to stay in the column. A press reaches only the visible part of the
+/// control, whose drawn rectangle stays available even outside the view.
+///
+/// @param[in,out] building the dialog's list
+/// @param[in,out] rows the section with its controls still in their drawn places
+/// @param sized the section's bounds and view
+void add_row_controls(Building& building, kit::DisplayList& rows, const layout::Sizes& sized) {
+    for (kit::Control& added : rows.controls) {
+        const SourceRect control = added.rect;
+        added.rect = {sized.content_left, control.y, sized.content_width, control.height};
+        added.clip = {control.x, sized.view.y, control.width, sized.view.height};
+        added.drawn = control;
+        building.rows.push_back(std::move(added));
+    }
+}
+
 /// Adds the open registered page's rows from their specs.
 ///
 /// @param[in,out] building the list
@@ -499,12 +516,7 @@ void add_registered_rows(Building& building, const Dialog& dialog) {
     for (kit::Item& added : rows.items)
         building.list.items.push_back(std::move(added));
     building.section_tab = rows.tab_order;
-    for (kit::Control& added : rows.controls) {
-        const SourceRect control = added.rect;
-        added.rect = {sized.content_left, control.y, sized.content_width, control.height};
-        added.clip = {control.x, sized.view.y, control.width, sized.view.height};
-        building.rows.push_back(std::move(added));
-    }
+    add_row_controls(building, rows, sized);
 }
 
 /// Returns a row of Developer's list's name: its area's, its hack's, or its
@@ -868,6 +880,7 @@ void card_button(
     added.clip = shown_bottom > shown_top
                      ? SourceRect{rect.x, shown_top, rect.width, shown_bottom - shown_top}
                      : SourceRect{rect.x, card.y - 1, 1, 1};
+    added.drawn = rect;
     added.group = layout::section_group;
     added.enabled = enabled;
     added.text = caption;
@@ -1188,16 +1201,7 @@ void add_section(Building& building, const Dialog& dialog, const layout::Scrolle
     );
     if (open.rows.pad.width > 0 && cards::any_helper_on(dialog.chosen))
         building.section_tab.push_back(helpers_off_control);
-    // A row's control lies across its row, at the control's own line, so
-    // that the arrows keep to the column of rows wherever on its line each
-    // control sits. A press reaches the control itself where the view shows
-    // it: the clip is the view narrowed to the control's columns.
-    for (kit::Control& added : rows.controls) {
-        const SourceRect control = added.rect;
-        added.rect = {sized.content_left, control.y, sized.content_width, control.height};
-        added.clip = {control.x, sized.view.y, control.width, sized.view.height};
-        building.rows.push_back(std::move(added));
-    }
+    add_row_controls(building, rows, sized);
     if (layout::developer_page(dialog)) {
         add_developer(building, dialog, open);
         return;

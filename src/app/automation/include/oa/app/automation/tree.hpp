@@ -129,4 +129,16 @@ struct ControlListing {
     std::string_view game_hover
 );
 
+/// Reads control text the way the MCP server reports it.
+///
+/// A control's text, its label, its description, its value as words, each
+/// list row and each row's key are game text: bytes of the game's code page,
+/// or UTF-8 where a profile already sent it. Each becomes UTF-8. A masked
+/// field's text is left as the game holds it, and a label that is that text
+/// is cleared; the tree still writes that field empty. The gadgets themselves
+/// are not changed.
+///
+/// @param[in,out] controls the controls collect_controls returned
+void read_control_text(std::vector<AutomationControl>& controls);
+
 } // namespace oa::app::automation

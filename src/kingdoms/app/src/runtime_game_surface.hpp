@@ -122,7 +122,8 @@ class OaScreens {
     [[nodiscard]] std::string screen_line() const;
 
     /// Lists the controls of what the layer shows, the open screens' first
-    /// and then the menu's own buttons (OaLayer::automation_controls).
+    /// and then the menu's own buttons (OaLayer::automation_controls), the one
+    /// the menu's focus rests on marked.
     ///
     /// @param[in,out] controls the list they are added to
     void list_controls(std::vector<oa::app::AutomationControl>& controls) const;

@@ -56,14 +56,14 @@ if(TARGET SDL3::SDL3)
   # (served_game.hpp) that each game fills, so it links no game.
   add_library(oa-app-automation-endpoint STATIC endpoint.cpp requests.cpp endpoint_input.cpp
     endpoint_events.cpp event_feed.cpp control_report.cpp device_push.cpp frames.cpp tree.cpp
-    serving.cpp)
+    text.cpp serving.cpp)
   add_library(oa::app::automation_endpoint ALIAS oa-app-automation-endpoint)
   target_include_directories(oa-app-automation-endpoint PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include")
   target_link_libraries(oa-app-automation-endpoint
     PUBLIC oa-app-automation-access oa-app-automation-device-events oa-app-automation-protocol
       oa-app-shell-includes oa-netgame-socket
-    PRIVATE oa-ui-kit oa-formats-png oa-platform-shims oa-options)
+    PRIVATE oa-ui-kit oa-formats-png oa-platform-shims oa-options oa-present)
   # hello names the engine's version.
   set_property(SOURCE requests.cpp APPEND
     PROPERTY COMPILE_DEFINITIONS "OA_ENGINE_VERSION=\"${PROJECT_VERSION}\"")
@@ -103,7 +103,7 @@ if(TARGET oa-game)
   # The options library is linked so app.hpp, which names the screens, can
   # be included: it needs the headers that library publishes.
   add_library(oa-app-automation-core STATIC controls.cpp input.cpp events.cpp screen.cpp
-    chords.cpp view.cpp text.cpp shots.cpp)
+    chords.cpp view.cpp shots.cpp)
   add_library(oa::app::automation_core ALIAS oa-app-automation-core)
   target_include_directories(oa-app-automation-core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/include")

@@ -346,7 +346,7 @@ def check_place(game, keep, window, where, *arguments):
         # Common Tweaks is the last of the sections, which may be out of view.
         down = [*change, changed.press(CONTROLS)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40]
         tweaks = run("Common Tweaks", *down, run("sections", *down).press(TWEAKS))
-        keys = run("page of keys", *down, tweaks.press(TWEAKS), tweaks.press_button(KEYS))
+        keys = run("page of keys", *down, tweaks.press(TWEAKS), tweaks.press(KEYS))
         if "Options page keybindings" not in keys.report or keys.screens[-1] != over:
             keys.fail(f"Common Tweaks did not open Kingdoms' page of keys in place of Settings: {keys.screens}")
         if player.stored(FRAME_KEY) is not None:

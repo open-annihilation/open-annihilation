@@ -7,6 +7,7 @@
 // from these.
 #pragma once
 
+#include "oa/app/shell/automation_control.hpp"
 #include "oa/formats/json.hpp"
 
 #include <cstdint>
@@ -97,6 +98,15 @@ struct ObservedScreen {
     /// and sends nothing.
     bool focus_read{true};
 };
+
+/// The focus a screen reader hears: the first focused control that is not
+/// hidden. A hidden one stays in the tree and is passed over. The label is
+/// read as the tree reads it.
+///
+/// @param[in,out] now gains the name, the label and the role; left empty
+///        when every focused control is hidden
+/// @param controls the controls, in the order the tree lists them
+void read_shown_focus(ObservedScreen& now, const std::vector<AutomationControl>& controls);
 
 /// What a watch last saw of the screen, to which it compares what it sees next.
 struct ScreenWatch {

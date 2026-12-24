@@ -550,9 +550,9 @@ automation_entries(const DisplayList& list, const Interaction& interaction);
 /// list order, followed by the parts of it a press reaches on their own.
 ///
 /// A control's rectangle is its press area while any of it shows, so that a
-/// press at its centre reaches it; otherwise where it lies. Its parts take
-/// their places from the components' own geometry, so a part is pressed
-/// where it is drawn:
+/// press at its centre reaches it; otherwise where it is drawn
+/// (drawn_rect). Its parts take their places from the components' own
+/// geometry, so a part is pressed where it is drawn:
 /// - a control a switch item draws (Role::toggle): its halves, named
 ///   <name>.off and <name>.on, each half the switch, the On half's the
 ///   wider by the odd column; checked on the half the switch shows. A press
