@@ -78,6 +78,8 @@ struct Host {
     int frontend_passes = 0;
     /// The family's ring, as the layer would report it before this key.
     bool ring_shown = false;
+    /// The host remembers a deliberate choice after Return hides the ring.
+    bool chosen = false;
     /// The pixel the pointer last rested on, counted as the layer counts it.
     bool pointer_known = false;
     int32_t pointer_x = 0;
@@ -177,7 +179,9 @@ constexpr oa::app::ScreenServices kServices{
     nullptr,
     nullptr,
     nullptr,
-    bound_focus_action
+    bound_focus_action,
+    [](void* host) -> int { return static_cast<Host*>(host)->chosen; },
+    [](void* host) { note_screen_opened(*static_cast<Host*>(host)); }
 };
 
 struct Driver {
@@ -1305,6 +1309,7 @@ bool preference_shows_focus(const Host& host) {
 }
 
 void note_screen_opened(Host& host) {
+    host.chosen = false;
     host.ring_shown = preference_shows_focus(host);
     host.pointer_known = true;
     host.pointer_x = 0;
@@ -1324,15 +1329,17 @@ void note_pointer_ring(Host& host, float x, float y) {
         return;
     host.pointer_x = column;
     host.pointer_y = row;
+    host.chosen = false;
     host.ring_shown = false;
 }
 
 void note_key_ring(Host& host, uint32_t key, uint16_t modifiers) {
     const std::string action =
         host.focus_asked ? host.focus_given : focus_action_name(host, key, modifiers);
-    if (action == "ui.menu-focus-next" || action == "ui.menu-focus-previous" || key == kKeyF6)
+    if (action == "ui.menu-focus-next" || action == "ui.menu-focus-previous" || key == kKeyF6) {
+        host.chosen = true;
         host.ring_shown = true;
-    else if (key == kKeyReturn)
+    } else if (key == kKeyReturn)
         host.ring_shown = false;
 }
 
@@ -4172,6 +4179,22 @@ void check_connection_keys(Driver& d) {
         return;
 
     expect(focused_name() == "GAMENAME", "the game list keeps the focus");
+    // The host can choose a control with the pad without sending Tab.
+    // Update refreshes the list, while the screen's own Return opens New.
+    auto& panel = mp::multiplayer_panel();
+    panel.focus = mp::panel_find(panel, "UPDATE");
+    d.host.chosen = true;
+    for (int press = 0; press < 2; ++press) {
+        d.key(kKeyReturn);
+        expect(
+            !d.host.requested && focused_name() == "UPDATE",
+            "the host's choice of Update survives Return"
+        );
+    }
+    d.move_between_pixels(1.0F, 0.0F);
+    d.key(kKeyReturn);
+    expect(d.host.requested == mp::kScreenNewGame, "a pointer move restores New");
+    d.go(mp::kScreenGameList);
     const auto game_stops = tab_cycle(d);
     if (!cyclic_order(game_stops, {"GAMENAME", "STARTNEW"}))
         std::fprintf(stderr, "games: %s\n", join_names(game_stops).c_str());
@@ -5636,6 +5659,46 @@ int main() {
         expect(
             mp::local_info(lobby).map_hash != 0, "host info carries the chosen map's content hash"
         );
+        // The two maps just loaded are valid. Preview the other one with
+        // Down, then check both the map in the room and the one it announced.
+        const auto pick = [&](int32_t row, uint32_t key, std::string_view stop, bool confirm) {
+            const std::string old = mp::local_info(lobby).map_name;
+            expect(d.click("MAP"), "the host opens Select Map for the keys");
+            auto* picker = mp::multiplayer_modal();
+            auto* list = picker != nullptr ? mp::panel_control(*picker, "MAPNAMES") : nullptr;
+            if (list == nullptr || list->items.size() <= static_cast<std::size_t>(row)) {
+                expect(false, "Select Map lists both maps again");
+                return;
+            }
+            const auto wanted = map_row_key(*list, static_cast<std::size_t>(row));
+            mp::panel_select_list_row(*picker, "MAPNAMES", row - 1);
+            d.key(kKeyDown);
+            expect(
+                list->list_selection == row && old != wanted &&
+                    old == mp::local_info(lobby).map_name,
+                "Down highlights another map without announcing it"
+            );
+            if (!stop.empty()) {
+                d.key(kKeyTab);
+                expect(focused_name() == "LOAD", "Tab leaves the map list for Select Map");
+                expect(tab_until_name(d, stop), "Tab reaches the requested map control");
+            }
+            d.key(key);
+            expect(
+                mp::multiplayer_modal_kind() == mp::ModalKind::none,
+                "one key closes Select Map and returns to the battle room"
+            );
+            const auto& kept = confirm ? wanted : old;
+            const auto& maps = lobby.maps;
+            expect(
+                kept == mp::local_info(lobby).map_name && kept == maps.name(maps.context),
+                confirm ? "Return chooses the highlighted map" : "Cancel keeps the earlier map"
+            );
+        };
+        pick(40, kKeyEscape, {}, false);
+        pick(40, kKeyReturn, {}, true);
+        pick(2, kKeyReturn, "PREVMENU", false);
+        pick(2, kKeyReturn, "MAPNAMES", true);
     }
     expect(mp::multiplayer_modal_kind() == mp::ModalKind::none, "map selection closed");
 

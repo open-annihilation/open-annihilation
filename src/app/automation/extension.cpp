@@ -62,7 +62,8 @@
 // startup, ready, shutdown, frame and release_runtime onto the shell
 // table. This extension fills both tables. No hook was added.
 // Version 25 moves RGB drawing into the kit and keeps both hook tables.
-constexpr uint32_t kExtensionApiVersionFollowed = 25;
+// Version 26 adds focus_chosen and dialog_opened to ScreenServices.
+constexpr uint32_t kExtensionApiVersionFollowed = 26;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "

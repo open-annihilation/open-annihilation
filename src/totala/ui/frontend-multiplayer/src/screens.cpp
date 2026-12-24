@@ -246,13 +246,6 @@ struct Ui {
     // The quick key, lowercase, that pressed a button on the last key
     // press. Drop its character so it cannot reach a newly focused box.
     int answered_key = 0;
-    /// Next button or Previous button chose the focused control,
-    /// so Return presses it and not the panel's own button, also after Return
-    /// has hidden the ring. A panel that opens and a move of the pointer end it.
-    bool focus_chosen = false;
-    /// The pixel the pointer was last reported at, on the panel's screen.
-    int32_t pointer_x = 0;
-    int32_t pointer_y = 0; ///< see pointer_x
     // The input method's composition shown at the end of the battle room's
     // chat line, as game text: as much of it as fits. It is no part of the
     // line that is sent.
@@ -1191,7 +1184,6 @@ bool load(
     const char* sprites
 ) {
     out = Resources{};
-    ui().focus_chosen = false;
     if (ctx == nullptr || ctx->assets == nullptr)
         return false;
     const auto layout_path = oa::data::defs::gui_path(layout_file);
@@ -1251,6 +1243,8 @@ bool load_modal(
     if (!load(state.modal, ctx, layout, base_background, sprites))
         return false;
     state.modal_kind = kind;
+    if (state.services != nullptr && state.services->dialog_opened != nullptr)
+        state.services->dialog_opened(state.host);
     auto& panel = state.modal.panel;
     const auto& root = panel.controls[0];
     const int32_t width = root.width;
@@ -3532,41 +3526,6 @@ std::string quick_key_button(const Panel& panel, const ScreenInput& input) {
     return {};
 }
 
-/// Finds the control a panel itself gives Enter, as in 3.1c.
-///
-/// It is the one the panel's file names, such as New on Select Game and the
-/// list on Select Map. A file that names none gives it to the first button
-/// named OK or Next. A hidden or grayed-out control takes no Enter.
-///
-/// @param res the panel in front and its file's records
-/// @return the control, or kNoControl when the focused control has Enter
-int32_t enter_control(const Resources& res) {
-    const Panel& panel = res.panel;
-    int32_t found = kNoControl;
-    const auto& gadgets = res.source.gadgets;
-    const auto* root = gadgets.empty()
-                           ? nullptr
-                           : std::get_if<ui::gui_layout::PanelFields>(&gadgets.front().fields);
-    if (root != nullptr && !root->carriage_return_default.empty()) {
-        // A press on MAPNAMES updates the preview. Return also closes the
-        // window, as the Select Map button does.
-        found = panel_find(panel, root->carriage_return_default);
-        if (found != kNoControl && found == panel_find(panel, "MAPNAMES"))
-            found = panel_find(panel, "LOAD");
-    } else {
-        for (const char* name : {"OK", "NEXT"}) {
-            const int32_t index = panel_find(panel, name);
-            if (index != kNoControl && (found == kNoControl || index < found) &&
-                panel.controls[static_cast<std::size_t>(index)].type == ControlType::button)
-                found = index;
-        }
-    }
-    if (found == kNoControl)
-        return kNoControl;
-    const auto& control = panel.controls[static_cast<std::size_t>(found)];
-    return control.active != 0 && !control.grayed ? found : kNoControl;
-}
-
 /// Tells whether typed text is the character of the quick key that answered a question.
 ///
 /// @param text the typed text, UTF-8
@@ -4187,11 +4146,6 @@ int screen_event(ScreenContext* ctx, void*) {
     const bool focus_valid = panel.focus > 0 && panel.focus < panel.count;
     switch (input->kind) {
     case ScreenInputKind::pointer_move:
-        if (state.pointer_x != px || state.pointer_y != py) {
-            state.focus_chosen = false;
-            state.pointer_x = px;
-            state.pointer_y = py;
-        }
         res.hovered = panel_hit(panel, px, py);
         oa::ui::gui_input::scroll_move(res.hold, px, py);
         return 1;
@@ -4308,24 +4262,33 @@ int screen_event(ScreenContext* ctx, void*) {
             }
             return finish_key();
         }
-        // Until the player has moved the focus with Next button or Previous
-        // button, Return is the panel's own, whichever control has the focus.
-        // A text box keeps its Return.
-        if (input->key == kSdlKeyReturn && !state.focus_chosen && !battle_room_keys() &&
-            focused_text_box() == nullptr) {
-            const int32_t own = enter_control(res);
-            if (own != kNoControl && panel_press(panel, own)) {
-                dispatch(ctx);
-                return finish_key();
+        if (input->key == kSdlKeyReturn) {
+            // A text box keeps its Return. Elsewhere the layer's choice
+            // survives a press that hid the ring, until the pointer moves.
+            int32_t target = panel.focus;
+            const bool chosen = state.services != nullptr &&
+                                state.services->focus_chosen != nullptr &&
+                                state.services->focus_chosen(state.host) != 0;
+            if (!chosen && !battle_room_keys() && focused_text_box() == nullptr) {
+                const auto name = ui::gui_input::panel_key_default(
+                    res.source.gadgets, ui::gui_input::PanelKey::enter
+                );
+                if (!name.empty())
+                    target = panel_find(panel, name);
             }
-        }
-        if (input->key == kSdlKeyReturn && focus_valid) {
+            // The list previews a map. Enter on it confirms the preview
+            // both on opening and after Tab returns to the list.
+            if (state.modal_kind == ModalKind::selmap && target != kNoControl &&
+                target == panel_find(panel, "MAPNAMES"))
+                target = panel_find(panel, "LOAD");
+            if (target <= 0 || target >= panel.count)
+                return finish_key();
             // A focused remote row takes Return and the pad's A as the
             // information key. The card opens when that row shows an OA
             // badge, and nothing happens otherwise. The row is not pressed,
             // so a player is not rejected and an AI is not cycled. A click
             // on the row still presses it.
-            const auto& focused = panel.controls[static_cast<std::size_t>(panel.focus)];
+            const auto& focused = panel.controls[static_cast<std::size_t>(target)];
             if (battle_room_keys() && focusable_player_row(state.lobby, focused)) {
                 if (row_key_trigger != nullptr) {
                     const int32_t slot = player_row_slot(control_name(focused));
@@ -4340,7 +4303,7 @@ int screen_event(ScreenContext* ctx, void*) {
                 }
                 return finish_key();
             }
-            if (panel_press(panel, panel.focus))
+            if (panel_press(panel, target))
                 dispatch(ctx);
             return finish_key();
         }
@@ -4379,7 +4342,6 @@ int screen_event(ScreenContext* ctx, void*) {
         if (travel == Travel::next || travel == Travel::previous) {
             const bool forward = travel == Travel::next;
             state.clicked_focus = kNoControl;
-            state.focus_chosen = true;
             if (battle_room_keys()) {
                 std::array<int32_t, kPanelControls> stops{};
                 const int32_t count =

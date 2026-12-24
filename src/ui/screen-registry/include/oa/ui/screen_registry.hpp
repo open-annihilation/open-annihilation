@@ -399,6 +399,15 @@ struct ScreenServices {
     int (*bound_focus_action)(
         void* host, const ScreenInput* input, char* action, std::size_t capacity, int* ring_shown
     ){};
+    /// Whether the player chose a control, even when Return hid the ring.
+    ///
+    /// @param host ScreenContext::host
+    /// @return nonzero while Return belongs to the focused control
+    int (*focus_chosen)(void* host){};
+    /// Gives a newly shown dialog the family's opening focus rule.
+    ///
+    /// @param host ScreenContext::host
+    void (*dialog_opened)(void* host){};
 };
 
 // What screens, overlays and dispatcher steps are called with. host and

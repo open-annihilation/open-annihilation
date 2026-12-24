@@ -23,6 +23,17 @@
 
 namespace oa::ui::gui_input {
 
+/// Keys for which the panel names a control.
+enum class PanelKey { enter, escape };
+
+/// The panel's own control, or the first matching button when none is named.
+///
+/// @param gadgets the loaded layout, including its root
+/// @param key the panel key being pressed
+/// @return the control name, or empty when the panel gives the key no action
+[[nodiscard]] std::string_view
+panel_key_default(std::span<const ui::gui_layout::Gadget> gadgets, PanelKey key);
+
 // Pointer message codes the engine compares against the stored pointer event.
 namespace pointer_message {
 inline constexpr int32_t left_down = 0x201;

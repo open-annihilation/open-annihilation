@@ -320,7 +320,9 @@
 /// an extension calls stay free functions.
 /// Version 25 moves the RGB surface, drawing without game art and FNT
 /// character selection into the UI kit. The hook tables are unchanged.
-#define OA_EXTENSION_API_VERSION 25
+/// Version 26 lets screens ask whether the player chose a control and
+/// report a newly shown dialog. The hook tables are unchanged.
+#define OA_EXTENSION_API_VERSION 26
 /// The Total Annihilation table's own version (Extension). Raise it when
 /// that table's hooks change apart from the shared contract. It starts at 1
 /// beside version 24 of the shared contract.

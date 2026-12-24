@@ -260,6 +260,22 @@ struct BuiltinScreens {
         return 0;
     }
 
+    /// Reports the layer's choice independently of the ring's visibility.
+    ///
+    /// @param host the runtime
+    /// @return nonzero when the focused control has Return
+    static int focus_chosen(void* host) {
+        return host != nullptr && static_cast<Runtime*>(host)->menu_focus_chosen();
+    }
+
+    /// A dialog opened over a screen or uncovered the panel beneath.
+    ///
+    /// @param host the runtime
+    static void dialog_opened(void* host) {
+        if (host != nullptr)
+            static_cast<Runtime*>(host)->oa_layer().note_family_opened();
+    }
+
     /// The focus, list or screen action this key fired, and the family's ring.
     ///
     /// A menu action is named ahead of a screen action. The id is copied
@@ -843,7 +859,9 @@ constexpr ScreenServices kRuntimeServices{
     BuiltinScreens::show_notice,
     BuiltinScreens::ask_prompt,
     BuiltinScreens::main_menu_order_owns_key,
-    BuiltinScreens::bound_focus_action
+    BuiltinScreens::bound_focus_action,
+    BuiltinScreens::focus_chosen,
+    BuiltinScreens::dialog_opened
 };
 
 bool overlay_applies(const OverlayDesc& overlay, ScreenId screen) {

@@ -309,6 +309,10 @@ Version 25 puts RGB drawing in `oa/ui/kit/artless.hpp` and the list of
 characters a bitmap font draws in `oa/ui/kit/text.hpp`. Both hook tables
 stay the same. The menu headers still expose the same names.
 
+Version 26 adds two screen services. `focus_chosen` tells whether Return
+presses the control the player chose, even after the ring disappears.
+`dialog_opened` gives a newly shown panel the opening focus rule.
+
 An extension states the version it follows, so that a build against a
 table of another version stops until its author has read the change. The
 automation endpoint's fixture window
@@ -319,7 +323,8 @@ so:
 // Version 24 moves take_option, text and startup onto the shell table.
 // This extension fills both tables. No hook was added.
 // Version 25 moves RGB drawing into the kit and keeps both hook tables.
-constexpr uint32_t kExtensionApiVersionFollowed = 25;
+// Version 26 adds focus_chosen and dialog_opened to ScreenServices.
+constexpr uint32_t kExtensionApiVersionFollowed = 26;
 static_assert(
     oa::app::extension_api_version == kExtensionApiVersionFollowed,
     "the engine's extension table changed: follow its change, then raise "

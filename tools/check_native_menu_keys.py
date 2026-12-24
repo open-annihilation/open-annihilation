@@ -43,6 +43,8 @@ KEYS = {
     "Enter": (40, 13),
     "Escape": (41, 27),
     "Tab": (43, 9),
+    "Down": (81, 1073741905),
+    "Up": (82, 1073741906),
     **{letter: (4 + index, ord(letter)) for index, letter in enumerate(string.ascii_lowercase)},
 }
 # Seconds a key is given to start its effect, and a battle to load its map after that.
@@ -70,6 +72,8 @@ ROOM = [*NEW_GAME, ("OK", "mp_battleroom")]
 # Every menu: the presses that open it, and what each key does there. A place is
 # a screen, "screen/dialog" for a dialog over it, or "=NAME" when the menu
 # stays and the control of that name reads otherwise.
+# The campaign and save checks hold the finished games, unlocked missions
+# and saved games needed for Results, Any Mission and populated Load/Save.
 SCREENS = {
     "main menu": (
         [],
@@ -300,6 +304,72 @@ def try_silent(menus, title, steps, letters):
     return f"{title}: one of the letters {letters} led to {menus.place()} or changed a control"
 
 
+def tab_to(menus, name):
+    """Leaves the current stop at least once before looking for name."""
+    for _ in range(10):
+        menus.send(key_events("Tab"))
+        time.sleep(0.1)
+        screen = menus.client.request("screen")
+        if screen.get("focused") == name and screen.get("focus_shown"):
+            return
+    raise AutomationFailure(f"Tab did not put the ring on {name}")
+
+
+def check_picker(menus, title, steps, key, stop):
+    """Compare the parent menu's map with the one previewed before leaving."""
+    button, picker = steps[-1]
+    parent = steps[-2][1]
+    menus.open(steps[:-1])
+    label = "MapName" if parent == "skirmish" else "MAPNAME"
+    old = menus.controls()[label][0]
+    x, y, width, height = automation.find_control(menus.client, button)["rect"]
+    menus.send(automation.click_events(x + width // 2, y + height // 2))
+    if menus.wait_place(picker) != picker:
+        return f"{title}: {button} did not open the picker"
+    items, selected = menus.controls()["MAPNAMES"][3:]
+    direction = "Down" if selected < len(items) // 2 else "Up"
+    for _ in range(len(items)):
+        menus.send(key_events(direction))
+        time.sleep(0.1)
+        now = menus.controls()["MAPNAMES"][4]
+        if now == selected or not 0 <= now < len(items):
+            return f"{title}: {direction} did not move the selection"
+        selected = now
+        if items[now] != old:
+            break
+    else:
+        return f"{title}: no different map to preview"
+    if stop:
+        tab_to(menus, stop)
+    menus.send(key_events(key))
+    where = menus.wait_place(parent)
+    if where != parent:
+        return f"{title}: {key} on {stop or 'opening focus'} led to {where}, not {parent}"
+    wanted = old if key == "Escape" or stop == "PREVMENU" else items[selected]
+    kept = menus.controls()[label][0]
+    if kept != wanted:
+        return f"{title}: {key} on {stop or 'opening focus'} kept {kept}, expected {wanted}"
+    return None
+
+
+def check_multiplayer_ring(menus):
+    """Two Returns on Update refresh the list. A move restores New."""
+    menus.open(GAME_LIST)
+    tab_to(menus, "UPDATE")
+    for press in ("Enter", "a second Enter"):
+        menus.send(key_events("Enter"))
+        time.sleep(QUIET_WAIT)
+        screen = menus.client.request("screen")
+        if (menus.place() != "mp_game_list" or screen.get("focus_shown")
+                or screen.get("focused") != "UPDATE"):
+            return f"Select Game: {press} on Update left {menus.place()} focused on {screen.get('focused')}"
+    menus.send(automation.click_events(NOWHERE[0] + 1, NOWHERE[1])[:1])
+    menus.send(key_events("Enter"))
+    if menus.wait_place("mp_new_game") != "mp_new_game":
+        return f"Select Game: pointer motion then Enter led to {menus.place()}, not Create New Game"
+    return None
+
+
 def check_ring(menus):
     """Enter with the ring, and after the pointer has moved."""
     problems = []
@@ -329,10 +399,14 @@ def check_ring(menus):
 
 def tries():
     """Every press the check makes, the longest first so that the games end together."""
-    jobs = []
+    jobs = [(False, (check_multiplayer_ring,))]
     for title, (steps, keys) in SCREENS.items():
         for key, wanted in keys.items():
-            if wanted is not None:
+            if title.startswith("Select Map") and key in ("Enter", "Escape"):
+                stops = ("", "MAPNAMES", "PREVMENU") if key == "Enter" else ("",)
+                for stop in stops:
+                    jobs.append((False, (check_picker, title, steps, key, stop)))
+            elif wanted is not None:
                 jobs.append((wanted == "match", (try_key, title, steps, key, wanted)))
         silent = "".join(letter for letter in string.ascii_lowercase if letter not in keys)
         jobs.append((False, (try_silent, title, steps, silent)))

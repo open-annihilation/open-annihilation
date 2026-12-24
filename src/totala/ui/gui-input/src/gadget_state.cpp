@@ -39,6 +39,30 @@ void set_path(std::array<char, kPanelPathBytes>& target, std::string_view path) 
     return true;
 }
 
+/// Both forms of the panel use the first button whose name begins with
+/// either prefix. An explicit control, including a list, always wins.
+///
+/// @param name the control named by the root
+/// @param key the key the control answers
+/// @param count the number of records including the root
+/// @param button_name the button name at an index, or empty for other controls
+/// @return the chosen name, empty if none
+template <class ButtonName>
+std::string_view
+default_control(std::string_view name, PanelKey key, std::size_t count, ButtonName button_name) {
+    if (!name.empty())
+        return name;
+    const std::string_view first = key == PanelKey::enter ? "OK" : "PREV";
+    const std::string_view second = key == PanelKey::enter ? "NEXT" : "Cancel";
+    for (std::size_t index = 1; index < count; ++index) {
+        const auto candidate = button_name(index);
+        if (equal_nocase(candidate, first, first.size()) ||
+            equal_nocase(candidate, second, second.size()))
+            return candidate;
+    }
+    return {};
+}
+
 void set_bit0_u16(GadgetRecord& record, std::size_t offset, uint32_t value) {
     const auto old = ui::gui_layout::record_u16(record, offset);
     ui::gui_layout::set_record_u16(
@@ -47,6 +71,25 @@ void set_bit0_u16(GadgetRecord& record, std::size_t offset, uint32_t value) {
 }
 
 } // namespace
+
+std::string_view panel_key_default(std::span<const ui::gui_layout::Gadget> gadgets, PanelKey key) {
+    if (gadgets.empty())
+        return {};
+    const auto* root = std::get_if<ui::gui_layout::PanelFields>(&gadgets.front().fields);
+    if (root == nullptr)
+        return {};
+    return default_control(
+        key == PanelKey::enter ? root->carriage_return_default : root->escape_default,
+        key,
+        gadgets.size(),
+        [&](std::size_t index) -> std::string_view {
+            const auto& common = gadgets[index].common;
+            if (common.type != ui::gui_layout::GadgetType::button)
+                return {};
+            return common.name;
+        }
+    );
+}
 
 void init_gadget_panel(GadgetPanel& panel) {
     panel.owner.reset();
@@ -960,27 +1003,21 @@ GadgetOwner* load_panel(
     const auto last = std::min<int32_t>(
         ui::gui_layout::gadget_last_index(records), static_cast<int32_t>(records.size()) - 1
     );
-    const auto bind_default = [&](std::size_t slot,
-                                  std::string_view first,
-                                  std::size_t first_count,
-                                  std::string_view second,
-                                  std::size_t second_count) {
+    const auto bind_default = [&](std::size_t slot, PanelKey key) {
         if (text_length(root, slot) != 0)
             return;
-        for (int32_t index = 1; index <= last; ++index) {
-            const auto& record = records[static_cast<std::size_t>(index)];
-            if (ui::gui_layout::gadget_type_of(record) != gadget_type::button)
-                continue;
-            const auto record_name = ui::gui_layout::record_string(record, field::name);
-            if (equal_nocase(record_name, first, first_count) ||
-                equal_nocase(record_name, second, second_count)) {
-                ui::gui_layout::copy_record_cstring(root, slot, record_name);
-                break;
-            }
-        }
+        const auto control =
+            default_control({}, key, static_cast<std::size_t>(last + 1), [&](std::size_t index) {
+                const auto& record = records[index];
+                return ui::gui_layout::gadget_type_of(record) == gadget_type::button
+                           ? ui::gui_layout::record_string(record, field::name)
+                           : std::string_view{};
+            });
+        if (!control.empty())
+            ui::gui_layout::copy_record_cstring(root, slot, control);
     };
-    bind_default(field::enter_default, "OK", 2, "NEXT", 4);
-    bind_default(field::escape_default, "PREV", 4, "Cancel", 6);
+    bind_default(field::enter_default, PanelKey::enter);
+    bind_default(field::escape_default, PanelKey::escape);
     if (text_length(root, field::default_focus) == 0) {
         owner->focus = 0;
         focus_nearest(panel, FocusDirection::next);

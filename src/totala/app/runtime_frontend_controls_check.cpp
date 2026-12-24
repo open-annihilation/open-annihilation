@@ -19,6 +19,7 @@
 #include "oa/ui/campaign/single_player.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
+#include "oa/ui/frontend_multiplayer/screens.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -486,6 +487,44 @@ void Runtime::check_frontend_controls() {
             type_key(SDLK_ESCAPE);
         require(on_main_menu(), "what MULTI opened did not return to the main menu");
     };
+    // Exercise the ordinary panel's MULTI gadget, even in an install
+    // whose extension normally supplies its own row of buttons.
+    {
+        auto windows = std::move(extension_window_sources_);
+        set_extension_overlays_aside(true);
+        load(Screen::main_menu);
+        type_key(SDLK_RETURN);
+        require(screen_ == Screen::single_player, "the plain menu did not open Single Player");
+        type_key(SDLK_ESCAPE);
+        for (const bool move : {false, true}) {
+            send(SDL_EVENT_MOUSE_MOTION, 2, 2, 0);
+            type_key(SDLK_TAB);
+            require(
+                menu_keyboard_ == MenuKeyboardKind::gadget && frontend_focus_ > 0 &&
+                    &resources_.layout.gadgets[static_cast<std::size_t>(frontend_focus_)] ==
+                        &gadget_named("MULTI"),
+                "Tab did not reach the plain MULTI button"
+            );
+            if (move)
+                send(SDL_EVENT_MOUSE_MOTION, 3, 2, 0);
+            type_key(SDLK_RETURN);
+            if (move) {
+                require(screen_ == Screen::single_player, "pointer motion did not restore SINGLE");
+                type_key(SDLK_ESCAPE);
+            } else {
+                require(
+                    screen_id(screen_) == oa::ui::frontend_multiplayer::kScreenProviders ||
+                        dialogs::dialog_count() != 0,
+                    "Return after Tab did not open Multiplayer"
+                );
+                leave_what_multi_opened();
+            }
+        }
+        set_extension_overlays_aside(false);
+        extension_window_sources_ = std::move(windows);
+        load(Screen::main_menu);
+        std::cout << "plain main menu: Tab chose MULTI, a one-pixel move restored SINGLE\n";
+    }
     for (const auto& covered : covered_buttons) {
         const auto single_name = menu::resource_name(menu::Button::single_player);
         const auto multi_name = menu::resource_name(menu::Button::multiplayer);
@@ -829,6 +868,36 @@ void Runtime::check_frontend_controls() {
         label_text("SIZE") == summary,
         "the map summary did not return to '" + summary + "' in the game's own language"
     );
+    // Both confirming and cancelling close the picker. Check which map
+    // Skirmish has, then open the picker on it and preview the other one.
+    const auto finish_picker = [&](SDL_Keycode key, const std::string& kept, std::size_t next) {
+        type_key(key);
+        require(screen_ == Screen::skirmish, "the map key did not return to Skirmish");
+        require(skirmish_settings_.map_name == kept, "Skirmish did not keep " + kept);
+        click(skirmish::resource_name(skirmish::Button::select_map));
+        require(
+            screen_ == Screen::map_selection && next < bound_map_names_.size() &&
+                bound_map_names_[next] != kept,
+            "the picker did not reopen with a different map to preview"
+        );
+        preview_map_index(next);
+    };
+    finish_picker(SDLK_ESCAPE, map_before, chosen_index);
+    finish_picker(SDLK_RETURN, chosen, current);
+    // Tab through More maps… when it is present, and stop on Cancel.
+    const auto tab_to_map_control = [&](std::string_view name) {
+        const auto target = &gadget_named(name) - resources_.layout.gadgets.data();
+        for (int step = 0; step < 4; ++step) {
+            type_key(SDLK_TAB);
+            if (frontend_focus() == target)
+                return;
+        }
+        fail("Tab did not reach " + std::string(name) + " on Select Map");
+    };
+    tab_to_map_control("PREVMENU");
+    finish_picker(SDLK_RETURN, chosen, current);
+    tab_to_map_control("MAPNAMES");
+    finish_picker(SDLK_RETURN, map_before, chosen_index);
     click(map_modal::resource_name(map_modal::Button::load));
     require(screen_ == Screen::skirmish, "Load did not return to SKIRMISH.GUI");
     auto after_map = frame();

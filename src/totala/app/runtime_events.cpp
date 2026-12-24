@@ -1732,16 +1732,22 @@ bool Runtime::press_screen_enter_button() {
     const auto& gadgets = resources_.layout.gadgets;
     if (gadgets.empty())
         return false;
+    namespace gui = oa::ui::gui_input;
+    const auto name = gui::panel_key_default(gadgets, gui::PanelKey::enter);
+    if (!name.empty())
+        return press_panel_default(name);
+    // The main menu gives Enter to its opening focus. A pointer move ends
+    // a Tab choice even though the gadget stays focused for the next Tab.
     const auto* panel = std::get_if<oa::ui::gui_layout::PanelFields>(&gadgets.front().fields);
-    return panel != nullptr && press_panel_default(panel->carriage_return_default);
+    return screen_ == Screen::main_menu && panel != nullptr &&
+           press_panel_default(panel->default_focus);
 }
 
 bool Runtime::press_panel_escape_default() {
-    const auto& gadgets = resources_.layout.gadgets;
-    if (gadgets.empty())
-        return false;
-    const auto* panel = std::get_if<oa::ui::gui_layout::PanelFields>(&gadgets.front().fields);
-    return panel != nullptr && press_panel_default(panel->escape_default);
+    namespace gui = oa::ui::gui_input;
+    return press_panel_default(
+        gui::panel_key_default(resources_.layout.gadgets, gui::PanelKey::escape)
+    );
 }
 
 bool Runtime::frontend_gadget_pressable(std::size_t index) const {

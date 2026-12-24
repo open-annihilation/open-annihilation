@@ -1652,10 +1652,15 @@ void Runtime::check_navigation() {
     if (in_match.game_type != oa::data::persist::game_type_campaign || in_match.between_missions ||
         std::string_view(in_match.mission.data()) != bound_mission_name())
         throw std::runtime_error("the in-match save is not the running campaign mission");
-    match_outcome_ = sim::scenario::Outcome::victory;
-    match_->state().game.outcome_flags |= sim::scenario::outcome_flag::won;
-    match_finished_ = true;
-    finish_match_outcome();
+    const auto win_match = [this] {
+        if (screen_ != Screen::match || !match_)
+            throw std::runtime_error("results keys: the game did not start");
+        match_outcome_ = sim::scenario::Outcome::victory;
+        match_->state().game.outcome_flags |= sim::scenario::outcome_flag::won;
+        match_finished_ = true;
+        finish_match_outcome();
+    };
+    win_match();
     if (screen_ != Screen::campaign_end || resources_.layout.gadgets.size() < 4)
         throw std::runtime_error("ENDMSN.GUI did not load campaign result gadgets");
     check_endgame_screen(report_directory);
@@ -1668,6 +1673,69 @@ void Runtime::check_navigation() {
         endgame_world() == nullptr)
         throw std::runtime_error("the ENDMSN save does not name the next mission between missions");
     check_end_panel_load_cancel();
+    const auto press = [this](SDL_Keycode code) {
+        check_press_and_release(code, SDL_GetScancodeFromKey(code, nullptr));
+        if (exit_requested_ || oa::ui::frontend_dialogs::dialog_count() != 0)
+            throw std::runtime_error(
+                "unexpected exit or dialog on " + std::string(SDL_GetKeyName(code))
+            );
+    };
+    const auto other_letters = [&](std::string_view menu_name, std::string_view buttons) {
+        const auto before = screen_;
+        const auto mission = selected_mission_index_;
+        const auto campaign_index = selected_campaign_index_;
+        const auto side = preferences_.side;
+        const auto difficulty = preferences_.difficulty;
+        for (char letter = 'a'; letter <= 'z'; ++letter) {
+            if (buttons.find(letter) != std::string_view::npos)
+                continue;
+            press(static_cast<SDL_Keycode>(letter));
+            if (screen_ != before || selected_mission_index_ != mission ||
+                selected_campaign_index_ != campaign_index || preferences_.side != side ||
+                preferences_.difficulty != difficulty)
+                throw std::runtime_error(std::string(menu_name) + " changed on " + letter);
+        }
+    };
+    const auto start_selected = [&](SDL_Keycode code, Screen parent) {
+        const auto mission = static_cast<int32_t>(selected_mission_index_);
+        press(code);
+        if (screen_ != Screen::briefing || bound_mission_index() != mission)
+            throw std::runtime_error(
+                std::string(SDL_GetKeyName(code)) + " did not open the selected mission's briefing"
+            );
+        press(SDLK_ESCAPE);
+        if (screen_ != parent)
+            throw std::runtime_error("Escape did not return from the selected mission's briefing");
+    };
+    const auto leave_results = [&](SDL_Keycode code, std::string_view kind) {
+        press(code);
+        // Escape should leave the score panel up. Report the known early
+        // exit separately so a correction to it needs no change here.
+        if (code == SDLK_ESCAPE && screen_ == Screen::campaign_end && endgame_world()) {
+            std::cout << kind << " results: Escape stayed on Results\n";
+            return;
+        }
+        if (screen_ != Screen::main_menu || endgame_world() != nullptr)
+            throw std::runtime_error(
+                std::string(kind) + " results: unexpected destination on " + SDL_GetKeyName(code)
+            );
+        std::cout << kind << " results: " << SDL_GetKeyName(code) << " opened Main Menu"
+                  << (code == SDLK_ESCAPE ? " (expected to stay on Results)" : "") << '\n';
+    };
+    // L was tried with and without a save in check_end_panel_load_cancel.
+    // V leaves Results alone even when the Save Game button is available.
+    other_letters("mission results", "alms");
+    press(SDLK_A);
+    if (screen_ != Screen::load_game || !save_dialog_open())
+        throw std::runtime_error("mission results: A did not open Save Game");
+    press(SDLK_ESCAPE);
+    if (screen_ != Screen::campaign_end || !step_end_screen_to_panel().panel)
+        throw std::runtime_error("Escape did not return from Save Game to Results");
+    start_selected(SDLK_RETURN, Screen::campaign_end);
+    start_selected(SDLK_S, Screen::campaign_end);
+    std::cout << "mission results: Enter and S opened the chosen briefing, A opened Save Game, "
+                 "L opened Load Game, V stayed on Results\n";
+    leave_results(SDLK_M, "mission");
     load(Screen::new_campaign);
     write_ppm(report_directory / "native-newcamp.ppm", surface_);
     // The installs carry more than two campaign files, so the
@@ -1677,12 +1745,53 @@ void Runtime::check_navigation() {
         std::string_view(frontend_game().background_name) != "newcampaign4")
         throw std::runtime_error("new campaign did not list the campaigns over newcampaign4");
     std::cout << "new campaign check: campaign list over newcampaign4\n";
+    start_campaign_setup();
+    start_campaign_mission();
+    win_match();
+    if (!step_end_screen_to_panel().panel)
+        throw std::runtime_error("mission results: no panel for Escape");
+    leave_results(SDLK_ESCAPE, "mission");
+
+    // The skirmish score panel has Main Menu alone. Each exit releases the
+    // finished game, so start a fresh skirmish for the next key.
+    for (const auto code : {SDLK_RETURN, SDLK_M, SDLK_ESCAPE}) {
+        if (screen_ != Screen::main_menu)
+            load(Screen::main_menu);
+        start_benchmark_skirmish();
+        win_match();
+        if (!step_end_screen_to_panel().panel)
+            throw std::runtime_error("skirmish results: no panel");
+        if (code == SDLK_M)
+            other_letters("skirmish results", "m");
+        leave_results(code, "skirmish");
+    }
     load(Screen::any_mission);
     write_ppm(report_directory / "native-anymsn.ppm", surface_);
     if (campaign_files_.empty() || campaign_mission_files_.size() < 20)
         throw std::runtime_error("any mission did not list campaign missions");
     std::cout << "any mission check: " << campaign_labels_.size() << " campaigns, "
               << campaign_mission_files_.size() << " missions\n";
+    other_letters("Any Mission", "acps");
+    press(SDLK_C);
+    if (screen_ != Screen::any_mission || preferences_.side != 1)
+        throw std::runtime_error("Any Mission: C did not choose Core");
+    press(SDLK_A);
+    if (screen_ != Screen::any_mission || preferences_.side != 0)
+        throw std::runtime_error("Any Mission: A did not choose Arm");
+    for (const auto code : {SDLK_RETURN, SDLK_S}) {
+        selected_mission_index_ = 1;
+        select_frontend_list_row("Missions", selected_mission_index_);
+        start_selected(code, Screen::any_mission);
+    }
+    press(SDLK_P);
+    if (screen_ != Screen::single_player)
+        throw std::runtime_error("Any Mission: P did not return to Single Player");
+    load(Screen::any_mission);
+    press(SDLK_ESCAPE);
+    if (screen_ != Screen::single_player)
+        throw std::runtime_error("Any Mission: Escape did not return to Single Player");
+    std::cout << "Any Mission: Enter and S opened mission two's briefing, A and C chose sides, "
+                 "P and Escape opened Single Player\n";
     check_dialogs(report_directory);
 }
 

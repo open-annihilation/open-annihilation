@@ -2938,6 +2938,18 @@ void Runtime::check_load_save() {
         SDL_Event key{};
         key.type = SDL_EVENT_KEY_DOWN;
         key.key.key = code;
+        key.key.scancode = SDL_GetScancodeFromKey(code, nullptr);
+        key.key.down = true;
+        dispatch_event(key, running);
+        if (code >= SDLK_A && code <= SDLK_Z) {
+            const char letter[] = {static_cast<char>(code), '\0'};
+            SDL_Event text{};
+            text.type = SDL_EVENT_TEXT_INPUT;
+            text.text.text = letter;
+            dispatch_event(text, running);
+        }
+        key.type = SDL_EVENT_KEY_UP;
+        key.key.down = false;
         dispatch_event(key, running);
     };
     // Where the frame shows a rectangle of the panel's own pixels.
@@ -3162,6 +3174,31 @@ void Runtime::check_load_save() {
                 continue;
             }
             if (by_escape) {
+                // Load Game hides the name field. Only the underlined O
+                // of OK and C of Cancel leave the list.
+                rebuild_surface();
+                const auto* name = widget("GAMENAME");
+                if (name == nullptr || name->common.active != 0)
+                    throw std::runtime_error("load/save check: Load Game shows a name field");
+                for (SDL_Keycode key = SDLK_A; key <= SDLK_Z; ++key) {
+                    if (key == SDLK_C || key == SDLK_O)
+                        continue;
+                    press_key(key);
+                    const auto rows = load_game_rows();
+                    if (!in_dialog() || !rows || rows->selected != 0)
+                        throw std::runtime_error(
+                            std::string("load/save check: ") + static_cast<char>(key) +
+                            " left the first row of Load Game " + where
+                        );
+                }
+                press_key(SDLK_C);
+                if (!returned())
+                    throw std::runtime_error(
+                        "load/save check: C did not cancel Load Game " + where
+                    );
+                open();
+                if (!in_dialog())
+                    throw std::runtime_error("load/save check: Load Game did not reopen " + where);
                 press_key(SDLK_ESCAPE);
             } else {
                 check_press_released_away("CANCEL", in_dialog, "in the load dialog " + where);
@@ -3572,15 +3609,18 @@ void Runtime::check_load_save() {
                     "load/save check: a click on the row Down selected did not keep the name"
                 );
             expect("GAMES", "games list");
-            SDL_Event letter{};
-            letter.type = SDL_EVENT_TEXT_INPUT;
-            letter.text.text = "Q";
-            dispatch_event(letter, running);
-            if (typed_name() != stepped + "Q")
-                throw std::runtime_error(
-                    "load/save check: a typed letter did not land in the name (it is \"" +
-                    typed_name() + "\")"
-                );
+            // Erase each letter before trying the next, so even the last
+            // one fits beside the selected save's name.
+            for (SDL_Keycode key = SDLK_A; key <= SDLK_Z; ++key) {
+                press_key(key);
+                if (!save_dialog_open() || dialogs::dialog_count() != 0 ||
+                    typed_name() != stepped + static_cast<char>(key))
+                    throw std::runtime_error(
+                        std::string("load/save check: Save Game did not append ") +
+                        static_cast<char>(key) + " to " + stepped
+                    );
+                press_key(SDLK_BACKSPACE);
+            }
             std::cout << "load/save check: Tab walks GAMES, GAMENAME, OK, DELETE, CANCEL; Down "
                          "fills the name\n";
             // While the ring shows on CANCEL or DELETE, Return presses that
@@ -3638,9 +3678,14 @@ void Runtime::check_load_save() {
             std::cout << "load/save check: Return with the ring on CANCEL leaves, and on "
                          "DELETE deletes\n";
         }
-        click_record("CANCEL");
-        if (screen_ != Screen::match || save_dialog_open())
-            throw std::runtime_error("load/save check: CANCEL did not close the save dialog");
+        const auto files = count_save_files();
+        type_name(kCheckPressedName);
+        press_key(SDLK_ESCAPE);
+        if (screen_ != Screen::match || !match_paused_ || save_dialog_open() ||
+            count_save_files() != files)
+            throw std::runtime_error(
+                "load/save check: Escape did not return to the paused match without saving"
+            );
     }
 
     // The load dialog centred on the match frame; a click on the second
@@ -3668,8 +3713,15 @@ void Runtime::check_load_save() {
               << ", load dialog at " << load_panel.x << ',' << load_panel.y << " on the "
               << paused.frame.width << 'x' << paused.frame.height << " match frame\n";
 
-    // Escape leaves the load dialog as CANCEL does, for the paused match.
+    // Down and Up step through GAMES. Escape leaves for the paused match.
     std::ignore = open_over_match("LOADGAME", false);
+    rebuild_surface();
+    press_key(SDLK_DOWN);
+    if (const auto rows = load_game_rows(); !rows || rows->selected != 1)
+        throw std::runtime_error("load/save check: Down did not choose the second save");
+    press_key(SDLK_UP);
+    if (const auto rows = load_game_rows(); !rows || rows->selected != 0)
+        throw std::runtime_error("load/save check: Up did not return to the first save");
     press_key(SDLK_ESCAPE);
     if (screen_ != Screen::match || !match_paused_ || !match_hud_ ||
         match_hud_panel_ != oa::data::defs::gui_path(kInGameMenuLayout))
@@ -3730,15 +3782,23 @@ void Runtime::check_load_save() {
                 second_row = index;
         if (!second_row)
             throw std::runtime_error("load/save check: the save written by OK is not listed");
-        std::ignore = open_over_match("LOADGAME", false);
-        const auto saved_row = games_row(static_cast<int32_t>(*second_row));
-        click(saved_row.x + 8, saved_row.y + saved_row.height / 2);
-        press_key(SDLK_RETURN);
-        const auto loaded = std::string("Loaded ") + kCheckSecondSaveName + '.';
-        if (screen_ != Screen::match || status_.rfind(loaded, 0) != 0)
-            throw std::runtime_error(
-                "load/save check: Return did not start the selected save (" + status_ + ")"
-            );
+        for (const auto key : {SDLK_O, SDLK_RETURN}) {
+            std::ignore = open_over_match("LOADGAME", false);
+            const auto saved_row = games_row(static_cast<int32_t>(*second_row));
+            click(saved_row.x + 8, saved_row.y + saved_row.height / 2);
+            press_key(key);
+            const auto loaded = std::string("Loaded ") + kCheckSecondSaveName + '.';
+            if (screen_ != Screen::match || status_.rfind(loaded, 0) != 0)
+                throw std::runtime_error(
+                    std::string("load/save check: ") + SDL_GetKeyName(key) +
+                    " did not start the selected save (" + status_ + ")"
+                );
+            if (key == SDLK_O)
+                show_match_pause_menu();
+        }
+        std::cout << "load/save check: A-Z type in Save Game. Enter writes the named save. "
+                     "Load Game: O and Enter load the selection. C and Escape return to "
+                     "the paused match or Single Player.\n";
     }
 
     // At every window size, from 640x480 to 2560x1080, the side column drawn
@@ -4004,10 +4064,13 @@ void Runtime::check_end_panel_load_cancel() {
             // The panel takes the pointer once its stat bars have run.
             if (!step_end_screen_to_panel().panel)
                 fail("ENDMSN.GUI did not show its panel" + saves);
-            click_gadget("LoadGame");
+            if (by_escape)
+                check_press_and_release(SDLK_L, SDL_SCANCODE_L);
+            else
+                click_gadget("LoadGame");
             tick_screen_packages();
             if (screen_ != Screen::load_game || save_dialog_open())
-                fail("Load Game did not open the load dialog" + saves);
+                fail(std::string(by_escape ? "L" : "A click") + " did not open Load Game" + saves);
             if (empty) {
                 const auto* message = dialogs::dialog_kind() == dialogs::DialogKind::message_box
                                           ? dialogs::dialog_resources()
