@@ -7,13 +7,16 @@ has no SDL and no app header. The app (`folder_chooser_screen.cpp` in
 [src/totala/app](../../totala/app/README.md)) fills a `Model`, lays it out with `lay_out`
 and paints it with the Game files screen's painter. One usable folder found
 is still played without asking. On macOS, Windows and a Linux desktop whose
-folder dialog opens, that dialog asks. The locator opens in Steam Deck Game
-Mode, in a build with no dialog, and when the dialog cannot open. Game Mode
+folder dialog opens, that dialog asks for a folder to play. The locator opens
+in Steam Deck Game Mode, in a build with no dialog, and when the dialog cannot
+open. It always asks for a place to copy a game from, since a folder dialog
+marks no disk image and no installer. Game Mode
 does not offer **Use the system picker…**, and shows pad hints instead
 (A open, X choose, Y filter, B back). Where the button is offered, it opens
 the system's dialog.
 
-The header says what to choose, and a line under it says what qualifies: a
+The header says what to choose (`Model::title`, which names the game where one
+is asked for), and a line under it says what qualifies: a
 folder that holds the game's marker archive, or a Commander Pack or the 1997 demo
 installer. Each row is an icon, a name and a size, folders first. Typing
 filters those names, and the filter shows the text. The list sits on a panel,

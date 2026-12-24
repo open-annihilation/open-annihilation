@@ -209,6 +209,7 @@ fs::path choose_kingdoms(const LocateRequest& request) {
         const GameRow& row = game_row(GameId::kingdoms);
         const PlaceAsk ask{
             .game = row.token,
+            .title = row.folder_title,
             .wanted = "Choose the Kingdoms folder that holds data.hpi.",
             .refusal = row.refusal,
             .accepts = row.present
@@ -247,10 +248,10 @@ const GameRow& game_row(GameId game) noexcept {
             .starts_demo = starts_totala_demo,
             .name = "Total Annihilation",
             .step_title = "Locate Total Annihilation Game Files",
-            .folder_title = "Choose the Total Annihilation folder",
-            .copy_title = oa::platform::total_annihilation().choose_folder_holding_marker,
-            .copy_wanted =
-                "A folder that holds totala1.hpi, or an installer of the Commander Pack.",
+            .folder_title = oa::platform::total_annihilation().choose_game_folder,
+            .copy_title = "Choose the folder or installer of Total Annihilation",
+            .copy_wanted = "The game's folder or disc, or an installer of the Commander Pack.",
+            .copy_folder_title = "Choose the folder that holds Total Annihilation or its installer",
             .refusal = "Choose a playable Total Annihilation installation.",
             .scope = prefs::GameScope::totala,
             .setup_key = setup_folder_key,
@@ -278,9 +279,10 @@ const GameRow& game_row(GameId game) noexcept {
             .name = oa::ui::library::words::game_kingdoms,
             .step_title = "Locate Total Annihilation: Kingdoms Game Files",
             .folder_title = "Choose the Kingdoms folder",
-            .copy_title = "Choose the Kingdoms folder",
-            .copy_wanted = "A folder that holds data.hpi, or GOG's application, disk image or "
+            .copy_title = "Choose the folder or installer of Kingdoms",
+            .copy_wanted = "The game's folder or disc, or GOG's application, disk image or "
                            "installer of Kingdoms.",
+            .copy_folder_title = "Choose the folder that holds Kingdoms or its installer",
             .refusal = "Choose a Kingdoms installation with a readable data.hpi.",
             .scope = prefs::GameScope::kingdoms,
             .setup_key = {},
@@ -348,9 +350,11 @@ PlaceAsk copy_place_ask(GameId game, fs::path player) {
     const GameRow& row = game_row(game);
     return {
         .game = row.token,
+        .title = row.copy_title,
         .wanted = row.copy_wanted,
         .refusal = "The game cannot be copied from this place:",
         .files = true,
+        .dialog_title = row.copy_folder_title,
         .accepts = [&row, player = std::move(player)](const fs::path& place) {
             first_run::GameOffer offer;
             std::vector<CopyPlace> places;
@@ -377,9 +381,12 @@ Located locate_game(GameId game, LocateFor why, const LocateRequest& request) {
         for (const std::string& path : wait.paths)
             picked.push_back(path_from_utf8(path));
     } else {
-        const std::string title(interface_text(playing ? row.folder_title : row.copy_title));
+        const std::string title(interface_text(playing ? row.folder_title : row.copy_folder_title));
+        // A folder dialog marks no disk image and no installer, so a place to copy from is
+        // chosen in the window's own locator.
+        const bool in_window = !playing && request.window != nullptr;
         const auto dialog = [&](fs::path& choice, std::string& error) {
-            if (device_files || oa::platform::running_in_steam_game_mode())
+            if (in_window || device_files || oa::platform::running_in_steam_game_mode())
                 return false;
             return pick_folder_with_dialog(
                        request.current, title, &choice, &error, request.window

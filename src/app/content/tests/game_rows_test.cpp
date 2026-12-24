@@ -227,16 +227,26 @@ fs::path place_answered;
 /// What the chooser was last asked for.
 PlaceAsk place_asked;
 
-/// Locates a game where no folder dialog opens, as in Steam's Game Mode.
-Located locate_without_dialog(
-    GameId game, LocateFor why, const LocateRequest& request, const fs::path& place
-) {
-    SDL_setenv_unsafe("SteamGamepadUI", "1", 1);
+/// Locates a game with the locator in the window. A folder to play is asked for there only
+/// where no folder dialog opens, as in Steam's Game Mode; a place to copy from is always.
+Located
+locate_in_window(GameId game, LocateFor why, const LocateRequest& request, const fs::path& place) {
+    if (why == LocateFor::play)
+        SDL_setenv_unsafe("SteamGamepadUI", "1", 1);
     place_answered = place;
     place_asked = {};
     answer_place = [](const PlaceAsk& ask) {
         place_asked = ask;
         OA_CHECK(!ask.wanted.empty() && !ask.refusal.empty());
+        // The title is the game's, and no title names a file.
+        const std::string_view name = ask.game == "kingdoms" ? "Kingdoms" : "Total Annihilation";
+        for (const std::string_view title : {ask.title, ask.dialog_title}) {
+            OA_CHECK(title.empty() || title.find(name) != std::string_view::npos);
+            OA_CHECK(title.find(".hpi") == std::string_view::npos);
+        }
+        OA_CHECK(!ask.title.empty() && ask.files == !ask.dialog_title.empty());
+        OA_CHECK(!ask.files || ask.title.find("installer") != std::string_view::npos);
+        OA_CHECK(!ask.files || ask.dialog_title.find("installer") != std::string_view::npos);
         return ask.accepts(place_answered) ? place_answered : fs::path{};
     };
     Located found = locate_game(game, why, request);
@@ -245,9 +255,9 @@ Located locate_without_dialog(
     return found;
 }
 
-/// With no folder dialog, the chooser in the window gives either game a place to copy from,
+/// The chooser in the window gives either game a place to copy from, a folder or an installer,
 /// and a copy that fails says why in the player's language.
-void another_place_is_located_without_a_dialog() {
+void another_place_is_located_in_the_window() {
     namespace first_run = oa::ui::first_run;
     namespace languages = oa::data::languages;
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
@@ -277,9 +287,9 @@ void another_place_is_located_without_a_dialog() {
         const LocateRequest request{
             .options = &options, .window = window, .player = player, .offer = &offer
         };
-        OA_CHECK(!locate_without_dialog(game, LocateFor::copy, request, root / other).added);
+        OA_CHECK(!locate_in_window(game, LocateFor::copy, request, root / other).added);
         OA_CHECK(offer.sources.empty());
-        OA_CHECK(locate_without_dialog(game, LocateFor::copy, request, root / own).added);
+        OA_CHECK(locate_in_window(game, LocateFor::copy, request, root / own).added);
         OA_CHECK(place_asked.files);
         OA_CHECK(offer.sources.size() == 1 && first_run::offer_ready(offer));
         if (offer.sources.size() != 1)
@@ -297,7 +307,7 @@ void another_place_is_located_without_a_dialog() {
     // To play Kingdoms where it is, the same chooser takes its folder and no installer.
     const LocateRequest in_place{.options = &options, .window = window, .player = player};
     const auto play = [&](const char* place) {
-        return locate_without_dialog(GameId::kingdoms, LocateFor::play, in_place, root / place);
+        return locate_in_window(GameId::kingdoms, LocateFor::play, in_place, root / place);
     };
     OA_CHECK(play("TAK").folder == root / "TAK");
     OA_CHECK(place_asked.game == "kingdoms" && !place_asked.files);
@@ -320,6 +330,6 @@ int main() {
     a_choice_names_its_game();
     a_folder_chosen_in_settings();
     kingdoms_is_copied_on_the_setup_steps();
-    another_place_is_located_without_a_dialog();
+    another_place_is_located_in_the_window();
     return oa::test::check_exit_status();
 }

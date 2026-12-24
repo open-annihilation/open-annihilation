@@ -1031,6 +1031,20 @@ void check_order_and_filter() {
     OA_CHECK(folder_glyph);
     OA_CHECK(size_shown);
 
+    // A game that is asked for by name takes the title's place.
+    chooser::Model named = sample(false);
+    named.title = "Choose the folder or installer of Kingdoms";
+    bool named_title = false;
+    bool general_title = false;
+    const chooser::Layout titled = chooser::lay_out(named, {}, desktop_viewport(), {});
+    for (const kit::Item& part : titled.paint.list.items) {
+        for (const std::string& line : part.lines) {
+            named_title = named_title || line == named.title;
+            general_title = general_title || line.find("Choose a folder or") != std::string::npos;
+        }
+    }
+    OA_CHECK(named_title && !general_title);
+
     chooser::Model filtered = sample(false);
     filtered.filter = "commander";
     filtered.entries.clear();

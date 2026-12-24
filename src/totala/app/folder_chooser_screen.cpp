@@ -45,6 +45,10 @@
 #include <utility>
 #include <vector>
 
+#ifndef OA_NATIVE_FOLDER_DIALOG
+#error "OA_NATIVE_FOLDER_DIALOG (0 or 1) says whether the build offers the system's folder dialog"
+#endif
+
 namespace oa::app {
 
 namespace {
@@ -81,6 +85,8 @@ namespace preferences = oa::platform::preferences;
     }
 }
 
+/// The build has the system's folder dialog.
+constexpr bool native_folder_dialog = OA_NATIVE_FOLDER_DIALOG != 0;
 /// How long the loop waits for an event while a held direction or a stick needs its timer,
 /// or while the renderer's start-up frames are counted, in milliseconds.
 constexpr int32_t frame_wait_ms = 16;
@@ -416,10 +422,14 @@ class ChooserScreen {
             SDL_free(ids);
         }
         model_.version = game_files_version_text();
-        if (ask_ != nullptr)
+        if (ask_ != nullptr) {
+            model_.title = tr(ask_->title);
             model_.wanted = tr(ask_->wanted);
+        }
         model_.deck = oa::platform::running_in_steam_game_mode();
-        model_.offers_dialog = needed_.dialog_offered && !model_.deck;
+        model_.offers_dialog =
+            !model_.deck && (ask_ != nullptr ? native_folder_dialog && !ask_->dialog_title.empty()
+                                             : needed_.dialog_offered);
 #if defined(__APPLE__)
         model_.permission_note = model_.offers_dialog;
 #endif
@@ -1002,7 +1012,7 @@ class ChooserScreen {
         dirty_ = true;
     }
 
-    /// Opens the system's folder dialog and plays the folder picked. Game Mode never opens it.
+    /// Opens the system's folder dialog and takes the folder picked. Game Mode never opens it.
     /// A dialog that cannot open is said in the notice and no longer offered.
     void use_dialog() {
         if (!model_.offers_dialog || model_.deck)
@@ -1010,7 +1020,10 @@ class ChooserScreen {
         fs::path chosen;
         std::string error;
         const fs::path start = browsed_.empty() ? start_folder() : browsed_;
-        const FolderPick picked = pick_game_folder_with_dialog(start, &chosen, &error);
+        const FolderPick picked =
+            ask_ != nullptr
+                ? pick_folder_with_dialog(start, tr(ask_->dialog_title), &chosen, &error, window_)
+                : pick_game_folder_with_dialog(start, &chosen, &error);
         dirty_ = true;
         stale_ = true;
         switch (picked) {

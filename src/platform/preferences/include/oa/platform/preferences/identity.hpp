@@ -236,6 +236,8 @@ struct GameIdentity {
     bool engine_can_start{false};
     /// "A folder that holds the marker, or a Commander Pack or the demo installer."
     std::string_view folder_holds_marker_or_installer{};
+    /// "Choose the game's folder", the title of the system's folder dialog. It names no file.
+    std::string_view choose_game_folder{};
     /// "Choose the folder that holds the marker."
     std::string_view choose_folder_holding_marker{};
     /// "Choose the game's folder that holds the marker, or the demo installer."
@@ -490,6 +492,7 @@ inline constexpr GameIdentity k_total_annihilation{
     .engine_can_start = true,
     .folder_holds_marker_or_installer =
         "A folder that holds totala1.hpi, or a Commander Pack or the 1997 demo installer.",
+    .choose_game_folder = "Choose the Total Annihilation folder",
     .choose_folder_holding_marker = "Choose the folder that holds totala1.hpi.",
     .choose_game_folder_or_demo =
         "Choose the Total Annihilation folder that holds totala1.hpi, or the folder that holds "

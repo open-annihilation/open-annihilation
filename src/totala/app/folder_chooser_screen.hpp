@@ -22,9 +22,13 @@ class RendererHost;
 /// A place of a game, to copy it from or to play it there, as the chooser asks for it.
 struct PlaceAsk {
     std::string_view game{};    ///< the game's id in the content table
+    std::string_view title{};   ///< what is asked for, by the game's name; a catalogue text
     std::string_view wanted{};  ///< what to choose, a catalogue text
     std::string_view refusal{}; ///< said over a place that is refused, a catalogue text
     bool files{};               ///< a disk image or an installer will do, not only a folder
+    /// The title of the system's folder dialog, a catalogue text. The chooser offers that dialog
+    /// as a button outside Steam's Game Mode; empty: it does not.
+    std::string_view dialog_title{};
     /// Tells whether the game can be copied from a place, or played there.
     std::function<bool(const std::filesystem::path&)> accepts{};
 };

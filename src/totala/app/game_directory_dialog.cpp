@@ -132,7 +132,7 @@ FolderPick pick_folder_titled(
     }
     // A property SDL cannot store leaves the dialog with SDL's own title,
     // starting folder or choice of one folder; it still opens. The title
-    // says which folder qualifies. SDL copies it during Show.
+    // names the game. SDL copies it during Show.
     const std::string title(title_text);
     std::ignore =
         SDL_SetStringProperty(properties, SDL_PROP_FILE_DIALOG_TITLE_STRING, title.c_str());
@@ -178,9 +178,7 @@ FolderPick pick_folder(void* context, const fs::path& start, fs::path* chosen, s
         start,
         chosen,
         error,
-        oa::data::languages::interface_text(
-            oa::platform::game_in_play().choose_folder_holding_marker
-        ),
+        oa::data::languages::interface_text(oa::platform::game_in_play().choose_game_folder),
         nullptr
     );
 }
@@ -497,9 +495,7 @@ FolderPick
 pick_game_folder_with_dialog(const fs::path& start, fs::path* chosen, std::string* error) {
     return pick_folder_with_dialog(
         start,
-        oa::data::languages::interface_text(
-            oa::platform::game_in_play().choose_folder_holding_marker
-        ),
+        oa::data::languages::interface_text(oa::platform::game_in_play().choose_game_folder),
         chosen,
         error
     );

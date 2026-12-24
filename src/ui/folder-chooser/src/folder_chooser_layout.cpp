@@ -158,14 +158,15 @@ void add_row(
 /// @param parts the parts
 /// @param type the scale
 /// @param safe the safe area
-/// @param version the version's words
+/// @param model the locator, for its title and version
 /// @return the first row under the bar
 int32_t add_header(
     std::vector<kit::Item>& parts,
     const kit::Typesetter& type,
     const kit::Rect& safe,
-    std::string_view version
+    const Model& model
 ) {
+    const std::string_view version = model.version;
     const int32_t height = px(type, header_points);
     const kit::Rect bar{safe.x, safe.y, safe.width, height};
     kit::plain_part(parts, Role::header_bar, bar, gf::line_colour);
@@ -185,7 +186,7 @@ int32_t add_header(
         title_x,
         mid,
         title_room,
-        tr("Choose a folder or an installer"),
+        model.title.empty() ? tr("Choose a folder or an installer") : model.title,
         title,
         TextFit::tight_left
     );
@@ -501,7 +502,7 @@ Layout lay_out(
     const bool short_side = static_cast<float>(std::min(viewport.width, viewport.height)) / scale <
                             compact_short_side_points;
     std::vector<kit::Item>& parts = layout.paint.list.items;
-    const int32_t under_header = add_header(parts, type, safe, model.version);
+    const int32_t under_header = add_header(parts, type, safe, model);
     int32_t top = under_header + px(type, 8.0f);
     {
         const Lettering qualify{13.0f, false, gf::text_colour, kit::TextStyle::body};

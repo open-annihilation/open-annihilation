@@ -58,7 +58,7 @@ FolderPick choose_file(
 FolderPick cancel_folder(
     const fs::path&, std::string_view title, fs::path*, std::string*, SDL_Window*, bool file
 ) {
-    OA_CHECK(!file && title == "Choose your Total Annihilation or TA: Kingdoms folder");
+    OA_CHECK(!file && title == "Choose the Kingdoms folder");
     return FolderPick::cancelled;
 }
 

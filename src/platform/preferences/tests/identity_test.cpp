@@ -208,6 +208,7 @@ void test_total_annihilation_record() {
         game.folder_holds_marker_or_installer,
         "A folder that holds totala1.hpi, or a Commander Pack or the 1997 demo installer."
     );
+    require_text(game.choose_game_folder, "Choose the Total Annihilation folder");
     require_text(game.choose_folder_holding_marker, "Choose the folder that holds totala1.hpi.");
     require_text(
         game.choose_game_folder_or_demo,

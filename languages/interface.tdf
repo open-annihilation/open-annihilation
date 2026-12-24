@@ -12885,20 +12885,20 @@
 	it=Il gioco non si può copiare da questo posto:;
 	}
 
-[A folder that holds totala1.hpi, or an installer of the Commander Pack.]
+[The game's folder or disc, or an installer of the Commander Pack.]
 	{
-	de=Ein Ordner mit totala1.hpi oder ein Installationsprogramm des Commander Pack.;
-	fr=Un dossier qui contient totala1.hpi, ou un installateur du Commander Pack.;
-	es=Una carpeta que contiene totala1.hpi, o un instalador del Commander Pack.;
-	it=Una cartella che contiene totala1.hpi, o un programma di installazione del Commander Pack.;
+	de=Der Ordner oder die Disc des Spiels oder ein Installationsprogramm des Commander Pack.;
+	fr=Le dossier ou le disque du jeu, ou un installateur du Commander Pack.;
+	es=La carpeta o el disco del juego, o un instalador del Commander Pack.;
+	it=La cartella o il disco del gioco, o un programma di installazione del Commander Pack.;
 	}
 
-[A folder that holds data.hpi, or GOG's application, disk image or installer of Kingdoms.]
+[The game's folder or disc, or GOG's application, disk image or installer of Kingdoms.]
 	{
-	de=Ein Ordner mit data.hpi oder GOGs Programm, Disk-Image oder Installationsprogramm von Kingdoms.;
-	fr=Un dossier qui contient data.hpi, ou l'application, l'image disque ou l'installateur de Kingdoms de GOG.;
-	es=Una carpeta que contiene data.hpi, o la aplicación, la imagen de disco o el instalador de Kingdoms de GOG.;
-	it=Una cartella che contiene data.hpi, o l'applicazione, l'immagine disco o il programma di installazione di Kingdoms di GOG.;
+	de=Der Ordner oder die Disc des Spiels oder GOGs Programm, Disk-Image oder Installationsprogramm von Kingdoms.;
+	fr=Le dossier ou le disque du jeu, ou l'application, l'image disque ou l'installateur de Kingdoms de GOG.;
+	es=La carpeta o el disco del juego, o la aplicación, la imagen de disco o el instalador de Kingdoms de GOG.;
+	it=La cartella o il disco del gioco, o l'applicazione, l'immagine disco o il programma di installazione di Kingdoms di GOG.;
 	}
 
 [The game could not be copied into Open Annihilation.]
@@ -33809,6 +33809,38 @@
 	fr=Choisis le dossier de Kingdoms;
 	es=Elige la carpeta de Kingdoms;
 	it=Scegli la cartella di Kingdoms;
+	}
+
+[Choose the folder or installer of Total Annihilation]
+	{
+	de=Wähle Ordner oder Installer von Total Annihilation;
+	fr=Dossier ou installateur de Total Annihilation;
+	es=Elige carpeta o instalador de Total Annihilation;
+	it=Scegli cartella o installer di Total Annihilation;
+	}
+
+[Choose the folder or installer of Kingdoms]
+	{
+	de=Wähle Ordner oder Installer von Kingdoms;
+	fr=Dossier ou installateur de Kingdoms;
+	es=Elige carpeta o instalador de Kingdoms;
+	it=Scegli cartella o installer di Kingdoms;
+	}
+
+[Choose the folder that holds Total Annihilation or its installer]
+	{
+	de=Wähle den Ordner, in dem Total Annihilation oder sein Installer liegt;
+	fr=Choisis le dossier qui contient Total Annihilation ou son installateur;
+	es=Elige la carpeta que contiene Total Annihilation o su instalador;
+	it=Scegli la cartella che contiene Total Annihilation o il suo installer;
+	}
+
+[Choose the folder that holds Kingdoms or its installer]
+	{
+	de=Wähle den Ordner, in dem Kingdoms oder sein Installer liegt;
+	fr=Choisis le dossier qui contient Kingdoms ou son installateur;
+	es=Elige la carpeta que contiene Kingdoms o su instalador;
+	it=Scegli la cartella che contiene Kingdoms o il suo installer;
 	}
 
 [Choose a playable Total Annihilation installation.]

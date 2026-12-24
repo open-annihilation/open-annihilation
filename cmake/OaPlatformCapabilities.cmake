@@ -87,6 +87,7 @@ set_property(SOURCE "${oa_capability_app_dir}/director_output.cpp"
   "${oa_capability_app_dir}/replay_index_pass.cpp" APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_PROCESS_SPAWNING=${oa_OA_PROCESS_SPAWNING_value}")
 set_property(SOURCE "${oa_capability_app_dir}/game_directory_dialog.cpp"
+  "${oa_capability_app_dir}/folder_chooser_screen.cpp"
   "${oa_capability_app_dir}/runtime_library.cpp" APPEND
   PROPERTY COMPILE_DEFINITIONS "OA_NATIVE_FOLDER_DIALOG=${oa_OA_NATIVE_FOLDER_DIALOG_value}")
 set_property(SOURCE "${oa_capability_app_dir}/main.cpp" APPEND

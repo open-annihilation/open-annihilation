@@ -3,6 +3,7 @@
 
 #include "oa/app/kingdoms_screen.hpp"
 
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/files.hpp"
 
 #include <algorithm>
@@ -238,7 +239,7 @@ view::Outcome KingdomsScreen::pick_on_desktop(
     const auto result = dialog(
         {},
         installer ? "Choose a Kingdoms disk image, application or demo installer"
-                  : "Choose your Total Annihilation or TA: Kingdoms folder",
+                  : oa::data::languages::interface_text("Choose the Kingdoms folder"),
         &chosen,
         &error,
         window,

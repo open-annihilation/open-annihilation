@@ -5138,8 +5138,10 @@ is reported the same way.
 `DemoRelease` holds everything that identifies the release, in one place, so
 that the tests (`demo_installer_test.cpp`) substitute a synthetic one.
 
-Where the in-engine locator is offered, it asks instead of opening the
-system's folder dialog (`folder_chooser_screen.*`, over the model in
+A place to copy a game from is always asked for in the in-engine locator
+(`locate_game` in `game_locate.cpp`): the system's folder dialog marks no disk
+image and no installer. For a folder to play, where the locator is offered, it
+asks instead of opening the system's folder dialog (`folder_chooser_screen.*`, over the model in
 src/ui/folder-chooser). The player browses places, found installs, volumes
 and launcher prefixes, and the column says what each folder or file is.
 Touch, a pointer, the keys or a gamepad drive it. On the desktop the system's

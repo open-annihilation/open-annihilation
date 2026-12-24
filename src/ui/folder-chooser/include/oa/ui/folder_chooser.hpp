@@ -95,6 +95,7 @@ struct Entry {
 /// What the app tells the locator.
 struct Model {
     std::string version{}; ///< "v0.8", at the header's right
+    std::string title{};   ///< what is asked for, in the header; empty for the general words
     std::string wanted{};  ///< what to choose, under the header; empty for the game in play's
     std::string notice{};  ///< a remembered folder that has gone, or a dialog that failed
     bool deck{};           ///< Steam Deck: larger rows, pad hints, no system picker

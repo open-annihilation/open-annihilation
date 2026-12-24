@@ -175,9 +175,12 @@ struct GameRow {
     std::string_view name{};         ///< its name, a catalogue text
     std::string_view step_title{};   ///< the game step's title when it is the only game
     std::string_view folder_title{}; ///< the folder dialog's title for `play`
-    std::string_view copy_title{};   ///< the folder dialog's title for `copy`
-    std::string_view copy_wanted{};  ///< what holds it to `copy`, for the chooser in the window
-    std::string_view refusal{};      ///< why a folder that does not hold the game is refused
+    std::string_view copy_title{};   ///< the title of the chooser in the window for `copy`
+    std::string_view copy_wanted{};  ///< what holds it to `copy`, under that title
+    /// The folder dialog's title for `copy`. That dialog marks no file, so it asks for the
+    /// folder an installer is in too.
+    std::string_view copy_folder_title{};
+    std::string_view refusal{}; ///< why a folder that does not hold the game is refused
     platform::preferences::GameScope scope{}; ///< whose install folder the choice is kept as
     /// The preference that keeps the folder the setup located; empty for a
     /// game whose setup is not asked for again.
@@ -261,9 +264,11 @@ void leave_out_full_install(GameFolders& folders, GameId game, std::filesystem::
 
 /// Asks where a game is.
 ///
-/// The system's dialog is asked, or the platform's own picker where it brings
-/// files in. To play a game there, the platform's Game files screen opens
-/// instead, and the locator in the game's window opens where no dialog can.
+/// To play a game there, the system's folder dialog is asked, or the locator in
+/// the game's window where no dialog can open. To copy it, that locator is asked
+/// on every desktop: a disk image and an installer can be marked in it, which a
+/// folder dialog does not allow. Where the platform brings files in, its own
+/// picker is asked, or its Game files screen to play.
 /// A folder to play is checked, and so is a place the locator gives to copy
 /// from; nothing is remembered.
 ///

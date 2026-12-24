@@ -34,8 +34,8 @@ inline constexpr std::string_view interface_words[] = {
     "AVAILABLE TO DOWNLOAD",
     "After zoom",
     "The game cannot be copied from this place:",
-    "A folder that holds totala1.hpi, or an installer of the Commander Pack.",
-    "A folder that holds data.hpi, or GOG's application, disk image or installer of Kingdoms.",
+    "The game's folder or disc, or an installer of the Commander Pack.",
+    "The game's folder or disc, or GOG's application, disk image or installer of Kingdoms.",
     "The game could not be copied into Open Annihilation.",
     "The game could not be copied into Open Annihilation: {problem}.",
     "There is not enough free space to copy the game into Open Annihilation. Free some space "
@@ -821,6 +821,10 @@ inline constexpr std::string_view interface_words[] = {
     "Locate Total Annihilation: Kingdoms Game Files",
     "Choose the Total Annihilation folder",
     "Choose the Kingdoms folder",
+    "Choose the folder or installer of Total Annihilation",
+    "Choose the folder or installer of Kingdoms",
+    "Choose the folder that holds Total Annihilation or its installer",
+    "Choose the folder that holds Kingdoms or its installer",
     "Choose a playable Total Annihilation installation.",
     "Choose a Kingdoms installation with a readable data.hpi.",
 };

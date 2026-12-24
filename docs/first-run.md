@@ -178,10 +178,14 @@ keeps the focused or chosen row in view; the wheel, Page Up, Page Down,
 Home and End, or dragging the bar, scroll it, and choosing a row brings
 the list back to it. **Locate another…** is centred under the rows, at the footer
 buttons' height, as wide as the footer makes a button of the same words,
-with the same room either side of them, in every language. It asks for a
-folder. Where no folder dialog opens, as in Steam's Game Mode, the built-in
-locator opens in the window instead, for either game: it takes a folder or an
-installer, and says so when the game cannot be copied from the place chosen.
+with the same room either side of them, in every language. It opens the
+built-in locator in the window, on every desktop and in Steam's Game Mode.
+Its title names the game: "Choose the folder or installer of Total
+Annihilation". A folder, a disc, a disk image or an installer can be marked
+in it, and it says so when the game cannot be copied from the place chosen.
+**Use the system picker…** opens the system's folder dialog from there, which
+marks folders only: its title asks for the folder the game or its installer is
+in. Game Mode has no such button.
 **Copy the game** is available
 once a row is chosen. **Back** returns to the language. The left button
 is the walk's **Quit** or **Skip**.
@@ -198,7 +202,7 @@ Over the rows are the ways to set the game up:
   from there. The line under the ways names the folder. A folder that does
   not hold the game is refused, and the line says why. Closing the folder
   dialog changes nothing. Where no folder dialog opens, the built-in locator
-  opens in the window, as for **Locate another…**, and takes a folder. The
+  opens in the window and takes a folder. The
   located folder is kept, and the setup does not ask again while it is the
   folder in use and still holds the game.
 - **Copy from a disc or installer** copies the game into Documents › Open
