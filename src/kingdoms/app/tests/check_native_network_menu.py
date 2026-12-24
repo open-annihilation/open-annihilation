@@ -16,6 +16,9 @@ Each scene is a host and a guest who meet through the installed menus.
 - Leave: the guest leaves with Exit and Main Menu. It sees the statistics at
   once and the host sees its own after its victory. Proceed goes to the list
   of games on both sides, and Host Game there still opens a room.
+- Back: the guest leaves the battle room before the battle. The list of games
+  shows the room again without another search, and Join leads back into it under
+  the name the guest gave before.
 - Lost: the guest's monarch destroys itself. Both see the statistics, and the
   recording is named after the map as the room shows it.
 - Gone: three guests, and one leaves while the host has Control open and
@@ -43,6 +46,7 @@ PROCEED = click(552, 432)
 NOTICE_OK = click(437, 284)
 SECOND_BOOT = click(323, 135)  # the lamp of the second row
 HOST_GAME = click(*HOST_BUTTONS[1])
+BACK, JOIN = click(77, 435), click(*JOIN_BUTTONS[2])
 VICTORY, DEFEAT = "^Opened guis/Victory[A-Z]*.gui", "^Opened guis/Defeat.gui"  # each side has its own victory
 LIST = "Multiplayer screen selectgame"
 NAME_FRAME, JOIN_FRAME = 30, 60  # when a guest types its name and presses Join
@@ -145,6 +149,15 @@ def leave(command, scratch, pair):
                  (DEFEAT, *after))  # fmt: skip
 
 
+def back(command, scratch, pair):
+    guest = at(300, BACK) | at(600, JOIN)
+    room = ("^Kingdoms game .* match ", "^OA screen battlemenumulti")
+    playing = "^Tick 300: "
+    return scene(command, scratch, pair, None, guest,
+                 (r"^Kingdoms player guest left the room\.", "^Kingdoms seat 1 guest ", playing),
+                 (*room, "^OA screen selectgame", *room, "^Kingdoms seat 0 guest ", playing))  # fmt: skip
+
+
 def lost(command, scratch, pair):
     guest = at(lan.ACT, lan.with_ctrl(lan.MONARCH), lan.with_ctrl(lan.DESTRUCT))
     # The recording's name has the map's as the room shows it.
@@ -229,7 +242,7 @@ def main():
     if not command:
         sys.exit("give the game after --")
     shutil.rmtree(args.scratch, ignore_errors=True)
-    scenes = {"menu": menu, "control": control, "leave": leave, "lost": lost, "three": three,
+    scenes = {"menu": menu, "control": control, "leave": leave, "back": back, "lost": lost, "three": three,
               "gone": gone}  # fmt: skip
     # Only Linux gives each game an address of its own.
     with ThreadPoolExecutor(len(scenes) if sys.platform.startswith("linux") else 1) as pool:

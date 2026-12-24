@@ -1091,6 +1091,41 @@ void launched_room_waits_for_its_players() {
     live = {};
 }
 
+/// A launch for three players leaves five of the eight rows without a place. Once the room is
+/// full, the host's click on one of those closes it, and the next click opens it again. The places
+/// come back with the rows, however many were closed.
+void a_full_launched_room_closes_its_empty_rows() {
+    using oa::kingdoms::app::RowClick;
+    auto& live = *oa::kingdoms::netgame::launch::net_get_online_launch_block();
+    live.from_service = 1;
+    live.player_limit = 3;
+    {
+        std::ostringstream log;
+        LanRoom host(true, log);
+        const auto address = oa::kingdoms::app::tests::loopback_address(107);
+        OA_CHECK(prepare_launched_room(
+                     host, true, "oa_host", "0c0ffee0d15ea5e0", "", "", address, "", "", {}
+        )
+                     .empty());
+        oa::kingdoms::ui::screens_skirmish::ComputerNames names;
+        OA_CHECK(host.click_name(1, names) == RowClick::changed && host.computer(1));
+        OA_CHECK(host.click_name(2, names) == RowClick::changed && host.computer(2));
+        OA_CHECK(host.game().player_count == 3);
+        for (const bool shut : {true, false})
+            for (uint8_t row = 3; row < 8; ++row) {
+                OA_CHECK(host.click_name(row, names) == RowClick::changed);
+                OA_CHECK(host.closed(row) == shut && !host.computer(row));
+                OA_CHECK(host.game().player_count == 3);
+            }
+        // A row given up is closed with its place. Opened again, it takes the third player.
+        OA_CHECK(host.click_name(2, names) == RowClick::changed && host.closed(2));
+        OA_CHECK(host.click_name(2, names) == RowClick::changed && !host.closed(2));
+        OA_CHECK(host.click_name(3, names) == RowClick::changed && host.computer(3));
+        OA_CHECK(host.game().player_count == 3);
+    }
+    live = {};
+}
+
 /// A host changes its room before anybody has joined, and the first guest finds it so.
 void a_lone_host_sets_up_its_room() {
     using oa::kingdoms::app::RowClick;
@@ -2031,6 +2066,7 @@ int main() {
     launched_room_reaches_the_start();
     launched_room_advertises_its_launch();
     launched_room_waits_for_its_players();
+    a_full_launched_room_closes_its_empty_rows();
     a_listed_game_shows_its_new_map();
     four_players_settle_the_room();
     a_lone_host_sets_up_its_room();

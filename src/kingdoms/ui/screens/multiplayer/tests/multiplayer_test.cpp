@@ -3437,6 +3437,24 @@ void hosting(oa::AssetStore& store) {
     OA_CHECK(s.current() == "battlemenumulti");
 }
 
+/// A box's help line keeps its words while the pointer is on the list beside the box. Bare ground
+/// in the box clears them, and so does a point on neither.
+void help_beside_a_box(oa::AssetStore& store) {
+    Screens s(store);
+    OA_CHECK(s.open("hostgame"));
+    const auto help = [&](int x, int y) {
+        s.hover(x, y);
+        return s.controls()[index_of(s, "HelpText")].texts.at(1).text.text;
+    };
+    const auto& box = s.panels().back();
+    OA_CHECK(help(320, 290) == "Password");
+    OA_CHECK(help(300, 460) == "Password");
+    OA_CHECK(help(box.x + 1, box.y + 1).empty());
+    OA_CHECK(help(300, 460).empty());
+    OA_CHECK(help(320, 290) == "Password");
+    OA_CHECK(help(-1, 460).empty());
+}
+
 /// The Recordings button draws its film, says what it is for, clicks, and asks
 /// the session for the recordings. The connection screen stays under them.
 void recordings(oa::AssetStore& store) {
@@ -4340,6 +4358,7 @@ int main(int argc, char** argv) {
         battle_controls(store);
         hosting(store);
         recordings(store);
+        help_beside_a_box(store);
         boxes_over_the_connection_screen(store);
         connection_hint(store);
         from_main_menu();

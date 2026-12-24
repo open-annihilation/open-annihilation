@@ -2343,8 +2343,15 @@ void Screens::hover(int x, int y) {
         }
         return;
     }
-    // The forms over the game list have a help line of their own.
+    // The forms over the game list have a help line of their own. It keeps its words while the
+    // pointer is on the list beside the form.
     if (current() == host || current() == address || current() == password) {
+        const auto on = [&](const Widget& w) {
+            return x >= w.x && y >= w.y && int64_t(x) - w.x < w.width &&
+                   int64_t(y) - w.y < w.height;
+        };
+        if (!on(s.active()) && on(s.layers.front()))
+            return;
         const auto help = gui::panel::help_at(controls(), x, y);
         if (auto* line = find(s.active(), "HelpText"))
             caption(*line, s.translated(std::string(help)));

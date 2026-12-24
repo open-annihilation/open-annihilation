@@ -650,9 +650,12 @@ struct LanRoom::Room : MatchState {
         if (closed[slot] == shut)
             return true;
         closed[slot] = shut;
-        auto& places = connection.desc.max_players;
-        if (places != 0)
-            places = shut ? places - 1 : places + 1;
+        // The host may close more rows than its launch left places. No places at all would
+        // mean a session without a limit, so one always stays.
+        const auto shut_rows = static_cast<uint32_t>(std::ranges::count(closed, true));
+        const uint32_t most = connection.max_players;
+        if (most != 0)
+            connection.desc.max_players = most > shut_rows ? most - shut_rows : 1;
         return advertise_map();
     }
 
@@ -3042,9 +3045,13 @@ RowClick LanRoom::click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& 
             return RowClick::failed;
         break;
     case NameClick::seat: {
-        // A guest sees a row as empty that the host has closed. The original does nothing there.
-        if (!r.has_place())
-            return RowClick::none;
+        // Without a place left the host's click closes the row, which then reads Blocked. A guest
+        // sees a row the host closed as empty, and a click there does nothing.
+        if (!r.has_place()) {
+            if (!r.hosting)
+                return RowClick::none;
+            return r.close_seat(seat, true) ? RowClick::changed : RowClick::failed;
+        }
         const auto taken = [&](const char* name) {
             return std::ranges::any_of(r.game.players, [&](const auto& player) {
                 return player.occupied && !std::strcmp(player.name, name);

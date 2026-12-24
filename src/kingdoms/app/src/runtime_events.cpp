@@ -478,7 +478,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         if (action == multiplayer::Action::main_menu) {
             runtime.opponents.reset();
-            runtime.searching = false;
+            runtime.searching.reset();
             close_panel(runtime);
             runtime.pending.emplace_back("Multiplayer closed.");
         } else {
@@ -501,7 +501,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 }
                 break;
             case Action::search:
-                runtime.searching = true;
+                runtime.searching = screens.value();
                 break;
             case Action::host:
                 if (owner.host)
@@ -925,11 +925,11 @@ bool receive_input(void* context) {
     // A language pack arrives with no event of the player's.
     take_tour_answer(runtime);
     if (!runtime.match && runtime.searching && runtime.opponents) {
-        runtime.searching = false;
+        const std::string address = *std::exchange(runtime.searching, std::nullopt);
         auto& owner = runtime.session;
         auto& screens = *runtime.opponents;
         if (owner.discover)
-            screens.discovered(owner.discover(owner.context, screens.value()));
+            screens.discovered(owner.discover(owner.context, address));
         else {
             screens.key(menu_keys::escape);
             screens.refuse("Network discovery is unavailable.");

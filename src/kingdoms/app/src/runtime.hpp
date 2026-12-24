@@ -412,7 +412,10 @@ struct Runtime {
     /// made of it. Empty while no such recording plays.
     std::filesystem::path watched_file{};
     ui::screens_multiplayer::Session session{};
-    bool searching{};
+    /// The address the connection screen is about to search; empty text means the local networks.
+    std::optional<std::string> searching{};
+    /// The address searched last. A guest who leaves a room finds its list searched again.
+    std::optional<std::string> searched{};
     std::unique_ptr<ui::screens_options::Screen> options_dialog{};
     bool options_installed{};
     bool single_player{};

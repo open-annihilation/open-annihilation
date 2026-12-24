@@ -453,6 +453,7 @@ void bind_lan(Runtime& runtime) {
     runtime.session.discover = [](void* p,
                                   std::string_view address) -> std::span<const ListedGame> {
         auto& owner = *static_cast<Runtime*>(p);
+        owner.searched = address;
         if (!connect_room(owner, MenuAction::refresh, address) || !owner.lan)
             return {};
         const auto* row = owner.lan->selection();
@@ -1082,6 +1083,9 @@ void open_connection_screens(Runtime& runtime) {
             runtime.session.command, saved("PlayerName"), saved("GameName"), saved("GamePassword")
         );
     }
+    // The name a player gave for the last room stands in the field again.
+    if (!runtime.typed_player.empty())
+        runtime.session.saved_player = runtime.typed_player;
     runtime.session.unit_ceiling = settings_unit_ceiling();
     runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
     if (runtime.opponents->current().empty()) {
@@ -1112,10 +1116,15 @@ void leave_panel(Runtime& runtime) {
     if (!runtime.war_room_launch_active) {
         // A player who leaves a room chooses another game.
         const bool room = runtime.in_room && !runtime.match_ticks;
+        const bool guest = room && runtime.lan && runtime.searched &&
+                           !runtime.lan->info(runtime.lan->game().local_seat).host;
         if (room)
             runtime.lan.reset();
         if (!room || !open_game_list(runtime))
             close_panel(runtime);
+        else if (guest && runtime.opponents && runtime.opponents->open("searchmessage"))
+            // The room the guest left is still open: the list shows it again.
+            runtime.searching = runtime.searched;
         return;
     }
     (void)end_launch(runtime);
