@@ -66,8 +66,8 @@ inline void check_classic_accent(const oa::ui::kit::Fonts& fonts) {
     }
 }
 
-/// Checks that every translation the catalogue holds is drawn in the game's
-/// font. A line with one letter the font lacks is drawn whole in another.
+/// Checks for whole lines that must switch fonts because a letter is missing.
+/// An individual symbol can still use the bundled face.
 ///
 /// @param fonts the fonts
 /// @param path the catalogue file
@@ -94,10 +94,10 @@ inline void check_classic_catalogue(const oa::ui::kit::Fonts& fonts, const char*
                 ))
                 continue;
             if (++other <= 5)
-                std::fprintf(stderr, "not in the game's font: %s\n", line.c_str());
+                std::fprintf(stderr, "whole line needs the bundled font: %s\n", line.c_str());
         }
     }
-    std::printf("game fonts: %zu lines, %zu drawn in another font\n", lines, other);
+    std::printf("game fonts: %zu lines, %zu whole-line fallbacks\n", lines, other);
     OA_CHECK(lines > 10000);
     OA_CHECK(other == 0);
 }

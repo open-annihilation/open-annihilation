@@ -493,6 +493,28 @@ kit::Fonts block_fonts() {
     return {font, font, {}, {}};
 }
 
+/// The second glyph covers the last point of the first with a zero-ink
+/// palette entry. Only the outer points survive the indexed raster.
+void overlapping_glyphs_leave_only_the_last_index() {
+    auto modern = bundled_fonts();
+    OA_CHECK(modern != nullptr);
+    if (!modern)
+        return;
+    auto game = block_fonts();
+    auto& font = game.regular.font;
+    font.word_after_height = 1;
+    font.glyphs['A'] = oa::formats::fnt::Glyph{2, 1, 0, 0, {1, 1}, {1, 1}};
+    font.glyphs['B'] = oa::formats::fnt::Glyph{2, 1, 1, 0, {0, 1}, {1, 1}};
+    Smooth smooth(60, 40, kOneAndAHalf, modern.get());
+    smooth.canvas.fonts = &game;
+    kit::box_text(
+        smooth.canvas, kit::FontRole::regular, "AB", {4, 6, 20, 8}, kit::Align::left, kInk
+    );
+    OA_CHECK(is(smooth.pixels, 6, 6, kInk));
+    OA_CHECK(paint::pixel_at(smooth.pixels, 8, 6).a == 0);
+    OA_CHECK(is(smooth.pixels, 9, 6, kInk));
+}
+
 /// At 150% the maker starts list_row_gap after the name in the game font.
 /// A name with spaces at either end draws as the trimmed name.
 void the_maker_starts_after_the_drawn_name_at_one_and_a_half() {
@@ -642,6 +664,7 @@ int main() {
     coverage_lands_on_the_canvass_own_pixels();
     components_draw_on_the_smooth_form();
     a_pill_is_smooth_at_one_and_a_half();
+    overlapping_glyphs_leave_only_the_last_index();
     the_maker_starts_after_the_drawn_name_at_one_and_a_half();
     maker_marks_are_smooth_at_one_and_a_half();
     return oa::test::check_exit_status();

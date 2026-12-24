@@ -1951,7 +1951,7 @@
 
 [A number key selects its group on its own.]
 	{
-	de=Eine Zifferntaste wählt ihre Gruppe von allein.;
+	de=Die Zifferntaste allein wählt die Gruppe aus.;
 	fr=Une touche numérique sélectionne son groupe toute seule.;
 	es=Una tecla numérica selecciona su grupo por sí sola.;
 	it=Un tasto numerico seleziona il suo gruppo da solo.;
@@ -2248,7 +2248,7 @@
 [After restoring this {device} from a backup, add the game files again.]
 	{
 	de=Wenn du dein {device} aus einer Sicherung wiederherstellst, füge die Spieldateien erneut hinzu.;
-	fr=Après la restauration de ce {device} depuis une sauvegarde, ajoute à nouveau les fichiers du jeu.;
+	fr=Après avoir restauré ton {device} à partir d'une sauvegarde, ajoute à nouveau les fichiers du jeu.;
 	es=Tras restaurar este {device} desde una copia de seguridad, añade de nuevo los archivos del juego.;
 	it=Dopo aver ripristinato questo {device} da un backup, aggiungi di nuovo i file di gioco.;
 	}
@@ -3111,7 +3111,7 @@
 
 [Camera Sharing]
 	{
-	de=Kamerateilen;
+	de=Kamera teilen;
 	fr=Partage de caméra;
 	es=Compartir cámara;
 	it=Condivisione della camera;
@@ -3607,7 +3607,7 @@
 
 [Commander Builder Limit]
 	{
-	de=Bauergrenze des Kommandanten;
+	de=Baugrenze für den Kommandanten;
 	fr=Limite de bâtisseurs du commandant;
 	es=Límite de constructores del comandante;
 	it=Limite di costruttori del comandante;
@@ -4439,7 +4439,7 @@
 
 [Downloads, then switches to it.]
 	{
-	de=Lädt herunter und wechselt dann dorthin.;
+	de=Lädt die Sprache herunter und aktiviert sie.;
 	fr=La langue sera activée après le téléchargement.;
 	es=Descarga y luego cambia a ello.;
 	it=Scarica, poi passa a quello.;
@@ -5159,7 +5159,7 @@
 
 [Full 3D in use: the processor places models.]
 	{
-	de=Voll-3D in Verwendung: der Prozessor platziert Modelle.;
+	de=Voll-3D aktiv. Der Prozessor platziert die Modelle.;
 	fr=3D complète en cours : le processeur place les modèles.;
 	es=3D completo en uso: el procesador coloca los modelos.;
 	it=3D completo in uso: il processore posiziona i modelli.;
@@ -5167,7 +5167,7 @@
 
 [Full 3D in use: the view cannot turn here.]
 	{
-	de=Voll-3D in Verwendung: die Ansicht lässt sich hier nicht drehen.;
+	de=Voll-3D aktiv. Die Ansicht lässt sich hier nicht drehen.;
 	fr=3D complète en cours : la vue ne peut pas tourner ici.;
 	es=3D completo en uso: la vista no puede girar aquí.;
 	it=3D completo in uso: qui la vista non può ruotare.;
@@ -5775,7 +5775,7 @@
 
 [Hardware 2D in use: the card lacks a 3D feature.]
 	{
-	de=Hardware-2D in Verwendung: Grafikkarte ohne 3D-Funktion.;
+	de=Hardware-2D aktiv. Der Grafikkarte fehlt eine 3D-Funktion.;
 	fr=2D matérielle en cours : fonction 3D absente de la carte.;
 	es=Hardware 2D en uso: a la tarjeta le falta una función 3D.;
 	it=Hardware 2D in uso: alla scheda manca una funzione 3D.;
@@ -5799,7 +5799,7 @@
 
 [Hardware 2D lets the card scale it evenly.]
 	{
-	de=Hardware-2D: die Grafikkarte skaliert gleichmäßig.;
+	de=Mit Hardware-2D skaliert die Grafikkarte gleichmäßig.;
 	fr=2D matérielle : mise à l'échelle uniforme par la carte.;
 	es=Hardware 2D: la tarjeta la escala uniformemente.;
 	it=Hardware 2D: la scheda la scala in modo uniforme.;
@@ -6856,7 +6856,7 @@
 [It scales evenly and smooths the zoomed-out view.]
 	{
 	de=Es skaliert gleichmäßig und glättet die herausgezoomte Ansicht.;
-	fr=La carte graphique met à l'échelle uniformément et lisse la vue éloignée.;
+	fr=La carte graphique ajuste uniformément l'échelle et lisse la vue éloignée.;
 	es=Escala de forma uniforme y suaviza la vista alejada.;
 	it=Scala in modo uniforme e smussa la vista allontanata.;
 	}
@@ -7751,7 +7751,7 @@
 
 [Lighter far units]
 	{
-	de=Leichtere ferne Einheiten;
+	de=Ferne Einheiten vereinfachen;
 	fr=Unités lointaines plus légères;
 	es=Unidades lejanas más ligeras;
 	it=Unità lontane più leggere;
@@ -9416,7 +9416,7 @@
 [OA restarts on {version}, with the settings it had. {current} won't be offered again until you choose it.]
 	{
 	de=OA startet neu mit {version} und den Einstellungen, die es hatte. {current} wird erst wieder angeboten, wenn du es wählst.;
-	fr=OA redémarre sur {version}, avec les réglages qu'il avait. {current} ne sera plus proposé tant que tu ne le choisiras pas.;
+	fr=OA redémarre sur {version} avec les réglages de cette version. La version {current} ne sera plus proposée tant que tu ne la choisiras pas.;
 	es=OA se reinicia en {version}, con los ajustes que tenía. {current} no se volverá a ofrecer hasta que lo elijas.;
 	it=OA si riavvia su {version}, con le impostazioni che aveva. {current} non verrà più offerto finché non lo scegli.;
 	}
@@ -10855,7 +10855,7 @@
 
 [Repair Finish Check]
 	{
-	de=Prüfung nach der Reparatur;
+	de=Prüfung auf Reparaturabschluss;
 	fr=Vérification de fin de réparation;
 	es=Comprobación al terminar la reparación;
 	it=Controllo a fine riparazione;
@@ -11991,7 +11991,7 @@
 
 [Stay on]
 	{
-	de=An bleiben;
+	de=Aktiv bleiben;
 	fr=Rester actif;
 	es=Seguir activo;
 	it=Resta attivo;
@@ -12024,7 +12024,7 @@
 [Steam Input is on: the trackpads and back grips reach the game as Steam's mouse and keys. Turn Steam Input off for Open Annihilation in Steam's controller settings to use them here.]
 	{
 	de=Steam Input ist an: die Trackpads und hinteren Griffe erreichen das Spiel als Maus und Tasten von Steam. Schalt Steam Input für Open Annihilation in den Controller-Einstellungen von Steam aus, um sie hier zu nutzen.;
-	fr=Steam Input est actif : les pavés et les poignées arrière arrivent au jeu comme la souris et les touches de Steam. Désactive Steam Input pour Open Annihilation dans les réglages de manette de Steam pour les utiliser ici.;
+	fr=Avec Steam Input, le jeu interprète les gestes sur les pavés et les pressions sur les poignées arrière comme des commandes de souris ou de clavier. Pour les utiliser ici, désactive Steam Input pour Open Annihilation dans les réglages de manette de Steam.;
 	es=Steam Input está activo: los trackpads y los agarres traseros llegan al juego como el ratón y las teclas de Steam. Apaga Steam Input para Open Annihilation en los ajustes de mando de Steam para usarlos aquí.;
 	it=Steam Input è attivo: i trackpad e le impugnature posteriori arrivano al gioco come mouse e tasti di Steam. Disattiva Steam Input per Open Annihilation nelle impostazioni controller di Steam per usarli qui.;
 	}
@@ -12079,7 +12079,7 @@
 
 [Structure Gift Rate Limit]
 	{
-	de=Limit für geschenkte Gebäude;
+	de=Gebäudegeschenke pro Zeitraum begrenzen;
 	fr=Limite du rythme de don de structures;
 	es=Límite del ritmo de regalo de estructuras;
 	it=Limite del ritmo di dono delle strutture;
@@ -12247,16 +12247,16 @@
 
 [Take Waits for Commander Deaths]
 	{
-	de=Nehmen wartet auf den Tod des Kommandanten;
-	fr=Prendre attend la mort du commandant;
+	de=.take wartet, solange Kommandanten sterben;
+	fr=.take bloqué pendant la mort des commandants;
 	es=Tomar espera la muerte del comandante;
 	it=Prendere aspetta la morte del comandante;
 	}
 
 [Take and Give Commands]
 	{
-	de=Nehmen- und Geben-Befehle;
-	fr=Commandes prendre et donner;
+	de=Befehle .take und .give;
+	fr=Commandes .take et .give;
 	es=Órdenes de tomar y dar;
 	it=Ordini di prendere e dare;
 	}
@@ -12663,7 +12663,7 @@
 
 [The download stopped: {reason}]
 	{
-	de=Der Download hat angehalten: {reason};
+	de=Download gestoppt: {reason};
 	fr=Le téléchargement s'est arrêté : {reason};
 	es=La descarga se detuvo: {reason};
 	it=Il download si è fermato: {reason};
@@ -13328,7 +13328,7 @@
 [The game's own text and unit names, where its data has them in the language. Most words in its pictures stay English.]
 	{
 	de=Spieltexte und Einheitennamen, soweit sie in dieser Sprache verfügbar sind. Die meisten Beschriftungen in Bildern bleiben auf Englisch.;
-	fr=Textes et noms d'unités selon les données du jeu. Les images restent souvent en anglais.;
+	fr=Textes et noms d'unités si disponibles. Dans les images, la plupart des mots restent en anglais.;
 	es=El texto del juego y los nombres de las unidades, si sus datos los tienen en este idioma. La mayoría de las palabras de sus imágenes siguen en inglés.;
 	it=Il testo del gioco e i nomi delle unità, se i suoi dati li hanno in questa lingua. La maggior parte delle parole nelle sue immagini resta in inglese.;
 	}
@@ -13736,7 +13736,7 @@
 [The system takes these file types from the app.]
 	{
 	de=Das System übernimmt diese Dateitypen von der App.;
-	fr=Le système prend ces types de fichiers dans l'app.;
+	fr=L'app indique au système les types de fichiers qu'elle peut ouvrir.;
 	es=El sistema toma estos tipos de archivo de la app.;
 	it=Il sistema prende questi tipi di file dall'app.;
 	}
@@ -13808,7 +13808,7 @@
 [The view stays on the map, as the game kept it. With more than the map in view, it is centred.]
 	{
 	de=Die Ansicht bleibt auf der Karte, wie das Spiel sie gehalten hat. Zeigt sie mehr als die Karte, wird sie zentriert.;
-	fr=La vue reste sur la carte, comme le jeu la gardait. Si elle montre plus que la carte, elle est centrée.;
+	fr=Comme dans le jeu d'origine, la vue reste sur la carte. Si la vue dépasse la carte, celle-ci reste centrée.;
 	es=La vista se queda en el mapa, como el juego la mantenía. Con más que el mapa en la vista, se centra.;
 	it=La vista resta sulla mappa, come il gioco la teneva. Con più della mappa nella vista, viene centrata.;
 	}
@@ -14440,7 +14440,7 @@
 [Turning the controller fine-tunes the pointer.]
 	{
 	de=Drehen des Controllers stimmt den Zeiger fein ab.;
-	fr=Tourner la manette affine le pointeur.;
+	fr=Tourne la manette pour ajuster la position du pointeur.;
 	es=Girar el mando afina el puntero.;
 	it=Ruotare il controller regola il puntatore con precisione.;
 	}
@@ -15111,8 +15111,8 @@
 
 [Vertical Launch Before Turret]
 	{
-	de=Senkrechter Start vor dem Turm;
-	fr=Lancement vertical avant la tourelle;
+	de=Vorrang für den Senkrechtstart;
+	fr=Priorité du tir vertical sur la tourelle;
 	es=Lanzamiento vertical antes de la torreta;
 	it=Lancio verticale prima della torretta;
 	}
@@ -16655,16 +16655,16 @@
 
 [macOS kept Open Annihilation as the opener of {types}. To choose another, select a {types} file in Finder, then File › Get Info › Open with › Change All.]
 	{
-	de=macOS hat Open Annihilation als Programm zum Öffnen von {types} behalten. Um ein anderes zu wählen, wähl eine {types}-Datei im Finder, dann Ablage › Informationen › Öffnen mit › Alle ändern.;
-	fr=macOS a gardé Open Annihilation comme ouvreur de {types}. Pour en choisir un autre, sélectionne un fichier {types} dans le Finder, puis Fichier › Lire les informations › Ouvrir avec › Tout modifier.;
+	de=macOS öffnet {types} weiterhin mit Open Annihilation. Um das zu ändern, wähle im Finder eine {types}-Datei und dann Ablage › Informationen › Öffnen mit › Alle ändern.;
+	fr=macOS ouvre toujours les fichiers {types} avec Open Annihilation. Pour changer d'app, sélectionne un fichier {types} dans le Finder, puis Fichier › Lire les informations › Ouvrir avec › Tout modifier.;
 	es=macOS mantuvo Open Annihilation como programa para abrir {types}. Para elegir otro, selecciona un archivo {types} en el Finder y luego Archivo › Obtener información › Abrir con › Cambiar todo.;
 	it=macOS ha tenuto Open Annihilation come programma per aprire {types}. Per sceglierne un altro, seleziona un file {types} nel Finder, poi Archivio › Ottieni informazioni › Apri con › Cambia tutto.;
 	}
 
 [macOS kept Open Annihilation as the opener of {types}. To choose another, select one of them in Finder, then File › Get Info › Open with › Change All.]
 	{
-	de=macOS hat Open Annihilation als Programm zum Öffnen von {types} behalten. Um ein anderes zu wählen, wähl eines davon im Finder, dann Ablage › Informationen › Öffnen mit › Alle ändern.;
-	fr=macOS a gardé Open Annihilation comme ouvreur de {types}. Pour en choisir un autre, sélectionne l'un d'eux dans le Finder, puis Fichier › Lire les informations › Ouvrir avec › Tout modifier.;
+	de=macOS öffnet {types} weiterhin mit Open Annihilation. Um das zu ändern, wähle im Finder eine solche Datei und dann Ablage › Informationen › Öffnen mit › Alle ändern.;
+	fr=macOS ouvre toujours les fichiers {types} avec Open Annihilation. Pour changer d'app, sélectionne l'un de ces fichiers dans le Finder, puis Fichier › Lire les informations › Ouvrir avec › Tout modifier.;
 	es=macOS mantuvo Open Annihilation como programa para abrir {types}. Para elegir otro, selecciona uno de ellos en el Finder y luego Archivo › Obtener información › Abrir con › Cambiar todo.;
 	it=macOS ha tenuto Open Annihilation come programma per aprire {types}. Per sceglierne un altro, selezionane uno nel Finder, poi Archivio › Ottieni informazioni › Apri con › Cambia tutto.;
 	}
@@ -19112,7 +19112,7 @@
 [{version} is out · Stable · checked {when}]
 	{
 	de={version} ist da · Stabil · geprüft {when};
-	fr={version} est sorti · Stable · vérifié {when};
+	fr={version} disponible · Stable · vérifié {when};
 	es={version} ya está · Estable · comprobado {when};
 	it={version} è uscito · Stabile · controllato {when};
 	}
@@ -19120,7 +19120,7 @@
 [{version} is ready · {size} downloaded]
 	{
 	de={version} ist bereit · {size} heruntergeladen;
-	fr={version} est prêt · {size} téléchargés;
+	fr={version} prête · téléchargement terminé ({size});
 	es={version} está listo · {size} descargados;
 	it={version} è pronto · {size} scaricati;
 	}
@@ -19128,7 +19128,7 @@
 [{version} ready]
 	{
 	de={version} bereit;
-	fr={version} prêt;
+	fr={version} prête;
 	es={version} listo;
 	it={version} pronto;
 	}
@@ -19776,7 +19776,7 @@
 [Drag threshold]
 	{
 	de=Ziehgrenze;
-	fr=Seuil de glisser;
+	fr=Seuil de glissement;
 	es=Umbral de arrastre;
 	it=Soglia di trascinamento;
 	}
@@ -19920,7 +19920,7 @@
 [Self-destruct, surrender and quitting need a long press. A ring fills as you hold.]
 	{
 	de=Selbstzerstörung, Aufgabe und Beenden brauchen ein langes Halten. Ein Ring füllt sich, während du hältst.;
-	fr=L'autodestruction, l'abandon et la sortie du jeu demandent un appui long. Un anneau se remplit pendant que tu maintiens.;
+	fr=L'autodestruction, l'abandon et la sortie du jeu demandent un appui long. Un anneau se remplit pendant l'appui.;
 	es=La autodestrucción, la rendición y salir necesitan una pulsación larga. Un anillo se llena mientras mantienes.;
 	it=L'autodistruzione, la resa e l'uscita chiedono una pressione lunga. Un anello si riempie mentre tieni premuto.;
 	}
@@ -21582,8 +21582,8 @@
 
 [{chord} counted.]
 	{
-	de={chord} zählte.;
-	fr={chord} a compté.;
+	de={chord} erkannt.;
+	fr=Le jeu a enregistré {chord}.;
 	es={chord} contó.;
 	it={chord} ha contato.;
 	}
@@ -21591,7 +21591,7 @@
 [{chord} counted, then {keys} let go.]
 	{
 	de={chord} erkannt, dann {keys} losgelassen.;
-	fr={chord} a compté, puis {keys} a été relâché.;
+	fr=Le jeu a enregistré {chord}, puis a relâché {keys}.;
 	es={chord} contó y luego se soltó {keys}.;
 	it={chord} ha contato, poi {keys} è stato rilasciato.;
 	}
@@ -31564,8 +31564,8 @@
 
 [Pages only]
 	{
-	de=Nur Seiten;
-	fr=Pages seulement;
+	de=Nur Rufe;
+	fr=Appels seuls;
 	es=Solo páginas;
 	it=Solo pagine;
 	}
@@ -31612,15 +31612,15 @@
 
 [Chat lines and whispers, pages only, or neither.]
 	{
-	de=Chatzeilen und Flüstern, nur Seiten, oder keins von beiden.;
-	fr=Lignes de chat et chuchotements, les pages seulement, ou aucun des deux.;
+	de=Alle Chatnachrichten samt Flüstern, nur Rufe anderer Spieler (Page) oder nichts vorlesen.;
+	fr=Lire tout le chat, y compris les chuchotements, seulement les appels des autres joueurs (Page) ou rien.;
 	es=Líneas de chat y susurros, solo páginas, o ninguno.;
 	it=Righe di chat e sussurri, solo pagine, o nessuno dei due.;
 	}
 
 [A player joining or leaving the battle room, and a change of ready, side, colour, team, map or option.]
 	{
-	de=Wenn ein Spieler den Kampfraum betritt oder verlässt oder Bereit, Seite, Farbe, Team, Karte oder eine Option ändert.;
+	de=Wenn jemand den Kampfraum betritt oder verlässt oder sich Bereitschaft, Seite, Farbe, Team, Karte oder eine Option ändern.;
 	fr=Quand un joueur entre dans la salle de bataille ou en sort, et quand l'état prêt, le camp, la couleur, l'équipe, la carte ou une option change.;
 	es=Un jugador que entra o sale de la sala de batalla, y un cambio de listo, bando, color, equipo, mapa u opción.;
 	it=Un giocatore che entra o esce dalla stanza di battaglia, e un cambio di pronto, fazione, colore, squadra, mappa o opzione.;

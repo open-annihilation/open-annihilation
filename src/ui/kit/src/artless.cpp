@@ -3,6 +3,8 @@
 
 #include "oa/ui/kit/artless.hpp"
 
+#include "glyphs.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -19,15 +21,6 @@ namespace {
 
 /// The first byte a font draws or advances over; lower bytes are skipped.
 constexpr unsigned char first_printable = 0x20;
-
-/// A rectangle in source pixels with 64-bit edges: left and top inclusive,
-/// right and bottom exclusive.
-struct Span64 {
-    int64_t left{};   ///< first column
-    int64_t top{};    ///< first row
-    int64_t right{};  ///< column after the last
-    int64_t bottom{}; ///< row after the last
-};
 
 /// Divides, rounding towards negative infinity.
 ///
@@ -121,6 +114,26 @@ int32_t draw_glyphs(
     int32_t y,
     Rgb color
 ) {
+    const Span64 shown =
+        placement.scale >= 1 && whole(surface) ? visible_source(surface, placement) : Span64{};
+    return raster_glyphs(
+        shown, font, ink, text, x, y, [&](const SourceRect& point, uint32_t share) {
+            blend_source_rect(surface, placement, point, color, share);
+        }
+    );
+}
+
+} // namespace
+
+int32_t raster_glyphs(
+    const Span64& shown,
+    const oa::formats::fnt::Font& font,
+    const GlyphInk* ink,
+    std::string_view text,
+    int32_t x,
+    int32_t y,
+    const std::function<void(const SourceRect&, uint32_t)>& blend
+) {
     // Bound the glyphs' pixels as raster_text places them, then only the part
     // the surface shows.
     Span64 box{
@@ -129,6 +142,7 @@ int32_t draw_glyphs(
         std::numeric_limits<int64_t>::min(),
         std::numeric_limits<int64_t>::min(),
     };
+    const int64_t row_origin = int64_t{y} - oa::formats::fnt::row_lift(font);
     int64_t pen = x;
     for (const unsigned char byte : text) {
         if (byte < first_printable || !font.glyphs[byte])
@@ -136,7 +150,7 @@ int32_t draw_glyphs(
         const auto& glyph = *font.glyphs[byte];
         if (byte != first_printable && glyph.width != 0 && glyph.height != 0) {
             const int64_t left = pen - glyph.origin_x;
-            const int64_t top = int64_t{y} - glyph.origin_y;
+            const int64_t top = row_origin - glyph.origin_y;
             box.left = std::min(box.left, left);
             box.top = std::min(box.top, top);
             box.right = std::max(box.right, left + glyph.width);
@@ -145,9 +159,6 @@ int32_t draw_glyphs(
         pen += glyph.width;
     }
     const int32_t end = clamp_to_int32(pen);
-    if (placement.scale < 1 || !whole(surface))
-        return end;
-    const Span64 shown = visible_source(surface, placement);
     box.left = std::max(box.left, shown.left);
     box.top = std::max(box.top, shown.top);
     box.right = std::min(box.right, shown.right);
@@ -176,19 +187,18 @@ int32_t draw_glyphs(
             const uint32_t share = ink == nullptr ? blend_opaque : (*ink)[indices[at]];
             if (share == 0)
                 continue;
-            blend_source_rect(
-                surface,
-                placement,
+            blend(
                 {static_cast<int32_t>(box.left + column),
                  static_cast<int32_t>(box.top + row),
                  1,
                  1},
-                color,
                 share
             );
         }
     return end;
 }
+
+namespace {
 
 /// Turns a picture drawn as rows of '#' (drawn) and '.' (not) into a mark's bytes.
 ///

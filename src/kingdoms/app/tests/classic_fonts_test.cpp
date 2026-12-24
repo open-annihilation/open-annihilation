@@ -3,19 +3,21 @@
 
 // The installed game's two fonts in the interface's Classic look: a word
 // stands in the middle of its box, the package count on the main menu's
-// Library button is whole inside its badge, and every line of the shipped
-// catalogue is drawn whole in the game's font.
+// Library button is whole inside its badge, and mixed lines give punctuation from
+// the bundled font its own space.
 //
 // The command line names the catalogue file.
 
 #include "classic_fonts.hpp"
 
 #include "oa/formats/hpi.hpp"
+#include "oa/present/game_text.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/classic_catalogue.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/components.hpp"
+#include "oa/ui/paint/painter.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -23,6 +25,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -61,6 +64,70 @@ void a_capital_stands_in_the_middle(const kit::Fonts& fonts, kit::FontRole role,
     if (std::abs(first - below) > 1) {
         std::fprintf(stderr, "%s font: %d rows above H, %d below\n", name, first, below);
         OA_CHECK(false);
+    }
+}
+
+/// In the Library's German no-results message the game draws the S of
+/// „See“. The opening quote takes its advance from the bundled face.
+void the_letter_clears_the_quote(const kit::Fonts& fonts) {
+    namespace paint = oa::ui::paint;
+    namespace text = oa::platform::text_font;
+    OA_CHECK(!oa::present::modern_text_advance("„", oa::present::TextFace::message, 1, 100));
+    auto modern = text::FontStack::open(text::bundled_font_directory());
+    OA_CHECK(modern != nullptr);
+    if (!modern)
+        return;
+    for (const auto role : {kit::FontRole::regular, kit::FontRole::small}) {
+        const bool small = role == kit::FontRole::small;
+        const auto& face = small ? fonts.small : fonts.regular;
+        const auto& letter = face.font.glyphs['S'];
+        OA_CHECK(letter.has_value());
+        if (!letter)
+            continue;
+        const int32_t pixels = paint::text_width(*modern, "„", small ? 15 : 18, !small);
+        OA_CHECK(pixels > 0);
+        const int32_t quote = (pixels * 2 + 2) / 3;
+        const int32_t width = quote + letter->width;
+        constexpr kit::Rect box{4, 4, 48, 24};
+        const auto draw = [&](std::string_view line, kit::Align align, int32_t tracking) {
+            auto image = paint::make_canvas(84, 48);
+            paint::Painter painter(image);
+            kit::Canvas canvas{};
+            canvas.fonts = &fonts;
+            canvas.smooth.painter = &painter;
+            canvas.smooth.fonts = modern.get();
+            canvas.smooth.scale_percent = 150;
+            OA_CHECK(kit::measure_text(canvas, role, "„S") == width);
+            OA_CHECK(
+                kit::measure_text(
+                    canvas, small ? kit::TextLevel::small : kit::TextLevel::label, "„S"
+                ) == width
+            );
+            kit::box_text(canvas, role, line, box, align, kit::colour::text, tracking);
+            return image;
+        };
+        const auto isolated = draw("S", kit::Align::right, 0);
+        for (const int32_t gap : {0, 2}) {
+            const auto line = draw("„S", kit::Align::right, gap);
+            const int32_t start = box.x + box.width - width - gap;
+            const int32_t after = (start * 3 + 1) / 2 + pixels;
+            int32_t punctuation = 0;
+            int32_t letters = 0;
+            bool matches = true;
+            for (int y = 0; y < line.height; ++y)
+                for (int x = 0; x < line.width; ++x) {
+                    const auto actual = paint::pixel_at(line, x, y);
+                    if (x < after)
+                        punctuation += actual.a != 0;
+                    else {
+                        matches = matches && actual == paint::pixel_at(isolated, x, y);
+                        letters += actual.a != 0;
+                    }
+                }
+            OA_CHECK(punctuation > 0);
+            OA_CHECK(letters > 0);
+            OA_CHECK(matches);
+        }
     }
 }
 
@@ -118,6 +185,7 @@ int main(int argc, char** argv) {
             a_count_is_whole(*fonts, static_cast<std::size_t>(count));
         oa::test::check_classic_catalogue(*fonts, argv[1]);
         oa::test::check_classic_accent(*fonts);
+        the_letter_clears_the_quote(*fonts);
     }
     return oa::test::check_exit_status();
 }

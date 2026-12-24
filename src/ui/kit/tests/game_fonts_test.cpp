@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The installed game's two fonts as the Classic look draws the engine's own
-// words in them: every line of the shipped catalogue is drawn whole in the
-// game's font, in German, French, Spanish and Italian, a made capital is its
+// words in them: no catalogue line needs whole-line fallback for a missing
+// letter in German, French, Spanish or Italian, a made capital is its
 // letter under its mark, and the dots of the small font's umlauts stand on
 // their letters.
 //

@@ -14,6 +14,7 @@
 #include "oa/ui/kit/artless.hpp"
 #include "oa/ui/paint/painter.hpp"
 
+#include "glyphs.hpp"
 #include "kept_coverage.hpp"
 
 #include <algorithm>
@@ -23,7 +24,9 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::ui::kit {
@@ -366,9 +369,67 @@ void smooth_text_face(
     }
 }
 
-/// Draws Classic at a fractional scale. Each covered point of the game's
-/// letter fills the pixels between its rounded edges, as a one-bit mark does.
-/// A missing symbol uses the smooth face only for its own run.
+/// Measures the bundled face at the pixel size and spacing smooth_text_face
+/// draws. Round up to whole points so the next run clears the last pixel.
+///
+/// @param canvas the smooth canvas
+/// @param face the bundled size and weight
+/// @param text the UTF-8 run
+/// @param tracking extra points between characters
+/// @return the advance in points
+int32_t
+smooth_width(const Canvas& canvas, SmoothFace face, std::string_view text, int32_t tracking) {
+    const int32_t spacing = tracking == 0 ? 0 : pixel_length(canvas, tracking);
+    const int32_t pixels = tracked_line_width(*canvas.smooth.fonts, text, face, spacing);
+    const int32_t percent = std::max(canvas.smooth.scale_percent, int32_t{1});
+    return (pixels * 100 + percent - 1) / percent;
+}
+
+/// One font's part of a Classic line, placed in points.
+struct ClassicRun {
+    present::TextRun run;
+    int32_t pen{};
+    int32_t width{};
+};
+
+/// The line after substitutions and its advances in the two faces.
+struct ClassicLine {
+    std::string shown;
+    std::vector<ClassicRun> runs;
+    int32_t width{};
+};
+
+/// Lays out a fractional Classic line for both measurement and drawing.
+/// Game runs have one byte per glyph. The bundled face reads UTF-8 and
+/// needs no game text hooks, which Kingdoms leaves unset.
+///
+/// @param canvas the smooth canvas
+/// @param role the Classic face
+/// @param text the UTF-8 line
+/// @param tracking extra points between characters
+/// @return the positioned runs and total advance
+ClassicLine
+classic_line(const Canvas& canvas, FontRole role, std::string_view text, int32_t tracking) {
+    const Fonts& fonts = *canvas.fonts;
+    const auto& face = role == FontRole::small ? fonts.small : fonts.regular;
+    const auto& characters =
+        role == FontRole::small ? fonts.small_characters : fonts.regular_characters;
+    ClassicLine line;
+    line.shown = with_stand_ins(fonts, role, text);
+    for (auto& run : present::split_text(line.shown, characters)) {
+        if (!line.runs.empty())
+            line.width += tracking;
+        const int32_t width =
+            run.modern ? smooth_width(canvas, smooth_face(canvas, role), run.text, tracking)
+                       : renderer::text_width(face, run.text) +
+                             tracking * (static_cast<int32_t>(run.text.size()) - 1);
+        line.runs.push_back({std::move(run), line.width, width});
+        line.width += width;
+    }
+    return line;
+}
+
+/// Draws each point of the shared game raster between its rounded edges.
 void classic_smooth_text(
     const Canvas& canvas,
     FontRole role,
@@ -378,70 +439,66 @@ void classic_smooth_text(
     Colour ink,
     int32_t tracking
 ) {
-    const Fonts& fonts = *canvas.fonts;
-    const auto& face = role == FontRole::small ? fonts.small : fonts.regular;
-    const auto& characters =
-        role == FontRole::small ? fonts.small_characters : fonts.regular_characters;
-    const std::string shown = with_stand_ins(fonts, role, text);
-    const auto runs = present::split_text(shown, characters);
-    if (runs.empty())
+    const auto line = classic_line(canvas, role, text, tracking);
+    if (line.runs.empty())
         return;
-    if (runs.size() == 1 && runs.front().modern) {
-        smooth_text_face(canvas, smooth_face(canvas, role), text, box, align, ink, tracking);
-        return;
-    }
-    const int32_t width = tracked_width(fonts, role, shown, tracking);
-    int32_t pen = box.x;
+    int32_t left = box.x;
     if (align == Align::centre)
-        pen += (box.width - width) / 2;
+        left += (box.width - line.width) / 2;
     else if (align == Align::right)
-        pen += box.width - width;
+        left += box.width - line.width;
+    const auto& face = role == FontRole::small ? canvas.fonts->small : canvas.fonts->regular;
     const int32_t height = face.font.nominal_height;
     const int32_t top = box.y + (box.height - height) / 2;
-    const int32_t row = top - 1 - formats::fnt::row_lift(face.font);
-    const auto line = pixels_of(canvas, {pen, top, width, height});
+    const auto bounds = pixels_of(canvas, {left, top, line.width, height});
     note_smooth_line(
-        canvas, shown, pixels_of(canvas, box), line.x, line.width, line.y + line.height, line.height
+        canvas,
+        line.shown,
+        pixels_of(canvas, box),
+        bounds.x,
+        bounds.width,
+        bounds.y + bounds.height,
+        bounds.height
     );
-    for (const auto& run : runs) {
+    const auto* painter = painter_of(canvas);
+    if (!painter)
+        return;
+    // Allow a point on each side for rounded edges. The painter clips
+    // the final blocks to the pixel.
+    const auto clip = painter->clip();
+    const auto& smooth = canvas.smooth;
+    const auto first = to_points({clip.x, clip.y}, smooth.scale_percent);
+    const auto last = to_points({clip.x + clip.width, clip.y + clip.height}, smooth.scale_percent);
+    const renderer::Span64 visible{
+        int64_t{first.x} - smooth.origin.x - 1,
+        int64_t{first.y} - smooth.origin.y - 1,
+        int64_t{last.x} - smooth.origin.x + 1,
+        int64_t{last.y} - smooth.origin.y + 1
+    };
+    const auto blend = [&](const renderer::SourceRect& point, uint32_t share) {
+        blend_rect(canvas, {point.x, point.y, point.width, point.height}, ink, share);
+    };
+    for (const auto& [run, offset, width] : line.runs) {
+        int32_t pen = left + offset;
         if (run.modern) {
-            const int32_t span = tracked_width(fonts, role, run.text, tracking);
             smooth_text_face(
                 canvas,
                 smooth_face(canvas, role),
                 run.text,
-                {pen, box.y, span, box.height},
+                {pen, box.y, width, box.height},
                 Align::left,
                 ink,
                 tracking,
                 false
             );
-            pen += span + tracking;
-            continue;
-        }
-        for (const unsigned char byte : run.text) {
-            const auto& glyph = face.font.glyphs[byte];
-            if (!glyph)
-                continue;
-            if (byte != ' ' && glyph->width != 0 &&
-                glyph->coverage.size() == glyph->pixels.size()) {
-                const int32_t x = pen - glyph->origin_x;
-                const int32_t y = row - glyph->origin_y;
-                for (std::size_t i = 0; i < glyph->coverage.size(); ++i) {
-                    if (!glyph->coverage[i] || !face.ink[glyph->pixels[i]])
-                        continue;
-                    blend_rect(
-                        canvas,
-                        {x + static_cast<int32_t>(i % glyph->width),
-                         y + static_cast<int32_t>(i / glyph->width),
-                         1,
-                         1},
-                        ink,
-                        face.ink[glyph->pixels[i]]
-                    );
-                }
-            }
-            pen += glyph->width + tracking;
+        } else if (tracking == 0) {
+            renderer::raster_glyphs(visible, face.font, &face.ink, run.text, pen, top - 1, blend);
+        } else {
+            for (const char& byte : run.text)
+                pen = renderer::raster_glyphs(
+                          visible, face.font, &face.ink, {&byte, 1}, pen, top - 1, blend
+                      ) +
+                      tracking;
         }
     }
 }
@@ -1097,35 +1154,29 @@ void box_text(
     );
 }
 
-int32_t measure_text(const Canvas& canvas, FontRole role, std::string_view text) {
+int32_t measure_text(const Canvas& canvas, FontRole role, std::string_view text, int32_t tracking) {
     if (is_smooth(canvas)) {
         if (canvas.smooth.fonts == nullptr || text.empty())
             return 0;
-        // The modern look measures in points at every scale.
-        if (modern_canvas(canvas) || classic_canvas(canvas, role))
-            return text_width(*canvas.fonts, role, text);
-        const SmoothFace face = smooth_face(canvas, role);
-        const int32_t pixels =
-            paint::text_width(*canvas.smooth.fonts, text, face.pixel_size, face.bold);
-        const int32_t percent = std::max(canvas.smooth.scale_percent, int32_t{1});
-        return (pixels * 100 + percent - 1) / percent;
+        if (classic_canvas(canvas, role))
+            return classic_line(canvas, role, text, tracking).width;
+        if (!modern_canvas(canvas))
+            return smooth_width(canvas, smooth_face(canvas, role), text, tracking);
     }
     if (canvas.fonts == nullptr)
         return 0;
-    return text_width(*canvas.fonts, role, text);
+    return tracking == 0 ? text_width(*canvas.fonts, role, text)
+                         : tracked_width(*canvas.fonts, role, text, tracking);
 }
 
 int32_t measure_text(const Canvas& canvas, TextLevel level, std::string_view text) {
     if (is_smooth(canvas)) {
         if (canvas.smooth.fonts == nullptr || text.empty())
             return 0;
-        if (modern_canvas(canvas) || classic_canvas(canvas, classic_font(level)))
-            return text_width(*canvas.fonts, level, text);
-        const SmoothFace face = smooth_level_face(canvas, level);
-        const int32_t pixels =
-            paint::text_width(*canvas.smooth.fonts, text, face.pixel_size, face.bold);
-        const int32_t percent = std::max(canvas.smooth.scale_percent, int32_t{1});
-        return (pixels * 100 + percent - 1) / percent;
+        if (classic_canvas(canvas, classic_font(level)))
+            return measure_text(canvas, classic_font(level), text);
+        if (!modern_canvas(canvas))
+            return smooth_width(canvas, smooth_level_face(canvas, level), text, 0);
     }
     if (canvas.fonts == nullptr)
         return 0;

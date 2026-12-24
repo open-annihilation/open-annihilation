@@ -37,38 +37,6 @@ bool drawable(const Canvas& canvas) noexcept {
     return can_draw(canvas);
 }
 
-/// A smooth line's width, in points, with the header's tracking. A canvas without
-/// game fonts uses the smooth face, measured at its own scale.
-///
-/// @param canvas a smooth canvas
-/// @param text the line
-/// @param tracking extra points after each character but the last
-/// @return the width; 0 when the modern fonts are not open
-int32_t smooth_header_width(const Canvas& canvas, std::string_view text, int32_t tracking) {
-    if (text.empty() || canvas.smooth.fonts == nullptr)
-        return 0;
-    // The modern look measures in points at every scale, a tracked line in
-    // its tracked type.
-    if (canvas.fonts != nullptr &&
-        (modern_look(*canvas.fonts) || canvas.fonts->regular.font.nominal_height != 0))
-        return tracked_width(*canvas.fonts, FontRole::regular, text, tracking);
-    if (tracking == 0)
-        return measure_text(canvas, FontRole::regular, text);
-    int32_t width = 0;
-    bool any = false;
-    for (std::size_t at = 0; at < text.size();) {
-        const std::size_t bytes = character_bytes(text.substr(at));
-        if (bytes == 0)
-            break;
-        if (any)
-            width += tracking;
-        width += measure_text(canvas, FontRole::regular, text.substr(at, bytes));
-        any = true;
-        at += bytes;
-    }
-    return width;
-}
-
 /// The title's right column on a crisp canvas: the wider of the columns kept
 /// for it and the width it is drawn at, in the game's font or in the modern
 /// one that stands in for it wholly. A smooth canvas is measured apart from
@@ -154,9 +122,7 @@ void draw_header(const Canvas& canvas, const HeaderLook& look) {
     const bool smooth = canvas.smooth.painter != nullptr;
     const bool measured = smooth || (canvas.fonts != nullptr && modern_look(*canvas.fonts));
     const auto drawn_width = [&canvas, &look](std::string_view text) {
-        if (canvas.fonts != nullptr && modern_look(*canvas.fonts))
-            return tracked_width(*canvas.fonts, FontRole::regular, text, look.tracking);
-        return smooth_header_width(canvas, text, look.tracking);
+        return measure_text(canvas, FontRole::regular, text, look.tracking);
     };
     const int32_t title_span =
         measured ? std::max(look.title_width, drawn_width(look.title)) : look.title_width;

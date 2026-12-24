@@ -314,6 +314,20 @@ void settings_words_say_what_they_do(const std::filesystem::path& catalogue_path
     constexpr std::array expected{
         Expected{"de", "Restore defaults", "Standardwerte"},
         Expected{"de", "Reset", "Zurücksetzen"},
+        Expected{"de", "Pages only", "Nur Rufe"},
+        Expected{"fr", "Pages only", "Appels seuls"},
+        Expected{
+            "de",
+            "Chat lines and whispers, pages only, or neither.",
+            "Alle Chatnachrichten samt Flüstern, nur Rufe anderer Spieler (Page) oder nichts "
+            "vorlesen."
+        },
+        Expected{
+            "fr",
+            "Chat lines and whispers, pages only, or neither.",
+            "Lire tout le chat, y compris les chuchotements, seulement les appels des autres "
+            "joueurs (Page) ou rien."
+        },
         Expected{"de", "Desktop", "Desktop"},
         Expected{
             "fr",

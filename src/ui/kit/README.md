@@ -724,8 +724,10 @@ fonts draw those characters instead. Before that it makes the seventeen
 letters of French, Italian and their neighbours the fonts lack, such as
 À, È and Ê, from the bare letter and another letter's mark, and makes the
 crosses high over the small font's umlauts two dots on their letters.
-`with_stand_ins` writes œ as "oe". Every line of the shipped catalogue is
-so drawn whole in the game's font (`ui-kit-game-fonts-data`).
+`with_stand_ins` writes œ as "oe". No shipped line needs whole-line
+fallback for a missing letter (`ui-kit-game-fonts-data`). Individual
+symbols such as German quotation marks may use the bundled font. At
+fractional scales their advance comes from that face at its drawn size.
 
 The placement rules in `oa/ui/kit/menu_buttons.hpp` put Library and
 Settings together on either game's main menu. The two 48-pixel squares

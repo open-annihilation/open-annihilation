@@ -293,10 +293,11 @@ void box_text(
 /// @param canvas the canvas
 /// @param role which font
 /// @param text the text, in UTF-8
-/// @return the width, in points, on the smooth form its pixels at its
-///     size over the scale when game fonts are missing, otherwise its measure
-///     in points (text_width); 0 without fonts
-[[nodiscard]] int32_t measure_text(const Canvas& canvas, FontRole role, std::string_view text);
+/// @param tracking extra points between characters
+/// @return width in points, including the scaled width of each bundled
+///     font run on a smooth Classic canvas, or zero without fonts
+[[nodiscard]] int32_t
+measure_text(const Canvas& canvas, FontRole role, std::string_view text, int32_t tracking = 0);
 
 /// Returns a line of text's width at a level of the type scale as the canvas
 /// draws it.
