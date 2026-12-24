@@ -55,25 +55,27 @@ void reach_turned_view(Setup& active) {
             bounds
         ))
         return;
-    // The bounds count from the map's corner; the area counts from the view.
-    bounds.min_x -= static_cast<float>(active.game.view_x);
-    bounds.max_x -= static_cast<float>(active.game.view_x);
-    bounds.min_y -= static_cast<float>(active.game.view_y);
-    bounds.max_y -= static_cast<float>(active.game.view_y);
+    // Intersect the projected bounds with the map before rounding outwards.
+    // Keep room for models overhanging the edge and the classic window.
     constexpr int32_t force_top = 96;
-    const auto side = [](float near_edge, float far_edge, float span, int32_t forced) {
-        constexpr int32_t cap = 1024;
-        const int32_t before = std::max(forced, static_cast<int32_t>(std::floor(0.F - near_edge)));
-        const int32_t after =
-            std::max(int32_t{0}, static_cast<int32_t>(std::ceil(far_edge - span)));
-        return std::pair<int32_t, int32_t>{
-            std::clamp(before, int32_t{0}, cap), std::clamp(after, int32_t{0}, cap)
-        };
+    const auto side = [&](float near_edge,
+                          float far_edge,
+                          int32_t origin,
+                          int32_t span,
+                          int32_t cells,
+                          int32_t forced) {
+        constexpr int32_t cell = 16;
+        const float end = static_cast<float>(cells * cell) + tall_margin;
+        const auto first =
+            static_cast<int32_t>(std::floor(std::clamp(near_edge, -tall_margin, end)));
+        const auto last = static_cast<int32_t>(std::ceil(std::clamp(far_edge, -tall_margin, end)));
+        return std::pair{std::max(forced, origin - first), std::max(0, last - origin - span)};
     };
+    const auto& game = active.game;
     const auto [extra_left, extra_right] =
-        side(bounds.min_x, bounds.max_x, static_cast<float>(width), 0);
+        side(bounds.min_x, bounds.max_x, game.view_x, width, game.map_tiles_x, 0);
     const auto [extra_top, extra_bottom] =
-        side(bounds.min_y, bounds.max_y, static_cast<float>(height), force_top);
+        side(bounds.min_y, bounds.max_y, game.view_y, height, game.map_tiles_y, force_top);
     active.turned_reach = present::core::PictureRect{
         box.x1 - extra_left, box.y1 - extra_top, box.x2 + extra_right, box.y2 + extra_bottom
     };
@@ -99,10 +101,22 @@ bool widen_turned_list(Setup& active, ui::hud::BattleView& view) {
         active.sight.buffers,
         active.hot
     );
+    // Keep the classic window and its margins. Give every extra row a
+    // separate bucket, including those below the window. The match's view
+    // and its sort dimensions stay unchanged.
     constexpr int32_t cell = 16;
-    constexpr int32_t row_margin = 32 * cell;
-    const int32_t past = std::max(int32_t{0}, box.y1 - reach.y1 - row_margin);
-    view.turned_rows = std::min(int32_t{64}, (past + cell - 1) / cell);
+    const auto cells = [](int32_t pixels) { return (pixels + cell - 1) / cell; };
+    view.turned_rows = cells(box.y1 - reach.y1);
+    const int32_t rows = view.rows.rows + view.turned_rows + cells(reach.y2 - box.y2);
+    const int32_t columns = view.rows.columns + cells(box.x1 - reach.x1) + cells(reach.x2 - box.x2);
+    auto& terrain = active.terrain;
+    const auto count = static_cast<std::size_t>(rows);
+    terrain.sort_indices.resize(count);
+    terrain.sort_counts.resize(count);
+    terrain.sort_units.resize(count * static_cast<std::size_t>(columns));
+    view.rows = {
+        columns, rows, view.rows.base, terrain.sort_units, terrain.sort_indices, terrain.sort_counts
+    };
     view.feature_reach = present::core::PictureRect{
         active.game.view_x + reach.x1 - box.x1,
         active.game.view_y + reach.y1 - box.y1,

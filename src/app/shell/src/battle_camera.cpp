@@ -38,6 +38,11 @@ constexpr float kFirstZoomStep = 1.0F / 120.0F;
 /// to take the target: a ten-thousandth of the zoom.
 constexpr double kZoomArrival = 1.0e-4;
 
+/// Stay below a tenth of the remaining distance even on a late frame.
+constexpr double kOverviewStep = 0.095;
+/// At the largest map size this leaves less than half a screen pixel.
+constexpr double kOverviewArrival = 0.00001;
+
 /// The farthest the view's exact place goes from the map's corner, in map
 /// pixels, whatever moves it: far past any map, and well within a camera's
 /// whole map pixels.
@@ -240,6 +245,7 @@ void BattleCamera::start_battle() {
     state_->zoom_target = kDefaultBattlefieldZoom;
     state_->zoom_focus = {};
     state_->zoom_wheel = {};
+    state_->minimap_target.reset();
     state_->zoom_clock_valid = false;
     state_->exact_view = {};
     state_->view_hold = {};
@@ -375,6 +381,7 @@ void BattleCamera::put_exact(double x, double z) {
     // A held picture keeps the camera where it was copied.
     if (held())
         return;
+    state_->minimap_target.reset();
     x = std::clamp(x, -kFarthestViewPlace, kFarthestViewPlace);
     z = std::clamp(z, -kFarthestViewPlace, kFarthestViewPlace);
     // A view drawn between map pixels is drawn at the screen pixel nearest
@@ -547,6 +554,7 @@ void BattleCamera::put_camera(int32_t x, int32_t z, uint32_t flags, bool followe
     // A held picture keeps the camera.
     if (held())
         return;
+    state_->minimap_target.reset();
     // A jump is held by the limits alone. The camera the frames take is the
     // whole map pixel held_camera keeps inside them, the same one a frame
     // draws when no earlier view widens the span.
@@ -570,6 +578,18 @@ void BattleCamera::put_camera(int32_t x, int32_t z, uint32_t flags, bool followe
 
 void BattleCamera::set_position(int32_t x, int32_t z, uint32_t flags) {
     put_camera(x, z, flags, false);
+}
+
+void BattleCamera::move_from_minimap(int32_t x, int32_t z, uint32_t flags) {
+    if (held())
+        return;
+    if (state_->settings.max_zoom_out != choices::ZoomOutLimit::whole_map ||
+        state_->zoom != zoom_range()[0] || state_->zoom >= kDefaultBattlefieldZoom) {
+        set_position(x, z, flags);
+        return;
+    }
+    state_->camera_flags = flags;
+    state_->minimap_target = std::array{x, z};
 }
 
 void BattleCamera::centre_on(int32_t x, int32_t z) {
@@ -917,16 +937,39 @@ void BattleCamera::ease_zoom(const CameraFrame& frame) {
     now.zoom_clock = frame.time_ns;
     now.zoom_clock_valid = true;
     const Viewport shown = viewport();
-    if (now.zoom == now.zoom_target || !shown.loaded())
+    if (!shown.loaded() || (now.zoom == now.zoom_target && !now.minimap_target))
         return;
-    // The zoom eases by its logarithm, so that each frame zooms by the same
-    // ratio whichever way it goes and however far out it is.
-    const double from = std::log(shown.zoom);
-    const double to = std::log(static_cast<double>(now.zoom_target));
-    const double eased =
-        from + (to - from) * (1.0 - std::exp(-static_cast<double>(kZoomLerpHz * seconds)));
-    const float zoom =
-        std::abs(to - eased) < kZoomArrival ? now.zoom_target : static_cast<float>(std::exp(eased));
+    const double part = 1.0 - std::exp(-static_cast<double>(kZoomLerpHz * seconds));
+    const double step = std::min(kOverviewStep, part);
+    if (now.zoom == now.zoom_target) {
+        const auto target = *now.minimap_target;
+        const auto from = view_place();
+        const auto to = within_limits(target[0], target[1]);
+        if (to && std::hypot((*to)[0] - from[0], (*to)[1] - from[1]) * shown.zoom > 0.5) {
+            place(std::lerp(from[0], (*to)[0], step), std::lerp(from[1], (*to)[1], step));
+            now.minimap_target = target;
+        } else {
+            set_position(target[0], target[1], now.camera_flags);
+        }
+        return;
+    }
+    // Normally the scale eases by its logarithm. Whole map can cross many
+    // scales in one gesture. Limit both the screen distance travelled and
+    // the magnification of a small map in one frame.
+    const double target = now.zoom_target;
+    float zoom;
+    if (now.settings.max_zoom_out == choices::ZoomOutLimit::whole_map) {
+        const double change = std::min(std::abs(target - shown.zoom), shown.zoom) * step;
+        const double eased = shown.zoom + std::copysign(change, target - shown.zoom);
+        zoom = std::abs(target - eased) < kOverviewArrival ? now.zoom_target
+                                                           : static_cast<float>(eased);
+    } else {
+        const double from = std::log(shown.zoom);
+        const double to = std::log(target);
+        const double eased = from + (to - from) * part;
+        zoom = std::abs(to - eased) < kZoomArrival ? now.zoom_target
+                                                   : static_cast<float>(std::exp(eased));
+    }
     // The focus where it is this frame, within the battlefield.
     zoom_view(
         zoom,
@@ -951,6 +994,19 @@ void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y) {
     const Viewport before = viewport();
     if (held() || !before.loaded() || !(zoom > 0.0F))
         return;
+    const bool whole = state_->settings.max_zoom_out == choices::ZoomOutLimit::whole_map &&
+                       !scripted() && !followed();
+    const double fit =
+        whole ? whole_map_zoom(before.map[0], before.map[1], before.area.width, before.area.height)
+              : 0.0;
+    // Start centring when half the map fits, or as soon as the wheel
+    // asks for the whole map in one go.
+    const bool approaching = whole && zoom < before.zoom && before.zoom > fit &&
+                             (before.zoom <= 2 * fit || state_->zoom_target <= fit);
+    if (whole && shows_turn() && !approaching) {
+        place_turned_zoom(zoom, state_->zoom_focus.x, state_->zoom_focus.y);
+        return;
+    }
     // The exact map point under the focus, which stays under it.
     const auto from = view_place();
     const double point_x = from[0] + focus_x / before.zoom;
@@ -972,6 +1028,16 @@ void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y) {
     };
     double x = along(point_x, focus_x, after.visible_x, after.map[0], state_->view_hold.centre_x);
     double z = along(point_z, focus_y, after.visible_z, after.map[1], state_->view_hold.centre_z);
+    // As the map fits, take its remaining screen displacement to zero
+    // in proportion to the scale still to go. A pan at rest is unaffected.
+    if (approaching) {
+        const double left =
+            std::max(0.0, after.zoom - fit) / (before.zoom - fit) * before.zoom / after.zoom;
+        x = (after.map[0] - after.visible_x) / 2.0 +
+            (from[0] - (before.map[0] - before.visible_x) / 2.0) * left;
+        z = (after.map[1] - after.visible_z) / 2.0 +
+            (from[1] - (before.map[1] - before.visible_z) / 2.0) * left;
+    }
     // The lines above are the classic view, which keeps a centre past the
     // closer limits. The turned view cannot draw that frame: a zoom in pulls
     // the centre back within the limits this zoom draws. A zoom out, and a
@@ -1413,25 +1479,36 @@ void BattleCamera::zoom_turned(const keys::InputEvent& event, const CameraPointe
     const float steps = zoom_amount(pointer.wheel, event.modifiers);
     if (!std::isfinite(steps) || steps == 0.0F)
         return;
-    const auto anchor = pick(pointer.x, pointer.y);
+    if (now.settings.max_zoom_out == choices::ZoomOutLimit::whole_map) {
+        end_follow();
+        zoom_by_steps(steps, pointer.x, pointer.y, false);
+        return;
+    }
+    const float zoom = step_target(steps);
+    end_follow();
+    now.zoom_focus = {false, pointer.x, pointer.y};
+    place_turned_zoom(zoom, pointer.x, pointer.y);
+    now.zoom_target = now.zoom;
+}
+
+void BattleCamera::place_turned_zoom(float zoom, float x, float y) {
+    State& now = *state_;
+    const auto anchor = pick(x, y);
     const float anchor_height =
         anchor ? static_cast<float>(anchor->y) / kPointScale : now.view.focus_y;
     const CameraArea area = adapter_.play_area(adapter_.context);
     const bool was_drawn = now.drawn;
     live::View view = was_drawn ? now.view : undrawn_view(view_place());
-    const float zoom = step_target(steps);
     if (!live::zoom_about(
             now.pose,
             view,
             zoom,
-            pointer.x - static_cast<float>(area.left),
-            pointer.y - static_cast<float>(area.top),
+            x - static_cast<float>(area.left),
+            y - static_cast<float>(area.top),
             anchor_height
         ))
         return;
-    end_follow();
-    now.zoom = now.zoom_target = zoom;
-    now.zoom_focus = {false, pointer.x, pointer.y};
+    now.zoom = zoom;
     const float half_width = static_cast<float>(area.width) / (2 * zoom);
     const float half_height = static_cast<float>(area.height) / (2 * zoom);
     // The place stays within the limits of this zoom. A zoom in pulls a

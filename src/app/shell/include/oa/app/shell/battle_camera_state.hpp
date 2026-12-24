@@ -74,6 +74,8 @@ struct BattleCamera::State {
     };
 
     ZoomFocus zoom_focus{};
+    /// Corner a minimap press is moving the whole map towards, in map pixels.
+    std::optional<std::array<int32_t, 2>> minimap_target{};
 
     /// The wheel's steps since the zoom's target was last set by anything else.
     struct ZoomWheel {

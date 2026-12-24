@@ -30,6 +30,8 @@ struct SmallGame {
     std::optional<GroundPoint> followed{};
     std::array<int32_t, 2> shake{};
     PlacedView placed{};
+    CameraArea area{0, 0, 800, 600};
+    std::array<int32_t, 2> map{2000, 1500};
     int stops{};
     bool claims{};
     bool owned{}; ///< a panel or text entry owns the input
@@ -38,8 +40,8 @@ struct SmallGame {
     [[nodiscard]] CameraAdapter adapter() {
         CameraAdapter made;
         made.context = this;
-        made.play_area = [](void*) { return CameraArea{0, 0, 800, 600}; };
-        made.shown_map = [](void*) { return std::array<int32_t, 2>{2000, 1500}; };
+        made.play_area = [](void* context) { return static_cast<SmallGame*>(context)->area; };
+        made.shown_map = [](void* context) { return static_cast<SmallGame*>(context)->map; };
         made.height_at = [](void*, int32_t map_x, int32_t) {
             return static_cast<float>(map_x) / 20.0F;
         };
@@ -174,6 +176,79 @@ void check_places() {
     const auto zoomed = camera.view_place();
     OA_CHECK(std::abs(zoomed[0] + 200.0 / 1.3225 - 500.0) < 1.0e-2);
     OA_CHECK(std::abs(zoomed[1] + 150.0 / 1.3225 - 350.0) < 1.0e-2);
+}
+
+/// Start over one army and watch the map's middle in screen pixels. One
+/// burst of notches must not put the whole journey into the first frame.
+void check_whole_map() {
+    namespace choices = ui::engine_settings;
+    choices::EngineSettings settings;
+    settings.max_zoom_out = choices::ZoomOutLimit::whole_map;
+    // The Pass, Metal Heck, Town & Country, Canal Crossing, Troubled Waters
+    // and Three Jewels. The last two leave room for the Kingdoms panels.
+    constexpr std::array<std::array<int, 2>, 6> maps{
+        {{3552, 1504}, {4160, 4064}, {8608, 8512}, {8192, 8704}, {2528, 1920}, {10208, 10112}}
+    };
+    constexpr std::array<std::array<int, 2>, 3> windows{{{640, 480}, {1920, 1080}, {2560, 1080}}};
+    for (const auto& map : maps) {
+        for (const auto& size : windows) {
+            SmallGame game;
+            game.map = map;
+            const bool kingdoms = map == maps[4] || map == maps[5];
+            const int panel = kingdoms || size[0] == 640 ? 128 : 256;
+            const int bars = kingdoms ? 48 : panel / 2;
+            game.area = {kingdoms ? 0 : panel, 0, size[0] - panel, size[1] - bars};
+            BattleCamera camera(game.adapter());
+            camera.configure(settings);
+            camera.start_battle();
+            const double x = game.area.width / 2.0;
+            const double y = game.area.height / 2.0;
+            camera.set_position(
+                map[0] / 5 - game.area.width / 2, map[1] / 4 - game.area.height / 2, 0
+            );
+            const auto middle = [&] {
+                const auto place = camera.view_place();
+                return std::array{
+                    (map[0] / 2.0 - place[0]) * camera.zoom() - x,
+                    (map[1] / 2.0 - place[1]) * camera.zoom() - y
+                };
+            };
+            const auto moved = [&](std::array<double, 2> from = {}) {
+                const auto to = middle();
+                return std::hypot(to[0] - from[0], to[1] - from[1]);
+            };
+            CameraFrame frame;
+            camera.ease_zoom(frame);
+            const auto distance = moved();
+            camera.zoom_by_steps(-50.0F);
+            double largest = 0;
+            for (int step = 0; step < 180; ++step) {
+                const auto before = middle();
+                frame.time_ns += 33'333'333;
+                camera.ease_zoom(frame);
+                largest = std::max(largest, moved(before));
+            }
+            OA_CHECK(largest <= distance / 10);
+            OA_CHECK(moved() < 1);
+            OA_CHECK(double(map[0]) * camera.zoom() <= game.area.width + 1);
+            OA_CHECK(double(map[1]) * camera.zoom() <= game.area.height + 1);
+            // On the way back the player aims at a unit away from the middle.
+            camera.zoom_by_steps(
+                50.0F,
+                static_cast<float>(game.area.left + x * 0.9),
+                static_cast<float>(y * 0.9),
+                true
+            );
+            largest = 0;
+            for (int step = 0; step < 180; ++step) {
+                const auto before = middle();
+                frame.time_ns += 33'333'333;
+                camera.ease_zoom(frame);
+                largest = std::max(largest, moved(before));
+            }
+            OA_CHECK(moved() > 1 && largest <= moved() / 10);
+        }
+    }
 }
 
 void check_turn() {
@@ -535,6 +610,7 @@ int main() {
     oa::app::check_state();
     oa::app::check_adapter_members();
     oa::app::check_places();
+    oa::app::check_whole_map();
     oa::app::check_turn();
     oa::app::check_a_press_that_asks_for_a_turn();
     oa::app::check_turned_zoom_without_drawn();

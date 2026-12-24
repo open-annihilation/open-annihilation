@@ -435,6 +435,37 @@ struct TaCameraTestAccess {
         game.stop_match_tracking();
     }
 
+    /// The minimap can aim the return from Whole map without jumping a screen.
+    void check_whole_map_press() {
+        classic(0, 0);
+        auto chosen = game.engine_settings();
+        chosen.max_zoom_out = ui::engine_settings::ZoomOutLimit::whole_map;
+        game.apply_engine_settings(chosen);
+        game.render_match_surface();
+        const auto& radar = game.radar_picture_;
+        const auto& layout = game.match_layout_;
+        const auto [width, height] = game.shown_map_size();
+        game.set_camera_position(
+            (width - layout.battlefield_width()) / 2, (height - layout.battlefield_height()) / 2, 0
+        );
+        game.camera_->zoom_by_steps(-50.0F);
+        frames(180);
+        const auto from = game.match_view_place();
+        OA_CHECK(
+            game.pan_camera_from_radar(static_cast<float>(radar.x), static_cast<float>(radar.y))
+        );
+        double largest = 0;
+        auto previous = from;
+        for (int frame = 0; frame < 180; ++frame) {
+            frames(1);
+            const auto now = game.match_view_place();
+            largest = std::max(largest, std::hypot(now[0] - previous[0], now[1] - previous[1]));
+            previous = now;
+        }
+        const double distance = std::hypot(previous[0] - from[0], previous[1] - from[1]);
+        OA_CHECK(distance > 1 && largest <= distance / 10);
+    }
+
     void run_saved_views() {
         classic(612, 344);
         game.store_camera_bookmark(1);
@@ -534,6 +565,7 @@ void check_total_annihilation() {
     camera.run_follow();
     camera.check_right_click_chords();
     camera.check_reset_keeps_the_middle();
+    camera.check_whole_map_press();
 
     bool same = camera.seen.size() == kRecorded.size();
     for (std::size_t at = 0; same && at < kRecorded.size(); ++at) {

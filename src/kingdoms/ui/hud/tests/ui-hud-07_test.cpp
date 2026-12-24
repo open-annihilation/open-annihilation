@@ -3542,13 +3542,34 @@ void test_reached_features() {
         game.view_y = 40 * cell;
         std::array<KingdomsFeature, 2> types{};
         types[1].height = 10;
-        std::array<oa_ref32, 20> units{};
-        std::array<oa_ref32, 5> heads{};
-        std::array<uint16_t, 5> counts{};
+        constexpr int32_t columns = 4, rows = 5, extended = 17;
+        game.sort_columns = columns;
+        game.sort_rows = rows;
+        std::array<oa_ref32, columns * extended> units{};
+        std::array<oa_ref32, extended> heads{};
+        std::array<uint16_t, extended> counts{};
         v.plots = plots;
         v.features = types;
-        v.rows = {4, 5, 0x1000, units, heads, counts};
+        v.rows = {columns, reach ? extended : rows, 0x1000, units, heads, counts};
         v.feature_reach = reach;
+        // The classic rows start at 8. The wider picture starts at 4:
+        // units in rows 5 and 6 must keep separate rows, and 16 must fit.
+        std::array<KingdomsUnit, 4> army{};
+        constexpr std::array<uint16_t, 3> ids{1, 2, 3};
+        if (reach) {
+            v.turned_rows = 4;
+            v.tables.units = army.data();
+            v.tables.unit_count = army.size();
+            game.unit_array_begin = 1;
+            game.unit_array_end = 1 + 3 * sizeof(KingdomsUnit);
+            v.hot_ids = ids;
+            game.hot_index = ids.size();
+            for (const auto id : ids)
+                army[id].flags = OA_KINGDOMS_UNIT_ALIVE;
+            army[1].pos_z = 5 * cell << 16;
+            army[2].pos_z = 6 * cell << 16;
+            army[3].pos_z = 16 * cell << 16;
+        }
         auto& h = v.hooks;
         h.context = &log;
         h.holder = [](void*) { return oa_ref32{1}; };
@@ -3563,6 +3584,8 @@ void test_reached_features() {
         h.input = [](void*, oa_ref32) {};
         v.phases.read_cycles = [](void*) { return uint64_t{0}; };
         ui_hud_refresh_selection(v, 0);
+        if (reach)
+            OA_CHECK(counts[1] == 1 && counts[2] == 1 && counts[12] == 1);
         return log.drawn;
     };
     const auto plots_of = [&] {

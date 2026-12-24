@@ -272,11 +272,9 @@ KingdomsUnit* live_unit(const BattleView& v, uint16_t slot) {
 }
 
 /// Returns the row a unit is drawn in, or a negative number outside the rows.
-int32_t battle_row(const KingdomsUnit& unit, int32_t camera, int32_t rows, int32_t turned_rows) {
+int32_t battle_row(const KingdomsUnit& unit, int32_t camera, int32_t rows) {
     const int32_t row = (unit.pos_z >> fixed_bits) / cell_size - camera + top_margin;
-    if (row < -turned_rows || row >= rows)
-        return -1;
-    return std::max(row, 0);
+    return row < rows ? row : -1;
 }
 
 /// Clears row cursors and collects live units in hot-list order.
@@ -292,7 +290,7 @@ void collect(BattleView& v, int32_t camera) {
         const auto* unit = live_unit(v, id);
         if (!unit)
             continue;
-        const int32_t row = battle_row(*unit, camera, r.rows, v.turned_rows);
+        const int32_t row = battle_row(*unit, camera - v.turned_rows, r.rows);
         if (row < 0)
             continue;
         // A full row carries on into the next row's entries; that row's own
@@ -484,7 +482,7 @@ void visit_drawn_units(
             continue;
         const auto& unit = at(units, id, "battle units");
         if ((unit.flags & OA_KINGDOMS_UNIT_ALIVE) && unit.script &&
-            battle_row(unit, camera, game.sort_rows, 0) >= 0)
+            battle_row(unit, camera, game.sort_rows) >= 0)
             visit(context, unit);
     }
 }
@@ -506,7 +504,8 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
     const int32_t camera = g.view_y / cell_size;
     collect(v, camera);
     int32_t top = camera - top_margin;
-    int32_t height = v.rows.rows;
+    // Only the classic window keeps its deferred marks after the walk.
+    int32_t height = v.feature_reach && g.sort_rows > 0 ? g.sort_rows : v.rows.rows;
     int32_t skip = 0;
     if (top < 0) {
         skip = -top;
@@ -516,7 +515,7 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
     if (wrap_sub(g.map_tiles_y, 1) < wrap_add(height, top))
         height = wrap_sub(wrap_sub(g.map_tiles_y, top), 1);
     int32_t left = g.view_x / cell_size - left_margin;
-    int32_t width = v.rows.columns;
+    int32_t width = v.feature_reach && g.sort_columns > 0 ? g.sort_columns : v.rows.columns;
     if (left < 0) {
         width = wrap_add(width, left);
         left = 0;
@@ -536,9 +535,9 @@ void ui_hud_refresh_selection(BattleView& v, int32_t draw) {
         features(v, drawn.left, drawn.width, drawn.top + i, viewer, false);
     phase(v, 9);
     for (int32_t i = 0; i < drawn.height; ++i) {
-        const int32_t row = drawn.top + i - top;
-        if (draw && row >= 0 && row < height)
-            draw_row(v, skip + row, Layer::ground);
+        const int32_t row = skip + drawn.top + i - top + v.turned_rows;
+        if (draw && row >= 0 && row < v.rows.rows)
+            draw_row(v, row, Layer::ground);
         phase(v, 10);
         features(v, drawn.left, drawn.width, drawn.top + i, viewer, true);
         phase(v, 12);

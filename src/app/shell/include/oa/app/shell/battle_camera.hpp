@@ -366,6 +366,13 @@ class BattleCamera {
     /// @param flags the game's own flags, returned in PlacedView::flags
     void set_position(int32_t x, int32_t z, uint32_t flags);
 
+    /// Moves to a minimap choice, easing the move when the whole map is in view.
+    ///
+    /// @param x map column at the left of the new view
+    /// @param z map row at its top
+    /// @param flags the game's own camera flags
+    void move_from_minimap(int32_t x, int32_t z, uint32_t flags);
+
     /// Centres the view on a map point, within the limits.
     ///
     /// @param x the map column, with 16 fraction bits
@@ -641,7 +648,8 @@ class BattleCamera {
     /// Makes the battlefield's centre the point a zoom keeps in place.
     void focus_on_centre();
 
-    /// Zooms the view at once, the map point under the focus kept there.
+    /// Zooms about the focus, drawing the map towards the middle on the
+    /// way out to Whole map.
     ///
     /// @param zoom screen pixels a map pixel covers
     /// @param focus_x frame pixels from the battlefield's left edge
@@ -719,11 +727,18 @@ class BattleCamera {
     /// @param pointer the motion's place and distance
     void drag_to(const CameraPointer& pointer);
 
-    /// Zooms the turned view at once about the ground under the pointer.
+    /// Takes a wheel turn in the turned view.
     ///
     /// @param event the wheel turn, for the modifiers held
     /// @param pointer where the pointer is and how far the wheel turned
     void zoom_turned(const ui::key_bindings::InputEvent& event, const CameraPointer& pointer);
+
+    /// Keeps the ground under a point in a turned frame.
+    ///
+    /// @param zoom new scale
+    /// @param x pointer column in the frame
+    /// @param y pointer row in the frame
+    void place_turned_zoom(float zoom, float x, float y);
 
     /// The view made from a place, the zoom and the height the turned frames
     /// keep, or the ground's height at the view's centre where no frame has

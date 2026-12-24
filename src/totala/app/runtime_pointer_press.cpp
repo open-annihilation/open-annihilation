@@ -96,7 +96,7 @@ void Runtime::center_camera_on_radar_point(float x, float y) {
     const auto row = unproject_view_axis(
         static_cast<int32_t>(y), radar_picture_.height, radar_map_h_, radar_picture_.y
     );
-    set_camera_position(
+    camera_->move_from_minimap(
         column - visible_map_width() / 2, row - visible_map_height() / 2, match_camera_flags_
     );
     if (match_)
@@ -220,8 +220,7 @@ bool Runtime::press_minimap_view(uint8_t button, float x, float y) {
     } else if (!input::radar_moves_view(game)) {
         return false;
     }
-    // The view goes to the point at once; a scroll then follows the pointer
-    // until its button comes up (follow_pointer_modes).
+    // A scroll follows the pointer until its button comes up (follow_pointer_modes).
     center_camera_on_radar_point(x, y);
     return true;
 }
