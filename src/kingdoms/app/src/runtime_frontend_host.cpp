@@ -130,7 +130,6 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
         runtime.oa_screens->details = {
             oa::platform::path_to_utf8(runtime.folder),
             request.ta_folder ? oa::platform::path_to_utf8(*request.ta_folder) : std::string{},
-            installation.gog,
             installation.iron_plague
         };
         installation_notices(runtime, request.found_from);

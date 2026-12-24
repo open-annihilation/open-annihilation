@@ -9865,6 +9865,77 @@ settings::Dialog updates_dialog(settings::UpdatesOffer offer) {
     return dialog;
 }
 
+/// Returns every text a dialog lays out, the lines of a hint joined.
+///
+/// @param dialog the dialog
+/// @return the texts, a space between them
+std::string laid_out_words(const settings::Dialog& dialog) {
+    std::string said;
+    for (const settings::LayoutPart& part : settings::dialog_layout(dialog))
+        said += part.text + " ";
+    return said;
+}
+
+/// The words under Check for updates follow the choice, and with Never the
+/// two rows that act on a release a check found are locked: a press leaves
+/// them as they are. A game that opens a release's page says so.
+void updates_words_follow_the_check() {
+    settings::UpdatesOffer offer;
+    offer.show_download = true;
+    offer.version_line = "Open Annihilation 0.8.7";
+    offer.status = "Not checked yet";
+    offer.card_status = "Not checked yet";
+    offer.card_installed = "Installed 0.8.7";
+    const std::string every_start = "at every start and every hour while it runs.";
+    const std::string when_pressed =
+        "OA looks for a newer Open Annihilation only when you press Check now.";
+    const std::string never = "OA doesn't look for a newer Open Annihilation.";
+    for (const auto way :
+         {settings::UpdateCheck::automatically,
+          settings::UpdateCheck::when_asked,
+          settings::UpdateCheck::never}) {
+        settings::Dialog dialog = updates_dialog(offer);
+        dialog.chosen.update_check = way;
+        settings::set_dialog_size_class(dialog, kit::SizeClass::large);
+        const std::string said = laid_out_words(dialog);
+        CHECK(
+            (said.find(every_start) != std::string::npos) ==
+            (way == settings::UpdateCheck::automatically)
+        );
+        CHECK(
+            (said.find(when_pressed) != std::string::npos) ==
+            (way == settings::UpdateCheck::when_asked)
+        );
+        CHECK((said.find(never) != std::string::npos) == (way == settings::UpdateCheck::never));
+        const bool locked = way == settings::UpdateCheck::never;
+        CHECK((said.find("Needs update checks") != std::string::npos) == locked);
+        const geometry::Rows rows = geometry::open_rows(dialog).rows;
+        CHECK(rows.rows.size() == 4);
+        for (const geometry::Row& row : rows.rows) {
+            const bool acts_on_a_release = row.updates == 2 || row.updates == 4;
+            CHECK((row.lock != settings::Lock::none) == (locked && acts_on_a_release));
+            if (!acts_on_a_release)
+                continue;
+            // The keys reach a locked row's place no more than a press does.
+            settings::Dialog pressed = dialog;
+            pressed.focused = row.control;
+            pressed.focus_shown = true;
+            static_cast<void>(settings::dialog_key(pressed, DialogKey::right));
+            const bool moved = pressed.chosen.update_download != dialog.chosen.update_download ||
+                               pressed.chosen.update_install != dialog.chosen.update_install;
+            CHECK(moved != locked);
+        }
+    }
+    settings::Dialog here = updates_dialog(offer);
+    settings::set_dialog_size_class(here, kit::SizeClass::large);
+    CHECK(laid_out_words(here).find("Off: OA asks before downloading.") != std::string::npos);
+    here.updates.installs_here = false;
+    const std::string said = laid_out_words(here);
+    CHECK(said.find("Off: OA asks before downloading.") == std::string::npos);
+    CHECK(said.find("Here, an update opens its page.") != std::string::npos);
+    CHECK(said.find("This applies while Total Annihilation runs.") != std::string::npos);
+}
+
 /// An offer as the runtime fills it from the update centre, downloading.
 ///
 /// @return the offer, with the card, a bar and two actions
@@ -12301,6 +12372,52 @@ void a_finger_reaches_a_registered_action() {
     CHECK((actions == std::vector<kit::ActionId>{17, 17}));
 }
 
+/// A registered page reads like the engine's own sections: its heading is in
+/// capitals, a long hint breaks into lines inside the section and loses no
+/// word, and a folder too long for its line keeps its end.
+void a_registered_row_shows_its_whole_hint() {
+    const std::string hint =
+        "The Iron Plague is not installed in this folder. Creon, his campaign and his maps are "
+        "not available, and games that allow Creon cannot be joined.";
+    const std::string folder =
+        "/Users/player/Library/Application Support/A long way down/Another folder/The game";
+    std::array rows{
+        kit::value_and_button<kit::PreferenceModel>(
+            "long", "Long", nullptr, "Open", "open", 1, {hint}
+        ),
+        kit::value_and_button<kit::PreferenceModel>(
+            "folder", "Folder", nullptr, "Open folder", "open", 2, {folder}
+        ),
+    };
+    rows[1].hint_is_path = true;
+    settings::RegisteredPage page;
+    page.id = "check";
+    page.title = "Tweaks";
+    page.owner = "Owner";
+    page.rows = rows.data();
+    page.row_count = rows.size();
+    for (const auto size_class :
+         {kit::SizeClass::compact, kit::SizeClass::regular, kit::SizeClass::large}) {
+        settings::Dialog dialog = opened(Page::controls);
+        settings::set_dialog_size_class(dialog, size_class);
+        settings::set_registered_pages(dialog, std::span(&page, 1), {});
+        dialog.page = Page::registered;
+        check_parts_inside_and_apart(dialog);
+        const auto parts = settings::dialog_layout(dialog);
+        CHECK(find_part(parts, "TWEAKS", settings::no_control) != nullptr);
+        CHECK(laid_out_words(dialog).find(hint) != std::string::npos);
+        const auto room = static_cast<std::size_t>(geometry::sizes_of(dialog).hint_line_characters);
+        bool path = false;
+        for (const settings::LayoutPart& part : parts) {
+            if (part.font != settings::DialogFont::small || part.control != settings::no_control)
+                continue;
+            CHECK(kit::character_count(part.text) <= room);
+            path = path || part.text.ends_with("/The game");
+        }
+        CHECK(path);
+    }
+}
+
 /// A registered choice with more items than a list shows at once opens with
 /// its chosen item in view, and shows only the items that fit.
 void a_long_registered_list_scrolls() {
@@ -12482,7 +12599,7 @@ void registered_pages_list_under_their_owners_and_write_on_ok() {
         const auto parts = settings::dialog_layout(dialog);
         CHECK(find_part(parts, "Toggle", settings::no_control) != nullptr);
         CHECK(find_part(parts, "Mode", settings::no_control) != nullptr);
-        CHECK(find_part(parts, "Check", settings::no_control) != nullptr);
+        CHECK(find_part(parts, "CHECK", settings::no_control) != nullptr);
     }
 
     settings::Dialog dialog = opened(Page::controls);
@@ -12562,6 +12679,7 @@ void registered_pages_list_under_their_owners_and_write_on_ok() {
     CHECK(dialog.registered_values.values.at("check.mode") == "loud");
     a_long_registered_list_scrolls();
     a_registered_page_opens_at_its_top();
+    a_registered_row_shows_its_whole_hint();
 
     const auto toggled = settings::dialog_layout(dialog);
     const settings::LayoutPart* off = nullptr;
@@ -13859,6 +13977,7 @@ int main(int argc, char** argv) {
         updates_lists_its_rows_and_the_compact_list_of_fourteen_scrolls();
         previous_version_offers_roll_back_and_locks_in_a_game();
         download_rows_sit_between_the_status_and_the_check();
+        updates_words_follow_the_check();
         updates_card_shows_the_centres_state_and_its_actions();
         install_updates_chooses_ask_or_when_i_quit();
         a_header_note_that_does_not_fit_is_left_out();

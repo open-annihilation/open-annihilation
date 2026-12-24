@@ -30,10 +30,9 @@ The main menu opens the installed screens.
 - **Settings**, the gear, has the settings both games share, Controls,
   Language and Graphics among them, then Games, Mods and Common Tweaks for
   Kingdoms. **Edit keys…** on Controls changes the keys for both games, and
-  **Kingdoms key bindings…** on Common Tweaks changes Kingdoms' own key
+  **Kingdoms key bindings** on Common Tweaks changes Kingdoms' own key
   table ([Settings in Kingdoms](../settings.md#settings-in-kingdoms)).
-  **Atlas of Darien** is on Games, below **Open game folder**
-  ([the Atlas](atlas.md)).
+  **Atlas of Darien** is on Games ([the Atlas](atlas.md)).
 - The **Library**, the button beside the gear, gets mods, mutators, brains,
   graphics packs and key layouts made for Kingdoms
   ([Downloads in Kingdoms](../library.md#downloads-in-kingdoms)).

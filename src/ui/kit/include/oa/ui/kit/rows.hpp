@@ -212,6 +212,9 @@ struct RowSpec {
     /// Tells whether a hint line is a notice, drawn as a lock's text is; null
     /// draws every line as a hint.
     bool (*hint_notice)(const Model&, std::size_t){};
+    /// The first hint line is a folder's path: a screen that breaks hints into
+    /// lines keeps it on one, shortened to its end that fits.
+    bool hint_is_path{};
     /// The preference key this row reads and writes, when set. A preference
     /// row uses it in place of a field of the model (preference_toggle and
     /// the other preference factories). Empty for a row bound to a field.
@@ -866,6 +869,7 @@ struct RowView {
     std::vector<bool> notices{};
     std::string lock{};    ///< the lock's text, as shown; empty while unlocked
     bool hint_is_status{}; ///< the hint lines are the row's status
+    bool hint_is_path{};   ///< the first hint line is a folder's path
     bool on{};             ///< a switch is On
     int32_t index{};       ///< the chosen item, level or stop, from 0
     int32_t count{};       ///< the items, levels or stops
@@ -949,6 +953,7 @@ view_of(const RowSpec<Model>& spec, const Model& model, const ShownText& shown) 
             view.lock = shown_copy(shown, lock);
     }
     view.hint_is_status = spec.hint_is_status;
+    view.hint_is_path = spec.hint_is_path;
     view.control_below = spec.control_below;
     view.control_width = spec.control_width;
     view.enabled = row_enabled(spec, model);

@@ -12,6 +12,7 @@
 #include "oa/platform/system.hpp"
 #include "oa/platform/trash.hpp"
 #include "oa/ui/first_run/first_run.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -231,6 +232,81 @@ void request_content_check(const ManagedContent& content) {
     launch_content_check(content);
 }
 
+/// Lists the names of the files in a folder and in the folders right in it,
+/// where an installation keeps an expansion's archives.
+///
+/// @param folder the folder; one that cannot be read lists none
+/// @return the names, without their folders
+std::vector<std::string> installed_file_names(const fs::path& folder) {
+    std::vector<std::string> names;
+    std::error_code error;
+    for (auto entry = fs::recursive_directory_iterator(
+             folder, fs::directory_options::skip_permission_denied, error
+         );
+         !error && entry != fs::recursive_directory_iterator();
+         entry.increment(error)) {
+        std::error_code unread;
+        if (entry.depth() > 0)
+            entry.disable_recursion_pending();
+        if (entry->is_regular_file(unread))
+            names.push_back(oa::platform::path_to_utf8(entry->path().filename()));
+    }
+    return names;
+}
+
+/// Tells whether an installation holds an expansion: every archive the
+/// bundle lists, or every file of one that lists no archive.
+///
+/// @param bundle the expansion
+/// @param folder the full game's installation
+/// @return true when it does
+bool installation_holds(const oa::data::content_bundles::Bundle& bundle, const fs::path& folder) {
+    const auto base = [](std::string_view name) {
+        const auto slash = name.find_last_of("/\\");
+        return slash == std::string_view::npos ? name : name.substr(slash + 1);
+    };
+    const std::vector<std::string> names = installed_file_names(folder);
+    const auto held = [&](const oa::data::content_bundles::ContentFile& file) {
+        const auto named = [&](std::string_view wanted) {
+            return std::ranges::any_of(names, [&](const std::string& name) {
+                return game_files::same_game_file_name(name, base(wanted));
+            });
+        };
+        return named(file.copy_name) || std::ranges::any_of(file.source_names, named);
+    };
+    const auto archive = [&](const oa::data::content_bundles::ContentFile& file) {
+        return archive_file_name(base(file.copy_name));
+    };
+    const bool archives = std::ranges::any_of(bundle.files, archive);
+    return !bundle.files.empty() && std::ranges::all_of(bundle.files, [&](const auto& file) {
+        return (archives && !archive(file)) || held(file);
+    });
+}
+
+/// Tells whether a bundle the copy does not hold is installed all the same,
+/// as the Library's Games say it: the game has a folder of its own.
+///
+/// @param bundle the bundle
+/// @return true when the game, its demo or the expansion is installed
+bool installed_elsewhere(const oa::data::content_bundles::Bundle& bundle) {
+    const auto& hooks = oa::ui::game_switch::switch_hooks();
+    if (hooks.installed == nullptr)
+        return false;
+    for (const GameId game : all_games) {
+        const GameRow& row = game_row(game);
+        if (!oa::data::content_bundles::bundle_of_game(bundle, row.token, true))
+            continue;
+        const bool demo = bundle.id == row.demo_id;
+        const fs::path folder = hooks.installed(hooks.context, demo ? row.demo : row.full);
+        if (folder.empty())
+            continue;
+        if (bundle.kind != oa::data::content_bundles::Kind::expansion ||
+            installation_holds(bundle, folder))
+            return true;
+    }
+    return false;
+}
+
 /// Lists every bundle with its size. An empty folder says nothing is copied.
 /// A folder that has a copy says the check is starting, and does not hash.
 void lay_game_content(settings::Dialog& dialog, const ManagedContent& content) {
@@ -248,7 +324,12 @@ void lay_game_content(settings::Dialog& dialog, const ManagedContent& content) {
             bytes += file.size;
         row.size = settings::download_size_text(bytes);
         row.checking = look;
-        row.check = look ? waiting : std::string(oa::data::languages::interface_text("not added"));
+        row.absent = std::string(
+            oa::data::languages::interface_text(
+                installed_elsewhere(bundle) ? "Installed" : "not added"
+            )
+        );
+        row.check = look ? waiting : row.absent;
         dialog.game_content.push_back(std::move(row));
     }
 }
@@ -286,7 +367,7 @@ void paint_check_result(settings::Dialog& dialog, const ContentCheck& check) {
         row.bar_done = -1;
         row.bar_whole = 1;
         if (found == nullptr) {
-            row.check = std::string(oa::data::languages::interface_text("not added"));
+            row.check = row.absent;
             row.warn = false;
         } else {
             row.check = content_bundle_line(*found);
@@ -370,7 +451,7 @@ void paint_copy(
         const oa::ui::first_run::CopyBundle& bundle = view.bundles[static_cast<std::size_t>(index)];
         if (view.checked) {
             if (bundle.phase == oa::ui::first_run::CopyPhase::waiting) {
-                row.check = std::string(oa::data::languages::interface_text("not added"));
+                row.check = row.absent;
                 row.warn = false;
             } else {
                 row.check = bundle.amount.empty()

@@ -10,6 +10,7 @@
 #include "oa/app/runtime.hpp"
 
 #include "oa_layer.hpp"
+#include "update_page.hpp"
 #include "update_state.hpp"
 
 #include "oa/app/game_directory.hpp"
@@ -145,17 +146,6 @@ bool offered_package_downloaded(const Options& options, const feed::Offer& offer
 }
 #endif
 
-/// The page an offer opens: the install page where the release is installed
-/// by hand, the release's own page otherwise.
-///
-/// @param offer the offer
-/// @return the address; empty when the feed names none
-std::string offer_page(const feed::Offer& offer) {
-    if (offer.by_hand)
-        return std::string(offer.page);
-    return offer.release != nullptr ? offer.release->page : std::string{};
-}
-
 /// The header's second word on an offer: "VERSION 0.8.8 AVAILABLE".
 ///
 /// @param version the release's version
@@ -165,6 +155,12 @@ std::string available_header(const std::string& version) {
 }
 
 } // namespace
+
+std::string offer_page(const feed::Offer& offer) {
+    if (offer.by_hand)
+        return std::string(offer.page);
+    return offer.release != nullptr ? offer.release->page : std::string{};
+}
 
 void update_header(kit::Question& asked, std::string second, std::string lead) {
     asked.title = std::string(oa::data::languages::interface_text(update::words::header_title));

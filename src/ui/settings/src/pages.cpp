@@ -27,6 +27,9 @@ namespace {
 constexpr char kNoMod[] = "none";
 constexpr char kModFolder[] = "open-annihilation.kingdoms.mod-directory";
 
+/// What the Rules row says of No Mod.
+constexpr std::string_view kStockRules = "The game's own rules, as 4.0BB plays them.";
+
 template <class Match>
 std::size_t mod_index(const KingdomsModChoices& choices, Match match) {
     std::size_t index = 0;
@@ -39,7 +42,15 @@ std::size_t mod_index(const KingdomsModChoices& choices, Match match) {
     return end;
 }
 
-std::string mod_detail(const kit::PreferenceModel& model) {
+/// What the Rules row says of its choice: the mod's own words, or the game's
+/// own rules.
+///
+/// @param model the values the page shows
+/// @param line the hint's line, from 0
+/// @return the words, before they wrap
+std::string mod_detail(const kit::PreferenceModel& model, std::size_t line) {
+    if (line != 0)
+        return {};
     const KingdomsModChoices choices = kingdoms_mod_choices();
     std::string_view id = kNoMod;
     const auto found = model.values.find(std::string(mods_row_key));
@@ -48,16 +59,27 @@ std::string mod_detail(const kit::PreferenceModel& model) {
     const std::size_t index =
         mod_index(choices, [&](std::size_t at) { return choices.ids[at] == id; });
     if (index == choices.ids.size())
-        return {};
+        return std::string(kStockRules);
     return std::string(choices.details[index]);
 }
 
-/// The speech line. The language's own row chooses the words, and this says
-/// which language the game's voices are in.
-std::string speech_shown(const kit::PreferenceModel& /*model*/) {
+/// What the installation says of its voices: a language, and after a
+/// semicolon that the rest is English when some of its files are missing.
+///
+/// @return the line, in English
+std::string speech_line() {
     const auto hooks = kingdoms_language_hooks();
     const char* line = hooks.speech == nullptr ? nullptr : hooks.speech("");
     return line == nullptr ? "English" : std::string(line);
+}
+
+/// The Speech row's value. The language's own row chooses the words, and this
+/// says which language the game's voices are in.
+///
+/// @return the language
+std::string speech_shown(const kit::PreferenceModel& /*model*/) {
+    const std::string line = speech_line();
+    return line.substr(0, line.find(';'));
 }
 
 /// The mod folder a Mods row's choice stores.
@@ -71,12 +93,97 @@ std::string_view mod_folder(std::string_view id) {
     return index == choices.ids.size() ? std::string_view{} : choices.folders[index];
 }
 
-/// The action a page's button gives back.
+/// A row of a page: a name, what it holds now, a hint and a button.
 ///
+/// @param id the row's word
+/// @param label the name, in English
+/// @param value returns what the row holds; null shows none
+/// @param caption the button's caption, in English
+/// @param button the button's word
 /// @param request what the button asks
-/// @return the action
-constexpr kit::ActionId asks(PageRequest request) {
-    return static_cast<kit::ActionId>(request);
+/// @param hint the hint, in English; it wraps
+/// @return the row
+kit::PreferenceRow button_row(
+    std::string_view id,
+    std::string_view label,
+    std::string (*value)(const kit::PreferenceModel&),
+    std::string_view caption,
+    std::string_view button,
+    PageRequest request,
+    std::string_view hint
+) {
+    return kit::value_and_button<kit::PreferenceModel>(
+        id, label, value, caption, button, static_cast<kit::ActionId>(request), {hint}
+    );
+}
+
+/// A row that only tells: a name, what it holds and a hint.
+///
+/// @param id the row's word
+/// @param label the name, in English
+/// @param value returns what the row holds; null shows none
+/// @param hint the hint, in English; it wraps
+/// @return the row
+kit::PreferenceRow told_row(
+    std::string_view id,
+    std::string_view label,
+    std::string (*value)(const kit::PreferenceModel&),
+    std::string_view hint
+) {
+    auto row = kit::text<kit::PreferenceModel>(id, label, value);
+    row.hint = {hint};
+    return row;
+}
+
+/// A game's row: its name, its version, its folder as the hint and a button
+/// that shows that folder.
+///
+/// @param id the row's word
+/// @param label the game's name
+/// @param value returns the version
+/// @param request asks for the folder to be shown
+/// @param folder the folder; empty shows no hint
+/// @return the row
+kit::PreferenceRow game_row(
+    std::string_view id,
+    std::string_view label,
+    std::string (*value)(const kit::PreferenceModel&),
+    PageRequest request,
+    std::string_view folder
+) {
+    auto row = button_row(id, label, value, "Open folder", "open", request, folder);
+    row.hint_is_path = true;
+    return row;
+}
+
+/// The version of the game that runs.
+///
+/// @return the version, and that it is the one playing
+std::string playing_shown(const kit::PreferenceModel& /*model*/) {
+    const auto status = current_games();
+    for (const auto& game : status.rows)
+        if (game.playing)
+            return game.version;
+    return {};
+}
+
+/// The version of Total Annihilation beside this game.
+///
+/// @return the version
+std::string totala_shown(const kit::PreferenceModel& /*model*/) {
+    return current_games().rows[0].version;
+}
+
+/// Why this run keeps the folder it started with.
+///
+/// @param request what the game switch can do now
+/// @return the reason; empty while another folder can be chosen
+std::string_view folder_lock(const OpenRequest& request) {
+    if (request.during_match)
+        return "Locked during a game. Switch games from the main menu.";
+    if (request.command_line_chose)
+        return "The command line chose this run's game.";
+    return {};
 }
 
 } // namespace
@@ -90,104 +197,149 @@ KingdomsPages::build(const GameDetails& details, const OpenRequest& request, boo
     using namespace std::literals;
     static constexpr std::array stock{"none"sv};
     static constexpr std::array no_mod{"No Mod"sv};
-    static const std::array stock_rows{
-        kit::preference_choice(
-            "profile",
-            "Rules",
-            mods_row_key.data(),
-            "none",
-            stock,
-            no_mod,
-            {"The game's own rules, as 4.0BB plays them."}
-        ),
-        kit::link<Model>("open", "Open Mods folder", asks(PageRequest::mods))
-    };
     const KingdomsModChoices published = kingdoms_mod_choices();
     const bool listed = !published.ids.empty();
-    std::span<const Row> mod_rows = stock_rows;
-    if (listed) {
-        // Replace the rows. A second open of the same dialog must not keep the previous list.
-        mods_ = {
-            kit::preference_choice(
-                "profile", "Rules", mods_row_key.data(), "none", published.ids, published.names
-            ),
-            kit::text<Model>("about", "About", mod_detail),
-            kit::link<Model>("open", "Open Mods folder", asks(PageRequest::mods)),
-        };
-        mod_rows = mods_;
-    }
-    static const std::array common{
-        kit::link<Model>("saves", "Saves", asks(PageRequest::saves)),
-        kit::link<Model>("screenshots", "Screenshots", asks(PageRequest::screenshots)),
-        kit::link<Model>("recordings", "Recordings", asks(PageRequest::recordings)),
-        kit::link<Model>("mods", "Mods", asks(PageRequest::mods)),
-        kit::link<Model>("keys", "Kingdoms key bindings…", asks(PageRequest::keys))
-    };
-    games_ = {
-        kit::text<Model>(
-            "playing",
-            details.gog ? "Kingdoms (GOG 30BB)" : "Kingdoms",
-            [](const Model&) {
-                const auto status = current_games();
-                for (const auto& game : status.rows)
-                    if (game.playing)
-                        return game.version + " · Playing";
-                return std::string{};
-            }
+    // Replace the rows. A second open of the same dialog must not keep the previous list.
+    auto rules =
+        listed ? kit::preference_choice(
+                     "profile", "Rules", mods_row_key.data(), "none", published.ids, published.names
+                 )
+               : kit::preference_choice(
+                     "profile", "Rules", mods_row_key.data(), "none", stock, no_mod
+                 );
+    rules.hint_text = mod_detail;
+    rules.hint_lines = [](const Model&) { return std::size_t{1}; };
+    mods_ = {
+        rules,
+        button_row(
+            "open",
+            "Mods folder",
+            nullptr,
+            "Open folder",
+            "open",
+            PageRequest::mods,
+            "The Kingdoms mods in this folder are the choices of Rules."
         ),
-        kit::text<Model>("speech", "Speech", speech_shown),
-        kit::link<Model>("open", "Open game folder", asks(PageRequest::installed))
     };
-    if (!details.folder.empty())
-        games_.push_back(kit::link<Model>("atlas", "Atlas of Darien", asks(PageRequest::atlas)));
-    const auto line = [&](const char* id, std::string_view label) {
-        games_.push_back(kit::text<Model>(id, label, [](const Model&) { return std::string{}; }));
+    static const std::array common{
+        button_row(
+            "recordings",
+            "Recordings",
+            nullptr,
+            "Open folder",
+            "open",
+            PageRequest::recordings,
+            "Your network games, recorded so that you can watch them again."
+        ),
+        button_row(
+            "keys",
+            "Kingdoms key bindings",
+            nullptr,
+            "Change…",
+            "change",
+            PageRequest::keys,
+            "Kingdoms' own key table, which gives its orders and menus their keys."
+        ),
     };
-    const bool locked = request.during_match || request.command_line_chose;
-    if (locked)
-        line(
-            "locked",
-            request.during_match ? "Locked during a game. Switch games from the main menu."
-                                 : "Locked by command line"
-        );
+    const std::string_view lock = folder_lock(request);
+    games_ = {game_row(
+        "playing",
+        "Total Annihilation: Kingdoms",
+        playing_shown,
+        PageRequest::installed,
+        details.folder
+    )};
+    if (!lock.empty())
+        games_.push_back(told_row("change", "Kingdoms folder", nullptr, lock));
     else if (picker)
-        games_.push_back(
-            kit::link<Model>("change", "Change Kingdoms folder…", asks(PageRequest::change))
-        );
-    if (!details.folder.empty()) {
-        line("folder", details.folder);
-        line(
+        games_.push_back(button_row(
+            "change",
+            "Kingdoms folder",
+            nullptr,
+            "Change…",
+            "change",
+            PageRequest::change,
+            "Play another copy of the game. Kingdoms starts again from the folder you choose."
+        ));
+    if (!details.folder.empty())
+        games_.push_back(told_row(
             "expansion",
-            details.expansion ? "The Iron Plague: installed" : "The Iron Plague: not installed"
+            "Iron Plague",
+            details.expansion ? [](const Model&) { return std::string("Installed"); }
+                              : [](const Model&) { return std::string("Not installed"); },
+            details.expansion
+                ? "Creon, the Iron Plague campaign and its maps are available."sv
+                : "The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the "
+                  "Iron Plague campaign and its maps are not available, and games that allow "
+                  "Creon cannot be joined."sv
+        ));
+    games_.push_back(told_row(
+        "speech",
+        "Speech",
+        speech_shown,
+        speech_line().find(';') == std::string::npos
+            ? "The language your copy of the game speaks."sv
+            : "The language your copy of the game speaks. What it lacks is in English."sv
+    ));
+    if (!details.folder.empty())
+        games_.push_back(button_row(
+            "atlas",
+            "Atlas of Darien",
+            nullptr,
+            "Open",
+            "open",
+            PageRequest::atlas,
+            "The game's own pages about Darien, its kingdoms and its places."
+        ));
+    if (!details.other.empty()) {
+        games_.push_back(
+            game_row("ta", "Total Annihilation", totala_shown, PageRequest::other, details.other)
         );
+        if (lock.empty() && picker)
+            games_.push_back(button_row(
+                "ta-change",
+                "Total Annihilation folder",
+                nullptr,
+                "Change…",
+                "change",
+                PageRequest::change_ta,
+                "Play another copy of Total Annihilation."
+            ));
+    } else if (!request.both_installed) {
+        const auto not_set_up = [](const Model&) { return std::string("Not set up"); };
+        if (lock.empty() && picker)
+            games_.push_back(button_row(
+                "ta",
+                "Total Annihilation",
+                not_set_up,
+                request.phone ? "Set up…" : "Locate…",
+                "locate",
+                PageRequest::change_ta,
+                "Choose the folder Total Annihilation is in to play both games."
+            ));
+        else
+            games_.push_back(told_row("ta", "Total Annihilation", not_set_up, lock));
     }
     if (request.may_switch(GameShown::totala) == SwitchRefusal::none)
-        games_.push_back(
-            kit::link<Model>("play", "Play Total Annihilation", asks(PageRequest::play))
-        );
-    if (!request.both_installed) {
-        line("other", "Total Annihilation: not set up");
-        if (!locked && picker)
-            games_.push_back(
-                kit::link<Model>(
-                    "locate", request.phone ? "Set up…" : "Locate…", asks(PageRequest::change_ta)
-                )
-            );
-    }
-    if (!details.other.empty()) {
-        games_.push_back(kit::text<Model>("ta", "Total Annihilation", [](const Model&) {
-            return current_games().rows[0].version;
-        }));
-        line("ta-folder", details.other);
-        games_.push_back(kit::link<Model>("ta-open", "Open TA folder", asks(PageRequest::other)));
-        if (!locked && picker)
-            games_.push_back(
-                kit::link<Model>("ta-change", "Change TA folder…", asks(PageRequest::change_ta))
-            );
-    }
-    games_.push_back(
-        kit::link<Model>("library", "Manage games in Library", asks(PageRequest::library))
-    );
+        games_.push_back(button_row(
+            "play",
+            "Play Total Annihilation",
+            nullptr,
+            "Play",
+            "play",
+            PageRequest::play,
+            "Kingdoms closes. Total Annihilation starts at its main menu. Each game keeps its "
+            "own settings, saved games and recordings."
+        ));
+    games_.push_back(button_row(
+        "library",
+        "Library",
+        nullptr,
+        "Open",
+        "open",
+        PageRequest::library,
+        "Both games, and the mods, maps and other extras you add to them."
+    ));
     const auto page = [&](const char* id, const char* title, std::span<const Row> rows) {
         engine_settings::RegisteredPage section;
         section.id = id;
@@ -208,7 +360,7 @@ KingdomsPages::build(const GameDetails& details, const OpenRequest& request, boo
     };
     pages_ = {
         page("games", "Games", games_),
-        page("mods", "Mods", mod_rows),
+        page("mods", "Mods", mods_),
         page("common", "Common Tweaks", common)
     };
     return pages_;

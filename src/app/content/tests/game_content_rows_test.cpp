@@ -1,0 +1,139 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What Settings' Game Content says of a bundle the player's copy does not
+// hold: "Installed" when the game plays it from the folder it was found in, as
+// the Library says, and "not added" when no folder has it.
+#include "game_content_rows.hpp"
+#include "startup_stand_ins.hpp"
+
+#include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
+
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <thread>
+
+namespace {
+
+using namespace oa::app;
+using Slot = oa::ui::library::GameSlot;
+namespace fs = std::filesystem;
+namespace bundles = oa::data::content_bundles;
+namespace settings = oa::ui::engine_settings;
+
+/// The folders a shell found the games in.
+struct Found {
+    fs::path kingdoms{};
+    fs::path totala{};
+};
+
+/// Binds a shell that found the games in some folders.
+///
+/// @param found the folders, which outlive the binding
+void bind(Found& found) {
+    oa::ui::game_switch::SwitchHooks hooks;
+    hooks.context = &found;
+    hooks.installed = [](void* context, Slot slot) {
+        const auto& places = *static_cast<const Found*>(context);
+        if (slot == Slot::kingdoms)
+            return places.kingdoms;
+        return slot == Slot::totala ? places.totala : fs::path{};
+    };
+    oa::ui::game_switch::set_switch_hooks(hooks);
+}
+
+/// Puts a bundle's files in a folder, under the names an installation has.
+///
+/// @param id the bundle
+/// @param folder the folder
+void install(std::string_view id, const fs::path& folder) {
+    fs::create_directories(folder);
+    const bundles::Bundle* bundle = bundles::find_bundle(id);
+    OA_CHECK(bundle != nullptr);
+    if (bundle == nullptr)
+        return;
+    for (const auto& file : bundle->files) {
+        const std::string_view name =
+            file.source_names.empty() ? file.copy_name : file.source_names.front();
+        std::ofstream(folder / name.substr(name.find_last_of("/\\") + 1)) << "file";
+    }
+}
+
+/// What Game Content says of a bundle, once the copy has been checked.
+///
+/// @param id the bundle
+/// @param content what the page lists
+/// @return the row's words
+std::string said(std::string_view id, const ManagedContent& content) {
+    settings::Dialog dialog;
+    fill_game_content(dialog, content);
+    std::optional<ContentCheck> checked;
+    if (!content.folder.empty()) {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        while (!checked && std::chrono::steady_clock::now() < until) {
+            (void)refresh_game_content_rows(dialog, checked);
+            std::this_thread::sleep_for(std::chrono::milliseconds{2});
+        }
+        OA_CHECK(checked.has_value());
+    }
+    finish_game_content();
+    for (const auto& row : dialog.game_content)
+        if (row.id == id)
+            return row.check;
+    return "not listed";
+}
+
+/// The same words before a copy exists and after an empty copy was checked,
+/// with the expansion's archives in the game's folder or one below it.
+void a_bundle_the_game_plays_is_installed() {
+    const std::string_view kingdoms = oa::platform::kingdoms().id;
+    const std::string_view plague = oa::platform::kingdoms().expansions[0].id;
+    const fs::path root = oa::test::make_scratch_directory("game-content-rows");
+    fs::create_directories(root / "player");
+    install(kingdoms, root / "base");
+    install(kingdoms, root / "beside");
+    install(plague, root / "beside");
+    install(kingdoms, root / "below");
+    install(plague, root / "below" / "Expansion");
+    const Options options;
+    Found found;
+    bind(found);
+    for (const fs::path& player : {fs::path{}, root / "player"}) {
+        const auto content = managed_content_of(GameId::kingdoms, player, options);
+        found.kingdoms.clear();
+        OA_CHECK(said(kingdoms, content) == "not added");
+        OA_CHECK(said(plague, content) == "not added");
+        found.kingdoms = root / "base";
+        OA_CHECK(said(kingdoms, content) == "Installed");
+        OA_CHECK(said(plague, content) == "not added");
+        for (const char* folder : {"beside", "below"}) {
+            found.kingdoms = root / folder;
+            OA_CHECK(said(kingdoms, content) == "Installed");
+            OA_CHECK(said(plague, content) == "Installed");
+        }
+        // Total Annihilation's page answers for each game by itself.
+        const auto every = managed_content(player, options);
+        OA_CHECK(said(kingdoms, every) == "Installed");
+        OA_CHECK(said("totala", every) == "not added");
+    }
+    // Without a shell there is only the copy to go by.
+    oa::ui::game_switch::set_switch_hooks({});
+    OA_CHECK(
+        said(kingdoms, managed_content_of(GameId::kingdoms, root / "player", options)) ==
+        "not added"
+    );
+    fs::remove_all(root);
+}
+
+} // namespace
+
+int main() {
+    a_bundle_the_game_plays_is_installed();
+    return oa::test::check_exit_status();
+}

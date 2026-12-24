@@ -180,12 +180,38 @@ struct GameContentHooks {
     void (*finish)(void* context){};
 };
 
+/// A release's page the player asked for.
+struct ReleasePage {
+    std::string address{}; ///< the page; empty when none was asked for
+    std::string by_hand{}; ///< what to say where no browser opens, in the language shown
+};
+
+/// The check for a new release, and Settings' Updates, for a game that has
+/// neither of its own. Without functions nothing is checked.
+struct UpdateHooks {
+    void* context{}; ///< what every function is called with
+    /// Fills Updates. True when it shows something else than before.
+    bool (*paint)(void* context, engine_settings::Dialog& dialog){};
+    /// Does what a button of Updates asks, and returns the page it opens.
+    ReleasePage (*take)(
+        void* context, engine_settings::Dialog& dialog, engine_settings::DialogAction action
+    ){};
+    /// Follows the check and the channel OK stored.
+    void (*keep)(void* context, const engine_settings::Dialog& dialog){};
+    /// Each frame: whether the main menu is shown with nothing over it, and
+    /// whether a battle is played.
+    void (*tick)(void* context, bool at_menu, bool in_match){};
+};
+
 /// What the shell supplies for the duration of one game.
 struct SwitchHooks {
     OpenRequest request{};
     void* context{};
     /// Reads the games and advances any installation. Null uses the two known menus.
     library::Games (*read)(void*){};
+    /// Returns the folder a row's game is installed in, which the Library
+    /// calls Installed; empty while it is not. Null knows of none.
+    std::filesystem::path (*installed)(void*, library::GameSlot){};
     /// Handles a row action. True asks the shell to change games. Null does nothing.
     bool (*press)(void*, library::GameSlot){};
     /// Requested size for the window and dialogs. Zero keeps the menu's size.
@@ -215,6 +241,8 @@ struct SwitchHooks {
     void (*show_language)(void*, std::string_view choice){};
     /// Settings' Game Content. Without functions the page lists no files.
     GameContentHooks game_content{};
+    /// The check for a new release and Settings' Updates.
+    UpdateHooks updates{};
     /// Connects the active game's preferences to this profile.
     void (*bind_options)(void*, oa::ui::settings::GameOptions){};
     /// True once the game has supplied its options.

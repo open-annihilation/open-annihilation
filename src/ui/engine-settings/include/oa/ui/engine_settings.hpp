@@ -2755,6 +2755,8 @@ enum class Lock : uint8_t {
     one_graphics_card,
     /// Colour vision is Achromatopsia: shape cues stay on.
     keeps_shapes,
+    /// Check for updates is Never: no release is found to download or install.
+    needs_update_checks,
 };
 
 /// The game the dialog opens over.

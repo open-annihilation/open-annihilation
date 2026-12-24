@@ -300,10 +300,10 @@ void notices_return_to_the_menu() {
     OA_CHECK(run.probe.key(keys::enter));
     OA_CHECK(!run.screens.modal() && run.opened.empty());
     // A question after a notice has buttons of its own.
-    run.screens.details = {"Kingdoms", "TA", true, true};
+    run.screens.details = {"Kingdoms", "TA", true};
     OA_CHECK(run.screens.open_settings());
     OA_CHECK(run.probe.press("settings.nav.games"));
-    OA_CHECK(run.probe.press("settings.games.play"));
+    OA_CHECK(run.probe.press("settings.games.play.play"));
     OA_CHECK(run.shows("oa_confirm_switch"));
     OA_CHECK(run.probe.press("game-switch.play"));
     // The question stays until this game has closed.
@@ -380,6 +380,7 @@ void settings_are_kept_and_put_back() {
           "user-interface",
           "language",
           "downloads",
+          "updates",
           "game-content",
           "replays",
           "engine-limits",
@@ -415,18 +416,14 @@ void settings_are_kept_and_put_back() {
     // The folder buttons, of Kingdoms' pages and of the shared one.
     OA_CHECK(screens.open_settings());
     press("settings.nav.mods");
-    press("settings.mods.open");
+    press("settings.mods.open.open");
     OA_CHECK(run.last_opened() == "Mods");
     press("settings.nav.common");
-    for (const auto& [name, folder] :
-         {std::pair{"saves", "Saves"},
-          {"screenshots", "Screenshots"},
-          {"recordings", "Recordings"},
-          {"mods", "Mods"}}) {
-        press(std::string("settings.common.") + name);
-        OA_CHECK(run.last_opened() == folder);
-    }
-    OA_CHECK(!probe.control("settings.common.record"));
+    press("settings.common.recordings.open");
+    OA_CHECK(run.last_opened() == "Recordings");
+    // System opens the other folders, and Replays has the switch.
+    for (const char* name : {"saves", "screenshots", "mods", "record"})
+        OA_CHECK(!probe.control(std::string("settings.common.") + name));
     press("settings.nav.system");
     for (int part = 0; const char* folder : {"Saves", "Screenshots", "Mods"}) {
         OA_CHECK(probe.press("settings.user-folder", part++, 3));
@@ -504,19 +501,19 @@ void the_games_page_reaches_the_folders() {
     };
     const auto press = [&](const char* name) { OA_CHECK(probe.press(name)); };
     run.runtime.folder = shell.folder / "Kingdoms game";
-    screens.details = {"Kingdoms", "TA", true, true};
+    screens.details = {"Kingdoms", "TA", true};
     open();
-    press("settings.games.open");
+    press("settings.games.playing.open");
     OA_CHECK(run.last_opened() == "Kingdoms game");
-    press("settings.games.ta-open");
+    press("settings.games.ta.open");
     OA_CHECK(run.last_opened() == "totala");
-    press("settings.games.library");
+    press("settings.games.library.open");
     OA_CHECK(run.shows("oa_library"));
     OA_CHECK(probe.key(keys::escape));
     // The question's own answer is Cancel, and Escape cancels it too.
     for (const auto answer : {keys::enter, keys::escape}) {
         open();
-        press("settings.games.play");
+        press("settings.games.play.play");
         OA_CHECK(run.shows("oa_confirm_switch"));
         OA_CHECK(probe.key(answer));
         OA_CHECK(!screens.modal() && !screens.switching() && shell.switches == 0);
@@ -530,8 +527,9 @@ void the_games_page_reaches_the_folders() {
     screens.open_menu("mainmenu1");
     open();
     for (const char* name :
-         {"settings.games.change", "settings.games.locate", "settings.games.play"})
+         {"settings.games.change.change", "settings.games.ta.locate", "settings.games.play.play"})
         OA_CHECK(!probe.control(name));
+    OA_CHECK(probe.shows("The command line chose this run's game."));
     OA_CHECK(probe.key(keys::escape));
     OA_CHECK(shell.choices.empty());
 
@@ -540,12 +538,12 @@ void the_games_page_reaches_the_folders() {
     shell.bind();
     screens.open_menu("mainmenu1");
     open();
-    press("settings.games.change");
-    press("settings.games.locate");
+    press("settings.games.change.change");
+    press("settings.games.ta.locate");
     OA_CHECK(run.shows("oa_settings") && !screens.switching() && screens.details.other.empty());
     OA_CHECK((shell.choices == std::vector{GameShown::kingdoms, GameShown::totala}));
     shell.error = "Not a game";
-    press("settings.games.locate");
+    press("settings.games.ta.locate");
     OA_CHECK(run.shows("oa_box_folder_error") && probe.shows("Not a game"));
     OA_CHECK(probe.key(keys::enter));
     OA_CHECK(!screens.modal() && screens.details.other.empty());
@@ -554,13 +552,13 @@ void the_games_page_reaches_the_folders() {
     shell.error.clear();
     shell.picked = "Found TA";
     open();
-    press("settings.games.locate");
+    press("settings.games.ta.locate");
     OA_CHECK(!screens.modal() && !screens.switching());
     OA_CHECK(screens.details.other == "Found TA");
     OA_CHECK(screens.marks.menu().control_count == 2);
     shell.picked = "Other Kingdoms";
     open();
-    press("settings.games.change");
+    press("settings.games.change.change");
     OA_CHECK(shell.choices.back() == GameShown::kingdoms && screens.switching());
 }
 
@@ -950,7 +948,7 @@ void common_tweaks_asks_for_the_games_own_keys() {
         if (row.id != "keys")
             continue;
         found = true;
-        OA_CHECK(row.buttons[0] == "Kingdoms key bindings…");
+        OA_CHECK(row.label == "Kingdoms key bindings" && row.buttons[0] == "Change…");
         common.act(common.state, row.actions[0]);
     }
     OA_CHECK(found);
@@ -1317,6 +1315,65 @@ void game_content_lists_the_shells_files() {
     OA_CHECK(files.finished);
 }
 
+/// Updates is the same page as Total Annihilation's: the shell fills it, its
+/// words follow the choice at once, its buttons reach the shell, and OK tells
+/// the shell what it kept. Each frame tells it where the player is.
+void updates_follow_the_shells_check() {
+    struct Check {
+        std::vector<engine::DialogAction> asked{};
+        std::vector<std::pair<bool, bool>> places{};
+        engine::UpdateCheck kept{engine::UpdateCheck::automatically};
+    };
+
+    static Check check;
+    check = {};
+    Shell shell("oa-screens-updates", {});
+    auto& hooks = shell.hooks.updates;
+    hooks.paint = [](void*, engine::Dialog& dialog) {
+        auto offer = dialog.updates;
+        offer.show_download = true;
+        offer.installs_here = false;
+        offer.mode = static_cast<int32_t>(dialog.chosen.update_check);
+        offer.card_status = "9.9.9 is out";
+        offer.actions = {{0, "check-now", "Check now"}};
+        const bool moved = offer.mode != dialog.updates.mode;
+        dialog.updates = offer;
+        return moved;
+    };
+    hooks.take = [](void*, engine::Dialog&, engine::DialogAction action) {
+        check.asked.push_back(action);
+        return game_switch::ReleasePage{"https://example.invalid/9.9.9", "Open it elsewhere."};
+    };
+    hooks.keep = [](void*, const engine::Dialog& dialog) {
+        check.kept = dialog.chosen.update_check;
+    };
+    hooks.tick = [](void*, bool at_menu, bool in_match) {
+        check.places.emplace_back(at_menu, in_match);
+    };
+    shell.bind();
+    Run run;
+    (void)run.screens.update();
+    OA_CHECK((check.places.back() == std::pair{true, false}));
+    OA_CHECK(run.screens.open_settings());
+    (void)run.screens.update();
+    OA_CHECK((check.places.back() == std::pair{false, false}));
+    OA_CHECK(run.probe.press("settings.nav.updates"));
+    OA_CHECK(run.probe.shows("9.9.9 is out"));
+    OA_CHECK(run.probe.shows("at every start and every"));
+    OA_CHECK(run.probe.control("settings.update-check").has_value());
+    OA_CHECK(run.probe.choose("settings.update-check", "never"));
+    OA_CHECK(!run.probe.shows("at every start"));
+    OA_CHECK(run.probe.shows("OA doesn't look for a newer Open Annihilation."));
+    OA_CHECK(run.probe.press("settings.update-status.check-now"));
+    OA_CHECK((check.asked == std::vector{engine::DialogAction::check_updates}));
+    // Without a window no browser opens, and the page is told instead.
+    OA_CHECK(run.probe.shows("Open it elsewhere."));
+    OA_CHECK(run.probe.key(keys::enter));
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(check.kept == engine::UpdateCheck::never);
+    OA_CHECK(shell.values().at(std::string(stored::update_check)) == "never");
+}
+
 /// Settings lists no row that does nothing in Kingdoms. Restore defaults
 /// leaves the other game's choices as they are.
 void rows_that_do_nothing_are_left_out() {
@@ -1340,7 +1397,7 @@ void rows_that_do_nothing_are_left_out() {
     // A heading goes with its last row.
     OA_CHECK(!run.probe.shows("WATER"));
     OA_CHECK(run.probe.shows("DISPLAY"));
-    OA_CHECK(!run.probe.control("settings.nav.updates"));
+    OA_CHECK(lists("settings.nav.updates", "settings.update-check"));
     OA_CHECK(run.probe.press("settings.restore-defaults"));
     OA_CHECK(run.probe.press("settings.ok"));
     OA_CHECK(shell.values()[hud] == "0" && shell.values()[text_size] == "150");
@@ -1395,6 +1452,7 @@ int main() {
     a_language_changes_the_menus_words();
     a_language_shows_as_it_is_chosen();
     game_content_lists_the_shells_files();
+    updates_follow_the_shells_check();
     rows_that_do_nothing_are_left_out();
     cancel_puts_the_sound_back();
     return oa::test::check_exit_status();

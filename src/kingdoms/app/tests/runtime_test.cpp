@@ -2292,7 +2292,7 @@ void installation_notices() {
     OA_CHECK(layout.display().sync);
     pointer.click(604, 36);
     OA_CHECK(pointer.press("settings.nav.games"));
-    OA_CHECK(pointer.press("settings.games.open"));
+    OA_CHECK(pointer.press("settings.games.playing.open"));
     clicks << "]}";
     prefs::save(profile, values);
     int observed = -1;
@@ -3799,8 +3799,8 @@ int main(int argc, char** argv) {
         "--net-record, "
         "--mutator, --no-mutators, --user-folder, --host, --join, --player-name, --game-name, "
         "--game-password, --mod, --mod-dir, --check-map-side, --brain-match, --brain-levels, "
-        "--brain-sides, --brain-map, --language, --keys, --keys-reset, --capture-video and "
-        "--check-first-run.";
+        "--brain-sides, --brain-map, --language, --keys, --keys-reset, --capture-video, "
+        "--check-first-run, --update-channel, --update-feed and --update-key.";
     // World shots draw through Total Annihilation's renderer, which a Kingdoms
     // match does not have.
     for (const char* word : {"--content", "--record", "--trace-units", "--world-shots"}) {
@@ -3924,6 +3924,9 @@ int main(int argc, char** argv) {
     listed_options.push_back("--keys-reset");
     listed_options.push_back("--capture-video");
     listed_options.push_back("--check-first-run");
+    listed_options.push_back("--update-channel");
+    listed_options.push_back("--update-feed");
+    listed_options.push_back("--update-key");
     const auto listed = oa::kingdoms::app::honoured_options();
     OA_CHECK(std::vector<std::string>(listed.begin(), listed.end()) == listed_options);
 

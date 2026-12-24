@@ -27,19 +27,17 @@ inline constexpr std::string_view mods_row_key = "kingdoms.mods.row";
 
 /// What a button of the pages asks the game to do.
 enum class PageRequest : uint8_t {
-    none,        ///< nothing
-    library,     ///< open the Library
-    play,        ///< ask before starting Total Annihilation
-    installed,   ///< show this game's folder
-    other,       ///< show Total Annihilation's folder
-    mods,        ///< show the Mods folder
-    saves,       ///< show the Saves folder
-    screenshots, ///< show the Screenshots folder
-    recordings,  ///< show the Recordings folder
-    change,      ///< choose another folder for this game
-    change_ta,   ///< choose Total Annihilation's folder
-    atlas,       ///< open the Atlas of Darien
-    keys         ///< open the game's own page of its key table
+    none,       ///< nothing
+    library,    ///< open the Library
+    play,       ///< ask before starting Total Annihilation
+    installed,  ///< show this game's folder
+    other,      ///< show Total Annihilation's folder
+    mods,       ///< show the Mods folder
+    recordings, ///< show the Recordings folder
+    change,     ///< choose another folder for this game
+    change_ta,  ///< choose Total Annihilation's folder
+    atlas,      ///< open the Atlas of Darien
+    keys        ///< open the game's own page of its key table
 };
 
 /// The pages, with the rows an open Settings dialog reads. They outlive it.

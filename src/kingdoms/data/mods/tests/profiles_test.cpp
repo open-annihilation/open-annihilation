@@ -183,7 +183,7 @@ struct ModsPage {
     [[nodiscard]] std::string detail(std::string_view id) const {
         kit::PreferenceModel shown;
         shown.values[std::string(settings::mods_row_key)] = id;
-        return row("about").value(shown);
+        return row("profile").hint_text(shown, 0);
     }
 
     void press(std::string_view id) const { mods.act(mods.state, row(id).actions[0]); }

@@ -8677,6 +8677,14 @@
 	it=Richiede font moderni;
 	}
 
+[Needs update checks]
+	{
+	de=Braucht die Updatesuche;
+	fr=Requiert la recherche de mises à jour;
+	es=Necesita buscar actualizaciones;
+	it=Richiede la ricerca di aggiornamenti;
+	}
+
 [Needs the base game {base}]
 	{
 	de=Braucht das Grundspiel {base};
@@ -9411,6 +9419,22 @@
 	fr=OA cherche un Open Annihilation plus récent à chaque démarrage et toutes les heures tant qu'il tourne. Il n'en installe aucun tant que tu ne le dis pas.;
 	es=OA busca un Open Annihilation más nuevo en cada arranque y cada hora mientras sigue en marcha. No instala ninguno hasta que tú lo digas.;
 	it=OA cerca un Open Annihilation più nuovo a ogni avvio e ogni ora mentre è aperto. Non ne installa uno finché non lo dici tu.;
+	}
+
+[OA doesn't look for a newer Open Annihilation.]
+	{
+	de=OA sucht nicht nach einem neueren Open Annihilation.;
+	fr=OA ne cherche pas d'Open Annihilation plus récent.;
+	es=OA no busca un Open Annihilation más nuevo.;
+	it=OA non cerca un Open Annihilation più nuovo.;
+	}
+
+[OA looks for a newer Open Annihilation only when you press Check now.]
+	{
+	de=OA sucht nur dann nach einem neueren Open Annihilation, wenn du auf „Jetzt prüfen“ drückst.;
+	fr=OA ne cherche un Open Annihilation plus récent que lorsque tu appuies sur Vérifier maintenant.;
+	es=OA busca un Open Annihilation más nuevo solo cuando pulsas Comprobar ahora.;
+	it=OA cerca un Open Annihilation più nuovo solo quando premi Controlla ora.;
 	}
 
 [OA looks for new content and updates in the registries' lists. It never installs anything until you say so.]
@@ -21469,14 +21493,6 @@
 	it=Modifica i tasti…;
 	}
 
-[Kingdoms key bindings…]
-	{
-	de=Tastenbelegung von Kingdoms…;
-	fr=Touches de Kingdoms…;
-	es=Teclas de Kingdoms…;
-	it=Tasti di Kingdoms…;
-	}
-
 [{primary}+/ in a match shows the keys.]
 	{
 	de={primary}+/ zeigt in einer Partie die Tasten.;
@@ -21707,6 +21723,14 @@
 	fr=Demander à chaque fois, ou installer quand je quitte.;
 	es=Preguntar cada vez, o instalar al salir.;
 	it=Chiedi ogni volta, o installa quando esco.;
+	}
+
+[Ask each time, or install when I quit. This applies while Total Annihilation runs.]
+	{
+	de=Jedes Mal fragen oder beim Beenden installieren. Das gilt, während Total Annihilation läuft.;
+	fr=Demander à chaque fois, ou installer quand je quitte. Cela vaut pendant que Total Annihilation tourne.;
+	es=Preguntar cada vez, o instalar al salir. Se aplica mientras Total Annihilation está en marcha.;
+	it=Chiedi ogni volta, o installa quando esco. Vale mentre Total Annihilation è aperto.;
 	}
 
 [Change]
@@ -22011,6 +22035,14 @@
 	fr=Arrêt : OA demande avant de télécharger.;
 	es=Apagado: OA pregunta antes de descargar.;
 	it=Spento: OA chiede prima di scaricare.;
+	}
+
+[OA downloads updates while Total Annihilation runs. Here, an update opens its page.]
+	{
+	de=OA lädt Updates herunter, während Total Annihilation läuft. Hier öffnet ein Update seine Seite.;
+	fr=OA télécharge les mises à jour pendant que Total Annihilation tourne. Ici, une mise à jour ouvre sa page.;
+	es=OA descarga las actualizaciones mientras Total Annihilation está en marcha. Aquí, una actualización abre su página.;
+	it=OA scarica gli aggiornamenti mentre Total Annihilation è aperto. Qui, un aggiornamento apre la sua pagina.;
 	}
 
 [Open the download page]
@@ -33419,6 +33451,54 @@
 	it=Gioca a Total Annihilation;
 	}
 
+[The Kingdoms mods in this folder are the choices of Rules.]
+	{
+	de=Die Kingdoms-Mods in diesem Ordner stehen bei Regeln zur Wahl.;
+	fr=Les mods de Kingdoms de ce dossier sont les choix de Règles.;
+	es=Los mods de Kingdoms de esta carpeta son las opciones de Reglas.;
+	it=Le mod di Kingdoms in questa cartella sono le scelte di Regole.;
+	}
+
+[Speech]
+	{
+	de=Sprachausgabe;
+	fr=Voix;
+	es=Voces;
+	it=Voci;
+	}
+
+[Recordings]
+	{
+	de=Aufnahmen;
+	fr=Enregistrements;
+	es=Grabaciones;
+	it=Registrazioni;
+	}
+
+[Play another copy of the game. Kingdoms starts again from the folder you choose.]
+	{
+	de=Eine andere Kopie des Spiels spielen. Kingdoms startet neu aus dem Ordner, den du wählst.;
+	fr=Jouer à une autre copie du jeu. Kingdoms redémarre depuis le dossier que tu choisis.;
+	es=Jugar a otra copia del juego. Kingdoms vuelve a empezar desde la carpeta que elijas.;
+	it=Gioca a un'altra copia del gioco. Kingdoms riparte dalla cartella che scegli.;
+	}
+
+[Play another copy of Total Annihilation.]
+	{
+	de=Eine andere Kopie von Total Annihilation spielen.;
+	fr=Jouer à une autre copie de Total Annihilation.;
+	es=Jugar a otra copia de Total Annihilation.;
+	it=Gioca a un'altra copia di Total Annihilation.;
+	}
+
+[Mods folder]
+	{
+	de=Mods-Ordner;
+	fr=Dossier des mods;
+	es=Carpeta de mods;
+	it=Cartella delle mod;
+	}
+
 [Play Total Annihilation: Kingdoms]
 	{
 	de=Total Annihilation: Kingdoms spielen;
@@ -33483,6 +33563,54 @@
 	it=La riga di comando ha scelto il gioco di questa esecuzione.;
 	}
 
+[Your network games, recorded so that you can watch them again.]
+	{
+	de=Deine Netzwerkspiele, aufgezeichnet, damit du sie wieder ansehen kannst.;
+	fr=Tes parties en réseau, enregistrées pour que tu puisses les revoir.;
+	es=Tus partidas en red, grabadas para que puedas volver a verlas.;
+	it=Le tue partite in rete, registrate perché tu possa rivederle.;
+	}
+
+[Total Annihilation folder]
+	{
+	de=Ordner von Total Annihilation;
+	fr=Dossier de Total Annihilation;
+	es=Carpeta de Total Annihilation;
+	it=Cartella di Total Annihilation;
+	}
+
+[The language your copy of the game speaks.]
+	{
+	de=Die Sprache, die deine Kopie des Spiels spricht.;
+	fr=La langue que parle ta copie du jeu.;
+	es=El idioma que habla tu copia del juego.;
+	it=La lingua che parla la tua copia del gioco.;
+	}
+
+[The language your copy of the game speaks. What it lacks is in English.]
+	{
+	de=Die Sprache, die deine Kopie des Spiels spricht. Was ihr fehlt, ist auf Englisch.;
+	fr=La langue que parle ta copie du jeu. Ce qui lui manque est en anglais.;
+	es=El idioma que habla tu copia del juego. Lo que le falta está en inglés.;
+	it=La lingua che parla la tua copia del gioco. Ciò che le manca è in inglese.;
+	}
+
+[The game's own rules, as 4.0BB plays them.]
+	{
+	de=Die eigenen Regeln des Spiels, wie 4.0BB sie spielt.;
+	fr=Les règles du jeu, telles que 4.0BB les joue.;
+	es=Las reglas del juego, como las juega 4.0BB.;
+	it=Le regole del gioco, come le gioca la 4.0BB.;
+	}
+
+[The game's own pages about Darien, its kingdoms and its places.]
+	{
+	de=Die eigenen Seiten des Spiels über Darien, seine Königreiche und seine Orte.;
+	fr=Les pages du jeu sur Darien, ses royaumes et ses lieux.;
+	es=Las páginas del juego sobre Darien, sus reinos y sus lugares.;
+	it=Le pagine del gioco su Darien, i suoi regni e i suoi luoghi.;
+	}
+
 [The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the Iron Plague campaign and its maps are not available, and games that allow Creon cannot be joined.]
 	{
 	de=Die Iron Plague ist in diesem TA: Kingdoms-Ordner nicht installiert. Creon, der Iron-Plague-Feldzug und seine Karten sind nicht verfügbar, und Spielen, die Creon erlauben, kann nicht beigetreten werden.;
@@ -33541,10 +33669,74 @@
 
 [Common Tweaks]
 	{
-	de=Allgemeine Anpassungen;
+	de=Anpassungen;
 	fr=Réglages courants;
 	es=Ajustes habituales;
 	it=Regolazioni comuni;
+	}
+
+[Kingdoms' own key table, which gives its orders and menus their keys.]
+	{
+	de=Die eigene Tastentabelle von Kingdoms, die Befehlen und Menüs ihre Tasten gibt.;
+	fr=La table de touches de Kingdoms, qui donne leurs touches aux ordres et aux menus.;
+	es=La tabla de teclas de Kingdoms, que da sus teclas a las órdenes y los menús.;
+	it=La tabella dei tasti di Kingdoms, che assegna i tasti a ordini e menu.;
+	}
+
+[Kingdoms key bindings]
+	{
+	de=Tastenbelegung von Kingdoms;
+	fr=Touches de Kingdoms;
+	es=Teclas de Kingdoms;
+	it=Tasti di Kingdoms;
+	}
+
+[Kingdoms folder]
+	{
+	de=Kingdoms-Ordner;
+	fr=Dossier de Kingdoms;
+	es=Carpeta de Kingdoms;
+	it=Cartella di Kingdoms;
+	}
+
+[Creon, the Iron Plague campaign and its maps are available.]
+	{
+	de=Creon, der Iron-Plague-Feldzug und seine Karten sind verfügbar.;
+	fr=Créon, la campagne Iron Plague et ses cartes sont disponibles.;
+	es=Creon, la campaña de la Plaga de Hierro y sus mapas están disponibles.;
+	it=Creon, la campagna Iron Plague e le sue mappe sono disponibili.;
+	}
+
+[Choose the folder Total Annihilation is in to play both games.]
+	{
+	de=Wähle den Ordner von Total Annihilation, um beide Spiele zu spielen.;
+	fr=Choisis le dossier de Total Annihilation pour jouer aux deux jeux.;
+	es=Elige la carpeta de Total Annihilation para jugar a los dos juegos.;
+	it=Scegli la cartella di Total Annihilation per giocare a entrambi i giochi.;
+	}
+
+[Both games, and the mods, maps and other extras you add to them.]
+	{
+	de=Beide Spiele und die Mods, Karten und anderen Extras, die du ihnen hinzufügst.;
+	fr=Les deux jeux, et les mods, cartes et autres extras que tu leur ajoutes.;
+	es=Los dos juegos, y los mods, mapas y otros extras que les añades.;
+	it=I due giochi, e le mod, le mappe e gli altri extra che aggiungi.;
+	}
+
+[MODS]
+	{
+	de=MODS;
+	fr=MODS;
+	es=MODS;
+	it=MOD;
+	}
+
+[COMMON TWEAKS]
+	{
+	de=ANPASSUNGEN;
+	fr=RÉGLAGES COURANTS;
+	es=AJUSTES HABITUALES;
+	it=REGOLAZIONI COMUNI;
 	}
 
 [Off or Basic]

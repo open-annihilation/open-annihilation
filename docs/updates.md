@@ -92,9 +92,12 @@ Under the card:
   version is kept ([Rolling back](#rolling-back)).
 
 The three choices take effect when you press OK, and Cancel leaves them as
-the dialog opened with them. The hint under Check for updates says OA looks
-for a newer Open Annihilation at every start and every hour while it runs,
-and that it never installs one until you say so. While a download moves or
+the dialog opened with them. The hint under Check for updates says what the
+choice you have made does. While it is Never, Download automatically and
+Install updates are locked and say "Needs update checks". Settings in
+Kingdoms has the same page: its card opens a release's page, and
+downloading and installing one is done in Total Annihilation. While a
+download moves or
 is paused the section list shows its share beside Updates, as "41%", and
 "ready" while a release is ready or scheduled.
 [Settings › Updates](settings.md#updates) lists the rows.
@@ -150,7 +153,8 @@ address comes only from the signed feed; an unattended or headless run,
 and one given a test feed, reports only to this machine. A build whose
 version has a label, such as a development build, and a build no release
 package is made for, such as iOS, never report. Check for updates at
-Never makes no request at all, so it sends no report either.
+Never makes no request at all, so it sends no report either. Kingdoms
+makes the same check and sends no report.
 
 ## What is kept
 

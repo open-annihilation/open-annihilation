@@ -18,6 +18,7 @@
 #include "oa/app/update/ping.hpp"
 #include "oa/app/update/plan.hpp"
 #include "runtime_update_start.hpp"
+#include "update_page.hpp"
 #include "update_state.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/preferences.hpp"
@@ -157,12 +158,6 @@ namespace update = oa::app::update;
 /// Frames in a row the main menu shows before an automatic check.
 constexpr uint32_t kUpdateMenuFrames = 2;
 
-/// Seconds since 1970.
-int64_t wall_seconds() {
-    const auto now = std::chrono::system_clock::now().time_since_epoch();
-    return std::chrono::duration_cast<std::chrono::seconds>(now).count();
-}
-
 /// The schedule's clock. A check may name one so an hour can pass without waiting.
 int64_t schedule_seconds(const std::optional<int64_t>& named) {
     if (named.has_value())
@@ -177,50 +172,6 @@ update::CheckPlace player_place(bool during_match, bool at_menu) noexcept {
     if (at_menu)
         return update::CheckPlace::menu;
     return update::CheckPlace::elsewhere;
-}
-
-/// The feed this run checks. A named feed is a test feed. The testing
-/// channel reads the file beside the stable feed, or beside the named one.
-update::Source source_for(const Options& options, const oa::platform::preferences::Values& values) {
-    update::Source source;
-    source.channel = update::run_channel(options.update_channel, values);
-    if (options.update_feed.has_value()) {
-        source.feed_url = *options.update_feed;
-        source.test = true;
-        source.keys.reserve(options.update_keys.size());
-        for (const std::string& key : options.update_keys) {
-            const std::size_t split = key.find('=');
-            if (split == std::string::npos || split == 0)
-                continue;
-            update::FeedKey parsed;
-            parsed.id = key.substr(0, split);
-            parsed.text = key.substr(split + 1);
-            source.keys.push_back(std::move(parsed));
-        }
-    }
-    source.feed_url = update::channel_feed_address(source.feed_url, source.channel);
-    return source;
-}
-
-/// This program's build. The base path is cached for the process.
-update::ThisBuild program_build() {
-    // SDL caches this string for the process. The caller does not free it.
-    const char* const base = SDL_GetBasePath();
-    if (base == nullptr)
-        return update::this_build({});
-    return update::this_build(path_from_utf8(base));
-}
-
-/// `<data>/updates`, or nothing when the data folder cannot be named.
-std::optional<fs::path> updates_folder(const Options& options, std::string& failure) {
-    try {
-        const fs::path data =
-            options.data_dir ? *options.data_dir : oa::platform::preferences::data_directory();
-        return data / "updates";
-    } catch (const std::exception& thrown) {
-        failure = thrown.what();
-        return std::nullopt;
-    }
 }
 
 /// Reports a check whose feed names a ping address, at most once a check and
@@ -287,8 +238,66 @@ void log_report(const update::PingSnapshot& reported) {
                   << '\n';
 }
 
-/// One line for a finished check. Checking and idle say nothing.
-void log_result(int64_t release, const update::CheckSnapshot& latest) {
+} // namespace
+
+int64_t wall_seconds() {
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    return std::chrono::duration_cast<std::chrono::seconds>(now).count();
+}
+
+update::Source
+update_source(const Options& options, const oa::platform::preferences::Values& values) {
+    update::Source source;
+    source.channel = update::run_channel(options.update_channel, values);
+    if (options.update_feed.has_value()) {
+        source.feed_url = *options.update_feed;
+        source.test = true;
+        source.keys.reserve(options.update_keys.size());
+        for (const std::string& key : options.update_keys) {
+            const std::size_t split = key.find('=');
+            if (split == std::string::npos || split == 0)
+                continue;
+            update::FeedKey parsed;
+            parsed.id = key.substr(0, split);
+            parsed.text = key.substr(split + 1);
+            source.keys.push_back(std::move(parsed));
+        }
+    }
+    source.feed_url = update::channel_feed_address(source.feed_url, source.channel);
+    return source;
+}
+
+bool may_check_for_release(
+    const Options& options, const oa::platform::preferences::Values& values
+) {
+    // An unattended or headless run stays quiet unless this run named a feed.
+    if (!options.update_feed.has_value() && (options.unattended || options.headless_check))
+        return false;
+    const auto found = values.find(std::string(oa::ui::first_run::preference_key));
+    return found != values.end() && oa::ui::engine_settings::language_notice_trim(found->second) ==
+                                        oa::ui::first_run::preference_done;
+}
+
+update::ThisBuild program_build() {
+    // SDL caches this string for the process. The caller does not free it.
+    const char* const base = SDL_GetBasePath();
+    if (base == nullptr)
+        return update::this_build({});
+    return update::this_build(path_from_utf8(base));
+}
+
+std::optional<fs::path> updates_folder(const Options& options, std::string& failure) {
+    try {
+        const fs::path data =
+            options.data_dir ? *options.data_dir : oa::platform::preferences::data_directory();
+        return data / "updates";
+    } catch (const std::exception& thrown) {
+        failure = thrown.what();
+        return std::nullopt;
+    }
+}
+
+void log_update_check(int64_t release, const update::CheckSnapshot& latest) {
     if (latest.remembered) {
         if (latest.state == update::CheckState::offered && latest.offer.release != nullptr)
             std::cerr << "open-annihilation: update check: the stored feed offers "
@@ -312,8 +321,6 @@ void log_result(int64_t release, const update::CheckSnapshot& latest) {
     if (latest.state == update::CheckState::cancelled)
         std::cerr << "open-annihilation: update check: cancelled\n";
 }
-
-} // namespace
 
 void Runtime::destroy_update_state(UpdateState* state) noexcept {
     delete state;
@@ -375,15 +382,7 @@ void Runtime::start_update_check(bool asked) {
     // run does too: it is the settled main menu.
     if (asked && in_match)
         return;
-    const auto found = preference_values_.find(std::string(oa::ui::first_run::preference_key));
-    const bool setup_done = found != preference_values_.end() &&
-                            oa::ui::engine_settings::language_notice_trim(found->second) ==
-                                oa::ui::first_run::preference_done &&
-                            !first_run_blocks_language_notice();
-    if (!setup_done)
-        return;
-    // An unattended or headless run stays quiet unless this run named a feed.
-    if (!options_.update_feed.has_value() && (options_.unattended || options_.headless_check))
+    if (!may_check_for_release(options_, preference_values_) || first_run_blocks_language_notice())
         return;
     if (update_ == nullptr)
         update_.reset(new UpdateState());
@@ -424,7 +423,7 @@ void Runtime::start_update_check(bool asked) {
     const update::ThisBuild built = program_build();
     update_->release = built.release;
     const uint64_t before = update_->checker->snapshot().generation;
-    update_->checker->start(source_for(options_, preference_values_), built, asked);
+    update_->checker->start(update_source(options_, preference_values_), built, asked);
     // A start that did not publish a check leaves the hour where it was, so
     // a check still running is not pushed back.
     if (!asked && update_->checker->snapshot().generation != before) {
@@ -449,13 +448,7 @@ void Runtime::tick_update_check(bool start_automatic) {
     // request: a release out is offered again (Later asks at the next
     // start), and a package already downloaded is found. Never reads nothing.
     if (update_->checker == nullptr && screen_ == Screen::main_menu) {
-        const auto found = preference_values_.find(std::string(oa::ui::first_run::preference_key));
-        const bool setup_done = found != preference_values_.end() &&
-                                oa::ui::engine_settings::language_notice_trim(found->second) ==
-                                    oa::ui::first_run::preference_done;
-        const bool quiet_run =
-            !options_.update_feed.has_value() && (options_.unattended || options_.headless_check);
-        if (setup_done && !quiet_run &&
+        if (may_check_for_release(options_, preference_values_) &&
             update::read_check_mode(preference_values_) != update::CheckMode::never) {
             std::string failure;
             if (const std::optional<fs::path> folder = updates_folder(options_, failure)) {
@@ -463,7 +456,7 @@ void Runtime::tick_update_check(bool start_automatic) {
                 const update::ThisBuild built = program_build();
                 update_->release = built.release;
                 static_cast<void>(
-                    update_->checker->remember(source_for(options_, preference_values_), built)
+                    update_->checker->remember(update_source(options_, preference_values_), built)
                 );
             }
         }
@@ -473,7 +466,7 @@ void Runtime::tick_update_check(bool start_automatic) {
         if (latest.generation != update_->seen_generation) {
             update_->seen_generation = latest.generation;
             update_->held = latest;
-            log_result(update_->release, latest);
+            log_update_check(update_->release, latest);
             bool write = false;
             if (latest.checked_at.has_value() && (latest.state == update::CheckState::up_to_date ||
                                                   latest.state == update::CheckState::offered ||

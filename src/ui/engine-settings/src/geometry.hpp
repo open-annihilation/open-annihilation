@@ -1215,6 +1215,38 @@ using TextWidth = std::function<int32_t(std::string_view)>;
 /// @return true when n and W are both the estimated character width
 [[nodiscard]] bool estimated_measure(const TextWidth& measure);
 
+/// Breaks each hint into lines that fit the section, dropping an empty line.
+/// A path stays on its one shortened line. A notice stays a notice on every
+/// line it wraps to.
+///
+/// @param[in,out] shown the row
+/// @param width the room, in points
+/// @param measure a text's width in the small font
+/// @param path the first line is a folder's path
+void wrap_hints(oa::ui::kit::RowView& shown, int32_t width, const TextWidth& measure, bool path);
+
+/// Widens a level strip or a drop-down to its widest caption when a real font
+/// measures it wider than the class's box, and keeps it inside the section.
+///
+/// @param[in,out] shown the row
+/// @param available_width the section's width
+/// @param measure a text's width in the small font
+void fit_control(oa::ui::kit::RowView& shown, int32_t available_width, const TextWidth& measure);
+
+/// Widens a row's button, switch and lock to their captions, and moves what
+/// does not fit beside the label under it.
+///
+/// @param[in,out] shown the row
+/// @param available_width the section's width
+/// @param small a text's width in the small font
+/// @param regular a text's width in the regular font; null keeps the label's line
+void fit_measured(
+    oa::ui::kit::RowView& shown,
+    int32_t available_width,
+    const TextWidth& small,
+    const TextWidth* regular
+);
+
 /// Returns a setting's row as the dialog shows it, read from its row spec:
 /// the spec's view, with the lock the dialog puts on the row, whether its
 /// hint lines are its status, a switch a language sets showing On, and each

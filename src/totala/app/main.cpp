@@ -10,6 +10,7 @@
 #include "library_demo_download.hpp"
 #include "device_events.hpp"
 #include "setup_script.hpp"
+#include "shell_updates.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
 #include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
@@ -3603,6 +3604,7 @@ struct GameTurn {
     game_switch::SwitchHooks hooks{};       ///< what the shell supplies while it plays
     fs::path menu_profile{};                ///< the profile `menu` names
     std::optional<fs::path> player_files{}; ///< the player's folder `menu` names
+    std::optional<ShellUpdates> updates{};  ///< the check of a game without one of its own
 };
 
 /// How a game's start ended.
@@ -3656,6 +3658,7 @@ void bind_kingdoms_menu(GameTurn& turn) {
         apply_interface_language(choice);
     };
     turn.hooks.game_content = loop.games.kingdoms_content_hooks();
+    turn.hooks.updates = turn.updates.emplace(turn.options, turn.menu_profile).hooks();
     turn.hooks.act_on_package = GameLibrary::act_on_package;
 }
 
@@ -4240,7 +4243,12 @@ int main(int argc, char** argv) {
                                   : std::string_view{}
             };
             turn.hooks = {
-                .context = &games, .read = GameLibrary::read, .press = GameLibrary::press
+                .context = &games,
+                .read = GameLibrary::read,
+                .installed = [](
+                                 void* context, Slot slot
+                             ) { return static_cast<const GameLibrary*>(context)->folder(slot); },
+                .press = GameLibrary::press
             };
             if (parsed.window_resolution) {
                 // The size of the run's window, whichever game opens it. The
@@ -4284,6 +4292,7 @@ int main(int argc, char** argv) {
                 turn.hooks.accept_settings = nullptr;
                 turn.hooks.show_language = nullptr;
                 turn.hooks.game_content = {};
+                turn.hooks.updates = {};
                 turn.hooks.act_on_package = nullptr;
                 game_switch::set_switch_hooks(turn.hooks);
                 end = run_row(game).start(turn);

@@ -266,6 +266,7 @@ inline constexpr std::string_view interface_words[] = {
     "INSTALL MAP PACK",
     "Installer will put {version} in Applications. Start it from there when it finishes.",
     "Installing {version}",
+    "Installed",
     "Interface",
     "Interface size",
     "It cannot be read.",

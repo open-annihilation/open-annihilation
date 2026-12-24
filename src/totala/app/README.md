@@ -2249,6 +2249,11 @@ prompts, Settings › Updates and the headers name one state with one size.
   while a release is ready or scheduled, `Dialog::updates_badge`), and
   `update_header_note` gives the pill's words to Settings' header and the
   Library's.
+- **While Kingdoms plays** `ShellUpdates` (`shell_updates.hpp`) runs the same
+  check, from its first settled menu and each hour, and fills the same card
+  through `paint_update_page` (`update_page.hpp`), which both games share.
+  Kingdoms reaches it by `SwitchHooks::updates`. It looks, skips a release and
+  opens a release's page; it downloads and installs nothing.
 - **The checks.** `native-engine-feed` (`--check-engine-feed`,
   `runtime_update_check.cpp`), `native-update-offer`
   (`--check-update-offer`, `runtime_update_offer_check.cpp`),

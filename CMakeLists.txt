@@ -1452,6 +1452,7 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/runtime_update_entry.cpp
   src/totala/app/runtime_update_offer.cpp
   src/totala/app/runtime_update_install.cpp
+  src/totala/app/shell_updates.cpp
   src/totala/app/runtime_challenge.cpp
   src/totala/app/runtime_registries.cpp
   src/totala/app/runtime_package_kinds.cpp
@@ -1776,7 +1777,7 @@ if(OA_BUILD_PLATFORM)
       oa-app-game-switch oa-ui-library
     PRIVATE oa-app-content oa-app-language-packs oa-app-automation-device-events
       oa-app-shell-render-host oa-app-render-pattern oa-app-shell-window-icon oa-app-shell-input
-      oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages
+      oa-ui-game-switch oa-present-output oa-platform-game-installs oa-platform-locale oa-data-languages
       oa-formats-png oa-options oa-app-shell-user-folder)
   # The render host calls the known pattern's picture. Its object goes into the
   # program itself: a linker that reads each archive once may pass the pattern's

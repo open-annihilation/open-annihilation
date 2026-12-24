@@ -12,6 +12,7 @@
 #include "engine_settings_state.hpp"
 #include "oa_layer.hpp"
 #include "runtime_update_start.hpp"
+#include "update_page.hpp"
 #include "update_state.hpp"
 
 #include "oa/app/game_directory.hpp"
@@ -38,7 +39,6 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <chrono>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -232,18 +232,6 @@ update::ThisBuild running_build() {
     return path_from_utf8(base);
 }
 
-/// `<data>/updates`, or nothing when the data folder cannot be named.
-std::optional<fs::path> updates_folder(const Options& options, std::string& failure) {
-    try {
-        const fs::path data =
-            options.data_dir ? *options.data_dir : oa::platform::preferences::data_directory();
-        return data / "updates";
-    } catch (const std::exception& thrown) {
-        failure = thrown.what();
-        return std::nullopt;
-    }
-}
-
 /// An absolute path as UTF-8. A path the system cannot make absolute is
 /// returned as it was given.
 [[maybe_unused]] std::string absolute_utf8(const fs::path& path) {
@@ -269,12 +257,6 @@ bool is_ready_question(const LayerScreen* screen) {
         return false;
     const kit::Question& asked = static_cast<const QuestionScreen*>(screen)->question();
     return asked.word == kReadyWord;
-}
-
-/// Seconds since 1970.
-int64_t wall_seconds() {
-    const auto now = std::chrono::system_clock::now().time_since_epoch();
-    return std::chrono::duration_cast<std::chrono::seconds>(now).count();
 }
 
 /// Returns a part of a question that holds one box.
@@ -2191,16 +2173,14 @@ void Runtime::take_update_action(update::Act action) {
     }
 }
 
-bool Runtime::apply_update_download(settings::Dialog& dialog) {
+bool paint_update_page(settings::Dialog& dialog, const UpdatePageFacts& facts) {
     // Settings › Updates shows the update centre's one state: the menu pill,
     // the prompts and the header note read the same. The check's own line,
     // with when it last reached the server, stands while the centre's state
     // is the check's; every other state is the centre's line, and a ready
     // or a stopped download keeps the page's own line and button for it.
-    const bool show = update::replaces_itself() && !options_.check_engine_settings;
-    if (update_ == nullptr)
-        update_.reset(new UpdateState());
-    const update::Centre centre = update_centre();
+    const bool show = facts.card;
+    const update::Centre& centre = facts.centre;
     const update::CentreWords words = update::centre_words(centre, shown_hooks());
     settings::UpdatesOffer offer = dialog.updates;
     offer.show_download = show;
@@ -2212,7 +2192,7 @@ bool Runtime::apply_update_download(settings::Dialog& dialog) {
     offer.kept_version = centre.kept_version;
     {
         // The check's lines, as the page shows them while the check decides.
-        const update::CheckSnapshot& snapshot = update_snapshot();
+        const update::CheckSnapshot& snapshot = facts.check;
         settings::UpdateReading reading;
         const std::string version = centre.current_version;
         reading.version = version;
@@ -2277,7 +2257,7 @@ bool Runtime::apply_update_download(settings::Dialog& dialog) {
     case update::Stage::could_not_check:
         // A made-up state for the pictures has no check behind it: its line
         // is the centre's, with the button the check would offer.
-        if (update_->pictured.has_value()) {
+        if (facts.pictured) {
             offer.status = centre_line();
             offer.offered =
                 centre.stage == update::Stage::offered || centre.stage == update::Stage::page_only;
@@ -2334,11 +2314,9 @@ bool Runtime::apply_update_download(settings::Dialog& dialog) {
             offer.card_detail.clear();
         }
         // A copy on the testing channel says so, so a tester can tell.
-        const bool testing = update::run_channel(options_.update_channel, preference_values_) ==
-                             update::Channel::testing;
         offer.card_installed = library::filled(
             shown_hooks(),
-            testing ? kInstalledTesting : kInstalledVersion,
+            facts.testing ? kInstalledTesting : kInstalledVersion,
             {{"version", centre.current_version}}
         );
         const bool moving = centre.stage == update::Stage::downloading ||
@@ -2353,7 +2331,8 @@ bool Runtime::apply_update_download(settings::Dialog& dialog) {
             badge = std::string(languages::interface_text(kReadyBadge));
         for (const update::ActWords& act : words.actions) {
             if (act.act == update::Act::roll_back || act.act == update::Act::later ||
-                act.act == update::Act::keep_ready || (never && act.act == update::Act::check_now))
+                act.act == update::Act::keep_ready ||
+                (never && act.act == update::Act::check_now) || !facts.carries_out(act.act))
                 continue;
             if (offer.actions.size() == settings::most_update_card_actions)
                 break;
@@ -2372,7 +2351,7 @@ bool Runtime::apply_update_download(settings::Dialog& dialog) {
                 return false;
         return true;
     };
-    const std::string note = update_header_note();
+    const std::string& note = facts.header_note;
     const bool changed =
         offer.show_download != dialog.updates.show_download ||
         offer.download != dialog.updates.download ||
@@ -2393,6 +2372,21 @@ bool Runtime::apply_update_download(settings::Dialog& dialog) {
     dialog.header_note = note;
     dialog.updates_badge = std::move(badge);
     return changed;
+}
+
+bool Runtime::apply_update_download(settings::Dialog& dialog) {
+    if (update_ == nullptr)
+        update_.reset(new UpdateState());
+    return paint_update_page(
+        dialog,
+        {.centre = update_centre(),
+         .check = update_snapshot(),
+         .card = update::replaces_itself() && !options_.check_engine_settings,
+         .pictured = update_->pictured.has_value(),
+         .testing = update::run_channel(options_.update_channel, preference_values_) ==
+                    update::Channel::testing,
+         .header_note = update_header_note()}
+    );
 }
 
 void Runtime::consider_background_download() {

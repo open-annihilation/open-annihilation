@@ -113,6 +113,12 @@ class Shown:
         at = {"x": x + width // part, "y": y + height // 2, "space": "window"}
         return [{"kind": kind, **at} for kind in ("pointer_move", "button_down", "button_up")]
 
+    def press_button(self, row):
+        """A click on the button at the right end of a row of Settings, whose place is the whole row's."""
+        x, y, width, height = self.place(row)
+        at = {"x": x + width - height, "y": y + height // 2, "space": "window"}
+        return [{"kind": kind, **at} for kind in ("pointer_move", "button_down", "button_up")]
+
     def capitals(self, control):
         """The height of the caption drawn inside a button, in pixels."""
         x, y, width, height = self.place(control)

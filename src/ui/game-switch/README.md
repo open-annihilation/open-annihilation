@@ -9,8 +9,9 @@ with no SDL: a build without the platform layer links it as any other does.
   Library's Games rows and a press on one, what the command line asks of
   the window's pixel density (`WindowDensity`), the folder chooser, the
   settings in effect, the shared words in a language as it is chosen
-  (`show_language`), Settings' Game Content (`GameContentHooks`) and the
-  package actions. `set_switch_hooks` binds it and an
+  (`show_language`), Settings' Game Content (`GameContentHooks`), the folder a
+  game was found in (`installed`), the check for a new release behind Settings'
+  Updates (`UpdateHooks`) and the package actions. `set_switch_hooks` binds it and an
   empty table detaches it. `switch_hooks` hands the bound table to the
   settings store
   ([settings_store.hpp](../../app/shell/include/oa/app/shell/settings_store.hpp))

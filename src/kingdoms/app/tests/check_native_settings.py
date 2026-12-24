@@ -281,7 +281,7 @@ CONTROLS = "settings.nav.controls"
 # Two tabs from the section entry reach Edit keys, past Change layout.
 EDITOR = [*key(9, 43), *key(9, 43), *key(32, 44)]
 TWEAKS = "settings.nav.common"
-KEYS = "settings.common.keys"
+KEYS = "settings.common.keys.change"
 F2 = key(1073741883, 59)
 FRAME = "settings.window-frame"
 FRAME_KEY = '"open-annihilation.window-frame"'
@@ -347,7 +347,7 @@ def check_place(game, keep, window, where, *arguments):
         # Common Tweaks is the last of the sections, which may be out of view.
         down = [*change, changed.press(CONTROLS)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40]
         tweaks = run("Common Tweaks", *down, run("sections", *down).press(TWEAKS))
-        keys = run("page of keys", *down, tweaks.press(TWEAKS), tweaks.press(KEYS))
+        keys = run("page of keys", *down, tweaks.press(TWEAKS), tweaks.press_button(KEYS))
         if "Options page keybindings" not in keys.report or keys.screens[-1] != over:
             keys.fail(f"Common Tweaks did not open Kingdoms' page of keys in place of Settings: {keys.screens}")
         if player.stored(FRAME_KEY) is not None:
@@ -422,8 +422,9 @@ SECTIONS = {
     INTERFACE: (("menu-scaling", "interface-size", "look"), ("hud-scaling", "cursor-size", "play-any-game")),
     LANGUAGE: (("language",), ("modern-fonts", "text-size", "unicode-chat")),
     "settings.nav.engine-limits": (("unit-limit",), ("path-search", "enhanced-mode")),
-    "settings.nav.developer": (("developer-mode", "frame-stats", "kit-gallery.show"),
-                               ("active-only", "restore-profile-values", "update-channel")),
+    "settings.nav.updates": (("update-check",), ()),
+    "settings.nav.developer": (("developer-mode", "frame-stats", "update-channel", "kit-gallery.show"),
+                               ("active-only", "restore-profile-values")),
 }
 
 
@@ -466,8 +467,9 @@ def check_content(game, keep):
         for name in ("Core Contingency", "Battle Tactics"):
             if name in last:
                 page.fail(f"Game Content lists {name}, the other game's")
-        if last.count("not added") < 2 or "Checking" in last:
-            page.fail("the check of the copy did not finish")
+        # Nothing is copied. Both are where the game was found, and the demo is nowhere.
+        if last.count(" · Installed\n") != 2 or last.count("not added") != 1 or "Checking" in last:
+            page.fail("Game Content does not say that Kingdoms and Iron Plague are installed")
         buttons = [page.place("settings.content-" + word)[1]
                    for word in ("check.check-again", "copy.copy-again", "open.open-folder")]
         if buttons != sorted(buttons):
@@ -483,7 +485,7 @@ def check_content(game, keep):
         user = ("--user-folder", str(player.home / "user"))
         page = player.play("page", [GEAR, opened.press(CONTENT), *[None] * 240], *user)
         last = last_dialog(page)
-        if "All files match" not in last or last.count("not added") != 2:
+        if "All files match" not in last or last.count("not added") != 1:
             page.fail("the game's copy is not listed as it is")
         print(f"{page.name}: All files match")
 
@@ -538,8 +540,6 @@ def check_sections(game, keep):
     with tempfile.TemporaryDirectory() as folder:
         player = Player(game, folder, keep, "sections", f'{SIZE_KEY} "1600x1200"')
         opened = player.play("open", [GEAR])
-        if "settings.nav.updates" in opened.controls:
-            opened.fail("Settings lists Updates, and nothing here looks for one")
         for section, (kept, gone) in SECTIONS.items():
             shown = player.play(section, [GEAR, opened.press(section)])
             controls = re.findall(r"^Dialog control settings\.(\S+) ", last_dialog(shown), re.M)

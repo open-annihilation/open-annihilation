@@ -983,8 +983,8 @@ def custom_key(command):
     escape = key(27, 41)
     move = key(109, 16)
     bind = key(98, 5)
-    # Common Tweaks, the last of the sections, then its last row.
-    open_entry = scrolled(153, 229, -9) + click(153, 336) + click(243, 289)
+    # Common Tweaks, the last of the sections, then its last row's button.
+    open_entry = scrolled(153, 229, -9) + click(153, 336) + click(520, 208)
     change = [None, click(604, 36), open_entry, move, bind, enter, None]
     with tempfile.TemporaryDirectory() as folder:
         player = Path(folder) / "player"

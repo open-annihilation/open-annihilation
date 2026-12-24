@@ -620,7 +620,7 @@ def kingdoms_keys(game):
           None, ordered=["OA screen oa_settings", "OA screen oa_key-editor"])
     # The controller adds a section, and Common Tweaks stays the last one.
     check(command, "Kingdoms key bindings from Settings",
-          [*gear, scrolled(153, 229, -9), click(153, 336), click(243, 289), []],
+          [*gear, scrolled(153, 229, -9), click(153, 336), click(520, 208), []],
           None, "OA screen oa_settings", "Options page keybindings")
     print("Settings offers the key editor and Kingdoms' own key bindings page")
 

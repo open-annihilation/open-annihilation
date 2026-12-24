@@ -142,6 +142,18 @@ if(BUILD_TESTING)
         COMMAND ${CMAKE_COMMAND} "-DDLLS=$<TARGET_RUNTIME_DLLS:oa-app-game-rows-test>"
           "-DDEST=$<TARGET_FILE_DIR:oa-app-game-rows-test>" -P "${PROJECT_SOURCE_DIR}/tools/copy_runtime.cmake")
     endif()
+
+    # What Settings' Game Content says of a game that is installed and not in
+    # the player's copy, by itself and after the copy was checked.
+    add_executable(oa-app-game-content-rows-test tests/game_content_rows_test.cpp)
+    target_link_libraries(oa-app-game-content-rows-test PRIVATE oa-app-startup-windows
+      oa-app-content oa-ui-game-switch oa-test-support SDL3::SDL3)
+    add_test(NAME app-game-content-rows COMMAND oa-app-game-content-rows-test)
+    if(WIN32)
+      add_custom_command(TARGET oa-app-game-content-rows-test POST_BUILD
+        COMMAND ${CMAKE_COMMAND} "-DDLLS=$<TARGET_RUNTIME_DLLS:oa-app-game-content-rows-test>"
+          "-DDEST=$<TARGET_FILE_DIR:oa-app-game-content-rows-test>" -P "${PROJECT_SOURCE_DIR}/tools/copy_runtime.cmake")
+    endif()
   endif()
 
   # The badge pictures against a local fixture: a good one, a wrong hash, a

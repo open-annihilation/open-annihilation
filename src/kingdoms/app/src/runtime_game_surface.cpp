@@ -85,9 +85,9 @@ constexpr std::string_view settings_screen_name = "settings";
 
 /// The rows of Settings that do nothing in Kingdoms: the battle's panels have
 /// one size, its picture has none of the other game's effects, its keys take
-/// no helpers, its texts have their own fonts, and nothing here looks for a
-/// new release. A row goes from this list with the work that makes it act, and
-/// one that anything in the game or its Library reads does not belong here.
+/// no helpers, and its texts have their own fonts. A row goes from this list
+/// with the work that makes it act, and one that anything in the game or its
+/// Library reads does not belong here.
 constexpr std::array kLeftOut{
     // Controls
     graphics::Setting::show_keys_on_buttons,
@@ -166,7 +166,6 @@ constexpr std::array kLeftOut{
     graphics::Setting::enhanced_mode,
     graphics::Setting::weapon_types,
     graphics::Setting::sides,
-    graphics::Setting::update_channel,
 };
 
 /// The run's names of the screens it reports.
@@ -263,6 +262,15 @@ kit::Question notice_of(std::string title, std::string body) {
     told.lead = std::move(body);
     told.buttons.push_back({std::string(interface_text("OK")), true, "ok"});
     return told;
+}
+
+/// Fills Settings' Updates from the shell's check for a new release.
+///
+/// @param[in,out] dialog the open dialog
+/// @return true when the page shows something else than before
+bool paint_updates(graphics::Dialog& dialog) {
+    const auto& updates = game_switch::switch_hooks().updates;
+    return updates.paint != nullptr && updates.paint(updates.context, dialog);
 }
 
 /// Names a package's folder in the Uninstall question.
@@ -402,6 +410,8 @@ struct OaScreens::Parts {
     void show_downloads(graphics::Dialog& dialog);
     void keep_downloads(const graphics::Dialog& dialog);
     bool take_page_request(graphics::Dialog& dialog, graphics::DialogAction action);
+    /// Opens a release's page in the browser, or says where to open it.
+    void open_release_page(const game_switch::ReleasePage& page);
     void close_settings();
     bool open_settings();
 
@@ -811,6 +821,12 @@ bool OaScreens::Parts::take_page_request(graphics::Dialog& dialog, graphics::Dia
         });
         return true;
     }
+    case graphics::DialogAction::check_updates:
+    case graphics::DialogAction::open_release:
+    case graphics::DialogAction::update_action:
+        if (const auto& updates = game_switch::switch_hooks().updates; updates.take != nullptr)
+            open_release_page(updates.take(updates.context, dialog, action));
+        return true;
     case graphics::DialogAction::empty_downloads:
         // Files a download is using stay, and Cancel does not bring one back.
         if (offers.running())
@@ -838,6 +854,16 @@ bool OaScreens::Parts::take_page_request(graphics::Dialog& dialog, graphics::Dia
     default:
         return false;
     }
+}
+
+void OaScreens::Parts::open_release_page(const game_switch::ReleasePage& page) {
+    if (page.address.empty())
+        return;
+    // A run without a window opens nothing on the system.
+    if (runtime.window && oa::app::web_address_available())
+        (void)oa::app::open_web_address(page.address.c_str());
+    else
+        show(notice_of(std::string(interface_text("Updates")), page.by_hand), nullptr, {});
 }
 
 void OaScreens::Parts::close_settings() {
@@ -924,13 +950,18 @@ oa::app::SettingsHost OaScreens::Parts::settings_host() {
         const auto& content = game_switch::switch_hooks().game_content;
         if (content.fill != nullptr)
             content.fill(content.context, dialog);
+        std::ignore = paint_updates(dialog);
         // Opening Settings starts the registries, whose install IDs it lists.
         of(context).start_offers();
         of(context).show_downloads(dialog);
     };
     host.refresh_rows = [](void*, graphics::Dialog& dialog) {
         const auto& content = game_switch::switch_hooks().game_content;
-        return content.refresh != nullptr && content.refresh(content.context, dialog);
+        const bool moved = content.refresh != nullptr && content.refresh(content.context, dialog);
+        return paint_updates(dialog) || moved;
+    };
+    host.follow_change = [](void*, graphics::Dialog& dialog) {
+        std::ignore = paint_updates(dialog);
     };
     host.end_work = [](void*) {
         const auto& content = game_switch::switch_hooks().game_content;
@@ -972,6 +1003,8 @@ oa::app::SettingsHost OaScreens::Parts::settings_host() {
                 stored.frame_stats = of(context).stored_stats;
             hooks.accept_settings(hooks.context, stored, dialog.restored);
             of(context).keep_downloads(dialog);
+            if (hooks.updates.keep != nullptr)
+                hooks.updates.keep(hooks.updates.context, dialog);
             // What OK stored of the settings the layer reads by their keys.
             of(context).read_preferences();
         }
@@ -2322,12 +2355,6 @@ void OaScreens::Parts::follow_requests() {
     case PageRequest::mods:
         show_player_folder("Mods");
         break;
-    case PageRequest::saves:
-        show_player_folder("Saves");
-        break;
-    case PageRequest::screenshots:
-        show_player_folder("Screenshots");
-        break;
     case PageRequest::recordings:
         show_player_folder("Recordings");
         break;
@@ -2654,6 +2681,8 @@ bool OaScreens::update() {
     }
     parts.pump_offers();
     parts.show_challenge();
+    if (const auto& updates = game_switch::switch_hooks().updates; updates.tick != nullptr)
+        updates.tick(updates.context, parts.main_marks_shown() && !modal(), parts.in_match());
     parts.layer->tick();
     parts.follow_requests();
     if (const bool shown = parts.overlay_shown(); shown != parts.overlay_noted) {

@@ -478,8 +478,9 @@ void add_nav(Building& building, const Dialog& dialog) {
 /// @param[in,out] building the list
 /// @param dialog the dialog
 void add_registered_rows(Building& building, const Dialog& dialog) {
-    const RegisteredContent content =
-        registered_content(dialog, building.have_fitted ? &building.fitted : nullptr);
+    const RegisteredContent content = registered_content(
+        dialog, building.have_fitted ? &building.fitted : nullptr, building.fonts
+    );
     const layout::Sizes& sized = dialog_sizes(building, dialog);
     if (dialog.registered_page >= dialog.registered_pages.size())
         return;
@@ -1338,7 +1339,9 @@ void add_footer(Building& building, const Dialog& dialog) {
 /// @param[in,out] building the list
 /// @param dialog the dialog
 void add_registered_menu(Building& building, const Dialog& dialog) {
-    const auto found = registered_choice(dialog, building.have_fitted ? &building.fitted : nullptr);
+    const auto found = registered_choice(
+        dialog, building.have_fitted ? &building.fitted : nullptr, building.fonts
+    );
     if (!found)
         return;
     const kit::PreferenceModel& model = dialog.registered_values;

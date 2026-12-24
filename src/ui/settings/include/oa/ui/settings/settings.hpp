@@ -92,7 +92,6 @@ struct Discovery {
 struct GameDetails {
     std::string folder{};
     std::string other{};
-    bool gog{};
     bool expansion{};
 };
 

@@ -1124,6 +1124,13 @@ if(BUILD_TESTING)
         set_tests_properties(native-kingdoms-library-registry PROPERTIES TIMEOUT 600 PROCESSORS 4)
       endif()
     endif()
+    # Updates in Settings, with a signed feed served on this machine: the
+    # release found by itself, and Never, which says so and asks for nothing.
+    oa_add_kingdoms_native_check(native-kingdoms-updates ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_updates.py" $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-updates)
+      set_tests_properties(native-kingdoms-updates PROPERTIES TIMEOUT 240)
+    endif()
     # Settings over the main menu, a battle's menu and exit panel and the menu
     # looked at before a game, in three windows: Cancel, OK, the page of keys,
     # and the scale Interface size gives the dialog, which HUD scaling leaves.

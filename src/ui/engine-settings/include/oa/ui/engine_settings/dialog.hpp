@@ -1026,10 +1026,14 @@ struct GameContentStray {
 };
 
 struct GameContentRow {
-    std::string id;       ///< the bundle's id, a row word such as totala
-    std::string name;     ///< the name shown, in the language shown
-    std::string size;     ///< the size, already as the page shows it
-    std::string check;    ///< the check, already in the language shown
+    std::string id;    ///< the bundle's id, a row word such as totala
+    std::string name;  ///< the name shown, in the language shown
+    std::string size;  ///< the size, already as the page shows it
+    std::string check; ///< the check, already in the language shown
+    /// What the check says while the copy does not hold the bundle, already in
+    /// the language shown: that it is not added, or that it is installed in a
+    /// folder of its own, as the Library says it.
+    std::string absent{};
     bool warn{};          ///< the check names files that differ
     bool copying{};       ///< this bundle is being copied; the row offers Cancel
     bool checking{};      ///< a check is running; `check` is its progress
@@ -1096,6 +1100,10 @@ struct UpdatesOffer {
     /// two rows the page has always shown, so a picture of that page does
     /// not move.
     bool show_download{};
+    /// The game that is running downloads and installs a release itself. Off
+    /// has the two rows say where that happens: this game opens the
+    /// release's page.
+    bool installs_here{true};
     DownloadShown download{DownloadShown::none}; ///< which download line the status shows
     std::string download_version;                ///< the release being fetched
     std::string download_done;                   ///< bytes so far, as the player reads a size

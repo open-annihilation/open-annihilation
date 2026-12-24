@@ -24,18 +24,6 @@
 #include <utility>
 #include <vector>
 
-namespace oa::ui::engine_settings::geometry {
-
-void fit_control(oa::ui::kit::RowView& shown, int32_t content_width, const TextWidth& measure);
-void fit_measured(
-    oa::ui::kit::RowView& shown,
-    int32_t content_width,
-    const TextWidth& small,
-    const TextWidth* regular
-);
-
-} // namespace oa::ui::engine_settings::geometry
-
 namespace oa::ui::engine_settings::downloads {
 
 static_assert(

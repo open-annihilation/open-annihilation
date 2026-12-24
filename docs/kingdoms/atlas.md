@@ -8,7 +8,7 @@ are not part of Open Annihilation's download.
 ## Open it
 
 1. Start Kingdoms and open **Settings**.
-2. On **Games**, below **Open game folder**, choose **Atlas of Darien**.
+2. On **Games**, beside **Atlas of Darien**, choose **Open**.
 
 The first time, and again after the install's `atlas` folder changes, the
 pages are written to `kingdoms-atlas` in the application's data folder.

@@ -12,6 +12,7 @@
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
+#include "oa/ui/kit/mini_window.hpp"
 #include "oa/ui/kit/rows.hpp"
 #include "oa/ui/kit/theme.hpp"
 
@@ -113,6 +114,17 @@ DialogAction finish_registered_row(
     return DialogAction::redraw;
 }
 
+/// Returns the measure of a font the rows are drawn in.
+///
+/// @param fonts the fonts; null gives the estimated width
+/// @param font which of them
+/// @return a text's width in it
+geometry::TextWidth width_in(const DialogFonts* fonts, DialogFont font) {
+    if (fonts == nullptr)
+        return geometry::TextWidth{&geometry::estimated_width};
+    return [fonts, font](std::string_view text) { return dialog_text_width(*fonts, font, text); };
+}
+
 } // namespace
 
 bool registered_nav(const Dialog& dialog) noexcept {
@@ -126,19 +138,35 @@ int32_t registered_nav_index(const Dialog& dialog, int32_t control) noexcept {
     return index;
 }
 
-RegisteredContent registered_content(const Dialog& dialog, const geometry::Sizes* sizes) {
+RegisteredContent
+registered_content(const Dialog& dialog, const geometry::Sizes* sizes, const DialogFonts* fonts) {
     RegisteredContent content;
     const geometry::Sizes& sized = sizes != nullptr ? *sizes : geometry::sizes_of(dialog);
     content.scroll.view = sized.view;
     const RegisteredPage* page = open_page(dialog);
     if (page == nullptr)
         return content;
+    const DialogFonts* const drawn = fonts != nullptr ? fonts : dialog.drawn_fonts;
+    const geometry::TextWidth small = width_in(drawn, DialogFont::small);
+    const geometry::TextWidth regular = width_in(drawn, DialogFont::regular);
+    const int32_t room = drawn != nullptr ? sized.content_width
+                                          : static_cast<int32_t>(sized.hint_line_characters) *
+                                                kit::estimated_character_width;
     std::vector<kit::RowView> views;
     views.reserve(page->row_count);
-    for (std::size_t index = 0; index < page->row_count; ++index)
-        views.push_back(
-            kit::view_of(page->rows[index], dialog.registered_values, &geometry::shown_text)
-        );
+    for (std::size_t index = 0; index < page->row_count; ++index) {
+        kit::RowView view =
+            kit::view_of(page->rows[index], dialog.registered_values, &geometry::shown_text);
+        if (view.hint_is_path && !view.hints.empty())
+            view.hints.front() = path_tail(view.hints.front(), room, small);
+        geometry::wrap_hints(view, room, small, view.hint_is_path);
+        // A choice that names no width has the box of every other section's.
+        if (view.kind == kit::RowKind::choice && view.control_width == 0)
+            view.control_width = std::min(geometry::wide_choice_width, sized.content_width);
+        geometry::fit_control(view, sized.content_width, small);
+        geometry::fit_measured(view, sized.content_width, small, &regular);
+        views.push_back(std::move(view));
+    }
     const bool tall = oa::data::languages::interface_language().needs !=
                       oa::data::languages::TextNeeds::game_fonts;
     kit::RowPlacement placement;
@@ -168,12 +196,12 @@ RegisteredContent registered_content(const Dialog& dialog, const geometry::Sizes
 }
 
 std::optional<RegisteredChoice>
-registered_choice(const Dialog& dialog, const geometry::Sizes* sizes) {
+registered_choice(const Dialog& dialog, const geometry::Sizes* sizes, const DialogFonts* fonts) {
     const int32_t index = row_index_of(dialog, dialog.open_list);
     if (index < 0)
         return std::nullopt;
     const kit::PreferenceRow& row = dialog.registered_pages[dialog.registered_page].rows[index];
-    const RegisteredContent content = registered_content(dialog, sizes);
+    const RegisteredContent content = registered_content(dialog, sizes, fonts);
     return RegisteredChoice{
         &row, content.placed.rows[static_cast<std::size_t>(index)].control_area
     };
@@ -181,14 +209,21 @@ registered_choice(const Dialog& dialog, const geometry::Sizes* sizes) {
 
 std::string registered_heading(const Dialog& dialog) {
     if (dialog.page == Page::registered && dialog.registered_page < dialog.registered_pages.size())
-        return dialog.registered_pages[dialog.registered_page].title;
+        return std::string(
+            geometry::shown_text(
+                kit::mini_capitals(dialog.registered_pages[dialog.registered_page].title)
+            )
+        );
     return {};
 }
 
 void append_registered_content(
-    const Dialog& dialog, std::vector<LayoutPart>& parts, const geometry::Sizes* sizes
+    const Dialog& dialog,
+    std::vector<LayoutPart>& parts,
+    const geometry::Sizes* sizes,
+    const DialogFonts* fonts
 ) {
-    const RegisteredContent content = registered_content(dialog, sizes);
+    const RegisteredContent content = registered_content(dialog, sizes, fonts);
     const geometry::Sizes& sized = sizes != nullptr ? *sizes : geometry::sizes_of(dialog);
     const auto keep = [&](LayoutPart part) {
         if (wholly_in(part.rect, sized.view))

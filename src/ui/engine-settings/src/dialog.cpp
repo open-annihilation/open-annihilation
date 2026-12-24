@@ -1309,7 +1309,7 @@ NavLayout nav_layout(const Dialog& dialog, const Sizes* sizes) {
             cursor += nav.entry_gap;
             NavPiece entry;
             entry.control = registered_nav_control(index);
-            entry.text = dialog.registered_pages[index].title;
+            entry.text = std::string(shown_text(dialog.registered_pages[index].title));
             entry.registered = true;
             entry.index = index;
             add_entry(std::move(entry));
@@ -1499,6 +1499,8 @@ std::string_view lock_text(Lock lock) noexcept {
         return "Choose from the main menu.";
     case Lock::keeps_shapes:
         return "Achromatopsia keeps shape cues on";
+    case Lock::needs_update_checks:
+        return "Needs update checks";
     }
     return {};
 }
@@ -3694,7 +3696,7 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
         }
     }
 
-    // The open section. A registered page's heading is its title as registered.
+    // The open section. A registered page's heading is its title in capitals.
     if (dialog.page == Page::registered)
         parts.push_back(
             LayoutPart{
@@ -3724,7 +3726,7 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
             row_part(LayoutPart{rect, std::string(layout::shown_text(text)), font, 0, no_control});
         };
     if (dialog.page == Page::registered)
-        append_registered_content(dialog, parts, &sized);
+        append_registered_content(dialog, parts, &sized, fonts);
     // Every other section's rows as they are drawn, from their row specs:
     // Developer's stay at its top while its list scrolls.
     oa::ui::kit::PlacedRows placed;

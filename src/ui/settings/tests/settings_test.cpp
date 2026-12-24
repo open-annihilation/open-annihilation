@@ -4,6 +4,7 @@
 // The game switch's screens: 44-point targets, keys, a pad and a touch, the
 // tones, and a translation for every label in each language the game ships.
 #include "oa/ui/settings/settings.hpp"
+#include "oa/ui/settings/pages.hpp"
 #include "oa/ui/settings/profile.hpp"
 
 #include "oa/app/shell/settings_store.hpp"
@@ -17,6 +18,8 @@
 #include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/input.hpp"
+#include "oa/ui/kit/mini_window.hpp"
+#include "oa/ui/kit/rows.hpp"
 #include "oa/ui/kit/theme.hpp"
 
 #include <algorithm>
@@ -27,8 +30,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <span>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -542,6 +547,79 @@ void test_the_old_screen_size_moves() {
     );
 }
 
+/// Checks that every row of the pages has a name and a hint, as every row of
+/// Settings has, that a folder is a hint and never a name, and that its words
+/// are in every language the game ships.
+///
+/// @param text the catalogue
+/// @param pages the pages
+/// @param folders the folders the pages show
+void require_rows(
+    const std::string& text,
+    std::span<const oa::ui::engine_settings::RegisteredPage> pages,
+    const std::vector<std::string>& folders
+) {
+    namespace kit = oa::ui::kit;
+    const auto known = [&](std::string_view words) {
+        require_key(text, std::string(words).c_str());
+    };
+    const kit::PreferenceModel model;
+    for (const auto& page : pages) {
+        known(page.title);
+        known(kit::mini_capitals(page.title));
+        for (const auto& row : std::span(page.rows, page.row_count)) {
+            const auto view = kit::view_of(row, model, {});
+            OA_CHECK(view.kind != kit::RowKind::link && view.kind != kit::RowKind::buttons);
+            OA_CHECK(!view.label.empty());
+            OA_CHECK(std::ranges::find(folders, view.label) == folders.end());
+            OA_CHECK(view.hints.size() == 1 && !view.hints.front().empty());
+            if (view.hints.size() != 1 || view.hints.front().empty()) {
+                std::fprintf(stderr, "Row %s has no hint\n", view.id.c_str());
+                continue;
+            }
+            const bool path = std::ranges::find(folders, view.hints.front()) != folders.end();
+            OA_CHECK(path == view.hint_is_path);
+            known(view.label);
+            if (!path)
+                known(view.hints.front());
+            for (const auto& button : view.buttons)
+                known(button);
+        }
+    }
+}
+
+/// Kingdoms' own pages are rows with a name, a hint and a button, whatever is
+/// installed and whatever the run allows, and repeat no folder System shows.
+void test_the_pages_are_rows_like_the_others(const std::string& text) {
+    namespace settings = oa::ui::settings;
+    settings::KingdomsPages pages;
+    const std::vector<std::string> folders{"/games/kingdoms", "/games/totala"};
+    for (const bool both : {false, true})
+        for (const bool expansion : {false, true})
+            for (const bool match : {false, true})
+                for (const bool named : {false, true})
+                    for (const bool picker : {false, true}) {
+                        settings::GameDetails details;
+                        details.folder = folders[0];
+                        if (both)
+                            details.other = folders[1];
+                        details.expansion = expansion;
+                        OpenRequest request;
+                        request.playing = GameShown::kingdoms;
+                        request.both_installed = both;
+                        request.during_match = match;
+                        request.command_line_chose = named;
+                        // A game that is not set up has a hint only while the
+                        // run can set it up or says why it cannot.
+                        if (!both && !picker && !match && !named)
+                            continue;
+                        require_rows(text, pages.build(details, request, picker), folders);
+                    }
+    const auto shown = pages.build({}, {}, false);
+    for (const auto& row : std::span(shown[2].rows, shown[2].row_count))
+        OA_CHECK(row.id != "saves" && row.id != "screenshots" && row.id != "mods");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -560,5 +638,6 @@ int main(int argc, char** argv) {
     test_the_renderer_a_start_takes();
     test_interface_size_needs_no_modern_fonts();
     test_the_old_screen_size_moves();
+    test_the_pages_are_rows_like_the_others(text);
     return oa::test::check_exit_status();
 }

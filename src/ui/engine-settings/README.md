@@ -540,7 +540,10 @@ sections, under a divider that names its owner, in the order it was
 registered. Pages of one owner share that divider. The divider is a margin,
 a one-pixel rule, a margin and the owner's name in the small font. The page
 itself is laid out from its preference rows (`PreferenceRow`), at the
-dialog's size class, the same way the engine's rows are. A choice opens
+dialog's size class, the same way the engine's rows are: its title heads the
+section in capitals, a hint wraps to the section, a hint that is a folder
+(`RowSpec::hint_is_path`) keeps its end when it is too long, and a button grows
+to its caption. A choice opens
 the drop-down list the engine's rows open, and each item is a control named
 `settings.<page>.<row>.<item>`. OK writes each key
 whose stored text changed and the host calls the page's `applied` once the
@@ -774,7 +777,11 @@ offer (`Dialog::updates`), not from a fixed list of settings:
   (`update_check`, stored as `open-annihilation.update-check`). A change
   takes effect at OK. Cancel puts the opened choice back, and Restore
   defaults sets Automatically. Check now makes no request while the
-  choice showing is Never.
+  choice showing is Never. The hint is the choice's own (`kModeHints`), and
+  while it is Never the rows Download automatically and Install updates are
+  locked (`Lock::needs_update_checks`). A host that opens a release's page
+  and installs nothing clears `UpdatesOffer::installs_here`, and those two
+  rows then say where they apply.
 
 `open_language_text_dialog` opens a dialog of the third kind,
 `DialogKind::language_text`: Language alone, its entry at the top

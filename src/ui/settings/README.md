@@ -15,8 +15,11 @@ The hooks, the rows and the buttons a menu wears (`SwitchHooks`,
 `oa/ui/settings/pages.hpp` makes the three pages Kingdoms adds to the engine's
 own [settings dialog](../engine-settings/README.md#the-dialog): Games, Mods and
 Common Tweaks (`KingdomsPages`). The game hands them to the layer
-(`GameSurface::registered_pages`). The Mods row is the only choice they hold,
-and OK stores the chosen mod's folder. A button leaves a `PageRequest`, which
+(`GameSurface::registered_pages`). Every row has a name and a hint, as the
+engine's own rows do, and a row that does something has a button; a folder is
+a row's hint, never its name. What System already opens (Saves, Screenshots
+and Mods) is not repeated. The Rules row is the only choice they hold, with the
+chosen mod's details as its hint, and OK stores that mod's folder. A button leaves a `PageRequest`, which
 the game carries out.
 
 ## The settings in effect

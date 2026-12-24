@@ -131,18 +131,22 @@ The dialog is the one Total Annihilation shows, with the same sections
 below, and it is the same from the main menu and from a battle. Three
 sections under **Kingdoms** end its list:
 
-- **Games** opens the game folder, names the language of the voices, and
-  opens the **Atlas of Darien** ([the Atlas](kingdoms/atlas.md)).
-  **Change** picks another Kingdoms folder and **Locate** finds Total
-  Annihilation if its folder is missing. Cancelling the picker leaves both
-  games as they were. Choosing a usable folder updates the Library
-  immediately. Changing the running Kingdoms installation restarts its
-  menu. A match or a game chosen with `--game` locks the folder and switch
-  actions.
-- **Mods** chooses the rules Kingdoms plays by and opens its Mods folder.
-- **Common Tweaks** opens your Saves, Screenshots, Recordings and Mods
-  folders. **Kingdoms key bindings…** opens the page that changes
-  Kingdoms' own key table.
+- **Games** names each game, its version and its folder, with **Open
+  folder** beside it. It says whether the Iron Plague is installed, names
+  the language of the voices, and opens the **Atlas of Darien**
+  ([the Atlas](kingdoms/atlas.md)), the Library and, when it is installed,
+  Total Annihilation. **Change…** picks another folder, and **Locate…**
+  finds Total Annihilation if its folder is missing. Cancelling the picker
+  leaves both games as they were. Choosing a usable folder updates the
+  Library immediately. Changing the running Kingdoms installation restarts
+  its menu. A match or a game chosen with `--game` locks the folder and
+  switch actions, and the page says which.
+- **Mods** chooses the rules Kingdoms plays by, says what the chosen mod
+  is, and opens its Mods folder.
+- **Common Tweaks** opens your Recordings folder and, with **Kingdoms key
+  bindings**, the page that changes Kingdoms' own key table. Your saves,
+  screenshots and mods are under [System](#system), as in Total
+  Annihilation.
 
 What plays today is [Kingdoms](kingdoms/README.md).
 
@@ -165,9 +169,12 @@ layouts apply in both games.
 The descriptions below say what each setting does in Total Annihilation.
 Kingdoms leaves out the rows that do nothing in it: HUD scaling, as its
 battle panels have one size, the text size and the modern fonts for game
-text, the cursor's size, most of the effects under Graphics, the keyboard
-helpers under Accessibility and Updates. A choice you made for one of them
+text, the cursor's size, most of the effects under Graphics and the keyboard
+helpers under Accessibility. A choice you made for one of them
 in Total Annihilation stays as it was, also after **Restore defaults**.
+**Updates** is the same page in both games, and Kingdoms looks for a new
+release as Total Annihilation does. In Kingdoms the card opens a release's
+page; downloading and installing one is done in Total Annihilation.
 **Interface size** offers 150% in Kingdoms whatever you chose for the modern
 fonts. **Enable Developer Mode** is Kingdoms' own switch: while it is on, the
 Library reads [a registry you are building](downloads.md#a-registry-you-are-building).
@@ -1483,9 +1490,9 @@ is kept.
   release found during a match waits for the next main menu. Only when I
   ask waits for Check now. Never makes no request, and Check now is not
   offered. It takes effect when you press OK. Cancel puts back the choice
-  the dialog opened with. The hint says OA looks for a newer Open
-  Annihilation at every start and every hour while it runs, and never
-  installs one until you say so.
+  the dialog opened with. The hint says what the choice you have made
+  does. While it is Never, Download automatically and Install updates are
+  locked and say "Needs update checks": nothing finds a release for them.
 - **Install updates**, Ask each time or When I quit, Ask each time by
   default. Ask each time asks with the ready prompt when a download is
   ready. When I quit schedules a ready release for the next time you quit,
@@ -1549,8 +1556,9 @@ asked, and a needed install ID that stays off stops the download with
 ![The top of Game Content: the copy in Documents, then Total Annihilation, Core Contingency and Battle Tactics, each "All files match", and the top of Total Annihilation Music.](images/settings/game-content.png)
 
 Game Content lists each base game and expansion, its size, and what the
-last check said. A bundle that is not in the copy says "not added". A
-bundle whose files differ is marked.
+last check said. A bundle that is not in the copy says "Installed" when the
+game plays it from the folder it was installed in, as the Library does, and
+"not added" when it is in neither. A bundle whose files differ is marked.
 
 OA plays from its own copy in Documents › Open Annihilation. The
 installation is not used or changed.
