@@ -11,11 +11,21 @@
 #include "oa/app/game_directory.hpp"
 #include <SDL3/SDL.h>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <string_view>
 
 namespace oa::app {
 
 class RendererHost;
+
+/// A place to copy a game from, as the chooser asks for it.
+struct CopyPlaceAsk {
+    std::string_view game{};   ///< the game's id in the content table
+    std::string_view wanted{}; ///< what to choose, a catalogue text
+    /// Tells whether the game can be copied from a folder, an application or a file.
+    std::function<bool(const std::filesystem::path&)> accepts{};
+};
 
 /// How the chooser reaches the game's window, which opens on first use.
 struct FolderChooserDisplayHooks {
@@ -52,20 +62,33 @@ bool run_folder_chooser_until_resolved(
     std::optional<GameDirectory>& game_directory
 );
 
+/// Shows the chooser for a place to copy a game from: a folder, or a file it can be read out
+/// of. A place the game cannot be copied from is said, and the chooser stays.
+///
+/// @param options the parsed command line
+/// @param window the window it is shown on
+/// @param ask the game, and which places hold it
+/// @return the place; empty after a cancel. A closed window's event is given back to the caller
+[[nodiscard]] std::filesystem::path
+run_copy_place_chooser(const Options& options, SDL_Window* window, const CopyPlaceAsk& ask);
+
 /// Builds a scratch home (Desktop, Documents, Downloads and a sparse Total Annihilation
 /// next to a sparse Windows installer), opens the locator on that home's Games folder
 /// with fixed places, moves the focus onto the install with Tab and chooses it. When
 /// `picture` is set, writes that PNG of the desktop locator and a second PNG with
-/// `-deck` in the name. It does not read the machine's own folders.
+/// `-deck` in the name. Then asks for a place to copy the game from, which refuses the empty
+/// Desktop and takes the install. It does not read the machine's own folders.
 ///
 /// @param options the parsed command line; the scene is made under the user folder
 /// @param display how the locator reaches the game's window
 /// @param picture the desktop picture; empty writes none
-/// @return true when the folder chosen is the staged install
+/// @param ask how Total Annihilation is asked for when it is to be copied
+/// @return true when the folder chosen is the staged install, both times
 bool run_folder_chooser_key_check(
     const Options& options,
     const FolderChooserDisplayHooks& display,
-    const std::filesystem::path& picture
+    const std::filesystem::path& picture,
+    const CopyPlaceAsk& ask
 );
 
 /// Paints the locator once for the text-fit check (--check-text-fit) over a scratch home

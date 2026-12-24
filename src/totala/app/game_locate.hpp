@@ -7,6 +7,7 @@
 // of those callers asks which game it has.
 #pragma once
 
+#include "folder_chooser_screen.hpp"
 #include "oa/app/demo_installer.hpp"
 #include "oa/app/game_files_import.hpp"
 #include "oa/app/game_switch.hpp"
@@ -51,7 +52,7 @@ enum class LocateFor : uint8_t {
 
 /// What the locator needs of its caller.
 struct LocateRequest {
-    const Options* options{};          ///< the parsed command line; `copy` needs none
+    const Options* options{};          ///< the parsed command line
     SDL_Window* window{};              ///< the game's window; null for none
     std::filesystem::path player{};    ///< the player's own folder
     std::filesystem::path current{};   ///< where the folder dialog opens; empty for its choice
@@ -60,11 +61,9 @@ struct LocateRequest {
 
 /// What the locator found.
 struct Located {
-    /// For `play`, the game's folder, checked. For `copy`, the folder a game's own screen
-    /// already set it up in. Empty for none.
-    std::filesystem::path folder{};
-    bool added{};          ///< for `copy`, a place was added to the offer
-    std::string problem{}; ///< why the folder was refused, in the player's language
+    std::filesystem::path folder{}; ///< for `play`, the game's folder, checked; empty for none
+    bool added{};                   ///< for `copy`, a place was added to the offer
+    std::string problem{};          ///< why the folder was refused, in the player's language
 };
 
 /// Which reader a place to copy from uses.
@@ -177,6 +176,7 @@ struct GameRow {
     std::string_view step_title{};   ///< the game step's title when it is the only game
     std::string_view folder_title{}; ///< the folder dialog's title for `play`
     std::string_view copy_title{};   ///< the folder dialog's title for `copy`
+    std::string_view copy_wanted{};  ///< what holds it to `copy`, for the chooser in the window
     std::string_view refusal{};      ///< why a folder that does not hold the game is refused
     platform::preferences::GameScope scope{}; ///< whose install folder the choice is kept as
     /// The preference that keeps the folder the setup located; empty for a
@@ -264,13 +264,21 @@ void leave_out_full_install(GameFolders& folders, GameId game, std::filesystem::
 /// The system's dialog is asked, or the platform's own picker where it brings
 /// files in. To play a game there, the platform's Game files screen opens
 /// instead, and the locator in the game's window opens where no dialog can.
-/// A folder to play is checked; nothing is remembered.
+/// A folder to play is checked, and so is a place the locator gives to copy
+/// from; nothing is remembered.
 ///
 /// @param game the game
 /// @param why to play it there, or to copy it
 /// @param request the window, the player's folder and the offer
 /// @return the folder or that a place was added; neither after a cancel
 [[nodiscard]] Located locate_game(GameId game, LocateFor why, const LocateRequest& request);
+
+/// Describes the places a game is copied from, for the chooser in the game's window.
+///
+/// @param game the game
+/// @param player the player's own folder, never such a place
+/// @return the game, what to choose, and a test that a place holds the game
+[[nodiscard]] CopyPlaceAsk copy_place_ask(GameId game, std::filesystem::path player);
 
 /// Keeps a folder as the one a game is played from.
 ///

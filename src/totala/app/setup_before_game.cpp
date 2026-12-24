@@ -933,16 +933,7 @@ class GameSetup {
     ///
     /// @param game the game
     /// @return true when a place was added
-    bool add_place(GameId game) {
-        const Located found = locate_game(game, LocateFor::copy, request(game));
-        if (found.folder.empty())
-            return found.added;
-        // The game's own screen, where no folder dialog opens, has set it up.
-        keep_folder(game, found.folder);
-        first_run::choose_how(offer_of(game), first_run::How::locate);
-        choices_[static_cast<std::size_t>(game)].made = true;
-        return true;
-    }
+    bool add_place(GameId game) { return locate_game(game, LocateFor::copy, request(game)).added; }
 
     /// Takes the way pressed. Locate asks for the folder; the demo starts
     /// arriving, and the same press cancels it.
@@ -3539,6 +3530,47 @@ bool setup_begin_copy(const fs::path& user_folder, const first_run::GameOffer& o
     return true;
 }
 
+namespace {
+
+/// The last copy of Kingdoms this run put in place. Only the copy's thread uses it, and
+/// one copy's thread ends before the next begins.
+struct LandedKingdoms {
+    fs::path place{};  ///< where it was copied from
+    fs::path folder{}; ///< the game folder it is in
+    std::vector<game_files::KingdomsCopiedFile> files{};
+};
+
+LandedKingdoms& landed_kingdoms() {
+    static LandedKingdoms landed;
+    return landed;
+}
+
+/// Copies Kingdoms from a place. A copy already in place from there, whose check was
+/// cancelled, is kept, and the step checks it again.
+CopyResult land_kingdoms(const CopyPlace& place, const CopyRequest& request) {
+    LandedKingdoms& landed = landed_kingdoms();
+    const fs::path folder = game_files::kingdoms_copy_folder(request.user_folder);
+    if (landed.place == place.path && landed.folder == folder &&
+        game_row(GameId::kingdoms).present(folder))
+        return {};
+    landed = {};
+    CopyResult result;
+    const std::unique_ptr<ContentSource> source =
+        game_files::open_kingdoms_place(place.path, place.kingdoms, result.error);
+    if (!source) {
+        result.status = CopyStatus::failed;
+        return result;
+    }
+    result = game_files::copy_kingdoms_to_player(*source, request, landed.files);
+    if (result.status == CopyStatus::finished) {
+        landed.place = place.path;
+        landed.folder = folder;
+    }
+    return result;
+}
+
+} // namespace
+
 bool setup_begin_kingdoms_copy(const fs::path& user_folder, const first_run::GameOffer& offer) {
     const CopyPlace* chosen = chosen_place(offer);
     if (chosen == nullptr || chosen->kind != PlaceKind::kingdoms || user_folder.empty())
@@ -3549,19 +3581,14 @@ bool setup_begin_kingdoms_copy(const fs::path& user_folder, const first_run::Gam
     work.part_name = [](std::string_view id) {
         return std::string(languages::interface_text(game_files::kingdoms_part_name(id)));
     };
-    const auto copied = std::make_shared<std::vector<game_files::KingdomsCopiedFile>>();
-    work.copy = [place = *chosen, copied](const CopyRequest& request) {
-        CopyResult result;
-        const std::unique_ptr<ContentSource> source =
-            game_files::open_kingdoms_place(place.path, place.kingdoms, result.error);
-        if (!source) {
-            result.status = CopyStatus::failed;
-            return result;
-        }
-        return game_files::copy_kingdoms_to_player(*source, request, *copied);
+    work.copy = [place = *chosen](const CopyRequest& request) {
+        return land_kingdoms(place, request);
     };
-    work.check = [copied, folder = game_files::kingdoms_copy_folder(user_folder)](CopyJob& job) {
-        return game_files::check_kingdoms_copy(folder, *copied, on_copy_check, &job, &job.stop);
+    work.check = [](CopyJob& job) {
+        const LandedKingdoms& landed = landed_kingdoms();
+        return game_files::check_kingdoms_copy(
+            landed.folder, landed.files, on_copy_check, &job, &job.stop
+        );
     };
     begin_copy(user_folder, offer, *chosen, std::move(work));
     return true;
@@ -3589,6 +3616,32 @@ void setup_request_cancel() {
     job.wake.notify_all();
 }
 
+namespace {
+
+/// Puts why a copy failed into the language the interface shows. A reason may follow the
+/// file it is about, and a copy of Total Annihilation puts it at the end of a sentence.
+///
+/// @param reason why, in English as the copy gives it
+/// @return the reason; a part the catalogue does not hold, such as the system's, as it was
+std::string shown_copy_failure(std::string_view reason) {
+    constexpr std::string_view into = "The game could not be copied into Open Annihilation: ";
+    if (reason.starts_with(into) && reason.ends_with('.')) {
+        std::string text{languages::interface_text(
+            "The game could not be copied into Open Annihilation: {problem}."
+        )};
+        reason.remove_prefix(into.size());
+        reason.remove_suffix(1);
+        replace_token(text, "{problem}", shown_copy_failure(reason));
+        return text;
+    }
+    const std::size_t file = reason.rfind(": ");
+    const std::size_t at = file == std::string_view::npos ? 0 : file + 2;
+    return std::string(reason.substr(0, at)) +
+           std::string(languages::interface_text(reason.substr(at)));
+}
+
+} // namespace
+
 bool setup_pull_copy(first_run::CopyView& view) {
     CopyJob& job = copy_job();
     ContentCheck pending;
@@ -3614,8 +3667,8 @@ bool setup_pull_copy(first_run::CopyView& view) {
         view.overall = overall_line(job.files_done, job.files_total);
     if (view.running && !view.paused && !view.hashing)
         view.remaining = remaining_line(job, job.bytes_done, job.bytes_total);
-    if (view.verdict == "The game could not be copied.")
-        view.verdict = std::string(languages::interface_text(view.verdict));
+    if (first_run::copy_failed(view))
+        view.verdict = shown_copy_failure(view.verdict);
     const bool changed = job.changed;
     job.changed = false;
     return changed;

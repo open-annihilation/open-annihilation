@@ -29,6 +29,7 @@
 #include "oa/ui/folder_chooser.hpp"
 #include "oa/ui/game_files.hpp"
 #include "oa/ui/kit/text.hpp"
+#include "oa/ui/kit/theme.hpp"
 #include "oa/ui/pad_controls.hpp"
 
 #include <algorithm>
@@ -308,15 +309,17 @@ class ChooserScreen {
     /// @param window the game's window
     /// @param renderer its renderer
     /// @param needed why there is no folder, and the folders found
+    /// @param ask the game a place to copy from is asked for, which outlives this; null to play
     ChooserScreen(
         const Options& options,
         RendererHost* host,
         SDL_Window* window,
         SDL_Renderer* renderer,
-        const GameFilesNeeded& needed
+        const GameFilesNeeded& needed,
+        const CopyPlaceAsk* ask = nullptr
     )
         : options_(options), host_(host), window_(window), renderer_(renderer), needed_(needed),
-          render_state_(renderer), frame_(renderer, "the folder chooser") {}
+          ask_(ask), render_state_(renderer), frame_(renderer, "the folder chooser") {}
 
     /// Closes the gamepads it opened.
     ~ChooserScreen() {
@@ -338,6 +341,16 @@ class ChooserScreen {
         if (chosen_)
             game_directory = std::move(chosen_);
         return kept_;
+    }
+
+    /// Runs the chooser until a place to copy from is chosen, or the player leaves.
+    ///
+    /// @return the place; empty when the player left
+    fs::path run_for_place() {
+        start();
+        while (!done_)
+            pass();
+        return place_;
     }
 
     /// Paints the locator once for the text-fit check over a scratch home with fixed places,
@@ -403,6 +416,8 @@ class ChooserScreen {
             SDL_free(ids);
         }
         model_.version = game_files_version_text();
+        if (ask_ != nullptr)
+            model_.wanted = tr(ask_->wanted);
         model_.deck = oa::platform::running_in_steam_game_mode();
         model_.offers_dialog = needed_.dialog_offered && !model_.deck;
 #if defined(__APPLE__)
@@ -470,6 +485,11 @@ class ChooserScreen {
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             finish(false);
+            // The setup or the game that asked for a place ends itself.
+            if (ask_ != nullptr) {
+                SDL_Event again = event;
+                SDL_PushEvent(&again);
+            }
             return;
         case SDL_EVENT_WINDOW_RESIZED:
         case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
@@ -929,7 +949,7 @@ class ChooserScreen {
             static_cast<std::size_t>(model_.selected) < shown_paths_.size() &&
             model_.entries[static_cast<std::size_t>(model_.selected)].choosable) {
             const chooser::Entry& entry = model_.entries[static_cast<std::size_t>(model_.selected)];
-            if (entry.directory)
+            if (entry.directory || ask_ != nullptr)
                 pick(shown_paths_[static_cast<std::size_t>(model_.selected)]);
             else
                 pick(browsed_);
@@ -959,6 +979,18 @@ class ChooserScreen {
         // The picture check's files are empty. Choosing records the folder and does not read them.
         if (picture_check_)
             return;
+        if (ask_ != nullptr) {
+            if (ask_->accepts(folder)) {
+                place_ = folder;
+                finish(true);
+                return;
+            }
+            model_.notice =
+                tr("The game cannot be copied from this place:") + "\n" + path_to_utf8(folder);
+            stale_ = true;
+            dirty_ = true;
+            return;
+        }
         std::string problem;
         if (auto taken = take_chosen_folder(options_, folder, &problem)) {
             chosen_ = std::move(taken);
@@ -1160,8 +1192,7 @@ class ChooserScreen {
             } else {
                 children = child_files(path);
             }
-            const chooser::SourceAccount account =
-                chooser::describe_source(name, size, directory, children, demo_1997.installer_size);
+            const chooser::SourceAccount account = describe(name, size, directory, children);
             Listed row;
             row.path = path;
             row.directory = directory;
@@ -1172,7 +1203,7 @@ class ChooserScreen {
             row.shown.bundles = account.bundles;
             row.shown.directory = directory;
             row.shown.recognised = account.recognised;
-            row.shown.choosable = account.choosable;
+            row.shown.choosable = account.choosable || (file && ask_ != nullptr && package(path));
             if (file && size > 0)
                 row.shown.size_label = view::size_text(size);
             listed_.push_back(std::move(row));
@@ -1180,10 +1211,29 @@ class ChooserScreen {
         std::stable_sort(listed_.begin(), listed_.end(), [](const Listed& a, const Listed& b) {
             return chooser::entry_before(a.shown, b.shown);
         });
-        const chooser::SourceAccount folder_account = chooser::describe_source(
-            path_to_utf8(browsed_.filename()), 0, true, here, demo_1997.installer_size
-        );
-        folder_choosable_ = folder_account.choosable;
+        // A folder may hold a package, or be an application, that only the game's own test knows.
+        folder_choosable_ =
+            ask_ != nullptr || describe(path_to_utf8(browsed_.filename()), 0, true, here).choosable;
+    }
+
+    /// Says what a file or a folder is to the game asked for. The demo is played, never copied.
+    [[nodiscard]] chooser::SourceAccount describe(
+        std::string_view name,
+        uint64_t size,
+        bool directory,
+        const std::vector<chooser::ChildFile>& children
+    ) const {
+        if (ask_ != nullptr)
+            return chooser::describe_source(name, size, directory, children, 0, ask_->game);
+        return chooser::describe_source(name, size, directory, children, demo_1997.installer_size);
+    }
+
+    /// Tells whether a file's name is one a game can come in: a disk image or an installer.
+    [[nodiscard]] static bool package(const fs::path& file) {
+        const std::string extension = path_to_utf8(file.extension());
+        return game_files::same_game_file_name(extension, ".dmg") ||
+               game_files::same_game_file_name(extension, ".exe") ||
+               game_files::same_game_file_name(extension, ".pkg");
     }
 
     /// Applies the filter and points the side panel at the first row that can be used.
@@ -1287,13 +1337,15 @@ class ChooserScreen {
 
     /// The family the text is drawn in: Barlow in the modern look (game_files_text_family).
     text_font::Family text_family_{text_font::Family::sans};
-    const Options& options_;   ///< the parsed command line
-    RendererHost* host_{};     ///< what made the renderer; may be null
-    SDL_Window* window_{};     ///< the game's window
-    SDL_Renderer* renderer_{}; ///< its renderer
-    GameFilesNeeded needed_{}; ///< why there is no folder, and the folders found
-    RenderState render_state_; ///< the renderer's state to put back
-    WindowFrame frame_;        ///< the frame shown on the window
+    const Options& options_;    ///< the parsed command line
+    RendererHost* host_{};      ///< what made the renderer; may be null
+    SDL_Window* window_{};      ///< the game's window
+    SDL_Renderer* renderer_{};  ///< its renderer
+    GameFilesNeeded needed_{};  ///< why there is no folder, and the folders found
+    const CopyPlaceAsk* ask_{}; ///< the game a place to copy from is asked for; null to play
+    fs::path place_{};          ///< the place chosen to copy from
+    RenderState render_state_;  ///< the renderer's state to put back
+    WindowFrame frame_;         ///< the frame shown on the window
     std::unique_ptr<text_font::FontStack> fonts_{}; ///< the bundled fonts, when open
     chooser::Model model_{};                        ///< what the chooser shows
     chooser::UiState ui_{};                         ///< what the chooser keeps between frames
@@ -1338,9 +1390,13 @@ class ChooserScreen {
     /// @param desktop_picture the desktop picture; empty writes none
     /// @param deck_picture the Deck picture; empty writes none
     /// @param phone_picture the phone picture; empty writes none
+    /// @param ask how the game is asked for when it is to be copied
     /// @return true when the choose key asked for the staged install
     bool drive(
-        const fs::path& desktop_picture, const fs::path& deck_picture, const fs::path& phone_picture
+        const fs::path& desktop_picture,
+        const fs::path& deck_picture,
+        const fs::path& phone_picture,
+        const CopyPlaceAsk& ask
     ) {
         const fs::path root = !options_.user_folder || options_.user_folder->empty()
                                   ? fs::temp_directory_path() / "oa-folder-chooser-scene"
@@ -1445,6 +1501,19 @@ class ChooserScreen {
                          "the staged install\n";
             return false;
         }
+        // Asked for a place to copy from, the empty Desktop is refused and the install taken.
+        picture_check_ = false;
+        ask_ = &ask;
+        browse_to(scene.home / "Desktop");
+        press_key(chooser::Key::choose);
+        const bool refused = !done_ && !model_.notice.empty();
+        browse_to(scene.home / "Games");
+        press_key(chooser::Key::choose);
+        if (!refused || !done_ || !fs::equivalent(place_, fixture, same)) {
+            std::cerr << "open-annihilation: folder chooser check: the wrong place was taken to "
+                         "copy from\n";
+            return false;
+        }
         std::cout << "folder chooser check: passed\n";
         return true;
     }
@@ -1494,7 +1563,10 @@ bool folder_chooser_offered(const Options& options) {
 }
 
 bool run_folder_chooser_key_check(
-    const Options& options, const FolderChooserDisplayHooks& display, const fs::path& picture
+    const Options& options,
+    const FolderChooserDisplayHooks& display,
+    const fs::path& picture,
+    const CopyPlaceAsk& ask
 ) {
     SDL_Window* window = display.window != nullptr ? display.window(display.context) : nullptr;
     SDL_Renderer* renderer = window != nullptr && display.renderer != nullptr
@@ -1516,7 +1588,7 @@ bool run_folder_chooser_key_check(
         phone += picture.extension();
     }
     ChooserScreen screen(options, host, window, renderer, GameFilesNeeded{});
-    return screen.drive(picture, deck, phone);
+    return screen.drive(picture, deck, phone, ask);
 }
 
 bool run_folder_chooser_text_fit(
@@ -1542,6 +1614,17 @@ bool run_folder_chooser_text_fit(
     RendererHost* host = display.host != nullptr ? display.host(display.context) : nullptr;
     ChooserScreen screen(options, host, window, renderer, needed);
     return screen.paint_scratch_home(scene_root);
+}
+
+fs::path
+run_copy_place_chooser(const Options& options, SDL_Window* window, const CopyPlaceAsk& ask) {
+    SDL_Renderer* renderer = window != nullptr ? SDL_GetRenderer(window) : nullptr;
+    if (renderer == nullptr)
+        return {};
+    // The locator's bars are dark in every tone set, and Kingdoms' dark text is lost on them.
+    const kit::ToneSetGuard tones(kit::ToneSet::total_annihilation);
+    return ChooserScreen(options, nullptr, window, renderer, GameFilesNeeded{}, &ask)
+        .run_for_place();
 }
 
 bool run_folder_chooser_until_resolved(

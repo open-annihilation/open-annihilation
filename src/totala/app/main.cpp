@@ -2165,8 +2165,12 @@ int run_once(
     // errors.
     if (options.check_folder_chooser) {
         ChooserDisplay chooser{&display, &options};
-        const bool passed =
-            run_folder_chooser_key_check(options, display_hooks(chooser), options.snapshot);
+        const bool passed = run_folder_chooser_key_check(
+            options,
+            display_hooks(chooser),
+            options.snapshot,
+            copy_place_ask(GameId::totala, options.user_folder.value_or(fs::path{}))
+        );
         return passed ? 0 : 1;
     }
     // A start that does not name --game-dir mounts the player's copy. The
@@ -3709,12 +3713,14 @@ struct StartedBattle {
 ///
 /// @param options the start's options
 /// @param download brings its demo in
+/// @param script a script's presses for the setup; null without them
 /// @param paths the copy's destination
 /// @param[out] selection the game and folder Play starts
 /// @return true when the player chose Play
 [[nodiscard]] bool choose_kingdoms_files(
     const Options& options,
     LibraryDemoDownload& download,
+    const SetupScript* script,
     const game_files::ImportPaths& paths,
     game_files::LocatedInstall& selection
 ) {
@@ -3725,6 +3731,7 @@ struct StartedBattle {
         setup.entry = SetupEntry::first_start;
         setup.games = {GameId::kingdoms};
         setup.demos = &download;
+        setup.script = script;
         const SetupBefore end = run_setup_before_game(options, setup, true, {});
         if (end != SetupBefore::copied && end != SetupBefore::located)
             return false;
@@ -3795,7 +3802,8 @@ TurnEnd start_kingdoms(GameTurn& turn) {
         [&](const Options& start,
             const game_files::ImportPaths& paths,
             game_files::LocatedInstall& selected) {
-            cancelled = !choose_kingdoms_files(start, games.download, paths, selected);
+            cancelled =
+                !choose_kingdoms_files(start, games.download, games.setup_input, paths, selected);
             if (!cancelled && selected.game_id == row.token) {
                 const DemoRelease& demo = *row.demo_files;
                 games.playing =

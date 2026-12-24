@@ -7,6 +7,7 @@
 // and keys ask of the app. Pure: no SDL and no app header.
 #pragma once
 
+#include "oa/platform/preferences/identity.hpp"
 #include "oa/ui/game_files.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include <cstddef>
@@ -67,13 +68,15 @@ struct SourceAccount {
 /// @param directory it is a folder
 /// @param children the folder's files, by name and size; empty for a file
 /// @param demo_installer_bytes the 1997 demo installer's size, in bytes
+/// @param game the game asked for, by its id: only a place that holds it is choosable
 /// @return the column, the panel and the bundles
 [[nodiscard]] SourceAccount describe_source(
     std::string_view name,
     uint64_t size,
     bool directory,
     const std::vector<ChildFile>& children,
-    uint64_t demo_installer_bytes
+    uint64_t demo_installer_bytes,
+    std::string_view game = oa::platform::total_annihilation().id
 );
 
 /// One row of the folder being looked at.
@@ -92,6 +95,7 @@ struct Entry {
 /// What the app tells the locator.
 struct Model {
     std::string version{}; ///< "v0.8", at the header's right
+    std::string wanted{};  ///< what to choose, under the header; empty for the game in play's
     std::string notice{};  ///< a remembered folder that has gone, or a dialog that failed
     bool deck{};           ///< Steam Deck: larger rows, pad hints, no system picker
     bool offers_dialog{};  ///< "Use the system picker…" (desktop, not Game Mode)

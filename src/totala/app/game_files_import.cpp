@@ -1381,6 +1381,9 @@ constexpr std::string_view kingdoms_no_space =
     "There is not enough free space to copy the game into Open Annihilation. Free some space and "
     "start the game again.";
 
+/// Follows a file's name when its folder leads out of the player's own.
+constexpr std::string_view kingdoms_holds_link = "the folder holds a link";
+
 /// The free bytes of a folder's volume, as the request reads them.
 ///
 /// @param request the copy
@@ -1445,7 +1448,7 @@ drop_other_files(const fs::path& staging, std::span<const KingdomsCopiedFile> co
             const fs::path relative = path_from_utf8(file.path);
             const fs::path target = destination / relative;
             if (passes_through_link(destination.parent_path(), target)) {
-                error = file.path + ": the folder holds a link";
+                error = file.path + ": " + std::string(kingdoms_holds_link);
                 return false;
             }
             fs::create_directories(target.parent_path(), failure);
@@ -1564,7 +1567,7 @@ CopyResult copy_kingdoms_to_player(
         chunk.before = progress.bytes_done;
         const fs::path target = staging / path_from_utf8(file.path);
         if (passes_through_link(request.user_folder, target))
-            return fail(file.path + ": the folder holds a link");
+            return fail(file.path + ": " + std::string(kingdoms_holds_link));
         fs::create_directories(target.parent_path(), failure);
         if (failure)
             return fail(file.path + ": " + failure.message());

@@ -29,6 +29,16 @@ FolderPick pick_folder_with_dialog(
     return FolderPick::unavailable;
 }
 
+/// What the locator in the game's window answers when it is asked for a place to copy from.
+/// Without one it stays closed.
+inline fs::path (*answer_copy_place)(const CopyPlaceAsk& ask) = nullptr;
+
+/// Answers with that, in place of the locator.
+fs::path run_copy_place_chooser(const Options&, SDL_Window*, const CopyPlaceAsk& ask) {
+    OA_CHECK(answer_copy_place != nullptr);
+    return answer_copy_place != nullptr ? answer_copy_place(ask) : fs::path{};
+}
+
 /// The locator in the game's window stays closed while a picker answers.
 bool run_folder_chooser_until_resolved(
     const Options&,

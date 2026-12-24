@@ -473,7 +473,8 @@ Layout lay_out(
             type,
             {safe.x + px(type, 16.0f), top},
             safe.width - px(type, 32.0f),
-            tr(oa::platform::game_in_play().folder_holds_marker_or_installer),
+            model.wanted.empty() ? tr(oa::platform::game_in_play().folder_holds_marker_or_installer)
+                                 : model.wanted,
             qualify,
             2
         );

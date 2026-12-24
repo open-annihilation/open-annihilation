@@ -238,6 +238,8 @@ const GameRow& game_row(GameId game) noexcept {
             .step_title = "Locate Total Annihilation Game Files",
             .folder_title = "Choose the Total Annihilation folder",
             .copy_title = oa::platform::total_annihilation().choose_folder_holding_marker,
+            .copy_wanted =
+                "A folder that holds totala1.hpi, or an installer of the Commander Pack.",
             .refusal = "Choose a playable Total Annihilation installation.",
             .scope = prefs::GameScope::totala,
             .setup_key = setup_folder_key,
@@ -266,6 +268,8 @@ const GameRow& game_row(GameId game) noexcept {
             .step_title = "Locate Total Annihilation: Kingdoms Game Files",
             .folder_title = "Choose the Kingdoms folder",
             .copy_title = "Choose the Kingdoms folder",
+            .copy_wanted = "A folder that holds data.hpi, or GOG's application, disk image or "
+                           "installer of Kingdoms.",
             .refusal = "Choose a Kingdoms installation with a readable data.hpi.",
             .scope = prefs::GameScope::kingdoms,
             .setup_key = {},
@@ -329,6 +333,21 @@ bool every_game_installed(const GameFolders& folders) noexcept {
     return true;
 }
 
+CopyPlaceAsk copy_place_ask(GameId game, fs::path player) {
+    const GameRow& row = game_row(game);
+    return {
+        .game = row.token,
+        .wanted = row.copy_wanted,
+        .accepts = [&row, player = std::move(player)](const fs::path& place) {
+            first_run::GameOffer offer;
+            std::vector<CopyPlace> places;
+            Gathered found{&places};
+            row.gather({.player = player, .chosen = {place}}, offer, found);
+            return !offer.sources.empty();
+        }
+    };
+}
+
 Located locate_game(GameId game, LocateFor why, const LocateRequest& request) {
     const GameRow& row = game_row(game);
     const GameFilesHooks& hooks = game_files_hooks();
@@ -347,12 +366,11 @@ Located locate_game(GameId game, LocateFor why, const LocateRequest& request) {
     } else {
         const std::string title(interface_text(playing ? row.folder_title : row.copy_title));
         const auto dialog = [&](fs::path& choice, std::string& error) {
-            if (playing && (device_files || oa::platform::running_in_steam_game_mode()))
+            if (device_files || oa::platform::running_in_steam_game_mode())
                 return false;
             return pick_folder_with_dialog(
                        request.current, title, &choice, &error, request.window
-                   ) != FolderPick::unavailable ||
-                   !playing;
+                   ) != FolderPick::unavailable;
         };
         fs::path folder = choose_settings_folder(
             request.window,
@@ -360,7 +378,14 @@ Located locate_game(GameId game, LocateFor why, const LocateRequest& request) {
             found.problem,
             dialog,
             [&] { return request.player; },
-            [&](const fs::path&) { return row.choose(request); }
+            [&](const fs::path&) {
+                return playing ? row.choose(request)
+                               : run_copy_place_chooser(
+                                     *request.options,
+                                     request.window,
+                                     copy_place_ask(game, request.player)
+                                 );
+            }
         );
         if (!folder.empty())
             picked.push_back(std::move(folder));
@@ -370,12 +395,6 @@ Located locate_game(GameId game, LocateFor why, const LocateRequest& request) {
     if (!playing) {
         if (request.offer == nullptr)
             return found;
-        // Kingdoms' own screen copies the game where no folder dialog opens.
-        if (row.scope == prefs::GameScope::kingdoms &&
-            picked.front() == game_files::kingdoms_copy_folder(request.player)) {
-            found.folder = std::move(picked.front());
-            return found;
-        }
         const std::size_t before = request.offer->sources.size();
         Gathered gathered;
         row.gather(

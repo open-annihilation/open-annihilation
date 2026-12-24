@@ -112,6 +112,8 @@ constexpr uint64_t demo_installer_bytes = 21540864;
 constexpr uint64_t totala_archive_bytes = 32311035;
 /// TADemo.hpi's size, in bytes.
 constexpr uint64_t demo_archive_bytes = 20474804;
+/// Kingdoms' data.hpi's size, in bytes.
+constexpr uint64_t kingdoms_archive_bytes = 51735874;
 /// worlds.hpi's size, in bytes.
 constexpr uint64_t tileset_bytes = 79967143;
 /// The macOS Commander Pack installer's size, in bytes.
@@ -182,6 +184,17 @@ void check_recognition() {
     const chooser::SourceAccount empty =
         chooser::describe_source("Downloads", 0, true, {}, demo_installer_bytes);
     OA_CHECK(empty.directory && empty.what == "folder" && !empty.recognised && !empty.choosable);
+
+    // Asked for Kingdoms, only Kingdoms can be chosen.
+    const std::vector<chooser::ChildFile> kingdoms_files{{"data.hpi", kingdoms_archive_bytes}};
+    const chooser::SourceAccount kingdoms =
+        chooser::describe_source("TAK", 0, true, kingdoms_files, 0, "kingdoms");
+    OA_CHECK(kingdoms.recognised && kingdoms.choosable);
+    OA_CHECK(kingdoms.what == "Total Annihilation: Kingdoms" && kingdoms.title == kingdoms.what);
+    OA_CHECK(!chooser::describe_source("TAK", 0, true, kingdoms_files, 0).choosable);
+    OA_CHECK(!chooser::describe_source("TA", 0, true, game_files, 0, "kingdoms").choosable);
+    OA_CHECK(!chooser::describe_source("a.pkg", macos_installer_bytes, false, {}, 0, "kingdoms")
+                  .choosable);
 }
 
 /// Every control is at least 44 points high, and the rows are the only scrolling controls.

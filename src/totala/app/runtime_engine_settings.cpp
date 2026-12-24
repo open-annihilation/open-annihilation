@@ -689,10 +689,14 @@ bool rows_checking(const std::vector<settings::GameContentRow>& rows) {
 /// The dialog keeps drawing. A second copy while one is running is ignored.
 ///
 /// @param[in,out] dialog the dialog
+/// @param options the parsed command line
 /// @param window the window the picker is attached to
 /// @param content what the dialog lists and the folder the copy goes into
 void start_game_content_copy(
-    settings::Dialog& dialog, SDL_Window* window, const ManagedContent& content
+    settings::Dialog& dialog,
+    const Options& options,
+    SDL_Window* window,
+    const ManagedContent& content
 ) {
     ContentCopyWatch& watch = content_copy_watch();
     const fs::path& user_folder = content.folder;
@@ -704,7 +708,7 @@ void start_game_content_copy(
     if (!locate_game(
              GameId::totala,
              LocateFor::copy,
-             {.window = window, .player = user_folder, .offer = &offer}
+             {.options = &options, .window = window, .player = user_folder, .offer = &offer}
         )
              .added) {
         setup_release_located();
@@ -2495,7 +2499,7 @@ void Runtime::take_settings_request(settings::Dialog& dialog, settings::DialogAc
         request_content_check(managed_content(user_folder_));
         return;
     case settings::DialogAction::copy_content_again:
-        start_game_content_copy(dialog, sdl_.window, managed_content(user_folder_));
+        start_game_content_copy(dialog, options_, sdl_.window, managed_content(user_folder_));
         return;
     case settings::DialogAction::cancel_content_copy:
         // Stop between chunks. The dialog keeps drawing, and the bytes already

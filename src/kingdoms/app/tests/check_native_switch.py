@@ -794,7 +794,9 @@ def first_start(game):
     both = dict(events=language + locate + tab * 4 + locate + tab * 6 + press,
                 locate=[folders["totala"], folders["kingdoms"]])
     alone = dict(events=language + tab + locate + tab * 6 + press, locate=[folders["kingdoms"]])
-    for what, setup in (("both", both), ("Kingdoms", alone)):
+    # Named on the command line, Kingdoms is the only game offered, and Locate has the focus.
+    named = dict(events=language + press + tab * 5 + press, locate=[folders["kingdoms"]])
+    for what, setup in (("both", both), ("Kingdoms", alone), ("--game kingdoms", named)):
         with tempfile.TemporaryDirectory() as home:
             root, env, prefs = fresh_home(home)
             for key in ("OA_GAME_DIR", "OA_KINGDOMS_GAME_DIR"):
@@ -810,6 +812,11 @@ def first_start(game):
                 command += ["--frames", "5"]
                 wanted["steps"] = [dict(frame=2, events=tap("touch", "accept", (544, 36))),
                                    dict(frame=3, events=back)]
+            if setup is named:
+                # A frame limit would make the run one nobody watches, which is never asked.
+                command[-2:] = ["--game", "kingdoms"]
+                wanted["steps"] = [dict(frame=2, events=[
+                    dict(kind=kind, x=87, y=432) for kind in ("finger_down", "finger_up")])]
             script.write_text(json.dumps(wanted), encoding="utf-8")
             run = subprocess.run(command, cwd=root, env=env, timeout=90, capture_output=True,
                                  text=True, encoding="utf-8", errors="replace")
@@ -828,6 +835,14 @@ def first_start(game):
                           SETUP_GAMES + "kingdoms locate ready", "The main menu is ready.",
                           "OA screen " + GAMES, "OA screen mainmenu1"]
                 kept = [folders["kingdoms"], '"open-annihilation.last-game" "kingdoms"']
+            if setup is named:
+                facts = ["OA setup language 1 of 5\n", "OA setup game 2 of 5",
+                         SETUP_GAMES + "kingdoms locate ready", "The main menu is ready.",
+                         "Exit was clicked: the game ends."]
+                # The command line's game is not remembered as the last one played.
+                kept = [folders["kingdoms"]]
+                if SETUP_GAMES + "totala" in report:
+                    sys.exit(f"First start, {what}: Total Annihilation was offered too")
             in_order(report, facts, f"First start, {what}")
             setup_picture(shot, f"First start, {what}")
             for item in kept:

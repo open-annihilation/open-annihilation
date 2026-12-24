@@ -8,6 +8,7 @@
 #include "oa/app/content/service.hpp"
 #include "oa/app/setup_before_game.hpp"
 
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -194,6 +195,15 @@ void kingdoms_is_copied_on_the_setup_steps() {
     const fs::path copied = player / "Kingdoms";
     OA_CHECK(row.present(copied) && fs::exists(copied / "Movies" / "own.bik"));
 
+    // Back on the game step after a cancelled check, the same place copies nothing
+    // again: what is in place is checked. A film changed since then differs.
+    write_file(copied / "Movies" / "own.bik", "a fool");
+    OA_CHECK(row.copy({.player = player, .offer = &offer}));
+    view = finished_copy();
+    OA_CHECK(view.checked && !first_run::copy_failed(view) && view.bundles.size() == 3);
+    if (view.bundles.size() == 3)
+        OA_CHECK(view.bundles[2].phase == first_run::CopyPhase::differ);
+
     // The player's own copy is no place to copy from.
     first_run::GameOffer own;
     offer_game(GameId::kingdoms, own);
@@ -209,6 +219,78 @@ void kingdoms_is_copied_on_the_setup_steps() {
     OA_CHECK(!fs::exists(root / "second" / "Kingdoms"));
     setup_stop_join();
     fs::remove_all(root);
+}
+
+/// The place the chooser in the game's window is told to answer with.
+fs::path place_answered;
+
+/// Locates a place to copy a game from where no folder dialog opens, as in Steam's Game Mode.
+Located locate_without_dialog(GameId game, const LocateRequest& request, const fs::path& place) {
+    SDL_setenv_unsafe("SteamGamepadUI", "1", 1);
+    place_answered = place;
+    answer_copy_place = [](const CopyPlaceAsk& ask) {
+        OA_CHECK(!ask.wanted.empty());
+        return ask.accepts(place_answered) ? place_answered : fs::path{};
+    };
+    Located found = locate_game(game, LocateFor::copy, request);
+    answer_copy_place = nullptr;
+    SDL_unsetenv_unsafe("SteamGamepadUI");
+    return found;
+}
+
+/// With no folder dialog, the chooser in the window gives either game a place to copy from,
+/// and a copy that fails says why in the player's language.
+void another_place_is_located_without_a_dialog() {
+    namespace first_run = oa::ui::first_run;
+    namespace languages = oa::data::languages;
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    OA_CHECK(SDL_Init(SDL_INIT_VIDEO));
+    SDL_Window* window = SDL_CreateWindow("game rows", 64, 64, SDL_WINDOW_HIDDEN);
+    OA_CHECK(window != nullptr);
+    const fs::path root = oa::test::make_scratch_directory("game-rows-place");
+    const fs::path player = root / "player";
+    const Options options;
+    // Each is its game's archive by its name and size, and Kingdoms' by its first bytes too.
+    write_file(root / "TA" / "totala1.hpi", "");
+    fs::resize_file(root / "TA" / "totala1.hpi", 32311035);
+    write_file(root / "TAK" / "data.hpi", std::string_view("HAPI\0\0\2\0", 8));
+    fs::resize_file(root / "TAK" / "data.hpi", 51735874);
+
+    languages::InterfaceText french;
+    OA_CHECK(french.add(
+        "[This folder does not hold a Kingdoms installation.]\n{\nfr=Rien ici.;\n}\n"
+        "[the folder could not be read]\n{\nfr=dossier illisible;\n}\n"
+        "[The game could not be copied into Open Annihilation: {problem}.]\n"
+        "{\nfr=Pas de copie : {problem}.;\n}\n"
+    ));
+    const auto locate = [&](GameId game, const char* own, const char* other, const char* why) {
+        first_run::GameOffer offer;
+        offer_game(game, offer);
+        first_run::choose_how(offer, first_run::How::copy);
+        const LocateRequest request{
+            .options = &options, .window = window, .player = player, .offer = &offer
+        };
+        OA_CHECK(!locate_without_dialog(game, request, root / other).added);
+        OA_CHECK(offer.sources.empty());
+        OA_CHECK(locate_without_dialog(game, request, root / own).added);
+        OA_CHECK(offer.sources.size() == 1 && first_run::offer_ready(offer));
+        if (offer.sources.size() != 1)
+            return;
+        // The place is gone by the time it is copied.
+        fs::remove_all(root / own);
+        languages::set_interface_language(&french, *languages::find_by_tag("fr"));
+        OA_CHECK(game_row(game).copy({.player = player, .offer = &offer}));
+        const first_run::CopyView view = finished_copy();
+        languages::set_interface_language(nullptr, languages::english());
+        OA_CHECK(first_run::copy_failed(view) && view.verdict == why);
+        setup_stop_join();
+    };
+    write_file(root / "none" / "readme.txt", "no game");
+    locate(GameId::totala, "TA", "TAK", "Pas de copie : dossier illisible.");
+    locate(GameId::kingdoms, "TAK", "none", "Rien ici.");
+    fs::remove_all(root);
+    SDL_DestroyWindow(window);
+    SDL_Quit();
 }
 
 /// The registry whose packs the language step offers, in the state given.
@@ -247,6 +329,7 @@ int main() {
     a_choice_names_its_game();
     a_folder_chosen_in_settings();
     kingdoms_is_copied_on_the_setup_steps();
+    another_place_is_located_without_a_dialog();
     the_language_step_waits_for_its_catalogue();
     return oa::test::check_exit_status();
 }

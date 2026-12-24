@@ -172,7 +172,10 @@ Home and End, or dragging the bar, scroll it, and choosing a row brings
 the list back to it. **Locate another…** is centred under the rows, at the footer
 buttons' height, as wide as the footer makes a button of the same words,
 with the same room either side of them, in every language. It asks for a
-folder. **Copy the game** is available
+folder. Where no folder dialog opens, as in Steam's Game Mode, the built-in
+locator opens in the window instead, for either game: it takes a folder or an
+installer, and says so when the game cannot be copied from the place chosen.
+**Copy the game** is available
 once a row is chosen. **Back** returns to the language. The left button
 is the walk's **Quit** or **Skip**.
 
@@ -305,7 +308,7 @@ setup does not open once the base game's
 copy names every one of its files. A start that then cannot play the copy
 says why and stops ([a copy that does not finish](troubleshooting.md#the-copy-of-the-game-does-not-finish)).
 
-A copy that cannot be made says why under the bar, and the right-hand
+A copy that cannot be made says why under the bar, in the language in use, and the right-hand
 button is **Choose another place**, which returns to the game step.
 
 ### Copying Kingdoms
@@ -316,7 +319,9 @@ the place holds are copied, into Documents › Open Annihilation › Kingdoms,
 where Kingdoms also keeps its saved games; those stay as they are. Windows
 programs, help files and uninstallers are left out. The files are gathered in
 `Kingdoms.incoming` beside that folder and moved into it once they are all
-there. A copy that stopped goes on from them.
+there. A copy that stopped goes on from them. When the check after the copy is
+cancelled, **Copy the game** checks the files that are in place and copies
+nothing again.
 
 GOG's disk image, application and installer are first checked to be the
 release Open Annihilation knows. The check then reads every copied file back.

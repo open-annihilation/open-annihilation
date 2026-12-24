@@ -12845,6 +12845,302 @@
 	it=La partita non può iniziare finché {player} non lo attiva, o l'host non lo disattiva.;
 	}
 
+[The game cannot be copied from this place:]
+	{
+	de=Von diesem Ort kann das Spiel nicht kopiert werden:;
+	fr=Le jeu ne peut pas être copié depuis cet endroit :;
+	es=El juego no se puede copiar desde este lugar:;
+	it=Il gioco non si può copiare da questo posto:;
+	}
+
+[A folder that holds totala1.hpi, or an installer of the Commander Pack.]
+	{
+	de=Ein Ordner mit totala1.hpi oder ein Installationsprogramm des Commander Pack.;
+	fr=Un dossier qui contient totala1.hpi, ou un installateur du Commander Pack.;
+	es=Una carpeta que contiene totala1.hpi, o un instalador del Commander Pack.;
+	it=Una cartella che contiene totala1.hpi, o un programma di installazione del Commander Pack.;
+	}
+
+[A folder that holds data.hpi, or GOG's application, disk image or installer of Kingdoms.]
+	{
+	de=Ein Ordner mit data.hpi oder GOGs Programm, Disk-Image oder Installationsprogramm von Kingdoms.;
+	fr=Un dossier qui contient data.hpi, ou l'application, l'image disque ou l'installateur de Kingdoms de GOG.;
+	es=Una carpeta que contiene data.hpi, o la aplicación, la imagen de disco o el instalador de Kingdoms de GOG.;
+	it=Una cartella che contiene data.hpi, o l'applicazione, l'immagine disco o il programma di installazione di Kingdoms di GOG.;
+	}
+
+[The game could not be copied into Open Annihilation.]
+	{
+	de=Das Spiel konnte nicht in Open Annihilation kopiert werden.;
+	fr=Le jeu n'a pas pu être copié dans Open Annihilation.;
+	es=No se pudo copiar el juego en Open Annihilation.;
+	it=Non è stato possibile copiare il gioco in Open Annihilation.;
+	}
+
+[The game could not be copied into Open Annihilation: {problem}.]
+	{
+	de=Das Spiel konnte nicht in Open Annihilation kopiert werden: {problem}.;
+	fr=Le jeu n'a pas pu être copié dans Open Annihilation : {problem}.;
+	es=No se pudo copiar el juego en Open Annihilation: {problem}.;
+	it=Non è stato possibile copiare il gioco in Open Annihilation: {problem}.;
+	}
+
+[There is not enough free space to copy the game into Open Annihilation. Free some space and start the game again.]
+	{
+	de=Es ist nicht genug freier Platz da, um das Spiel in Open Annihilation zu kopieren. Schaffe Platz und starte das Spiel noch einmal.;
+	fr=Il n'y a pas assez d'espace libre pour copier le jeu dans Open Annihilation. Libère de l'espace et relance le jeu.;
+	es=No hay suficiente espacio libre para copiar el juego en Open Annihilation. Libera espacio e inicia el juego de nuevo.;
+	it=Non c'è abbastanza spazio libero per copiare il gioco in Open Annihilation. Libera spazio e avvia di nuovo il gioco.;
+	}
+
+[The Kingdoms folder already holds a game.]
+	{
+	de=Der Ordner Kingdoms enthält schon ein Spiel.;
+	fr=Le dossier Kingdoms contient déjà un jeu.;
+	es=La carpeta Kingdoms ya contiene un juego.;
+	it=La cartella Kingdoms contiene già un gioco.;
+	}
+
+[The incoming game folder is a link.]
+	{
+	de=Der Ordner für das ankommende Spiel ist eine Verknüpfung.;
+	fr=Le dossier du jeu entrant est un lien.;
+	es=La carpeta del juego entrante es un enlace.;
+	it=La cartella del gioco in arrivo è un collegamento.;
+	}
+
+[The incoming game folder could not be cleared.]
+	{
+	de=Der Ordner für das ankommende Spiel konnte nicht geleert werden.;
+	fr=Le dossier du jeu entrant n'a pas pu être vidé.;
+	es=No se pudo vaciar la carpeta del juego entrante.;
+	it=Non è stato possibile svuotare la cartella del gioco in arrivo.;
+	}
+
+[This folder does not hold a Kingdoms installation.]
+	{
+	de=Dieser Ordner enthält keine Installation von Kingdoms.;
+	fr=Ce dossier ne contient pas d'installation de Kingdoms.;
+	es=Esta carpeta no contiene una instalación de Kingdoms.;
+	it=Questa cartella non contiene un'installazione di Kingdoms.;
+	}
+
+[Choose the GOG Kingdoms application or disk image.]
+	{
+	de=Wähle GOGs Programm oder Disk-Image von Kingdoms.;
+	fr=Choisis l'application ou l'image disque de Kingdoms de GOG.;
+	es=Elige la aplicación o la imagen de disco de Kingdoms de GOG.;
+	it=Scegli l'applicazione o l'immagine disco di Kingdoms di GOG.;
+	}
+
+[Kingdoms needs a readable data.hpi.]
+	{
+	de=Kingdoms braucht eine lesbare data.hpi.;
+	fr=Kingdoms a besoin d'un data.hpi lisible.;
+	es=Kingdoms necesita un data.hpi que se pueda leer.;
+	it=Kingdoms ha bisogno di un data.hpi leggibile.;
+	}
+
+[The game module could not be read.]
+	{
+	de=Das Spielmodul konnte nicht gelesen werden.;
+	fr=Le module du jeu n'a pas pu être lu.;
+	es=No se pudo leer el módulo del juego.;
+	it=Non è stato possibile leggere il modulo del gioco.;
+	}
+
+[This is not the recognised GOG release of Kingdoms.]
+	{
+	de=Das ist nicht die bekannte GOG-Ausgabe von Kingdoms.;
+	fr=Ce n'est pas la version de Kingdoms de GOG reconnue.;
+	es=Esta no es la edición de Kingdoms de GOG reconocida.;
+	it=Questa non è l'edizione di Kingdoms di GOG riconosciuta.;
+	}
+
+[This installer could not be read.]
+	{
+	de=Dieses Installationsprogramm konnte nicht gelesen werden.;
+	fr=Cet installateur n'a pas pu être lu.;
+	es=No se pudo leer este instalador.;
+	it=Non è stato possibile leggere questo programma di installazione.;
+	}
+
+[The file could not be read.]
+	{
+	de=Die Datei konnte nicht gelesen werden.;
+	fr=Le fichier n'a pas pu être lu.;
+	es=No se pudo leer el archivo.;
+	it=Non è stato possibile leggere il file.;
+	}
+
+[the folder is far larger than an installation]
+	{
+	de=der Ordner ist viel größer als eine Installation;
+	fr=le dossier est bien plus grand qu'une installation;
+	es=la carpeta es mucho más grande que una instalación;
+	it=la cartella è molto più grande di un'installazione;
+	}
+
+[the folder holds a link]
+	{
+	de=der Ordner enthält eine Verknüpfung;
+	fr=le dossier contient un lien;
+	es=la carpeta contiene un enlace;
+	it=la cartella contiene un collegamento;
+	}
+
+[the folder could not be read]
+	{
+	de=der Ordner konnte nicht gelesen werden;
+	fr=le dossier n'a pas pu être lu;
+	es=no se pudo leer la carpeta;
+	it=non è stato possibile leggere la cartella;
+	}
+
+[the folder holds more files than an installation]
+	{
+	de=der Ordner enthält mehr Dateien als eine Installation;
+	fr=le dossier contient plus de fichiers qu'une installation;
+	es=la carpeta contiene más archivos que una instalación;
+	it=la cartella contiene più file di un'installazione;
+	}
+
+[the folder could not be created]
+	{
+	de=der Ordner konnte nicht angelegt werden;
+	fr=le dossier n'a pas pu être créé;
+	es=no se pudo crear la carpeta;
+	it=non è stato possibile creare la cartella;
+	}
+
+[the file could not be read]
+	{
+	de=die Datei konnte nicht gelesen werden;
+	fr=le fichier n'a pas pu être lu;
+	es=no se pudo leer el archivo;
+	it=non è stato possibile leggere il file;
+	}
+
+[the file could not be found]
+	{
+	de=die Datei wurde nicht gefunden;
+	fr=le fichier est introuvable;
+	es=no se encontró el archivo;
+	it=il file non è stato trovato;
+	}
+
+[the file is not a known installer]
+	{
+	de=die Datei ist kein bekanntes Installationsprogramm;
+	fr=le fichier n'est pas un installateur connu;
+	es=el archivo no es un instalador conocido;
+	it=il file non è un programma di installazione conosciuto;
+	}
+
+[a file could not be copied]
+	{
+	de=eine Datei konnte nicht kopiert werden;
+	fr=un fichier n'a pas pu être copié;
+	es=no se pudo copiar un archivo;
+	it=non è stato possibile copiare un file;
+	}
+
+[a file name cannot be stored]
+	{
+	de=ein Dateiname kann nicht gespeichert werden;
+	fr=un nom de fichier ne peut pas être enregistré;
+	es=no se puede guardar un nombre de archivo;
+	it=il nome di un file non si può salvare;
+	}
+
+[a bundle could not be found]
+	{
+	de=ein Paket wurde nicht gefunden;
+	fr=un ensemble de fichiers est introuvable;
+	es=no se encontró un paquete;
+	it=un pacchetto non è stato trovato;
+	}
+
+[a copied file could not be stored]
+	{
+	de=eine kopierte Datei konnte nicht gespeichert werden;
+	fr=un fichier copié n'a pas pu être enregistré;
+	es=no se pudo guardar un archivo copiado;
+	it=non è stato possibile salvare un file copiato;
+	}
+
+[the copy could not be stored]
+	{
+	de=die Kopie konnte nicht gespeichert werden;
+	fr=la copie n'a pas pu être enregistrée;
+	es=no se pudo guardar la copia;
+	it=non è stato possibile salvare la copia;
+	}
+
+[the copy could not be written]
+	{
+	de=die Kopie konnte nicht geschrieben werden;
+	fr=la copie n'a pas pu être écrite;
+	es=no se pudo escribir la copia;
+	it=non è stato possibile scrivere la copia;
+	}
+
+[the copy could not be read]
+	{
+	de=die Kopie konnte nicht gelesen werden;
+	fr=la copie n'a pas pu être lue;
+	es=no se pudo leer la copia;
+	it=non è stato possibile leggere la copia;
+	}
+
+[the copied file could not be read]
+	{
+	de=die kopierte Datei konnte nicht gelesen werden;
+	fr=le fichier copié n'a pas pu être lu;
+	es=no se pudo leer el archivo copiado;
+	it=non è stato possibile leggere il file copiato;
+	}
+
+[the copied file's time could not be set]
+	{
+	de=die Zeit der kopierten Datei konnte nicht gesetzt werden;
+	fr=la date du fichier copié n'a pas pu être fixée;
+	es=no se pudo fijar la fecha del archivo copiado;
+	it=non è stato possibile impostare la data del file copiato;
+	}
+
+[the disk filled while the game was copied]
+	{
+	de=der Datenträger wurde voll, während das Spiel kopiert wurde;
+	fr=le disque s'est rempli pendant la copie du jeu;
+	es=el disco se llenó mientras se copiaba el juego;
+	it=il disco si è riempito durante la copia del gioco;
+	}
+
+[the record could not be read]
+	{
+	de=das Verzeichnis der Dateien konnte nicht gelesen werden;
+	fr=le registre des fichiers n'a pas pu être lu;
+	es=no se pudo leer el registro de archivos;
+	it=non è stato possibile leggere il registro dei file;
+	}
+
+[the record could not be written]
+	{
+	de=das Verzeichnis der Dateien konnte nicht geschrieben werden;
+	fr=le registre des fichiers n'a pas pu être écrit;
+	es=no se pudo escribir el registro de archivos;
+	it=non è stato possibile scrivere il registro dei file;
+	}
+
+[the record could not be updated]
+	{
+	de=das Verzeichnis der Dateien konnte nicht ergänzt werden;
+	fr=le registre des fichiers n'a pas pu être mis à jour;
+	es=no se pudo actualizar el registro de archivos;
+	it=non è stato possibile aggiornare il registro dei file;
+	}
+
 [The game could not be copied.]
 	{
 	de=Das Spiel konnte nicht kopiert werden.;

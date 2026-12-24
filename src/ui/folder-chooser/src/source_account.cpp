@@ -103,11 +103,13 @@ std::string join_names(const std::vector<std::string>& names) {
 /// The bundles a folder holds, in the built-in order, from files matched by name and size.
 ///
 /// @param children the folder's files
-/// @param[out] base_game a base game's file matched
+/// @param game the game asked for
+/// @param[out] base_game a file of that game matched
 /// @param[out] demo the demo's archive matched
 /// @return the bundle names
-std::vector<std::string>
-matched_bundles(const std::vector<ChildFile>& children, bool& base_game, bool& demo) {
+std::vector<std::string> matched_bundles(
+    const std::vector<ChildFile>& children, std::string_view game, bool& base_game, bool& demo
+) {
     base_game = false;
     demo = false;
     std::vector<uint8_t> hit(bundles::bundles().size(), 0);
@@ -119,9 +121,9 @@ matched_bundles(const std::vector<ChildFile>& children, bool& base_game, bool& d
         const auto slot = static_cast<std::size_t>(match.bundle - first);
         if (slot < hit.size())
             hit[slot] = 1;
-        if (match.bundle->id == "totala")
+        if (match.bundle->id == game)
             base_game = true;
-        if (match.bundle->id == "totala-demo")
+        if (match.bundle->id == "totala-demo" && game == "totala")
             demo = true;
     }
     std::vector<std::string> names;
@@ -187,14 +189,18 @@ SourceAccount describe_source(
     uint64_t size,
     bool directory,
     const std::vector<ChildFile>& children,
-    uint64_t demo_installer_bytes
+    uint64_t demo_installer_bytes,
+    std::string_view game
 ) {
     SourceAccount account;
     account.directory = directory;
     account.title = std::string(name);
     if (!directory) {
-        if (const bundles::Installer* installer = bundles::find_installer(size))
-            return installer_account(installer->kind);
+        if (const bundles::Installer* installer = bundles::find_installer(size)) {
+            account = installer_account(installer->kind);
+            account.choosable = game == "totala";
+            return account;
+        }
         if (demo_installer_bytes != 0 && size == demo_installer_bytes)
             return demo_account();
         account.what = archive_name(name) ? tr("archive") : tr("file");
@@ -202,7 +208,7 @@ SourceAccount describe_source(
     }
     bool base_game = false;
     bool demo = false;
-    account.bundles = matched_bundles(children, base_game, demo);
+    account.bundles = matched_bundles(children, game, base_game, demo);
     if (account.bundles.empty()) {
         account.what = tr("folder");
         return account;
@@ -210,8 +216,9 @@ SourceAccount describe_source(
     account.recognised = true;
     account.choosable = base_game || demo;
     if (base_game) {
-        account.what = tr("Total Annihilation");
-        account.title = tr("Total Annihilation");
+        const oa::platform::GameIdentity* asked = oa::platform::find_game(game);
+        account.what = tr(asked != nullptr ? asked->name : game);
+        account.title = account.what;
     } else if (demo) {
         account.what = tr("Total Annihilation demo");
         account.title = tr("Total Annihilation demo");
