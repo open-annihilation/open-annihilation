@@ -4258,7 +4258,19 @@ void Runtime::restart_match() {
     // run's limit is now.
     host.apply_roster = [](void* context) {
         restart_do(context, [](RestartRun& run) {
-            EngineSettingsState::start_skirmish(*run.runtime, run.units_per_player, false);
+            auto& runtime = *run.runtime;
+            // A loaded battle keeps its map and controllers. Restart takes
+            // the rest of each seat from the player's skirmish setup.
+            if (runtime.player_skirmish_settings_) {
+                auto& seats = runtime.skirmish_settings_.slots;
+                for (std::size_t i = 0; i < seats.size(); ++i) {
+                    const auto& setup = runtime.player_skirmish_settings_->slots[i];
+                    seats[i].side = setup.side;
+                    seats[i].color = setup.color;
+                    seats[i].alliance = setup.alliance;
+                }
+            }
+            EngineSettingsState::start_skirmish(runtime, run.units_per_player, false);
         });
     };
     host.enter_frontend = [](void* context, bool in_game) {

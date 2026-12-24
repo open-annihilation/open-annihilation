@@ -1849,6 +1849,11 @@ bool Runtime::load_saved_game(const fs::path& path) {
         auto& slot = skirmish_settings_.slots[i];
         slot = {};
         slot.alliance = entry::unassigned_alliance;
+        // Game Settings shows the setup's starting amounts even while the
+        // resumed battle uses the stores from the Players section.
+        const auto& setup = player_skirmish_settings_->slots[i];
+        slot.metal = setup.metal;
+        slot.energy = setup.energy;
         if (i >= controllers.size() || (controllers[i].controller != entry::controller::human &&
                                         controllers[i].controller != entry::controller::computer))
             continue;

@@ -14,6 +14,7 @@
 #include "oa/ui/hud/team_panels.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -254,7 +255,23 @@ void Runtime::check_paused_save() {
             throw std::runtime_error("paused save check: " + what);
     };
     namespace console = oa::ui::console;
-    start_benchmark_skirmish();
+    exercise_click(menu::resource_name(menu::Button::single_player));
+    exercise_click(entry::resource_name(entry::Button::skirmish));
+    skirmish_settings_.map_name = "Canal Crossing";
+    state_.player_count = 3;
+    require(
+        select_map(skirmish_settings_.map_name) != 0 && map_player_capacity() >= 3,
+        "Canal Crossing needs three starts"
+    );
+    skirmish_settings_.slot_count = 4;
+    auto& seats = skirmish_settings_.slots;
+    seats = {};
+    seats[0] = {1, 1, 3, 1500, 3000, 7};
+    seats[1] = {2, 0, 5, 2000, 3500, 6};
+    seats[2] = {2, 0, 3, 2500, 4000, 5};
+    seats[3] = {0, 1, 5, 1000, 1000, 3};
+    exercise_click(skirmish::resource_name(skirmish::Button::start));
+    require(screen_ == Screen::match && match_, "Start did not enter Canal Crossing");
     require(!match_paused_ && !match_finished_, "needs a running skirmish");
     bool running = true;
     const auto key = [&](SDL_Keycode code, SDL_Scancode scancode) {
@@ -337,6 +354,83 @@ void Runtime::check_paused_save() {
     std::cout << "paused save check: saved paused at tick " << saved_tick << ", loaded running "
               << loaded_ticks << " ticks a second, none while paused again, " << resumed_ticks
               << " after Pause again, and the in-game menu holds it and lets it go\n";
+
+    const auto check_seat = [&](std::size_t index,
+                                uint8_t status,
+                                uint8_t side,
+                                uint8_t color,
+                                float metal,
+                                float energy,
+                                std::array<uint8_t, OA_PLAYER_COUNT> allies) {
+        const auto& world = match_->state();
+        const auto& player = world.game.players[index];
+        const auto& info = world.player_info[index];
+        const auto seat = "seat " + std::to_string(index);
+        require(player.status == status, seat + " has the wrong controller");
+        require(info.side == side && info.color == color, seat + " has the wrong side or colour");
+        require(player.metal == metal && player.energy == energy, seat + " has the wrong stores");
+        require(
+            player.team == 5 && std::equal(allies.begin(), allies.end(), player.alliance),
+            seat + " has the wrong team or allies"
+        );
+    };
+    const auto check_saved_seats = [&] {
+        check_seat(0, 1, 1, 7, 1500, 3000, {1, 0, 1});
+        check_seat(1, 2, 0, 6, 2000, 3500, {0, 1, 0});
+        check_seat(2, 2, 0, 5, 2500, 4000, {1, 0, 1});
+    };
+    const auto restart = [&](std::string_view metal, std::string_view energy) {
+        show_match_pause_menu();
+        activate_pause_gadget("MISSION");
+        const auto shows = [&](std::string_view name, std::string_view amount) {
+            const auto& rows = match_hud_->layout.gadgets;
+            using Label = oa::ui::gui_layout::LabelFields;
+            for (std::size_t i = 1; i < rows.size(); ++i) {
+                const auto* label = std::get_if<Label>(&rows[i - 1].fields);
+                const auto* value = std::get_if<Label>(&rows[i].fields);
+                if (label && label->text == name && value && value->text == amount)
+                    return true;
+            }
+            return false;
+        };
+        const bool amounts_shown =
+            match_hud_ && shows("Starting Metal:", metal) && shows("Starting Energy:", energy);
+        activate_pause_gadget("OK");
+        activate_pause_gadget("EXIT");
+        activate_pause_gadget("RESTART");
+        activate_pause_gadget("RESTART");
+        require(
+            screen_ == Screen::match && match_ && selected_map_name_runtime_ == "Canal Crossing" &&
+                match_timing_.tick == 0,
+            "Restart did not begin a fresh battle on the saved map"
+        );
+        for (std::size_t i = 3; i < OA_PLAYER_COUNT; ++i)
+            require(match_->state().game.players[i].status == 0, "Restart added a player");
+        return amounts_shown;
+    };
+    const bool first_settings = restart("1500", "3000");
+    check_saved_seats();
+    require(first_settings, "wrong starting amounts in Settings");
+
+    // The same save with different skirmish preferences. Seat 2 is now open
+    // in setup and seat 3 is a computer, but the save still seats 0, 1 and 2.
+    leave_match();
+    load(Screen::main_menu);
+    release_player_skirmish_settings();
+    skirmish_settings_.map_name = "Greenhaven";
+    seats[0] = {1, 0, 5, 4500, 5000, 0};
+    seats[1] = {2, 1, 2, 5500, 6000, 1};
+    seats[2] = {0, 1, 2, 6500, 7000, 2};
+    seats[3] = {2, 1, 5, 1000, 1000, 3};
+    require(load_saved_game(save) && match_, "could not reload the skirmish");
+    check_saved_seats();
+    const bool second_settings = restart("4500", "5000");
+    check_seat(0, 1, 0, 0, 4500, 5000, {1, 0, 0});
+    check_seat(1, 2, 1, 1, 5500, 6000, {0, 1, 1});
+    check_seat(2, 2, 1, 2, 6500, 7000, {0, 1, 1});
+    require(second_settings, "Settings used the saved stores");
+    std::cout << "paused save check: Restart on Canal Crossing keeps seats 0, 1 and 2; "
+                 "allies 0 and 2 then 1 and 2, Settings 1500/3000 then 4500/5000\n";
 }
 
 void Runtime::check_team_panels() {
