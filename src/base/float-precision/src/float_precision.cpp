@@ -15,8 +15,8 @@
 #endif
 
 // Only on 32-bit x86 does double arithmetic run on the older unit, so only
-// there is its precision set to a double's. On x86-64 it starts with the program's
-// original width. A game may request extended results on either host.
+// there is its precision set to a double's. On x86-64 it keeps the precision the
+// program started with.
 #if defined(__i386__) && (defined(__GNUC__) || defined(__clang__))
 #define OA_FLOAT_OLDER_PRECISION 1
 #endif
@@ -36,10 +36,6 @@
 namespace oa::base::float_precision {
 
 namespace {
-
-/// A renderer reset must preserve this thread's selected precision.
-/// Worker threads keep the default even while the menu switches games.
-thread_local bool extended_results = false;
 
 #if defined(OA_FLOAT_OLDER_UNIT)
 /// The older unit's precision field.
@@ -220,33 +216,16 @@ void restore_float_control(const FloatControl& saved) noexcept {
     write_arm_unit(saved.arm_unit);
 }
 
-void select_extended_precision(bool extended) noexcept {
-    extended_results = extended;
-#if defined(OA_FLOAT_OLDER_UNIT)
-    // Change just the precision field, preserving rounding and exception masks.
-    const auto startup = program_float_control().saved.older_unit;
-    const auto width = extended ? older_precision_field : startup & older_precision_field;
-    write_older_word(static_cast<uint16_t>((read_older_word() & ~older_precision_field) | width));
-#endif
-}
-
 bool restore_changed_float_control(FloatControlGuard& guard) noexcept {
     const FloatControl found = save_float_control();
-    FloatControl wanted = guard.saved;
-    const bool extended = extended_results && &guard == &program_float_control();
-#if defined(OA_FLOAT_OLDER_UNIT)
-    if (extended)
-        wanted.older_unit |= older_precision_field;
-#endif
-    if (same_settings(found, wanted) && (extended || rounds_to_double()))
+    if (same_settings(found, guard.saved) && rounds_to_double())
         return false;
-    restore_float_control(wanted);
-    if (!extended)
-        use_double_precision();
+    restore_float_control(guard.saved);
+    use_double_precision();
     if (!guard.reported) {
         guard.reported = true;
         if (guard.hooks.changed != nullptr)
-            guard.hooks.changed(guard.hooks.context, found, wanted);
+            guard.hooks.changed(guard.hooks.context, found, guard.saved);
     }
     return true;
 }

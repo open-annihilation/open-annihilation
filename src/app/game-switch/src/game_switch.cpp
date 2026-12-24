@@ -3,8 +3,6 @@
 
 #include "oa/app/game_switch.hpp"
 
-#include <exception>
-
 namespace oa::app {
 
 StartChoice choose_start(
@@ -24,17 +22,6 @@ StartChoice choose_start(
     if (both_installed && attended)
         return StartChoice::ask;
     return StartChoice::totala;
-}
-
-FloatMode float_mode_of(GameId game) noexcept {
-    if (game == GameId::kingdoms)
-        return FloatMode::extended_result;
-    return FloatMode::double_result;
-}
-
-void apply_float_mode(GameId game) noexcept {
-    if (!settle_float_mode(float_mode_of(game)))
-        std::terminate();
 }
 
 } // namespace oa::app

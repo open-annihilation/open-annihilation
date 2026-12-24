@@ -25,14 +25,6 @@ enum class StartChoice : uint8_t {
     ask,      ///< both installs are present and nobody has chosen yet
 };
 
-/// How wide a floating-point result this game asks for.
-enum class FloatMode : uint8_t {
-    double_result,   ///< a double's 53-bit significand, which Total Annihilation
-                     ///< plays at
-    extended_result, ///< the wider significand Kingdoms plays at, on the older
-                     ///< unit only
-};
-
 /// Picks the game a start plays.
 ///
 /// The command line wins when it names totala or kingdoms. Otherwise the
@@ -52,19 +44,13 @@ enum class FloatMode : uint8_t {
     bool attended
 ) noexcept;
 
-/// The floating-point mode `game` plays at.
-///
-/// @param game the game
-/// @return a double's significand for Total Annihilation, and the wider one for
-/// Kingdoms
-[[nodiscard]] FloatMode float_mode_of(GameId game) noexcept;
-
 /// Sets the calling thread's floating-point mode to the one `game` plays at.
 ///
-/// Total Annihilation asks for a double's significand. Kingdoms asks for the
-/// wider significand on x86's older floating-point unit, and records
-/// that request everywhere else, where each operation already rounds to its
-/// own width. The game this records as active becomes `game`.
+/// Both games round every double operation to a 53-bit significand, so a
+/// battle ends the same on every processor. On x86's older floating-point
+/// unit that is a setting, which this makes again; elsewhere each operation
+/// already rounds to its own width. The game this records as active becomes
+/// `game`.
 ///
 /// @param game the game becoming active
 void apply_float_mode(GameId game) noexcept;
@@ -72,21 +58,14 @@ void apply_float_mode(GameId game) noexcept;
 /// Reports whether the calling thread is in the mode `game` plays at.
 ///
 /// @param game the game
-/// @return true when the last request was that game's mode and the thread is in
-/// it
+/// @return true when `game` is the active one and the thread rounds double
+/// operations to a 53-bit significand
 [[nodiscard]] bool float_mode_is_active(GameId game) noexcept;
 
-/// The game the current precision was selected for. A process starts on Total
-/// Annihilation.
+/// The game the floating-point mode was last set for. A process starts on
+/// Total Annihilation.
 ///
 /// @return the active game
 [[nodiscard]] GameId active_game() noexcept;
-
-/// Sets the calling thread's result precision. A mode outside FloatMode
-/// leaves the precision alone.
-///
-/// @param mode the width to use
-/// @return true when the requested width is in effect
-[[nodiscard]] bool settle_float_mode(FloatMode mode) noexcept;
 
 } // namespace oa::app
