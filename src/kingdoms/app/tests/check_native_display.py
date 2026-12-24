@@ -240,10 +240,9 @@ def check_sizes(game, keep):
             page.fail(f"the slider opens at {page.values.get(SLIDER)}")
         if not 100 < page.place(SLIDER)[1] < page.place(OK)[1] - 20:
             page.fail(f"the slider is out of view at {page.place(SLIDER)}")
-        # The knob goes to the press, here near the right end of the track,
-        # which leaves the last two fifths of the row to the value's text.
+        # The slider's rectangle covers just the track. Press its last pixel.
         x, y, width, height = page.place(SLIDER)
-        end = {"x": x + width * 3 // 5, "y": y + height // 2, "space": "window"}
+        end = {"x": x + width - 1, "y": y + height // 2, "space": "window"}
         press = [{"kind": kind, **end} for kind in ("pointer_move", "button_down", "button_up")]
         choose = [GEAR, graphics, press]
         chosen = player.play("slider", choose)
