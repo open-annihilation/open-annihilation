@@ -34,10 +34,11 @@ inline constexpr std::string_view kRegisterDeckScreen = "oa_by_register_deck";
 /// The registration form an account with BetaLoginUX can open in the game.
 inline constexpr std::string_view kRegisterFormScreen = "byregisterconsole";
 
-/// The master server baked into the build, as the login list shows it. The
-/// login goes to the entry the session's server list selects, which is this
-/// one unless the player names another list.
-inline constexpr const char* kMasterServerLabel = "Alpha (alpha.coreprime.net)";
+/// The master server baked into the build, by the name the server list gives
+/// it, which fits beside the list's scroll bar. The login goes to the entry the
+/// session's server list selects, which is this one unless the player names
+/// another list.
+inline constexpr const char* kMasterServerLabel = "CorePrime (Alpha)";
 
 /// What the Kingdoms update console's list says, in the order the lines appear.
 inline constexpr const char* kUpdatePassLines[screens::kUpdatePassLineCount] = {
@@ -71,19 +72,23 @@ inline constexpr const char* kDeniedLines[] = {
     "If you are a registered user, check Username and/or Password for errors.",
     "Otherwise, press the register button to register.",
 };
-/// The login list opens with these for a player who has logged in before.
+/// The login list opens with these for a player who has logged in before. The
+/// original leaves the button's name out of the sentence; here it has the name
+/// its help line gives it.
 inline constexpr const char* kReturningPrompt[] = {
     "Welcome to the Boneyards.",
     "Enter your username and",
     "password, or press the",
-    "button at the upper right",
-    "corner to register.",
+    "Register button at the",
+    "upper right corner to",
+    "register.",
 };
-/// The login list opens with these when no login is remembered.
+/// The login list opens with these when no login is remembered, with the
+/// button's name as in kReturningPrompt.
 inline constexpr const char* kFirstVisitPrompt[] = {
     "Welcome to the Boneyards.",
     "If this is your first time",
-    "here, press the ",
+    "here, press the Register",
     "button at the upper right",
     "corner to register.",
 };

@@ -11,7 +11,9 @@ multiplayer screens (`ShellDialogue`, a `WarRoomDialogue`).
 - The login console works over the shared login model
   (`oa/boneyards/screens/login.hpp`). The name and password are typed in the
   installed entries, the password shown as asterisks (`masked`). The server
-  list holds the master server baked into the build. Okay logs in with what
+  list holds the master server baked into the build, by its name in the
+  build's own server list. The welcome names the Register button, which the
+  original's sentence leaves out. Okay logs in with what
   was typed; the session's reports go to the status list, broken into rows as
   Kingdoms' own lists break them (`append_list_rows`). A refused password
   shows the original's lines and the reset address.
@@ -49,5 +51,6 @@ Tests: `boneyards-kingdoms-ui-screens-by-shell` (the rows, the recorded list
 cases, the pass and its bar, a login the test answers, the recorded form cases
 and the registration consoles over a browser the test plays) and
 `kingdoms-ui-screens-by-shell-data` (every console on the installed screens:
-every control, typing, masking, the server list, the saved name, and captions
-that fit their boxes).
+every control, typing, masking, the server list, the saved name, captions
+that fit their boxes, and in each installed language a welcome that names the
+Register button and rows that end before the scroll bars).

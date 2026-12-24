@@ -329,7 +329,7 @@ void check_consoles_in_front() {
     reach_login(session);
     const auto lists = session.dialogue().lists();
     OA_CHECK(lists.size() == 2 && lists[0].control == "ServerList");
-    OA_CHECK(lists[0].rows.size() == 1 && lists[0].rows[0].text == "Alpha (alpha.coreprime.net)");
+    OA_CHECK(lists[0].rows.size() == 1 && lists[0].rows[0].text == "CorePrime (Alpha)");
     OA_CHECK(session.dialogue().masked("Password") && !session.dialogue().masked("Username"));
     // Nothing logs in until Okay, however long the console waits.
     for (int frame = 0; frame < 30; ++frame)

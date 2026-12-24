@@ -16,6 +16,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
@@ -45,6 +46,7 @@ namespace screens = oa::boneyards::screens;
 namespace mp = oa::kingdoms::ui::screens_multiplayer;
 namespace room = oa::boneyards::war_room_stage;
 namespace panel = oa::kingdoms::ui::gui::panel;
+namespace language = oa::kingdoms::ui::language;
 using Rows = std::vector<std::string>;
 
 constexpr int32_t kEscape = 27, kBackspace = 8;
@@ -721,7 +723,7 @@ void check_update_pass() {
         (texts(list_of(dialogue, "Status")) == Rows{
                                                    "Welcome to the Boneyards.",
                                                    "If this is your first time",
-                                                   "here, press the ",
+                                                   "here, press the Register",
                                                    "button at the upper right",
                                                    "corner to register."
                                                })
@@ -870,8 +872,9 @@ void check_login(const oa::AssetStore& files) {
                                                 "Welcome to the Boneyards.",
                                                 "Enter your username and",
                                                 "password, or press the",
-                                                "button at the upper right",
-                                                "corner to register."
+                                                "Register button at the",
+                                                "upper right corner to",
+                                                "register."
                                             })
     );
     Widget second = login_panel();
@@ -1709,8 +1712,9 @@ void check_login_console(oa::AssetStore& files) {
                                      "Welcome to the Boneyards.",
                                      "Enter your username and",
                                      "password, or press the",
-                                     "button at the upper right",
-                                     "corner to register."
+                                     "Register button at the",
+                                     "upper right corner to",
+                                     "register."
                                  })
     );
     // The password shows asterisks, the same for two of one length.
@@ -1799,6 +1803,68 @@ void check_login_console(oa::AssetStore& files) {
     done.step(1);
     // With nothing under the consoles, the screens go back to the update console.
     OA_CHECK(done.on(shell::kUpdateScreen));
+}
+
+/// Checks that a list of the console in front shows its words whole: every row
+/// is there and ends before the list's scroll bar begins.
+void check_rows_beside_bar(
+    Stage& stage, oa::AssetStore& files, std::string_view list, std::size_t rows
+) {
+    const Widget& box = stage.at(list);
+    // The control that follows a list is its scroll bar.
+    const auto controls = stage.screens.controls();
+    const std::size_t next = stage.place(list) + 1;
+    const int32_t bar = next < controls.size() ? controls[next].x : 0;
+    OA_CHECK(bar > box.x && controls[next].name.text == "slider");
+    OA_CHECK(stage.rows(list).size() == rows);
+    const auto measure = stage.settings(files).text_width;
+    for (const Widget& cell : box.children) {
+        if (cell.enabled == 0 || cell.texts.empty() || cell.texts.front().text.text.empty())
+            continue;
+        const std::string& text = cell.texts.front().text.text;
+        const int32_t width = measure(cell.font.name.text.c_str(), text);
+        if (width <= 0 || cell.x + width > bar)
+            std::fprintf(
+                stderr,
+                "\"%s\" is %d wide from %d, the bar at %d\n",
+                text.c_str(),
+                width,
+                cell.x,
+                bar
+            );
+        OA_CHECK(cell.x >= box.x && width > 0 && cell.x + width <= bar);
+    }
+}
+
+/// The login console's welcome and server in each language the game installs:
+/// the welcome names the button for registering as the button's own help line
+/// does, and no word goes under a scroll bar.
+void check_login_words(oa::AssetStore& files) {
+    for (const char* word : {"english", "german", "french", "italian", "spanish"}) {
+        language::bind_word(word);
+        for (const char* name : {"", "oa_check"}) {
+            ShellDialogue dialogue;
+            dialogue.open(&fake_service, 0, name);
+            Stage stage(files, dialogue);
+            stage.step(screens::kUpdatePassFrames);
+            OA_CHECK(stage.on(shell::kLoginScreen));
+            const room::Point button = stage.centre("Register");
+            stage.screens.hover(button.x, button.y);
+            const std::string called = stage.text("HelpText");
+            std::string welcome;
+            for (const std::string& row : stage.rows("Status"))
+                welcome += row + ' ';
+            OA_CHECK(!called.empty());
+            OA_CHECK(
+                welcome.find("press the " + called + " button at the upper") != std::string::npos
+            );
+            check_rows_beside_bar(
+                stage, files, "Status", texts(list_of(dialogue, "Status")).size()
+            );
+            check_rows_beside_bar(stage, files, "ServerList", 1);
+        }
+    }
+    language::bind_word("english");
 }
 
 /// A control a player finds on a registration console, as
@@ -2079,6 +2145,7 @@ int main(int argc, char** argv) {
     store.discover(oa::kingdoms_discovery_plan());
     check_update_console(store);
     check_login_console(store);
+    check_login_words(store);
     asked = {};
     check_web_console_on_screens(store);
     check_form_on_screens(store);

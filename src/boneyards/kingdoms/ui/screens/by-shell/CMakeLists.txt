@@ -56,7 +56,8 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-kingdoms-ui-screens-by-shell-test tests/shell_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-shell-test
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-shell oa-boneyards-kingdoms-ui-screens-by-war-stage
-      oa-boneyards-client oa-kingdoms-app oa-kingdoms-ui-gui oa-kingdoms-present-palette
+      oa-boneyards-client oa-kingdoms-app oa-kingdoms-ui-gui oa-kingdoms-ui-language
+      oa-kingdoms-present-palette
       oa-platform-shims oa-test-support oa-test-game-data oa-options)
   if(OA_BUILD_PLATFORM)
     # A static link reads in order: the fixture, the game library it uses, the
