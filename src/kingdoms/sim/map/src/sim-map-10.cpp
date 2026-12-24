@@ -631,7 +631,6 @@ int32_t hover_offset(
     uint32_t corner,
     uint32_t clock
 ) {
-    constexpr uint32_t fade_ticks = 60;
     const auto angle =
         static_cast<uint16_t>(unit.drawn_word + ((clock & 31u) + corner * 8u) * 2048u);
     const int32_t half = movement::rates::surface_rate(motion.flags, unit.speed_limit, def) / 2;
@@ -639,9 +638,9 @@ int32_t hover_offset(
         movement::rates::scale_ratio(std::min(half, static_cast<int32_t>(motion.speed)), half);
     const uint32_t amplitude =
         2u - static_cast<uint32_t>((static_cast<int64_t>(ratio) * 2) >> height_shift);
-    const auto elapsed = std::min(fade_ticks, game.sim_tick - motion.moved_tick);
+    const auto elapsed = std::min(hover_rest_ticks, game.sim_tick - motion.moved_tick);
     return oa::base::game_math::cosine_scaled(
-        angle, static_cast<int32_t>(amplitude - elapsed * amplitude / fade_ticks)
+        angle, static_cast<int32_t>(amplitude - elapsed * amplitude / hover_rest_ticks)
     );
 }
 

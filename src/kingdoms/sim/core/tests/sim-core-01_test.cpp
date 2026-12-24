@@ -2950,6 +2950,51 @@ void check_local_navigator() {
     }
 }
 
+/// A hovering unit that has not moved since it was made stands level on the water, whatever the
+/// display clock says and however early in the battle it is.
+void check_new_hoverer() {
+    namespace movement = oa::kingdoms::sim::movement;
+    namespace map = oa::kingdoms::sim::map;
+    constexpr int32_t tiles = 8;
+    constexpr int32_t sea_level = 20;
+    constexpr int32_t middle = 0x400000;
+    constexpr int32_t corner = 0x80000;
+    const map::MapPlot plots[tiles * tiles]{};
+    for (const uint32_t made : {0u, 1u, 500u, UINT32_MAX}) {
+        Box& self = fresh();
+        self.game.map_tiles_x = self.game.map_tiles_y = tiles;
+        self.game.sea_level = sea_level;
+        self.game.sim_tick = made;
+        auto& def = self.defs[1];
+        def.trait_flags = OA_KINGDOMS_TRAIT_CAN_HOVER;
+        def.bank_scale = def.pitch_scale = 0x10000;
+        KingdomsUnit& unit = self.units[1];
+        unit.def = 1;
+        unit.flags = OA_KINGDOMS_UNIT_ALIVE;
+        unit.speed_limit = 0x10000;
+        unit.pos_x = unit.pos_z = middle;
+        movement::Motion motions[1]{};
+        movement::Navigator paths[1]{};
+        int32_t ids[] = {1};
+        self.env.motion = {motions, ids, 1, 1, paths};
+        units::attach_unit_motion(self.env, unit);
+        OA_CHECK(unit.motion == 1);
+        const oa::kingdoms::KingdomsPoint corners[] = {
+            {-corner, 0, corner}, {corner, 0, corner}, {corner, 0, -corner}, {-corner, 0, -corner}
+        };
+        for (uint32_t clock = 0; clock < 64; ++clock) {
+            self.game.sim_tick = made + clock;
+            map::map_settle_pieces(
+                self.game, plots, unit, def, corners, motions, &clock, [](void* now) {
+                    return *static_cast<uint32_t*>(now);
+                }
+            );
+            OA_CHECK(unit.pos_y == sea_level * 0x10000);
+            OA_CHECK(unit.pitch == 0 && unit.bank == 0);
+        }
+    }
+}
+
 /// A local flyer borrows its goal. Only the motion slot goes back on the free list.
 void check_flyer_removal() {
     namespace movement = oa::kingdoms::sim::movement;
@@ -7894,6 +7939,7 @@ int main() {
     check_fill_and_place();
     check_recorded_removal();
     check_local_navigator();
+    check_new_hoverer();
     check_flyer_removal();
     check_removed_sight();
     check_spawn();

@@ -228,9 +228,12 @@ void render_spawn_velocity_burst(
 ) {
     constexpr CellPoint offset{0x320000, 0x3e80000, 0x320000};
     constexpr CellPoint speed{-0x28000, -0x320000, -0x28000};
+    constexpr uint32_t no_smoke = UINT32_MAX;
     if (emitter.count + count > emitter.limit)
         count = emitter.limit - emitter.count;
     HailParticle particle{};
+    // A negative interval keeps this deadline. A puff would consume a battle random draw.
+    particle.next_smoke = no_smoke;
     while (count) {
         render_init_particle_animation(
             particle, move_point(point, offset), speed, sequence, landing, interval, game

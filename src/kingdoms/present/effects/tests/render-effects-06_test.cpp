@@ -4718,6 +4718,44 @@ void check_gravity() {
     }
 }
 
+/// Hail without a trail must not draw from the battle's random stream for smoke.
+void check_hail_smoke() {
+    constexpr uint32_t start = 12;
+    constexpr uint32_t ticks = 10;
+    for (const int32_t interval : {-1, 5}) {
+        KingdomsGame game{};
+        game.sim_tick = start;
+        oa::formats::gaf::Sequence frames{};
+        frames.frames.resize(1);
+        ParticleEmitter emitter{0, 0, 0, 0, 4};
+        std::array<ParticleNode<HailParticle>, 2> nodes{};
+        ParticleRange<HailParticle> store{0, nodes, 0};
+        render_spawn_velocity_burst(
+            emitter, store, uint32_t(nodes.size()), {}, {1, &frames}, -1, interval, game
+        );
+        OA_CHECK(emitter.count == nodes.size());
+        ExplosionClasses classes{};
+        uint32_t random{};
+        WorldEffects world{game, classes, random};
+        const SprayState state{};
+        uint32_t puffs = 0;
+        ParticleHooks hooks{};
+        hooks.context = &puffs;
+        hooks.smoke =
+            [](void* user, oa_ref32, uint32_t count, const CellPoint&, int32_t, uint8_t, uint8_t) {
+                *static_cast<uint32_t*>(user) += count;
+            };
+        for (uint32_t tick = 0; tick < ticks; ++tick) {
+            game.sim_tick = start + tick;
+            for (auto& node : nodes)
+                OA_CHECK(
+                    render_step_particle_gravity(node.particle, world, {}, frames, state, hooks)
+                );
+        }
+        OA_CHECK(puffs == (interval < 0 ? 0u : 4u));
+    }
+}
+
 template <class T, class Case, class Change, class Call>
 void check_spawn(const Case& c, const Change& changes, const Call& calls) {
     auto frames = picture(c);
@@ -5877,6 +5915,7 @@ int main() {
 #endif
     check_motion();
     check_gravity();
+    check_hail_smoke();
     check_emitters();
     check_lightning();
     for (const auto& c : spray_cases)

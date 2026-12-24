@@ -837,6 +837,9 @@ void attach_unit_motion(UnitEnv& env, KingdomsUnit& unit) {
     movement::sim_init_motion(block, unit, links, offer, unit_window(env), env.navigator_hooks);
     if (navigator)
         block.navigator = navigator;
+    // Start level even when a hoverer takes over a recently used motion slot.
+    if (links.definition->trait_flags & OA_KINGDOMS_TRAIT_CAN_HOVER)
+        block.moved_tick = match_of(env).sim_tick - map::hover_rest_ticks;
     unit.motion = static_cast<oa_ref32>(id);
 }
 

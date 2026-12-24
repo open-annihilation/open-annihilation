@@ -349,6 +349,9 @@ void map_set_hover_or_ground_height(
     const KingdomsUnitDef& def
 );
 
+/// Ticks for a hovering unit to stop bobbing after its last move.
+inline constexpr uint32_t hover_rest_ticks = 60;
+
 /// Fits the unit to the ground under the four corners of the model's selection face.
 /// A unit without a selection face or with any corner outside the grid keeps its pose.
 /// @param game grid, water level and current tick
