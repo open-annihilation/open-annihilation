@@ -19,6 +19,9 @@ void take_menu_pointer(Runtime& runtime) {
 void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
     runtime.battle = std::move(battle);
     take_menu_pointer(runtime);
+    // Show help at the inherited position, but wait for a focused pointer
+    // event in the battle before allowing edge scrolling.
+    track_menu_pointer(*runtime.battle, runtime.battle_x, runtime.battle_y, false);
     runtime.showing_battle = true;
 }
 

@@ -354,12 +354,9 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
          setup.panel_pictures},
         setup.sound_device
     );
-    // The desktop owns the hint until the pointer reaches a panel. The
-    // small map keeps it too, without picking a feature on the field.
-    if (covered)
+    // The small map keeps the field's hint without picking a feature.
+    if (covered || !setup.pointer_received)
         return false;
-    if (!setup.pointer_received)
-        return setup.presenting && !setup.chapter;
     if (playfield || !setup.battle_map)
         return playfield;
     return static_cast<uint8_t>(

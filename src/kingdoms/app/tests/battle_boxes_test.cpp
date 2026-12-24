@@ -381,10 +381,14 @@ void card_and_presses_follow_the_bar() {
     std::vector<uint16_t> pictures[5];
     for (const auto& [width, height] : sizes) {
         SizedPlay play(width, height);
-        OA_CHECK(play.start_as());
+        OA_CHECK(play.open_room() && play.begin());
         if (!play.run.showing_battle || !play.run.frame)
             return;
-        play.steps(2);
+        play.steps(1);
+        const auto& frame = *play.run.frame;
+        OA_CHECK(frame.width() == width && frame.height() == height);
+        if (frame.width() != width || frame.height() != height)
+            return;
         const auto place = [&](Area area, int32_t dx) {
             return part_of(
                 *play.run.frame, {area.x + dx, area.y + height - 480, area.width, area.height}
@@ -392,21 +396,28 @@ void card_and_presses_follow_the_bar() {
         };
         const int32_t card = std::max((width - panel_width - 453) / 2, int32_t{59}) - 59;
         const int32_t panel = width - 640;
-        // Both lines of the mana box are lit on entry and on the small
-        // map. The stone between the controls takes the hint away.
         const auto mana_box = [&] {
             OA_CHECK(brightness(place({534, 400, 88, 13}, panel)) > 0);
             OA_CHECK(brightness(place({534, 414, 88, 14}, panel)) > 0);
         };
+        const auto blank_box = [&] { OA_CHECK(brightness(place({534, 400, 88, 28}, panel)) == 0); };
+        const auto point = [&](int32_t x, int32_t y) {
+            play.run.cinema.input.push_back({MenuEvent::Kind::move, x, y});
+            OA_CHECK(play.hooks.receive_input(&play.run));
+            play.steps(2);
+        };
+        // Play leaves the pointer just above the gem at 640, over the field elsewhere.
+        OA_CHECK(play.run.battle_x == 563 && play.run.battle_y == 432);
+        if (width == 640)
+            blank_box();
+        else
+            mana_box();
+        point(100, 200);
         mana_box();
-        play.run.cinema.input.push_back({MenuEvent::Kind::move, panel + 551, 40});
-        OA_CHECK(play.hooks.receive_input(&play.run));
-        play.steps(2);
+        point(panel + 551, 40);
         mana_box();
-        play.run.cinema.input.push_back({MenuEvent::Kind::move, panel + 593, height - 315});
-        OA_CHECK(play.hooks.receive_input(&play.run));
-        play.steps(2);
-        OA_CHECK(brightness(place({534, 400, 88, 28}, panel)) == 0);
+        point(panel + 581, height - 179);
+        blank_box();
 
         const auto empty = place(portrait, card);
         // Ctrl+A selects the monarch, who stands elsewhere at each size.
