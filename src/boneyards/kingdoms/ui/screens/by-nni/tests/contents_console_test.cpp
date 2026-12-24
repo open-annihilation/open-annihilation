@@ -75,6 +75,20 @@ std::string headline(
            ">]}\n";
 }
 
+/// A single ladder for the installed list and the one sent to the player.
+std::string duel_list() {
+    return category(1, "Two Player") +
+           headline(1, 1, "Duel", "#Remote#/Boneyards/TAK/Ladders/TAK_DUEL1.htm");
+}
+
+/// Collects the two panels of a page in drawing order.
+std::vector<uint16_t> page_samples(const auto& page) {
+    std::vector<uint16_t> samples;
+    for (const auto& picture : page.pictures())
+        samples.insert(samples.end(), picture.samples.begin(), picture.samples.end());
+    return samples;
+}
+
 /// A profile's answer made of texts.
 screens::ProfileFields fields_of(const Texts& texts) {
     screens::ProfileFields made{};
@@ -269,12 +283,7 @@ struct Desk {
     }
 
     /// Returns the samples of the page showing.
-    [[nodiscard]] std::vector<uint16_t> page() const {
-        std::vector<uint16_t> samples;
-        for (const auto& picture : console.pictures())
-            samples.insert(samples.end(), picture.samples.begin(), picture.samples.end());
-        return samples;
-    }
+    [[nodiscard]] std::vector<uint16_t> page() const { return page_samples(console); }
 };
 
 /// What a recorded press did.
@@ -412,6 +421,16 @@ void test_arrivals(const fs::path& scratch) {
     const fs::path root = scratch / "arrivals";
     fs::create_directories(root);
     Desk desk(root);
+    // Draw the expected messages separately from the console under test.
+    profiles::ProfilePage expected({}, {"HTML_LEFT", "HTML_RIGHT", 301, 239});
+    expected.set_font_folder(OA_FONTS_DIR);
+    const auto message = [&](const std::string& words) {
+        expected.set_text("<BODY>\n" + words + "\n</BODY>\n");
+        expected.load(desk.files, {});
+        return page_samples(expected);
+    };
+    const auto told = message("The contents list could not be loaded.");
+    const auto no_page = message("The page could not be loaded.");
     const auto left = [&] {
         return std::ranges::distance(fs::directory_iterator(desk.folder), fs::directory_iterator{});
     };
@@ -474,7 +493,7 @@ void test_arrivals(const fs::path& scratch) {
     const auto asked = desk.asked.size();
     desk.open(ContentsKind::news);
     desk.settle();
-    const auto told = desk.page();
+    OA_CHECK(desk.page() == told);
     OA_CHECK(desk.asked.size() == asked && desk.rows().empty());
     OA_CHECK(told != waiting && told != second);
     OA_CHECK(std::ranges::count(told, told.front()) != std::ssize(told));
@@ -500,19 +519,14 @@ void test_arrivals(const fs::path& scratch) {
     desk.files.mark_loose_shadows();
     OA_CHECK(open_ladders() == told && desk.rows().empty());
     install(root, "boneyards/Ladders/Ladders.def", parts(1));
-    const auto no_page = open_ladders();
+    OA_CHECK(open_ladders() == no_page);
     OA_CHECK((desk.rows() == Rows{"Part 0", "Line 01", "Line 02"}));
     OA_CHECK(no_page != told && no_page != waiting);
     OA_CHECK(desk.asked.back() == std::string(kLadders) + "/01.htm");
 
     // A list sent to the player's folder replaces the one in the game.
     const auto player = scratch / "player";
-    install(
-        player,
-        "Boneyards/Ladders/Ladders.def",
-        category(1, "Two Player") +
-            headline(1, 1, "Duel", "#Remote#/Boneyards/TAK/Ladders/TAK_DUEL1.htm")
-    );
+    install(player, "Boneyards/Ladders/Ladders.def", duel_list());
     rover_session_configure(oa::platform::path_to_utf8(root).c_str(), "");
     rover_session_set_player_folder(oa::platform::path_to_utf8(player).c_str());
     const std::string duel = std::string(kLadders) + "/Boneyards/TAK/Ladders/TAK_DUEL1.htm";
@@ -606,12 +620,7 @@ void test_searches(const fs::path& scratch) {
     install(root, "boneyards/Help/Help.def", list);
     for (const char* page : {"boneyards/a.htm", "boneyards/b.htm", "boneyards/c.htm"})
         install(root, page, "<BODY>x</BODY>");
-    install(
-        root,
-        "boneyards/Ladders/Ladders.def",
-        category(1, "Two Player") +
-            headline(1, 1, "Duel", "#Remote#/Boneyards/TAK/Ladders/TAK_DUEL1.htm")
-    );
+    install(root, "boneyards/Ladders/Ladders.def", duel_list());
     Desk desk(root);
     desk.served[base + kNewsList] = list;
     desk.open(ContentsKind::news);
@@ -710,10 +719,7 @@ void test_profile(const fs::path& scratch) {
     const auto looks = [&](const char* file, const profiles::PageFields& fields) {
         expected.set_file(file);
         expected.load(desk.files, fields);
-        std::vector<uint16_t> samples;
-        for (const auto& picture : expected.pictures())
-            samples.insert(samples.end(), picture.samples.begin(), picture.samples.end());
-        return samples;
+        return page_samples(expected);
     };
     const auto bare = looks(ladder_page, {});
     OA_CHECK(bare != looks(ladder_page, {{"GC", "11"}}));
