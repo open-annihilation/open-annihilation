@@ -690,25 +690,36 @@ void check_delete(
     OA_CHECK(choice.player == "Ada");
     OA_CHECK(choice.click(root, "Delete", false) == ChoiceResult::stay);
     OA_CHECK(choice.confirmation == prompt);
-    OA_CHECK(caption(root, "HelpText") == prompt);
+    // The question stands in a box of its own, and the help line stays empty.
+    OA_CHECK(caption(root, "HelpText").empty());
+    OA_CHECK(choice.selected() == "Ada");
     choice.key(root, 'a');
     OA_CHECK(choice.player == "Ada");
     OA_CHECK(choice.click(root, "IronPlague", true) == ChoiceResult::stay);
-    OA_CHECK(choice.click(root, "Cancel", false) == ChoiceResult::stay);
+    OA_CHECK(choice.click(root, "OK", false) == ChoiceResult::stay);
+    OA_CHECK(choice.confirmation == prompt && choice.profiles.size() == 6);
+    choice.answer(root, false);
     OA_CHECK(choice.confirmation.empty());
-    OA_CHECK(caption(root, "HelpText").empty());
     OA_CHECK(choice.profiles.size() == 6);
     OA_CHECK(choice.player == "Ada" && caption(root, "PlayerName0") == "Ada");
     OA_CHECK(choice.click(root, "Delete", false) == ChoiceResult::stay);
-    OA_CHECK(caption(root, "HelpText") == prompt);
-    OA_CHECK(choice.click(root, "OK", false) == ChoiceResult::stay);
+    OA_CHECK(choice.confirmation == prompt);
+    choice.answer(root, true);
     OA_CHECK(choice.confirmation.empty());
-    OA_CHECK(caption(root, "HelpText").empty());
     OA_CHECK(choice.player.empty());
     OA_CHECK(choice.profiles.size() == 5);
     OA_CHECK(caption(root, "PlayerName0") == "Eva");
     OA_CHECK(choice.click(root, "PlayerName0", true) == ChoiceResult::accept);
     OA_CHECK(choice.player == "Eva");
+    // A name typed in small letters goes to its place in the alphabet, as the list shows names.
+    choice.click(root, "PlayerEditName", false);
+    for (const char letter : std::string_view("kai"))
+        choice.key(root, letter);
+    OA_CHECK(choice.click(root, "OK", false) == ChoiceResult::accept);
+    const std::vector<std::string> sorted{"Eva", "John", "Kai", "Kim", "Lin", "Max"};
+    OA_CHECK(choice.profiles == sorted);
+    choice.open(root, true, "kai", false, &words);
+    OA_CHECK(choice.profiles == sorted && choice.selected() == "Kai");
     languages::translation_table_free(&words);
 }
 

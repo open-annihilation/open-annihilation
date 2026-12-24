@@ -5,12 +5,14 @@
 #include "oa/kingdoms/ui/screens_campaign.hpp"
 
 #include "controls.hpp"
+#include "oa/base/text.hpp"
 #include "oa/data/campaign_file.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/ota.hpp"
 #include "oa/kingdoms/data/campaign.hpp"
 #include "oa/kingdoms/data/campaign_runtime.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/frontend/player_folders.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
@@ -31,6 +33,7 @@ namespace oa::kingdoms::ui::screens_campaign {
 namespace {
 
 namespace profiles = frontend::profiles;
+namespace players = frontend::players;
 namespace reader = profiles::reader;
 namespace progress = data::campaign_runtime::progress;
 namespace language = data::languages;
@@ -42,6 +45,7 @@ constexpr int32_t first_expansion_picture = 50;
 constexpr int32_t other_book_picture = 49;
 constexpr auto darien = "book of darien.tdf";
 constexpr auto plague = "the iron plague.tdf";
+constexpr std::string_view saved_games = "SavedGames";
 constexpr oa_ref32 player_slot = 1, first_mission_slot = 3;
 // Page references run from the sentinel through the last installed mission.
 constexpr oa_ref32 book_slot = campaign::campaign_mission_capacity + 1;
@@ -110,6 +114,26 @@ bool installed(const AssetStore& store, bool suppressed) {
     progress::ExpansionCache cache{};
     return progress::campaign_has_iron_plague(cache, hooks) &&
            store.file_size("missions/takx01_dh.ota") != 0;
+}
+
+/// What a progress file says about one book.
+struct Mark {
+    int32_t mission{-1}; ///< Place of the last chapter fought, or -1 when the book lacks it.
+    bool won{};
+};
+
+/// Reads the last chapter fought and its outcome.
+std::optional<Mark>
+read_mark(const ingame_menus::SavedBank& summary, const campaign::CampaignTable& table) {
+    if (!summary)
+        return std::nullopt;
+    Mark mark;
+    mark.won = bank::bank_get_int(summary.get(), "Victory", 1) != 0;
+    const char* saved = bank::bank_get_text(summary.get(), "Mission", "");
+    for (int32_t i = 0; i < table.count && mark.mission < 0; ++i)
+        if (oa::same_archive_file_name(saved, table.missions[i].name))
+            mark.mission = i;
+    return mark;
 }
 
 /// Determines whether the installed campaign directory offers more than one book.
@@ -246,7 +270,8 @@ struct Adventure::State {
     std::array<profiles::MissionNode, campaign::campaign_mission_capacity + 1> pages{};
     campaign::CampaignTable table{};
     language::TranslationTable words{};
-    std::filesystem::path folder{};
+    players::Folders folders{};
+    bool deleted{}; ///< The player of the book was deleted since it was opened.
     std::string player{};
     std::string file{};
     std::string selected{};
@@ -293,7 +318,11 @@ Adventure::~Adventure() {
 
 void Adventure::open(const std::filesystem::path& folder, const BookOptions& options) {
     auto& s = *state_;
-    s.folder = folder;
+    s.folders = {options.saves, {}};
+    if (options.saves.empty())
+        s.folders.own = folder / saved_games;
+    else
+        s.folders.installed = players::folder_of(folder, saved_games);
     s.progress = options.progress;
     problem.clear();
     s.balance = options.crusades_balance;
@@ -313,15 +342,7 @@ void Adventure::open(const std::filesystem::path& folder, const BookOptions& opt
         s.shelf = {};
     }
     ui_open_book_of_darien(s.panel, book, !s.player.empty(), pictures(s.store, book), help);
-    choice.profiles.clear();
-    std::error_code error;
-    for (std::filesystem::directory_iterator entry(folder / "SavedGames", error), end;
-         !error && entry != end;
-         entry.increment(error)) {
-        if (entry->is_directory(error))
-            choice.profiles.push_back(oa::platform::path_to_utf8(entry->path().filename()));
-    }
-    std::sort(choice.profiles.begin(), choice.profiles.end());
+    choice.profiles = players::names(s.folders);
     update_pages(options);
 }
 
@@ -393,11 +414,14 @@ void Adventure::update_pages(const BookOptions& options) {
     hooks.open_player_campaign = [](void* context, oa_ref32, const char* user, const char* title) {
         auto& p = Page::get(context);
         const auto& names = p.owner.choice.profiles;
-        const bool found = user && std::find(names.begin(), names.end(), user) != names.end();
+        // The field shows the remembered name as the list does.
+        const auto found = std::find_if(names.begin(), names.end(), [&](const auto& name) {
+            return user && oa::base::text::iequals(name.c_str(), user);
+        });
         const bool expansion = title && (oa::same_archive_file_name(title, plague) ||
                                          oa::same_archive_file_name(title, "The Iron Plague") ||
                                          oa::same_archive_file_name(title, p.state.word(plague)));
-        p.owner.choose(found ? user : "", expansion);
+        p.owner.choose(found != names.end() ? std::string(*found) : std::string{}, expansion);
     };
     hooks.find_widget =
         [](void* context, frontend::BookScreen*, const char* name, const char*) -> KingdomsWindow* {
@@ -588,8 +612,8 @@ void Adventure::dispatch(std::string_view name) {
         KingdomsWindow button{};
         reader::CampaignBook volume{};
         reader::MissionPlace place{};
-        std::filesystem::path directory{};
-        std::string save{};
+        std::string directory{};
+        std::optional<Mark> mark{};
         ingame_menus::SavedBank summary{nullptr, nullptr};
         std::string campaign_name{};
         std::string mission_name{};
@@ -658,11 +682,15 @@ void Adventure::dispatch(std::string_view name) {
         Journal::get(context).summary.reset();
     };
     load_hooks.make_directories = [](void* context, const char* path) {
-        // Merely browsing an installed account never creates a save on disk.
+        // Opening a book makes the player's own folder, so a new name is there next time.
+        // Without one the book still opens, and only its progress cannot be written.
         auto& j = Journal::get(context);
-        std::string relative(path);
-        std::replace(relative.begin(), relative.end(), '\\', '/');
-        j.directory = j.state.folder / oa::platform::path_from_utf8(relative);
+        j.directory = std::string(path) + '\\';
+        const auto name = j.directory.find('\\') + 1;
+        (void)players::make_folder(
+            j.state.folders.own,
+            std::string_view(j.directory).substr(name, j.directory.size() - name - 1)
+        );
     };
     load_hooks.load_book_files = [](void* context, const char* player, const char* detail) {
         auto& j = Journal::get(context);
@@ -683,11 +711,12 @@ void Adventure::dispatch(std::string_view name) {
             return;
         }
         auto& cursor = state.shelf.node.book;
-        if (state.player != player || state.file != book_file || !cursor.current ||
+        if (state.deleted || state.player != player || state.file != book_file || !cursor.current ||
             cursor.current > static_cast<uint32_t>(loaded.table.count)) {
             cursor.current = 1;
             state.shelf.mission_total = 0;
             state.line = {};
+            state.deleted = false;
         }
         if (state.progress) {
             const auto mark = state.progress->find({player, book_file});
@@ -744,34 +773,45 @@ void Adventure::dispatch(std::string_view name) {
         auto& j = Journal::get(context);
         if (!j.owner.problem.empty())
             return 0;
-        std::string relative(path);
-        std::replace(relative.begin(), relative.end(), '\\', '/');
-        const auto save = j.state.folder / oa::platform::path_from_utf8(relative);
-        if (save.parent_path() != j.directory)
+        const std::string_view file(path);
+        if (!file.starts_with(j.directory) ||
+            file.find_first_of("/\\", j.directory.size()) != std::string_view::npos)
             return 0;
-        std::error_code error;
-        const auto length = std::filesystem::file_size(save, error);
-        if (error || length > bank::bank_image_byte_limit)
-            return 0;
-        j.save = oa::platform::path_to_utf8(save);
-        return static_cast<int32_t>(length);
+        // The engine and the original may both have this player. The file that is further on
+        // counts, and at the same chapter the one that won it.
+        int32_t chosen = 0;
+        j.mark.reset();
+        for (const auto& save :
+             players::files_of(j.state.folders, j.state.player, file.substr(j.directory.size()))) {
+            std::error_code error;
+            const auto length = std::filesystem::file_size(save, error);
+            if (error || !length || length > bank::bank_image_byte_limit)
+                continue;
+            auto summary = ingame_menus::ui_read_saved_game_header(
+                oa::platform::path_to_utf8(save).c_str(), bank::stdio_file_source()
+            );
+            const auto mark = read_mark(summary, j.state.table);
+            const bool further =
+                mark && (!j.mark || mark->mission > j.mark->mission ||
+                         (mark->mission == j.mark->mission && mark->won && !j.mark->won));
+            if (chosen && !further)
+                continue;
+            j.mark = mark;
+            j.summary = std::move(summary);
+            chosen = static_cast<int32_t>(length);
+        }
+        return chosen;
     };
     load_hooks.read_save_header = [](void* context, const char*) -> reader::SaveHeader* {
         auto& j = Journal::get(context);
-        j.summary =
-            ingame_menus::ui_read_saved_game_header(j.save.c_str(), bank::stdio_file_source());
         if (!j.summary) {
             j.owner.problem = "Cannot read campaign progress";
             return nullptr;
         }
-        const char* saved = bank::bank_get_text(j.summary.get(), "Mission", "");
-        for (int32_t i = 0; i < j.state.table.count; ++i)
-            if (oa::same_archive_file_name(saved, j.state.table.missions[i].name)) {
-                j.volume.mission_count = i;
-                if (i > j.state.shelf.mission_total)
-                    j.state.shelf.mission_total = i;
-                break;
-            }
+        if (j.mark && j.mark->mission >= 0) {
+            j.volume.mission_count = j.mark->mission;
+            j.state.shelf.mission_total = std::max(j.state.shelf.mission_total, j.mark->mission);
+        }
         return new reader::SaveHeader{};
     };
     load_hooks.save_key_present =
@@ -815,8 +855,9 @@ void Adventure::dispatch(std::string_view name) {
         Journal::get(context).state.game.match_phase = phase;
     };
     if (name == "PlayerDialogue" || name == "PlayerCampaignDialogue") {
-        if (choice.player.empty() || choice.player == "." || choice.player == ".." ||
-            choice.player.find_first_of("/\\:") != std::string::npos)
+        // A folder's name does not end in spaces or full stops.
+        choice.player.resize(choice.player.find_last_not_of(" .") + 1);
+        if (!players::valid_name(choice.player))
             return;
         s.profile.name.characters = player_slot;
     }
@@ -860,6 +901,21 @@ void Adventure::load() {
     };
     fill_loading(root, s.word(s.selected.c_str()), s.game, stages, session);
     screen = Screen::loading;
+}
+
+void Adventure::answer_delete(bool remove) {
+    auto& s = *state_;
+    const auto name = choice.selected();
+    const bool gone = remove && !name.empty() && players::remove_player(s.folders, name);
+    if (gone) {
+        const auto same = [&](std::string_view other) {
+            return oa::base::text::iequals(other, std::string_view(name));
+        };
+        s.deleted = s.deleted || same(s.player);
+        if (s.progress)
+            std::erase_if(*s.progress, [&](const auto& entry) { return same(entry.first.first); });
+    }
+    choice.answer(root, gone);
 }
 
 void Adventure::back() {

@@ -115,7 +115,8 @@ struct Launch : oa::app::GameStartFacts {
     ui::screens_multiplayer::Session* multiplayer{};
     /// Active profile id.
     std::string mod_id{};
-    /// Directory holding an isolated player's SavedGames, empty for installed profiles.
+    /// Directory holding an isolated player's SavedGames. Empty for the player's own saved
+    /// games beside the installed game's.
     std::filesystem::path profiles{};
     /// Clock for movie playback and pointer timing. Empty selects the platform clock.
     uint32_t (*clock_ms)(){};

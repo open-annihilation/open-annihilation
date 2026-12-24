@@ -24,7 +24,7 @@ void begin_finish(Runtime& runtime, const MatchFinish& finish) {
         *runtime.store,
         runtime.pending,
         runtime.story.get(),
-        runtime.profiles,
+        campaign_players_folder(runtime),
         [&runtime](const char* path) { return play_campaign_film(runtime, path); }
     );
 }

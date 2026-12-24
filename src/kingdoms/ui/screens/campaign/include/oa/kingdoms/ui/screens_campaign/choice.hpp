@@ -60,9 +60,18 @@ class Choice {
     /// @param held modifier keys held with a caret key in the name
     void key(oa::formats::gui::Widget& root, int32_t code, gui::LineModifiers held = {});
 
-    std::vector<std::string> profiles{};
+    /// Takes the answer to the question in `confirmation`.
+    ///
+    /// @param[in,out] root open dialog
+    /// @param remove true takes the player off the list and clears the name
+    void answer(oa::formats::gui::Widget& root, bool remove);
+
+    /// @return the player selected in the list, whom Delete asks about; empty without one
+    [[nodiscard]] std::string selected() const;
+
+    std::vector<std::string> profiles{}; ///< Names in the order of the alphabet.
     std::string player{};
-    std::string confirmation{};
+    std::string confirmation{}; ///< The open question, which holds every other input back.
     bool iron{};
     bool to_menu{}; ///< Cancel with no active profile also closes the book.
 

@@ -1133,6 +1133,17 @@ kingdoms_copied_part(std::string_view relative, uint64_t bytes) noexcept {
     return kingdoms_part_of(relative);
 }
 
+/// Tells whether a copy would take the place of a player's saved game or campaign progress.
+///
+/// @param relative the file's path below the game folder
+/// @param target where the copy goes
+/// @return true for a file of SavedGames that is there already, which stays as it is
+[[nodiscard]] bool kingdoms_player_has(std::string_view relative, const fs::path& target) {
+    std::error_code failure;
+    return same_folded(relative.substr(0, relative.find('/')), "savedgames") &&
+           fs::exists(fs::symlink_status(target, failure));
+}
+
 /// Tells whether a map file is a map package.
 ///
 /// @param relative the file's path below the game folder
@@ -1296,6 +1307,8 @@ bool copy_kingdoms_files(
                 return false;
             }
             const fs::path target = destination / path_from_utf8(relative);
+            if (kingdoms_player_has(relative, target))
+                return true;
             fs::create_directories(target.parent_path(), failure);
             if (!failure) {
                 if constexpr (std::is_same_v<Source, ContentSource>) {
@@ -1425,22 +1438,26 @@ drop_other_files(const fs::path& staging, std::span<const KingdomsCopiedFile> co
     return !failure;
 }
 
-/// Moves the gathered files into the game folder. Its other files stay.
+/// Moves the gathered files into the game folder. Its other files stay, and so does a
+/// saved game or campaign progress the player already has under a file's name.
 ///
 /// The base's archives go last, so a move cut short leaves a folder the game does not accept.
 ///
 /// @param staging where the files are gathered
 /// @param destination the game folder
-/// @param copied the files
+/// @param[in,out] copied the files, left with those that were moved
 /// @param[out] error why a file could not be moved
 /// @return true when every file is in place
 [[nodiscard]] bool move_into_place(
     const fs::path& staging,
     const fs::path& destination,
-    std::span<const KingdomsCopiedFile> copied,
+    std::vector<KingdomsCopiedFile>& copied,
     std::string& error
 ) {
     std::error_code failure;
+    std::erase_if(copied, [&](const auto& file) {
+        return kingdoms_player_has(file.path, destination / path_from_utf8(file.path));
+    });
     for (const bool base : {false, true}) {
         for (const auto& file : copied) {
             if ((file.part == KingdomsPart::base) != base)

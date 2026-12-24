@@ -7,6 +7,7 @@
 
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
+#include "oa/kingdoms/ui/frontend/player_folders.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
@@ -28,56 +29,9 @@ constexpr uint32_t second_press = 2;
 constexpr int32_t enter_key = 13;
 constexpr int32_t escape_key = 27;
 namespace fs = std::filesystem;
-using oa::platform::path_from_utf8;
+using frontend::players::plain_folder;
+using frontend::players::valid_name;
 using oa::platform::path_to_utf8;
-
-/// A profile name must be a single visible folder name on every host.
-bool valid_name(std::string_view name) {
-    return !name.empty() && name.front() != '.' && name.back() != ' ' && name.back() != '.' &&
-           name.find_first_of("/\\:*?\"<>|") == std::string_view::npos &&
-           std::none_of(name.begin(), name.end(), [](unsigned char c) { return c < ' '; });
-}
-
-bool plain_folder(const fs::path& folder) {
-    std::error_code error;
-    return fs::is_directory(fs::symlink_status(folder, error));
-}
-
-/// Never follow a player folder link, including a dangling one.
-bool select_folder(const fs::path& folder, std::string_view name) {
-    if (!valid_name(name))
-        return false;
-    if (folder.empty())
-        return true;
-    std::error_code error;
-    fs::create_directories(folder, error);
-    if (error || !plain_folder(folder))
-        return false;
-    const auto profile = folder / path_from_utf8(name);
-    return fs::create_directory(profile, error) || plain_folder(profile);
-}
-
-/// Set aside the player's directory under a new hidden folder. Its old games
-/// remain recoverable and a later player with that name starts fresh.
-bool retire_folder(const fs::path& folder, std::string_view name) {
-    if (folder.empty())
-        return true;
-    if (!valid_name(name) || !plain_folder(folder))
-        return false;
-    const auto source = folder / path_from_utf8(name);
-    if (!plain_folder(source))
-        return false;
-    std::error_code error;
-    for (unsigned index = 1;; ++index) {
-        const auto target = folder / path_from_utf8(".removed-" + std::to_string(index));
-        if (fs::create_directory(target, error)) {
-            fs::rename(source, target / source.filename(), error);
-            return !error;
-        }
-        if (error)
-            return false;
-    }
-}
 
 /// Checks the class before binding controls with fields past the window.
 bool has(Widget& tree, std::string_view name, Kind kind) {
@@ -277,7 +231,7 @@ struct Dialogs::State {
         };
         hooks.notify = [](void* p, KingdomsWindow&, KingdomsWindow&, const char* name) {
             auto& s = owner(p);
-            if (!select_folder(s.players.folder, name)) {
+            if (!frontend::players::make_folder(s.players.folder, name)) {
                 s.action = DialogAction::changed;
                 return;
             }
@@ -307,7 +261,7 @@ struct Dialogs::State {
         if (code == enter_key) {
             const auto index = rows.selection;
             if (index < 0 || static_cast<size_t>(index) >= names.size() ||
-                !retire_folder(players.folder, names[index])) {
+                !frontend::players::retire_folder(players.folder, names[index])) {
                 prompt.clear();
                 return DialogAction::changed;
             }

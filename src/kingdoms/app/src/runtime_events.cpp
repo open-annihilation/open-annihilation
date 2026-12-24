@@ -204,6 +204,13 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             (void)answer_rejection(runtime, *asked, runtime.message_box.choice);
             return true;
         }
+        if (runtime.story && !runtime.story->journal.choice.confirmation.empty()) {
+            constexpr int32_t yes = 4;
+            runtime.story->journal.answer_delete(runtime.message_box.choice == yes);
+            bind_adventure(runtime);
+            (void)runtime.menu->handle(pointer);
+            return true;
+        }
         if (runtime.lan && (runtime.lan->creator_left() || runtime.lan->rejected()) &&
             runtime.lan->stage() < LanStage::starting) {
             leave_panel(runtime);
@@ -639,14 +646,12 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             options.flag("GameOptions", "CrusadesBalance", false),
             options.text("GameOptions", "FavoriteUser").value_or(""),
             options.text("GameOptions", "FavoriteCampaign").value_or(""),
-            &runtime.progress
+            &runtime.progress,
+            campaign_players_folder(runtime)
         };
-        if (auto error = runtime.story->open(
-                *runtime.store,
-                runtime.pending,
-                runtime.profiles.empty() ? runtime.folder : runtime.profiles,
-                settings
-            );
+        // A launch that isolates its players reads none of the installed game's.
+        const auto& installed = runtime.profiles.empty() ? runtime.folder : runtime.profiles;
+        if (auto error = runtime.story->open(*runtime.store, runtime.pending, installed, settings);
             !error.empty()) {
             runtime.story.reset();
             runtime.game.reset();

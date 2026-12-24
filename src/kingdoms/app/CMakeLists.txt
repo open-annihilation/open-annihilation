@@ -74,7 +74,7 @@ target_link_libraries(oa-kingdoms-app PUBLIC oa-platform-screen-reader oa-app-sh
   oa-kingdoms-ui-screens-multiplayer oa-kingdoms-ui-multiplayer oa-app-shell-user-folder
   oa-app-shell-web-address oa-app-shell-window-icon oa-platform-game-installs
   oa-app-shell-settings-store oa-app-shell-graphics-packs oa-app-shell-render-policy
-  oa-kingdoms-ui-frontend oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-crt oa-formats-tnt oa::formats::tdf
+  oa-kingdoms-ui-frontend oa-kingdoms-ui-frontend-players oa-kingdoms-netgame-lobby oa-kingdoms-ui-text oa-formats-ota oa-formats-crt oa-formats-tnt oa::formats::tdf
   oa-kingdoms-ui-screens-loadsave
   oa-kingdoms-platform oa-kingdoms-data-campaign oa-kingdoms-data-languages
   oa-kingdoms-data-mods
@@ -1415,6 +1415,15 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-campaign)
       set_tests_properties(native-kingdoms-campaign PROPERTIES TIMEOUT 900)
     endif()
+    # The players of the installed game and the player's own, and Delete's box.
+    foreach(part IN ITEMS installed won delete)
+      oa_add_kingdoms_native_check(native-kingdoms-players-${part} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_players.py" ${part}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+      if(TEST native-kingdoms-players-${part})
+        set_tests_properties(native-kingdoms-players-${part} PROPERTIES TIMEOUT 300)
+      endif()
+    endforeach()
     # The first Darien chapter and a skirmish, each opened from the main menu,
     # under the peak resident memory measured for them on a 64-bit Linux build
     # plus 8 MiB (KiB). Other builds lay memory out differently.

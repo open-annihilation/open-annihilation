@@ -240,6 +240,17 @@ std::filesystem::path player_saves_folder(const Runtime& runtime, std::string_vi
     return files / std::string(game_id) / saves;
 }
 
+std::filesystem::path campaign_players_folder(const Runtime& runtime) {
+    if (!runtime.profiles.empty())
+        return runtime.profiles / "SavedGames";
+    const auto& game = oa::platform::kingdoms();
+    // The demo counts its saves in its own folder (demo.cpp), so `--user-folder` moves only
+    // the full game's.
+    return runtime.demo ? oa::platform::preferences::default_user_folder() / game.demo_bundle_id /
+                              oa::platform::application().saves_folder
+                        : player_saves_folder(runtime, game.id);
+}
+
 } // namespace runtime_calls
 
 namespace {

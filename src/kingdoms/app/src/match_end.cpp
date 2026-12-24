@@ -14,6 +14,7 @@
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/features/objects.hpp"
 #include "oa/kingdoms/sim/scenario/mission_units.hpp"
+#include "oa/kingdoms/ui/frontend/player_folders.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/language.hpp"
@@ -40,6 +41,12 @@ std::shared_ptr<MenuInput> open_battle_desktop(const AssetStore& store, const st
     return std::make_shared<MenuInput>(decoded.value->roots.front());
 }
 
+/// The player whose folder the score panel names, the last part of its path.
+static std::string_view player_of(const char* directory) {
+    const std::string_view path = directory ? directory : "";
+    return path.substr(path.find_last_of("/\\") + 1);
+}
+
 MatchEnd& MatchEnd::from(void* context) {
     return *static_cast<MatchEnd*>(context);
 }
@@ -59,7 +66,7 @@ MatchEnd::MatchEnd(
     const AssetStore& mounted,
     std::vector<std::string>& output,
     Campaign* campaign,
-    const std::filesystem::path& profile_root,
+    const std::filesystem::path& player_root,
     std::function<int32_t(const char*)> player
 )
     : files(mounted), input(*battle.desktop), reports(output), mission(battle.mission),
@@ -107,7 +114,7 @@ MatchEnd::MatchEnd(
         return 0;
     };
     story = campaign;
-    profiles = profile_root;
+    player_folders = player_root;
     if (story)
         bind_campaign();
     // A live battle has already held its last picture for the finish wait.
@@ -368,10 +375,8 @@ void MatchEnd::bind_campaign() {
         return self.progress_book;
     };
     hooks.make_directory = [](void* c, const char* path) {
-        auto& self = from(c);
-        std::string relative = path ? path : "";
-        std::replace(relative.begin(), relative.end(), '\\', '/');
-        std::filesystem::create_directories(self.profiles / oa::platform::path_from_utf8(relative));
+        if (!ui::frontend::players::make_folder(from(c).player_folders, player_of(path)))
+            throw std::runtime_error("Could not open the campaign player's folder.");
     };
     hooks.save_summary = [](void* c,
                             const char* directory,
@@ -395,8 +400,15 @@ void MatchEnd::write_progress(
     };
     const auto folder = slashed(directory);
     const auto leaf = slashed(file);
-    const auto saved =
-        profiles / oa::platform::path_from_utf8(folder) / oa::platform::path_from_utf8(leaf);
+    const auto profile = ui::frontend::players::folder_of(player_folders, player_of(directory));
+    const auto saved = ui::frontend::players::folder_of(profile, leaf);
+    // Keep the last complete chapter until its replacement is ready. A hard link
+    // to the installed game's progress must never change the installed file.
+    oa::data::save_bank::FileSink sink{};
+    sink.write_file = [](void*, const char* path, const uint8_t* data, std::size_t count) {
+        const auto target = oa::platform::path_from_utf8(path);
+        return oa::platform::replace_file(target, {data, count}, nullptr);
+    };
     sim::features::FeatureObjects terrain{game};
     data::persist::SightGridStorage sight{};
     data::persist::UnitSaveHooks unit_hooks{};
@@ -440,11 +452,7 @@ void MatchEnd::write_progress(
             },
     };
     if (!sim_write_scenario_summary(
-            saved_match,
-            oa::platform::path_to_utf8(saved).c_str(),
-            description,
-            game_id,
-            oa::data::save_bank::stdio_file_sink()
+            saved_match, oa::platform::path_to_utf8(saved).c_str(), description, game_id, sink
         ))
         throw std::runtime_error("Could not write campaign progress.");
     reports.push_back("Campaign progress " + folder + "/" + leaf);

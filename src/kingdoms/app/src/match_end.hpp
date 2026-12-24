@@ -27,14 +27,14 @@ class MatchEnd {
     /// Binds the running match to the mounted files, input desktop and game report.
     /// A campaign binds the endgame progress hooks before the result screen opens.
     /// @param campaign selected book, null for a skirmish
-    /// @param profile_root folder that holds SavedGames
+    /// @param player_root folder with one folder for each player
     /// @param player plays a campaign film to its end and returns how it ended
     MatchEnd(
         const MatchFinish& battle,
         const AssetStore& files,
         std::vector<std::string>& reports,
         Campaign* campaign,
-        const std::filesystem::path& profile_root,
+        const std::filesystem::path& player_root,
         std::function<int32_t(const char*)> player
     );
     /// Advances the finish clock and delivers the frame pump's end event.
@@ -142,7 +142,7 @@ class MatchEnd {
     bool main_menu{};
     bool games_listed{};
     Campaign* story{};
-    std::filesystem::path profiles{};
+    std::filesystem::path player_folders{};
     std::string progress_player{};
     ui::frontend::LobbyBookNode progress_book{};
     bool progress_named{};

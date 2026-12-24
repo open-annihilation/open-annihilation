@@ -23,6 +23,14 @@ target_link_libraries(oa-kingdoms-ui-frontend
   PRIVATE oa-options oa-base-text)
 target_compile_features(oa-kingdoms-ui-frontend PUBLIC cxx_std_20)
 
+# The players' folders, shared by the campaign's name box and the skirmish's.
+add_library(oa-kingdoms-ui-frontend-players src/player_folders.cpp)
+add_library(oa::kingdoms::ui::frontend_players ALIAS oa-kingdoms-ui-frontend-players)
+target_include_directories(oa-kingdoms-ui-frontend-players PUBLIC include)
+target_link_libraries(oa-kingdoms-ui-frontend-players
+  PRIVATE oa-base-text oa-formats-tdf oa-platform-shims oa-options)
+target_compile_features(oa-kingdoms-ui-frontend-players PUBLIC cxx_std_20)
+
 # Movie creation joins the frontend sound services to the video store.
 add_library(oa-kingdoms-ui-frontend-movie src/movie_player.cpp)
 add_library(oa::kingdoms::ui::frontend_movie ALIAS oa-kingdoms-ui-frontend-movie)
@@ -33,6 +41,11 @@ target_link_libraries(oa-kingdoms-ui-frontend-movie
 target_compile_features(oa-kingdoms-ui-frontend-movie PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
+  add_executable(oa-kingdoms-ui-frontend-players-test tests/player_folders_test.cpp)
+  target_link_libraries(oa-kingdoms-ui-frontend-players-test
+    PRIVATE oa-kingdoms-ui-frontend-players oa-test-support oa-options)
+  add_test(NAME kingdoms-ui-frontend-players COMMAND oa-kingdoms-ui-frontend-players-test)
+
   add_executable(oa-kingdoms-ui-frontend-test
     tests/ui-frontend-01_test.cpp
     tests/ui-frontend-02_test.cpp

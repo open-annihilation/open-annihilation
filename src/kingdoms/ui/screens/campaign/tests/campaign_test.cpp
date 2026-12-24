@@ -1505,7 +1505,7 @@ void incomplete_book(const std::filesystem::path& folder, const oa::AssetStore& 
     }
 }
 
-/// Reads player directories without changing them.
+/// Lists the folders there are. Opening a book makes one for a new name.
 void profiles_on_disk(const oa::AssetStore& store) {
     auto temp = std::filesystem::temp_directory_path() /
                 ("oa-book-" + std::to_string(std::random_device{}()));
@@ -1527,6 +1527,16 @@ void profiles_on_disk(const oa::AssetStore& store) {
     OA_CHECK(game.choice.profiles == std::vector<std::string>{"Zara"});
     game.click("PlayerName0", true);
     OA_CHECK(game.screen == Screen::book && game.choice.player == "Zara");
+    game.click("ChangeUser");
+    game.click("PlayerEditName");
+    for (const char letter : std::string_view("mia "))
+        game.key(letter);
+    OA_CHECK(!std::filesystem::exists(temp / "SavedGames" / "mia"));
+    game.click("OK");
+    OA_CHECK(game.screen == Screen::book && game.player() == "mia");
+    OA_CHECK(std::filesystem::is_directory(temp / "SavedGames" / "mia"));
+    game.open(temp);
+    OA_CHECK((game.choice.profiles == std::vector<std::string>{"Mia", "Zara"}));
     std::filesystem::remove_all(temp);
 }
 
@@ -1843,32 +1853,118 @@ void damaged_install(const std::filesystem::path& home, const oa::AssetStore& st
     OA_CHECK(missing.problem == "Missing briefing line" && game->pause_bit == 0);
 }
 
-/// Opens actual saved-game summaries, including a loss that stops one chapter earlier.
-void saved_chapters(const std::filesystem::path& home, const oa::AssetStore& store) {
+/// Writes the progress file of a player.
+void write_progress(const std::filesystem::path& file, const char* mission, int won) {
     namespace bank = oa::data::save_bank;
     namespace persist = oa::kingdoms::data::persist;
-    for (int won : {0, 1}) {
-        const auto user = home / "SavedGames" / "Ada";
-        std::filesystem::create_directories(user);
-        const auto high = user / "highwater.tak";
-        bank::Bank summary{};
-        OA_CHECK(bank::bank_reset(&summary));
-        OA_CHECK(!bank::bank_open_account(&summary, "Summary"));
-        OA_CHECK(bank::bank_set_text(&summary, "Mission", "takmission02_mt"));
-        OA_CHECK(bank::bank_set_int(&summary, "Victory", won));
-        bank::ByteImage bytes{};
-        OA_CHECK(
-            bank::bank_write_image(
-                &summary, "Kingdoms Saved Game v1", false, &bytes, persist::bank_layout
-            )
+    std::filesystem::create_directories(file.parent_path());
+    bank::Bank summary{};
+    OA_CHECK(bank::bank_reset(&summary));
+    OA_CHECK(!bank::bank_open_account(&summary, "Summary"));
+    OA_CHECK(bank::bank_set_text(&summary, "Mission", mission));
+    OA_CHECK(bank::bank_set_int(&summary, "Victory", won));
+    bank::ByteImage bytes{};
+    OA_CHECK(
+        bank::bank_write_image(
+            &summary, "Kingdoms Saved Game v1", false, &bytes, persist::bank_layout
+        )
+    );
+    std::ofstream(file, std::ios::binary)
+        .write(reinterpret_cast<const char*>(bytes.data), bytes.size);
+    bank::byte_image_free(&bytes);
+    bank::bank_destroy(&summary);
+}
+
+/// The players of the game's installation stand beside the engine's own. A player in
+/// both has the chapter of the file that is further on, and neither file is written.
+void installed_players(const std::filesystem::path& home, const oa::AssetStore& store) {
+    namespace fs = std::filesystem;
+    const fs::path installation = home / "installation";
+    const fs::path theirs = installation / "SavedGames";
+    const fs::path own = home / "own" / "Saves";
+    const auto contents = [](const fs::path& file) {
+        std::ifstream in(file, std::ios::binary);
+        return std::string{std::istreambuf_iterator<char>(in), {}};
+    };
+
+    struct Both {
+        const char* name;
+        const char* ours;
+        int ours_won;
+        const char* installed;
+        int installed_won;
+        const char* chapter;
+        int32_t mark;
+    };
+
+    const Both players[] = {
+        {"Ada", nullptr, 0, "takmission05_dh", 1, "5", 4},
+        {"Bea", "takmission02_mt", 1, "takmission05_dh", 1, "5", 4},
+        {"Cid", "takmission05_dh", 1, "takmission02_mt", 1, "5", 4},
+        {"Dan", "takmission05_dh", 0, "takmission05_dh", 1, "5", 4},
+        {"Eli", "takmission05_dh", 0, "takmission02_mt", 1, "4", 4},
+    };
+    for (const auto& player : players) {
+        if (player.ours)
+            write_progress(own / player.name / "highwater.tak", player.ours, player.ours_won);
+        write_progress(
+            theirs / player.name / "highwater.tak", player.installed, player.installed_won
         );
-        std::ofstream(high, std::ios::binary)
-            .write(reinterpret_cast<const char*>(bytes.data), bytes.size);
-        bank::byte_image_free(&bytes);
-        bank::bank_destroy(&summary);
+    }
+    fs::create_directories(theirs / "berta");
+    const BookOptions options{.language = "english", .saves = own};
+    for (const auto& player : players) {
         auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
         Adventure game(store, *match);
-        game.open(home);
+        const auto before = contents(theirs / player.name / "highwater.tak");
+        const auto ours = contents(own / player.name / "highwater.tak");
+        game.open(installation, options);
+        OA_CHECK(
+            (game.choice.profiles ==
+             std::vector<std::string>{"Ada", "Bea", "Berta", "Cid", "Dan", "Eli"})
+        );
+        for (const char letter : std::string_view(player.name))
+            game.key(letter);
+        game.click("OK");
+        OA_CHECK(game.screen == Screen::book && game.problem.empty());
+        OA_CHECK(shown(game.root, "ChapterNumber") == player.chapter);
+        OA_CHECK(game.mark() == player.mark);
+        OA_CHECK(fs::is_directory(own / player.name));
+        OA_CHECK(contents(theirs / player.name / "highwater.tak") == before);
+        OA_CHECK(contents(own / player.name / "highwater.tak") == ours);
+    }
+    // Deleting a player leaves the installation alone, and the same name starts afresh.
+    auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
+    Adventure game(store, *match);
+    game.open(installation, options);
+    game.click("PlayerName1", true);
+    OA_CHECK(shown(game.root, "ChapterNumber") == "5" && game.player() == "Bea");
+    game.click("ChangeUser");
+    game.click("Delete");
+    game.answer_delete(true);
+    const std::vector<std::string> left{"Ada", "Berta", "Cid", "Dan", "Eli"};
+    OA_CHECK(game.choice.profiles == left && game.choice.player.empty());
+    OA_CHECK(!fs::exists(own / "Bea") && fs::exists(own / ".removed-1" / "Bea" / "highwater.tak"));
+    OA_CHECK(fs::exists(theirs / "Bea" / "highwater.tak"));
+    game.open(installation, options);
+    OA_CHECK(game.choice.profiles == left);
+    game.click("ChangeUser");
+    game.click("PlayerEditName");
+    for (const char letter : std::string_view("Bea"))
+        game.key(letter);
+    game.click("OK");
+    OA_CHECK(game.screen == Screen::book && shown(game.root, "ChapterNumber") == "1");
+    OA_CHECK(game.mark() == 0);
+}
+
+/// Opens actual saved-game summaries, including a loss that stops one chapter earlier.
+void saved_chapters(const std::filesystem::path& home, const oa::AssetStore& store) {
+    const auto chapters = home / "chapters";
+    for (int won : {0, 1}) {
+        write_progress(chapters / "SavedGames" / "Ada" / "highwater.tak", "takmission02_mt", won);
+        auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
+        Adventure game(store, *match);
+        game.open(chapters);
         game.click("PlayerName0", true);
         OA_CHECK(game.screen == Screen::book);
         OA_CHECK(match->mission == 0);
@@ -1878,7 +1974,7 @@ void saved_chapters(const std::filesystem::path& home, const oa::AssetStore& sto
             recorded_buttons(game, page_limits_cases[1]);
         else
             check_buttons(game, 0, 2);
-        game.open(home);
+        game.open(chapters);
         OA_CHECK(game.screen == Screen::book);
         OA_CHECK(shown(game.root, "ChapterNumber") == (won ? "2" : "1"));
         OA_CHECK(shown(game.root, "BookName") == "Ada");
@@ -1905,12 +2001,12 @@ void saved_chapters(const std::filesystem::path& home, const oa::AssetStore& sto
     }
 }
 
-/// The opening choice reads both favourites. Cancelling a deletion keeps the saved account.
+/// The opening choice reads both favourites. No keeps the saved player and Yes sets it aside.
 void favorites(const std::filesystem::path& home, const oa::AssetStore& store) {
     const auto folder = home / "favorites";
     std::filesystem::create_directories(folder / "SavedGames" / "Ada");
-    std::filesystem::create_directories(folder / "SavedGames" / "Zoe");
     for (auto language : {std::string_view("english"), std::string_view("french")}) {
+        std::filesystem::create_directories(folder / "SavedGames" / "Zoe");
         auto match = std::make_unique<oa::kingdoms::KingdomsGame>();
         Adventure game(store, *match);
         game.open(folder, {std::string(language), false, false, "Zoe", "The Iron Plague"});
@@ -1922,8 +2018,9 @@ void favorites(const std::filesystem::path& home, const oa::AssetStore& store) {
                                  ? "Are you sure you want to delete the player 'Zoe'?"
                                  : "D\xe9sirez-vous vraiment supprimer le h\xe9ros 'Zoe' ?";
         OA_CHECK(game.choice.confirmation == prompt);
-        game.click("Cancel");
+        game.answer_delete(false);
         OA_CHECK(game.choice.confirmation.empty() && game.choice.player == "Zoe");
+        OA_CHECK(std::filesystem::is_directory(folder / "SavedGames" / "Zoe"));
         game.click("OK");
         OA_CHECK(game.mission() == "takx01_dh");
         check_buttons(game, 0, 0);
@@ -1933,9 +2030,9 @@ void favorites(const std::filesystem::path& home, const oa::AssetStore& store) {
         game.click("ChangeUser");
         OA_CHECK(game.choice.player == "Zoe" && game.choice.iron);
         game.click("Delete");
-        game.click("OK");
+        game.answer_delete(true);
         OA_CHECK(game.choice.profiles == std::vector<std::string>{"Ada"});
-        OA_CHECK(std::filesystem::is_directory(folder / "SavedGames" / "Zoe"));
+        OA_CHECK(!std::filesystem::exists(folder / "SavedGames" / "Zoe"));
     }
 }
 
@@ -2137,6 +2234,7 @@ int main() {
     catalogue(home, store);
     damaged_install(home, store);
     saved_chapters(home, store);
+    installed_players(home, store);
     std::ifstream atlas(folder / atlas_page);
     const std::string text{std::istreambuf_iterator<char>(atlas), {}};
     OA_CHECK(text.find("<TITLE>Total Annihilation: Kingdoms</TITLE>") != std::string::npos);

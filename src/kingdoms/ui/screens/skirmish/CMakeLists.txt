@@ -8,7 +8,7 @@ target_include_directories(oa-kingdoms-ui-screens-skirmish PUBLIC include)
 target_link_libraries(oa-kingdoms-ui-screens-skirmish
   PUBLIC oa-kingdoms-data-campaign-runtime oa-kingdoms-platform oa-kingdoms-core-game oa-formats-gui oa-formats-hpi oa-formats-tnt oa-kingdoms-present-surface oa-kingdoms-present-terrain
     oa-ui-brain-picker
-  PRIVATE oa-options oa-platform-shims oa-kingdoms-netgame-lobby oa-kingdoms-sim-core oa-kingdoms-data-tdf oa-kingdoms-ui-frontend oa-kingdoms-ui-gui
+  PRIVATE oa-options oa-platform-shims oa-kingdoms-netgame-lobby oa-kingdoms-sim-core oa-kingdoms-data-tdf oa-kingdoms-ui-frontend oa-kingdoms-ui-frontend-players oa-kingdoms-ui-gui
     oa-kingdoms-ui-multiplayer oa-kingdoms-data-defs-sides oa-kingdoms-data-languages oa-kingdoms-ui-language oa-kingdoms-sim-ai
     oa-base-text oa-kingdoms-present-blit oa-formats-tdf oa-formats-ota oa-kingdoms-present-palette
     oa-data-limits oa-kingdoms-ui-screens-campaign)

@@ -315,6 +315,15 @@ bool compose_menu(Runtime& runtime) {
             fill.dest_right = frame.width();
             fill.dest_bottom = frame.height();
             fill.blend = present::blit::Blend::average;
+            // Over the campaign's names only that box darkens: the book behind it already has.
+            if (runtime.story &&
+                runtime.story->journal.screen == ui::screens_campaign::Screen::choice) {
+                const auto& names = runtime.panel_root;
+                fill.dest_x = names.x;
+                fill.dest_y = names.y;
+                fill.dest_right = names.x + names.width;
+                fill.dest_bottom = names.y + names.height;
+            }
             present::blit::scale_picture(frame, {1, 1, &black}, fill);
         }
         auto problem = draw_panel(*runtime.store, shown, *runtime.composed, runtime.pictures);

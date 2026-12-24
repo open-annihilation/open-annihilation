@@ -5,8 +5,32 @@ Target `oa-kingdoms-ui-screens-campaign`, header `oa/kingdoms/ui/screens_campaig
 Play the Adventure opens the chooser over the Book of Darien. Type a name
 or select a player and choose a campaign. The Iron Plague stays visible
 but unavailable without its tables and first mission. The lists keep their
-sliders, including the draggable thumb. Profile changes last for this visit.
-Browsing the book and its player list leaves the installation and saved games untouched.
+sliders, including the draggable thumb.
+
+## Players
+
+A player is a folder that holds `highwater.tak` for the Book of Darien and
+`highwaterEXP<book>.tak` for each other book. Players lie in two places: the
+folder `BookOptions::saves`, which is the player's own, and `SavedGames` of the
+installed game or of the copy the setup made. The files are the original's in
+both, so each game reads what the other wrote.
+
+- **The list** holds the players of both places, each name's words with a
+  capital, in the order of the alphabet. A name that starts with a full stop is
+  left out.
+- **Writing** happens in the player's own folder alone. Opening a book makes the
+  player's folder there, and a victory writes the progress there. The installed
+  game's `SavedGames` is only read.
+- **One name in both places** is one player. The file that is further on counts,
+  and of two at the same chapter the one that won it. Neither file is changed by
+  this: the next victory writes the player's own.
+- **Delete** asks in the game's Yes and No box. Yes moves the player's own folder
+  to `.removed-N/<name>`, beside the other players. The installed game's folder
+  stays. An empty `.removed-N/<name>` remembers that the player of that name
+  was deleted, so its installed progress no longer counts. A new player of the
+  name starts at chapter one.
+- **A name that cannot be a folder**, or that starts with a full stop, opens no
+  book. Spaces and full stops at its end are dropped.
 
 The chooser reads FavoriteUser and FavoriteCampaign from GameOptions.
 The book limits arrow clicks to earned chapters. Left and Right preview
@@ -32,7 +56,7 @@ separate control and does not count toward the row limit.
 Play opens the loading panel. The application then plays the chapter's films,
 as for every launch of a chapter, and loads the selected mission when they end
 or the player skips them. The battle then waits under its aims for a key.
-A victory advances the active book for this player during the session.
+A victory advances the active book for this player and is kept for the next start.
 Load Game opens the player's saved battles from the book or pause menu.
 Resuming a battle returns the journal to its saved chapter without unlocking later pages.
 A recording player will need to supply the recorded
@@ -40,6 +64,7 @@ names and completed percentages, including the eighth row. The Atlas is
 an external HTML document with no menu controls.
 
 The `kingdoms-ui-screens-campaign` tests cover the installed controls,
-saved chapters, both briefing layouts, campaign availability and session
-filtering. The application tests exercise Play the Adventure and check the
+saved chapters, the players of both places, both briefing layouts, campaign
+availability and session filtering. `native-kingdoms-players-*` plays the list,
+a won chapter over two starts, and Delete by mouse, keys and gamepad. The application tests exercise Play the Adventure and check the
 pictures before dismissal, including movie playback and loading.

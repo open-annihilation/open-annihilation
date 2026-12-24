@@ -75,7 +75,8 @@ room and the War Room's battle room all show and change them here.
 * Change User opens the player dialog over the Book of Darien. Player
   names are folders under the Kingdoms save directory. The current name
   lasts for the session. A confirmed deletion moves the folder under a
-  hidden numbered directory that keeps its saved games intact.
+  hidden numbered directory that keeps its saved games intact, by the rules the
+  campaign's name box uses ([player folders](../../frontend/README.md)).
 
 The headless input file accepts `battlemenusingle`, `battlemenumulti`,
 `bod`, `choosemap`, `viewmap` and `playerdialogue` as its menu. The

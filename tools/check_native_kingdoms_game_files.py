@@ -6,20 +6,25 @@
 
 The copy holds no module file. From its main menu, Play an Opponent opens the
 game list, with the picture the source folder gives, and Host Game opens the
-battle room of a LAN game.
+battle room of a LAN game. A player of the source folder's SavedGames comes
+along: the campaign's book opens at the chapter they reached.
 """
 
 import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 
+from check_native_game_files import place
 import native_offline
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/kingdoms/app/tests"))
+from battle_steps import darien_steps
+from check_native_openings import progress_file
 from kingdoms_lan import HOST_BUTTONS, addresses, click, type_keys
 
 
@@ -72,13 +77,39 @@ def multiplayer(command, home, env, source, menu):
     print("Kingdoms copy without a module file: game list and hosted battle room")
 
 
+def with_players(folder, home):
+    """The game's folder with two players in its SavedGames; Walk has reached the fifth chapter."""
+    source = home / "installed"
+    for name, mission in (("Walk", "takmission05_dh"), ("anna", "takmission02_mt")):
+        player = source / "SavedGames" / name
+        player.mkdir(parents=True)
+        (player / "highwater.tak").write_bytes(progress_file("book of darien.tdf", mission))
+    for item in Path(folder).iterdir():
+        if item.name.lower() == "savedgames":
+            continue
+        if item.is_dir():
+            shutil.copytree(item, source / item.name, copy_function=lambda old, new: place(Path(old), Path(new)))
+        else:
+            place(item, source / item.name)
+    return str(source)
+
+
+def campaign(command, home, env):
+    """Opens Walk's book from the copy: the second row of the list, after Anna's."""
+    door, _, accept, _ = darien_steps()
+    second_row = click(199, 237)
+    text, _ = play(command, home, env, "book", dict(enumerate([door, second_row, accept], 2)), 6)
+    require_in_order(text, ["Opened campaign choice.", "Book of Darien, chapter 5: Black Peace"])
+    print("Kingdoms copy: its players are in order, and Walk's book opens at chapter 5")
+
+
 def main():
     with tempfile.TemporaryDirectory() as scratch:
         home = Path(scratch).resolve()
         env = dict(os.environ, HOME=str(home), SDL_VIDEO_DRIVER="dummy",
                    SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
                    XDG_DATA_HOME=str(home / "offline-data"), XDG_CONFIG_HOME=str(home / "config"))
-        source = env.pop("OA_KINGDOMS_GAME_DIR")
+        source = with_players(env.pop("OA_KINGDOMS_GAME_DIR"), home)
         preferences = native_offline.ensure(home / "preferences.conf")
         common = [*sys.argv[1:], "--preferences-file", str(preferences),
                   "--skip-intro", "--mute"]
@@ -102,6 +133,7 @@ def main():
         if digest != "34d19405b45516378ef55a08dfbd7a713127d635ead55b4b928a52f15fff0e5d":
             sys.exit(f"Unexpected Kingdoms main menu: {digest}")
         print(f"Kingdoms main menu from copy: {digest}")
+        campaign(common, home, env)
         multiplayer(common, home, env, source, picture.read_bytes())
 
 

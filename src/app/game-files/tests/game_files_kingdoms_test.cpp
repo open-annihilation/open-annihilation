@@ -647,10 +647,12 @@ void setup_copy(const fs::path& root) {
     write_text(source / "Maps" / "Own Map.kmp", "a map");
     write_text(source / "Kingdoms.exe", "a program");
     write_text(source / "KINGDOMS.icd", "a module");
+    write_text(source / "SavedGames" / "Walk" / "highwater.tak", "far on");
+    write_text(source / "SavedGames" / "Mia" / "highwater.tak", "new");
 
     KingdomsReport report;
     OA_CHECK(describe_kingdoms_place(source, report) == KingdomsPlace::folder);
-    OA_CHECK(part_of(report, KingdomsPart::base).files == 2);
+    OA_CHECK(part_of(report, KingdomsPart::base).files == 4);
     OA_CHECK(part_of(report, KingdomsPart::movies).bytes == 6);
     OA_CHECK(describe_kingdoms_place(root, report) == KingdomsPlace::none);
     OA_CHECK(describe_kingdoms_place(source / "Kingdoms.exe", report) == KingdomsPlace::none);
@@ -659,6 +661,7 @@ void setup_copy(const fs::path& root) {
     const fs::path player = root / "player";
     const fs::path game = kingdoms_copy_folder(player);
     write_text(game / "SavedGames" / "mine.sav", "a saved game");
+    write_text(game / "SavedGames" / "Walk" / "highwater.tak", "my own");
 
     // Stopped in the films: nothing is in the game's folder yet.
     Reports stopped;
@@ -677,8 +680,13 @@ void setup_copy(const fs::path& root) {
         reports.parts ==
         std::vector<std::string>({"kingdoms", "iron-plague", "kingdoms-movies", "kingdoms-maps"})
     );
-    OA_CHECK(reports.total == 43 && reports.bytes == 43);
-    OA_CHECK(reports.files == 6 && reports.files_total == 6 && copied.size() == 6);
+    OA_CHECK(reports.total == 52 && reports.bytes == 52);
+    OA_CHECK(reports.files == 8 && reports.files_total == 8);
+    // The players come along, and the progress already there is not replaced.
+    OA_CHECK(copied.size() == 7);
+    OA_CHECK(text_of(game / "SavedGames" / "Mia" / "highwater.tak") == "new");
+    OA_CHECK(text_of(game / "SavedGames" / "Walk" / "highwater.tak") == "my own");
+    OA_CHECK(text_of(source / "SavedGames" / "Walk" / "highwater.tak") == "far on");
     OA_CHECK(oa::inspect_kingdoms_install(game).iron_plague);
     OA_CHECK(text_of(game / "Movies" / "own.bik") == "a film");
     OA_CHECK(text_of(game / "Maps" / "Own Map.kmp") == "a map");
@@ -690,9 +698,9 @@ void setup_copy(const fs::path& root) {
     // Kingdoms' own archives have known bytes, which these are not. The
     // player's own map and film have none to compare with but the source's.
     const auto check = check_kingdoms_copy(game, copied);
-    OA_CHECK(check.bundles.size() == 4 && check.files_hashed == 6);
+    OA_CHECK(check.bundles.size() == 4 && check.files_hashed == 7);
     if (check.bundles.size() == 4) {
-        OA_CHECK(check.bundles[0].id == "kingdoms" && check.bundles[0].file_count == 2);
+        OA_CHECK(check.bundles[0].id == "kingdoms" && check.bundles[0].file_count == 3);
         OA_CHECK(check.bundles[0].files_differ == 2);
         OA_CHECK(check.bundles[1].files_differ == 2);
         OA_CHECK(check.bundles[2].files_differ == 0 && check.bundles[3].files_differ == 0);

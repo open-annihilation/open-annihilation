@@ -14,6 +14,8 @@ Six groups, each with a header, a source, and a test:
 
 `frontend/dialogs.hpp` and `src/ui-frontend-07.cpp` cover message boxes, the watch prompt, game information, option clicks, the load screen, and opening a saved game. `dialogs::not_implemented_routines` is empty.
 
+`frontend/player_folders.hpp` and `src/player_folders.cpp` are their own target, `oa-kingdoms-ui-frontend-players`. They hold the rules for players as folders: which names can be one, how a name is shown, the list from the player's own folder and the installed game's, and how a deleted player is set aside. The campaign's name box, the skirmish's player dialog and the load and save dialogs share them. `kingdoms-ui-frontend-players` checks them.
+
 The options group still lists routines without bodies. The screen group has its bodies, and its list of screen routines with no body is empty. Routines that are not named yet are not declared. Counting start positions already exists outside this library. Kingdoms cannot call it yet, and this library does not repeat it.
 
 `not_implemented` prints `not implemented:` and the name, then ends the program. `not_implemented_routines` on each group returns that group's names.

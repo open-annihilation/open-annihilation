@@ -5,7 +5,9 @@
 #include "oa/kingdoms/ui/screens_campaign/choice.hpp"
 
 #include "controls.hpp"
+#include "oa/base/text.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/frontend/player_folders.hpp"
 #include "oa/kingdoms/ui/gui/desktop_routing.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
@@ -221,9 +223,7 @@ profiles_ui::PlayerHooks Choice::services() {
             return 0;
         self.player = std::string(name);
         self.iron = book == expansion_book;
-        if (std::find(self.profiles.begin(), self.profiles.end(), self.player) ==
-            self.profiles.end())
-            self.profiles.push_back(self.player);
+        frontend::players::add_name(self.profiles, self.player);
         return 1;
     };
     return h;
@@ -252,12 +252,13 @@ void Choice::open(
     players_ = {};
     books_ = {};
     player_label_.text_begin = player_text;
-    auto found = std::find(profiles.begin(), profiles.end(), player);
     if (!player.empty()) {
+        frontend::players::add_name(profiles, player);
+        const auto found = std::find_if(profiles.begin(), profiles.end(), [&](const auto& name) {
+            return oa::base::text::iequals(name, player);
+        });
         players_.selection = static_cast<int32_t>(found - profiles.begin());
         players_.first_visible = players_.selection;
-        if (found == profiles.end())
-            profiles.push_back(player);
     }
     for (auto* name : {"ListNameTemplate", "ListCampaignTemplate"}) {
         if (auto* group = find_control(root, name)) {
@@ -290,7 +291,7 @@ void Choice::refresh(Widget& root) {
         edit->kind = Kind::single_edit;
     }
     if (auto* help = find_control(root, "HelpText"))
-        caption(*help, confirmation);
+        caption(*help, {});
     if (auto* campaigns = find_control(root, "CampaignList")) {
         if (auto* label = find_control(*campaigns, "CampaignName"); label && label->height > 0) {
             const Widget model = *label;
@@ -334,19 +335,8 @@ void Choice::refresh(Widget& root) {
 }
 
 ChoiceResult Choice::click(Widget& root, std::string_view name, bool twice) {
-    if (!confirmation.empty()) {
-        if (name == "OK") {
-            profiles.erase(profiles.begin() + players_.selection);
-            players_.selection = 0;
-            player.clear();
-            select_name();
-        } else if (name != "Cancel") {
-            return ChoiceResult::stay;
-        }
-        confirmation.clear();
-        refresh(root);
+    if (!confirmation.empty())
         return ChoiceResult::stay;
-    }
     if (name == "BookOfDarien" || name == "IronPlague") {
         if (name == "IronPlague" && !installed_)
             return ChoiceResult::stay;
@@ -384,6 +374,22 @@ ChoiceResult Choice::click(Widget& root, std::string_view name, bool twice) {
         return name == "Cancel" ? ChoiceResult::cancel : ChoiceResult::accept;
     refresh(root);
     return ChoiceResult::stay;
+}
+
+std::string Choice::selected() const {
+    const auto index = static_cast<size_t>(players_.selection);
+    return players_.selection >= 0 && index < profiles.size() ? profiles[index] : std::string{};
+}
+
+void Choice::answer(Widget& root, bool remove) {
+    if (remove && !selected().empty()) {
+        profiles.erase(profiles.begin() + players_.selection);
+        players_.selection = 0;
+        player.clear();
+        select_name();
+    }
+    confirmation.clear();
+    refresh(root);
 }
 
 void Choice::select_name() {

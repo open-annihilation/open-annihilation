@@ -6,6 +6,8 @@
 
 #include "runtime_calls.hpp"
 
+#include "oa/kingdoms/ui/frontend/player_folders.hpp"
+
 namespace oa::kingdoms::app {
 
 namespace {
@@ -138,13 +140,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
         session = *runtime.saves;
         session.mode = runtime.pause_mode;
     } else {
-        const auto& game = oa::platform::kingdoms();
-        // The demo counts its saves in its own folder (demo.cpp), so `--user-folder` moves only
-        // the full game's.
-        session.folder = runtime.demo
-                             ? oa::platform::preferences::default_user_folder() /
-                                   game.demo_bundle_id / oa::platform::application().saves_folder
-                             : player_saves_folder(runtime, game.id);
+        session.folder = campaign_players_folder(runtime);
         session.mode = runtime.pause_mode;
         if (runtime.in_room) {
             runtime.pending.emplace_back("This battle has no handler for " + std::string(button));
@@ -161,7 +157,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                 runtime.pending.emplace_back("Invalid saved game profile name.");
                 return;
             }
-            session.folder /= oa::platform::path_from_utf8(session.player);
+            session.folder = ui::frontend::players::folder_of(session.folder, session.player);
         } else if (runtime.battle) {
             session.mode = SaveMode::skirmish;
         }

@@ -410,6 +410,10 @@ unnamed_user_folder(const std::optional<std::filesystem::path>& preferences_file
 /// else Saves in the game's own folder inside the player's Open Annihilation folder.
 std::filesystem::path player_saves_folder(const Runtime& runtime, std::string_view game_id);
 
+/// The folder with one folder for each player, for the campaigns' progress and saved chapters.
+/// It is the saved games' folder, the demo's own in the demo, or the one a launch isolates.
+std::filesystem::path campaign_players_folder(const Runtime& runtime);
+
 /// Plays the film the menu session selected and records how it ended.
 bool play_menu_film(Runtime& runtime, const menu::Selection& choice);
 

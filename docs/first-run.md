@@ -379,7 +379,10 @@ button is **Choose another place**, which returns to the game step.
 Kingdoms' parts are the base game, Iron Plague, the Boneyards and the Darien
 Crusades, the movies, the music, extra maps and the Atlas of Darien. All that
 the place holds are copied, into Documents › Open Annihilation › Kingdoms,
-where Kingdoms also keeps its saved games; those stay as they are. Windows
+where Kingdoms also keeps its saved games; those stay as they are. The
+players and saved games of a folder's `SavedGames` come along, and the campaign
+goes on at the chapter each player has reached. A file of the same name that is
+already in the player's folder is kept, and the source's is not copied. Windows
 programs, help files and uninstallers are left out. The files are gathered in
 `Kingdoms.incoming` beside that folder and moved into it once they are all
 there. A copy that stopped goes on from them. When the check after the copy is

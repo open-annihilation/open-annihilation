@@ -91,8 +91,6 @@ bool compose_adventure(Runtime& runtime) {
                     if (row.name.text == "IronPlague" && !row.enabled && x >= row.x && y >= row.y &&
                         int64_t(x) - row.x < row.width && int64_t(y) - row.y < row.height)
                         help = row.help.text.text;
-                if (!adventure.choice.confirmation.empty())
-                    help = adventure.choice.confirmation;
             }
             if (adventure.screen == Screen::book && !runtime.story->notice.empty())
                 help = runtime.story->notice;
@@ -642,6 +640,12 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
             runtime.pending.push_back(state.root.name.text);
     }
     bind_adventure(runtime);
+    // Delete asks in the game's own box, over the names as they are now.
+    if (state.screen == Screen::choice && !state.choice.confirmation.empty())
+        return compose_menu(runtime) &&
+               show_message(
+                   runtime, {"yesno", state.choice.confirmation, runtime.options.language()}
+               );
     return true;
 }
 
@@ -825,8 +829,9 @@ namespace runtime_calls {
 
 bool walk_campaigns(Runtime& runtime) {
     // Aaron sorts ahead of Walker, so the favorite user is the name OK submits.
-    std::filesystem::create_directories(runtime.profiles / "SavedGames" / "Aaron");
-    std::filesystem::create_directories(runtime.profiles / "SavedGames" / "Walker");
+    const auto players = campaign_players_folder(runtime);
+    std::filesystem::create_directories(players / "Aaron");
+    std::filesystem::create_directories(players / "Walker");
     runtime.options.set_text("GameOptions", "FavoriteUser", "Walker");
     if (runtime.campaign_iron)
         return open_selected_book(runtime, true);

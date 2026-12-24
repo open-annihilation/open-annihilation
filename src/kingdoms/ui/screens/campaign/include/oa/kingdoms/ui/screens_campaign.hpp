@@ -34,6 +34,8 @@ struct BookOptions {
     std::string favorite_user{};
     std::string favorite_campaign{};
     Progress* progress{}; ///< Session marks, or null for an independent visit.
+    /// The engine's own folder of players. Empty keeps them in SavedGames of the opened folder.
+    std::filesystem::path saves{};
 };
 
 /// Checks the two expansion tables and the first playable map.
@@ -102,7 +104,8 @@ class Adventure {
     /// Releases the book.
     ~Adventure();
     /// Opens the player and campaign dialog over the book.
-    /// @param folder directory containing SavedGames
+    /// @param folder directory containing the game's SavedGames, only read when the options name
+    ///               the engine's own folder of players
     /// @param options language and expansion preferences
     void open(const std::filesystem::path& folder, const BookOptions& options = {});
     /// Delivers a control activation on the current screen.
@@ -111,6 +114,10 @@ class Adventure {
     void click(std::string_view name, bool twice = false);
     /// Closes the current panel, releasing a pause held by the briefing.
     void back();
+    /// Takes the answer to the question before a player is deleted, which is open while
+    /// `choice.confirmation` has words.
+    /// @param remove true for Yes
+    void answer_delete(bool remove);
     /// Edits a player name, sends a key to the book or scrolls the mission information.
     /// @param key character or navigation key
     void key(int32_t key);

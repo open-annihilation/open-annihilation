@@ -2050,6 +2050,9 @@ void installed_campaign_favorites(const std::filesystem::path& folder) {
     run.skip_intro = true;
     run.cinema.muted = true;
     run.frame_limit = 3;
+    run.profiles = scratch;
+    for (const char* name : {"Aaron", "Ada"})
+        std::filesystem::create_directories(scratch / "SavedGames" / name);
     run.progress[{"Aaron", "book of darien.tdf"}] = 1;
     run.progress[{"Ada", "the iron plague.tdf"}] = 2;
     const auto hooks = run.game_hooks();

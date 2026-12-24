@@ -7,6 +7,7 @@
 #include "oa/base/text.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/persist/save-02.hpp"
+#include "oa/kingdoms/ui/frontend/player_folders.hpp"
 #include "oa/kingdoms/ui/gui/button_edit.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
@@ -39,15 +40,6 @@ constexpr int32_t view_height = 480;
 constexpr size_t name_bytes = 256;
 constexpr int32_t ordinary = 2;
 constexpr int32_t wrapped = 0x10;
-
-void capitalise(char* name) {
-    bool initial = true;
-    for (; *name; ++name) {
-        if (initial && *name >= 'a' && *name <= 'z')
-            *name = static_cast<char>(*name - 'a' + 'A');
-        initial = *name == ' ';
-    }
-}
 
 /// The mounted store holds some maps. Others stay in map packages beside that store.
 bool installed_skirmish_map(const AssetStore& assets, std::string map) {
@@ -224,7 +216,7 @@ struct Chooser::State {
         directory.capitalise = [](void* p, char* name) {
             // The fill routine has filtered this leaf. Keep its identity before formatting it.
             self(p).row_leaves.emplace_back(name);
-            capitalise(name);
+            frontend::players::capitalise(name);
         };
         hooks.context = this;
         hooks.choose_save = [](void* p, int32_t mode) {
