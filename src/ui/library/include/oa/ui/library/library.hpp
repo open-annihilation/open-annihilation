@@ -1902,7 +1902,7 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 /// @return how many
 [[nodiscard]] std::size_t added_package_count(const Inputs& inputs);
 
-/// Names a filter with its count, as the filter column shows it.
+/// Names a filter with its count, as the filters over the list show it.
 ///
 /// @param library the Library
 /// @param filter the filter

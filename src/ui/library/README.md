@@ -1435,9 +1435,9 @@ author is Open Annihilation, so the card shows the app icon under its key,
 the plates filtered down, or the drawn plate when no icon has been given.
 The Languages picture, on that drawing
 only, sets the fixture language pack Portugues (Brasil) to author
-"OA team" and adds an installed copy, so the row shows that mark
-under its check. The built-in languages lead that list, each marked
-Built in. `library-languages-zh-compact.png` is the same window with
+"OA team" and adds an installed copy. The built-in languages lead that
+list, each marked Built in, and fill the picture; the packs are further
+down. `library-languages-zh-compact.png` is the same window with
 简体中文 installed and in use, on its details page.
 `oa-ui-library-draw-test --data --frames DIR` also writes
 `library-compact.png`, `library-regular.png`, `library-large.png`,

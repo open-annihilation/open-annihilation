@@ -4296,7 +4296,11 @@ int32_t add_details_content(
     const std::vector<std::string> names =
         wrapped(building, kit::FontRole::regular, entry_name(entry), name_room, 0);
     int32_t name_width = 0;
-    int32_t name_top = first;
+    // A state taller than the name's line starts at the content's top, where
+    // the pane cuts nothing off it, and the name goes down to its middle.
+    const int32_t beside_tall =
+        under ? metrics.regular_line : std::max(metrics.regular_line, chip_tall);
+    int32_t name_top = first + (beside_tall - metrics.regular_line) / 2;
     for (const std::string& line : names) {
         const int32_t line_width = width_of(building, kit::FontRole::regular, line);
         name_width = std::max(name_width, line_width);
@@ -4321,7 +4325,7 @@ int32_t add_details_content(
     const int32_t chip_under = status.empty() ? status_top : lines_bottom + metrics.chip_gap;
     const kit::Rect chip_rect{
         under ? text_left : text_left + name_width + metrics.list_row_gap,
-        under ? chip_under : first + (metrics.regular_line - chip_tall) / 2,
+        under ? chip_under : first + (beside_tall - chip_tall) / 2,
         under ? std::min(chip_width, text_width) : chip_width,
         chip_tall,
     };

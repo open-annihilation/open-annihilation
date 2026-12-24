@@ -781,7 +781,7 @@ int rows_shown(const Library& library, const ScreenState& state, const kit::Disp
     return std::max((scroll->view.height + gap) / scroll->step, int32_t{1});
 }
 
-/// Does what choosing a drop-down's item asks: shows a filter or a tag, or
+/// Does what choosing a drop-down's item asks: shows a tag or every tag, or
 /// asks for the selected entry's action.
 ///
 /// @param[in,out] library the model

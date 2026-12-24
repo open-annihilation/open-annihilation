@@ -1116,7 +1116,6 @@ void larger_classes_show_more() {
     OA_CHECK(all_entry != nullptr && all_entry->kind == kit::ControlKind::tab);
     OA_CHECK(fixture::named(regular, "library.filter.all") != nullptr);
     OA_CHECK(fixture::named(compact, "library.filter.all") != nullptr);
-    OA_CHECK(fixture::named(compact, "library.filter") == nullptr);
     // The tabs keep their full names. The tabs are the first stop, entered
     // at Games, and the close mark is last, after the footer.
     OA_CHECK(!compact.tab_order.empty());
@@ -7059,6 +7058,18 @@ void details_say_the_state_once() {
         // line says it again.
         OA_CHECK(status != nullptr && status->text == "In use for every game");
         OA_CHECK(text_item(list, "In use for every game") == nullptr);
+        // The chip shows whole: the scrolling pane cuts no edge off it.
+        const kit::Item* chip = nullptr;
+        for (const kit::Item& item : list.items)
+            if (const auto* look = std::get_if<kit::ChipLook>(&item.look);
+                look != nullptr && look->text == "In use for every game")
+                chip = &item;
+        OA_CHECK(chip != nullptr && chip->clip.height > 0);
+        if (chip != nullptr && chip->clip.height > 0) {
+            OA_CHECK(chip->rect.y >= chip->clip.y);
+            OA_CHECK(chip->rect.y + chip->rect.height <= chip->clip.y + chip->clip.height);
+            OA_CHECK(chip->rect.x + chip->rect.width <= chip->clip.x + chip->clip.width);
+        }
         // "Installed" is the Installed fact's label alone.
         OA_CHECK(text_count(list, "Installed") == 1);
     }
