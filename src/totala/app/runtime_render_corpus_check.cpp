@@ -361,6 +361,8 @@ int Runtime::check_render_corpus() {
             screen_ == Screen::match && match_ && selected_tnt_,
             "match did not start on \"" + std::string(map_name) + "\""
         );
+        // The pinned world digests count the commander's selection mark.
+        select_run_commander();
         apply_classic_settings(HardwareAcceleration::full);
         set_presentation_alpha(kShownAlpha);
     };

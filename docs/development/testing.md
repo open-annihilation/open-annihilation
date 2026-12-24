@@ -1202,14 +1202,14 @@ well. These are the pinned counts, at `640x480` and, where it differs, at
 
 | Scene | Mesh pixels | On a seam | Blended pixels | Not the palette | Line pixels |
 | --- | --- | --- | --- | --- | --- |
-| `land-units-shadows` | 1,613 | 135 | 10,688 / 11,670 | 61 / 68 | 0 |
+| `land-units-shadows` | 1,613 | 135 | 10,707 / 11,704 | 59 / 64 | 0 |
 | `sea-ships-wakes` | 809 / 1,847 | 78 / 233 | 0 / 437 | 0 | 0 |
-| `fog-of-war-edge` | 669 | 72 | 3,791 / 12,316 | 0 / 67 | 0 |
-| `explosion-burning-wreck` | 1,472 | 176 | 3,467 / 9,358 | 0 / 67 | 0 |
-| `unit-under-construction` | 958 | 145 | 9,812 / 11,074 | 57 / 67 | 1 |
-| `selected-group-markers` | 1,506 | 167 | 10,140 / 11,867 | 48 / 88 | 300 |
+| `fog-of-war-edge` | 669 | 72 | 3,791 / 12,319 | 0 / 62 | 0 |
+| `explosion-burning-wreck` | 1,472 | 176 | 3,467 / 9,403 | 0 / 63 | 0 |
+| `unit-under-construction` | 958 | 145 | 9,851 / 11,119 | 53 / 63 | 1 |
+| `selected-group-markers` | 1,506 | 167 | 10,142 / 11,912 | 55 / 84 | 300 |
 | `dark-map-light` | 1,146 | 103 | 114 | 0 | 0 |
-| `burning-feature` | 669 | 72 | 8,998 / 10,198 | 58 / 59 | 0 |
+| `burning-feature` | 669 | 72 | 9,019 / 10,225 | 57 / 58 | 0 |
 
 At `640x480` the mesh pixels of `land-units-shadows` (0.76%),
 `explosion-burning-wreck` (0.69%), `selected-group-markers` (0.71%) and
