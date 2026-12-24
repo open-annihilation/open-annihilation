@@ -855,8 +855,6 @@ void Adventure::dispatch(std::string_view name) {
         Journal::get(context).state.game.match_phase = phase;
     };
     if (name == "PlayerDialogue" || name == "PlayerCampaignDialogue") {
-        // A folder's name does not end in spaces or full stops.
-        choice.player.resize(choice.player.find_last_not_of(" .") + 1);
         if (!players::valid_name(choice.player))
             return;
         s.profile.name.characters = player_slot;

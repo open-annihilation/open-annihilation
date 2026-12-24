@@ -133,12 +133,15 @@ bool remove_player(const Folders& folders, std::string_view name) {
     return !target.empty() && fs::create_directory(target / path_from_utf8(name), error);
 }
 
-std::vector<std::string> names(const Folders& folders) {
+std::vector<std::string> names(const Folders& folders, NameStyle style) {
     std::vector<std::string> list;
-    for (const auto& name : entries(folders.own, [](const fs::path& path, const std::string& name) {
-             return valid_name(name) && plain_folder(path);
-         }))
-        add_name(list, name);
+    if (plain_folder(folders.own)) {
+        for (const auto& name :
+             entries(folders.own, [](const fs::path& path, const std::string& name) {
+                 return valid_name(name) && plain_folder(path);
+             }))
+            add_name(list, name, style);
+    }
     if (folders.installed.empty())
         return list;
     const auto retired = retired_names(folders.own);
@@ -147,15 +150,16 @@ std::vector<std::string> names(const Folders& folders) {
              std::error_code error;
              return valid_name(name) && fs::is_directory(path, error) && !listed(retired, name);
          }))
-        add_name(list, name);
+        add_name(list, name, style);
     return list;
 }
 
-void add_name(std::vector<std::string>& list, std::string_view name) {
+void add_name(std::vector<std::string>& list, std::string_view name, NameStyle style) {
     if (listed(list, name))
         return;
     std::string shown(name);
-    capitalise(shown.data());
+    if (style == NameStyle::capitalised)
+        capitalise(shown.data());
     const auto place =
         std::upper_bound(list.begin(), list.end(), shown, [](const auto& left, const auto& right) {
             return oa::formats::tdf::compare_nocase(left.c_str(), right.c_str()) < 0;

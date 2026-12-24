@@ -24,10 +24,9 @@ import tempfile
 
 from battle_steps import click, darien_steps, key, ppm_pixel
 from check_native_campaign import escort_steps
-from check_native_openings import progress_file
+from check_native_openings import installation
 import native_offline
 
-DARIEN = "book of darien.tdf"
 # The players as the installed game keeps them, and the mission each has reached.
 INSTALLED = {"Zoe": None, "berta": None, "Walk": "takmission05_dh", ".hidden": None, "Aaron": None,
              "carl van dyke": None}
@@ -56,16 +55,8 @@ class Home:
 
     def __init__(self, command, folder, players):
         self.command, self.folder = command, Path(folder)
-        self.install = self.folder / "game"
+        self.install = installation(self.folder, players)
         self.saved = self.install / "SavedGames"
-        self.saved.mkdir(parents=True)
-        for item in Path(os.environ["OA_KINGDOMS_GAME_DIR"]).iterdir():
-            if item.name.lower() != "savedgames":
-                (self.install / item.name).symlink_to(item)
-        for name, mission in players.items():
-            (self.saved / name).mkdir()
-            if mission:
-                (self.saved / name / "highwater.tak").write_bytes(progress_file(DARIEN, mission))
         self.before = self.installed_files()
 
     def installed_files(self):

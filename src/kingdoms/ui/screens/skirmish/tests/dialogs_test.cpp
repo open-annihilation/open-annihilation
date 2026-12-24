@@ -998,6 +998,19 @@ void profile_storage() {
         OA_CHECK(fs::is_regular_file(folder / ".removed-2" / "Ada" / "chapter.tak"));
         OA_CHECK(dialog.open_players(root, {}));
         OA_CHECK(reopened.names.empty());
+
+        fs::create_directory(folder / "walk");
+        OA_CHECK(dialog.open_players(root, {}));
+        for (char key : std::string_view("Walk"))
+            OA_CHECK(dialog.key(key) == DialogAction::changed);
+        OA_CHECK(dialog.key(13) == DialogAction::accept);
+        OA_CHECK(reopened.current == "Walk");
+        OA_CHECK(reopened.names == std::vector<std::string>{"walk"});
+        OA_CHECK(dialog.open_players(root, {}));
+        OA_CHECK(reopened.names == std::vector<std::string>{"walk"});
+        OA_CHECK(dialog.click(*named(root, "Delete")) == DialogAction::changed);
+        OA_CHECK(dialog.key(13) == DialogAction::changed);
+        OA_CHECK(reopened.current.empty() && reopened.names.empty());
     }
     fs::remove_all(scratch);
 }

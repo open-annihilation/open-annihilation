@@ -650,9 +650,18 @@ void setup_copy(const fs::path& root) {
     write_text(source / "SavedGames" / "Walk" / "highwater.tak", "far on");
     write_text(source / "SavedGames" / "Mia" / "highwater.tak", "new");
 
+    const fs::path progress = "Saves/Walk/highwater.tak";
+    write_text(source / progress, "away");
+    fs::create_directories(source / "SavedGames" / "anna");
+    fs::create_directories(source / "Saves" / "Joe");
+    std::error_code link_error;
+    fs::create_directory_symlink(
+        source / "Saves" / "Walk", source / "SavedGames" / "link", link_error
+    );
+
     KingdomsReport report;
     OA_CHECK(describe_kingdoms_place(source, report) == KingdomsPlace::folder);
-    OA_CHECK(part_of(report, KingdomsPart::base).files == 4);
+    OA_CHECK(part_of(report, KingdomsPart::base).files == 5);
     OA_CHECK(part_of(report, KingdomsPart::movies).bytes == 6);
     OA_CHECK(describe_kingdoms_place(root, report) == KingdomsPlace::none);
     OA_CHECK(describe_kingdoms_place(source / "Kingdoms.exe", report) == KingdomsPlace::none);
@@ -661,7 +670,13 @@ void setup_copy(const fs::path& root) {
     const fs::path player = root / "player";
     const fs::path game = kingdoms_copy_folder(player);
     write_text(game / "SavedGames" / "mine.sav", "a saved game");
-    write_text(game / "SavedGames" / "Walk" / "highwater.tak", "my own");
+    const fs::path direct = root / "direct";
+    for (const auto& target : {game, direct}) {
+        write_text(target / "SavedGames" / "Walk" / "highwater.tak", "my own");
+        write_text(target / progress, "home");
+    }
+    std::string error;
+    OA_CHECK(copy_kingdoms_folder(source, direct, {}, &error));
 
     // Stopped in the films: nothing is in the game's folder yet.
     Reports stopped;
@@ -669,6 +684,7 @@ void setup_copy(const fs::path& root) {
     std::vector<KingdomsCopiedFile> copied;
     OA_CHECK(copy_place(source, player, stopped, copied).status == oa::app::CopyStatus::stopped);
     OA_CHECK(copied.empty() && !fs::exists(game / "data.hpi"));
+    OA_CHECK(!fs::exists(game / "SavedGames" / "anna"));
     OA_CHECK(fs::exists(player / "Kingdoms.incoming" / "data.hpi"));
     // A file another place left there is not part of this copy.
     write_text(player / "Kingdoms.incoming" / "other.hpi", "from another place");
@@ -680,12 +696,23 @@ void setup_copy(const fs::path& root) {
         reports.parts ==
         std::vector<std::string>({"kingdoms", "iron-plague", "kingdoms-movies", "kingdoms-maps"})
     );
-    OA_CHECK(reports.total == 52 && reports.bytes == 52);
-    OA_CHECK(reports.files == 8 && reports.files_total == 8);
+    OA_CHECK(reports.total == 56 && reports.bytes == 56);
+    OA_CHECK(reports.files == 9 && reports.files_total == 9);
     // The players come along, and the progress already there is not replaced.
     OA_CHECK(copied.size() == 7);
     OA_CHECK(text_of(game / "SavedGames" / "Mia" / "highwater.tak") == "new");
-    OA_CHECK(text_of(game / "SavedGames" / "Walk" / "highwater.tak") == "my own");
+    for (const auto& file : copied) {
+        OA_CHECK(file.path != "SavedGames/Walk/highwater.tak");
+        OA_CHECK(file.path != "Saves/Walk/highwater.tak");
+    }
+    for (const auto& target : {game, direct}) {
+        OA_CHECK(text_of(target / "SavedGames" / "Walk" / "highwater.tak") == "my own");
+        OA_CHECK(text_of(target / progress) == "home");
+        for (const auto& empty : {target / "SavedGames" / "anna", target / "Saves" / "Joe"})
+            OA_CHECK(fs::is_directory(empty) && fs::is_empty(empty));
+        OA_CHECK(!fs::exists(target / "SavedGames" / "link"));
+    }
+    OA_CHECK(text_of(source / progress) == "away");
     OA_CHECK(text_of(source / "SavedGames" / "Walk" / "highwater.tak") == "far on");
     OA_CHECK(oa::inspect_kingdoms_install(game).iron_plague);
     OA_CHECK(text_of(game / "Movies" / "own.bik") == "a film");

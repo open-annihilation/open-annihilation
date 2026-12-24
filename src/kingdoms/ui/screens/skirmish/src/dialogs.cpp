@@ -5,6 +5,7 @@
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/frontend/lobby.hpp"
 #include "oa/kingdoms/ui/frontend/player_folders.hpp"
@@ -13,10 +14,7 @@
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/language.hpp"
-#include "oa/platform/files.hpp"
 #include "window_store.hpp"
-
-#include <algorithm>
 
 namespace oa::kingdoms::ui::screens_skirmish {
 namespace {
@@ -28,10 +26,7 @@ using formats::gui::Widget;
 constexpr uint32_t second_press = 2;
 constexpr int32_t enter_key = 13;
 constexpr int32_t escape_key = 27;
-namespace fs = std::filesystem;
-using frontend::players::plain_folder;
-using frontend::players::valid_name;
-using oa::platform::path_to_utf8;
+using frontend::players::NameStyle;
 
 /// Checks the class before binding controls with fields past the window.
 bool has(Widget& tree, std::string_view name, Kind kind) {
@@ -177,26 +172,11 @@ struct Dialogs::State {
     }
 
     /// The campaign book supplies its active name even before its first save.
-    void remember(std::string_view name) {
-        if (valid_name(name) && std::find(names.begin(), names.end(), name) == names.end())
-            names.emplace_back(name);
-    }
-
-    /// Hidden folders and links never become player choices.
     void read_names() {
-        if (!players.folder.empty()) {
-            names.clear();
-            if (plain_folder(players.folder)) {
-                std::error_code error;
-                fs::directory_iterator it(players.folder, error);
-                for (; !error && it != fs::directory_iterator{}; it.increment(error)) {
-                    if (plain_folder(it->path()))
-                        remember(path_to_utf8(it->path().filename()));
-                }
-            }
-        }
-        remember(current);
-        std::sort(names.begin(), names.end());
+        if (!players.folder.empty())
+            names = frontend::players::names({players.folder, {}}, NameStyle::as_stored);
+        if (frontend::players::valid_name(current))
+            frontend::players::add_name(names, current, NameStyle::as_stored);
     }
 
     /// Delivers the chosen name or deletion question synchronously.
@@ -236,7 +216,7 @@ struct Dialogs::State {
                 return;
             }
             s.current = name;
-            s.remember(name);
+            frontend::players::add_name(s.names, name, NameStyle::as_stored);
             s.action = DialogAction::accept;
         };
         hooks.detach = [](void*, KingdomsWindow& panel) { panel.parent = 0; };
@@ -265,7 +245,7 @@ struct Dialogs::State {
                 prompt.clear();
                 return DialogAction::changed;
             }
-            if (names[index] == current) {
+            if (oa::base::text::iequals(names[index], current)) {
                 current.clear();
                 profile.name.length = 0;
             }

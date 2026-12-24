@@ -1523,6 +1523,8 @@ void profiles_on_disk(const oa::AssetStore& store) {
     OA_CHECK(game.choice.player == ".");
     game.click("OK");
     OA_CHECK(game.screen == Screen::choice && game.mission().empty());
+    OA_CHECK(game.choice.player == ".");
+    OA_CHECK(game.choice.profiles == std::vector<std::string>{"Zara"});
     game.open(temp);
     OA_CHECK(game.choice.profiles == std::vector<std::string>{"Zara"});
     game.click("PlayerName0", true);
@@ -1535,6 +1537,13 @@ void profiles_on_disk(const oa::AssetStore& store) {
     game.click("OK");
     OA_CHECK(game.screen == Screen::book && game.player() == "mia");
     OA_CHECK(std::filesystem::is_directory(temp / "SavedGames" / "mia"));
+    OA_CHECK((game.choice.profiles == std::vector<std::string>{"Mia", "Zara"}));
+    game.click("ChangeUser");
+    OA_CHECK((game.choice.profiles == std::vector<std::string>{"Mia", "Zara"}));
+    game.click("PlayerName0", true);
+    OA_CHECK(game.screen == Screen::book && game.player() == "Mia");
+    game.click("ChangeUser");
+    OA_CHECK((game.choice.profiles == std::vector<std::string>{"Mia", "Zara"}));
     game.open(temp);
     OA_CHECK((game.choice.profiles == std::vector<std::string>{"Mia", "Zara"}));
     std::filesystem::remove_all(temp);

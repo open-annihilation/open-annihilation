@@ -30,6 +30,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -93,22 +94,41 @@ def progress_file(campaign, mission):
     return head.ljust(start, b"\0") + record + values + pool
 
 
+def installation(folder, players, campaign_file=DARIEN, *, place=None):
+    """Give each player a folder and optionally a mission in the chosen book.
+    Setup skips symbolic links, so its check supplies a file placement function.
+    """
+    install = folder / "game"
+    saved = install / "SavedGames"
+    saved.mkdir(parents=True)
+    campaign, progress = campaign_file
+    for name, mission in players.items():
+        player = saved / name
+        player.mkdir()
+        if mission:
+            (player / progress).write_bytes(progress_file(campaign, mission))
+    for item in Path(os.environ["OA_KINGDOMS_GAME_DIR"]).iterdir():
+        if item.name.lower() == "savedgames":
+            continue
+        target = install / item.name
+        if place is None:
+            target.symlink_to(item)
+        elif item.is_dir():
+            shutil.copytree(item, target, copy_function=lambda old, new: place(Path(old), Path(new)))
+        else:
+            place(item, target)
+    return install
+
+
 def play(game, campaign_file, mission, ticks, script=None):
     """Opens one mission, plays its first ticks and returns the report and the trace's digest."""
-    campaign, progress = campaign_file
     door, player, ok, start = darien_steps()
-    steps = [door, player, *([click(368, 236)] if campaign == IRON[0] else []), ok, start]
+    steps = [door, player, *([click(368, 236)] if campaign_file == IRON else []), ok, start]
     script = {"steps": [{"frame": at, "events": events} for at, events in enumerate(steps, 1)],
               **(script or {})}
     with tempfile.TemporaryDirectory(prefix="oa-opening-") as folder:
         folder = Path(folder)
-        install = folder / "game"
-        saves = install / "SavedGames" / "Walk"
-        saves.mkdir(parents=True)
-        for item in Path(os.environ["OA_KINGDOMS_GAME_DIR"]).iterdir():
-            if item.name.lower() != "savedgames":
-                (install / item.name).symlink_to(item)
-        (saves / progress).write_bytes(progress_file(campaign, mission))
+        install = installation(folder, {"Walk": mission}, campaign_file)
         events, trace = folder / "events.json", folder / "opening.oat"
         events.write_text(json.dumps(script), encoding="utf-8")
         result = subprocess.run(

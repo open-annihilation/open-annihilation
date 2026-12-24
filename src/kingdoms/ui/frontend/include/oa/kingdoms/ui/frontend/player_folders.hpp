@@ -58,15 +58,23 @@ folder_of(const std::filesystem::path& players, std::string_view name);
 /// @return false when the player could not be deleted
 [[nodiscard]] bool remove_player(const Folders& folders, std::string_view name);
 
+/// Campaign capitalises each word. Skirmish keeps the spelling on disk.
+enum class NameStyle { capitalised, as_stored };
+
 /// Lists the players of both places in the order of the alphabet, each once.
 /// @param folders the players' two places
+/// @param style how to show each name
 /// @return names as the game shows them
-[[nodiscard]] std::vector<std::string> names(const Folders& folders);
+[[nodiscard]] std::vector<std::string>
+names(const Folders& folders, NameStyle style = NameStyle::capitalised);
 
 /// Puts a name in its place in a list, unless the list has it in any case.
 /// @param[in,out] list names in the order of the alphabet
 /// @param name the player's name
-void add_name(std::vector<std::string>& list, std::string_view name);
+/// @param style how to show the new name
+void add_name(
+    std::vector<std::string>& list, std::string_view name, NameStyle style = NameStyle::capitalised
+);
 
 /// Finds one file of a player in both places, the own one first.
 /// @param folders the players' two places

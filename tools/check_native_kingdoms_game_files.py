@@ -14,7 +14,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +23,7 @@ import native_offline
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/kingdoms/app/tests"))
 from battle_steps import darien_steps
-from check_native_openings import progress_file
+from check_native_openings import installation
 from kingdoms_lan import HOST_BUTTONS, addresses, click, type_keys
 
 
@@ -77,30 +76,16 @@ def multiplayer(command, home, env, source, menu):
     print("Kingdoms copy without a module file: game list and hosted battle room")
 
 
-def with_players(folder, home):
-    """The game's folder with two players in its SavedGames; Walk has reached the fifth chapter."""
-    source = home / "installed"
-    for name, mission in (("Walk", "takmission05_dh"), ("anna", "takmission02_mt")):
-        player = source / "SavedGames" / name
-        player.mkdir(parents=True)
-        (player / "highwater.tak").write_bytes(progress_file("book of darien.tdf", mission))
-    for item in Path(folder).iterdir():
-        if item.name.lower() == "savedgames":
-            continue
-        if item.is_dir():
-            shutil.copytree(item, source / item.name, copy_function=lambda old, new: place(Path(old), Path(new)))
-        else:
-            place(item, source / item.name)
-    return str(source)
-
-
 def campaign(command, home, env):
-    """Opens Walk's book from the copy: the second row of the list, after Anna's."""
+    """Open both copied players in list order, including the player with no progress."""
     door, _, accept, _ = darien_steps()
-    second_row = click(199, 237)
-    text, _ = play(command, home, env, "book", dict(enumerate([door, second_row, accept], 2)), 6)
-    require_in_order(text, ["Opened campaign choice.", "Book of Darien, chapter 5: Black Peace"])
-    print("Kingdoms copy: its players are in order, and Walk's book opens at chapter 5")
+    for name, y, chapter in (("Anna", 215, "1: All Hell Broken Loose"), ("Walk", 237, "5: Black Peace")):
+        steps = [door, click(199, y), accept]
+        text, _ = play(command, home, env, f"book-{name}", dict(enumerate(steps, 2)), 6)
+        require_in_order(text, ["Opened campaign choice.", f"Book of Darien, chapter {chapter}"])
+        if not any((saves / name).is_dir() for saves in (home / "Open Annihilation").rglob("Saves")):
+            sys.exit(f"The copied player's row did not open {name}")
+        print(f"Kingdoms copy: {name} at chapter {chapter}")
 
 
 def main():
@@ -109,7 +94,8 @@ def main():
         env = dict(os.environ, HOME=str(home), SDL_VIDEO_DRIVER="dummy",
                    SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
                    XDG_DATA_HOME=str(home / "offline-data"), XDG_CONFIG_HOME=str(home / "config"))
-        source = with_players(env.pop("OA_KINGDOMS_GAME_DIR"), home)
+        source = installation(home, {"Walk": "takmission05_dh", "anna": None}, place=place)
+        del env["OA_KINGDOMS_GAME_DIR"]
         preferences = native_offline.ensure(home / "preferences.conf")
         common = [*sys.argv[1:], "--preferences-file", str(preferences),
                   "--skip-intro", "--mute"]

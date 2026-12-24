@@ -219,9 +219,13 @@ profiles_ui::PlayerHooks Choice::services() {
     };
     h.submit = [](void* context, KingdomsWindow&, const char* name, const char* book) -> uint8_t {
         auto& self = owner(context);
-        if (!*name || (!self.installed_ && book == expansion_book))
+        // A folder's name does not end in spaces or full stops.
+        std::string accepted(name);
+        accepted.resize(accepted.find_last_not_of(" .") + 1);
+        if (!frontend::players::valid_name(accepted) ||
+            (!self.installed_ && book == expansion_book))
             return 0;
-        self.player = std::string(name);
+        self.player = std::move(accepted);
         self.iron = book == expansion_book;
         frontend::players::add_name(self.profiles, self.player);
         return 1;

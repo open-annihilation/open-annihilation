@@ -1133,15 +1133,62 @@ kingdoms_copied_part(std::string_view relative, uint64_t bytes) noexcept {
     return kingdoms_part_of(relative);
 }
 
+/// Follows a file's name when its folder leads out of the player's own.
+constexpr std::string_view kingdoms_holds_link = "the folder holds a link";
+
+/// The installed game and the player's own copy keep progress under different names.
+[[nodiscard]] bool kingdoms_save_root(std::string_view name) {
+    return same_folded(name, "SavedGames") ||
+           same_folded(name, oa::platform::application().saves_folder);
+}
+
 /// Tells whether a copy would take the place of a player's saved game or campaign progress.
 ///
 /// @param relative the file's path below the game folder
 /// @param target where the copy goes
-/// @return true for a file of SavedGames that is there already, which stays as it is
+/// @return true for a save that is there already, which stays as it is
 [[nodiscard]] bool kingdoms_player_has(std::string_view relative, const fs::path& target) {
     std::error_code failure;
-    return same_folded(relative.substr(0, relative.find('/')), "savedgames") &&
+    return kingdoms_save_root(kingdoms_first(relative)) &&
            fs::exists(fs::symlink_status(target, failure));
+}
+
+/// Keeps players who have yet to save. Only the first level under each save root
+/// names players. The ordinary file copy handles any progress they have.
+[[nodiscard]] bool
+copy_kingdoms_players(const fs::path& source, const fs::path& destination, std::string* error) {
+    if (source.empty())
+        return true;
+    std::vector<SourceEntry> roots;
+    if (!list_source({}, source, 0, &roots, error))
+        return false;
+    for (const auto& root : roots) {
+        if (!root.folder || root.link || !kingdoms_save_root(root.path))
+            continue;
+        const auto saves = path_from_utf8(root.path);
+        std::vector<SourceEntry> players;
+        if (!list_source({}, source / saves, 0, &players, error))
+            return false;
+        for (const auto& player : players) {
+            if (!player.folder || player.link || is_clutter_component(player.path) ||
+                !oa::formats::zip::name_is_safe(player.path))
+                continue;
+            const auto target = destination / saves / path_from_utf8(player.path);
+            if (passes_through_link(destination.parent_path(), target)) {
+                if (error)
+                    *error = player.path + ": " + std::string(kingdoms_holds_link);
+                return false;
+            }
+            std::error_code failure;
+            fs::create_directories(target, failure);
+            if (failure) {
+                if (error)
+                    *error = player.path + ": " + failure.message();
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 /// Tells whether a map file is a map package.
@@ -1307,6 +1354,10 @@ bool copy_kingdoms_files(
                 return false;
             }
             const fs::path target = destination / path_from_utf8(relative);
+            if (passes_through_link(destination.parent_path(), target)) {
+                detail = std::string(relative) + ": " + std::string(kingdoms_holds_link);
+                return false;
+            }
             if (kingdoms_player_has(relative, target))
                 return true;
             fs::create_directories(target.parent_path(), failure);
@@ -1354,7 +1405,8 @@ bool copy_kingdoms_folder(
             *error = "This folder does not hold a Kingdoms installation.";
         return false;
     }
-    return copy_kingdoms_files(source, destination, switches, error);
+    return copy_kingdoms_players(source, destination, error) &&
+           copy_kingdoms_files(source, destination, switches, error);
 }
 
 bool copy_kingdoms_source(
@@ -1393,9 +1445,6 @@ constexpr std::string_view kingdoms_incoming_name = "Kingdoms.incoming";
 constexpr std::string_view kingdoms_no_space =
     "There is not enough free space to copy the game into Open Annihilation. Free some space and "
     "start the game again.";
-
-/// Follows a file's name when its folder leads out of the player's own.
-constexpr std::string_view kingdoms_holds_link = "the folder holds a link";
 
 /// The free bytes of a folder's volume, as the request reads them.
 ///
@@ -1622,7 +1671,8 @@ CopyResult copy_kingdoms_to_player(
         return fail("The incoming game folder could not be cleared.");
     if (!oa::inspect_kingdoms_install(staging).present)
         return fail("This folder does not hold a Kingdoms installation.");
-    if (!move_into_place(staging, destination, planned, error))
+    if (!copy_kingdoms_players(source.disk_root(), destination, &error) ||
+        !move_into_place(staging, destination, planned, error))
         return fail(std::move(error));
     copied = std::move(planned);
     return result;
