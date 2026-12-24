@@ -8,6 +8,7 @@
 #include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "lan.hpp"
 #include "loopback_address.hpp"
+#include "menu_play.hpp"
 #include "runtime.hpp"
 #include "runtime_calls.hpp"
 #include "unit_ceiling.hpp"
@@ -2319,24 +2320,23 @@ constexpr FootStep foot_steps[]{
 };
 
 /// The foot of each screen says what the original game's says from its first picture on.
-void feet_match(const fs::path& folder) {
-    Runtime game;
-    game.folder = folder;
-    game.headless = game.skip_intro = game.cinema.muted = true;
-    auto hooks = game.game_hooks();
-    if (!hooks.create(hooks.context) || !game.frame) {
+void feet_match() {
+    MenuPlay play;
+    auto& game = play.run;
+    if (!play.hooks.create(&game) || !game.frame) {
         OA_CHECK(false);
         return;
     }
     bind_lan(game);
+    // Deliver each event separately so a stationary press needs no preceding move.
     const auto send = [&](const MenuEvent& event) {
         game.cinema.input.push_back(event);
-        OA_CHECK(hooks.receive_input(hooks.context));
+        OA_CHECK(play.hooks.receive_input(&game));
     };
     for (const auto& step : foot_steps) {
         const auto [x, y] = step.button;
         if (step.button == escape_pressed)
-            send({Kind::key, 0, 0, menu_keys::escape});
+            play.key(menu_keys::escape);
         else {
             if (x != game.menu->pointer_x() || y != game.menu->pointer_y())
                 send({Kind::move, x, y});
@@ -3414,7 +3414,7 @@ int main(int argc, char** argv) {
     network_room(folder, false, true);
     room_pictures_match(folder);
     skirmish_pictures_match(folder);
-    feet_match(folder);
+    feet_match();
     map_box_and_war_room_match(folder);
     rejection_is_asked(folder);
     rooms_read_in_every_language(folder);
