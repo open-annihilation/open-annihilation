@@ -22,6 +22,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -280,6 +281,38 @@ void order_marks_are_placed() {
     outline.submit = hooks.submit;
     view::render_draw_clipped_beam(frame, order, point, 511, 431, outline);
     OA_CHECK(places.lines == 16);
+
+    // A turned view shows the map past the window, and the box keeps its
+    // corners there: two of its sides reach the orders' own two points.
+    static std::array<int32_t, 4> reach{};
+    outline.submit = [](void* context, oa_ref32, uint32_t, std::span<const HandlerVertex> drawn) {
+        reach = {
+            std::numeric_limits<int32_t>::max(),
+            std::numeric_limits<int32_t>::max(),
+            std::numeric_limits<int32_t>::min(),
+            std::numeric_limits<int32_t>::min()
+        };
+        for (const auto& vertex : drawn) {
+            reach[0] = std::min(reach[0], static_cast<int32_t>(vertex.x));
+            reach[1] = std::min(reach[1], static_cast<int32_t>(vertex.y));
+            reach[2] = std::max(reach[2], static_cast<int32_t>(vertex.x));
+            reach[3] = std::max(reach[3], static_cast<int32_t>(vertex.y));
+        }
+        Places::of(context).draw(drawn);
+    };
+    places.lines = 0;
+    order.span_a = middle.x - 700 * fixed;
+    order.span_d = middle.x + 700 * fixed;
+    outline.whole = true;
+    view::render_draw_clipped_beam(frame, order, point, 511, 431, outline);
+    OA_CHECK(places.lines == 16);
+    const auto first =
+        view::project_world_point(*match.game, {order.span_a, order.span_b, order.span_c});
+    const auto last =
+        view::project_world_point(*match.game, {order.span_d, order.span_e, order.span_f});
+    OA_CHECK(first.x < 0 && last.x > 511);
+    OA_CHECK(reach[0] == first.x && reach[2] == last.x);
+    OA_CHECK(reach[1] == std::min(first.y, last.y) && reach[3] == std::max(first.y, last.y));
 
     // A move order's cursor stands at its target, and the pips on the way.
     places.pictures = 0;

@@ -332,6 +332,9 @@ struct OutlineHooks {
     void (*submit)(
         void*, oa_ref32 backend, uint32_t primitive, std::span<const core::HandlerVertex> vertices
     ){};
+    /// The box keeps its corners past the window's edges, for a turned view,
+    /// which shows the map there too.
+    bool whole{};
 };
 
 /// Four sides with two pairs of vertices each.

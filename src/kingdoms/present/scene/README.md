@@ -22,7 +22,7 @@ Target `oa-kingdoms-present-scene`, umbrella header `oa/kingdoms/present/scene.h
 
 A picture is recorded a leaf at a time, by the same walk that draws it (`core::ui_hud_draw_scene_node`), so the frame holds the blend that walk settled on for each leaf. The match keeps a `LeafPicture` for each at a fixed address, and `SpriteDraw::key` is that address.
 
-A line or a point keeps the mark of its colour's highest bit. The device draws no point without the mark, and tests a point against the clip before it drops the fraction of its place, so the recorder does both.
+A line or a point keeps the mark of its colour's highest bit. The device draws no point without the mark, and tests a point against the clip before it drops the fraction of its place, so the recorder does both. A batch comes in map pixels from the camera. A line stays in them as the shared record's `selection_line`, which a backend draws at the view's scale; the squares of points and the path points of rings and bolts are frame pixels, so the recorder writes them at that scale.
 
 The effects both games draw go to the frame through the shared effect draws (`oa::present::effects::dispatch_effects`, `src/present/effects-shared/README.md`), so one function writes a puff of smoke, a flame, an explosion or a wake pixel for either game. A picture whose `SpriteRequest` says `effect` hands each leaf over with the mix the walk settled on: a half mix, a fade, or a copy. A point the device would draw is handed over as a square of one pixel, and the frame keeps its place in the world beside it (`spatial_particles`), which the visit passes to `record_lines`.
 

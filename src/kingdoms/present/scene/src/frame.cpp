@@ -9,7 +9,9 @@
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/present/effects_shared/effects.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 
 namespace oa::kingdoms::present::scene {
@@ -45,6 +47,27 @@ oa::present::scene::Rgb ink(uint32_t colour) noexcept {
     );
 }
 
+/// Returns the frame pixel that shows the middle of a map pixel at the view's scale.
+///
+/// @param frame the frame, whose view holds the scale
+/// @param place the map pixel, counted from the camera
+FramePoint shown_at(const KingdomsFrame& frame, FramePoint place) noexcept {
+    const double scale = frame.view.scale;
+    if (scale == 1.0)
+        return place;
+    constexpr double middle = 0.5;
+    const auto shown = [&](int32_t pixel) {
+        return truncate_low32(std::floor((pixel + middle) * scale));
+    };
+    return {shown(place.x), shown(place.y)};
+}
+
+/// Returns the first frame pixel of a map pixel at the view's scale.
+int32_t first_shown(const KingdomsFrame& frame, int32_t pixel) noexcept {
+    const double scale = frame.view.scale;
+    return scale == 1.0 ? pixel : truncate_low32(std::floor(pixel * scale));
+}
+
 /// Turns map pixels into the shared record's 16.16 with 32-bit wrap.
 int32_t fixed(int32_t pixels) noexcept {
     return static_cast<int32_t>(static_cast<uint32_t>(pixels) << fixed_bits);
@@ -69,17 +92,17 @@ void record_point(
         return;
     oa::present::effects::EffectItem pixel{};
     pixel.kind = oa::present::effects::EffectKind::pixel;
-    pixel.left = truncate_low32(x);
-    pixel.top = truncate_low32(y);
-    pixel.right = pixel.left + 1;
-    pixel.bottom = pixel.top + 1;
+    const int32_t column = truncate_low32(x);
+    const int32_t row = truncate_low32(y);
+    pixel.left = first_shown(frame, column);
+    pixel.top = first_shown(frame, row);
+    pixel.right = std::max(pixel.left + 1, first_shown(frame, column + 1));
+    pixel.bottom = std::max(pixel.top + 1, first_shown(frame, row + 1));
     pixel.color = ink(vertex.colour);
     if (place) {
         pixel.world = map_place(*place);
     } else {
-        pixel.world = {
-            fixed(pixel.left + frame.view.camera_x), 0, fixed(pixel.top + frame.view.camera_y)
-        };
+        pixel.world = {fixed(column + frame.view.camera_x), 0, fixed(row + frame.view.camera_y)};
         ++frame.unplaced_points;
     }
     // The colour is the device's own, and the device draws a point only with its mark.
@@ -88,7 +111,9 @@ void record_point(
     oa::present::effects::dispatch_effects(frame, {&pixel, 1}, tables);
 }
 
-/// A line takes the colour of the end it arrives at.
+/// A line takes the colour of the end it arrives at. Its ends are map pixels
+/// from the camera, as a selection box's are, which every backend draws at the
+/// view's scale.
 void record_line(
     KingdomsFrame& frame,
     std::span<const core::HandlerVertex, 2> ends,
@@ -106,10 +131,10 @@ void record_line(
     };
     if (!places.empty())
         line.world = {map_place(places[0]), map_place(places[1])};
-    append(frame, DrawKind::line, frame.lines, line);
+    append(frame, DrawKind::selection_line, frame.lines, line);
 }
 
-/// The frame pixel a vertex is drawn at.
+/// The map pixel a vertex is drawn at, counted from the camera.
 FramePoint pixel(const core::HandlerVertex& vertex) noexcept {
     return {truncate_low32(vertex.x), truncate_low32(vertex.y)};
 }
@@ -120,7 +145,7 @@ bool marked(const core::HandlerVertex& vertex) noexcept {
 
 /// Appends a point of a ring or a bolt.
 ///
-/// @param place the frame pixel it is drawn at
+/// @param place the map pixel it is drawn at, counted from the camera
 /// @param places where the batch's vertices are in the world, or none
 /// @param vertex its vertex in the batch. One with no place lies on the map
 ///     pixel it shows over; the sums wrap, as the frame's places do
@@ -131,7 +156,7 @@ void append_path_point(
     std::size_t vertex
 ) {
     if (vertex < places.size()) {
-        frame.path_points.push_back({place, map_place(places[vertex])});
+        frame.path_points.push_back({shown_at(frame, place), map_place(places[vertex])});
         return;
     }
     const auto on_map = [](int32_t shown, int32_t camera) {
@@ -140,7 +165,8 @@ void append_path_point(
     };
     const auto& view = frame.view;
     frame.path_points.push_back(
-        {place, {on_map(place.x, view.camera_x), 0, on_map(place.y, view.camera_y)}}
+        {shown_at(frame, place),
+         {on_map(place.x, view.camera_x), 0, on_map(place.y, view.camera_y)}}
     );
     ++frame.unplaced_points;
 }
@@ -391,7 +417,8 @@ bool record_bolt_step(
     if (!frame.bolts.empty() && frame.draws.back().kind == DrawKind::bolt) {
         auto& last = frame.bolts.back();
         const auto& end = frame.path_points.back().place;
-        if (end.x == from.x && end.y == from.y && last.inner == step.inner &&
+        const auto start = shown_at(frame, from);
+        if (end.x == start.x && end.y == start.y && last.inner == step.inner &&
             last.middle == step.middle && last.outer == step.outer && last.marked == step.marked) {
             append_path_point(frame, to, places, 1);
             ++last.count;

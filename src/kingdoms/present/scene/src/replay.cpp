@@ -325,6 +325,7 @@ void replay_draws(
             device.sprite(frame.sprites[draw.index], draw.kind == DrawKind::blended_sprite);
             break;
         case DrawKind::line:
+        case DrawKind::selection_line:
             if (tracer) {
                 BlendMap::Pixel under{};
                 under.line = true;

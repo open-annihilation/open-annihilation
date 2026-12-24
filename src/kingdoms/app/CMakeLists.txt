@@ -1551,6 +1551,15 @@ Ticks run: 3000 of 3000.
         set_tests_properties(native-kingdoms-camera-${renderer} PROPERTIES TIMEOUT 600)
       endif()
     endforeach()
+    # The marks of units and orders stay in place in a zoomed or turned view, in each renderer.
+    foreach(renderer IN ITEMS software hardware-2d full-3d)
+      oa_add_kingdoms_native_check(native-kingdoms-zoom-marks-${renderer} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_zoom_marks.py" ${renderer}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+      if(TEST native-kingdoms-zoom-marks-${renderer})
+        set_tests_properties(native-kingdoms-zoom-marks-${renderer} PROPERTIES TIMEOUT 600 PROCESSORS 6)
+      endif()
+    endforeach()
     # Escape takes back an order, then the selection, then opens the menu.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-escape ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_key_families.py" --escape

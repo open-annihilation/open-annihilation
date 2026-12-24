@@ -40,6 +40,14 @@ Setup& preview_match(void* context) {
     return display_match(static_cast<ui::hud::BattleView*>(context)->hooks.context);
 }
 
+/// Tests a map point against the view that is drawn, turned or from above.
+int32_t mark_in_view(void* owner, const sim::map::CellPoint& point) {
+    auto& state = match(owner);
+    present::core::PicturePoint at{};
+    return state.turned_reach ? turned_place(state, point, at)
+                              : present::view::console_test_point_in_view(state.game, point);
+}
+
 /// The services the marks of queued orders draw with, over the match's records.
 ui::hud::MarkView order_mark_view(Setup& active) {
     const auto& box = drawn_area(active);
@@ -47,12 +55,7 @@ ui::hud::MarkView order_mark_view(Setup& active) {
     ui::hud::MarkView view{active.game, active.battle.plots, {box.x1, box.y1, box.x2, box.y2}};
     auto& hooks = view.hooks;
     hooks.context = &active;
-    hooks.visible = [](void* owner, const sim::map::CellPoint& point) -> int32_t {
-        auto& state = match(owner);
-        present::core::PicturePoint at{};
-        return state.turned_reach ? turned_place(state, point, at)
-                                  : present::view::console_test_point_in_view(state.game, point);
-    };
+    hooks.visible = mark_in_view;
     hooks.kind_flags = [](void* owner, uint8_t kind) {
         return ui::console::sim_named_record_at(match(owner).labels, kind).options;
     };
@@ -317,9 +320,8 @@ void bind_order_marks(Setup& active) {
 
     auto& outline = scene.outline;
     outline.context = &active;
-    outline.visible = [](void* owner, const sim::map::CellPoint& point) -> int32_t {
-        return present::view::console_test_point_in_view(match(owner).game, point);
-    };
+    outline.visible = mark_in_view;
+    outline.whole = active.turned_reach.has_value();
     outline.unit = [](void* owner, oa_ref32 ref) -> const KingdomsUnit& {
         return *match(owner).pieces.hooks.unit_for_ref(owner, ref);
     };

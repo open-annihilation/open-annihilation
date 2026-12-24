@@ -198,9 +198,13 @@ void fill_view(
 /// spots they leave): the shared effect draws append its square and, beside
 /// it, its place in the world.
 ///
+/// A line is recorded as a selection box's is (DrawKind::selection_line), in
+/// map pixels, which a backend draws at the view's scale. A point's square is
+/// recorded at that scale, and so are the path points of a ring or a bolt.
+///
 /// @param[in,out] frame the frame
 /// @param primitive 1 for points, 2 for pairs, 3 for a strip; any other draws nothing
-/// @param vertices places in frame pixels and colours; an odd pair's last point is left out
+/// @param vertices map pixels from the camera, and colours; an odd pair's last point is left out
 /// @param places where each vertex is in the world, 16.16, in the order of `vertices`. A
 ///     point past the end of them lies on the map's floor under its pixel, and a line has
 ///     no place in the world unless both its ends have one.
@@ -220,7 +224,7 @@ void record_lines(
 ///
 /// @param[in,out] frame the frame
 /// @param primitive 2 for pairs, 3 for a strip
-/// @param vertices places in frame pixels and colours; an odd pair's last point is left out
+/// @param vertices map pixels from the camera, and colours; an odd pair's last point is left out
 /// @param places where each vertex is in the world, 16.16, in the order of `vertices`
 /// @return false for any other primitive, which records nothing
 bool record_ring(
@@ -239,7 +243,7 @@ bool record_ring(
 ///
 /// @param[in,out] frame the frame
 /// @param primitive 2 for pairs, the only primitive a step is drawn with
-/// @param vertices the batch's points in frame pixels, with their colours
+/// @param vertices the batch's points in map pixels from the camera, with their colours
 /// @param places where each vertex is in the world, 16.16, in the order of `vertices`
 /// @return false for a batch that is not such a step, which records nothing
 bool record_bolt_step(

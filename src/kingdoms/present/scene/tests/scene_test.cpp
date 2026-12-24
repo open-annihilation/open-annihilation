@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -1571,6 +1572,57 @@ void check_places() {
     OA_CHECK(frame.unplaced_points == 4);
 }
 
+/// At a view's scale a line stays in map pixels, which a backend scales, and a
+/// ring's, a bolt's and a point's pixels lie inside the map pixels they show.
+void check_scaled_marks() {
+    using namespace oa::present::scene;
+    constexpr uint32_t marked = 0xff00ff00;
+    const std::array<core::HandlerVertex, 2> ends{{
+        {10, 20, 0, 1, marked, 0, 0, 0},
+        {31, 5, 0, 1, marked, 0, 0, 0},
+    }};
+    for (const float scale : {0.5F, 1.0F, 1.5F, 3.0F}) {
+        const auto inside = [scale](int32_t shown, float pixel) {
+            const auto at = static_cast<float>(shown) + 0.5F;
+            const float room = std::max(0.0F, (1.0F - scale) / 2);
+            return at >= pixel * scale - room && at <= (pixel + 1) * scale + room;
+        };
+        scene::KingdomsFrame frame;
+        const KingdomsGame game{};
+        scene::fill_view(frame, game, 64, 64, {0, 0, 64, 64}, scale);
+        scene::record_lines(frame, 2, ends);
+        OA_CHECK(all_of_kind(frame, DrawKind::selection_line) && frame.lines.size() == 1);
+        OA_CHECK(frame.lines[0].x0 == 10 && frame.lines[0].y0 == 20);
+        OA_CHECK(frame.lines[0].x1 == 31 && frame.lines[0].y1 == 5);
+        OA_CHECK(scene::record_ring(frame, 2, ends) && frame.path_points.size() == 2);
+        for (std::size_t at = 0; at < ends.size(); ++at) {
+            const auto& place = frame.path_points[at].place;
+            OA_CHECK(inside(place.x, ends[at].x) && inside(place.y, ends[at].y));
+        }
+        scene::record_lines(frame, 1, ends);
+        OA_CHECK(frame.squares.size() == 2);
+        for (std::size_t at = 0; at < std::min(ends.size(), frame.squares.size()); ++at) {
+            const auto& square = frame.squares[at];
+            OA_CHECK(square.left == static_cast<int32_t>(std::floor(ends[at].x * scale)));
+            OA_CHECK(square.top == static_cast<int32_t>(std::floor(ends[at].y * scale)));
+            OA_CHECK(square.right > square.left && square.bottom > square.top);
+        }
+        // Two steps, the second from where the first ends, are one bolt.
+        constexpr std::array<float, 5> beside{0, 1, -1, 2, -2};
+        scene::clear_frame(frame);
+        for (const float from : {4.0F, 12.0F}) {
+            std::array<core::HandlerVertex, 10> step{};
+            for (std::size_t at = 0; at < step.size(); ++at)
+                step[at] = {
+                    from + (at % 2 == 0 ? 0.0F : 8.0F), 9 + beside[at / 2], 0, 1, marked, 0, 0, 0
+                };
+            OA_CHECK(scene::record_bolt_step(frame, 2, step));
+        }
+        OA_CHECK(frame.bolts.size() == 1 && frame.path_points.size() == 3);
+        OA_CHECK(inside(frame.path_points.back().place.x, 20));
+    }
+}
+
 /// A model shows the pieces of the layers the device draws.
 void check_mesh_layers() {
     using namespace oa::present::scene;
@@ -1803,6 +1855,7 @@ int main() {
     check_shadows();
     check_shimmers();
     check_places();
+    check_scaled_marks();
     check_mesh_layers();
     check_pack_draws();
     return oa::test::check_exit_status();

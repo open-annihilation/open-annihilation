@@ -18,11 +18,14 @@
 #include <bit>
 #include <cstddef>
 #include <cstring>
+#include <limits>
+#include <span>
 #include <string>
 #include <utility>
 
 namespace oa::kingdoms::present::view {
 using oa::base::game_math::wrap_add;
+using oa::base::game_math::wrap_sub;
 
 namespace {
 
@@ -582,8 +585,24 @@ void render_draw_clipped_beam(
     const auto backend = lock.device;
     require_hook(hooks.state, "state", not_implemented)(hooks.context, backend, outline_mode, 0);
     OutlineVertices vertices{};
-    const auto lines =
-        clipped_outline({start.x, start.y, finish.x, finish.y}, width, height, ink, ink, vertices);
+    core::PictureRect box{start.x, start.y, finish.x, finish.y};
+    core::PicturePoint corner{};
+    if (hooks.whole) {
+        // The outline is worked out about the box's own corner, so no edge cuts it.
+        corner = {std::min(start.x, finish.x), std::min(start.y, finish.y)};
+        box = {
+            wrap_sub(start.x, corner.x),
+            wrap_sub(start.y, corner.y),
+            wrap_sub(finish.x, corner.x),
+            wrap_sub(finish.y, corner.y)
+        };
+        width = height = std::numeric_limits<int32_t>::max();
+    }
+    const auto lines = clipped_outline(box, width, height, ink, ink, vertices);
+    for (auto& vertex : std::span(vertices).first(lines.size())) {
+        vertex.x += static_cast<float>(corner.x);
+        vertex.y += static_cast<float>(corner.y);
+    }
     if (!lines.empty() && draw.places) {
         // The box lies level, half way up between the two points.
         std::array<CellPoint, std::tuple_size_v<OutlineVertices>> places{};
