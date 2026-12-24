@@ -442,15 +442,13 @@ present::core::HandlerDrawHooks MatchSoftware::drawing() {
                     int32_t primitive,
                     std::span<const KingdomsDrawVertex> vertices) {
         auto& active = display(context, device);
-        constexpr int32_t points = 1;
         if (active.recording)
             present::scene::record_lines(
                 active.world, primitive, vertices, active.places_of(vertices.size())
             );
-        active.placed.clear();
-        // A card's picture from above leaves points to the desktop layer over it.
-        if (!active.recording || (active.for_card && !active.aim && primitive == points))
+        else
             active.backend.draw_batch(primitive, vertices, static_cast<int32_t>(vertices.size()));
+        active.placed.clear();
     };
     draw.places = [](void* context, std::span<const KingdomsPoint> points) {
         screen(context).note_places(points);

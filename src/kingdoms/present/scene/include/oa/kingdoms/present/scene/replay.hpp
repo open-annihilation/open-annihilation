@@ -95,12 +95,14 @@ void replay_draws(
 /// @param[in,out] backend the device
 /// @param pictures the match's textures
 /// @param pack as replay_draws takes it
+/// @param[in,out] map receives the pixel blends for a renderer comparison, or null
 void replay_pending(
     const KingdomsFrame& frame,
     ReplayMark& mark,
     core::SoftwareBackend& backend,
     const DevicePictures& pictures,
-    const PackDraws* pack = nullptr
+    const PackDraws* pack = nullptr,
+    BlendMap* map = nullptr
 );
 
 } // namespace oa::kingdoms::present::scene

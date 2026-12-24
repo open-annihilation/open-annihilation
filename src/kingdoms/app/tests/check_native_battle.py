@@ -97,8 +97,8 @@ def circle_frame(scene, setup, facts):
         display = dict(moves=[*orders, retreat])
         if scene.endswith("-close"):
             display.update(view_unit=54 if won else 277)
-            frame = ("0776d47a960c5df33f4a42d4547a723928e5d5d682ac9c999fe63e15a3cf8ded" if won else
-                     "bf0e17d3d4df32dd38ffb0973d70c39f2a67f7a0e67477fa656ee1934e796639")
+            frame = ("d5799471ae974f6619930690b3cf12a8dfad082187afcdf6b00708a412c1f60f" if won else
+                     "3a21aebc80458be3a7497b86632e5acf42432b3bebaf20edf9f003ff59e29a82")
         # The result is after the old yard. Keep the retreat inside the requested
         # match so the stop is the end of the wait under the word, not the clock.
         return ticks, 8000, display, frame, trace
@@ -221,7 +221,7 @@ def main(scene, setup, renderer, comparison, *args):
                 # The same encounter later: every drop has landed by tick 260,
                 # and the zombie's blood lies on the ground as 49 spots.
                 ticks = 260
-                frame = "bd7fe2c9be4a5f0d333b9ce3a1669a40acb9dc34f765e66e78cd5bf1e448e0db"
+                frame = "bc4fedd26df620058bca19f00e2ea7d904d382197618c084ad5182562777ab33"
                 trace = "cb2560cdbc02c741be92e9511b10db52942188aa9e29beab6c4395e6687ce7e7"
                 facts += ["Tick 200: state ce08f2e6, units 62, players 3, projectiles 7",
                           "Blood drawn: 0 drops, 49 ground spots."]
@@ -243,7 +243,7 @@ def main(scene, setup, renderer, comparison, *args):
             elif scene == "darien-death":
                 moves = [(1, 72, 81, 156)]
                 ticks = 250
-                frame = "9a4e0b414fa194a63dcb8550a2eac4a52f8b1059fa625fe5373465411db9c2c7"
+                frame = "dc5437d2f2323f3a8374c8a223542885963a1518f94e23327229676c636ab48d"
                 trace = "5ab4fe34392733f529ee17ab12bd52bd79488552b57e76a9e07134cbe9a3b305"
                 facts += ["Tick 200: state 2d9d1556, units 62, players 3, projectiles 7",
                           "Feature model 63 at 232,213 layers 182,188..246,227 empty shadow none",
@@ -252,7 +252,7 @@ def main(scene, setup, renderer, comparison, *args):
             elif scene == "darien-wreck":
                 moves = [(1, 72, 81, 156)]
                 ticks = 280
-                frame = "db9dc6e0f6ebaa04fe1b2c8a2bb7ffb4e944ea2589ccf3afd4ac5a12051414c6"
+                frame = "46c97ca65a8e18308506fb4a7f2a29b8e99e0dd6bf9627f5ee59aafacfb647a3"
                 trace = "030c1abba7813bfde8e55a0b652244c993f2af14b6b36477278cf6b260d45f4a"
                 facts += ["Tick 200: state 2d9d1556, units 62, players 3, projectiles 7",
                           "Feature model 63 at 232,213 layers 182,188..246,227 empty shadow none",

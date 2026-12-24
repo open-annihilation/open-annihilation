@@ -926,6 +926,20 @@ void check_batches() {
         OA_CHECK(particles.size() == squares.size());
         OA_CHECK(c.mode == points || squares.empty());
         OA_CHECK(squares.empty() == (c.mode != points || c.change_count == 0));
+        if (c.mode == points) {
+            // A drop covers every earlier blend at just the pixel it writes.
+            scene::BlendMap mixes(columns, rows);
+            for (auto& pixel : mixes.pixels)
+                pixel.half = 1;
+            scene::replay_draws(
+                device.draws, 0, device.draws.draws.size(), device.backend, {}, &mixes
+            );
+            std::vector<bool> written(mixes.pixels.size());
+            for (uint32_t i = 0; i < c.change_count; ++i)
+                written[scene_batch_changes[c.first_change + i].offset / sizeof(uint16_t)] = true;
+            for (std::size_t i = 0; i < mixes.pixels.size(); ++i)
+                OA_CHECK(mixes.pixels[i].half == (written[i] ? 0 : 1));
+        }
         int32_t last = -1;
         for (std::size_t i = 0; i < squares.size() && i < particles.size(); ++i) {
             const auto& place = particles[i].position;

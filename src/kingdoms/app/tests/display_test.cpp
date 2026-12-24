@@ -7911,17 +7911,28 @@ void check_walk(
     OA_CHECK(at(2, 11) == 0x2222);
     OA_CHECK((at(10, 11) & 0x7fff) < 0x2222);
 
-    // A picture of the frame is made later: a point is on the desktop layer over it already.
-    const std::array<present::core::HandlerVertex, 1> drop{{{7, 9, 0, 1, 0xffffffffu, 0, 0, 0}}};
+    // Ground spots lie under the next picture. A drop drawn after it stays visible.
+    // The red and the covering grey are the colours at Kaf's Pit on tick 296.
+    constexpr uint32_t blood = 0xffff0000u;
+    const std::array<present::core::HandlerVertex, 2> spots{
+        {{6, 9, 0, 1, blood, 0, 0, 0}, {7, 9, 0, 1, blood, 0, 0, 0}}
+    };
+    const std::array<present::core::HandlerVertex, 1> drop{{{8, 9, 0, 1, blood, 0, 0, 0}}};
     constexpr int32_t points = 1;
     display.begin_picture(true);
     h.clip(h.context, device, {0, 0, 36, 32});
     const auto draw = display.drawing();
+    draw.lines(draw.context, device, points, spots);
+    display.draw_animation(cel, {.at = {7, 9}}, oa::present::PictureUse::effect);
     draw.lines(draw.context, device, points, drop);
     draw.lines(draw.context, device, pairs, line);
-    OA_CHECK(at(7, 9) == 0xffff && at(10, 10) == 0);
-    OA_CHECK(display.world.squares.size() == 1 && display.world.lines.size() == 1);
+    OA_CHECK(at(7, 9) == 0 && at(10, 10) == 0);
+    OA_CHECK(display.world.squares.size() == 3 && display.world.lines.size() == 1);
     h.reset(h.context, device);
+    app::GroundPicture picture{};
+    std::ostringstream report;
+    display.present(picture, view, report);
+    OA_CHECK(at(6, 9) == 0xfc00 && at(7, 9) == 0x4210 && at(8, 9) == 0xfc00);
     display.for_card = false;
 
     // Without a walk a draw reaches the display at once.

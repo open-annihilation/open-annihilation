@@ -558,13 +558,13 @@ FRAMES = {
     # north past the site, the whole wreck in his view from about tick 6500
     # to 6650, and comes back to stand by it from about tick 12750: at tick
     # 12950 it is whole inside his view again.
-    "siege": (5600, 74, "595f41c80c5d63a8eb1105588993753f51e9dcf2b99348818d05d4fee8be4c25",
+    "siege": (5600, 74, "c6507b1026a8bbf89ebcb3d517952c6c40dc4f774cc536e00f6952b1bbd7306e",
               "dff4bf31fb90c56e2aee3061a0763d6b3d9e4ccc3cab130ce6f8da6c2f84772e"),
     "duel": (6439, 277, "64f5c8ce9982e2045cca9e79723e0e0046a813fa7bb9728cf84d073bdb584a24",
              "0c48d12bba943ee0e6b30da90706be13a22ca40b881e155ed40fbb56677f6be9"),
-    "remains": (6447, 277, "74823cb60850df543585f655a1fb73d0b0733d0edb9e6f992e2967a34a54c157",
+    "remains": (6447, 277, "9545799053fd616d1b5f11616d160dba15b5e9a7f5dd16abce5bae501c2cc3b0",
                 "7adfd8a80e2f9afc92ca2d2e56bf49bd00de2b2137aa5585c4b81f49fb869ad6"),
-    "ruins": (12950, 277, "a0e1f89c5a5f1882643dae5922a148c712f9189e3715d5383a266e3e66653731",
+    "ruins": (12950, 277, "945a18f6faa4edb542cf4a3f8cbe6d8531c29af7255f8d232f121cb3ec9deab4",
               "d8ef865f335673135475323b512bb1ccc5c0198b5e8553429f7ca448c21f5f1e"),
     # The king, beside his tower at (161, 62) and stepped to (149, 47),
     # drops the enemy monarch at tick 6000. The picture is the last under the word.

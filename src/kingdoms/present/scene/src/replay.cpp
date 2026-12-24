@@ -335,9 +335,20 @@ void replay_draws(
             }
             device.line(frame.lines[draw.index]);
             break;
-        case DrawKind::pixel_square:
-            device.point(frame.squares[draw.index]);
+        case DrawKind::pixel_square: {
+            const auto& point = frame.squares[draw.index];
+            device.point(point);
+            // An opaque point replaces all earlier blends at its one pixel.
+            const auto& clip = backend.frame;
+            if (map && point.marked && point.left >= clip.clip_left() &&
+                point.left < clip.clip_right() && point.top >= clip.clip_top() &&
+                point.top < clip.clip_bottom()) {
+                const auto row =
+                    static_cast<std::size_t>(point.top) * static_cast<std::size_t>(map->width);
+                map->pixels[row + static_cast<std::size_t>(point.left)] = {};
+            }
             break;
+        }
         case DrawKind::model:
         case DrawKind::model_shadow: {
             // The device draws a model's rectangles instead, but a pack's
@@ -391,15 +402,16 @@ void replay_pending(
     ReplayMark& mark,
     core::SoftwareBackend& backend,
     const DevicePictures& pictures,
-    const PackDraws* pack
+    const PackDraws* pack,
+    BlendMap* map
 ) {
     const auto rest = [&](const std::vector<DeviceQuad>& list, std::size_t& drawn) {
-        replay_quads(std::span(list).subspan(drawn), backend, pictures);
+        replay_quads(std::span(list).subspan(drawn), backend, pictures, map);
         drawn = list.size();
     };
     const auto until = [&](std::size_t end) {
         if (mark.draws < end) {
-            replay_draws(frame, mark.draws, end, backend, pictures, nullptr, pack);
+            replay_draws(frame, mark.draws, end, backend, pictures, map, pack);
             mark.draws = end;
         }
     };

@@ -2785,7 +2785,7 @@ Renderer ladder: full-3d, 0 pixels outside the blend rule.
 Ticks run: 3141 of 3141.
 ]==])
     oa_skirmish_frame_check("Inner Circle" hit 3141
-      741aae998c11d0247efbed06a01993912976abb248e8c70b82decece1b7880dd
+      b5064f154f8c96d22384bb07f181f55f60c883d9ed361a563a0f952ca7e5ea56
       26369156c191865f17f0ed065fa5020b7a8dc4d19bc3eef7b1986cd0163ea083
       hit --input-events "${oa_setup_path}-flight.json")
 
@@ -2990,7 +2990,7 @@ Ticks run: 1470 of 1470.
       "Mixed shroud cells: 32.\n"
       "Ticks run: 3700 of 3700.\n")
     oa_skirmish_frame_check("Inner Circle" fire 3700
-      94139cad6eb6a26e01544d8fbe7b8d8f1982c5acc397c3e4c67c055b6b5beeea
+      9d28a43833b219c562a9d64a0b4a5e6556707cae917d7ab0cbea4346c86398a5
       cc4edd4382cc64d35538a9e6a8b543e7f389ac5e87f6201042c1157d4d87da2c
       fire --input-events "${oa_setup_path}-fire.json")
 
@@ -3064,7 +3064,7 @@ Ticks run: 1470 of 1470.
       "Mixed shroud cells: 27.\n"
       "Ticks run: 6300 of 6300.\n")
     oa_skirmish_frame_check("Inner Circle" gate 6300
-      0c10cb73efe0d934389e22b6a518ca7d81d843f056b5c897811600386619b90e
+      403a64826e75ae9e387a734c2784f65d23fe7b1f6fc4f03a8252d859259f6aec
       22f47c9e3f9135e06467f034684858b801bd1284a9ff2f53cca1f98dc9947bc0
       gate --input-events "${oa_setup_path}-gate.json")
 

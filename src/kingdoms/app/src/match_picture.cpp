@@ -37,7 +37,6 @@
 namespace oa::kingdoms::app {
 namespace {
 
-using oa::present::scene::DrawKind;
 using oa::ui::engine_settings::Renderer;
 
 /// Returns the frame's sample for a window's pixel.
@@ -207,40 +206,6 @@ expanded(const present::surface::Frame& frame, oa::app::FramePixelFormat shown) 
         nullptr
     );
     return pixels;
-}
-
-/// Draws a recorded battlefield on another display of the same size, all but
-/// the points, which the desktop over the battlefield holds already.
-///
-/// @param source the display that recorded it, whose textures it is drawn with
-/// @param[in,out] target takes the picture
-/// @param map takes what was mixed on each pixel, or null
-void draw_battlefield(MatchSoftware& source, MatchSoftware& target, present::scene::BlendMap* map) {
-    const auto& world = source.world;
-    const auto pictures = source.device_pictures();
-    const auto points = [&](std::size_t draw) {
-        return world.draws[draw].kind == DrawKind::pixel_square;
-    };
-    const auto draw = [&](std::size_t first, std::size_t last) {
-        while (first < last) {
-            if (points(first)) {
-                ++first;
-                continue;
-            }
-            auto end = first + 1;
-            while (end < last && !points(end))
-                ++end;
-            present::scene::replay_draws(
-                world, first, end, target.backend, pictures, map, source.pack
-            );
-            first = end;
-        }
-    };
-    const auto fog = std::min(world.fog_start, world.draws.size());
-    present::scene::replay_quads(world.ground, target.backend, pictures, map);
-    draw(0, fog);
-    present::scene::replay_quads(world.shroud, target.backend, pictures, map);
-    draw(fog, world.draws.size());
 }
 
 /// Counts what the walk recorded without a place on the map; nothing where it
@@ -582,7 +547,9 @@ void MatchSoftware::present(
     MatchSoftware device(frame.width(), frame.height(), backend.hooks.pixels);
     device.frame.set_clip(0, 0, field.width, field.height);
     device.backend.fast_fill = backend.fast_fill;
-    draw_battlefield(*this, device, map ? &*map : nullptr);
+    present::scene::replay_pending(
+        world, device.replayed, device.backend, device_pictures(), pack, map ? &*map : nullptr
+    );
     std::vector<uint16_t> words = desktop;
     lay_under([&](std::size_t i) { words[i] = device.frame.pixels()[i]; });
 
