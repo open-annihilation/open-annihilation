@@ -1109,7 +1109,6 @@ void load_selection() {
     }
 }
 
-/// The installed panel and the menu use the same desktop events and files.
 /// The text a control of the panel shows, empty without one.
 std::string label(const Widget& panel, std::string_view name) {
     for (const auto& w : panel.children)
@@ -1118,6 +1117,7 @@ std::string label(const Widget& panel, std::string_view name) {
     return {};
 }
 
+/// The installed panel and the menu use the same desktop events and files.
 void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
     namespace fs = std::filesystem;
     using Action = Chooser::Action;
