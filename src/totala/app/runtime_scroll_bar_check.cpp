@@ -48,9 +48,10 @@ constexpr int32_t kMapRows = 12;
 constexpr int32_t kMapBarLength = 183;
 constexpr int32_t kListKnobMargin = 3;
 constexpr int32_t kMinimumListKnob = 10;
-// NEWGAME.GUI's Missions list, 62 pixels high for any mission, holds 3 rows
-// once trimmed to 48, and MissionsKnob is 54 pixels long between its arrows.
-constexpr int32_t kMissionRows = 3;
+// NEWGAME.GUI's Missions list, 62 pixels high for any mission, is hidden as
+// the panel is first drawn, so it keeps that height and holds 4 rows.
+// MissionsKnob is 54 pixels long between its arrows.
+constexpr int32_t kMissionRows = 4;
 constexpr int32_t kMissionBarLength = 54;
 // NEWGAME.GUI's lists show rows of 15 pixels from 2 pixels below their top;
 // a press 7 pixels into a row lands in its middle.
@@ -590,7 +591,7 @@ void Runtime::check_scroll_bars() {
               << " maps scrolls with its knob and steps with Up and Down\n";
 
     // NEWGAME.GUI for any mission, drawn once its setup has placed and filled
-    // its lists: the Missions list shows 3 of the campaign's missions and
+    // its lists: the Missions list shows 4 of the campaign's missions and
     // MissionsKnob, bound between its arrows, scrolls them.
     load(Screen::any_mission);
     require(screen_ == Screen::any_mission, "Any Mission did not open NEWGAME.GUI");
@@ -612,7 +613,7 @@ void Runtime::check_scroll_bars() {
     require(
         mission_bar.knob_size == mission_knob &&
             mission_bar.range == kMissionBarLength - mission_knob - kListKnobMargin,
-        "MissionsKnob's knob is not 3/" + std::to_string(missions) + " of 51 pixels"
+        "MissionsKnob's knob is not 4/" + std::to_string(missions) + " of 51 pixels"
     );
     drag_check_knob("MissionsKnob", kMissionBarLength);
     rebuild_surface();
@@ -623,7 +624,10 @@ void Runtime::check_scroll_bars() {
     );
     const auto* missions_list = widget("Missions");
     require(missions_list != nullptr, "NEWGAME.GUI has no Missions list");
-    const Point last_row{missions_list->common.x + 20, missions_list->common.y + 2 + 2 * 15 + 7};
+    const Point last_row{
+        missions_list->common.x + 20,
+        missions_list->common.y + kListRowsTop + (kMissionRows - 1) * kListRowPitch + kListRowMiddle
+    };
     press(last_row);
     release(last_row);
     require(

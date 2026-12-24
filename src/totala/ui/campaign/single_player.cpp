@@ -431,6 +431,10 @@ void new_game_enter(CampaignSetup* setup, const FrontendHost* host, bool any_mis
             }
         }
     }
+    // The Campaign and Missions lists are still hidden here, so neither is
+    // trimmed: Any Mission's 62 pixels show four missions.
+    if (host != nullptr && host->first_draw != nullptr)
+        host->first_draw(host->context);
     if (host != nullptr && host->zero_sequence_origins != nullptr) {
         host->zero_sequence_origins(host->context, "Side0");
         host->zero_sequence_origins(host->context, "Side1");

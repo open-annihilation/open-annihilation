@@ -24,6 +24,7 @@
 #include "oa/present/palette_tables.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
+#include "oa/ui/frontend_multiplayer/get_map.hpp"
 #include "oa/ui/frontend_multiplayer/presence_card.hpp"
 #include "oa/ui/frontend_multiplayer/map_list.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
@@ -2320,6 +2321,69 @@ void check_bound_base_maps(Driver& d) {
     expect(
         mp::panel_text(*modal, "DESCRIPTION") == BoundBaseMaps::kDescription,
         "the selected map's description is the one the source supplied"
+    );
+}
+
+/// A new room starts on the first map found, as 3.1c's does, though its list
+/// is sorted by name and a pack map is listed ahead of it.
+void check_room_starts_on_first_map_found(Driver& d) {
+    struct Guard {
+        ~Guard() { mp::multiplayer_bind_map_source({}); }
+    } guard;
+
+    struct FoundMaps {
+        static int32_t count(void*) { return 1; }
+
+        static bool at(void*, int32_t index, mp::LobbyPackMap* out) {
+            if (index != 0 || out == nullptr)
+                return false;
+            *out = {"acorn@sample-acorn", "Oaks", "16x16", 8, "Acorn"};
+            return true;
+        }
+
+        static bool prepare(void*, const char*, char*, std::size_t) { return true; }
+
+        static void release(void*) {}
+
+        static int32_t base_count(void*) { return 3; }
+
+        static bool base_at(void*, int32_t index, mp::LobbyPackMap* out) {
+            // The first has no map file, so the room cannot start on it.
+            static constexpr const char* names[] = {
+                "No Such Map", "Two Continents", BoundBaseMaps::kReal
+            };
+            if (out == nullptr || index < 0 || index >= 3)
+                return false;
+            *out = {names[index], "A map", "16x16", 8};
+            return true;
+        }
+    };
+
+    FoundMaps found;
+    mp::multiplayer_bind_map_source(
+        {&found,
+         FoundMaps::count,
+         FoundMaps::at,
+         FoundMaps::prepare,
+         FoundMaps::release,
+         FoundMaps::base_count,
+         FoundMaps::base_at}
+    );
+    mp::multiplayer_reset();
+    if (!host_battleroom(d, "First", "Host"))
+        return;
+    mp::BattleRoomMap room;
+    expect(
+        mp::multiplayer_battle_room_map(&room) && room.host_map == "Two Continents",
+        "the room starts on the first map found that it can read"
+    );
+    expect(d.click("MAP"), "Select Map opens on the found maps");
+    auto* modal = mp::multiplayer_modal();
+    auto* names = modal != nullptr ? mp::panel_control(*modal, "MAPNAMES") : nullptr;
+    expect(
+        names != nullptr && names->items.size() == 4 && names->list_selection == 3 &&
+            names->items[1] == BoundBaseMaps::kReal,
+        "the list is sorted, and its last row is the room's map"
     );
 }
 
@@ -4783,6 +4847,14 @@ int main() {
     expect(d.click("OK"), "restriction OK");
     expect(mp::multiplayer_modal_kind() == mp::ModalKind::none, "restriction panel closed");
 
+    // The room starts on the first map found, which may stand anywhere in the
+    // sorted list; the checks of the list below start from its first row.
+    {
+        const auto& maps = mp::multiplayer_lobby().maps;
+        expect(
+            maps.select(maps.context, maps.at(maps.context, 0)), "the list's first map is chosen"
+        );
+    }
     expect(d.click("MAP"), "MAP clicked");
     expect(mp::multiplayer_modal_kind() == mp::ModalKind::selmap, "host opens map selection");
     auto* names = mp::multiplayer_modal() != nullptr
@@ -5669,6 +5741,7 @@ int main() {
     check_pack_maps(d);
     check_pack_map_page(d);
     check_bound_base_maps(d);
+    check_room_starts_on_first_map_found(d);
     check_pack_map_titles(d);
     check_presence_badges(d);
     check_player_row_focus(d);

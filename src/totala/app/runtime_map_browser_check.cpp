@@ -1037,6 +1037,49 @@ void Runtime::check_map_browser() {
     );
     launch->connection_type = saved_connection;
     {
+        // A player who has chosen no rules hosts the room 3.1c opens: Game
+        // ends, Fixed, Unmapped and True, on Canal Crossing. A game that
+        // starts there keeps its rules in the player's preferences.
+        const mp::Lobby& room = mp::multiplayer_lobby();
+        constexpr uint16_t rule_bits = mp::option::unmapped | mp::option::los_limited |
+                                       mp::option::los_true | mp::option::commander_mask |
+                                       mp::option::fixed_locations;
+        constexpr uint16_t first_rules = mp::option::unmapped | mp::option::los_limited |
+                                         mp::option::los_true | mp::option::commander_step |
+                                         mp::option::fixed_locations;
+        mp::BattleRoomMap battle;
+        const bool map_read = mp::multiplayer_battle_room_map(&battle);
+        require(
+            map_read && battle.host_map == "Canal Crossing",
+            "a new battle room starts on " + battle.host_map + ", not Canal Crossing"
+        );
+        require(
+            (mp::local_info(mp::multiplayer_lobby()).options & rule_bits) == first_rules,
+            "a new battle room does not start with Game ends, Fixed, Unmapped and True"
+        );
+        require(
+            room.room_rules.read != nullptr && room.room_rules.keep != nullptr,
+            "the battle room is not bound to the player's rules"
+        );
+        const mp::StartedOptions first = room.room_rules.read(room.room_rules.context);
+        room.room_rules.keep(room.room_rules.context, {2, 0, 1, 0, 0});
+        const auto stored = [this](std::string_view key) {
+            return read_number(init::general_section, key).value_or(9);
+        };
+        const mp::StartedOptions chosen = room.room_rules.read(room.room_rules.context);
+        require(
+            stored("MultiCommanderDeath") == 2 && stored("MultiMapping") == 0 &&
+                stored("MultiLineOfSight") == 1 && stored("MultiLOSType") == 0 &&
+                stored("SkirmishLocation") == 0 && chosen.commander == 2 && chosen.unmapped == 0 &&
+                chosen.los_limited == 1 && chosen.los_true == 0 && chosen.fixed_locations == 0,
+            "the rules a game started with are not kept for the next room"
+        );
+        room.room_rules.keep(room.room_rules.context, first);
+        std::cout << "map browser check: a new battle room starts with Game ends, Fixed, "
+                     "Unmapped and True on "
+                  << battle.host_map << '\n';
+    }
+    {
         auto room_context = screen_context();
         require(mp::multiplayer_click(&room_context, "MAP"), "the battle room has no Select Map");
     }

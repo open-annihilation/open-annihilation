@@ -455,6 +455,30 @@ struct PresenceRecords {
     std::optional<netgame::PresenceDigest> part_refused_digest{};
 };
 
+/// The rules a battle room starts with: the player's own, as kept with the
+/// preferences. 3.1c plays "Game ends", "Fixed", "Unmapped" and "True" until
+/// the player starts a game with others.
+struct StartedOptions {
+    uint32_t commander{};   // Game.start_options[0]
+    uint32_t unmapped{};    // Game.start_options[1]
+    uint32_t los_limited{}; // Game.start_options[2]
+    uint32_t los_true{};    // Game.start_options[3]
+    /// The Location rule, which the skirmish setup and the battle room share.
+    uint32_t fixed_locations{};
+};
+
+/// Where a host's room reads its first rules and keeps the ones a game
+/// starts with (multiplayer_bind_room_rules).
+struct RoomRules {
+    void* context{};
+    /// Returns the rules the host's room opens with; null opens it with the
+    /// rules in the game block (lobby_started_options).
+    StartedOptions (*read)(void* context){};
+    /// Keeps the rules the host's START plays with, for the next room; null
+    /// keeps none. A launch's rules are not the player's and are not given.
+    void (*keep)(void* context, const StartedOptions& rules){};
+};
+
 /// How the battle room's chat list measures a line it is to show
 /// (multiplayer_bind_chat_measure). The list draws one stored line on one
 /// row and clips the rest, so a line the room posts is fitted to it first.
@@ -549,6 +573,8 @@ struct Lobby {
     /// How the chat list measures the lines about a 3.1c player
     /// (lobby_post_classic_line); unbound, they are cut by bytes alone.
     ChatMeasure chat_measure{};
+    /// The player's own rules, which a host's room starts with.
+    RoomRules room_rules{};
     /// Difficulty of a computer player in this slot, 0 easy, 1 medium, 2 hard.
     /// Shown before the start. Zero, and computer_difficulty_set false, until
     /// this machine seats the player or a presence record names it.
@@ -693,15 +719,6 @@ lobby_offered_side_before(const Game& game, uint32_t side, uint32_t also_hidden 
 ///
 /// @return the mask, or 0 when computer players may take every side
 [[nodiscard]] uint32_t lobby_computer_hidden_sides() noexcept;
-
-// Game options copied from the host's option word when a game starts.
-struct StartedOptions {
-    uint32_t commander{};   // Game.start_options[0]
-    uint32_t unmapped{};    // Game.start_options[1]
-    uint32_t los_limited{}; // Game.start_options[2]
-    uint32_t los_true{};    // Game.start_options[3]
-    uint32_t fixed_locations{};
-};
 
 /// Returns the game options stored when the last game started; fixed_locations is always 0.
 [[nodiscard]] StartedOptions lobby_started_options(Game& game) noexcept;

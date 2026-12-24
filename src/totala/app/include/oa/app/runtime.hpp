@@ -6954,20 +6954,16 @@ class Runtime final : public menu::Host,
     /// @param forward true to move toward the end of the list
     void page_end_mission_list(bool forward);
 
-    /// Tells whether a panel whose first draw binds its scroll bars only once
-    /// its setup has run: NEWGAME.GUI, which loads undrawn.
+    /// Tells whether a panel's setup draws it for the first time, which binds
+    /// its scroll bars: NEWGAME.GUI, which loads undrawn.
     ///
     /// @param screen the screen loaded
     /// @return true for the new campaign and any mission screens
     [[nodiscard]] static bool first_draw_after_setup(Screen screen);
 
-    /// Binds the scroll bars of a panel its setup has already filled, as its
-    /// first draw does: each list the setup filled is filled again with its
-    /// rows, and its selected row brought into view.
-    ///
-    /// @param layout GUI file the screen's panel was loaded from
-    /// @param sprites GAF file it was loaded with
-    void bind_set_up_frontend_scrolls(std::string_view layout, std::string_view sprites);
+    /// Fills the lists of a panel its setup has drawn and shown: each takes
+    /// the rows the setup found, and its selected row is brought into view.
+    void fill_set_up_frontend_lists();
 
     /// Moves an options slider of the frontend screen to its bar's knob and runs its callback.
     ///

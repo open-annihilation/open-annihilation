@@ -97,6 +97,13 @@ struct LobbyDisplayModes {
 /// @param display_modes The size; a null member keeps its default.
 void multiplayer_bind_display_modes(const LobbyDisplayModes& display_modes) noexcept;
 
+/// Binds the player's own rules, which a room this machine hosts starts with.
+///
+/// The binding survives multiplayer_reset.
+///
+/// @param rules Where the rules are read and kept; a null member keeps its default.
+void multiplayer_bind_room_rules(const RoomRules& rules) noexcept;
+
 /// Sets the player timeout of the battle room's game (the -t switch), which its stall scan reads.
 ///
 /// The value survives multiplayer_reset.

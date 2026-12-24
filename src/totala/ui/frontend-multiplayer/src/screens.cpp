@@ -289,6 +289,10 @@ LobbyClock g_clock{};
 // multiplayer_reset.
 LobbyDisplayModes g_display_modes{};
 
+// The player's own rules multiplayer_bind_room_rules bound; they survive
+// multiplayer_reset.
+RoomRules g_room_rules{};
+
 // The screen whose entry does the direct game's next part.
 enum class DirectStage : uint8_t {
     none,      // nothing left to do
@@ -489,10 +493,10 @@ data::campaign::CampaignFiles map_files() {
     return data::campaign::campaign_asset_files(*ui().assets);
 }
 
-/// The row the battle room starts on: a map it can read, else one that can
-/// be played, else the first row.
+/// The map the battle room starts on, by the list's present order: the first
+/// it can read, else the first that can be played, else the first.
 ///
-/// @return that row; 0 when the list is empty
+/// @return its index; 0 when the list is empty
 int32_t starting_map_index();
 
 /// Orders the battle room's maps by the name each row shows.
@@ -646,13 +650,24 @@ void load_maps() {
                 );
         }
     }
-    order_listed_maps(state.maps);
-    // The room starts on a map it can read, so Select Map can open. A pack
-    // map that sorts first and has no file yet is not that map. A grey map
-    // is not either. When none can be read, the first map that can be played
-    // stays selected, and a list of only grey maps stays on the first row.
-    if (!state.maps.empty() && state.map < 0)
+    // The room starts on the first map found, as 3.1c's does and as the
+    // skirmish setup does, not on the first by name: the maps are still in
+    // the order they were gathered, the base maps first. It is a map the room
+    // can read, so Select Map can open; a grey map, or a pack map with no file
+    // yet, is not that map. When none can be read, the first map that can be
+    // played stays selected, and a list of only grey maps starts on the first
+    // one found.
+    std::string starting;
+    if (!state.maps.empty() && state.map < 0) {
         state.map = starting_map_index();
+        starting = state.maps[static_cast<std::size_t>(state.map)].name;
+    }
+    order_listed_maps(state.maps);
+    for (std::size_t index = 0; index < state.maps.size() && !starting.empty(); ++index)
+        if (state.maps[index].name == starting) {
+            state.map = static_cast<int32_t>(index);
+            break;
+        }
 }
 
 const MapInfo* current_map() {
@@ -1103,6 +1118,7 @@ void bind_boundaries() {
     lobby.wire_rules = state.wire_rules;
     lobby.unicode_chat = state.unicode_chat;
     lobby.chat_measure = state.chat_measure;
+    lobby.room_rules = g_room_rules;
     lobby.local_version_major = state.wire_rules.version_major;
     lobby.local_version_minor = state.wire_rules.version_minor;
     std::snprintf(
@@ -5384,6 +5400,10 @@ uint32_t multiplayer_clock_ms() {
 
 void multiplayer_bind_display_modes(const LobbyDisplayModes& display_modes) noexcept {
     g_display_modes = display_modes;
+}
+
+void multiplayer_bind_room_rules(const RoomRules& rules) noexcept {
+    g_room_rules = rules;
 }
 
 void multiplayer_bind_map_source(const LobbyMapSource& source) noexcept {

@@ -735,6 +735,12 @@ void Runtime::enter_new_game_panel(bool any_mission) {
             gadget != nullptr && static_cast<uint8_t>(gadget->common.type) == type)
             gadget->common.height = height;
     };
+    host.first_draw = [](void* context) {
+        auto& runtime = *static_cast<Runtime*>(context);
+        if (const auto* desc = screen_find(&runtime.screens_, screen_id(runtime.screen_));
+            desc != nullptr && desc->assets.layout != nullptr)
+            runtime.bind_frontend_scrolls(desc->assets.layout, desc->assets.sprites);
+    };
     host.select_group = [](void* context, const char* name) {
         static_cast<Runtime*>(context)->set_button_status(name, 1);
     };

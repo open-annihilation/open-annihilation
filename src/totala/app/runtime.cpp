@@ -534,6 +534,30 @@ Runtime::Runtime(
         *this,
         view_rules::display_mode_setting(ui_rules())
     );
+    // A room this machine hosts starts with the player's own rules, and the
+    // game it starts keeps the ones it plays with. The Location rule is the
+    // skirmish setup's.
+    oa::ui::frontend_multiplayer::multiplayer_bind_room_rules(
+        {this,
+         [](void* context) {
+             const auto& preferences = static_cast<const Runtime*>(context)->preferences_;
+             return oa::ui::frontend_multiplayer::StartedOptions{
+                 preferences.multi.commander_death,
+                 preferences.multi.mapping,
+                 preferences.multi.line_of_sight,
+                 preferences.multi.los_type,
+                 preferences.skirmish_location
+             };
+         },
+         [](void* context, const oa::ui::frontend_multiplayer::StartedOptions& rules) {
+             auto& runtime = *static_cast<Runtime*>(context);
+             runtime.preferences_.multi = {
+                 rules.commander, rules.unmapped, rules.los_limited, rules.los_true
+             };
+             runtime.preferences_.skirmish_location = rules.fixed_locations;
+             runtime.save_preferences();
+         }}
+    );
     // The Open Annihilation settings, after the frontend's preferences hold SwitchAlt.
     load_engine_settings();
     // The colour-vision preference, after the settings, so the logos loaded above are recoloured
@@ -2638,8 +2662,8 @@ void Runtime::load(Screen screen) {
         caption_gaf_pictures(names.sprites, resources_.sprites);
         caption_gaf_pictures(names.shared_sprites, resources_.shared_sprites);
         // A panel's first draw binds its scroll bars: at once for a panel
-        // drawn as it loads, after its setup for NEWGAME.GUI, which loads
-        // undrawn and is set up first.
+        // drawn as it loads, in the middle of its setup for NEWGAME.GUI, which
+        // loads undrawn.
         if (!first_draw_after_setup(screen))
             bind_frontend_scrolls(names.layout, names.sprites);
         // The panel is up first; its setup then asks for the named background.
@@ -2653,7 +2677,7 @@ void Runtime::load(Screen screen) {
     if (desc->enter != nullptr)
         desc->enter(&context, desc->state);
     if (desc->assets.layout != nullptr && first_draw_after_setup(screen))
-        bind_set_up_frontend_scrolls(desc->assets.layout, desc->assets.sprites);
+        fill_set_up_frontend_lists();
     selected_ = -1;
     hovered_.reset();
     // The panel takes the focus its loader gives it, from its records as its

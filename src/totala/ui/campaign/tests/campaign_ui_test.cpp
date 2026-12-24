@@ -565,6 +565,7 @@ void new_game_tests() {
             std::string("height ") + n + "/" + std::to_string(type) + "=" + std::to_string(height)
         );
     };
+    host.first_draw = [](void* c) { recorder(c)->log.push_back("first draw"); };
     host.zero_sequence_origins = [](void* c, const char* n) {
         recorder(c)->log.push_back(std::string("hotspots ") + n);
     };
@@ -610,6 +611,15 @@ void new_game_tests() {
             logged(r, "y CampaignKnob/4=308") && logged(r, "height Missions/2=62") &&
             logged(r, "value Missions=1") && logged(r, "focus Missions"),
         "any mission: lists moved, missions focused"
+    );
+    // The first draw trims only the lists that show, so both lists keep the
+    // heights given here: they are shown after it.
+    expect(
+        logged(r, "first draw") &&
+            logged_at(r, "height Missions/2=62") < logged_at(r, "first draw") &&
+            logged_at(r, "first draw") < logged_at(r, "value Campaign=1") &&
+            logged_at(r, "first draw") < logged_at(r, "value Missions=1"),
+        "the panel is first drawn once sized, before its lists show"
     );
     campaign_setup_free(setup);
     delete setup;

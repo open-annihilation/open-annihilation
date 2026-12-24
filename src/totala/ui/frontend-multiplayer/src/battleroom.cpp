@@ -3283,7 +3283,9 @@ void lobby_enter_battleroom(Lobby& lobby, Panel& panel) noexcept {
     if (launch_applied) {
         apply_launch_options(lobby, me, info, energy, metal, host);
     } else if (host) {
-        const auto saved = lobby_started_options(game);
+        const auto saved = lobby.room_rules.read != nullptr
+                               ? lobby.room_rules.read(lobby.room_rules.context)
+                               : lobby_started_options(game);
         auto options = static_cast<uint16_t>(info.options & 0xa0ff);
         options |= static_cast<uint16_t>((saved.unmapped & 1U) << 8);
         options |= static_cast<uint16_t>((saved.los_limited & 1U) << 9);
@@ -3843,6 +3845,11 @@ LobbyAction handle_panel_event(Lobby& lobby, Panel& panel) noexcept {
             mine.options |= option::started;
             lobby_publish_session(lobby);
             set_host_options(game, mine.options);
+            if (lobby.room_rules.keep != nullptr && !lobby_launch_block_active(lobby)) {
+                auto rules = lobby_started_options(game);
+                rules.fixed_locations = (mine.options & option::fixed_locations) != 0 ? 1U : 0U;
+                lobby.room_rules.keep(lobby.room_rules.context, rules);
+            }
             notify(lobby, 10);
             return LobbyAction::start;
         }

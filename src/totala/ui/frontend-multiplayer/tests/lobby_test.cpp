@@ -1294,6 +1294,88 @@ void test_lounge_sliders(const oa::ui::gui_layout::Layout& lounge) {
     }
 }
 
+/// A player's kept rules, as the application binds them.
+struct KeptRules {
+    mp::StartedOptions rules{1, 1, 1, 1, 1};
+    int kept = 0;
+
+    mp::RoomRules bound() {
+        return {
+            this,
+            [](void* context) { return static_cast<KeptRules*>(context)->rules; },
+            [](void* context, const mp::StartedOptions& played) {
+                auto& self = *static_cast<KeptRules*>(context);
+                self.rules = played;
+                ++self.kept;
+            }
+        };
+    }
+};
+
+/// The rule bits of the battle room's option word.
+constexpr uint16_t kRuleBits = mp::option::unmapped | mp::option::los_limited |
+                               mp::option::los_true | mp::option::commander_mask |
+                               mp::option::fixed_locations;
+
+// A room this machine hosts opens with the player's own rules and gives them
+// to a guest, its START keeps the ones it plays with, and the next room opens
+// with those. A guest's room and a launch's take none of the player's.
+void test_room_rules(const oa::ui::gui_layout::Layout& lounge) {
+    KeptRules own;
+    Fixture f(lounge);
+    f.lobby.room_rules = own.bound();
+    mp::lobby_enter_battleroom(f.lobby, f.panel);
+    const auto rule_bits = [&] {
+        return static_cast<uint16_t>(mp::local_info(f.lobby).options & kRuleBits);
+    };
+    // Game ends 0x0800, Unmapped 0x0100, line of sight True 0x0600, Fixed 0x4000.
+    expect(rule_bits() == 0x4f00, "the room opens with the kept rules");
+    const auto caption = [&](const char* button, uint8_t stage) {
+        const auto* control = mp::panel_control(f.panel, button);
+        return control != nullptr && control->stage == stage;
+    };
+    expect(
+        caption("COMMANDER", 1) && caption("FIXEDLOC", 1) && caption("MAPPING", 0) &&
+            caption("LOSTYPE", 0),
+        "the buttons show Game ends, Fixed, Unmapped and True"
+    );
+
+    f.join(0x200, "Guest");
+    f.remote_info(0x200, mp::option::ready, 1);
+    mp::lobby_player_count(*f.game) = 2;
+    expect(own.kept == 0, "an open room keeps nothing yet");
+    expect(f.press("MAPPING") && f.press("FIXEDLOC"), "the host changes two rules");
+    expect(rule_bits() == 0x0e00, "Mapped and Random");
+    expect(own.kept == 0, "a changed rule is not kept before START");
+    expect(f.press("READY0"), "the host is ready");
+    f.synced(0x200);
+    f.game->gui_flags |= 1;
+    (void)mp::lobby_tick(f.lobby, f.panel);
+    (void)mp::panel_press(f.panel, "START");
+    expect(mp::lobby_handle_event(f.lobby, f.panel) == mp::LobbyAction::start, "the game starts");
+    expect(
+        own.kept == 1 && own.rules.commander == 1 && own.rules.unmapped == 0 &&
+            own.rules.los_limited == 1 && own.rules.los_true == 1 && own.rules.fixed_locations == 0,
+        "START keeps the rules it plays with"
+    );
+
+    Fixture next(lounge);
+    next.lobby.room_rules = own.bound();
+    mp::lobby_enter_battleroom(next.lobby, next.panel);
+    expect(
+        (mp::local_info(next.lobby).options & kRuleBits) == 0x0e00,
+        "the next room opens with the rules the player chose"
+    );
+
+    Fixture guest(lounge, nullptr, false);
+    guest.lobby.room_rules = own.bound();
+    mp::lobby_enter_battleroom(guest.lobby, guest.panel);
+    expect(
+        (mp::local_info(guest.lobby).options & kRuleBits) == 0,
+        "a guest's own rules stay out of the host's room"
+    );
+}
+
 void test_ready_and_start(const oa::ui::gui_layout::Layout& lounge) {
     Fixture f(lounge);
     expect(!mp::lobby_ready_to_start(f.lobby), "no remote players: not ready");
@@ -8092,6 +8174,7 @@ int main(int argc, char** argv) {
             test_options_and_sliders(*lounge.layout);
             test_max_units_follow_the_setting(*lounge.layout);
             test_lounge_sliders(*lounge.layout);
+            test_room_rules(*lounge.layout);
             test_ready_and_start(*lounge.layout);
             test_resolution_shown(*lounge.layout);
             test_start_doors(*lounge.layout);

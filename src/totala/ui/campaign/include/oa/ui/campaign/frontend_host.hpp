@@ -73,6 +73,10 @@ struct FrontendHost {
     // Sets the y or the height of the first control of `type` with this name.
     void (*set_control_y)(void* context, const char* name, uint8_t type, int16_t y){};
     void (*set_control_height)(void* context, const char* name, uint8_t type, int16_t height){};
+    // Draws a panel that loaded undrawn for the first time, which binds its
+    // scroll bars and trims the lists that show by then to whole rows. A list
+    // shown later keeps its height.
+    void (*first_draw)(void* context){};
     // Zeroes the hotspot of every frame of the panel's named GAF sequence.
     void (*zero_sequence_origins)(void* context, const char* sequence){};
     // Gives a named control the keyboard focus.

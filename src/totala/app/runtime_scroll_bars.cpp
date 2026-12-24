@@ -60,8 +60,7 @@ bool Runtime::first_draw_after_setup(Screen screen) {
     return screen == Screen::new_campaign || screen == Screen::any_mission;
 }
 
-void Runtime::bind_set_up_frontend_scrolls(std::string_view layout, std::string_view sprites) {
-    bind_frontend_scrolls(layout, sprites);
+void Runtime::fill_set_up_frontend_lists() {
     if (!first_draw_after_setup(screen_))
         return;
     fill_frontend_list("Campaign", campaign_labels_.size());
