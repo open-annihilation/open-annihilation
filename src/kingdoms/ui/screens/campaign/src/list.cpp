@@ -152,12 +152,14 @@ bool ListPointer::handle(
                 continue;
             auto* slider = find_control(*list, "slider");
             if (slider && hit(*slider, x, y)) {
-                if (!slider->enabled || !slider->hittable || !choice.confirmation.empty())
+                if (!choice.confirmation.empty())
                     return true;
                 if (name == "CampaignList")
                     choice.focus_ = Choice::Focus::campaigns;
                 else if (name == "PlayerList")
                     choice.focus_ = Choice::Focus::players;
+                if (!slider->enabled || !slider->hittable)
+                    return true;
                 list_name_ = name;
                 break;
             }

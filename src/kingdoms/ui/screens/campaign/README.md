@@ -11,8 +11,8 @@ The Iron Plague is unavailable. Added books remain playable without the
 expansion data. The PretendNoExpansion option limits play to Darien.
 
 Click a row to select it. Pressing a row or its list's scroll bar gives
-that list the arrow keys. Dragging the thumb or turning the wheel leaves
-the selection alone.
+that list the arrow keys, even when all rows fit and the bar is grey.
+Dragging the thumb or turning the wheel leaves the selection alone.
 A damaged table leaves the chooser open. A missing mission leaves the
 book open with Play disabled.
 

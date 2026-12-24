@@ -511,6 +511,21 @@ void check_names(Widget root) {
     OA_CHECK(choice.player == "A");
     choice.key(root, 0x40000051);
     OA_CHECK(!choice.iron);
+
+    // Both books fit. The grey arrow gives the list focus without scrolling or choosing a row.
+    ListPointer pointer;
+    KingdomsListBox rows{};
+    OA_CHECK(!find(find(root, "CampaignList"), "slider").enabled);
+    OA_CHECK(pointer.handle(root, choice, rows, ListPointer::Action::press, 494, 214));
+    OA_CHECK(pointer.row.empty() && find(root, "CampaignList").first_row == 0);
+    OA_CHECK(!pointer.handle(root, choice, rows, ListPointer::Action::release, 494, 214));
+    OA_CHECK(!choice.iron);
+    choice.key(root, 0x40000051);
+    OA_CHECK(choice.iron && choice.player == "A");
+    choice.key(root, 0x40000052);
+    OA_CHECK(!choice.iron);
+
+    choice.click(root, "PlayerEditName", false);
     choice.click(root, "BookOfDarien", false);
     choice.key(root, 0x40000051);
     OA_CHECK(choice.iron);
