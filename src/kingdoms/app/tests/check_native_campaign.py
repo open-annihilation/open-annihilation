@@ -4,6 +4,7 @@
 
 """Drive both installed books from the main menu, through their opening battles."""
 
+import hashlib
 import os
 import re
 import sys
@@ -78,6 +79,19 @@ def escort_steps():
     return steps
 
 
+def check_name(command, name, steps, hidden, visible, *facts, preferences=None):
+    """Require both pictures of the name box, whichever half of the blink comes first."""
+    pictures = []
+    # The caret changes every eight draws. Leave the keyboard idle between samples.
+    for idle in (0, 8):
+        report = check(command, name, steps + [None] * idle, None, "OA screen playerdialogue",
+                       *facts, snapshot=True, pictures=pictures, preferences=preferences)
+    actual = [hashlib.sha256(picture).hexdigest() for picture in pictures]
+    if set(actual) != {hidden, visible}:
+        sys.exit(f"{name}: frames {actual}, expected {hidden} and {visible} in either order")
+    return report
+
+
 def main(command):
     """Use fresh profiles so that no test relies on another's progress."""
     door, player, ok, start = darien_steps()
@@ -85,10 +99,12 @@ def main(command):
     read = click(425, 215)
     darien = [door, player, ok]
     iron = [door, player + click(368, 236), ok]
-    report = check(
+    walk = "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4"
+    before_k = "0da06eb856d76e15649e1dfbfbd0b6e9d4a070f1105a0882ef6288102e913255"
+    report = check_name(
         command, "chooser", [door, player],
-        "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4",
-        "OA screen playerdialogue", "Book of Darien: 48 chapters",
+        walk, "f403da956effeee9e8cde5c71fa1d32136b0438ed48b3864da0e2cfbceac0521",
+        "Book of Darien: 48 chapters",
         "1. All Hell Broken Loose (takmission01_mt.ota)",
         "48. The Heavens Will Quake (takmission47_ph.ota)", "The Iron Plague: 25 chapters",
         "1. Blood and Gold (takx01_dh.ota)", "25. Perilous Balance (takx25_dh.ota)",
@@ -114,27 +130,21 @@ def main(command):
     corrected = (click(199, 138) + [shift_down] + key(119, 26) + [shift_up]
                  + key(120, 27) * 2 + key(107, 14) + left + [shift_down]
                  + left * 2 + [shift_up] + key(97, 4) + key(108, 15))
-    check(command, "correct player", [door, corrected],
-          "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4",
-          "OA screen playerdialogue")
+    check_name(command, "correct player", [door, corrected], walk, before_k)
     # The same name and caret with the ends reached by Home and End.
     home, end = key(1073741898, 74), key(1073741901, 77)
     ends = (click(199, 138) + key(97, 4) + key(108, 15) + key(107, 14) + home + [shift_down]
             + key(119, 26) + [shift_up] + end + left)
-    check(command, "home and end in the name", [door, ends],
-          "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4",
-          "OA screen playerdialogue")
+    check_name(command, "home and end in the name", [door, ends], walk, before_k)
     # Select just "al" in "Walk". The selection ends before the k.
     middle = player + left + [shift_down] + left * 2 + [shift_up]
-    check(command, "selected letters", [door, middle], None,
-          region=(129, 126, 141, 24, "3fbde4f4d3ab503928bcebc2147b7c08016d7edf18f3393f4a69f25991bc5cc7"))
-    # Move the caret before the k and leave the keyboard idle for a full blink.
-    moved = [door, player + left]
-    check(command, "caret before k", moved + [None] * 7, None,
-          region=(129, 126, 141, 24, "1070fc83c16b26f6e82289ce8ac383c6b52da714eb5e07675257d1f410f63c8a"))
-    check(command, "caret hidden again", moved + [None] * 15,
-          "2ac83abaaa766380d18944d3129b2ecebf7d8bb250c1c8bfbb1492a85ee960e4")
-    report = check(command, "empty name", [door, ok], "773f8b1105c00ac0a3c8956816c95da04fd609d5747c7d9d6f3ff39d0ff63db6", "OA screen playerdialogue")
+    check_name(command, "selected letters", [door, middle],
+               "b723822d9cfeae50d06c17f1f74da590c6a127f32bdc7104e0680aa80c1beb6e",
+               "4610c447df861bc9cfd2aa4d05d02deed1c8e3d0002e86a097a05bda820efc1d")
+    check_name(command, "caret before k", [door, player + left] + [None] * 7, walk, before_k)
+    report = check_name(command, "empty name", [door, ok],
+                        "773f8b1105c00ac0a3c8956816c95da04fd609d5747c7d9d6f3ff39d0ff63db6",
+                        "0335ee520186f158efb5d9a6f7fef3649236bb282a8379e5104debb2ae9f0ef9")
     if "OA screen bod" in report:
         sys.exit("Accepted an empty player")
     # The accepted player's name and earned page limits remain on the book,
@@ -143,11 +153,12 @@ def main(command):
     check(command, "Iron", iron, "14fda60e2f9a0d115dd68f57e8e15b8fc61a3e07f245c30f773ec816ee17ac3e", "The Iron Plague, chapter 1: Blood and Gold")
     # Hover and double-click the unavailable row. OK must still choose Darien.
     missing = [door, player + click(368, 236) + click(368, 236)]
-    report = check(command, "missing expansion", missing,
-                   "692f30b05511db749e8a5377e8d26504f9837a3fa7f0b26a70c8460da9a89b9d",
-                   "OA screen playerdialogue", "Book of Darien: 48 chapters",
-                   preferences={"PretendNoExpansion": 1,
-                                "IronPlagueNoticeFolder": os.environ["OA_KINGDOMS_GAME_DIR"]})
+    report = check_name(command, "missing expansion", missing,
+                        "692f30b05511db749e8a5377e8d26504f9837a3fa7f0b26a70c8460da9a89b9d",
+                        "da4b5edfa12aa1d32fdd84a3adf04f6a8f6e1c3bd66861d7ceeef60a01aae462",
+                        "Book of Darien: 48 chapters",
+                        preferences={"PretendNoExpansion": 1,
+                                     "IronPlagueNoticeFolder": os.environ["OA_KINGDOMS_GAME_DIR"]})
     if "The Iron Plague: 25 chapters" in report or "OA screen bod" in report:
         sys.exit("An unavailable campaign was listed as playable or accepted")
     check(command, "base book", missing + [ok],
