@@ -516,7 +516,8 @@ void screen_fallback_names(oa::AssetStore& assets) {
     OA_CHECK(screen.pointer(488, 418, true) == screens::Action::none);
     OA_CHECK(screen.pointer(488, 418, false) == screens::Action::none);
     OA_CHECK(screen.current() == "hostgame");
-    for (char letter : std::string_view("Local"))
+    // Past Password to Player Name.
+    for (char letter : std::string_view("\t\tLocal"))
         OA_CHECK(screen.key(letter) == screens::Action::none);
     OA_CHECK(screen.key(13) == screens::Action::none);
     for (char letter : std::string_view("Game"))

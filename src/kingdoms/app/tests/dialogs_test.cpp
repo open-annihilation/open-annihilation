@@ -2560,7 +2560,7 @@ void lone_room(const fs::path& folder) {
     };
     click(518, 300);
     click(495, 435);
-    type("ada\tisles\r");
+    type("\t\tada\tisles\r");
     for (int frame = 0; frame < 100 && !game.room_open(); ++frame)
         OA_CHECK(hooks.receive_input(hooks.context));
     OA_CHECK(game.room_open() && game.lan && game.lan->stage() == LanStage::waiting);

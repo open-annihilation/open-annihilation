@@ -903,7 +903,7 @@ void app_run_locked_room_team_change(const std::filesystem::path& installed) {
                 << R"({"frame":1,"events":[{"kind":"pointer_move","x":518,"y":300},{"kind":"button_down","x":518,"y":300},{"kind":"button_up","x":518,"y":300}]},)"
                 << R"({"frame":2,"events":[{"kind":"pointer_move","x":488,"y":418},{"kind":"button_down","x":488,"y":418},{"kind":"button_up","x":488,"y":418}]},)"
                 << R"({"frame":3,"events":[)";
-            out << typed("host\tlocked\tsecret\r") << R"(]},)"
+            out << typed("\t\thost\tlocked\tsecret\r") << R"(]},)"
                 << R"({"frame":180,"events":[{"kind":"pointer_move","x":347,"y":71},{"kind":"button_down","x":347,"y":71},{"kind":"button_up","x":347,"y":71}]})";
             out << "]}";
         }
@@ -1134,7 +1134,7 @@ std::string run_recording_host(
     std::vector<std::pair<int, std::string>> steps{
         {2, click(518, 300)},
         {5, click(495, 435)},
-        {8, typed("host\tmatch\r")},
+        {8, typed("\t\thost\tmatch\r")},
         {100, typed_lines(lines)},
     };
     for (int frame = 130; frame < 250; frame += 30)
@@ -1307,7 +1307,7 @@ void both_machines_record_the_battle(const std::filesystem::path& installed) {
     // Play is pressed until the guest is ready. Later presses land in the battle.
     const std::pair<int32_t, int32_t> play{560, 430};
     std::vector<std::pair<int, std::string>> steps{
-        {2, click(518, 300)}, {5, click(495, 435)}, {8, typed("host\tmatch\r")}
+        {2, click(518, 300)}, {5, click(495, 435)}, {8, typed("\t\thost\tmatch\r")}
     };
     constexpr int frames = 600;
     for (int frame = 120; frame < frames; frame += 30)

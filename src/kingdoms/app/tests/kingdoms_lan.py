@@ -95,7 +95,7 @@ def live_steps(host, line="", ready=None):
     """
     opponent, last_button = HOST_BUTTONS[0], (HOST_BUTTONS if host else JOIN_BUTTONS)[-1]
     if host:
-        steps = {2: click(*opponent), 5: click(*HOST_BUTTONS[1]), 8: type_keys("host\tmatch\r")}
+        steps = {2: click(*opponent), 5: click(*HOST_BUTTONS[1]), 8: type_keys("\t\thost\tmatch\r")}
     else:
         _opponent, update, join, _lamp = JOIN_BUTTONS
         steps = {

@@ -67,6 +67,9 @@ void refuse_save(Runtime& runtime, std::string message) {
 
 bool draw_chooser(Runtime& runtime, Frame& frame) {
     if (runtime.chooser) {
+        // The picture of a battle that waits behind a menu is dark already.
+        if (!runtime.paused)
+            dim_frame(frame);
         auto panel = runtime.chooser->panel();
         auto error = draw_panel(*runtime.store, panel, frame, runtime.pictures);
         if (!error.empty()) {

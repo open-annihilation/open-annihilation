@@ -1715,7 +1715,8 @@ bool Screens::open(std::string_view id) {
             s.chat_list.rows_at_bottom = s.chat_list.hide_selection = 1;
         }
         for (auto& w : root.children) {
-            // The screens choose this shade for their lists, whatever the file names.
+            // This shade stands for the file's own. A War Room dialogue that sets its list's
+            // shade does so afterwards.
             if (w.kind == Kind::list_box && w.selected_colour.kind == 3)
                 w.selected_colour = {3, {190, 175, 90, 100}};
             if (w.kind != Kind::static_widget)
@@ -1896,7 +1897,7 @@ bool Screens::open(std::string_view id) {
     if (id == password)
         s.focus_on("Password");
     if (id == host)
-        s.focus_on("PlayerName");
+        s.focus_on("GameName");
     if (id == battle)
         s.focus_on("Chat");
     if (id == edit_profile)

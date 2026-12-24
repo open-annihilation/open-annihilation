@@ -488,6 +488,13 @@ enum class BattleRoom : uint8_t {
     network,  ///< the room of a network game
 };
 
+/// Tells which battle room the menu's picture is of, also with the Options or the load box
+/// over it.
+///
+/// @param runtime the running session
+/// @return the room
+[[nodiscard]] BattleRoom drawn_room(const Runtime& runtime);
+
 /// Tells which battle room is on screen with nothing over it.
 ///
 /// @param runtime the running session
@@ -517,9 +524,10 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown);
 
 /// Draws the Mutators button of the open battle room and the brain button of each computer
 /// player as the room's own settings are drawn: their words in the game's letters on a dark
-/// ground. Mutators has a lamp too, lit while the room has a mutator.
+/// ground. Mutators has a lamp too, lit while the room has a mutator. A box over the room
+/// leaves them in the picture, though they take no press until it closes.
 ///
-/// @param runtime the running session, with a battle room open
+/// @param runtime the running session
 /// @param[in,out] frame the room's picture
 /// @return empty, or why a picture or a font could not be read
 [[nodiscard]] std::string draw_room_buttons(Runtime& runtime, Frame& frame);

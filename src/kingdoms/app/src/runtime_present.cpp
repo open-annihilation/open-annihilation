@@ -520,6 +520,11 @@ bool compose_menu(Runtime& runtime) {
     }
     if (chat != nullptr && !draw_list_rows(runtime, *chat))
         return false;
+    // The room's own buttons are part of the picture a box dims.
+    if (auto problem = draw_room_buttons(runtime, *runtime.composed); !problem.empty()) {
+        fail(runtime, std::move(problem));
+        return false;
+    }
     if (runtime.options_dialog) {
         if (!draw_options(runtime, *runtime.composed))
             return false;
@@ -534,11 +539,6 @@ bool compose_menu(Runtime& runtime) {
     if (runtime.playback_menu && runtime.dialog == Destination::pause &&
         !grey_diplomacy(runtime, shown))
         return false;
-    if (!setup_buttons(runtime).empty())
-        if (auto problem = draw_room_buttons(runtime, *runtime.composed); !problem.empty()) {
-            fail(runtime, std::move(problem));
-            return false;
-        }
     if (!runtime.chooser && runtime.destination == menu::Destination::none)
         runtime.oa_screens->draw(*runtime.composed);
     return true;
@@ -840,9 +840,7 @@ bool step_game(void* context) {
             !battle_aims_open(*runtime.battle) && (runtime.touch_finger || runtime.touch_pad))
             paint_touch_overlay(runtime);
         if (runtime.chooser) {
-            auto& battle = whole_battle(runtime);
-            dim_frame(battle);
-            if (!draw_chooser(runtime, battle)) {
+            if (!draw_chooser(runtime, whole_battle(runtime))) {
                 runtime.failed = true;
                 return false;
             }

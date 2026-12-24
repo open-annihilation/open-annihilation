@@ -147,7 +147,9 @@ bool room_setup_shown(Runtime& runtime, oa::app::SetupShown& shown) {
     auto& pickers = pickers_of(runtime);
     const BattleRoom room = shown_room(runtime);
     const bool opened = !std::exchange(pickers.shown, room != BattleRoom::none);
-    runtime.setup_stops.clear();
+    // A box over the room leaves its buttons in the picture.
+    if (drawn_room(runtime) == BattleRoom::none || room != BattleRoom::none)
+        runtime.setup_stops.clear();
     if (room == BattleRoom::none)
         return false;
     if (opened)
@@ -177,8 +179,10 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
     constexpr int32_t lamp_size = 13;
     // The dark ground of the room's boxes.
     constexpr int32_t ground_kind = 3, ground_colour[] = {0, 0, 0, 190};
+    if (drawn_room(runtime) == BattleRoom::none)
+        return {};
     Widget buttons;
-    for (const auto& place : setup_buttons(runtime)) {
+    for (const auto& place : runtime.setup_stops) {
         const bool mutators = place.name == "oa." + std::string(layer::setup_mutators_control);
         const int32_t inset = mutators ? margin : brain_margin;
         Widget ground;
@@ -229,7 +233,7 @@ std::string draw_room_buttons(Runtime& runtime, Frame& frame) {
 }
 
 std::vector<picker::Chosen> room_mutators(const Runtime& runtime) {
-    if (shown_room(runtime) == BattleRoom::network)
+    if (drawn_room(runtime) == BattleRoom::network)
         return layer::chosen_from_resolved(runtime.lan->match_mutators());
     if (runtime.no_mutators)
         return {};

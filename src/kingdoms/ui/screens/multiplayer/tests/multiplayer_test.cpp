@@ -2469,7 +2469,7 @@ void room_chat_names(oa::AssetStore& assets) {
         Screens screen(assets, session);
         OA_CHECK(tap(screen, 488, 418) == Action::none);
         OA_CHECK(screen.current() == "hostgame");
-        type(screen, "Local");
+        type(screen, "\t\tLocal"); // past Password to Player Name
         OA_CHECK(screen.key(13) == Action::none);
         type(screen, "Game");
         if (screen.key(13) != Action::host) {
@@ -3399,12 +3399,15 @@ void hosting(oa::AssetStore& store) {
     Screens s(store);
     OA_CHECK(tap(s, 488, 418) == Action::none);
     OA_CHECK(s.current() == "hostgame");
-    // One entry has the caret from the moment the box opens: the one the keys go to.
+    // One entry has the caret from the moment the box opens: the one the installed box
+    // marks as active, which is where the keys go.
     const auto caret_of = [&](std::string_view name) {
         return s.caret_in(s.controls()[index_of(s, name)]);
     };
-    OA_CHECK(caret_of("PlayerName") == 0u);
-    OA_CHECK(!caret_of("GameName") && !caret_of("GamePassword"));
+    for (const auto& control : s.controls())
+        OA_CHECK(s.caret_in(control).has_value() == (control.active != 0));
+    OA_CHECK(caret_of("GameName") == 0u);
+    OA_CHECK(!caret_of("PlayerName") && !caret_of("GamePassword"));
     OA_CHECK(s.key(13) == Action::none);
     read_notice(s, "YOU_MUST_ENTER_A_NAME");
     type(s, "Alex");
@@ -4203,7 +4206,7 @@ void interactive_lan() {
     Journey owner;
     owner.tap(518, 300);
     owner.tap(488, 418);
-    owner.type("host\troom\r");
+    owner.type("\t\thost\troom\r");
     owner.wait();
     owner.tap(73, 432);
     owner.tap(73, 432);
@@ -4254,7 +4257,7 @@ void from_main_menu() {
     menu.tap(520, 45);
     menu.key(27);
     menu.tap(488, 418);
-    host.type("a\tb\r");
+    host.type("\t\ta\tb\r");
     host.tap(74, 430);
     host.tap(128, 420);
     host.key(13);
@@ -4273,7 +4276,7 @@ void from_main_menu() {
     );
 
     // Hosting with a password opens the locked battle room and advertises it.
-    menu.type("a\tb\tc\r");
+    menu.type("\t\ta\tb\tc\r");
 #if defined(__linux__)
     std::optional<std::string> saved_bind;
     if (const auto* text = std::getenv("OA_KINGDOMS_BIND_ADDRESS"))

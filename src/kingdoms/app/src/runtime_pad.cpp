@@ -195,10 +195,9 @@ std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {
     return true;
 }
 
-BattleRoom shown_room(const Runtime& runtime) {
+BattleRoom drawn_room(const Runtime& runtime) {
     if (runtime.showing_battle || runtime.match || runtime.paused || runtime.story ||
-        runtime.behind_dialog || runtime.requester || runtime.options_dialog || runtime.chooser ||
-        runtime.opponents)
+        runtime.behind_dialog || runtime.requester || runtime.opponents)
         return BattleRoom::none;
     if (runtime.skirmish)
         return runtime.in_setup && runtime.skirmish->page() == setup::Page::room
@@ -209,6 +208,10 @@ BattleRoom shown_room(const Runtime& runtime) {
         !runtime.war_room_launch_active && runtime.lan->stage() < LanStage::starting)
         return BattleRoom::network;
     return BattleRoom::none;
+}
+
+BattleRoom shown_room(const Runtime& runtime) {
+    return runtime.options_dialog || runtime.chooser ? BattleRoom::none : drawn_room(runtime);
 }
 
 std::span<const pad_menus::Stop> setup_buttons(const Runtime& runtime) {

@@ -7,6 +7,10 @@ The library is `oa-kingdoms-ui-screens-multiplayer`, in
 The connection screen reads the installed controls. It opens the host, address
 and password dialogs over the list of games. Blank addresses search the local
 network. Names resolve to IPv4 before the address enters the saved field.
+The box for hosting a game opens with the caret in Game Name, the entry its
+file marks as active. Tab goes on to Password, Player Name and round again. A
+held Tab moves one entry, where the original's keeps moving: this difference is
+deliberate.
 The frontend filters sessions, fills the selected game's details and checks
 the player's name, version, expansion and password before joining. The scroll
 buttons move the view. A track press uses the installed step. Holding the

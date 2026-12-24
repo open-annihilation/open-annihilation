@@ -143,9 +143,9 @@ void a_held_tab_goes_one_entry_on() {
         });
         return entry == controls.end() ? std::string{} : entry->edit_text.text;
     };
-    OA_CHECK(typed("PlayerName") == "a");
-    OA_CHECK(typed("GameName") == "b");
-    OA_CHECK(typed("GamePassword") == "c");
+    OA_CHECK(typed("GameName") == "a");
+    OA_CHECK(typed("GamePassword") == "b");
+    OA_CHECK(typed("PlayerName") == "c");
 }
 
 /// Typed text begins at its box's left edge and stays there as it grows.
@@ -158,7 +158,7 @@ void typed_text_begins_at_the_left() {
     play.click(495, 435);
     const auto controls = play.run.opponents->controls();
     const auto entry = std::ranges::find_if(controls, [](const auto& control) {
-        return control.name.text == "PlayerName";
+        return control.name.text == "GameName";
     });
     OA_CHECK(entry != controls.end());
     if (entry == controls.end())

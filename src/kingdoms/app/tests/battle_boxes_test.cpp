@@ -17,6 +17,8 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -506,6 +508,73 @@ void boxes_stand_in_the_middle_of_the_battlefield() {
     }
 }
 
+/// The load box and Options each dim the skirmish room behind them once, with its Mutators
+/// button in the picture, which takes no press until the box closes.
+void boxes_dim_the_room_and_its_buttons() {
+    namespace prefs = oa::platform::preferences;
+    const auto root = oa::test::make_scratch_directory("battle-boxes-load");
+    prefs::use_location_roots(
+        prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
+    );
+    {
+        // The box opens only when there is a game to load.
+        MenuPlay play;
+        OA_CHECK(play.start());
+        if (play.run.showing_battle) {
+            play.steps(2);
+            play.key(menu_keys::f1);
+            play.steps(2);
+            const auto [dx, dy] = battle_menu_shift(*play.run.battle);
+            play.click(442 + dx, 139 + dy);
+            play.key('r');
+            play.key(menu_keys::enter);
+        }
+    }
+    MenuPlay play;
+    OA_CHECK(play.open_room());
+    play.steps(2);
+    const auto buttons = runtime_calls::setup_buttons(play.run);
+    OA_CHECK(buttons.size() == 1 && buttons.front().name == "oa.mutators");
+    if (buttons.size() != 1)
+        return;
+    const auto& place = buttons.front();
+    const Area mutators{place.x, place.y, place.width, place.height};
+    OA_CHECK(runtime_calls::compose_menu(play.run));
+    const Frame room = *play.run.composed;
+    auto panel = play.run.skirmish->panel();
+    const auto* options = ui::gui::panel::find_deep(panel, "Options");
+    OA_CHECK(options != nullptr);
+    if (options == nullptr)
+        return;
+    const std::pair<int32_t, int32_t> openers[]{
+        {143, 434}, {options->x + options->width / 2, options->y + options->height / 2}
+    };
+    for (const auto& [x, y] : openers) {
+        play.click(x, y);
+        OA_CHECK(play.run.chooser || play.run.options_dialog);
+        play.steps(2);
+        OA_CHECK(runtime_calls::compose_menu(play.run));
+        // The button, and left of the box and right of it, clear of the help line.
+        for (const Area& beside : {mutators, Area{0, 40, 70, 350}, Area{570, 40, 70, 350}}) {
+            auto expected = part_of(room, beside);
+            std::ranges::transform(expected, expected.begin(), dimmed);
+            auto now = part_of(*play.run.composed, beside);
+            for (auto& pixel : now)
+                pixel &= 0x7fff;
+            OA_CHECK(brightness(expected) > 0 && now == expected);
+        }
+        OA_CHECK(runtime_calls::setup_buttons(play.run).empty());
+        play.click(mutators.x + mutators.width / 2, mutators.y + mutators.height / 2);
+        play.steps(1);
+        OA_CHECK(!play.run.oa_screens->modal());
+        play.key(menu_keys::escape);
+        play.steps(2);
+        OA_CHECK(!play.run.chooser && !play.run.options_dialog);
+        OA_CHECK(runtime_calls::setup_buttons(play.run).size() == 1);
+    }
+    prefs::use_location_roots(prefs::LocationLayout::host);
+}
+
 } // namespace
 
 int main() {
@@ -516,5 +585,6 @@ int main() {
     card_and_presses_follow_the_bar();
     menu_opens_after_every_box();
     boxes_stand_in_the_middle_of_the_battlefield();
+    boxes_dim_the_room_and_its_buttons();
     return oa::test::check_exit_status();
 }

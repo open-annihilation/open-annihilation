@@ -62,7 +62,7 @@ def multiplayer(command, home, env, source, menu):
     if games == menu or games != expected:
         sys.exit("The copy does not show the game list the source folder shows")
     env = dict(env, OA_KINGDOMS_BIND_ADDRESS=addresses()[0])
-    steps = opponent | {5: click(*HOST_BUTTONS[1]), 8: type_keys("host\tmatch\r")}
+    steps = opponent | {5: click(*HOST_BUTTONS[1]), 8: type_keys("\t\thost\tmatch\r")}
     text, room = play(command, home, env, "battle-room", steps, 12)
     require_in_order(text, [
         "Multiplayer screen selectgame", "Multiplayer screen hostgame",
