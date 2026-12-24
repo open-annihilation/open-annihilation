@@ -1538,6 +1538,10 @@ void search_and_join(oa::AssetStore& store) {
             s.discovered({});
             OA_CHECK(s.current() == "selectgame");
             OA_CHECK(s.controls()[index_of(s, "Join")].state == 0);
+            const auto name = index_of(s, "Name");
+            OA_CHECK(!s.caret_in(s.controls()[name]));
+            OA_CHECK(s.key('Z') == Action::none);
+            OA_CHECK(s.controls()[name].edit_text.text == "Ari");
         }
     }
     front::messages::ListedGame games[3]{};

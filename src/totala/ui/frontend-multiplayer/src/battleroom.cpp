@@ -569,7 +569,8 @@ void apply_launch_seat(Lobby& lobby, Player& me, PlayerSetupInfo& info) noexcept
 /// machine's launch block carries lockOptions, and nothing else copies that
 /// bit onto a joiner; the match reads it from this machine's option word.
 /// Both then take the seat (apply_launch_seat). Energy and metal become the
-/// sliders' first values. A field that is 0 leaves its setting alone.
+/// sliders' first values. Omitted mapping and sight default to Unmapped
+/// and True. Other zero fields leave their settings alone.
 ///
 /// @param[in,out] lobby Lobby state; its launch must be active.
 /// @param[in,out] me the local player
@@ -606,7 +607,7 @@ void apply_launch_options(
     if (block.metal != 0)
         metal = block.metal;
     uint16_t options = info.options;
-    if (block.los == kLaunchLosTrue) {
+    if (block.los == 0 || block.los == kLaunchLosTrue) {
         options |= option::los_limited | option::los_true;
     } else if (block.los == kLaunchLosCircular) {
         options = static_cast<uint16_t>((options & ~option::los_true) | option::los_limited);
@@ -617,8 +618,8 @@ void apply_launch_options(
         set_option_bit(options, option::cheats_allowed, block.cheats == kLaunchCheatsAllowed);
     if (block.location != 0)
         set_option_bit(options, option::fixed_locations, block.location == kLaunchLocationFixed);
-    if (block.mapping != 0)
-        set_option_bit(options, option::unmapped, block.mapping == kLaunchMappingUnmapped);
+    const bool unmapped = block.mapping == 0 || block.mapping == kLaunchMappingUnmapped;
+    set_option_bit(options, option::unmapped, unmapped);
     if (block.watching != 0)
         set_option_bit(options, option::watching_allowed, block.watching == kLaunchWatchingAllowed);
     info.options = options;
@@ -3286,7 +3287,6 @@ void lobby_enter_battleroom(Lobby& lobby, Panel& panel) noexcept {
         options |= static_cast<uint16_t>((saved.commander & 3U) << 11);
         info.options = options;
     }
-    // A launch changes the rules it names; the others stay a new room's own.
     if (launch_applied)
         apply_launch_options(lobby, me, info, energy, metal, host);
     const bool host_seat = host && local_or_computer(me);

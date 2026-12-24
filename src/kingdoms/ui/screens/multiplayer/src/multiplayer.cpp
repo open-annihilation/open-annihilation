@@ -336,10 +336,11 @@ struct Screens::State {
         if (parents.empty())
             return;
         stop_scrolling();
+        const bool leaving_war_room = screen == online;
         if (on_info()) {
             battle_panels->close_info();
             layers.pop_back();
-        } else if (screen == online) {
+        } else if (leaving_war_room) {
             // The update box and its War Room background leave together.
             layers.pop_back();
             parents.pop_back();
@@ -352,7 +353,7 @@ struct Screens::State {
         focus = held = absent;
         if (screen == battle)
             focus_on("Chat");
-        if (screen == connection)
+        if (leaving_war_room && screen == connection)
             focus_on("Name");
         if (screen == edit_profile)
             focus_on("EMail");

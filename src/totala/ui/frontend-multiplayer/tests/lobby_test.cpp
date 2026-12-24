@@ -16,6 +16,7 @@
 #include "oa/ui/frontend_multiplayer/dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
 #include "oa/ui/frontend_multiplayer/restrict.hpp"
+#include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 
 #include <algorithm>
@@ -28,6 +29,7 @@
 #include <filesystem>
 #include <iterator>
 #include <memory>
+#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -38,13 +40,14 @@ namespace mp = oa::ui::frontend_multiplayer;
 
 namespace {
 
-int failures = 0;
-
-void expect(bool condition, const char* what) {
-    if (!condition) {
-        std::fprintf(stderr, "FAILED: %s\n", what);
-        ++failures;
-    }
+/// Counts a failed expectation at the line that made it.
+void expect(
+    bool condition,
+    const char* what,
+    const std::source_location where = std::source_location::current()
+) {
+    if (!condition)
+        oa::test::report_failed_check(where.file_name(), static_cast<int>(where.line()), what);
 }
 
 uint32_t clock_ticks = 1000;
@@ -1314,8 +1317,8 @@ constexpr uint16_t kRuleBits = mp::option::unmapped | mp::option::los_limited |
 
 // A room this machine hosts opens with the player's own rules and gives them
 // to a guest, its START keeps the ones it plays with, and the next room opens
-// with those. A launch changes the rules it names alone. A guest's room takes
-// none of the player's.
+// with those. A launch has its own mapping and sight defaults. A guest's
+// room takes none of the player's.
 void test_room_rules(const oa::ui::gui_layout::Layout& lounge) {
     KeptRules own;
     Fixture f(lounge);
@@ -1374,19 +1377,24 @@ void test_room_rules(const oa::ui::gui_layout::Layout& lounge) {
     reset_launch();
     active_launch = true;
     const auto link = launch_link();
-    KeptRules usual;
-    const auto launched = [&](bool host) {
+    KeptRules usual{{1, 0, 0, 0, 1}}; // Game ends, Mapped, Permanent, Fixed
+    const auto room_rules = [&](bool host) {
         Fixture room(lounge, &link, host);
         room.lobby.room_rules = usual.bound();
         mp::lobby_enter_battleroom(room.lobby, room.panel);
         return static_cast<uint16_t>(mp::local_info(room.lobby).options & kRuleBits);
     };
-    expect(launched(true) == 0x4f00, "a launch that names no rule opens as any other new room");
-    expect(launched(false) == 0, "a launch's guest takes none of its own rules");
+    launch_block.lock_options = 1;
+    expect(room_rules(true) == 0x4f00, "a launch defaults to Unmapped and True");
+    expect(room_rules(false) == 0, "a launch's guest takes none of its own rules");
+    launch_block.los = 2;
+    expect(room_rules(true) == 0x4b00, "a launch with Circular alone keeps Unmapped");
+    launch_block.los = 0;
     launch_block.mapping = 2;
+    expect(room_rules(true) == 0x4e00, "a launch with Mapped alone keeps True");
     launch_block.los = 3;
     expect(
-        (launched(true) & (mp::option::unmapped | mp::option::los_limited)) == 0,
+        (room_rules(true) & (mp::option::unmapped | mp::option::los_limited)) == 0,
         "a launch that says Mapped and Permanent opens so"
     );
     launch_block.mapping = 0;
@@ -1394,11 +1402,13 @@ void test_room_rules(const oa::ui::gui_layout::Layout& lounge) {
     launch_block.location = 2;
     launch_block.death_option = 3;
     expect(
-        launched(true) ==
+        room_rules(true) ==
             (mp::option::unmapped | mp::option::los_limited | mp::option::commander_deathmatch),
-        "the rules a launch names change and the others stay"
+        "the launch selects Unmapped, Circular, Random and Deathmatch"
     );
     reset_launch();
+    expect(usual.kept == 0, "a launch leaves the player's rules alone");
+    expect(room_rules(true) == 0x4800, "an ordinary room still opens Mapped and Permanent");
 }
 
 void test_ready_and_start(const oa::ui::gui_layout::Layout& lounge) {
@@ -8236,10 +8246,7 @@ int main(int argc, char** argv) {
         test_game_list(assets);
         test_launch_screens(assets);
     }
-    if (failures != 0) {
-        std::fprintf(stderr, "%d failure(s)\n", failures);
-        return 1;
-    }
-    std::puts("multiplayer lobby tests passed");
-    return 0;
+    if (oa::test::failed_checks() == 0)
+        std::puts("multiplayer lobby tests passed");
+    return oa::test::check_exit_status();
 }
