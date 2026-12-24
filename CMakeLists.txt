@@ -4829,9 +4829,7 @@ if(OA_BUILD_PLATFORM)
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # A skirmish paused with the Pause key and saved from the in-game menu
       # loads running, with its pause bit clear; Pause then holds it and
-      # lets it go again, and so does the in-game menu. Then a skirmish of
-      # three with a team is loaded from its save and restarted twice: each
-      # begins with the saved players, teams and starting resources.
+      # lets it go again, and so does the in-game menu.
       set(oa_paused_save_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/paused-save")
       file(MAKE_DIRECTORY "${oa_paused_save_check_dir}")
       add_test(NAME native-paused-save COMMAND oa-game --game-dir "${OA_GAME_DIR}"

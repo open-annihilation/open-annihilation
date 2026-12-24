@@ -7340,15 +7340,6 @@ class Runtime final : public menu::Host,
     /// the first failure.
     void check_paused_save();
 
-    /// Checks a restart of a skirmish loaded from a save.
-    ///
-    /// A skirmish of three players, two of them a team, is saved and loaded.
-    /// Restarted twice, it begins each time as the saved skirmish began: the
-    /// same map, players, sides, colours, teams and starting resources.
-    /// check_paused_save runs it last. Throws std::runtime_error at the first
-    /// failure.
-    void check_loaded_skirmish_restart();
-
     /// Checks the simulation hash an extension reads.
     ///
     /// With no mod it is the plain baseline's. With a mod that changes the

@@ -8,6 +8,7 @@
 // match. The pad and Tab reach the buttons, and the rooms where a button must
 // not stand are here too.
 
+#include "far_shot.hpp"
 #include "game_sound.hpp"
 #include "loopback_address.hpp"
 #include "runtime_calls.hpp"
@@ -67,20 +68,6 @@ constexpr std::string_view brain_picker = oa::ui::brain_picker::screen_name;
 void write(const fs::path& file, std::string_view text) {
     fs::create_directories(file.parent_path());
     std::ofstream(file, std::ios::binary) << text;
-}
-
-void install_mutator(const fs::path& user) {
-    const auto folder = user / "Mutators" / "far-shot";
-    write(
-        folder / "oamut.yaml",
-        "oamut: 1\nid: far-shot\nname: \"Far Shot\"\nversion: \"1.0\"\nauthor:\n"
-        "  name: \"Ada\"\ntags: [\"gameplay\"]\nworks-with: [\"*\"]\nlayers: [\"units\"]\n"
-    );
-    write(
-        folder / "mutator.lua",
-        "function mutate(ctx)\n  return {\n    units = function(units, ctx)\n"
-        "      ctx.kingdoms:weapon(\"ARAKING\", 1).range = 40\n    end\n  }\nend\n"
-    );
 }
 
 void install_brain(const fs::path& user) {
@@ -511,7 +498,7 @@ int main() {
     const auto installation =
         oa::test::require_kingdoms_game_directory("the pickers of the skirmish room");
     const auto user = oa::test::make_scratch_directory("kingdoms-setup-pickers");
-    install_mutator(user);
+    app::tests::install_far_shot(user / "Mutators");
     {
         World world(installation, user);
         mutators_are_chosen(world);

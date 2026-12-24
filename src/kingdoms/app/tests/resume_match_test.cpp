@@ -7,6 +7,7 @@
 // for more than a match holds or that the installed game cannot load. Two to eight players come back with their rules.
 // Restart in a loaded battle begins the saved battle again.
 #include "campaign.hpp"
+#include "far_shot.hpp"
 #include "input_script.hpp"
 #include "match_keys.hpp"
 #include "match_setup.hpp"
@@ -1565,16 +1566,9 @@ void press_restart(MenuPlay& play) {
 /// A mutator that shortens a weapon, installed in this folder.
 std::vector<oa::data::mutators::ResolvedMutator> short_range(const std::filesystem::path& folder) {
     namespace mutators = oa::data::mutators;
-    std::filesystem::create_directories(folder / "short-range");
-    std::ofstream(folder / "short-range" / "oamut.yaml", std::ios::binary)
-        << "oamut: 1\nid: short-range\nname: \"Short Range\"\nversion: \"1.0\"\n"
-           "author:\n  name: \"Tests\"\ntags: [\"gameplay\"]\nworks-with: [\"*\"]\n"
-           "layers: [\"units\"]\n";
-    std::ofstream(folder / "short-range" / "mutator.lua", std::ios::binary)
-        << "function mutate(ctx)\n  return {\n    units = function(units, ctx)\n"
-           "      ctx.kingdoms:weapon(\"ARAKING\", 1).range = 40\n    end\n  }\nend\n";
+    oa::kingdoms::app::tests::install_far_shot(folder);
     std::string error;
-    const auto choice = mutators::parse_choice("short-range", &error);
+    const auto choice = mutators::parse_choice("far-shot", &error);
     const auto resolved = choice ? mutators::resolve_choice(*choice, folder, &error) : std::nullopt;
     if (!resolved)
         std::cerr << error << '\n';
@@ -1597,28 +1591,12 @@ constexpr std::array<uint8_t, restart_players> restart_sides{2, 3, 0, 1};
 constexpr std::array<uint8_t, restart_players> restart_colours{6, 2, 9, 4};
 constexpr std::array<uint8_t, restart_players> restart_teams{1, 2, 2, 1};
 
-/// The digest of the players, units and map a battle started with, as its report names it.
-std::string start_digest(const MenuPlay& play) {
-    constexpr std::string_view prefix = "Setup SHA-256: ";
-    for (const auto& line : play.run.pending)
-        if (const auto at = line.find(prefix); at != std::string::npos)
-            return line.substr(at + prefix.size(), 64);
-    return {};
-}
-
-/// The battle on screen has just begun, with what the save holds and as the saved battle began.
-void expect_begun_again(
-    MenuPlay& play,
-    const std::string& begun,
-    const std::filesystem::path& save,
-    const std::filesystem::path& again
-) {
-    namespace sb = oa::data::save_bank;
+/// Checks the fresh battle against the four seats and rules chosen in the room.
+void expect_begun_again(MenuPlay& play) {
     OA_CHECK(play.run.showing_battle && play.run.battle);
     if (!play.run.showing_battle || !play.run.battle)
         return;
-    OA_CHECK(!begun.empty() && start_digest(play) == begun);
-    const auto& state = *play.run.battle->state;
+    auto& state = *play.run.battle->state;
     OA_CHECK(state.game.sim_tick == 0);
     OA_CHECK(std::string_view(state.selected.mission_name) == eight_starts);
     play.steps(1);
@@ -1628,45 +1606,21 @@ void expect_begun_again(
     for (std::size_t seat = 0; seat < restart_players; ++seat) {
         const auto& player = state.game.players[seat];
         OA_CHECK(player.status == (seat == 0 ? 1 : 2));
-        OA_CHECK(state.info[player.player_info - 1].side == restart_sides[seat]);
+        OA_CHECK(player.player_info > 0 && player.player_info <= OA_KINGDOMS_PLAYER_RECORD_COUNT);
+        if (!player.player_info || player.player_info > OA_KINGDOMS_PLAYER_RECORD_COUNT)
+            continue;
+        auto& info = state.info[player.player_info - 1];
+        OA_CHECK(info.side == restart_sides[seat]);
+        OA_CHECK(info.colour == restart_colours[seat]);
+        OA_CHECK(
+            oa::kingdoms::sim::core::phases::info_alliance_mark(info).mark == restart_teams[seat]
+        );
         for (std::size_t other = 0; other < restart_players; ++other)
             OA_CHECK((player.allied[other] != 0) == (restart_teams[seat] == restart_teams[other]));
-    }
-    OA_CHECK(oa::kingdoms::app::save_match(*play.run.battle, again.string().c_str()));
-    auto first = open_save(save);
-    auto second = open_save(again);
-    OA_CHECK(first && second);
-    if (!first || !second)
-        return;
-    OA_CHECK(saved_units(*first).size() > restart_players);
-    OA_CHECK(saved_units(*second).size() == restart_players);
-    OA_CHECK(sb::bank_open_account(first.get(), "Summary"));
-    OA_CHECK(sb::bank_open_account(second.get(), "Summary"));
-    const auto same_text = [&](const char* field) {
-        const char* before = sb::bank_get_text(first.get(), field, "");
-        const char* after = sb::bank_get_text(second.get(), field, "");
-        if (std::string_view(before) != after)
-            std::cerr << field << ": " << before << " became " << after << '\n';
-        OA_CHECK(std::string_view(before) == after);
-    };
-    same_text("Mission");
-    for (int seat = 0; seat < OA_KINGDOMS_PLAYER_COUNT; ++seat) {
-        const auto account = "Player" + std::to_string(seat);
-        OA_CHECK(sb::bank_open_account(first.get(), account.c_str()) == (seat < restart_players));
-        OA_CHECK(sb::bank_open_account(second.get(), account.c_str()) == (seat < restart_players));
-        if (seat >= restart_players)
-            continue;
-        for (const char* field : {"Name", "Side"})
-            same_text(field);
-        for (const char* field : {"Controller", "Logo", "Team"})
-            OA_CHECK(
-                sb::bank_get_int(first.get(), field, -1) ==
-                sb::bank_get_int(second.get(), field, -2)
-            );
-        OA_CHECK(
-            sb::bank_get_int(second.get(), "Logo", -1) ==
-            restart_colours[static_cast<std::size_t>(seat)]
-        );
+        // Each player starts with just a monarch, without the units built before the save.
+        OA_CHECK(std::ranges::count_if(state.slots, [seat](const auto& unit) {
+                     return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 && unit.seat_byte == seat;
+                 }) == 1);
     }
 }
 
@@ -1675,8 +1629,6 @@ void expect_begun_again(
 /// from inside the battle. The room keeps its own battle, which Play and its Restart start.
 void restart_loaded_skirmish(const std::filesystem::path& root) {
     const auto save = root / "restart.tak";
-    const auto again = root / "restart-again.tak";
-    std::string begun;
     const auto folder = root / "Mutators";
     {
         MenuPlay play;
@@ -1693,7 +1645,6 @@ void restart_loaded_skirmish(const std::filesystem::path& root) {
         OA_CHECK(play.begin());
         if (!play.run.battle)
             return;
-        begun = start_digest(play);
         play.steps(crowded_tick);
         OA_CHECK(range_is_short(play));
         OA_CHECK(oa::kingdoms::app::save_match(*play.run.battle, save.string().c_str()));
@@ -1710,7 +1661,7 @@ void restart_loaded_skirmish(const std::filesystem::path& root) {
     play.steps(2);
     for (int time = 0; time < 2; ++time) {
         press_restart(play);
-        expect_begun_again(play, begun, save, again);
+        expect_begun_again(play);
         if (!play.run.battle)
             return;
     }
@@ -1724,7 +1675,7 @@ void restart_loaded_skirmish(const std::filesystem::path& root) {
     if (!play.run.battle)
         return;
     press_restart(play);
-    expect_begun_again(play, begun, save, again);
+    expect_begun_again(play);
     if (!play.run.battle)
         return;
 
@@ -1798,8 +1749,14 @@ void restart_loaded_chapter(const std::filesystem::path& root) {
     SavedLeaf leaf;
     if (!save_first_chapter(play, leaf))
         return;
-    const std::string mission = run.battle->state->selected.mission_name;
-    OA_CHECK(!mission.empty() && range_is_short(play));
+    OA_CHECK(range_is_short(play));
+    constexpr std::string_view book = "book of darien.tdf";
+    const auto darien = std::ranges::find(run.story->books, book, &app::Campaign::Book::file);
+    OA_CHECK(darien != run.story->books.end() && darien->table.count > 0);
+    if (darien == run.story->books.end() || darien->table.count <= 0)
+        return;
+    const std::string mission = darien->table.missions[0].name;
+    OA_CHECK(!mission.empty());
     run.mutators.clear();
     for (int time = 0; time < 2; ++time) {
         if (!app::battle_menu_open(*run.battle))
@@ -1824,7 +1781,10 @@ void restart_loaded_chapter(const std::filesystem::path& root) {
         if (!run.battle)
             return;
         OA_CHECK(run.battle->state->game.sim_tick == 0);
-        OA_CHECK(run.battle->state->selected.mission_name == mission);
+        const auto& selected = run.battle->state->selected;
+        OA_CHECK(selected.campaign_name == book);
+        OA_CHECK(selected.mission_index == 0);
+        OA_CHECK(selected.mission_name == mission);
         OA_CHECK(range_is_short(play));
         play.steps(1);
         play.key(app::menu_keys::enter);

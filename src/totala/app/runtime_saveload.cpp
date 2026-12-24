@@ -1384,51 +1384,6 @@ int32_t Runtime::scenario_map_kind() const noexcept {
     return campaign_mission_ ? init::map_list_kind::selection_setup : init::map_list_kind::skirmish;
 }
 
-namespace {
-
-/// Gives a loaded skirmish's slots their players' teams and starting resources.
-///
-/// A restart of the loaded skirmish seats its players from these slots. Two
-/// players who are allied with each other share a team. A skirmish player
-/// starts with the storage that the starting resources gave, which the save
-/// keeps. An amount the setup does not offer becomes the nearest one it does.
-///
-/// @param game the loaded skirmish
-/// @param[in,out] settings the slots, their controllers set
-void seat_saved_teams(const oa::Game& game, entry::SkirmishSettings& settings) {
-    const auto starting = [](float amount) {
-        if (!(amount > skirmish::resource_minimum))
-            return skirmish::resource_minimum;
-        return amount < skirmish::resource_maximum ? static_cast<int32_t>(amount)
-                                                   : skirmish::resource_maximum;
-    };
-    int32_t team = 0;
-    for (std::size_t i = 0; i < OA_PLAYER_COUNT; ++i) {
-        auto& slot = settings.slots[i];
-        if (slot.controller == entry::controller::disabled)
-            continue;
-        const auto& player = game.players[i];
-        slot.metal = starting(player.shared_metal_storage);
-        slot.energy = starting(player.shared_energy_storage);
-        if (slot.alliance != entry::unassigned_alliance)
-            continue;
-        bool allied = false;
-        for (std::size_t j = i + 1; j < OA_PLAYER_COUNT; ++j) {
-            auto& other = settings.slots[j];
-            if (other.controller == entry::controller::disabled ||
-                other.alliance != entry::unassigned_alliance || player.alliance[j] == 0 ||
-                game.players[j].alliance[i] == 0)
-                continue;
-            other.alliance = team;
-            allied = true;
-        }
-        if (allied)
-            slot.alliance = team++;
-    }
-}
-
-} // namespace
-
 bool Runtime::restore_saved_session(persist::Bank* bank) {
     auto& state = saveload_state();
     state.restore_failures = 0;
@@ -1516,8 +1471,6 @@ bool Runtime::restore_saved_session(persist::Bank* bank) {
         skirmish_settings_.slots[i].side = world.player_info[i].side;
         skirmish_settings_.slots[i].color = world.player_info[i].color;
     }
-    if (!campaign_mission_)
-        seat_saved_teams(world.game, skirmish_settings_);
     return sections.players_loaded;
 }
 
