@@ -1532,7 +1532,8 @@ void Runtime::check_pointer_picks() {
             return std::array<uint8_t, 3>{palette[at], palette[at + 1], palette[at + 2]};
         };
         const auto* unit = oa::world_unit_at(&match_->state(), commander);
-        const auto status_colour = colour_of(255);
+        // The unit panel's text is the palette's light grey.
+        const auto status_colour = colour_of(83);
         const auto metal_colour = colour_of(
             oa::ui::hud::format_unit_rate(
                 match_->state().game,
@@ -1776,6 +1777,31 @@ void Runtime::check_pointer_picks() {
     require_pick(
         changed(no_feature_line, hud_pixels(side_hud_.name, 0, kLineReach)) >= kPanelTextPixels,
         "the feature under the cursor was not named at NAME"
+    );
+    // Over the side panel, beside the battlefield, the pointer stands for the
+    // battlefield's nearest point: with the feature's row at the left edge it
+    // names the feature still, from several cells away.
+    constexpr int kPastEdge = 3 * OA_MAP_CELL_PIXELS;
+    set_camera_position(feature_x, match_camera_z_, 0);
+    frame();
+    const auto edge_y = ground_canvas(feature_x, feature_z).second;
+    // It comes there from bare ground, so that no feature stays under it.
+    bool bare_first = false;
+    for (int32_t cells = 3; cells < 12 && !bare_first; ++cells) {
+        move_to(static_cast<float>(match_layout_.left + cells * OA_MAP_CELL_PIXELS), edge_y);
+        bare_first = game.cursor_unit_id == 0 && game.cursor_feature >= OA_PLOT_FEATURE_RESERVED;
+    }
+    require_pick(bare_first, "found no bare ground in the feature's row");
+    std::optional<float> panel_x;
+    for (int32_t x = match_layout_.left - kPastEdge; x >= 0 && !panel_x; --x) {
+        move_to(static_cast<float>(x), edge_y);
+        if (!hovered_ && !radar_contains(static_cast<float>(x), edge_y))
+            panel_x = static_cast<float>(x);
+    }
+    require_pick(panel_x.has_value(), "found no bare part of the side panel beside the feature");
+    require_pick(
+        game.cursor_unit_id == 0 && game.cursor_feature == feature_type,
+        "the pointer beside the battlefield did not take its nearest feature"
     );
     (void)console_burn_feature(feature_cell->first, feature_cell->second, true);
 

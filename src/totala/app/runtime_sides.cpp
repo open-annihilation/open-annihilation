@@ -436,9 +436,7 @@ void Runtime::select_side_commander() {
     oa::sim::selection::find_commander(world, true, hooks);
     if (!finder.cleared)
         return;
-    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot)
-        if ((world.units[slot].flags & OA_UNIT_FLAG_SELECTED) != 0)
-            adopt_selection(static_cast<uint16_t>(slot));
+    adopt_marked_selection();
     apply_match_hud_for_selection();
 }
 
@@ -465,11 +463,29 @@ void Runtime::select_and_follow_commander(bool add) {
             static_cast<uint16_t>(oa::oa_unit_slot_from_ref(world.game.follow_unit));
         match_tracking_ = true;
     }
-    selected_match_unit_ = 0;
-    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot)
-        if ((world.units[slot].flags & OA_UNIT_FLAG_SELECTED) != 0)
-            adopt_selection(static_cast<uint16_t>(slot));
+    adopt_marked_selection();
     apply_match_hud_for_selection();
+}
+
+void Runtime::check_opening_selection(std::string_view context) {
+    const std::string label = std::string(context) + " opening check: ";
+    if (!match_ || !match_hud_)
+        throw std::runtime_error(label + "no match is shown");
+    if (selected_match_unit_ != 0)
+        throw std::runtime_error(
+            label + "unit " + std::to_string(selected_match_unit_) + " is selected"
+        );
+    for (const auto& slot : match_->world().slots)
+        if (slot.unit != nullptr && (slot.unit->flags & OA_UNIT_FLAG_SELECTED) != 0)
+            throw std::runtime_error(
+                label + "unit " + std::to_string(slot.unit_index) + " is marked selected"
+            );
+    for (const auto& gadget : match_hud_->layout.gadgets) {
+        const auto action = match_hud_action(gadget.common.name);
+        if (action == "BUILD" || action == "ORDERS" || action == "MOVE")
+            throw std::runtime_error(label + "the side panel shows " + gadget.common.name);
+    }
+    std::cout << label << "nothing is selected\n";
 }
 
 void Runtime::check_player_records(std::string_view context) {

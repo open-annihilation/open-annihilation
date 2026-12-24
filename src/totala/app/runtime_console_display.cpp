@@ -9,6 +9,7 @@
 #include "oa/app/shell/window_services.hpp"
 
 #include "oa/formats/fnt.hpp"
+#include "oa/present/model/sprite_placement.hpp"
 #include "oa/present/palette_tables.hpp"
 #include "oa/sim/selection.hpp"
 #include "oa/ui/console/console.hpp"
@@ -287,10 +288,14 @@ void Runtime::check_console_display_commands(const std::function<void(const char
             const auto& anim = match_gaf_anims_[feature.shadow_anim];
             const auto& image =
                 anim.frames[std::min<std::size_t>(anim.frame, anim.frames.size() - 1)];
+            // The drawn feature stands at its plan's lift, half its height.
+            const auto plan = oa::present::model::plan_feature_draw(
+                match_->state(), feature.cell_x, feature.cell_z
+            );
             const auto screen = project_match_point(
                 viewport,
                 {static_cast<uint32_t>(feature.position.x),
-                 static_cast<uint32_t>(feature.position.y),
+                 static_cast<uint32_t>(plan.lift * 2) << 16,
                  static_cast<uint32_t>(feature.position.z)}
             );
             const int left = screen.x - static_cast<int>(std::lround(image.origin_x * scale));

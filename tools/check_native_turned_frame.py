@@ -26,7 +26,7 @@ import native_offline
 
 # The renderer that built its scene from Total Annihilation's own records drew
 # this same frame before it read the frame both games share.
-FRAME = "turned frame: 512x416 yaw 25 pitch -20 zoom 1.5 by the processor, digest e43e5ada10d7e7b9"
+FRAME = "turned frame: 512x416 yaw 25 pitch -20 zoom 1.5 by the processor, digest 1e6709d33bebdfb5"
 COMMANDER = "turned commander: 387,141..434,202"
 PICKS = ("turned pick: 60,50 is ground 128,86,1718", "turned pick: 256,200 is ground 301,86,1781",
          "turned pick: 400,90 is ground 348,86,1654", "turned pick: 130,330 is ground 273,86,1919",

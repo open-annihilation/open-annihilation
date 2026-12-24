@@ -3224,6 +3224,7 @@ bool Runtime::draw_match_surface() {
     };
     const auto plan_sprite_feature = [&](const MatchGafFeatureDraw& feature,
                                          const oa::present::model::FeatureDraw& plan,
+                                         const std::array<uint32_t, 3>& stands,
                                          const oa::present::world_renderer::ScreenPoint& place) {
         plan_commit();
         const auto* plot = oa::world_plot(&world_record, feature.cell_x, feature.cell_z);
@@ -3261,7 +3262,9 @@ bool Runtime::draw_match_surface() {
             draw_list.sprites.push_back({image, place, sprite.shadow, true, lies_on_terrain});
             draw_list.sprites.back().key = sprite_key(*image);
             draw_list.sprites.back().world_position = oa::present::scene::FixedPoint{
-                feature.position.x, feature.position.y, feature.position.z
+                static_cast<int32_t>(stands[0]),
+                static_cast<int32_t>(stands[1]),
+                static_cast<int32_t>(stands[2])
             };
             add_draw(
                 sprite.translucent ? WorldDrawKind::blended_sprite : WorldDrawKind::sprite,
@@ -3625,6 +3628,8 @@ bool Runtime::draw_match_surface() {
         MatchFeatureDraw* object{};
         const MatchGafFeatureDraw* sprite{};
         oa::present::model::FeatureDraw plan{};
+        /// Where a sprite feature stands in the world, at the height its plan lifts it by.
+        std::array<uint32_t, 3> stands{};
         /// Where a sprite feature stands on the scene's map pixels
         /// (place_world_point).
         oa::present::world_renderer::ScreenPoint place{};
@@ -3656,7 +3661,7 @@ bool Runtime::draw_match_surface() {
         if (!on_battlefield(feature_screen.x, feature_screen.y) ||
             feature_hidden_by_fog(feature.feature_index, feature.cell_x, feature.cell_z))
             continue;
-        features_to_draw.push_back({&feature, nullptr, {}, {}});
+        features_to_draw.push_back({&feature, nullptr, {}, {}, {}});
         feature_sites.push_back(
             {feature.cell_x, feature.cell_z, feature_height(feature.feature_index)}
         );
@@ -3677,8 +3682,17 @@ bool Runtime::draw_match_surface() {
             oa::present::model::plan_feature_draw(world_record, feature.cell_x, feature.cell_z);
         if (plan.object)
             continue;
+        // The game lifts it by the mean height of its cell's corners, not by
+        // the cell's own: on a slope the two differ by a few pixels.
+        const std::array<uint32_t, 3> stands{
+            position[0], static_cast<uint32_t>(plan.lift * 2) << 16, position[2]
+        };
         features_to_draw.push_back(
-            {nullptr, &feature, plan, place_world_point(scene_view, position, HeightLift::nearest)}
+            {nullptr,
+             &feature,
+             plan,
+             stands,
+             place_world_point(scene_view, stands, HeightLift::nearest)}
         );
         feature_sites.push_back(
             {feature.cell_x, feature.cell_z, feature_height(feature.feature_index)}
@@ -3781,7 +3795,7 @@ bool Runtime::draw_match_surface() {
         if (feature.object != nullptr)
             plan_object_feature(*feature.object);
         else
-            plan_sprite_feature(*feature.sprite, feature.plan, feature.place);
+            plan_sprite_feature(*feature.sprite, feature.plan, feature.stands, feature.place);
     };
     // The units of a run of the draw order (UnitPlans::run) are planned
     // before the list takes them: what each is drawn as is found here, in

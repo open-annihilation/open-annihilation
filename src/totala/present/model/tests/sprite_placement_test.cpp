@@ -80,6 +80,7 @@ void position() {
     const FeatureDraw draw = test.draw();
     CHECK(draw.x == 2 * 16 / 2 - 16 + (kCellX + 8) * 16);
     CHECK(draw.y == 1 * 16 / 2 - (40 + 24 + 16) / 8 - 8 + (kCellZ + 2) * 16);
+    CHECK(draw.lift == 10);
     CHECK(!draw.object);
 }
 

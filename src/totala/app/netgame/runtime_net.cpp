@@ -5651,6 +5651,13 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
         );
         return 0;
     }
+    // The battle opens with nothing selected on either machine.
+    for (const auto* world : {&host_world, &client_world})
+        for (uint32_t slot = 1; slot < world->unit_slot_count; ++slot)
+            require(
+                (world->units[slot].flags & OA_UNIT_FLAG_SELECTED) == 0,
+                "a unit is selected as the battle opens"
+            );
     const auto host_commander = NetHost::local_commander(*this);
     require(host_commander != 0, "host commander");
     const auto commander_z = host_world.units[host_commander].position.z;

@@ -306,7 +306,7 @@ std::string saved_photo_name(std::string_view status) {
 /// The pinned SHA-256 of the Off photo's RGB rows. The capture check prints
 /// the digest it measured, then requires this text.
 constexpr std::string_view kPhotoCaptureSha256 =
-    "48703554acde88c7f988913c5cf3aa78e0ddf8c1959277fadd4660c261f4afb5";
+    "37d2450be25f98bfd47ccdb9e8f638e68fa369303f9a752ef458a8fe9e83b694";
 
 /// Removes PNG files and half-written photos from a folder.
 ///
@@ -3237,11 +3237,11 @@ void Runtime::check_photo_looks() {
 
     const char* grade_names[] = {"1997", "dusk", "arctic", "noir", "bleach"};
     const char* grade_pins[] = {
-        "8eccd1658608578a6a9d4bd738123b62a7ba5890a5dcf0f138cc7f3117a05a8d",
-        "3d5ee740bf5e1851918a14aede799015dfe17ac8d67e9b75346dcac1bbf910c6",
-        "8f77a8078ddb59e32d643cdfb7ed40808dd20cc1eabba4a0eff9f99d5f95c7d9",
-        "ad0691e77cce3e42eda2c4bbbca8d856cccae8c873ea0a8db37df768355830dc",
-        "ab365a16fd5ea24e439e93935a115751424d9d190ca82e29d7552c638176666f",
+        "ce56ba73f085b5a206b886b88c61f448fedd88e7866a33deadd972e615598587",
+        "a0b0d5a17448e88bc49ab9da2b4e94bc64438cfc18232c6b602bc21f182f5ce0",
+        "b2bc1b47f0ff6b7f67e466e7ad42c0360834d5f8cbc9a906eabf3c55196bbea2",
+        "de83fe84a82d01d8cdf4507f1172d87cbbd6e8e5fe6e6718d6f1f9a45dc9726d",
+        "70049fe6568f62a51a8eaeb906a41de5b1afbead65da32c8177cb9f2ae255ef6",
     };
     std::vector<char> prefs_before;
     const auto play_pass = [&](bool shoot) {
@@ -3494,7 +3494,7 @@ void Runtime::check_photo_looks() {
                 photo_->look_tilt_radius = 12;
                 const fs::path tilted = shoot_one(
                     "tilt-shift",
-                    "4ada27657d9be50634b8f001263dc29342c0c37b37f79eb867611244387b6729",
+                    "de38f08a3b0c655e64065606f8b6a7259b844c2dbc75b9c567589a17d867a1b8",
                     true
                 );
                 require(
@@ -3509,7 +3509,7 @@ void Runtime::check_photo_looks() {
                 clear_look();
                 photo_->look_haze = 60;
                 const fs::path hazed = shoot_one(
-                    "haze", "0d48363ca8cd9fd9e83e5a7e9ef50b96c3d3afb1ce021f550f4beb8686065136", true
+                    "haze", "de95141f1be40b476ce0d058dcfb5aa7ca6fbef30715ac0691c7f58230df4753", true
                 );
                 require(file_contains(hazed, "\"tilt_shift\":null"), "the haze photo blurred");
                 require(file_contains(hazed, "\"haze\":60"), "the haze record is not the amount");
@@ -3604,7 +3604,7 @@ void Runtime::check_photo_looks() {
                 }
                 const fs::path hidden = shoot_one(
                     "haze-unexplored",
-                    "403de60aed3465161f109ec4231547ac7900311d8083b6b3dff599e7a93d9731",
+                    "7f122dcfdd2f822898c12f615683f121a48118f6c3d59fc9a072676748a1a349",
                     true
                 );
                 require(file_contains(hidden, "\"haze\":100"), "the haze record is not 100");

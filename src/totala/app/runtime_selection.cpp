@@ -338,7 +338,14 @@ void Runtime::check_builder_orders() {
 std::optional<oa::sim::ground_orders::Point> Runtime::match_world_point(float x, float y) {
     if (const auto world = radar_world_point(x, y))
         return world;
-    return ground_point_under(x, y);
+    // Beside the battlefield, over the panels, the pointer stands for the
+    // battlefield's nearest point.
+    const auto last_x = match_layout_.left + std::max(match_layout_.battlefield_width(), 1) - 1;
+    const auto last_y = match_layout_.top + std::max(match_layout_.battlefield_height(), 1) - 1;
+    return ground_point_under(
+        std::clamp(x, static_cast<float>(match_layout_.left), static_cast<float>(last_x)),
+        std::clamp(y, static_cast<float>(match_layout_.top), static_cast<float>(last_y))
+    );
 }
 
 std::optional<oa::sim::ground_orders::Point> Runtime::ground_point_under(float x, float y) const {
@@ -509,6 +516,16 @@ void Runtime::adopt_selection(uint16_t id) {
     offline_services_.refresh_selected_unit(slot);
     if (selected_match_unit_ == 0)
         selected_match_unit_ = id;
+}
+
+void Runtime::adopt_marked_selection() {
+    if (!match_)
+        return;
+    selected_match_unit_ = 0;
+    const oa::World& world = match_->state();
+    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot)
+        if ((world.units[slot].flags & OA_UNIT_FLAG_SELECTED) != 0)
+            adopt_selection(static_cast<uint16_t>(slot));
 }
 
 void Runtime::assign_squad(int squad) {

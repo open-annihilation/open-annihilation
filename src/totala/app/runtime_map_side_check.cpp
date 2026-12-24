@@ -613,6 +613,8 @@ void Runtime::check_largest_map() {
     if (match_ && !altitude_sight_blocked_)
         enter_match_view();
     require(screen_ == Screen::match && match_ && selected_tnt_, "the match did not start");
+    // The pinned pictures show the commander selected.
+    select_run_commander();
     require(
         selected_tnt_->tile_width == tiles && selected_tnt_->tile_height == tiles,
         "the match is not the map that was written"

@@ -2456,11 +2456,27 @@ class Runtime final : public menu::Host,
     /// Checks mode resolution, match lifetime and independent graphics choices.
     void check_enhanced_mode();
 
-    /// Starts a two-player skirmish from the main menu through SINGLE and SKIRMISH.
+    /// Starts a two-player skirmish from the main menu through SINGLE and SKIRMISH, and selects the
+    /// local commander, which a played skirmish does not.
     ///
     /// Throws std::runtime_error when the map lacks two start positions or Start
     /// does not enter a match.
     void start_benchmark_skirmish();
+
+    /// Selects the local player's first unit in the match a headless run started.
+    ///
+    /// A played battle starts with nothing selected. The digests and pictures of
+    /// headless runs count the unit's selection mark, and are recorded with it.
+    /// It draws no frame, which would move the figures a frame moves.
+    void select_run_commander();
+
+    /// Checks that the match opened with nothing selected and the side's idle page.
+    ///
+    /// Throws std::runtime_error when a unit is selected or the side panel holds
+    /// a unit's buttons.
+    ///
+    /// @param context label of the check, printed with a failure
+    void check_opening_selection(std::string_view context);
 
     /// Starts a two-player skirmish that plays the list chosen for the match.
     ///
@@ -14825,11 +14841,12 @@ class Runtime final : public menu::Host,
     /// Enters the match view once a match is built.
     ///
     /// Mission start sets the session's cheat flag; the menu music stops, the
-    /// match palette, textures, FX and fog art, side HUD and chrome load, and the
-    /// local commander is selected.
+    /// match palette, textures, FX and fog art, side HUD and chrome load. A new
+    /// match starts with nothing selected and the side's idle page; a loaded one
+    /// with the units its save marks.
     void enter_match_view();
 
-    /// Selects the local player's first active unit (the commander) as the match starts.
+    /// Selects the local player's first active unit (the commander).
     void select_local_commander();
     // Side table, player records and respawn view of the offline match
     // (runtime_sides.cpp).
@@ -18775,11 +18792,11 @@ class Runtime final : public menu::Host,
     void check_build_site_edges(uint16_t type);
 
     /// Returns the world point under a canvas point: the radar's map point, else the terrain the
-    /// battlefield shows there.
+    /// battlefield shows there, or at its nearest point when the canvas point lies beside it.
     ///
     /// @param x canvas column
     /// @param y canvas row
-    /// @return 16.16 world point, or nullopt off the radar and battlefield
+    /// @return 16.16 world point, or nullopt where no ground shows
     std::optional<oa::sim::ground_orders::Point> match_world_point(float x, float y);
 
     /// Returns the ground the battlefield shows under a canvas point, at a
@@ -18869,6 +18886,11 @@ class Runtime final : public menu::Host,
     ///
     /// @param id unit id; 0 does nothing
     void adopt_selection(uint16_t id);
+
+    /// Takes the selection from the units marked selected; the first of them is the primary unit.
+    ///
+    /// With none marked nothing is selected. Callers load the page for it.
+    void adopt_marked_selection();
 
     /// Makes the selection squad `squad` (Ctrl+digit) through the match's squad member lists, then
     /// plays CreateSquad.

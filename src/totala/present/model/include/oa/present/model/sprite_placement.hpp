@@ -133,6 +133,7 @@ struct FeatureSprite {
 struct FeatureDraw {
     int32_t x{};
     int32_t y{};
+    int32_t lift{}; // map pixels the draw stands above its cell: half the corners' mean height
     bool object{};
     int32_t sprite_count{};
     FeatureSprite sprites[2]{};

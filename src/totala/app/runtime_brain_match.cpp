@@ -138,6 +138,7 @@ int Runtime::run_headless_brain_match(std::size_t ticks) {
         std::cout.flush();
         return 1;
     }
+    select_run_commander();
 
     bool refused = false;
     for (uint8_t player = 0; player < 2; ++player) {

@@ -183,6 +183,15 @@ def body_of(result):
         raise Failure(f"a tool result was not JSON: {raw!r}") from error
 
 
+def select_unit(client):
+    """Selects the player's first unit, the commander."""
+    units = body_of(client.call("units.list", {"owner": "me"})).get("units") or []
+    require(units, "the player has no unit")
+    chosen = units[0].get("id")
+    selected = body_of(client.call("units.select", {"units": [chosen]}))
+    require(chosen in (selected.get("selected") or []), f"unit {chosen} is not selected: {selected}")
+
+
 def leaves(tree):
     """The controls of a tree, groups left out, in the order the tree lists them."""
     found = []
@@ -519,6 +528,8 @@ def check_rebound_keys(client):
     client.call("clock.step", {"ticks": 5})
     center_pointer(client)
 
+    # The battle opens with nothing selected, and an empty panel has no button.
+    select_unit(client)
     tap(client, "Shift+F12")
     entered, shown = settle_focus(
         client, lambda item: bool(item[0]) and not item[1], "Shift+F12"

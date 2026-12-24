@@ -868,6 +868,12 @@ void Runtime::start_benchmark_skirmish() {
     exercise_click(skirmish::resource_name(skirmish::Button::start));
     if (screen_ != Screen::match || !match_)
         throw std::runtime_error("benchmark Start did not enter a match");
+    select_run_commander();
+}
+
+void Runtime::select_run_commander() {
+    select_local_commander();
+    apply_match_hud_for_selection();
 }
 
 void Runtime::start_benchmark_skirmish_as_chosen() {
@@ -1824,6 +1830,7 @@ std::string Runtime::start_headless_campaign_mission() {
     start_campaign_mission();
     if (screen_ != Screen::match || !match_ || !campaign_mission_)
         throw std::runtime_error("campaign Start did not enter the mission: " + status_);
+    select_run_commander();
     const auto mission_file = campaign_mission_files_[mission];
     std::printf(
         "campaign start: %s mission %zu (%s) side %u difficulty %u\n",

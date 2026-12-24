@@ -4328,7 +4328,7 @@ if(OA_BUILD_PLATFORM)
       # battlefield with the player's gamma, pinned below, a second photo in
       # that second is named with " 2", and one taken with the played profile
       # id ridge lands in Screenshots/ridge.
-      set(oa_photo_capture_sha256 "48703554acde88c7f988913c5cf3aa78e0ddf8c1959277fadd4660c261f4afb5")
+      set(oa_photo_capture_sha256 "37d2450be25f98bfd47ccdb9e8f638e68fa369303f9a752ef458a8fe9e83b694")
       set(oa_photo_capture_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/photo-capture")
       file(MAKE_DIRECTORY "${oa_photo_capture_dir}/user")
       add_test(NAME native-photo-capture COMMAND oa-game --game-dir "${OA_GAME_DIR}"
@@ -4430,7 +4430,7 @@ if(OA_BUILD_PLATFORM)
       set_tests_properties(native-photo-sizes PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_photo_sizes_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
-        PASS_REGULAR_EXPRESSION "photo sizes pinned: 48703554acde88c7f988913c5cf3aa78e0ddf8c1959277fadd4660c261f4afb5 5e123b2b0a9ece1f094c6163dbd44198d298293f56719cc108681d6760dc1530 78d5573e5b9c41ef376f9a16e24cc9a13c0faf4bebbf6f72352bd5d4198b3e96"
+        PASS_REGULAR_EXPRESSION "photo sizes pinned: 37d2450be25f98bfd47ccdb9e8f638e68fa369303f9a752ef458a8fe9e83b694 028e5f12803327294fcdd3b71dab6f1696374e13137b60724d0e917f3e890ae4 c36d5e5b2dc4a78f8e0e975fcd9827c97f7716c08053becdb48073c25ccabeda"
         FAIL_REGULAR_EXPRESSION "photo sizes failed:")
       # A 2× photo drawn by Full on SDL's software renderer. At the 2× world
       # target's edge, 4× is offered in tiles; a tighter edge leaves it

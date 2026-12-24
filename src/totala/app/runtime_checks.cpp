@@ -1439,6 +1439,8 @@ void Runtime::check_navigation() {
         exercise_click(skirmish::resource_name(skirmish::Button::start));
         if (screen_ != Screen::match || !match_)
             throw std::runtime_error("navigation check Start did not enter a real match");
+        check_opening_selection("skirmish");
+        select_run_commander();
         const auto armcom = oa::sim::unit_spawn::find_type_index(spawn_type_names_, "ARMCOM");
         const auto corcom = oa::sim::unit_spawn::find_type_index(spawn_type_names_, "CORCOM");
         if (loaded_commander_types_.size() <= 1 || armcom == 0 || corcom == 0 ||
@@ -1635,6 +1637,8 @@ void Runtime::check_navigation() {
     if (screen_ != Screen::match || !match_ || !campaign_mission_)
         throw std::runtime_error("navigation check campaign Start did not enter the mission");
     check_player_records("campaign");
+    check_opening_selection("campaign");
+    select_run_commander();
     std::size_t placed = 0;
     for (const auto& slot : match_->world().slots)
         if (slot.unit != nullptr && slot.unit->type_index)

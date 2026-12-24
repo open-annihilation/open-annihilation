@@ -1144,14 +1144,22 @@ void Runtime::draw_player_mark(const oa::Player& player, const HudRect& at) {
     const auto logo = player_logo_frame(player);
     if (!logo || logo->width == 0 || logo->height == 0)
         return;
-    const auto width = std::max(1, at.width);
-    const auto height = std::max(1, at.height);
+    // The emblem is stretched up to its place's last column and row, which
+    // stay bare.
+    const auto width = std::max(1, at.width - 1);
+    const auto height = std::max(1, at.height - 1);
+    // A 16.16 step cut short of the ratio: where the two meet on a whole
+    // pixel, the one before it shows.
+    constexpr uint32_t kStepShift = 16;
+    const auto column_step =
+        (static_cast<uint32_t>(logo->width) << kStepShift) / static_cast<uint32_t>(width);
+    const auto row_step =
+        (static_cast<uint32_t>(logo->height) << kStepShift) / static_cast<uint32_t>(height);
     for (int row = 0; row < height; ++row) {
         for (int column = 0; column < width; ++column) {
-            const auto source =
-                static_cast<std::size_t>(row * static_cast<int>(logo->height) / height) *
-                    logo->width +
-                static_cast<std::size_t>(column * static_cast<int>(logo->width) / width);
+            const std::size_t source =
+                std::size_t{(static_cast<uint32_t>(row) * row_step) >> kStepShift} * logo->width +
+                ((static_cast<uint32_t>(column) * column_step) >> kStepShift);
             if (source < logo->coverage.size() && logo->coverage[source] != 0)
                 fill_source_rect(at.x + column, at.y + row, 1, 1, logo->pixels[source]);
         }
@@ -1362,7 +1370,8 @@ void Runtime::draw_unit_panel() {
     auto& world = match_->state();
     const bool debug_keys =
         (world.game.outcome_flags & oa::ui::console::outcome_flag::debug_keys) != 0;
-    constexpr uint8_t text_color = 255;
+    // The panel's light grey: names, the status word and a feature's worth.
+    constexpr uint8_t text_color = 83;
     const auto text_at = [this](const HudRect& at, std::string_view text) {
         draw_hud_label(at.x, at.y, text, text_color);
     };

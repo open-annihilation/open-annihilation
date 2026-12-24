@@ -146,10 +146,10 @@ FeatureDraw plan_feature_draw(World& world, int32_t cell_x, int32_t cell_z) {
         const MapPlot* corner = world_plot(&world, cell_x + dx, cell_z + dz);
         return corner != nullptr ? corner->height : 0;
     };
-    const int32_t lift = (height(0, 0) + height(1, 0) + height(0, 1) + height(1, 1)) >> 3;
+    draw.lift = (height(0, 0) + height(1, 0) + height(0, 1) + height(1, 1)) >> 3;
     draw.x = (def.footprint_x * OA_MAP_CELL_PIXELS) / 2 - static_cast<int32_t>(game.camera_x) +
              cell_x * OA_MAP_CELL_PIXELS + kBattlefieldLeft;
-    draw.y = (def.footprint_z * OA_MAP_CELL_PIXELS) / 2 - lift -
+    draw.y = (def.footprint_z * OA_MAP_CELL_PIXELS) / 2 - draw.lift -
              static_cast<int32_t>(game.camera_y) + cell_z * OA_MAP_CELL_PIXELS + kBattlefieldTop;
     const bool shadows = (game.graphics_flags & kGraphicsShadows) != 0;
     const auto add = [&](bool shadow, FeatureFrame frame, bool translucent) {
