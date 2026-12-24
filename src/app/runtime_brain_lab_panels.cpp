@@ -1431,6 +1431,21 @@ void Runtime::brain_lab_take_stop(
     }
 }
 
+void Runtime::brain_lab_pause_for_stop(
+    uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+) noexcept {
+    if (!brain_lab_collecting())
+        return;
+    try {
+        std::string described = oa::data::script_host::describe(error);
+        if (described.empty())
+            described = error.message;
+        brain_lab_->streams.take_stop_pause(player, tick, error.chunk, error.line, described);
+    } catch (const std::exception&) {
+        // The pause must not escape into the tick.
+    }
+}
+
 void Runtime::brain_lab_take_cut(
     uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
 ) noexcept {

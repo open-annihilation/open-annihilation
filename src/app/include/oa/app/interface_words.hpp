@@ -722,6 +722,7 @@ inline constexpr std::string_view interface_words[] = {
     "Expand",
     "{label}: {value}",
     "Paused at tick {tick} by brain.debug.pause: {message}",
+    "Paused at tick {tick}: seat {seat} stopped: {message}",
     "{file} at line {line} is not one of this brain's files",
     "Brain Lab could not start: {reason}",
     "{file} cannot be read",

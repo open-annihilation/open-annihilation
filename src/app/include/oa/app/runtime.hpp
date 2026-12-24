@@ -2771,6 +2771,17 @@ class Runtime final : public menu::Host,
         uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
     ) noexcept;
 
+    /// Asks a Brain Lab match to pause where a seat's brain stopped, as a
+    /// brain.debug.pause does. Does nothing unless brain_lab_collecting
+    /// holds.
+    ///
+    /// @param player player index, 0 to 9
+    /// @param tick the match tick
+    /// @param error the script error that stopped the brain
+    void brain_lab_pause_for_stop(
+        uint8_t player, uint32_t tick, const oa::data::script_host::ScriptError& error
+    ) noexcept;
+
     /// Hands a Brain Lab match's streams a seat's turn cut short: its error
     /// and where the turn was. Does nothing unless brain_lab_collecting holds.
     ///

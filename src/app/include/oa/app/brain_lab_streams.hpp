@@ -213,6 +213,9 @@ struct BrainLabPause {
     std::string path{};
     int32_t line{};        ///< the line that called it, from 1; 0 when Lua could not tell
     std::string message{}; ///< the message; empty for none
+    /// The brain did not call brain.debug.pause: it stopped, and `message`
+    /// is the reason it stopped.
+    bool stopped{};
 
     /// Tells whether two are the same.
     ///
@@ -446,6 +449,18 @@ class BrainLabStreams {
     ///     `debug pauses dropped` line
     /// @return the calls
     [[nodiscard]] std::vector<BrainLabPause> take_pauses(uint32_t& dropped);
+
+    /// Keeps a seat's stop as a pause for take_pauses to give, so that the
+    /// match holds where the brain stopped.
+    ///
+    /// @param seat the engine player index of the brain that stopped
+    /// @param tick the tick of the turn that stopped it
+    /// @param path the file the error came from; empty when not known
+    /// @param line the line the error came from; 0 when not known
+    /// @param reason why the brain stopped
+    void take_stop_pause(
+        uint8_t seat, uint32_t tick, std::string_view path, int32_t line, std::string_view reason
+    );
 
     /// Returns a number that changes whenever the streams take something.
     ///
