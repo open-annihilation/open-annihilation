@@ -1455,6 +1455,13 @@ void navigation(oa::AssetStore& store) {
     }
     OA_CHECK(visited == 286);
     OA_CHECK(!screens.open("missing"));
+    auto guest = settings();
+    guest.map_name = "Not Installed";
+    Screens missing(store, guest);
+    OA_CHECK(missing.open("battlemenumulti"));
+    OA_CHECK(missing.controls()[index_of(missing, "ViewMap")].state == 0);
+    OA_CHECK(click(missing, "ViewMap") == Action::none);
+    OA_CHECK(missing.current() == "battlemenumulti");
     auto session = settings();
     session.scores = [](void*) -> std::span<const mp::Score> {
         static const mp::Score board[] = {{"Ari", 12, 5, 39}, {"Bea", 8, 4, 22}};

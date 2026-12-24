@@ -144,7 +144,7 @@ void check_picker(const fs::path& root) {
 }
 
 /// The installed chooser lists a loose description that has no ground, and
-/// shows the description the preview read. Skipped when no Kingdoms folder
+/// shows its briefing even without a preview. Skipped when no Kingdoms folder
 /// is named, so the scratch checks above still run.
 void check_installed_chooser() {
     const auto game = oa::test::kingdoms_game_directory();
@@ -153,8 +153,9 @@ void check_installed_chooser() {
     const auto scratch = oa::test::make_scratch_directory("kingdoms-map-chooser");
     write_text(
         scratch / "maps" / "ghost.ota",
-        "[GlobalHeader]{MissionName=Ghost;MissionDescription=Marked;}"
+        "[GlobalHeader]{MissionName=Ghost;MissionDescription=Short;}"
     );
+    write_text(scratch / "maps" / "ghost.txt", "Marked");
     oa::AssetStore store(std::vector<fs::path>{scratch, game});
     store.discover(oa::kingdoms_discovery_plan());
     namespace screens = oa::kingdoms::ui::screens_skirmish;

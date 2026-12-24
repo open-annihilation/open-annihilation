@@ -1268,13 +1268,14 @@ void network_room(const fs::path& folder, bool hosting, bool war_room = false) {
     click(136, 420);
     OA_CHECK(game.oa_screens->screen_id() == (hosting ? "choosemap" : "viewmap"));
     OA_CHECK(game.menu->pointer_x() == 136 && game.menu->pointer_y() == 420);
-    // The map's file says "10 x 6  2 Player  32MB (Scripted)". The English table words it so.
+    // Both rooms display the map's instructions, even when the header names a script.
     OA_CHECK(game.skirmish && game.skirmish->selection() == "Varro Passage");
     if (!game.skirmish)
         return;
     const auto& box = game.skirmish->panel().children;
     OA_CHECK(std::ranges::any_of(box, [&](const auto& field) {
-        return field.name.text == "TextLine" && reads(field) == "Scripted Multiplayer Only";
+        return field.name.text == "TextLine" &&
+               reads(field) == "Fight with established bases and build restrictions.";
     }));
     // The list's own keys choose a map for the host. A guest has no list.
     send({Kind::key, 0, 0, menu_keys::end});

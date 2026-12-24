@@ -1178,6 +1178,18 @@ void live_maps(
     OA_CHECK(setup.panel().escape_key == "OK");
     OA_CHECK(setup.key(27) == Outcome::accepted);
     OA_CHECK(setup.selection() == "Athri Cay");
+
+    OA_CHECK(!setup.open(Page::view_map, "Not Installed"));
+    for (const auto page : {Page::choose_map, Page::view_map}) {
+        OA_CHECK(setup.open(page, " Waterworks"));
+        OA_CHECK(shown_text(setup, "TextLine").starts_with("18 x 4, 2 players, 32MB, Darien"));
+        OA_CHECK(setup.open(page, "Cairbray Coast Landing"));
+        OA_CHECK(shown_text(setup, "TextLine").starts_with("Player 1 (Host) must storm"));
+        OA_CHECK(setup.open(page, "Zzz Unbriefed"));
+        OA_CHECK(shown(setup, "MapInfo").item_count == 0);
+        for (const auto& row : setup.panel().children)
+            OA_CHECK(row.name.text != "TextLine");
+    }
 }
 
 void live_players(const oa::AssetStore& store, Battle& battle, const Widget& players) {
@@ -1371,8 +1383,8 @@ void check_chooser_files(Widget chooser, const fs::path& folder) {
         OA_CHECK(setup.open(Page::choose_map));
         OA_CHECK(setup.key(27) == Outcome::cancelled);
     }
-    // Keep the installed terrain but give it a damaged palette. Its
-    // description remains available while the overview stays untouched.
+    // A damaged palette leaves the overview untouched. The dialog still reads
+    // the installed briefing, while the room shows the changed header.
     fs::create_directory(scratch / "maps");
     fs::create_directory(scratch / "palettes");
     std::ofstream(scratch / "maps" / "abnar's terrace.ota")
@@ -1387,13 +1399,14 @@ void check_chooser_files(Widget chooser, const fs::path& folder) {
         oa::kingdoms::platform::Options options{};
         Setup setup(damaged, *battle, profiles, options);
         OA_CHECK(setup.open(Page::choose_map, "Abnar's Terrace"));
-        OA_CHECK(shown_text(setup, "TextLine") == "Test");
+        OA_CHECK(shown_text(setup, "TextLine") == "9 x 7  4 Player  32MB");
         oa::kingdoms::present::surface::Frame canvas(640, 480);
         const auto centre = 165 * canvas.stride() + 411;
         const auto before = canvas.pixels()[centre];
         setup.draw(canvas);
         OA_CHECK(canvas.pixels()[centre] == before);
         OA_CHECK(setup.open(Page::room, "Abnar's Terrace"));
+        OA_CHECK(shown_text(setup, "MapDescription") == "Test");
         OA_CHECK(battle->capacity == 2);
     }
     auto* bar = named(*named(chooser, "MapList"), "slider");
@@ -1494,8 +1507,11 @@ void installed_dialogs() {
     std::ofstream(scratch / "guis" / "broken.gui") << "[Panel]{";
     fs::create_directory(scratch / "maps");
     std::ofstream(scratch / "maps" / "zzz test.ota", std::ios::binary)
-        << "[GlobalHeader]{MissionName=Zzz Test;MissionDescription="
-           "Alpha\nBravo\nCharlie\nDelta\nEcho\nFoxtrot\nGolf\nHotel\nIndia\nJuliet;}";
+        << "[GlobalHeader]{MissionName=Zzz Test;MissionDescription=Short;}";
+    std::ofstream(scratch / "maps" / "zzz test.txt", std::ios::binary)
+        << "Alpha\r\nBravo\nCharlie\nDelta\nEcho\nFoxtrot\nGolf\nHotel\nIndia\nJuliet  \r\n";
+    std::ofstream(scratch / "maps" / "zzz unbriefed.ota")
+        << "[GlobalHeader]{MissionName=Zzz Unbriefed;MissionDescription=Short;}";
     oa::AssetStore store(std::vector<fs::path>{scratch, folder});
     auto plan = oa::kingdoms_discovery_plan();
     // The extra description is a loose file in the test's scratch directory.

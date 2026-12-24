@@ -390,7 +390,12 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
             panel::caption_existing(
                 control, setup::titled_map_name(setup::shown_map_name(room.host_info().map_name))
             );
-        else if (same_name(name, "Play"))
+        else if (same_name(name, "ViewMap")) {
+            const auto* map = room.host_info().map_name;
+            control.state = setup::network_map_present(*runtime.store, map, runtime.user_folder)
+                                ? face::unpressed
+                                : face::disabled;
+        } else if (same_name(name, "Play"))
             control.state = room.may_start() ? face::unpressed : face::disabled;
         if (same_name(name, "UserChat")) {
             // The layout's example says how a line of talk looks.

@@ -4,6 +4,7 @@
 // The battle room and the dialogs called by the campaign and network menus.
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/screens_campaign.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/preview.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
@@ -84,6 +85,51 @@ std::string package_name(const std::filesystem::path& path) {
     return oa::platform::path_to_utf8(path.stem());
 }
 
+/// Finds the package named by the room, including maps received from the host.
+std::filesystem::path network_package(
+    const AssetStore& store, std::string_view name, const std::filesystem::path& downloads
+) {
+    for (const auto& path : all_packages(store, downloads))
+        if (same_archive_file_name(package_name(path), name))
+            return path;
+    return {};
+}
+
+/// Returns the first map's path inside its package, without the extension.
+std::string package_map_base(const HpiArchive& archive) {
+    for (const auto& entry : archive.entries()) {
+        const std::string_view file = entry.path;
+        if (file.size() <= package_folder.size() + description_extension.size() ||
+            !same_archive_file_name(file.substr(0, package_folder.size()), package_folder) ||
+            !same_archive_file_name(
+                file.substr(file.size() - description_extension.size()), description_extension
+            ))
+            continue;
+        return entry.path.substr(0, file.size() - description_extension.size());
+    }
+    return {};
+}
+
+/// Reads the briefing beside the selected map. A package's file name can differ
+/// from the map's, and its files belong only to this selection.
+std::string map_briefing(
+    const AssetStore& store, const std::string& name, const std::filesystem::path& downloads
+) {
+    const auto read = [](const AssetStore& files, const std::string& base) {
+        const auto local = base + "_" + language::active_word() + ".txt";
+        const auto path = files.file_size(local) ? local : base + ".txt";
+        return screens_campaign::read_briefing(files, path);
+    };
+    const auto path = network_package(store, name, downloads);
+    if (path.empty())
+        return read(store, "maps/" + name);
+    AssetStore package(path);
+    if (!package.try_mount(path))
+        return {};
+    const auto base = package_map_base(package.mounted(0));
+    return base.empty() ? std::string{} : read(package, base);
+}
+
 } // namespace
 
 std::string read_map_package_file(
@@ -94,33 +140,23 @@ std::string read_map_package_file(
     std::optional<AssetData>& description,
     std::optional<AssetData>& terrain
 ) {
-    for (const auto& path : all_packages(store, downloads)) {
-        if (!same_archive_file_name(package_name(path), name))
-            continue;
-        const auto opened = open_hpi_file(path);
-        if (!opened.ok())
-            return package_name(path) + ": " + opened.error.message;
-        for (const auto& entry : opened.value->entries()) {
-            const std::string_view file = entry.path;
-            if (file.size() <= package_folder.size() + description_extension.size() ||
-                !same_archive_file_name(file.substr(0, package_folder.size()), package_folder) ||
-                !same_archive_file_name(
-                    file.substr(file.size() - description_extension.size()), description_extension
-                ))
-                continue;
-            base = file.substr(0, file.size() - description_extension.size());
-            auto text = opened.value->read(entry.path);
-            if (!text.ok())
-                return entry.path + ": " + text.error.message;
-            auto data = opened.value->read(base + ".tnt");
-            if (!data.ok())
-                return base + ".tnt: " + data.error.message;
-            description = AssetData{std::move(*text.value), path, true};
-            terrain = AssetData{std::move(*data.value), path, true};
-            return {};
-        }
+    const auto path = network_package(store, name, downloads);
+    if (path.empty())
+        return {};
+    const auto opened = open_hpi_file(path);
+    if (!opened.ok())
+        return package_name(path) + ": " + opened.error.message;
+    base = package_map_base(*opened.value);
+    if (base.empty())
         return package_name(path) + ": no map in the package.";
-    }
+    auto text = opened.value->read(base + ".ota");
+    if (!text.ok())
+        return base + ".ota: " + text.error.message;
+    auto data = opened.value->read(base + ".tnt");
+    if (!data.ok())
+        return base + ".tnt: " + data.error.message;
+    description = AssetData{std::move(*text.value), path, true};
+    terrain = AssetData{std::move(*data.value), path, true};
     return {};
 }
 
@@ -189,10 +225,7 @@ std::string map_caption(
 bool network_map_present(
     const AssetStore& store, std::string_view name, const std::filesystem::path& downloads
 ) {
-    return std::ranges::any_of(
-               all_packages(store, downloads),
-               [&](const auto& path) { return same_archive_file_name(package_name(path), name); }
-           ) ||
+    return !network_package(store, name, downloads).empty() ||
            store.provider("maps/" + std::string(name) + ".ota").kind != ProviderKind::none;
 }
 
@@ -468,13 +501,14 @@ struct Setup::State {
             match.capacity = preview.capacity;
         }
         if (auto* label = find_deep(root(), "TextLine")) {
-            std::string text = preview.description;
+            auto text = map_briefing(store, maps[index], downloads);
             if (wrap)
                 wrap(*label, text);
             lines.clear();
             for (auto begin = text.find_first_not_of("\r\n"); begin != std::string::npos;) {
                 const auto end = text.find_first_of("\r\n", begin);
-                lines.push_back(text.substr(begin, end - begin));
+                const auto line = text.substr(begin, end - begin);
+                lines.emplace_back(language::wording(&words, line.c_str()));
                 begin = text.find_first_not_of("\r\n", end);
             }
             find_deep(root(), "MapInfo")->first_row = 0;
@@ -751,6 +785,8 @@ bool Setup::open(Page page, std::string_view current) {
         auto selected = std::ranges::find_if(s.maps, [&](const auto& name) {
             return same_archive_file_name(name, current);
         });
+        if (page == Page::view_map && !current.empty() && selected == s.maps.end())
+            return false;
         const auto index =
             selected == s.maps.end() ? 0 : static_cast<int32_t>(selected - s.maps.begin());
         if (page != Page::room &&

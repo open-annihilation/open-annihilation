@@ -1065,9 +1065,15 @@ bool poll_room(Runtime& runtime) {
                          runtime.room_rows != room_rows(lan) ||
                          before_map != lan.host_info().map_name;
     // So does the map box, which shows a guest the map the host has now.
-    if (runtime.skirmish)
-        return !lan.may_choose_map() && before_map != lan.host_info().map_name &&
-               open_room_map(runtime);
+    if (runtime.skirmish) {
+        const auto* map = lan.host_info().map_name;
+        if (lan.may_choose_map() || before_map == map)
+            return false;
+        if (setup::network_map_present(*runtime.store, map, runtime.user_folder))
+            return open_room_map(runtime);
+        close_room_map(runtime);
+        return open_room(runtime) && report_missing_map(runtime);
+    }
     // A message over the room stays until it is answered; the room under it is then drawn anew.
     // So does the unit slider while the host holds it, and any control between its press and
     // its release: a new panel in between would lose the click.

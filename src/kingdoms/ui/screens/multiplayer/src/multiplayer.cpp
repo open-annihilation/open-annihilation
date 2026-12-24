@@ -1862,6 +1862,10 @@ bool Screens::open(std::string_view id) {
             hidden->frames.clear();
             hidden->width = 0;
         }
+        if (!s.hosting && !s.session.map_name.empty() &&
+            !screens_skirmish::network_map_present(s.store, s.session.map_name))
+            if (auto* view = find(root, "ViewMap"))
+                view->state = ops::face::disabled;
     }
     if (id == control && s.session.match && s.session.control) {
         auto& match = *s.session.match;
@@ -2205,7 +2209,8 @@ Action Screens::activate(std::size_t index, bool twice) {
     if (room_option && (w.state == 0 || !s.may_change_rules()))
         return Action::none;
     if ((modal && name != "Yes" && name != "No" && name != "Ok" && name != "Cancel") ||
-        ((name == "Control" || name == "BootPlayer") && w.state == 0) ||
+        ((name == "Control" || name == "BootPlayer" || name == "ViewMap") &&
+         w.state == ops::face::disabled) ||
         (s.on_dialogue() && w.state == 0 &&
          (w.kind == Kind::button || w.kind == Kind::radio_button)))
         return Action::none;
