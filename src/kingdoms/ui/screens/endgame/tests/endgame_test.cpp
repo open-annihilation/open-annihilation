@@ -2729,8 +2729,9 @@ void check_presentation(oa::AssetStore& store) {
     const std::string earlier = R"({"menu":"mainmenu",)" + defeat.substr(1);
     const auto proceed = earlier + R"({"kind":"button_down","x":552,"y":432},{"kind":"button_up"})";
     const auto room = picture(launch, proceed + close);
-    OA_CHECK(first_white(room, 70, 61, 125, 20) == 70);
-    OA_CHECK(first_white(room, 70, 83, 125, 20) == 70);
+    // The room opens its names as pressed buttons, whose words stand one dot further right.
+    OA_CHECK(first_white(room, 70, 61, 125, 20) == 71);
+    OA_CHECK(first_white(room, 70, 83, 125, 20) == 71);
     OA_CHECK(first_white(room, 216, 275, 339, 22) == 216);
     for (int row = 1; row < 5; ++row)
         OA_CHECK(first_white(room, 216, 275 + row * 22, 339, 22) >= 216);

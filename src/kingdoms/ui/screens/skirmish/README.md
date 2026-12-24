@@ -18,7 +18,11 @@ human and one computer.
 
 The local list combines maps from the installation and separate packages
 by internal name. It lists each name once, in case-insensitive order,
-when both the map description and terrain are present. Package artwork
+when both the map description and terrain are present. The packages that
+came with the game have file names that start with a space, and follow all
+other maps, as in a network game's list. A row shows the name the
+language files give a map of the archives (`map_caption`). Any other map
+shows its file's name with a capital at the start of each word. Package artwork
 stays outside the normal search. With no list or slider focused, Up,
 Down, Home, End, Page Up and Page Down move the map selection. The mouse
 wheel also changes the selection over the map list. The host and guest

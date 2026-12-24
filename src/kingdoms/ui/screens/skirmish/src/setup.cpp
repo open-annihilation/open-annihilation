@@ -124,14 +124,23 @@ std::string read_map_package_file(
     return {};
 }
 
+namespace {
+
+/// Gives each word of a map's name a capital.
+void capitalise(std::string& name) {
+    for (std::size_t i = 0; i < name.size(); ++i)
+        if ((i == 0 || name[i - 1] == ' ') && name[i] >= 'a' && name[i] <= 'z')
+            name[i] = static_cast<char>(name[i] - 'a' + 'A');
+}
+
+} // namespace
+
 std::vector<std::string>
 network_packages(const AssetStore& store, const std::filesystem::path& downloads) {
     std::vector<std::string> result;
     for (const auto& path : all_packages(store, downloads)) {
         auto name = package_name(path);
-        for (std::size_t i = 0; i < name.size(); ++i)
-            if ((i == 0 || name[i - 1] == ' ') && name[i] >= 'a' && name[i] <= 'z')
-                name[i] = static_cast<char>(name[i] - 'a' + 'A');
+        capitalise(name);
         result.push_back(std::move(name));
     }
     return result;
@@ -159,6 +168,22 @@ std::string titled_map_name(std::string_view name) {
         i = titled.find_first_not_of(' ', end);
     }
     return titled;
+}
+
+std::string map_caption(
+    const AssetStore& store, const data::languages::TranslationTable& words, std::string_view name
+) {
+    std::string caption(shown_map_name(name));
+    for (auto& letter : caption)
+        if (letter >= 'A' && letter <= 'Z')
+            letter = static_cast<char>(letter - 'A' + 'a');
+    if (store.provider("maps/" + caption + ".ota").kind != ProviderKind::none) {
+        const char* const wording = data::languages::translate(&words, caption.c_str());
+        if (caption != wording)
+            return wording;
+    }
+    capitalise(caption);
+    return caption;
 }
 
 bool network_map_present(
@@ -277,7 +302,8 @@ bool package_map_within_played_side(
 }
 
 /// A network game lists packages by file name, which is the name its players
-/// send. A local game lists them by the name of the map inside.
+/// send. A local game lists them by the name of the map inside. In both, a
+/// package whose file name starts with a space follows every other map.
 std::vector<std::string> map_names(
     const AssetStore& store,
     bool local,
@@ -305,6 +331,7 @@ std::vector<std::string> map_names(
             const auto opened = open_hpi_file(path);
             if (!opened.ok())
                 continue;
+            const bool last = package_name(path).starts_with(' ');
             for (const auto& entry : opened.value->entries()) {
                 const auto& file = entry.path;
                 if (file.size() <= folder.size() + extension.size() ||
@@ -318,16 +345,20 @@ std::vector<std::string> map_names(
                 if (!index)
                     continue;
                 const auto& node = opened.value->nodes()[*index];
-                if (!node.directory() &&
+                const bool listed = std::ranges::any_of(result, [&](const auto& other) {
+                    return same_archive_file_name(shown_map_name(other), name);
+                });
+                if (!listed && !node.directory() &&
                     package_map_within_played_side(*opened.value, ground, node.size, map_side))
-                    result.push_back(name);
+                    result.push_back(last ? " " + name : name);
             }
         }
     }
-    std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
-        return formats::tdf::compare_nocase(a.c_str(), b.c_str()) < 0;
-    });
-    result.erase(std::unique(result.begin(), result.end(), same_archive_file_name), result.end());
+    // The space that puts a package last is no part of the map's name.
+    sort_network_maps(result);
+    for (auto& name : result)
+        if (name.starts_with(' '))
+            name.erase(0, 1);
     return result;
 }
 
@@ -379,6 +410,10 @@ struct Setup::State {
     int32_t selected{};
     Preview preview{};
     std::vector<Widget*> sources{};
+    /// The interface language's words, which the captions and the maps' names are shown in.
+    data::languages::TranslationTable words{};
+
+    ~State() { data::languages::translation_table_free(&words); }
 
     State(
         const AssetStore& files,
@@ -448,7 +483,7 @@ struct Setup::State {
             dialogs.select_map(maps[index]);
         if (page == Page::view_map)
             if (auto* label = find_deep(root(), "MapName"))
-                gui::panel::caption(*label, shown_map_name(maps[index]));
+                gui::panel::caption(*label, map_caption(store, words, maps[index]));
     }
 
     /// Keeps the list template off the desktop and draws only its visible rows.
@@ -476,7 +511,9 @@ struct Setup::State {
                 continue;
             auto line = *label;
             line.y = row.top;
-            gui::panel::caption(line, &names == &maps ? shown_map_name(names[i]) : names[i]);
+            gui::panel::caption(
+                line, &names == &maps ? map_caption(store, words, names[i]) : names[i]
+            );
             if (info && line.state >= 0 && static_cast<size_t>(line.state) < line.texts.size()) {
                 constexpr int32_t align_left = 1;
                 line.texts[static_cast<size_t>(line.state)].alignment = align_left;
@@ -667,6 +704,8 @@ void Setup::start_battle() {
 bool Setup::open(Page page, std::string_view current) {
     auto& s = *state_;
     s.page = page;
+    const bool worded =
+        data::languages::load_translation_table(&s.words, s.store, ui::language::active_word());
     if (page == Page::room) {
         if (current.empty())
             current = s.match.map;
@@ -681,12 +720,10 @@ bool Setup::open(Page page, std::string_view current) {
                                                    : "options";
         if (!load_screen(s.store, name, s.dialog))
             return false;
-        data::languages::TranslationTable words{};
-        if (data::languages::load_translation_table(&words, s.store, ui::language::active_word()))
+        if (worded)
             gui::panel::word_captions(s.dialog, [&](const char* written) {
-                return data::languages::translate(&words, written);
+                return data::languages::translate(&s.words, written);
             });
-        data::languages::translation_table_free(&words);
         KingdomsWindow panel{};
         panel.width = s.dialog.width;
         panel.height = s.dialog.height;

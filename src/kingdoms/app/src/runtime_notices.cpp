@@ -94,7 +94,7 @@ void drop_message(Runtime& runtime) {
     runtime.composed = std::move(runtime.behind_dialog);
     runtime.behind_dialog.reset();
     if (runtime.room_open() && !runtime.skirmish) {
-        runtime.menu->hold_caret();
+        runtime.menu->wake_caret();
         (void)compose_menu(runtime);
     }
     // A message straight over a battle kept the battle's own menu.

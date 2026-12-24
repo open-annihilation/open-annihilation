@@ -129,6 +129,18 @@ void check_picker(const fs::path& root) {
     OA_CHECK(network_map_present(store, " arches of zhon"));
     OA_CHECK(network_map_present(store, "ghost"));
     OA_CHECK(!network_map_present(store, "arches of zhon"));
+
+    // The skirmish room lists the same package last too, by the name of the map inside.
+    const oa::HpiWriteFile marked[] = {
+        {"kmap/arches of zhon.ota", {1}},
+        {"kmap/arches of zhon.tnt", ground(version_of(tnt::Version::kingdoms), 10, 10, 12)},
+    };
+    write_file(maps / " arches of zhon.kmp", oa::write_hpi(marked));
+    const std::vector<std::string> local_names{"Exact", "Small", "arches of zhon"};
+    const auto local = map_names(store, true, nullptr);
+    if (local != local_names)
+        show(local);
+    OA_CHECK(local == local_names);
 }
 
 /// The installed chooser lists a loose description that has no ground, and

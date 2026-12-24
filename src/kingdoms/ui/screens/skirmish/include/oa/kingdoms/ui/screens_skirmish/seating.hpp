@@ -79,7 +79,7 @@ enum class NameClick : uint8_t {
 /// Selects the next free colour, including wrap from an empty seat.
 /// @param game the battle's seats
 /// @param info the players' settings, by one-based reference
-/// @param slot the seat whose colour the search starts at
+/// @param slot the seat whose colour the search starts at; without a colour it starts at the first
 /// @return the first colour no seated player has, or that seat's own when every one is taken
 [[nodiscard]] uint8_t
 next_colour(const KingdomsGame& game, std::span<const KingdomsPlayerInfo> info, size_t slot);

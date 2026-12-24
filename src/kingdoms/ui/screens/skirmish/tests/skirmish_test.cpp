@@ -3,6 +3,7 @@
 
 // Room navigation and the map and player lists over the mounted game.
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
+#include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
 #include "oa/kingdoms/ui/screens_skirmish/room.hpp"
@@ -78,15 +79,17 @@ void check_room(Setup& setup) {
         }
     }
     OA_CHECK(press(setup, "MapList", 22) == Outcome::stay);
-    OA_CHECK(setup.selection() == "Adamantine Gate");
+    OA_CHECK(setup.selection() == "Alkhest Quadrille");
     OA_CHECK(text(setup, "MapDescription") != description);
     setup.draw(frame);
     OA_CHECK(pixel(210, 297) != 0);
     OA_CHECK(press(setup, "decbutton", 0, 558) == Outcome::stay);
-    OA_CHECK(text(setup, "MapNameTemplate") == "Adamantine Gate");
+    OA_CHECK(text(setup, "MapNameTemplate") == "Alkhest Quadrille");
     OA_CHECK(press(setup, "incbutton", 0, 558) == Outcome::stay);
     OA_CHECK(text(setup, "MapNameTemplate") == "Abnar's Terrace");
     OA_CHECK(press(setup, "MapList", 88) == Outcome::stay);
+    OA_CHECK(setup.selection() == "Berms Of Glyn");
+    OA_CHECK(press(setup, "MapList", 22) == Outcome::stay);
     OA_CHECK(setup.selection() == "Alkhest Quadrille");
     OA_CHECK(press(setup, "slider", 85) == Outcome::stay);
     OA_CHECK(text(setup, "MapNameTemplate") != "Abnar's Terrace");
@@ -333,6 +336,33 @@ void check_short_package_name() {
     if (!names.empty())
         OA_CHECK(names.front() == "ab");
 }
+
+/// The lists show the names the original game's own lists do.
+void check_map_captions(const oa::AssetStore& store) {
+    namespace languages = oa::kingdoms::data::languages;
+    languages::TranslationTable words{};
+    OA_CHECK(languages::load_translation_table(&words, store, "english"));
+    // The files name the first four maps, each by its file's name in small letters.
+    OA_CHECK(map_caption(store, words, "CASTLE") == "Castle");
+    OA_CHECK(map_caption(store, words, "Threesacharm") == "Three's a Charm");
+    OA_CHECK(map_caption(store, words, "Lern Forrest Lakes_JM") == "Lern Forest Lakes");
+    OA_CHECK(map_caption(store, words, "eye of belial") == "Eye of Belial");
+    OA_CHECK(map_caption(store, words, "berms of glyn") == "Berms Of Glyn");
+    // They name this package's map too, but the lists do not use it.
+    OA_CHECK(map_caption(store, words, "Walls of Carin Vel") == "Walls Of Carin Vel");
+    OA_CHECK(map_caption(store, words, " Walls of Carin Vel") == "Walls Of Carin Vel");
+    languages::translation_table_free(&words);
+
+    auto match = std::make_unique<Battle>();
+    PlayerProfiles profiles{};
+    oa::kingdoms::platform::Options live{};
+    Setup setup(store, *match, profiles, live);
+    OA_CHECK(setup.open(Page::room, "CASTLE"));
+    OA_CHECK(text(setup, "MapNameTemplate") == "Castle");
+    OA_CHECK(setup.open(Page::view_map, "Savannah Hunt"));
+    OA_CHECK(text(setup, "MapName") == "Savanna Hunt");
+}
+
 } // namespace
 
 int main() {
@@ -347,6 +377,7 @@ int main() {
     check_room(setup);
     check_return(store, setup, live);
     check_maps(setup);
+    check_map_captions(store);
     check_players(setup);
     check_missing_side(store);
     check_bad_package();

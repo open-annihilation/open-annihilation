@@ -497,13 +497,13 @@ bool compose_menu(Runtime& runtime) {
             runtime.skirmish->draw(*runtime.composed);
         using Kind = oa::formats::gui::Kind;
         for (auto& child : shown.children) {
-            // Faces with their own caption use the same font layout as a label.
-            if (child.kind == Kind::stage_button)
-                child.x += stage_caption_inset;
-            if (!child.font.name.text.empty() && child.name.text != "PlayerColor")
-                child.kind = Kind::static_widget;
-            else
-                child.kind = Kind::window;
+            // Faces with their own caption use the same font layout as a label. A coat of
+            // arms has a font too, but only a picture, which stays in its place.
+            const bool captioned =
+                !child.font.name.text.empty() && child.name.text != "PlayerColor";
+            if (captioned)
+                place_caption(child);
+            child.kind = captioned ? Kind::static_widget : Kind::window;
         }
     }
     auto drawn = draw_controls(

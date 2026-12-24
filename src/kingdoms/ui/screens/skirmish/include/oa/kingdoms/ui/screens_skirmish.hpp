@@ -22,6 +22,10 @@ namespace oa::data::limits {
 struct MapSide;
 }
 
+namespace oa::kingdoms::data::languages {
+struct TranslationTable;
+}
+
 namespace oa::kingdoms::ui::screens_skirmish {
 
 struct Battle;
@@ -30,7 +34,8 @@ struct PlayerProfiles;
 /// Lists the available maps by internal name.
 ///
 /// A ground file whose header names a side past the one this game plays is
-/// left out. A missing, short or unrecognised header stays listed.
+/// left out. A missing, short or unrecognised header stays listed. The packages
+/// the game shipped with, whose file names start with a space, follow the other maps.
 ///
 /// @param store mounted game files
 /// @param local true for the maps of a battle on this machine, with packages listed by the
@@ -69,6 +74,17 @@ void sort_network_maps(std::vector<std::string>& names);
 /// @param name a map name, which can be in small letters
 /// @return the name with a capital at the start of each word but "and", as the map lists show it
 [[nodiscard]] std::string titled_map_name(std::string_view name);
+
+/// Writes a map's name as the map lists show it.
+///
+/// @param store mounted game files
+/// @param words the interface language's words, which can name a map of the game's archives
+/// @param name a map name from map_names
+/// @return the name the words give the map, else its file's name with a capital at the start of
+///         each word, which is also how a package's map is shown
+[[nodiscard]] std::string map_caption(
+    const AssetStore& store, const data::languages::TranslationTable& words, std::string_view name
+);
 
 /// @param store mounted game files
 /// @param name a map name as a network game sends it

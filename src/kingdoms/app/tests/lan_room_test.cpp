@@ -1552,6 +1552,8 @@ void two_players_seat_computers() {
             return false;
         OA_CHECK(on_host([&] { return host.own_seat(2); }));
         OA_CHECK(!guest.own_seat(2));
+        // It wears the first colour nobody has, which the host gave up.
+        OA_CHECK(on_host([&] { return host.info(2).colour; }) == 0 && guest.info(2).colour == 0);
         // The host's unit limit reaches the guest. No computer player lowers it, whoever
         // runs it: both games are this engine.
         OA_CHECK(on_host([&] { return host.choose_units(1500); }).empty());
@@ -1583,6 +1585,7 @@ void two_players_seat_computers() {
         if (!until("the guest's computer player", [&] { return open(4); }))
             return false;
         OA_CHECK(guest.own_seat(3));
+        OA_CHECK(on_host([&] { return host.info(3).colour; }) == 1 && guest.info(3).colour == 1);
         OA_CHECK(!on_host([&] { return host.own_seat(3); }));
         OA_CHECK(on_host([&] { return host.unit_ceiling(); }) == 1500);
         OA_CHECK(on_host([&] { return host.settings().unit_modulus; }) == 1500);

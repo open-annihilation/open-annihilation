@@ -955,8 +955,7 @@ std::string draw_control(
         if (!cache.problem.empty())
             return {};
         gui::Widget box = control;
-        if (control.kind == gui::Kind::stage_button)
-            box.x += stage_caption_inset;
+        place_caption(box);
         draw_text_box(cache, box, text, style, slot);
         text_drawn = true;
     }
@@ -1008,6 +1007,16 @@ PictureCache::Parts::Parts() {
     };
     host.pictures = &images;
     host.tables = &tables;
+}
+
+void place_caption(gui::Widget& control) noexcept {
+    const bool stages = control.kind == gui::Kind::stage_button;
+    if (!stages && control.kind != gui::Kind::button)
+        return;
+    constexpr int32_t stage_inset = 5;
+    const int32_t shift = control.state == ui::gui::toolkit_ops::face::pressed ? 1 : 0;
+    control.x += (stages ? stage_inset : 0) + shift;
+    control.y += shift;
 }
 
 void style_edit_line(KingdomsSingleEdit& edit, const gui::Widget& control) {

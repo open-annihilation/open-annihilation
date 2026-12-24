@@ -158,7 +158,8 @@ next_colour(const KingdomsGame& game, std::span<const KingdomsPlayerInfo> info, 
         }
     }
     const auto current = info[game.players[slot].player_info - 1].colour;
-    uint8_t colour = current;
+    // A new player has no colour yet and takes the first free one.
+    uint8_t colour = current < taken.size() ? current : 0;
     for (size_t i = 0; i < taken.size(); ++i) {
         if (colour < taken.size() && !taken[colour])
             return colour;

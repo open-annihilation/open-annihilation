@@ -52,6 +52,14 @@ using oa::kingdoms::ui::screens_mainmenu::same_name;
 /// @param control the control as the screen file holds it
 void style_edit_line(KingdomsSingleEdit& edit, const oa::formats::gui::Widget& control);
 
+/// Moves a button to where it writes its caption, for the caption's drawing alone.
+///
+/// A stage button, such as a seat's team, writes five dots to the right of its place. A pressed
+/// button writes one dot further right and down. Any other control stays.
+///
+/// @param[in,out] control the control, in the state it is drawn in
+void place_caption(oa::formats::gui::Widget& control) noexcept;
+
 /// Scales an indexed or truecolour picture into the bounds of a menu control.
 /// @param picture source plane and optional palette
 /// @param width target width in pixels
@@ -81,8 +89,6 @@ scale_menu_picture(const present::blit::Picture& picture, int32_t width, int32_t
 
 /// The picture file that holds the pointer's cursor.
 inline constexpr std::string_view cursor_file = "cursors.gaf";
-/// How far right of its place a stage button, such as a seat's team, writes its caption.
-inline constexpr int32_t stage_caption_inset = 5;
 
 /// The sequence of cursor_file the resting pointer shows.
 inline constexpr std::string_view cursor_sequence = "cursornormal";

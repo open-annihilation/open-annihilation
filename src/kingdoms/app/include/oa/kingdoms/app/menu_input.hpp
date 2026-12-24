@@ -488,8 +488,12 @@ class MenuInput {
     /// Keeps the typed line's caret in view, for a screen drawn only when it changes.
     void hold_caret();
 
+    /// Gives the typed line the keys and shows its caret, which blinks as the screen file says,
+    /// for a screen drawn on every frame.
+    void wake_caret();
+
     /// Hides the typed line's caret, empties the help line and lets the pressed button up, for a
-    /// panel a box is about to cover. The caret returns with `hold_caret`, the help line when
+    /// panel a box is about to cover. The caret returns with `wake_caret`, the help line when
     /// the pointer moves.
     void rest();
 

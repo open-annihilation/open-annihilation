@@ -807,7 +807,7 @@ struct LanRoom::Room : MatchState {
     }
 
     /// Registers a computer player with the session and seats it here, as the
-    /// skirmish room seats one: with the given name and the next free colour.
+    /// skirmish room seats one: with the given name and the first free colour.
     /// @param slot an empty seat
     /// @param name the computer player's name
     /// @return false when the session has no place for another player
@@ -832,7 +832,7 @@ struct LanRoom::Room : MatchState {
         own.colour = unset_colour;
         sim::core::phases::info_alliance_mark(own).mark = ui::multiplayer::no_team;
         lobby::net_store_player_count(own, static_cast<uint8_t>(game.player_count));
-        own.colour = ui::screens_skirmish::next_colour(game, info, local);
+        own.colour = ui::screens_skirmish::next_colour(game, info, slot);
         if (hosting) {
             own.colour = lobby::net_allocate_colour(owners, seat, own.colour);
             owners[own.colour] = slot;

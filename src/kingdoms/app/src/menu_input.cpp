@@ -3257,6 +3257,15 @@ void MenuInput::hold_caret() {
     edit.window.active = 1;
 }
 
+void MenuInput::wake_caret() {
+    auto& r = *records_;
+    if (!r.line_edit)
+        return;
+    auto& edit = r.record<KingdomsSingleEdit>(r.line_edit);
+    edit.repeat_on = 1;
+    edit.window.active = 1;
+}
+
 void MenuInput::rest() {
     auto& r = *records_;
     r.help_text.clear();

@@ -167,7 +167,7 @@ def map_overviews(command, opened):
     require(len(set(box(chosen, MAP_OVERVIEW))) > 16, "The second map has no overview")
     require(box(chosen, MAP_OVERVIEW) != box(opened, MAP_OVERVIEW), "The overview kept the first map")
     _, _, report = match(command, "play the second map", second)
-    require("Terrain: Adamantine Gate, " in report, f"The match is not on the second map\n{report}")
+    require("Terrain: Alkhest Quadrille, " in report, f"The match is not on the second map\n{report}")
 
 
 def network_overviews(command):

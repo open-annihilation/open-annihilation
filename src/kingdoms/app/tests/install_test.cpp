@@ -256,7 +256,7 @@ void check_setup(const std::filesystem::path& folder) {
         {"frame":3,"events":[{"kind":"button_down","x":151,"y":118},{"kind":"button_up","x":151,"y":118}]},
         {"frame":4,"events":[{"kind":"key_down","keycode":27,"scancode":41},{"kind":"key_up","keycode":27,"scancode":41}]},
         {"frame":5,"events":[{"kind":"button_down","x":121,"y":298},{"kind":"button_up","x":121,"y":298}]},
-        {"frame":6,"events":[{"kind":"button_down","x":238,"y":374},{"kind":"button_up","x":238,"y":374},
+        {"frame":6,"events":[{"kind":"button_down","x":238,"y":308},{"kind":"button_up","x":238,"y":308},
                               {"kind":"button_down","x":565,"y":221},{"kind":"button_up","x":565,"y":221},
                               {"kind":"key_down","keycode":1073741902,"scancode":78},{"kind":"key_up","keycode":1073741902,"scancode":78},
                               {"kind":"key_down","keycode":1073741899,"scancode":75},{"kind":"key_up","keycode":1073741899,"scancode":75},
@@ -296,7 +296,7 @@ void check_setup(const std::filesystem::path& folder) {
     // the third commander as an opponent when the match starts.
     std::ofstream(events) << R"({"menu":"mainmenu1","steps":[
         {"frame":1,"events":[{"kind":"button_down","x":121,"y":298},{"kind":"button_up","x":121,"y":298}]},
-        {"frame":2,"events":[{"kind":"button_down","x":238,"y":374},{"kind":"button_up","x":238,"y":374},
+        {"frame":2,"events":[{"kind":"button_down","x":238,"y":308},{"kind":"button_up","x":238,"y":308},
                               {"kind":"button_down","x":565,"y":221},{"kind":"button_up","x":565,"y":221},
                               {"kind":"key_down","keycode":1073741899,"scancode":75},{"kind":"key_up","keycode":1073741899,"scancode":75}]},
         {"frame":3,"events":[{"kind":"button_down","x":110,"y":114},{"kind":"button_up","x":110,"y":114},

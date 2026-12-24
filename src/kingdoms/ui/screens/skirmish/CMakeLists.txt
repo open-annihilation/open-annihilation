@@ -17,7 +17,7 @@ target_compile_features(oa-kingdoms-ui-screens-skirmish PUBLIC cxx_std_20)
 if(BUILD_TESTING)
   add_executable(oa-kingdoms-ui-screens-skirmish-test tests/skirmish_test.cpp)
   target_link_libraries(oa-kingdoms-ui-screens-skirmish-test PRIVATE
-    oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-gui oa-test-support oa-test-game-data oa-options)
+    oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-gui oa-kingdoms-data-languages oa-test-support oa-test-game-data oa-options)
   add_test(NAME kingdoms-ui-screens-skirmish-data COMMAND oa-kingdoms-ui-screens-skirmish-test)
   oa_kingdoms_game_data_tests(kingdoms-ui-screens-skirmish-data)
   add_executable(oa-kingdoms-ui-screens-skirmish-dialogs-test tests/dialogs_test.cpp)

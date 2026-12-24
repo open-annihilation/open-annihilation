@@ -2042,11 +2042,11 @@ void walk_map(Walk& path) {
     OA_CHECK(!move(app::menu_keys::up));
     OA_CHECK(path.setup.selection() == "Abnar's Terrace");
     for (const auto* name :
-         {"Adamantine Gate",
-          "Aibel's Seaport",
-          "Alchemist Glen",
-          "Alkhest Quadrille",
-          "Angvir's Maze"}) {
+         {"Alkhest Quadrille",
+          "Angvir's Maze",
+          "Athri Cay",
+          "Berms Of Glyn",
+          "Black Heart Jungle"}) {
         OA_CHECK(move(app::menu_keys::down));
         OA_CHECK(path.setup.selection() == name);
     }
@@ -2057,7 +2057,7 @@ void walk_map(Walk& path) {
     OA_CHECK(path.setup.selection() == "Abnar's Terrace");
     for (const auto* row : {&frame, &text}) {
         path.hit(list, 230, 303, "MapList");
-        OA_CHECK(path.setup.selection() == "Adamantine Gate");
+        OA_CHECK(path.setup.selection() == "Alkhest Quadrille");
         path.hit(*row, row->x + 1, row->y + 1, "MapList");
         OA_CHECK(path.setup.selection() == "Abnar's Terrace");
     }

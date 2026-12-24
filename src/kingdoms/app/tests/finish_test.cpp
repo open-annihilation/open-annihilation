@@ -255,6 +255,34 @@ void finish_battle(bool win) {
     play_again(play);
 }
 
+/// Tells whether a room opened again shows what it did before. The names clicked in it were let
+/// up, and stand pressed again, with their words one dot further right and down.
+bool same_room(
+    const std::vector<uint16_t>& before, const std::vector<uint16_t>& again, int first_row, int rows
+) {
+    constexpr int width = 640, left = 64, right = 190;
+    constexpr uint16_t white = 0x7fff;
+    const int top = kFirstRowY + first_row * kRowHeight - kRowHeight / 2;
+    const int bottom = top + rows * kRowHeight;
+    const auto written = [&](const std::vector<uint16_t>& picture, int x, int y) {
+        return (picture[static_cast<std::size_t>(y * width + x)] & white) == white;
+    };
+    bool words = false;
+    for (int y = 0; y < static_cast<int>(before.size()) / width; ++y)
+        for (int x = 0; x < width; ++x) {
+            const auto at = static_cast<std::size_t>(y * width + x);
+            if (x < left || x >= right || y < top || y >= bottom) {
+                if (before[at] != again[at])
+                    return false;
+                continue;
+            }
+            words |= written(before, x, y);
+            if (written(before, x, y) != written(again, x + 1, y + 1))
+                return false;
+        }
+    return words && before.size() == again.size();
+}
+
 /// A battle with more players, left by its menu, returns to every one of its seats.
 void leave_battle() {
     Play play("a skirmish left by its menu");
@@ -286,14 +314,15 @@ void leave_battle() {
     OA_CHECK(play.open_room());
     if (!play.in_room())
         return;
-    OA_CHECK(play.room_picture() == before);
+    const auto returned = play.room_picture();
+    OA_CHECK(same_room(before, returned, 2, 2));
     // So does a second battle from the same room.
     play.click(kPlayX, kPlayY);
     OA_CHECK(run.battle && run.showing_battle);
     if (!run.battle)
         return;
     play.leave_by_menu();
-    OA_CHECK(play.open_room() && play.room_picture() == before);
+    OA_CHECK(play.open_room() && play.room_picture() == returned);
     // Previous leaves the room, and the next one starts with two seats again.
     play.click(78, 432);
     OA_CHECK(!run.in_setup && !run.covered_menu);

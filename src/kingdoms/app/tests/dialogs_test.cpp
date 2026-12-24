@@ -34,6 +34,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
@@ -2108,6 +2109,16 @@ uint64_t part_digest(
     return digest;
 }
 
+/// Tells whether the empty line of talk in a network room's picture shows its caret.
+bool caret_shown(const oa::kingdoms::present::surface::Frame& frame) {
+    constexpr int32_t caret_x = 69;
+    constexpr int32_t caret_y = 379;
+    constexpr uint32_t bright = 20;
+    // The backdrop is nearly black there, and the caret is light grey.
+    const uint32_t sample = frame.pixels()[caret_y * frame.stride() + caret_x];
+    return (sample & 0x1fU) > bright;
+}
+
 /// The network room looks as the original game's does in each state, for the host and for a guest.
 void room_pictures_match(const fs::path& folder) {
     namespace setup = oa::kingdoms::ui::screens_skirmish;
@@ -2203,7 +2214,20 @@ void room_pictures_match(const fs::path& folder) {
         }
         if (picture.map_box[0] == 0 && picture.map_headings == 0)
             continue;
-        const auto typed_line = part_digest(*game.composed, typed_line_part);
+        // The original's caret blinks: about half of the frames show it, wherever the pointer is.
+        const auto blinks = [&] {
+            constexpr int32_t frames = 64;
+            constexpr int32_t few = 16;
+            int32_t lit = 0;
+            std::set<uint64_t> looks;
+            for (int32_t frame = 0; frame < frames; ++frame) {
+                send({Kind::move, 300, 408});
+                lit += caret_shown(*game.composed) ? 1 : 0;
+                looks.insert(part_digest(*game.composed, typed_line_part));
+            }
+            return looks.size() == 2 && lit > few && lit < frames - few;
+        };
+        OA_CHECK(blinks());
         for (const auto kind : {Kind::move, Kind::press, Kind::release})
             send({kind, 140, 435});
         send({Kind::move, 300, 408});
@@ -2224,15 +2248,15 @@ void room_pictures_match(const fs::path& folder) {
         }
         send({Kind::key, 0, 0, menu_keys::escape});
         // The caret is back once the map box is gone, and once a message is answered.
-        OA_CHECK(part_digest(*game.composed, typed_line_part) == typed_line);
+        OA_CHECK(blinks());
         OA_CHECK(runtime_calls::show_message(game, {"ok", "Not yet.", picture.language}));
         OA_CHECK(game.behind_dialog && game.requester);
         if (game.behind_dialog)
-            OA_CHECK(part_digest(*game.behind_dialog, typed_line_part) != typed_line);
+            OA_CHECK(!caret_shown(*game.behind_dialog));
         for (const auto kind : {Kind::move, Kind::press, Kind::release})
             send({kind, 500, 310});
         OA_CHECK(!game.requester && game.room_open());
-        OA_CHECK(part_digest(*game.composed, typed_line_part) == typed_line);
+        OA_CHECK(blinks());
     }
 }
 
@@ -2272,6 +2296,76 @@ void part_matches(
     if (digest != expected)
         std::cerr << what << " differs: " << std::hex << digest << std::dec << '\n';
     OA_CHECK(digest == expected);
+}
+
+/// The skirmish room's players and maps look as the original game's do, as the room opens and
+/// once a computer is seated and the player has turned their side and colour.
+void skirmish_pictures_match(const fs::path& folder) {
+    // The names, sides, coats of arms, teams and maps in the original's own screen.
+    constexpr std::array<std::array<int32_t, 4>, 5> parts{
+        {{64, 56, 196, 238},
+         {196, 56, 284, 238},
+         {284, 56, 306, 238},
+         {306, 56, 380, 238},
+         {210, 275, 590, 391}}
+    };
+    constexpr std::array<uint64_t, 5> opened{
+        0x97f2387d8f6a2e0c,
+        0x69bbb1afb3cbd5f1,
+        0xcdcc8d5bcbc4f777,
+        0xa00ea81b6901a142,
+        0xdd6ad9de7ce31389
+    };
+    constexpr std::array<uint64_t, 5> changed{
+        0x78a9fb386cddf189,
+        0xbeed0b0ec1f2c6ce,
+        0xe8ae1e2473df9cb0,
+        0xa00ea81b6901a142,
+        0xdd6ad9de7ce31389
+    };
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    const auto click = [&](int32_t x, int32_t y) {
+        for (const auto kind : {Kind::move, Kind::press, Kind::release})
+            game.cinema.input.push_back({kind, x, y});
+        game.cinema.input.push_back({Kind::move, 0, 0});
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    // The computers draw their names by lot, so each gets the name it has in the original's
+    // picture. Its row shows the name once its team has gone all the way round.
+    const auto name_computer = [&](std::size_t seat, std::string_view name) {
+        constexpr int32_t team_x = 342, first_row = 72, row_height = 22, teams = 5;
+        auto& player = game.setup_battle->game.players[seat];
+        OA_CHECK(player.occupied);
+        std::ranges::fill(player.name, '\0');
+        std::ranges::copy(name, player.name);
+        for (int32_t turn = 0; turn < teams; ++turn)
+            click(team_x, first_row + row_height * static_cast<int32_t>(seat));
+    };
+    const auto matches = [&](std::string_view state, const std::array<uint64_t, 5>& expected) {
+        for (std::size_t part = 0; part < parts.size(); ++part) {
+            const auto digest = part_digest(*game.composed, parts[part]);
+            if (digest != expected[part])
+                std::cerr << "The skirmish room " << state << " differs in part " << part << ": "
+                          << std::hex << digest << std::dec << '\n';
+            OA_CHECK(digest == expected[part]);
+        }
+    };
+    click(121, 298);
+    OA_CHECK(game.in_setup);
+    name_computer(1, "AI Dirk");
+    matches("as it opens", opened);
+    click(110, 116);
+    name_computer(2, "AI Steve");
+    click(257, 72);
+    click(294, 72);
+    matches("with a second computer", changed);
 }
 
 /// Seats players of different sides, colours and teams in a room without a socket. The host
@@ -3136,6 +3230,7 @@ int main(int argc, char** argv) {
     network_room(folder, true, true);
     network_room(folder, false, true);
     room_pictures_match(folder);
+    skirmish_pictures_match(folder);
     map_box_and_war_room_match(folder);
     rejection_is_asked(folder);
     rooms_read_in_every_language(folder);

@@ -582,6 +582,9 @@ struct Room::State {
         if (!bound || menu.panel.window.close || menu.stopped || !control.enabled)
             return Action::none;
         warning.clear();
+        // The layout opens the players' names as pressed buttons, and a click lets one up.
+        if (control.kind == Kind::button && control.state == gui::toolkit_ops::face::pressed)
+            control.state = gui::toolkit_ops::face::unpressed;
         const std::string& name = control.name.text;
         if (name == "Previous") {
             menu.panel.window.close = 1;

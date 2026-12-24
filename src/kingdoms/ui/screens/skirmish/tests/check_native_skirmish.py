@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory() as scratch:
     solo(root, [click(490, 420), click(275, 125), click(269, 201), click(500, 368)],
          ["Options page interfaceoptions", "Options page musicoptions", "Options saved"])
     # A second map, one click on the slider, its keys, a team, then Play.
-    solo(root, [click(238, 374), click(565, 221), key(0x4000004E), key(0x4000004B), key(0x4000004B),
+    solo(root, [click(238, 308), click(565, 221), key(0x4000004E), key(0x4000004B), key(0x4000004B),
                 click(330, 70), click(560, 424)],
          ["Terrain: Alkhest Quadrille, 322x328 cells",
           "Unit pool: 1521 slots, 152 per seat, one spare", "Players: 2",
