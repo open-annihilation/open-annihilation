@@ -42,6 +42,7 @@ than a new script language or a complete COB runtime.
   words are zeroed.
 - `Vm::import_state`: restores a state with that same context count, then
   clears callbacks, restores the host and forces piece and global motion on.
+- `Vm::check_state`: makes the checks of `import_state` and restores nothing.
 
 Opcode `0x10037000` is bitwise XOR and `0x10038000` unary NOT, although some
 published COB opcode tables label them otherwise.

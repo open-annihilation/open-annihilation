@@ -846,6 +846,11 @@ class Vm {
     /// @param state decoded payload
     /// @return an error when the counts, context words or host do not fit the loaded program
     [[nodiscard]] std::optional<Error> import_state(const sim::script_state::State& state);
+    /// Tells whether import_state would take a state, given a host.
+    ///
+    /// @param state decoded payload
+    /// @return an error when the counts or context words do not fit the loaded program
+    [[nodiscard]] std::optional<Error> check_state(const sim::script_state::State& state) const;
 
     /// Reports an invalid program or machine thread count.
     ///

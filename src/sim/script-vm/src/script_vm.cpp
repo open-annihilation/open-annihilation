@@ -1396,7 +1396,7 @@ StateResult Vm::export_state(std::optional<uint32_t> script_identity_token) cons
     return {std::move(state), std::nullopt};
 }
 
-std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
+std::optional<Error> Vm::check_state(const sim::script_state::State& state) const {
     if (state.contexts.size() != thread_count_) {
         return make_error(
             ErrorCode::invalid_state,
@@ -1413,11 +1413,6 @@ std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
             0,
             0,
             "saved static or piece count does not match the loaded program"
-        );
-    }
-    if (program_->piece_count != 0 && host_ == nullptr) {
-        return make_error(
-            ErrorCode::missing_host, thread_count_, 0, 0, "restoring piece state requires a Host"
         );
     }
 
@@ -1478,6 +1473,17 @@ std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
             "saved active count does not match its context states"
         );
     }
+    return std::nullopt;
+}
+
+std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
+    if (auto error = check_state(state))
+        return error;
+    if (program_->piece_count != 0 && host_ == nullptr) {
+        return make_error(
+            ErrorCode::missing_host, thread_count_, 0, 0, "restoring piece state requires a Host"
+        );
+    }
 
     for (std::size_t index = 0; index < thread_count_; ++index) {
         const auto& source = state.contexts[index];
@@ -1497,7 +1503,7 @@ std::optional<Error> Vm::import_state(const sim::script_state::State& state) {
                 slot < source.slots.size() ? as_unsigned(source.slots[slot]) : 0U;
         }
     }
-    active_count_ = counted_active;
+    active_count_ = state.active_context_count;
     for (std::size_t index = 0; index < statics_.size(); ++index) {
         statics_[index] = as_unsigned(state.statics[index]);
     }

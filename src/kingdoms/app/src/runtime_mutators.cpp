@@ -8,6 +8,7 @@
 
 #include "menu_controls.hpp"
 
+#include "oa/base/sha256.hpp"
 #include "oa/data/mod_profile/games.hpp"
 #include "oa/data/mutator_library/library.hpp"
 #include "oa/data/mutators/choice.hpp"
@@ -119,6 +120,16 @@ std::string check_saved_mod(
     const std::string named = saved->name.empty() ? saved->id : saved->name;
     return "This save was played with the mod " + named +
            ", which is not installed for this game. Start with that mod to load it.";
+}
+
+std::optional<oa::data::saves::SavedMod>
+played_mod_of(const oa::data::mod_profile::ModProfile* profile) {
+    if (!profile)
+        return std::nullopt;
+    const auto hash = oa::base::sha256::to_hex(profile->sim_hash);
+    return oa::data::saves::SavedMod{
+        profile->id, profile->name, profile->version, std::string(hash.data(), hash.size())
+    };
 }
 
 void note_played_mutators(

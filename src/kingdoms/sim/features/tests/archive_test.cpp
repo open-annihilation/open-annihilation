@@ -2230,7 +2230,13 @@ void check_fit() {
     put("Normal Features", "Number of Normal Features", still);
     OA_CHECK(!saved_features_fit(bank));
     still[2].definition = 1;
+    still[2].x = 11;
+    still[2].z = 7;
     put("Normal Features", "Number of Normal Features", still);
+    // The feature stands in the last cell of a map of twelve by eight.
+    OA_CHECK(saved_features_fit(bank, 12, 8));
+    OA_CHECK(!saved_features_fit(bank, 11, 8));
+    OA_CHECK(!saved_features_fit(bank, 12, 7));
     std::vector<SavedModel> models(1);
     put("3D Features", "Number of 3D Features", models);
     std::vector<SavedPicture> pictures(OA_KINGDOMS_FEATURE_ANIM_COUNT - 1);

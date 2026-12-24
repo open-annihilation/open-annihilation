@@ -9,6 +9,10 @@
 #include "oa/kingdoms/sim/orders/order_queue.hpp"
 #include "oa/kingdoms/sim/script/binding.hpp"
 
+namespace oa {
+class AssetStore;
+}
+
 namespace oa::kingdoms::app {
 
 struct UnitSession;
@@ -44,5 +48,15 @@ struct UnitSession {
 /// @return the live unit, or null if the record or placement is unavailable
 KingdomsUnit*
 sim_eval_unit_expr(UnitSession& match, uint16_t slot, oa::data::save_bank::Bank& bank);
+
+/// Tells whether each saved unit's script record fits the installed script of its unit.
+///
+/// A unit with no installed script is passed over. So is every unit when a
+/// mutator is mounted or saved with the battle: it may bring its own scripts.
+///
+/// @param[in,out] bank saved battle, whose blob positions are moved
+/// @param store mounted game files
+/// @return false when a record is not a whole state of that script
+[[nodiscard]] bool saved_scripts_fit(oa::data::save_bank::Bank& bank, const AssetStore& store);
 
 } // namespace oa::kingdoms::app

@@ -413,7 +413,16 @@ bool start_chapter(Runtime& runtime, const char* saved) {
         if (saved) {
             const auto chapter = prepare_chapter_resume(*battle, story, *runtime.store, saved);
             if (!chapter) {
-                runtime.pending.emplace_back("Choose a saved battle from an installed campaign.");
+                refuse_save(runtime, "Choose a saved battle from an installed campaign.");
+                return true;
+            }
+            const auto& saved_book = story.books.at(static_cast<size_t>(chapter->book));
+            const auto& mission = saved_book.table.missions[chapter->page - 1];
+            if (auto reason = saved_battle_problem(
+                    saved, *runtime.store, map_stem(mission.file), true, runtime.profile.get()
+                );
+                !reason.empty()) {
+                refuse_save(runtime, std::move(reason));
                 return true;
             }
             if (runtime.battle)
@@ -421,10 +430,9 @@ bool start_chapter(Runtime& runtime, const char* saved) {
             else
                 take_menu_pointer(runtime);
             story.victory.reset();
-            const auto& book = story.books.at(static_cast<size_t>(chapter->book));
-            if (!same_name(book.file, story.journal.file()) ||
+            if (!same_name(saved_book.file, story.journal.file()) ||
                 chapter->page != story.journal.page()) {
-                story.journal.resume_page(book.file, chapter->page);
+                story.journal.resume_page(saved_book.file, chapter->page);
                 if (!story.journal.problem.empty()) {
                     fail(runtime, story.journal.problem);
                     return false;
@@ -486,7 +494,9 @@ bool start_chapter(Runtime& runtime, const char* saved) {
     if (error.empty() && !runtime.showing_battle)
         story.loading_picture = runtime.frame;
     if (!error.empty())
-        story.notice = error;
+        story.show_notice(error);
+    if (saved && !runtime.match_completed)
+        runtime.refused_save = error.empty() ? damaged_save : error;
     runtime.pending.push_back(error.empty() ? std::move(report) : error);
     if (error.empty() && story.victory)
         return return_from_battle(runtime);

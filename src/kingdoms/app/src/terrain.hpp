@@ -189,6 +189,30 @@ played_side_of(const oa::data::mod_profile::ModProfile* profile);
 [[nodiscard]] oa::present::materials::MapLight
 installed_sun(const std::filesystem::path& graphics, std::string_view map);
 
+/// What a saved battle needs to know of its map.
+struct MapMeasure {
+    uint32_t columns{};   ///< attribute cells across
+    uint32_t rows{};      ///< attribute cells down
+    std::size_t starts{}; ///< players it has a start for, zero for a chapter's map
+};
+
+/// Reads the size of an installed map and the players it has room for.
+///
+/// @param store the installation with its archives mounted
+/// @param name the map name under maps, or a chapter's name under missions,
+///     without an extension
+/// @param chapter whether the map is a chapter's
+/// @param side the most cells a map may have along a side, null for the game's own
+/// @param[out] map the size and the starts
+/// @return why the map cannot be played, or empty
+[[nodiscard]] std::string measure_map(
+    const AssetStore& store,
+    const std::string& name,
+    bool chapter,
+    const oa::data::limits::MapSide* side,
+    MapMeasure& map
+);
+
 struct WarRoomScoreRead;
 
 /// Checks a map and optionally draws the ground around StartPos1, in the

@@ -34,6 +34,7 @@
 #include <map>
 #include <memory>
 #include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -227,6 +228,36 @@ std::string map_stem(std::string_view path) {
             name.remove_suffix(4);
     }
     return std::string(name);
+}
+
+std::string measure_map(
+    const AssetStore& store,
+    const std::string& name,
+    bool chapter,
+    const oa::data::limits::MapSide* side,
+    MapMeasure& map
+) {
+    MapFiles files;
+    files.map_side = side;
+    if (chapter)
+        files.ground = "missions/" + name + ".tnt";
+    else if (auto error = files.open(store, name, nullptr, false, {}); !error.empty())
+        return error;
+    if (auto error = files.read_ground(store); !error.empty())
+        return error;
+    const auto& cells = *files.loaded.map->kingdoms;
+    map = {static_cast<uint32_t>(cells.width), static_cast<uint32_t>(cells.height), 0};
+    if (chapter)
+        return {};
+    const auto& markers = files.parsed.metadata->kingdoms_map->specials;
+    // A match takes the starts in order, so the first one missing ends the count.
+    while (std::ranges::any_of(markers, [&](const auto& marker) {
+        return same_name(marker.special_what, "StartPos" + std::to_string(map.starts + 1)) &&
+               marker.x >= 0 && marker.z >= 0 && marker.x < static_cast<int32_t>(map.columns) &&
+               marker.z < static_cast<int32_t>(map.rows);
+    }))
+        ++map.starts;
+    return {};
 }
 
 oa::present::materials::MapLight

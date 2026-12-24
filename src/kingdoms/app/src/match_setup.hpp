@@ -2528,6 +2528,13 @@ std::string check_saved_mod(
     oa::data::save_bank::Bank& bank, const std::optional<oa::data::saves::SavedMod>& playing
 );
 
+/// The record a save keeps of the mod this run plays.
+///
+/// @param profile the mod's profile, or null
+/// @return the record, or nothing without a mod
+std::optional<oa::data::saves::SavedMod>
+played_mod_of(const oa::data::mod_profile::ModProfile* profile);
+
 /// One line of the match report, and the save a headless start can be checked by.
 ///
 /// Written only when this start played a mutator. The weapon range, the grant

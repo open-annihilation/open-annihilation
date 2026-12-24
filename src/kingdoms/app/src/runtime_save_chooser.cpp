@@ -52,6 +52,11 @@ void finish_chooser(Runtime& runtime) {
 
 namespace runtime_calls {
 
+void refuse_save(Runtime& runtime, std::string message) {
+    runtime.pending.push_back(message);
+    runtime.refused_save = std::move(message);
+}
+
 bool draw_chooser(Runtime& runtime, Frame& frame) {
     if (runtime.chooser) {
         auto panel = runtime.chooser->panel();
@@ -150,8 +155,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
         session.accept = [&runtime](const SaveRequest& request) {
             const auto path = oa::platform::path_to_utf8(request.path);
             if (request.loading && !resume_file_readable(path.c_str())) {
-                runtime.refused_save = "SAVED_GAME_CURRUPT";
-                runtime.pending.push_back(runtime.refused_save);
+                refuse_save(runtime, damaged_save);
                 return;
             }
             if (runtime.story) {
@@ -173,10 +177,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                 return;
             }
             if (request.loading) {
-                if (runtime.showing_battle && !return_from_battle(runtime))
-                    return;
-                if (!resume_skirmish(runtime, path.c_str()))
-                    runtime.pending.emplace_back("Choose a saved skirmish.");
+                resume_skirmish(runtime, path.c_str());
                 return;
             }
             const char* mode = request.mode == SaveMode::campaign      ? "campaign"

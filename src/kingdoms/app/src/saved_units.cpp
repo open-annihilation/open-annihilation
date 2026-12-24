@@ -3,7 +3,11 @@
 
 #include "saved_units.hpp"
 #include "oa/app/shell/script_save.hpp"
+#include "oa/data/saves/save_mutators.hpp"
+#include "oa/formats/cob.hpp"
+#include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/sim/script/machine.hpp"
+#include "oa/kingdoms/sim/script/program.hpp"
 #include "oa/sim/script_state.hpp"
 #include "oa/kingdoms/sim/combat/hits.hpp"
 
@@ -11,8 +15,12 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#include <map>
+#include <optional>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
+#include <utility>
 
 namespace oa::kingdoms::app {
 namespace {
@@ -298,6 +306,70 @@ void read_unit_script(UnitSession& match, KingdomsUnit& unit, sb::Bank& bank) {
             bank, program.machine, program.image, {sim::script::machine::thread_count}
         ))
         throw std::runtime_error("could not restore the unit script");
+}
+
+namespace {
+/// An installed script and a machine that runs it for no unit.
+struct InstalledScript {
+    oa::formats::cob::CobProgram image;
+    oa::sim::script_vm::Vm machine;
+};
+
+std::optional<InstalledScript>
+installed_script(const AssetStore& store, const std::string& unit_name) {
+    const auto file = store.read_if_present("scripts/" + unit_name + ".cob");
+    if (!file)
+        return std::nullopt;
+    auto loaded = sim::script::program::cob_load_script_blob(file->bytes);
+    if (!loaded.ok())
+        return std::nullopt;
+    auto& image = *loaded.value;
+    oa::sim::script_vm::Vm machine(
+        oa::sim::script_vm::Program{
+            image.code,
+            image.entry_points,
+            image.header.static_variable_count,
+            image.header.piece_count
+        },
+        sim::script::machine::profile(1, {})
+    );
+    return InstalledScript{std::move(image), std::move(machine)};
+}
+} // namespace
+
+bool saved_scripts_fit(sb::Bank& bank, const AssetStore& store) {
+    const auto mutators = oa::data::saves::save_read_mutators(&bank);
+    if (store.mutator_layer_mounted() || (mutators && !mutators->empty()))
+        return true;
+    if (!sb::bank_open_account(&bank, "Units"))
+        return true;
+    std::map<std::string, std::optional<InstalledScript>> scripts;
+    const int32_t count = sb::bank_get_int(&bank, "Number of Units", 0);
+    for (int32_t index = 0; index < count; ++index) {
+        SavedUnit saved{};
+        // An older, shorter record is not restored.
+        if (!sb::bank_open_blob_id(&bank, index) ||
+            sb::bank_blob_read(&bank, &saved, sizeof saved) != sizeof saved)
+            continue;
+        char name[sizeof saved.unitname + 1]{};
+        std::memcpy(name, saved.unitname, sizeof saved.unitname);
+        auto entry = scripts.find(name);
+        if (entry == scripts.end())
+            entry = scripts.emplace(name, installed_script(store, name)).first;
+        if (!entry->second)
+            continue;
+        char record[32]{};
+        std::snprintf(record, sizeof record, "Script%i", index);
+        sb::bank_open_blob_name(&bank, record);
+        if (!oa::app::shell::saved_script_fits(
+                bank,
+                entry->second->machine,
+                entry->second->image,
+                {sim::script::machine::thread_count}
+            ))
+            return false;
+    }
+    return true;
 }
 
 persist::UnitSaveHooks unit_save_hooks(UnitSession& match) {

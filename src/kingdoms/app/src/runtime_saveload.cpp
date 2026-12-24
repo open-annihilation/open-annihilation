@@ -9,6 +9,8 @@
 #include "campaign.hpp"
 #include "campaign_restore.hpp"
 #include "campaign_save.hpp"
+#include "skirmish.hpp"
+#include "terrain.hpp"
 
 #include "oa/base/bytes.hpp"
 #include "oa/base/text.hpp"
@@ -23,17 +25,20 @@
 #include "oa/kingdoms/netgame/records.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
 #include "oa/kingdoms/sim/core/remote.hpp"
+#include "oa/kingdoms/sim/core/tick.hpp"
 #include "oa/kingdoms/sim/features/archive.hpp"
 #include "oa/kingdoms/sim/orders/squad_slots.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
 #include "oa/kingdoms/ui/hud/radar_preview.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <iterator>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -86,8 +91,8 @@ bool save_carries_resume(const oa::data::save_bank::Bank& bank) {
     return false;
 }
 
-/// True when every unit has a slot, a seat and a squad in the match, and the
-/// orders of all of them fit its store.
+/// True when every seat has a player this game saves, every unit has a slot, a
+/// seat and a squad in the match, and the orders of all of them fit its store.
 bool saved_units_fit(oa::data::save_bank::Bank& bank) {
     namespace sb = oa::data::save_bank;
     using oa::base::bytes::load_le16;
@@ -96,6 +101,11 @@ bool saved_units_fit(oa::data::save_bank::Bank& bank) {
     rules.unit_modulus = OA_KINGDOMS_RELEASED_UNIT_MODULUS_MAX;
     take_saved_rules(bank, rules);
     const auto seats = saved_seat_modes(bank);
+    // A battle played alone has the player, computers and empty seats.
+    if (std::ranges::any_of(seats, [](int32_t mode) {
+            return mode < 0 || mode > sim::core::tick::seat_mode_remote;
+        }))
+        return false;
     if (!sb::bank_open_account(&bank, "Players"))
         return false;
     const int32_t local = sb::bank_get_int(&bank, "Human Player", OA_KINGDOMS_PLAYER_COUNT);
@@ -130,7 +140,7 @@ void restore_chapter(void* owner, oa_ref32 ref) {
     // Resume holds words an earlier engine build wrote. A file that still
     // carries that account is refused before any of its sections are applied.
     if (save_carries_resume(bank)) {
-        state.load_failure = "SAVED_GAME_CURRUPT";
+        state.load_failure = damaged_save;
         return;
     }
     // Feature names may include definitions first encountered after map loading.
@@ -175,7 +185,14 @@ void restore_chapter(void* owner, oa_ref32 ref) {
         state.saved_units,
         state.rules
     };
-    campaign_load_session_state(bank, load);
+    try {
+        campaign_load_session_state(bank, load);
+    } catch (const std::runtime_error& damage) {
+        // The match is half restored. Its start stops here and the match is dropped.
+        state.load_failure = damaged_save;
+        *state.report << "Could not restore the saved battle: " << damage.what() << ".\n";
+        return;
+    }
     state.sites.count = static_cast<int32_t>(state.feature_objects.site_count);
     *state.report << "Restored chapter at tick " << state.game.sim_tick << ".\n";
 }
@@ -307,6 +324,37 @@ bool resume_file_readable(const char* path) {
     );
     return bank && !save_carries_resume(*bank) && saved_units_fit(*bank) &&
            sim::features::saved_features_fit(*bank);
+}
+
+std::string saved_battle_problem(
+    const char* path,
+    const AssetStore& store,
+    const std::string& map,
+    bool chapter,
+    const oa::data::mod_profile::ModProfile* profile
+) {
+    const auto bank = data::persist::save_open_kingdoms_saved_game(
+        path, oa::data::save_bank::stdio_file_source()
+    );
+    if (!bank)
+        return damaged_save;
+    if (auto reason = check_saved_mod(*bank, played_mod_of(profile)); !reason.empty())
+        return reason;
+    MapMeasure ground;
+    if (auto reason = measure_map(store, map, chapter, played_side_of(profile), ground);
+        !reason.empty())
+        return reason;
+    const auto modes = saved_seat_modes(*bank);
+    const auto players = static_cast<std::size_t>(std::ranges::count_if(modes, [](int32_t mode) {
+        return mode != 0;
+    }));
+    if (!chapter && players > ground.starts)
+        return "This saved game has " + std::to_string(players) + " players. Its map, " + map +
+               ", has room for " + std::to_string(ground.starts) + ".";
+    if (!sim::features::saved_features_fit(*bank, ground.columns, ground.rows) ||
+        !saved_scripts_fit(*bank, store))
+        return damaged_save;
+    return {};
 }
 
 std::optional<ChapterLocation> prepare_chapter_resume(

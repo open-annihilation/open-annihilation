@@ -116,12 +116,24 @@ void finish_start(
 
 } // namespace
 
-bool resume_skirmish(Runtime& runtime, const char* path) {
-    release_menu_pictures(runtime);
+void resume_skirmish(Runtime& runtime, const char* path) {
     auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
     const auto ground = prepare_skirmish_resume(*battle, path);
-    if (!ground)
-        return false;
+    if (!ground) {
+        refuse_save(runtime, "Choose a saved skirmish.");
+        return;
+    }
+    if (auto reason = saved_battle_problem(
+            path, *runtime.store, map_stem(*ground), false, runtime.profile.get()
+        );
+        !reason.empty()) {
+        refuse_save(runtime, std::move(reason));
+        return;
+    }
+    // Two battles do not fit the smallest machines, so the running one goes first.
+    if (runtime.showing_battle && !return_from_battle(runtime))
+        return;
+    release_menu_pictures(runtime);
     std::string report;
     const auto problem = check_terrain(
         runtime.keyboard,
@@ -156,7 +168,8 @@ bool resume_skirmish(Runtime& runtime, const char* path) {
         options::battle_visuals(runtime.options)
     );
     finish_start(runtime, problem, std::move(report), std::move(battle));
-    return true;
+    if (!runtime.match_completed)
+        runtime.refused_save = problem.empty() ? damaged_save : problem;
 }
 
 bool start_skirmish(Runtime& runtime) {
@@ -547,15 +560,7 @@ std::string check_match(
         take_saved_rules(**live->resume, setup->rules);
     const auto set =
         setup->rules.crusades_balance ? defs::UnitSet::crusades : defs::UnitSet::standard;
-    if (played_profile) {
-        const auto hash = oa::base::sha256::to_hex(played_profile->sim_hash);
-        setup->saved_mod = oa::data::saves::SavedMod{
-            played_profile->id,
-            played_profile->name,
-            played_profile->version,
-            std::string(hash.data(), hash.size())
-        };
-    }
+    setup->saved_mod = played_mod_of(played_profile);
     if (live != nullptr && live->resume) {
         if (auto reason = check_saved_mod(*live->resume->get(), setup->saved_mod); !reason.empty())
             return reason;
@@ -791,6 +796,8 @@ std::string check_match(
         bind_story(*setup);
     uint32_t local_slot = 0;
     const auto pending = ui_start_match_loading(*setup, out);
+    if (setup->resume_loaded && !setup->load_failure.empty())
+        return std::string(setup->load_failure);
     if (lan) {
         if (!pending.empty() || lan->stage() != LanStage::loaded)
             return "The network match did not finish loading." + pending;

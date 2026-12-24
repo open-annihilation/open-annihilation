@@ -49,4 +49,18 @@ namespace oa::app::shell {
     const sim::script_state::MachineLayout& layout
 );
 
+/// Tells whether read_script_state would restore the open blob. Nothing is restored.
+///
+/// @param[in,out] bank bank with the script blob open, whose position is moved
+/// @param machine a machine bound to the program, with or without a host
+/// @param image loaded program supplying the file identity and counts
+/// @param layout title's thread and piece layout
+/// @return whether the saved state belongs to the program and is whole
+[[nodiscard]] bool saved_script_fits(
+    data::save_bank::Bank& bank,
+    const sim::script_vm::Vm& machine,
+    const formats::cob::CobProgram& image,
+    const sim::script_state::MachineLayout& layout
+);
+
 } // namespace oa::app::shell

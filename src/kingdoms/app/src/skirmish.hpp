@@ -281,6 +281,31 @@ match_menu_priority(const LiveBattle& battle, const char* builder, const char* p
 /// @return false when the file must be shown as corrupt
 [[nodiscard]] bool resume_file_readable(const char* path);
 
+/// What the player is told of a saved game that cannot be loaded: the label of
+/// the game's own sentence, spelled as its text file spells it.
+inline constexpr const char* damaged_save = "SAVED_GAME_CURRUPT";
+
+/// Tells why the installed game cannot load a battle whose file is readable.
+///
+/// Asked before the running battle is left, so that a refusal keeps it. The map
+/// must be installed and have a start for each player, the features must lie on
+/// it, each unit's script record must fit that unit's script, and the mod the
+/// battle was played with must be the one this run plays.
+///
+/// @param path UTF-8 file that resume_file_readable accepts
+/// @param store mounted game files
+/// @param map the map's name, or the chapter's file name, without an extension
+/// @param chapter whether the battle is a campaign's
+/// @param profile the mod this run plays, or null
+/// @return the message or its label, or empty when the battle may be loaded
+[[nodiscard]] std::string saved_battle_problem(
+    const char* path,
+    const AssetStore& store,
+    const std::string& map,
+    bool chapter,
+    const oa::data::mod_profile::ModProfile* profile
+);
+
 /// Opens a skirmish save and keeps its bank for the next match.
 /// @param[in,out] battle new match to receive the bank
 /// @param path UTF-8 file selected in the saved game chooser

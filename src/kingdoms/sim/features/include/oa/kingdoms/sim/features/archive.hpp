@@ -82,9 +82,13 @@ void net_list_feature_types(
 /// Tells whether a match can hold the features of a saved battle.
 ///
 /// @param[in,out] bank saved battle, whose blob positions are moved
+/// @param columns cells across the battle's map; any saved cell fits the default
+/// @param rows cells down the battle's map
 /// @return false when it lists more names or moving features than a match
-///     has, or a feature past the names it lists
-[[nodiscard]] bool saved_features_fit(oa::data::save_bank::Bank& bank);
+///     has, a feature past the names it lists, or one outside the map
+[[nodiscard]] bool saved_features_fit(
+    oa::data::save_bank::Bank& bank, uint32_t columns = 1u << 16, uint32_t rows = 1u << 16
+);
 
 /// Resolves the saved definition order and places pictures before models.
 ///

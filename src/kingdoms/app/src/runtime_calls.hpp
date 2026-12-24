@@ -563,10 +563,22 @@ oa::ui::oa_layer::MutatorListHold& mutator_list_hold(Runtime& runtime);
 /// @return its pictures
 oa::ui::oa_layer::BrainListHold& brain_list_hold(Runtime& runtime);
 
+// Defined in runtime_save_chooser.cpp.
+
+/// Keeps why a chosen save is not loaded, for the box shown once the chooser closes.
+///
+/// @param[in,out] runtime the run, which also reports the message
+/// @param message the text, or its label in the game's text file
+void refuse_save(Runtime& runtime, std::string message);
+
 // Defined in runtime_skirmish_start.cpp.
 
 /// Load a skirmish bank and leave the match ready at its saved tick.
-bool resume_skirmish(Runtime& runtime, const char* path);
+///
+/// A save that cannot be loaded is refused with refuse_save. The room or the
+/// battle it was chosen in stays, except where the fault shows only during the
+/// load: a battle has been left for the menu by then.
+void resume_skirmish(Runtime& runtime, const char* path);
 
 /// Load the chosen map and seats for either Play or Restart.
 bool start_skirmish(Runtime& runtime);

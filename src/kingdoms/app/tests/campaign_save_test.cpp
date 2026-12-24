@@ -437,8 +437,11 @@ struct Script {
         // A wrong program or thread layout must leave the destination unchanged.
         ++program.file_hash;
         OA_CHECK(!oa::app::shell::read_script_state(bank, resumed, program, layout));
+        OA_CHECK(!oa::app::shell::saved_script_fits(bank, resumed, program, layout));
         --program.file_hash;
         OA_CHECK(!oa::app::shell::read_script_state(bank, resumed, program, {8}));
+        // Asking whether it fits restores nothing.
+        OA_CHECK(oa::app::shell::saved_script_fits(bank, resumed, program, layout));
         OA_CHECK(resumed.static_value(0) == 0);
         OA_CHECK(oa::app::shell::read_script_state(bank, resumed, program, layout));
         compare(*running, resumed);
