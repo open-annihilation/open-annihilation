@@ -785,6 +785,141 @@ void wide_terrain(Fixture& fixture, uint32_t across, uint32_t down) {
     fixture.inputs.clip_projection = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0};
 }
 
+/// A wall seen from behind must have an area of art, even when the map
+/// paints the whole rise on one line. Use the broad face on the other side
+/// of the ridge, keeping a floor tile off the wall.
+void turned_cliff_art() {
+    Fixture fixture;
+    wide_terrain(fixture, 4, 12);
+    constexpr std::array<uint8_t, 10> ridge{13, 33, 57, 78, 99, 125, 139, 139, 139, 139};
+    for (std::size_t i = 0; i < fixture.map.attributes.size(); ++i) {
+        const auto row = i / fixture.map.attribute_width;
+        fixture.map.attributes[i].height =
+            row >= 6 && row < 6 + ridge.size() ? ridge[row - 6] : ridge.front();
+    }
+    auto& in = fixture.inputs;
+    in.clip_width = 640;
+    in.clip_height = 480;
+    in.clip_projection = {-1, 0, 0, 160, 0, -0.5F, -1, 400, 0, 1, -0.5F, 0};
+    const auto check_face = [&] {
+        OA_CHECK(live::build(in, fixture.scene, fixture.error));
+        const auto& scene = fixture.scene;
+        float area = 0;
+        float art = 0;
+        bool floor = false;
+        for (std::size_t i = 0; i < scene.terrain_vertex_count; i += 3) {
+            const auto& a = scene.vertices[i];
+            const auto& b = scene.vertices[i + 1];
+            const auto& c = scene.vertices[i + 2];
+            if ((a.z + b.z + c.z) / 3 >= 12 * cell_edge)
+                continue;
+            const float wall =
+                std::abs((b.x - a.x) * (c.height - a.height) - (c.x - a.x) * (b.height - a.height));
+            if (wall == 0)
+                continue;
+            area += wall;
+            art += std::abs((b.u - a.u) * (c.v - a.v) - (c.u - a.u) * (b.v - a.v)) *
+                   scene.texture_width * scene.texture_height;
+            // The descent at rows 15..16 paints its wall across tile rows 5..7.
+            const auto colour = triangle_color(scene, i);
+            floor |= colour[0] < 5 * fixture.map.tile_width;
+        }
+        OA_CHECK(area > 0);
+        OA_CHECK(art >= area / 2);
+        OA_CHECK(!floor);
+    };
+    check_face();
+    // The rear ramp ends at the roof. The wall stands over its foot.
+    const auto foot = drawn_ground(fixture.scene, 32, 11 * cell_edge);
+    OA_CHECK(foot && *foot == ridge.front());
+    // The Pass also has rises as high as two map pixels per pixel across.
+    // At that inclination the classic projection collapses completely.
+    for (std::size_t i = 0; i < fixture.map.attributes.size(); ++i) {
+        const auto row = i / fixture.map.attribute_width;
+        if (row >= 6 && row < 10)
+            fixture.map.attributes[i].height = static_cast<uint8_t>(13 + (row - 6) * 32);
+        else if (row >= 10 && row < 16)
+            fixture.map.attributes[i].height = 141;
+    }
+    check_face();
+}
+
+/// A single point above all four shoulders of a Jungle Hunt hill
+/// cannot pull a spike out of the rock.
+void isolated_summit() {
+    Fixture fixture;
+    wide_terrain(fixture, 4, 12);
+    constexpr std::array<uint8_t, 9> summit{139, 158, 121, 150, 174, 133, 142, 154, 123};
+    for (std::size_t i = 0; i < summit.size(); ++i)
+        fixture.map.attributes[(10 + i / 3) * fixture.map.attribute_width + 2 + i % 3].height =
+            summit[i];
+    auto& in = fixture.inputs;
+    in.clip_projection = {-1, 0, 0, 160, 0, -0.5F, -1, 480, 0, 1, -0.5F, 0};
+    OA_CHECK(live::build(in, fixture.scene, fixture.error));
+    const auto top = drawn_ground(fixture.scene, 3 * cell_edge, 11 * cell_edge);
+    OA_CHECK(top && *top == summit[1]);
+    in.clip_projection = {1, 0, 0, 0, 0, -0.5F, 1, 0, 0, 1, 0.5F, 0};
+    OA_CHECK(live::build(in, fixture.scene, fixture.error));
+    const auto straight = drawn_ground(fixture.scene, 3 * cell_edge, 11 * cell_edge);
+    OA_CHECK(straight && *straight == summit[4]);
+}
+
+/// The last painted row continues under high ground, up to the end of sight.
+void high_map_edge() {
+    Fixture fixture;
+    wide_terrain(fixture, 4, 12);
+    auto& in = fixture.inputs;
+    in.clip_width = 640;
+    in.clip_height = 480;
+    in.clip_projection = {-1, 0, 0, 160, 0, -0.5F, -1, 480, 0, 1, -0.5F, 0};
+    // Mana Quarry's lower edge, with two rows of sight above the map.
+    constexpr std::array<uint8_t, 8> heights{200, 200, 223, 240, 237, 220, 203, 200};
+    for (std::size_t i = 0; i < fixture.map.attributes.size(); ++i)
+        fixture.map.attributes[i].height = heights[i % heights.size()];
+    std::array<uint16_t, 40> mapped;
+    mapped.fill(viewer_bit);
+    in.sight.mapping = true;
+    in.sight.player_bits = mapped;
+    in.sight.width = 4;
+    in.sight.height = 10;
+    OA_CHECK(live::build(in, fixture.scene, fixture.error));
+    float edge = 0;
+    bool level = true;
+    for (const auto& v : fixture.scene.vertices) {
+        const float painted = v.z - v.height * 0.5F;
+        if (v.terrain_known > 0) {
+            edge = std::max(edge, painted);
+            if (painted == 0 || painted == in.sight.height * tile_edge)
+                level &= v.height == heights.front();
+        }
+    }
+    OA_CHECK(level);
+    OA_CHECK(std::abs(edge - in.sight.height * tile_edge) < tolerance);
+}
+
+/// Moving from one side of a road to the other keeps every tile's grain
+/// when the whole picture fits at the installed resolution.
+void moving_ground_detail() {
+    Fixture fixture;
+    wide_terrain(fixture, 40, 20);
+    auto& in = fixture.inputs;
+    in.tiles_hold_while_moving = true;
+    in.clip_width = 640;
+    in.clip_height = 480;
+    in.clip_projection = {-1, 0, 0, 640, 0, -0.5F, -1, 480, 0, 1, -0.5F, 0};
+    OA_CHECK(live::build(in, fixture.scene, fixture.error));
+    in.clip_projection[3] += 480;
+    OA_CHECK(live::build(in, fixture.scene, fixture.error));
+    float least = tile_edge;
+    float most = 0;
+    for (const auto& v : fixture.scene.vertices) {
+        least = std::min(least, v.terrain_size);
+        most = std::max(most, v.terrain_size);
+    }
+    OA_CHECK(least == tile_edge);
+    OA_CHECK(least == most);
+}
+
 /// A wide, low view of a map with more distinct tiles than the atlas holds
 /// in full squares: the frame builds, the tiles nearest the camera in full
 /// squares and the rest smaller, each sampled as its own colour; a view
@@ -13156,6 +13291,10 @@ int main() {
     terrain_demand_room_and_empty_views();
     terrain_demand_storage_fallback();
     terrain_room_remembered();
+    turned_cliff_art();
+    isolated_summit();
+    high_map_edge();
+    moving_ground_detail();
     terrain_held_while_moving();
     terrain_square_given_back();
     terrain_squares_given_back_whole();

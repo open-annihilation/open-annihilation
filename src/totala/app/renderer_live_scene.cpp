@@ -626,12 +626,76 @@ bool art_holds(const Inputs& in, uint64_t key, const TerrainMaterial& packed) {
            std::memcmp(packed.pixels.data(), art.data(), art.size()) == 0;
 }
 
+/// Checks whether the view departs from the painted projection.
+bool turned_ground(const std::array<float, 12>& projection) {
+    return projection[2] != 0 || projection[0] < 0 || projection[5] != -height_lift * projection[6];
+}
+
+/// Keep the original art while the camera looks along the painted
+/// slope. A turn or tilt that shifts a cell by more than half its width
+/// exposes the backs of slopes that the painting cannot describe.
+bool hidden_faces(const std::array<float, 12>& projection) {
+    const float reach = height_lift * projection[0];
+    return std::abs(projection[2]) > reach || std::abs(projection[5] + reach) > reach;
+}
+
+/// Finds the foot of a straight wall where the height grid spreads its
+/// back over several rows. Require a level floor, a parallel flat roof
+/// and an abrupt drop on the painted side. Natural slopes keep their rise.
+int32_t wall_foot(const GroundSource& source, int32_t column, int32_t row, int32_t height) {
+    const auto width = static_cast<int32_t>(source.map_width);
+    const auto rows = static_cast<int32_t>(source.map_height);
+    const auto at = [&](int32_t x, int32_t z) {
+        return static_cast<int32_t>(source.heights[static_cast<std::size_t>(z) * width + x]);
+    };
+    constexpr int32_t shortest_wall = 4 * cell_edge;
+    constexpr int32_t limit = maximum_terrain_row_shift / cell_edge;
+    const auto rising = [](int32_t rise) { return rise >= cell_edge / 2 && rise <= tile_edge; };
+    if (row == 0 || row + 1 >= rows || !rising(height - at(column, row - 1)))
+        return height;
+    // The two outside columns can end a little below the roof. Follow
+    // the matching rise just inside the corner to find the full profile.
+    for (int32_t x : {column - 1, column + 1}) {
+        if (x < 0 || x >= width || std::abs(at(x, row) - height) > cell_edge ||
+            !rising(at(x, row) - at(x, row - 1)) || !rising(at(x, row + 1) - at(x, row)))
+            continue;
+        int32_t first = row - 1, last = row + 1;
+        while (first > 0 && row - first < limit && rising(at(x, first) - at(x, first - 1)))
+            --first;
+        while (last + 1 < rows && last - first < limit && rising(at(x, last + 1) - at(x, last)))
+            ++last;
+        const auto floor = at(x, first);
+        const auto roof = at(x, last);
+        if (roof - floor < shortest_wall || first == 0 || at(x, first - 1) != floor ||
+            at(column, first) != floor || std::abs(at(column, last) - roof) > cell_edge)
+            continue;
+        for (int32_t z = last + 1; z + 1 < rows && z - last <= limit && at(x, z) == roof; ++z)
+            if (at(x, z + 1) == floor)
+                return floor;
+    }
+    return height;
+}
+
 /// Samples the heights a frame's ground is drawn from as height_at samples
 /// the map's.
 float height_at(const GroundSource& source, int32_t x, int32_t y) {
     const auto column = std::clamp(x / cell_edge, 0, static_cast<int32_t>(source.map_width) - 1);
     const auto row = std::clamp(y / cell_edge, 0, static_cast<int32_t>(source.map_height) - 1);
-    return source.heights[static_cast<std::size_t>(row) * source.map_width + column];
+    const auto index = static_cast<std::size_t>(row) * source.map_width + column;
+    const auto& h = source.heights;
+    const int32_t height = h[index];
+    if (!hidden_faces(source.clip_projection))
+        return height;
+    // A lone high sample makes a needle. Keep the ridge below it.
+    if (column > 0 && row > 0 && column + 1 < static_cast<int32_t>(source.map_width) &&
+        row + 1 < static_cast<int32_t>(source.map_height)) {
+        const int32_t shoulder = std::max(
+            {h[index - 1], h[index + 1], h[index - source.map_width], h[index + source.map_width]}
+        );
+        if (height - shoulder >= cell_edge)
+            return shoulder;
+    }
+    return wall_foot(source, column, row, height);
 }
 
 /// Returns the height the simulation gives the middle of a height cell, as
@@ -1758,19 +1822,22 @@ struct GroundPoint {
     float brightness{1};
 };
 
-/// Keep triangle/rectangle intersections on the stack; at most seven corners survive.
+/// A triangle clipped to a tile and a height band has at most nine corners.
 struct GroundPolygon {
-    std::array<GroundPoint, 8> points{};
+    std::array<GroundPoint, 10> points{};
     std::size_t count{};
 };
 
 /// Clip one convex triangle fragment without allocating transient storage.
-GroundPolygon
-clip_ground_fixed(const GroundPolygon& source, bool horizontal, float edge, bool greater) {
+GroundPolygon clip_ground_fixed(
+    const GroundPolygon& source, bool horizontal, float edge, bool greater, bool elevation = false
+) {
     GroundPolygon result{};
     if (source.count == 0)
         return result;
-    const auto coordinate = [horizontal](const GroundPoint& p) { return horizontal ? p.x : p.y; };
+    const auto coordinate = [=](const GroundPoint& p) {
+        return elevation ? p.height : horizontal ? p.x : p.y;
+    };
     auto previous = source.points[source.count - 1];
     bool previous_inside = greater ? coordinate(previous) >= edge : coordinate(previous) <= edge;
     for (std::size_t index = 0; index < source.count; ++index) {
@@ -1786,7 +1853,7 @@ clip_ground_fixed(const GroundPolygon& source, bool horizontal, float edge, bool
                 std::lerp(previous.brightness, current.brightness, t)
             };
             auto& intersection = result.points[result.count - 1];
-            (horizontal ? intersection.x : intersection.y) = edge;
+            (elevation ? intersection.height : horizontal ? intersection.x : intersection.y) = edge;
         }
         if (inside)
             result.points[result.count++] = current;
@@ -1827,13 +1894,16 @@ struct TerrainPlan {
     /// @return the edge of the least square it may keep
     [[nodiscard]] uint32_t least(uint64_t key) const {
         const uint32_t edge = square(key);
-        return holding ? std::max(edge / 2, smallest_terrain_square) : edge;
+        return holding && !squares.empty() ? std::max(edge / 2, smallest_terrain_square) : edge;
     }
 
     /// @param key a tile key, as the terrain pass makes it
     /// @return the edge of the square to pack it into
     [[nodiscard]] uint32_t packed(uint64_t key) const {
-        return holding ? std::max(larger / 2, smallest_terrain_square) : square(key);
+        // A moving view still has room for full tiles when the whole
+        // survey fits. Mixing half tiles among them leaves visible seams.
+        return holding && !squares.empty() ? std::max(larger / 2, smallest_terrain_square)
+                                           : square(key);
     }
 
     /// @param key a tile key, as the terrain pass makes it
@@ -3020,7 +3090,9 @@ bool ground_contains_picture(const GroundSource& source, const std::array<float,
 bool ground_covers(
     const GroundSource& source, const Inputs& in, const TerrainCrop& crop, bool holding
 ) {
-    if (source.clip_width != in.clip_width || source.clip_height != in.clip_height)
+    if (source.clip_width != in.clip_width || source.clip_height != in.clip_height ||
+        turned_ground(source.clip_projection) != turned_ground(in.clip_projection) ||
+        hidden_faces(source.clip_projection) != hidden_faces(in.clip_projection))
         return false;
     const int32_t edge = cell_edge * std::max(source.step, 1);
     if (in.ground_holds_contained_views && holding && (crop.left - source.crop[0]) % edge == 0 &&
@@ -3118,6 +3190,51 @@ bool ground_tiles_hold(const Inputs& in, const Scene& scene, const TerrainPlan& 
     return tiles_hold(in, scene, plan, scene.ground_tiles);
 }
 
+/// Finds a broad, painted face for walls hidden in the view from above.
+/// Level edges across an entire tile exclude narrow shadows and isolated
+/// peaks. Only explored artwork may be reused.
+std::optional<std::array<int32_t, 2>>
+cliff_picture(const GroundSource& source, const FogCells& fog) {
+    constexpr int32_t minimum_drop = 4 * cell_edge;
+    if (!hidden_faces(source.clip_projection) || source.step != 1 ||
+        source.highest - source.lowest < minimum_drop)
+        return {};
+    int32_t best = minimum_drop - 1;
+    std::optional<std::array<int32_t, 2>> result;
+    constexpr int32_t span = tile_cells;
+    const auto width = static_cast<int32_t>(source.map_width);
+    const auto rows = static_cast<int32_t>(source.map_height);
+    for (int32_t row = 0; row + 1 < rows; ++row) {
+        const auto* top = source.heights.data() + static_cast<std::size_t>(row) * width;
+        const auto* bottom = top + width;
+        for (int32_t col = 0; col + span < width; col += span) {
+            int32_t high = top[col], low = bottom[col];
+            if (high - low <= best)
+                continue;
+            for (int32_t i = 1; i <= span; ++i) {
+                if (top[col + i] != high || bottom[col + i] != low) {
+                    high = low;
+                    break;
+                }
+            }
+            if (high - low <= best)
+                continue;
+            const auto middle = row * cell_edge + cell_edge / 2 - (high + low) / 4;
+            const auto x = col * cell_edge;
+            const auto y = middle / tile_edge * tile_edge;
+            // The entire square must lie on the face. A tile crossing
+            // the foot may carry a road or water from below the wall.
+            if (middle < 0 || y < row * cell_edge - high * height_lift ||
+                y + tile_edge > (row + 1) * cell_edge - low * height_lift ||
+                fog.at(x, y) == Fog::black)
+                continue;
+            result = std::array{x, y};
+            best = high - low;
+        }
+    }
+    return result;
+}
+
 /// What a ground's rows are drawn from: its source, with the crop, the
 /// picture and the margin it is drawn for (GroundSource), the fog of each
 /// sight cell as the source holds it, and the pixels beyond the picture's
@@ -3126,11 +3243,12 @@ struct GroundDraw {
     const GroundSource& source;
     FogCells cells{};
     float margin{};
+    std::optional<std::array<int32_t, 2>> cliff{};
 };
 
 /// @return what a ground drawn from source is drawn from
 GroundDraw ground_draw(const GroundSource& source) {
-    return {
+    GroundDraw draw{
         source,
         {source.fog,
          source.sight_width,
@@ -3139,6 +3257,8 @@ GroundDraw ground_draw(const GroundSource& source) {
          {source.unseen, source.greys}},
         screen_ground_margin + source.picture_margin
     };
+    draw.cliff = cliff_picture(source, draw.cells);
+    return draw;
 }
 
 /// Fills in a terrain vertex's place in its tile's square of the atlas.
@@ -3220,7 +3340,31 @@ void draw_ground_rows(
     };
     // Geometry follows world X/Z. Artwork is indexed by its classic projected
     // position and can cross several source tiles on one steep terrain face.
-    const auto emit = [&](std::span<const Vertex> polygon_corners) {
+    const bool turned = turned_ground(source.clip_projection);
+    const bool backs = hidden_faces(source.clip_projection);
+    const auto rim_height = [&](std::size_t start) {
+        std::array<uint32_t, 256> counts{};
+        // A shore or valley cutting through the rim has its own
+        // silhouette. Only a continuous high plain has a common edge.
+        for (uint32_t x = 0; x < source.map_width; ++x) {
+            const auto height = source.heights[start + x];
+            if (height * height_lift < 2 * tile_edge)
+                return 0.0F;
+            ++counts[height];
+        }
+        return float(std::max_element(counts.begin(), counts.end()) - counts.begin());
+    };
+    const auto last_row = static_cast<int32_t>(source.map_height) * cell_edge;
+    const int32_t painted_end =
+        source.mapping
+            ? std::min(last_row, source.sight_height * present::world_renderer::fog_cell_pixels)
+            : last_row;
+    constexpr int32_t border = maximum_terrain_row_shift;
+    const float top_rim = turned && first <= border + maximum_terrain_row_shift ? rim_height(0) : 0;
+    const float bottom_rim = turned && end >= painted_end - border
+                                 ? rim_height(source.heights.size() - source.map_width)
+                                 : 0;
+    const auto emit = [&](std::span<const Vertex> polygon_corners, bool extension = false) {
         for (std::size_t corner = 1; corner + 1 < polygon_corners.size(); ++corner) {
             const std::array vertices{
                 polygon_corners[0], polygon_corners[corner], polygon_corners[corner + 1]
@@ -3252,11 +3396,33 @@ void draw_ground_rows(
                     static_cast<int32_t>(std::ceil(max_y / tile_edge)) * tile_edge
                 )
             );
-            const auto emit_tile = [&](const GroundPolygon& clipped, int32_t tx, int32_t ty) {
+            // The painted area collapses when the slope rises two pixels
+            // per row, or shears away on a side wall. In that case lay
+            // the wall out across its longer horizontal axis and height.
+            const auto& a = vertices[0];
+            const auto& b = vertices[1];
+            const auto& c = vertices[2];
+            const float dx =
+                (b.z - a.z) * (c.height - a.height) - (c.z - a.z) * (b.height - a.height);
+            const float dz =
+                (b.height - a.height) * (c.x - a.x) - (c.height - a.height) * (b.x - a.x);
+            const float up = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+            const bool side = std::abs(dx) > std::abs(dz);
+            const float painted = up + height_lift * dz;
+            const bool wall = backs && !extension && source.step == 1 &&
+                              painted * painted < (dx * dx + dz * dz + up * up) / 4;
+            // Use a full square for a painted wall. On a natural bank,
+            // stay within a cell of the face so a strip of water beside
+            // the bank cannot repeat all the way up it.
+            const int32_t strip_height = draw.cliff ? tile_edge : cell_edge;
+            const auto emit_piece = [&](const GroundPolygon& clipped,
+                                        int32_t tx,
+                                        int32_t ty,
+                                        int32_t band) {
                 if (clipped.count < 3)
                     return;
                 const auto tile = tiles.tile(tx, ty);
-                std::array<Vertex, 8> output{};
+                std::array<Vertex, 10> output{};
                 for (std::size_t index = 0; index < clipped.count; ++index) {
                     const auto& point = clipped.points[index];
                     output[index] = {
@@ -3268,7 +3434,37 @@ void draw_ground_rows(
                         point.brightness
                     };
                     auto& vertex = output[index];
-                    tiles.place(vertex, point, tx, ty, tile);
+                    // Ease a high plain into its edge across the width
+                    // of the largest row shift. Moving along the painted
+                    // ray leaves both the art and its fog in place.
+                    const bool upper = point.y < painted_end / 2;
+                    const float distance = upper ? point.y : painted_end - point.y;
+                    const float rim = upper ? top_rim : bottom_rim;
+                    if (rim > 0 && distance < border) {
+                        vertex.height =
+                            std::lerp(rim, point.height, std::max(0.0F, distance / border));
+                        vertex.z = point.y + vertex.height * height_lift;
+                    }
+                    auto art = point;
+                    if (band >= 0) {
+                        // Mirror successive strips so their last texels meet.
+                        const float across = side ? point.y + point.height * height_lift : point.x;
+                        const auto base =
+                            static_cast<int32_t>(side ? std::min({a.z, b.z, c.z}) : min_x) /
+                            tile_edge * tile_edge;
+                        art.x = tx + ((side || draw.cliff) && base / tile_edge % 2
+                                          ? tile_edge - (across - base)
+                                          : across - base);
+                        const float start = std::clamp(
+                            (min_y + max_y - strip_height) / 2,
+                            float(ty),
+                            float(ty + tile_edge - strip_height)
+                        );
+                        art.y = start + (band / strip_height % 2
+                                             ? point.height - band
+                                             : strip_height - (point.height - band));
+                    }
+                    tiles.place(vertex, art, tx, ty, tile);
                     const auto ground =
                         fog_of_ground(cells, cells.strength, point.x, point.y, point.brightness);
                     vertex.terrain_known = ground.known;
@@ -3288,6 +3484,28 @@ void draw_ground_rows(
                         tiles.triangle(std::array{a, b, c});
                 }
             };
+            const auto emit_tile = [&](const GroundPolygon& clipped, int32_t tx, int32_t ty) {
+                if (clipped.count < 3)
+                    return;
+                if (!wall || cells.at(tx, ty) == Fog::black) {
+                    emit_piece(clipped, tx, ty, -1);
+                    return;
+                }
+                const auto [lo, hi] = std::minmax_element(
+                    clipped.points.begin(),
+                    clipped.points.begin() + clipped.count,
+                    [](const auto& left, const auto& right) { return left.height < right.height; }
+                );
+                for (int32_t band = static_cast<int32_t>(lo->height) / strip_height * strip_height;
+                     band < hi->height;
+                     band += strip_height) {
+                    auto strip = clip_ground_fixed(clipped, false, float(band), true, true);
+                    strip =
+                        clip_ground_fixed(strip, false, float(band + strip_height), false, true);
+                    const auto picture = draw.cliff.value_or(std::array{tx, ty});
+                    emit_piece(strip, picture[0], picture[1], band);
+                }
+            };
             if (min_x >= first_x && min_y >= first_y && max_x <= first_x + tile_edge &&
                 max_y <= first_y + tile_edge && first_x < last_x && first_y < last_y) {
                 emit_tile(points, first_x, first_y);
@@ -3303,6 +3521,40 @@ void draw_ground_rows(
                 }
         }
     };
+    // The final height sample can lift the last world row above the
+    // bottom of the painting. Return to the prevailing height of the rim
+    // at the last row of art so a tilt cannot cut into the silhouette.
+    if (end == last_row && turned) {
+        const int32_t stride = source.step * cell_edge;
+        const auto end_point = [&](int32_t x, bool extend) {
+            const float height = height_at(source, x, last_row);
+            const float z = extend ? std::max(float(last_row), painted_end + height * height_lift)
+                                   : float(last_row);
+            return Vertex{
+                float(x), height, z, 0, 0, brightness_at(cells, float(x), z - height * height_lift)
+            };
+        };
+        for (int32_t x = left / stride * stride; x < right; x += stride) {
+            const auto next =
+                std::min(x + stride, static_cast<int32_t>(source.map_width) * cell_edge);
+            const std::array edge{
+                end_point(x, false),
+                end_point(next, false),
+                end_point(next, true),
+                end_point(x, true)
+            };
+            const auto far = std::max(edge[2].z, edge[3].z);
+            if (far > last_row && !off_screen(
+                                      float(x),
+                                      float(last_row),
+                                      float(next),
+                                      far,
+                                      std::min(edge[0].height, edge[1].height),
+                                      std::max(edge[0].height, edge[1].height)
+                                  ))
+                emit(edge, true);
+        }
+    }
     if (source.step > 1) {
         // Seen from this far out, a cell is a pixel or two: the ground is
         // drawn from every step-th height sample, each square as four
@@ -3707,6 +3959,7 @@ class BandTiles {
     static void
     place(Vertex& vertex, const GroundPoint& point, int32_t tile_x, int32_t tile_y, uint32_t tile) {
         vertex.u = static_cast<float>(tile_x);
+        vertex.terrain_y = point.x;
         vertex.v = point.y;
         vertex.terrain_x = static_cast<float>(tile_y);
         vertex.terrain_size = static_cast<float>(tile);
@@ -3917,7 +4170,7 @@ void place_ground_bands(
                 place_in_square(
                     vertex,
                     band.squares[static_cast<std::size_t>(vertex.terrain_size)],
-                    vertex.x,
+                    vertex.terrain_y,
                     vertex.v,
                     static_cast<int32_t>(vertex.u),
                     static_cast<int32_t>(vertex.terrain_x),
@@ -4033,7 +4286,9 @@ std::vector<std::pair<uint64_t, AtlasRect>> pack_ground_tiles(
                 );
         if (room && (leave_room || room->dropped_unseen == scene.terrain_passes ||
                      !room->unpacked.empty())) {
-            const uint32_t edge = std::max(plan.larger / 2, smallest_terrain_square);
+            const uint32_t edge = plan.squares.empty()
+                                      ? full_terrain_square
+                                      : std::max(plan.larger / 2, smallest_terrain_square);
             const auto spare = [&] {
                 std::size_t count = spare_terrain_squares(scene, edge).size();
                 for (uint32_t larger = edge * 2; larger <= full_terrain_square; larger *= 2)
@@ -14353,7 +14608,7 @@ void run_passes(const Inputs& in, Scene& scene, bool ground_kept, std::size_t ah
     const auto bands =
         static_cast<uint32_t>(first_listing_band + std::max<std::size_t>(listing_bands, 1) - 1);
     auto& ahead = scene.ground_ahead;
-    const auto ahead_draw = ground_draw(ahead.source);
+    const auto ahead_draw = ahead_bands ? ground_draw(ahead.source) : GroundDraw{ahead.source};
     const std::size_t first_ahead = ahead.bands_drawn;
     const auto marker_control = base::float_precision::save_float_control();
     platform::job_pool::run_bands(in.pool, bands, [&](uint32_t band) {
