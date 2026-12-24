@@ -1153,10 +1153,20 @@ constexpr std::string_view kingdoms_holds_link = "the folder holds a link";
            fs::exists(fs::symlink_status(target, failure));
 }
 
-/// Keeps players who have yet to save. Only the first level under each save root
-/// names players. The ordinary file copy handles any progress they have.
-[[nodiscard]] bool
-copy_kingdoms_players(const fs::path& source, const fs::path& destination, std::string* error) {
+/// Keeps players who have yet to save. A second spelling of a player can hide
+/// the folder that holds their progress, so reserve those names first.
+///
+/// @param source the game folder, empty for a packaged installation
+/// @param destination the folder the copy goes into
+/// @param pending files still to move from staging, empty after a direct copy
+/// @param[out] error why the copy stopped; may be null
+/// @return true when all missing players have folders
+[[nodiscard]] bool copy_kingdoms_players(
+    const fs::path& source,
+    const fs::path& destination,
+    std::span<const KingdomsCopiedFile> pending,
+    std::string* error
+) {
     if (source.empty())
         return true;
     std::vector<SourceEntry> roots;
@@ -1169,17 +1179,42 @@ copy_kingdoms_players(const fs::path& source, const fs::path& destination, std::
         std::vector<SourceEntry> players;
         if (!list_source({}, source / saves, 0, &players, error))
             return false;
+
+        const auto target_root = destination / saves;
+        if (passes_through_link(destination.parent_path(), target_root)) {
+            if (error)
+                *error = root.path + ": " + std::string(kingdoms_holds_link);
+            return false;
+        }
+        std::unordered_set<std::string> names;
+        std::error_code failure;
+        if (fs::is_directory(target_root, failure)) {
+            std::vector<SourceEntry> existing;
+            if (!list_source({}, target_root, 0, &existing, error))
+                return false;
+            for (const auto& entry : existing)
+                if (entry.folder && !entry.link)
+                    names.insert(folded(entry.path));
+        }
+        for (const auto& file : pending) {
+            if (!same_folded(kingdoms_first(file.path), root.path))
+                continue;
+            const auto parts = components_of(file.path);
+            if (parts.size() >= 3)
+                names.insert(folded(parts[1]));
+        }
         for (const auto& player : players) {
             if (!player.folder || player.link || is_clutter_component(player.path) ||
                 !oa::formats::zip::name_is_safe(player.path))
                 continue;
-            const auto target = destination / saves / path_from_utf8(player.path);
+            const auto target = target_root / path_from_utf8(player.path);
             if (passes_through_link(destination.parent_path(), target)) {
                 if (error)
                     *error = player.path + ": " + std::string(kingdoms_holds_link);
                 return false;
             }
-            std::error_code failure;
+            if (!names.insert(folded(player.path)).second)
+                continue;
             fs::create_directories(target, failure);
             if (failure) {
                 if (error)
@@ -1405,8 +1440,8 @@ bool copy_kingdoms_folder(
             *error = "This folder does not hold a Kingdoms installation.";
         return false;
     }
-    return copy_kingdoms_players(source, destination, error) &&
-           copy_kingdoms_files(source, destination, switches, error);
+    return copy_kingdoms_files(source, destination, switches, error) &&
+           copy_kingdoms_players(source, destination, {}, error);
 }
 
 bool copy_kingdoms_source(
@@ -1671,7 +1706,7 @@ CopyResult copy_kingdoms_to_player(
         return fail("The incoming game folder could not be cleared.");
     if (!oa::inspect_kingdoms_install(staging).present)
         return fail("This folder does not hold a Kingdoms installation.");
-    if (!copy_kingdoms_players(source.disk_root(), destination, &error) ||
+    if (!copy_kingdoms_players(source.disk_root(), destination, planned, &error) ||
         !move_into_place(staging, destination, planned, error))
         return fail(std::move(error));
     copied = std::move(planned);

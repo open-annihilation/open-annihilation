@@ -654,6 +654,9 @@ void setup_copy(const fs::path& root) {
     write_text(source / progress, "away");
     fs::create_directories(source / "SavedGames" / "anna");
     fs::create_directories(source / "Saves" / "Joe");
+    for (const auto* saves : {"SavedGames", "Saves"})
+        fs::create_directories(source / saves / "Ben");
+    fs::create_directories(source / "SavedGames" / "mia");
     std::error_code link_error;
     fs::create_directory_symlink(
         source / "Saves" / "Walk", source / "SavedGames" / "link", link_error
@@ -674,6 +677,8 @@ void setup_copy(const fs::path& root) {
     for (const auto& target : {game, direct}) {
         write_text(target / "SavedGames" / "Walk" / "highwater.tak", "my own");
         write_text(target / progress, "home");
+        for (const auto* saves : {"SavedGames", "Saves"})
+            write_text(target / saves / "ben" / "highwater.tak", "already here");
     }
     std::string error;
     OA_CHECK(copy_kingdoms_folder(source, direct, {}, &error));
@@ -708,6 +713,13 @@ void setup_copy(const fs::path& root) {
     for (const auto& target : {game, direct}) {
         OA_CHECK(text_of(target / "SavedGames" / "Walk" / "highwater.tak") == "my own");
         OA_CHECK(text_of(target / progress) == "home");
+        for (const auto* saves : {"SavedGames", "Saves"}) {
+            const auto folder = target / saves;
+            OA_CHECK(text_of(folder / "ben" / "highwater.tak") == "already here");
+            for (const auto& entry : fs::directory_iterator(folder))
+                OA_CHECK(entry.path().filename() != "Ben" && entry.path().filename() != "mia");
+        }
+        OA_CHECK(text_of(target / "SavedGames" / "Mia" / "highwater.tak") == "new");
         for (const auto& empty : {target / "SavedGames" / "anna", target / "Saves" / "Joe"})
             OA_CHECK(fs::is_directory(empty) && fs::is_empty(empty));
         OA_CHECK(!fs::exists(target / "SavedGames" / "link"));

@@ -94,7 +94,9 @@ def main():
         env = dict(os.environ, HOME=str(home), SDL_VIDEO_DRIVER="dummy",
                    SDL_AUDIO_DRIVER="dummy", SDL_RENDER_DRIVER="software",
                    XDG_DATA_HOME=str(home / "offline-data"), XDG_CONFIG_HOME=str(home / "config"))
-        source = installation(home, {"Walk": "takmission05_dh", "anna": None}, place=place)
+        source = installation(home, {"walk": "takmission05_dh", "anna": None}, place=place)
+        # A case-sensitive volume can also hold an empty folder with the displayed spelling.
+        (source / "SavedGames" / "Walk").mkdir(exist_ok=True)
         del env["OA_KINGDOMS_GAME_DIR"]
         preferences = native_offline.ensure(home / "preferences.conf")
         common = [*sys.argv[1:], "--preferences-file", str(preferences),
@@ -120,6 +122,13 @@ def main():
             sys.exit(f"Unexpected Kingdoms main menu: {digest}")
         print(f"Kingdoms main menu from copy: {digest}")
         campaign(common, home, env)
+        saved = home / "Open Annihilation" / "Kingdoms" / "SavedGames"
+        players = sorted(path.name for path in saved.iterdir() if path.is_dir())
+        if players != ["anna", "walk"]:
+            sys.exit(f"Unexpected copied player folders: {players}")
+        progress = Path("walk/highwater.tak")
+        if (saved / progress).read_bytes() != (source / "SavedGames" / progress).read_bytes():
+            sys.exit("Walk's progress changed during setup")
         multiplayer(common, home, env, source, picture.read_bytes())
 
 
