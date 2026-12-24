@@ -61,6 +61,7 @@ EditorResult asked(EditorAction action, std::string id, bool draw) {
 }
 
 void focus_on(ScreenState& state, kit::ControlId id);
+void open_prompt(ScreenState& state, Prompt which);
 
 /// Leaves the editor, asking first while the draft differs from what was
 /// opened: the close question offers Save, Discard and Keep editing, Save
@@ -73,8 +74,7 @@ void focus_on(ScreenState& state, kit::ControlId id);
 EditorResult leave(const Editor& editor, ScreenState& state) {
     if (editor.unsaved() == 0)
         return asked(EditorAction::cancel, {}, false);
-    state.menu = Menu::none;
-    state.prompt = Prompt::leave;
+    open_prompt(state, Prompt::leave);
     focus_on(state, editor.can_save() ? controls::leave_save : controls::leave_keep);
     return redrawn();
 }
@@ -193,6 +193,25 @@ kit::ControlId first_detail(const kit::DisplayList& list) {
             return id;
     }
     return kit::no_control;
+}
+
+/// Tells whether Left goes from one of the details' controls to the list beside
+/// them: none of theirs lies in line to its left. The kit alone would search
+/// all the details first, and go down to one that only ends further left.
+///
+/// @param list the display list
+/// @param aimed the control with the focus
+/// @return true when the list takes the focus
+bool left_to_list(const kit::DisplayList& list, kit::ControlId aimed) {
+    const kit::Control* from = kit::control_of(list, aimed);
+    if (!detail_control(aimed) || from == nullptr || from->steps ||
+        kit::control_of(list, controls::list) == nullptr)
+        return false;
+    const kit::Control* next =
+        kit::control_of(list, kit::focus_toward(list, aimed, kit::Direction::left));
+    return next == nullptr || !detail_control(next->id) ||
+           next->rect.y >= from->rect.y + from->rect.height ||
+           next->rect.y + next->rect.height <= from->rect.y;
 }
 
 /// The filter a menu item names.
@@ -439,7 +458,8 @@ std::string row_at(
     return slots[index].id;
 }
 
-/// Puts the focus on a control and shows it.
+/// Puts the focus on a control and shows it. The details scroll to one of
+/// theirs.
 ///
 /// @param[in,out] state the screen's state
 /// @param id the control
@@ -447,6 +467,30 @@ void focus_on(ScreenState& state, kit::ControlId id) {
     state.interaction.focused = id;
     state.interaction.focus_shown = true;
     state.interaction.pointer_hid_ring = false;
+    state.reveal_focus = true;
+}
+
+/// Puts the focus on a chord of the chosen action, or on + Add a key.
+///
+/// @param[in,out] state the focus
+/// @param at the chord's place, from 0; none for + Add a key
+void focus_chord(ScreenState& state, std::optional<std::size_t> at) {
+    focus_on(
+        state,
+        at ? controls::chord_row_first + static_cast<kit::ControlId>(*at) : controls::detail_add
+    );
+}
+
+/// Shows a prompt over the screen, and keeps what had the focus for when it
+/// closes.
+///
+/// @param[in,out] state the prompt
+/// @param which the prompt
+void open_prompt(ScreenState& state, Prompt which) {
+    if (state.prompt == Prompt::none)
+        state.prompt_opener = state.interaction.focused;
+    state.menu = Menu::none;
+    state.prompt = which;
 }
 
 /// Scrolls the list so one slot is wholly in view.
@@ -1373,10 +1417,12 @@ EditorResult finger_pointer(
     return {};
 }
 
-/// Closes a prompt without writing the draft.
+/// Closes a prompt without writing the draft. The focus goes back to where it
+/// was when the prompt opened.
 ///
-/// @param[in,out] state the prompt
+/// @param[in,out] state the prompt and the focus
 void close_prompt(ScreenState& state) {
+    focus_on(state, state.prompt_opener);
     state.prompt = Prompt::none;
     state.capture = Capture{};
     state.pending_clash = {};
@@ -1394,8 +1440,7 @@ void close_prompt(ScreenState& state) {
 /// @param[in,out] editor the share name
 /// @param[in,out] state the prompt
 void open_share(Editor& editor, ScreenState& state) {
-    state.menu = Menu::none;
-    state.prompt = Prompt::share;
+    open_prompt(state, Prompt::share);
     state.exchange_scroll = 0;
     state.share_field = {};
     state.share_place.clear();
@@ -1415,8 +1460,7 @@ void open_share(Editor& editor, ScreenState& state) {
 /// @param[in,out] state the question
 /// @param which Prompt::clone or Prompt::describe
 void open_layout_question(const Editor& editor, ScreenState& state, Prompt which) {
-    state.menu = Menu::none;
-    state.prompt = which;
+    open_prompt(state, which);
     state.exchange_scroll = 0;
     state.layout_name_field = {};
     state.layout_description_field = {};
@@ -1475,8 +1519,7 @@ kit::TextField* layout_field(ScreenState& state) noexcept {
 ///
 /// @param[in,out] state the prompt
 void open_import(ScreenState& state) {
-    state.menu = Menu::none;
-    state.prompt = Prompt::import;
+    open_prompt(state, Prompt::import);
     state.exchange_scroll = 0;
     state.importing = {};
     state.import_chosen = -1;
@@ -1510,8 +1553,7 @@ void focus_finished(const Editor& editor, ScreenState& state) {
 bool start_capture(const Editor& editor, ScreenState& state, std::optional<std::size_t> replacing) {
     if (editor.details(state.selected).read_only)
         return false;
-    state.menu = Menu::none;
-    state.prompt = Prompt::capture;
+    open_prompt(state, Prompt::capture);
     state.capture = Capture{};
     state.capture.action = state.selected;
     state.capture.replacing = replacing;
@@ -2152,7 +2194,9 @@ void find_on_keyboard(const Editor& editor, ScreenState& state) {
         focus_on(state, controls::view_keyboard);
 }
 
-/// Writes a finished capture and closes the prompt.
+/// Writes a finished capture and closes the prompt. From the details, the
+/// focus goes to the chord just given; from the inspector's buttons, which
+/// change with the draft, to the key they were for.
 ///
 /// @param[in,out] editor the draft
 /// @param[in,out] state the prompt and the chosen row
@@ -2166,7 +2210,19 @@ EditorResult finish_apply(Editor& editor, ScreenState& state, ClashChoice choice
         state.selected = applied.select;
     state.details_scroll = 0;
     state.list_scroll = 0;
+    // A changed chord keeps its place, and a new one is the last.
+    std::optional<std::size_t> given = state.capture.replacing;
+    const std::size_t held = editor.details(state.selected).chords.size();
+    if (!given && held > 0)
+        given = held - 1;
     close_prompt(state);
+    if (state.details_page || detail_control(state.interaction.focused))
+        focus_chord(state, given);
+    const kit::ControlId opener = state.interaction.focused;
+    if (opener == controls::card_change || opener == controls::card_use) {
+        const std::string& code = state.card_code.empty() ? state.focus_code : state.card_code;
+        focus_on(state, key_control(state, code));
+    }
     return redrawn();
 }
 
@@ -2212,6 +2268,8 @@ EditorResult confirm_clash(Editor& editor, ScreenState& state) {
         state.selected = clash.a;
         state.details_scroll = 0;
         close_prompt(state);
+        // Settle… goes with the clash.
+        focus_chord(state, index_of_chord(editor, state.selected, clash.chord));
         return redrawn();
     }
     const bool swap = state.outcome == 1 && state.capture.replacing.has_value();
@@ -2227,8 +2285,7 @@ EditorResult open_settle(Editor& editor, ScreenState& state) {
     const std::optional<keys::Clash> clash = editor.draft_clash(state.selected);
     if (!clash)
         return {};
-    state.menu = Menu::none;
-    state.prompt = Prompt::clash;
+    open_prompt(state, Prompt::clash);
     state.pending_clash = *clash;
     state.settling = true;
     state.outcome = 0;
@@ -2241,8 +2298,7 @@ EditorResult open_settle(Editor& editor, ScreenState& state) {
 ///
 /// @param[in,out] state the prompt
 void start_finding(ScreenState& state) {
-    state.menu = Menu::none;
-    state.prompt = Prompt::find;
+    open_prompt(state, Prompt::find);
     state.finding = Capture{};
     focus_on(state, controls::find_close);
 }
@@ -2564,6 +2620,23 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
         focus_on(state, controls::back);
         return redrawn();
     }
+    // One of the details' controls can go while it has the focus, as a chord's
+    // do when it is taken off: the keys go on from + Add a key. One the wheel
+    // took out of view is shown again before a key acts on it.
+    if (detail_control(aimed)) {
+        const kit::Control* control = kit::control_of(list, aimed);
+        const bool acts = pressed == kit::Key::enter || pressed == kit::Key::space ||
+                          pressed == kit::Key::delete_forward;
+        if (control == nullptr) {
+            const bool add = kit::control_of(list, controls::detail_add) != nullptr;
+            focus_on(state, add ? controls::detail_add : first_detail(list));
+            return redrawn();
+        }
+        if (acts && !controls::in_view(*control)) {
+            state.reveal_focus = true;
+            return redrawn();
+        }
+    }
     const bool on_search = aimed == controls::search;
     if (on_search && (pressed == kit::Key::left || pressed == kit::Key::right ||
                       pressed == kit::Key::home || pressed == kit::Key::end ||
@@ -2696,9 +2769,16 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
     if (on_list && (pressed == kit::Key::enter || pressed == kit::Key::space))
         return open_details(state, list);
 
-    const kit::KeyOutcome outcome = kit::key(state.interaction, list, pressed);
-    if (outcome.result == kit::KeyResult::redraw)
+    if (pressed == kit::Key::left && left_to_list(list, aimed)) {
+        focus_on(state, controls::list);
         return redrawn();
+    }
+
+    const kit::KeyOutcome outcome = kit::key(state.interaction, list, pressed);
+    if (outcome.result == kit::KeyResult::redraw) {
+        state.reveal_focus = true;
+        return redrawn();
+    }
     if (outcome.result == kit::KeyResult::to_control) {
         if (outcome.control == controls::search) {
             if (kit::edit_text(state.search, pressed)) {

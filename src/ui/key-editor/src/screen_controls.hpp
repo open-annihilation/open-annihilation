@@ -218,4 +218,19 @@ inline constexpr kit::ControlId mouse_table_bar = 7001;
 /// The nav's scroll bar.
 inline constexpr kit::ControlId nav_bar = 7002;
 
+/// The scroll area number the details' controls share.
+inline constexpr int32_t details_group = 1;
+
+/// Tells whether any of a control shows. One of the details' that is scrolled
+/// out of view keeps its place, so Tab and the arrows still reach it.
+///
+/// @param control the control
+/// @return true when a press can reach it
+[[nodiscard]] constexpr bool in_view(const kit::Control& control) noexcept {
+    if (control.clip.width <= 0 || control.clip.height <= 0)
+        return true;
+    const kit::Rect area = kit::intersect(control.rect, control.clip);
+    return area.width > 0 && area.height > 0;
+}
+
 } // namespace oa::ui::key_editor::controls

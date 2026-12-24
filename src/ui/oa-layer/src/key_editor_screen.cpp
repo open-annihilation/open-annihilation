@@ -1876,6 +1876,7 @@ class KeyEditorScreen final : public LayerScreen {
         }
         state_.paste = editor::paste_preview(editor_, bytes);
         state_.exchange_scroll = 0;
+        state_.prompt_opener = state_.interaction.focused;
         state_.prompt = editor::Prompt::paste;
     }
 

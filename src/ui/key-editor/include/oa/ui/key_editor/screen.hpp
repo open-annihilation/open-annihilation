@@ -383,7 +383,12 @@ struct ClashOutcome {
 struct ScreenState {
     kit::Interaction interaction{}; ///< the hover, the press and the focus
     int32_t list_scroll{};          ///< how far the list is scrolled, in points
-    int32_t details_scroll{};       ///< how far the details are scrolled, in points
+    /// How far the details are scrolled, in points. A layout that brings the
+    /// focus into view writes it.
+    mutable int32_t details_scroll{};
+    /// The next layout scrolls the details until the focused control in them
+    /// shows whole, and clears this.
+    mutable bool reveal_focus{false};
     /// How far Large's nav is scrolled, in points; -1 keeps the category in
     /// use in view.
     int32_t nav_scroll{-1};
@@ -435,6 +440,9 @@ struct ScreenState {
 
     Prompt prompt{Prompt::none}; ///< the capture or the clash question
     Capture capture{};           ///< the capture, while a prompt is open
+    /// What had the focus when the prompt opened. It has it again when the
+    /// prompt closes.
+    kit::ControlId prompt_opener{kit::no_control};
     /// The clash the question names. `a` is the action being bound, or the
     /// action whose draft clash is settled.
     oa::ui::key_bindings::Clash pending_clash{};

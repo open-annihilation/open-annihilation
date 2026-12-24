@@ -136,6 +136,7 @@ std::vector<std::string> meeting_controls(const kit::DisplayList& list) {
 }
 
 /// Controls whose own rectangle, not only the clipped press, leaves the window.
+/// One of the details' that is scrolled out of view may: no press reaches it.
 ///
 /// @param list the display list
 /// @param window the window's size
@@ -144,6 +145,8 @@ std::vector<std::string> rects_outside(const kit::DisplayList& list, kit::Point 
     const kit::Rect whole{0, 0, window.x, window.y};
     std::vector<std::string> problems;
     for (const kit::Control& control : list.controls) {
+        if (starts(control.name, "key-editor.detail.") && !has_room(press_area(control)))
+            continue;
         if (control.rect.width > 0 && control.rect.height > 0 &&
             !kit::wholly_in(control.rect, whole))
             problems.push_back(control.name);

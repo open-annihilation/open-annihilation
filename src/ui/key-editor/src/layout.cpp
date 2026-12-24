@@ -1714,11 +1714,13 @@ std::vector<Piece> detail_pieces(
     return pieces;
 }
 
-/// Appends the details, scrolled, and the controls that lie wholly in view.
+/// Appends the details, scrolled. What lies wholly in view is drawn. A control
+/// that does not is listed at its place, where no press reaches it, so Tab and
+/// the arrows go to it and the next layout scrolls it into view.
 ///
 /// @param[in,out] built the layout
 /// @param editor the editor
-/// @param state the details' scroll
+/// @param state the details' scroll, which moves when the focus is to be shown
 /// @param fonts the fonts
 /// @param metrics the size class
 /// @param pane the details' column, including its scroll bar
@@ -1759,25 +1761,32 @@ void add_details(
         offset = 0;
     if (offset > limit)
         offset = limit;
+    if (state.reveal_focus) {
+        for (const Piece& piece : pieces) {
+            if (piece.id == kit::no_control || piece.id != state.interaction.focused)
+                continue;
+            kit::ScrollArea area;
+            area.view = port;
+            area.limit = limit;
+            area.offset = offset;
+            offset = area.offset_showing(port.y + piece.y, piece.height, false);
+            state.details_scroll = offset;
+        }
+    }
     const std::string off_caption = show(editor.text(), words::state_off);
     const std::string on_caption = show(editor.text(), words::state_on);
-    for (const Piece& piece : pieces) {
-        const kit::Rect full{
-            port.x + piece.x, port.y + piece.y - offset, piece.width, piece.height
-        };
-        if (!roomy(full) || !kit::wholly_in(full, port))
-            continue;
+    const auto place = [&](const Piece& piece, const kit::Rect& full) {
         if (piece.kind == Piece::Kind::text) {
             add_line(built, fonts, full, piece.text, piece.font, piece.ink);
-            continue;
+            return;
         }
         if (piece.kind == Piece::Kind::well) {
             add_item(built.list, kit::Role::fill, full).colour = piece.ink;
-            continue;
+            return;
         }
         if (piece.kind == Piece::Kind::square) {
             add_area_mark(built, full, piece.text, piece.tint);
-            continue;
+            return;
         }
         if (piece.kind == Piece::Kind::chip) {
             kit::ChordChipLook look = piece.chip;
@@ -1785,13 +1794,13 @@ void add_details(
                 look.hovered = hot(state, piece.id);
             if (piece.id == kit::no_control) {
                 kit::add_chord_chip(built.list, full, look, kit::no_control, {});
-                continue;
+                return;
             }
             const std::size_t before = built.list.controls.size();
             kit::add_chord_chip(built.list, full, look, piece.id, piece.name);
             steal(built.list, built.rest, before);
             built.details.push_back(piece.id);
-            continue;
+            return;
         }
         if (piece.kind == Piece::Kind::toggle) {
             kit::SwitchLook toggle;
@@ -1803,7 +1812,7 @@ void add_details(
             kit::add_switch(built.list, full, toggle, piece.id, piece.name);
             steal(built.list, built.rest, before);
             built.details.push_back(piece.id);
-            continue;
+            return;
         }
         kit::ButtonLook button;
         button.caption = piece.text;
@@ -1821,6 +1830,26 @@ void add_details(
             built.rest.back().id == piece.id && built.rest.back().text.empty())
             built.rest.back().label = show(editor.text(), words::close_word);
         built.details.push_back(piece.id);
+    };
+    for (const Piece& piece : pieces) {
+        const kit::Rect full{
+            port.x + piece.x, port.y + piece.y - offset, piece.width, piece.height
+        };
+        const bool shown = kit::wholly_in(full, port);
+        if (!roomy(full) || (!shown && piece.id == kit::no_control))
+            continue;
+        const std::size_t items = built.list.items.size();
+        const std::size_t listed = built.rest.size();
+        place(piece, full);
+        for (std::size_t index = listed; index < built.rest.size(); ++index) {
+            kit::Control& control = built.rest[index];
+            control.group = controls::details_group;
+            // The row above it holds none of it.
+            if (!shown)
+                control.clip = {control.rect.x, control.rect.y - 1, 1, 1};
+        }
+        if (!shown)
+            built.list.items.resize(items);
     }
     if (!scrolling)
         return;
@@ -2199,6 +2228,8 @@ void add_focus(
     for (const kit::Control& control : built.rest) {
         if (control.id != state.interaction.focused || !control.focusable)
             continue;
+        if (!controls::in_view(control))
+            return;
         if (!kit::wholly_in(kit::grown(control.rect, metrics.focus_inset), whole))
             return;
         const bool on_edge = control.kind == kit::ControlKind::list;
@@ -6863,6 +6894,8 @@ lay(const Editor& editor,
             window
         );
     }
+
+    state.reveal_focus = false;
 
     add_footer(built, editor, state, fonts, metrics, window, page, compact);
     if (page) {

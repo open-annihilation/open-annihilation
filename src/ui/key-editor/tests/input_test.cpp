@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The key editor's keys, typed search and finger at Large (1280x720, 1x),
-// Enter on Compact's list, and a key changed with the mouse alone at every size. The pad's Y is EditorCommand::find: the kit
-// has no Y key, so the test calls editor_command.
+// Enter on Compact's list, a key changed with the mouse alone at every size,
+// and the details walked with Tab and the arrows. The pad's Y is
+// EditorCommand::find: the kit has no Y key, so the test calls editor_command.
 //
 // oa-ui-key-editor-input-test
 
 #include "oa/test/check.hpp"
+#include "oa/ui/key_bindings/key_codes.hpp"
 #include "oa/ui/key_editor/model.hpp"
 #include "oa/ui/key_editor/screen.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -29,6 +31,7 @@
 namespace {
 
 namespace kit = oa::ui::kit;
+namespace keys = oa::ui::key_bindings;
 namespace editor = oa::ui::key_editor;
 using key_editor_fixture::binding_of;
 using key_editor_fixture::editor_fixture;
@@ -53,6 +56,16 @@ bool starts(std::string_view name, std::string_view prefix) {
 /// @return the control
 const kit::Control* find_named(const kit::DisplayList& list, std::string_view name) {
     return kit::control_of(list, kit::control_named(list, name));
+}
+
+/// True when a control of a name shows, in whole or in part.
+///
+/// @param list the display list
+/// @param name the name
+/// @return true when a press can reach it
+bool shows(const kit::DisplayList& list, std::string_view name) {
+    const kit::Control* control = find_named(list, name);
+    return control != nullptr && has_room(press_area(*control));
 }
 
 /// How many row controls a list has.
@@ -537,7 +550,7 @@ void enter_opens_details() {
 bool wheel_to(Session& session, std::string_view name, kit::Point over) {
     for (const float turn : {-1.0F, 1.0F}) {
         for (int notch = 0; notch < 400; ++notch) {
-            if (find_named(session.list, name) != nullptr)
+            if (shows(session.list, name))
                 return true;
             if (!session
                      .take(
@@ -549,7 +562,7 @@ bool wheel_to(Session& session, std::string_view name, kit::Point over) {
                 break;
         }
     }
-    return find_named(session.list, name) != nullptr;
+    return shows(session.list, name);
 }
 
 /// Clicks one of the details' controls, turning the wheel over the details'
@@ -654,7 +667,7 @@ void the_details_scroll_to_their_end() {
         for (std::size_t keys_held = 1; keys_held <= 4; ++keys_held) {
             for (const bool more : {false, true}) {
                 Session session(frame);
-                std::vector<oa::ui::key_bindings::Chord> chords;
+                std::vector<keys::Chord> chords;
                 for (std::size_t at = 0; at < keys_held; ++at)
                     chords.push_back(key_editor_fixture::parsed_chord(texts[at]));
                 session.model.set_chords("order.attack", std::move(chords));
@@ -663,7 +676,7 @@ void the_details_scroll_to_their_end() {
                 session.click(std::string(editor::name_row_prefix) + "order.attack");
                 const kit::Control* bar = find_named(session.list, editor::name_details_bar);
                 if (bar == nullptr) {
-                    OA_CHECK(find_named(session.list, editor::name_detail_reset) != nullptr);
+                    OA_CHECK(shows(session.list, editor::name_detail_reset));
                     continue;
                 }
                 ++scrolled;
@@ -681,10 +694,324 @@ void the_details_scroll_to_their_end() {
                             session.model, session.state, session.list, kind, 1, foot, 0
                         )
                     );
-                OA_CHECK(find_named(session.list, editor::name_detail_reset) != nullptr);
+                OA_CHECK(shows(session.list, editor::name_detail_reset));
             }
         }
         OA_CHECK(scrolled > 2);
+    }
+}
+
+/// The focused control's name.
+///
+/// @param session the session
+/// @return the name; empty when the focus is on nothing the list has
+std::string focused_name(const Session& session) {
+    const kit::Control* control = kit::control_of(session.list, session.state.interaction.focused);
+    return control != nullptr ? control->name : std::string();
+}
+
+/// True when the focused control shows whole, inside the details' view where
+/// they scroll, with the ring around it.
+///
+/// @param session the session
+/// @return true when the player sees where the keys are
+bool focus_seen(const Session& session) {
+    const kit::Control* control = kit::control_of(session.list, session.state.interaction.focused);
+    if (control == nullptr || !kit::wholly_in(control->rect, press_area(*control)))
+        return false;
+    if (const kit::Control* bar = find_named(session.list, editor::name_details_bar)) {
+        const bool detail = starts(control->name, "key-editor.detail.");
+        if (detail && (control->rect.y < bar->rect.y ||
+                       control->rect.y + control->rect.height > bar->rect.y + bar->rect.height))
+            return false;
+    }
+    return std::any_of(
+        session.list.items.begin(), session.list.items.end(), [&](const kit::Item& item) {
+            return item.role == kit::Role::focus_ring &&
+                   has_room(kit::intersect(item.rect, control->rect));
+        }
+    );
+}
+
+/// The sizes the details are walked at, and whether they are Compact's page.
+///
+/// @return the frames
+std::vector<kit::Frame> walked_frames() {
+    return {
+        frame_for(640, 480, 100),
+        frame_for(1920, 1080, 200),
+        frame_for(1280, 720, 100),
+        frame_for(1920, 1080, 100)
+    };
+}
+
+/// Opens Attack's details with a number of keys on it.
+///
+/// @param session the session
+/// @param keys_held how many keys, 1 to 4
+/// @param more true with More options open
+void show_attack(Session& session, std::size_t keys_held, bool more) {
+    constexpr std::string_view texts[] = {"A", "Ctrl+Alt+J", "Ctrl+Alt+K", "Ctrl+Alt+L"};
+    std::vector<keys::Chord> chords;
+    for (std::size_t at = 0; at < keys_held; ++at)
+        chords.push_back(key_editor_fixture::parsed_chord(texts[at]));
+    session.model.set_chords("order.attack", std::move(chords));
+    session.state.details_more = more;
+    session.show();
+    session.click(std::string(editor::name_row_prefix) + "order.attack");
+}
+
+/// Presses a key.
+///
+/// @param session the session
+/// @param pressed the key
+void send(Session& session, kit::Key pressed) {
+    session.take(editor::editor_key(session.model, session.state, session.list, pressed));
+}
+
+/// Tab goes through every control of the details in order, down to Reset, and
+/// Shift+Tab from Undo goes back up from Reset. The details scroll so the
+/// focused one shows whole with its ring. Every number of keys is tried, with
+/// More options closed and open.
+void tab_reaches_every_detail() {
+    std::size_t scrolled = 0;
+    for (const kit::Frame& frame : walked_frames()) {
+        for (std::size_t keys_held = 1; keys_held <= 4; ++keys_held) {
+            for (const bool more : {false, true}) {
+                Session session(frame);
+                show_attack(session, keys_held, more);
+                std::vector<std::string> expected;
+                for (std::size_t at = 1; at <= keys_held; ++at) {
+                    const std::string chord =
+                        std::string(editor::name_chord_prefix) + std::to_string(at);
+                    expected.push_back(chord);
+                    expected.push_back(chord + ".remove");
+                }
+                if (keys_held < 4)
+                    expected.emplace_back(editor::name_detail_add);
+                expected.emplace_back(editor::name_detail_more);
+                if (more) {
+                    for (const std::string_view name :
+                         {editor::name_latch, editor::name_confirm, editor::name_detail_find})
+                        if (find_named(session.list, name) != nullptr)
+                            expected.emplace_back(name);
+                    OA_CHECK(expected.back() == editor::name_detail_find);
+                }
+                expected.emplace_back(editor::name_detail_reset);
+
+                for (int step = 0; step < 30 && focused_name(session) != expected.front(); ++step)
+                    send(session, kit::Key::tab);
+                for (const std::string& name : expected) {
+                    if (focused_name(session) != name)
+                        std::fprintf(
+                            stderr,
+                            "Tab is on %s, not %s\n",
+                            focused_name(session).c_str(),
+                            name.c_str()
+                        );
+                    OA_CHECK(focused_name(session) == name);
+                    OA_CHECK(focus_seen(session));
+                    send(session, kit::Key::tab);
+                }
+                OA_CHECK(focused_name(session) == editor::name_undo);
+                scrolled += session.state.details_scroll > 0 ? 1U : 0U;
+                session.state.details_scroll = 0;
+                session.show();
+                for (std::size_t at = expected.size(); at-- > 0;) {
+                    send(session, kit::Key::back_tab);
+                    OA_CHECK(focused_name(session) == expected[at]);
+                    OA_CHECK(focus_seen(session));
+                }
+            }
+        }
+    }
+    OA_CHECK(scrolled > 6);
+}
+
+/// The arrows alone, as a gamepad's D-pad gives them, add a key and reach
+/// Reset. The focus is on the new key once the prompt closes, and on + Add a
+/// key when it is cancelled.
+void the_arrows_reach_reset_after_a_key() {
+    for (const kit::Frame& frame : walked_frames()) {
+        for (std::size_t keys_held = 1; keys_held <= 3; ++keys_held) {
+            Session session(frame);
+            show_attack(session, keys_held, false);
+            const auto walk_to = [&](std::string_view name) {
+                if (session.state.interaction.focused ==
+                    kit::control_named(session.list, editor::name_list))
+                    send(session, kit::Key::enter);
+                for (int step = 0; step < 14 && focused_name(session) != name; ++step)
+                    send(session, kit::Key::down);
+                OA_CHECK(focused_name(session) == name && focus_seen(session));
+            };
+            walk_to(editor::name_detail_add);
+            send(session, kit::Key::enter);
+            OA_CHECK(session.state.prompt == editor::Prompt::capture);
+            send(session, kit::Key::escape);
+            OA_CHECK(session.state.prompt == editor::Prompt::none);
+            OA_CHECK(focused_name(session) == editor::name_detail_add && focus_seen(session));
+
+            send(session, kit::Key::enter);
+            const kit::Control* well = find_named(session.list, editor::name_capture_well);
+            OA_CHECK(well != nullptr);
+            if (well == nullptr)
+                return;
+            // A button, or a letter with modifiers, which is kept another way.
+            if (keys_held == 2) {
+                keys::InputEvent event;
+                event.kind = keys::InputKind::key;
+                event.down = true;
+                event.scancode = *keys::scancode_of("KeyM");
+                event.key_code = 'm';
+                event.modifiers = keys::Modifier::ctrl | keys::Modifier::alt;
+                session.take(editor::editor_capture_input(session.model, session.state, event));
+            } else {
+                session.take(
+                    editor::editor_pointer(
+                        session.model,
+                        session.state,
+                        session.list,
+                        editor::PointerKind::down,
+                        8,
+                        centre_of(*well),
+                        0
+                    )
+                );
+            }
+            OA_CHECK(focused_name(session) == editor::name_capture_ok);
+            send(session, kit::Key::enter);
+            OA_CHECK(session.state.prompt == editor::Prompt::none);
+            OA_CHECK(session.model.details("order.attack").chords.size() == keys_held + 1);
+            const std::string given =
+                std::string(editor::name_chord_prefix) + std::to_string(keys_held + 1);
+            OA_CHECK(focused_name(session) == given && focus_seen(session));
+
+            walk_to(editor::name_detail_reset);
+            send(session, kit::Key::enter);
+            OA_CHECK(session.model.details("order.attack").chords.size() == 1);
+        }
+    }
+}
+
+/// Left goes from every control of the details to the list beside them, and
+/// from a key's ✕ to the key.
+void left_goes_back_to_the_list() {
+    for (const kit::Frame& frame : walked_frames()) {
+        if (frame.size_class == kit::SizeClass::compact)
+            continue;
+        for (std::size_t keys_held = 1; keys_held <= 4; ++keys_held) {
+            Session session(frame);
+            show_attack(session, keys_held, true);
+            const std::vector<kit::ControlId> order = session.list.tab_order;
+            std::size_t tried = 0;
+            for (const kit::ControlId id : order) {
+                const kit::Control* control = kit::control_of(session.list, id);
+                if (control == nullptr || !starts(control->name, "key-editor.detail."))
+                    continue;
+                const std::string from = control->name;
+                const std::size_t mark = from.rfind(".remove");
+                session.state.interaction.focused = id;
+                session.state.interaction.focus_shown = true;
+                send(session, kit::Key::left);
+                const std::string expected = mark != std::string::npos
+                                                 ? from.substr(0, mark)
+                                                 : std::string(editor::name_list);
+                if (focused_name(session) != expected)
+                    std::fprintf(
+                        stderr,
+                        "Left from %s is on %s\n",
+                        from.c_str(),
+                        focused_name(session).c_str()
+                    );
+                OA_CHECK(focused_name(session) == expected);
+                ++tried;
+            }
+            OA_CHECK(tried >= keys_held * 2 + 3);
+        }
+    }
+}
+
+/// A key acts on a control the player sees. One the wheel took out of view is
+/// shown first, and when the focused control has gone, the keys go on from
+/// + Add a key.
+void a_key_acts_on_what_shows() {
+    Session session(frame_for(640, 480, 100));
+    show_attack(session, 4, true);
+    for (int step = 0; step < 30 && focused_name(session) != editor::name_detail_reset; ++step)
+        send(session, kit::Key::tab);
+    session.state.details_scroll = 0;
+    session.show();
+    OA_CHECK(!shows(session.list, editor::name_detail_reset));
+    OA_CHECK(
+        std::none_of(
+            session.list.items.begin(), session.list.items.end(), [](const kit::Item& item) {
+                return item.role == kit::Role::focus_ring;
+            }
+        )
+    );
+    send(session, kit::Key::enter);
+    OA_CHECK(session.model.details("order.attack").chords.size() == 4);
+    OA_CHECK(focused_name(session) == editor::name_detail_reset && focus_seen(session));
+
+    const std::string last = std::string(editor::name_chord_prefix) + "4.remove";
+    for (int step = 0; step < 30 && focused_name(session) != last; ++step)
+        send(session, kit::Key::back_tab);
+    send(session, kit::Key::space);
+    OA_CHECK(session.model.details("order.attack").chords.size() == 3);
+    OA_CHECK(focused_name(session).empty());
+    send(session, kit::Key::down);
+    OA_CHECK(focused_name(session) == editor::name_detail_add && focus_seen(session));
+}
+
+/// Every prompt the keys open gives the focus back to a control Tab has.
+void a_closed_prompt_gives_the_focus_back() {
+    for (const kit::Frame& frame : walked_frames()) {
+        const auto closes = [&](Session& session, editor::Prompt which) {
+            OA_CHECK(session.state.prompt == which);
+            send(session, kit::Key::escape);
+            OA_CHECK(session.state.prompt == editor::Prompt::none);
+            const std::vector<kit::ControlId>& order = session.list.tab_order;
+            OA_CHECK(
+                std::find(order.begin(), order.end(), session.state.interaction.focused) !=
+                order.end()
+            );
+            OA_CHECK(!focused_name(session).empty());
+        };
+        Session session(frame);
+        focus_list(session);
+        session.click(editor::name_find);
+        closes(session, editor::Prompt::find);
+        const bool compact = frame.size_class == kit::SizeClass::compact;
+        const std::string clone =
+            compact ? std::string(editor::name_layout) + ".clone" : std::string(editor::name_clone);
+        for (const auto& [item, which] :
+             {std::pair{std::string(editor::name_share), editor::Prompt::share},
+              std::pair{std::string(editor::name_import), editor::Prompt::import},
+              std::pair{clone, editor::Prompt::clone}}) {
+            session.click(editor::name_more);
+            // Compact's menu starts with the filters, and has these further down.
+            for (int step = 0; step < 40 && !shows(session.list, item); ++step)
+                send(session, kit::Key::down);
+            session.click(item);
+            closes(session, which);
+        }
+        session.model.set_chords("order.attack", {});
+        session.show();
+        focus_list(session);
+        send(session, kit::Key::escape);
+        closes(session, editor::Prompt::leave);
+
+        // The inspector's Use … for … goes once the key is the action's.
+        const std::string key = "key-editor.keyboard.f10";
+        session.state.selected = "order.attack";
+        session.click(editor::name_view_keyboard);
+        session.click(key);
+        session.click(editor::name_card_use);
+        OA_CHECK(session.state.prompt == editor::Prompt::capture);
+        send(session, kit::Key::enter);
+        OA_CHECK(session.state.prompt == editor::Prompt::none);
+        OA_CHECK(session.model.details("order.attack").chords.size() == 1);
+        OA_CHECK(focused_name(session) == key);
     }
 }
 
@@ -1032,6 +1359,11 @@ int main() {
     enter_opens_details();
     the_mouse_changes_every_command();
     the_details_scroll_to_their_end();
+    tab_reaches_every_detail();
+    the_arrows_reach_reset_after_a_key();
+    left_goes_back_to_the_list();
+    a_key_acts_on_what_shows();
+    a_closed_prompt_gives_the_focus_back();
     a_double_click_only_opens();
     finger_scrolls_and_taps();
     the_screen_opens_on_its_first_stop();
