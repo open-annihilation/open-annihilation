@@ -2322,9 +2322,12 @@ void test_live_battle_with_a_silent_guest() {
     // announced once, until the finish deadline has gone.
     OA_CHECK(game.finish_clock < 0);
     game.sim_tick = 890;
+    OA_CHECK(app::battle_cursor(*host.battle) != app::wait_cursor_sequence);
     OA_CHECK(host.play(5, [&] { return game.finish_clock >= 0; }));
     const auto decided = game.sim_tick;
     OA_CHECK(!host.victory);
+    // The original's pointer is an hourglass under "Victory", in a network battle too.
+    OA_CHECK(app::battle_cursor(*host.battle) == app::wait_cursor_sequence);
     OA_CHECK(host.play(10, [&] { return host.victory.has_value(); }));
     OA_CHECK(host.victory == true);
     OA_CHECK(game.sim_tick >= decided + 60);
