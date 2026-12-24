@@ -786,6 +786,11 @@ void open_chooser(Runtime& runtime, std::string_view button);
 ///     this start; empty for a folder it did not discover
 void installation_notices(Runtime& runtime, std::string_view found_from);
 
+/// Draws an open battle room as a box over it leaves it: no caret in its line of talk and an
+/// empty help line. Any other screen stays as it is.
+/// @return false when the room could not be drawn
+bool rest_room(Runtime& runtime);
+
 /// Both the opening preview and a live requester cover the last composed
 /// picture, including any panel that was already over the main menu.
 bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request);

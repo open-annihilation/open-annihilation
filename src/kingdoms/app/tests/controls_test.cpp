@@ -492,10 +492,12 @@ void a_typed_line_shows_its_caret() {
     line.height = 20;
     line.inset = 5;
     line.text_width = 16;
+    line.text_colour.component[0] = 255;
     for (int channel = 1; channel <= 3; ++channel)
         line.text_colour.component[channel] = 192;
-    // Five bits a channel. A picture's pixels also carry the mark that they are drawn.
-    constexpr uint16_t grey = 0x6318, white = 0xffff;
+    // Five bits a channel. A picture's pixels also carry the mark that they are drawn. The
+    // caret is one shade darker than its colour, as on the original's screens.
+    constexpr uint16_t grey = 0x5ef7, white = 0xffff;
     const auto draw = [&](std::string_view text, int32_t caret, bool active) {
         line.edit_text.text = text;
         line.caret = caret;

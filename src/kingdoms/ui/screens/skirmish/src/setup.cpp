@@ -15,6 +15,8 @@
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
 #include "oa/kingdoms/ui/gui/slider_list.hpp"
 #include "oa/data/limits.hpp"
+#include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "oa/formats/tdf.hpp"
 #include "oa/formats/tnt.hpp"
 #include "oa/kingdoms/present/palette.hpp"
@@ -679,6 +681,12 @@ bool Setup::open(Page page, std::string_view current) {
                                                    : "options";
         if (!load_screen(s.store, name, s.dialog))
             return false;
+        data::languages::TranslationTable words{};
+        if (data::languages::load_translation_table(&words, s.store, ui::language::active_word()))
+            gui::panel::word_captions(s.dialog, [&](const char* written) {
+                return data::languages::translate(&words, written);
+            });
+        data::languages::translation_table_free(&words);
         KingdomsWindow panel{};
         panel.width = s.dialog.width;
         panel.height = s.dialog.height;

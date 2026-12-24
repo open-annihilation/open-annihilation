@@ -258,8 +258,11 @@ bool open_room_map(Runtime& runtime) {
     if (runtime.menu && runtime.menu->chatting())
         runtime.room_typed = runtime.menu->edit_text();
     // The host can change the map while a guest looks at it, over the same room.
-    if (!runtime.behind_dialog)
+    if (!runtime.behind_dialog) {
+        if (!rest_room(runtime))
+            return false;
         runtime.behind_dialog = runtime.composed;
+    }
     make_setup(runtime);
     if (!runtime.skirmish->open(
             chooses ? setup::Page::choose_map : setup::Page::view_map,
@@ -318,7 +321,7 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
             .name = seated ? room.player_name(slot)
                            : runtime.computer_names->label(room.closed(slot) ? "Blocked" : "Empty"),
             .seated = seated,
-            .ping = std::to_string(players[slot].clock_delta),
+            .ping = std::to_string(room.round_trip(slot)),
             // The host waits for the others and has nothing to be ready for, nor has a computer.
             .ready = info.host || room.computer(slot) || (info.session_flags & ready_flag) != 0,
             .team = room.seat_team(slot),

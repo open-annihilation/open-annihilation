@@ -689,7 +689,8 @@ bool show_pings(Runtime& runtime) {
         player = std::find_if(player, end, [](const auto& seat) { return seat.occupied != 0; });
         if (player == end)
             break;
-        const auto shown = std::to_string(player->clock_delta);
+        const auto seat = static_cast<uint8_t>(player - std::begin(players));
+        const auto shown = std::to_string(runtime.lan->round_trip(seat));
         ++player;
         const auto face = static_cast<std::size_t>(std::max(cell.state, 0));
         if (face >= cell.texts.size() || cell.texts[face].text.text == shown)

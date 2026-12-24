@@ -758,11 +758,13 @@ void draw_edit(
     struct Paint {
         Cache& cache;
         const std::string& font;
+        /// The caret's opacity, red, green and blue.
+        const int32_t (&colour)[4];
         ui::gui::ToolkitHooks hooks{};
         const ui::gui::DesktopRecords& desktop;
 
         ui::gui::ToolkitAccess access() const { return {desktop.store, hooks, desktop.desktop}; }
-    } paint{cache, control.font.name.text, {}, desktop};
+    } paint{cache, control.font.name.text, control.text_colour.component, {}, desktop};
 
     auto& hooks = paint.hooks;
     hooks.context = &paint;
@@ -804,11 +806,12 @@ void draw_edit(
             return a.span_width(&field, field.visible_start, field.caret);
         };
         caret.font_line = self.hooks.line_height;
-        caret.draw_run =
-            [](void* owner, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t colour) {
-                auto& target = *static_cast<Paint*>(owner);
-                target.hooks.fill_color(owner, x, y, w, h, static_cast<int32_t>(colour));
-            };
+        caret.draw_run = [](void* owner, int32_t x, int32_t y, int32_t w, int32_t h, uint32_t) {
+            // The caret's brush lets a little of the line under it through.
+            const auto& target = *static_cast<Paint*>(owner);
+            const auto& [opacity, red, green, blue] = target.colour;
+            fill_brush(*target.cache.frame, x, y, w, h, {red, green, blue, opacity});
+        };
         ui::gui::gui_draw_inset_centered(*line, caret);
     };
     const auto access = paint.access();

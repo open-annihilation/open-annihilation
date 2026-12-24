@@ -3257,6 +3257,20 @@ void MenuInput::hold_caret() {
     edit.window.active = 1;
 }
 
+void MenuInput::rest() {
+    auto& r = *records_;
+    r.help_text.clear();
+    if (r.line_edit)
+        r.record<KingdomsSingleEdit>(r.line_edit).repeat_on = 0;
+    namespace face = gui::toolkit_ops::face;
+    const gui::ToolkitAccess access(r.store, r.hooks, r.desktop);
+    for (const auto& control : r.controls) {
+        auto& button = r.record<KingdomsWindow>(control.window);
+        if (control.kind == formats::gui::Kind::button && button.state_index == face::pressed)
+            gui::toolkit_ops::window_set_state(&button, face::unpressed, access);
+    }
+}
+
 void MenuInput::exchange_address(KingdomsGame& game, platform::Options& options, bool load) {
     auto& r = *records_;
     if (!r.entering_address || !r.line_edit)

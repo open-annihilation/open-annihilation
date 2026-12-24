@@ -625,14 +625,32 @@ struct LanRoom::Room : MatchState {
     }
 
     /// Closes an empty seat, or opens it again. The session offers as many places
-    /// as the room has, so nobody comes in to find no row.
-    void close_seat(uint8_t slot, bool shut) {
+    /// as the room has, so nobody comes in to find no row, and every machine hears of it.
+    /// @return false when the other machines could not be told
+    bool close_seat(uint8_t slot, bool shut) {
         if (closed[slot] == shut)
-            return;
+            return true;
         closed[slot] = shut;
-        auto& places = socket.engine.desc.max_players;
+        auto& places = connection.desc.max_players;
         if (places != 0)
             places = shut ? places - 1 : places + 1;
+        return advertise_map();
+    }
+
+    /// @return true while the session has a place for another player
+    bool has_place() const {
+        const auto places = socket.engine.desc.max_players;
+        return places == 0 || static_cast<uint32_t>(game.player_count) < places;
+    }
+
+    /// @return the seat whose round trip a row shows: a computer player's is that of the
+    /// player it shares a machine with, who answers for the whole machine
+    uint8_t measured_seat(uint8_t slot) const {
+        if (slot < seat_limit && remote_computer[slot])
+            for (uint8_t person = 0; person < seat_limit; ++person)
+                if (other_person(person) && speaks_for(person, slot))
+                    return person;
+        return slot;
     }
 
     /// @return true when a seated player joined from the same machine as this one
@@ -2823,6 +2841,10 @@ bool LanRoom::computer(uint8_t seat) const {
     return room->remote_computer[seat] || (seat != room->local && room->own_seat(seat));
 }
 
+int32_t LanRoom::round_trip(uint8_t seat) const {
+    return room->game.players[room->measured_seat(seat)].clock_delta;
+}
+
 bool LanRoom::closed(uint8_t seat) const {
     return seat < seat_limit && room->closed[seat];
 }
@@ -2836,10 +2858,8 @@ RowClick LanRoom::click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& 
     auto& r = *room;
     if (seat >= seat_limit || !r.rows_open())
         return RowClick::none;
-    if (r.closed[seat]) {
-        r.close_seat(seat, false);
-        return RowClick::changed;
-    }
+    if (r.closed[seat])
+        return r.close_seat(seat, false) ? RowClick::changed : RowClick::failed;
     switch (ui::screens_skirmish::click_name(r.game.players[seat])) {
     case NameClick::none:
         return RowClick::none;
@@ -2850,10 +2870,13 @@ RowClick LanRoom::click_name(uint8_t seat, ui::screens_skirmish::ComputerNames& 
         else
             records::net_send_reject(r.match, r.game.players[seat].directplay_id, left_the_game);
         // The host's click takes the place away with the player, and the next one gives it back.
-        if (r.hosting)
-            r.close_seat(seat, true);
+        if (r.hosting && !r.close_seat(seat, true))
+            return RowClick::failed;
         break;
     case NameClick::seat: {
+        // A guest sees a row as empty that the host has closed. The original does nothing there.
+        if (!r.has_place())
+            return RowClick::none;
         const auto taken = [&](const char* name) {
             return std::ranges::any_of(r.game.players, [&](const auto& player) {
                 return player.occupied && !std::strcmp(player.name, name);
@@ -3940,6 +3963,10 @@ void LoadProbe::note_engine_peer(LanRoom& room, bool announced) {
     room.room->engine_seat[LanRoom::Room::remote] = announced;
     if (room.room->hosting)
         room.room->hold_units();
+}
+
+void LoadProbe::close_row(LanRoom& room, uint8_t seat) {
+    room.room->closed[seat] = true;
 }
 
 void LoadProbe::bind_events(LanRoom& room, const netgame::records::Session& events) {

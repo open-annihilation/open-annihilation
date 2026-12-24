@@ -324,6 +324,10 @@ class LanRoom {
     /// Tells whether a computer player, of this machine or another, has a row.
     /// @param seat the row, from 0
     [[nodiscard]] bool computer(uint8_t seat) const;
+    /// Tells how long the way to a player's machine and back took when it was last measured.
+    /// @param seat the player's row, from 0
+    /// @return milliseconds; 0 for the players of this machine
+    [[nodiscard]] int32_t round_trip(uint8_t seat) const;
     /// Tells whether the host closed a row: nobody can take it until it is opened again.
     /// @param seat the row, from 0
     [[nodiscard]] bool closed(uint8_t seat) const;
@@ -568,6 +572,8 @@ class LoadProbe {
     static void note_link_failed(LanRoom& room);
     /// @return the match the room is loading
     [[nodiscard]] static KingdomsGame& game(LanRoom& room);
+    /// Closes one row of the room, as the host's click does.
+    static void close_row(LanRoom& room, uint8_t seat);
     /// @return one seat's published settings
     [[nodiscard]] static KingdomsPlayerInfo& info(LanRoom& room, uint8_t seat);
     /// @return the delivery services the loaded announcement uses

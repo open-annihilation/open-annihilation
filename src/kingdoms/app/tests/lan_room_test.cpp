@@ -1101,10 +1101,11 @@ void a_lone_host_sets_up_its_room() {
     std::optional<LanRoom> joined(std::in_place, false, guest_log);
     auto& host = *hosted;
     auto& guest = *joined;
+    const std::vector<std::string> maps{"Two Castles"};
     ComputerNames names;
     OA_CHECK(host.name("Ada", "Alone") && guest.name("Join", "Alone"));
     OA_CHECK(host.addresses(address(95), "") && guest.addresses(address(96), address(95)));
-    OA_CHECK(host.connect().empty());
+    OA_CHECK(host.connect(maps).empty());
     // A press on an empty row seats a computer player, one on that closes the row and one on
     // a closed row opens it.
     OA_CHECK(host.click_name(1, names) == RowClick::changed);
@@ -1141,7 +1142,7 @@ void a_lone_host_sets_up_its_room() {
         guest_error = guest.search();
     OA_CHECK(guest.selection() != nullptr && guest.name_player("Bea"));
     if (guest.selection() && guest_error.empty())
-        guest_error = guest.connect();
+        guest_error = guest.connect(maps);
     const auto settles = [&](LanRoom& guest, uint32_t players) {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
         while (guest_error.empty() && std::chrono::steady_clock::now() < deadline) {
@@ -1173,11 +1174,31 @@ void a_lone_host_sets_up_its_room() {
             filled = filled && settles(guest, ++players);
         }
         OA_CHECK(filled && host_clicks(7) && settles(guest, 7));
-        OA_CHECK(host_clicks(7));
         uint8_t row = 0;
         while (row < OA_KINGDOMS_PLAYER_COUNT && guest.game().players[row].occupied)
             ++row;
-        filled = guest.click_name(row, guest_names) == RowClick::changed && settles(guest, 8);
+        // The guest sees the closed row as empty. A click on it does nothing, also once the host
+        // has picked another map.
+        {
+            const std::scoped_lock turn(host_turn);
+            OA_CHECK(host.choose_map("Two Castles").empty());
+        }
+        const auto told = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (std::string_view(guest.host_info().map_name) != "two castles" &&
+               guest_error.empty() && std::chrono::steady_clock::now() < told)
+            (void)settles(guest, 7);
+        OA_CHECK(settles(guest, 7));
+        OA_CHECK(guest.click_name(row, guest_names) == RowClick::none);
+        OA_CHECK(guest.game().player_count == 7);
+        OA_CHECK(host_clicks(7));
+        // The guest hears a moment later that the row is open again.
+        auto taken = RowClick::none;
+        const auto open = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        while (taken == RowClick::none && std::chrono::steady_clock::now() < open) {
+            (void)settles(guest, 7);
+            taken = guest.click_name(row, guest_names);
+        }
+        filled = taken == RowClick::changed && settles(guest, 8);
         OA_CHECK(guest.own_seat(row));
     }
     // The guest leaves with its computer player. The host keeps its room, its own computer
@@ -1210,7 +1231,7 @@ void a_lone_host_sets_up_its_room() {
         guest_error = guest.search();
     OA_CHECK(guest.selection() != nullptr && guest.name_player("Cyd"));
     if (guest.selection() && guest_error.empty())
-        guest_error = guest.connect();
+        guest_error = guest.connect(maps);
     const bool again = settles(guest, 7);
     OA_CHECK(again && host.player_name(3) == "Cyd");
     stop = true;

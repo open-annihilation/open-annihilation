@@ -54,6 +54,13 @@ void installation_notices(Runtime& runtime, std::string_view found_from) {
         prefs::save(*request.profile, values);
 }
 
+bool rest_room(Runtime& runtime) {
+    if (!runtime.room_open() || runtime.skirmish || !runtime.menu)
+        return true;
+    runtime.menu->rest();
+    return compose_menu(runtime);
+}
+
 bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request) {
     auto& dialog = runtime.message_box;
     dialog.display.focus = runtime.menu->focus();
@@ -63,6 +70,8 @@ bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request)
         return false;
     if (dialog.root.children.empty())
         return true;
+    if (!rest_room(runtime))
+        return false;
     const MenuEvent pointer{
         MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()
     };
@@ -83,6 +92,10 @@ void drop_message(Runtime& runtime) {
     runtime.menu = std::move(runtime.requester);
     runtime.composed = std::move(runtime.behind_dialog);
     runtime.behind_dialog.reset();
+    if (runtime.room_open() && !runtime.skirmish) {
+        runtime.menu->hold_caret();
+        (void)compose_menu(runtime);
+    }
     // A message straight over a battle kept the battle's own menu.
     if (runtime.paused && runtime.paused->menu == runtime.menu) {
         const auto paused = std::move(runtime.paused);

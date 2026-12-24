@@ -13,6 +13,7 @@
 #include "unit_ceiling.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/ui/multiplayer.hpp"
 #include "oa/kingdoms/ui/screens_dialogs.hpp"
 #include "oa/kingdoms/ui/screens_skirmish.hpp"
 #include "oa/kingdoms/ui/screens_skirmish/room_controls.hpp"
@@ -994,6 +995,9 @@ void room_pings(const fs::path& folder) {
     LanRoom host(true, host_log);
     OA_CHECK(host.name("Host", "Pings") && host.addresses(address(115), ""));
     OA_CHECK(host.connect().empty());
+    // The host's computer player answers for nobody: its row shows the way to its machine.
+    oa::kingdoms::ui::screens_skirmish::ComputerNames names;
+    OA_CHECK(host.click_name(7, names) == RowClick::changed);
     std::atomic<bool> done{};
     std::thread peer([&] {
         while (!done && host.poll(true).empty())
@@ -1033,7 +1037,7 @@ void room_pings(const fs::path& folder) {
         };
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         // The room opens before both have settled, and its rows are built once more then.
-        while ((shown().size() < 2 || room.stage() < LanStage::seated) &&
+        while ((shown().size() < 3 || room.stage() < LanStage::seated) &&
                std::chrono::steady_clock::now() < deadline)
             if (!send({Kind::move, 333, 222}))
                 return false;
@@ -1047,9 +1051,12 @@ void room_pings(const fs::path& folder) {
             if (!send({Kind::move, 333, 223}))
                 return false;
             const auto numbers = shown();
-            OA_CHECK(numbers.size() == 2);
-            if (numbers.size() == 2)
-                OA_CHECK(numbers[0] == "0" && numbers[1] == std::to_string(measured));
+            OA_CHECK(numbers.size() == 3);
+            if (numbers.size() == 3)
+                OA_CHECK(
+                    numbers[0] == "0" && numbers[1] == std::to_string(measured) &&
+                    numbers[2] == numbers[1]
+                );
         }
         OA_CHECK(game.panel_root.children.data() == rows);
         return true;
@@ -1290,7 +1297,7 @@ struct PictureLine {
 /// What is done in a room before its picture is compared.
 enum class Turn : uint8_t {
     none,
-    closed_row,    ///< the host takes the last row's computer player out, which closes the row
+    closed_row,    ///< the host has closed the last row
     scrolled_back, ///< the upper arrow of the talk's bar is pressed once
     password       ///< the game has a password
 };
@@ -1310,6 +1317,10 @@ struct RoomPicture {
     uint16_t units{};
     std::array<uint64_t, picture_part_count> digests{};
     Turn turn{};
+    /// The map box over that room, once its button is pressed. Zeros where it is not opened.
+    std::array<uint64_t, 2> map_box{};
+    /// The headings of the map box, for a language whose map names are not looked at.
+    uint64_t map_headings{};
 };
 
 /// The rows of the network room and of the skirmish room.
@@ -1320,12 +1331,11 @@ constexpr std::array<std::string_view, 4> turned_rules{
     "Mapping", "MonarchDeath", "CheatCodes", "CrusadesBalance"
 };
 
-constexpr std::array<PictureLine, 2> both_lines{
-    {{"Elsin:", "Will Aramon hold tonight?"}, {"Kirenna:", "It will, and longer than you think"}}
-};
-/// The first is broken into two rows, so seven rows stand in a list of four.
-constexpr std::array<PictureLine, 6> many_lines{
-    {{"Elsin:",
+/// All that is said. The third line is broken into two rows.
+constexpr std::array<PictureLine, 8> all_lines{
+    {{"Elsin:", "Will Aramon hold tonight?"},
+     {"Kirenna:", "It will, and longer than you think"},
+     {"Elsin:",
       "This is a long line of talk that must be broken into more than one row because the panel "
       "is not wide enough for all of its words"},
      {"Elsin:", "two"},
@@ -1334,7 +1344,10 @@ constexpr std::array<PictureLine, 6> many_lines{
      {"Elsin:", "five"},
      {"Elsin:", "six"}}
 };
-constexpr std::span<const PictureLine> long_line = std::span(many_lines).first<1>();
+constexpr std::span<const PictureLine> both_lines = std::span(all_lines).first<2>();
+constexpr std::span<const PictureLine> long_line = std::span(all_lines).subspan<2, 1>();
+/// Seven rows in a list of four.
+constexpr std::span<const PictureLine> many_lines = std::span(all_lines).subspan<2>();
 
 /// The parts of the picture that are compared: the headings, the marks and names, the sides,
 /// colours and teams, the settings' words and lamps, the talk, the map's name with the help
@@ -1352,6 +1365,15 @@ constexpr std::array<std::array<int32_t, 4>, picture_part_count> picture_parts{
      {545, 214, 584, 240},
      {555, 268, 590, 364}}
 };
+
+/// The parts compared with the map box open: the whole screen but the Mutators button, which is
+/// ours alone, and the rows the pointer is in.
+constexpr std::array<std::array<int32_t, 4>, 2> map_box_parts{
+    {{0, 26, 640, 408}, {0, 434, 640, 480}}
+};
+
+constexpr std::array<int32_t, 4> map_heading_part{104, 60, 536, 88};
+constexpr std::array<int32_t, 4> typed_line_part{62, 366, 555, 392};
 
 /// Digests of the original game's own screen, two copies of it in one room at 640 by 480.
 constexpr RoomPicture room_pictures[]{
@@ -1390,7 +1412,9 @@ constexpr RoomPicture room_pictures[]{
       0x00b693feb248a5db,
       0x5c9bdf9583140ebf,
       0x53fb46c7cf54a20c,
-      0xca8c832e4dcc461c}},
+      0xca8c832e4dcc461c},
+     Turn::none,
+     {0x43b9712aaf6d4c8a, 0x5d7e0aa07678878d}},
     {"the guest beside the host",
      "english",
      "abnar's terrace",
@@ -1408,7 +1432,9 @@ constexpr RoomPicture room_pictures[]{
       0x00b693feb248a5db,
       0x8d77c6d03d25d538,
       0x53fb46c7cf54a20c,
-      0xca8c832e4dcc461c}},
+      0xca8c832e4dcc461c},
+     Turn::none,
+     {0xef10279dca78f143, 0xdf21d1f63d1c5b0a}},
     {"the host playing for Taros",
      "english",
      "abnar's terrace",
@@ -1589,56 +1615,297 @@ constexpr RoomPicture room_pictures[]{
       0x39895a85e2dd04f3,
       0xc11c202591c86b40,
       0xca8c832e4dcc461c}},
-    {"eight players, six of them computers",
+    {"a long line of talk, for the guest",
      "english",
-     "angvir's maze",
-     true,
-     {{{"Elsin", 0, 2, 0, true},
-       {"enna", 0, 7, no_team, false},
-       {"AI Steve", 0, 6, no_team, true},
-       {"AI Jim", 0, 5, no_team, true},
-       {"AI Nicole", 0, 4, no_team, true},
-       {"AI Eric", 0, 3, no_team, true},
-       {"AI Matt", 0, 1, no_team, true},
-       {"AI Culin", 0, 0, no_team, true}}},
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 1, 1, no_team, false}, {"Elsin", 0, 0, no_team, true}}},
      usual_rules,
-     both_lines,
-     360,
+     std::span(all_lines).first<3>(),
+     150,
      {0xe8cebe7da846e4e8,
-      0x94c43cf58cb19125,
-      0x15c186769696974b,
-      0x15490be550ce7c25,
-      0xa9b88b244542fe8c,
-      0x5f112da168d5a2bf,
+      0xa22a00741fac8951,
+      0x526efa8e2dbeb6c1,
+      0x6d69963ce8fce429,
+      0xa11885e54bd9f986,
+      0xd2b8f243c33d9094,
       0x00b693feb248a5db,
-      0x19605aaee88111b0,
-      0xc11c202591c86b40,
+      0x8d77c6d03d25d538,
+      0x53fb46c7cf54a20c,
       0xca8c832e4dcc461c}},
-    {"an empty row between the players once a guest left",
+    {"more talk than fits, for the guest",
      "english",
-     "angvir's maze",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 1, 1, no_team, false}, {"Elsin", 0, 0, no_team, true}}},
+     usual_rules,
+     all_lines,
+     150,
+     {0xe8cebe7da846e4e8,
+      0xa22a00741fac8951,
+      0x526efa8e2dbeb6c1,
+      0x6d69963ce8fce429,
+      0x03ad8c5c2ac0ece1,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x8d77c6d03d25d538,
+      0x53fb46c7cf54a20c,
+      0x8b4ff67fc090dbbe}},
+    {"a computer player in the last row",
+     "english",
+     "abnar's terrace",
      true,
-     {{{"Elsin", 0, 2, 0, true},
+     {{{"Elsin", 0, 0, no_team, true},
+       {"Kirenna", 0, 1, no_team, false},
        {},
-       {"AI Steve", 0, 6, no_team, true},
-       {"AI Jim", 0, 5, no_team, true},
-       {"AI Nicole", 0, 4, no_team, true},
-       {"AI Eric", 0, 3, no_team, true},
-       {"AI Matt", 0, 1, no_team, true},
-       {"AI Culin", 0, 0, no_team, true}}},
+       {},
+       {},
+       {},
+       {},
+       {"AI Kevin", 0, 2, no_team, true}}},
      usual_rules,
-     both_lines,
-     360,
+     {},
+     150,
      {0xe8cebe7da846e4e8,
-      0x9d7982e0e10df041,
-      0x2d6639669820b7b1,
+      0xc380baab286095dd,
+      0xa794ec9dda4c5c13,
       0x15490be550ce7c25,
-      0xa9b88b244542fe8c,
-      0x5f112da168d5a2bf,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
       0x00b693feb248a5db,
-      0x19605aaee88111b0,
-      0xc11c202591c86b40,
+      0x5c9bdf9583140ebf,
+      0x53fb46c7cf54a20c,
       0xca8c832e4dcc461c}},
+    {"a computer player, for the guest",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 0, 1, no_team, false},
+       {"Elsin", 0, 0, no_team, true},
+       {"AI Kevin", 0, 2, no_team, true}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0xeecc919b3824f8ad,
+      0xce3dcd8e22e9a19d,
+      0x6d69963ce8fce429,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x8d77c6d03d25d538,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c}},
+    {"computer players in the rows that were clicked",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, no_team, true},
+       {"Kirenna", 0, 1, no_team, false},
+       {"AI Joe", 0, 3, no_team, true},
+       {},
+       {},
+       {"AI Brad", 0, 4, no_team, true},
+       {},
+       {"AI Kevin", 0, 2, no_team, true}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0xa130f2fe1bf99517,
+      0xd13abd7cda6a2746,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x5c9bdf9583140ebf,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c}},
+    {"computer players in the order they came, for the guest",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 0, 1, no_team, false},
+       {"Elsin", 0, 0, no_team, true},
+       {"AI Kevin", 0, 2, no_team, true},
+       {"AI Joe", 0, 3, no_team, true},
+       {"AI Brad", 0, 4, no_team, true}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0x3813936464dce38f,
+      0xdab65382b7a6bb75,
+      0x6d69963ce8fce429,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x8d77c6d03d25d538,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c}},
+    {"eight players",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, no_team, true},
+       {"Kirenna", 0, 1, no_team, false},
+       {"AI Joe", 0, 3, no_team, true},
+       {"AI Ingrid", 0, 5, no_team, true},
+       {"AI Mark", 0, 6, no_team, true},
+       {"AI Brad", 0, 4, no_team, true},
+       {"AI Jens", 0, 7, no_team, true},
+       {"AI Kevin", 0, 2, no_team, true}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0x2f078217f3dc7b23,
+      0x7c1fee6775da438d,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x5c9bdf9583140ebf,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c}},
+    {"eight players, for the guest",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 0, 1, no_team, false},
+       {"Elsin", 0, 0, no_team, true},
+       {"AI Kevin", 0, 2, no_team, true},
+       {"AI Joe", 0, 3, no_team, true},
+       {"AI Brad", 0, 4, no_team, true},
+       {"AI Ingrid", 0, 5, no_team, true},
+       {"AI Mark", 0, 6, no_team, true},
+       {"AI Jens", 0, 7, no_team, true}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0x8ec9fcae7826ebec,
+      0x062f5dc9e79f6925,
+      0x6d69963ce8fce429,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x8d77c6d03d25d538,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c}},
+    {"the last row closed beside a guest",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, no_team, true},
+       {"Kirenna", 0, 1, no_team, false},
+       {"AI Joe", 0, 3, no_team, true},
+       {"AI Ingrid", 0, 5, no_team, true},
+       {"AI Mark", 0, 6, no_team, true},
+       {"AI Brad", 0, 4, no_team, true},
+       {"AI Jens", 0, 7, no_team, true}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0x607d9810d3d54157,
+      0xab288a9c2077e5f6,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x5c9bdf9583140ebf,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c},
+     Turn::closed_row},
+    {"a row the host closed, for the guest",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 0, 1, no_team, false},
+       {"Elsin", 0, 0, no_team, true},
+       {},
+       {"AI Joe", 0, 3, no_team, true},
+       {"AI Brad", 0, 4, no_team, true},
+       {"AI Ingrid", 0, 5, no_team, true},
+       {"AI Mark", 0, 6, no_team, true},
+       {"AI Jens", 0, 7, no_team, true}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0x3a164836e13ebfe0,
+      0x9e99df602eeedeb0,
+      0x6d69963ce8fce429,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x8d77c6d03d25d538,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c}},
+    {"a row left empty by a guest",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, no_team, true},
+       {},
+       {"AI Joe", 0, 3, no_team, true},
+       {"AI Ingrid", 0, 5, no_team, true},
+       {"AI Mark", 0, 6, no_team, true},
+       {"AI Brad", 0, 4, no_team, true},
+       {"AI Jens", 0, 7, no_team, true}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0x4d13617b6cc91674,
+      0xaae30cc60443e8ae,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x5c9bdf9583140ebf,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c},
+     Turn::closed_row},
+    {"a password, once a guest joined",
+     "english",
+     "abnar's terrace",
+     true,
+     {{{"Elsin", 0, 0, no_team, true}, {"Kirenna", 0, 1, no_team, false}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0x9014697ac8686222,
+      0xce3281ef10ba4914,
+      0x15490be550ce7c25,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x5c9bdf9583140ebf,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c},
+     Turn::password},
+    {"a password, for the guest",
+     "english",
+     "abnar's terrace",
+     false,
+     {{{"Kirenna", 0, 1, no_team, false}, {"Elsin", 0, 0, no_team, true}}},
+     usual_rules,
+     {},
+     150,
+     {0xe8cebe7da846e4e8,
+      0xa22a00741fac8951,
+      0x3cf28845dbe76af8,
+      0x6d69963ce8fce429,
+      0x9742041224600f64,
+      0xd2b8f243c33d9094,
+      0x00b693feb248a5db,
+      0x8d77c6d03d25d538,
+      0x53fb46c7cf54a20c,
+      0xca8c832e4dcc461c},
+     Turn::password},
     {"the host in German",
      "german",
      "abnar's terrace",
@@ -1656,7 +1923,10 @@ constexpr RoomPicture room_pictures[]{
       0xfce7bb31251249ce,
       0x5c9bdf9583140ebf,
       0x53fb46c7cf54a20c,
-      0xca8c832e4dcc461c}},
+      0xca8c832e4dcc461c},
+     Turn::none,
+     {},
+     0x65440d1719a1fdd0},
     {"the host in French",
      "french",
      "abnar's terrace",
@@ -1674,7 +1944,10 @@ constexpr RoomPicture room_pictures[]{
       0xde1385570c846994,
       0x5c9bdf9583140ebf,
       0x53fb46c7cf54a20c,
-      0xca8c832e4dcc461c}},
+      0xca8c832e4dcc461c},
+     Turn::none,
+     {},
+     0xee1fc5b8113d10b5},
     {"the host in Italian",
      "italian",
      "abnar's terrace",
@@ -1692,7 +1965,10 @@ constexpr RoomPicture room_pictures[]{
       0x71899b5a4a9b7d28,
       0x5c9bdf9583140ebf,
       0x53fb46c7cf54a20c,
-      0xca8c832e4dcc461c}},
+      0xca8c832e4dcc461c},
+     Turn::none,
+     {},
+     0xf8bf819707be30d2},
     {"the host in Spanish",
      "spanish",
      "abnar's terrace",
@@ -1710,7 +1986,10 @@ constexpr RoomPicture room_pictures[]{
       0x11f3e80aae8d1272,
       0x5c9bdf9583140ebf,
       0x53fb46c7cf54a20c,
-      0xca8c832e4dcc461c}},
+      0xca8c832e4dcc461c},
+     Turn::none,
+     {},
+     0x441263705ff0a804},
     {"a row the host closed",
      "english",
      "angvir's maze",
@@ -1722,7 +2001,7 @@ constexpr RoomPicture room_pictures[]{
        {"AI Nicole", 0, 4, no_team, true},
        {"AI Eric", 0, 3, no_team, true},
        {"AI Matt", 0, 1, no_team, true},
-       {"AI", 0, 0, no_team, true}}},
+       {}}},
      usual_rules,
      both_lines,
      360,
@@ -1859,7 +2138,7 @@ void room_pictures_match(const fs::path& folder) {
         game.computer_names.reset();
         game.lan = std::make_unique<LanRoom>(picture.hosting, log);
         auto& room = *game.lan;
-        if (picture.turn == Turn::password)
+        if (picture.turn == Turn::password && picture.hosting)
             OA_CHECK(room.password("gate"));
         LoadProbe::arm(room, picture.hosting ? 1 : 2, picture.hosting ? 2 : 1);
         oa::kingdoms::KingdomsMatchSettings rules{};
@@ -1886,7 +2165,7 @@ void room_pictures_match(const fs::path& folder) {
                 continue;
             std::ranges::fill(player.name, '\0');
             std::ranges::copy(std::string_view(shown.name), player.name);
-            info.host = (seat == 0) == picture.hosting;
+            info.host = seat == (picture.hosting ? 0 : 1);
             info.side = shown.side;
             info.colour = shown.colour;
             oa::kingdoms::sim::core::phases::info_alliance_mark(info).mark = shown.team;
@@ -1897,6 +2176,10 @@ void room_pictures_match(const fs::path& folder) {
             std::ranges::copy(picture.map, info.map_name);
             store_settings(info, rules);
         }
+        if (picture.turn == Turn::closed_row)
+            LoadProbe::close_row(room, room_rows - 1);
+        if (picture.turn == Turn::password && !picture.hosting)
+            oa::kingdoms::ui::multiplayer::apply_game_password(LoadProbe::info(room, 1), "gate");
         game.room_lines.clear();
         for (const auto& [name, words] : picture.lines) {
             auto& line = game.room_lines.emplace_back();
@@ -1904,14 +2187,6 @@ void room_pictures_match(const fs::path& folder) {
             line.text = words;
         }
         OA_CHECK(runtime_calls::open_room(game));
-        if (picture.turn == Turn::closed_row) {
-            constexpr uint8_t last = room_rows - 1, computer = 2;
-            LoadProbe::game(room).players[last].status = computer;
-            LoadProbe::reach(room, LanStage::waiting);
-            OA_CHECK(room.click_name(last, *game.computer_names) == RowClick::changed);
-            LoadProbe::reach(room, LanStage::idle);
-            OA_CHECK(room.closed(last) && runtime_calls::open_room(game));
-        }
         if (picture.turn == Turn::scrolled_back)
             for (const auto kind : {Kind::move, Kind::press, Kind::release})
                 send({kind, 568, 283});
@@ -1925,6 +2200,38 @@ void room_pictures_match(const fs::path& folder) {
                           << ": " << std::hex << digest << std::dec << '\n';
             OA_CHECK(digest == picture.digests[part]);
         }
+        if (picture.map_box[0] == 0 && picture.map_headings == 0)
+            continue;
+        const auto typed_line = part_digest(*game.composed, typed_line_part);
+        for (const auto kind : {Kind::move, Kind::press, Kind::release})
+            send({kind, 140, 435});
+        send({Kind::move, 300, 408});
+        if (picture.map_headings != 0) {
+            const auto digest = part_digest(*game.composed, map_heading_part);
+            if (digest != picture.map_headings)
+                std::cerr << "The map box's headings with " << picture.state
+                          << " differ: " << std::hex << digest << std::dec << '\n';
+            OA_CHECK(digest == picture.map_headings);
+        }
+        for (size_t part = 0; picture.map_box[0] != 0 && part < map_box_parts.size(); ++part) {
+            const auto digest = part_digest(*game.composed, map_box_parts[part]);
+            if (digest != picture.map_box[part])
+                std::cerr << "The map box over the room with " << picture.state
+                          << " differs in part " << part << ": " << std::hex << digest << std::dec
+                          << '\n';
+            OA_CHECK(digest == picture.map_box[part]);
+        }
+        send({Kind::key, 0, 0, menu_keys::escape});
+        // The caret is back once the map box is gone, and once a message is answered.
+        OA_CHECK(part_digest(*game.composed, typed_line_part) == typed_line);
+        OA_CHECK(runtime_calls::show_message(game, {"ok", "Not yet.", picture.language}));
+        OA_CHECK(game.behind_dialog && game.requester);
+        if (game.behind_dialog)
+            OA_CHECK(part_digest(*game.behind_dialog, typed_line_part) != typed_line);
+        for (const auto kind : {Kind::move, Kind::press, Kind::release})
+            send({kind, 500, 310});
+        OA_CHECK(!game.requester && game.room_open());
+        OA_CHECK(part_digest(*game.composed, typed_line_part) == typed_line);
     }
 }
 
