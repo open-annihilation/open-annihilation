@@ -82,6 +82,11 @@ struct ExpansionEntryAsk {
     std::string cancel_label{}; ///< the button that stays on the menu
     std::string ok_label{};     ///< the button that closes a failure
     std::string progress{};     ///< the progress line; "{percent}" is replaced
+    /// The lines a player reads while the entry works and asks nothing.
+    std::string files_line{};   ///< the game's files are being checked
+    std::string feed_line{};    ///< the update feed has not answered
+    std::string package_line{}; ///< the catalogues have not answered
+    std::string restart_line{}; ///< the game is about to start again
     /// The question that asks to turn the online features on.
     std::string services_question{};
     /// The same question when it also names one registry's install ID.
@@ -859,6 +864,34 @@ fill_entry_token(std::string_view pattern, std::string_view token, std::string_v
         break;
     }
     return ask.services_question;
+}
+
+/// What the entry does while it asks nothing.
+enum class EntryWork : uint8_t {
+    files,   ///< it checks the game's files
+    feed,    ///< it waits for the update feed
+    package, ///< it waits for the catalogues
+    restart, ///< it starts the game again
+};
+
+/// The line that tells a player what the entry is doing.
+///
+/// @param work what it does
+/// @param ask the sentences
+/// @return the line to show
+[[nodiscard]] inline const std::string&
+entry_work_line(EntryWork work, const ExpansionEntryAsk& ask) {
+    switch (work) {
+    case EntryWork::files:
+        return ask.files_line;
+    case EntryWork::feed:
+        return ask.feed_line;
+    case EntryWork::package:
+        return ask.package_line;
+    case EntryWork::restart:
+        break;
+    }
+    return ask.restart_line;
 }
 
 /// Builds one of the questions the entry asks before the package.

@@ -38,6 +38,10 @@ constexpr std::string_view kNameEntry = "Username";
 constexpr std::string_view kPasswordEntry = "Password";
 constexpr std::string_view kEmailEntry = "Email";
 constexpr std::string_view kFormEntries[] = {kNameEntry, kPasswordEntry, kEmailEntry};
+constexpr std::string_view kHelpLine = "HelpText";
+constexpr std::string_view kGuestChoice = "GuestLogin";
+/// The words beside the login console's Guest Login.
+constexpr std::string_view kGuestWords = "Static0";
 constexpr std::string_view kCodePicture = "QR";
 /// The way from the web console to the form: the button and what it stands on.
 constexpr std::string_view kInGameParts[] = {"InGame", "InGameEdge", "InGameFace", "InGameLabel"};
@@ -57,6 +61,18 @@ enum class Console : uint8_t { none, update, login, register_web, register_deck,
 bool registers(Console console) {
     return console == Console::register_web || console == Console::register_deck ||
            console == Console::register_form;
+}
+
+/// Gives a control the line the console shows while the pointer is on it.
+///
+/// @param[in,out] control the control
+/// @param line the line
+/// @return true when the control had another one
+bool set_help(Widget& control, std::string_view line) {
+    if (control.help.text.text == line)
+        return false;
+    control.help.text = {static_cast<int32_t>(line.size()), std::string(line)};
+    return true;
 }
 
 /// Copies `text` into a fixed field, as the shared models keep it.
@@ -150,6 +166,8 @@ struct ShellState {
     std::string saved_name{};
     bool awaiting_permission{}; ///< the server is checking the account
     bool leaving{};             ///< Cancel or Escape left the War Room
+    std::string okay_help{};    ///< the login console's own help line for Okay
+    std::string pointed{};      ///< the control under the pointer
 
     std::vector<std::string> status_lines{};
     std::vector<shown::DialogueRow> update_rows{}, server_rows{}, status_rows{};
@@ -325,18 +343,28 @@ struct ShellState {
     /// Greys Okay while an entry of the login console or of the registration
     /// form is empty, or while a login is on its way.
     ///
+    /// On the login console its help line says why it is grey.
+    ///
     /// @param panel the console's controls
-    /// @return true when Okay changed its face
+    /// @return true when Okay changed its face or its help line
     bool face_okay(Widget& panel) const {
-        bool ready = false;
         if (console == Console::register_form)
-            ready = form_filled(panel);
-        else if (console == Console::login)
-            ready = !busy() && !panel::typed(panel, kNameEntry).empty() &&
-                    !panel::typed(panel, kPasswordEntry).empty();
-        else
+            return panel::set_face(panel, "Okay", form_filled(panel) ? kReady : kDisabled);
+        if (console != Console::login)
             return false;
-        return panel::set_face(panel, "Okay", ready ? kReady : kDisabled);
+        const bool filled = !panel::typed(panel, kNameEntry).empty() &&
+                            !panel::typed(panel, kPasswordEntry).empty();
+        const bool ready = !busy() && filled;
+        bool changed = panel::set_face(panel, "Okay", ready ? kReady : kDisabled);
+        const std::string_view line = busy()   ? kBusyHelp
+                                      : filled ? std::string_view(okay_help)
+                                               : kMissingHelp;
+        if (Widget* okay = panel::find(panel, "Okay"); okay && set_help(*okay, line)) {
+            changed = true;
+            if (pointed == "Okay")
+                (void)panel::recaption(panel, kHelpLine, line);
+        }
+        return changed;
     }
 
     /// Logs in with the name and password typed, when both are there.
@@ -479,8 +507,7 @@ void ShellDialogue::opened(Widget& panel, const oa::AssetStore& files) {
         (void)panel::recaption(panel, "Address", s.web.host);
         if (Widget* okay = panel::find(panel, "Okay")) {
             // The address stands above it: the line has no room for both.
-            const std::string help = "Open this page in your browser";
-            okay->help.text = {static_cast<int32_t>(help.size()), help};
+            set_help(*okay, "Open this page in your browser");
         }
         if (s.web.in_game_route == 0) {
             for (const std::string_view part : kInGameParts)
@@ -496,9 +523,13 @@ void ShellDialogue::opened(Widget& panel, const oa::AssetStore& files) {
         return;
     if (Widget* name = panel::find(panel, kNameEntry))
         name->edit_text = {static_cast<int32_t>(s.saved_name.size()), s.saved_name};
-    // Guest Login is not offered: the choice is drawn greyed.
-    if (Widget* guest = panel::find(panel, "GuestLogin"); guest && !screens::kGuestsOffered)
+    // Guest Login is not offered: the choice is drawn greyed and says so.
+    if (Widget* guest = panel::find(panel, kGuestChoice); guest && !screens::kGuestsOffered) {
         guest->state = kDisabled;
+        set_help(*guest, kNoGuestsHelp);
+    }
+    if (const Widget* okay = panel::find(panel, "Okay"))
+        s.okay_help = okay->help.text.text;
     s.face_okay(panel);
 }
 
@@ -527,6 +558,22 @@ void ShellDialogue::press(Widget& panel, std::string_view control) {
         s.leave();
     else if (control == "Register")
         screens::login_on_control(&s.login, screens::LoginControl::register_button);
+}
+
+void ShellDialogue::pointed(Widget& /*panel*/, std::string_view control) {
+    state_->pointed = control;
+}
+
+void ShellDialogue::moved(Widget& panel, int32_t x, int32_t y) {
+    if (state_->console != Console::login)
+        return;
+    const Widget* words = panel::find(panel, kGuestWords);
+    const Widget* guest = panel::find(panel, kGuestChoice);
+    if (words == nullptr || guest == nullptr)
+        return;
+    if (x >= words->x && y >= words->y && x < words->x + words->width &&
+        y < words->y + words->height)
+        (void)panel::recaption(panel, kHelpLine, guest->help.text.text);
 }
 
 void ShellDialogue::dismiss() {

@@ -10,7 +10,8 @@
 // Cancel only, Update carrying the entry into the next run or, offered
 // only on its page, opening it; a failed check asking Try again; a quiet
 // run asked nothing, changing no setting; and the registries each kind of
-// run reaches, with the package it then takes. Nothing is fetched.
+// run reaches, with the package it then takes; and the line a player reads
+// while the entry works. Nothing is fetched.
 #include "oa/app/content/settings.hpp"
 #include "oa/app/expansion_entry.hpp"
 #include "oa/test/check.hpp"
@@ -44,6 +45,10 @@ ExpansionEntryAsk boneyards_ask() {
     ask.turn_on_label = "Turn on";
     ask.retry_question = "Open Annihilation could not check for updates.";
     ask.retry_label = "Try again";
+    ask.files_line = "Checking Total Annihilation's files…";
+    ask.feed_line = "Checking for a newer Open Annihilation…";
+    ask.package_line = "Checking for a newer Boneyards…";
+    ask.restart_line = "Starting again to enter the Boneyards…";
     return ask;
 }
 
@@ -322,6 +327,14 @@ void test_registry_reach() {
     OA_CHECK(decide_package_fetch(CopyState::changed, false) == PackageAction::use_installed);
 }
 
+void test_work_lines() {
+    const ExpansionEntryAsk ask = boneyards_ask();
+    OA_CHECK(entry_work_line(EntryWork::files, ask) == "Checking Total Annihilation's files…");
+    OA_CHECK(entry_work_line(EntryWork::feed, ask) == "Checking for a newer Open Annihilation…");
+    OA_CHECK(entry_work_line(EntryWork::package, ask) == "Checking for a newer Boneyards…");
+    OA_CHECK(entry_work_line(EntryWork::restart, ask) == "Starting again to enter the Boneyards…");
+}
+
 } // namespace
 
 int main() {
@@ -331,5 +344,6 @@ int main() {
     test_feed_failure();
     test_quiet_runs();
     test_registry_reach();
+    test_work_lines();
     return oa::test::check_exit_status();
 }

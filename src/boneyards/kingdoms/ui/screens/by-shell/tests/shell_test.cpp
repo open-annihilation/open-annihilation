@@ -794,6 +794,12 @@ void check_login(const oa::AssetStore& files) {
     OA_CHECK(panel::find(root, "GuestLogin")->state == 0);
     OA_CHECK(panel::find(root, "Okay")->state == 0);
     OA_CHECK(!dialogue.refresh(root, files));
+    // Each says why it is grey.
+    const auto help = [&](std::string_view name) {
+        return panel::find(root, name)->help.text.text;
+    };
+    OA_CHECK(help("GuestLogin") == shell::kNoGuestsHelp);
+    OA_CHECK(help("Okay") == shell::kMissingHelp);
     // An empty password cannot log in.
     type_in(root, "Username", "oa_check");
     OA_CHECK(!dialogue.refresh(root, files) && panel::find(root, "Okay")->state == 0);
@@ -801,6 +807,7 @@ void check_login(const oa::AssetStore& files) {
     OA_CHECK(asked.logins == 0);
     type_in(root, "Password", "secret");
     OA_CHECK(dialogue.refresh(root, files) && panel::find(root, "Okay")->state == 2);
+    OA_CHECK(help("Okay") != shell::kMissingHelp);
     constexpr std::size_t prompt = std::size(shell::kFirstVisitPrompt);
     dialogue.press(root, "Okay");
     OA_CHECK(asked.logins == 1);
@@ -810,6 +817,7 @@ void check_login(const oa::AssetStore& files) {
     OA_CHECK(logging_in(dialogue, files));
     // While the login is on its way Okay is greyed, and a press waits.
     OA_CHECK(dialogue.refresh(root, files) && panel::find(root, "Okay")->state == 0);
+    OA_CHECK(help("Okay") == shell::kBusyHelp);
     dialogue.press(root, "Okay");
     OA_CHECK(asked.logins == 1);
     dialogue.login_report(screens::kLoginContactText);
@@ -1805,6 +1813,62 @@ void check_login_console(oa::AssetStore& files) {
     OA_CHECK(done.on(shell::kUpdateScreen));
 }
 
+/// Checks that the help line of the console in front shows its words whole.
+void check_help_fits(Stage& stage, oa::AssetStore& files) {
+    const Widget& line = stage.at("HelpText");
+    const auto measure = stage.settings(files).text_width;
+    const std::string words = stage.text("HelpText");
+    const int32_t width = measure(line.font.name.text.c_str(), words);
+    if (width <= 0 || width > line.width)
+        std::fprintf(stderr, "\"%s\" is %d wide in %d\n", words.c_str(), width, line.width);
+    OA_CHECK(width > 0 && width <= line.width);
+}
+
+/// The help line of the login console's grey controls: Guest Login, its words
+/// and its press say that there are no guests, and Okay says what it waits
+/// for, also when that changes under a resting pointer.
+void check_login_help(oa::AssetStore& files) {
+    asked = {};
+    ShellDialogue dialogue;
+    dialogue.open(&fake_service, 0, "oa_check");
+    Stage stage(files, dialogue);
+    stage.step(screens::kUpdatePassFrames);
+    const auto point_at = [&](std::string_view name) {
+        const room::Point place = stage.centre(name);
+        stage.screens.hover(place.x, place.y);
+        return stage.text("HelpText");
+    };
+    OA_CHECK(stage.text("Static0") == "Guest Login");
+    OA_CHECK(point_at("GuestLogin") == shell::kNoGuestsHelp);
+    check_help_fits(stage, files);
+    OA_CHECK(point_at("Username").empty());
+    OA_CHECK(point_at("Static0") == shell::kNoGuestsHelp);
+    OA_CHECK(point_at("Username").empty());
+    stage.click("GuestLogin");
+    OA_CHECK(stage.text("HelpText") == shell::kNoGuestsHelp);
+    OA_CHECK(stage.at("GuestLogin").state == 0);
+
+    OA_CHECK(point_at("Okay") == shell::kMissingHelp);
+    check_help_fits(stage, files);
+    stage.click("Password");
+    stage.screens.type("secret");
+    (void)point_at("Okay");
+    (void)stage.screens.update();
+    OA_CHECK(stage.text("HelpText") == "OK");
+    stage.click("Okay");
+    OA_CHECK(asked.logins == 1);
+    (void)stage.screens.update();
+    OA_CHECK(stage.text("HelpText") == shell::kBusyHelp);
+    check_help_fits(stage, files);
+    dialogue.login_ended();
+    (void)stage.screens.update();
+    OA_CHECK(stage.text("HelpText") == "OK");
+    // The way back from the registration console keeps the lines.
+    stage.click("Register");
+    stage.click("Cancel");
+    OA_CHECK(stage.on(shell::kLoginScreen) && point_at("Okay") == "OK");
+}
+
 /// Checks that a list of the console in front shows its words whole: every row
 /// is there and ends before the list's scroll bar begins.
 void check_rows_beside_bar(
@@ -2146,6 +2210,7 @@ int main(int argc, char** argv) {
     check_update_console(store);
     check_login_console(store);
     check_login_words(store);
+    check_login_help(store);
     asked = {};
     check_web_console_on_screens(store);
     check_form_on_screens(store);

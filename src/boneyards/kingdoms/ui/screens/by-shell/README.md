@@ -16,7 +16,9 @@ multiplayer screens (`ShellDialogue`, a `WarRoomDialogue`).
   original's sentence leaves out. Okay logs in with what
   was typed; the session's reports go to the status list, broken into rows as
   Kingdoms' own lists break them (`append_list_rows`). A refused password
-  shows the original's lines and the reset address.
+  shows the original's lines and the reset address. The help line says why a
+  control is grey: Guest Login and its words name Register, and Okay names
+  what is still to be typed or the login on its way.
 - Register opens the web registration console (`oa_by_register`) over the
   login console: the address of Core Prime's registration page and its QR
   code. Okay opens the page in the player's browser through the shared opener

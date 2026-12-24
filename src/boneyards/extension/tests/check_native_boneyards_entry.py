@@ -27,7 +27,10 @@
 # install ID, the package is fetched once and the Boneyards open. With both
 # checks never, that ID off and a fresh data folder, the player is asked
 # the checks question and then the install-ID question, turns both on, and
-# the Boneyards open the same way. The answered halves speak MCP on
+# the Boneyards open the same way. The question is written as large as the
+# Library's. From the last Turn on to the open Boneyards the feed and the
+# catalogue answer late, and each reading of the screen, across the restart,
+# finds a line or a question of the entry. The answered halves speak MCP on
 # 127.0.0.1. Nothing is fetched from anywhere else.
 #
 # files: a player enters over a game folder that is not Open Annihilation's
@@ -91,6 +94,8 @@ UPDATE_NOTE = (
     "version."
 )
 OPENED = "entry flow: boneyards open"
+ENTRY_CONTROLS = "oa.expansion-"
+QUESTION_BODY = "oa.expansion-services.body"
 REPAIR = "oa.expansion-files.repair"
 REFUSED_FILES = "entry flow: refused for the game files, offering Repair"
 COPY_AGAIN = "oa.settings.content-copy.copy-again"
@@ -100,6 +105,8 @@ READ_FROM = "are read from the installed expansion"
 UPDATE_KEY = "open-annihilation.update-check"
 CATALOGUE_KEY = "open-annihilation.content-updates"
 WAR_MAP = b"a war map the game wrote"
+# How long the feed and the catalogue wait before they answer, in seconds.
+HELD_ANSWER = 0.7
 PLATFORMS = (
     "linux-arm64",
     "linux-armhf",
@@ -114,15 +121,22 @@ PLATFORMS = (
 
 
 class CountingHandler(SimpleHTTPRequestHandler):
-    """Serves one folder, writes nothing, and counts each package fetched."""
+    """Serves one folder, writes nothing, and counts each package fetched.
+
+    `held` is how long every answer but a package's waits, in seconds, so that
+    what the game shows meanwhile can be read.
+    """
 
     fetched = []
     lock = threading.Lock()
+    held = 0.0
 
     def do_GET(self):
         if self.path.endswith(".oaexp"):
             with CountingHandler.lock:
                 CountingHandler.fetched.append(self.path)
+        elif CountingHandler.held > 0:
+            time.sleep(CountingHandler.held)
         return super().do_GET()
 
     def log_message(self, format, *args):
@@ -1033,6 +1047,71 @@ def wait_log(path, process, marker, timeout):
     return read_log(path)
 
 
+def shown_controls(tree):
+    """The names of the controls a ui.tree answer lists, in its order."""
+    return re.findall(r"oa\.[a-z0-9.-]+", tree)
+
+
+def window_height(tree, name):
+    """The height of one named control in the window's pixels, from a ui.tree answer."""
+    waiting = [json.loads(tree)]
+    while waiting:
+        part = waiting.pop()
+        if isinstance(part, dict):
+            if part.get("name") == name and "window_rect" in part:
+                return part["window_rect"][3]
+            waiting.extend(part.values())
+        elif isinstance(part, list):
+            waiting.extend(part)
+    raise RuntimeError("the screen has no " + name)
+
+
+def require_question_size(player):
+    """Checks that the question's sentence is as large as the Library's questions write theirs.
+
+    The box is as high as its header and its sentence, here one row. In the
+    small font of a notice's further paragraphs it is 1.55 buttons high, and
+    in the regular one 1.66.
+    """
+    tree = player.call("ui.tree", {}, 30)["content"][0]["text"]
+    body = window_height(tree, QUESTION_BODY)
+    button = window_height(tree, TURN_ON)
+    if body < 1.6 * button:
+        raise RuntimeError(f"the question is written small: {body} high, its button {button}")
+
+
+def watch_entry(player, process, log_path, timeout):
+    """Reads the screen again and again from Turn on until the Boneyards open.
+
+    Returns the log. Raises RuntimeError for the first reading that shows
+    neither a line about the entry nor a question of it.
+    """
+    deadline = time.monotonic() + timeout
+    readings = []
+    ahead = False
+    while time.monotonic() < deadline and process.poll() is None:
+        tree = player.call("ui.tree", {}, 60)["content"][0]["text"]
+        log = read_log(log_path)
+        if OPENED in log:
+            print("boneyards entry check: shown while entering: " + ", ".join(readings))
+            return log
+        shown = [name for name in shown_controls(tree) if name.startswith(ENTRY_CONTROLS)]
+        if not shown and not ahead:
+            # The game answers before the frame's own work, so the first
+            # reading after the restart can come before the menu is drawn.
+            ahead = True
+            continue
+        if not shown:
+            raise RuntimeError(
+                "nothing on the screen said what the entry does, after " + ", ".join(readings)
+                + ": " + " ".join(tree.split())[:400]
+            )
+        if not readings or readings[-1] != shown[0]:
+            readings.append(shown[0])
+        time.sleep(0.02)
+    return read_log(log_path)
+
+
 def stop_player(process, work, log_path, player=None):
     """Asks the game to quit through the session this run holds, then ends it.
 
@@ -1136,13 +1215,12 @@ def run_facing(arguments, game_tree, run_dir, user, data, tmp, prefs, extra, ans
         except RuntimeError:
             player.call("ui.key", {"chord": "B", "phase": "tap"}, 30)
             player.call("ui.wait", {"control": TURN_ON, "timeout_ms": 30000}, 60)
+        require_question_size(player)
         button = TURN_ON if answer == "turn-on" else CANCEL
-        # Turn on fetches and installs the package in the frame that takes the
-        # click, and the click is answered after that frame, so on a busy
-        # machine it may take as long as the entry the click starts.
-        player.call("ui.click", {"name": button}, 240 if answer == "turn-on" else 30)
+        CountingHandler.held = HELD_ANSWER if answer == "turn-on" else 0.0
+        player.call("ui.click", {"name": button}, 30)
         if answer == "turn-on":
-            output = wait_log(log_path, process, OPENED, 240)
+            output = watch_entry(player, process, log_path, 240)
         else:
             output = wait_log(log_path, process, STAYED, 30)
         output = stop_player(process, run_dir, log_path, player)
@@ -1159,6 +1237,7 @@ def run_facing(arguments, game_tree, run_dir, user, data, tmp, prefs, extra, ans
         print(f"boneyards entry check: {error}", file=sys.stderr)
         return None
     finally:
+        CountingHandler.held = 0.0
         log_handle.close()
         if process.poll() is None:
             process.kill()
@@ -1345,8 +1424,9 @@ def run_checks_then_id(arguments, game_tree, run_dir, user, data, tmp, prefs, ex
             raise RuntimeError("the install-ID question came before the checks question")
         player.call("ui.click", {"name": TURN_ON}, 30)
         wait_sentence(player, process, log_path, INSTALL_ID_SENTENCE, 180)
+        CountingHandler.held = HELD_ANSWER
         player.call("ui.click", {"name": TURN_ON}, 30)
-        output = wait_log(log_path, process, OPENED, 240)
+        output = watch_entry(player, process, log_path, 240)
         output = stop_player(process, run_dir, log_path, player)
     except (
         RuntimeError,
@@ -1361,6 +1441,7 @@ def run_checks_then_id(arguments, game_tree, run_dir, user, data, tmp, prefs, ex
         print(f"boneyards entry check: {error}", file=sys.stderr)
         return None
     finally:
+        CountingHandler.held = 0.0
         log_handle.close()
         if process.poll() is None:
             process.kill()

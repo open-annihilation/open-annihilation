@@ -93,6 +93,14 @@ inline constexpr const char* kFirstVisitPrompt[] = {
     "corner to register.",
 };
 
+/// The login console's help line for Guest Login and its words, while guests
+/// are not offered.
+inline constexpr const char* kNoGuestsHelp = "No guests. Register makes an account.";
+/// Its help line for Okay while the name or the password is empty.
+inline constexpr const char* kMissingHelp = "Type your username and password";
+/// Its help line for Okay while a login is on its way.
+inline constexpr const char* kBusyHelp = "Signing in...";
+
 /// The most characters the registration form's entries take.
 inline constexpr int32_t kRegisterNameCharacters = 14;
 inline constexpr int32_t kRegisterPasswordCharacters = 15;
@@ -191,8 +199,8 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     [[nodiscard]] std::string_view layout() const override;
 
     /// Fills the console the screens have just loaded. The login console has
-    /// the name of the last login, Guest Login not offered, and Okay waiting
-    /// for a name and a password. The web registration console has the page's
+    /// the name of the last login, Guest Login not offered with a help line
+    /// that says so, and Okay waiting for a name and a password. The web registration console has the page's
     /// address, and its way to the form only with BetaLoginUX. The form has
     /// the note about the player's details that the installed form shows.
     ///
@@ -202,11 +210,12 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
 
     /// Greys the login console's Okay while the name or the password is
     /// empty, or while a login is on its way, and the registration form's
-    /// while one of its entries is empty.
+    /// while one of its entries is empty. The help line of the login console's
+    /// Okay says why it is grey.
     ///
     /// @param panel the console's controls
     /// @param files the installed game files
-    /// @return true when Okay changed its face
+    /// @return true when Okay changed its face or its help line
     bool refresh(oa::formats::gui::Widget& panel, const oa::AssetStore& files) override;
 
     /// Acts on a control of the console showing. On the login console Okay
@@ -220,6 +229,20 @@ class ShellDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// @param panel the console's controls, with what the player typed
     /// @param control the control's name
     void press(oa::formats::gui::Widget& panel, std::string_view control) override;
+
+    /// Keeps the control under the pointer, whose help line may change while
+    /// the pointer rests on it.
+    ///
+    /// @param panel the console's controls
+    /// @param control the control's name; empty for none
+    void pointed(oa::formats::gui::Widget& panel, std::string_view control) override;
+
+    /// Shows Guest Login's help line for the words beside it too.
+    ///
+    /// @param panel the console's controls
+    /// @param x the pointer's column on the screen
+    /// @param y the pointer's row on the screen
+    void moved(oa::formats::gui::Widget& panel, int32_t x, int32_t y) override;
 
     /// Does what Cancel does: goes back from a registration console, and
     /// leaves the War Room from another one.

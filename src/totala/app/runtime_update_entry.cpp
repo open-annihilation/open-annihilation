@@ -299,9 +299,12 @@ struct Runtime::EntryState {
     bool services_names_install_id{false};
     /// The picked registry's install ID was already read, so it is not asked again.
     bool install_id_considered{false};
-    std::string registry_name{};   ///< the picked registry's name, copied from its descriptor
-    bool files_known{false};       ///< the start's game-files check was read
-    std::string mismatched_file{}; ///< the first differing file of another bundle
+    std::string registry_name{}; ///< the picked registry's name, copied from its descriptor
+    bool files_known{false};     ///< the start's game-files check was read
+    /// The frame that put up the line about the check of the game's files.
+    /// That check holds the frame it runs in, so it waits for a later one.
+    std::optional<std::size_t> files_told{};
+    std::string mismatched_file{};            ///< the first differing file of another bundle
     std::vector<std::string> matched_files{}; ///< files named as matching
     bool feed_known{false};                   ///< a feed check produced a result
     bool feed_failed{false};                  ///< that check failed
@@ -354,7 +357,7 @@ struct EntryDriver {
         dismiss();
         asked.title = "Open Annihilation";
         asked.word = word;
-        current.notice = asked.paragraphs.empty() ? std::string() : asked.paragraphs[0].text;
+        current.notice = asked.lead;
         Runtime* self = &runtime;
         QuestionScreen::Host host;
         host.answer = [self](int32_t button) {
@@ -390,15 +393,16 @@ struct EntryDriver {
         Runtime::EntryState& current = state();
         if (current.question != nullptr && current.shown_word == word) {
             oa::ui::kit::Question& asked = current.question->question();
-            if (!asked.paragraphs.empty())
-                asked.paragraphs[0].text = paragraph;
+            current.notice = paragraph;
+            if (asked.lead == paragraph && asked.progress == progress)
+                return;
+            asked.lead = paragraph;
             asked.progress = progress;
             current.question->changed();
-            current.notice = paragraph;
             return;
         }
         oa::ui::kit::Question asked;
-        asked.paragraphs.push_back({paragraph, false});
+        asked.lead = paragraph;
         asked.progress = progress;
         if (ok_button)
             asked.buttons.push_back({current.ask.ok_label, true, "ok"});
@@ -429,20 +433,53 @@ struct EntryDriver {
         Runtime::EntryState& current = state();
         if (current.question != nullptr && current.shown_word == word) {
             oa::ui::kit::Question& asked = current.question->question();
-            if (!asked.paragraphs.empty())
-                asked.paragraphs[0].text = paragraph;
+            asked.lead = paragraph;
             current.question->changed();
             current.notice = paragraph;
             return;
         }
         oa::ui::kit::Question asked;
-        asked.paragraphs.push_back({paragraph, false});
+        asked.lead = paragraph;
         asked.buttons.push_back({primary, true, primary_id});
         asked.buttons.push_back({cancel, false, cancel_id});
         asked.primary_button = 0;
         asked.cancel_button = 1;
         asked.marked = 0;
         put_up(word, std::move(asked));
+    }
+
+    /// Tells a player what the entry is doing while it asks nothing. A quiet
+    /// run, and an entry reported on the caller's screen, show no line.
+    ///
+    /// @param work what it does
+    void show_work(EntryWork work) const {
+        const Runtime::EntryState& current = state();
+        if (quiet() || current.ask.report_on_screen)
+            return;
+        show(
+            "expansion-work",
+            entry_work_line(work, current.ask),
+            -1,
+            false,
+            work != EntryWork::restart
+        );
+    }
+
+    /// Tells what the phase the entry stands in is waiting for.
+    void show_wait() const {
+        switch (state().phase) {
+        case Runtime::EntryState::Phase::opening:
+            show_work(EntryWork::files);
+            break;
+        case Runtime::EntryState::Phase::update_wait:
+            show_work(EntryWork::feed);
+            break;
+        case Runtime::EntryState::Phase::fetch_wait:
+            show_work(EntryWork::package);
+            break;
+        default:
+            break;
+        }
     }
 
     /// Shows one of the questions asked before the package.
@@ -576,8 +613,9 @@ struct EntryDriver {
         std::cerr << "open-annihilation: entry: the new package is put in use by starting again\n";
         current.phase = Runtime::EntryState::Phase::restarting;
         current.handling_check = false;
-        current.notice.clear();
         dismiss();
+        current.notice.clear();
+        show_work(EntryWork::restart);
         runtime.request_soft_restart();
     }
 
@@ -1149,6 +1187,14 @@ struct EntryDriver {
             return;
         }
         current.services_on = true;
+        // The check of the files can hold the frame for seconds, so a player
+        // reads what is done first: the phase stays until that frame is shown.
+        if (!quiet()) {
+            if (!current.files_told)
+                current.files_told = runtime.frame_drive_.frames;
+            if (*current.files_told == runtime.frame_drive_.frames)
+                return;
+        }
         current.files_known = true;
         // The Boneyards plays only Total Annihilation's own files. A stray
         // archive or a file that is not a known hash stops the entry, and
@@ -1240,6 +1286,7 @@ struct EntryDriver {
         run_opening();
         if (current.phase == Runtime::EntryState::Phase::update_wait)
             finish_check();
+        show_wait();
     }
 
     /// Records a feed result a check actually produced.
@@ -1616,6 +1663,7 @@ struct EntryDriver {
         }
         current.phase = Runtime::EntryState::Phase::mod_restart;
         current.handling_check = false;
+        show_work(EntryWork::restart);
         current.notice.clear();
     }
 
@@ -1821,6 +1869,7 @@ struct EntryDriver {
         current.install_id_considered = false;
         current.registry_name.clear();
         current.files_known = false;
+        current.files_told.reset();
         current.mismatched_file.clear();
         current.matched_files.clear();
         current.feed_known = false;
@@ -1961,6 +2010,7 @@ struct EntryDriver {
         default:
             break;
         }
+        show_wait();
         publish(status);
     }
 };
@@ -1991,6 +2041,8 @@ bool Runtime::entry_question_tick(Runtime* runtime) {
     case EntryState::Phase::retry_ask:
     case EntryState::Phase::files_ask:
     case EntryState::Phase::progress:
+    case EntryState::Phase::opening:
+    case EntryState::Phase::update_wait:
     case EntryState::Phase::fetch_wait:
         current.phase = EntryState::Phase::stayed;
         current.handling_check = false;
@@ -2042,6 +2094,11 @@ bool Runtime::entry_update_answered(Runtime* runtime, int32_t button) {
         break;
     case EntryState::Phase::updating:
         driver.cancel_update();
+        break;
+    case EntryState::Phase::opening:
+    case EntryState::Phase::update_wait:
+    case EntryState::Phase::fetch_wait:
+        driver.stay();
         break;
     default:
         driver.apply_answer(button == 0);

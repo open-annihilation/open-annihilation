@@ -132,6 +132,17 @@ this order, and only then shows the update screen and opens the
 Boneyards. A player never lands in a half-installed or out-of-date
 Boneyards.
 
+Whenever it asks nothing, a line says what it does, from the press to the
+update screen: "Checking Total Annihilation's files…", "Checking for a
+newer Open Annihilation…", "Checking for a newer Boneyards…", "Fetching
+the Boneyards… {percent}%", and "Starting again to enter the Boneyards…"
+when the package it installed is put in use by a restart. The run after
+that restart shows the lines from its first picture. **Cancel** on a check's
+line stays on the main menu. The check of the files can hold the picture
+for some seconds, so it starts only once the frame with its line is shown.
+The questions and the lines are written in the size and the type of the
+Library's questions. A run nobody watches shows none of the lines.
+
 1. **The online features.** The Boneyards needs the check for updates, the
    check for content updates, and, when the registry the package will come
    from requires one, that registry's install ID. When any of those is
@@ -401,3 +412,12 @@ shown. Guest Login is drawn grey and cannot be chosen. LOGIN stays grey
 until a name and a password are filled. Clicking LOGIN, once it is lit, or
 pressing Enter in the password field, starts the login. A click while
 LOGIN is grey does nothing.
+
+A grey control says why. Pointing at Guest Login, or pressing it, adds "No
+guests. REGISTER makes an account." to the Status list; LOGIN, and Enter in
+a field while the other is empty, add "Type a username and a password to log
+in." One such line ends the list at a time, and what the session reports
+stays above it. In TA: Kingdoms the console's help line says the same for
+Guest Login, its words and the grey sword: "No guests. Register makes an
+account.", "Type your username and password", and "Signing in..." while a
+login is on its way.

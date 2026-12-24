@@ -38,6 +38,14 @@ inline constexpr int32_t kLoginLogoFrames = 3;
 /// chosen. Set this to offer Guest Login again; the guest login itself stays.
 inline constexpr bool kGuestsOffered = false;
 
+/// What the login console tells a player who points at Guest Login, or presses
+/// it, while guests are not offered.
+inline constexpr const char* kNoGuestsHint = "No guests. REGISTER makes an account.";
+
+/// What it tells a player who points at LOGIN, or presses it, while the name
+/// or the password is empty.
+inline constexpr const char* kLoginMissingHint = "Type a username and a password to log in.";
+
 // What the session reports as a login moves on: the server has answered, and
 // it is checking the name and the password.
 inline constexpr const char* kLoginContactText = "Contact Established";

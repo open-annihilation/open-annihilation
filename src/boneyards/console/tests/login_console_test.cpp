@@ -3,6 +3,7 @@
 
 #include "console_state.hpp"
 #include "console_layer.hpp"
+#include "status_lines.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/boneyards_test/installs.hpp"
 #include "oa/boneyards/screens/lobby_widgets.hpp"
@@ -15,6 +16,8 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <string>
+#include <string_view>
 #include <vector>
 #include "oa/platform/preferences/identity.hpp"
 
@@ -677,11 +680,84 @@ void test_login(Fixture* f) {
     boneyards_status_widget_destroy(widget);
 }
 
-const char* status_text(screens::ByListBox* list, int32_t index) {
-    auto* row = reinterpret_cast<screens::ByTextRow*>(list_box_item(&list->list, index));
-    if (row == nullptr || row->label == nullptr)
-        return "";
-    return row->label->ops->state_text(row->label, -1);
+// Every row of a status list as one line of words: a wrapped row starts with a
+// space.
+std::string status_words(StatusWidget* widget, screens::ByListBox* list) {
+    std::string words;
+    for (const char letter : lines_of(widget, list)) {
+        const bool gap = letter == '\n' || letter == ' ';
+        if (!gap || !words.ends_with(' '))
+            words.push_back(gap ? ' ' : letter);
+    }
+    return words;
+}
+
+// Pointing at a grey Guest Login or LOGIN, or pressing it, says why it is
+// grey. One hint ends the status list however often a player points, and what
+// the session says stays above the next one.
+void test_login_hints(Fixture* f) {
+    const int32_t before = f->logins;
+    f->saved = nullptr;
+    f->rows = 2;
+    StatusWidget* widget = open(f);
+    if (widget == nullptr)
+        return;
+    Window* view = widget->system.main_frame->active_screen;
+    auto* status = reinterpret_cast<screens::ByListBox*>(at(view, 0xd5, 0x96));
+    Window* name = at(view, 0x6f, 0x2c);
+    Window* guest = caption(widget, view, "Guest Login");
+    Window* login = at(view, 0x6f, 0xf2);
+    const std::string opening = status_words(widget, status);
+    const std::string guests = opening + " " + screens::kNoGuestsHint;
+    const std::string missing = opening + " " + screens::kLoginMissingHint;
+    const auto point_at = [&](Window* window) {
+        pointer_button(widget, window, MessageCode::mouse_move, 0);
+    };
+    if (!screens::kGuestsOffered) {
+        point_at(guest);
+        check(
+            status_words(widget, status) == guests,
+            "pointing at a grey Guest Login says that guests cannot log in"
+        );
+        point_at(name);
+        point_at(guest);
+        click(widget, guest);
+        check(
+            status_words(widget, status) == guests,
+            "a hint that ends the status list is not said twice"
+        );
+    }
+    point_at(name);
+    click(widget, login);
+    check(
+        status_words(widget, status) == missing,
+        "pressing a grey LOGIN asks for the username and the password, in place of the hint before"
+    );
+    {
+        ScopedServices scope(widget);
+        single_edit_set_text(reinterpret_cast<SingleEdit*>(name), "test");
+        screens::login_set_status(&widget->navigation->login, "Contact Established");
+        desktop_set_focus(&widget->desktop, name);
+    }
+    key_down(widget, key::enter);
+    check(
+        status_words(widget, status) ==
+            missing + " Contact Established " + screens::kLoginMissingHint,
+        "Enter without a password asks for it below what the session said"
+    );
+    {
+        ScopedServices scope(widget);
+        single_edit_set_text(reinterpret_cast<SingleEdit*>(at(view, 0x6f, 0x44)), "secret");
+    }
+    boneyards_status_widget_tick(widget);
+    const std::string ready = status_words(widget, status);
+    point_at(name);
+    point_at(login);
+    check(
+        status_words(widget, status) == ready && f->logins == before,
+        "a LOGIN that can be pressed gives no hint"
+    );
+    boneyards_status_widget_destroy(widget);
 }
 
 // Rows of the track image, above the bottom edge, that the rising fill covers.
@@ -877,5 +953,6 @@ int main() {
     test_update_pass(&fixture);
     test_login(&fixture);
     test_login_keys(&fixture);
+    test_login_hints(&fixture);
     return failures == 0 ? 0 : 1;
 }

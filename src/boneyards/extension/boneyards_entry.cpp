@@ -96,6 +96,12 @@ constexpr int k_check_linger_pumps = 240;
 /// The fetch line, in English. "{percent}" is filled in as the download moves.
 constexpr std::string_view k_progress = "Fetching the Boneyards… {percent}%";
 
+/// What the entry is doing while it asks nothing, in English.
+constexpr std::string_view k_files_line = "Checking Total Annihilation's files…";
+constexpr std::string_view k_feed_line = "Checking for a newer Open Annihilation…";
+constexpr std::string_view k_package_line = "Checking for a newer Boneyards…";
+constexpr std::string_view k_restart_line = "Starting again to enter the Boneyards…";
+
 /// The package the entry asks for.
 constexpr std::string_view k_package = "boneyards";
 
@@ -196,6 +202,10 @@ ExpansionEntryAsk make_ask() {
     ask.key = std::string(k_package);
     ask.question = std::string(languages::interface_text(k_question));
     ask.progress = std::string(words.text(k_progress, language));
+    ask.files_line = std::string(words.text(k_files_line, language));
+    ask.feed_line = std::string(words.text(k_feed_line, language));
+    ask.package_line = std::string(words.text(k_package_line, language));
+    ask.restart_line = std::string(words.text(k_restart_line, language));
     ask.update_label = std::string(languages::interface_text("Update"));
     ask.cancel_label = std::string(languages::interface_text("Cancel"));
     ask.ok_label = ok_label;
@@ -778,14 +788,22 @@ void run_mod_entry_check(Runtime& runtime) {
         return;
     }
     if (restarts == 1) {
+        // The entry says that it checks the game's files before it asks, so
+        // the question comes some pumps after the press.
+        if (!g_entry_begun) {
+            const ActiveMod playing = active_mod(runtime);
+            require_mod_entry(
+                playing.active && playing.has_profile && playing.profile_id == "ridge",
+                "Ridge is not on"
+            );
+            on_request(widget);
+            return;
+        }
+        if (!expansion_mod_question_open(runtime)) {
+            require_mod_entry(expansion_entry_busy(runtime), "the entry ended before its question");
+            return;
+        }
         g_mod_check_ran = true;
-        const ActiveMod playing = active_mod(runtime);
-        require_mod_entry(
-            playing.active && playing.has_profile && playing.profile_id == "ridge",
-            "Ridge is not on"
-        );
-        on_request(widget);
-        require_mod_entry(expansion_mod_question_open(runtime), "the question is not open");
         answer_expansion_mod_question(runtime, true);
         require_mod_entry(expansion_will_restart(runtime), "the mod was not switched off");
         std::cout << "mod entry check: switching Ridge off\n";
