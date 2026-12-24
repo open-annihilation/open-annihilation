@@ -424,11 +424,15 @@ void main_menu(Runtime& runtime) {
     runtime.behind_dialog.reset();
     runtime.caller.reset();
     runtime.oa_screens->open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
+    // A battle that has just ended may have left no menu.
+    const int32_t x = runtime.menu ? runtime.menu->pointer_x() : 0;
+    const int32_t y = runtime.menu ? runtime.menu->pointer_y() : 0;
     runtime.menu = std::make_unique<MenuInput>(
         runtime.root, nullptr, runtime.panels.get(), runtime.sound.get()
     );
     if (runtime.options_installed)
         runtime.menu->enable_options();
+    runtime.menu->arrive(x, y);
     runtime.pending.emplace_back("Returned to the main menu.");
 }
 

@@ -168,6 +168,9 @@ void play_menu_sound(Runtime& runtime, const std::string& name) {
 }
 
 void show_options(Runtime& runtime, std::unique_ptr<options::Screen> screen) {
+    // The menu goes on being drawn behind the dialog.
+    if (!runtime.showing_battle && runtime.menu)
+        runtime.menu->cover();
     screen->on_sound([&runtime](const std::string& name) { play_menu_sound(runtime, name); });
     runtime.options_dialog = std::move(screen);
 }
@@ -288,6 +291,8 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
             runtime.pending.emplace_back(screen.accepted() ? "Options saved" : "Options cancelled");
         runtime.information = false;
         runtime.options_dialog.reset();
+        if (!runtime.showing_battle && runtime.menu)
+            runtime.menu->uncover(runtime.menu->pointer_x(), runtime.menu->pointer_y());
     } else if (before != screen.page())
         runtime.pending.push_back("Options page " + std::string(screen.page()));
     return true;

@@ -174,6 +174,9 @@ void bind_adventure(Runtime& runtime) {
     const auto& previous = runtime.menu ? runtime.menu : runtime.covered_menu;
     const int x = previous->pointer_x();
     const int y = previous->pointer_y();
+    // Turning a page or choosing a row makes the same panel anew under a resting pointer.
+    const bool arrives =
+        !runtime.menu || !same_name(runtime.panel_root.name.text, state.root.name.text);
     if (state.screen == Screen::menu) {
         close_panel(runtime);
         return;
@@ -204,7 +207,10 @@ void bind_adventure(Runtime& runtime) {
         }
         runtime.menu = std::move(menu);
     }
-    runtime.menu->handle({MenuEvent::Kind::move, x, y});
+    if (arrives)
+        runtime.menu->arrive(x, y);
+    else
+        runtime.menu->handle({MenuEvent::Kind::move, x, y});
 }
 
 bool show_chapter(Runtime& runtime) {

@@ -147,6 +147,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (!runtime.requester || !runtime.behind_dialog) {
         if (const auto taken = oa_screens.take_first(event)) {
             follow_pointer(runtime, event);
+            if (!runtime.showing_battle && runtime.menu && !oa_screens.modal())
+                runtime.menu->uncover(runtime.menu->pointer_x(), runtime.menu->pointer_y());
             return *taken;
         }
     }
@@ -198,15 +200,17 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (runtime.showing_battle)
             return true;
         if (asked && runtime.lan) {
-            const bool moved = runtime.menu->handle(pointer);
-            return answer_rejection(runtime, *asked, runtime.message_box.choice) || moved;
+            runtime.menu->uncover(pointer.x, pointer.y);
+            (void)answer_rejection(runtime, *asked, runtime.message_box.choice);
+            return true;
         }
         if (runtime.lan && (runtime.lan->creator_left() || runtime.lan->rejected()) &&
             runtime.lan->stage() < LanStage::starting) {
             leave_panel(runtime);
             return true;
         }
-        return runtime.menu->handle(pointer);
+        runtime.menu->uncover(pointer.x, pointer.y);
+        return true;
     }
     // A held Escape takes back one thing, and never closes the menu it opened.
     if (key && event.key == menu_keys::escape && event.repeat &&
@@ -790,8 +794,11 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         open_chooser(runtime, choice);
         return true;
     }
-    if (panel && same_name(choice, "Options"))
+    if (panel && same_name(choice, "Options")) {
+        // The room goes on being drawn behind Settings.
+        runtime.menu->cover();
         return oa_screens.open_settings() || changed;
+    }
     if (covering && !runtime.in_multiplayer && !runtime.story && !runtime.showing_battle &&
         !choice.empty())
         return follow_dialog(runtime, choice) || changed;

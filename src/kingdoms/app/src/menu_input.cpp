@@ -45,6 +45,7 @@
 #include "oa/kingdoms/data/defs_units.hpp"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <functional>
 #include <cstring>
@@ -278,6 +279,8 @@ struct MenuInput::Records {
 
     int32_t pointer_x{0};
     int32_t pointer_y{0};
+    /// Where the pointer stood when a box covered the panel; nothing while no box does.
+    std::optional<std::array<int32_t, 2>> covered{};
     uint32_t held{0};
     menu::Selection selection{};
     menu::MenuSession local{};
@@ -3237,11 +3240,16 @@ bool MenuInput::handle(const MenuEvent& event) {
             r.record<KingdomsWindow>(r.accept).state_index = edit.text.length ? 2 : 0;
         return r.changed;
     }
+    const auto* before = gui::desktop_hover(r.desk());
     // Enter can arrive before a first press has given the panel focus.
     if (!gui::route_desktop_message(r.desk(), message) && event.kind == MenuEvent::Kind::key &&
         event.key == menu_keys::enter && !r.enter.empty() && r.action == MenuAction::none)
         (void)r.panel_key_down(&message);
-    std::string help = r.notice.empty() ? r.hover_help(gui::desktop_hover(r.desk())) : r.notice;
+    // A button let go or a key under a resting pointer leaves the help line as it is.
+    const auto* hover = gui::desktop_hover(r.desk());
+    if (event.kind != MenuEvent::Kind::move && hover == before && r.notice.empty())
+        return r.changed;
+    std::string help = r.notice.empty() ? r.hover_help(hover) : r.notice;
     if (help != r.help_text) {
         r.help_text = std::move(help);
         r.changed = true;
@@ -3276,7 +3284,7 @@ void MenuInput::wake_caret() {
 
 void MenuInput::rest() {
     auto& r = *records_;
-    r.help_text.clear();
+    cover();
     if (r.line_edit)
         r.record<KingdomsSingleEdit>(r.line_edit).repeat_on = 0;
     namespace face = gui::toolkit_ops::face;
@@ -3286,6 +3294,27 @@ void MenuInput::rest() {
         if (control.kind == formats::gui::Kind::button && button.state_index == face::pressed)
             gui::toolkit_ops::window_set_state(&button, face::unpressed, access);
     }
+}
+
+void MenuInput::cover() {
+    auto& r = *records_;
+    r.help_text.clear();
+    if (!r.covered)
+        r.covered = {r.pointer_x, r.pointer_y};
+}
+
+void MenuInput::uncover(int32_t x, int32_t y) {
+    auto& r = *records_;
+    const auto covered = std::exchange(r.covered, std::nullopt);
+    if (covered == std::array{x, y})
+        (void)handle({MenuEvent::Kind::move, x, y});
+    else if (covered)
+        arrive(x, y);
+}
+
+void MenuInput::arrive(int32_t x, int32_t y) {
+    point(x, y);
+    records_->help_text.clear();
 }
 
 void MenuInput::exchange_address(KingdomsGame& game, platform::Options& options, bool load) {
@@ -3363,6 +3392,12 @@ std::string MenuInput::hover_name() const {
     Records& r = *records_;
     const KingdomsWindow* hover = gui::desktop_hover(r.desk());
     return hover == nullptr ? std::string() : r.name_of(r.reference_of(hover));
+}
+
+std::string MenuInput::pointed_name() const {
+    auto& r = *records_;
+    const auto hit = r.hooks.hit_test(&r, r.panel, r.pointer_x, r.pointer_y);
+    return hit ? r.name_of(hit) : std::string{};
 }
 
 int32_t MenuInput::pointer_x() const noexcept {

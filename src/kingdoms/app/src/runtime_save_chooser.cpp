@@ -47,6 +47,8 @@ void finish_chooser(Runtime& runtime) {
     }
     runtime.chooser.reset();
     runtime.dragging = false;
+    if (!runtime.showing_battle && runtime.menu)
+        runtime.menu->uncover(runtime.menu->pointer_x(), runtime.menu->pointer_y());
     if (action == Chooser::Action::corrupt && !runtime.battle && !runtime.story &&
         !runtime.skirmish)
         close_panel(runtime);
@@ -120,7 +122,7 @@ bool chooser_event(Runtime& runtime, const MenuEvent& event) {
     if (!chooser_message(event, runtime.dragging, message))
         return false;
     if (!runtime.battle && event.kind == MenuEvent::Kind::move)
-        (void)runtime.menu->handle(event);
+        runtime.menu->point(event.x, event.y);
     runtime.chooser->input(message);
     // Load replaces the battle that received the last mouse motion.
     if (runtime.chooser->action() == Chooser::Action::load && runtime.showing_battle &&
@@ -206,6 +208,8 @@ void open_chooser(Runtime& runtime, std::string_view button) {
         session.battle_width = runtime.frame->width();
         session.battle_height = runtime.frame->height();
     }
+    if (!runtime.showing_battle && runtime.menu)
+        runtime.menu->cover();
     runtime.chooser = std::make_unique<Chooser>(*runtime.store, std::move(session), button);
     if (runtime.chooser->action() == Chooser::Action::none)
         runtime.pending.emplace_back(

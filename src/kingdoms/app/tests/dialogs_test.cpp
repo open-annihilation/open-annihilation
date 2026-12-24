@@ -2230,6 +2230,8 @@ void room_pictures_match(const fs::path& folder) {
         OA_CHECK(blinks());
         for (const auto kind : {Kind::move, Kind::press, Kind::release})
             send({kind, 140, 435});
+        // The box opens under a pointer on its Cancel, and says so once the pointer moves.
+        OA_CHECK(game.skirmish && game.menu->help_text().empty());
         send({Kind::move, 300, 408});
         if (picture.map_headings != 0) {
             const auto digest = part_digest(*game.composed, map_heading_part);
@@ -2257,6 +2259,93 @@ void room_pictures_match(const fs::path& folder) {
             send({kind, 500, 310});
         OA_CHECK(!game.requester && game.room_open());
         OA_CHECK(blinks());
+    }
+}
+
+/// One step through the menus, and the foot of the screen it leads to.
+struct FootStep {
+    const char* state{};
+    /// Where the button is; a step without one presses Escape under a resting pointer. The pointer
+    /// does not move to the place it stands at.
+    std::array<int32_t, 2> button{};
+    /// The digest of the foot in the original game's own picture after the same step.
+    uint64_t foot{};
+};
+
+constexpr std::array<int32_t, 2> escape_pressed{-1, -1};
+
+/// The help line of the menus with the ground around it, and what a box over them leaves of it.
+constexpr std::array<int32_t, 4> foot_part{172, 434, 468, 480};
+
+/// A box covers an empty help line. The word under the pointer is back when the box goes and the
+/// pointer has not moved. A screen opens with an empty line.
+constexpr FootStep foot_steps[]{
+    {"Options", {553, 434}, 0xbb7172743bcaef2e},
+    {"the main menu after Escape in Options", escape_pressed, 0x84502050bc49d230},
+    {"Options once more", {553, 434}, 0xbb7172743bcaef2e},
+    {"Options, Sound", {361, 138}, 0xbb7172743bcaef2e},
+    {"Options, Music", {284, 137}, 0xbb7172743bcaef2e},
+    {"Options, Interface", {207, 138}, 0xbb7172743bcaef2e},
+    {"Options, Visual", {434, 137}, 0xbb7172743bcaef2e},
+    {"the main menu after Cancel in Options", {140, 374}, 0x6d5c7cdcfe707495},
+    {"the skirmish room, pressed under the pointer that closed Options",
+     {140, 374},
+     0x17c087c117b60e18},
+    {"Options over the skirmish room", {500, 434}, 0x4848fd9691f2bdb5},
+    {"the skirmish room after Escape in Options", escape_pressed, 0x09fefacc9b467338},
+    {"Options over the skirmish room once more", {500, 434}, 0x4848fd9691f2bdb5},
+    {"the skirmish room after Cancel in Options", {140, 374}, 0x17c087c117b60e18},
+    {"Load over the skirmish room", {143, 434}, 0x4848fd9691f2bdb5},
+    {"the skirmish room after Escape in Load", escape_pressed, 0xf840e142f868fb23},
+    {"the main menu after the skirmish room", {78, 432}, 0x6d5c7cdcfe707495},
+    {"the list of games", {499, 257}, 0xe04d1d9d9811d07b},
+    {"the box to host", {495, 434}, 0x1c5dd295003d96f8},
+    {"the list of games after Escape in the box to host, its hint just gone",
+     escape_pressed,
+     0xe04d1d9d9811d07b},
+    {"the box to host once more", {495, 434}, 0x1c5dd295003d96f8},
+    {"the list of games after Escape in the box to host once more",
+     escape_pressed,
+     0x0ff0f2e1ae812929},
+    {"the address box", {141, 434}, 0x1c5dd295003d96f8},
+    {"the list of games after Escape in the address box", escape_pressed, 0x84b7bc7532e1f49b},
+    {"the address box once more", {141, 434}, 0x1c5dd295003d96f8},
+    {"the list of games after Cancel in the address box", {239, 291}, 0xe04d1d9d9811d07b},
+    {"the main menu after the list of games", {76, 432}, 0x6d5c7cdcfe707495},
+};
+
+/// The foot of each screen says what the original game's says from its first picture on.
+void feet_match(const fs::path& folder) {
+    Runtime game;
+    game.folder = folder;
+    game.headless = game.skip_intro = game.cinema.muted = true;
+    auto hooks = game.game_hooks();
+    if (!hooks.create(hooks.context) || !game.frame) {
+        OA_CHECK(false);
+        return;
+    }
+    bind_lan(game);
+    const auto send = [&](const MenuEvent& event) {
+        game.cinema.input.push_back(event);
+        OA_CHECK(hooks.receive_input(hooks.context));
+    };
+    for (const auto& step : foot_steps) {
+        const auto [x, y] = step.button;
+        if (step.button == escape_pressed)
+            send({Kind::key, 0, 0, menu_keys::escape});
+        else {
+            if (x != game.menu->pointer_x() || y != game.menu->pointer_y())
+                send({Kind::move, x, y});
+            send({Kind::press, x, y});
+            send({Kind::release, x, y});
+        }
+        // Closing Options leaves the pointer on Play the Machine, whose film waits for a move.
+        OA_CHECK(!game.hover.active());
+        const auto foot = part_digest(*game.composed, foot_part);
+        if (foot != step.foot)
+            std::cerr << "The foot of " << step.state << " differs: " << std::hex << foot
+                      << std::dec << '\n';
+        OA_CHECK(foot == step.foot);
     }
 }
 
@@ -3231,6 +3320,7 @@ int main(int argc, char** argv) {
     network_room(folder, false, true);
     room_pictures_match(folder);
     skirmish_pictures_match(folder);
+    feet_match(folder);
     map_box_and_war_room_match(folder);
     rejection_is_asked(folder);
     rooms_read_in_every_language(folder);

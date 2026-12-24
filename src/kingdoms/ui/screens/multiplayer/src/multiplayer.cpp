@@ -350,6 +350,26 @@ struct Screens::State {
         else if (on_dialogue())
             focus_first();
         message.clear();
+        if (screen == connection) {
+            hint_press.reset();
+            const auto place = std::exchange(covered_at, std::nullopt);
+            if (place && place == pointer_at)
+                show_help((*place)[0], (*place)[1]);
+        }
+    }
+
+    /// Shows the help of the game list's button at a place, and notes the button.
+    void show_help(int x, int y) {
+        hovered_button.clear();
+        std::string help;
+        for (const auto& w : active().children) {
+            if (w.kind != Kind::button || x < w.x || y < w.y || int64_t(x) - w.x >= w.width ||
+                int64_t(y) - w.y >= w.height)
+                continue;
+            hovered_button = w.name.text;
+            help = w.help.text.text;
+        }
+        label("HelpText", translated(help));
     }
 
     /// Lets go of a slider held when its panel closes or changes.
@@ -458,6 +478,11 @@ struct Screens::State {
     int32_t found{};
     /// The connection screen's button under the pointer, and the one pressed there.
     std::string hovered_button, held_button;
+    std::optional<std::array<int, 2>> pointer_at{}; ///< where the pointer moved to last
+    std::optional<std::array<int, 2>> hint_press{}; ///< where a press closed the hint
+    /// Where the pointer stood when a box covered the game list. Its help is back with the list
+    /// when the pointer has not moved, except after the press that closed the hint.
+    std::optional<std::array<int, 2>> covered_at{};
     HostedGame hosted{};
     frontend::FrontendBootState boot{};
     platform::Options options{};
@@ -1761,6 +1786,7 @@ bool Screens::open(std::string_view id) {
         if (s.screen != connection && !open(connection))
             return false;
         s.label("HelpText", "");
+        s.covered_at = s.pointer_at == s.hint_press ? std::nullopt : s.pointer_at;
     }
     const bool modal = id == notice_page || id == question || id == consent;
     if (modal) {
@@ -2322,6 +2348,7 @@ Action Screens::activate(std::size_t index, bool twice) {
 
 void Screens::hover(int x, int y) {
     auto& s = *state_;
+    s.pointer_at = {x, y};
     if (s.scrolling) {
         s.scrolling->move(x, y);
         s.scroll(*s.scrolling);
@@ -2359,16 +2386,7 @@ void Screens::hover(int x, int y) {
     }
     if (current() != connection)
         return;
-    s.hovered_button.clear();
-    std::string help;
-    for (const auto& w : controls()) {
-        if (w.kind != Kind::button || x < w.x || y < w.y || int64_t(x) - w.x >= w.width ||
-            int64_t(y) - w.y >= w.height)
-            continue;
-        s.hovered_button = w.name.text;
-        help = w.help.text.text;
-    }
-    s.label("HelpText", s.translated(help));
+    s.show_help(x, y);
 }
 
 Action Screens::pointer(int x, int y, bool down, bool secondary) {
@@ -2380,8 +2398,8 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
         s.scrolling.reset();
         return Action::none;
     }
-    if (down)
-        s.hint.reset();
+    if (down && std::exchange(s.hint, std::nullopt))
+        s.hint_press = {x, y};
     hover(x, y);
     s.held_button = down ? s.hovered_button : "";
     std::size_t hit = absent;

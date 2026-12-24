@@ -149,6 +149,7 @@ bool open_setup(Runtime& runtime, std::string_view name) {
         runtime.oa_screens->open_menu("battlemenusingle");
     }
     bind_setup(runtime);
+    runtime.menu->arrive(runtime.menu->pointer_x(), runtime.menu->pointer_y());
     runtime.pending.push_back("Opened " + std::string(name) + ".");
     return true;
 }
@@ -258,10 +259,12 @@ bool open_room_map(Runtime& runtime) {
     if (runtime.menu && runtime.menu->chatting())
         runtime.room_typed = runtime.menu->edit_text();
     // The host can change the map while a guest looks at it, over the same room.
-    if (!runtime.behind_dialog) {
-        if (!rest_room(runtime))
+    const bool opens = !runtime.behind_dialog;
+    if (opens) {
+        if (!rest_screen(runtime))
             return false;
         runtime.behind_dialog = runtime.composed;
+        runtime.map_box_pointer = {runtime.menu->pointer_x(), runtime.menu->pointer_y()};
     }
     make_setup(runtime);
     if (!runtime.skirmish->open(
@@ -272,6 +275,8 @@ bool open_room_map(Runtime& runtime) {
         return false;
     }
     bind_setup(runtime);
+    if (opens)
+        runtime.menu->arrive(runtime.menu->pointer_x(), runtime.menu->pointer_y());
     runtime.pending.push_back(std::string("Multiplayer screen ") + name);
     runtime.oa_screens->open_menu(name);
     return true;
@@ -531,7 +536,12 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
             if (result == setup::Outcome::accepted && before == setup::Page::choose_map)
                 if (auto error = runtime.lan->choose_map(map); !error.empty())
                     return connection_error(runtime, std::move(error));
-            return open_room(runtime);
+            if (!open_room(runtime))
+                return false;
+            const std::array pointer{runtime.menu->pointer_x(), runtime.menu->pointer_y()};
+            if (pointer != runtime.map_box_pointer)
+                runtime.menu->arrive(pointer[0], pointer[1]);
+            return true;
         }
         if (runtime.caller && result != setup::Outcome::back) {
             bind_caller(runtime);

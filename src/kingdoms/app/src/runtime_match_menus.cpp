@@ -17,6 +17,7 @@ bool open_panel(
 ) {
     drop_message(runtime);
     runtime.slider_held.reset();
+    const std::string left = runtime.panel_root.name.text;
     if (prepared) {
         // The menu has already loaded and initialized these controls.
         runtime.panel_root = std::move(*prepared);
@@ -108,7 +109,11 @@ bool open_panel(
     if (!runtime.in_multiplayer && runtime.options_installed && !runtime.binding)
         runtime.menu->enable_options();
     if (runtime.in_multiplayer) {
-        (void)runtime.menu->handle(pointer);
+        // A panel made anew where it stood keeps the help under the pointer.
+        if (same_name(left, runtime.panel_root.name.text))
+            (void)runtime.menu->handle(pointer);
+        else
+            runtime.menu->arrive(pointer.x, pointer.y);
         runtime.pending.push_back(std::string("Multiplayer screen ") + name);
     }
     runtime.oa_screens->open_menu(name);
@@ -128,11 +133,12 @@ bool open_pause(Runtime& runtime) {
             return false;
         }
     } else {
-        const auto hover = runtime.menu->hover_name();
-        runtime.pause_mode = runtime.saves                      ? runtime.saves->mode
-                             : same_name(hover, "PlayComputer") ? SaveMode::skirmish
-                             : same_name(hover, "PlayPlayer")   ? SaveMode::multiplayer
-                                                                : SaveMode::campaign;
+        // F2 previews the button under the pointer even before its first move.
+        const auto name = runtime.menu->pointed_name();
+        runtime.pause_mode = runtime.saves                     ? runtime.saves->mode
+                             : same_name(name, "PlayComputer") ? SaveMode::skirmish
+                             : same_name(name, "PlayPlayer")   ? SaveMode::multiplayer
+                                                               : SaveMode::campaign;
     }
     if (runtime.showing_battle)
         runtime.paused = std::make_unique<PausedBattle>(runtime);
@@ -141,6 +147,9 @@ bool open_pause(Runtime& runtime) {
 
 void close_panel(Runtime& runtime) {
     leave_online(runtime);
+    // A battle that has just ended may have left no menu.
+    const int32_t x = runtime.menu ? runtime.menu->pointer_x() : 0;
+    const int32_t y = runtime.menu ? runtime.menu->pointer_y() : 0;
     if (runtime.in_setup || runtime.story || runtime.in_multiplayer)
         runtime.sound->prepare_menu();
     if (runtime.in_setup || runtime.in_multiplayer || runtime.story) {
@@ -156,11 +165,9 @@ void close_panel(Runtime& runtime) {
         );
         if (runtime.options_installed)
             runtime.covered_menu->enable_options();
-        (void)runtime.covered_menu->handle(
-            {MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()}
-        );
     }
     runtime.menu = std::move(runtime.covered_menu);
+    runtime.menu->arrive(x, y);
     runtime.panel_root = oa::formats::gui::Widget{};
     runtime.oa_screens->open_menu(runtime.script.earlier_menu ? "mainmenu" : "mainmenu1");
 }

@@ -54,10 +54,13 @@ void installation_notices(Runtime& runtime, std::string_view found_from) {
         prefs::save(*request.profile, values);
 }
 
-bool rest_room(Runtime& runtime) {
-    if (!runtime.room_open() || runtime.skirmish || !runtime.menu)
+bool rest_screen(Runtime& runtime) {
+    if (runtime.showing_battle || runtime.paused || !runtime.menu)
         return true;
-    runtime.menu->rest();
+    if (runtime.room_open())
+        runtime.menu->rest();
+    else
+        runtime.menu->cover();
     return compose_menu(runtime);
 }
 
@@ -71,7 +74,7 @@ bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request)
         return false;
     if (dialog.root.children.empty())
         return true;
-    if (!rest_room(runtime))
+    if (!rest_screen(runtime))
         return false;
     const MenuEvent pointer{
         MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()
@@ -79,7 +82,7 @@ bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request)
     runtime.requester = std::move(runtime.menu);
     runtime.behind_dialog = std::move(runtime.composed);
     runtime.menu = std::make_unique<MenuInput>(dialog, runtime.requester.get());
-    runtime.menu->handle(pointer);
+    runtime.menu->arrive(pointer.x, pointer.y);
     if (!compose_menu(runtime))
         return false;
     runtime.pending.push_back("Message box " + request.name);

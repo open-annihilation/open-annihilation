@@ -239,6 +239,9 @@ struct Runtime {
     ui::screens_dialogs::Screen message_box{display};
     std::shared_ptr<MenuInput> requester{};
     std::optional<present::surface::Frame> behind_dialog{};
+    /// Where the pointer stood when the map box covered the network room, whose panel is made
+    /// anew once the box is gone.
+    std::array<int32_t, 2> map_box_pointer{};
     /// The menu's controls as window records, and what input does to them.
     std::unique_ptr<MenuPanels> panels{};
     std::shared_ptr<MenuInput> menu{};

@@ -2743,12 +2743,13 @@ void check_presentation(oa::AssetStore& store) {
     const auto cancelled = picture(launch, options + escape + close);
     OA_CHECK(region(room, 64, 61, 510, 320) == region(cancelled, 64, 61, 510, 320));
     OA_CHECK(picture(launch, proceed + escape + close) == clean);
-    OA_CHECK(
-        picture(
-            launch,
-            proceed + R"(,{"kind":"button_down","x":78,"y":432},{"kind":"button_up"})" + close
-        ) == clean
+    // The pointer stays on the button that left the room; a fresh start has it in the corner.
+    const auto left = picture(
+        launch, proceed + R"(,{"kind":"button_down","x":78,"y":432},{"kind":"button_up"})" + close
     );
+    OA_CHECK(region(left, 100, 0, 540, 480) == region(clean, 100, 0, 540, 480));
+    OA_CHECK(region(left, 0, 30, 100, 400) == region(clean, 0, 30, 100, 400));
+    OA_CHECK(region(left, 78, 432, 16, 24) != region(clean, 78, 432, 16, 24));
 
     // Use a match owner's records directly, with references that are not seat numbers.
     launch.input_events.clear();

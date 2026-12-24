@@ -492,10 +492,25 @@ class MenuInput {
     /// for a screen drawn on every frame.
     void wake_caret();
 
-    /// Hides the typed line's caret, empties the help line and lets the pressed button up, for a
-    /// panel a box is about to cover. The caret returns with `wake_caret`, the help line when
-    /// the pointer moves.
+    /// Covers the panel as `cover` does, hides the typed line's caret and lets the pressed button
+    /// up. The caret returns with `wake_caret`.
     void rest();
+
+    /// Empties the help line of a panel a box is about to cover. A panel covered already stays so.
+    void cover();
+
+    /// Gives a covered panel the pointer back once its box is gone. The help line returns at once
+    /// under a pointer that has not moved, and otherwise when it moves next. A panel no box
+    /// covered stays as it is.
+    /// @param x the pointer's place across the panel's screen
+    /// @param y its place down the screen
+    void uncover(int32_t x, int32_t y);
+
+    /// Tells a panel that has just come to the screen where the pointer stands. The control there
+    /// takes a press; its help and its film wait until the pointer moves.
+    /// @param x the pointer's place across the panel's screen
+    /// @param y its place down the screen
+    void arrive(int32_t x, int32_t y);
 
     /// Tells whether this is the battle room, whose keys write a chat line.
     [[nodiscard]] bool chatting() const noexcept;
@@ -534,8 +549,12 @@ class MenuInput {
     /// @param text current hover help
     void apply_help(formats::gui::Widget& panel, const std::string& text) const;
 
-    /// The name of the window under the pointer, empty for none.
+    /// The name of the window the desktop has marked as hovered, empty for none.
     [[nodiscard]] std::string hover_name() const;
+
+    /// Finds the window under the pointer without starting its help or movie.
+    /// @return the window's name, empty for none
+    [[nodiscard]] std::string pointed_name() const;
 
     /// The pointer's column.
     [[nodiscard]] int32_t pointer_x() const noexcept;
