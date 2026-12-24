@@ -12610,7 +12610,8 @@ int32_t picture_foot(const SpriteDraw& sprite, const SpriteArt& frame) {
 }
 
 /// Returns the lowest foot of all layers together and whether the picture
-/// covers its anchor. The ground seen through an arch cannot lift the arch.
+/// covers its anchor or the column below it. A window leaves the foot in
+/// place, but ground seen through an open arch cannot lift the arch.
 ///
 /// @param in the frame
 /// @param index one of the pictures, in WorldDrawList::sprites
@@ -12639,10 +12640,14 @@ scenery_foot(const Inputs& in, std::size_t index, std::unordered_map<const void*
         if (fresh)
             found->second = picture_foot(sprite, *art);
         lowest = std::max(lowest.value_or(found->second), found->second);
-        if (!supported && art->origin_x >= 0 && art->origin_x < art->width && art->origin_y >= 0 &&
-            art->origin_y < art->height) {
-            const auto row = static_cast<std::size_t>(art->origin_y) * art->width;
-            supported = covers(sprite, row + art->origin_x);
+        if (!supported && art->origin_x >= 0 && art->origin_x < art->width) {
+            for (int32_t row = std::max(0, art->origin_y); row < art->height; ++row) {
+                const auto first_texel = static_cast<std::size_t>(row) * art->width;
+                if (covers(sprite, first_texel + art->origin_x)) {
+                    supported = true;
+                    break;
+                }
+            }
         }
     }
     return {lowest.value_or(0), supported};

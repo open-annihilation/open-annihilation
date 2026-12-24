@@ -886,12 +886,20 @@ void scenery_keeps_to_its_picture() {
 /// picture is, and reaches from the picture's own foot.
 void shadows_stay_with_their_scenery() {
     constexpr float level = 0.1F;
-    SceneryStage slope([](int, int row) { return 100 - 3 * (row - 8); });
+    const auto downhill = [](int, int row) { return 100 - 3 * (row - 8); };
+    SceneryStage slope(downhill);
     const auto bottom = slope.box(slope.draw(0, -38, {128, 100, 128}), {128, 100, 128});
     slope.picture.origin_y = -12;
     const auto start =
         slope.box(slope.draw(0, -38, {128, 100, 128}, SceneryStage::As::shadow), {128, 100, 128});
     OA_CHECK(std::abs(bottom[3] - start[2]) < level);
+
+    // A window at the anchor leaves the solid foot against the same shadow.
+    SceneryStage window(downhill);
+    auto& picture = window.picture;
+    picture.coverage[picture.origin_y * picture.width + picture.origin_x] = 0;
+    const auto window_body = window.box(window.draw(0, -38, {128, 100, 128}), {128, 100, 128});
+    OA_CHECK(std::abs(window_body[3] - start[2]) < level);
 
     SceneryStage stage([](int, int) { return 100; });
     for (int yaw = -180; yaw < 180; yaw += 45)
