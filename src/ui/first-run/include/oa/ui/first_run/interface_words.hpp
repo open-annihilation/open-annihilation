@@ -67,6 +67,8 @@ inline constexpr std::string_view interface_words[] = {
     "Copy the game",
     "Copying Total Annihilation",
     "Copying Total Annihilation: Kingdoms",
+    "Copying {name}",
+    "{name} is ready",
     "From {place}…",
     "GAME CONTENT",
     "Game Content",

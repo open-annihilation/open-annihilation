@@ -1643,6 +1643,8 @@ struct CopyWork {
     std::string_view title{};       ///< the step's title; empty for Total Annihilation's
     std::string_view ready_title{}; ///< its title once the copy is checked; empty as above
     std::string_view destination{}; ///< where the copies go; empty for Total Annihilation's
+    /// Short game name when the full title is too wide.
+    std::string_view compact_name{};
 };
 
 /// One row for each part the chosen place holds, in the order it is copied.
@@ -3195,6 +3197,7 @@ void begin_copy(
         job.view.title = work.title;
     if (!work.ready_title.empty())
         job.view.ready_title = work.ready_title;
+    job.view.compact_name = work.compact_name;
     if (!work.destination.empty())
         job.view.destination = work.destination;
     job.view.from = path_to_utf8(place.path.filename());
@@ -3370,6 +3373,7 @@ bool setup_begin_kingdoms_copy(const fs::path& user_folder, const first_run::Gam
     CopyWork work;
     work.title = "Copying Total Annihilation: Kingdoms";
     work.ready_title = "Total Annihilation: Kingdoms is ready";
+    work.compact_name = "TA: Kingdoms";
     work.destination = "To Documents › Open Annihilation › Kingdoms";
     work.part_name = [](std::string_view id) {
         return std::string(languages::interface_text(game_files::kingdoms_part_name(id)));

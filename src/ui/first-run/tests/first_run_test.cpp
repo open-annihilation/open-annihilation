@@ -1102,6 +1102,18 @@ void the_copy_stands_still() {
         const int32_t late = moving_part(first_run::lay_out(session, frame, nullptr));
         OA_CHECK(early >= 0 && late > early);
 
+        // Even a redraw during a pause must leave the bar where it stopped.
+        copy.paused = true;
+        first_run::tick(session, 300);
+        const auto held = first_run::lay_out(session, frame, nullptr);
+        OA_CHECK(shows_line(held, "Paused"));
+        OA_CHECK(!first_run::moves_by_itself(session));
+        OA_CHECK(moving_part(held) == late);
+        copy.paused = false;
+        OA_CHECK(first_run::moves_by_itself(session));
+        first_run::tick(session, 200);
+        OA_CHECK(moving_part(first_run::lay_out(session, frame, nullptr)) > late);
+
         copy.opening = false;
         copy.overall = "94.9 MB of 303 MB · 31%";
         copy.done = 313;

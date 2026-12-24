@@ -189,6 +189,18 @@ void kingdoms_is_copied_on_the_setup_steps() {
     OA_CHECK(view.title == "Copying Total Annihilation: Kingdoms");
     OA_CHECK(view.destination == "To Documents › Open Annihilation › Kingdoms");
     OA_CHECK(view.ready_title == "Total Annihilation: Kingdoms is ready");
+    // The wide classic face needs the short game name at Compact.
+    first_run::Session session;
+    session.model.step = first_run::Step::copying;
+    session.model.copy = view;
+    const auto compact = first_run::setup_frame(640, 480, 100, true);
+    const auto wide = first_run::setup_frame(1280, 720, 100, true);
+    OA_CHECK(first_run::lay_out(session, compact, nullptr).title_text == "TA: Kingdoms is ready");
+    OA_CHECK(first_run::lay_out(session, wide, nullptr).title_text == view.ready_title);
+    session.model.copy.checked = false;
+    session.model.copy.running = true;
+    OA_CHECK(first_run::lay_out(session, compact, nullptr).title_text == "Copying TA: Kingdoms");
+    OA_CHECK(first_run::lay_out(session, wide, nullptr).title_text == view.title);
     // The bytes are all there; what the check found is the rows' to say.
     OA_CHECK(view.from == "Total Annihilation Kingdoms" && view.overall == "38 bytes copied");
     OA_CHECK(view.done == view.whole && view.whole == 1000);

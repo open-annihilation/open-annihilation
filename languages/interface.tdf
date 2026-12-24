@@ -19405,6 +19405,14 @@
 	it=Copia di Total Annihilation: Kingdoms;
 	}
 
+[Copying {name}]
+	{
+	de={name} wird kopiert;
+	fr=Copie de {name};
+	es=Copiando {name};
+	it=Copia di {name};
+	}
+
 [Nothing is installed and your files are not changed.]
 	{
 	de=Es wird nichts installiert und deine Dateien bleiben unverändert.;

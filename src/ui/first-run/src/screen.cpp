@@ -2464,8 +2464,7 @@ struct CopyLines {
 /// @return the lines, in the language in use
 CopyLines copy_lines(const CopyView& copy) {
     CopyLines lines;
-    lines.overall =
-        copy.opening ? filled("Opening {place}…", {{"place", copy.from}}) : copy.overall;
+    lines.overall = copy_progress_text(copy);
     if (copy.games > 1)
         lines.turn = filled(
             "Game {n} of {count}",
@@ -2699,8 +2698,15 @@ void lay_copying(
     if (!copy.from.empty())
         subtitle = filled("From {place}…", {{"place", copy.from}}) + " ";
     subtitle += show("OA copies the game once. The installation is left as it is.");
-    int32_t row =
-        add_title(scene, fonts, band, show(copy.checked ? copy.ready_title : copy.title), subtitle);
+    const bool short_title = frame.size_class == kit::SizeClass::compact &&
+                             (fonts == nullptr || !kit::modern_look(*fonts)) &&
+                             !copy.compact_name.empty();
+    std::string title = short_title ? filled(
+                                          copy.checked ? "{name} is ready" : "Copying {name}",
+                                          {{"name", show(copy.compact_name)}}
+                                      )
+                                    : show(copy.checked ? copy.ready_title : copy.title);
+    int32_t row = add_title(scene, fonts, band, std::move(title), subtitle);
     row += 8;
     const CopyLines lines = copy_lines(copy);
     const int32_t turn_width = std::min(room_for(fonts, lines.turn), column / 2);
@@ -3533,13 +3539,21 @@ std::string size_words(uint64_t bytes) {
     return game_files::size_text(bytes, true);
 }
 
+std::string copy_progress_text(const CopyView& copy) {
+    if (copy.opening || (copy.running && copy.overall.empty()))
+        return filled("Opening {place}…", {{"place", copy.from}});
+    return copy.overall;
+}
+
 bool moves_by_itself(const Session& session) noexcept {
-    return session.model.step == Step::copying && session.model.copy.opening;
+    const CopyView& copy = session.model.copy;
+    return session.model.step == Step::copying && copy.opening && !copy.paused;
 }
 
 void tick(Session& session, uint32_t dt_ms) noexcept {
     kit::carousel_tick(session.carousel, dt_ms);
-    session.pulse_ms += dt_ms;
+    if (session.model.step != Step::copying || moves_by_itself(session))
+        session.pulse_ms += dt_ms;
     if (session.model.step != Step::copying || session.copy_continue_stopped)
         return;
     const CopyView& copy = session.model.copy;

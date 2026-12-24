@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <optional>
 #include <span>
+#include <vector>
 
 struct SDL_Window;
 
@@ -55,6 +56,17 @@ managed_content_of(GameId game, const std::filesystem::path& user_folder, const 
 /// @param[in,out] dialog the dialog
 /// @param content what it lists
 void fill_game_content(oa::ui::engine_settings::Dialog& dialog, const ManagedContent& content);
+
+/// Writes the copy's progress or check result onto the rows of Game Content.
+///
+/// @param[in,out] dialog the open dialog
+/// @param view the current state of the copy
+/// @param before the rows before the copy began
+void paint_game_content_copy(
+    oa::ui::engine_settings::Dialog& dialog,
+    const oa::ui::first_run::CopyView& view,
+    const std::vector<oa::ui::engine_settings::GameContentRow>& before
+);
 
 /// Brings the rows up to date with the check and the copy.
 ///

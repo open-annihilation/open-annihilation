@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -177,9 +178,49 @@ void the_page_names_the_folder_in_play() {
     fs::remove_all(root);
 }
 
+/// The first part offers Cancel while the place opens. A byte count waits
+/// until the copy can say how many bytes it has to copy.
+void the_copy_names_the_place_it_opens() {
+    namespace first_run = oa::ui::first_run;
+    settings::Dialog dialog;
+    std::vector<settings::GameContentRow> before(2);
+    before[0].id = "totala";
+    before[1].id = "music";
+    first_run::CopyView view;
+    view.from = "totala.dmg";
+    view.running = true;
+    view.opening = true;
+    view.bundles.resize(2);
+    view.bundles[0].id = "totala";
+    view.bundles[1].id = "music";
+    paint_game_content_copy(dialog, view, before);
+    const auto& rows = dialog.game_content;
+    OA_CHECK(rows.size() == 2);
+    if (rows.size() != 2)
+        return;
+    OA_CHECK(rows[0].copying && !rows[1].copying);
+    OA_CHECK(rows[0].check == "Opening totala.dmg…");
+    OA_CHECK(rows[0].bar_done == -1);
+
+    view.opening = false;
+    view.bundles[1].phase = first_run::CopyPhase::copying;
+    paint_game_content_copy(dialog, view, before);
+    OA_CHECK(!rows[0].copying && rows[1].copying);
+    OA_CHECK(rows[1].check == "Opening totala.dmg…");
+    OA_CHECK(rows[1].bar_done == -1);
+
+    view.overall = "94.9 MB of 303 MB · 31%";
+    view.done = 313;
+    view.whole = 1000;
+    paint_game_content_copy(dialog, view, before);
+    OA_CHECK(rows[1].check == "94.9 MB of 303 MB · 31%");
+    OA_CHECK(rows[1].bar_done == 313 && rows[1].bar_whole == 1000);
+}
+
 } // namespace
 
 int main() {
+    the_copy_names_the_place_it_opens();
     a_bundle_the_game_plays_is_installed();
     the_page_names_the_folder_in_play();
     return oa::test::check_exit_status();

@@ -291,6 +291,8 @@ struct CopyView {
     std::string title{"Copying Total Annihilation"};
     /// The step's title once the copy is checked, a catalogue text.
     std::string ready_title{"Total Annihilation is ready"};
+    /// The short game name for a wide title in the classic look at Compact.
+    std::string compact_name{};
     /// Where the copies go, a catalogue text.
     std::string destination{"To Games and Expansions in Documents › Open Annihilation"};
     int32_t game{1};         ///< which of the games copied one after the other this is, from 1
@@ -692,6 +694,12 @@ lay_out(const Session& session, const kit::Frame& frame, const kit::Fonts* fonts
 /// @param bytes the size
 /// @return the words, in the language in use
 [[nodiscard]] std::string size_words(uint64_t bytes);
+
+/// Names the place being opened until the copy can report its progress.
+///
+/// @param copy the current copy
+/// @return the line in the language in use
+[[nodiscard]] std::string copy_progress_text(const CopyView& copy);
 
 /// Tells whether the step on screen moves with nothing pressed, as the bar
 /// does while a copy opens its place. The host then draws it each frame.

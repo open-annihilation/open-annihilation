@@ -441,7 +441,8 @@ int find_copy_bundle(
         if (bundle.id == row.id)
             own = index;
         else if (
-            (bundle.phase == CopyPhase::copying || bundle.phase == CopyPhase::differ) &&
+            ((view.opening && index == 0) || bundle.phase == CopyPhase::copying ||
+             bundle.phase == CopyPhase::differ) &&
             std::ranges::find(rows, bundle.id, &settings::GameContentRow::id) == rows.end()
         )
             part = index;
@@ -449,9 +450,9 @@ int find_copy_bundle(
     return part >= 0 && &row == &rows.front() ? part : own;
 }
 
-/// Writes a copy's progress, its check, or "Copied" after a check that was
-/// stopped once the bytes had landed.
-void paint_copy(
+} // namespace
+
+void paint_game_content_copy(
     settings::Dialog& dialog,
     const oa::ui::first_run::CopyView& view,
     const std::vector<settings::GameContentRow>& before
@@ -500,16 +501,21 @@ void paint_copy(
             row.warn = !view.verdict.empty();
             continue;
         }
-        if (bundle.phase != oa::ui::first_run::CopyPhase::copying)
+        // The first part takes Cancel until the copy names the part it is reading.
+        if (view.opening ? index != 0 : bundle.phase != oa::ui::first_run::CopyPhase::copying)
             continue;
         row.copying = true;
         row.warn = false;
+        row.check = oa::ui::first_run::copy_progress_text(view);
+        if (view.opening || view.overall.empty())
+            continue;
         // The bar counts what the line over it counts, the whole copy.
         row.bar_done = view.done;
         row.bar_whole = view.whole > 0 ? view.whole : 1;
-        row.check = view.overall.empty() ? setup_copy_line(0, 0) : view.overall;
     }
 }
+
+namespace {
 
 /// True when two row lists would draw differently.
 bool content_rows_differ(
@@ -628,7 +634,7 @@ bool refresh_game_content_rows(settings::Dialog& dialog, std::optional<ContentCh
                 std::ignore = settings::set_folder_notice(dialog, view.verdict);
             dialog.game_content = watch.before;
         } else {
-            paint_copy(dialog, view, watch.before);
+            paint_game_content_copy(dialog, view, watch.before);
         }
         if (!view.running && !view.hashing) {
             const bool resume = cancelled_bytes && rows_checking(watch.before);
