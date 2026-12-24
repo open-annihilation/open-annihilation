@@ -2294,6 +2294,20 @@ void check_copy_of_a_game() {
     OA_CHECK(shows_line(scene, copy.verdict));
     OA_CHECK(footer_of(scene).next == "Choose another place" && footer_of(scene).next_enabled);
     OA_CHECK(press(session, frame, first_run::next_id).ask == first_run::Ask::cancel_copy);
+
+    // A reason longer than the column takes the lines it needs.
+    copy.verdict = "There is not enough free space to copy the game into Open Annihilation. Free "
+                   "some space and start the game again.";
+    scene = first_run::lay_out(session, frame, nullptr);
+    std::string reason;
+    for (const oa::ui::kit::Item& item : scene.list.items) {
+        if (item.role != oa::ui::kit::Role::text ||
+            copy.verdict.find(item.text) == std::string::npos)
+            continue;
+        OA_CHECK(oa::ui::kit::estimated_width(item.text) <= item.rect.width);
+        reason += (reason.empty() ? "" : " ") + item.text;
+    }
+    OA_CHECK(reason == copy.verdict);
     copy.checked = true;
     OA_CHECK(!first_run::copy_failed(copy));
 }

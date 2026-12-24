@@ -42,13 +42,24 @@ using paint::Painter;
 using paint::Rgba;
 using paint::Spot;
 
-/// The header bar's fill, a little darker than the screen behind it.
-constexpr gf::Colour header_colour{0x14, 0x16, 0x12};
-/// A banner's fill and outline: the panel warmed towards amber.
-constexpr gf::Colour banner_fill_colour{0x21, 0x1f, 0x16};
-constexpr gf::Colour banner_outline_colour{0x5a, 0x4a, 0x26};
-/// A progress bar's track, darker than the background.
-constexpr gf::Colour track_colour{0x0b, 0x0c, 0x09};
+/// The fills the screen has of its own, under text of the colour set being drawn.
+struct BarColours {
+    gf::Colour header{};         ///< the header bar, a little darker than the screen behind it
+    gf::Colour banner{};         ///< a banner: the panel warmed towards amber
+    gf::Colour banner_outline{}; ///< a banner's outline
+    gf::Colour track{};          ///< a progress bar's track, darker than the background
+};
+
+/// Returns the bars' fills in the active colour set. Total Annihilation has its own; any other
+/// set's text is read on that set's bars, as in the settings dialog.
+///
+/// @return the fills
+BarColours bar_colours() noexcept {
+    if (kit::active_tone_set() == kit::ToneSet::total_annihilation)
+        return {{0x14, 0x16, 0x12}, {0x21, 0x1f, 0x16}, {0x5a, 0x4a, 0x26}, {0x0b, 0x0c, 0x09}};
+    return {kit::colour::band, kit::colour::list, gf::line_colour, kit::colour::well};
+}
+
 /// Corners of buttons, cards, rows and banners, in points.
 constexpr float corner_points = 2.0F;
 /// Corners of sheets, in points.
@@ -295,7 +306,7 @@ class LayoutPainter {
         const Area area = area_of(item.rect);
         switch (item.role) {
         case kit::Role::header_bar:
-            painter_.fill_rect(box_of(item.rect), game_files_rgba(header_colour));
+            painter_.fill_rect(box_of(item.rect), game_files_rgba(bar_colours().header));
             painter_.fill_rect(
                 Box{item.rect.x,
                     item.rect.y + item.rect.height - whole_px(hairline_points),
@@ -307,7 +318,7 @@ class LayoutPainter {
             return;
         case kit::Role::footer_band:
             // The folder chooser's footer. The Game files screen lays out no band of this role.
-            painter_.fill_rect(box_of(item.rect), game_files_rgba(header_colour));
+            painter_.fill_rect(box_of(item.rect), game_files_rgba(bar_colours().header));
             painter_.fill_rect(
                 Box{item.rect.x, item.rect.y, item.rect.width, whole_px(hairline_points)},
                 game_files_rgba(gf::line_colour)
@@ -357,7 +368,7 @@ class LayoutPainter {
             paint_button(item, area);
             return;
         case kit::Role::progress_track:
-            painter_.fill_rect(box_of(item.rect), game_files_rgba(track_colour));
+            painter_.fill_rect(box_of(item.rect), game_files_rgba(bar_colours().track));
             painter_.outline_rect(
                 box_of(item.rect), whole_px(hairline_points), game_files_rgba(gf::line_colour)
             );
@@ -490,9 +501,11 @@ class LayoutPainter {
     /// @param area its box
     void paint_banner(const kit::Item& item, Area area) {
         const Rgba accent = game_files_rgba(item.colour);
-        painter_.fill_rect(box_of(item.rect), game_files_rgba(banner_fill_colour));
+        painter_.fill_rect(box_of(item.rect), game_files_rgba(bar_colours().banner));
         painter_.outline_rect(
-            box_of(item.rect), whole_px(hairline_points), game_files_rgba(banner_outline_colour)
+            box_of(item.rect),
+            whole_px(hairline_points),
+            game_files_rgba(bar_colours().banner_outline)
         );
         painter_.fill_rect(
             Box{item.rect.x, item.rect.y, whole_px(banner_bar_points), item.rect.height}, accent
@@ -657,7 +670,7 @@ class LayoutPainter {
     /// @param item the bar
     /// @param area its box
     void paint_busy(const kit::Item& item, Area area) {
-        painter_.fill_rect(box_of(item.rect), game_files_rgba(track_colour));
+        painter_.fill_rect(box_of(item.rect), game_files_rgba(bar_colours().track));
         const Box kept = painter_.clip();
         painter_.set_clip(paint::intersect(kept, box_of(item.rect)));
         const float spacing = std::max(px(busy_stripe_spacing_points), 4.0F);

@@ -29,7 +29,6 @@
 #include "oa/ui/folder_chooser.hpp"
 #include "oa/ui/game_files.hpp"
 #include "oa/ui/kit/text.hpp"
-#include "oa/ui/kit/theme.hpp"
 #include "oa/ui/pad_controls.hpp"
 
 #include <algorithm>
@@ -309,14 +308,14 @@ class ChooserScreen {
     /// @param window the game's window
     /// @param renderer its renderer
     /// @param needed why there is no folder, and the folders found
-    /// @param ask the game a place to copy from is asked for, which outlives this; null to play
+    /// @param ask the game a place is asked for, which outlives this; null: Total Annihilation's
     ChooserScreen(
         const Options& options,
         RendererHost* host,
         SDL_Window* window,
         SDL_Renderer* renderer,
         const GameFilesNeeded& needed,
-        const CopyPlaceAsk* ask = nullptr
+        const PlaceAsk* ask = nullptr
     )
         : options_(options), host_(host), window_(window), renderer_(renderer), needed_(needed),
           ask_(ask), render_state_(renderer), frame_(renderer, "the folder chooser") {}
@@ -343,7 +342,7 @@ class ChooserScreen {
         return kept_;
     }
 
-    /// Runs the chooser until a place to copy from is chosen, or the player leaves.
+    /// Runs the chooser until a place that will do is chosen, or the player leaves.
     ///
     /// @return the place; empty when the player left
     fs::path run_for_place() {
@@ -985,8 +984,7 @@ class ChooserScreen {
                 finish(true);
                 return;
             }
-            model_.notice =
-                tr("The game cannot be copied from this place:") + "\n" + path_to_utf8(folder);
+            model_.notice = tr(ask_->refusal) + "\n" + path_to_utf8(folder);
             stale_ = true;
             dirty_ = true;
             return;
@@ -1203,7 +1201,8 @@ class ChooserScreen {
             row.shown.bundles = account.bundles;
             row.shown.directory = directory;
             row.shown.recognised = account.recognised;
-            row.shown.choosable = account.choosable || (file && ask_ != nullptr && package(path));
+            row.shown.choosable =
+                account.choosable || (file && ask_ != nullptr && ask_->files && package(path));
             if (file && size > 0)
                 row.shown.size_label = view::size_text(size);
             listed_.push_back(std::move(row));
@@ -1337,15 +1336,15 @@ class ChooserScreen {
 
     /// The family the text is drawn in: Barlow in the modern look (game_files_text_family).
     text_font::Family text_family_{text_font::Family::sans};
-    const Options& options_;    ///< the parsed command line
-    RendererHost* host_{};      ///< what made the renderer; may be null
-    SDL_Window* window_{};      ///< the game's window
-    SDL_Renderer* renderer_{};  ///< its renderer
-    GameFilesNeeded needed_{};  ///< why there is no folder, and the folders found
-    const CopyPlaceAsk* ask_{}; ///< the game a place to copy from is asked for; null to play
-    fs::path place_{};          ///< the place chosen to copy from
-    RenderState render_state_;  ///< the renderer's state to put back
-    WindowFrame frame_;         ///< the frame shown on the window
+    const Options& options_;   ///< the parsed command line
+    RendererHost* host_{};     ///< what made the renderer; may be null
+    SDL_Window* window_{};     ///< the game's window
+    SDL_Renderer* renderer_{}; ///< its renderer
+    GameFilesNeeded needed_{}; ///< why there is no folder, and the folders found
+    const PlaceAsk* ask_{};    ///< the game a place is asked for; null: Total Annihilation's folder
+    fs::path place_{};         ///< the place chosen
+    RenderState render_state_; ///< the renderer's state to put back
+    WindowFrame frame_;        ///< the frame shown on the window
     std::unique_ptr<text_font::FontStack> fonts_{}; ///< the bundled fonts, when open
     chooser::Model model_{};                        ///< what the chooser shows
     chooser::UiState ui_{};                         ///< what the chooser keeps between frames
@@ -1396,7 +1395,7 @@ class ChooserScreen {
         const fs::path& desktop_picture,
         const fs::path& deck_picture,
         const fs::path& phone_picture,
-        const CopyPlaceAsk& ask
+        const PlaceAsk& ask
     ) {
         const fs::path root = !options_.user_folder || options_.user_folder->empty()
                                   ? fs::temp_directory_path() / "oa-folder-chooser-scene"
@@ -1566,7 +1565,7 @@ bool run_folder_chooser_key_check(
     const Options& options,
     const FolderChooserDisplayHooks& display,
     const fs::path& picture,
-    const CopyPlaceAsk& ask
+    const PlaceAsk& ask
 ) {
     SDL_Window* window = display.window != nullptr ? display.window(display.context) : nullptr;
     SDL_Renderer* renderer = window != nullptr && display.renderer != nullptr
@@ -1616,13 +1615,10 @@ bool run_folder_chooser_text_fit(
     return screen.paint_scratch_home(scene_root);
 }
 
-fs::path
-run_copy_place_chooser(const Options& options, SDL_Window* window, const CopyPlaceAsk& ask) {
+fs::path run_place_chooser(const Options& options, SDL_Window* window, const PlaceAsk& ask) {
     SDL_Renderer* renderer = window != nullptr ? SDL_GetRenderer(window) : nullptr;
     if (renderer == nullptr)
         return {};
-    // The locator's bars are dark in every tone set, and Kingdoms' dark text is lost on them.
-    const kit::ToneSetGuard tones(kit::ToneSet::total_annihilation);
     return ChooserScreen(options, nullptr, window, renderer, GameFilesNeeded{}, &ask)
         .run_for_place();
 }

@@ -19,11 +19,13 @@ namespace oa::app {
 
 class RendererHost;
 
-/// A place to copy a game from, as the chooser asks for it.
-struct CopyPlaceAsk {
-    std::string_view game{};   ///< the game's id in the content table
-    std::string_view wanted{}; ///< what to choose, a catalogue text
-    /// Tells whether the game can be copied from a folder, an application or a file.
+/// A place of a game, to copy it from or to play it there, as the chooser asks for it.
+struct PlaceAsk {
+    std::string_view game{};    ///< the game's id in the content table
+    std::string_view wanted{};  ///< what to choose, a catalogue text
+    std::string_view refusal{}; ///< said over a place that is refused, a catalogue text
+    bool files{};               ///< a disk image or an installer will do, not only a folder
+    /// Tells whether the game can be copied from a place, or played there.
     std::function<bool(const std::filesystem::path&)> accepts{};
 };
 
@@ -62,15 +64,15 @@ bool run_folder_chooser_until_resolved(
     std::optional<GameDirectory>& game_directory
 );
 
-/// Shows the chooser for a place to copy a game from: a folder, or a file it can be read out
-/// of. A place the game cannot be copied from is said, and the chooser stays.
+/// Shows the chooser for a place of a game: a folder, or a file it can be read out of when the
+/// question takes one. A place that will not do is said, and the chooser stays.
 ///
 /// @param options the parsed command line
 /// @param window the window it is shown on
 /// @param ask the game, and which places hold it
 /// @return the place; empty after a cancel. A closed window's event is given back to the caller
 [[nodiscard]] std::filesystem::path
-run_copy_place_chooser(const Options& options, SDL_Window* window, const CopyPlaceAsk& ask);
+run_place_chooser(const Options& options, SDL_Window* window, const PlaceAsk& ask);
 
 /// Builds a scratch home (Desktop, Documents, Downloads and a sparse Total Annihilation
 /// next to a sparse Windows installer), opens the locator on that home's Games folder
@@ -88,7 +90,7 @@ bool run_folder_chooser_key_check(
     const Options& options,
     const FolderChooserDisplayHooks& display,
     const std::filesystem::path& picture,
-    const CopyPlaceAsk& ask
+    const PlaceAsk& ask
 );
 
 /// Paints the locator once for the text-fit check (--check-text-fit) over a scratch home

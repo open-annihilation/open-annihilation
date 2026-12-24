@@ -278,7 +278,7 @@ void leave_out_full_install(GameFolders& folders, GameId game, std::filesystem::
 /// @param game the game
 /// @param player the player's own folder, never such a place
 /// @return the game, what to choose, and a test that a place holds the game
-[[nodiscard]] CopyPlaceAsk copy_place_ask(GameId game, std::filesystem::path player);
+[[nodiscard]] PlaceAsk copy_place_ask(GameId game, std::filesystem::path player);
 
 /// Keeps a folder as the one a game is played from.
 ///

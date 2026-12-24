@@ -2200,14 +2200,17 @@ void lay_copying(
     kit::add_progress(scene.list, {left, row, column, 8}, copy.done, copy.whole);
     row += 12;
     if ((copy.checked || copy_failed(copy)) && !copy.verdict.empty()) {
-        add_text(
+        // Why a copy failed can take more than one line.
+        row = add_paragraph(
             scene.list,
-            {left, row, column, kit::compact_metrics.regular_line},
+            fonts,
+            left,
+            row,
+            column,
             copy.verdict,
             kit::FontRole::regular,
             kit::colour::text
         );
-        row += kit::compact_metrics.regular_line;
     }
     row += 8;
 

@@ -13141,6 +13141,102 @@
 	it=non è stato possibile aggiornare il registro dei file;
 	}
 
+[The disk image could not be read]
+	{
+	de=Das Disk-Image konnte nicht gelesen werden;
+	fr=L'image disque n'a pas pu être lue;
+	es=No se pudo leer la imagen de disco;
+	it=Non è stato possibile leggere l'immagine disco;
+	}
+
+[This file is not the disk image for older Macs]
+	{
+	de=Diese Datei ist nicht das Disk-Image für ältere Macs;
+	fr=Ce fichier n'est pas l'image disque pour les anciens Mac;
+	es=Este archivo no es la imagen de disco para los Mac antiguos;
+	it=Questo file non è l'immagine disco per i Mac meno recenti;
+	}
+
+[This disk image does not contain the game files]
+	{
+	de=Dieses Disk-Image enthält die Spieldateien nicht;
+	fr=Cette image disque ne contient pas les fichiers du jeu;
+	es=Esta imagen de disco no contiene los archivos del juego;
+	it=Questa immagine disco non contiene i file del gioco;
+	}
+
+[The file could not be found]
+	{
+	de=Die Datei wurde nicht gefunden;
+	fr=Le fichier est introuvable;
+	es=No se encontró el archivo;
+	it=Il file non è stato trovato;
+	}
+
+[The file could not be read]
+	{
+	de=Die Datei konnte nicht gelesen werden;
+	fr=Le fichier n'a pas pu être lu;
+	es=No se pudo leer el archivo;
+	it=Non è stato possibile leggere il file;
+	}
+
+[The copy could not be read]
+	{
+	de=Die Kopie konnte nicht gelesen werden;
+	fr=La copie n'a pas pu être lue;
+	es=No se pudo leer la copia;
+	it=Non è stato possibile leggere la copia;
+	}
+
+[The copy could not be written]
+	{
+	de=Die Kopie konnte nicht geschrieben werden;
+	fr=La copie n'a pas pu être écrite;
+	es=No se pudo escribir la copia;
+	it=Non è stato possibile scrivere la copia;
+	}
+
+[The copy could not be stored]
+	{
+	de=Die Kopie konnte nicht gespeichert werden;
+	fr=La copie n'a pas pu être enregistrée;
+	es=No se pudo guardar la copia;
+	it=Non è stato possibile salvare la copia;
+	}
+
+[The disk filled while the game was copied]
+	{
+	de=Der Datenträger wurde voll, während das Spiel kopiert wurde;
+	fr=Le disque s'est rempli pendant la copie du jeu;
+	es=El disco se llenó mientras se copiaba el juego;
+	it=Il disco si è riempito durante la copia del gioco;
+	}
+
+[the installer could not be read]
+	{
+	de=das Installationsprogramm konnte nicht gelesen werden;
+	fr=l'installateur n'a pas pu être lu;
+	es=no se pudo leer el instalador;
+	it=non è stato possibile leggere il programma di installazione;
+	}
+
+[this file is not the recognised macOS installer]
+	{
+	de=diese Datei ist nicht das bekannte Installationsprogramm für macOS;
+	fr=ce fichier n'est pas l'installateur macOS reconnu;
+	es=este archivo no es el instalador para macOS reconocido;
+	it=questo file non è il programma di installazione per macOS riconosciuto;
+	}
+
+[This installer is not recognised.]
+	{
+	de=Dieses Installationsprogramm ist nicht bekannt.;
+	fr=Cet installateur n'est pas reconnu.;
+	es=Este instalador no se reconoce.;
+	it=Questo programma di installazione non è riconosciuto.;
+	}
+
 [The game could not be copied.]
 	{
 	de=Das Spiel konnte nicht kopiert werden.;

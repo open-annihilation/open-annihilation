@@ -224,16 +224,23 @@ void kingdoms_is_copied_on_the_setup_steps() {
 /// The place the chooser in the game's window is told to answer with.
 fs::path place_answered;
 
-/// Locates a place to copy a game from where no folder dialog opens, as in Steam's Game Mode.
-Located locate_without_dialog(GameId game, const LocateRequest& request, const fs::path& place) {
+/// What the chooser was last asked for.
+PlaceAsk place_asked;
+
+/// Locates a game where no folder dialog opens, as in Steam's Game Mode.
+Located locate_without_dialog(
+    GameId game, LocateFor why, const LocateRequest& request, const fs::path& place
+) {
     SDL_setenv_unsafe("SteamGamepadUI", "1", 1);
     place_answered = place;
-    answer_copy_place = [](const CopyPlaceAsk& ask) {
-        OA_CHECK(!ask.wanted.empty());
+    place_asked = {};
+    answer_place = [](const PlaceAsk& ask) {
+        place_asked = ask;
+        OA_CHECK(!ask.wanted.empty() && !ask.refusal.empty());
         return ask.accepts(place_answered) ? place_answered : fs::path{};
     };
-    Located found = locate_game(game, LocateFor::copy, request);
-    answer_copy_place = nullptr;
+    Located found = locate_game(game, why, request);
+    answer_place = nullptr;
     SDL_unsetenv_unsafe("SteamGamepadUI");
     return found;
 }
@@ -270,9 +277,10 @@ void another_place_is_located_without_a_dialog() {
         const LocateRequest request{
             .options = &options, .window = window, .player = player, .offer = &offer
         };
-        OA_CHECK(!locate_without_dialog(game, request, root / other).added);
+        OA_CHECK(!locate_without_dialog(game, LocateFor::copy, request, root / other).added);
         OA_CHECK(offer.sources.empty());
-        OA_CHECK(locate_without_dialog(game, request, root / own).added);
+        OA_CHECK(locate_without_dialog(game, LocateFor::copy, request, root / own).added);
+        OA_CHECK(place_asked.files);
         OA_CHECK(offer.sources.size() == 1 && first_run::offer_ready(offer));
         if (offer.sources.size() != 1)
             return;
@@ -286,6 +294,15 @@ void another_place_is_located_without_a_dialog() {
         setup_stop_join();
     };
     write_file(root / "none" / "readme.txt", "no game");
+    // To play Kingdoms where it is, the same chooser takes its folder and no installer.
+    const LocateRequest in_place{.options = &options, .window = window, .player = player};
+    const auto play = [&](const char* place) {
+        return locate_without_dialog(GameId::kingdoms, LocateFor::play, in_place, root / place);
+    };
+    OA_CHECK(play("TAK").folder == root / "TAK");
+    OA_CHECK(place_asked.game == "kingdoms" && !place_asked.files);
+    const Located refused = play("none");
+    OA_CHECK(refused.folder.empty() && refused.problem.empty());
     locate(GameId::totala, "TA", "TAK", "Pas de copie : dossier illisible.");
     locate(GameId::kingdoms, "TAK", "none", "Rien ici.");
     fs::remove_all(root);

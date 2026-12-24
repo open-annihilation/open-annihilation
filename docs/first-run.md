@@ -190,8 +190,10 @@ Over the rows are the ways to set the game up:
 - **Locate…** asks for the folder the game is installed in, and plays it
   from there. The line under the ways names the folder. A folder that does
   not hold the game is refused, and the line says why. Closing the folder
-  dialog changes nothing. The located folder is kept, and the setup does
-  not ask again while it is the folder in use and still holds the game.
+  dialog changes nothing. Where no folder dialog opens, the built-in locator
+  opens in the window, as for **Locate another…**, and takes a folder. The
+  located folder is kept, and the setup does not ask again while it is the
+  folder in use and still holds the game.
 - **Copy from a disc or installer** copies the game into Documents › Open
   Annihilation, and lists the places found, as above, for either game.
   Kingdoms is copied from a folder of the game, on this machine or on a

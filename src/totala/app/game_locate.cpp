@@ -202,8 +202,19 @@ fs::path choose_totala(const LocateRequest& request) {
     return chosen->installation;
 }
 
-/// Kingdoms' folder comes from Game files, which copies it or takes it in place.
+/// Kingdoms' folder is chosen in the locator on the desktop. On a device it comes from Game
+/// files, which copies it or takes it in place.
 fs::path choose_kingdoms(const LocateRequest& request) {
+    if (!game_files_import_offered(game_files_hooks())) {
+        const GameRow& row = game_row(GameId::kingdoms);
+        const PlaceAsk ask{
+            .game = row.token,
+            .wanted = "Choose the Kingdoms folder that holds data.hpi.",
+            .refusal = row.refusal,
+            .accepts = row.present
+        };
+        return run_place_chooser(*request.options, request.window, ask);
+    }
     game_files::LocatedInstall selected;
     if (!ask_game_files(request, game_files::kingdoms_copy_folder(request.player), &selected))
         return {};
@@ -333,11 +344,13 @@ bool every_game_installed(const GameFolders& folders) noexcept {
     return true;
 }
 
-CopyPlaceAsk copy_place_ask(GameId game, fs::path player) {
+PlaceAsk copy_place_ask(GameId game, fs::path player) {
     const GameRow& row = game_row(game);
     return {
         .game = row.token,
         .wanted = row.copy_wanted,
+        .refusal = "The game cannot be copied from this place:",
+        .files = true,
         .accepts = [&row, player = std::move(player)](const fs::path& place) {
             first_run::GameOffer offer;
             std::vector<CopyPlace> places;
@@ -380,7 +393,7 @@ Located locate_game(GameId game, LocateFor why, const LocateRequest& request) {
             [&] { return request.player; },
             [&](const fs::path&) {
                 return playing ? row.choose(request)
-                               : run_copy_place_chooser(
+                               : run_place_chooser(
                                      *request.options,
                                      request.window,
                                      copy_place_ask(game, request.player)

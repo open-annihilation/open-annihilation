@@ -3,6 +3,7 @@
 
 // Drive both native startup loops through the controls they painted.
 #include "demo_registry.hpp"
+#include "game_files_paint.hpp"
 #include "game_files_screen.hpp"
 #include "library_demo_download.hpp"
 #include "startup_stand_ins.hpp"
@@ -13,6 +14,8 @@
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/library/text.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace {
@@ -579,12 +582,53 @@ void visit_window(
             OA_CHECK(site.bodies("/api/v1/downloads").empty());
     }
 }
+
+/// Returns how light a colour is, 0 to 1, as the web's accessibility guidelines work it out.
+double lightness(int red, int green, int blue) {
+    const auto linear = [](int channel) {
+        const double share = channel / 255.0;
+        return share <= 0.04045 ? share / 12.92 : std::pow((share + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
+}
+
+/// The bars of the Game files screen and of the locator carry each colour set's own text, at
+/// the contrast the guidelines ask of small text.
+void bars_can_be_read() {
+    namespace paint = oa::ui::paint;
+    namespace gf = oa::ui::game_files;
+    constexpr double least_contrast = 4.5;
+    for (const auto set :
+         {kit::ToneSet::total_annihilation, kit::ToneSet::kingdoms, kit::ToneSet::neutral}) {
+        const kit::ToneSetGuard tones(set);
+        for (const auto role : {kit::Role::header_bar, kit::Role::footer_band, kit::Role::banner}) {
+            paint::Canvas canvas = paint::make_canvas(64, 32);
+            kit::DisplayList parts;
+            kit::plain_part(parts.items, role, {0, 0, 64, 32}, gf::line_colour);
+            paint_game_files(canvas, parts, nullptr, 1.0F, {});
+            const paint::Rgba bar = paint::pixel_at(canvas, 32, 16);
+            const double under = lightness(bar.r, bar.g, bar.b);
+            for (const kit::Colour text :
+                 {gf::text_colour.get(),
+                  gf::dim_colour.get(),
+                  gf::green_colour.get(),
+                  gf::amber_colour.get()}) {
+                const double over = lightness(text.r, text.g, text.b);
+                OA_CHECK(
+                    (std::max(over, under) + 0.05) / (std::min(over, under) + 0.05) >=
+                    least_contrast
+                );
+            }
+        }
+    }
+}
 } // namespace
 
 int main(int argc, char** argv) {
     const Demo ta(demo_1997, argc >= 2 ? argv[1] : nullptr);
     const Demo kingdoms(kingdoms_demo, argc == 3 ? argv[2] : nullptr);
     OA_CHECK(!ta.installer.empty() && !kingdoms.installer.empty());
+    bars_can_be_read();
     OA_CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     OA_CHECK(SDL_Init(SDL_INIT_VIDEO));
     SDL_Window* window = SDL_CreateWindow("Demo", 1280, 800, SDL_WINDOW_HIDDEN);
