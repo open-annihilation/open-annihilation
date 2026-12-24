@@ -30,6 +30,10 @@
 #include <system_error>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -335,6 +339,11 @@ void a_table_at_the_size_limit_is_read() {
 /// A text.tdf that is there and cannot be opened is left out, and the reason
 /// says it does not read.
 void a_table_that_cannot_be_opened_is_left_out() {
+#if !defined(_WIN32)
+    // The administrator reads every file, so the refusal cannot be seen.
+    if (::geteuid() == 0)
+        return;
+#endif
     const fs::path root =
         fs::temp_directory_path() /
         ("oa-tak-unreadable-" +

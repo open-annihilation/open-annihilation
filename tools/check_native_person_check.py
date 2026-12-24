@@ -257,8 +257,10 @@ def check(name, arguments, folder):
     registry.state.files[entry["sha256"]] = "oamap"
     registry.state.ask_for_check(CODE)
     registry.add_to(user)
+    # The battle room is hosted on any free port: other checks host beside this one.
     game = automation.Game(arguments.native, arguments.game_dir, folder,
-                           ["--user-folder", str(user), "--resolution", arguments.resolution])
+                           ["--user-folder", str(user), "--resolution", arguments.resolution,
+                            "--dplay-port", "0"])
     client = None
     try:
         endpoint = game.endpoint()

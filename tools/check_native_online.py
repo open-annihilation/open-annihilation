@@ -43,6 +43,8 @@ ALLOW_AUTOMATIC = {
         "the download check leaves the update check at its default and serves the feed on loopback "
         "with --update-feed; its catalogue check stays never",
 }
+# Where the native checks keep the modules they share.
+HELPER_FOLDERS = ("tools", "src/kingdoms/app/tests")
 GAME_EXECUTABLES = frozenset({"open-annihilation", "open-annihilation.exe"})
 MAX_LISTING_BYTES = 64 << 20
 
@@ -55,7 +57,7 @@ def files(root):
     """The native checks and the server that starts the game for one of them."""
     found = []
     for path in root.rglob("check_native_*.py"):
-        if any(part in path.parts for part in ("build", ".git")):
+        if any(part in path.relative_to(root).parts for part in ("build", ".git")):
             continue
         found.append(path)
     found.append(root / "tools/mcp/oa_mcp_server.py")
@@ -92,15 +94,15 @@ def problems(path, root):
         found.append(f"{path.relative_to(root)}: an online check is set to automatically")
     if not starts_game(text):
         return found
-    if not imports_native_offline(text):
+    if not imports_native_offline(path, root):
         found.append(
             f"{path.relative_to(root)}: starts the game without importing native_offline"
         )
     return found
 
 
-def imports_native_offline(text):
-    """True when the file imports native_offline at its top level.
+def top_level_imports(text):
+    """The modules a file imports at its top level, by the first part of their names.
 
     A comment, a string or an import inside a function that nothing calls
     does not put the helper in front of a launch.
@@ -108,14 +110,36 @@ def imports_native_offline(text):
     try:
         tree = ast.parse(text)
     except SyntaxError:
-        return False
+        return []
+    names = []
     for node in tree.body:
         if isinstance(node, ast.Import):
-            if any(alias.name.split(".")[0] == "native_offline" for alias in node.names):
+            names.extend(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names.append(node.module.split(".")[0])
+    return names
+
+
+def imports_native_offline(path, root):
+    """True when the file imports native_offline, itself or through a helper it imports.
+
+    native_offline wraps the process's own subprocess functions, so a helper
+    that imports it puts it in front of the file's launches too. Helpers are
+    looked for beside the file that imports them and in HELPER_FOLDERS.
+    """
+    waiting = [path]
+    read = set()
+    while waiting:
+        file = waiting.pop()
+        if file in read:
+            continue
+        read.add(file)
+        for name in top_level_imports(file.read_text(encoding="utf-8")):
+            if name == "native_offline":
                 return True
-        elif isinstance(node, ast.ImportFrom):
-            if node.level == 0 and (node.module or "").split(".")[0] == "native_offline":
-                return True
+            folders = (file.parent, *(root / folder for folder in HELPER_FOLDERS))
+            waiting.extend([module for folder in folders
+                            if (module := folder / f"{name}.py").is_file()][:1])
     return False
 
 

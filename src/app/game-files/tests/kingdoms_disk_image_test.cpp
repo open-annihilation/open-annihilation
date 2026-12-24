@@ -20,6 +20,10 @@
 #include <cstdio>
 #include <fstream>
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
+
 namespace {
 
 using namespace oa::app;
@@ -672,6 +676,11 @@ void synthetic(const fs::path& root) {
     error.clear();
     OA_CHECK(!open_kingdoms_mac_source(sized, small_module, report, error));
     OA_CHECK(error == "This is not the recognised GOG release of Kingdoms.");
+#if !defined(_WIN32)
+    // The administrator reads every file, so the refusal cannot be seen.
+    if (::geteuid() == 0)
+        return;
+#endif
     const auto locked = root / "locked.dmg";
     std::ofstream(locked, std::ios::binary) << "x";
     fs::resize_file(locked, published_package_bytes);

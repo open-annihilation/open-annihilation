@@ -18,6 +18,7 @@
 #include "match_state.hpp"
 #include "menu_controls.hpp"
 #include "skirmish.hpp"
+#include "stand_in_menu.hpp"
 #include "terrain.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
@@ -426,29 +427,11 @@ struct FallbackRejectAssets {
         std::filesystem::create_directories(root / "guis", ec);
         std::filesystem::create_directories(root / "text", ec);
         {
-            std::ofstream gui(root / "guis" / "reject.gui");
-            gui << "WINDOW\n"
-                   "{\n"
-                   "  NAME RejectPlayer;\n"
-                   "  TYPE Dialog;\n"
-                   "  X 0; Y 0; WIDTH 320; HEIGHT 160;\n"
-                   "  ENABLED 1; HITTABLE 1;\n"
-                   "  WINDOW\n"
-                   "  {\n"
-                   "    NAME Message;\n"
-                   "    TYPE Static;\n"
-                   "    X 16; Y 24; WIDTH 288; HEIGHT 40;\n"
-                   "    STATES 1; STATE 0;\n"
-                   "    ENABLED 1; HITTABLE 0;\n"
-                   "  }\n"
-                   "  WINDOW\n"
-                   "  {\n"
-                   "    NAME Reject;\n"
-                   "    TYPE Button;\n"
-                   "    X 110; Y 100; WIDTH 100; HEIGHT 32;\n"
-                   "    ENABLED 1; HITTABLE 1;\n"
-                   "  }\n"
-                   "}\n";
+            using namespace app::stand_in;
+            std::ofstream(root / "guis" / "reject.gui")
+                << window("RejectPlayer", 320, 160, 2) << ' '
+                << static_control("Message", 16, 24, 288, 40, "", "") << ' '
+                << button_control("Reject", 110, 100, 100, 32, "", "");
         }
         {
             std::ofstream txt(root / "text" / "english.tdf");
