@@ -654,8 +654,11 @@ struct Scene {
     bool finer_refused{};
     /// The frames before a camera at rest tries twice the edges again, since
     /// it was last refused them there: none once they fit. A frame that draws
-    /// far less than the refused one does not wait.
+    /// far less than the refused one does not wait, and nor does one whose
+    /// next size is smaller than the refused one.
     uint32_t finer_wait_frames{};
+    /// The coarseness a camera at rest was last refused.
+    uint32_t finer_refused_coarseness{};
     /// The models and sprites the frame drew when a camera at rest was last
     /// refused twice the edges.
     uint64_t finer_refused_draws{};

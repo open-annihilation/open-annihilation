@@ -1983,6 +1983,32 @@ void pictures_beyond_atlas() {
     OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
     OA_CHECK(scene.coarseness == 1 && scene.texture_revision != refused);
 
+    // Far larger pictures come and go, and leave the others at a quarter of
+    // their edges. The next rest puts them back at half, which was never
+    // refused, and does not try the whole size, which was.
+    constexpr int32_t large_edge = 1024;
+    constexpr std::size_t large_pictures = 64;
+    std::vector<oa::formats::gaf::RenderedFrame> large(large_pictures);
+    for (std::size_t index = 0; index < large_pictures; ++index) {
+        auto& frame = large[index];
+        frame.width = frame.height = large_edge;
+        frame.pixels.assign(
+            static_cast<std::size_t>(large_edge) * large_edge,
+            static_cast<uint8_t>(wide_first_colour + index)
+        );
+        frame.coverage.assign(static_cast<std::size_t>(large_edge) * large_edge, 1);
+        crowded.draws.sprites.push_back({&frame, {8, 8}});
+    }
+    OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
+    OA_CHECK(!scene.out_of_room && scene.coarseness == 2);
+    crowded.draws.sprites.resize(pictures);
+    move_and_rest(across + 0.125F);
+    const auto halved = scene.texture_revision;
+    for (int frame = 0; frame < settling; ++frame)
+        OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
+    OA_CHECK(scene.coarseness == 1 && scene.texture_revision == halved);
+    OA_CHECK(scene.finer_wait_frames > 1);
+
     // A frame that draws far less does not wait.
     crowded.draws.sprites.resize(1);
     crowded.inputs.clip_projection[3] = 0.25F;

@@ -12964,16 +12964,19 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         // A camera at rest tries its reduced pictures at twice their edges.
         // While it moves it keeps them, so that they do not change with
         // every frame, and it asks at most once each time it comes to rest.
-        // A size refused at rest is not asked for again for a while, unless
-        // the last frame drew a quarter less than the one refused.
+        // A size refused at rest, or a larger one, is not asked for again for
+        // a while, unless the last frame drew a quarter less than the one
+        // refused.
         if (camera_moved)
             scene.finer_refused = false;
         if (scene.finer_wait_frames != 0)
             --scene.finer_wait_frames;
         const uint64_t last_draws = uint64_t{scene.model_count} + scene.sprite_count;
-        const bool finer =
-            scene.coarseness != 0 && scene.camera_settling_frames == 0 && !scene.finer_refused &&
-            (scene.finer_wait_frames == 0 || last_draws * 4 < scene.finer_refused_draws * 3);
+        const bool may_try = scene.finer_wait_frames == 0 ||
+                             scene.coarseness > scene.finer_refused_coarseness + 1 ||
+                             last_draws * 4 < scene.finer_refused_draws * 3;
+        const bool finer = scene.coarseness != 0 && scene.camera_settling_frames == 0 &&
+                           !scene.finer_refused && may_try;
         if (finer) {
             --scene.coarseness;
             scene.material_area *= 4;
@@ -13241,10 +13244,13 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
             }
         }
         if (finer) {
-            const bool refused = scene.coarseness != first_coarseness;
-            scene.finer_wait_frames = refused ? refused_size_frames : 0;
-            scene.finer_refused_draws =
-                refused ? uint64_t{scene.model_count} + scene.sprite_count : 0;
+            if (scene.coarseness != first_coarseness) {
+                scene.finer_wait_frames = refused_size_frames;
+                scene.finer_refused_coarseness = first_coarseness;
+                scene.finer_refused_draws = uint64_t{scene.model_count} + scene.sprite_count;
+            } else if (first_coarseness <= scene.finer_refused_coarseness) {
+                scene.finer_wait_frames = 0;
+            }
         }
         grow_frame_rows(scene);
         card_ground(scene);
