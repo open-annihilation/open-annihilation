@@ -1047,7 +1047,7 @@ void Runtime::check_mutator_picker() {
         click_named("oa.mutators.row.gatehouse.switch.off");
         require_named("oa.prompt.turn-off", "TURN OFF was not asked" + on);
         std::cout << "mutator picker check: switching Gatehouse off asks TURN OFF" << on << "\n";
-        click_named("oa.prompt.cancel");
+        answer_question_by_key(*this, oa_layer(), "prompt.cancel");
         require(picker_screen() != nullptr, "CANCEL closed the picker" + on);
         require(
             named("oa.mutators.row.gatehouse").has_value() &&
@@ -1061,7 +1061,7 @@ void Runtime::check_mutator_picker() {
                   << "\n";
 
         click_named("oa.mutators.row.gatehouse.switch.off");
-        click_named("oa.prompt.turn-off");
+        answer_question_by_key(*this, oa_layer(), "prompt.turn-off");
         const AutomationControl gatehouse_on =
             require_named("oa.mutators.row.gatehouse.switch.on", "Gatehouse's switch left" + on);
         const AutomationControl keep_on = require_named(

@@ -14,6 +14,7 @@
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/components_more.hpp"
 #include "oa/ui/kit/controls.hpp"
+#include "oa/ui/kit/question_input.hpp"
 #include "oa/ui/kit/text.hpp"
 
 #include <algorithm>
@@ -952,9 +953,8 @@ kit::ControlId opening_target(const Session& session) noexcept {
     // No card takes a press while a pack is arriving.
     if (session.model.step == Step::language)
         return download_busy(session.model) ? cancel_id : card_id + session.carousel.selected;
-    // A question's default is the button it marks.
     if (session.model.step == Step::game && session.model.check)
-        return check_id + session.model.check->marked;
+        return check_id;
     if (session.model.step == Step::game)
         return game_target(session.model);
     if (session.model.step == Step::online)
@@ -3419,8 +3419,6 @@ Outcome take_key(Session& session, const Scene& scene, kit::Key pressed) {
             return outcome;
         }
     }
-    if (pressed == kit::Key::escape && session.model.step == Step::game && session.model.check)
-        return activate(session, scene, check_id + session.model.check->cancel_button);
     if (pressed == kit::Key::escape) {
         if (session.model.step == Step::copying && !session.model.copy.checked)
             outcome.ask = Ask::cancel_copy;
@@ -3606,7 +3604,8 @@ void ensure_focus(Session& session, const kit::DisplayList& list, bool show) {
     interaction.focused = opening;
     if (kit::control_of(list, opening) == nullptr && !list.tab_order.empty())
         interaction.focused = list.tab_order.front();
-    interaction.focus_shown = show || session.by_keys;
+    interaction.focus_shown =
+        show || session.by_keys || opening == check_id || opening == changed_choose_id;
     if (interaction.focus_shown)
         interaction.pointer_hid_ring = false;
 }
@@ -3698,6 +3697,16 @@ Outcome pointer(
 
 Outcome key(Session& session, const Scene& scene, kit::Key pressed) {
     session.by_keys = true;
+    if (scene.question.width > 0) {
+        // Only the question's buttons are in the list. Keep the underlying
+        // setup step and its shortcuts out of the answer.
+        const auto taken = kit::question_control_key(session.interaction, scene.list, pressed);
+        if (taken.result == kit::KeyResult::to_control)
+            return activate(session, scene, taken.control);
+        Outcome outcome;
+        outcome.redraw = taken.result == kit::KeyResult::redraw;
+        return outcome;
+    }
     // Escape and the screen's own keys act on the step, not on the focus.
     if (pressed == kit::Key::escape || pressed == kit::Key::yes || pressed == kit::Key::no ||
         pressed == kit::Key::info)

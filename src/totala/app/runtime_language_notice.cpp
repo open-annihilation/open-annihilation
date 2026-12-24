@@ -3,7 +3,7 @@
 
 // The notice that a language is only available as a download, over the
 // settled main menu. Download queues that pack. Use English records the
-// answer. Escape closes the notice for this run and writes nothing.
+// answer. The controller's Back closes it for this run.
 
 #include "oa_layer.hpp"
 #include "user_folder_state.hpp"
@@ -25,6 +25,7 @@
 #include "oa/ui/frontend_state/app_modes.hpp"
 #include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/input.hpp"
+#include "oa/ui/kit/question_input.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -187,12 +188,8 @@ class LanguageNoticeScreen final : public LayerScreen {
     /// @param runtime the runtime
     /// @param notice what it shows
     /// @param tag the language it is about
-    /// @param show_focus the ring is drawn on Use English when the notice opens
-    LanguageNoticeScreen(
-        Runtime& runtime, settings::LanguageNotice notice, std::string tag, bool show_focus
-    )
-        : runtime_(runtime), model_(std::move(notice)), tag_(std::move(tag)),
-          show_focus_(show_focus) {
+    LanguageNoticeScreen(Runtime& runtime, settings::LanguageNotice notice, std::string tag)
+        : runtime_(runtime), model_(std::move(notice)), tag_(std::move(tag)) {
         rebuild();
     }
 
@@ -290,43 +287,23 @@ class LanguageNoticeScreen final : public LayerScreen {
         return LayerAnswer::none;
     }
 
-    /// Takes a key. Escape and N close the notice for this run. Enter with
-    /// the ring hidden downloads when that button is enabled, which is what
-    /// Enter does today. Enter with the ring shown presses the focused
-    /// button and the kit hides the ring. Y presses Download when it is
-    /// enabled. Space and the arrows, while the ring is hidden, show it.
+    /// Walks the enabled buttons. The controller can also dismiss for this run.
     ///
     /// @param pressed the key
+    /// @param sdl_key the keyboard key, zero for the controller
     /// @return what the notice did
-    LayerAnswer key(kit::Key pressed, uint32_t /*sdl_key*/) override {
-        if (pressed == kit::Key::no) {
+    LayerAnswer key(kit::Key pressed, uint32_t sdl_key) override {
+        if (pressed == kit::Key::escape && sdl_key == 0) {
             LanguageNoticeHost::close_for_run(runtime_);
             return LayerAnswer::close;
         }
-        if (pressed == kit::Key::yes) {
-            const kit::Control* download = kit::control_of(list_, 1);
-            if (download == nullptr || !download->enabled)
-                return LayerAnswer::none;
-            return activate(download->id);
-        }
-        const kit::KeyOutcome outcome = kit::key(interaction_, list_, pressed);
-        if (outcome.result == kit::KeyResult::cancel) {
-            LanguageNoticeHost::close_for_run(runtime_);
-            return LayerAnswer::close;
-        }
+        const auto outcome = kit::question_control_key(interaction_, list_, pressed);
         if (outcome.result == kit::KeyResult::redraw) {
             ++revision_;
             return LayerAnswer::redraw;
         }
         if (outcome.result == kit::KeyResult::to_control)
             return activate(outcome.control);
-        // Enter with the ring hidden is the screen's default: Download.
-        if (outcome.result == kit::KeyResult::accept) {
-            const kit::Control* download = kit::control_of(list_, 1);
-            if (download == nullptr || !download->enabled)
-                return LayerAnswer::none;
-            return activate(download->id);
-        }
         return LayerAnswer::none;
     }
 
@@ -386,9 +363,16 @@ class LanguageNoticeScreen final : public LayerScreen {
         }
         list_ =
             settings::layout_language_notice(model_, frame, LanguageNoticeHost::fonts(runtime_));
-        // Use English is the first button. The layout's own ring, on
-        // Download, is stripped again in shown_list.
-        kit::focus_opened(interaction_, list_, show_focus_);
+        // Download drops out of the order while the pack is unavailable.
+        // Move back to Use English if the download had the ring.
+        std::erase_if(list_.tab_order, [&](kit::ControlId id) {
+            const auto* button = kit::control_of(list_, id);
+            return !button || !button->enabled;
+        });
+        const auto* marked = kit::control_of(list_, interaction_.focused);
+        if (marked && !marked->enabled)
+            interaction_.focused = kit::no_control;
+        kit::focus_opened(interaction_, list_, true);
         ++revision_;
     }
 
@@ -436,7 +420,6 @@ class LanguageNoticeScreen final : public LayerScreen {
     Runtime& runtime_;               ///< the runtime
     settings::LanguageNotice model_; ///< what the notice shows
     std::string tag_;                ///< the language it is about
-    bool show_focus_{};              ///< the ring is drawn on Use English when the notice opens
     kit::DisplayList list_{};        ///< the question
     kit::Interaction interaction_{}; ///< the pointer and the focus
     kit::Frame frame_{};             ///< the frame it was last laid out on
@@ -765,9 +748,7 @@ void LanguageNoticeHost::tell(Runtime& runtime) {
     run.system_case = decided->system_case;
     run.download_failed = false;
     runtime.oa_layer().show_when_free(
-        std::make_unique<LanguageNoticeScreen>(
-            runtime, model(runtime), run.tag, runtime.oa_layer().always_show_focus()
-        )
+        std::make_unique<LanguageNoticeScreen>(runtime, model(runtime), run.tag)
     );
 }
 

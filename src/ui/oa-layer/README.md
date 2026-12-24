@@ -25,7 +25,10 @@ Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
 
 - `oa/ui/oa_layer.hpp`: `OaLayer`, made from the two records; `LayerScreen`,
   what a screen of it is; and the screens it brings, `NoticeScreen`,
-  `WorkScreen`, `QuestionScreen` and `GalleryScreen`. A game registers
+  `WorkScreen`, `QuestionScreen` and `GalleryScreen`. On opening or replacing a question,
+  the first button has the ring. Tab and the arrows walk the buttons. Enter
+  and Space press the marked button. All other keys leave the question open.
+  Refreshing progress keeps the chosen button. A game registers
   `overlay_event`, `overlay_tick` and `overlay_draw` as an overlay over its
   screens, calls `present` after it has presented its picture, and
   `destroy_textures` before its renderer goes.

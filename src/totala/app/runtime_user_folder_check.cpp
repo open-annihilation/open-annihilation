@@ -757,14 +757,17 @@ void Runtime::check_user_folder() {
                     std::to_string(differing_shown) + " pixels differ"
             );
         }
-        // Escape answers it, and Settings is on top again; the others wait.
+        // Escape stays on the question. Space takes Cancel.
         require(key(SDL_EVENT_KEY_DOWN, SDLK_ESCAPE), "Escape on the question ended the run");
         require(key(SDL_EVENT_KEY_UP, SDLK_ESCAPE), "Escape's release ended the run");
+        require(answered->empty() && oa_layer().top() == asked, "Escape answered the question");
+        require(key(SDL_EVENT_KEY_DOWN, SDLK_SPACE), "Space ended the run");
+        require(key(SDL_EVENT_KEY_UP, SDLK_SPACE), "Space's release ended the run");
         require(
             *answered == std::vector<int32_t>{0} && engine_settings_dialog() != nullptr &&
                 oa_layer().top() != nullptr && oa_layer().top()->name() == "settings" &&
                 !saves_notice_shown(),
-            "Escape did not answer the question over Settings, or reached Settings"
+            "Space did not answer the question over Settings, or reached Settings"
         );
         // Settings closes: the first notice shows, and the others wait.
         const auto shown_title = [this] {
@@ -792,6 +795,9 @@ void Runtime::check_user_folder() {
                 oa_layer().waiting(NoticeScreen::screen_name) != nullptr,
             "closing the first notice did not show the question alone"
         );
+        require(waited->question().marked == 0, "The queued question did not mark Cancel");
+        require(key(SDL_EVENT_KEY_DOWN, SDLK_TAB), "Tab ended the run");
+        require(key(SDL_EVENT_KEY_UP, SDLK_TAB), "Tab's release ended the run");
         require(key(SDL_EVENT_KEY_DOWN, SDLK_RETURN), "Enter on the question ended the run");
         require(key(SDL_EVENT_KEY_UP, SDLK_RETURN), "Enter's release ended the run");
         require(

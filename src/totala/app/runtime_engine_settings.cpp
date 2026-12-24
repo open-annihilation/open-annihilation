@@ -1871,8 +1871,8 @@ void Runtime::take_settings_request(settings::Dialog& dialog, settings::DialogAc
         kit::Question asked = stray_removal_question(stray);
         Runtime* runtime = this;
         QuestionScreen::Host host;
-        host.answer = [runtime, stray](int32_t button) {
-            if (button != 0)
+        host.answer = [runtime, stray, remove = asked.primary_button](int32_t button) {
+            if (button != remove)
                 return true;
             runtime->remove_stray_archive(stray);
             return true;

@@ -124,7 +124,7 @@ int Runtime::check_update_roll_back() {
                 return control;
         return std::nullopt;
     };
-    const auto click_named = [&](std::string_view name) {
+    [[maybe_unused]] const auto click_named = [&](std::string_view name) {
         const auto deadline = deadline_from(std::chrono::seconds{15});
         std::optional<AutomationControl> control = named(name);
         while (!control) {
@@ -235,7 +235,7 @@ int Runtime::check_update_roll_back() {
             );
             const std::optional<update::Receipt> marked = update::load_receipt(receipt_path);
             require(marked.has_value() && marked->shown, "the receipt was not marked shown");
-            click_named("oa.update-receipt.ok");
+            answer_question_by_key(*this, oa_layer(), "update-receipt.ok");
             for (int frame = 0; frame < 8; ++frame) {
                 idle_tick();
                 require(
@@ -264,7 +264,7 @@ int Runtime::check_update_roll_back() {
         const kit::Question& asked = static_cast<const QuestionScreen*>(screen)->question();
         require(asked.lead.find("Back on") != std::string::npos, "the lead is not Back on");
         say("back on");
-        click_named("oa.roll-back.show-the-log");
+        answer_question_by_key(*this, oa_layer(), "roll-back.show-the-log");
         const fs::path logs = *options_.data_dir / "logs";
         bool saw_logs = false;
         for (const fs::path& opened : user_folder_state().opened) {
@@ -273,7 +273,7 @@ int Runtime::check_update_roll_back() {
         }
         require(saw_logs, "SHOW THE LOG did not open the logs folder");
         say("log shown");
-        click_named("oa.roll-back.ok");
+        answer_question_by_key(*this, oa_layer(), "roll-back.ok");
         return 0;
     }
 
@@ -299,7 +299,7 @@ int Runtime::check_update_roll_back() {
         apply_update_download(*engine_settings_dialog());
         idle_tick();
         click_named("oa.settings.update-previous.roll-back");
-        click_named("oa.update-previous.roll-back");
+        answer_question_by_key(*this, oa_layer(), "update-previous.roll-back");
         require(roll_back_requested_, "ROLL BACK did not ask to leave");
         return 0;
 #endif

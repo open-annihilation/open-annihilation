@@ -89,7 +89,7 @@ namespace update = oa::app::update;
 
 /// The ready prompt's word, so it is not the update question.
 constexpr std::string_view kReadyWord = "ready-update";
-/// Keep it ready, the button Escape answers: nothing is scheduled.
+/// Keep it ready, the first answer: nothing is scheduled.
 [[maybe_unused]] constexpr int32_t kKeepReady = 0;
 /// The install-now button, named for the route.
 [[maybe_unused]] constexpr int32_t kInstallNow = 1;
@@ -156,7 +156,7 @@ constexpr std::string_view kNewWont =
 [[maybe_unused]] constexpr std::string_view kGoingBack = "Going back to {version}";
 /// SHOW THE LOG, and the button that leaves the question up.
 constexpr int32_t kShowTheLog = 0;
-/// OK, the button Escape answers.
+/// OK closes the question.
 constexpr int32_t kBackOk = 1;
 
 /// Returns one of the interface's words in the language shown.
@@ -2691,11 +2691,14 @@ void UpdateFlow::open_centre() {
             return false;
         next.hovered = held.hovered;
         next.pressed = held.pressed;
-        if (now_acts == *acts)
+        const bool replacement = now_acts != *acts;
+        if (!replacement) {
             next.marked = held.marked;
+            next.pointer_hid_ring = held.pointer_hid_ring;
+        }
         held = std::move(next);
         *acts = std::move(now_acts);
-        shown->changed();
+        shown->changed(replacement);
         return false;
     };
     auto question = std::make_unique<QuestionScreen>(

@@ -609,7 +609,7 @@ void Runtime::check_registered_kit() {
     );
     std::cout << "registered kit check: the prompt shows, and the saves notice waits\n";
 
-    click_named("oa.prompt.yes");
+    answer_question_by_key(*this, oa_layer(), "prompt.yes");
     require(
         answered.calls == 1 && answered.button == 1 && answered.id == prompt_id,
         "Yes did not answer the prompt once with 1"

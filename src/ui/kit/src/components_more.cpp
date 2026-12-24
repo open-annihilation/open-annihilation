@@ -2287,6 +2287,8 @@ QuestionAnswer question_key(Question& question, Key key) {
 }
 
 QuestionAnswer question_model_key(Question& question, Key key) {
+    if (key == Key::escape || key == Key::yes || key == Key::no)
+        return {};
     // The pointer hid the ring. The marked button still has the keys, and
     // this key shows the ring again there.
     const bool reveal = question.focus_shown && question.pointer_hid_ring && reveals_ring(key);

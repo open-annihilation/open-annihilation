@@ -434,11 +434,15 @@ class MatchPrompt final : public LayerScreen {
         return note_look(answer, question_look(question_) != before, revision_);
     }
 
-    /// Lets the controller's keys through: B is Escape, Menu is Enter, and
-    /// the shoulders are Tab, which the question already answers.
+    /// Back cancels. Menu and the shoulders still send Enter and Tab.
     ///
-    /// @return pass
-    LayerAnswer pad_action(pad::Action /*action*/) override { return LayerAnswer::pass; }
+    /// @param action the gamepad action
+    /// @return what the answer did, or pass for other actions
+    LayerAnswer pad_action(pad::Action action) override {
+        if (action != pad::Action::back)
+            return LayerAnswer::pass;
+        return take_answer(kit::question_key(question_, kit::Key::escape));
+    }
 
     /// A question does not scroll.
     ///

@@ -10,6 +10,7 @@
 
 #include "oa_layer.hpp"
 #include "oa_layer_check.hpp"
+#include "pad_state.hpp"
 
 #include "oa/app/game_directory.hpp"
 #include "oa/app/mutators_memory.hpp"
@@ -283,7 +284,7 @@ void Runtime::check_mutator_prompts() {
     );
     std::cout << "mutator prompts check: START asks to start without Slip (" << stopped->failure
               << ")\n";
-    click_named("oa.prompt.start-without");
+    answer_question_by_key(*this, oa_layer(), "prompt.start-without");
     for (int32_t frame = 0; frame < 8 && screen_ != Screen::match; ++frame)
         frames(1);
     require(
@@ -306,7 +307,7 @@ void Runtime::check_mutator_prompts() {
     choose_both();
     exercise_click(skirmish::resource_name(skirmish::Button::start));
     wait_named("oa.prompt.back", "the second start did not ask again");
-    click_named("oa.prompt.back");
+    answer_question_by_key(*this, oa_layer(), "prompt.back");
     require(
         screen_ == Screen::skirmish && match_ == nullptr, "BACK left SKIRMISH (" + status_ + ")"
     );
@@ -353,21 +354,31 @@ void Runtime::check_mutator_prompts() {
     mutators_memory::Crash crash;
     crash.setup = mutators_memory::Setup::skirmish;
     crash.loadout = remembered;
-    {
-        mutators_memory::Sentinel sentinel =
-            mutators_memory::Sentinel::open_folder(preference_path_.parent_path());
-        sentinel.write(crash);
-    }
-    mutator_crash_offered_ = false;
-    open_mutator_sentinel();
-    load(Screen::main_menu);
-    frames(1);
-    dialogs::reset_dialogs();
-    if (LayerScreen* welcome = oa_layer().find("first-run"))
-        oa_layer().close(welcome);
-    wait_named("oa.prompt.forget-it", "the main menu did not ask to forget the set");
+    const auto ask_forget = [&] {
+        {
+            mutators_memory::Sentinel sentinel =
+                mutators_memory::Sentinel::open_folder(preference_path_.parent_path());
+            sentinel.write(crash);
+        }
+        mutator_crash_offered_ = false;
+        open_mutator_sentinel();
+        load(Screen::main_menu);
+        frames(1);
+        dialogs::reset_dialogs();
+        if (LayerScreen* welcome = oa_layer().find("first-run"))
+            oa_layer().close(welcome);
+        wait_named("oa.prompt.forget-it", "the main menu did not ask to forget the set");
+    };
+    ask_forget();
+    PadAccess::send_key(*this, SDLK_SPACE);
+    require(
+        remembered_mutators(mutators_memory::Setup::skirmish).has_value() &&
+            question_of(oa_layer()) == nullptr,
+        "Space did not keep the remembered set"
+    );
+    ask_forget();
     std::cout << "mutator prompts check: the main menu asks to forget the last set\n";
-    click_named("oa.prompt.forget-it");
+    answer_question_by_key(*this, oa_layer(), "prompt.forget-it");
     require(
         !remembered_mutators(mutators_memory::Setup::skirmish).has_value(),
         "FORGET IT left the skirmish set"
@@ -428,7 +439,7 @@ void Runtime::check_mutator_prompts() {
     std::cout << "mutator prompts check: USE THESE asks to get Grounded\n";
     fail_mutator_picker_check_download("grounded", "the ridge did not answer.");
     wait_named("oa.prompt.retry", "the stopped download did not ask RETRY");
-    click_named("oa.prompt.retry");
+    answer_question_by_key(*this, oa_layer(), "prompt.retry");
     require(mutator_picker_check_retried("grounded"), "RETRY did not ask the feed to retry");
     require(!used, "RETRY handed the set");
     std::cout << "mutator prompts check: RETRY asks for Grounded again\n";
@@ -490,8 +501,7 @@ void Runtime::check_mutator_prompts() {
         return bytes;
     };
     const auto ask = [&](const oa::netgame::PresenceMutators& rens, mp::MutatorsHold expected) {
-        if (LayerScreen* open = oa_layer().find(QuestionScreen::screen_name))
-            oa_layer().close(open);
+        require(question_of(oa_layer()) == nullptr, "a previous question is still open");
         mp::lobby_reset(lobby, game);
         game.players[0].player_id = host_id;
         mp::lobby_seat_local(lobby, 0, true, "Kai");
@@ -530,8 +540,7 @@ void Runtime::check_mutator_prompts() {
         require(asked != nullptr, "The game did not start was not asked");
         const std::string failure = asked->failure;
         const std::string body = body_of(*asked);
-        if (LayerScreen* open = oa_layer().find(QuestionScreen::screen_name))
-            oa_layer().close(open);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         return std::pair<std::string, std::string>{failure, body};
     };
     // Ren's record says only that another release is installed, or none.

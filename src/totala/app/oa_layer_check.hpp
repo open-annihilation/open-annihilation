@@ -31,6 +31,23 @@ namespace oa::app {
 
 class Runtime;
 
+/// Checks that the top screen draws a ring on the named control.
+///
+/// @param layer the game's layer
+/// @param name the control's name in the display list
+void check_answer_ring(OaLayer& layer, std::string_view name);
+
+/// Walks the buttons of the top question through game input, checking the
+/// visible ring and that unrelated keys leave the same question open.
+///
+/// @param[in,out] runtime the game receiving the keys
+/// @param layer the game's layer
+/// @param answer the name of the button to press
+/// @param key Enter or Space
+void answer_question_by_key(
+    Runtime& runtime, OaLayer& layer, std::string_view answer, SDL_Keycode key = SDLK_RETURN
+);
+
 /// A window size a check shows a screen of the OA layer at, and the size
 /// class and scale the layer gives the screen there.
 struct LayerWindow {

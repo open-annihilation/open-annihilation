@@ -171,7 +171,7 @@ struct GameContentHooks {
         void* context, engine_settings::Dialog& dialog, engine_settings::DialogAction action
     ){};
     /// Returns the question Remove… asks before a stray archive goes. Its
-    /// first button removes it.
+    /// primary button removes it.
     kit::Question (*ask_stray)(void* context, const engine_settings::GameContentStray& stray){};
     /// Removes a stray archive and checks the copy again. The dialog is null
     /// once it has closed.

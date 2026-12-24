@@ -14,7 +14,7 @@ A `Session` holds the `Model` (the step, the language cards, the online-features
 
 - `--first-run` shows the setup even when the preference is `done` and even in an automated run. Every other automated run leaves it hidden.
 - Next is disabled while a language pack is downloading or being checked.
-- Escape does nothing on the language step. On the other steps it is Back.
+- Escape does nothing on the language step or over a question. On the other steps it is Back.
 - The coach marks never cover either OA button. A short side flips the card.
 - The picture well draws the Library's Games page: `Model::sample_games`, the player's own, and `Model::sample_engine`, the version that is running. No picture file is shipped.
 - Wherever Next takes no press, the line `missing_id` beside it says why, in two lines at the most. `next_missing` in `screen.cpp` has every case.
@@ -30,7 +30,7 @@ A `Session` holds the `Model` (the step, the language cards, the online-features
 - With one game offered the step is about that game, and offers no **Not now**. With two, each has a card with a square box that ticks it, and its ways show while it is ticked. A way is marked once the game has what it needs; copying is marked as soon as it is chosen. `Model::check` puts the check a demo waits for over the step, and its buttons answer as `Ask::answer_check`.
 - `Walk::install` has the game and copying alone, and nothing before them, so Back is disabled and Escape on the game step leaves.
 - The left footer button says **Quit**, **Skip** or **Cancel** for the whole walk, whichever the host set on the model. It does not change from step to step. Copying does not relabel it Cancel. Escape on that step still returns to the game step.
-- While the copy names archives a changed install holds at other sizes, of the base game and of expansions in one list, the copying step draws `changed_question` over itself, under a dim: the kit's question, centred, naming each archive with what it is from and both sizes (past `changed_files_shown` it names one fewer and counts the rest), with **Choose another place** (back to the game step, as Escape) and the walk's **Quit** or **Skip**. Only its buttons take the keys and the pointer, and the step's title stays under the dim.
+- While the copy names archives a changed install holds at other sizes, of the base game and of expansions in one list, the copying step draws `changed_question` over itself, under a dim: the kit's question, centred, naming each archive with what it is from and both sizes (past `changed_files_shown` it names one fewer and counts the rest), with **Choose another place** (back to the game step) and the walk's **Quit** or **Skip**. Only its buttons take the keys and the pointer, and the step's title stays under the dim. Both questions mark the first button. Tab and the arrows move the mark. Enter and Space answer.
 - On the language step, a built-in or installed language in the middle shows that step's words in itself. A pack that is not installed yet leaves them in the language in use, and nothing is downloaded to preview it. The other steps stay in the language in use until the player chooses.
 
 ## Tests

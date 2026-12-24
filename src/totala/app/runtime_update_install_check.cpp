@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // --check-update-download: a package served on 127.0.0.1, then the ready
-// prompt and the recorded hand-off. Keep it ready, Escape's answer, schedules
+// prompt and the recorded hand-off. Keep it ready, the first answer, schedules
 // nothing and a quit then installs nothing. The key is made from a fixed
 // seed. The published feed is not requested, and the helper is not started.
 
@@ -142,14 +142,6 @@ update::ThisBuild running_build() {
     if (base == nullptr)
         return update::this_build({});
     return update::this_build(path_from_utf8(base));
-}
-
-/// The update question, named by its Skip button.
-bool is_update_question(const LayerScreen* screen) {
-    if (screen == nullptr || screen->name() != QuestionScreen::screen_name)
-        return false;
-    const kit::Question& asked = static_cast<const QuestionScreen*>(screen)->question();
-    return !asked.buttons.empty() && asked.buttons.front().id == "skip";
 }
 
 /// A request for the package file.
@@ -644,7 +636,8 @@ int Runtime::check_update_download() {
         }
         const update::ThisBuild built = running_build();
         say("updated to " + built.version_text);
-        click_named("oa.updated-notice.ok");
+        answer_question_by_key(*this, oa_layer(), "updated-notice.ok");
+        idle_tick();
         for (int frame = 0; frame < 8; ++frame) {
             idle_tick();
             require(
@@ -756,7 +749,7 @@ int Runtime::check_update_download() {
         require(!saw_offer, "Download in the background still asked");
         say("no offer prompt");
         say("ready prompt first");
-        // Escape is Keep it ready: nothing is scheduled, and quitting installs nothing.
+        // The first button is Keep it ready: nothing is scheduled, and quitting installs nothing.
         {
             const auto shown_by = deadline_from(std::chrono::seconds{10});
             while (oa_layer().find("ready-update") == nullptr) {
@@ -767,10 +760,11 @@ int Runtime::check_update_download() {
                 idle_tick();
             }
         }
-        press_escape();
+        answer_question_by_key(*this, oa_layer(), "ready-update.keep-ready", SDLK_SPACE);
+        idle_tick();
         for (int frame = 0; frame < 4; ++frame)
             idle_tick();
-        require(!ready_visible(), "Escape left the ready prompt open");
+        require(!ready_visible(), "Keep it ready left the ready prompt open");
         require(
             !update::read_scheduled(preference_values_).has_value(),
             "Keep it ready scheduled the install"
@@ -793,7 +787,8 @@ int Runtime::check_update_download() {
             clear_blockers();
             idle_tick();
         }
-        click_named("oa.prompt.update");
+        answer_question_by_key(*this, oa_layer(), "prompt.update");
+        idle_tick();
     }
 
     if (options_.update_download_case == "corrupt") {
@@ -851,24 +846,28 @@ int Runtime::check_update_download() {
             named("oa.update-centre.cancel-download").has_value(),
             "the update centre does not offer Cancel download"
         );
-        click_named("oa.update-centre.pause");
+        answer_question_by_key(*this, oa_layer(), "update-centre.pause");
+        idle_tick();
         require(
             shot().state == update::DownloadState::paused_by_player,
             "the update centre's Pause did not pause the download"
         );
-        click_named("oa.update-centre.resume");
+        answer_question_by_key(*this, oa_layer(), "update-centre.resume");
+        idle_tick();
         require(
             shot().state != update::DownloadState::paused_by_player,
             "the update centre's Resume did not carry the download on"
         );
-        click_named("oa.update-centre.close");
+        answer_question_by_key(*this, oa_layer(), "update-centre.close");
+        idle_tick();
         require(oa_layer().find("update-centre") == nullptr, "Close left the update centre open");
         say("update centre paused and resumed");
     }
     // Cancel download keeps nothing half-downloaded and goes back to the offer.
     if (options_.update_download_case == "cancel") {
         click_named("oa.update-pill.open");
-        click_named("oa.update-centre.cancel-download");
+        answer_question_by_key(*this, oa_layer(), "update-centre.cancel-download");
+        idle_tick();
         const auto deadline = deadline_from(std::chrono::seconds{40});
         while (shot().state != update::DownloadState::waiting) {
             require(
@@ -974,14 +973,15 @@ int Runtime::check_update_download() {
         const auto deadline = deadline_from(std::chrono::seconds{15});
         while (engine_settings_dialog() != nullptr) {
             require(std::chrono::steady_clock::now() < deadline, "settings stayed open");
-            // Escape on the ready prompt is WHEN I QUIT. Settings has to
+            // Escape closes Settings. It has to
             // close first, and a prompt already showing is left up.
             if (oa_layer().find("ready-update") != nullptr)
                 break;
             press_escape();
         }
     }
-    click_named("oa.ready-update.restart-now");
+    answer_question_by_key(*this, oa_layer(), "ready-update.restart-now");
+    idle_tick();
     say("restart now");
     return 0;
 #endif

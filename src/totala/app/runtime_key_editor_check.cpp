@@ -723,7 +723,10 @@ void Runtime::check_key_editor() {
         );
     };
     marked("oa.key-editor.leave.save");
-    PadAccess::send_key(*this, SDLK_Q);
+    for (const auto ignored : {SDLK_Q, SDLK_ESCAPE, SDLK_Y, SDLK_N}) {
+        PadAccess::send_key(*this, ignored);
+        marked("oa.key-editor.leave.save");
+    }
     PadAccess::send_key(*this, SDLK_DOWN);
     marked("oa.key-editor.leave.discard");
     PadAccess::send_key(*this, SDLK_LEFT);
@@ -836,10 +839,30 @@ void Runtime::check_key_editor() {
         );
         std::cout << "key editor check: match " << size << " holds the clock\n";
         snapshot(std::string("match-") + size);
+        // A new layout is an unsaved edit. Switching back asks inside the match.
+        click_named("oa.key-editor.more");
+        click_named(
+            named("oa.key-editor.clone") ? "oa.key-editor.clone" : "oa.key-editor.layout.clone"
+        );
+        click_named("oa.key-editor.layout-ok");
+        click_named(named("oa.key-editor.layout") ? "oa.key-editor.layout" : "oa.key-editor.more");
+        click_named("oa.key-editor.layout.oa-default");
+        require(oa_layer().find("key-editor-prompt") != nullptr, "no keep question in the match");
+        answer_question_by_key(*this, oa_layer(), "prompt.cancel", SDLK_SPACE);
+        require(
+            oa_layer().find("key-editor-prompt") == nullptr &&
+                oa_layer().find(editor::screen_name) != nullptr,
+            "Cancel left the editor"
+        );
         PadAccess::send_key(*this, SDLK_ESCAPE);
+        marked("oa.key-editor.leave.save");
+        PadAccess::send_key(*this, SDLK_TAB);
+        marked("oa.key-editor.leave.discard");
+        PadAccess::send_key(*this, SDLK_RETURN);
         frames(1);
         require(
-            oa_layer().find(editor::screen_name) == nullptr, "Escape did not close the match editor"
+            oa_layer().find(editor::screen_name) == nullptr,
+            "Discard did not close the match editor"
         );
         // The pause the editor opened belongs to this match. The next size
         // starts another, which must not inherit that pause.

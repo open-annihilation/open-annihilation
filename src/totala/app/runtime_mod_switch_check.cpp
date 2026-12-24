@@ -12,6 +12,7 @@
 #include "engine_settings_state.hpp"
 #include "library_host.hpp"
 #include "oa_layer.hpp"
+#include "oa_layer_check.hpp"
 #include "package_paths.hpp"
 
 #include "oa/app/game_directory.hpp"
@@ -209,13 +210,6 @@ void Runtime::check_mod_switch() {
                question.buttons[0].id == library::cancel_button_id &&
                question.buttons[1].id == library::switch_button_id && question.marked == 0;
     };
-    // Answers the question on top of the OA layer with a key, as the layer does.
-    const auto answer = [this](oa::ui::kit::Key key, uint32_t sdl_key) {
-        LayerScreen* top = oa_layer().top();
-        require(top != nullptr, "no question shows to answer");
-        oa_layer().take_answer(*top, top->key(key, sdl_key), sdl_key);
-        oa_layer().forget_latched_key();
-    };
     if (next.empty()) {
         const library::Entry* played = entry_of(turns[playing_turn]);
         require(played != nullptr, "the Library does not list the mod played");
@@ -224,7 +218,7 @@ void Runtime::check_mod_switch() {
         require(question_shows(), "SWITCH OFF did not ask the Switch Mod question");
         if (options_.restarts == kFirstSwitchOff) {
             const std::string before = engine_settings().mod_folder;
-            answer(oa::ui::kit::Key::escape, SDLK_ESCAPE);
+            answer_question_by_key(*this, oa_layer(), "prompt.cancel", SDLK_SPACE);
             require(
                 !question_shows() && !soft_restart_requested() &&
                     engine_settings().mod_folder == before,
@@ -233,7 +227,7 @@ void Runtime::check_mod_switch() {
             library_entry_action(library::Action::switch_off, id);
             require(question_shows(), "a second SWITCH OFF did not ask again");
         }
-        answer(oa::ui::kit::Key::yes, SDLK_Y);
+        answer_question_by_key(*this, oa_layer(), "prompt.switch");
         require(!question_shows(), "SWITCH did not put the question away");
     } else {
         const library::Entry* chosen = entry_of(next);

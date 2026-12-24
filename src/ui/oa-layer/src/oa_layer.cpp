@@ -1939,7 +1939,8 @@ QuestionScreen::QuestionScreen(
     OaLayer& layer, GameScreen shown_over, kit::Question asked, Host answers
 )
     : layer_(layer), over_(shown_over), question_(std::move(asked)), host_(std::move(answers)) {
-    question_.focus_shown = true;
+    size_class_ = question_.size_class;
+    changed();
 }
 
 const kit::Fonts* QuestionScreen::drawing_fonts() const {
@@ -2030,6 +2031,12 @@ LayerAnswer QuestionScreen::key(kit::Key pressed, uint32_t sdl_key) {
     question_.focus_shown = true;
     const LayerAnswer answer = take(outcome, sdl_key);
     return with_moved_look(answer, pointed_look(question_) != before, revision_);
+}
+
+LayerAnswer QuestionScreen::pad_action(pad_controls::Action action) {
+    if (action != pad_controls::Action::back)
+        return LayerAnswer::pass;
+    return take(kit::question_key(question_, kit::Key::escape), 0);
 }
 
 kit::DisplayList QuestionScreen::display_list() const {

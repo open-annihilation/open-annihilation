@@ -510,7 +510,6 @@ void Runtime::check_mod_install() {
                     dispatch_event(event, running);
                     require(running, "a click on a prompt ended the run");
                 }
-                send_check_pointer(SDL_EVENT_MOUSE_MOTION, kRestingPointer, 0);
                 return;
             }
         require(false, "the prompt's button is not laid out");
@@ -562,7 +561,7 @@ void Runtime::check_mod_install() {
             "ROLL BACK asked no question"
         );
         before_answer();
-        oa_layer().take_answer(*asked, asked->key(oa::ui::kit::Key::yes, SDLK_Y), SDLK_Y);
+        answer_question_by_key(*this, oa_layer(), "prompt.roll-back");
         oa_layer().forget_latched_key();
         return soft_restart_requested();
     };
@@ -703,8 +702,16 @@ void Runtime::check_mod_install() {
                 state.answers.end(),
             "--open's notice has no OPEN FOLDER"
         );
-        key(SDLK_RETURN);
-        require(state.prompt == nullptr, "Enter did not close the mod's notice");
+        const auto& opened = user_folder_state().opened;
+        answer_question_by_key(*this, oa_layer(), "prompt.open-folder", SDLK_SPACE);
+        require(
+            opened.size() == 1 && kept_path(opened.back()) == kept_path(mods / "ridge-mod"),
+            "Space did not open the installed mod's folder"
+        );
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
+        require(
+            state.prompt == nullptr && opened.size() == 1, "Enter did not close the mod's notice"
+        );
 
         install::post_package_file(pack_file, pack_origin);
         installed_quietly("the catalogue map pack on the main menu", [&] {
@@ -760,12 +767,12 @@ void Runtime::check_mod_install() {
         install::post_opened_file(opened_pack);
         until_prompt("the map pack opened as --open opens it");
         require(titled("INSTALL MAP PACK"), "--open did not ask before installing the map pack");
-        click(install::Answer::alongside);
+        answer_question_by_key(*this, oa_layer(), "prompt.alongside");
         until_prompt("the map pack installed from outside");
         require(
             titled("MAP PACK INSTALLED"), "--open did not tell that the map pack was installed"
         );
-        key(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         require(state.prompt == nullptr, "Enter did not close the map pack's notice");
 
         // A package the Finder made, dropped on the window: installed with
@@ -806,13 +813,14 @@ void Runtime::check_mod_install() {
         }
         snapshot("installed");
         click(install::Answer::open_folder);
-        const auto& opened = user_folder_state().opened;
         require(
-            !opened.empty() && kept_path(opened.back()) == kept_path(folder),
+            opened.size() == 2 && kept_path(opened.back()) == kept_path(folder),
             "OPEN FOLDER did not show the mod's folder"
         );
-        key(SDLK_ESCAPE);
-        require(state.prompt == nullptr, "Escape did not close the notice");
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
+        require(state.prompt == nullptr && opened.size() == 2, "OK did not close the notice");
+        // Moving the pointer hides the ring. Park it after answering by key.
+        send_check_pointer(SDL_EVENT_MOUSE_MOTION, kRestingPointer, 0);
 
         // An update asked, cancelled, then replaced. The main menu first at
         // each larger window, read back whole and drawn from the same sparks
@@ -913,16 +921,17 @@ void Runtime::check_mod_install() {
         // A frame lays the question out for the window again.
         menu_sparks_ = sparks;
         static_cast<void>(frame_without_cursor());
-        key(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.cancel", SDLK_SPACE);
         require(state.prompt == nullptr && revision_in(folder) == 1, "CANCEL changed the folder");
         install::post_package_file(mod_package(packages, "1.0", 2));
         until_prompt("the second revision again");
         QuestionScreen* replaced = state.prompt;
-        key(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.replace");
         until_prompt("the update's outcome");
         require(state.prompt == replaced, "the update replaced the question's screen");
         require(
-            state.prompt != nullptr && state.prompt->question().focus_shown,
+            state.prompt != nullptr && state.prompt->question().focus_shown &&
+                state.prompt->question().marked == 0,
             "the replaced question did not show its mark"
         );
         if (state.prompt != nullptr) {
@@ -939,7 +948,7 @@ void Runtime::check_mod_install() {
             revision_in(folder) == 2 && revision_in(kept) == 1,
             "REPLACE did not keep the first revision"
         );
-        key(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
 
         // A third revision keeps one version back: the first goes.
         install::post_package_file(mod_package(packages, "1.0", 3));
@@ -953,9 +962,9 @@ void Runtime::check_mod_install() {
                 install::Answer::cancel,
             "CANCEL is not marked first"
         );
-        click(install::Answer::replace);
+        answer_question_by_key(*this, oa_layer(), "prompt.replace");
         until_prompt("the third revision's outcome");
-        key(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         until_deleted();
         require(
             revision_in(folder) == 3 && revision_in(kept) == 2,
@@ -980,9 +989,9 @@ void Runtime::check_mod_install() {
         install::post_package_file(mod_package(packages, "1.0", 3));
         until_prompt("the same revision");
         require(titled("ALREADY INSTALLED"), "a reinstall was not asked");
-        click(install::Answer::reinstall);
+        answer_question_by_key(*this, oa_layer(), "prompt.reinstall");
         until_prompt("the reinstall's outcome");
-        key(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         until_deleted();
         require(
             !fs::exists(folder / "added.txt") && revision_in(kept) == 2,
@@ -997,6 +1006,8 @@ void Runtime::check_mod_install() {
             "an older revision was not said to be older"
         );
         key(SDLK_N);
+        require(state.prompt != nullptr, "N answered the question");
+        key(SDLK_RETURN);
         require(revision_in(folder) == 3, "declining changed the folder");
 
         // Another version, installed alongside.
@@ -1004,9 +1015,9 @@ void Runtime::check_mod_install() {
         until_prompt("another version");
         require(titled("ANOTHER VERSION"), "another version was not asked about");
         snapshot("another-version");
-        click(install::Answer::alongside);
+        answer_question_by_key(*this, oa_layer(), "prompt.alongside");
         until_prompt("the version alongside");
-        key(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         require(
             version_in(mods / "example-mod-2.0") == "2.0" && revision_in(folder) == 3,
             "the version was not installed alongside"
@@ -1026,8 +1037,11 @@ void Runtime::check_mod_install() {
         until_prompt("a folder in use");
         require(titled("FOLDER IN USE"), "a folder in use was not asked about");
         key(SDLK_Y);
+        require(state.prompt != nullptr, "Y answered the question");
+        key(SDLK_TAB);
+        key(SDLK_SPACE);
         until_prompt("the other mod alongside");
-        key(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         require(
             fs::exists(other / "notes.txt") && !fs::exists(other / "oamod.yaml"),
             "the folder in use was changed"
@@ -1131,7 +1145,7 @@ void Runtime::check_mod_install() {
         // PLAY NOW plays the mod: the run ends for it.
         install::post_package_file(mod_package(packages, "1.0", 3));
         until_prompt("the last reinstall");
-        click(install::Answer::reinstall);
+        answer_question_by_key(*this, oa_layer(), "prompt.reinstall");
         until_prompt("the last reinstall's outcome");
         // PLAY NOW ends the run, which a pointer event the check sends may
         // not do: the answer goes to the prompt as its click would.
@@ -1161,7 +1175,7 @@ void Runtime::check_mod_install() {
             says("The game reloads its data for the mod"),
             "the update does not say the game reloads"
         );
-        click(install::Answer::replace);
+        answer_question_by_key(*this, oa_layer(), "prompt.replace");
         for (int frame = 0; frame < kMostFrames && !soft_restart_requested(); ++frame)
             tell_mod_installs();
         require(soft_restart_requested(), "the update of the mod played did not end the run");
@@ -1188,7 +1202,7 @@ void Runtime::check_mod_install() {
             titled("MOD UPDATED") && says("is now 1.0 revision 4"),
             "the update between runs was not told"
         );
-        key(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         until_deleted();
         require(!reserved_left(mods), "the update between runs left a folder of its own");
         // ROLL BACK of the mod played ends the run too.
@@ -1212,7 +1226,7 @@ void Runtime::check_mod_install() {
         require(
             titled("MOD UPDATED") && says("is back to 1.0 revision 3"), "the roll back was not told"
         );
-        key(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         until_deleted();
         require(!reserved_left(mods), "the roll back between runs left a folder of its own");
         // A stop just after a replace moved the folder aside.

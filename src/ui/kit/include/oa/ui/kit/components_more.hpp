@@ -649,9 +649,9 @@ question_pointer_up(Question& question, Point at, int32_t height, const Fonts* f
 ///
 /// While the ring is hidden, Tab and Shift+Tab move the mark and show the
 /// ring, Up shows it on the last button and Down, Left, Right and Space on
-/// the first. Enter, Escape, Yes and No do what question_key does. While
-/// the ring shows, the keys do what question_key does, and Enter answers
-/// the marked button and hides the ring. A pointer move hides the ring
+/// the first. Escape, Yes and No leave the question open. Enter presses
+/// the marked button and hides the ring. With the ring shown, Space also
+/// presses the marked button. A pointer move hides the ring
 /// without clearing that: the next key still acts on the marked button,
 /// and the ring shows again there.
 ///

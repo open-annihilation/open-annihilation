@@ -734,13 +734,13 @@ kit::Question stray_removal_question(const settings::GameContentStray& stray) {
     if (mark != std::string::npos)
         sentence.replace(mark, std::string_view("{file}").size(), stray.name);
     asked.paragraphs.push_back({sentence, false});
+    asked.buttons.push_back({std::string(languages::interface_text("Cancel")), false, "cancel"});
     asked.buttons.push_back(
         {std::string(languages::interface_text(trash ? "Move to Trash" : "Delete")), true, "remove"}
     );
-    asked.buttons.push_back({std::string(languages::interface_text("Cancel")), false, "cancel"});
-    asked.primary_button = 0;
-    asked.cancel_button = 1;
-    asked.marked = 1;
+    asked.primary_button = 1;
+    asked.cancel_button = 0;
+    asked.marked = 0;
     asked.word = "content-stray";
     return asked;
 }

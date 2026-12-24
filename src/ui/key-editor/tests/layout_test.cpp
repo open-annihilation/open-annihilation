@@ -736,13 +736,19 @@ void check_prompts(const kit::Frame& frame, const std::string& where) {
         const kit::Control* question = find_named(list, editor::name_leave);
         if (save != nullptr && question != nullptr)
             OA_CHECK(question->rect.width < window.x);
-        // Tab: Discard, Keep editing, Save.
+        // Tab follows the buttons from left to right.
         const std::vector<kit::ControlId> expected{
+            kit::control_named(list, editor::name_leave_save),
             kit::control_named(list, editor::name_leave_discard),
             kit::control_named(list, editor::name_leave_keep),
-            kit::control_named(list, editor::name_leave_save),
         };
         OA_CHECK(list.tab_order == expected);
+        const auto* discard = find_named(list, editor::name_leave_discard);
+        const auto* keep = find_named(list, editor::name_leave_keep);
+        OA_CHECK(
+            save && discard && keep && save->rect.x < discard->rect.x &&
+            discard->rect.x < keep->rect.x
+        );
     }
     {
         // Clone's question: the name and description fields, the line under

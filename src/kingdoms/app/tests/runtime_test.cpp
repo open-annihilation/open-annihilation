@@ -2826,6 +2826,8 @@ void settings_reach_the_running_game() {
     prefs::save(profile, values);
     run.oa_screens->notice("oa_box_iron_plague_missing", "Missing", "Creon is unavailable.");
     key(app::menu_keys::escape);
+    OA_CHECK(run.oa_screens->modal() && !prefs::load(profile).contains(told));
+    key(app::menu_keys::enter);
     values = prefs::load(profile);
     OA_CHECK(values.contains(told) && values.at(told) == oa::platform::path_to_utf8(folder));
     OA_CHECK(values.at(language_key) == "it");

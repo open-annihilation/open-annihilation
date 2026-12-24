@@ -4090,7 +4090,7 @@ kit::DisplayList prompt_layout(
 
     if (state.prompt == Prompt::leave) {
         // The close question: what it asks, the line while a clash holds Save
-        // back, then Discard apart at the left, Keep editing and Save.
+        // back, then Save first when available, otherwise Keep editing.
         const int32_t title_top = y;
         std::string spoken = leave_question(editor);
         y += wrapped(column_x, y, column_w, spoken, kit::FontRole::regular, kit::colour::text);
@@ -4115,19 +4115,22 @@ kit::DisplayList prompt_layout(
         discard.name = std::string(name_leave_discard);
         discard.caption = show(editor.text(), words::discard);
         discard.quiet = true;
-        footer_left.push_back(std::move(discard));
         PromptButton keep;
         keep.id = controls::leave_keep;
         keep.name = std::string(name_leave_keep);
         keep.caption = show(editor.text(), words::keep_editing_title);
-        footer.push_back(std::move(keep));
         if (editor.can_save()) {
             PromptButton save_button;
             save_button.id = controls::leave_save;
             save_button.name = std::string(name_leave_save);
             save_button.caption = show(editor.text(), words::save_word);
             save_button.accent = true;
-            footer.push_back(std::move(save_button));
+            footer_left.push_back(std::move(save_button));
+            footer.push_back(std::move(discard));
+            footer.push_back(std::move(keep));
+        } else {
+            footer_left.push_back(std::move(keep));
+            footer.push_back(std::move(discard));
         }
     } else if (state.prompt == Prompt::find) {
         // Find by key: the chord heard, every action on it, and Open › on each.

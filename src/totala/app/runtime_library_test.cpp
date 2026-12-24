@@ -1672,6 +1672,27 @@ void Runtime::check_library() {
 
             show_entry("oa.library.row.fixture-core.lefty-test");
             press_action("use");
+            const auto marked_answer = [&](std::string_view name) {
+                check_answer_ring(oa_layer(), name.substr(3));
+            };
+            marked_answer("oa.prompt.cancel");
+            tap(SDLK_TAB);
+            marked_answer("oa.prompt.use");
+            for (const auto ignored : {SDLK_ESCAPE, SDLK_Y, SDLK_N, SDLK_Q}) {
+                tap(ignored);
+                marked_answer("oa.prompt.use");
+            }
+            tap(SDLK_UP);
+            marked_answer("oa.prompt.cancel");
+            tap(keep ? SDLK_RETURN : SDLK_SPACE);
+            require(
+                !named("oa.prompt.use") &&
+                    preference_values_.at("open-annihilation.keys.layout") == "grid-test" &&
+                    !fs::exists(lefty_own),
+                "Cancel applied the layout" + on
+            );
+            press_action("use");
+            marked_answer("oa.prompt.cancel");
             require(
                 named("oa.prompt.use").has_value() && named("oa.prompt.cancel").has_value(),
                 "USE did not ask before using Lefty Test" + on
@@ -1686,7 +1707,11 @@ void Runtime::check_library() {
                 "USE does not offer to keep the own changes or say where they stay" + on
             );
             if (!keep) {
-                click_named("oa.library.use.aside");
+                tap(SDLK_LEFT);
+                marked_answer("oa.library.use.aside");
+                tap(SDLK_SPACE);
+                tap(SDLK_DOWN);
+                marked_answer("oa.prompt.cancel");
                 run_frame(running);
                 require(running, "a frame ended the run");
             }
@@ -1711,7 +1736,9 @@ void Runtime::check_library() {
                 use_button.has_value() && use_button->text.starts_with("Use for "),
                 "USE's button does not name where the layout is used" + on
             );
-            click_named("oa.prompt.use");
+            tap(SDLK_RIGHT);
+            marked_answer("oa.prompt.use");
+            tap(keep ? SDLK_SPACE : SDLK_RETURN);
             run_frame(running);
             require(running, "a frame ended the run");
             const auto preference = preference_values_.find("open-annihilation.keys.layout");
@@ -1869,7 +1896,7 @@ void Runtime::check_library() {
                 "ROLL BACK did not ask the Roll Back Mod question for Ridge" + on
             );
         }
-        tap(SDLK_ESCAPE);
+        tap(SDLK_SPACE);
         require(
             top_is(library_screen_name) && engine_settings_dialog() == nullptr &&
                 package_install::oamod::read_installed_mod(ridge).revision == 3,

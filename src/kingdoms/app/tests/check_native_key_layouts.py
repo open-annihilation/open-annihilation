@@ -256,14 +256,14 @@ def used_from_the_library(command):
     # Settings' Controls, the card's Change layout, the layout's row, Use, and
     # Use for every game.
     use = [click(604, 36), click(153, 121), click(389, 214), click(386, 244), click(116, 383),
-           click(492, 271)]
+           ESCAPE, letter("y"), letter("n"), key(9, 43), ENTER]
     # The notice's button, the layout's page, the Library and Settings' Cancel.
     leave = [ESCAPE, ESCAPE, click(455, 377)]
     named = "Key layout in use: Keys moved"
     for name, button, shown, presses in (
-            ("a layout used from the Library", click(340, 270), [named],
+            ("a layout used from the Library", key(32, 44), [named],
              [letter("n"), letter("s"), letter("g")]),
-            ("the use undone", click(404, 270), [named, "Key layout in use: OA default"],
+            ("the use undone", key(9, 43) + ENTER, [named, "Key layout in use: OA default"],
              [letter("s"), letter("g")])):
         with tempfile.TemporaryDirectory() as folder:
             put_layout(Path(folder) / "Keys", "keys-moved", {"order.stop": "N"})

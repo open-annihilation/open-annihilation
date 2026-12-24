@@ -6,6 +6,7 @@
 // case remembers the language so the notice does not return.
 
 #include "oa_layer.hpp"
+#include "oa_layer_check.hpp"
 #include "user_folder_state.hpp"
 
 #include "oa/app/runtime.hpp"
@@ -206,14 +207,7 @@ void Runtime::check_language_notice() {
         );
     }
 
-    const int32_t scale = placed.points_width > 0 ? placed.shown.width / placed.points_width : 1;
-    const oa::ui::display_layout::Point at{
-        placed.shown.x + (use->rect.x + use->rect.width / 2) * scale,
-        placed.shown.y + (use->rect.y + use->rect.height / 2) * scale
-    };
-    send_check_pointer(SDL_EVENT_MOUSE_MOTION, at, 0);
-    send_check_pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, at, SDL_BUTTON_LEFT);
-    send_check_pointer(SDL_EVENT_MOUSE_BUTTON_UP, at, SDL_BUTTON_LEFT);
+    answer_question_by_key(*this, oa_layer(), kUseEnglish, system ? SDLK_SPACE : SDLK_RETURN);
     require(oa_layer().find(kScreenName) == nullptr, "Use English did not close the notice");
     require(oa_layer().waiting(kScreenName) == nullptr, "Use English left the notice waiting");
 

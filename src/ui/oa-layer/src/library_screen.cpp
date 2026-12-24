@@ -295,7 +295,8 @@ LayerAnswer LibraryScreen::key(kit::Key pressed, uint32_t /*sdl_key*/) {
 }
 
 LayerAnswer LibraryScreen::shortcut(uint32_t /*sdl_key*/, uint16_t /*modifiers*/) {
-    if (host_ == nullptr || host_->layer == nullptr)
+    if (host_ == nullptr || host_->layer == nullptr || host_->model.key_use.open ||
+        host_->model.sign_in.open || host_->model.share_question.open)
         return LayerAnswer::pass;
     namespace bindings = oa::ui::key_bindings;
     const std::span<const bindings::ActionEvent> events = host_->layer->action_events();
@@ -452,6 +453,19 @@ void LibraryScreen::relay_out() {
     list_ = library::library_layout(host_->model, host_->state, frame_, *fonts);
     const kit::ControlId was_focused = host_->state.interaction.focused;
     const bool was_shown = host_->state.interaction.focus_shown;
+    // The account questions can open or replace one another between frames.
+    // A busy question keeps Cancel while its other controls are disabled.
+    if (host_->model.sign_in.open || host_->model.share_question.open) {
+        const auto* current = kit::control_of(list_, was_focused);
+        if (!current || !current->focusable) {
+            auto& ring = host_->state.interaction;
+            ring.focused = kit::control_named(
+                list_, host_->model.sign_in.open ? "library.sign-in.cancel" : "library.share.cancel"
+            );
+            ring.focus_shown = true;
+            ring.pointer_hid_ring = false;
+        }
+    }
     kit::focus_opened(host_->state.interaction, list_, host_->layer->always_show_focus());
     if (host_->state.interaction.focused != was_focused ||
         host_->state.interaction.focus_shown != was_shown)

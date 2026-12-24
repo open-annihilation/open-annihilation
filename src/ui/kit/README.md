@@ -490,6 +490,9 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
 
   Each has a draw function and an `add_*` that puts it in a display list
   with its name, kind and Tab place; `paint` draws them.
+- `question_input.hpp` supplies `question_control_key` for questions made of
+  controls. Tab and arrows walk their order. Enter and Space press the
+  marked control. Left and Right can also step a switch.
 - `components_more.hpp`: the notice and the question (the settings
   dialog's notice and prompt): their models, placement at their size class
   (`Notice::size_class`, `Question::size_class`), display lists, pointer,

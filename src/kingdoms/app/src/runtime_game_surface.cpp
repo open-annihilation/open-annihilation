@@ -826,9 +826,11 @@ bool OaScreens::Parts::take_page_request(graphics::Dialog& dialog, graphics::Dia
         if (files.ask_stray == nullptr || pressed >= dialog.game_content_strays.size())
             return true;
         const auto stray = dialog.game_content_strays[pressed];
-        show(files.ask_stray(files.context, stray), nullptr, [this, stray](int32_t button) {
+        auto asked = files.ask_stray(files.context, stray);
+        const auto remove = asked.primary_button;
+        show(std::move(asked), nullptr, [this, stray, remove](int32_t button) {
             const auto& hooks = game_switch::switch_hooks().game_content;
-            if (button == 0 && hooks.remove_stray != nullptr)
+            if (button == remove && hooks.remove_stray != nullptr)
                 hooks.remove_stray(hooks.context, layer->settings_dialog(), stray);
         });
         return true;
@@ -2667,9 +2669,13 @@ std::optional<bool> OaScreens::take_first(const MenuEvent& event) {
         MenuEvent stroke;
         stroke.kind = MenuEvent::Kind::key;
         stroke.key = key_code(*pressed);
-        let_go(stroke);
-        (void)parts.layer->take_input(parts.input_of(stroke));
-        let_go(stroke);
+        // Back can cancel a question even when keyboard Escape cannot.
+        if (*pressed != kit::Key::escape ||
+            !parts.layer->take_pad_action(oa::ui::pad_controls::Action::back)) {
+            let_go(stroke);
+            (void)parts.layer->take_input(parts.input_of(stroke));
+            let_go(stroke);
+        }
     } else if (
         event.kind == MenuEvent::Kind::accept_exit || event.kind == MenuEvent::Kind::decline_exit ||
         event.kind == MenuEvent::Kind::battle_menu

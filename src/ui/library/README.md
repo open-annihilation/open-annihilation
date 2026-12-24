@@ -148,7 +148,8 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     question says so in place of the choice, and `key_use_keeps` is false,
     so Use never writes over them. Use's button names the answer to Where
     (`key_use_button`: "Use for {mod}" or "Use for every game"). Cancel
-    writes nothing. The question's controls are
+    is marked first and writes nothing. Tab and the arrows move within the
+    question. Enter and Space press the marked control. The controls are
     `library.use.for.game`, `library.use.for.mod`, `library.use.keep`,
     `library.use.aside`, `library.use.helper.<name>`, `library.use.block`,
     `prompt.use` and `prompt.cancel`, and its labels `library.use.saved`
@@ -379,8 +380,8 @@ so the screens and the tests share its words.
   more" ("1 update changes …" for one). The others start at once.
 - `update_prompt(question)` makes the kit question that asks it: the
   heading, the body and each fact ("Download: …") as its paragraphs, then Not
-  now (`not-now`) and Update (`update`), Not now marked at first and
-  answering Escape, B and N, Update with the primary look. Its word is the
+  now (`not-now`) and Update (`update`), Not now marked at first,
+  Update with the primary look. Its word is the
   kit's default, so automation lists `oa.prompt.not-now`,
   `oa.prompt.update` and `oa.prompt.body`.
 
@@ -393,8 +394,7 @@ default (`oa.prompt.<id>` to automation):
 - `switch_off_question()`: Switch off's **SWITCH MOD**, "Switch to No Mod
   now? The game reloads its data for the new mod and returns to the main
   menu. Your other settings are kept.", with Cancel (`cancel`), marked
-  and answering Escape, B and N, and Switch (`switch`), primary, which Y
-  answers;
+  at first, and Switch (`switch`), primary.
 - `switch_refused_note(reason)`: why Play now could not switch, under the
   same title, with OK (`ok`);
 - `roll_back_question(title, from, to, playing)`: Roll back's **ROLL BACK
@@ -427,7 +427,7 @@ app removes the folder (`Runtime::library_uninstall`,
   and with it the copy Roll back keeps." when a copy is kept, then "Get
   installs it again." for a package a registry lists, or "No registry
   lists it, so the Library cannot get it again."; Cancel (`cancel`) marked
-  and answering Escape, B and N, and Uninstall (`uninstall`) primary.
+  at first, and Uninstall (`uninstall`) primary.
   Uninstall is the accent button of a package a registry lists. For one the
   Library cannot get again Cancel is, and Uninstall has the danger look. Its
   word is the kit's default, so automation lists `oa.prompt.cancel` and
@@ -513,7 +513,7 @@ Core Prime there is one list, so the switch over it goes too.
   `delete_replays_question` (the question Delete replay asks: "Delete this
   replay?" with the replay's name, day, time and length, or "Delete these
   {count} replays?", then where they go, the system's trash or deleted for
-  good where there is none; Cancel, marked and answering Escape, and Delete
+  good where there is none; Cancel, marked first, and Delete
   replay or Delete replays in the danger look), `refuse_replay` (the game's refusal,
   shown while that replay is selected).
 - `replay_empty` says what the section shows with no row: no replays yet and

@@ -101,8 +101,7 @@ take_pressed_stray(oa::ui::engine_settings::Dialog& dialog);
 /// The question Remove… asks once before a stray archive goes.
 ///
 /// @param stray the archive
-/// @return the question: Move to Trash, or Delete where the system has no
-///         trash, then Cancel
+/// @return Cancel followed by Move to Trash, or Delete where there is no trash
 [[nodiscard]] oa::ui::kit::Question
 stray_removal_question(const oa::ui::engine_settings::GameContentStray& stray);
 

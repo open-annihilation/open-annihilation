@@ -2384,7 +2384,7 @@ void Runtime::check_library_replays() {
         );
         snapshot("retention-question", true);
     }
-    click_named("oa.prompt.keep-them-all");
+    answer_question_by_key(*this, oa_layer(), "prompt.keep-them-all");
     frames(2);
     require(!named("oa.prompt.keep-them-all"), "Keep them all left the question open");
     {
@@ -2423,7 +2423,7 @@ void Runtime::check_library_replays() {
         still_there(campaign_file) && still_there(aged_file) && spared(),
         "a replay was removed before Let them go"
     );
-    click_named("oa.prompt.let-them-go");
+    answer_question_by_key(*this, oa_layer(), "prompt.let-them-go");
     require(!named("oa.prompt.let-them-go"), "Let them go left the question open");
     drain_moves();
     require(
@@ -2669,7 +2669,7 @@ void Runtime::check_library_replays() {
         // Drop it, then cut the file, so Delete is what finds the damage.
         host.replays.reset();
         write_bytes(export_marks, std::span<const uint8_t>(cut_marks.data(), cut_marks.size()));
-        click_named("oa.prompt.delete");
+        answer_question_by_key(*this, oa_layer(), "prompt.delete");
         require(!still_there(hold_delete), "the confirmed delete left the replay");
         fs::path export_aside = export_marks;
         export_aside += ".damaged";
@@ -2703,7 +2703,7 @@ void Runtime::check_library_replays() {
                      "exported replays stayed\n";
     }
 
-    // Delete's question, for two marked replays: Cancel, Escape and Enter on
+    // Delete's question, for two marked replays: Cancel and Enter on
     // the marked Cancel keep them; its Delete moves them.
     open_replays();
     click_named("oa.library.filter.this-month");
@@ -2733,17 +2733,16 @@ void Runtime::check_library_replays() {
         require(cancel && cancel->focused, "the delete question does not mark Cancel at first");
     }
     snapshot("delete-question", true);
-    click_named("oa.prompt.cancel");
+    answer_question_by_key(*this, oa_layer(), "prompt.cancel");
     both_kept("Cancel");
     delete_asks("Delete these 2 replays?");
     press_key(SDLK_ESCAPE);
-    both_kept("Escape");
-    delete_asks("Delete these 2 replays?");
+    require(named("oa.prompt.cancel").has_value(), "Escape closed the question");
     press_key(SDLK_RETURN);
     both_kept("Enter on the marked Cancel");
-    std::cout << "library replays: Cancel, Escape and Enter on Cancel kept the replays\n";
+    std::cout << "library replays: Cancel and Enter on Cancel kept the replays\n";
     delete_asks("Delete these 2 replays?");
-    click_named("oa.prompt.delete");
+    answer_question_by_key(*this, oa_layer(), "prompt.delete");
     require(
         !still_there(filler_one) && !still_there(filler_two), "the confirmed delete left a file"
     );
@@ -2782,7 +2781,7 @@ void Runtime::check_library_replays() {
     }
     click_named(row_of("default/copy-a.oademo"));
     delete_asks("Delete this replay?");
-    click_named("oa.prompt.delete");
+    answer_question_by_key(*this, oa_layer(), "prompt.delete");
     require(!still_there(copy_a), "deleting one copy left its file");
     require(still_there(copy_b), "deleting one copy removed the other");
     {
@@ -2825,7 +2824,7 @@ void Runtime::check_library_replays() {
     click_named("oa.library.filter.this-month");
     click_named(row_of("locked/stuck.oademo"));
     delete_asks("Delete this replay?");
-    click_named("oa.prompt.delete");
+    answer_question_by_key(*this, oa_layer(), "prompt.delete");
     require(still_there(stuck_file), "a refused delete removed the file");
     require(
         host.model.replays.delete_failure.find("could not be moved to the trash") !=

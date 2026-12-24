@@ -37,6 +37,13 @@
 
 namespace oa::app {
 
+/// The update question, named by its Skip button. Another question uses the
+/// same word.
+///
+/// @param screen a screen of the layer, or null
+/// @return true when it is the update question
+[[nodiscard]] bool is_update_question(const LayerScreen* screen);
+
 /// Gives an update screen the header Settings' window has: "OPEN
 /// ANNIHILATION" in the header's first colour and a second word in its
 /// second, looked up in the language shown, and a lead that says what the

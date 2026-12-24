@@ -222,7 +222,7 @@ bool click(OaLayer& layer, std::string_view name) {
 
 /// Opens a question on the layer and checks the actual ring and the button
 /// delivered to the host, both immediately and after a walk.
-void check_answers(OaLayer& layer, const kit::Question& question, int32_t first, int32_t next) {
+void check_answers(OaLayer& layer, const kit::Question& question, int32_t next) {
     using oa::ui::oa_layer::QuestionScreen;
     const auto press = [&](uint32_t code) {
         ScreenInput input;
@@ -232,18 +232,19 @@ void check_answers(OaLayer& layer, const kit::Question& question, int32_t first,
         input.kind = ScreenInputKind::key_up;
         std::ignore = layer.take_input(input);
     };
-    for (const bool walk : {false, true}) {
+    for (const auto key : {SDLK_SPACE, SDLK_RETURN, SDLK_TAB}) {
+        const bool walk = key == SDLK_TAB;
         int32_t answered = -1;
         QuestionScreen::Host host;
         host.answer = [&](int32_t button) {
             answered = button;
             return true;
         };
-        layer.push(
-            std::make_unique<QuestionScreen>(
-                layer, layer.view().game_screen, question, std::move(host)
-            )
+        auto opened = std::make_unique<QuestionScreen>(
+            layer, layer.view().game_screen, question, std::move(host)
         );
+        auto* prompt = opened.get();
+        layer.push(std::move(opened));
         const auto marked = [&](int32_t button) {
             const auto* screen = layer.top();
             if (screen == nullptr || answered != -1)
@@ -256,23 +257,36 @@ void check_answers(OaLayer& layer, const kit::Question& question, int32_t first,
                               item.rect.x == control->rect.x && item.rect.y == control->rect.y;
                    });
         };
-        OA_CHECK(marked(first));
+        OA_CHECK(marked(0));
         if (walk) {
-            press(SDLK_Q);
-            OA_CHECK(marked(first));
             press(SDLK_TAB);
             OA_CHECK(marked(next));
+            for (const auto ignored : {SDLK_Q, SDLK_Y, SDLK_N, SDLK_ESCAPE}) {
+                press(ignored);
+                OA_CHECK(marked(next));
+            }
             press(SDLK_LEFT);
-            OA_CHECK(marked(first));
+            OA_CHECK(marked(0));
             press(SDLK_RIGHT);
             OA_CHECK(marked(next));
             press(SDLK_UP);
-            OA_CHECK(marked(first));
+            OA_CHECK(marked(0));
             press(SDLK_DOWN);
             OA_CHECK(marked(next));
         }
-        press(walk ? SDLK_RETURN : SDLK_SPACE);
-        OA_CHECK(answered == (walk ? next : first));
+        if (key == SDLK_RETURN) {
+            press(SDLK_TAB);
+            OA_CHECK(marked(next));
+            if (layer.top() != prompt)
+                return;
+            prompt->question() = question;
+            prompt->question().marked = next;
+            prompt->question().pointer_hid_ring = true;
+            prompt->changed();
+            OA_CHECK(marked(0));
+        }
+        press(walk ? SDLK_RETURN : key);
+        OA_CHECK(answered == (walk ? next : 0));
         OA_CHECK(layer.top() == nullptr);
         if (layer.top() != nullptr)
             layer.close(layer.top());
@@ -301,33 +315,31 @@ void check_questions() {
     for (const auto tones : {kit::ToneSet::total_annihilation, kit::ToneSet::kingdoms}) {
         const kit::ToneSetGuard guard(tones);
         OaLayer layer(game_of(world), engine_of(world));
-        check_answers(layer, library::uninstall_question(entry, "Mods/ridge"), 0, 1);
+        check_answers(layer, library::uninstall_question(entry, "Mods/ridge"), 1);
         check_answers(
-            layer, library::uninstall_notice(entry, library::UninstallStep::switch_off_first), 0, 0
+            layer, library::uninstall_notice(entry, library::UninstallStep::switch_off_first), 0
         );
         check_answers(
-            layer, library::uninstall_notice(entry, library::UninstallStep::language_first), 0, 0
+            layer, library::uninstall_notice(entry, library::UninstallStep::language_first), 0
         );
         check_answers(
-            layer, library::uninstall_failed_notice("Ridge", library::UninstallProblem::busy), 0, 0
+            layer, library::uninstall_failed_notice("Ridge", library::UninstallProblem::busy), 0
         );
-        check_answers(layer, oa::ui::oa_layer::key_use_notice(shelf, used), 0, 1);
-        check_answers(layer, library::get_with_question(shelf, entry), 0, 1);
-        check_answers(layer, library::delete_replays_question(shelf, true), 0, 1);
-        check_answers(layer, library::update_prompt({.title = "Update Ridge"}), 0, 1);
-        check_answers(layer, library::switch_off_question(), 0, 1);
-        check_answers(layer, library::switch_refused_note("Folder in use"), 0, 0);
-        check_answers(layer, library::expansion_off_question(shelf), 0, 1);
-        check_answers(layer, library::roll_back_question("Ridge", "2", "1", true), 0, 1);
-        check_answers(layer, mutators::turn_off_question(picker), 0, 1);
-        check_answers(layer, mutators::start_without_question(failed), 1, 0);
-        check_answers(layer, mutators::forget_set_question(names), 1, 0);
-        check_answers(layer, mutators::get_mutators_question({"Far shot", 1, 1, 500, ""}), 0, 0);
-        check_answers(
-            layer, mutators::get_mutators_question({"Far shot", 1, 1, 0, "Stopped"}), 1, 0
-        );
-        check_answers(layer, mutators::did_not_start_question(differs), 0, 0);
-        check_answers(layer, settings::challenge_question({}), 1, 0);
+        check_answers(layer, oa::ui::oa_layer::key_use_notice(shelf, used), 1);
+        check_answers(layer, library::get_with_question(shelf, entry), 1);
+        check_answers(layer, library::delete_replays_question(shelf, true), 1);
+        check_answers(layer, library::update_prompt({.title = "Update Ridge"}), 1);
+        check_answers(layer, library::switch_off_question(), 1);
+        check_answers(layer, library::switch_refused_note("Folder in use"), 0);
+        check_answers(layer, library::expansion_off_question(shelf), 1);
+        check_answers(layer, library::roll_back_question("Ridge", "2", "1", true), 1);
+        check_answers(layer, mutators::turn_off_question(picker), 1);
+        check_answers(layer, mutators::start_without_question(failed), 1);
+        check_answers(layer, mutators::forget_set_question(names), 1);
+        check_answers(layer, mutators::get_mutators_question({"Far shot", 1, 1, 500, ""}), 0);
+        check_answers(layer, mutators::get_mutators_question({"Far shot", 1, 1, 0, "Stopped"}), 1);
+        check_answers(layer, mutators::did_not_start_question(differs), 0);
+        check_answers(layer, settings::challenge_question({}), 1);
     }
 }
 

@@ -2236,10 +2236,20 @@ void check_person_check() {
         OA_CHECK(pressed.ask == Ask::answer_check && pressed.index == 1);
         session.focus_ready = false;
         first_run::ensure_focus(session, scene.list);
+        OA_CHECK(kit::focus_ring_visible(session.interaction));
+        OA_CHECK(session.interaction.focused == first_run::check_id);
+        const auto cancelled = first_run::key(session, scene, kit::Key::space);
+        OA_CHECK(cancelled.ask == Ask::answer_check && cancelled.index == 0);
+        std::ignore = first_run::key(session, scene, kit::Key::tab);
+        for (auto ignored : {kit::Key::escape, kit::Key::yes, kit::Key::no, kit::Key::info}) {
+            OA_CHECK(first_run::key(session, scene, ignored).ask == Ask::none);
+            OA_CHECK(session.interaction.focused == first_run::check_id + 1);
+        }
+        std::ignore = first_run::key(session, scene, kit::Key::up);
+        OA_CHECK(session.interaction.focused == first_run::check_id);
+        std::ignore = first_run::key(session, scene, kit::Key::right);
         const auto entered = first_run::key(session, scene, kit::Key::enter);
         OA_CHECK(entered.ask == Ask::answer_check && entered.index == 1);
-        const auto escaped = first_run::key(session, scene, kit::Key::escape);
-        OA_CHECK(escaped.ask == Ask::answer_check && escaped.index == 0);
     }
     // Answered, the step is there again.
     session.model.check.reset();
@@ -2556,9 +2566,12 @@ void check_changed_question() {
     OA_CHECK(
         oa::ui::first_run::key(session, scene, oa::ui::kit::Key::enter).ask == Ask::cancel_copy
     );
-    OA_CHECK(
-        oa::ui::first_run::key(session, scene, oa::ui::kit::Key::escape).ask == Ask::cancel_copy
-    );
+    OA_CHECK(oa::ui::kit::focus_ring_visible(session.interaction));
+    OA_CHECK(oa::ui::first_run::key(session, scene, oa::ui::kit::Key::escape).ask == Ask::none);
+    std::ignore = oa::ui::first_run::key(session, scene, oa::ui::kit::Key::left);
+    OA_CHECK(session.interaction.focused == oa::ui::first_run::changed_leave_id);
+    OA_CHECK(oa::ui::first_run::key(session, scene, oa::ui::kit::Key::space).ask == Ask::quit);
+    std::ignore = oa::ui::first_run::key(session, scene, oa::ui::kit::Key::down);
     std::ignore = oa::ui::first_run::key(session, scene, oa::ui::kit::Key::tab);
     OA_CHECK(session.interaction.focused == oa::ui::first_run::changed_leave_id);
     OA_CHECK(oa::ui::first_run::key(session, scene, oa::ui::kit::Key::enter).ask == Ask::quit);

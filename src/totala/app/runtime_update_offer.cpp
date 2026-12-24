@@ -58,11 +58,11 @@ constexpr std::string_view kLaterCaption = "Later";
 constexpr std::string_view kWhatsNew = "What's new";
 /// The line that says a match pauses the download.
 constexpr std::string_view kMatchPause = "Downloads pause during a match and carry on after it.";
-/// The button Skip this version answers: quiet, at the footer's left.
-constexpr int32_t kSkipButton = 0;
-/// The button Later answers, and the one Escape answers.
-constexpr int32_t kLaterButton = 1;
-/// The button Update answers, and the one the keys mark.
+/// Later leaves the release available on the next run.
+constexpr int32_t kLaterButton = 0;
+/// Skip suppresses this release.
+constexpr int32_t kSkipButton = 1;
+/// Update starts the download or opens the page.
 constexpr int32_t kUpdateButton = 2;
 
 /// Returns one of the interface's words in the language shown.
@@ -88,18 +88,6 @@ update::ThisBuild running_build() {
     if (base == nullptr)
         return update::this_build({});
     return update::this_build(path_from_utf8(base));
-}
-
-/// The update question, named by its Skip button. Another question uses the
-/// same word.
-///
-/// @param screen a screen of the layer, or null
-/// @return true when it is the update question
-bool is_update_question(const LayerScreen* screen) {
-    if (screen == nullptr || screen->name() != QuestionScreen::screen_name)
-        return false;
-    const kit::Question& asked = static_cast<const QuestionScreen*>(screen)->question();
-    return !asked.buttons.empty() && asked.buttons.front().id == "skip";
 }
 
 /// The notice a build that cannot replace itself shows. Its word is its
@@ -156,6 +144,14 @@ std::string available_header(const std::string& version) {
 }
 
 } // namespace
+
+bool is_update_question(const LayerScreen* screen) {
+    const auto* prompt = dynamic_cast<const QuestionScreen*>(screen);
+    if (!prompt)
+        return false;
+    const auto& buttons = prompt->question().buttons;
+    return buttons.size() > kSkipButton && buttons[kSkipButton].id == "skip";
+}
 
 std::string offer_page(const feed::Offer& offer) {
     if (offer.by_hand)
@@ -378,12 +374,12 @@ void UpdateFlow::offer_update() {
     }
     kit::QuestionButton skip_button{std::move(skip), false, "skip"};
     skip_button.quiet = true;
-    asked.buttons.push_back(std::move(skip_button));
     asked.buttons.push_back({std::move(later), false, "later"});
+    asked.buttons.push_back(std::move(skip_button));
     asked.buttons.push_back({std::move(leading), true, "update"});
     asked.cancel_button = kLaterButton;
     asked.primary_button = kUpdateButton;
-    asked.marked = kUpdateButton;
+    asked.marked = kLaterButton;
 
     // The page this question opens, taken now, so a later check cannot change it.
     update_->offered_page = offer_page(held.offer);

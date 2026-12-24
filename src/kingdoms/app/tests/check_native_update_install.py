@@ -53,7 +53,7 @@ LINUX_PACKAGE = {"x86_64": "linux-x86_64", "aarch64": "linux-arm64"}.get(platfor
 FILLING = 6 * 1024 * 1024
 PIECE = 128 * 1024
 PIECE_SECONDS = 0.06
-TAB = 43
+TAB, SPACE, LEFT = 43, 44, 80
 PREFERENCES = "player.conf"
 STORED = ("open-annihilation-preferences 1",
           '"open-annihilation.first-run" "done"',
@@ -211,9 +211,20 @@ class Run:
         colours = Counter(pixels[at:at + 3] for at in range(0, len(pixels), 3))
         return colours.most_common(1)[0][1] > len(pixels) / 3 * 0.4
 
-    def press_to_close(self, name):
-        """Clicks a control that ends the run, and waits for the end."""
-        close_by_click(self.client, self.game, self.shown(name))
+    def answer(self, name, *steps, closes=False):
+        """Choose by keyboard. A restart can close the endpoint before it answers."""
+        self.shown(name)
+        self.key(fark.ESCAPE)
+        for step in steps:
+            self.key(step)
+        self.shown(name)
+        if closes:
+            self.client.send_raw(automation.encode({
+                "id": self.client.next_id + 1, "op": "input",
+                "events": [{"kind": "key_down", "scancode": fark.ENTER}]}))
+            self.game.wait_end()
+        else:
+            self.key(SPACE)
 
 
 def close_by_click(client, game, rect):
@@ -256,7 +267,7 @@ def came_back(scratch, flag):
 
 def install(run, scratch, server):
     """Asks, downloads with a pause, installs and restarts."""
-    run.press("oa.prompt.update")
+    run.answer("oa.prompt.update", TAB, TAB)
     run.press("oa.update-pill.pause")
     run.shown("oa.update-pill.resume")
     time.sleep(1)
@@ -270,13 +281,13 @@ def install(run, scratch, server):
         run.key(TAB)
     run.key(fark.ENTER)
     run.shown("oa.update-centre.cancel-download")
-    run.key(fark.ESCAPE)
+    run.answer("oa.update-centre.close", LEFT)
     run.press("oa.update-pill.resume")
     run.shown("oa.ready-update.restart-now")
     parts = [start for path, start in server.asked if path == PACKAGE]
     if len(parts) != 2 or parts[0] != 0 or parts[1] == 0:
         raise Failure(f"the package was asked for from {parts}")
-    run.press_to_close("oa.ready-update.restart-now")
+    run.answer("oa.ready-update.restart-now", TAB, closes=True)
     state = came_back(scratch, "--updated-from")
     expect("the installed release", state["installed_release"], RELEASE)
     expect("the new files", helper.same_files(scratch / "install", helper.NEW), True)
@@ -288,15 +299,15 @@ def roll_back(run, scratch):
     updates = scratch / "data/updates"
     plan = updates / "plan.json"
     plan.unlink(missing_ok=True)
-    run.press("oa.updated-notice.ok")
-    run.press("oa.prompt.update")
-    run.press("oa.ready-update.when-i-quit")
+    run.answer("oa.updated-notice.ok")
+    run.answer("oa.prompt.update", TAB, TAB)
+    run.answer("oa.ready-update.when-i-quit", LEFT)
     scheduled = f'"open-annihilation.update-install-on-quit" "{RELEASE + 1}"'
     wait_for("install scheduled for quit", lambda: scheduled in (scratch / PREFERENCES).read_text(encoding="utf-8"))
     run.press("oa.settings-button")
     run.press("oa.settings.nav.updates")
     run.press("oa.settings.update-previous.roll-back")
-    run.press_to_close("oa.update-previous.roll-back")
+    run.answer("oa.update-previous.roll-back", TAB, closes=True)
     expect("another install plan", plan.exists(), False)
     # The helper can already have consumed its plan. Check what it started
     # and that the restored state has given up the kept version.

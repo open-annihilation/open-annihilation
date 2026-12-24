@@ -109,6 +109,29 @@ struct Run {
         return found.value_or(kit::Control{});
     }
 
+    /// Checks the ring on the face of a question's button.
+    bool marked(std::string_view name) const {
+        const auto list = probe.list();
+        const auto* button = kit::control_of(list, kit::control_named(list, name));
+        return button && std::ranges::any_of(list.items, [&](const auto& item) {
+                   return item.role == kit::Role::focus_ring && item.rect.x == button->rect.x &&
+                          item.rect.y == button->rect.y;
+               });
+    }
+
+    /// Walks a question without accepting either answer.
+    void walk(std::string_view first, std::string_view second) const {
+        OA_CHECK(marked(first));
+        OA_CHECK(probe.key(keys::tab));
+        OA_CHECK(marked(second));
+        for (const int32_t key : {keys::escape, int32_t{'y'}, int32_t{'n'}, int32_t{'q'}}) {
+            OA_CHECK(probe.key(key));
+            OA_CHECK(marked(second));
+        }
+        OA_CHECK(probe.key(keys::left));
+        OA_CHECK(marked(first));
+    }
+
     [[nodiscard]] bool checked(const std::string& name) const { return control(name).checked; }
 };
 
@@ -305,8 +328,14 @@ void notices_return_to_the_menu() {
     OA_CHECK(!run.screens.open_settings());
     OA_CHECK(run.probe.shows("Games"));
     OA_CHECK(run.probe.shows("Game folder found") || run.probe.shows("GAME FOLDER FOUND"));
-    OA_CHECK(run.probe.key(keys::escape));
+    run.walk("prompt.ok", "prompt.open");
+    OA_CHECK(run.probe.key(' '));
     OA_CHECK(!run.screens.modal() && run.opened.empty());
+    notice(true);
+    OA_CHECK(run.probe.key(keys::right));
+    OA_CHECK(run.marked("prompt.open"));
+    OA_CHECK(run.probe.key(keys::enter));
+    OA_CHECK(!run.screens.modal() && run.last_opened() == "Kingdoms game");
     notice(true);
     OA_CHECK(run.probe.pad(PadButton::right));
     OA_CHECK(run.probe.pad(PadButton::a));
@@ -320,7 +349,9 @@ void notices_return_to_the_menu() {
     OA_CHECK(run.probe.press("settings.nav.games"));
     OA_CHECK(run.probe.press("settings.games.play.play"));
     OA_CHECK(run.shows("oa_confirm_switch"));
-    OA_CHECK(run.probe.press("game-switch.play"));
+    OA_CHECK(run.probe.key(keys::right));
+    OA_CHECK(run.marked("game-switch.play"));
+    OA_CHECK(run.probe.key(' '));
     // The question stays until this game has closed.
     OA_CHECK(run.shows("oa_confirm_switch") && run.opened.empty() && run.screens.switching());
 }
@@ -338,7 +369,7 @@ void notices_show_one_at_a_time() {
     run.screens.notice("oa_box_found_install", "Game folder found", "Games", true);
     run.screens.show_iron_plague_notice();
     OA_CHECK(run.shows("oa_box_found_install") && !reported());
-    OA_CHECK(run.probe.key(keys::escape));
+    OA_CHECK(run.probe.key(keys::enter));
     OA_CHECK(run.shows("oa_box_iron_plague_missing") && reported());
     OA_CHECK(run.probe.shows("Creon"));
     OA_CHECK(run.probe.key(keys::enter));
@@ -347,7 +378,8 @@ void notices_show_one_at_a_time() {
     OA_CHECK(run.screens.open_settings());
     run.screens.notice_now("oa_box_atlas", "Atlas of Darien", "No pages");
     OA_CHECK(run.shows("oa_box_atlas"));
-    OA_CHECK(run.probe.key(keys::escape) && run.shows("oa_settings"));
+    run.walk("prompt.ok", "prompt.ok");
+    OA_CHECK(run.probe.key(' ') && run.shows("oa_settings"));
 }
 
 /// A finger that lands beside a button presses it, as far as the touch
@@ -525,11 +557,13 @@ void the_games_page_reaches_the_folders() {
     press("settings.games.library.open");
     OA_CHECK(run.shows("oa_library"));
     OA_CHECK(probe.key(keys::escape));
-    // The question's own answer is Cancel, and Escape cancels it too.
-    for (const auto answer : {keys::enter, keys::escape}) {
+    // The first answer leaves the game running.
+    for (const auto answer : {keys::enter, int32_t{' '}}) {
         open();
         press("settings.games.play.play");
         OA_CHECK(run.shows("oa_confirm_switch"));
+        run.walk("game-switch.cancel", "game-switch.play");
+        OA_CHECK(shell.switches == 0);
         OA_CHECK(probe.key(answer));
         OA_CHECK(!screens.modal() && !screens.switching() && shell.switches == 0);
     }
@@ -804,7 +838,7 @@ void edit_keys_changes_the_players_layout() {
         });
     };
     OA_CHECK(marked("oa.key-editor.leave.save"));
-    OA_CHECK(probe.key('q'));
+    run.walk("key-editor.leave.save", "key-editor.leave.discard");
     OA_CHECK(marked("oa.key-editor.leave.save"));
     OA_CHECK(probe.key(keys::tab));
     OA_CHECK(marked("oa.key-editor.leave.discard"));
@@ -819,6 +853,41 @@ void edit_keys_changes_the_players_layout() {
     OA_CHECK(probe.press("settings.cancel"));
     OA_CHECK(fs::exists(shell.files / "Keys" / "own-oa-default" / "oakeys.yaml"));
     OA_CHECK(!run.screens.modal());
+}
+
+/// Switching layouts asks about the unsaved copy on the menu and in battle.
+void switching_layouts_with_edits() {
+    for (bool battle : {false, true}) {
+        Shell shell("oa-screens-keep-keys", {});
+        app::Launch launch;
+        launch.preferences_file = shell.profile;
+        launch.user_folder = shell.files;
+        Run run;
+        run.runtime.launch = &launch;
+        run.runtime.preferences_file = shell.profile;
+        if (battle)
+            run.preview("f2menusingleplayer");
+        const auto& probe = run.probe;
+        OA_CHECK(run.screens.open_settings());
+        OA_CHECK(probe.press("settings.nav.controls"));
+        OA_CHECK(probe.press("settings.key-layout.edit"));
+        OA_CHECK(probe.press("key-editor.more"));
+        OA_CHECK(probe.press("key-editor.layout.clone"));
+        OA_CHECK(probe.press("key-editor.layout-ok"));
+        OA_CHECK(probe.press("key-editor.more"));
+        OA_CHECK(probe.press("key-editor.layout.oa-default"));
+        run.walk("prompt.keep-them", "prompt.set-aside");
+        OA_CHECK(probe.key(keys::left));
+        OA_CHECK(run.marked("prompt.cancel"));
+        OA_CHECK(probe.key(keys::enter));
+        OA_CHECK(run.shows("oa_key-editor"));
+        OA_CHECK(probe.key(keys::escape));
+        OA_CHECK(run.marked("key-editor.leave.save"));
+        OA_CHECK(probe.key(keys::down));
+        OA_CHECK(probe.key(' '));
+        OA_CHECK(run.shows("oa_settings"));
+        OA_CHECK(!fs::exists(shell.files / "Keys" / "copy-of-oa-default"));
+    }
 }
 
 /// Edit keys lists the commands Kingdoms has: the categories of what only Total
@@ -939,7 +1008,15 @@ void the_library_uses_a_layout() {
         OA_CHECK(probe.press("library.action.use"));
         // What moves is worked out from the player's keys.
         OA_CHECK(probe.shows("Stop"));
-        OA_CHECK(probe.press("prompt.use"));
+        run.walk("prompt.cancel", "prompt.use");
+        OA_CHECK(!shell.values().contains(choice));
+        OA_CHECK(probe.key(keys::enter));
+        OA_CHECK(!probe.control("prompt.use") && !shell.values().contains(choice));
+        OA_CHECK(probe.press("library.action.use"));
+        OA_CHECK(run.marked("prompt.cancel"));
+        OA_CHECK(probe.key(keys::right));
+        OA_CHECK(run.marked("prompt.use"));
+        OA_CHECK(probe.key(' '));
         OA_CHECK(probe.shows("Using Ridge keys for every game."));
     };
     // Escape leaves the layout's page first, then the Library.
@@ -953,6 +1030,7 @@ void the_library_uses_a_layout() {
 
     use();
     OA_CHECK(shell.values()[choice] == "ridge-keys");
+    run.walk("prompt.ok", "prompt.undo");
     OA_CHECK(probe.key(keys::tab));
     OA_CHECK(probe.key(keys::enter)); // Undo
     OA_CHECK(!shell.values().contains(choice));
@@ -1196,16 +1274,23 @@ void uninstall_asks_first() {
         open(run);
         OA_CHECK(idle.calls == 0 && button(run, ".uninstall"));
         OA_CHECK(run.probe.shows("Its folder, Mods/ridge,"));
-        OA_CHECK(run.probe.key('y'));
+        run.walk("prompt.cancel", "prompt.uninstall");
+        OA_CHECK(idle.calls == 0);
+        OA_CHECK(run.probe.key(keys::down));
+        OA_CHECK(run.probe.key(keys::enter));
         OA_CHECK(idle.calls == 1 && idle.action == library::Action::uninstall);
         OA_CHECK(run.probe.shows("was not uninstalled") && button(run, ".ok"));
+        run.walk("prompt.ok", "prompt.ok");
+        OA_CHECK(run.probe.key(' '));
+        OA_CHECK(idle.calls == 1 && button(run, "library.action.uninstall"));
     }
     Shelf cancelled;
     game_switch::set_switch_hooks(cancelled.hooks());
     {
         Run run;
         open(run);
-        OA_CHECK(run.probe.key(keys::escape));
+        OA_CHECK(run.marked("prompt.cancel"));
+        OA_CHECK(run.probe.key(' '));
         OA_CHECK(cancelled.calls == 0 && button(run, "library.action.uninstall"));
     }
     game_switch::set_switch_hooks({});
@@ -1362,8 +1447,8 @@ void game_content_lists_the_shells_files() {
     hooks.ask_stray = [](void*, const engine::GameContentStray& stray) {
         kit::Question asked;
         asked.title = "Remove " + stray.name + "?";
-        asked.buttons = {{"Move to Trash", true, "remove"}, {"Cancel", false, "cancel"}};
-        asked.cancel_button = 1;
+        asked.buttons = {{"Cancel", false, "cancel"}, {"Move to Trash", true, "remove"}};
+        asked.primary_button = 1;
         return asked;
     };
     hooks.remove_stray = [](void*, engine::Dialog* dialog, const engine::GameContentStray& stray) {
@@ -1390,7 +1475,11 @@ void game_content_lists_the_shells_files() {
     OA_CHECK(run.probe.press("settings.stray-0.remove-stray"));
     OA_CHECK(files.removed.empty());
     OA_CHECK(run.probe.shows("Remove odd.hpi?"));
-    OA_CHECK(run.probe.key(keys::escape) && files.removed.empty());
+    run.walk("prompt.cancel", "prompt.remove");
+    OA_CHECK(run.probe.key(' ') && files.removed.empty());
+    OA_CHECK(run.probe.press("settings.stray-0.remove-stray"));
+    OA_CHECK(run.probe.key(keys::right));
+    OA_CHECK(run.probe.key(keys::enter) && files.removed == "odd.hpi");
     OA_CHECK(!files.finished);
     OA_CHECK(run.probe.press("settings.cancel"));
     OA_CHECK(files.finished);
@@ -1533,6 +1622,7 @@ int main() {
     developer_mode_is_kept_apart();
     links_open_their_library_tab();
     edit_keys_changes_the_players_layout();
+    switching_layouts_with_edits();
     edit_keys_lists_kingdoms_commands();
     a_held_escape_leaves_the_capture_open();
     the_library_uses_a_layout();

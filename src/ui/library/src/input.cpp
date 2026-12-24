@@ -13,6 +13,7 @@
 #include "oa/ui/kit/input.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/looks.hpp"
+#include "oa/ui/kit/question_input.hpp"
 #include "oa/ui/kit/theme.hpp"
 #include "oa/ui/library/library.hpp"
 #include "oa/ui/library/use_question.hpp"
@@ -1020,7 +1021,7 @@ ScreenResult open_key_fact(Library& library, ScreenState& state, kit::ControlId 
     return open_keys_on(library, state, *shown[index].opens);
 }
 
-/// Opens USE's question for a layout and puts the focus on USE.
+/// Opens USE's question for a layout and marks Cancel.
 ///
 /// @param[in,out] library the model
 /// @param[in,out] state the screen's state
@@ -1029,7 +1030,7 @@ ScreenResult open_key_fact(Library& library, ScreenState& state, kit::ControlId 
 ScreenResult begin_key_use(Library& library, ScreenState& state, const Entry& entry) {
     open_key_use(library, entry);
     state.menu = MenuKind::none;
-    state.interaction.focused = controls::use_confirm;
+    state.interaction.focused = controls::use_cancel;
     state.interaction.focus_shown = true;
     state.interaction.pointer_hid_ring = false;
     return redrawn();
@@ -1038,7 +1039,7 @@ ScreenResult begin_key_use(Library& library, ScreenState& state, const Entry& en
 /// Answers a press while USE's question is open. Other controls are covered.
 ///
 /// USE returns Action::use_layout and leaves the question open, so the host
-/// can read key_use_result. CANCEL and Escape close it and write nothing. A
+/// can read key_use_result. CANCEL closes it and writes nothing. A
 /// helper's switch turns off with Left and on with Right, and a press
 /// anywhere on it, Space or Enter flips it.
 ///
@@ -1862,6 +1863,24 @@ Pane focused_pane(const ScreenState& state, const kit::DisplayList& list) {
     return body_scrolls(list) ? Pane::details : Pane::list;
 }
 
+/// Walks the controls of a Library question or presses the marked control.
+///
+/// @param[in,out] library the model
+/// @param[in,out] state the screen's state
+/// @param list the display list of the open question
+/// @param pressed the key
+/// @return the effect of the key
+ScreenResult press_question_control(
+    Library& library, ScreenState& state, const kit::DisplayList& list, kit::Key pressed
+) {
+    const auto outcome = kit::question_control_key(
+        state.interaction, list, pressed, controls::use_helper_control(state.interaction.focused)
+    );
+    if (outcome.result == kit::KeyResult::to_control)
+        return activate(library, state, list, outcome.control, pressed);
+    return outcome.result == kit::KeyResult::redraw ? redrawn() : ScreenResult{};
+}
+
 /// Keys for the sign-in question or the share question. Share is taken first.
 ScreenResult account_question_key(
     Library& library, ScreenState& state, const kit::DisplayList& list, kit::Key pressed
@@ -1869,45 +1888,11 @@ ScreenResult account_question_key(
     kit::Interaction& interaction = state.interaction;
     const bool share = library.share_question.open;
     const bool busy = share ? library.share_question.busy : library.sign_in.busy;
-    if (pressed == kit::Key::escape) {
-        if (busy) {
-            ScreenResult result = redrawn();
-            result.action = share ? Action::cancel_share : Action::cancel_sign_in;
-            return result;
-        }
-        if (share)
-            close_share_question(library);
-        else
-            close_sign_in(library);
-        return redrawn();
+    const auto* current = kit::control_of(list, interaction.focused);
+    if (!current || !current->focusable) {
+        interaction.focused = share ? controls::share_cancel : controls::sign_in_cancel;
+        interaction.focus_shown = true;
     }
-    if (pressed == kit::Key::enter) {
-        const kit::ControlId focus =
-            interaction.focus_shown ? interaction.focused : kit::no_control;
-        if (busy) {
-            if ((share && focus == controls::share_cancel) ||
-                (!share && focus == controls::sign_in_cancel))
-                return activate(library, state, list, focus, pressed);
-            return {};
-        }
-        if (share) {
-            if (focus == controls::share_public || focus == controls::share_unlisted ||
-                focus == controls::share_cancel)
-                return activate(library, state, list, focus, pressed);
-            if (share_can_submit(library.share_question))
-                return activate(library, state, list, controls::share_submit, pressed);
-            return {};
-        }
-        if (focus == controls::sign_in_cancel)
-            return activate(library, state, list, focus, pressed);
-        if (sign_in_can_submit(library.sign_in))
-            return activate(library, state, list, controls::sign_in_submit, pressed);
-        return {};
-    }
-    const bool in_question = share ? controls::share_control(interaction.focused)
-                                   : controls::sign_in_control(interaction.focused);
-    if (!in_question && !list.tab_order.empty())
-        interaction.focused = list.tab_order.front();
     if (!busy && editing_key(pressed)) {
         const kit::ControlId focus = interaction.focused;
         bool changed = false;
@@ -1938,20 +1923,7 @@ ScreenResult account_question_key(
             focus == controls::sign_in_password)
             return {};
     }
-    const kit::KeyOutcome outcome = kit::key(interaction, list, pressed);
-    switch (outcome.result) {
-    case kit::KeyResult::none:
-        return {};
-    case kit::KeyResult::redraw:
-        return redrawn();
-    case kit::KeyResult::to_control:
-        return activate(library, state, list, outcome.control, pressed);
-    case kit::KeyResult::accept:
-    case kit::KeyResult::scroll:
-    case kit::KeyResult::cancel:
-        return {};
-    }
-    return {};
+    return press_question_control(library, state, list, pressed);
 }
 
 /// Typed text for the focused sign-in or share field.
@@ -2225,6 +2197,8 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
     kit::Interaction& interaction = state.interaction;
     if (library.share_question.open || library.sign_in.open)
         return account_question_key(library, state, list, pressed);
+    if (library.key_use.open)
+        return press_question_control(library, state, list, pressed);
     if (library.export_dialog.open) {
         if (pressed == kit::Key::escape) {
             if (library.export_dialog.browsing)
@@ -2247,30 +2221,6 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
         }
         if (!controls::export_control(interaction.focused) && !list.tab_order.empty())
             interaction.focused = list.tab_order.front();
-        const kit::KeyOutcome outcome = kit::key(interaction, list, pressed);
-        switch (outcome.result) {
-        case kit::KeyResult::none:
-            return {};
-        case kit::KeyResult::redraw:
-            return redrawn();
-        case kit::KeyResult::to_control:
-            return activate(library, state, list, outcome.control, pressed);
-        case kit::KeyResult::accept:
-        case kit::KeyResult::scroll:
-        case kit::KeyResult::cancel:
-            return {};
-        }
-        return {};
-    }
-    if (library.key_use.open) {
-        if (pressed == kit::Key::escape) {
-            close_key_use(library);
-            return redrawn();
-        }
-        // Enter answers USE wherever the focus sits. The other keys stay
-        // with the question's own controls.
-        if (pressed == kit::Key::enter)
-            return activate(library, state, list, controls::use_confirm, pressed);
         const kit::KeyOutcome outcome = kit::key(interaction, list, pressed);
         switch (outcome.result) {
         case kit::KeyResult::none:

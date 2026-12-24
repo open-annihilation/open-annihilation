@@ -891,7 +891,9 @@ void Runtime::check_library_install() {
             dispatch_event(event, going);
             require(going, "a click ended the run");
         }
-        send_check_pointer(SDL_EVENT_MOUSE_MOTION, kRestingPointer, 0);
+        // Moving again over the newly opened question would hide its ring.
+        if (dynamic_cast<const QuestionScreen*>(oa_layer().top()) == nullptr)
+            send_check_pointer(SDL_EVENT_MOUSE_MOTION, kRestingPointer, 0);
     };
     const auto top_is = [this](std::string_view name) {
         const LayerScreen* top = oa_layer().top();
@@ -1067,6 +1069,17 @@ void Runtime::check_library_install() {
         if (!named(action))
             click_named("oa.library.action");
         click_named(action);
+    };
+    const auto confirm_uninstall = [&](const fs::path& folder) {
+        frame();
+        require(
+            named("oa.prompt.uninstall").has_value(), "automation does not list oa.prompt.uninstall"
+        );
+        answer_question_by_key(*this, oa_layer(), "prompt.uninstall", SDLK_SPACE);
+        for (int count = 0; count < kMostFrames &&
+                            (state.discarder.busy() || fs::exists(fs::symlink_status(folder)));
+             ++count)
+            frame();
     };
     // The queue item the Library shows for a package of a registry.
     const auto queued = [&](std::string_view registry,
@@ -1301,7 +1314,7 @@ void Runtime::check_library_install() {
             );
             preference_values_.erase(key);
             press_action("uninstall");
-            click_named("oa.prompt.uninstall");
+            answer_question_by_key(*this, oa_layer(), "prompt.uninstall", SDLK_SPACE);
             frames();
             require(
                 !fs::exists(user_folder_ / "Graphics" / "totala-ridge"), "Ridge Art was not removed"
@@ -1360,7 +1373,7 @@ void Runtime::check_library_install() {
                 "automation does not list REPLACE MOD's oa.prompt.replace, cancel and body"
             );
         }
-        tap(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.cancel");
         {
             const std::optional<install::PackageOutcome> outcome = until_outcome("CANCEL");
             require(
@@ -1376,7 +1389,7 @@ void Runtime::check_library_install() {
         );
         post_ridge(kAddedOther, "1.0", 3, 1);
         asks_over_library("check-added-2's release again", "REPLACE MOD");
-        tap(SDLK_Y);
+        answer_question_by_key(*this, oa_layer(), "prompt.replace");
         {
             const std::optional<install::PackageOutcome> outcome = until_outcome("REPLACE");
             require(
@@ -1422,13 +1435,13 @@ void Runtime::check_library_install() {
                 "ROLL BACK's question is not the Roll Back Mod question for Ridge"
             );
         }
-        tap(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.cancel");
         require(
             top_is(library_screen_name) && revision_in(ridge) == 4,
             "CANCEL on ROLL BACK's question changed the folder"
         );
         press_action("roll-back");
-        tap(SDLK_Y);
+        answer_question_by_key(*this, oa_layer(), "prompt.roll-back");
         require(
             top_is(library_screen_name) && revision_in(ridge) == 3 &&
                 recorded_from(ridge, kAddedOther, 1) && revision_in(kept) == 4 &&
@@ -1448,7 +1461,7 @@ void Runtime::check_library_install() {
         install::post_package_file(other_version);
         until_prompt("the file of another version");
         require(titled("MOD INSTALLED"), "the file of another version was not installed");
-        tap(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         require(state.prompt == nullptr, "Enter did not close the file's notice");
         {
             const std::optional<install::Origin> record = install::read_origin(ridge);
@@ -1507,7 +1520,7 @@ void Runtime::check_library_install() {
         require(own_folder_unchanged(), "the folder of the player's own was changed");
         post_catalogue(cinder, kAdded, kCinder, "Cinder", 1);
         asks_over_library("check-added's Cinder", "FOLDER IN USE");
-        tap(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.cancel");
         {
             const std::optional<install::PackageOutcome> outcome = until_outcome("CANCEL");
             require(
@@ -1535,7 +1548,7 @@ void Runtime::check_library_install() {
         install::post_package_file(file_update);
         until_prompt("a file of the next revision");
         require(titled("UPDATE MOD"), "a file of the next revision did not ask UPDATE MOD");
-        tap(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.cancel");
         require(
             state.prompt == nullptr && revision_in(ridge) == 4,
             "CANCEL on UPDATE MOD changed the folder"
@@ -1608,7 +1621,7 @@ void Runtime::check_library_install() {
                 "ROLL BACK's question does not say the game reloads for the mod played"
             );
         }
-        tap(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.cancel");
         require(
             top_is(library_screen_name) && !soft_restart_requested() &&
                 !install::pending_change_waiting(),
@@ -1841,14 +1854,14 @@ void Runtime::check_library_install() {
                 "the update question does not say what Ember's update does"
             );
         }
-        tap(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.not-now");
         require(
             top_is(library_screen_name) && fixture.queued.empty(),
             "NOT NOW on the update question queued Ember's update"
         );
         press_action("update");
         asks_update("Update Ember", library_screen_name);
-        click_named("oa.prompt.update");
+        answer_question_by_key(*this, oa_layer(), "prompt.update", SDLK_SPACE);
         require(
             top_is(library_screen_name) && fixture.queued.size() == 1 && queued_now(kAdded, kEmber),
             "UPDATE on the update question did not queue Ember's update"
@@ -1962,7 +1975,7 @@ void Runtime::check_library_install() {
         show_entry("oa.library.row.check-added.ember");
         press_action("update");
         asks_update("Update Ember", library_screen_name);
-        tap(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.not-now");
         require(
             top_is(library_screen_name) && fixture.queued.size() == 6,
             "NOT NOW on the update question over the Library queued Ember's update"
@@ -2003,13 +2016,13 @@ void Runtime::check_library_install() {
                 "UPDATE ALL did not queue the built-in registry's updates and Flint's at once"
             );
         }
-        tap(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.not-now");
         require(
             top_is(library_screen_name) && fixture.queued.size() == 3,
             "NOT NOW on UPDATE ALL's question queued Ember's update"
         );
         click_named("oa.library.action.update-all");
-        click_named("oa.prompt.update");
+        answer_question_by_key(*this, oa_layer(), "prompt.update", SDLK_SPACE);
         require(
             fixture.queued.size() == 7 && queued_now(kAdded, kEmber),
             "UPDATE on UPDATE ALL's question did not queue Ember's update"
@@ -2110,7 +2123,7 @@ void Runtime::check_library_install() {
         require(
             named("oa.prompt.ok").has_value(), "automation does not list the notice's oa.prompt.ok"
         );
-        tap(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         require(
             top_is(library_screen_name) && still_there(language_folder),
             "the notice for the language pack in use did not close, or its folder went"
@@ -2210,7 +2223,7 @@ void Runtime::check_library_install() {
             "keeps.",
             "Get installs it again."
         );
-        tap(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "prompt.cancel");
         require(
             top_is(library_screen_name) && revision_in(basalt) == 2 &&
                 revision_in(basalt / std::string(install::backup_folder_name)) == 1,
@@ -2254,7 +2267,7 @@ void Runtime::check_library_install() {
             "Uninstall Scree? Its folder, Mods/scree, is removed.",
             "No registry lists it, so the Library cannot get it again."
         );
-        click_named("oa.prompt.uninstall");
+        answer_question_by_key(*this, oa_layer(), "prompt.uninstall", SDLK_SPACE);
         require(
             top_is(library_screen_name) && !fs::exists(fs::symlink_status(scree)),
             "UNINSTALL did not remove the player's own mod"
@@ -2379,14 +2392,14 @@ void Runtime::check_library_install() {
                 named("oa.prompt.get-both").has_value() && named("oa.prompt.cancel").has_value(),
                 "automation does not list oa.prompt.get-both"
             );
-            click_named("oa.prompt.cancel");
+            answer_question_by_key(*this, oa_layer(), "prompt.cancel", SDLK_SPACE);
             frames();
             require(
                 top_is(library_screen_name) && fixture.queued.size() == queued_before,
                 "CANCEL on GET WITH queued a package"
             );
             press_action("get-with");
-            click_named("oa.prompt.get-both");
+            answer_question_by_key(*this, oa_layer(), "prompt.get-both", SDLK_SPACE);
             frames();
             require(
                 top_is(library_screen_name) && fixture.queued.size() == queued_before + 2 &&
@@ -2445,7 +2458,7 @@ void Runtime::check_library_install() {
                     "uninstalling Gatehouse did not say Gatehouse Keep needs it"
                 );
             }
-            click_named("oa.prompt.cancel");
+            answer_question_by_key(*this, oa_layer(), "prompt.cancel", SDLK_SPACE);
             frames();
             require(fs::exists(gate_folder) && fs::exists(keep_folder), "CANCEL removed Gatehouse");
             close_the_library();
@@ -2536,10 +2549,10 @@ void Runtime::check_library_install() {
             "an opened mutator did not name itself in its question"
         );
         require(titled("INSTALL MUTATOR"), "an opened mutator did not ask INSTALL MUTATOR");
-        tap(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.alongside");
         until_prompt("the opened mutator's notice");
         require(titled("MUTATOR INSTALLED"), "an opened mutator was not installed");
-        tap(SDLK_RETURN);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         require(state.prompt == nullptr, "Enter did not close the opened mutator's notice");
         const fs::path steady_folder =
             user_folder_ / std::string(install::oamut::mutators_folder_name) / "steady-hands";
@@ -2706,15 +2719,7 @@ void Runtime::check_library_install() {
                 "the question is not CANCEL, marked, then UNINSTALL, primary"
             );
         }
-        frame();
-        require(
-            named("oa.prompt.uninstall").has_value(), "automation does not list oa.prompt.uninstall"
-        );
-        click_named("oa.prompt.uninstall");
-        for (int count = 0; count < kMostFrames &&
-                            (state.discarder.busy() || fs::exists(fs::symlink_status(fast_folder)));
-             ++count)
-            frame();
+        confirm_uninstall(fast_folder);
         require(
             !fs::exists(fs::symlink_status(fast_folder)),
             "UNINSTALL did not remove Fast Builders' folder"
@@ -3151,16 +3156,7 @@ void Runtime::check_library_install() {
                 "the question does not name the default brain"
             );
         }
-        frame();
-        require(
-            named("oa.prompt.uninstall").has_value(), "automation does not list oa.prompt.uninstall"
-        );
-        click_named("oa.prompt.uninstall");
-        for (int count = 0;
-             count < kMostFrames &&
-             (state.discarder.busy() || fs::exists(fs::symlink_status(steady_brain_folder)));
-             ++count)
-            frame();
+        confirm_uninstall(steady_brain_folder);
         require(
             !fs::exists(fs::symlink_status(steady_brain_folder)),
             "UNINSTALL did not remove Steady Commander's folder"
@@ -3443,7 +3439,7 @@ void Runtime::check_library_install() {
                 state.prompts_shown == prompts_before + 1 && revision_in(ridge) == 6,
             "REPLACE MOD did not wait for its answer with nobody watching"
         );
-        click_named("oa.prompt.replace");
+        answer_question_by_key(*this, oa_layer(), "prompt.replace", SDLK_SPACE);
         {
             const std::optional<install::PackageOutcome> outcome =
                 until_outcome("REPLACE with nobody watching");
@@ -3596,7 +3592,6 @@ void Runtime::check_library_update_question() {
             dispatch_event(event, going);
             require_step(going, "a click ended the run");
         }
-        send_check_pointer(SDL_EVENT_MOUSE_MOTION, kRestingPointer, 0);
     };
     const auto top_is = [this](std::string_view name) {
         const LayerScreen* top = oa_layer().top();
@@ -3713,7 +3708,7 @@ void Runtime::check_library_update_question() {
             oa_layer().find(library_screen_name) != nullptr,
         "the update question was not asked over the Library"
     );
-    click_named("oa.prompt.not-now");
+    answer_question_by_key(*this, oa_layer(), "prompt.not-now", SDLK_SPACE);
     frames();
     require_step(
         on_details() && fixture.queued.empty(), "NOT NOW left the details page or queued the update"
@@ -3729,7 +3724,7 @@ void Runtime::check_library_update_question() {
                 oa_layer().find(library_screen_name) != nullptr,
             where + "the update question was not asked over the Library"
         );
-        click_named("oa.prompt.update");
+        answer_question_by_key(*this, oa_layer(), "prompt.update", SDLK_SPACE);
         frames();
         require_step(tabs_shown(), where + "the Library's tabs were not shown after UPDATE");
         require_step(

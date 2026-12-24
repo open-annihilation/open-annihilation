@@ -330,11 +330,17 @@ void leave_and_save() {
     OA_CHECK(dirty.click(editor::name_leave_keep).action == editor::EditorAction::none);
     OA_CHECK(dirty.state.prompt == editor::Prompt::none);
     OA_CHECK(dirty.model.unsaved() > 0);
-    // Escape on the question is Keep editing too.
+    // Only an explicit answer can close the question.
     dirty.take(editor::editor_key(dirty.model, dirty.state, dirty.list, kit::Key::escape));
     OA_CHECK(asks_before_closing(dirty, true));
-    dirty.take(editor::editor_key(dirty.model, dirty.state, dirty.list, kit::Key::escape));
-    OA_CHECK(dirty.state.prompt == editor::Prompt::none);
+    for (const auto key : {kit::Key::escape, kit::Key::yes, kit::Key::no, kit::Key::info}) {
+        dirty.take(editor::editor_key(dirty.model, dirty.state, dirty.list, key));
+        OA_CHECK(asks_before_closing(dirty, true));
+    }
+    OA_CHECK(
+        dirty.take(editor::editor_key(dirty.model, dirty.state, dirty.list, kit::Key::space))
+            .action == editor::EditorAction::save
+    );
 
     Session back(frame_for(1280, 720, 100));
     OA_CHECK(back.model.remove_chord("order.attack", 0));
@@ -410,6 +416,14 @@ void leave_and_save() {
         )
             .action == editor::EditorAction::none
     );
+
+    const auto* keep =
+        kit::control_of(held.list, kit::control_named(held.list, editor::name_leave_keep));
+    const auto* discard =
+        kit::control_of(held.list, kit::control_named(held.list, editor::name_leave_discard));
+    OA_CHECK(keep && discard && keep->rect.x < discard->rect.x);
+    held.take(editor::editor_key(held.model, held.state, held.list, kit::Key::enter));
+    OA_CHECK(held.state.prompt == editor::Prompt::none && held.model.unsaved() > 0);
 
     Session clean(frame_for(1280, 720, 100));
     if (!clean.model.can_save())
@@ -1007,7 +1021,11 @@ void a_closed_prompt_gives_the_focus_back() {
     for (const kit::Frame& frame : walked_frames()) {
         const auto closes = [&](Session& session, editor::Prompt which) {
             OA_CHECK(session.state.prompt == which);
-            send(session, kit::Key::escape);
+            if (which == editor::Prompt::leave) {
+                send(session, kit::Key::left);
+                send(session, kit::Key::enter);
+            } else
+                send(session, kit::Key::escape);
             OA_CHECK(session.state.prompt == editor::Prompt::none);
             const std::vector<kit::ControlId>& order = session.list.tab_order;
             OA_CHECK(

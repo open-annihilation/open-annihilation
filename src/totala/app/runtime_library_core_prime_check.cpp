@@ -911,14 +911,25 @@ void Runtime::check_replays_core_prime() {
                 require(going, "a key ended the run");
             }
         };
+        const auto marked = [&](std::string_view name) {
+            check_answer_ring(oa_layer(), name.substr(3));
+        };
         const auto sign_in = [&] {
+            marked("oa.library.sign-in.cancel");
+            for (const auto ignored : {SDLK_ESCAPE, SDLK_Y, SDLK_N, SDLK_Q})
+                tap(ignored);
+            marked("oa.library.sign-in.cancel");
             // A later sign-in keeps the handle already typed. Clear it first.
             click_named("oa.library.sign-in.handle");
             for (int step = 0; step < 80; ++step)
                 tap(SDLK_BACKSPACE);
             type_into("oa.library.sign-in.handle", fact(facts, "handle"));
             type_into("oa.library.sign-in.password", fact(facts, "password"));
-            click_named("oa.library.sign-in.submit");
+            tap(SDLK_TAB);
+            marked("oa.library.sign-in.cancel");
+            tap(SDLK_RIGHT);
+            marked("oa.library.sign-in.submit");
+            tap(SDLK_RETURN);
             until(
                 kListWaitMs,
                 [&] { return host.model.inputs.replays.core_signed_in; },
@@ -936,7 +947,18 @@ void Runtime::check_replays_core_prime() {
             "the share question did not open"
         );
         snapshot("share");
-        click_named("oa.library.share.submit");
+        const auto share = [&] {
+            marked("oa.library.share.cancel");
+            tap(SDLK_TAB);
+            for (const auto ignored : {SDLK_ESCAPE, SDLK_Y, SDLK_N, SDLK_Q})
+                tap(ignored);
+            marked("oa.library.share.submit");
+            tap(SDLK_LEFT);
+            marked("oa.library.share.cancel");
+            tap(SDLK_DOWN);
+            tap(SDLK_SPACE);
+        };
+        share();
         until(
             kDownloadWaitMs,
             [&] {
@@ -953,7 +975,7 @@ void Runtime::check_replays_core_prime() {
             [&] { return named("oa.library.share.submit").has_value(); },
             "the second share question did not open"
         );
-        click_named("oa.library.share.submit");
+        share();
         until(
             kDownloadWaitMs,
             [&] {
@@ -972,7 +994,7 @@ void Runtime::check_replays_core_prime() {
             [&] { return named("oa.library.share.submit").has_value(); },
             "the limited share question did not open"
         );
-        click_named("oa.library.share.submit");
+        share();
         until(
             kListWaitMs,
             [&] {
@@ -982,7 +1004,9 @@ void Runtime::check_replays_core_prime() {
             },
             "a file past the limit was not refused"
         );
-        click_named("oa.library.share.cancel");
+        // While sending, Cancel was the only available button.
+        marked("oa.library.share.cancel");
+        tap(SDLK_RETURN);
         click_named("oa.library.replays.source.core-prime");
         until(
             kListWaitMs,

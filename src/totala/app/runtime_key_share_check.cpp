@@ -845,8 +845,7 @@ void Runtime::check_key_share() {
         require(state.prompt != nullptr, "the question closed after it was pictured");
     };
     const auto dismiss = [&] {
-        key_event(SDL_EVENT_KEY_DOWN, SDLK_RETURN, SDL_KMOD_NONE);
-        key_event(SDL_EVENT_KEY_UP, SDLK_RETURN, SDL_KMOD_NONE);
+        answer_question_by_key(*this, oa_layer(), "prompt.ok");
         frames(1);
         require(state.prompt == nullptr, "Enter did not close the prompt");
     };
@@ -890,7 +889,7 @@ void Runtime::check_key_share() {
     // The install names each button by the answer it gives (alongside), not by
     // its place, so the control is prompt.alongside.
     frames(1);
-    click_named("oa.prompt.alongside");
+    answer_question_by_key(*this, oa_layer(), "prompt.alongside");
     until_title("KEY LAYOUT INSTALLED", "the good layout installed");
     dismiss();
     require(
@@ -1094,7 +1093,7 @@ void Runtime::check_key_share() {
     drop_file(key_share_save_path_);
     until_title("INSTALL KEY LAYOUT", "the exported clone");
     frames(1);
-    click_named("oa.prompt.alongside");
+    answer_question_by_key(*this, oa_layer(), "prompt.alongside");
     until_title("KEY LAYOUT INSTALLED", "the exported clone installed");
     dismiss();
     const oakeys::Manifest back =

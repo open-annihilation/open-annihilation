@@ -2263,10 +2263,12 @@ void Runtime::check_engine_settings_dialog() {
             if (!options_.snapshot.empty())
                 write_ppm(step_snapshot(options_.snapshot, "menu-switch-off-question"), frame());
             answer(oa::ui::kit::Key::escape, SDLK_ESCAPE);
+            require(switch_question() != nullptr, "Escape answered the question");
+            answer(oa::ui::kit::Key::space, SDLK_SPACE);
             require(
                 switch_question() == nullptr && !soft_restart_requested() &&
                     engine_settings().mod_folder == picked,
-                "Escape on the question did not put it away and keep the Mod as it was"
+                "Space on the question did not put it away and keep the Mod as it was"
             );
             library_entry_action(library::Action::switch_off, id);
             require(switch_question() != nullptr, "a second SWITCH OFF did not ask again");
@@ -2277,7 +2279,8 @@ void Runtime::check_engine_settings_dialog() {
                 "CANCEL changed the Mod"
             );
             library_entry_action(library::Action::switch_off, id);
-            answer(oa::ui::kit::Key::yes, SDLK_Y);
+            answer(oa::ui::kit::Key::tab, SDLK_TAB);
+            answer(oa::ui::kit::Key::enter, SDLK_RETURN);
             const auto switched = oa::platform::preferences::load(preference_path_);
             require(
                 soft_restart_requested() && engine_settings_dialog() == nullptr &&

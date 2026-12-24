@@ -2819,9 +2819,15 @@ class QuestionScreen final : public LayerScreen {
     /// @return the question
     [[nodiscard]] const oa::ui::kit::Question& question() const noexcept { return question_; }
 
-    /// Keeps the size class and shows the new question's marked answer.
-    void changed() noexcept {
+    /// Keeps the size class and marks the first answer of a new question.
+    ///
+    /// @param replacement false for a refresh of the same choices
+    void changed(bool replacement = true) noexcept {
         question_.size_class = size_class_;
+        if (replacement) {
+            question_.marked = 0;
+            question_.pointer_hid_ring = false;
+        }
         question_.focus_shown = true;
         ++revision_;
     }
@@ -2900,14 +2906,20 @@ class QuestionScreen final : public LayerScreen {
         oa::app::ScreenInputKind kind, uint8_t button, oa::ui::kit::Point at, int32_t finger_reach
     ) override;
 
-    /// Takes a key's press: Enter and Space answer the marked button, Escape
-    /// and N the cancel button, Y the primary one; the arrows and Tab move
+    /// Enter and Space answer the marked button. The arrows and Tab move
     /// the mark. The key that answered is latched (OaLayer::latch_key).
+    /// Other keys leave the question open.
     ///
     /// @param pressed the key
     /// @param sdl_key the key's SDL keycode
     /// @return close when the answer closed it; otherwise none or redraw
     LayerAnswer key(oa::ui::kit::Key pressed, uint32_t sdl_key) override;
+
+    /// The controller's Back button chooses the cancel answer.
+    ///
+    /// @param action the gamepad action
+    /// @return what the answer did, or pass for other actions
+    LayerAnswer pad_action(oa::ui::pad_controls::Action action) override;
 
     /// Takes a turn of the wheel, which does nothing under the question.
     ///

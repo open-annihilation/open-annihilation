@@ -8,6 +8,7 @@
 
 #include "oa/app/runtime.hpp"
 #include "oa_layer.hpp"
+#include "oa_layer_check.hpp"
 #include "web_link_state.hpp"
 
 #include "oa/ui/kit/input.hpp"
@@ -184,7 +185,7 @@ void Runtime::check_challenge() {
     require(words.find("?c=") == std::string::npos, "the window shows the page's query");
     require(web_links_ != nullptr && web_links_->requests.empty(), "a page was opened unasked");
 
-    press(SDLK_RETURN);
+    answer_question_by_key(*this, oa_layer(), "challenge.open");
     require(
         web_links_ != nullptr && web_links_->requests.size() == 1 &&
             web_links_->requests[0] == "https://downloads.example.net/verify?c=HXQ7-4KP2",
@@ -214,7 +215,7 @@ void Runtime::check_challenge() {
         kit::control_named(expired, "challenge.open") == kit::no_control,
         "OPEN THE CHECK is shown after the check ran out"
     );
-    press(SDLK_RETURN);
+    answer_question_by_key(*this, oa_layer(), "challenge.try-again", SDLK_SPACE);
     require(fake.retried.size() == 1 && fake.retried[0] == 7, "TRY AGAIN did not retry the item");
     require(oa_layer().find("challenge") != nullptr, "TRY AGAIN closed the window");
 
@@ -236,7 +237,7 @@ void Runtime::check_challenge() {
         "a new code did not refresh the window"
     );
 
-    press(SDLK_ESCAPE);
+    answer_question_by_key(*this, oa_layer(), "challenge.cancel");
     require(
         fake.cancelled.size() == 2 && fake.cancelled[0] == 7 && fake.cancelled[1] == 8,
         "CANCEL did not cancel the challenged item and that registry's waiting item, and nothing "
@@ -277,7 +278,7 @@ void Runtime::check_challenge() {
     ++fake.generation;
     for (int closed = 0; closed < 2; ++closed) {
         require(show_challenge() != nullptr, "a check that ran out did not show");
-        press(SDLK_ESCAPE);
+        answer_question_by_key(*this, oa_layer(), "challenge.cancel");
     }
     for (int frame = 0; frame < 4; ++frame) {
         run_frame(running);

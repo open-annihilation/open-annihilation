@@ -19,6 +19,7 @@ from pathlib import Path
 import tempfile
 import threading
 
+from battle_steps import key
 from check_native_display import Player
 from check_native_overlay import GEAR, OK
 from check_native_settings import last_dialog
@@ -113,7 +114,12 @@ def main():
         if server.asked != [FILE, FILE + ".sig"]:
             asked.fail(f"the start asked the server for {server.asked}")
         self_update = options.self_update == "1"
-        page = [*wait, asked.press(LATER if self_update else NOTICE_OK), GEAR, opened.press(UPDATES)]
+        ignored = [key(27, 41), key(110, 17), key(121, 28)]
+        still_open = player.play("unanswered", [*wait, *ignored, None], *feed)
+        if (LATER if self_update else NOTICE_OK) not in still_open.controls:
+            still_open.fail("Escape, N or Y dismissed the release question")
+        answer = [] if self_update or "update-notice.page" not in asked.controls else key(9, 43)
+        page = [*wait, answer + key(32, 44), GEAR, opened.press(UPDATES)]
         found = player.play("found", [*page, None], *feed)
         require_words(found, "automatically")
         if "9.9.9" not in lines(found):

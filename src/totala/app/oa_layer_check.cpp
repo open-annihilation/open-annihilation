@@ -11,6 +11,7 @@
 #include "oa_layer_check.hpp"
 
 #include "engine_settings_state.hpp"
+#include "pad_state.hpp"
 
 #include "oa/app/automation_host.hpp"
 #include "oa/app/runtime.hpp"
@@ -64,6 +65,62 @@ float pixel_density(SDL_Window* window, SDL_Renderer* sdl_renderer) noexcept {
 }
 
 } // namespace
+
+void check_answer_ring(OaLayer& layer, std::string_view name) {
+    namespace kit = oa::ui::kit;
+    const auto* screen = layer.top();
+    if (!screen)
+        throw std::runtime_error("No screen for " + std::string(name));
+    const auto shown = screen->display_list();
+    const auto* button = kit::control_of(shown, kit::control_named(shown, name));
+    if (!button || screen->interaction().focused != button->id ||
+        !std::ranges::any_of(shown.items, [&](const auto& item) {
+            return item.role == kit::Role::focus_ring && item.rect.x == button->rect.x &&
+                   item.rect.y == button->rect.y;
+        }))
+        throw std::runtime_error("Missing ring on " + std::string(name));
+}
+
+void answer_question_by_key(
+    Runtime& runtime, OaLayer& layer, std::string_view answer, SDL_Keycode key
+) {
+    namespace kit = oa::ui::kit;
+    const auto* screen = layer.top();
+    if (screen == nullptr)
+        throw std::runtime_error("No question for " + std::string(answer));
+    const auto opened = screen->display_list();
+    auto order = opened.tab_order;
+    std::erase_if(order, [&](auto id) {
+        const auto* button = kit::control_of(opened, id);
+        return button && !button->enabled;
+    });
+    const auto target = std::ranges::find(order, kit::control_named(opened, answer));
+    if (target == order.end())
+        throw std::runtime_error("Missing answer " + std::string(answer));
+    const auto marked = [&](std::size_t index) {
+        if (screen != layer.top())
+            throw std::runtime_error("Question closed before " + std::string(answer));
+        const auto* button = kit::control_of(opened, order[index]);
+        if (!button)
+            throw std::runtime_error("Missing button before " + std::string(answer));
+        check_answer_ring(layer, button->name);
+    };
+    marked(0);
+    const auto next = order.size() > 1 ? 1U : 0U;
+    PadAccess::send_key(runtime, SDLK_TAB);
+    marked(next);
+    for (const auto ignored : {SDLK_Q, SDLK_N, SDLK_Y, SDLK_ESCAPE}) {
+        PadAccess::send_key(runtime, ignored);
+        marked(next);
+    }
+    PadAccess::send_key(runtime, SDLK_LEFT);
+    marked(0);
+    for (auto at = order.begin(); at != target; ++at) {
+        PadAccess::send_key(runtime, SDLK_DOWN);
+        marked(static_cast<std::size_t>(at - order.begin()) + 1);
+    }
+    PadAccess::send_key(runtime, key);
+}
 
 std::string_view size_class_name(oa::ui::kit::SizeClass size_class) noexcept {
     switch (size_class) {

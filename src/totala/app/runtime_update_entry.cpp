@@ -398,7 +398,7 @@ struct EntryDriver {
                 return;
             asked.lead = paragraph;
             asked.progress = progress;
-            current.question->changed();
+            current.question->changed(false);
             return;
         }
         oa::ui::kit::Question asked;
@@ -434,7 +434,7 @@ struct EntryDriver {
         if (current.question != nullptr && current.shown_word == word) {
             oa::ui::kit::Question& asked = current.question->question();
             asked.lead = paragraph;
-            current.question->changed();
+            current.question->changed(false);
             current.notice = paragraph;
             return;
         }

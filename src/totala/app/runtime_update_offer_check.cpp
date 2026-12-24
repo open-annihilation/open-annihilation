@@ -11,6 +11,7 @@
 
 #include "oa_layer.hpp"
 #include "oa_layer_check.hpp"
+#include "pad_state.hpp"
 #include "update_state.hpp"
 #include "web_link_state.hpp"
 
@@ -146,14 +147,6 @@ update::ThisBuild running_build() {
     return update::this_build(path_from_utf8(base));
 }
 
-/// The update question, named by its Skip button.
-bool is_update_question(const LayerScreen* screen) {
-    if (screen == nullptr || screen->name() != QuestionScreen::screen_name)
-        return false;
-    const kit::Question& asked = static_cast<const QuestionScreen*>(screen)->question();
-    return !asked.buttons.empty() && asked.buttons.front().id == "skip";
-}
-
 bool paragraph_has(const kit::Question& asked, std::string_view line) {
     for (const kit::Paragraph& paragraph : asked.paragraphs)
         if (paragraph.text.find(line) != std::string::npos)
@@ -209,7 +202,6 @@ void Runtime::check_update_offer() {
     options_.update_feed = server.url("/v1/engine/stable-2.json");
     options_.update_keys = {std::string(kKeyId) + "=" + offered_feed.key_text};
 
-    bool running = true;
     const auto deadline_from = [](std::chrono::seconds limit) {
         return std::chrono::steady_clock::now() + limit;
     };
@@ -246,52 +238,6 @@ void Runtime::check_update_offer() {
             if (is_update_question(screen))
                 layer.close(screen);
     };
-    const auto named = [this](std::string_view name) -> std::optional<AutomationControl> {
-        std::vector<AutomationControl> controls;
-        oa_layer().automation_controls(controls);
-        for (const AutomationControl& control : controls)
-            if (control.name == name && control.visible && control.window_width > 0 &&
-                control.window_height > 0)
-                return control;
-        return std::nullopt;
-    };
-    const auto click_named = [&](std::string_view name) {
-        const auto deadline = deadline_from(std::chrono::seconds{5});
-        std::optional<AutomationControl> control = named(name);
-        while (!control) {
-            require(
-                std::chrono::steady_clock::now() < deadline, std::string(name) + " is not shown"
-            );
-            idle_tick();
-            control = named(name);
-        }
-        const layout::Point pixel{
-            control->window_x + control->window_width / 2,
-            control->window_y + control->window_height / 2
-        };
-        const auto pointer = [&](SDL_EventType type, uint8_t button) {
-            SDL_Event event = window_pointer_event(sdl_.window, sdl_.renderer, type, pixel, button);
-            dispatch_event(event, running);
-            require(running, "a pointer event ended the run");
-        };
-        pointer(SDL_EVENT_MOUSE_MOTION, 0);
-        pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT);
-        pointer(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT);
-        idle_tick();
-    };
-    const auto press_escape = [&]() {
-        SDL_Event event{};
-        event.key.windowID = SDL_GetWindowID(sdl_.window);
-        event.key.key = SDLK_ESCAPE;
-        event.key.scancode = SDL_GetScancodeFromKey(SDLK_ESCAPE, nullptr);
-        for (const bool down : {true, false}) {
-            event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-            event.key.down = down;
-            dispatch_event(event, running);
-            require(running, "Escape ended the run");
-        }
-        idle_tick();
-    };
     const auto force_check = [&]() {
         update::write_checked(preference_values_, 1000);
         preferences_dirty_ = true;
@@ -318,10 +264,10 @@ void Runtime::check_update_offer() {
             "the question did not name the release"
         );
         require(
-            german.buttons.size() == 3 && german.buttons[0].id == "skip" &&
-                german.buttons[1].id == "later" && german.buttons[2].id == "update" &&
-                german.cancel_button == 1 && german.primary_button == 2,
-            "the question's buttons were not Skip, Later and Update"
+            german.buttons.size() == 3 && german.buttons[0].id == "later" &&
+                german.buttons[1].id == "skip" && german.buttons[2].id == "update" &&
+                german.cancel_button == 0 && german.primary_button == 2,
+            "the question's buttons were not Later, Skip and Update"
         );
         close_update();
         set_language_choice("fr");
@@ -502,7 +448,8 @@ void Runtime::check_update_offer() {
     // 5. Update opens the signed feed's page, once.
     {
         const std::size_t before = web_links_->requests.size();
-        click_named("oa.prompt.update");
+        answer_question_by_key(*this, oa_layer(), "prompt.update");
+        idle_tick();
         require(web_links_->requests.size() == before + 1, "Update did not open one page");
         require(web_links_->requests.back() == kPage, "Update did not open the feed's page");
         require(shown_update() == nullptr, "Update left the question open");
@@ -515,7 +462,8 @@ void Runtime::check_update_offer() {
         if (update_ != nullptr)
             update_->offered_release.reset();
         wait_shown("the question did not return for Skip");
-        click_named("oa.prompt.skip");
+        answer_question_by_key(*this, oa_layer(), "prompt.skip");
+        idle_tick();
         const std::optional<int64_t> skipped = update::read_skipped(preference_values_);
         require(
             skipped.has_value() && *skipped == first_release, "Skip did not remember the release"
@@ -559,7 +507,8 @@ void Runtime::check_update_offer() {
     // 7. Later writes nothing, and the next run asks again.
     {
         const std::optional<int64_t> before = update::read_skipped(preference_values_);
-        click_named("oa.prompt.later");
+        answer_question_by_key(*this, oa_layer(), "prompt.later");
+        idle_tick();
         require(update::read_skipped(preference_values_) == before, "Later wrote a preference");
         require(shown_update() == nullptr, "Later left the question open");
         if (update_ != nullptr)
@@ -572,12 +521,13 @@ void Runtime::check_update_offer() {
         std::cout.flush();
     }
 
-    // 8. Escape answers Later.
+    // 8. Space takes Later immediately.
     {
         const std::optional<int64_t> before = update::read_skipped(preference_values_);
-        press_escape();
-        require(shown_update() == nullptr, "Escape left the question open");
-        require(update::read_skipped(preference_values_) == before, "Escape skipped the release");
+        PadAccess::send_key(*this, SDLK_SPACE);
+        idle_tick();
+        require(shown_update() == nullptr, "Space left the question open");
+        require(update::read_skipped(preference_values_) == before, "Space skipped the release");
         std::cout << "update-offer: 8\n";
         std::cout.flush();
     }
@@ -627,7 +577,8 @@ void Runtime::check_update_offer() {
             "the question's button was not Open the download page"
         );
         const std::size_t before = web_links_->requests.size();
-        click_named("oa.prompt.update");
+        answer_question_by_key(*this, oa_layer(), "prompt.update");
+        idle_tick();
         require(web_links_->requests.size() == before + 1, "the button did not open one page");
         require(
             web_links_->requests.back() == kInstallPage, "the button did not open the install page"

@@ -20,6 +20,7 @@
 #include "oa/ui/kit/keys.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/looks.hpp"
+#include "oa/ui/kit/question_input.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -2564,7 +2565,7 @@ EditorResult editor_pointer(
 EditorResult
 editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit::Key pressed) {
     if (state.prompt != Prompt::none) {
-        if (pressed == kit::Key::escape) {
+        if (pressed == kit::Key::escape && state.prompt != Prompt::leave) {
             close_prompt(state);
             return redrawn();
         }
@@ -2591,13 +2592,9 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
         }
         // The answers form a single row. Both axes wrap in the same
         // order as Tab, including when a clash leaves Save out.
-        if (state.prompt == Prompt::leave) {
-            if (pressed == kit::Key::up || pressed == kit::Key::left)
-                pressed = kit::Key::back_tab;
-            else if (pressed == kit::Key::down || pressed == kit::Key::right)
-                pressed = kit::Key::tab;
-        }
-        const kit::KeyOutcome outcome = kit::key(state.interaction, list, pressed);
+        const auto outcome = state.prompt == Prompt::leave
+                                 ? kit::question_control_key(state.interaction, list, pressed)
+                                 : kit::key(state.interaction, list, pressed);
         if (outcome.result == kit::KeyResult::redraw)
             return redrawn();
         if (outcome.result == kit::KeyResult::to_control)

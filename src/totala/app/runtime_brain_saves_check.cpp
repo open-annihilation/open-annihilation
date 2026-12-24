@@ -295,22 +295,6 @@ void Runtime::check_saved_brains() {
             frames(1);
         return require_named(name, why);
     };
-    const auto pointer_at = [&](layout::Point pixel, SDL_EventType type, uint8_t button) {
-        SDL_Event event = window_pointer_event(sdl_.window, sdl_.renderer, type, pixel, button);
-        dispatch_event(event, running);
-        require(running, "a pointer event ended the run");
-    };
-    const auto click_named = [&](std::string_view name) {
-        const AutomationControl control = require_named(name, std::string(name) + " is not shown");
-        const layout::Point pixel{
-            control.window_x + control.window_width / 2,
-            control.window_y + control.window_height / 2
-        };
-        pointer_at(pixel, SDL_EVENT_MOUSE_MOTION, 0);
-        pointer_at(pixel, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT);
-        pointer_at(pixel, SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT);
-        frames(1);
-    };
     const auto close_covering = [&] {
         dialogs::reset_dialogs();
         if (LayerScreen* notice = oa_layer().find(NoticeScreen::screen_name))
@@ -508,7 +492,8 @@ void Runtime::check_saved_brains() {
             static_cast<const QuestionScreen*>(question_screen)->over() == Screen::load_game,
         "the question is not over the Load screen"
     );
-    click_named("oa.prompt.back");
+    answer_question_by_key(*this, oa_layer(), "prompt.back", SDLK_SPACE);
+    frames(1);
     require(
         match_ == nullptr && screen_ == Screen::load_game &&
             oa_layer().find(QuestionScreen::screen_name) == nullptr,
@@ -518,7 +503,8 @@ void Runtime::check_saved_brains() {
 
     require(!start_saved_game(dialog_path), "the second ask loaded without a choice");
     wait_named("oa.prompt.load-built-in", "the question did not come back");
-    click_named("oa.prompt.load-built-in");
+    answer_question_by_key(*this, oa_layer(), "prompt.load-built-in");
+    frames(1);
     for (int32_t frame = 0; frame < 8 && screen_ != Screen::match; ++frame)
         frames(1);
     require(

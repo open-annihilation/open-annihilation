@@ -9949,23 +9949,22 @@ void add_focus_ring(Building& building) {
         if (item.role == kit::Role::button)
             face = item.rect;
     }
-    for (const auto* group : {&building.top, &building.panes, &building.detail, &building.footer}) {
-        for (const kit::Control& control : *group) {
-            if (control.id != interaction.focused || !control.focusable)
-                continue;
-            if (control.clip.width > 0 && control.clip.height > 0) {
-                const kit::Rect shown = kit::intersect(control.rect, control.clip);
-                if (shown.width <= 0 || shown.height <= 0)
-                    return;
-            }
-            const bool on_edge =
-                control.kind == kit::ControlKind::tab || control.kind == kit::ControlKind::list;
-            add_item(
-                building.list, kit::Role::focus_ring, face.value_or(control.rect), control.clip
-            )
-                .look = kit::FocusRingLook{!on_edge};
-            return;
+    for (const auto* group :
+         {&building.top, &building.panes, &building.detail, &building.footer, &building.overlay}) {
+        const auto found = std::ranges::find(*group, interaction.focused, &kit::Control::id);
+        if (found == group->end() || !found->focusable)
+            continue;
+        const auto& control = *found;
+        if (control.clip.width > 0 && control.clip.height > 0) {
+            const kit::Rect shown = kit::intersect(control.rect, control.clip);
+            if (shown.width <= 0 || shown.height <= 0)
+                return;
         }
+        const bool on_edge =
+            control.kind == kit::ControlKind::tab || control.kind == kit::ControlKind::list;
+        add_item(building.list, kit::Role::focus_ring, face.value_or(control.rect), control.clip)
+            .look = kit::FocusRingLook{!on_edge};
+        return;
     }
 }
 
@@ -12648,22 +12647,22 @@ void add_sign_in(Building& building, const Window& window) {
     take_question_button(
         building,
         building.sign_in_order,
-        controls::sign_in_submit,
-        "sign-in.submit",
-        {frame.left, button_y, submit_width, frame.control},
-        submit_caption,
-        true,
-        can
+        controls::sign_in_cancel,
+        "sign-in.cancel",
+        {frame.left, button_y, cancel_width, frame.control},
+        cancel_caption,
+        false,
+        true
     );
     take_question_button(
         building,
         building.sign_in_order,
-        controls::sign_in_cancel,
-        "sign-in.cancel",
-        {frame.left + frame.inner - cancel_width, button_y, cancel_width, frame.control},
-        cancel_caption,
-        false,
-        true
+        controls::sign_in_submit,
+        "sign-in.submit",
+        {frame.left + frame.inner - submit_width, button_y, submit_width, frame.control},
+        submit_caption,
+        true,
+        can
     );
     const std::size_t before = building.list.controls.size();
     kit::ButtonLook shade_look;
@@ -12763,22 +12762,22 @@ void add_share(Building& building, const Window& window) {
     take_question_button(
         building,
         building.share_order,
-        controls::share_submit,
-        "share.submit",
-        {frame.left, button_y, submit_width, frame.control},
-        submit_caption,
-        true,
-        share_can_submit(dialog)
+        controls::share_cancel,
+        "share.cancel",
+        {frame.left, button_y, cancel_width, frame.control},
+        cancel_caption,
+        false,
+        true
     );
     take_question_button(
         building,
         building.share_order,
-        controls::share_cancel,
-        "share.cancel",
-        {frame.left + frame.inner - cancel_width, button_y, cancel_width, frame.control},
-        cancel_caption,
-        false,
-        true
+        controls::share_submit,
+        "share.submit",
+        {frame.left + frame.inner - submit_width, button_y, submit_width, frame.control},
+        submit_caption,
+        true,
+        share_can_submit(dialog)
     );
     const std::size_t before = building.list.controls.size();
     kit::ButtonLook shade_look;
@@ -12806,7 +12805,10 @@ void add_share(Building& building, const Window& window) {
 kit::DisplayList finish(Building& building, const Window& window) {
     add_item(building.list, kit::Role::bevel, {0, 0, window.width, window.height}, {}).colour =
         kit::colour::edge_light;
-    add_focus_ring(building);
+    const bool question_open = building.library->key_use.open || building.library->sign_in.open ||
+                               building.library->share_question.open;
+    if (!question_open)
+        add_focus_ring(building);
     add_open_menu(building, window.footer_rule);
     add_unload_note(building, window);
     add_key_tooltip(building, window);
@@ -12815,6 +12817,8 @@ kit::DisplayList finish(Building& building, const Window& window) {
     add_export(building, window);
     add_sign_in(building, window);
     add_share(building, window);
+    if (question_open)
+        add_focus_ring(building);
     for (kit::Control& control : building.top)
         if (control.id == controls::close_x)
             tab_stop(building, control);
@@ -12838,6 +12842,8 @@ kit::DisplayList finish(Building& building, const Window& window) {
         question = &building.sign_in_order;
     else if (building.library->share_question.open)
         question = &building.share_order;
+    else if (building.library->key_use.open)
+        question = &building.question_order;
     if (question != nullptr) {
         list.tab_order = std::move(*question);
         // The question is modal. Tab and the arrows stay inside it, so a
@@ -12850,8 +12856,6 @@ kit::DisplayList finish(Building& building, const Window& window) {
                 control.focusable = false;
     } else if (building.library->chooser.open)
         list.tab_order = std::move(building.chooser_order);
-    else if (building.library->key_use.open)
-        list.tab_order = std::move(building.question_order);
     else
         group_library_stops(building, list);
     return list;
