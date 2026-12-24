@@ -12,11 +12,13 @@
 #include "oa/ui/engine_settings.hpp"
 #include "oa/ui/key_bindings/chord.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
 #include <stdexcept>
+#include <tuple>
 
 namespace oa::app {
 
@@ -285,6 +287,139 @@ void check_turned_zoom_without_drawn() {
     }
 }
 
+/// Tells the camera of a turned frame drawn from where it stands, as a game's
+/// renderer does: the first is about the ground's height at the view's
+/// centre, and the later ones keep that height until the view is straight.
+void draw_turned(BattleCamera& camera, const CameraAdapter& game) {
+    auto& state = camera.state();
+    if (!camera.turned())
+        return;
+    const auto place = camera.view_place();
+    const float zoom = camera.zoom();
+    const float column = static_cast<float>(place[0]) + 400.0F / zoom;
+    const float row = static_cast<float>(place[1]) + 300.0F / zoom;
+    const float height =
+        state.pivot_held
+            ? state.view.focus_y
+            : game.height_at(game.context, static_cast<int32_t>(column), static_cast<int32_t>(row));
+    const renderer_live_camera::View view{
+        column, height, row + height / 2.0F, 400.0F, 300.0F, zoom
+    };
+    renderer_live_camera::Matrix matrix{};
+    OA_CHECK(renderer_live_camera::projection(camera.pose(), view, matrix));
+    state.pivot_held = true;
+    camera.note_drawn(view, matrix);
+}
+
+/// Whether a map point is drawn at the battlefield's middle in the classic
+/// view, within a frame pixel: height lifts a point by half of it.
+bool in_classic_middle(const BattleCamera& camera, const GroundPoint& ground) {
+    const auto place = camera.view_place();
+    const auto zoom = static_cast<double>(camera.zoom());
+    const double column = (ground.x / 65536.0 - place[0]) * zoom;
+    const double row = ((ground.z - ground.y / 2.0) / 65536.0 - place[1]) * zoom;
+    return std::abs(column - 400.0) < 1.0 && std::abs(row - 300.0) < 1.0;
+}
+
+/// Reset view straightens the view and keeps its middle, whatever moved the
+/// view before it and in whichever order.
+void check_reset_keeps_the_middle() {
+    std::array<int, 4> order{0, 1, 2, 3};
+    do {
+        for (const bool drawn : {true, false}) {
+            SmallGame game;
+            const CameraAdapter adapter = game.adapter();
+            BattleCamera camera(adapter);
+            camera.start_battle();
+            camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+            CameraFrame frame;
+            frame.time_ns = 1'000'000;
+            std::ignore = camera.scroll(frame);
+            for (const int step : order) {
+                if (step == 0) {
+                    camera.turn_by(35.0F, 0.0F);
+                } else if (step == 1) {
+                    camera.turn_by(0.0F, -15.0F);
+                } else if (step == 2) {
+                    ui::key_bindings::InputEvent wheel;
+                    wheel.kind = ui::key_bindings::InputKind::wheel;
+                    const CameraPointer at{.x = 520.0F, .y = 210.0F, .wheel = 2.0F};
+                    if (!camera.take_drag(&wheel, at))
+                        OA_CHECK(camera.take_wheel(wheel, at));
+                    for (int eased = 0; eased < 240; ++eased) {
+                        frame.time_ns += 16'000'000;
+                        camera.ease_zoom(frame);
+                    }
+                    std::ignore = camera.scroll(frame);
+                } else {
+                    frame.time_ns += 300'000'000;
+                    frame.pan_x = 1;
+                    OA_CHECK(camera.scroll(frame));
+                    frame.pan_x = 0;
+                }
+                draw_turned(camera, adapter);
+            }
+            // A scroll no frame has shown yet counts too.
+            if (!drawn) {
+                frame.time_ns += 100'000'000;
+                frame.pan_x = 1;
+                OA_CHECK(camera.scroll(frame));
+            }
+            BattleCamera::State before = camera.state();
+            draw_turned(camera, adapter);
+            const auto middle = camera.pick(400.0F, 300.0F);
+            camera.state() = before;
+            OA_CHECK(middle.has_value());
+            OA_CHECK(camera.take_action("camera.classic-view", nullptr));
+            OA_CHECK(!camera.turned() && middle && in_classic_middle(camera, *middle));
+            // The next frames leave the view there.
+            camera.settle_turn();
+            frame.time_ns += 16'000'000;
+            camera.ease_zoom(frame);
+            OA_CHECK(middle && in_classic_middle(camera, *middle));
+        }
+    } while (std::next_permutation(order.begin(), order.end()));
+}
+
+/// The ground the picture drew decides what the middle is, where a game tells
+/// it; a view past its limits, which a turn pulls in, stays where it was
+/// pulled; and a classic view is left as it is.
+void check_reset_takes_the_drawn_ground() {
+    SmallGame game;
+    CameraAdapter adapter = game.adapter();
+    adapter.ground_hit = [](void*, float x, float y) -> std::optional<GroundPoint> {
+        if (x != 400.0F || y != 300.0F)
+            return std::nullopt;
+        return GroundPoint{900 * 65536, 80 * 65536, 700 * 65536};
+    };
+    BattleCamera camera(adapter);
+    camera.start_battle();
+    camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+    camera.turn_by(20.0F, 0.0F);
+    draw_turned(camera, adapter);
+    OA_CHECK(camera.take_action("camera.classic-view", nullptr));
+    OA_CHECK(camera.view_place() == (std::array<double, 2>{500.0, 360.0}));
+    OA_CHECK(camera.take_action("camera.classic-view", nullptr));
+    OA_CHECK(camera.view_place() == (std::array<double, 2>{500.0, 360.0}));
+
+    // Zoomed out about the far corner, the view's centre is past the map.
+    SmallGame plain;
+    const CameraAdapter stepped = plain.adapter();
+    BattleCamera past(stepped);
+    past.start_battle();
+    past.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+    past.set_position(-10'000, -10'000, 0);
+    past.zoom_about(0.5F, 790.0F, 590.0F);
+    const auto classic = past.view_place();
+    past.turn_by(20.0F, -10.0F);
+    draw_turned(past, stepped);
+    const auto pulled = past.view_place();
+    OA_CHECK(pulled[0] > classic[0] + 100.0 && pulled[1] > classic[1] + 100.0);
+    const auto middle = past.pick(400.0F, 300.0F);
+    OA_CHECK(past.take_action("camera.classic-view", nullptr));
+    OA_CHECK(middle && in_classic_middle(past, *middle));
+}
+
 void check_stock_chords() {
     SmallGame game;
     BattleCamera camera(game.adapter());
@@ -314,6 +449,8 @@ int main() {
     oa::app::check_turn();
     oa::app::check_a_press_that_asks_for_a_turn();
     oa::app::check_turned_zoom_without_drawn();
+    oa::app::check_reset_keeps_the_middle();
+    oa::app::check_reset_takes_the_drawn_ground();
     oa::app::check_stock_chords();
     return oa::test::check_exit_status();
 }

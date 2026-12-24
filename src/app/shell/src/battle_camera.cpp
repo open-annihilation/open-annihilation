@@ -56,6 +56,10 @@ constexpr float kPointScale = 65536.0F;
 /// How far up the picture a map pixel of height lifts a point, in map pixels.
 constexpr float kHeightLift = 0.5F;
 
+/// How far from the battlefield's middle the last picture may show the view's
+/// middle, in whole frame pixels rounded from it, and still show it there.
+constexpr float kSameMiddle = 0.5F;
+
 /// How often the turned pick reads the ground's height again.
 constexpr int kPickPasses = 6;
 
@@ -961,6 +965,58 @@ void BattleCamera::show_classic() {
         restore_place();
 }
 
+void BattleCamera::straighten() {
+    // A script's shot and a held picture keep the place they have.
+    if (!shows_turn() || scripted() || held()) {
+        show_classic();
+        return;
+    }
+    const auto middle = middle_ground();
+    classic_pose();
+    // The view stays where the turn, the scroll and the zoom left it, not
+    // where it lay before the turn pulled it in.
+    state_->classic_kept = false;
+    // A zoom still easing goes on about what is now the middle.
+    focus_on_centre();
+    if (!middle)
+        return;
+    const Viewport shown = viewport();
+    const auto [x, height, z] = *middle;
+    const auto to = within_limits(
+        x - shown.visible_x / 2.0,
+        z - height * static_cast<double>(kHeightLift) - shown.visible_z / 2.0
+    );
+    if (!to)
+        return;
+    put_exact((*to)[0], (*to)[1]);
+    remember_view((*to)[0], (*to)[1]);
+}
+
+std::optional<std::array<double, 3>> BattleCamera::middle_ground() const {
+    const Viewport shown = viewport();
+    const live::View view = undrawn_view();
+    live::Matrix matrix{};
+    if (!shown.loaded() || !live::projection(state_->pose, view, matrix))
+        return std::nullopt;
+    std::optional<GroundPoint> ground;
+    // The ground the last turned picture drew, unless the view has moved since.
+    if (state_->pivot_held && adapter_.ground_hit != nullptr) {
+        const auto [column, row] =
+            live::screen_point(state_->projection, view.focus_x, view.focus_y, view.focus_z);
+        if (std::abs(static_cast<float>(column) - view.screen_x) <= kSameMiddle &&
+            std::abs(static_cast<float>(row) - view.screen_y) <= kSameMiddle)
+            ground = adapter_.ground_hit(adapter_.context, shown.centre_x(), shown.centre_y());
+    }
+    if (!ground)
+        ground = step_to_ground(matrix, shown.centre_x(), shown.centre_y(), view.focus_y);
+    if (!ground)
+        return std::nullopt;
+    const auto pixels = [](int32_t point) {
+        return static_cast<double>(point) / static_cast<double>(kPointScale);
+    };
+    return std::array{pixels(ground->x), pixels(ground->y), pixels(ground->z)};
+}
+
 void BattleCamera::pull_place() {
     // A held picture keeps the place it was copied from. A script's shot
     // stays where it was aimed. The classic view is not pulled: its place
@@ -1070,7 +1126,8 @@ live::View BattleCamera::undrawn_view() const {
         );
     };
     const float height =
-        shown.loaded()
+        state_->pivot_held ? state_->view.focus_y
+        : shown.loaded()
             ? adapter_.height_at(
                   adapter_.context, on_map(centre_x, shown.map[0]), on_map(centre_z, shown.map[1])
               )
@@ -1108,14 +1165,19 @@ std::optional<GroundPoint> BattleCamera::pick(float x, float y) const {
     const auto matrix = projection();
     if (!matrix || !shown.contains(x, y))
         return std::nullopt;
+    return step_to_ground(*matrix, x, y, state_->view.focus_y);
+}
+
+std::optional<GroundPoint>
+BattleCamera::step_to_ground(const live::Matrix& matrix, float x, float y, float height) const {
+    const Viewport shown = viewport();
     // The ground's height moves the point the pointer's ray meets, and that
     // point's height moves it again, by less each time.
-    float height = state_->view.focus_y;
     float map_x{};
     float map_z{};
     for (int pass = 0; pass < kPickPasses; ++pass) {
         if (!live::world_at_height(
-                *matrix,
+                matrix,
                 x - static_cast<float>(shown.area.left),
                 y - static_cast<float>(shown.area.top),
                 height,
@@ -1338,7 +1400,7 @@ bool BattleCamera::take_action(std::string_view id, const keys::InputEvent* even
     if (held())
         return true;
     if (id == "camera.classic-view") {
-        show_classic();
+        straighten();
     } else {
         now.settings.unlocked_camera = !now.settings.unlocked_camera;
         live::set_unlocked(now.pose, now.settings.unlocked_camera);

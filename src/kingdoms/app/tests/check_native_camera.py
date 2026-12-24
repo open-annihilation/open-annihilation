@@ -222,6 +222,41 @@ def turned(run, name):
             f"{name}: the king stopped at {column},{row}, not under {target}", report)
 
 
+def straightened(run, name):
+    """Alt+R keeps the ground in the middle of the view, whatever moved the turned view before."""
+    alt_down, alt_up = key(1073742050, 226)
+    right_down, right_up = key(1073741903, 79)
+    middle = (FIELD[0] // 2, FIELD[1] // 2)
+
+    def orbit(across, down):
+        return [[move(200, 200)], [alt_down], [{"kind": "button_down"}], [move(200 + across, 200 + down)],
+                [{"kind": "button_up"}], [alt_up], None]
+
+    moves = {"turn": orbit(80, 0), "tilt": orbit(0, -70),
+             "zoom": [turn(2, (330, 160)), *SETTLE],
+             "scroll": [[move(*middle)], [right_down], *[None] * 24, [right_up], None]}
+    order = [click(*middle), None, None, None]
+    reset = [[alt_down], key(114, 21), [alt_up], None, None]
+
+    def places(steps):
+        report = check(run, f"{name} straightened after {' '.join(steps)}",
+                       fixed_start() + [click(*KING), None, None] +
+                       [step for word in steps for step in moves[word]] + order + reset + order, None)
+        require("Reset view: classic projection." in report, f"{name}: Alt+R did nothing", report)
+        found = re.findall(r"target XYZ (-?\d+),(-?\d+),(-?\d+)", report)
+        require(len(found) == 2, f"{name}: {len(found)} orders were given, not 2, after {steps}", report)
+        return [[int(word) / 65536 for word in place] for place in found]
+
+    apart = {}
+    for steps in (("turn", "tilt", "zoom", "scroll"), ("scroll", "zoom", "tilt", "turn"),
+                  ("tilt", "scroll", "turn", "zoom"), ("zoom", "turn", "scroll", "tilt")):
+        before, after = places(steps)
+        apart[" ".join(steps)] = [round(abs(before[at] - after[at]), 1) for at in (0, 2)]
+    print(f"{name}: map pixels the middle moved at Alt+R: {apart}")
+    require(all(far <= 4 for pair in apart.values() for far in pair),
+            f"{name}: Alt+R moved the middle of the view, by {apart}")
+
+
 def boxed(run, name):
     """A selection box dragged onto the side panel reaches the zoomed view's edge."""
     king = re.findall(r"^Selected slot (\d+)",
@@ -262,7 +297,7 @@ def main(renderer, command):
              (drags, zooms, switched_off, inverted, moved_layout)]
     cases += [(case, run, renderer) for case in (distances, picked, boxed, drawn)]
     if renderer == "full-3d":
-        cases += [(case, run, renderer) for case in (zooms, turned)]
+        cases += [(case, run, renderer) for case in (zooms, turned, straightened)]
     with ThreadPoolExecutor(max_workers=4) as pool:
         runs = [(case.__name__, pool.submit(case, *words)) for case, *words in cases]
     failed = [f"{case}: {run.exception()}" for case, run in runs if run.exception()]

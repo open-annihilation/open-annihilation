@@ -446,8 +446,9 @@ class BattleCamera {
     /// not be drawn.
     void refuse_turn();
 
-    /// Puts the classic view back as `camera.classic-view` does, with the
-    /// place a turn pulled in when the view shows that turn.
+    /// Puts the classic view back as the host lets the turned view go, with
+    /// the place a turn pulled in when the view shows that turn.
+    /// `camera.classic-view` keeps the middle of the view instead.
     void show_classic();
 
     /// Returns the least and the greatest zoom of the player's settings.
@@ -634,6 +635,30 @@ class BattleCamera {
     /// turn pulled it, unless something moved it since.
     void restore_place();
 
+    /// Puts the classic view back about the ground in the middle of the
+    /// turned one, within this zoom's limits, as `camera.classic-view` does.
+    /// A view with no ground in its middle keeps its place.
+    void straighten();
+
+    /// Finds the ground in the middle of the turned view as it lies now: what
+    /// the last picture drew there, or the point found by stepping down
+    /// height_at where the view has moved since or nothing was drawn.
+    ///
+    /// @return the map column, the height and the map row in map pixels, or
+    ///         nothing where the middle shows no ground
+    [[nodiscard]] std::optional<std::array<double, 3>> middle_ground() const;
+
+    /// Finds the ground under a frame point by stepping down height_at.
+    ///
+    /// @param matrix the transform from the map to the battlefield's pixels
+    /// @param x the frame column
+    /// @param y the frame row
+    /// @param height the height the first step takes, in map pixels
+    /// @return the map point, or nothing off the map
+    [[nodiscard]] std::optional<GroundPoint> step_to_ground(
+        const renderer_live_camera::Matrix& matrix, float x, float y, float height
+    ) const;
+
     /// Ends the camera drag, its button no longer waited for.
     void end_drag();
 
@@ -665,8 +690,9 @@ class BattleCamera {
     /// @param pointer where the pointer is and how far the wheel turned
     void zoom_turned(const ui::key_bindings::InputEvent& event, const CameraPointer& pointer);
 
-    /// The view made from the place, the zoom, the pose and the ground's
-    /// height at the view's centre, where no frame has been drawn.
+    /// The view made from the place, the zoom and the height the turned
+    /// frames keep, or the ground's height at the view's centre where no frame
+    /// has been drawn.
     [[nodiscard]] renderer_live_camera::View undrawn_view() const;
 
     /// Returns the chords a role answers: the player's, or the scheme's stock

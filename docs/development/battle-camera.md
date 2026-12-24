@@ -40,9 +40,11 @@ every renderer (Software, Hardware 2D and Full 3D):
   (*Unlock camera* widens it); the pan drag moves the turned view along the
   ground; *Invert 3D camera rotation*, *Invert 3D camera pan* and *Invert
   mouse zoom* turn them round. Turning a view whose centre lies past this
-  zoom's limits pulls it in, and turning back puts it where it was.
+  zoom's limits pulls it in, and dragging the turn back puts it where it was.
 - **Classic reset.** *Reset view* (`camera.classic-view`) returns to the exact
-  classic projection; `camera.unlocked` switches the wider range.
+  classic projection and keeps the ground in the middle of the view there, within
+  this zoom's limits, whatever turned, tilted, zoomed or scrolled the view before;
+  `camera.unlocked` switches the wider range.
 - **Shake.** The offset the game gives for this frame, added to the view drawn
   and never to the place the view rests at.
 - **Saved views.** `camera.bookmark-set-N` stores the view, and

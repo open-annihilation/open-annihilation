@@ -12,6 +12,7 @@
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "oa/ui/engine_settings.hpp"
+#include "renderer_live_frame.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -268,7 +269,7 @@ struct TaCameraTestAccess {
         OA_CHECK(game.answer_live_view_key("camera.classic-view"));
         note("the classic view again");
         // A zoom out about the battlefield's far corner leaves the view past
-        // its limits. A turn pulls it in, and the classic view puts it back.
+        // its limits. A turn pulls it in, and the classic view stays there.
         classic(-90'000, -90'000);
         game.zoom_match_about(
             0.5F,
@@ -279,7 +280,7 @@ struct TaCameraTestAccess {
         OA_CHECK(game.turn_live_camera(25.0F, -12.0F));
         note("pulled in by a turn");
         OA_CHECK(game.answer_live_view_key("camera.classic-view"));
-        note("put back by the classic view");
+        note("kept there by the classic view");
         // Full 3D turned off leaves the view where the turn pulled it.
         OA_CHECK(game.turn_live_camera(25.0F, -12.0F));
         const auto kept = game.engine_settings();
@@ -288,6 +289,102 @@ struct TaCameraTestAccess {
         game.apply_engine_settings(off);
         note("Full 3D turned off");
         game.apply_engine_settings(kept);
+    }
+
+    /// Tells the camera of the turned frame the renderer would draw from here.
+    void draw_frame() {
+        auto& state = game.camera_->state();
+        const auto& layout = game.match_layout_;
+        const auto drawn = renderer_live_frame::prepare(
+            *game.render_profile().terrain,
+            state.pose,
+            game.match_view_place(),
+            game.match_zoom(),
+            static_cast<float>(layout.battlefield_width()),
+            static_cast<float>(layout.battlefield_height()),
+            game.camera_->turned(),
+            state.pivot_held,
+            state.view.focus_y
+        );
+        OA_CHECK(drawn.projected);
+        state.pivot_held = game.camera_->turned();
+        game.camera_->note_drawn(drawn.view, drawn.projection);
+    }
+
+    /// The classic view's corner where the ground under its centre differs
+    /// most in height from the ground a scroll down and to the right reaches.
+    [[nodiscard]] std::array<int32_t, 2> uneven_corner(int32_t scroll) const {
+        const auto& layout = game.match_layout_;
+        const auto& terrain = *game.render_profile().terrain;
+        constexpr int32_t margin = 400;
+        constexpr int32_t stride = 32;
+        const auto [width, height] = game.shown_map_size();
+        int32_t steepest = -1;
+        std::array<int32_t, 2> centre{};
+        for (int32_t z = margin; z < height - margin - scroll; z += stride)
+            for (int32_t x = margin; x < width - margin - scroll; x += stride) {
+                const auto apart = std::abs(
+                    static_cast<int32_t>(terrain.height(terrain.context, x, z)) -
+                    static_cast<int32_t>(terrain.height(terrain.context, x + scroll, z + scroll))
+                );
+                if (apart > steepest) {
+                    steepest = apart;
+                    centre = {x, z};
+                }
+            }
+        return {
+            centre[0] - layout.battlefield_width() / 2, centre[1] - layout.battlefield_height() / 2
+        };
+    }
+
+    /// Reset view keeps the ground in the middle of the view there after a
+    /// turn, a tilt, a zoom and a scroll, in every order.
+    void check_reset_keeps_the_middle() {
+        const auto& layout = game.match_layout_;
+        const auto half_width = layout.battlefield_width() / 2.0;
+        const auto half_height = layout.battlefield_height() / 2.0;
+        const auto middle_x = static_cast<float>(layout.left + half_width);
+        const auto middle_y = static_cast<float>(layout.top + half_height);
+        constexpr int32_t scroll = 200;
+        const auto corner = uneven_corner(scroll);
+        // How often the ground in the middle lay at another height than the
+        // one the view turned about.
+        int uneven = 0;
+        std::array<int, 4> order{0, 1, 2, 3};
+        do {
+            classic(corner[0], corner[1]);
+            draw_frame();
+            for (const int step : order) {
+                if (step == 0) {
+                    game.camera_->turn_by(35.0F, 0.0F);
+                } else if (step == 1) {
+                    game.camera_->turn_by(0.0F, -15.0F);
+                } else if (step == 2) {
+                    if (!wheel(2.0F, middle_x + 90.0F, middle_y - 60.0F))
+                        game.handle_match_zoom(2.0F, middle_x + 90.0F, middle_y - 60.0F, false);
+                    frames(120);
+                } else {
+                    game.scroll_match_view(1, 1, scroll * static_cast<double>(game.match_zoom()));
+                }
+                draw_frame();
+            }
+            const auto pivot = static_cast<double>(game.camera_->state().view.focus_y);
+            const auto ground = game.camera_->pick(middle_x, middle_y);
+            OA_CHECK(ground.has_value() && game.camera_->turned());
+            OA_CHECK(game.answer_live_view_key("camera.classic-view"));
+            OA_CHECK(!game.camera_->turned());
+            if (!ground)
+                continue;
+            if (std::abs(ground->y / 65536.0 - pivot) > 16.0)
+                ++uneven;
+            // The classic view lifts a point by half its height.
+            const auto place = game.match_view_place();
+            const auto zoom = static_cast<double>(game.match_zoom());
+            const double column = (ground->x / 65536.0 - place[0]) * zoom;
+            const double row = ((ground->z - ground->y / 2.0) / 65536.0 - place[1]) * zoom;
+            OA_CHECK(std::abs(column - half_width) < 1.0 && std::abs(row - half_height) < 1.0);
+        } while (std::next_permutation(order.begin(), order.end()));
+        OA_CHECK(uneven > 0);
     }
 
     /// The view follows a unit on the map, and an aircraft past its left edge.
@@ -343,9 +440,10 @@ struct TaCameraTestAccess {
 
 namespace {
 
-/// Where the view stood before the controller moved it. The last row alone
-/// differs: a unit's place is signed, so past the map's left edge the view
-/// stops at the limit "held at the map's start" shows, not at the far one.
+/// Where the view stood before the controller moved it. Two rows differ: a
+/// unit's place is signed, so past the map's left edge the view stops at the
+/// limit "held at the map's start" shows, not at the far one; and the classic
+/// view stays where a turn pulled the view in.
 constexpr std::array<Standing, 35> kRecorded{{
     {"scroll right", 607.5, 500, 1, 0, 0},
     {"scroll left and down", 604.25, 503.25, 1, 0, 0},
@@ -377,7 +475,7 @@ constexpr std::array<Standing, 35> kRecorded{{
     {"the classic view again", 596.829263, 464.600021, 1.32249999, 0, 0},
     {"zoomed out past the limits", -1208, -979, 0.5, 0, 0},
     {"pulled in by a turn", -819, -666, 0.5, 25, -12},
-    {"put back by the classic view", -1208, -979, 0.5, 0, 0},
+    {"kept there by the classic view", -819, -666, 0.5, 0, 0},
     {"Full 3D turned off", -819, -666, 0.5, 0, 0},
     {"a saved view", 612, 344, 1, 0, 0},
     {"following on the map", 491, 467, 1, 0, 0},
@@ -414,6 +512,7 @@ void check_total_annihilation() {
     camera.run_saved_views();
     camera.run_follow();
     camera.check_right_click_chords();
+    camera.check_reset_keeps_the_middle();
 
     bool same = camera.seen.size() == kRecorded.size();
     for (std::size_t at = 0; same && at < kRecorded.size(); ++at) {
