@@ -25,6 +25,7 @@ from check_native_fark import Player, automation, connect
 
 NOTCH = 1.15
 CLOSEST = 4
+HOME = 74
 PAGE_DOWN = 78
 GARDENS = "The Gardens of Atys"
 # Cell dimensions of the smallest and largest skirmish maps on each kingdom's ground.
@@ -50,7 +51,7 @@ REVEALED = click(564, 93)
 
 
 def map_choices(native, names):
-    """Read the setup list once and return the wheel input for each requested map."""
+    """Read the setup list once and return the input to select each map from any row."""
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
         game = automation.Game(Path(native).resolve(), os.environ["OA_KINGDOMS_GAME_DIR"], home,
@@ -61,6 +62,8 @@ def map_choices(native, names):
                 player.reach("mainmenu1")
                 player.press("PlayComputer")
                 player.reach("battlemenusingle")
+                # The room opens on a named map. Count and replay from the first row.
+                player.key(HOME)
                 rows = {}
                 while True:
                     count = len(rows)
@@ -78,7 +81,8 @@ def map_choices(native, names):
                 game.wait_end()
         finally:
             game.stop()
-    return {name: scrolled(425, 330, -rows[name]) if rows[name] else None for name in names}
+    first = key(1073741898, HOME)
+    return {name: first + (scrolled(425, 330, -rows[name]) if rows[name] else []) for name in names}
 
 
 def playable(cells):
