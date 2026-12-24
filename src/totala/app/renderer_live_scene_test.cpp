@@ -873,10 +873,24 @@ void continuous_bank(
         const auto row = i / map.attribute_width;
         map.attributes[i].height = heights[row <= 6 ? 0 : row == 7 ? 1 : 2];
     }
+    // Give the lone row a green ramp along X. A change of V within
+    // that row cannot change the colour at a fixed world column.
+    const bool single = end - first == 1;
+    constexpr auto ramp = wide_colours - tile_edge;
+    if (single) {
+        for (uint32_t x = 0; x < tile_edge; ++x) {
+            const auto entry = (wide_first_colour + ramp + x) * oa::palette_entry_bytes;
+            fixture.palette[entry] = static_cast<uint8_t>(first);
+            fixture.palette[entry + 1] = static_cast<uint8_t>(x);
+        }
+    }
     for (std::size_t i = 0; i < map.tile_palette_indices.size(); ++i) {
         const auto tile_row = i / (tile_edge * tile_edge * map.tile_width);
         const auto row = tile_row * tile_edge + i / tile_edge % tile_edge;
-        map.tile_palette_indices[i] = static_cast<uint8_t>(wide_first_colour + row % wide_colours);
+        const auto colour = single && row == static_cast<std::size_t>(first)
+                                ? ramp + i % tile_edge
+                                : row % (single ? ramp : wide_colours);
+        map.tile_palette_indices[i] = static_cast<uint8_t>(wide_first_colour + colour);
     }
     auto& in = fixture.inputs;
     in.clip_width = 640;
@@ -885,6 +899,8 @@ void continuous_bank(
     OA_CHECK(live::build(in, fixture.scene, fixture.error));
     const auto& scene = fixture.scene;
     bool below = false, above = false, joined = true, rock = true;
+    std::array<bool, 256> lower_grain{}, upper_grain{};
+    std::optional<uint8_t> shared_green;
     float art = 0;
     for (std::size_t i = 0; i < scene.terrain_vertex_count; i += 3) {
         const auto face = std::span(scene.vertices).subspan(i, 3);
@@ -902,8 +918,17 @@ void continuous_bank(
             const auto offset = (static_cast<std::size_t>(y) * scene.texture_width + x) * 4;
             const auto row = scene.texture_rgba.at(offset);
             rock &= row >= first && row < end;
-            if (point.z != 112 || point.x != 48)
+            if (point.x != 48)
                 continue;
+            const auto column = static_cast<uint32_t>(point.u * scene.texture_width);
+            const auto green = scene.texture_rgba.at(offset + (column - x) * 4 + 1);
+            if (point.z != 112) {
+                (z < 112 ? lower_grain : upper_grain)[green] = true;
+                continue;
+            }
+            if (!shared_green)
+                shared_green = green;
+            joined &= green == *shared_green;
             below |= z < 112;
             above |= z > 112;
             if (!shared_row)
@@ -914,6 +939,10 @@ void continuous_bank(
     OA_CHECK(below && above);
     OA_CHECK(joined);
     OA_CHECK(rock);
+    if (single) {
+        OA_CHECK(std::ranges::count(lower_grain, true) >= 3);
+        OA_CHECK(std::ranges::count(upper_grain, true) >= 3);
+    }
     // Eight rows stretched over the whole bank would still leave streaks.
     OA_CHECK(art >= 2 * in.right * cell_edge);
 }
@@ -13400,6 +13429,8 @@ int main() {
     continuous_bank({48, 72, 96}, 72, 80, 76);
     continuous_bank({48, 76, 104}, 72, 76);
     continuous_bank({52, 76, 100}, 70, 78);
+    continuous_bank({48, 79, 110}, 72, 73);
+    continuous_bank({48, 78, 108}, 72, 74);
     isolated_summit();
     high_map_edge();
     moving_ground_detail();

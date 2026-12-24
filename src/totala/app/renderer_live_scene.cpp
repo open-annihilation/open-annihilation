@@ -1824,6 +1824,8 @@ struct GroundPoint {
     float row_shift{};    ///< texture displacement on an exposed bank
     float drawn_height{}; ///< height after easing a high plain into the rim
     float bank_offset{};  ///< shift to the centre of the available grain
+    float fine_shift{};   ///< short folds across a narrow strip of paint
+    float column_shift{}; ///< displacement along that strip
 };
 
 /// A triangle clipped to a tile and a height band has at most nine corners.
@@ -1857,7 +1859,9 @@ GroundPolygon clip_ground_fixed(
                 std::lerp(previous.brightness, current.brightness, t),
                 std::lerp(previous.row_shift, current.row_shift, t),
                 std::lerp(previous.drawn_height, current.drawn_height, t),
-                std::lerp(previous.bank_offset, current.bank_offset, t)
+                std::lerp(previous.bank_offset, current.bank_offset, t),
+                std::lerp(previous.fine_shift, current.fine_shift, t),
+                std::lerp(previous.column_shift, current.column_shift, t)
             };
             auto& intersection = result.points[result.count - 1];
             (elevation ? intersection.height : horizontal ? intersection.x : intersection.y) = edge;
@@ -3300,9 +3304,34 @@ void bank_reach(const GroundSource& source, GroundPoint& point, float z) {
     // A hidden face with no painted depth still needs nearby grain.
     if (bottom <= top)
         return;
+    // When fewer than four rows remain, take detail along the bank
+    // as well. Keep the short folds inside the strip, leaving room for
+    // the painted boundaries to slope towards the neighbouring columns.
+    const float depth = bottom - top;
+    constexpr float full_fold_depth = cell_edge / 4.0F;
+    if (depth < full_fold_depth) {
+        const float margin = depth / 8;
+        point.bank_offset = (top + bottom) / 2 - point.y;
+        point.row_shift = 0;
+        point.fine_shift = depth / 2 - margin;
+        point.column_shift = std::min({grain, point.x, source.tile_width * tile_edge - point.x});
+        const int32_t left = across > 0 ? column : std::max(0, column - 1);
+        for (int32_t c : {left, std::min(width - 1, column + 1)}) {
+            const auto at = [&](int32_t r) {
+                return source.heights[static_cast<std::size_t>(r) * width + c];
+            };
+            const float inset =
+                std::max(height(first) - at(first), at(last) - height(last)) * height_lift;
+            if (inset > 0) {
+                const float distance = std::abs(point.x - c * cell_edge);
+                point.column_shift = std::min(point.column_shift, distance * margin / inset);
+            }
+        }
+        return;
+    }
     // Fit the whole fold between texel centres. Its centre and radius
     // travel along the same edges when we cut at a height contour.
-    const float half = std::max(0.0F, (bottom - top - 1) / 2);
+    const float half = (depth - 1) / 2;
     point.row_shift = std::min(point.row_shift, half);
     const float middle = (top + bottom) / 2;
     const float room = half - point.row_shift;
@@ -3367,20 +3396,45 @@ void draw_bank(const GroundSource& source, const GroundPolygon& points, Draw& dr
     for (int32_t start = first; start < end; start += span) {
         auto strip = clip_ground_fixed(points, false, float(start), true, true);
         strip = clip_ground_fixed(strip, false, float(start + span), false, true);
+        bool narrow = false;
         for (std::size_t i = 0; i < strip.count; ++i) {
             auto& point = strip.points[i];
             const float phase = (point.height - start - half) / half;
             const int32_t band = (start + half) / span;
-            point.row_shift = point.bank_offset + point.row_shift * (band % 2 ? -phase : phase);
+            const float fold = band % 2 ? -phase : phase;
+            point.row_shift = point.bank_offset + point.row_shift * fold;
+            point.column_shift *= fold;
+            point.x += point.column_shift;
             point.y += point.row_shift;
+            narrow |= point.fine_shift > 0;
         }
-        for (std::size_t i = 2; i < strip.count; ++i) {
-            GroundPolygon triangle{};
-            triangle.count = 3;
-            triangle.points[0] = strip.points[0];
-            triangle.points[1] = strip.points[i - 1];
-            triangle.points[2] = strip.points[i];
-            draw_ground_tiles(source, triangle, draw);
+        // Cut the short folds after the long one. Extra cuts on a bank
+        // that narrows must interpolate the wide edge exactly as before.
+        constexpr int32_t short_span = span / 4;
+        const int32_t step = narrow ? short_span : span;
+        for (int32_t base = start; base < start + span; base += step) {
+            if (base + step <= lo->height || base > hi->height)
+                continue;
+            auto piece = strip;
+            if (narrow) {
+                piece = clip_ground_fixed(piece, false, float(base), true, true);
+                piece = clip_ground_fixed(piece, false, float(base + step), false, true);
+                for (std::size_t i = 0; i < piece.count; ++i) {
+                    auto& point = piece.points[i];
+                    const float phase = 2 * (point.height - base) / step - 1;
+                    const float shift = point.fine_shift * (base / step % 2 ? -phase : phase);
+                    point.row_shift += shift;
+                    point.y += shift;
+                }
+            }
+            for (std::size_t i = 2; i < piece.count; ++i) {
+                GroundPolygon triangle{};
+                triangle.count = 3;
+                triangle.points[0] = piece.points[0];
+                triangle.points[1] = piece.points[i - 1];
+                triangle.points[2] = piece.points[i];
+                draw_ground_tiles(source, triangle, draw);
+            }
         }
     }
 }
@@ -3541,7 +3595,7 @@ void draw_ground_rows(
                 if (backs && !extension && !draw.cliff && source.step == 1 &&
                     point.y >= cell_edge && point.y <= painted_end - cell_edge) {
                     bank_reach(source, point, v.z);
-                    bank |= point.row_shift > 0 || point.bank_offset != 0;
+                    bank |= point.row_shift > 0 || point.fine_shift > 0 || point.bank_offset != 0;
                 }
             }
             const auto& [a, b, c] = vertices;
@@ -3569,6 +3623,7 @@ void draw_ground_rows(
                     // Only the art moved. Geometry, fog and water still
                     // follow the original projected position.
                     auto point = clipped.points[index];
+                    point.x -= point.column_shift;
                     point.y -= point.row_shift;
                     // A clip at the boundary itself ends on the rim,
                     // including when the first sample lay outside the map.
