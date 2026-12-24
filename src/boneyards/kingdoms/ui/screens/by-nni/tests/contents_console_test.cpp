@@ -11,6 +11,7 @@
 
 #include "oa/boneyards/kingdoms_ui_screens_by_nni.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile/profile_page.hpp"
+#include "oa/boneyards/rover_session.hpp"
 #include "oa/boneyards/screens/profile.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/formats/gui.hpp"
@@ -467,12 +468,59 @@ void test_arrivals(const fs::path& scratch) {
     );
     OA_CHECK(left() == 1);
 
-    // Without a server's name nothing is asked, and the first words stay.
+    // Without a server's name nothing is asked, and the page says that there
+    // is no list instead of waiting for one.
     desk.has_servers = false;
     const auto asked = desk.asked.size();
     desk.open(ContentsKind::news);
     desk.settle();
-    OA_CHECK(desk.asked.size() == asked && desk.page() == waiting && desk.rows().empty());
+    const auto told = desk.page();
+    OA_CHECK(desk.asked.size() == asked && desk.rows().empty());
+    OA_CHECK(told != waiting && told != second);
+    OA_CHECK(std::ranges::count(told, told.front()) != std::ssize(told));
+
+    // A list the server has not got is told of in the same words once it has failed.
+    desk.has_servers = true;
+    desk.served.clear();
+    desk.sent = desk.asked.size();
+    desk.open(ContentsKind::news);
+    OA_CHECK(desk.page() == waiting);
+    desk.settle();
+    OA_CHECK(desk.page() == told && desk.rows().empty() && desk.console.list_shown().empty());
+
+    // The ladders' list lies in the game's folder: none there, one that lists
+    // nothing, then the real thing, whose first page then fails.
+    const auto open_ladders = [&] {
+        desk.press("Ladders");
+        desk.settle();
+        return desk.page();
+    };
+    OA_CHECK(open_ladders() == told && desk.rows().empty());
+    install(root, "boneyards/Ladders/Ladders.def", "nothing");
+    desk.files.mark_loose_shadows();
+    OA_CHECK(open_ladders() == told && desk.rows().empty());
+    install(root, "boneyards/Ladders/Ladders.def", parts(1));
+    const auto no_page = open_ladders();
+    OA_CHECK((desk.rows() == Rows{"Part 0", "Line 01", "Line 02"}));
+    OA_CHECK(no_page != told && no_page != waiting);
+    OA_CHECK(desk.asked.back() == std::string(kLadders) + "/01.htm");
+
+    // A list sent to the player's folder replaces the one in the game.
+    const auto player = scratch / "player";
+    install(
+        player,
+        "Boneyards/Ladders/Ladders.def",
+        category(1, "Two Player") +
+            headline(1, 1, "Duel", "#Remote#/Boneyards/TAK/Ladders/TAK_DUEL1.htm")
+    );
+    rover_session_configure(oa::platform::path_to_utf8(root).c_str(), "");
+    rover_session_set_player_folder(oa::platform::path_to_utf8(player).c_str());
+    const std::string duel = std::string(kLadders) + "/Boneyards/TAK/Ladders/TAK_DUEL1.htm";
+    desk.served[duel] = "<BODY>Duel</BODY>";
+    OA_CHECK(open_ladders() != no_page);
+    OA_CHECK((desk.rows() == Rows{"Two Player", "Duel"}));
+    OA_CHECK(desk.shows(duel));
+    rover_session_configure(nullptr, nullptr);
 }
 
 /// A link opens its page wherever the page has been moved to, and a picture

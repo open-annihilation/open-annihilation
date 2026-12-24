@@ -26,6 +26,7 @@
 #include "console_layer.hpp"
 #include "console_state.hpp"
 #include "oa/boneyards/message_box.hpp"
+#include "oa/boneyards/rover_session.hpp"
 #include "html_view.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/boneyards_test/installs.hpp"
@@ -720,6 +721,19 @@ void arrive(std::size_t index, const std::string& bytes) {
     );
 }
 
+/// Reports download `index` as failed, as Rover does from the widget's pump.
+void fail_download(std::size_t index) {
+    if (index >= g_downloads.files.size() || g_downloads.events.file_arrived == nullptr)
+        return;
+    ScopedServices scope(g_widget);
+    g_downloads.events.file_arrived(
+        g_downloads.events.user,
+        g_downloads.urls[index].c_str(),
+        g_downloads.files[index].c_str(),
+        kFetchFailed
+    );
+}
+
 std::string read_bytes(const std::filesystem::path& path) {
     std::ifstream in(path, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
@@ -727,11 +741,13 @@ std::string read_bytes(const std::filesystem::path& path) {
 
 // A status widget on a service with both content servers, its Main Frame
 // showing the login console with the console buttons on; null on failure.
-StatusWidget* downloading_widget(Data* data) {
+StatusWidget* downloading_widget(
+    Data* data, bool (*read)(void*, const char*, std::vector<uint8_t>*) = read_asset
+) {
     g_downloads = Downloads{};
     std::filesystem::create_directories(download_directory());
     StatusWidgetConfig config{};
-    config.files = FileReader{data, read_asset};
+    config.files = FileReader{data, read};
     config.palette = &data->palette;
     config.service.network_available = connected;
     config.service.activate = activate;
@@ -1197,6 +1213,174 @@ bool scroll_track_run(Window* bar, int32_t* x, int32_t* y, int32_t* count) {
     *y = gap_top + (gap_bottom - gap_top) / 2;
     *count = bar->width - 2;
     return *count > 0;
+}
+
+// The game's files as an install that reads its archives only gives them:
+// nothing that lies in the Boneyards folder beside them.
+bool read_archived(void* user, const char* path, std::vector<uint8_t>* out) {
+    const std::string folder = "boneyards";
+    std::string start = std::string(path).substr(0, folder.size());
+    for (char& c : start)
+        c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    return start != folder && read_asset(user, path, out);
+}
+
+/// Opens a console by its Main Frame button and returns it with its list and page, or nulls.
+struct OpenedContents {
+    MainFrame* frame{};
+    HtmlView* view{};
+    ListBox* list{};
+};
+
+OpenedContents open_contents(StatusWidget* widget, ConsoleButton button) {
+    OpenedContents opened;
+    if (widget == nullptr)
+        return opened;
+    opened.frame = widget->system.main_frame;
+    click_window(widget, opened.frame->console_buttons[static_cast<int32_t>(button)]);
+    Window* console = opened.frame->active_screen;
+    if (console == nullptr)
+        return opened;
+    opened.view = reinterpret_cast<HtmlView*>(window_find_named(console, "HTMLView", nullptr));
+    opened.list = reinterpret_cast<ListBox*>(window_find_named(console, "ContentsList", nullptr));
+    return opened;
+}
+
+/// Checks that a console's page has stopped waiting and says what is missing.
+void check_told(const OpenedContents& opened, const char* words, const char* what) {
+    check(opened.view != nullptr && opened.list != nullptr, what);
+    if (opened.view == nullptr || opened.list == nullptr)
+        return;
+    std::string shown;
+    for (const html::TextRun& run : opened.view->state->doc.texts) {
+        if (!shown.empty())
+            shown += ' ';
+        shown += run.text;
+    }
+    if (shown != words)
+        std::fprintf(stderr, "%s: saw '%s'\n", what, shown.c_str());
+    check(shown == words, what);
+    check(opened.frame->activity_light->running == 0, what);
+}
+
+// Open every table in the installed list. The service answers each request
+// with a different row, so the previous page cannot stand in for the new one.
+void check_tables(Data* data, const char* duel) {
+    StatusWidget* widget = downloading_widget(data, read_archived);
+    const OpenedContents opened = open_contents(widget, ConsoleButton::ladders);
+    check(opened.list != nullptr && opened.view != nullptr, "the Ladders console opens");
+    if (opened.list != nullptr && opened.view != nullptr) {
+        const auto click = [&](const char* title) {
+            Window* row = row_titled(opened.list, title);
+            check(row != nullptr, title);
+            if (row != nullptr)
+                click_window(widget, row);
+        };
+        std::size_t next = 0;
+        const auto table = [&](const char* file) {
+            const std::string base = "http://ladders.example:8080/Boneyards/TA/Ladders/";
+            check(
+                g_downloads.urls.size() == next + 1 && g_downloads.urls[next] == base + file, file
+            );
+            arrive(
+                next++,
+                std::string("<HTML><BODY><TABLE><TR><TD>1</TD><TD>") + file +
+                    "</TD><TD>1520</TD></TR></TABLE></BODY></HTML>"
+            );
+            bool shown = false;
+            for (const html::TextRun& run : opened.view->state->doc.texts)
+                if (std::strcmp(run.text, file) == 0)
+                    shown = true;
+            check(shown, file);
+        };
+        check(row_titled(opened.list, "Two Player") != nullptr, "Two Player");
+        check(row_titled(opened.list, "Duel") != nullptr, "Duel");
+        table(duel);
+        click("Three Player");
+        click("Winner Takes All");
+        table("WTA1.htm");
+        click("Galactic War");
+        click("Arm Rankings");
+        table("GWAR_ARM1.htm");
+        click("Core Rankings");
+        table("GWAR_CORE1.htm");
+        click("Arm Training");
+        table("TRAIN_ARM1.htm");
+        click("Core Training");
+        table("TRAIN_CORE1.htm");
+    }
+    boneyards_status_widget_destroy(widget);
+}
+
+// The Ladders' list lies in the Boneyards folder, which the game's own files
+// need not reach. The installed one is read there, and one the service sent,
+// kept in the player's folder, is read before it.
+void test_ladders_list_places(Data* data) {
+    const std::filesystem::path scratch =
+        std::filesystem::temp_directory_path() / "oa-contents-console-places";
+    std::filesystem::remove_all(scratch);
+    const std::filesystem::path sent = scratch / "player" / "Boneyards" / "Ladders";
+    std::filesystem::create_directories(sent);
+    std::filesystem::create_directories(scratch / "bare");
+    const std::filesystem::path install = oa::boneyards_test::by_install();
+
+    rover_session_configure(install.string().c_str(), "");
+    check_tables(data, "DUEL1.htm");
+
+    // The service's copy names a different first page.
+    std::string list = read_bytes(install / "Boneyards" / "Ladders" / "Ladders.def");
+    const auto duel = list.find("DUEL1.htm");
+    check(duel != std::string::npos, "the installed list names Duel");
+    if (duel != std::string::npos)
+        list.replace(duel, std::strlen("DUEL1.htm"), "DUEL2.htm");
+    std::ofstream(sent / "Ladders.def", std::ios::binary) << list;
+    rover_session_set_player_folder((scratch / "player").string().c_str());
+    check_tables(data, "DUEL2.htm");
+
+    StatusWidget* widget = downloading_widget(data, read_archived);
+    OpenedContents opened = open_contents(widget, ConsoleButton::ladders);
+    // Its page is not on the server, so there is nothing to wait for.
+    fail_download(0);
+    check_told(opened, "The page could not be loaded.", "a first page that fails is told of");
+    boneyards_status_widget_destroy(widget);
+
+    // No list in either place.
+    rover_session_configure((scratch / "bare").string().c_str(), "");
+    widget = downloading_widget(data, read_archived);
+    opened = open_contents(widget, ConsoleButton::ladders);
+    check_told(
+        opened, "The contents list could not be loaded.", "a missing Ladders list is told of"
+    );
+    check(
+        opened.list != nullptr && opened.list->count == 0 && g_downloads.urls.empty(),
+        "no Ladders list: no rows, and nothing asked for"
+    );
+    boneyards_status_widget_destroy(widget);
+
+    // News, whose list the service has not got, and then no news server.
+    widget = downloading_widget(data, read_archived);
+    opened = open_contents(widget, ConsoleButton::news);
+    check(
+        opened.view != nullptr && markup(opened.view).find("Waiting") != std::string_view::npos,
+        "News waits while its list is out"
+    );
+    fail_download(0);
+    check_told(
+        opened, "The contents list could not be loaded.", "a News list that fails is told of"
+    );
+    boneyards_status_widget_destroy(widget);
+    widget = downloading_widget(data, read_archived);
+    if (widget != nullptr)
+        widget->config.service.content_server = [](void*, int32_t, char*, std::size_t, uint16_t*) {
+            return false;
+        };
+    opened = open_contents(widget, ConsoleButton::news);
+    check_told(opened, "The contents list could not be loaded.", "no news server is told of");
+    boneyards_status_widget_destroy(widget);
+
+    rover_session_configure(nullptr, nullptr);
+    std::filesystem::remove_all(download_directory());
+    std::filesystem::remove_all(scratch);
 }
 
 // Help, Ladders and News share this build. The green layer (the war map
@@ -1876,6 +2060,7 @@ int main(int argc, char** argv) {
     test_help_host_fonts(&data);
     test_news_console(&data);
     test_ladders_console(&data);
+    test_ladders_list_places(&data);
     test_contents_green_background(&data);
     test_contents_tree(&data);
     if (g_failures != 0) {

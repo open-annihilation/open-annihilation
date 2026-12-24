@@ -641,8 +641,9 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${oa_boneyards_game_dir}")
   endif()
   # The expansion's files, linked into a scratch user folder, are what the
   # overlay and a help page read. The game folder is this install with the
-  # expansion's root file and folder left out. The check clears that scratch
-  # folder at the start of every run.
+  # expansion's root file and folder left out. The Ladders' list is then read
+  # from the expansion, from the player's folder and from nowhere. The check
+  # clears that scratch folder at the start of every run.
   if(Python3_Interpreter_FOUND)
     add_test(NAME native-boneyards-expansion COMMAND ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_boneyards_expansion.py"

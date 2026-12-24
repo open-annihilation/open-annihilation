@@ -12,7 +12,7 @@ target_include_directories(oa-boneyards-kingdoms-ui-screens-by-nni PUBLIC includ
 target_link_libraries(oa-boneyards-kingdoms-ui-screens-by-nni
   PUBLIC oa-boneyards-screens oa-kingdoms-ui-screens-multiplayer-dialogue
   PRIVATE oa-boneyards-kingdoms-ui-screens-by-profile oa-kingdoms-ui-gui oa-platform-shims
-    oa-options)
+    oa-boneyards-client oa-options)
 target_compile_features(oa-boneyards-kingdoms-ui-screens-by-nni PUBLIC cxx_std_20)
 
 if(BUILD_TESTING)
@@ -20,7 +20,7 @@ if(BUILD_TESTING)
   add_executable(oa-boneyards-kingdoms-contents-console-test tests/contents_console_test.cpp)
   target_link_libraries(oa-boneyards-kingdoms-contents-console-test
     PRIVATE oa-boneyards-kingdoms-ui-screens-by-nni oa-boneyards-kingdoms-ui-screens-by-profile
-      oa-formats-gui oa-formats-hpi oa-platform-shims oa-test-support oa-options)
+      oa-boneyards-client oa-formats-gui oa-formats-hpi oa-platform-shims oa-test-support oa-options)
   target_compile_definitions(oa-boneyards-kingdoms-contents-console-test PRIVATE
     "OA_FONTS_DIR=\"${OA_FONTS_DIR}\"")
   add_test(NAME boneyards-kingdoms-contents-console

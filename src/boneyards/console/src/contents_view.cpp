@@ -35,6 +35,7 @@
 #include "console_state.hpp"
 #include "html_view.hpp"
 #include "oa/boneyards/message_box.hpp"
+#include "oa/boneyards/rover_session.hpp"
 #include "oa/boneyards/screens/contents.hpp"
 #include "oa/boneyards/screens/lobby_widgets.hpp"
 #include "widgets.hpp"
@@ -61,6 +62,14 @@ constexpr const char* k_news_contents = "#Remote#/boneyards/ta/news/news.def";
 constexpr const char* k_waiting_text =
     "<HTML><BODY leftmargin=5 topmargin=10>\n<FONT face=\"Haettenschweiler\" size=\"+2\">Waiting "
     "for contents list to load.\n</FONT></BODY></HTML>\n";
+// Shown in the waiting page's place when no contents list, or no first page,
+// can be had.
+constexpr const char* k_no_list_text =
+    "<HTML><BODY leftmargin=5 topmargin=10>\n<FONT face=\"Haettenschweiler\" size=\"+2\">The "
+    "contents list could not be loaded.\n</FONT></BODY></HTML>\n";
+constexpr const char* k_no_page_text =
+    "<HTML><BODY leftmargin=5 topmargin=10>\n<FONT face=\"Haettenschweiler\" size=\"+2\">The "
+    "page could not be loaded.\n</FONT></BODY></HTML>\n";
 constexpr const char* k_list_sound = "GREEN_BUTTON";
 
 // The Ladders console's name search: the "Name" caption above the entry
@@ -175,6 +184,7 @@ struct ContentsConsole {
     // before a remote locator is resolved; its headline is highlighted.
     char shown_locator[k_locator_bytes]{};
     int32_t server_type; // content server kind, 1 on Ladders
+    bool waiting{};      // the view shows the waiting page
     screens::Contents contents;
     StatusWidget* owner;
     // The Ladders console's search: the name entry, SEARCH, the index being
@@ -348,7 +358,11 @@ void play_list_sound(ContentsConsole* console) {
 // Platform replacement for the Rover interface's contents reader.
 void read_contents(ContentsConsole* console, const char* path) {
     std::vector<uint8_t> bytes;
-    if (!read_game_file(console->owner, path, &bytes))
+    // The player's copy of the Ladders list comes before the expansion's
+    // and the installed one. The game reader alone may see only archives.
+    const bool placed =
+        std::strcmp(path, k_ladders_contents) == 0 && rover_session_read_file(path, &bytes);
+    if (!placed && !read_game_file(console->owner, path, &bytes))
         return;
     screens::contents_read_records(
         {reinterpret_cast<const char*>(bytes.data()), bytes.size()}, &console->contents
@@ -1014,13 +1028,24 @@ bool contents_search_found(ContentsConsole* console, const char* key, const char
     return false;
 }
 
+/// Puts a page in the view in place of the waiting page or the page before it.
+///
+/// @param[in,out] console contents console
+/// @param text the page's markup
+void show_page(ContentsConsole* console, const char* text) {
+    html_view_set_text(console->view, text);
+    console->waiting = false;
+}
+
 /// Handles a document that has arrived, or failed to.
 ///
 /// The contents file fills the list, the current page goes to the view, the
 /// Ladders search's index finds the page listing the name, and anything
 /// else is an image the view was waiting for. Then the next missing image
 /// is fetched; the activity light stops once nothing is outstanding. A
-/// downloaded temporary file is deleted.
+/// downloaded temporary file is deleted. A contents file that is missing or
+/// lists nothing, and a first page that cannot be had, are told of in the
+/// waiting page's place.
 ///
 /// @param[in,out] console contents console
 /// @param key locator the document was asked for
@@ -1040,7 +1065,7 @@ void contents_file_arrived(
                 std::vector<uint8_t> bytes;
                 if (read_game_file(console->owner, path, &bytes)) {
                     bytes.push_back(0);
-                    html_view_set_text(console->view, reinterpret_cast<const char*>(bytes.data()));
+                    show_page(console, reinterpret_cast<const char*>(bytes.data()));
                 }
             } else if (std::strcmp(console->search_locator, key) == 0) {
                 if (contents_search_found(console, key, path))
@@ -1057,6 +1082,11 @@ void contents_file_arrived(
             }
         }
     }
+    if (console->waiting && std::strcmp(console->contents_locator, key) == 0 &&
+        console->page_locator[0] == '\0')
+        show_page(console, console->contents.category_count == 0 ? k_no_list_text : k_no_page_text);
+    else if (console->waiting && std::strcmp(console->page_locator, key) == 0)
+        show_page(console, k_no_page_text);
     if (idle && console->frame->activity_light != nullptr)
         activity_light_stop(console->frame->activity_light);
     if (std::strstr(path, k_download_mark) != nullptr)
@@ -1064,7 +1094,7 @@ void contents_file_arrived(
 }
 
 /// Starts the activity light and resolves a locator: local files are handled at once, remote ones
-/// are requested from the service.
+/// are requested from the service. One the service cannot be asked for has failed to arrive.
 ///
 /// @param[in,out] console contents console
 /// @param[in,out] locator document locator (k_locator_bytes); rewritten to the resolved URL with
@@ -1078,6 +1108,8 @@ void contents_resolve(ContentsConsole* console, char* locator, bool rewrite) {
     );
     if (kind == screens::LocatorKind::local)
         contents_file_arrived(console, locator, locator, 0);
+    else if (kind == screens::LocatorKind::unavailable)
+        contents_file_arrived(console, locator, "", kFetchFailed);
 }
 
 // ---- the console ------------------------------------------------------------
@@ -1126,6 +1158,7 @@ void contents_build(Window* self) {
     // After a followed link the keyboard comes back to the list.
     console->view->keyboard_home = &list->list.base;
     html_view_set_text(console->view, k_waiting_text);
+    console->waiting = true;
     console->view->base.visible = 1;
     contents_resolve(console, console->contents_locator, true);
     if (console->server_type != kContentServerLadders)
@@ -1271,8 +1304,7 @@ void contents_console_probe(const Window* console, MainFrameProbe* out) {
     const ContentsConsole* contents = reinterpret_cast<const ContentsConsole*>(console);
     out->contents_rows = contents->list->list.count;
     const html::Document& doc = contents->view->state->doc;
-    const std::string text(doc.buffer.begin(), doc.buffer.end());
-    out->contents_waiting = text.find("Waiting") != std::string::npos;
+    out->contents_waiting = contents->waiting;
     copy_text(out->contents_page, sizeof out->contents_page, contents->page_locator);
     for (const html::Image& image : doc.images)
         out->contents_images_missing += image.loaded ? 0 : 1;

@@ -9,6 +9,11 @@ the installed game into a scratch user folder's Expansions/totala/boneyards/.
 The game folder is the same install with the bundle's root file and its
 Boneyards folder left out. Each run deletes that scratch folder first, so a
 second run starts from the same files. Nothing is written outside it.
+
+The Ladders are then opened with the expansion's files left out of the game's
+own, as they are until the game is started with them: from the expansion's
+list, from one the service sent, which the player's folder holds, and with no
+list anywhere, which the page has to say instead of waiting on.
 """
 
 import argparse
@@ -32,6 +37,20 @@ HELP_SHOWN = "boneyards login check: the help console showed"
 CONTENTS = re.compile(
     r'boneyards login check: contents console: ([1-9][0-9]*) rows, '
     r'page ".*" shown with .* light dark'
+)
+LADDERS = "Boneyards/Ladders/Ladders.def"
+LADDERS_SHOWN = (
+    'boneyards login check: contents console: %d rows, '
+    'page "http://ladders.example:8080/Boneyards/TA/Ladders/DUEL1.htm" shown with '
+)
+# The waiting page is gone, though no page has come.
+NO_LADDERS = 'boneyards login check: contents console: 0 rows, page "" shown with '
+# What the login check leaves with when a contents console lists nothing.
+CONTENTS_NOT_LOADED = 32
+SENT_LADDERS = (
+    "{[Ladder<S:command=category><I:id=1><S:name=Sent Player><I:sort=1>]}\n"
+    "{[Ladder<S:command=headline><I:id=1><S:headline=Duel><I:category=1><I:sort=1>"
+    "<S:prefix=DUEL><S:file=#Remote#/Boneyards/TA/Ladders/DUEL1.htm>]}\n"
 )
 COPY_NAME = re.compile(r'ContentFile\{"([^"]+)"')
 
@@ -213,15 +232,15 @@ def stage(args, names):
     return work, user, game
 
 
-def run_game(args, work, user, game):
-    """Runs the headless help check and returns its output and exit code."""
+def run_game(args, work, user, game, console, content, expected, code=0):
+    """Opens one console in a headless run and returns 0 when it shows as expected."""
     preferences = os.path.join(work, "preferences.conf")
     _offline_preferences(preferences)
     command = [
         args.game,
         "--game-dir", game,
         "--user-folder", user,
-        "--content", "totala:boneyards",
+        *(["--content", content] if content else []),
         "--mod-dir", args.mod_dir,
         "--skip-intro",
         "--mute",
@@ -229,9 +248,9 @@ def run_game(args, work, user, game):
         "--boneyards-login",
         "--boneyards-planets", "25",
         "--boneyards-replay", args.replay,
-        "--boneyards-open", "help",
+        "--boneyards-open", console,
         "--preferences-file", preferences,
-        "--snapshot", os.path.join(work, "help.ppm"),
+        "--snapshot", os.path.join(work, console + ".ppm"),
     ]
     env = os.environ.copy()
     env["SDL_VIDEO_DRIVER"] = "dummy"
@@ -257,24 +276,46 @@ def run_game(args, work, user, game):
         print("native-boneyards-expansion: timed out", file=sys.stderr)
         return 1
     print(completed.stdout, end="" if completed.stdout.endswith("\n") else "\n")
-    if completed.returncode != 0:
+    if completed.returncode != code:
         print(
-            "native-boneyards-expansion: the game exited %s" % completed.returncode,
+            "native-boneyards-expansion: %s: the game exited %s, not %s"
+            % (console, completed.returncode, code),
             file=sys.stderr,
         )
-        return completed.returncode
-    if HELP_SHOWN not in completed.stdout or CONTENTS.search(completed.stdout) is None:
+        return completed.returncode or 1
+    if not all(re.search(line, completed.stdout) for line in expected):
         print(
-            "native-boneyards-expansion: the overlay or the help page did not open",
+            "native-boneyards-expansion: the overlay or the %s page did not open as expected"
+            % console,
             file=sys.stderr,
         )
         return 1
-    print("native-boneyards-expansion: passed")
     return 0
 
 
+def check_ladders(args, work, user, game):
+    """Opens the Ladders with the list in the expansion, sent by the service, and missing."""
+    sent = os.path.join(user, *LADDERS.split("/"))
+
+    def shown(line, code=0):
+        return run_game(args, work, user, game, "ladders", None, [re.escape(line)], code)
+
+    failed = shown(LADDERS_SHOWN % 4)
+    if failed:
+        return failed
+    os.makedirs(os.path.dirname(sent))
+    with open(sent, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(SENT_LADDERS)
+    failed = shown(LADDERS_SHOWN % 2)
+    if failed:
+        return failed
+    os.remove(sent)
+    os.remove(os.path.join(user, "Expansions", "totala", "boneyards", *LADDERS.split("/")))
+    return shown(NO_LADDERS, CONTENTS_NOT_LOADED)
+
+
 def main():
-    """Stages the scratch folders and opens the overlay and a help page."""
+    """Stages the scratch folders and opens the overlay, a help page and the Ladders."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game", required=True)
     parser.add_argument("--source-game-dir", required=True)
@@ -286,7 +327,13 @@ def main():
     args = parser.parse_args()
     names = copy_names(args.bundle_table)
     work, user, game = stage(args, names)
-    return run_game(args, work, user, game)
+    failed = run_game(
+        args, work, user, game, "help", "totala:boneyards",
+        [re.escape(HELP_SHOWN), CONTENTS.pattern],
+    ) or check_ladders(args, work, user, game)
+    if not failed:
+        print("native-boneyards-expansion: passed")
+    return failed
 
 
 if __name__ == "__main__":

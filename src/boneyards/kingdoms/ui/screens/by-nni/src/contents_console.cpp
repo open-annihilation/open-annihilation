@@ -11,6 +11,7 @@
 #include "standings.hpp"
 
 #include "oa/boneyards/release.hpp"
+#include "oa/boneyards/rover_session.hpp"
 #include "oa/boneyards/screens/contents.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/platform/files.hpp"
@@ -62,6 +63,7 @@ struct TabLook {
     const char* sought{};       ///< what the search asks for
 };
 
+constexpr const char* kLaddersList = "./boneyards/Ladders/Ladders.def";
 constexpr const char* kProfileList = "./boneyards/Profile/Profile.def";
 /// The list of a player who has a side in the Crusades.
 constexpr const char* kCrusadesProfileList = "./boneyards/Profile/MGProfile.def";
@@ -74,7 +76,7 @@ constexpr TabLook kTabs[] = {
      "ActionSearchButton",
      "News Article"},
     {"Ladders",
-     "./boneyards/Ladders/Ladders.def",
+     kLaddersList,
      kContentServerLadders,
      "Search Ladders",
      "ActionSearchButton",
@@ -87,6 +89,9 @@ constexpr TabLook kTabs[] = {
 constexpr const char* kWaitingHere = "<BODY>\nWaiting for contents list to load.\n<BODY>\n";
 constexpr const char* kWaitingThere =
     "<BODY>\nWaiting for contents list to load from Internet.\n<BODY>\n";
+/// Shown in their place when no list, or no first page, can be had.
+constexpr const char* kNoList = "<BODY>\nThe contents list could not be loaded.\n<BODY>\n";
+constexpr const char* kNoPage = "<BODY>\nThe page could not be loaded.\n<BODY>\n";
 constexpr const char* kTabPressed = "<BODY>\nFor details on a house, select it from the list.\nUse "
                                     "the filter button to narrow down your search.\n<BODY>\n";
 
@@ -159,10 +164,16 @@ std::string read_text(const Arrival& arrival, const oa::AssetStore& files) {
     if (arrival.failed)
         return text;
     if (arrival.file.empty()) {
-        const auto found =
-            files.read_if_present(installed_path(arrival.address), oa::LoosePolicy::prefer_loose);
-        if (found)
-            text.assign(reinterpret_cast<const char*>(found->bytes.data()), found->bytes.size());
+        // A list the service put in the player's folder takes precedence.
+        std::vector<uint8_t> bytes;
+        if (arrival.address == kLaddersList && rover_session_read_file(kLaddersList, &bytes))
+            text.assign(bytes.begin(), bytes.end());
+        else if (
+            const auto found = files.read_if_present(
+                installed_path(arrival.address), oa::LoosePolicy::prefer_loose
+            )
+        )
+            text.assign(found->bytes.begin(), found->bytes.end());
     } else {
         std::ifstream in(oa::platform::path_from_utf8(arrival.file), std::ios::binary);
         text.assign(std::istreambuf_iterator<char>(in), {});
@@ -268,8 +279,9 @@ struct ContentsConsole::State {
 
     // ---- Lists and pages ----
 
-    /// Asks for a file. Returns the address it will come by.
-    std::string ask(std::string_view address) {
+    /// Asks for a file. Returns the address it will come by. A list or page
+    /// with no server fails at once. A search with no server has no answer.
+    std::string ask(std::string_view address, bool report_failure = true) {
         char text[kAddressBytes];
         text[address.copy(text, sizeof text - 1)] = '\0';
         const auto found =
@@ -279,6 +291,8 @@ struct ContentsConsole::State {
             awaited.insert(text);
         else if (found == screens::LocatorKind::local)
             arrivals.push_back({.address = text});
+        else if (report_failure)
+            arrivals.push_back({.address = text, .failed = true});
         return text;
     }
 
@@ -286,6 +300,7 @@ struct ContentsConsole::State {
         page.set_text(markup);
         page.load(files, {});
         page_changed = true;
+        page_read.clear();
     }
 
     /// The words the page has until the list comes, once they can be drawn.
@@ -310,6 +325,7 @@ struct ContentsConsole::State {
 
     void open_page(std::string_view address) { page_address = ask(address); }
 
+    /// Reads a list that has come. One that failed, or that lists nothing, is told of.
     void read_list(const Arrival& arrival, const oa::AssetStore& files) {
         contents = std::make_unique<screens::Contents>();
         screens::contents_read_records(read_text(arrival, files), contents.get());
@@ -317,10 +333,17 @@ struct ContentsConsole::State {
         fill_rows(true, first, sizeof first);
         chosen = places.size() > 1 && !places[1].is_category ? 1 : -1;
         show_rows();
+        if (places.empty()) {
+            show_words(kNoList, files);
+            list_read.clear();
+            return;
+        }
         list_read = list_address;
         page_headline = title(chosen);
         if (first[0] != '\0')
             open_page(first);
+        else
+            show_words(kNoPage, files);
     }
 
     void read_page(const Arrival& arrival, const oa::AssetStore& files) {
@@ -354,10 +377,12 @@ struct ContentsConsole::State {
             arrivals.pop_front();
             if (!arrival.file.empty())
                 waiting = false;
-            if (arrival.address == list_address && !arrival.failed)
+            if (arrival.address == list_address)
                 read_list(arrival, files);
             else if (arrival.address == page_address && !arrival.failed)
                 read_page(arrival, files);
+            else if (arrival.address == page_address && page_read.empty())
+                show_words(kNoPage, files);
             else if (arrival.address == index_address)
                 read_index(arrival, files);
             else if (
@@ -506,7 +531,7 @@ struct ContentsConsole::State {
             return;
         char address[kAddressBytes];
         screens::ladder_index_locator(about->locator, player[0], address, sizeof address);
-        index_address = ask(address);
+        index_address = ask(address, false);
     }
 
     /// Opens the page of the ladder the player searched for stands on.
