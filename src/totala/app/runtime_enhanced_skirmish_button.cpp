@@ -92,9 +92,9 @@ constexpr std::array<std::string_view, 5> rule_names{
 /// The label's top row, in the frame's pixels from its top: the label and
 /// the switch stand as high in the strip right of SKIRMISH SETUP as the
 /// battle room's stand right of BATTLE ROOM, centred on the title's rows.
-constexpr int32_t label_row = 13;
+constexpr int32_t label_row = setup_label_row;
 /// The switch's top row, under the label, as the battle room's is.
-constexpr int32_t switch_row = 26;
+constexpr int32_t switch_row = setup_button_row;
 /// The frame rows one line of the room's label font takes.
 constexpr int32_t label_rows = 11;
 /// The rows left between the switch's focus marker and the column's first
@@ -783,20 +783,15 @@ struct Runtime::EnhancedSkirmishScreen final : LayerScreen {
     ///
     /// @param laid the geometry
     void follow_card(const Geometry& laid) {
-        bool over_button = false;
-        bool over_card = false;
-        if (laid.ok && have_pointer_) {
-            const kit::Point local{
-                pointer_layer_.x - laid.bounds.x, pointer_layer_.y - laid.bounds.y
-            };
-            over_button = kit::contains(local_of(laid.button, laid.bounds), local);
-            over_card = (laid.card && kit::contains(local_of(*laid.card, laid.bounds), local)) ||
-                        (laid.arrow && kit::contains(local_of(*laid.arrow, laid.bounds), local));
-        }
-        card_.over_card(over_card);
-        std::ignore = card_.pointer(
-            over_button ? card_slot : mp::presence_card_no_slot,
-            static_cast<uint64_t>(SDL_GetTicks())
+        follow_button_card(
+            runtime_.oa_layer(),
+            card_,
+            card_slot,
+            have_pointer_,
+            pointer_layer_,
+            laid.ok ? std::optional<kit::Rect>(laid.button) : std::nullopt,
+            laid.card,
+            laid.arrow
         );
     }
 

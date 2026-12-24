@@ -309,7 +309,7 @@ inline constexpr std::string_view interface_words[] = {
     "MOD UPDATED",
     "MORE",
     "More",
-    "MORE MAPS…",
+    "More maps…",
     "MOVE",
     "Map packs (.oamap)",
     "Map packs can't be uninstalled during a game.",

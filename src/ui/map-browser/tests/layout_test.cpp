@@ -347,6 +347,28 @@ void nothing_outside_the_window() {
     }
 }
 
+void the_search_shows_its_hint_whole() {
+    // As many downloads as the catalogues offer make the source pills wide.
+    mb::Browser browser = many_maps();
+    for (int32_t index = 0; index < 3300; ++index) {
+        mb::MapCard card;
+        card.name = "map_" + std::to_string(index) + "@pack";
+        card.title = card.name;
+        card.origin = mb::MapCard::Origin::online;
+        browser.cards.push_back(std::move(card));
+    }
+    mb::apply_filters(browser);
+    for (const ClassFrame& at : frames()) {
+        const kit::DisplayList list = laid_out(browser, {}, at.frame);
+        const kit::Control* search = named(list, mb::name_search);
+        OA_CHECK(search != nullptr);
+        if (search == nullptr)
+            continue;
+        const kit::Rect words = kit::field_text_rect(search->rect, kit::SearchLook{});
+        OA_CHECK(words.width >= kit::text_width(fonts(), kit::FontRole::regular, "Search maps"));
+    }
+}
+
 void names_and_buttons() {
     const std::array<std::string_view, 11> listed{
         mb::name_filter_all,
@@ -1386,6 +1408,7 @@ int write_map_browser_frames(const char* directory) {
 void layout_tests() {
     columns_at_each_class();
     nothing_outside_the_window();
+    the_search_shows_its_hint_whole();
     names_and_buttons();
     pictures_asked_for_the_view_alone();
     focus_moves_by_geometry();

@@ -5,11 +5,11 @@
 // The check writes the map pack check's two packs into the player's own
 // Maps folder, with every built-in registry turned off so that nothing is
 // fetched, and at 640x480, 1280x720, 1920x1080 and 2560x1440 opens SELMAP and
-// presses MORE MAPS…. It requires the size class and scale the window gives
-// and the grid's columns there; MORE MAPS… over none of SELMAP's gadgets,
-// in the Classic and the Modern look the kit's lime accent button at a
-// footer button's size under the list's frame, clear of the title and,
-// where it grows, of the description box's border;
+// presses More maps…. It requires the size class and scale the window gives
+// and the grid's columns there; More maps… over none of SELMAP's gadgets,
+// in the Classic and the Modern look a button in the picker's art, as high as
+// Cancel and on its row, its right edge the list's, clear of the frame
+// painted round the description box;
 // every card and control inside the browser's window; Downloads showing
 // the two check maps alone; the search "isle" leaving one; the clashing
 // map's card greyed with "New names" in the footer's reason and the primary
@@ -21,10 +21,10 @@
 // must wait in the inbox with the browser closed and install with no prompt
 // while it is the top screen, the clashing one be refused there. Then it
 // hosts a battle room alone, opens Select Map, and at 640x480, 1280x720 and
-// 1920x1080 requires MORE MAPS… over none of the map dialog's gadgets and
+// 1920x1080 requires More maps… over none of the map dialog's gadgets and
 // with the same look and place. Each picker's frame is written in each look
 // as more-maps-<look>-selmap-<w>x<h>.png and more-maps-<look>-room-<w>x<h>.png.
-// MORE MAPS…'s look and place are told for every window, look and picker at
+// More maps…'s look and place are told for every window, look and picker at
 // the end, so one run names each place they are wrong.
 
 #include "map_pack_check_packs.hpp"
@@ -116,9 +116,9 @@ constexpr std::array<CheckWindow, 4> kWindows{{
     {2560, 1440, kit::SizeClass::large, 2, 6},
 }};
 
-/// How far above the description box under the map list its drawn top
-/// border begins, a dark row over a metal bar, in frame pixels.
-constexpr int32_t kDescriptionBorderRise = 11;
+/// The frame rows the picture paints a frame past the bottom of the boxes
+/// under the map list.
+constexpr int32_t kPaintedFrame = 8;
 
 /// The frames a step lets pass, enough for the pictures in view to be decoded.
 constexpr int32_t kSettleFrames = 16;
@@ -408,54 +408,27 @@ void Runtime::check_map_browser() {
             );
             write_png(fs::path(file), presented);
         };
-    // MORE MAPS… is the kit's primary button, lime with dark text, its
-    // caption in the small font of the kit's compact buttons with a button's
-    // padding, a footer button's 17 points tall, or up to the compact control
-    // height where the rows down to the description box's border are clear.
-    // It lies under the list's frame with its right edge on the list's,
-    // clear of every gadget, the frame and the title's band (every row of the
-    // picture above the frame), and on the description box's drawn border
-    // only at 17 points, where the clear rows are fewer. The list and the
-    // gadgets are in the 640 by 480 frame.
+    // More maps… is one of the picker's own buttons, drawn in the picker's
+    // art, with no part of the kit: as high as Cancel, on Cancel's row, at
+    // least as wide, its right edge on the map list's, clear of every gadget
+    // and of the frame the picture paints round the boxes under the list. The
+    // list, Cancel and the gadgets are in the 640 by 480 frame.
     std::vector<std::string> look_faults;
     const auto more_maps_look = [&](std::string_view picker,
                                     const kit::Rect& list_in_frame,
+                                    const kit::Rect& cancel_in_frame,
                                     const std::vector<kit::Rect>& gadgets_in_frame,
                                     const std::string& on) {
         const std::string where = " over " + std::string(picker) + on;
         LayerScreen* screen = oa_layer().find("more-maps");
-        const kit::Fonts* fonts = oa_layer().screen_fonts();
-        require(screen != nullptr && fonts != nullptr, "MORE MAPS… is not on the layer" + where);
-        const kit::DisplayList list = screen->display_list();
-        const kit::ButtonLook* look = nullptr;
-        for (const kit::Item& item : list.items)
-            if (const auto* button = std::get_if<kit::ButtonLook>(&item.look))
-                look = button;
-        if (look == nullptr) {
-            look_faults.push_back("MORE MAPS… draws no button" + where);
-            return;
-        }
+        require(screen != nullptr, "More maps… is not on the layer" + where);
         const std::size_t faults_before = look_faults.size();
-        if (look->style != kit::ButtonStyle::accent || look->font != kit::FontRole::small)
-            look_faults.push_back(
-                "MORE MAPS… is not the accent button with its caption in the small font" + where
-            );
-        const kit::Metrics& compact = kit::compact_metrics;
-        const int32_t width = std::max(
-            compact.button_width,
-            kit::text_width(*fonts, kit::FontRole::small, look->caption) +
-                compact.prompt_button_padding
-        );
+        const kit::DisplayList list = screen->display_list();
+        if (!list.items.empty())
+            look_faults.push_back("More maps… draws a part of the kit" + where);
+        if (list.controls.size() != 1 || list.controls.front().text.empty())
+            look_faults.push_back("More maps… is not one button with its words" + where);
         const LayerPlacement placed = oa_layer().placement_of("more-maps");
-        const std::string sized =
-            std::to_string(placed.points_width) + " by " + std::to_string(placed.points_height);
-        if (placed.points_height < compact.button_height ||
-            placed.points_height > compact.control_height || placed.points_width != width)
-            look_faults.push_back(
-                "MORE MAPS… is " + sized + " points, not " + std::to_string(width) + " by " +
-                std::to_string(compact.button_height) + " to " +
-                std::to_string(compact.control_height) + where
-            );
         const kit::Rect shown_at{
             placed.shown.x, placed.shown.y, placed.shown.width, placed.shown.height
         };
@@ -465,53 +438,38 @@ void Runtime::check_map_browser() {
         };
         const LayerView seen = oa_layer().view();
         const kit::Rect list_window = frame_to_window(seen, list_in_frame);
-        // The list draws its frame three frame pixels outside the gadget.
-        const kit::Rect frame_window = frame_to_window(
-            seen,
-            {list_in_frame.x - 3,
-             list_in_frame.y - 3,
-             list_in_frame.width + 6,
-             list_in_frame.height + 6}
-        );
-        const int32_t slack = std::max(seen.scale_percent, int32_t{100}) / 100;
-        if (shown_at.y < frame_window.y + frame_window.height ||
-            std::abs((shown_at.x + shown_at.width) - (list_window.x + list_window.width)) > slack)
-            look_faults.push_back(
-                "MORE MAPS… is not under the list's frame with its right edge on the list's" + where
-            );
-        if (meets(frame_window))
-            look_faults.push_back("MORE MAPS… meets the list's frame" + where);
-        if (meets(
-                {seen.picture.x,
-                 seen.picture.y,
-                 seen.picture.width,
-                 frame_window.y - seen.picture.y}
-            ))
-            look_faults.push_back("MORE MAPS… meets the title's band" + where);
+        const kit::Rect cancel_window = frame_to_window(seen, cancel_in_frame);
+        const int32_t slack = std::max(seen.scale_percent, int32_t{100}) / 50 + 1;
+        if (std::abs(shown_at.y - cancel_window.y) > slack ||
+            std::abs(shown_at.height - cancel_window.height) > slack ||
+            shown_at.width + slack < cancel_window.width)
+            look_faults.push_back("More maps… is not on Cancel's row at Cancel's size" + where);
+        if (std::abs((shown_at.x + shown_at.width) - (list_window.x + list_window.width)) > slack)
+            look_faults.push_back("More maps…'s right edge is not the list's" + where);
         for (const kit::Rect& gadget : gadgets_in_frame) {
-            if (meets(frame_to_window(seen, gadget)))
-                look_faults.push_back("MORE MAPS… meets a gadget of the picker" + where);
-            const bool under = gadget.y >= list_in_frame.y + list_in_frame.height &&
-                               gadget.x < list_in_frame.x + list_in_frame.width &&
-                               gadget.x + gadget.width > list_in_frame.x;
-            const kit::Rect border = frame_to_window(
-                seen,
-                {gadget.x, gadget.y - kDescriptionBorderRise, gadget.width, kDescriptionBorderRise}
-            );
-            if (under && meets(border) && placed.points_height > compact.button_height)
-                look_faults.push_back("MORE MAPS… grew onto the description box's border" + where);
+            const bool over = gadget.y + gadget.height <= cancel_in_frame.y &&
+                              gadget.x < list_in_frame.x + list_in_frame.width &&
+                              gadget.x + gadget.width > list_in_frame.x;
+            const int32_t painted = over ? kPaintedFrame : 0;
+            if (meets(frame_to_window(
+                    seen, {gadget.x, gadget.y, gadget.width, gadget.height + painted}
+                )))
+                look_faults.push_back(
+                    "More maps… meets a gadget of the picker or its painted frame" + where
+                );
         }
         if (look_faults.size() == faults_before)
-            std::cout << "map browser check: MORE MAPS… is the accent button, " << sized
-                      << " points, under the list's frame" << where << '\n';
+            std::cout << "map browser check: More maps… is a button of the picker on Cancel's row"
+                      << where << '\n';
     };
-    // Checks MORE MAPS… in the Classic and the Modern look, and writes the
+    // Checks More maps… in the Classic and the Modern look, and writes the
     // window's frame in each as more-maps-<look>-<picker>-<w>x<h>.png. The
     // look the run had is put back.
     const auto more_maps_in_both_looks = [&](std::string_view picker,
                                              std::string_view picture_word,
                                              const CheckWindow& window,
                                              const kit::Rect& list_in_frame,
+                                             const kit::Rect& cancel_in_frame,
                                              const std::vector<kit::Rect>& gadgets_in_frame,
                                              const std::string& on) {
         const settings::EngineSettings kept = engine_settings();
@@ -529,7 +487,11 @@ void Runtime::check_map_browser() {
                 on
             );
             more_maps_look(
-                std::string(picker) + " in " + look_word, list_in_frame, gadgets_in_frame, on
+                std::string(picker) + " in " + look_word,
+                list_in_frame,
+                cancel_in_frame,
+                gadgets_in_frame,
+                on
             );
         }
         apply_engine_settings(kept);
@@ -555,24 +517,25 @@ void Runtime::check_map_browser() {
         require(screen_ == Screen::map_selection, "the map picker did not open" + on);
         frames(2);
 
-        // MORE MAPS… shows under the map list, over none of SELMAP's gadgets.
+        // More maps… shows under the map list, over none of SELMAP's gadgets.
         OaLayer& layer = oa_layer();
         require(
             layer.screen_class() == window.size_class && layer.screen_scale() == window.scale,
             "the layer is not " + std::string(size_class_name(window.size_class)) + " at " +
                 std::to_string(window.scale) + "x" + on
         );
-        require(named("oa.more-maps").has_value(), "MORE MAPS… is not listed as oa.more-maps" + on);
+        require(named("oa.more-maps").has_value(), "More maps… is not listed as oa.more-maps" + on);
         const LayerPlacement button = layer.placement_of("more-maps");
         const kit::Rect button_rect{
             button.shown.x, button.shown.y, button.shown.width, button.shown.height
         };
-        require(button_rect.width > 0 && button_rect.height > 0, "MORE MAPS… does not show" + on);
+        require(button_rect.width > 0 && button_rect.height > 0, "More maps… does not show" + on);
         const LayerView seen = layer.view();
         const auto& gadgets = resources_.layout.gadgets;
         require(!gadgets.empty(), "SELMAP has no gadgets" + on);
         kit::Rect map_list{};
         kit::Rect map_list_in_frame{};
+        kit::Rect cancel_in_frame{};
         std::vector<kit::Rect> gadgets_in_frame;
         bool have_map_list = false;
         const auto& root = gadgets.front().common;
@@ -591,8 +554,10 @@ void Runtime::check_map_browser() {
             const kit::Rect shared = kit::intersect(button_rect, gadget);
             require(
                 shared.width <= 0 || shared.height <= 0,
-                "MORE MAPS… overlaps SELMAP's " + std::string(common.name) + on
+                "More maps… overlaps SELMAP's " + std::string(common.name) + on
             );
+            if (tdf_names_equal(common.name, "PREVMENU"))
+                cancel_in_frame = in_frame;
             if (!tdf_names_equal(common.name, "MAPNAMES")) {
                 if (in_frame.width > 0 && in_frame.height > 0)
                     gadgets_in_frame.push_back(in_frame);
@@ -612,15 +577,15 @@ void Runtime::check_map_browser() {
             const kit::Rect on_frame = kit::intersect(button_rect, frame);
             require(
                 on_frame.width <= 0 || on_frame.height <= 0,
-                "MORE MAPS… overlaps the map list's frame" + on
+                "More maps… overlaps the map list's frame" + on
             );
         }
         require(have_map_list, "SELMAP has no map list" + on);
         more_maps_in_both_looks(
-            "SELMAP", "selmap", window, map_list_in_frame, gadgets_in_frame, on
+            "SELMAP", "selmap", window, map_list_in_frame, cancel_in_frame, gadgets_in_frame, on
         );
 
-        // A finger on MORE MAPS… opens the browser. A finger in the middle
+        // A finger on More maps… opens the browser. A finger in the middle
         // of the map list does not. The mouse click below still opens it.
         if (window.width == 640 || window.width == 1280) {
             require(have_map_list, "SELMAP has no map list" + on);
@@ -640,7 +605,7 @@ void Runtime::check_map_browser() {
             finger_at(
                 {button_rect.x + button_rect.width / 2, button_rect.y + button_rect.height / 2}
             );
-            require(browser() != nullptr, "a finger on MORE MAPS… did not open the browser" + on);
+            require(browser() != nullptr, "a finger on More maps… did not open the browser" + on);
             oa_layer().close(browser());
             frames(1);
             require(browser() == nullptr, "the map browser stayed open" + on);
@@ -657,7 +622,7 @@ void Runtime::check_map_browser() {
         click_named("oa.more-maps");
         frames(kSettleFrames);
         LayerScreen* shown = browser();
-        require(shown != nullptr, "MORE MAPS… did not open the map browser" + on);
+        require(shown != nullptr, "More maps… did not open the map browser" + on);
         const LayerPlacement placed = layer.placement_of(mb::screen_name);
         const kit::Point expected = mb::window_size(seen.frame);
         require(
@@ -850,7 +815,7 @@ void Runtime::check_map_browser() {
         close_map_modal();
         frames(2);
         require(
-            oa_layer().find("more-maps") == nullptr, "MORE MAPS… stayed after SELMAP closed" + on
+            oa_layer().find("more-maps") == nullptr, "More maps… stayed after SELMAP closed" + on
         );
     }
 
@@ -951,7 +916,7 @@ void Runtime::check_map_browser() {
                  "with the map browser closed\n";
 
     click_named("oa.more-maps");
-    require(browser() != nullptr, "MORE MAPS… did not open the map browser for the install");
+    require(browser() != nullptr, "More maps… did not open the map browser for the install");
     {
         const package_install::PackageOutcome outcome = until_outcome("the catalogue map pack");
         require(
@@ -1000,7 +965,7 @@ void Runtime::check_map_browser() {
     load(Screen::main_menu);
     frames(2);
 
-    // MORE MAPS… over the battle room's map dialog: a room hosted alone, its
+    // More maps… over the battle room's map dialog: a room hosted alone, its
     // Select Map pressed, at 640x480, 1280x720 and 1920x1080.
     mp::DirectGame room_game;
     room_game.kind = mp::DirectGame::Kind::host;
@@ -1111,7 +1076,7 @@ void Runtime::check_map_browser() {
         );
         require(
             named("oa.more-maps").has_value(),
-            "MORE MAPS… is not listed as oa.more-maps over the room's map dialog" + on
+            "More maps… is not listed as oa.more-maps over the room's map dialog" + on
         );
         const LayerPlacement button = oa_layer().placement_of("more-maps");
         const kit::Rect button_rect{
@@ -1119,7 +1084,7 @@ void Runtime::check_map_browser() {
         };
         require(
             button_rect.width > 0 && button_rect.height > 0,
-            "MORE MAPS… does not show over the room's map dialog" + on
+            "More maps… does not show over the room's map dialog" + on
         );
         const LayerView seen = oa_layer().view();
         const mp::Panel* panel = mp::multiplayer_modal();
@@ -1130,6 +1095,7 @@ void Runtime::check_map_browser() {
         const int32_t shift_x = list_x - listed->x;
         const int32_t shift_y = list_y - listed->y;
         std::vector<kit::Rect> gadgets_in_frame;
+        kit::Rect cancel_in_frame{};
         for (int32_t index = 1; index < panel->count; ++index) {
             const mp::Control& control = panel->controls[static_cast<std::size_t>(index)];
             if (control.width <= 0 || control.height <= 0)
@@ -1139,11 +1105,13 @@ void Runtime::check_map_browser() {
             };
             if (&control != listed)
                 gadgets_in_frame.push_back(in_frame);
+            if (tdf_names_equal(mp::control_name(control), "PREVMENU"))
+                cancel_in_frame = in_frame;
             const kit::Rect gadget = frame_to_window(seen, in_frame);
             const kit::Rect shared = kit::intersect(button_rect, gadget);
             require(
                 shared.width <= 0 || shared.height <= 0,
-                "MORE MAPS… overlaps the room's map dialog's " +
+                "More maps… overlaps the room's map dialog's " +
                     std::string(mp::control_name(control)) + on
             );
         }
@@ -1153,9 +1121,9 @@ void Runtime::check_map_browser() {
         const kit::Rect on_frame = kit::intersect(button_rect, frame);
         require(
             on_frame.width <= 0 || on_frame.height <= 0,
-            "MORE MAPS… overlaps the room's map list's frame" + on
+            "More maps… overlaps the room's map list's frame" + on
         );
-        std::cout << "map browser check: MORE MAPS… over the room's map dialog meets none of its "
+        std::cout << "map browser check: More maps… over the room's map dialog meets none of its "
                      "gadgets"
                   << on << '\n';
         more_maps_in_both_looks(
@@ -1163,6 +1131,7 @@ void Runtime::check_map_browser() {
             "room",
             window,
             {list_x, list_y, list_width, list_height},
+            cancel_in_frame,
             gadgets_in_frame,
             on
         );

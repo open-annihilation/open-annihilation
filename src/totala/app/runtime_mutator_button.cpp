@@ -7,15 +7,14 @@
 // lamp, as 3.1c's on and off buttons light theirs: green while mutators are
 // on, red while none is on, and blinking red while a player in the battle
 // room lacks one. Its card names the mutators on, and its text for automation
-// counts them. It stands in line with the room's own buttons, as large as
-// they are: on the skirmish setup as large as Previous Menu, in its column,
-// centred between Difficulty and Previous Menu; on NEWGAME and Any Mission as
-// large as Previous Menu, at the head of Difficulty's column, over Set
-// Difficulty and under the side bar; in the battle room as large as Select
-// Map, over it. Each place is worked out from the 3.1c gadgets on every
-// window, and falls back to MORE MAPS…'s rule when it would meet one; in the
-// battle room, where that still meets a control, as in a room a mod lays out
-// afresh, to the free place nearest it. The button joins that screen's Tab
+// counts them. It touches none of the frames the room's picture paints: on
+// the setups it is as large as Previous Menu and stands in the strip right of
+// the title, left of the Enhanced Mode switch on the skirmish setup and at
+// the top of Previous Menu's column on NEWGAME and Any Mission; in the battle
+// room it has Select Map's edges and stands over it, between its frame and
+// the player table's. Each place is worked out from the 3.1c gadgets on every
+// window. In a room or a setup a mod lays out afresh, where that place meets
+// a control, it takes the free place nearest. The button joins that screen's Tab
 // order, where the room's own focus marker shows on it. Y opens the picker.
 // In the battle room a launch that locks the host's options, or that bars
 // mutators, draws the button grayed, and the line beside START that names a
@@ -122,7 +121,17 @@ constexpr kit::ControlId reason_id = 2;
 constexpr int32_t card_slot = 0;
 /// The least gap above and below the button where it is centred in a space.
 constexpr int32_t least_gap = 2;
-/// The gap MORE MAPS…'s rule leaves, where the button falls back to it.
+/// The frame columns between the button and the Enhanced Mode switch on the
+/// skirmish setup.
+constexpr int32_t strip_gap = 16;
+/// How far the battle room's picture paints its frames past the player rows
+/// over the button and past Select Map under it, in frame pixels.
+constexpr place::PaintedFrames room_frames{5, 8};
+/// The frame rows kept clear between the battle room's button and those frames.
+constexpr int32_t room_clear_rows = 4;
+/// The fewest frame rows the battle room's button takes there: its word's.
+constexpr int32_t room_least_rows = 14;
+/// The gap More maps…'s rule leaves, where the button falls back to it.
 constexpr int32_t anchor_gap = 4;
 /// The waiting line beside START, at its widest, in points.
 constexpr int32_t reason_line_width = 400;
@@ -338,7 +347,7 @@ room::RoomButtonLook switch_look(const room::SourceRect& frame) {
 }
 
 /// The width a button needs for the OA stamp, its word and its lamps, where
-/// it falls back to MORE MAPS…'s rule and is not sized by a gadget: the
+/// it falls back to More maps…'s rule and is not sized by a gadget: the
 /// width the room's on and off button needs for the word in the room's
 /// caption font (room_switch_width), and at least the width the OA badge
 /// and the word take in the layer's font.
@@ -424,6 +433,41 @@ std::optional<mp::PlayerLack> first_room_lack(Runtime& runtime) {
     return std::nullopt;
 }
 
+/// Places Mutators in the strip right of a setup's title, over every part
+/// the setup's picture frames, as large as a button of the setup: at the
+/// head of the button's column on the campaign screens, and left of the
+/// Enhanced Mode switch, which heads that column, on the skirmish setup.
+///
+/// @param model the button it is as large as, in frame pixels
+/// @param campaign true on NEWGAME and Any Mission
+/// @param gadgets every gadget, in frame pixels
+/// @param picture the frame's size
+/// @return the button, in frame pixels; nothing where a gadget, as in a
+///     setup a mod lays out afresh, stands in the strip
+std::optional<kit::Rect> place_in_title_strip(
+    const kit::Rect& model,
+    bool campaign,
+    const std::vector<kit::Rect>& gadgets,
+    const oa::ui::display_layout::Point& picture
+) {
+    const int32_t left = campaign ? model.x : model.x - strip_gap - model.width;
+    const kit::Rect strip{
+        left - room_focus_margin,
+        setup_label_row,
+        model.x + model.width + room_focus_margin - (left - room_focus_margin),
+        setup_button_row + model.height + room_focus_margin - setup_label_row
+    };
+    if (strip.x < 0 || strip.x + strip.width > picture.x || strip.y + strip.height > picture.y)
+        return std::nullopt;
+    const bool taken = std::any_of(gadgets.begin(), gadgets.end(), [&](const kit::Rect& gadget) {
+        const kit::Rect shared = kit::intersect(strip, gadget);
+        return shared.width > 0 && shared.height > 0;
+    });
+    if (taken)
+        return std::nullopt;
+    return kit::Rect{left, setup_button_row, model.width, model.height};
+}
+
 /// Places the host's block above Select Map.
 ///
 /// @param runtime the runtime
@@ -444,13 +488,15 @@ Geometry battle_geometry(
         return laid;
     const std::vector<mp::BattleRoomControl> controls = mp::multiplayer_battle_room_controls();
     std::vector<place::PlaceRect> others;
+    std::vector<place::PlaceRect> other_frames;
     std::vector<place::PlaceRect> reason_others;
     place::PlaceRect anchor{};
+    place::PlaceRect anchor_frame{};
     place::PlaceRect start_rect{};
     bool found = false;
     bool have_start = false;
-    int32_t anchor_frame_x = 0;
     others.reserve(controls.size());
+    other_frames.reserve(controls.size());
     for (const mp::BattleRoomControl& control : controls) {
         const kit::Rect frame{control.x, control.y, control.width, control.height};
         const kit::Rect points = frame_to_points(placed_on, frame);
@@ -461,11 +507,12 @@ Geometry battle_geometry(
         const bool start = MutatorButtonAccess::names_equal(control.name, "START");
         if (map && !found) {
             anchor = as_place(points);
-            anchor_frame_x = control.x;
+            anchor_frame = as_place(frame);
             laid.anchor_index = control.index;
             found = true;
         } else {
             others.push_back(as_place(points));
+            other_frames.push_back(as_place(frame));
         }
         if (start && !have_start) {
             start_rect = as_place(points);
@@ -488,11 +535,12 @@ Geometry battle_geometry(
     const kit::Metrics& metrics = kit::compact_metrics;
     const kit::Rect room_frame{0, 0, placed_on.picture_size.x, placed_on.picture_size.y};
     const kit::Rect room = frame_to_points(placed_on, room_frame);
-    // As large as Select Map, over it, its edges Select Map's. Where that
-    // meets a control, MORE MAPS…'s rule at the button's own size.
+    // Over Select Map, its edges Select Map's, clear of the frames the room's
+    // picture paints. Where that strip does not hold it, More maps…'s rule at
+    // the button's own size.
     if (const std::optional<place::PlaceRect> over =
-            place::place_over(anchor, others, as_place(room), least_gap)) {
-        laid.button_points = *over;
+            room_mutators_place(anchor_frame, other_frames, as_place(room_frame))) {
+        laid.button_points = as_place(frame_to_points(placed_on, as_kit(*over)));
     } else {
         place::BlockSizes sizes{
             natural_width(*fonts, art, placed_on, metrics.button_height, caption()),
@@ -548,7 +596,7 @@ Geometry battle_geometry(
             laid.last = record.index;
         }
     }
-    laid.below = column_below(laid.focusable, anchor_frame_x, laid.button_points);
+    laid.below = column_below(laid.focusable, anchor_frame.x, laid.button_points);
     if (have_start) {
         if (const std::optional<mp::PlayerLack> lack = first_room_lack(runtime)) {
             const place::PlaceRect box =
@@ -639,6 +687,8 @@ Geometry geometry_of(
     int32_t anchor_frame_x = 0;
     std::optional<place::PlaceRect> arm;
     std::optional<place::PlaceRect> core;
+    std::vector<kit::Rect> frames;
+    std::optional<kit::Rect> previous_menu;
     const Screen screen = MutatorButtonAccess::screen(runtime);
     const bool campaign = screen == Screen::new_campaign || screen == Screen::any_mission;
     others.reserve(gadgets.size());
@@ -658,6 +708,9 @@ Geometry geometry_of(
             continue;
         laid.gadgets.push_back(as_place(points));
         everything.push_back(as_place(points));
+        frames.push_back(frame);
+        if (!previous_menu && MutatorButtonAccess::names_equal(common.name, "PrevMenu"))
+            previous_menu = frame;
         if (campaign && !arm && MutatorButtonAccess::names_equal(common.name, "Arm"))
             arm = as_place(points);
         if (campaign && !core && MutatorButtonAccess::names_equal(common.name, "Core"))
@@ -684,16 +737,23 @@ Geometry geometry_of(
     const kit::Metrics& metrics = kit::compact_metrics;
     const kit::Rect room_frame{0, 0, placed_on.picture_size.x, placed_on.picture_size.y};
     const kit::Rect room = frame_to_points(placed_on, room_frame);
-    // NEWGAME and Any Mission: as large as the gadget under Difficulty
-    // (Previous Menu), at the head of Difficulty's column, over Set
-    // Difficulty; the place between Difficulty and Previous Menu is the
-    // campaign's computer player's. Where that meets a gadget, as large as
-    // the SELECT SIDE middle of the Arm | Core bar, under it. The skirmish
-    // setup, or when neither is clear: as large as the gadget under
+    // As large as Previous Menu in the strip right of the title, clear of
+    // every frame the setup's picture paints. Where a mod's setup has a
+    // gadget there: on NEWGAME and Any Mission at the head of Difficulty's
+    // column, over Set Difficulty; the place between Difficulty and Previous
+    // Menu is the campaign's computer player's. Where that meets a gadget, as
+    // large as the SELECT SIDE middle of the Arm | Core bar, under it. The
+    // skirmish setup, or when neither is clear: as large as the gadget under
     // Difficulty, in Difficulty's column between them. When none is clear,
-    // MORE MAPS…'s rule at the button's own size.
+    // More maps…'s rule at the button's own size.
     std::optional<place::PlaceRect> chosen;
-    if (campaign)
+    if (previous_menu) {
+        if (const std::optional<kit::Rect> strip =
+                place_in_title_strip(*previous_menu, campaign, frames, placed_on.picture_size))
+            chosen = as_place(frame_to_points(placed_on, *strip));
+    }
+    const bool in_strip = chosen.has_value();
+    if (!chosen && campaign)
         chosen = place_at_column_head(anchor, others, as_place(room));
     if (!chosen && arm && core) {
         const bool arm_left = arm->x <= core->x;
@@ -755,12 +815,27 @@ Geometry geometry_of(
     }
     laid.first = first_record(laid.focusable);
     laid.last = last_record(laid.focusable);
-    laid.below = column_below(laid.focusable, anchor_frame_x, laid.button_points);
+    // Down from Difficulty and Up from the record under it reach the button
+    // only where it stands between them.
+    if (in_strip)
+        laid.anchor_index = -1;
+    else
+        laid.below = column_below(laid.focusable, anchor_frame_x, laid.button_points);
     laid.ok = bounds.width > 0 && bounds.height > 0;
     return laid;
 }
 
 } // namespace
+
+std::optional<place::PlaceRect> room_mutators_place(
+    const place::PlaceRect& select_map,
+    std::span<const place::PlaceRect> others,
+    const place::PlaceRect& picture
+) {
+    return place::place_between_frames(
+        select_map, others, picture, room_frames, room_clear_rows, room_least_rows
+    );
+}
 
 kit::HoverCardLook mutators_card(std::span<const MutatorsCardItem> items, bool host) {
     kit::HoverCardLook look;
@@ -1561,20 +1636,15 @@ struct Runtime::MutatorButtonScreen final : LayerScreen {
     ///
     /// @param laid the geometry
     void follow_card(const Geometry& laid) {
-        bool over_button = false;
-        bool over_card = false;
-        if (laid.ok && have_pointer_) {
-            const kit::Point local{
-                pointer_layer_.x - laid.bounds.x, pointer_layer_.y - laid.bounds.y
-            };
-            over_button = kit::contains(local_of(laid.button, laid.bounds), local);
-            over_card = (laid.card && kit::contains(local_of(*laid.card, laid.bounds), local)) ||
-                        (laid.arrow && kit::contains(local_of(*laid.arrow, laid.bounds), local));
-        }
-        card_.over_card(over_card);
-        (void)card_.pointer(
-            over_button ? card_slot : mp::presence_card_no_slot,
-            static_cast<uint64_t>(SDL_GetTicks())
+        follow_button_card(
+            runtime_.oa_layer(),
+            card_,
+            card_slot,
+            have_pointer_,
+            pointer_layer_,
+            laid.ok ? std::optional<kit::Rect>(laid.button) : std::nullopt,
+            laid.card,
+            laid.arrow
         );
     }
 

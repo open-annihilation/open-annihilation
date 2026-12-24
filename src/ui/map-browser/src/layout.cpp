@@ -188,15 +188,16 @@ Window window_of(const kit::Frame& frame) {
 
 /// Where the filter bar's parts lie.
 struct Bar {
-    std::array<kit::Rect, 4> sources{}; ///< the source pills
-    kit::Rect players{};                ///< the players strip
-    kit::Rect sizes{};                  ///< the size strip
-    int32_t players_level_width{};      ///< one players segment, inside the border
-    int32_t sizes_level_width{};        ///< one size segment, inside the border
-    kit::Rect players_heading{};        ///< PLAYERS
-    kit::Rect sizes_heading{};          ///< SIZE
-    kit::Rect search{};                 ///< the search field
-    int32_t bottom{};                   ///< the row after the bar
+    std::array<kit::Rect, 4> sources{};    ///< the source pills
+    std::array<std::string, 4> captions{}; ///< the source pills' words
+    kit::Rect players{};                   ///< the players strip
+    kit::Rect sizes{};                     ///< the size strip
+    int32_t players_level_width{};         ///< one players segment, inside the border
+    int32_t sizes_level_width{};           ///< one size segment, inside the border
+    kit::Rect players_heading{};           ///< PLAYERS
+    kit::Rect sizes_heading{};             ///< SIZE
+    kit::Rect search{};                    ///< the search field
+    int32_t bottom{};                      ///< the row after the bar
 };
 
 /// Where the grid lies and how far it scrolls.
@@ -239,6 +240,16 @@ std::array<std::string, 4> source_captions(const Browser& browser) {
     for (std::size_t index = 0; index < captions.size(); ++index)
         captions[index] = source_caption(word_sources[index], numbers[index]);
     return captions;
+}
+
+/// Returns how wide the search field is that shows its hint whole.
+///
+/// @param fonts the fonts
+/// @return the width, in points
+int32_t search_hint_width(const kit::Fonts& fonts) {
+    const kit::Rect trial{0, 0, most_search_width, 0};
+    const int32_t round_it = trial.width - kit::field_text_rect(trial, kit::SearchLook{}).width;
+    return round_it + kit::text_width(fonts, kit::FontRole::regular, ids::word(word_search));
 }
 
 /// Places Kit 2's filter chips along a row from a column, chip_gap apart,
@@ -421,7 +432,8 @@ int32_t place_groups(
 /// the search keeps least_search_width there, which Compact never tries;
 /// else the sources and the search, then the players and the sizes. The
 /// search sits at the right, at most most_search_width wide, as the
-/// Library's does.
+/// Library's does. Where the pills would leave it narrower than its hint,
+/// they show their words without the counts.
 ///
 /// @param fonts the fonts
 /// @param window the window
@@ -432,9 +444,9 @@ Bar bar_of(const kit::Fonts& fonts, const Window& window, const Browser& browser
     const int32_t row_height = window.control_height;
     const int32_t first_row = window.body_top + window.gap;
     Bar bar;
-    const std::array<std::string, 4> captions = source_captions(browser);
-    const int32_t after_sources =
-        place_pills(fonts, metrics, captions, window.left, first_row, row_height, bar.sources);
+    bar.captions = source_captions(browser);
+    int32_t after_sources =
+        place_pills(fonts, metrics, bar.captions, window.left, first_row, row_height, bar.sources);
     if (!window.compact) {
         Bar one = bar;
         const int32_t after_sizes =
@@ -446,6 +458,13 @@ Bar bar_of(const kit::Fonts& fonts, const Window& window, const Browser& browser
             one.bottom = first_row + row_height;
             return one;
         }
+    }
+    if (window.right - (after_sources + window.padding) < search_hint_width(fonts)) {
+        for (std::size_t index = 0; index < bar.captions.size(); ++index)
+            bar.captions[index] = ids::word(word_sources[index]);
+        after_sources = place_pills(
+            fonts, metrics, bar.captions, window.left, first_row, row_height, bar.sources
+        );
     }
     const int32_t search_left = after_sources + window.padding;
     const int32_t search_width =
@@ -837,12 +856,11 @@ void add_heading(Building& building, const kit::Rect& rect, std::string_view eng
 void add_bar(Building& building) {
     const Bar& bar = building.plan->bar;
     const Filters& filters = building.browser->filters;
-    const std::array<std::string, 4> captions = source_captions(*building.browser);
     for (std::size_t index = 0; index < ids::sources.size(); ++index)
         add_source_pill(
             building,
             bar.sources[index],
-            captions[index],
+            bar.captions[index],
             filters.source == ids::sources[index],
             ids::first_source + static_cast<kit::ControlId>(index),
             source_names[index]

@@ -4601,23 +4601,79 @@ void screen_tick(ScreenContext* ctx, void*) {
         apply_lobby_action(ctx, LobbyAction::start);
 }
 
+/// Draws the base screen as it stands with no dialog over it, its message
+/// aside.
+///
+/// @param state the multiplayer screens, their base loaded
+/// @return the drawn screen
+renderer::Surface draw_base(Ui& state) {
+    auto& res = state.base;
+    auto surface = render(res);
+    draw_pictures(surface, res);
+    draw_sliders(surface, res);
+    if (state.screen == kScreenBattleroom) {
+        draw_player_versions(surface, res, state.lobby);
+        draw_presence_badges(surface, res, state.lobby);
+    }
+    draw_text_boxes(surface, res);
+    return surface;
+}
+
+/// Tells whether the dialog in front lies over the battle room with a
+/// picture of its own that leaves some of the room in sight, as Select Map's
+/// does.
+///
+/// @param state the multiplayer screens
+/// @return true when the room shows round the dialog
+bool room_shows_round_dialog(const Ui& state) noexcept {
+    if (&front() == &state.base || state.screen != kScreenBattleroom || state.modal.plain_panel)
+        return false;
+    return !covers_screen(state.modal);
+}
+
+/// Puts the battle room, darkened, round the dialog in front of it: the room
+/// as it was, its rows, words and buttons drawn, at two fifths of its light.
+///
+/// @param[in,out] surface the drawn dialog; every pixel outside it is replaced
+/// @param state the multiplayer screens
+void draw_room_round_dialog(renderer::Surface& surface, Ui& state) {
+    const auto room = draw_base(state);
+    if (room.width != surface.width || room.height != surface.height ||
+        room.rgb.size() != surface.rgb.size())
+        return;
+    const auto& root = state.modal.panel.controls[0];
+    const int32_t left = state.modal.offset_x;
+    const int32_t top = state.modal.offset_y;
+    std::size_t at = 0;
+    for (int32_t y = 0; y < static_cast<int32_t>(room.height); ++y)
+        for (int32_t x = 0; x < static_cast<int32_t>(room.width); ++x, at += 3) {
+            if (x >= left && x < left + root.width && y >= top && y < top + root.height)
+                continue;
+            for (std::size_t channel = at; channel < at + 3; ++channel)
+                surface.rgb[channel] = static_cast<uint8_t>(room.rgb[channel] * 2 / 5);
+        }
+}
+
 void screen_draw(ScreenContext* ctx, void*) {
     auto& state = ui();
     remember_screen(state, ctx);
     if (ctx->surface == nullptr || !state.base.loaded)
         return;
     auto& res = front();
-    auto surface = render(res);
-    draw_pictures(surface, res);
-    draw_sliders(surface, res);
-    if (&res == &state.base && state.screen == kScreenBattleroom) {
-        draw_player_versions(surface, res, state.lobby);
-        draw_presence_badges(surface, res, state.lobby);
+    renderer::Surface surface;
+    if (&res == &state.base) {
+        surface = draw_base(state);
+    } else {
+        surface = render(res);
+        draw_pictures(surface, res);
+        draw_sliders(surface, res);
+        if (room_shows_round_dialog(state))
+            draw_room_round_dialog(surface, state);
+        else if (!covers_screen(res))
+            // The screen below shows round a dialog, but not through one that covers it.
+            draw_text_boxes(surface, state.base);
+        draw_text_boxes(surface, res);
     }
-    // The screen below shows round a dialog, but not through one that covers it.
-    if (&res != &state.base && !covers_screen(res))
-        draw_text_boxes(surface, state.base);
-    draw_text_boxes(surface, res);
     draw_message(surface, res);
     *ctx->surface = std::move(surface);
 }

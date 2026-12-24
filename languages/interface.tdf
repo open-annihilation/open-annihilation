@@ -1029,6 +1029,14 @@
 	it=JIS;
 	}
 
+[Keep both]
+	{
+	de=Beide behalten;
+	fr=Garder les deux;
+	es=Conservar ambas;
+	it=Mantieni entrambe;
+	}
+
 [Keyboard]
 	{
 	de=Tastatur;
@@ -8021,12 +8029,12 @@
 	it=ALTRO;
 	}
 
-[MORE MAPS…]
+[More maps…]
 	{
-	de=MEHR KARTEN…;
-	fr=PLUS DE CARTES…;
-	es=MÁS MAPAS…;
-	it=ALTRE MAPPE…;
+	de=Mehr Karten…;
+	fr=Plus de cartes…;
+	es=Más mapas…;
+	it=Altre mappe…;
 	}
 
 [MORE: the other orders, fire and move orders, on and off, cloak and self-destruct.]
@@ -9051,14 +9059,6 @@
 	fr=Pas disponible ici;
 	es=No disponible aquí;
 	it=Non disponibile qui;
-	}
-
-[Not checked with No Mod]
-	{
-	de=Nicht ohne Mod geprüft;
-	fr=Pas vérifié sans mod;
-	es=No comprobado sin mod;
-	it=Non controllato senza mod;
 	}
 
 [Not checked with {mod}]
@@ -11328,7 +11328,7 @@
 [Search maps]
 	{
 	de=Karten suchen;
-	fr=Chercher des cartes;
+	fr=Chercher;
 	es=Buscar mapas;
 	it=Cerca mappe;
 	}
@@ -14717,12 +14717,12 @@
 	it=Unità e colpi si muovono 30 volte al secondo, come il gioco li ha disegnati. Le rotazioni veloci possono sfarfallare.;
 	}
 
-[Units and weapons]
+[Units already in the game]
 	{
-	de=Einheiten und Waffen;
-	fr=Unités et armes;
-	es=Unidades y armas;
-	it=Unità e armi;
+	de=Einheiten, die es im Spiel schon gibt;
+	fr=Unités déjà dans le jeu;
+	es=Unidades que ya están en el juego;
+	it=Unità già presenti nel gioco;
 	}
 
 [Units are drawn as models at every zoom. Far out on a large map, needs a fast CPU.]

@@ -150,6 +150,39 @@ next_below(const PlaceRect& anchor, std::span<const PlaceRect> others) noexcept;
     const PlaceRect& anchor, std::span<const PlaceRect> others, const PlaceRect& room, int32_t gap
 );
 
+/// How far the frames a room's picture paints reach past the gadgets they
+/// hold, in points.
+struct PaintedFrames {
+    int32_t under{}; ///< past the bottom of the gadgets over the button
+    int32_t over{};  ///< past the top of the anchor under it
+};
+
+/// Places a button over an anchor in the clear strip between two painted
+/// frames, the left edges together.
+///
+/// The strip runs from the frame of the last rectangle over the anchor that
+/// shares its columns, or the room's top, to the anchor's own frame. The
+/// button is as wide as the anchor, and as tall where the strip holds that
+/// with the gap over and under it, else as tall as the strip leaves. It is
+/// centred down the strip.
+///
+/// @param anchor the gadget the button stands over
+/// @param others every other rectangle
+/// @param room the frame the button must stay inside
+/// @param frames how far the painted frames reach
+/// @param gap the gap kept over and under the button
+/// @param least_height a button shorter than this is refused
+/// @return the button, or nothing when the strip does not hold it, or it
+///     meets a rectangle or leaves the room
+[[nodiscard]] std::optional<PlaceRect> place_between_frames(
+    const PlaceRect& anchor,
+    std::span<const PlaceRect> others,
+    const PlaceRect& room,
+    const PaintedFrames& frames,
+    int32_t gap,
+    int32_t least_height
+);
+
 /// Places a button to the right of an anchor, centred on it.
 ///
 /// The button's left edge is `gap` past the anchor's right edge. It is

@@ -117,7 +117,7 @@ prompt and Done button stand in it.
 A tap does not have to land exactly on a unit: when nothing lies under the
 finger, the nearest unit within about 12 points is taken. On buttons, in
 menus and dialogs the nearest button within about 22 points is pressed.
-Between an OA-layer button (Mutators, MORE MAPS…, GET MAP) and the 3.1c
+Between an OA-layer button (Mutators, More maps…, GET MAP) and the 3.1c
 gadget beside it, the nearer one is pressed, each measured to its edge, and
 a point inside the gadget stays the gadget's. The two buttons at the main
 menu's bottom right, the **OA** button, which opens the Library, and the

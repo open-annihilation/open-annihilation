@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The map browser on the OA layer. MORE MAPS…, a screen of the layer of its
-// own (more-maps), shows a kit button under the map list of the skirmish
-// setup's map picker (SELMAP) and of the host's map dialog in the battle
-// room, takes a press or a tap on it, and lets every other input go on to
+// The map browser on the OA layer. More maps…, a screen of the layer of its
+// own (more-maps), shows a button in the picker's own art on Cancel's row,
+// under the map list of the skirmish setup's map picker (SELMAP) and of the
+// host's map dialog in the battle room, takes a press or a tap on it, and lets every other input go on to
 // the picker. Pressing it opens the map browser (map-browser), modal over a
 // backdrop, its cards built from the runtime's data: the base maps the start
 // scan found, the installed map packs, and the map packs the catalogues
@@ -16,6 +16,7 @@
 // LOAD. The Brain Lab setup opens the browser too, from Choose map: Select,
 // or a download once its pack is installed, hands the map to the setup.
 
+#include "brain_seats_room.hpp"
 #include "library_host.hpp"
 #include "map_packs.hpp"
 #include "oa_layer.hpp"
@@ -85,24 +86,26 @@ namespace place = oa::ui::frontend_state;
 namespace mp = oa::ui::frontend_multiplayer;
 namespace previews = oa::ui::map_previews;
 namespace fit = oa::data::map_fit;
+namespace room = oa::ui::frontend_renderer;
 
-/// MORE MAPS…'s screen's name on the OA layer.
+/// More maps…'s screen's name on the OA layer.
 constexpr std::string_view more_maps_screen_name = "more-maps";
-/// MORE MAPS…'s control's automation name, which the endpoint lists as oa.more-maps.
+/// More maps…'s control's automation name, which the endpoint lists as oa.more-maps.
 constexpr std::string_view more_maps_control_name = "more-maps";
-/// MORE MAPS…'s control's number on its screen.
+/// More maps…'s control's number on its screen.
 constexpr kit::ControlId more_maps_control = 1;
-/// MORE MAPS…'s words.
-constexpr std::string_view word_more_maps = "MORE MAPS…";
-/// MORE MAPS…'s sizes: the kit's compact buttons. It is a footer button's
-/// height, growing toward the compact control height where the rows under
-/// the list are clear, and its caption is in the small font those buttons
-/// use, with a button's padding.
-constexpr const kit::Metrics& more_maps_metrics = kit::compact_metrics;
-/// How far above the description box under the map list its drawn top
-/// border begins, a dark row over a metal bar, in frame pixels. MORE MAPS…
-/// grows only into the clear rows above it.
-constexpr int32_t description_border_rise = 11;
+/// More maps…'s words.
+constexpr std::string_view word_more_maps = "More maps…";
+/// The pickers' Cancel.
+constexpr std::string_view cancel_gadget = "PREVMENU";
+/// The frame columns kept clear either side of More maps…'s words.
+constexpr int32_t more_maps_padding = 8;
+/// More maps…'s size where the picker has no Cancel: Cancel's in 3.1c, in
+/// frame pixels.
+constexpr kit::Point more_maps_size{96, 20};
+/// The frame pixels kept clear round More maps… where a picker a mod lays
+/// out afresh has a gadget at its place: the frames its picture paints.
+constexpr int32_t more_maps_clear = 10;
 /// The words for a download the queue would not start.
 constexpr std::string_view word_not_queued = "The download could not start: {reason}";
 /// The words for a download that failed.
@@ -113,7 +116,7 @@ constexpr std::string_view word_catalogue_unfit = "Its catalogue says it does no
 constexpr std::string_view word_not_offered = "The map list does not hold this map.";
 /// The game's short name in the words above.
 constexpr std::string_view word_game_short = "No Mod";
-/// The sound MORE MAPS… plays as the browser opens: the OA button's.
+/// The sound More maps… plays as the browser opens: the OA button's.
 constexpr std::string_view open_sound = "Options";
 /// The sound Cancel plays: the settings' Cancel.
 constexpr std::string_view cancel_sound = "Previous";
@@ -128,8 +131,6 @@ constexpr std::size_t kept_previews = 256;
 constexpr int32_t decodes_a_frame = 4;
 /// The largest pack preview read, in bytes.
 constexpr uintmax_t most_preview_bytes = uintmax_t{4} << 20U;
-/// The list's frame is drawn this many frame pixels outside the list gadget.
-constexpr int32_t list_frame_outset = 3;
 
 /// Returns one of the browser's words in the language shown.
 ///
@@ -151,54 +152,6 @@ std::string shown_with(std::string_view english, std::string_view name, std::str
     if (const std::size_t at = text.find(place); at != std::string::npos)
         text.replace(at, place.size(), value);
     return text;
-}
-
-/// Tells whether two rectangles share a point.
-///
-/// @param first a rectangle
-/// @param second another
-/// @return true when they meet
-bool meet(const kit::Rect& first, const kit::Rect& second) noexcept {
-    return kit::intersect(first, second).width > 0 && kit::intersect(first, second).height > 0;
-}
-
-/// The window row where a frame rectangle's bottom edge ends, rounded outward.
-///
-/// @param seen what the layer's screens are placed on
-/// @param frame_rect the rectangle, in the frame's pixels
-/// @return that row, in window pixels
-int32_t frame_window_bottom(const LayerView& seen, const kit::Rect& frame_rect) {
-    if (seen.picture_size.y <= 0)
-        return frame_rect.y + frame_rect.height;
-    const int64_t down = std::max(seen.picture_size.y, int32_t{1});
-    const int64_t row = static_cast<int64_t>(frame_rect.y) + frame_rect.height;
-    const int64_t mapped = (row * static_cast<int64_t>(seen.picture.height) + down - 1) / down;
-    return static_cast<int32_t>(static_cast<int64_t>(seen.picture.y) + mapped);
-}
-
-/// The first point that draws on or below a window row.
-///
-/// A point drawn with nearest rounding can land one window pixel above the
-/// row the frame's own scale rounds outward, which leaves the button on the
-/// frame when the picture is not a whole number of frame pixels.
-///
-/// @param window_row the row, in window pixels
-/// @param percent the layer's scale, in percent
-/// @return the point
-int32_t point_on_or_below(int32_t window_row, int32_t percent) {
-    const int64_t scale = std::max(percent, int32_t{1});
-    int32_t point = 0;
-    if (window_row > 0)
-        point = static_cast<int32_t>(static_cast<int64_t>(window_row) * 100 / scale);
-    else if (window_row < 0)
-        point =
-            static_cast<int32_t>(-((static_cast<int64_t>(-window_row) * 100 + scale - 1) / scale));
-    for (int32_t step = 0; step < 4; ++step) {
-        if (kit::to_canvas(kit::Rect{0, point, 1, 1}, percent).y >= window_row)
-            return point;
-        ++point;
-    }
-    return point;
 }
 
 /// Reads a whole file of at most a size.
@@ -1251,17 +1204,16 @@ struct Runtime::MapBrowserScreen final : LayerScreen {
 };
 
 // ---------------------------------------------------------------------------------------------
-// MORE MAPS…
+// More maps…
 
-/// MORE MAPS… as a screen of the OA layer: not modal, no backdrop, the
-/// kit's primary button, lime, under the picker's map list, its right edge
-/// on the list's, at a footer button's height, taller only where the rows
-/// down to the description box's border are clear, or above the list where
-/// the place under it meets another gadget of the picker. It takes a press
-/// or a tap on its button, and the controller's Y and the find action,
-/// which the pickers leave unused; a plain slash stays with the picker.
-/// Everything else, a pointer move that only changes its hover included,
-/// goes on to the picker.
+/// More maps… as a screen of the OA layer: not modal, no backdrop, one of
+/// the picker's own buttons, drawn in the picker's art as Select Map and
+/// Cancel are. It stands on Cancel's row under the description box, as
+/// large as Cancel, its right edge on the map list's. It takes a press or a
+/// tap on its button, and the controller's Y and the find action, which the
+/// pickers leave unused; a plain slash stays with the picker. Everything
+/// else, a pointer move that only changes its hover included, goes on to
+/// the picker.
 struct Runtime::MoreMapsScreen final : LayerScreen {
     /// Makes the button.
     ///
@@ -1312,10 +1264,24 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
     /// @param placed_on what the screen is placed on
     void lay_out(const LayerView& placed_on) override { view_ = placed_on; }
 
-    /// Draws the button over its whole place.
+    /// Draws the button in the picker's art, sunk while a press holds it.
     ///
     /// @param canvas where it draws
-    void draw(const kit::Canvas& canvas) const override { kit::paint(canvas, display_list()); }
+    void draw(const kit::Canvas& canvas) const override {
+        const std::optional<kit::Rect> frame = frame_place();
+        if (!frame)
+            return;
+        const std::string caption = room::room_text(shown(word_more_maps));
+        room::RoomButtonLook look;
+        look.rect = {frame->x, frame->y, frame->width, frame->height};
+        look.caption = caption;
+        look.narrower_font = true;
+        if (pressed_ && hovered_)
+            look.condition = room::ButtonCondition::pressed;
+        room::RoomCanvas parts = room::room_canvas(look.rect, &BrainSeatsAccess::frame(runtime_));
+        room::draw_room_button(parts, room_art(), look);
+        paint_room_parts(canvas, view_, frame_rect_points(view_, look.rect), parts);
+    }
 
     /// Takes a press or a tap on the button, and its release; everything
     /// else goes on.
@@ -1397,7 +1363,8 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
     /// @return pass
     LayerAnswer wheel(kit::Point /*at*/, float /*notches*/) override { return LayerAnswer::pass; }
 
-    /// Returns the button: one kit button, named more-maps.
+    /// Returns the button's one control, named more-maps. The button itself
+    /// is drawn in the picker's art, so the list draws nothing.
     ///
     /// @return the display list
     [[nodiscard]] kit::DisplayList display_list() const override {
@@ -1405,24 +1372,13 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
         const std::optional<kit::Rect> place = place_of(view_);
         if (!place)
             return list;
-        kit::ButtonLook look;
-        look.caption = shown(word_more_maps);
-        look.style = kit::ButtonStyle::accent;
-        look.hovered = hovered_;
-        look.held = pressed_ && hovered_;
-        kit::add_button(
-            list,
-            {0, 0, place->width, place->height},
-            look,
-            more_maps_control,
-            std::string(more_maps_control_name)
-        );
-        for (kit::Control& control : list.controls) {
-            if (control.id != more_maps_control)
-                continue;
-            control.focusable = true;
-            break;
-        }
+        kit::Control control;
+        control.id = more_maps_control;
+        control.rect = {0, 0, place->width, place->height};
+        control.name = std::string(more_maps_control_name);
+        control.kind = kit::ControlKind::button;
+        control.text = shown(word_more_maps);
+        list.controls.push_back(std::move(control));
         list.tab_order.push_back(more_maps_control);
         return list;
     }
@@ -1454,7 +1410,7 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
     /// Has nothing of its own to close.
     void close(bool /*by_key*/) override {}
 
-    /// Returns the picker MORE MAPS… shows over now.
+    /// Returns the picker More maps… shows over now.
     ///
     /// @param runtime the runtime
     /// @return SELMAP or the battle room's map dialog; none while neither shows
@@ -1473,7 +1429,7 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
 
   private:
 
-    /// Returns the picker MORE MAPS… shows over now.
+    /// Returns the picker More maps… shows over now.
     ///
     /// @return the picker; none while none shows
     [[nodiscard]] std::optional<mb::Browser::Opener> opener() const { return picker(runtime_); }
@@ -1519,8 +1475,13 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
     ///
     /// @param list_rect[out] the map list
     /// @param others[out] every other gadget of the panel
+    /// @param cancel[out] the picker's Cancel, where it has one; null to leave it out
     /// @return false while no picker shows
-    bool picker_rects(kit::Rect& list_rect, std::vector<kit::Rect>& others) const {
+    bool picker_rects(
+        kit::Rect& list_rect,
+        std::vector<kit::Rect>& others,
+        std::optional<kit::Rect>* cancel = nullptr
+    ) const {
         const std::optional<mb::Browser::Opener> shown_over = opener();
         if (!shown_over)
             return false;
@@ -1545,6 +1506,8 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
                 others.push_back(
                     {control.x + shift_x, control.y + shift_y, control.width, control.height}
                 );
+                if (cancel != nullptr && tdf_names_equal(mp::control_name(control), cancel_gadget))
+                    *cancel = others.back();
             }
             return true;
         }
@@ -1573,73 +1536,84 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
                 continue;
             }
             others.push_back(place);
+            if (cancel != nullptr && tdf_names_equal(common.name, cancel_gadget))
+                *cancel = place;
         }
         return found;
     }
 
-    /// Returns where the button lies, in the layer's points: under the map
-    /// list's frame, its right edge on the list's, at a footer button's
-    /// height, or taller, up to the compact control height, where the rows
-    /// down to the border of the first gadget under the list are clear; or at
-    /// a footer button's height above the frame when the place under it meets
-    /// another gadget of the picker.
+    /// Returns the art the picker is drawn with.
+    ///
+    /// @return SELMAP's, or the battle room's; empty when that cannot be read
+    [[nodiscard]] room::RoomArt room_art() const {
+        if (opener() != mb::Browser::Opener::battle_room)
+            return BrainSeatsAccess::screen_art(runtime_);
+        if (!battle_art_read_) {
+            battle_art_read_ = true;
+            battle_art_ = BrainSeatsAccess::load_art(runtime_, battle_room_art_names());
+        }
+        if (!battle_art_)
+            return {};
+        return {&*battle_art_, room::room_palette(*battle_art_)};
+    }
+
+    /// Returns where the button lies in the 640 by 480 frame: on Cancel's
+    /// row, as large as Cancel, or as wide as its words need, its right edge
+    /// on the map list's. Where that meets a gadget, as in a picker a mod
+    /// lays out afresh, the nearest place clear of every gadget and of the
+    /// frames painted round them.
+    ///
+    /// @return the place; none while no picker shows
+    [[nodiscard]] std::optional<kit::Rect> frame_place() const {
+        kit::Rect list_rect{};
+        std::vector<kit::Rect> others;
+        std::optional<kit::Rect> cancel;
+        if (!picker_rects(list_rect, others, &cancel))
+            return std::nullopt;
+        const kit::Rect model = cancel.value_or(
+            kit::Rect{
+                0,
+                list_rect.y + list_rect.height + more_maps_clear,
+                more_maps_size.x,
+                more_maps_size.y
+            }
+        );
+        const int32_t words = room::room_text_width(
+            room_art(), room::RoomFont::label, room::room_text(shown(word_more_maps))
+        );
+        const int32_t width = std::max(model.width, words + 2 * more_maps_padding);
+        const place::PlaceRect wanted{
+            list_rect.x + list_rect.width - width, model.y, width, model.height
+        };
+        std::vector<place::PlaceRect> taken{
+            {list_rect.x, list_rect.y, list_rect.width, list_rect.height}
+        };
+        for (const kit::Rect& other : others)
+            taken.push_back({other.x, other.y, other.width, other.height});
+        const place::PlaceRect picture{0, 0, kCanvasWidth, kCanvasHeight};
+        // Cancel's row is clear of the painted frames in 3.1c's picker.
+        const std::optional<place::PlaceRect> kept =
+            place::place_nearest_free(wanted, taken, picture, 0);
+        const std::optional<place::PlaceRect> chosen =
+            kept && kept->x == wanted.x && kept->y == wanted.y
+                ? kept
+                : place::place_nearest_free(wanted, taken, picture, more_maps_clear);
+        const place::PlaceRect found = chosen ? *chosen : kept.value_or(wanted);
+        return kit::Rect{found.x, found.y, found.width, found.height};
+    }
+
+    /// Returns where the button lies, in the layer's points.
     ///
     /// @param placed_on what the screen is placed on
     /// @return the place; none while it does not show
     [[nodiscard]] std::optional<kit::Rect> place_of(const LayerView& placed_on) const {
-        if (placed_on.match || oa::ui::frontend_dialogs::dialog_count() != 0)
+        if (placed_on.match || oa::ui::frontend_dialogs::dialog_count() != 0 ||
+            runtime_.oa_layer().screen_fonts() == nullptr)
             return std::nullopt;
-        const kit::Fonts* fonts = runtime_.oa_layer().screen_fonts();
-        kit::Rect list_rect{};
-        std::vector<kit::Rect> others;
-        if (fonts == nullptr || !picker_rects(list_rect, others))
+        const std::optional<kit::Rect> frame = frame_place();
+        if (!frame)
             return std::nullopt;
-        const kit::Metrics& metrics = more_maps_metrics;
-        const int32_t width = std::max(
-            metrics.button_width,
-            kit::text_width(*fonts, kit::FontRole::small, shown(word_more_maps)) +
-                metrics.prompt_button_padding
-        );
-        const kit::Rect list_points = frame_to_points(placed_on, list_rect);
-        kit::Rect framed = list_rect;
-        framed.x -= list_frame_outset;
-        framed.y -= list_frame_outset;
-        framed.width += list_frame_outset * 2;
-        framed.height += list_frame_outset * 2;
-        const kit::Rect frame_points = frame_to_points(placed_on, framed);
-        const int32_t percent = std::max(placed_on.scale_percent, int32_t{100});
-        // The top is the first point that draws on or below the frame's outer
-        // edge. The picture's scale rounds that edge outward, and a point
-        // just inside it draws on the frame.
-        const int32_t top = point_on_or_below(frame_window_bottom(placed_on, framed), percent);
-        // Taller than a footer button only into the clear rows down to the
-        // drawn border of the first gadget under the list.
-        int32_t clear = metrics.control_height;
-        for (const kit::Rect& other : others) {
-            const bool under = other.y >= list_rect.y + list_rect.height &&
-                               other.x < list_rect.x + list_rect.width &&
-                               other.x + other.width > list_rect.x;
-            if (!under)
-                continue;
-            const kit::Rect bordered{
-                other.x, other.y - description_border_rise, other.width, other.height
-            };
-            clear = std::min(clear, frame_to_points(placed_on, bordered).y - top);
-        }
-        kit::Rect place{
-            list_points.x + list_points.width - width,
-            top,
-            width,
-            std::max(clear, metrics.button_height)
-        };
-        const bool blocked = std::any_of(others.begin(), others.end(), [&](const kit::Rect& other) {
-            return meet(place, frame_to_points(placed_on, other));
-        });
-        if (blocked) {
-            place.height = metrics.button_height;
-            place.y = frame_points.y - metrics.button_height;
-        }
-        return place;
+        return frame_rect_points(placed_on, {frame->x, frame->y, frame->width, frame->height});
     }
 
     /// Opens the browser over the picker.
@@ -1648,11 +1622,13 @@ struct Runtime::MoreMapsScreen final : LayerScreen {
             MapBrowserScreen::open(runtime_, *shown_over);
     }
 
-    Runtime& runtime_;    ///< the runtime whose pickers it shows over
-    LayerView view_{};    ///< the view it was last laid out for
-    bool hovered_{};      ///< the pointer is over the button
-    bool pressed_{};      ///< a press on the button is held
-    uint64_t revision_{}; ///< counts the changes to how it looks
+    Runtime& runtime_;               ///< the runtime whose pickers it shows over
+    LayerView view_{};               ///< the view it was last laid out for
+    bool hovered_{};                 ///< the pointer is over the button
+    bool pressed_{};                 ///< a press on the button is held
+    uint64_t revision_{};            ///< counts the changes to how it looks
+    mutable bool battle_art_read_{}; ///< the battle room's art was asked for
+    mutable std::optional<room::ScreenResources> battle_art_{}; ///< that art; none unread
 };
 
 bool Runtime::open_brain_lab_map_browser(std::string_view map) {

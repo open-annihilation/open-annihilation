@@ -1767,38 +1767,17 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
     ///
     /// @param laid the geometry
     void follow_card(const Geometry& laid) {
-        if (menu_.seat >= 0) {
-            const bool shows_card = menu_.selected >= 0 &&
-                                    static_cast<std::size_t>(menu_.selected) < menu_.rows.size() &&
-                                    (menu_.rows[static_cast<std::size_t>(menu_.selected)].kind ==
-                                         BrainMenuKind::brain ||
-                                     menu_.rows[static_cast<std::size_t>(menu_.selected)].kind ==
-                                         BrainMenuKind::built_in);
-            if (!shows_card)
-                card_.close();
-            else if (card_.open_slot() != menu_card_slot) {
-                card_.close();
-                (void)card_.key_info(menu_card_slot);
-            }
-            return;
-        }
-        if (card_.open_slot() == menu_card_slot)
-            card_.close();
-        int32_t slot = mp::presence_card_no_slot;
-        bool over = false;
+        SeatCardInput input{mp::presence_card_no_slot, false, focused_slot_};
         if (laid.ok && have_pointer_) {
             const kit::Point local{
                 pointer_layer_.x - laid.bounds.x, pointer_layer_.y - laid.bounds.y
             };
             Part part = Part::none;
             const int32_t at = part_at(laid, frame_point(view_, pointer_layer_), part);
-            slot = part == Part::cell ? at : mp::presence_card_no_slot;
-            over = card_contains(laid, local);
+            input.pointed = part == Part::cell ? at : mp::presence_card_no_slot;
+            input.over_card = card_contains(laid, local);
         }
-        card_.over_card(over);
-        (void)card_.pointer(slot, static_cast<uint64_t>(SDL_GetTicks()));
-        const int32_t focused = focused_slot_ >= 0 ? focused_slot_ : mp::presence_card_no_slot;
-        (void)card_.focus(focused);
+        follow_seat_card(runtime_.oa_layer(), card_, menu_card_slot, menu_, input, have_pointer_);
     }
 
     /// The place of one record in the battle room's focus order.

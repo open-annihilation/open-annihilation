@@ -10553,11 +10553,11 @@ class Runtime final : public menu::Host,
     ///     its walk; the automatic call does nothing during that check
     void consider_replay_retention(bool forced = false);
 
-    // The map browser on the OA layer (runtime_map_browser.cpp): MORE MAPS…
+    // The map browser on the OA layer (runtime_map_browser.cpp): More maps…
     // over the skirmish map list and over the host's map list in the battle
     // room opens it.
 
-    /// The MORE MAPS… button over a map list, a screen of the OA layer named
+    /// The More maps… button over a map list, a screen of the OA layer named
     /// more-maps.
     struct MoreMapsScreen;
 
@@ -10578,7 +10578,8 @@ class Runtime final : public menu::Host,
 
     /// The Mutators button on the skirmish setup and the campaign launch, one
     /// of the room's own on and off buttons with the OA stamp, a screen of
-    /// the OA layer named mutators-button. It reads "Mutators". Its lamp is
+    /// the OA layer named mutators-button, in the strip right of the
+    /// setup's title. It reads "Mutators". Its lamp is
     /// unlit while none is on and green while some are on. Its text for
     /// automation counts the set: "Mutators · off", or "Mutators · N on".
     struct MutatorButtonScreen;
@@ -10819,7 +10820,7 @@ class Runtime final : public menu::Host,
     /// @param seat the seat's number, as fill_setup_shown gives it
     void open_seat_brain_picker(BrainPickerRequest request, int32_t seat);
 
-    /// Keeps MORE MAPS… on the OA layer while the skirmish map list (SELMAP)
+    /// Keeps More maps… on the OA layer while the skirmish map list (SELMAP)
     /// shows, or the host's map dialog in the battle room: pushes it when the
     /// layer has none. OaLayer::tick calls it once a frame.
     void keep_more_maps_screen();
@@ -10893,7 +10894,7 @@ class Runtime final : public menu::Host,
 
     /// Runs --check-map-browser: the map pack check's two packs in the
     /// player's own folder, and at 640x480, 1280x720, 1920x1080 and 2560x1440
-    /// SELMAP's MORE MAPS… and the map browser: its size class, scale and
+    /// SELMAP's More maps… and the map browser: its size class, scale and
     /// columns, everything inside its window, the installed packs' two maps,
     /// the search, the clashing map greyed with its reason, and Select moving
     /// SELMAP's selection; then, nobody watching, a catalogue map pack waiting

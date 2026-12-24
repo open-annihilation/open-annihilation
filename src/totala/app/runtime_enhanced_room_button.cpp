@@ -1232,20 +1232,15 @@ struct Runtime::EnhancedRoomScreen final : LayerScreen {
     ///
     /// @param laid the geometry
     void follow_card(const Geometry& laid) {
-        bool over_button = false;
-        bool over_card = false;
-        if (laid.ok && have_pointer_) {
-            const kit::Point local{
-                pointer_layer_.x - laid.bounds.x, pointer_layer_.y - laid.bounds.y
-            };
-            over_button = kit::contains(local_of(laid.button, laid.bounds), local);
-            over_card = (laid.card && kit::contains(local_of(*laid.card, laid.bounds), local)) ||
-                        (laid.arrow && kit::contains(local_of(*laid.arrow, laid.bounds), local));
-        }
-        card_.over_card(over_card);
-        std::ignore = card_.pointer(
-            over_button ? card_slot : mp::presence_card_no_slot,
-            static_cast<uint64_t>(SDL_GetTicks())
+        follow_button_card(
+            runtime_.oa_layer(),
+            card_,
+            card_slot,
+            have_pointer_,
+            pointer_layer_,
+            laid.ok ? std::optional<kit::Rect>(laid.button) : std::nullopt,
+            laid.card,
+            laid.arrow
         );
     }
 

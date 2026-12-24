@@ -2284,6 +2284,52 @@ struct BoundBaseMaps {
     }
 };
 
+/// Select Map lies over the battle room as the room was drawn before it
+/// opened, its rows, words and buttons in sight, at two fifths of its light.
+void check_room_behind_select_map(Driver& d) {
+    struct Guard {
+        ~Guard() { mp::multiplayer_bind_map_source({}); }
+    } guard;
+
+    BoundBaseMaps bound;
+    mp::multiplayer_bind_map_source(bound.source());
+    mp::multiplayer_reset();
+    if (!host_battleroom(d, "Ridge", "Host"))
+        return;
+    d.frame();
+    const auto room = d.surface;
+    expect(d.click("MAP"), "MAP opens Select Map over the room");
+    auto* modal = mp::multiplayer_modal();
+    expect(modal != nullptr, "Select Map is in front");
+    if (modal == nullptr)
+        return;
+    d.frame();
+    const Art map_art =
+        load_art(d.assets, "guis/selmap.gui", "bitmaps/dselectmap2.pcx", "anims/skirmish.gaf");
+    const auto& root = modal->controls[0];
+    const auto [left, top] = dialog_offset(map_art, root);
+    std::size_t outside = 0;
+    std::size_t alike = 0;
+    for (int32_t y = 0; y < static_cast<int32_t>(room.height); ++y)
+        for (int32_t x = 0; x < static_cast<int32_t>(room.width); ++x) {
+            if (x >= left && x < left + root.width && y >= top && y < top + root.height)
+                continue;
+            const std::size_t at =
+                (static_cast<std::size_t>(y) * room.width + static_cast<std::size_t>(x)) * 3U;
+            ++outside;
+            bool same = true;
+            for (std::size_t channel = at; channel < at + 3; ++channel)
+                same = same && d.surface.rgb[channel] == room.rgb[channel] * 2 / 5;
+            alike += same ? 1U : 0U;
+        }
+    // Select Map's own button is drawn pressed until the pointer leaves it,
+    // and the chat line's cursor blinks, so a few points may differ.
+    expect(
+        outside > 50000 && alike * 100 >= outside * 98,
+        "the room round Select Map is the room as it was, darkened"
+    );
+}
+
 /// The battle room's map list is the bound base maps plus the pack map, and
 /// not the installed maps. The binding is cleared when the check ends.
 void check_bound_base_maps(Driver& d) {
@@ -5742,6 +5788,7 @@ int main() {
     check_pack_map_page(d);
     check_bound_base_maps(d);
     check_room_starts_on_first_map_found(d);
+    check_room_behind_select_map(d);
     check_pack_map_titles(d);
     check_presence_badges(d);
     check_player_row_focus(d);

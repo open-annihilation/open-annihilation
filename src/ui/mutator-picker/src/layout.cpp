@@ -1150,7 +1150,8 @@ ListPlan plan_list(
         piece.text = cut_tracked(
             building, kit::FontRole::small, looked, plan.width, metrics.heading_tracking
         );
-        y += piece.height;
+        // The rows start clear of the heading over them.
+        y += piece.height + metrics.paragraph_gap;
         plan.pieces.push_back(std::move(piece));
     };
     if (any_on)
@@ -1794,6 +1795,7 @@ struct DetailsPlan {
     bool clash_locked{false};                  ///< it cannot be changed
     std::string clash_label{};                 ///< the clash label, as drawn
     std::vector<std::string> clash_captions{}; ///< Add and Replace, as drawn
+    bool has_order{false};                     ///< it is on, so it has a place in the order
     int32_t order_y{0};                        ///< the order row's top
     int32_t up_x{0};                           ///< ▲ UP's left column
     int32_t up_w{0};                           ///< ▲ UP's width
@@ -2053,23 +2055,28 @@ DetailsPlan plan_details(
         }
     }
 
-    y += metrics.paragraph_gap;
-    plan.order_y = y;
-    plan.up_caption = std::string(library::shown(hooks, words::order_up));
-    plan.down_caption = std::string(library::shown(hooks, words::order_down));
-    plan.up_w = button_span(building, plan.up_caption);
-    plan.down_w = button_span(building, plan.down_caption);
-    plan.down_x = std::max(plan.width - plan.down_w, int32_t{0});
-    plan.up_x = std::max(plan.down_x - button_spacing(metrics) - plan.up_w, int32_t{0});
-    plan.order_w = std::max(plan.up_x - button_spacing(metrics), int32_t{0});
-    plan.order = cut(
-        building, kit::FontRole::regular, library::shown(hooks, words::order_label), plan.order_w
-    );
-    const std::size_t on_index = on_at.has_value() ? *on_at : std::size_t{0};
-    const bool may_move = on && !read_only && band.first <= band.last;
-    plan.up_enabled = may_move && on_index > band.first;
-    plan.down_enabled = may_move && on_index < band.last;
-    y += metrics.control_height;
+    // Only the mutators that are on are applied in an order.
+    if (on) {
+        y += metrics.paragraph_gap;
+        plan.has_order = true;
+        plan.order_y = y;
+        plan.up_caption = std::string(library::shown(hooks, words::order_up));
+        plan.down_caption = std::string(library::shown(hooks, words::order_down));
+        plan.up_w = button_span(building, plan.up_caption);
+        plan.down_w = button_span(building, plan.down_caption);
+        plan.down_x = std::max(plan.width - plan.down_w, int32_t{0});
+        plan.up_x = std::max(plan.down_x - button_spacing(metrics) - plan.up_w, int32_t{0});
+        plan.order_w = std::max(plan.up_x - button_spacing(metrics), int32_t{0});
+        plan.order =
+            cut(building,
+                kit::FontRole::regular,
+                library::shown(hooks, words::order_label),
+                plan.order_w);
+        const bool may_move = !read_only && band.first <= band.last;
+        plan.up_enabled = may_move && *on_at > band.first;
+        plan.down_enabled = may_move && *on_at < band.last;
+        y += metrics.control_height;
+    }
 
     y += metrics.paragraph_gap;
     const std::string checked_label(library::shown(hooks, library::words::fact_checked));
@@ -2323,16 +2330,6 @@ void emit_details(
             building.list.items.back().clip = port;
     }
 
-    add_text(
-        building,
-        kit::FontRole::regular,
-        plan.order,
-        at(0, plan.order_y, plan.order_w, metrics.control_height),
-        kit::Align::left,
-        kit::colour::text,
-        port
-    );
-
     const auto add_order = [&](kit::ControlId id,
                                std::string_view control_name,
                                int32_t x,
@@ -2361,10 +2358,26 @@ void emit_details(
         if (!building.list.items.empty())
             building.list.items.back().clip = port;
     };
-    add_order(controls::up, name_up, plan.up_x, plan.up_w, plan.up_caption, plan.up_enabled);
-    add_order(
-        controls::down, name_down, plan.down_x, plan.down_w, plan.down_caption, plan.down_enabled
-    );
+    if (plan.has_order) {
+        add_text(
+            building,
+            kit::FontRole::regular,
+            plan.order,
+            at(0, plan.order_y, plan.order_w, metrics.control_height),
+            kit::Align::left,
+            kit::colour::text,
+            port
+        );
+        add_order(controls::up, name_up, plan.up_x, plan.up_w, plan.up_caption, plan.up_enabled);
+        add_order(
+            controls::down,
+            name_down,
+            plan.down_x,
+            plan.down_w,
+            plan.down_caption,
+            plan.down_enabled
+        );
+    }
 
     for (const FactPlan& fact : plan.facts) {
         add_text(

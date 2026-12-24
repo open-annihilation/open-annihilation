@@ -61,6 +61,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -558,6 +559,68 @@ kit::Point frame_point(const LayerView& seen, kit::Point layer_point) {
             floor_divide((window_y - seen.picture.y) * seen.picture_size.y, seen.picture.height)
         )
     };
+}
+
+bool close_card_under_window(
+    const OaLayer& layer, mp::PresenceCardTrigger& card, bool& have_pointer
+) {
+    if (!layer.modal_shown(false))
+        return false;
+    card.close();
+    std::ignore = card.pointer(mp::presence_card_no_slot, static_cast<uint64_t>(SDL_GetTicks()));
+    have_pointer = false;
+    return true;
+}
+
+void follow_button_card(
+    const OaLayer& layer,
+    mp::PresenceCardTrigger& card,
+    int32_t slot,
+    bool& have_pointer,
+    kit::Point pointer,
+    const std::optional<kit::Rect>& button,
+    const std::optional<kit::Rect>& shown,
+    const std::optional<kit::Rect>& arrow
+) {
+    if (close_card_under_window(layer, card, have_pointer))
+        return;
+    const auto over = [&](const std::optional<kit::Rect>& part) {
+        return have_pointer && button && part && kit::contains(*part, pointer);
+    };
+    card.over_card(over(shown) || over(arrow));
+    std::ignore = card.pointer(
+        over(button) ? slot : mp::presence_card_no_slot, static_cast<uint64_t>(SDL_GetTicks())
+    );
+}
+
+void follow_seat_card(
+    const OaLayer& layer,
+    mp::PresenceCardTrigger& card,
+    int32_t menu_slot,
+    const BrainMenu& menu,
+    const SeatCardInput& input,
+    bool& have_pointer
+) {
+    if (close_card_under_window(layer, card, have_pointer))
+        return;
+    if (menu.seat >= 0) {
+        const auto selected = static_cast<std::size_t>(std::max(menu.selected, int32_t{0}));
+        const bool shows_card = menu.selected >= 0 && selected < menu.rows.size() &&
+                                (menu.rows[selected].kind == BrainMenuKind::brain ||
+                                 menu.rows[selected].kind == BrainMenuKind::built_in);
+        if (!shows_card)
+            card.close();
+        else if (card.open_slot() != menu_slot) {
+            card.close();
+            std::ignore = card.key_info(menu_slot);
+        }
+        return;
+    }
+    if (card.open_slot() == menu_slot)
+        card.close();
+    card.over_card(input.over_card);
+    std::ignore = card.pointer(input.pointed, static_cast<uint64_t>(SDL_GetTicks()));
+    std::ignore = card.focus(input.focused >= 0 ? input.focused : mp::presence_card_no_slot);
 }
 
 kit::Rect frame_rect_points(const LayerView& seen, const room::SourceRect& frame) {
@@ -2152,36 +2215,15 @@ struct Runtime::BrainSeatsScreen final : LayerScreen {
     ///
     /// @param laid the geometry
     void follow_card(const Geometry& laid) {
-        if (menu_.seat >= 0) {
-            const bool shows_card = menu_.selected >= 0 &&
-                                    static_cast<std::size_t>(menu_.selected) < menu_.rows.size() &&
-                                    (menu_.rows[static_cast<std::size_t>(menu_.selected)].kind ==
-                                         BrainMenuKind::brain ||
-                                     menu_.rows[static_cast<std::size_t>(menu_.selected)].kind ==
-                                         BrainMenuKind::built_in);
-            if (!shows_card)
-                card_.close();
-            else if (card_.open_slot() != menu_card_slot) {
-                card_.close();
-                (void)card_.key_info(menu_card_slot);
-            }
-            return;
-        }
-        if (card_.open_slot() == menu_card_slot)
-            card_.close();
-        int32_t slot = mp::presence_card_no_slot;
-        bool over = false;
+        SeatCardInput input{mp::presence_card_no_slot, false, focused_slot_};
         if (laid.ok && have_pointer_) {
             const kit::Point local{
                 pointer_layer_.x - laid.bounds.x, pointer_layer_.y - laid.bounds.y
             };
-            slot = button_at(laid, frame_point(view_, pointer_layer_));
-            over = card_contains(laid, local);
+            input.pointed = button_at(laid, frame_point(view_, pointer_layer_));
+            input.over_card = card_contains(laid, local);
         }
-        card_.over_card(over);
-        (void)card_.pointer(slot, static_cast<uint64_t>(SDL_GetTicks()));
-        const int32_t focused = focused_slot_ >= 0 ? focused_slot_ : mp::presence_card_no_slot;
-        (void)card_.focus(focused);
+        follow_seat_card(runtime_.oa_layer(), card_, menu_card_slot, menu_, input, have_pointer_);
     }
 
     /// The combined Tab order: records and notches, key ascending, a record

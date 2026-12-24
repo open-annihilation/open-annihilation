@@ -233,7 +233,7 @@ Every document in the repository, by what you want to do.
 - [maps/README.md](maps/README.md): map packs for players: installing an
   `.oamap` from a registry or a file, map names with `@`, one map's files
   at a time, whether a map fits the game and the mod and why one is
-  refused, MORE MAPS… and the map browser, GET MAP in the battle room, and
+  refused, More maps… and the map browser, GET MAP in the battle room, and
   what 3.1c players see.
 - [maps/oamap-standard.md](maps/oamap-standard.md): the OAMAP standard, the
   format of a map pack's manifest (`oamap.yaml`) and its rules: the index,

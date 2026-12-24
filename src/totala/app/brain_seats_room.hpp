@@ -17,7 +17,9 @@
 #include "oa/app/runtime.hpp"
 #include "oa/data/brain_library/seats.hpp"
 #include "oa/ui/brain_picker/model.hpp"
+#include "oa/ui/frontend_multiplayer/presence_card.hpp"
 #include "oa/ui/frontend_renderer/room_parts.hpp"
+#include "oa/ui/frontend_state/oa_button_place.hpp"
 #include "oa/ui/kit/canvas.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -79,6 +81,26 @@ points_rect_frame(const LayerView& seen, const oa::ui::kit::Rect& layer_points);
 /// Frame pixels round a part that its focus marker lights.
 inline constexpr int32_t room_focus_margin = 7;
 
+/// The frame row of an OA switch's label in the strip right of a setup's
+/// title, over every part the setup's picture frames.
+inline constexpr int32_t setup_label_row = 13;
+/// The frame row of an OA button in that strip.
+inline constexpr int32_t setup_button_row = 26;
+
+/// Places a room's Mutators button over Select Map, with its edges, in the
+/// clear strip between the player table's painted frame and Select Map's,
+/// rows kept clear of both. The host's and a guest's stand here.
+///
+/// @param select_map Select Map, in frame pixels
+/// @param others the room's other controls, in frame pixels
+/// @param picture the room's picture
+/// @return the button, in frame pixels; nothing where the strip does not hold it
+[[nodiscard]] std::optional<oa::ui::frontend_state::PlaceRect> room_mutators_place(
+    const oa::ui::frontend_state::PlaceRect& select_map,
+    std::span<const oa::ui::frontend_state::PlaceRect> others,
+    const oa::ui::frontend_state::PlaceRect& picture
+);
+
 /// Returns a rectangle of frame pixels in the layer's points.
 ///
 /// @param seen what the layer's screens are placed on
@@ -99,6 +121,43 @@ void paint_room_parts(
     const LayerView& seen,
     const oa::ui::kit::Rect& bounds,
     const oa::ui::frontend_renderer::RoomCanvas& parts
+);
+
+/// Closes a button's card while a window lies over the room, and forgets the
+/// pointer until it moves over the room again, so the card does not open under
+/// the window.
+///
+/// @param layer the layer the window would be on
+/// @param[in,out] card the card
+/// @param[in,out] have_pointer whether the pointer's place is known
+/// @return true while a window lies over the room
+[[nodiscard]] bool close_card_under_window(
+    const OaLayer& layer,
+    oa::ui::frontend_multiplayer::PresenceCardTrigger& card,
+    bool& have_pointer
+);
+
+/// Follows the pointer for one button's card: resting on the button opens it,
+/// and it stays while the pointer is on the button or the card. A window over
+/// the room closes it, as close_card_under_window says.
+///
+/// @param layer the layer the window would be on
+/// @param[in,out] card the card
+/// @param slot the button's slot on the card
+/// @param[in,out] have_pointer whether the pointer's place is known
+/// @param pointer the pointer, in the layer's points
+/// @param button the button, in the layer's points; nothing while it is not laid out
+/// @param shown the card, while it shows
+/// @param arrow the card's arrow, while it shows
+void follow_button_card(
+    const OaLayer& layer,
+    oa::ui::frontend_multiplayer::PresenceCardTrigger& card,
+    int32_t slot,
+    bool& have_pointer,
+    oa::ui::kit::Point pointer,
+    const std::optional<oa::ui::kit::Rect>& button,
+    const std::optional<oa::ui::kit::Rect>& shown,
+    const std::optional<oa::ui::kit::Rect>& arrow
 );
 
 /// What one row of a seat's brain menu is.
@@ -135,6 +194,32 @@ struct BrainMenu {
     std::vector<std::pair<std::string, std::string>> options{};
     oa::ui::frontend_renderer::SourceRect rect{}; ///< the list box, in frame pixels
 };
+
+/// Where the pointer and the focus are among a room's seats.
+struct SeatCardInput {
+    int32_t pointed{};   ///< the seat's slot under the pointer; presence_card_no_slot for none
+    bool over_card{};    ///< the pointer is on the open card
+    int32_t focused{-1}; ///< the seat's slot the focus is on; -1 for none
+};
+
+/// Follows the pointer and the focus for a seat's card. While the brain menu
+/// is open, the card is the selected brain's, at once. A window over the room
+/// closes it, as close_card_under_window says.
+///
+/// @param layer the layer the window would be on
+/// @param[in,out] card the card
+/// @param menu_slot the menu's slot on the card
+/// @param menu the menu
+/// @param input where the pointer and the focus are
+/// @param[in,out] have_pointer whether the pointer's place is known
+void follow_seat_card(
+    const OaLayer& layer,
+    oa::ui::frontend_multiplayer::PresenceCardTrigger& card,
+    int32_t menu_slot,
+    const BrainMenu& menu,
+    const SeatCardInput& input,
+    bool& have_pointer
+);
 
 /// What a press or a key on the menu asks for.
 struct BrainMenuAnswer {

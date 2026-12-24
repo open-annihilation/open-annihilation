@@ -441,7 +441,7 @@ inline constexpr std::string_view checked_no_effect_base = "With No Mod: no effe
 inline constexpr std::string_view checked_incompatible_base = "With No Mod: {reason}";
 inline constexpr std::string_view checked_failed_base = "With No Mod: it stopped: {reason}";
 inline constexpr std::string_view checked_running_base = "Checking with No Mod…";
-inline constexpr std::string_view checked_not_yet_base = "Not checked with No Mod";
+inline constexpr std::string_view checked_not_yet_base = "Not checked yet";
 /// A compatible verdict whose counts are all zero: sides, tables, or anything
 /// else the counts do not name.
 inline constexpr std::string_view changes_other_data = "changes other game data";

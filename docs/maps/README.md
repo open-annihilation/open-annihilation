@@ -34,7 +34,7 @@ MAP in the battle room.
 - [One map's files at a time](#one-maps-files-at-a-time)
 - [A mod's settings for a pack's map](#a-mods-settings-for-a-packs-map)
 - [Whether a map fits](#whether-a-map-fits)
-- [The map lists and MORE MAPS…](#the-map-lists-and-more-maps)
+- [The map lists and More maps…](#the-map-lists-and-more-maps)
 - [The map browser](#the-map-browser)
 - [GET MAP in the battle room](#get-map-in-the-battle-room)
 - [What 3.1c players see](#what-31c-players-see)
@@ -223,7 +223,7 @@ map, from a save or by its name, is refused and keeps the map you had.
 OA checks a map again each time it adds its files, and when a match
 starts, against the game and the mod being played then.
 
-## The map lists and MORE MAPS…
+## The map lists and More maps…
 
 The skirmish list and the battle room host's map list hold every installed
 pack's maps beside the base maps, in one order by the name the row shows.
@@ -244,7 +244,7 @@ A pack installed from the Library joins both lists at once. A pack
 removed leaves both lists at once.
 
 Under the skirmish map list, and under the battle room's map list for the
-host, **MORE MAPS…** sits clear of the list's frame, at the same size.
+host, **More maps…** sits clear of the list's frame, at the same size.
 It opens the map browser, and so do Cmd+F on macOS, Ctrl+F elsewhere and
 a controller's Y.
 
@@ -264,13 +264,15 @@ Settings does, and opens where you left it:
 - **Filters**, as counted pills: All, Game (the base game and every
   expansion that is on), Mod (maps from the mod's own layers) and Downloads
   (packs you have installed and packs a catalogue offers, together), each
-  with its count, as in "All (324)". **PLAYERS** and **SIZE** are one
+  with its count, as in "All (324)", or without it where the window has no
+  room for the counts beside the search. **PLAYERS** and **SIZE** are one
   choice each, a strip as Settings' choices are, Any first, then 2, 3, 4
   or 5–10, and S, M or L (S up to 10
   on its longer side, M up to 20, L above). "Search maps" finds a map by
   its title, its name, its pack's name or where it comes from.
-- **The cards** are in order of their titles, a map online among the rest,
-  and a map you have installed shown once. Each shows its preview, "Loading
+- **The cards** start with the game's own maps, then the mod's, then the
+  packs you have installed, then those to download, each in order of their
+  titles, and a map you have installed is shown once. Each shows its preview, "Loading
   preview" until it is drawn, or "No preview"; a chip naming where it comes
   from ("TA 3.1c", "Core Contingency", "Battle Tactics", the mod's name,
   the pack's name, "Downloaded" when you have a pack named for the map,

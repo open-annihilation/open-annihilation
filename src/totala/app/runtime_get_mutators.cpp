@@ -5,8 +5,8 @@
 // get-mutators, that is not modal, has no backdrop and is not opaque, drawn
 // from the room's own art (brain_seats_room.hpp). It shows while the guest is
 // in the battle room. The host's set is the room's own on and off button with
-// the OA stamp and the word "Mutators", where the host's button stands, as
-// large as Select Map and over it, or, where that meets a control of a room a
+// the OA stamp and the word "Mutators", where the host's button stands, over
+// Select Map with its edges, clear of the frames the picture paints, or, where that meets a control of a room a
 // mod lays out afresh or the Enhanced Mode switch, at the free place nearest
 // it and at least as wide as its word needs: the red lamp while the host
 // plays none, the green lamp while this machine has every one and the red
@@ -79,8 +79,6 @@ constexpr kit::ControlId progress_control = 4;
 constexpr kit::ControlId ready_control = 5;
 constexpr int32_t summary_line_width = 200;
 constexpr int32_t column_slack = 10;
-/// The least gap above and below the button over Select Map, in frame pixels.
-constexpr int32_t least_gap = 2;
 /// Frame pixels between two of the block's parts, and round them.
 constexpr int32_t part_gap = 4;
 /// GET MUTATORS' padding round its words, in frame pixels.
@@ -912,18 +910,17 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
             reason_others.push_back(as_place(box));
         }
 
-        // The button stands where the host's stands: as large as Select Map
-        // and over it, its edges Select Map's.
+        // The button stands where the host's stands: over Select Map, its
+        // edges Select Map's, clear of the frames the room's picture paints.
         const room::SourceRect room_frame{0, 0, placed_on.picture_size.x, placed_on.picture_size.y};
         std::vector<place::PlaceRect> others;
         others.reserve(frames.size());
         for (const room::SourceRect& rect : frames)
             others.push_back({rect.x, rect.y, rect.width, rect.height});
-        const std::optional<place::PlaceRect> over = place::place_over(
+        const std::optional<place::PlaceRect> over = room_mutators_place(
             {anchor.x, anchor.y, anchor.width, anchor.height},
             others,
-            {room_frame.x, room_frame.y, room_frame.width, room_frame.height},
-            least_gap
+            {room_frame.x, room_frame.y, room_frame.width, room_frame.height}
         );
         laid.view =
             over ? room::SourceRect{over->x, over->y, over->width, over->height}
@@ -1125,6 +1122,8 @@ struct Runtime::GetMutatorsScreen final : LayerScreen {
     ///
     /// @param laid the place
     void follow_card(const Geometry& laid) {
+        if (close_card_under_window(runtime_.oa_layer(), card_, have_pointer_))
+            return;
         bool over_button = false;
         bool over_card = false;
         if (laid.ok && have_pointer_) {

@@ -5850,7 +5850,7 @@ void test_mutator_details() {
     lib::Verdict not_yet;
     not_yet.state = lib::Verdict::State::unchecked;
     const lib::Fact waiting = checked_of(not_yet);
-    OA_CHECK(waiting.long_value == "Not checked with No Mod" && waiting.mark == Mark::none);
+    OA_CHECK(waiting.long_value == "Not checked yet" && waiting.mark == Mark::none);
 
     // Unset verdict: no Checked fact and no CHECK WITH THIS MOD.
     {
@@ -6192,7 +6192,7 @@ void test_brain_details() {
     lib::Verdict not_yet;
     not_yet.state = lib::Verdict::State::unchecked;
     const lib::Fact waiting = checked_of(not_yet);
-    OA_CHECK(waiting.long_value == "Not checked with No Mod" && waiting.mark == Mark::none);
+    OA_CHECK(waiting.long_value == "Not checked yet" && waiting.mark == Mark::none);
 
     {
         lib::Inputs named = base_inputs();

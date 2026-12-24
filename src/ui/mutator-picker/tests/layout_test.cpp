@@ -526,7 +526,8 @@ void check_frame(
         OA_CHECK(grip_drawn);
         int32_t lines = 0;
         for (const kit::Item& item : list.items) {
-            if (!text_in_row(item, row_control->rect))
+            // The last row runs on under the footer, whose words are not its.
+            if (!text_in_row(item, row_control->rect) || !same_rect(item.clip, row_control->clip))
                 continue;
             OA_CHECK(item.text.find('\n') == std::string::npos);
             if (item.font == kit::FontRole::small && item.align == kit::Align::left)
@@ -687,6 +688,47 @@ void check_band(
         return;
     OA_CHECK(up->enabled == up_enabled);
     OA_CHECK(down->enabled == down_enabled);
+}
+
+/// Checks that a mutator that is off shows no order row.
+///
+/// @param model the picker; its selection is replaced
+/// @param id the mutator, off
+/// @param frame the frame
+void check_no_order(picker::Picker model, std::string id, const kit::Frame& frame) {
+    model.selected = std::move(id);
+    const picker::ScreenState state;
+    const kit::DisplayList list = laid_out(model, state, frame);
+    OA_CHECK(find_named(list, picker::name_up) == nullptr);
+    OA_CHECK(find_named(list, picker::name_down) == nullptr);
+    for (const kit::Item& item : list.items)
+        OA_CHECK(item.text != picker::words::order_label);
+}
+
+/// Checks that rows of the well show between each heading and the first row
+/// under it.
+///
+/// @param model the picker
+/// @param frame the frame
+void check_heading_clear(const picker::Picker& model, const kit::Frame& frame) {
+    const picker::ScreenState state;
+    const kit::DisplayList list = laid_out(model, state, frame);
+    const int32_t least = kit::metrics_of(frame.size_class).paragraph_gap;
+    int32_t headings = 0;
+    for (const kit::Item& item : list.items) {
+        const auto* look = std::get_if<kit::HeadingLook>(&item.look);
+        if (item.role != kit::Role::heading || look == nullptr ||
+            (look->text != picker::words::heading_on && look->text != picker::words::heading_off))
+            continue;
+        ++headings;
+        int32_t first_row = frame.area.height;
+        for (const kit::Control& control : list.controls)
+            if (control.name.rfind(picker::name_row_prefix, 0) == 0 &&
+                control.rect.y + control.rect.height > item.rect.y)
+                first_row = std::min(first_row, control.rect.y);
+        OA_CHECK(first_row >= item.rect.y + item.rect.height + least);
+    }
+    OA_CHECK(headings > 0);
 }
 
 /// Returns where a dragged row's top is clamped into the list's view.
@@ -1460,9 +1502,12 @@ int main() {
     check_band(model, "fast-builders", false, true, regular);
     check_band(model, "scout-post", true, true, regular);
     check_band(model, "gatehouse", true, false, regular);
+    // On, though not installed: it has its place, which a row under it holds.
     check_band(model, "gatehouse-keep", false, false, regular);
-    check_band(model, "ridge-walls", false, false, regular);
-    check_band(model, "grounded", false, false, regular);
+    for (const char* off : {"ridge-walls", "grounded"})
+        check_no_order(model, off, regular);
+    for (const FrameCase& one : cases)
+        check_heading_clear(model, one.frame);
 
     for (const FrameCase& one : cases)
         check_drag(model, one.frame, one.window);

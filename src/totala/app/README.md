@@ -1375,18 +1375,17 @@ service's snapshot, entries of kind `oamap`). Its model and screen are
 [src/ui/map-browser](../../ui/map-browser/README.md); `runtime_map_browser.cpp`
 hosts them on the OA layer.
 
-- **MORE MAPS….** A screen of the layer of its own (`more-maps`, not modal,
+- **More maps….** A screen of the layer of its own (`more-maps`, not modal,
   no backdrop), kept on the layer while the skirmish setup's map picker
   (SELMAP) shows, or the host's map dialog in the battle room
   (`multiplayer_map_list_rect`), by `keep_more_maps_screen`, which
   `OaLayer::tick` calls once a frame, and taken off when they close. It is
-  one kit button, the lime accent button at a footer button's 17 points,
-  its caption in the small font with a button's padding, taller (up to the
-  compact control height) only where the rows down to the description
-  box's drawn border are clear, `oa.more-maps` to automation, directly
-  under the picker's
-  MAPNAMES list with its right edge on the list's, or above the list when
-  that place meets another gadget of the picker, at the layer's scale. It
+  one of the picker's own buttons, `oa.more-maps` to automation, drawn in
+  the picker's art as Select Map and Cancel are (`draw_room_button`), as
+  large as Cancel, or as wide as its words need, on Cancel's row under the
+  description box, its right edge the MAPNAMES list's. Where that meets a
+  gadget, as in a picker a mod lays out afresh, it stands at the nearest
+  free place clear of the painted frames (`place_nearest_free`). It
   hides while a message box shows. A mouse presses the drawn rectangle. A
   finger presses the button when it is at least as near as any gadget of
   the picker, the map list included; a point inside a gadget stays that
@@ -1395,7 +1394,7 @@ hosts them on the OA layer.
   unused, and answers `pass` to everything else, a pointer move that only
   changes its hover included, so the picker sees every other click, key and
   move as before.
-- **The browser.** Pressing MORE MAPS… pushes the browser (`map-browser`),
+- **The browser.** Pressing More maps… pushes the browser (`map-browser`),
   modal over a backdrop, centred at its size class's dialog size; it closes
   when its picker closes or a match starts. The controller's A and B are
   Enter and Escape there, the D-pad the arrows, Y gives the search the
@@ -1439,12 +1438,12 @@ hosts them on the OA layer.
   (`write_map_pack_check_packs`) into its own `--user-folder`, turns every
   built-in registry off there before the content service starts
   (`prepare_map_browser_check`), and at 640x480, 1280x720, 1920x1080 and
-  2560x1440 opens SELMAP and presses MORE MAPS…. It requires the layer's
+  2560x1440 opens SELMAP and presses More maps…. It requires the layer's
   size class and scale (Compact 1x, Large 1x, Large 1x, Large 2x) and the
-  grid's columns (3, 6, 6, 6); MORE MAPS… over none of SELMAP's gadgets,
-  in the Classic and the Modern look the accent button at a footer
-  button's size under the list's frame, clear of the title and, where it
-  grows, of the description box's border;
+  grid's columns (3, 6, 6, 6); More maps… over none of SELMAP's gadgets,
+  in the Classic and the Modern look a button in the picker's art, as high
+  as Cancel and on its row, its right edge the list's, clear of the frame
+  painted round the description box;
   every card and control inside the browser's window; Online empty;
   Installed packs showing the two check maps alone; the clashing map's card
   greyed, "New names" in the footer and Select disabled; the search "isle"
@@ -1456,11 +1455,11 @@ hosts them on the OA layer.
   their own, as the download queue hands a catalogue's over: the fitting
   one waits in the inbox, nothing asked or installed, on the main menu and
   over SELMAP with the browser closed, then installs with no prompt once
-  MORE MAPS… opens the browser, its folder holding the catalogue's origin
+  More maps… opens the browser, its folder holding the catalogue's origin
   record and the installed packs listing its map; the clashing one is
   refused there for New names, with no prompt. Then it hosts a battle room
   alone (`--dplay-port 0`), presses Select Map, and at 640x480, 1280x720
-  and 1920x1080 requires MORE MAPS… over none of the map dialog's gadgets
+  and 1920x1080 requires More maps… over none of the map dialog's gadgets
   with the same look and place, writing
   `more-maps-<look>-selmap-<w>x<h>.png` and
   `more-maps-<look>-room-<w>x<h>.png` for each look. A FIXTURES_SETUP test
@@ -1494,15 +1493,20 @@ covers over the room, at the room's own scale. `keep_mutator_button_screen`, whi
 `OaLayer::tick` calls once a frame beside `keep_more_maps_screen`, pushes it
 while one of those screens shows, and the screen closes itself otherwise.
 On the skirmish setup and the campaign launch that is while no match is
-running and no front-end dialog is up. MORE MAPS… and Mutators never show
+running and no front-end dialog is up. More maps… and Mutators never show
 at once: the map picker is its own screen.
 
 - **Placement.** Every place and size is worked out from the 3.1c
   gadgets' rectangles on each window (`oa_button_place`). The button does
-  not grow for its words. On SKIRMISH `place_in_column` makes it as large
+  not grow for its words. `place_in_title_strip` makes it as large as
+  Previous Menu in the strip right of the setup's title, on the row of the
+  Enhanced Mode switch (`setup_button_row`), over every part the setup's
+  picture paints a frame round: on SKIRMISH left of that switch, on NEWGAME
+  and Any Mission in Previous Menu's column. Where a mod's setup has a
+  gadget there, SKIRMISH's `place_in_column` makes it as large
   as the gadget under Difficulty in its column (Previous Menu), with the
   same left edge, centred down the space between Difficulty and that
-  gadget. On NEWGAME and Any Mission `place_at_column_head` makes it as
+  gadget, and on NEWGAME and Any Mission `place_at_column_head` makes it as
   large as Previous Menu, its left edge, at the head of Difficulty's
   column, over the Set Difficulty label and under the side bar. Where that
   meets a gadget, `place_under_middle` makes it as large as the SELECT SIDE
@@ -1511,17 +1515,18 @@ at once: the map picker is its own screen.
   height (`bar_middle`), and stands it under that middle, the left edges
   together, a bolt's width under the bar. When neither is clear
   `place_in_column` is used, and when that is not clear either
-  `place_block`, MORE MAPS…'s rule, at the button's own size. The screen's
+  `place_block`, a rule that tries under and over an anchor, at the
+  button's own size. The screen's
   place also covers the room's focus marker round the button and the open
   card.
 - **Focus.** The button is pushed onto the screen's own Tab order. On
   the skirmish setup Tab from Select Map, and on NEWGAME and Any Mission
   Tab from Difficulty, hand the focus over, and Shift+Tab from Start does
   the same when no brain seat sits between them. The GUI's focus goes to
-  none and the room's own focus marker shows on the button. On SKIRMISH, Down from Difficulty and
-  Up from the next record in
-  its column do too, and the arrows hand the focus to the nearest record
-  that way. On NEWGAME and Any Mission, Up and Down are not taken: they
+  none and the room's own focus marker shows on the button. On SKIRMISH the arrows hand the focus from the button to the nearest
+  record that way, and where the button stands under Difficulty, as in a
+  mod's setup, Down from Difficulty and Up from the next record in its
+  column reach it too. On NEWGAME and Any Mission, Up and Down are not taken: they
   step the campaign lists. While the button holds the focus, Left and
   Right are consumed there so they do not move the GUI's focus. Return,
   Space and the pad's A press the button, and Y opens the picker. A mouse presses the drawn
@@ -1542,7 +1547,10 @@ at once: the map picker is its own screen.
   one reads "{name}: not installed" in the lock colour), "and {count} more"
   past six, then "Applied in this order." and "Click to change." on the
   host's button or "Click to read." on a guest's. It stays while the
-  pointer is on the button or the card, and Escape closes it.
+  pointer is on the button or the card, and Escape closes it. A window that
+  opens over the room, the picker among them, closes it, and it stays
+  closed until the pointer moves over the button again; the Enhanced Mode
+  switches', the brain seats' and a guest's Mutators' cards do the same.
 - **The set.** Each setup keeps its own chosen set. Skirmish's is emptied
   when SKIRMISH is entered from anywhere but the map picker and itself, so
   it holds across SELMAP and a refused start. The campaign's is emptied
@@ -1581,11 +1589,13 @@ at once: the map picker is its own screen.
   both sizes, and requires the words whole.
   A FIXTURES_SETUP test (`mutator-button-clean`) clears its folders before
   each run.
-- **The battle room.** The host's battle room shows the same button as
-  large as Select Map, directly over it with Select Map's edges
-  (`place_over`), centred down the space between the player rows and
-  Select Map. It reads "Mutators"; its text for automation counts the
-  room's list. Where that place meets a control, MORE MAPS…'s rule at the
+- **The battle room.** The host's battle room shows the same button over
+  Select Map with Select Map's edges, in the strip between the frames the
+  room's picture paints round the player rows and round Select Map, 4 frame
+  rows clear of each (`room_mutators_place`, `place_between_frames`), which
+  leaves it 16 rows high. It reads "Mutators"; its text for automation
+  counts the
+  room's list. Where that place meets a control, More maps…'s rule at the
   button's own size (`place_over_anchor`). Where that still meets a
   control, as in Total Mayhem's room, whose Random Map stands over Select
   Map and whose player rows start just under it, the free place nearest it
@@ -4899,7 +4909,7 @@ saves, recordings and network games are unaffected.
   is not already on a 3.1c gadget snaps to the nearest one within about 22
   points, unless an OA screen that shows has a pressable control under the
   point or no farther than that gadget: the finger then keeps its own point.
-  Mutators, MORE MAPS… and GET MAP take that finger by their reach only
+  Mutators, More maps… and GET MAP take that finger by their reach only
   when no gadget of the screen under them is nearer, its anchor included; a
   point inside a gadget stays that gadget's. A mouse still presses the
   drawn rectangle. The dispatcher drops the mouse events

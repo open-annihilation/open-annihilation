@@ -3,8 +3,9 @@
 
 // --check-mutator-room: Mutators for the host of a battle room hosted alone,
 // at 640x480 and 1280x720. The button is one of the room's own on and off
-// buttons, with no part of the kit, is as large as Select Map, stands over it
-// with its edges and meets no control of the room. In a room laid out afresh,
+// buttons, with no part of the kit, stands over Select Map with its
+// edges, clear of its frame and of the player table's, and meets no control
+// of the room. In a room laid out afresh,
 // as Total Mayhem's is, with a button over Select Map where its Random Map
 // stands, it stands at the free place nearest, meeting no control
 // (mutator-room-relaid-<w>x<h>.png), and returns over Select Map once the
@@ -435,25 +436,23 @@ void Runtime::check_mutator_room() {
                 std::to_string(map_window.x) + " to " +
                 std::to_string(map_window.x + map_window.width) + ")" + on
         );
-        require(
-            apart(button_window.width, map_window.width) <= slack &&
-                apart(button_window.height, map_window.height) <= slack,
-            "the button is not as large as Select Map" + on
+        // The last player row ends at 269 and the picture paints its table's
+        // frame down to 274; Select Map's frame begins 8 rows over it. The
+        // button stands between the frames, rows clear of both.
+        constexpr int32_t kTableFrameEnd = 274;
+        constexpr int32_t kMapFrame = 8;
+        constexpr int32_t kClearRows = 3;
+        const kit::Rect over_strip = to_window(9, kTableFrameEnd, 486, kClearRows);
+        const kit::Rect under_strip = to_window(
+            map_control->x, map_control->y - kMapFrame - kClearRows, map_control->width, kClearRows
         );
         require(
-            button_window.y + button_window.height <= map_window.y + 1,
-            "the button is not above Select Map" + on
+            button_window.y >= over_strip.y + over_strip.height - slack,
+            "the button touches the player table's frame" + on
         );
-        // The last player row ends at 269: the button sits centred between it
-        // and Select Map.
-        const kit::Rect rows_end = to_window(9, 269, 486, 1);
-        require(button_window.y >= rows_end.y, "the button left the space over Select Map" + on);
-        const int32_t above = button_window.y - rows_end.y;
-        const int32_t below = map_window.y - (button_window.y + button_window.height);
         require(
-            above > 0 && below > 0 && apart(above, below) <= slack + 1,
-            "the button is not centred over Select Map (" + std::to_string(above) + " above, " +
-                std::to_string(below) + " below)" + on
+            button_window.y + button_window.height <= under_strip.y + slack,
+            "the button touches Select Map's frame" + on
         );
         for (const mp::BattleRoomControl& control : room) {
             if (control.width <= 0 || control.height <= 0)
@@ -465,7 +464,7 @@ void Runtime::check_mutator_room() {
             );
         }
         std::cout << "mutator room check: " << size << " shows oa.mutators counting " << button.text
-                  << ", as large as Select Map and over it, meeting no room control" << std::endl;
+                  << ", over Select Map with its edges, clear of the painted frames" << std::endl;
 
         oa_layer().read_whole_window(true);
         renderer::Surface presented;

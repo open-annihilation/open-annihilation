@@ -87,7 +87,7 @@ In Total Annihilation you can open the Library from
   Brains ([Playing with brains](playing-with-brains.md)).
 
 The
-skirmish and battle room map lists have **MORE MAPS…** instead, which opens
+skirmish and battle room map lists have **More maps…** instead, which opens
 the map browser, and the battle room has **GET MAP**, which downloads the
 host's map without a detour ([map packs](maps/README.md)).
 
@@ -831,7 +831,7 @@ not work with that mod, "With {mod}: it stopped: {reason}" when the check
 itself stopped, "Not checked with {mod}", or "Checking with {mod}…" while
 a check runs. With no mod each reads "With No Mod: {summary}", "With No
 Mod: no effect", "With No Mod: {reason}", "With No Mod: it stopped:
-{reason}", "Not checked with No Mod", or "Checking with No Mod…". The
+{reason}", "Not checked yet", or "Checking with No Mod…". The
 summary is the counts, or "changes other game data" when it changed
 nothing the counts name, or "changes the map when a match starts" for a
 mutator that changes maps. **Needs** names another mutator: "{name}

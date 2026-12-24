@@ -2824,13 +2824,13 @@ if(OA_BUILD_PLATFORM)
       # The map browser over the skirmish map picker: the map pack check's two
       # packs in a player's folder of its own, every built-in registry off so
       # that nothing is fetched, and at 640x480, 1280x720, 1920x1080 and
-      # 2560x1440 MORE MAPS…, the browser's size class, columns and window,
+      # 2560x1440 More maps…, the browser's size class, columns and window,
       # its installed maps, its search, the clashing map greyed with its
       # reason, and Select moving SELMAP's selection. Then, as the run is one
       # nobody watches, a map pack posted as the download queue hands one
       # over waits in the inbox while the browser is closed and installs with
       # no prompt while it shows. Last it hosts a battle room alone on any
-      # free DirectPlay port and checks MORE MAPS… over the room's map
+      # free DirectPlay port and checks More maps… over the room's map
       # dialog. It leaves each size's frame in its folder for review. Each
       # run starts from a clean folder.
       set(oa_map_browser_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/map-browser")
@@ -7043,7 +7043,7 @@ endif()
 # oa-tool, which links it.
 add_subdirectory(src/totala/ui/frontend-multiplayer)
 add_subdirectory(src/ui/map-previews)
-# The map browser: MORE MAPS… over the map lists opens it on the OA layer.
+# The map browser: More maps… over the map lists opens it on the OA layer.
 add_subdirectory(src/ui/map-browser)
 # The mutator picker. This module is its model: order, prerequisites and options.
 add_subdirectory(src/ui/mutator-picker)

@@ -358,6 +358,26 @@ std::optional<PlaceRect> place_over(
     return button;
 }
 
+std::optional<PlaceRect> place_between_frames(
+    const PlaceRect& anchor,
+    std::span<const PlaceRect> others,
+    const PlaceRect& room,
+    const PaintedFrames& frames,
+    int32_t gap,
+    int32_t least_height
+) {
+    const int32_t last = last_above(anchor.y, anchor.x, anchor.x + anchor.width, others, room);
+    const int32_t top = last > room.y ? last + frames.under : room.y;
+    const int32_t space = anchor.y - frames.over - top;
+    const int32_t height = std::min(anchor.height, space - 2 * gap);
+    if (height < std::max(least_height, int32_t{1}))
+        return std::nullopt;
+    const PlaceRect button{anchor.x, top + (space - height) / 2, anchor.width, height};
+    if (!inside(button, room) || meets_any(button, others))
+        return std::nullopt;
+    return button;
+}
+
 std::optional<PlaceRect> place_nearest_free(
     const PlaceRect& wanted, std::span<const PlaceRect> others, const PlaceRect& room, int32_t gap
 ) {

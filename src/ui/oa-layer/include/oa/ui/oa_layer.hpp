@@ -162,7 +162,7 @@ struct LayerView {
 /// Maps a rectangle of the 640 by 480 frame to the OA layer's points through
 /// the picture's place in the window, the edges outward.
 ///
-/// MORE MAPS… and MUTATORS… place from this, and the button check measures
+/// More maps… and MUTATORS… place from this, and the button check measures
 /// with it.
 ///
 /// @param seen what the layer's screens are placed on

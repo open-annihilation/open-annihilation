@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Places Mutators against the skirmish setup, the campaign launch and the
-// battle room, and MORE MAPS…'s block, against those screens' own gadgets.
+// battle room, and More maps…'s block, against those screens' own gadgets.
 // The rectangles are the screens' own gadgets at 640 by 480. At one and a
 // half times the points per frame pixel, scaling the rectangles and the
 // block's sizes keeps the button under Difficulty and above "Set Difficulty".
@@ -415,6 +415,34 @@ void over_test() {
     check(!place::place_over(map, crowded, room, 2), "a short space over Select Map is refused");
 }
 
+void between_frames_test() {
+    const place::PlaceRect room = rect(0, 0, 640, 480);
+    const place::PlaceRect map = rect(327, 306, 120, 20);
+    const place::PaintedFrames frames{5, 8};
+    const std::vector<place::PlaceRect> others{
+        rect(9, 249, 486, 20),   // the last player row, its table's frame down to 274
+        rect(110, 308, 191, 13), // the map's name
+    };
+    const std::optional<place::PlaceRect> placed =
+        place::place_between_frames(map, others, room, frames, 4, 14);
+    check(placed.has_value(), "the strip between the frames holds the button");
+    check(placed->x == 327 && placed->width == 120, "it has Select Map's edges");
+    check(placed->y == 278, "4 rows are clear under the player table's frame");
+    check(placed->y + placed->height == 294, "4 rows are clear over Select Map's frame");
+
+    const std::vector<place::PlaceRect> roomy{rect(9, 200, 486, 20)};
+    const std::optional<place::PlaceRect> whole =
+        place::place_between_frames(map, roomy, room, frames, 4, 14);
+    check(whole.has_value() && whole->height == 20, "a tall strip gives Select Map's height");
+    check(whole->y == 251, "the button is centred down a tall strip");
+
+    const std::vector<place::PlaceRect> crowded{rect(9, 249, 486, 25)};
+    check(
+        !place::place_between_frames(map, crowded, room, frames, 4, 14),
+        "a strip too short for the least height is refused"
+    );
+}
+
 void focus_test() {
     const std::vector<place::PlaceRect> records{
         rect(476, 324, 120, 20),
@@ -715,6 +743,7 @@ int main() {
         column_test();
         middle_test();
         over_test();
+        between_frames_test();
         one_width_matches();
         two_button_row();
         nearest_free_room_test();

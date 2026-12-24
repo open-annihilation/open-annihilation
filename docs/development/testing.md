@@ -2441,12 +2441,12 @@ built-in player's difficulty. `native-mutator-button`
 (`--check-mutator-button`) and `native-mutator-room`
 (`--check-mutator-room`) check Mutators as one of the room's own on and
 off buttons on the skirmish setup, NEWGAME and the battle room: as large
-as its neighbour with the same edges (Previous Menu; on NEWGAME and Any
-Mission at the head of Difficulty's column; Select Map in the battle
-room), reading "Mutators", automation "Mutators · off" and "Mutators · N
+as Previous Menu in the strip right of the setup's title, and over Select
+Map with its edges in the battle room, clear of the frames the pictures
+paint, reading "Mutators", automation "Mutators · off" and "Mutators · N
 on", the lamp read from each frame (red with none on, green with some on
 and, in the battle room, blinking red while Visitor lacks one), the card
-the pointer shows on it, and, in the battle room, the button disabled
+the pointer shows on it, gone once the picker opens, and, in the battle room, the button disabled
 while the room's options are locked; in a battle room laid out as Total
 Mayhem's is, with a button over Select Map, the button meets no control and
 returns over Select Map once the controls do.

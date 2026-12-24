@@ -4,26 +4,25 @@
 // --check-mutator-button: Mutators on the skirmish setup and on NEWGAME, at
 // 640x480 and 1280x720. The button is one of the room's own on and off
 // buttons, with no part of the kit, in line with the room's own buttons:
-// on SKIRMISH as large as Previous Menu, its edges, centred between
-// Difficulty and Previous Menu in their column, and on NEWGAME as large as
-// Previous Menu, its edges, at the head of Difficulty's column between the
-// side bar and Set Difficulty. It reads "Mutators", and its text for
-// automation counts the set chosen: "Mutators · off", or "Mutators · 2 on";
-// with four chosen, the pointer resting on it shows its card, one line a
-// mutator and what a press does. Tab and
-// Down reach the button, a finger presses it by its reach, the pad's
-// badges leave it as it is, Return opens the
-// picker on the remembered set, USE THESE replaces the setup's set, Y opens
-// that set again, SELMAP keeps it, and START hands it to the match. A
-// scratch preferences file holds a remembered skirmish set (Gatehouse,
-// Gatehouse Keep) and campaign set (Fast Builders). The feed is the mutator
-// picker's check feed. Each size's frame is written as
-// mutator-button-skirmish-<w>x<h>.png and mutator-button-newgame-<w>x<h>.png,
-// with four chosen as mutator-button-skirmish-four-<w>x<h>.png and
+// in the strip right of the title, as large as Previous Menu and clear of
+// every frame the setup's picture paints: on SKIRMISH left of the Enhanced
+// Mode switch, on NEWGAME at the top of Previous Menu's column. It reads
+// "Mutators", and its text for automation counts the set chosen: "Mutators ·
+// off", or "Mutators · 2 on"; with four chosen, the pointer resting on it
+// shows its card, one line a mutator and what a press does, and no card comes
+// under the picker a press opens. Tab reaches the button, a finger presses it
+// by its reach, the pad's badges leave it as it is, Return opens the picker on
+// the remembered set, USE THESE replaces the setup's set, Y opens that set
+// again, SELMAP keeps it, and START hands it to the match. A scratch
+// preferences file holds a remembered skirmish set (Gatehouse, Gatehouse Keep)
+// and campaign set (Fast Builders). The feed is the mutator picker's check
+// feed. Each size's frame is written as mutator-button-skirmish-<w>x<h>.png
+// and mutator-button-newgame-<w>x<h>.png, with four chosen as
+// mutator-button-skirmish-four-<w>x<h>.png and
 // mutator-button-newgame-four-<w>x<h>.png, and with the card open as
-// mutator-button-<screen>-card-<w>x<h>.png. The last step starts a
-// skirmish with nothing chosen and logs that V02 was handed an empty set.
-// Each frame's lamp is read back: red with none chosen, green with four.
+// mutator-button-<screen>-card-<w>x<h>.png. The last step starts a skirmish
+// with nothing chosen and logs that V02 was handed an empty set. Each frame's
+// lamp is read back: red with none chosen, green with four.
 
 #include "brain_seats_room.hpp"
 #include "oa_layer.hpp"
@@ -87,6 +86,27 @@ struct CheckWindow {
 
 /// The windows, in the order the check opens them.
 constexpr CheckWindow kWindows[] = {{640, 480}, {1280, 720}};
+
+/// How a screen names the parts of its open card.
+constexpr std::string_view tip_prefix = "battleroom.tip";
+/// How the names automation is told of an open card's lines begin.
+constexpr std::string_view tip_line_prefix = "oa.battleroom.tip.line.";
+/// The most frame pixels a setup's picture paints a frame past its gadget:
+/// the side pictures' on NEWGAME.
+constexpr int32_t painted_frame = 12;
+
+/// Grows a gadget's rectangle by the frame painted round it.
+///
+/// @param gadget the gadget, in frame pixels
+/// @return the rectangle with its frame
+kit::Rect with_painted_frame(const kit::Rect& gadget) noexcept {
+    return {
+        gadget.x - painted_frame,
+        gadget.y - painted_frame,
+        gadget.width + 2 * painted_frame,
+        gadget.height + 2 * painted_frame
+    };
+}
 
 /// Stops the check.
 ///
@@ -380,8 +400,8 @@ void Runtime::check_mutator_button() {
         std::size_t rows = 0;
         bool change = false;
         for (const AutomationControl& control : controls_of()) {
-            constexpr std::string_view prefix = "oa.battleroom.tip.line.";
-            if (control.name.compare(0, prefix.size(), prefix) != 0 || !control.visible)
+            if (control.name.compare(0, tip_line_prefix.size(), tip_line_prefix) != 0 ||
+                !control.visible)
                 continue;
             if (control.text.find(": ") != std::string::npos &&
                 std::isdigit(static_cast<unsigned char>(control.text.front())) != 0)
@@ -404,6 +424,33 @@ void Runtime::check_mutator_button() {
         write_png(fs::path(picture), card_frame);
         std::cout << "mutator button check: the card names the " << count << " mutators on; wrote "
                   << picture << "\n";
+        // The pointer comes back and presses before the card is due. The
+        // picker opens, the pointer rests where it was, and no card may come
+        // under the picker.
+        pointer_at({0, 0}, SDL_EVENT_MOUSE_MOTION, 0);
+        frames(2);
+        pointer_at(rest, SDL_EVENT_MOUSE_MOTION, 0);
+        frames(1);
+        pointer_at(rest, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT);
+        pointer_at(rest, SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT);
+        frames(1);
+        SDL_Delay(450);
+        frames(4);
+        require(
+            oa_layer().find(picker::screen_name) != nullptr, "the picker is not over the card" + on
+        );
+        // The controls under a window are not told to automation, so the card is
+        // looked for in what the button's own screen draws.
+        const LayerScreen* under = oa_layer().find("mutators-button");
+        require(under != nullptr, "the button left the layer under the picker" + on);
+        const kit::DisplayList drawn = under->display_list();
+        for (const kit::Control& control : drawn.controls)
+            require(
+                control.name.compare(0, tip_prefix.size(), tip_prefix) != 0,
+                "the button's card comes under the picker" + on
+            );
+        oa_layer().close(oa_layer().find(picker::screen_name));
+        std::cout << "mutator button check: no card comes under the picker" << on << "\n";
         pointer_at({0, 0}, SDL_EVENT_MOUSE_MOTION, 0);
         frames(2);
     };
@@ -603,30 +650,22 @@ void Runtime::check_mutator_button() {
         const kit::Rect picture{
             seen.picture.x, seen.picture.y, seen.picture.width, seen.picture.height
         };
-        // As large as Previous Menu, its left and right edges, centred
-        // between Difficulty and Previous Menu.
+        // As large as Previous Menu, in the strip right of the title: left of
+        // the rules column, whose head is the Enhanced Mode switch's.
         const int32_t slack = percent / 50 + 1;
-        require(
-            apart(button_window.x, previous_window.x) <= slack &&
-                apart(
-                    button_window.x + button_window.width, previous_window.x + previous_window.width
-                ) <= slack,
-            "the button's edges are not Previous Menu's (" + std::to_string(button_window.x) +
-                " to " + std::to_string(button_window.x + button_window.width) + ", not " +
-                std::to_string(previous_window.x) + " to " +
-                std::to_string(previous_window.x + previous_window.width) + ")" + on
-        );
         require(
             apart(button_window.width, previous_window.width) <= slack &&
                 apart(button_window.height, previous_window.height) <= slack,
             "the button is not as large as Previous Menu" + on
         );
-        const int32_t above = button_window.y - (anchor_window.y + anchor_window.height);
-        const int32_t below = previous_window.y - (button_window.y + button_window.height);
         require(
-            above > 0 && below > 0 && apart(above, below) <= slack,
-            "the button is not centred between Difficulty and Previous Menu (" +
-                std::to_string(above) + " above, " + std::to_string(below) + " below)" + on
+            button_window.x + button_window.width < previous_window.x,
+            "the button is not left of the rules column" + on
+        );
+        const std::optional<AutomationControl> enhanced = named("oa.enhanced-mode");
+        require(
+            enhanced && apart(window_rect(*enhanced).y, button_window.y) <= slack,
+            "the button is not on the Enhanced Mode switch's row" + on
         );
         require(inside_window(button_window, picture), "the button leaves the frame" + on);
         const auto& gadgets = resources_.layout.gadgets;
@@ -640,13 +679,16 @@ void Runtime::check_mutator_button() {
                 static_cast<int32_t>(common.width),
                 static_cast<int32_t>(common.height)
             };
-            const kit::Rect gadget_window = kit::to_canvas(frame_to_points(seen, frame), percent);
             require(
-                !overlaps(button_window, gadget_window), "the button meets " + common.name + on
+                !overlaps(
+                    button_window,
+                    kit::to_canvas(frame_to_points(seen, with_painted_frame(frame)), percent)
+                ),
+                "the button meets " + common.name + " or the frame painted round it" + on
             );
         }
         std::cout << "mutator button check: SKIRMISH shows Mutators as large as Previous Menu, "
-                     "centred above it in Difficulty's column"
+                     "left of Enhanced Mode and clear of every painted frame"
                   << on << "\n";
 
         oa_layer().read_whole_window(true);
@@ -773,35 +815,6 @@ void Runtime::check_mutator_button() {
             "a finger just left of Mutators stepped Difficulty" + on
         );
         close_picker();
-        // A finger on each row between Difficulty and the button presses the
-        // nearer of the two, and never neither. Each tap stands alone, not
-        // the second of a double tap.
-        const int32_t anchor_last = anchor_window.y + anchor_window.height - 1;
-        const int32_t gap_column =
-            std::min(button_window.x + button_window.width, anchor_window.x + anchor_window.width) -
-            3;
-        require(
-            button_window.y > anchor_last + 1 &&
-                gap_column >= std::max(button_window.x, anchor_window.x),
-            "no gap lies between Difficulty and Mutators" + on
-        );
-        for (int32_t row = anchor_last + 1; row < button_window.y; ++row) {
-            const int32_t to_anchor = row - anchor_last;
-            const int32_t to_button = button_window.y - row;
-            const std::string where =
-                "a finger on the gap's row " + std::to_string(to_anchor) + " under Difficulty";
-            touch_state().dispatch.last_tap_ns = 0;
-            const uint32_t row_before = preferences_.difficulty;
-            finger_at({gap_column, row});
-            const bool stepped = preferences_.difficulty != row_before;
-            const bool opened = picker_open();
-            require(stepped || opened, where + " pressed nothing" + on);
-            require(!stepped || !opened, where + " pressed both" + on);
-            require(to_anchor >= to_button || stepped, where + " did not step Difficulty" + on);
-            require(to_button >= to_anchor || opened, where + " did not open the picker" + on);
-            if (opened)
-                close_picker();
-        }
         touch_state().dispatch.accept_unregistered_touch = unregistered;
 
         // With the pad's badges showing, the button stays one of the
@@ -848,8 +861,12 @@ void Runtime::check_mutator_button() {
         frames(1);
         press_key(SDLK_DOWN, SDL_SCANCODE_DOWN, SDL_KMOD_NONE);
         frames(1);
-        require(button_focused(), "Down from Difficulty did not focus oa.mutators" + on);
-        std::cout << "mutator button check: Down from Difficulty focuses oa.mutators" << on << "\n";
+        require(!button_focused(), "Down from Difficulty left the column for oa.mutators" + on);
+        set_frontend_focus(select_map);
+        frames(1);
+        press_key(SDLK_TAB, SDL_SCANCODE_TAB, SDL_KMOD_NONE);
+        frames(1);
+        require(button_focused(), "Tab from SelectMap did not focus oa.mutators again" + on);
 
         press_key(SDLK_RETURN, SDL_SCANCODE_RETURN, SDL_KMOD_NONE);
         frames(1);
@@ -989,37 +1006,30 @@ void Runtime::check_mutator_button() {
         const LayerView campaign_seen = oa_layer().view();
         const auto campaign_origin = panel_origin();
         const int32_t campaign_percent = std::max(campaign_seen.scale_percent, int32_t{100});
-        const auto campaign_points_of = [&](const gui::CommonFields& common) {
+        const auto campaign_points_of = [&](const gui::CommonFields& common, bool painted) {
             const kit::Rect frame{
                 static_cast<int32_t>(campaign_origin.x) + common.x,
                 static_cast<int32_t>(campaign_origin.y) + common.y,
                 static_cast<int32_t>(common.width),
                 static_cast<int32_t>(common.height)
             };
-            return frame_to_points(campaign_seen, frame);
+            return frame_to_points(campaign_seen, painted ? with_painted_frame(frame) : frame);
         };
-        const auto campaign_window_of = [&](const gui::CommonFields& common) {
-            return kit::to_canvas(campaign_points_of(common), campaign_percent);
+        const auto campaign_window_of = [&](const gui::CommonFields& common, bool painted = true) {
+            return kit::to_canvas(campaign_points_of(common, painted), campaign_percent);
         };
-        const int32_t arm_index = gadget_index("Arm");
-        const int32_t core_index = gadget_index("Core");
-        const int32_t level_index = gadget_index("Difficulty");
         const int32_t back_index = gadget_index("PrevMenu");
-        require(
-            arm_index > 0 && core_index > 0 && level_index > 0 && back_index > 0,
-            "NEWGAME has no Arm, Core, Difficulty and PrevMenu" + on
-        );
+        require(back_index > 0, "NEWGAME has no PrevMenu" + on);
         const auto campaign_gadget_window = [&](int32_t index) {
             return campaign_window_of(
-                resources_.layout.gadgets[static_cast<std::size_t>(index)].common
+                resources_.layout.gadgets[static_cast<std::size_t>(index)].common, false
             );
         };
-        const kit::Rect level_window = campaign_gadget_window(level_index);
         const kit::Rect back_window = campaign_gadget_window(back_index);
         const kit::Rect campaign_button_window = window_rect(campaign_button);
         const int32_t campaign_slack = campaign_percent / 50 + 1;
-        // At the head of Difficulty's column, in line with the buttons
-        // there: as large as Previous Menu, its left and right edges.
+        // At the top of Previous Menu's column, right of the title: as large
+        // as Previous Menu, its left and right edges.
         require(
             apart(campaign_button_window.x, back_window.x) <= campaign_slack &&
                 apart(
@@ -1033,43 +1043,17 @@ void Runtime::check_mutator_button() {
                 std::to_string(back_window.x) + " to " +
                 std::to_string(back_window.x + back_window.width) + ")" + on
         );
-        // Over Set Difficulty, the label just over Difficulty, and under
-        // the side bar, centred down the space between them.
-        int32_t label_top = level_window.y;
-        for (std::size_t index = 1; index < resources_.layout.gadgets.size(); ++index) {
-            const kit::Rect other = campaign_window_of(resources_.layout.gadgets[index].common);
-            const int32_t bottom = other.y + other.height;
-            if (other.width > 0 && other.height > 0 &&
-                other.x < level_window.x + level_window.width &&
-                level_window.x < other.x + other.width && bottom <= level_window.y &&
-                level_window.y - bottom < back_window.height)
-                label_top = std::min(label_top, other.y);
-        }
-        require(label_top < level_window.y, "NEWGAME has no label over Difficulty" + on);
-        const kit::Rect core_window = campaign_gadget_window(core_index);
-        const kit::Rect arm_window = campaign_gadget_window(arm_index);
-        const int32_t bar_bottom =
-            std::max(arm_window.y + arm_window.height, core_window.y + core_window.height);
-        const int32_t under = campaign_button_window.y - bar_bottom;
-        const int32_t over = label_top - (campaign_button_window.y + campaign_button_window.height);
-        require(
-            under > 0 && over > 0 && apart(under, over) <= campaign_slack + 1,
-            "NEWGAME's button is not centred between the side bar and Set Difficulty (" +
-                std::to_string(under) + " under the bar, " + std::to_string(over) +
-                " over the label)" + on
-        );
         for (std::size_t index = 1; index < resources_.layout.gadgets.size(); ++index) {
             const gui::CommonFields& common = resources_.layout.gadgets[index].common;
             if (common.width <= 0 || common.height <= 0)
                 continue;
-            const kit::Rect gadget_window = campaign_window_of(common);
             require(
-                !overlaps(campaign_button_window, gadget_window),
-                "NEWGAME's button meets " + common.name + on
+                !overlaps(campaign_button_window, campaign_window_of(common)),
+                "NEWGAME's button meets " + common.name + " or the frame painted round it" + on
             );
         }
         std::cout << "mutator button check: NEWGAME shows Mutators as large as Previous Menu, at "
-                     "the head of Difficulty's column"
+                     "the top of its column and clear of every painted frame"
                   << on << "\n";
 
         oa_layer().read_whole_window(true);

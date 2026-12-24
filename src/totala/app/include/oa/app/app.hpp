@@ -976,7 +976,7 @@ struct Options {
     bool check_map_packs = false;
     // Writes the map pack check's two packs into the player's own folder,
     // with every built-in registry off, and at four window sizes opens
-    // SELMAP's MORE MAPS… and requires the map browser's size class,
+    // SELMAP's More maps… and requires the map browser's size class,
     // columns and window, its installed maps, its search, the clashing map
     // greyed with its reason, and Select moving SELMAP's selection.
     bool check_map_browser = false;
