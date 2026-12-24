@@ -1039,9 +1039,9 @@ void check_a_model_at_a_freed_address() {
 }
 
 /// The longest picture a pack's model may show does not fit the atlas a match
-/// starts with beside the ground, so the atlas grows for it. Of more such
-/// pictures than the largest atlas holds, the ones it has no room for are left
-/// out, and the frame is drawn with the others.
+/// starts with beside the ground, so the atlas grows for it. More such pictures
+/// than the largest atlas holds are packed at half their edges, and every face
+/// is drawn.
 void check_the_longest_pack_pictures() {
     const Claims claims;
     constexpr uint32_t edge = 2044;
@@ -1068,12 +1068,12 @@ void check_the_longest_pack_pictures() {
     crowded.keeps_scene = true;
     crowded.add_faces(pictures);
     OA_CHECK(crowded.build());
-    const std::size_t drawn = crowded.unit_vertices().size();
-    OA_CHECK(drawn > 2 * face_vertices && drawn < 6 * face_vertices);
-    // The next frame knows which were left out, and packs nothing again.
+    OA_CHECK(crowded.stage.scene.coarseness == 1);
+    OA_CHECK(crowded.unit_vertices().size() == 6 * face_vertices);
+    // The next frame keeps the smaller pictures, and packs nothing again.
     const uint64_t packed = crowded.stage.scene.texture_revision;
     OA_CHECK(crowded.build());
-    OA_CHECK(crowded.unit_vertices().size() == drawn);
+    OA_CHECK(crowded.unit_vertices().size() == 6 * face_vertices);
     OA_CHECK(crowded.stage.scene.texture_revision == packed);
 }
 

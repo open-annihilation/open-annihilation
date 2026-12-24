@@ -1964,6 +1964,26 @@ void pictures_beyond_atlas() {
         OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
     OA_CHECK(scene.coarseness == 1 && scene.texture_revision == revision);
 
+    // The first rest after a move tries it, and is refused. The next rest
+    // does not empty the atlas to try again, until the refusal is old.
+    const auto move_and_rest = [&crowded, &scene](float across) {
+        crowded.inputs.clip_projection[3] = across;
+        for (int frame = 0; frame <= settling; ++frame)
+            OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
+        OA_CHECK(!scene.out_of_room && scene.coarseness == 1);
+    };
+    const float across = crowded.inputs.clip_projection[3];
+    move_and_rest(across + 0.125F);
+    const auto refused = scene.texture_revision;
+    OA_CHECK(refused != revision);
+    move_and_rest(across);
+    OA_CHECK(scene.texture_revision == refused);
+    OA_CHECK(scene.finer_wait_frames > 1);
+    scene.finer_wait_frames = 1;
+    OA_CHECK(live::build(crowded.inputs, scene, crowded.error));
+    OA_CHECK(scene.coarseness == 1 && scene.texture_revision != refused);
+
+    // A frame that draws far less does not wait.
     crowded.draws.sprites.resize(1);
     crowded.inputs.clip_projection[3] = 0.25F;
     OA_CHECK(live::build(crowded.inputs, scene, crowded.error));

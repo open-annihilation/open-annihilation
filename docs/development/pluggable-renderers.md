@@ -605,7 +605,9 @@ large map, the ground is drawn from every second, fourth or eighth height
 sample when its triangles would pass the frame's limit. A frame whose units,
 scenery, shadows and effects alone are more than the atlas holds packs them at
 half their edges, or a quarter, over the same places, and at full size again
-once the camera has moved and come to rest where they fit. A frame that still
+once the camera has moved and come to rest where they fit. A size refused to a
+camera at rest is not tried again for about a minute, unless the view then draws
+a quarter less, since trying it is a pause the player sees. A frame that still
 needs more room than the renderer has goes back to the last camera drawn, so a
 turn or a zoom stops there, and the game says so once with the reason; only a
 failure of the card puts the classic view back.

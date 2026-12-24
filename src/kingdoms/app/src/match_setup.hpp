@@ -2121,8 +2121,8 @@ void aim_turned_view(Setup& state, bool drawing);
 [[nodiscard]] bool draw_turned_view(Setup& state, GroundPicture& picture);
 
 /// Places one of every unit type about the middle of the view, turns the view
-/// all the way round at three tilts and draws every frame, for a check. The report says how many frames did not show the angle and the
-/// zoom asked for.
+/// all the way round at three tilts and draws every frame, for a check. The
+/// report says how many frames did not show the angle and the zoom asked for.
 ///
 /// @param[in,out] state the match, its last frame drawn
 /// @param[in,out] picture takes the pictures

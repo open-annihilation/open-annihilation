@@ -128,6 +128,10 @@ constexpr uint32_t camera_settle_frames = 10;
 /// The most times a frame halves its pictures' edges for room
 /// (Scene::coarseness): the largest effect is then a few texels.
 constexpr uint32_t coarsest_pictures = 4;
+/// The frames a picture size refused to a camera at rest is remembered for
+/// (Scene::finer_wait_frames): about a minute. Trying it builds the frame
+/// several times over, which a player sees as a pause.
+constexpr uint32_t refused_size_frames = 3600;
 
 /// A frame that needs more room than the renderer has: a camera that drew
 /// can still draw.
@@ -7808,9 +7812,10 @@ std::optional<AtlasRect> installed_face(
 /// that may not pack stops at a picture not yet packed (Unpacked).
 ///
 /// The faces have no other picture to show, so one that finds no room has
-/// the frame tried again in an emptied atlas, as a shipped material does. One
-/// that finds none at the last attempt (Scene::last_attempt) is left out, and
-/// is not asked for again until the atlas is next emptied.
+/// the frame tried again in an emptied atlas, and then with smaller pictures
+/// (Scene::coarseness), as a shipped material does. One that finds none at the
+/// last attempt (Scene::last_attempt) is left out, and is not asked for again
+/// until the atlas is next emptied.
 ///
 /// @param in the frame
 /// @param[in,out] pass the models pass
@@ -7818,8 +7823,8 @@ std::optional<AtlasRect> installed_face(
 /// @param picture the pack's picture
 /// @param team the team colour it draws with
 /// @return the picture's place, or nothing for a picture without texels or
-///     one the largest atlas has no room for, whose faces are not drawn
-/// @throws AtlasFull when an emptied atlas may have room for the picture
+///     one the smallest pictures leave no room for, whose faces are not drawn
+/// @throws AtlasFull when an emptied atlas, or smaller pictures, may have room
 std::optional<AtlasRect> own_picture_place(
     const Inputs& in,
     Pass& pass,
@@ -7846,7 +7851,7 @@ std::optional<AtlasRect> own_picture_place(
         const bool left_out = pass.scene.installed_faces.contains(digest);
         place = replacement_material(pass, width, height, texels, digest, alpha);
         if (!place && !left_out && !pass.scene.last_attempt)
-            throw AtlasFull(height);
+            throw AtlasFull(packed_edge(pass.scene, height));
     }
     materials.own_pictures.emplace(key, place);
     return place;
@@ -10389,7 +10394,7 @@ packed_material(const Inputs& in, Pass& pass, const present::scene::PackedPictur
         digest
     );
     // The sprite has no other picture to show: the frame makes room for it.
-    if (!place && !left_out && !(scene.last_attempt && scene.coarseness == coarsest_pictures))
+    if (!place && !left_out && !scene.last_attempt)
         throw AtlasFull(packed_edge(scene, static_cast<uint32_t>(picture.height)));
     return place;
 }
@@ -12958,11 +12963,17 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         constexpr uint64_t atlas_area = uint64_t{maximum_atlas_edge} * maximum_atlas_edge;
         // A camera at rest tries its reduced pictures at twice their edges.
         // While it moves it keeps them, so that they do not change with
-        // every frame, and it asks once each time it comes to rest.
+        // every frame, and it asks at most once each time it comes to rest.
+        // A size refused at rest is not asked for again for a while, unless
+        // the last frame drew a quarter less than the one refused.
         if (camera_moved)
             scene.finer_refused = false;
+        if (scene.finer_wait_frames != 0)
+            --scene.finer_wait_frames;
+        const uint64_t last_draws = uint64_t{scene.model_count} + scene.sprite_count;
         const bool finer =
-            scene.coarseness != 0 && scene.camera_settling_frames == 0 && !scene.finer_refused;
+            scene.coarseness != 0 && scene.camera_settling_frames == 0 && !scene.finer_refused &&
+            (scene.finer_wait_frames == 0 || last_draws * 4 < scene.finer_refused_draws * 3);
         if (finer) {
             --scene.coarseness;
             scene.material_area *= 4;
@@ -12972,6 +12983,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
             scene.ground_ahead.active = false;
             empty_atlas(scene);
         }
+        const uint32_t first_coarseness = scene.coarseness;
         uint64_t starting_room = atlas_area - std::min(atlas_area, material_room(scene));
         bench_timers::Span surveying(bench_timers::Stage::survey);
         std::vector<TileDemand> measured_demand;
@@ -13011,7 +13023,7 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
         bool widen = true;
         bool contained_ground_retried = false;
         for (uint32_t attempt = 0; attempt < attempts;) {
-            scene.last_attempt = attempt + 1 == attempts;
+            scene.last_attempt = attempt + 1 == attempts && scene.coarseness == coarsest_pictures;
             // The ground listed from a kept ground stays at the head of the
             // vertices for a frame that lists the same (run_passes).
             if (scene.listed_ground_revision != 0)
@@ -13227,6 +13239,12 @@ bool build(const Inputs& supplied, Scene& scene, std::string& error) {
                 emptied = true;
                 empty_atlas(scene);
             }
+        }
+        if (finer) {
+            const bool refused = scene.coarseness != first_coarseness;
+            scene.finer_wait_frames = refused ? refused_size_frames : 0;
+            scene.finer_refused_draws =
+                refused ? uint64_t{scene.model_count} + scene.sprite_count : 0;
         }
         grow_frame_rows(scene);
         card_ground(scene);

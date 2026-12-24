@@ -640,8 +640,9 @@ struct Scene {
     uint32_t next_x{};
     uint32_t next_y{};
     uint32_t row_height{};
-    /// The frame is not tried again in an emptied atlas: a picture of a pack's
-    /// model that finds no room now is left out, instead of asking for one.
+    /// The frame is tried again neither in an emptied atlas nor with smaller
+    /// pictures: a picture of a pack's that finds no room now is left out,
+    /// instead of asking for one.
     bool last_attempt{};
     /// How many times the pictures' edges are halved in the atlas: none while
     /// a frame's pictures fit at their own size beside the smallest ground.
@@ -651,6 +652,13 @@ struct Scene {
     /// The pictures do not fit at twice their edges, or have not been tried
     /// since the camera last moved and came to rest.
     bool finer_refused{};
+    /// The frames before a camera at rest tries twice the edges again, since
+    /// it was last refused them there: none once they fit. A frame that draws
+    /// far less than the refused one does not wait.
+    uint32_t finer_wait_frames{};
+    /// The models and sprites the frame drew when a camera at rest was last
+    /// refused twice the edges.
+    uint64_t finer_refused_draws{};
     /// Rows at the atlas's foot kept for the materials that change from
     /// frame to frame, unit shadows and colored effects: packed
     /// afresh each frame, they never fill the rows the ground and the other
