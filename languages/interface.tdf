@@ -17733,14 +17733,6 @@
 	it={filter} ({count});
 	}
 
-[{from} → {to}]
-	{
-	de={from} → {to};
-	fr={from} → {to};
-	es={from} → {to};
-	it={from} → {to};
-	}
-
 [{from} → {to} same]
 	{
 	de={from} → {to} gleich;
@@ -18315,14 +18307,6 @@
 	fr={name} {version};
 	es={name} {version};
 	it={name} {version};
-	}
-
-[{name} {version} · revision {from} → {to}]
-	{
-	de={name} {version} · Revision {from} → {to};
-	fr={name} {version} · révision {from} → {to};
-	es={name} {version} · revisión {from} → {to};
-	it={name} {version} · revisione {from} → {to};
 	}
 
 [{name} · rules changed]

@@ -420,7 +420,7 @@ void check_frame(
     OA_CHECK(listed != nullptr);
     if (listed != nullptr) {
         const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
-        const int32_t list_width = compact ? window.x - metrics.edge - 2 * metrics.padding
+        const int32_t list_width = compact ? window.x - 2 * (metrics.edge + metrics.window_padding)
                                    : frame.size_class == kit::SizeClass::large
                                        ? picker::large_list_width
                                        : picker::regular_list_width;
@@ -536,6 +536,65 @@ void check_frame(
     }
 }
 
+/// Checks the spaces and widths the picker shares with Settings: the panes
+/// stand clear of the header and the footer, a control starts at the column
+/// its label does, a switch's track too, the drop-down and the slider are
+/// Settings' drop-down's width, and the buttons are as tall as Settings'.
+///
+/// @param model the picker
+/// @param where the case
+/// @param frame the frame
+void check_settings_spaces(
+    const picker::Picker& model, const std::string& where, const kit::Frame& frame
+) {
+    const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
+    const bool compact = frame.size_class == kit::SizeClass::compact;
+    const int32_t header = compact ? metrics.header_height : metrics.window_header_height;
+    picker::ScreenState state;
+    state.details_page = compact;
+    const kit::DisplayList details = laid_out(model, state, frame);
+    const kit::DisplayList list = laid_out(model, {}, frame);
+    const kit::Control* rows = find_named(list, picker::name_list);
+    const kit::Control* use = find_named(list, picker::name_use);
+    OA_CHECK(rows != nullptr && use != nullptr);
+    if (rows != nullptr && use != nullptr) {
+        OA_CHECK(rows->rect.y >= metrics.edge + header + 1 + metrics.space);
+        OA_CHECK(rows->rect.x == metrics.edge + metrics.window_padding);
+        OA_CHECK(rows->rect.y + rows->rect.height + metrics.space < use->rect.y);
+        OA_CHECK(use->rect.height == metrics.control_height);
+        OA_CHECK(use->rect.width >= 2 * metrics.control_height);
+    }
+    const kit::Control* name = find_named(details, picker::name_brain);
+    OA_CHECK(name != nullptr);
+    if (name == nullptr)
+        return;
+    const int32_t left = name->clip.x;
+    for (const std::string_view named :
+         {std::string_view("brains.option.signal"),
+          std::string_view("brains.option.hold"),
+          std::string_view("brains.option.focus"),
+          std::string_view("brains.option.aggression"),
+          picker::name_level,
+          picker::name_every_seat}) {
+        const kit::Control* control = find_named(details, named);
+        OA_CHECK(control != nullptr);
+        if (control == nullptr)
+            continue;
+        const kit::Rect drawn = control->kind == kit::ControlKind::toggle
+                                    ? kit::switch_track(control->rect)
+                                    : control->rect;
+        if (drawn.x != left)
+            std::fprintf(
+                stderr, "%s: %s starts at %d\n", where.c_str(), control->name.c_str(), drawn.x
+            );
+        OA_CHECK(drawn.x == left);
+        if (control->kind == kit::ControlKind::choice || control->kind == kit::ControlKind::slider)
+            OA_CHECK(control->rect.width <= metrics.choice_width);
+        if (control->kind != kit::ControlKind::slider)
+            OA_CHECK(control->rect.height == metrics.control_height);
+    }
+}
+
 /// Checks the open drop-down: its items stay in the window and are not in
 /// the meeting check.
 ///
@@ -645,6 +704,7 @@ int main() {
         check_frame(french, std::string(size.name) + " fr", size.frame, size.window, true);
         check_frame(german, std::string(size.name) + " de", size.frame, size.window, false);
         check_menu(model, size.name, size.frame, size.window);
+        check_settings_spaces(model, size.name, size.frame);
         check_states(size.name, size.frame, size.window);
     }
     return oa::test::check_exit_status();

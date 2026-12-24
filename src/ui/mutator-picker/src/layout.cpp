@@ -11,6 +11,7 @@
 #include "internal.hpp"
 #include "screen_controls.hpp"
 
+#include "oa/ui/mutator_picker/picker_window.hpp"
 #include "oa/ui/kit/artless.hpp"
 #include "oa/ui/kit/chrome.hpp"
 #include "oa/ui/kit/components.hpp"
@@ -43,24 +44,6 @@ enum class RowPaint : uint8_t {
     both,     ///< the items and the controls
     controls, ///< the controls, on the well
     items,    ///< the items, with no control
-};
-
-/// The window's rows and columns at a size class.
-struct Window {
-    int32_t width{};          ///< the window's width, in points
-    int32_t height{};         ///< the window's height, in points
-    int32_t padding{};        ///< Kit 2's window padding, as Settings keeps it
-    int32_t left{};           ///< the content's left column
-    int32_t right{};          ///< the column after the content's last
-    int32_t header_height{};  ///< the header's band: Kit 2's window header, Compact's at Compact
-    int32_t body_top{};       ///< the first row under the header's rule
-    int32_t footer_rule{};    ///< the row of the line over the footer
-    int32_t footer_top{};     ///< the footer's first row
-    int32_t footer_height{};  ///< the footer's rows under its line: Kit 2's window footer
-    int32_t button_top{};     ///< the footer's buttons' top row
-    int32_t control_height{}; ///< Kit 2's control height: the buttons, the fields and the strips
-    int32_t gap{};            ///< the rows between stacked parts
-    int32_t bottom_gap{};     ///< the rows between the panes and the footer's rule: a space
 };
 
 /// One item of an open drop-down.
@@ -100,37 +83,6 @@ struct Building {
     int32_t number_width{0};                  ///< the On number column for this layout
     int32_t row_switch_width{0};              ///< every row switch, one column
 };
-
-/// Returns the window's rows and columns for a frame, in the sizes Settings
-/// gives its window: Kit 2's window header at Regular and Large and
-/// Compact's band at Compact, Kit 2's window padding, and Kit 2's window
-/// footer with its controls in the middle. Stacked parts sit a space apart
-/// at Compact and Kit 2's row gap apart at Regular and Large, as the
-/// Library's do.
-///
-/// @param frame the frame
-/// @return the window
-Window window_of(const kit::Frame& frame) {
-    const kit::Metrics& metrics = kit::metrics_of(frame.size_class);
-    const bool compact = frame.size_class == kit::SizeClass::compact;
-    const kit::Point size = window_size(frame);
-    Window window;
-    window.width = size.x;
-    window.height = size.y;
-    window.padding = metrics.window_padding;
-    window.left = metrics.edge + window.padding;
-    window.right = size.x - metrics.edge - window.padding;
-    window.header_height = compact ? metrics.header_height : metrics.window_header_height;
-    window.body_top = metrics.edge + window.header_height + 1;
-    window.control_height = metrics.control_height;
-    window.footer_height = metrics.window_footer_height;
-    window.footer_rule = size.y - metrics.edge - window.footer_height - 1;
-    window.footer_top = window.footer_rule + 1;
-    window.button_top = window.footer_top + (window.footer_height - window.control_height) / 2;
-    window.gap = compact ? metrics.space : metrics.row_gap;
-    window.bottom_gap = metrics.space;
-    return window;
-}
 
 /// Returns a name no control has yet, the name itself or with "-2", "-3" and
 /// so on after it, and records it.
@@ -373,17 +325,13 @@ void add_mutator_badge(
         building.list.items.back().clip = clip;
 }
 
-/// Returns a button's width as Settings sizes its buttons (Cancel, OK):
-/// its caption in the regular font with two spaces either side, and at
-/// least twice the control height.
+/// Returns a button's width as Settings sizes its buttons (picker_button_width).
 ///
 /// @param building the layout
 /// @param caption the words, already looked up
 /// @return the width, in points
 int32_t button_span(const Building& building, std::string_view caption) {
-    const kit::Metrics& metrics = *building.metrics;
-    const int32_t words = kit::text_width(*building.fonts, kit::FontRole::regular, caption);
-    return std::max(words + 4 * metrics.space, 2 * metrics.control_height);
+    return picker_button_width(*building.fonts, *building.metrics, caption);
 }
 
 /// The columns Settings keeps between two buttons side by side: two spaces.
@@ -709,7 +657,7 @@ kit::Control* find_control(Building& building, kit::ControlId id) {
 ///
 /// @param[in,out] building the layout
 /// @param window the window
-void add_header(Building& building, const Window& window) {
+void add_header(Building& building, const PickerWindow& window) {
     const kit::Metrics& compact = kit::compact_metrics;
     const library::TextHooks& hooks = building.picker->inputs.text;
     const int32_t tracking = compact.heading_tracking;
@@ -769,7 +717,7 @@ void add_header(Building& building, const Window& window) {
 ///
 /// @param[in,out] building the layout
 /// @param window the window
-void add_close_mark(Building& building, const Window& window) {
+void add_close_mark(Building& building, const PickerWindow& window) {
     const kit::Metrics& compact = kit::compact_metrics;
     const int32_t side = compact.button_height;
     const kit::Rect rect{
@@ -856,7 +804,9 @@ void add_filter_pill(
 /// @param[in,out] building the layout
 /// @param window the window
 /// @param tags the tags the model shows, in its order
-void add_filters(Building& building, const Window& window, const std::vector<std::string>& tags) {
+void add_filters(
+    Building& building, const PickerWindow& window, const std::vector<std::string>& tags
+) {
     const kit::Metrics& metrics = *building.metrics;
     const library::TextHooks& hooks = building.picker->inputs.text;
     const bool compact = building.size_class == kit::SizeClass::compact;
@@ -1998,11 +1948,7 @@ DetailsPlan plan_details(
                     option.captions.push_back(std::move(caption));
                 }
                 if (!option.captions.empty())
-                    option.control_w = std::clamp(
-                        widest + metrics.choice_text_inset + metrics.choice_arrow_room,
-                        std::min(metrics.choice_width, std::max(plan.width, int32_t{0})),
-                        std::max(plan.width, int32_t{0})
-                    );
+                    option.control_w = picker_choice_width(metrics, widest, plan.width);
                 if (!option.captions.empty()) {
                     const std::string& shown_choice = option.chosen < option.captions.size()
                                                           ? option.captions[option.chosen]
@@ -2478,7 +2424,7 @@ void add_details(Building& building, const kit::Rect& pane) {
 void add_footer_button(
     Building& building,
     int32_t& cursor,
-    const Window& window,
+    const PickerWindow& window,
     kit::ControlId id,
     std::string_view name,
     std::string caption,
@@ -2513,34 +2459,12 @@ void add_footer_button(
 /// @param window the window
 /// @param foot the model's footer
 /// @param page Compact's details page
-void add_footer(Building& building, const Window& window, const Footer& foot, bool page) {
+void add_footer(Building& building, const PickerWindow& window, const Footer& foot, bool page) {
     const kit::Metrics& metrics = *building.metrics;
     const library::TextHooks& hooks = building.picker->inputs.text;
     const bool compact = building.size_class == kit::SizeClass::compact;
     const bool read_only = building.picker->inputs.read_only;
-    kit::FooterBandLook band;
-    band.width = window.width;
-    band.rule_row = window.footer_rule;
-    const int32_t band_height = std::max(window.height - window.footer_rule, int32_t{0});
-    add_item(
-        building.list,
-        kit::Role::footer_band,
-        {0, window.footer_rule, window.width, band_height},
-        {}
-    )
-        .look = band;
-    // The kit's band is Compact's footer high; Kit 2's footer is taller.
-    if (window.footer_height > metrics.footer_height)
-        add_item(
-            building.list,
-            kit::Role::fill,
-            {metrics.edge,
-             window.footer_top + metrics.footer_height,
-             window.width - 2 * metrics.edge,
-             window.footer_height - metrics.footer_height},
-            {}
-        )
-            .colour = kit::colour::band;
+    add_picker_footer(building.list, metrics, window);
 
     int32_t cursor = window.right;
     if (read_only) {
@@ -2753,7 +2677,7 @@ void declare_tabs(Building& building, bool page) {
 ///
 /// @param[in,out] building the layout
 /// @param window the window
-void add_focus_ring(Building& building, const Window& window) {
+void add_focus_ring(Building& building, const PickerWindow& window) {
     const kit::Interaction& interaction = building.state->interaction;
     if (!kit::focus_ring_visible(interaction) || interaction.focused == kit::no_control)
         return;
@@ -2848,7 +2772,7 @@ void add_open_menu(Building& building, int32_t footer_line) {
 /// @param[in,out] building the layout
 /// @param window the window
 /// @return the display list
-kit::DisplayList finish(Building& building, const Window& window) {
+kit::DisplayList finish(Building& building, const PickerWindow& window) {
     add_focus_ring(building, window);
     add_open_menu(building, window.footer_rule);
     kit::DisplayList laid = std::move(building.list);
@@ -2888,7 +2812,7 @@ lay(const Picker& picker,
     building.fonts = &fonts;
     building.metrics = &kit::metrics_of(frame.size_class);
     building.size_class = frame.size_class;
-    const Window window = window_of(frame);
+    const PickerWindow window = picker_window(frame.size_class, window_size(frame));
     const bool compact = frame.size_class == kit::SizeClass::compact;
     const std::vector<Row> shown_rows = rows(picker);
     building.number_width = measured_number_column(building, shown_rows);

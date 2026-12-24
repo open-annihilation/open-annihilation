@@ -841,13 +841,10 @@ inline constexpr std::string_view fact_met = "✓";
 // (update_question.hpp).
 inline constexpr std::string_view question_title = "Update {name}";
 inline constexpr std::string_view question_title_all = "Update all";
-/// The heading of an update to a new revision of the same version.
-inline constexpr std::string_view question_heading_revision =
-    "{name} {version} · revision {from} → {to}";
 /// The heading of an update to a new version.
 inline constexpr std::string_view question_heading_version = "{name} {from} → {to}";
-/// The heading of an update that keeps the version and names no revision
-/// above 0 on one side.
+/// The heading of an update that keeps the version. The body says what the
+/// new revision does.
 inline constexpr std::string_view question_heading_same = "{name} {version}";
 /// `{to}` and `{from}` are change_texts' ("revision 4", or the version
 /// "4.9"); `{To}` and `{From}` are the same with a capital first letter.
@@ -868,9 +865,6 @@ inline constexpr std::string_view question_all_many =
     "won't load under the new ones. Each is kept, and Roll back brings it back.";
 /// The names UPDATE ALL's body lists, then how many more it does not.
 inline constexpr std::string_view question_names_more = "{names} and {count} more";
-/// The question's Rules fact: the rules hashes before and after.
-inline constexpr std::string_view question_rules = "{from} → {to}";
-inline constexpr std::string_view question_rules_unknown = "unknown";
 inline constexpr std::string_view fact_download = "Download";
 /// One fact of the question, as a line of its text.
 inline constexpr std::string_view question_fact = "{label}: {value}";

@@ -32,6 +32,7 @@
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -168,6 +169,16 @@ void update_header(kit::Question& asked, std::string second, std::string lead) {
     asked.lead = std::move(lead);
 }
 
+std::unique_ptr<QuestionScreen>
+update_window(OaLayer& layer, kit::Question asked, QuestionScreen::Host host) {
+    auto window = std::make_unique<QuestionScreen>(
+        layer, Screen::main_menu, std::move(asked), std::move(host)
+    );
+    window->show_on_any_menu();
+    window->keep_menu_scale();
+    return window;
+}
+
 void Runtime::offer_update() {
     if (update_ == nullptr)
         return;
@@ -252,10 +263,7 @@ void Runtime::offer_update() {
             host.tick = [runtime]() {
                 return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
             };
-            auto question = std::make_unique<QuestionScreen>(
-                layer, Screen::main_menu, std::move(asked), std::move(host)
-            );
-            question->show_on_any_menu();
+            auto question = update_window(layer, std::move(asked), std::move(host));
             layer.show_when_free(std::move(question));
             return;
         }
@@ -310,10 +318,7 @@ void Runtime::offer_update() {
                 runtime->update_->offered_release.reset();
             return in_match;
         };
-        auto question = std::make_unique<QuestionScreen>(
-            layer, Screen::main_menu, std::move(asked), std::move(host)
-        );
-        question->show_on_any_menu();
+        auto question = update_window(layer, std::move(asked), std::move(host));
         layer.show_when_free(std::move(question));
         return;
     }
@@ -407,10 +412,7 @@ void Runtime::offer_update() {
             runtime->update_->offered_release.reset();
         return in_match;
     };
-    auto question = std::make_unique<QuestionScreen>(
-        layer, Screen::main_menu, std::move(asked), std::move(host)
-    );
-    question->show_on_any_menu();
+    auto question = update_window(layer, std::move(asked), std::move(host));
     layer.show_when_free(std::move(question));
 }
 
@@ -451,10 +453,7 @@ void Runtime::open_release_page(bool release_notes) {
         return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
     };
     OaLayer& layer = oa_layer();
-    auto question = std::make_unique<QuestionScreen>(
-        layer, Screen::main_menu, std::move(asked), std::move(host)
-    );
-    question->show_on_any_menu();
+    auto question = update_window(layer, std::move(asked), std::move(host));
     layer.push(std::move(question));
 }
 

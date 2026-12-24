@@ -570,17 +570,51 @@ void question_buttons_fit_their_captions() {
         OA_CHECK(placed.buttons[1].y == placed.footer_rule + 1 + (36 - 28) / 2);
     }
 
-    // A row wider than the room between the paddings, 376 points at Compact,
-    // is narrowed from its widest buttons: 268 and 205 come to 145 each, and
-    // the row starts at the left padding.
-    const kit::Question wide_row =
-        question_of({"CANCEL", "INSTALL BESIDE THE ONE THERE", "REPLACE THE ONE THERE"});
-    const auto narrowed = kit::question_button_rects(wide_row, 200, wide_small);
+    // A row a little wider than the room between the paddings, 376 points at
+    // Compact, is narrowed from its widest buttons, which keep a space either
+    // side of their words.
+    const kit::Question tight_row = question_of({"CANCEL", "REPLACE THE MOD", "INSTALL BESIDE"});
+    const auto narrowed = kit::question_button_rects(tight_row, 200, wide_small);
     OA_CHECK(narrowed.size() == 3);
     if (narrowed.size() == 3) {
-        OA_CHECK(same_rect(narrowed[0], {12, 167, 70, 28}));
-        OA_CHECK(same_rect(narrowed[1], {90, 167, 145, 28}));
-        OA_CHECK(same_rect(narrowed[2], {243, 167, 145, 28}));
+        OA_CHECK(narrowed[0].y == 167 && narrowed[1].y == 167 && narrowed[2].y == 167);
+        OA_CHECK(narrowed[0].x == 12 && narrowed[2].x + narrowed[2].width == 388);
+        OA_CHECK(narrowed[1].width >= wide_small("REPLACE THE MOD") + 2 * 4);
+        OA_CHECK(narrowed[1].width < wide_small("REPLACE THE MOD") + 4 * 4);
+    }
+
+    // Captions that one row would cut keep their widths, and those that do
+    // not fit beside the last button stand in a row above it. The window is
+    // taller by that row, and its text does not move.
+    const kit::Question wide_row =
+        question_of({"CANCEL", "INSTALL BESIDE THE ONE THERE", "REPLACE THE ONE THERE"});
+    const auto stacked = kit::question_button_rects(wide_row, 200, wide_small);
+    OA_CHECK(stacked.size() == 3);
+    if (stacked.size() == 3) {
+        OA_CHECK(same_rect(stacked[0], {42, 135, 70, 28}));
+        OA_CHECK(same_rect(stacked[1], {120, 135, 268, 28}));
+        OA_CHECK(same_rect(stacked[2], {183, 167, 205, 28}));
+    }
+    kit::Question one_row = wide_row;
+    one_row.buttons = question_of({"CANCEL", "REPLACE"}).buttons;
+    const kit::PlacedQuestion shorter = kit::place_question(one_row, wide_small, wide_small);
+    const kit::PlacedQuestion taller = kit::place_question(wide_row, wide_small, wide_small);
+    OA_CHECK(taller.footer_rule == shorter.footer_rule);
+    OA_CHECK(taller.height == shorter.height + 32);
+    OA_CHECK(taller.buttons[0].y == taller.footer_rule + 1 + (36 - 28) / 2);
+
+    // A quiet first button that finds no room beside the others keeps the
+    // left end of the row above them.
+    kit::Question quiet = question_of({"SKIP THIS VERSION", "LATER", "OPEN THE DOWNLOAD PAGE"});
+    quiet.buttons[0].quiet = true;
+    const auto offered = kit::question_button_rects(quiet, 200, wide_small);
+    OA_CHECK(offered.size() == 3);
+    if (offered.size() == 3) {
+        OA_CHECK(offered[0].x == 12 && offered[0].y == 135);
+        OA_CHECK(offered[0].width == wide_small("SKIP THIS VERSION") + 4 * 4);
+        OA_CHECK(offered[1].y == 167 && offered[2].y == 167);
+        OA_CHECK(offered[1].x + offered[1].width + 8 == offered[2].x);
+        OA_CHECK(offered[2].width == wide_small("OPEN THE DOWNLOAD PAGE") + 4 * 4);
     }
 
     // In fonts wider than the estimate the display list's buttons, the

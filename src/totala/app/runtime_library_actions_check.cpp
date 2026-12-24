@@ -1832,14 +1832,12 @@ void Runtime::check_library_install() {
         {
             const settings::Prompt& shown = asked()->question();
             require(
-                shown.paragraphs.size() == 4 &&
-                    shown.paragraphs[0].text == "Ember 2.0 · revision 1 → 2" &&
+                shown.paragraphs.size() == 3 && shown.paragraphs[0].text == "Ember 2.0" &&
                     shown.paragraphs[1].text.starts_with(
                         "Revision 2 changes the game's rules. Saved games from revision 1 won't "
                         "load under revision 2."
                     ) &&
-                    shown.paragraphs[2].text == "Rules: 9c00 0000 → 5100 0000" &&
-                    shown.paragraphs[3].text == "Download: 3.2 MB",
+                    shown.paragraphs[2].text == "Download: 3.2 MB",
                 "the update question does not say what Ember's update does"
             );
         }

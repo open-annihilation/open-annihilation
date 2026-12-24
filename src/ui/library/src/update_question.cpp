@@ -72,28 +72,6 @@ bool same_version(const Installed& installed, const UpdateNote& update) {
     return installed.version == update.to_version;
 }
 
-/// Writes the question's Rules fact: both rules hashes, or "unknown".
-///
-/// @param update the update
-/// @param text how texts are looked up
-/// @return the fact
-Fact rules_fact(const UpdateNote& update, const TextHooks& text) {
-    Fact fact;
-    fact.long_label = shown(text, words::fact_rules);
-    fact.short_label = fact.long_label;
-    if (update.rules == UpdateNote::Rules::changes && update.from_rules && update.to_rules)
-        fact.long_value = filled(
-            text,
-            words::question_rules,
-            {{"from", rules_text(*update.from_rules)}, {"to", rules_text(*update.to_rules)}}
-        );
-    else
-        fact.long_value = shown(text, words::question_rules_unknown);
-    fact.short_value = fact.long_value;
-    fact.mark = Mark::warn;
-    return fact;
-}
-
 /// Writes the question's Download fact: what the update downloads.
 ///
 /// @param update the update
@@ -149,16 +127,7 @@ update_question(const Entry& entry, const UpdateNote& update, bool playing, cons
     const ChangeTexts names = change_texts(installed, update, text);
     UpdateQuestion asked;
     asked.title = filled(text, words::question_title, {{"name", name}});
-    if (same_version(installed, update) && installed.revision > 0 && update.to_revision > 0)
-        asked.heading = filled(
-            text,
-            words::question_heading_revision,
-            {{"name", name},
-             {"version", installed.version},
-             {"from", std::to_string(installed.revision)},
-             {"to", std::to_string(update.to_revision)}}
-        );
-    else if (!same_version(installed, update))
+    if (!same_version(installed, update))
         asked.heading = filled(
             text,
             words::question_heading_version,
@@ -180,7 +149,6 @@ update_question(const Entry& entry, const UpdateNote& update, bool playing, cons
     );
     if (playing)
         asked.body += " " + filled(text, words::question_finishes, {{"name", name}});
-    asked.facts.push_back(rules_fact(update, text));
     asked.facts.push_back(download_fact(update, text));
     return asked;
 }

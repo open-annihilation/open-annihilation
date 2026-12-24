@@ -81,6 +81,17 @@ class MenuMarks {
     /// @return true when the focus moved
     bool point(int x, int y) noexcept;
 
+    /// Settles the focus as a screen over the menu closes. A button the
+    /// pointer lit stays lit only while the pointer is still on it; one the
+    /// keys chose keeps the keys.
+    ///
+    /// @param x the pointer's column on the menu's picture
+    /// @param y the pointer's row on the menu's picture
+    void screen_closed(int x, int y) noexcept {
+        if (by_pointer_)
+            point(x, y);
+    }
+
     /// Takes the focus from the buttons.
     void leave() noexcept { menu_.focus = -1; }
 
@@ -95,6 +106,7 @@ class MenuMarks {
     Screen menu_{};
     kit::DisplayList list_{};
     bool in_battle_{};
+    bool by_pointer_{}; ///< the pointer set the focus last
 };
 
 } // namespace oa::ui::game_switch

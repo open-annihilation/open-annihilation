@@ -1601,19 +1601,18 @@ rules they were saved with:
 
 > **Update Ridge**
 >
-> Ridge 4.8 · revision 3 → 4
+> Ridge 4.8
 >
 > Revision 4 changes the game's rules. Saved games from revision 3 won't
 > load under revision 4. Revision 3 is kept, and Roll back brings it back.
 >
-> Rules: 9c1f 4e0b → 51d2 07aa
 > Download: 3.2 MB
 >
 > **Not now** · **Update**
 
 When OA cannot tell, it says "OA can't tell whether revision 4 changes the
 game's rules. If it does, saved games from revision 3 won't load under it.
-Revision 3 is kept, and Roll back brings it back.", with "Rules: unknown".
+Revision 3 is kept, and Roll back brings it back.".
 For the mod being played it adds "It finishes when you leave Ridge.".
 **Not now**, or Escape, leaves the mod as it is; **Update** starts the
 download. An update whose rules stay the same does not ask.

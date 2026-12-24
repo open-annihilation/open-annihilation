@@ -372,7 +372,9 @@ place_notice(const Notice& notice, const Measure& regular, const Measure& small)
 /// it draws narrower keeps the place the estimate gives it. A row wider than
 /// the room between the box's paddings, less a quiet button's place, is
 /// narrowed, its widest buttons first, until it fits, none below
-/// button_width. Buttons past most_question_buttons are not placed.
+/// button_width. Where that would leave a caption less than a space either
+/// side, the buttons keep their widths and those that do not fit beside the
+/// last stand in a row above, a control and a space higher. Buttons past most_question_buttons are not placed.
 ///
 /// @param question the question
 /// @param height the question's height
@@ -409,7 +411,8 @@ question_button_rects(const Question& question, int32_t height, const Fonts* fon
 /// and its text wrapped under itself), the failure under them, its progress
 /// bar paragraph_gap rows under that. Its height is that text and a footer
 /// the class's control height tall with a space above and below it (the
-/// window footer at Regular and Large), with no least height, and at most the
+/// window footer at Regular and Large), taller by a row where its buttons take
+/// a second one, with no least height, and at most the
 /// class's greatest. Its buttons are Settings' (question_button_rects). With
 /// no items and no parts the text and the
 /// bar are placed as before. A line, an item or a bar the height cuts is

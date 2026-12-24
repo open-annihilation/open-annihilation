@@ -26,12 +26,15 @@
 #include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/kit/components_more.hpp"
+#include "oa/ui/kit/text.hpp"
+#include "oa/ui/kit/theme.hpp"
 #include "oa/ui/library/text.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
@@ -335,6 +338,71 @@ void Runtime::check_update_offer() {
             !paragraph_has(french, kGermanOne) && !paragraph_has(french, kGermanTwo),
             "the French question showed the German notes"
         );
+        // At every class each button is wide enough for its own words.
+        for (const kit::SizeClass size_class :
+             {kit::SizeClass::compact, kit::SizeClass::regular, kit::SizeClass::large}) {
+            kit::Question sized = french;
+            sized.size_class = size_class;
+            const kit::Fonts* const fonts = oa_layer().screen_fonts(size_class);
+            require(fonts != nullptr, "the layer has no fonts");
+            const kit::PlacedQuestion placed = kit::place_question(sized, fonts);
+            require(!placed.cut, "the French question is cut");
+            require(placed.buttons.size() == 3, "the French question lost a button");
+            for (std::size_t index = 0; index < placed.buttons.size(); ++index)
+                require(
+                    kit::text_width(*fonts, kit::FontRole::regular, sized.buttons[index].caption) <=
+                        placed.buttons[index].width,
+                    sized.buttons[index].caption + " runs out of its button"
+                );
+        }
+        // On a tall window in the game's own letters Settings is drawn at one
+        // pixel a point, to have its wide window. The question and the pill
+        // stand on the menu and keep the menu's size.
+        {
+            int width = 0;
+            int height = 0;
+            require(SDL_GetWindowSize(sdl_.window, &width, &height), "no window size");
+            const auto resize = [this](int wide, int tall) {
+                require(
+                    SDL_SetWindowSize(sdl_.window, wide, tall) && SDL_SyncWindow(sdl_.window),
+                    "the window did not take its size"
+                );
+                apply_output_mode();
+                for (int frame = 0; frame < 3; ++frame)
+                    idle_tick();
+            };
+            resize(1920, 1080);
+            const LayerView seen = oa_layer().view();
+            require(seen.scale_percent == 100, "Settings' scale is not one pixel a point");
+            wait_shown("the question closed with the window's size");
+            require(
+                shown_update()->placement(seen).scale_percent == 200,
+                "the question is not drawn at the menu's scale"
+            );
+            close_update();
+            update::CentreInputs paused;
+            paused.current_version = "0.8.7";
+            paused.check = update::CheckState::offered;
+            paused.offer_version = paused.download_version = "9.9.9";
+            paused.offer_release = paused.download_release = first_release;
+            paused.download = update::DownloadState::paused_by_player;
+            paused.received = 1;
+            paused.total = 2;
+            update_->pictured = paused;
+            const auto deadline = deadline_from(std::chrono::seconds{10});
+            const LayerScreen* pill = nullptr;
+            while ((pill = oa_layer().find(kit::update_pill_word)) == nullptr) {
+                require(std::chrono::steady_clock::now() < deadline, "the pill did not show");
+                clear_blockers();
+                idle_tick();
+            }
+            require(
+                pill->placement(oa_layer().view()).scale_percent == 200,
+                "the pill is not drawn at the menu's scale"
+            );
+            update_->pictured.reset();
+            resize(width, height);
+        }
         std::cout << "update-offer: 1\n";
         std::cout.flush();
     }

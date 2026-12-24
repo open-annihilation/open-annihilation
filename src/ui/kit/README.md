@@ -957,7 +957,9 @@ the carousel slides flat and the call to action holds a steady ring.
   the regular font's measure: a caption the fonts draw wider than the
   estimate, as the modern fonts draw Cyrillic capitals, widens its button,
   and one they draw narrower keeps the estimate's place. A row wider than
-  the room between the box's paddings is narrowed from its widest buttons. The pointer and
+  the room between the box's paddings is narrowed from its widest buttons
+  while every caption keeps a space either side; past that the buttons that
+  do not fit beside the last stand in a row above it. The pointer and
   finger functions take the fonts the question is drawn in, so a press
   lands where a button is drawn. Their
   events hit and reach through `hit` and `reach` over the same controls

@@ -365,11 +365,8 @@ struct EntryDriver {
             Runtime::entry_question_closed(self, &closing);
         };
         OaLayer& layer = runtime.oa_layer();
-        auto screen = std::make_unique<QuestionScreen>(
-            layer, Screen::main_menu, std::move(asked), std::move(host)
-        );
+        auto screen = update_window(layer, std::move(asked), std::move(host));
         QuestionScreen* taken = screen.get();
-        taken->show_on_any_menu();
         layer.show_when_free(std::move(screen));
         current.question = taken;
         current.shown_word = word;

@@ -2967,6 +2967,40 @@ bool row_refresh_turning(const kit::DisplayList& list) {
     return false;
 }
 
+/// A registry's name never breaks inside a word to make room for its
+/// controls: in a language whose Refresh is long, on a narrow card, the name
+/// has the card's width and the controls stand under it.
+void a_registrys_name_keeps_its_words_whole() {
+    lib::Library library = with_ridge();
+    lib::set_tab(library, lib::Tab::registries);
+    library.text.shown = [](void* /*context*/, std::string_view english) -> std::string_view {
+        return english == lib::words::registry_refresh
+                   ? "Paketverzeichnis jetzt neu von der Quelle laden"
+                   : english;
+    };
+    const std::string title = "Core Prime - Official Open Annihilation Packages";
+    for (lib::Registry& registry : library.inputs.registries)
+        if (registry.id == fixture::core)
+            registry.title = title;
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        const kit::DisplayList list = laid_out(library, {}, named.frame);
+        const std::vector<const kit::Item*> lines = title_lines_of(list, title);
+        OA_CHECK(!lines.empty());
+        std::string joined;
+        for (const kit::Item* line : lines) {
+            if (!joined.empty())
+                joined += ' ';
+            joined += line->text;
+        }
+        OA_CHECK(joined == title);
+        const kit::Control* refresh = fixture::named(list, "library.registry.fixture-core.refresh");
+        OA_CHECK(refresh != nullptr);
+        if (named.frame.size_class == kit::SizeClass::compact && refresh != nullptr &&
+            !lines.empty())
+            OA_CHECK(refresh->rect.y >= lines.back()->rect.y + lines.back()->rect.height);
+    }
+}
+
 /// The Registries tab lists every registry. ADD REGISTRY… sits at the top
 /// right, above the cards. Each card shows its refresh time, a key icon and
 /// REFRESH beside the switch; REMOVE and ADD MIRROR… only for one the player
@@ -9886,6 +9920,7 @@ int main() {
     base_badge_is_nearest_and_tabs_are_bracketed();
     unload_mod_asks_switch_off();
     registries_tab_lists_every_registry();
+    a_registrys_name_keeps_its_words_whole();
     maker_marks_follow_the_registry();
     map_previews_fit_their_boxes();
     from_link_opens_the_pack();

@@ -35,11 +35,11 @@ inline constexpr std::size_t named_updates = 3;
 /// What the update question asks, in the language shown.
 struct UpdateQuestion {
     std::string title{}; ///< "Update {name}", or "Update all"
-    /// "{name} 4.8 · revision 3 → 4", "{name} 4.8 → 4.9", or "{name} 4.8"
-    /// when the version stays and a side names no revision; empty for UPDATE ALL's
+    /// "{name} 4.8 → 4.9", or "{name} 4.8" when the version stays; empty for
+    /// UPDATE ALL's
     std::string heading{};
     std::string body{};        ///< what the update does to saved games, and ROLL BACK
-    std::vector<Fact> facts{}; ///< Rules and Download; none for UPDATE ALL's
+    std::vector<Fact> facts{}; ///< Download; none for UPDATE ALL's
 };
 
 /// Tells whether an update asks the player first: only a mod's, only from a
@@ -94,7 +94,7 @@ struct UpdateAll {
 [[nodiscard]] UpdateAll update_all(const Library& library);
 
 /// Makes the kit question that asks an update question: its title, the
-/// heading, the body and each fact ("Rules: 9c1f 4e0b → 51d2 07aa") as
+/// heading, the body and each fact ("Download: 3.2 MB") as
 /// paragraphs, and NOT NOW then UPDATE. NOT NOW is marked at first, and
 /// Escape, B and N answer it; UPDATE has the primary look, and Y answers it.
 /// Its word is the kit's default, so automation names its buttons

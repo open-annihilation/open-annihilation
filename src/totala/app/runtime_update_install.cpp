@@ -582,7 +582,7 @@ class UpdatePillScreen final : public LayerScreen {
             layer_.screen_fonts() == nullptr || layer_.modal_shown(false))
             return {};
         const kit::PlacedUpdatePill placed = kit::place_update_pill(pill_, layer_.screen_fonts());
-        const int32_t percent = std::max(view.scale_percent, int32_t{100});
+        const int32_t percent = std::max(view.menu_frame.scale_percent, int32_t{100});
         const auto points = [percent](int32_t pixels) {
             return static_cast<int32_t>(int64_t{pixels} * 100 / percent);
         };
@@ -1036,10 +1036,7 @@ void Runtime::offer_move_to_applications() {
     host.tick = [runtime]() {
         return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
     };
-    auto question = std::make_unique<QuestionScreen>(
-        layer, Screen::main_menu, std::move(asked), std::move(host)
-    );
-    question->show_on_any_menu();
+    auto question = update_window(layer, std::move(asked), std::move(host));
     layer.show_when_free(std::move(question));
 #endif
 }
@@ -1706,10 +1703,7 @@ void Runtime::offer_ready() {
             runtime->update_->ready_prompt_release.reset();
         return in_match;
     };
-    auto question = std::make_unique<QuestionScreen>(
-        layer, Screen::main_menu, std::move(asked), std::move(host)
-    );
-    question->show_on_any_menu();
+    auto question = update_window(layer, std::move(asked), std::move(host));
     layer.show_when_free(std::move(question));
 #endif
 }
@@ -1832,10 +1826,7 @@ void Runtime::offer_updated_notice() {
         return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
     };
     OaLayer& layer = oa_layer();
-    auto notice = std::make_unique<QuestionScreen>(
-        layer, Screen::main_menu, std::move(told), std::move(host)
-    );
-    notice->show_on_any_menu();
+    auto notice = update_window(layer, std::move(told), std::move(host));
     layer.show_when_free(std::move(notice));
 }
 
@@ -2123,10 +2114,7 @@ void Runtime::take_update_action(update::Act action) {
         host.tick = [runtime]() {
             return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
         };
-        auto question = std::make_unique<QuestionScreen>(
-            layer, Screen::main_menu, std::move(asked), std::move(host)
-        );
-        question->show_on_any_menu();
+        auto question = update_window(layer, std::move(asked), std::move(host));
         layer.show_when_free(std::move(question));
         return;
     }
@@ -2160,10 +2148,7 @@ void Runtime::take_update_action(update::Act action) {
             return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
         };
         OaLayer& layer = oa_layer();
-        auto question = std::make_unique<QuestionScreen>(
-            layer, Screen::main_menu, std::move(asked), std::move(host)
-        );
-        question->show_on_any_menu();
+        auto question = update_window(layer, std::move(asked), std::move(host));
         layer.push(std::move(question));
         return;
     }
@@ -2631,10 +2616,7 @@ void Runtime::offer_roll_back_prompt() {
         return runtime->match_ != nullptr || runtime->screen_ == Screen::match;
     };
     OaLayer& layer = oa_layer();
-    auto question = std::make_unique<QuestionScreen>(
-        layer, Screen::main_menu, std::move(asked), std::move(host)
-    );
-    question->show_on_any_menu();
+    auto question = update_window(layer, std::move(asked), std::move(host));
     layer.show_when_free(std::move(question));
 }
 
@@ -2713,6 +2695,7 @@ void Runtime::tick_update_install() {
                 auto question = std::make_unique<QuestionScreen>(
                     shown_on, Screen::main_menu, std::move(asked), std::move(asked_host)
                 );
+                question->keep_menu_scale();
                 *screen_slot = question.get();
                 shown_on.push(std::move(question));
             };

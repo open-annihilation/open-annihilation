@@ -89,10 +89,10 @@ BRAIN_PLACE = (2, 84, 60, 18)
 FIRST_ON, FIRST_OFF = click(530, 170), click(504, 170)  # the first row's switch
 OTHER_ON = click(530, 220)  # the switch of the first row not played, under one that is
 USE_MUTATORS, CANCEL_MUTATORS = click(509, 377), click(435, 377)
-BRAIN_ROW, BRAIN_DETAILS = click(300, 154), click(402, 384)
-SECOND_LEVEL, HOLD_ON = click(168, 196), click(131, 237)
-BRAIN_BACK = CANCEL_BRAIN = click(459, 384)
-USE_BRAIN = click(518, 384)
+BRAIN_ROW, BRAIN_DETAILS = click(300, 158), click(372, 384)
+SECOND_LEVEL, HOLD_ON = click(175, 205), click(114, 257)
+BRAIN_BACK = CANCEL_BRAIN = click(440, 384)
+USE_BRAIN = click(511, 384)
 
 MATCH = re.compile(r"^Mutators: ARAKING weapon 1 range (\d+), .*loadout (\{.*\})", re.M)
 TAKEN = re.compile(r"^Kingdoms host loadout: .*, (\d+) mutators, (\w+)$", re.M)

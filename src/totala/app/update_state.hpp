@@ -6,6 +6,7 @@
 // the report of it, the questions asked, and the download and install.
 #pragma once
 
+#include "oa_layer.hpp"
 #include "update_schedule.hpp"
 
 #include "oa/app/runtime.hpp"
@@ -35,6 +36,16 @@ namespace oa::app {
 /// @param second the second word, already looked up and filled
 /// @param lead the lead, already looked up; empty for none
 void update_header(oa::ui::kit::Question& asked, std::string second, std::string lead = {});
+
+/// Makes the window of an update's question or notice: it shows on any menu,
+/// at the menu's own scale.
+///
+/// @param layer the layer it shows on
+/// @param asked the question
+/// @param host what its host does
+/// @return the window, to be shown or pushed
+[[nodiscard]] std::unique_ptr<QuestionScreen>
+update_window(OaLayer& layer, oa::ui::kit::Question asked, QuestionScreen::Host host);
 
 struct Runtime::UpdateState : UpdateSchedule {
     /// The worker that reports a check to the address its feed names. Empty

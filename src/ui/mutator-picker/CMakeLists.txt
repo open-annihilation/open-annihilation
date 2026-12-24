@@ -5,7 +5,7 @@
 # order, with which options and clash mode, and the kit window that draws
 # them. It reads no file, clock, preference or network.
 add_library(oa-ui-mutator-picker src/draw.cpp src/input.cpp src/layout.cpp src/model.cpp
-  src/prompts.cpp src/text.cpp)
+  src/picker_window.cpp src/prompts.cpp src/text.cpp)
 add_library(oa::ui::mutator_picker ALIAS oa-ui-mutator-picker)
 target_include_directories(oa-ui-mutator-picker PUBLIC include)
 target_compile_features(oa-ui-mutator-picker PUBLIC cxx_std_20)

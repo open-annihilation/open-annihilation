@@ -200,6 +200,21 @@ void the_menu_buttons_open_the_screens() {
         OA_CHECK(probe.pad(PadButton::left) && marks.focus == 1);
         OA_CHECK(shell.switches == 0);
     }
+    // A button the pointer lit goes dark with its window, once the pointer has
+    // left it, and the help line is the menu's own again. Still on the button,
+    // the pointer keeps it lit.
+    for (const bool left : {true, false}) {
+        Run lit;
+        lit.probe.click(544, 36);
+        OA_CHECK(lit.shows("oa_library"));
+        OA_CHECK(lit.screens.marks.help_text({}) == "Library");
+        if (left)
+            (void)lit.probe.send({Kind::move, 210, 280});
+        OA_CHECK(lit.probe.key(keys::escape) && !lit.screens.modal());
+        OA_CHECK(
+            lit.screens.marks.help_text("the menu's own") == (left ? "the menu's own" : "Library")
+        );
+    }
     // Games in the Library starts the other game.
     Run run;
     run.probe.click(544, 36);

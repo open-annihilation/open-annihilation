@@ -366,20 +366,19 @@ so the screens and the tests share its words.
   change shows on the row and in the Rules fact instead, before Update, and
   in the queue line after it.
 - `update_question(entry, update, playing)` writes the question, or nothing
-  when it is not asked: "Update {name}"; the heading "{name} 4.8 ·
-  revision 3 → 4" for a new revision, or "{name} 4.8 → 4.9" for a new
-  version; the body, "Revision 4 changes the game's rules. Saved games from
+  when it is not asked: "Update {name}"; the heading "{name} 4.8"
+  for a new revision, or "{name} 4.8 → 4.9" for a new version; the body, "Revision 4 changes the game's rules. Saved games from
   revision 3 won't load under revision 4. Revision 3 is kept, and Roll back
   brings it back.", or for an unknown rules hash "OA can't tell whether
   revision 4 changes the game's rules. …", with "It finishes when you leave
-  {name}." for the mod being played; and the facts Rules ("9c1f 4e0b →
-  51d2 07aa", or "unknown") and Download (`size_text`).
+  {name}." for the mod being played; and the fact Download
+  (`size_text`).
 - `update_all_question(entries)` writes Update all's one question over the
   entries whose updates ask, or nothing when none does: "Update all", and
   "N updates change the game's rules: …", naming up to three, then "and N
   more" ("1 update changes …" for one). The others start at once.
 - `update_prompt(question)` makes the kit question that asks it: the
-  heading, the body and each fact ("Rules: …") as its paragraphs, then Not
+  heading, the body and each fact ("Download: …") as its paragraphs, then Not
   now (`not-now`) and Update (`update`), Not now marked at first and
   answering Escape, B and N, Update with the primary look. Its word is the
   kit's default, so automation lists `oa.prompt.not-now`,

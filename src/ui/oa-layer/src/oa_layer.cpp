@@ -1933,11 +1933,31 @@ QuestionScreen::QuestionScreen(
     question_.focus_shown = focus_shown_;
 }
 
-int32_t QuestionScreen::shown_height() const {
-    return settings::prompt_height(question_, layer_.screen_fonts());
+const kit::Fonts* QuestionScreen::drawing_fonts() const {
+    return menu_scale_ ? layer_.screen_fonts(question_.size_class) : nullptr;
 }
 
-LayerPlacement QuestionScreen::placement(const LayerView& view) const {
+const kit::Fonts* QuestionScreen::fonts() const {
+    const kit::Fonts* own = drawing_fonts();
+    return own != nullptr ? own : layer_.screen_fonts();
+}
+
+LayerView QuestionScreen::own_view(const LayerView& view) const {
+    LayerView seen = view;
+    if (menu_scale_) {
+        seen.frame = view.menu_frame;
+        seen.scale_percent = view.menu_frame.scale_percent;
+        seen.scale = std::max(seen.scale_percent / 100, int32_t{1});
+    }
+    return seen;
+}
+
+int32_t QuestionScreen::shown_height() const {
+    return settings::prompt_height(question_, fonts());
+}
+
+LayerPlacement QuestionScreen::placement(const LayerView& given) const {
+    const LayerView view = own_view(given);
     if (layer_.screen_fonts() == nullptr)
         return {};
     if (view.match ? !over_match_ : (!any_menu_ && view.game_screen != over_))
@@ -1945,12 +1965,14 @@ LayerPlacement QuestionScreen::placement(const LayerView& view) const {
     // As wide as its words and as tall as its text, at the view's class.
     kit::Question sized = question_;
     sized.size_class = front_class(view);
-    const kit::PlacedQuestion placed = kit::place_question(sized, layer_.screen_fonts());
+    const kit::Fonts* fonts =
+        menu_scale_ ? layer_.screen_fonts(sized.size_class) : layer_.screen_fonts();
+    const kit::PlacedQuestion placed = kit::place_question(sized, fonts);
     return centred_box(view, placed.width, placed.height);
 }
 
 void QuestionScreen::lay_out(const LayerView& view) {
-    size_class_ = front_class(view);
+    size_class_ = front_class(own_view(view));
     if (question_.size_class == size_class_)
         return;
     question_.size_class = size_class_;
@@ -1968,22 +1990,22 @@ QuestionScreen::pointer(ScreenInputKind kind, uint8_t button, kit::Point at, int
     const auto before = pointed_look(question_);
     const int32_t tall = shown_height();
     // The buttons are tested where the fonts the question is drawn in place them.
-    const kit::Fonts* fonts = layer_.screen_fonts();
+    const kit::Fonts* drawn = fonts();
     kit::QuestionAnswer outcome{};
     switch (kind) {
     case ScreenInputKind::pointer_move:
-        outcome = kit::question_pointer_move(question_, at, tall, fonts);
+        outcome = kit::question_pointer_move(question_, at, tall, drawn);
         break;
     case ScreenInputKind::pointer_down:
         // A finger's press takes the nearest button within reach.
         if (button == SDL_BUTTON_LEFT)
             outcome = finger_reach > 0
-                          ? kit::question_finger_down(question_, at, tall, finger_reach, fonts)
-                          : kit::question_pointer_down(question_, at, tall, fonts);
+                          ? kit::question_finger_down(question_, at, tall, finger_reach, drawn)
+                          : kit::question_pointer_down(question_, at, tall, drawn);
         break;
     case ScreenInputKind::pointer_up:
         if (button == SDL_BUTTON_LEFT)
-            outcome = kit::question_pointer_up(question_, at, tall, fonts);
+            outcome = kit::question_pointer_up(question_, at, tall, drawn);
         break;
     default:
         break;
@@ -2006,7 +2028,7 @@ LayerAnswer QuestionScreen::key(kit::Key pressed, uint32_t sdl_key) {
 }
 
 kit::DisplayList QuestionScreen::display_list() const {
-    return kit::question_list(question_, layer_.screen_fonts());
+    return kit::question_list(question_, fonts());
 }
 
 kit::Interaction QuestionScreen::interaction() const {
@@ -2892,6 +2914,7 @@ LayerView OaLayer::view() const {
         seen.frame.area = {safe.x, safe.y, safe.width, safe.height};
         seen.frame.size_class = kit::SizeClass::compact;
         seen.frame.scale_percent = 100;
+        seen.menu_frame = seen.frame;
         seen.room = safe;
         seen.picture = {0, 0, laid_out.width, laid_out.height};
         seen.picture_size = {laid_out.width, laid_out.height};
@@ -2955,6 +2978,9 @@ LayerView OaLayer::view() const {
     // Window size wants, no larger than lets Compact's dialog fit the room,
     // and at least 1; the class from the points left over, or the Window
     // size's held to them.
+    seen.menu_frame = kit::frame_of(
+        kit::layer_viewport(viewport, seen.interface_percent, kit::SizeClass::compact)
+    );
     viewport = kit::layer_viewport(
         viewport, seen.interface_percent, window_placement::wanted_class(seen.window_size)
     );

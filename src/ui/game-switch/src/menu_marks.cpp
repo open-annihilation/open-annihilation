@@ -74,6 +74,7 @@ std::string MenuMarks::help_text(const std::string& fallback) const {
 
 bool MenuMarks::point(int x, int y) noexcept {
     const int before = menu_.focus;
+    by_pointer_ = true;
     menu_.focus = -1;
     for (int i = 0; i < menu_.control_count; ++i) {
         const auto& mark = menu_.controls[static_cast<std::size_t>(i)];
@@ -88,6 +89,7 @@ bool MenuMarks::point(int x, int y) noexcept {
 MenuMarks::Answer MenuMarks::key(kit::Key key) {
     if (menu_.control_count == 0)
         return {};
+    by_pointer_ = false;
     if (menu_.focus < 0) {
         const bool sideways = key == kit::Key::left || key == kit::Key::right;
         const bool backward =

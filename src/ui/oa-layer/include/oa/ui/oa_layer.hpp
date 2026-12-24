@@ -122,6 +122,11 @@ struct LayerView {
     /// at 100%, as the in-match Settings takes its own class and scale
     /// (OaLayer::match_dialog).
     oa::ui::kit::Frame frame{};
+    /// The frame of a small window that stands on the menu itself, such as the
+    /// notice of a new version: at the Interface size in effect, or the whole
+    /// Auto scale, which frame may leave for a smaller one to give Settings the
+    /// room its class wants. The same as frame in a match.
+    oa::ui::kit::Frame menu_frame{};
     /// The Window size in effect (window_placement::window_size_key): Auto,
     /// or the class the player chose, on the front end and in a match.
     window_placement::WindowSize window_size{window_placement::WindowSize::automatic};
@@ -2815,6 +2820,11 @@ class QuestionScreen final : public LayerScreen {
     /// Shows the question on any menu screen. It still shows in no match.
     void show_on_any_menu() noexcept { any_menu_ = true; }
 
+    /// Lays the question out in the view's menu_frame: it stands on the menu
+    /// and needs no more room than its words, so Auto does not make it smaller
+    /// for the sake of a wider window.
+    void keep_menu_scale() noexcept { menu_scale_ = true; }
+
     /// Shows the question over the match too, as photo mode asks there.
     void show_over_match() noexcept { over_match_ = true; }
 
@@ -2855,6 +2865,12 @@ class QuestionScreen final : public LayerScreen {
     ///
     /// @return true
     [[nodiscard]] bool backdrop() const override { return true; }
+
+    /// Returns the fonts of the question's own size class while it keeps the
+    /// menu's scale, whose class can be another than the view's.
+    ///
+    /// @return the fonts; null for the layer's
+    [[nodiscard]] const oa::ui::kit::Fonts* drawing_fonts() const override;
 
     /// Draws the question in a notice's look
     /// (oa::ui::engine_settings::draw_prompt).
@@ -2926,6 +2942,17 @@ class QuestionScreen final : public LayerScreen {
     /// @return the height, in points
     [[nodiscard]] int32_t shown_height() const;
 
+    /// Returns the fonts the question is measured and drawn in.
+    ///
+    /// @return drawing_fonts, or the layer's
+    [[nodiscard]] const oa::ui::kit::Fonts* fonts() const;
+
+    /// Returns the view the question is laid out in.
+    ///
+    /// @param view what the layer's screens are placed on
+    /// @return the view, in its menu_frame while the question keeps the menu's scale
+    [[nodiscard]] LayerView own_view(const LayerView& view) const;
+
     /// Carries out what an event on the question asks: an answer goes to
     /// the host, and the key that gave it is latched.
     ///
@@ -2947,6 +2974,7 @@ class QuestionScreen final : public LayerScreen {
     /// The pointer hid the ring, kept across a host replacing the question.
     bool pointer_hid_ring_{};
     bool any_menu_{};   ///< shows on any menu
+    bool menu_scale_{}; ///< laid out in the view's menu_frame
     bool over_match_{}; ///< shows over the match as well
 };
 

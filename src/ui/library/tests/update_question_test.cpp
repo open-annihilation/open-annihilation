@@ -230,19 +230,17 @@ void the_question_reads_as_the_design_shows_it() {
     if (!asked)
         return;
     OA_CHECK_TEXT(asked->title, "Update Ridge");
-    OA_CHECK_TEXT(asked->heading, "Ridge 4.8 · revision 3 → 4");
+    OA_CHECK_TEXT(asked->heading, "Ridge 4.8");
     OA_CHECK_TEXT(
         asked->body,
         "Revision 4 changes the game's rules. Saved games from revision 3 won't load under "
         "revision 4. Revision 3 is kept, and Roll back brings it back."
     );
-    OA_CHECK(asked->facts.size() == 2);
-    if (asked->facts.size() == 2) {
-        OA_CHECK_TEXT(asked->facts[0].long_label, "Rules");
-        OA_CHECK_TEXT(asked->facts[0].long_value, "9c1f 4e0b → 51d2 07aa");
-        OA_CHECK(asked->facts[0].mark == lib::Mark::warn);
-        OA_CHECK_TEXT(asked->facts[1].long_label, "Download");
-        OA_CHECK_TEXT(asked->facts[1].long_value, "3.2 MB");
+    // The rules' hashes mean nothing to a player: the body says what they do.
+    OA_CHECK(asked->facts.size() == 1);
+    if (asked->facts.size() == 1) {
+        OA_CHECK_TEXT(asked->facts[0].long_label, "Download");
+        OA_CHECK_TEXT(asked->facts[0].long_value, "3.2 MB");
     }
 
     // The kit question: the heading, the body and the facts, NOT NOW marked
@@ -252,10 +250,9 @@ void the_question_reads_as_the_design_shows_it() {
     OA_CHECK(
         paragraphs_of(question) ==
         std::vector<std::string>(
-            {"Ridge 4.8 · revision 3 → 4",
+            {"Ridge 4.8",
              "Revision 4 changes the game's rules. Saved games from revision 3 won't load under "
              "revision 4. Revision 3 is kept, and Roll back brings it back.",
-             "Rules: 9c1f 4e0b → 51d2 07aa",
              "Download: 3.2 MB"}
         )
     );
@@ -322,18 +319,14 @@ void a_new_version_and_an_unknown_rules_hash_say_so() {
         const auto asked = lib::update_question(*lattice, *lattice->update, false);
         OA_CHECK(asked.has_value());
         if (asked) {
-            OA_CHECK_TEXT(asked->heading, "Lattice 3.0 · revision 3 → 4");
+            OA_CHECK_TEXT(asked->heading, "Lattice 3.0");
             OA_CHECK_TEXT(
                 asked->body,
                 "OA can't tell whether revision 4 changes the game's rules. If it does, saved "
                 "games from revision 3 won't load under it. Revision 3 is kept, and Roll back "
                 "brings it back."
             );
-            OA_CHECK(asked->facts.size() == 2);
-            if (asked->facts.size() == 2) {
-                OA_CHECK_TEXT(asked->facts[0].long_value, "unknown");
-                OA_CHECK(asked->facts[0].mark == lib::Mark::warn);
-            }
+            OA_CHECK(asked->facts.size() == 1);
             const auto playing = lib::update_question(*lattice, *lattice->update, true);
             OA_CHECK(playing.has_value());
             if (playing)
@@ -351,7 +344,7 @@ void a_new_version_and_an_unknown_rules_hash_say_so() {
                 "1.2 won't load under it. 1.2 is kept, and Roll back brings it back."
             );
             const kit::Question question = lib::update_prompt(*asked);
-            OA_CHECK(paragraphs_of(question).size() == 4);
+            OA_CHECK(paragraphs_of(question).size() == 3);
             OA_CHECK(paragraphs_of(question).back() == "Download: 3.2 MB");
         }
     }
@@ -628,9 +621,9 @@ void every_word_is_looked_up() {
     OA_CHECK_TEXT(asked->title, "Mettre à jour Ridge");
     const kit::Question question = lib::update_prompt(*asked, hooks);
     OA_CHECK(!question.buttons.empty() && question.buttons[0].caption == "PAS MAINTENANT");
-    OA_CHECK(paragraphs_of(question).size() == 4);
-    if (paragraphs_of(question).size() == 4)
-        OA_CHECK_TEXT(paragraphs_of(question)[2], "Rules : 9c1f 4e0b → 51d2 07aa");
+    OA_CHECK(paragraphs_of(question).size() == 3);
+    if (paragraphs_of(question).size() == 3)
+        OA_CHECK_TEXT(paragraphs_of(question)[2], "Download : 3.2 MB");
     const kit::Question off = lib::switch_off_question(hooks);
     OA_CHECK_TEXT(off.title, "CHANGER DE MOD");
     OA_CHECK(off.paragraphs.size() == 1);
