@@ -870,6 +870,9 @@ enum class ReplayPick : uint8_t {
 /// The four choices on Games, in display order.
 enum class GameSlot : uint8_t { totala, totala_demo, kingdoms, kingdoms_demo };
 
+/// The choices on Games that are demos, in display order.
+inline constexpr std::array demo_slots{GameSlot::totala_demo, GameSlot::kingdoms_demo};
+
 /// The check a registry asks for before it hands out a game's demo.
 struct GameCheck {
     std::string registry_name{}; ///< the registry's name

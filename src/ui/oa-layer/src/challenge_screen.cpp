@@ -10,7 +10,6 @@
 #include "oa/ui/engine_settings/challenge.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -25,10 +24,8 @@ namespace content = oa::app::content;
 namespace settings = oa::ui::engine_settings;
 namespace url = oa::formats::url;
 
-/// The Library's demos, whose downloads are not in the queue.
-constexpr std::array demos{library::GameSlot::totala_demo, library::GameSlot::kingdoms_demo};
-
 /// Returns the number a demo's download is followed by, past any the queue gives.
+/// A demo's download is not in the queue.
 ///
 /// @param demo the demo
 /// @return the number
@@ -41,7 +38,7 @@ constexpr uint64_t demo_item(library::GameSlot demo) noexcept {
 /// @param item the download
 /// @return the demo; nothing for a download of the queue
 std::optional<library::GameSlot> demo_of(uint64_t item) noexcept {
-    for (const auto demo : demos)
+    for (const auto demo : library::demo_slots)
         if (item == demo_item(demo))
             return demo;
     return std::nullopt;
@@ -156,7 +153,7 @@ LayerScreen* ChallengeWatch::follow(
         read_ = true;
     }
     rows_ = queued_;
-    for (const auto demo : demos) {
+    for (const auto demo : library::demo_slots) {
         const auto& check = games.rows[static_cast<std::size_t>(demo)].check;
         if (!check)
             continue;
