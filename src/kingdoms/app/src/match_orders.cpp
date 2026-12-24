@@ -678,6 +678,10 @@ void bind_order_goals(Setup& setup) {
         );
         return state.store_goal(token, Setup::ring_goal, order, goal);
     };
+    // The outline Shift shows of a building still to be placed goes with its order.
+    queue.release_piece = [](void* owner, uint32_t model) {
+        match(owner).env.calls.release_script_machine(owner, model);
+    };
     queue.release_goal = [](void* owner, uint32_t goal, int32_t flag) {
         auto& state = match(owner);
         const auto kind = state.goal_owner(goal).kind;

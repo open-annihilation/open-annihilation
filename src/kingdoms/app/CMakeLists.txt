@@ -1204,6 +1204,14 @@ if(BUILD_TESTING)
     if(TEST native-kingdoms-lan-computers)
       set_tests_properties(native-kingdoms-lan-computers PROPERTIES TIMEOUT 600)
     endif()
+    # The host queues three buildings with Shift held. Both games play on and record the same units.
+    oa_add_kingdoms_native_check(native-kingdoms-lan-queued-buildings ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_lan_queued_buildings.py"
+      --scratch "${oa_kingdoms_checks}/lan-queued-buildings"
+      -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute)
+    if(TEST native-kingdoms-lan-queued-buildings)
+      set_tests_properties(native-kingdoms-lan-queued-buildings PROPERTIES TIMEOUT 600)
+    endif()
     # The guest's recording of a game the original Kingdoms hosted, both monarchs moved and
     # hurt. The digest is the one the guest printed when the live game ended.
     oa_add_kingdoms_native_check(native-kingdoms-playback-original-hosts ${Python3_EXECUTABLE}
@@ -1658,6 +1666,15 @@ Ticks run: 3000 of 3000.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-order-marks ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_order_marks.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # Buildings queued with Shift held: each part plays its battle to the end of the queue.
+    foreach(part IN ITEMS one three cancelled dies saved)
+      oa_add_kingdoms_native_check(native-kingdoms-skirmish-queued-${part} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_queued_buildings.py" --${part}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+      if(TEST native-kingdoms-skirmish-queued-${part})
+        set_tests_properties(native-kingdoms-skirmish-queued-${part} PROPERTIES TIMEOUT 600)
+      endif()
+    endforeach()
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-build ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --build
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)

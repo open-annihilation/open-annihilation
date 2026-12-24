@@ -1089,6 +1089,8 @@ int32_t ground_order(
         if (action == GroundAction::follow) {
             standby.weapons = state.weapons.data();
             standby.weapon_count = static_cast<uint32_t>(state.weapons.size());
+            // A guard who cannot keep up with the formation leaves it.
+            standby.hooks.rewrite_squad = leave_formation;
             standby.hooks.order_at = hooks.order_at;
             standby.hooks.player_of = unit_owner;
             standby.hooks.credit_at = hooks.credit_at;

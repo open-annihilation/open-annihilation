@@ -7,8 +7,10 @@
 #include "match_setup.hpp"
 #include "match_state.hpp"
 
+#include "oa/base/game_math.hpp"
 #include "oa/test/check.hpp"
 
+#include <bit>
 #include <cstdio>
 #include <filesystem>
 #include <memory>
@@ -240,9 +242,72 @@ void test_a_full_queue_refuses_the_newest() {
     OA_CHECK(m.orders.orders[flyer.node_list].pos_x == 2);
 }
 
+/// The outline Shift shows of a building still to be placed is given back with its order, and the
+/// match can use its place again.
+void test_an_order_takes_its_outline_along() {
+    Yard yard;
+    auto& m = *yard.match;
+    match_calls::bind_models(m);
+    match_calls::bind_order_goals(m);
+    constexpr uint32_t outline = 3;
+    m.models[outline - 1].state = std::make_unique<present::model::ModelState>();
+    yard.order = {};
+    yard.order.kind = m.labels.find("MobileBuild");
+    yard.order.link_pad = outline;
+    sim::orders::order_destroy(yard.order, m.order_queue);
+    OA_CHECK(!m.models[outline - 1].state);
+    OA_CHECK(m.models[0].state && m.models[1].state);
+}
+
+/// A guard far from its formation, which has been told once to catch up, may give up on it: it
+/// leaves the formation, and the order starts over.
+void test_a_guard_that_falls_behind_leaves_its_formation() {
+    Yard yard;
+    auto& m = *yard.match;
+    constexpr int32_t squad = 1, members = 3, footprint = 4;
+    constexpr int32_t far_away = 0x10000000;
+    constexpr uint32_t told_to_catch_up = 0x8000000;
+    constexpr uint32_t one_in = 4;
+    constexpr int32_t start_over = 2, first = 0;
+    m.definitions[1].trait_flags = 0;
+    auto& guard = m.slots[1];
+    guard.squad_index = squad;
+    guard.footprint_x = 2;
+    guard.footprint_z = 2;
+    m.game.players[0].index = 0;
+    m.game.players[0].squads = 1;
+    sim::orders::FormationSlots slots{};
+    auto& row = slots[squad];
+    row.occupied = 1;
+    row.ground_roster = row.ground_listed = members;
+    row.ground_roster_footprint = row.ground_listed_footprint = members * footprint;
+    row.ground_roster_average.x = row.ground_listed_average.x = far_away;
+    m.formations.movement[0] = slots;
+    m.squads[0] = std::bit_cast<sim::ai::squads::SquadTable>(slots);
+
+    // Start the match's draws where the guard's one chance in four comes up.
+    uint32_t draws = 0;
+    for (auto trial = draws; oa::base::game_math::random_bounded(trial, one_in) != 0; trial = draws)
+        ++draws;
+    m.env.draw_state = &draws;
+    m.order_queue.orders = &m.orders;
+    m.order_queue.units = m.slots.data();
+    m.order_queue.unit_count = 4;
+    m.order_queue.unit_defs = m.definitions.data();
+    yard.order.kind = m.labels.find("Follow_Ground");
+    yard.order.marks = told_to_catch_up;
+    OA_CHECK(yard.run(first) == start_over);
+    const auto left = std::bit_cast<sim::orders::FormationSlots>(m.squads[0]);
+    OA_CHECK(left[squad].ground_listed == members - 1);
+    OA_CHECK(left[squad].ground_listed_footprint == (members - 1) * footprint);
+    m.env.draw_state = nullptr;
+}
+
 } // namespace
 
 int main() {
+    test_an_order_takes_its_outline_along();
+    test_a_guard_that_falls_behind_leaves_its_formation();
     test_the_feature_orders_run();
     test_every_order_has_a_routine();
     test_orders_without_work_end_at_once();
