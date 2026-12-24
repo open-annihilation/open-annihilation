@@ -11,16 +11,24 @@ namespace oa::kingdoms::app {
 namespace {
 
 /// Shows the game's own box for a Load that finds no saved games, or a file it
-/// refuses, over the screen or the battle it was pressed in.
-void tell_in_box(Runtime& runtime, const std::string& message) {
+/// refuses, over the screen or the battle it was pressed in. Over a battle the
+/// box stands in the middle of the battlefield.
+///
+/// @param chooser_shown whether the picture behind the box holds the chooser
+void tell_in_box(Runtime& runtime, const std::string& message, bool chooser_shown) {
+    constexpr int32_t in_battle = 3;
+    ui::screens_dialogs::Request request{"ok", message, runtime.options.language()};
     if (runtime.showing_battle) {
+        request.phase = in_battle;
         runtime.paused = std::make_unique<PausedBattle>(runtime);
+        // The box dims a chooser it covers, and the battle only once.
+        runtime.paused->dimmed = runtime.paused->dimmed && !chooser_shown;
         runtime.menu = runtime.paused->menu;
         runtime.menu->point(runtime.battle_x, runtime.battle_y);
         runtime.composed = runtime.paused->background;
     } else if (!compose_menu(runtime))
         return;
-    (void)show_message(runtime, {"ok", message, runtime.options.language()});
+    (void)show_message(runtime, request);
 }
 
 /// Dismiss the chooser while retaining the underlying battle hold.
@@ -43,9 +51,9 @@ void finish_chooser(Runtime& runtime) {
         !runtime.skirmish)
         close_panel(runtime);
     if (no_saves)
-        tell_in_box(runtime, message);
+        tell_in_box(runtime, message, false);
     else if (!runtime.refused_save.empty())
-        tell_in_box(runtime, std::exchange(runtime.refused_save, {}));
+        tell_in_box(runtime, std::exchange(runtime.refused_save, {}), true);
 }
 
 } // namespace

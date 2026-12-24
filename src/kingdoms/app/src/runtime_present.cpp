@@ -260,13 +260,17 @@ bool compose_menu(Runtime& runtime) {
         runtime.composed = *runtime.behind_dialog;
         // The box's half-black brush covers the whole desktop once. Always
         // shade the fresh copy, so hovering a button cannot darken it again.
-        auto& frame = *runtime.composed;
-        constexpr uint16_t black = 0x8000;
-        present::blit::Draw fill{};
-        fill.dest_right = frame.width();
-        fill.dest_bottom = frame.height();
-        fill.blend = present::blit::Blend::average;
-        present::blit::scale_picture(frame, {1, 1, &black}, fill);
+        // A battle whose menu was open is dark already.
+        if (!runtime.paused || !runtime.paused->dimmed ||
+            runtime.paused->menu != runtime.requester) {
+            auto& frame = *runtime.composed;
+            constexpr uint16_t black = 0x8000;
+            present::blit::Draw fill{};
+            fill.dest_right = frame.width();
+            fill.dest_bottom = frame.height();
+            fill.blend = present::blit::Blend::average;
+            present::blit::scale_picture(frame, {1, 1, &black}, fill);
+        }
         auto problem = draw_panel(*runtime.store, shown, *runtime.composed, runtime.pictures);
         if (!problem.empty()) {
             fail(runtime, std::move(problem));

@@ -320,6 +320,10 @@ class MenuInput {
     /// Paints unit gauges above the installed card backgrounds.
     /// @param[in,out] frame battle picture
     void draw_cards(present::surface::Frame& frame);
+    /// Paints the bottom bar's background from the side panel to the left edge.
+    /// @param[in,out] frame battle picture
+    /// @return empty on success or a description of the problem
+    [[nodiscard]] std::string draw_bottom_bar(present::surface::Frame& frame);
     /// How far the aligned unit-info group sits from its file position.
     /// @return the shift in pixels, or zero before the cards exist
     [[nodiscard]] int32_t unit_group_shift() const;

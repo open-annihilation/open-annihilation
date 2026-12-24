@@ -130,19 +130,21 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     auto& oa_screens = *runtime.oa_screens;
     const bool key = event.kind == MenuEvent::Kind::key;
+    // A key let go under a message box is up when the box closes: Ctrl+L opens
+    // one, and F1 after it is not Ctrl+F1.
+    if (key || event.kind == MenuEvent::Kind::key_up) {
+        runtime.keyboard.update(event.key, key);
+        if (event.key == menu_keys::left_command) {
+            runtime.left_command = key;
+            return false;
+        }
+        if (event.key == menu_keys::right_command) {
+            runtime.right_command = key;
+            return false;
+        }
+    }
     // A message box of the game covers everything under it.
     if (!runtime.requester || !runtime.behind_dialog) {
-        if (key || event.kind == MenuEvent::Kind::key_up) {
-            runtime.keyboard.update(event.key, key);
-            if (event.key == menu_keys::left_command) {
-                runtime.left_command = key;
-                return false;
-            }
-            if (event.key == menu_keys::right_command) {
-                runtime.right_command = key;
-                return false;
-            }
-        }
         if (const auto taken = oa_screens.take_first(event)) {
             follow_pointer(runtime, event);
             return *taken;

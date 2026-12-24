@@ -16,7 +16,7 @@ from battle_steps import check, click, key
 GILT = (206, 173, 107)
 # Whole pictures. Replaced from the first product run when the line says they differ.
 TABLET = "5ac3fa74f70e4d2b5501573abc1c7e2d4b0c21d14a822b150d294fcc7f484877"
-PHONE = "39c885203e8f162af78caa0b64ab1ad10a4a99dea6311b6b4c5f93b082e62cca"
+PHONE = "6e8f183db2b01045eb834c68397451fb45188cdf086d1cae1cfd0a61e2013d98"
 PAD = "66730eba5b86144c483cb0c54b60c6f59d433108baeaf79b3b8d8891dfa9d97c"
 
 # Steam Input reports the grips as F13..F16.

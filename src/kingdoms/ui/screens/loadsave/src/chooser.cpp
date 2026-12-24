@@ -368,7 +368,10 @@ struct Chooser::State {
         screen.set_caption = [](void* p, KingdomsWindow& w, const char* label, int32_t style) {
             auto& s = self(p);
             const auto name = s.name_of(w);
-            caption(child(name == "FileName" ? s.rows.back() : s.root, name), label, style);
+            // A save names its map or mission by file, which the interface wording
+            // turns into the title a player knows. The player's own names stay.
+            const char* shown = name == "Map" ? language::wording(nullptr, label) : label;
+            caption(child(name == "FileName" ? s.rows.back() : s.root, name), shown, style);
         };
         screen.prepare_list = [](void* p, KingdomsListBox& box) {
             auto& s = self(p);

@@ -4906,6 +4906,11 @@ void briefing(AssetStore& store) {
     OA_CHECK(chapter.page() == "gameinfobriefing");
     OA_CHECK(control(chapter, "Briefing", Kind::radio_button).enabled);
     OA_CHECK((column(chapter, "BriefingText") == Lines{"Hold the keep.", "Slay the monarch."}));
+    // Two lines leave nothing to scroll. The bar keeps both ends and its thumb, at rest.
+    for (const char* part : {"incbutton", "decbutton", "sbutton"}) {
+        const auto shown = control(chapter, part, Kind::scroll_button);
+        OA_CHECK(shown.enabled && shown.state == 0);
+    }
     click(chapter, "GameSettings", Kind::radio_button);
     OA_CHECK(chapter.page() == "gamesettings");
     OA_CHECK(column(chapter, "Setting") == Lines{"Forest"});

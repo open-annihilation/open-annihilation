@@ -1755,7 +1755,7 @@ FINAL slot 127 ARAKING #14 XYZ 38797312,4063232,199229440 facing 32768 health 16
 FINAL slot 244 TARNECRO #59 XYZ 226862375,4063232,34475444 facing 16643 health 16000
 FINAL slot 265 tarlode #54 XYZ 232783872,4194304,30408704 facing 32768 health 0
 SEARCH worked 2 seeds 2 expansions 77
-Panel BottomBar at 0,911 size 512x49 state 1
+Panel BottomBar at 0,911 size 1152x49 state 1
 Panel UnitMenu at 1152,608 size 128x352 state 0
 Battle view: 1280x960 at 16,2544 pixels, visible units: 1.
 Mixed shroud cells: 58.
@@ -1765,7 +1765,7 @@ Ticks run: 200 of 200.
       --trace "${oa_setup_path}.oat" d85af717e7606e68d3120563f295cd26beb9da756e297fdc64db76e47b1c796f
       --status 0 --stdout "${oa_setup_path}-ticks.txt" --home "${oa_setup_path}-ticks-home"
       ${oa_kingdoms_window} --picture "${oa_setup_path}.ppm" --size 1280x960
-      --sha256 1ebbd18601730c0a0de45af9238c613fefae581ca077a02a3c7350513b214479
+      --sha256 037d7a0e0e498de2b9f8fd05dc9be14fcf0b859e844536c3c968cbf562ebcf6d
       -- $<TARGET_FILE:oa-game> --game kingdoms --skip-intro --mute --headless-check
       --terrain "Abnar's Terrace" --match-ticks 200 --seed 7 --trace-digest "${oa_setup_path}.oat"
       --snapshot "${oa_setup_path}.ppm")

@@ -7,6 +7,7 @@
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/ui/screens_loadsave/save_chooser.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
+#include "oa/kingdoms/ui/language.hpp"
 #include "saved_bank.hpp"
 #include "oa/test/scratch_directory.hpp"
 #include "oa/test/check.hpp"
@@ -23,6 +24,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -1108,17 +1110,18 @@ void load_selection() {
 }
 
 /// The installed panel and the menu use the same desktop events and files.
+/// The text a control of the panel shows, empty without one.
+std::string label(const Widget& panel, std::string_view name) {
+    for (const auto& w : panel.children)
+        if (w.name.text == name && w.state >= 0 && static_cast<size_t>(w.state) < w.texts.size())
+            return w.texts[static_cast<size_t>(w.state)].text.text;
+    return {};
+}
+
 void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
     namespace fs = std::filesystem;
     using Action = Chooser::Action;
     const auto folder = oa::test::make_scratch_directory("kingdoms-saves");
-    const auto label = [](const Widget& panel, std::string_view name) -> std::string {
-        for (const auto& w : panel.children)
-            if (w.name.text == name && w.state >= 0 &&
-                static_cast<size_t>(w.state) < w.texts.size())
-                return w.texts[static_cast<size_t>(w.state)].text.text;
-        return {};
-    };
     std::vector<SaveRequest> accepted;
     SaveSession session{folder, SaveMode::skirmish, {}, [&](const SaveRequest& r) {
                             accepted.push_back(r);
@@ -1572,6 +1575,33 @@ void installed(oa::AssetStore& store, bool loading) {
         alternate_layouts(root);
 }
 
+/// A save names its map or mission by file. The box shows the title the
+/// installed wording gives that file, and a map without one by its file.
+void titles(oa::AssetStore& store) {
+    const auto folder = oa::test::make_scratch_directory("load-titles");
+    constexpr std::array<std::pair<const char*, const char*>, 4> named{{
+        {"abnar's terrace", "Abnar's Terrace"},
+        {"takx01_dh", "Blood and Gold"},
+        {"takmission01_mt", "All Hell Broken Loose"},
+        {"my own map", "my own map"},
+    }};
+    language::bind_files(&store);
+    for (const auto& [file, title] : named) {
+        test::write_bank(folder / "one.tak", "TAROS", file, file, 1);
+        for (const char* button : {"LoadGame", "SaveGame"}) {
+            SaveSession session;
+            session.folder = folder;
+            session.accept = [](const SaveRequest&) {};
+            const Chooser box(store, std::move(session), button);
+            const auto shown = box.panel();
+            OA_CHECK(label(shown, "Map") == title);
+            OA_CHECK(label(shown, "Side") == "TAROS");
+        }
+    }
+    language::bind_files(nullptr);
+    std::filesystem::remove_all(folder);
+}
+
 void screens_test() {
     // These are the mission kind values exchanged with the frontend.
     OA_CHECK(static_cast<int32_t>(SaveMode::campaign) == 1);
@@ -1589,6 +1619,7 @@ void screens_test() {
     store.discover(oa::kingdoms_discovery_plan());
     installed(store, true);
     installed(store, false);
+    titles(store);
 }
 } // namespace
 

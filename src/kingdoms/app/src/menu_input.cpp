@@ -1742,6 +1742,7 @@ struct MenuInput::Cards {
                 continue;
             bottom = windows.controls[i].window;
             bar = &windows.record<ui::hud::BottomBar>(bottom);
+            tile(menu);
             const auto groups = windows.add_children(bottom, menu);
             for (size_t j = 0; j < groups.size(); ++j) {
                 const auto& group = menu.children[j];
@@ -1777,6 +1778,66 @@ struct MenuInput::Cards {
             gui::gui_clear_brush(gauge.mask->window, windows.desk());
             gauge.label->destroy(gauge.storage(), animation);
         }
+    }
+
+    /// Keeps the picture the bar is tiled with, the one its second state names.
+    void tile(const formats::gui::Widget& menu) {
+        constexpr size_t tile_state = 1;
+        windows.allocate_frames(bar->panel);
+        if (menu.frames.size() <= tile_state || menu.state_count <= int32_t{tile_state})
+            throw std::runtime_error("The bottom bar has no picture.");
+        const auto& picture = menu.frames[tile_state];
+        const int32_t image = windows.image(picture.gaf.text.c_str(), picture.flag);
+        windows.images.at(static_cast<size_t>(image)).frame = picture;
+        windows.write_word(
+            bar->panel.frame_begin + uint32_t{tile_state} * sizeof(oa_ref32),
+            static_cast<uint32_t>(image)
+        );
+    }
+
+    /// Tiles the bar up to the side panel. The screen draws the bar's controls itself.
+    std::string draw_bar(present::surface::Frame& frame) {
+        struct Paint {
+            Cards& deck;
+            present::surface::Frame& frame;
+            std::string problem{};
+
+            const formats::gui::Frame& picture(int32_t image) const {
+                return deck.windows.images.at(static_cast<size_t>(image)).frame;
+            }
+        } paint{*this, frame};
+
+        gui::ToolkitHooks drawing{};
+        drawing.context = &paint;
+        drawing.draw_image = [](void* p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t id) {
+            auto& target = *static_cast<Paint*>(p);
+            if (target.problem.empty())
+                target.problem = draw_picture(
+                    target.deck.files_,
+                    target.deck.cache_,
+                    target.picture(id),
+                    target.frame,
+                    x,
+                    y,
+                    w,
+                    h
+                );
+        };
+        ui::hud::UnitBarHooks hooks{};
+        hooks.context = &paint;
+        hooks.measure = [](void* p, int32_t image, int32_t& width, int32_t& height) {
+            auto& target = *static_cast<Paint*>(p);
+            const auto size =
+                picture_size(target.deck.files_, target.deck.cache_, target.picture(image));
+            width = size.width;
+            height = size.height;
+        };
+        auto shown = *bar;
+        shown.panel.children_begin = shown.panel.children_end = shown.panel.children_cap = 0;
+        (void)ui::hud::ui_hud_draw_bottom_bar(
+            shown, {windows.store, drawing, windows.desktop}, hooks
+        );
+        return paint.problem;
     }
 
     void draw(present::surface::Frame& frame) {
@@ -1836,6 +1897,10 @@ int32_t MenuInput::cursor_frame(std::string_view name) const {
 void MenuInput::draw_cards(present::surface::Frame& frame) {
     if (cards_)
         cards_->draw(frame);
+}
+
+std::string MenuInput::draw_bottom_bar(present::surface::Frame& frame) {
+    return cards_ && cards_->bar ? cards_->draw_bar(frame) : std::string{};
 }
 
 int32_t MenuInput::unit_group_shift() const {
@@ -2119,7 +2184,12 @@ void MenuInput::align_battle(formats::gui::Widget& root) {
         hud::ui_hud_align_unit_menu(menu, owner, state.ui, state.windows.desktop);
     };
     screen.menu.bottom_up = 1;
-    hud::ui_hud_close_build_menu(screen.menu, &r.record<KingdomsWindow>(r.panel), ui, grid);
+    auto& panel = r.record<KingdomsWindow>(r.panel);
+    hud::ui_hud_close_build_menu(screen.menu, &panel, ui, grid);
+    // The game gives the desktop its width and then its height, and the panels
+    // are laid out after each. The bottom bar reaches the side panel with the
+    // second, once the side panel stands at the right edge.
+    hud::ui_hud_align_unit_menu(screen.menu, panel, ui, r.desktop);
 
     const gui::ToolkitAccess access(r.store, r.hooks, r.desktop);
     const auto apply = [&](auto&& self, auto& widget, KingdomsWindow& window) -> void {

@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // How a battle looks under its boxes: the leader board's rows, the dimmed
-// battle behind a menu, where the boxes stand, and the unit card under a typed line.
+// battle behind a menu, where the boxes stand, and the unit card under a typed
+// line. On a wide screen the bottom bar reaches the side panel, with the unit's
+// card in its middle, and every box stands in the middle of the battlefield.
 #include "leader_board.hpp"
 #include "match_display.hpp"
 #include "match_radar.hpp"
 #include "menu_controls.hpp"
 #include "menu_play.hpp"
+#include "runtime_calls.hpp"
 #include "skirmish.hpp"
 
 #include "oa/formats/gui.hpp"
@@ -16,13 +19,17 @@
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
+#include "oa/test/scratch_directory.hpp"
+#include "oa/ui/game_switch/game_switch.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -231,11 +238,283 @@ void a_typed_line_empties_the_unit_card() {
     OA_CHECK(part_of(*play.run.frame, card) == selected);
 }
 
+/// The side panel's width, and the height the bottom bar takes from the battlefield.
+constexpr int32_t panel_width = 128, bar_height = 48;
+
+/// A battle in a picture of this size, with a folder of its own for saved games.
+struct SizedPlay : MenuPlay {
+    int32_t width, height;
+    std::filesystem::path folder = oa::test::make_scratch_directory("battle-boxes");
+    ui::screens_loadsave::SaveSession session{};
+
+    SizedPlay(int32_t wide, int32_t high) : width(wide), height(high) {
+        oa::ui::game_switch::switch_hooks().viewport = {width, height};
+        session.folder = folder;
+        session.accept = [](const auto&) {};
+        run.saves = &session;
+    }
+
+    ~SizedPlay() {
+        oa::ui::game_switch::switch_hooks().viewport = {};
+        std::error_code ignored;
+        std::filesystem::remove_all(folder, ignored);
+    }
+
+    /// Plays the side reached by this many clicks on the first seat's side.
+    /// Returns whether the battle is showing in a picture of the size asked for.
+    bool start_as(int clicks = 0) {
+        if (!open_room())
+            return false;
+        for (int click_index = 0; click_index < clicks; ++click_index)
+            click(231, 70);
+        if (!begin())
+            return false;
+        // The first picture of the battle takes the size.
+        steps(2);
+        return run.frame && run.frame->width() == width && run.frame->height() == height;
+    }
+
+    /// Lets go of one key.
+    void let_go(int code) {
+        run.cinema.input.push_back({MenuEvent::Kind::key_up, 0, 0, code});
+        OA_CHECK(hooks.receive_input(&run));
+    }
+
+    /// Presses a letter with Control held, and lets go of both afterwards, when
+    /// what the keys opened has the keyboard.
+    void control(char letter) {
+        key(menu_keys::left_ctrl);
+        key(letter);
+        steps(2);
+        let_go(letter);
+        let_go(menu_keys::left_ctrl);
+    }
+
+    /// Where the middle of the battlefield puts the left edge of a box.
+    int32_t left_of(int32_t box) const { return (width - panel_width - box) / 2; }
+
+    int32_t top_of(int32_t box) const { return (height - bar_height - box) / 2; }
+};
+
+constexpr std::pair<int32_t, int32_t> sizes[]{{640, 480}, {1024, 768}, {1920, 1080}, {2560, 1080}};
+
+/// The side panel has the last 128 columns. The bar's own picture, from the
+/// installed files, fills the columns up to it, repeated from the right.
+void bottom_bar_reaches_the_side_panel() {
+    // The unit's card: its portrait, name and action, 453 pixels wide.
+    constexpr int32_t bar_rows = 49, end_cap = 64, card_width = 453, tile_width = 512;
+    oa::AssetStore store(oa::test::require_kingdoms_game_directory("battle boxes"));
+    store.discover(oa::kingdoms_discovery_plan());
+    // In the order a click on the room's side goes through them.
+    constexpr const char* sides[]{"araingame", "taringame", "veringame", "zoningame", "creingame"};
+    for (int side = 0; side < static_cast<int>(std::size(sides)); ++side) {
+        oa::formats::gui::Widget root;
+        OA_CHECK(read_panel(store, sides[side], root).empty());
+        const auto* bar = ui::gui::panel::find(root, "BottomBar");
+        OA_CHECK(bar != nullptr && bar->frames.size() > 1);
+        if (bar == nullptr || bar->frames.size() < 2)
+            continue;
+        PictureCache cache;
+        Frame tile(tile_width, bar_rows);
+        OA_CHECK(
+            draw_picture(store, cache, bar->frames[1], tile, 0, 0, tile_width, bar_rows).empty()
+        );
+        for (const auto& [width, height] : sizes) {
+            // Every side at one wide size, and every size for one side.
+            if (width != 1920 && side != 0)
+                continue;
+            SizedPlay play(width, height);
+            OA_CHECK(play.start_as(side));
+            if (!play.run.showing_battle || !play.run.frame)
+                continue;
+            OA_CHECK(same_name(battle_faction_screen(*play.run.battle), sides[side]));
+            play.steps(2);
+            const int32_t bar_width = width - panel_width;
+            const int32_t card = std::max((bar_width - card_width) / 2, int32_t{59});
+            const auto& shown = *play.run.frame;
+            int32_t wrong = 0;
+            for (int32_t y = 0; y < bar_rows; ++y) {
+                const auto* row =
+                    shown.pixels() +
+                    static_cast<std::ptrdiff_t>(height - bar_rows + y) * shown.stride();
+                const auto* expected =
+                    tile.pixels() + static_cast<std::ptrdiff_t>(y) * tile.stride();
+                for (int32_t x = end_cap; x < bar_width; ++x) {
+                    if (x >= card && x < card + card_width)
+                        continue;
+                    const int32_t column = tile_width - 1 - (bar_width - 1 - x) % tile_width;
+                    wrong += row[x] != expected[column];
+                }
+            }
+            OA_CHECK(wrong == 0);
+        }
+    }
+}
+
+/// The unit's card is the same at every size, in the middle of the bar, and
+/// the side panel's texts and presses are where the panel is.
+void card_and_presses_follow_the_bar() {
+    constexpr Area portrait{59, 440, 48, 36}, health{115, 461, 97, 2}, mana{115, 469, 97, 2};
+    // The side panel's picture for the text under the pointer, and its Move button.
+    constexpr Area help{526, 398, 104, 32}, move{530, 153, 28, 28};
+    std::vector<uint16_t> pictures[5];
+    for (const auto& [width, height] : sizes) {
+        SizedPlay play(width, height);
+        OA_CHECK(play.start_as());
+        if (!play.run.showing_battle || !play.run.frame)
+            return;
+        play.steps(2);
+        const auto place = [&](Area area, int32_t dx) {
+            return part_of(
+                *play.run.frame, {area.x + dx, area.y + height - 480, area.width, area.height}
+            );
+        };
+        const int32_t card = std::max((width - panel_width - 453) / 2, int32_t{59}) - 59;
+        const int32_t panel = width - 640;
+        const auto empty = place(portrait, card);
+        // Ctrl+A selects the monarch, who stands elsewhere at each size.
+        play.control('a');
+        play.steps(2);
+        OA_CHECK(place(portrait, card) != empty);
+        const auto quiet = place(help, panel);
+        play.run.cinema.input.push_back(
+            {MenuEvent::Kind::move, move.x + panel + 14, move.y + height - 480 + 14}
+        );
+        OA_CHECK(play.hooks.receive_input(&play.run));
+        play.steps(2);
+        OA_CHECK(place(help, panel) != quiet);
+        const std::vector<uint16_t> now[]{
+            place(portrait, card),
+            place(health, card),
+            place(mana, card),
+            place(help, panel),
+            place(move, panel)
+        };
+        for (std::size_t i = 0; i < std::size(now); ++i) {
+            if (width == 640)
+                pictures[i] = now[i];
+            OA_CHECK(now[i] == pictures[i]);
+        }
+        // A press on the bar beside the card is no press on the ground behind it.
+        play.click(width - panel_width - 8, height - 20);
+        play.steps(2);
+        OA_CHECK(place(portrait, card) == pictures[0]);
+    }
+}
+
+/// F1 opens the menu after each box, closed with its key or its button, though
+/// the keys that opened the box came up while it was open.
+void menu_opens_after_every_box() {
+    SizedPlay play(640, 480);
+    OA_CHECK(play.start_as());
+    if (!play.run.showing_battle)
+        return;
+    const auto expect_menu = [&] {
+        play.steps(2);
+        OA_CHECK(play.run.showing_battle && !battle_menu_open(*play.run.battle));
+        play.key(menu_keys::f1);
+        play.let_go(menu_keys::f1);
+        play.steps(2);
+        OA_CHECK(play.run.showing_battle && battle_menu_open(*play.run.battle));
+        play.key(menu_keys::escape);
+        play.let_go(menu_keys::escape);
+        play.steps(2);
+    };
+    for (const bool button : {false, true}) {
+        // Ctrl+L finds no saved games. The sword stands at the box's lower right.
+        play.control('l');
+        OA_CHECK(!play.run.showing_battle && play.run.requester);
+        if (button)
+            play.click(425, 285);
+        else {
+            play.key(menu_keys::escape);
+            play.let_go(menu_keys::escape);
+        }
+        expect_menu();
+        // Ctrl+S opens the save box, whose axe stands at the lower left.
+        play.control('s');
+        OA_CHECK(play.run.chooser != nullptr);
+        if (button)
+            play.click(76, 350);
+        else {
+            play.key(menu_keys::escape);
+            play.let_go(menu_keys::escape);
+        }
+        expect_menu();
+        // F2 opens Game Information, with its sword at the lower right.
+        play.key(menu_keys::f2);
+        play.let_go(menu_keys::f2);
+        OA_CHECK(play.run.options_dialog != nullptr);
+        if (button)
+            play.click(436, 350);
+        else {
+            play.key(menu_keys::escape);
+            play.let_go(menu_keys::escape);
+        }
+        expect_menu();
+    }
+}
+
+/// Each box stands in the middle of the battlefield. Over the open menu the
+/// battle behind the message is dimmed once, not twice.
+void boxes_stand_in_the_middle_of_the_battlefield() {
+    for (const auto& [width, height] : sizes) {
+        SizedPlay play(width, height);
+        OA_CHECK(play.start_as());
+        if (!play.run.showing_battle || !play.run.frame)
+            continue;
+        play.steps(2);
+        play.control('l');
+        OA_CHECK(!play.run.showing_battle && play.run.requester);
+        const auto& message = play.run.message_box.root;
+        OA_CHECK(message.x == play.left_of(486) && message.y == play.top_of(209));
+        const Area panel{width - 126, height - 350, 124, 200};
+        const auto dimmed = brightness(part_of(*play.run.frame, panel));
+        play.key(menu_keys::escape);
+        play.steps(2);
+
+        play.key(menu_keys::f1);
+        play.steps(2);
+        const auto [dx, dy] = battle_menu_shift(*play.run.battle);
+        play.click(358 + dx, 139 + dy);
+        OA_CHECK(!play.run.showing_battle && play.run.requester);
+        OA_CHECK(message.x == play.left_of(486) && message.y == play.top_of(209));
+        OA_CHECK(brightness(part_of(*play.run.frame, panel)) == dimmed);
+        play.key(menu_keys::escape);
+        play.steps(2);
+        OA_CHECK(play.run.showing_battle && battle_menu_open(*play.run.battle));
+        play.key(menu_keys::escape);
+        play.steps(2);
+
+        play.control('s');
+        OA_CHECK(play.run.chooser != nullptr);
+        if (play.run.chooser) {
+            const auto box = play.run.chooser->panel();
+            OA_CHECK(box.width == 486 && box.x == play.left_of(486));
+            OA_CHECK(box.y == play.top_of(box.height));
+        }
+        play.key(menu_keys::escape);
+        play.steps(2);
+
+        play.key(menu_keys::f2);
+        OA_CHECK(play.run.options_dialog != nullptr);
+        if (play.run.options_dialog) {
+            const auto page = runtime_calls::shown_options(play.run);
+            const auto& box = page.children.front();
+            OA_CHECK(box.x == play.left_of(box.width) && box.y == play.top_of(box.height));
+        }
+    }
+}
+
 } // namespace
 
 int main() {
     leader_board_rows();
     boxes_stand_beside_the_panel_over_a_dimmed_battle();
     a_typed_line_empties_the_unit_card();
+    bottom_bar_reaches_the_side_panel();
+    card_and_presses_follow_the_bar();
+    menu_opens_after_every_box();
+    boxes_stand_in_the_middle_of_the_battlefield();
     return oa::test::check_exit_status();
 }

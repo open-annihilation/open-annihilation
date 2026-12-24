@@ -472,7 +472,10 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         if (panel.kind != formats::gui::Kind::panel ||
             !(same_name(panel.name.text, "UnitMenu") || same_name(panel.name.text, "BottomBar")))
             continue;
-        if (auto problem = draw_panel(store, panel, frame, cache); !problem.empty())
+        const bool bar = same_name(panel.name.text, "BottomBar");
+        if (auto problem = bar ? setup.battle_controls->draw_bottom_bar(frame)
+                               : draw_panel(store, panel, frame, cache);
+            !problem.empty())
             return problem;
         *setup.report << "Panel " << panel.name.text << " at " << panel.x << ',' << panel.y
                       << " size " << panel.width << 'x' << panel.height << " state " << panel.state
@@ -482,9 +485,7 @@ std::string draw_battle_panels(Setup& setup, AssetStore& store, const GroundPict
         // together; this draw reads that moved place so the backgrounds,
         // card text and action text it paints land with the gauges the
         // cards draw from their own records.
-        const int32_t group_shift = same_name(panel.name.text, "BottomBar") && setup.battle_controls
-                                        ? setup.battle_controls->unit_group_shift()
-                                        : 0;
+        const int32_t group_shift = bar ? setup.battle_controls->unit_group_shift() : 0;
         std::vector<formats::gui::Widget> fields;
         const auto collect = [&](auto&& self, auto& parent, bool grouped) -> void {
             for (auto& child : parent.children) {

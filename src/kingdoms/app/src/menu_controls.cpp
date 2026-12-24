@@ -1339,6 +1339,11 @@ uint32_t picture_delay(AssetStore& store, PictureCache& cache, const gui::Frame&
     return frame ? frame->duration : 0;
 }
 
+PictureSize picture_size(AssetStore& store, PictureCache& cache, const gui::Frame& named) {
+    const auto* frame = gaf::frame_at(picture_sequence(store, *cache.parts, named), named.frame);
+    return frame ? PictureSize{frame->width, frame->height} : PictureSize{};
+}
+
 std::string draw_picture(
     AssetStore& store,
     PictureCache& cache,

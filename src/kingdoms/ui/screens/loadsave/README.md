@@ -27,6 +27,9 @@ owner switches books, applies limits and writes or restores the match.
 Cancel returns to the covered menu without a request. A failed load
 does not send a request either.
 
+A saved game names its map or mission by file. The dialog shows the title
+the interface wording gives that file, or the file's name when it has none.
+
 The chooser binds `MenuHooks::choose_save` and `MenuHooks::fill_names` to
 `save_open_saved_games_list` and `fill_saved_game_list` in
 `oa/kingdoms/ui/screens_loadsave.hpp`. The [battle menus](../../ingame-menus/README.md)

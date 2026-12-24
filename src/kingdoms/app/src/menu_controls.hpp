@@ -359,6 +359,19 @@ int32_t picture_count(AssetStore& store, PictureCache& cache, const formats::gui
 [[nodiscard]] uint32_t
 picture_delay(AssetStore& store, PictureCache& cache, const formats::gui::Frame& named);
 
+/// A picture's own dimensions in pixels, zero if it is absent.
+struct PictureSize {
+    int32_t width{}, height{};
+};
+
+/// Reads the dimensions of one frame of an installed picture sequence.
+/// @param store mounted files
+/// @param[in,out] cache pictures kept across screens
+/// @param named picture, sequence and frame to find
+/// @return the frame's width and height
+[[nodiscard]] PictureSize
+picture_size(AssetStore& store, PictureCache& cache, const formats::gui::Frame& named);
+
 /// Draws a control picture. Animated GAF gauges keep both native dimensions
 /// and their hotspot. JPEG portraits fit the control rectangle.
 /// @param store mounted files

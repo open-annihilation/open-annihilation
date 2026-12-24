@@ -740,7 +740,7 @@ int main() {
     if (!start.empty())
         std::cerr << start << '\n';
     OA_CHECK(start.empty() && completed);
-    OA_CHECK(report.find("Panel BottomBar at 0,911 size 512x49 state 1") != std::string::npos);
+    OA_CHECK(report.find("Panel BottomBar at 0,911 size 1152x49 state 1") != std::string::npos);
     OA_CHECK(report.find("Panel UnitMenu at 1152,608 size 128x352 state 0") != std::string::npos);
     OA_CHECK(report.find("Battle view: 1280x960 at 16,2544 pixels") != std::string::npos);
     OA_CHECK(frame && frame->width() == 1280 && frame->height() == 960);
