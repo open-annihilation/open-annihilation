@@ -1864,8 +1864,6 @@ int32_t read_droning_off(void*, const char* key, int32_t fallback) {
     return std::strcmp(key, screens::kSoundOffKey) == 0 ? 1 : fallback;
 }
 
-// With BYStopThatIncessantDroning set the Boneyards still stops the sounds
-// at its points, but never drones BGM.
 // Ways out of a battle room the Boneyards launched.
 enum class RoomExit : uint8_t { host_leaves, guest_leaves, room_closes, join_fails };
 
@@ -1935,6 +1933,8 @@ void test_sound_after_room(GameData* data, const oa::Palette* palette) {
     }
 }
 
+// With BYStopThatIncessantDroning set the Boneyards still stops the sounds
+// at its points, but never drones BGM.
 void test_background_off(GameData* data, const oa::Palette* palette) {
     reset_log();
     g_log.network = true;
