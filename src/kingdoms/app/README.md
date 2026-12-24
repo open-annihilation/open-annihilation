@@ -213,6 +213,15 @@ window draws the screens into its snapshot (`OaScreens::draw`).
 works Settings over the main menu, a battle's menu, its exit panel and the
 menu looked at before a game.
 
+Settings leaves out the rows that do nothing in this game (`kLeftOut` in
+`src/runtime_game_surface.cpp`, given as `SettingsFacts::left_out`); a row goes
+from that list with the work that makes it act. Game Content's files come from
+the shell (`game_switch::GameContentHooks`), and the Classic look writes in the
+menus' own two fonts (`src/classic_fonts.hpp`). A preferences file that names
+no look has the Modern one here, whoever's file it is.
+`native-kingdoms-settings-rows`, the same script with `--rows`, checks what the
+rows say and do.
+
 The pointer's cursor is drawn by the game or by the system. `cursor_set`
 (`runtime_present.cpp`) gives the cursors of `anims/cursors.gaf` as the shared
 cursor drawing reads them (`oa/present/drawing/cursor.hpp`): a cursor's number

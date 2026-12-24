@@ -153,6 +153,17 @@ int32_t whole_pixels(FT_Pos length) noexcept {
     return static_cast<int32_t>((length + 32) >> 6);
 }
 
+/// How many bytes a code point takes in the UTF-8 decode_utf8 accepted.
+std::size_t utf8_bytes(char32_t character) noexcept {
+    if (character < 0x80)
+        return 1;
+    if (character < 0x800)
+        return 2;
+    if (character < 0x10000)
+        return 3;
+    return 4;
+}
+
 #if defined(OA_TEXT_SHAPING)
 /// Rounds a signed 26.6 length to whole pixels, half away from zero.
 ///
@@ -171,17 +182,6 @@ int32_t spaced_advance(int32_t x_advance, int32_t letter_spacing) noexcept {
     if (pixels > 0)
         return pixels + letter_spacing;
     return pixels;
-}
-
-/// How many bytes a code point takes in the UTF-8 decode_utf8 accepted.
-std::size_t utf8_bytes(char32_t character) noexcept {
-    if (character < 0x80)
-        return 1;
-    if (character < 0x800)
-        return 2;
-    if (character < 0x10000)
-        return 3;
-    return 4;
 }
 
 /// A joiner that stays inside a shaped run when it sits between that run's letters.
@@ -863,7 +863,9 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
                     return std::nullopt;
                 const int32_t advance =
                     drawn->advance + (drawn->advance > 0 ? style.letter_spacing : 0);
-                laid.placements.push_back(Placement{character, which, pen, advance});
+                laid.placements.push_back(
+                    Placement{character, which, pen, advance, static_cast<uint32_t>(starts[at])}
+                );
                 VisualGlyph visual;
                 visual.face = which;
                 visual.glyph = static_cast<uint32_t>(index);
@@ -922,6 +924,7 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
         }
         int32_t place_pen = run_pen;
         std::size_t cluster_at = 0;
+        bool joined = false;
         for (std::size_t at = run.begin; at < run.end; ++at) {
             const char32_t character = characters[at];
             if (is_invisible(character))
@@ -935,7 +938,10 @@ std::optional<ShapedLayout> FontStack::Fonts::shape_line(
                 advance = clusters[cluster_at].width;
                 clusters[cluster_at].assigned = true;
             }
-            laid.placements.push_back(Placement{character, which, place_pen, advance});
+            laid.placements.push_back(
+                Placement{character, which, place_pen, advance, byte, joined}
+            );
+            joined = true;
             place_pen += advance;
         }
         // A cluster of joiners alone still moves the pen. The width stays on
@@ -1297,7 +1303,10 @@ std::optional<std::vector<Placement>> FontStack::layout(std::string_view text, c
     const Family family = fonts_->line_family(*characters, style);
     std::vector<Placement> placements;
     int32_t pen = 0;
+    uint32_t next = 0;
     for (char32_t character : *characters) {
+        const uint32_t start = next;
+        next += static_cast<uint32_t>(utf8_bytes(character));
         if (is_invisible(character))
             continue;
         const auto [which, index] = fonts_->lookup(character, style.weight, family);
@@ -1307,7 +1316,7 @@ std::optional<std::vector<Placement>> FontStack::layout(std::string_view text, c
             return std::nullopt;
         // A mark that does not move the pen gets no spacing either.
         const int32_t advance = drawn->advance + (drawn->advance > 0 ? style.letter_spacing : 0);
-        placements.push_back({character, which, pen, advance});
+        placements.push_back({character, which, pen, advance, start});
         pen += advance;
     }
     return placements;

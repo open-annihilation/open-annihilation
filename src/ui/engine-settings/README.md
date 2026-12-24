@@ -915,6 +915,14 @@ closes. While the welcome of the game shown has no language step
 (`Dialog::welcome_without_language`, which its settings host sets, as
 Kingdoms' does) Welcome setup's hint leaves out the language.
 
+### Rows a game leaves out
+
+A game names the rows that do nothing in it (`Dialog::left_out`, from
+`SettingsFacts::left_out`), and no section lists them. A heading goes with the
+last row under it, the list of hacks with Enable Developer Mode, the practice
+pad with Slow keys and the Updates section with Update channel. Their settings
+keep what the preferences hold, and Restore defaults passes over them.
+
 ### The practice pad
 
 Accessibility shows a pad (`cards::practice_pad`) where the player tries

@@ -13,6 +13,7 @@
 
 #include "oa/kingdoms/app/menu_event.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/platform/screen_reader.hpp"
 #include "oa/ui/first_run/first_run.hpp"
 #include "oa/ui/pad_controls.hpp"
 #include "oa/ui/settings/settings.hpp"
@@ -226,6 +227,9 @@ class OaScreens {
     ///
     /// @return the choices, the open dialog's own while it changes them
     [[nodiscard]] oa::ui::settings::MenuDisplay display() const;
+
+    /// Returns whether a screen reader reads the window, as the settings say.
+    [[nodiscard]] oa::platform::screen_reader::Preference reader() const;
 
     /// Returns the longest wait for an event before the next frame.
     ///

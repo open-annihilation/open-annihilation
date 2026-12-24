@@ -14,6 +14,7 @@
 #include "oa/ui/settings/profile.hpp"
 #include "oa/ui/settings/settings.hpp"
 #include "folder_chooser_screen.hpp"
+#include "game_content_rows.hpp"
 #include "game_files_check.hpp"
 #include "graphics_card.hpp"
 #include "oa/app/shell/graphics_report.hpp"
@@ -2000,6 +2001,45 @@ struct GameLibrary {
         apply_stored_interface_language(*self.active_options);
     }
 
+    /// Returns what Game Content lists while Kingdoms runs.
+    static ManagedContent kingdoms_content(void* context) {
+        const auto& self = *static_cast<GameLibrary*>(context);
+        return managed_content_of(
+            GameId::kingdoms, launch_user_folder(self.launch).value_or(fs::path{}), self.launch
+        );
+    }
+
+    /// Returns Game Content's functions for Kingdoms' Settings.
+    oa::ui::game_switch::GameContentHooks kingdoms_content_hooks() {
+        namespace engine = oa::ui::engine_settings;
+        return {
+            .context = this,
+            .fill = [](
+                        void* context, engine::Dialog& dialog
+                    ) { fill_game_content(dialog, kingdoms_content(context)); },
+            .refresh =
+                [](void*, engine::Dialog& dialog) {
+                    // The shell keeps no answer of its own for this game.
+                    std::optional<ContentCheck> checked;
+                    return refresh_game_content_rows(dialog, checked);
+                },
+            .take =
+                [](void* context, engine::Dialog& dialog, engine::DialogAction action) {
+                    take_game_content_request(
+                        dialog, action, running_window(), kingdoms_content(context)
+                    );
+                },
+            .ask_stray = [](
+                             void*, const engine::GameContentStray& stray
+                         ) { return stray_removal_question(stray); },
+            .remove_stray =
+                [](void* context, engine::Dialog* dialog, const engine::GameContentStray& stray) {
+                    remove_game_content_stray(dialog, stray, kingdoms_content(context));
+                },
+            .finish = [](void*) { finish_game_content(); }
+        };
+    }
+
     /// Returns the row's installation. A missing full game enters Game files.
     const fs::path& folder(Slot slot) const {
         const auto& added = download.installed(slot);
@@ -3609,6 +3649,10 @@ void bind_kingdoms_menu(GameTurn& turn) {
     turn.hooks.system_language =
         &oa::data::languages::preferred_language(oa::platform::locale::preferred_locales());
     turn.hooks.accept_settings = GameLibrary::accept_settings;
+    turn.hooks.show_language = [](void*, std::string_view choice) {
+        apply_interface_language(choice);
+    };
+    turn.hooks.game_content = loop.games.kingdoms_content_hooks();
     turn.hooks.act_on_package = GameLibrary::act_on_package;
 }
 
@@ -4237,6 +4281,8 @@ int main(int argc, char** argv) {
                 turn.hooks.settings = nullptr;
                 turn.hooks.bind_options = nullptr;
                 turn.hooks.accept_settings = nullptr;
+                turn.hooks.show_language = nullptr;
+                turn.hooks.game_content = {};
                 turn.hooks.act_on_package = nullptr;
                 game_switch::set_switch_hooks(turn.hooks);
                 end = run_row(game).start(turn);

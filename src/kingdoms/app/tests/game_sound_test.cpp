@@ -422,7 +422,7 @@ void menu_screens(const std::filesystem::path& folder, const std::filesystem::pa
 void sound_controls(const auto& click, const auto& key, int32_t raise_effects) {
     click(604, 36);
     click(135, 121);
-    key(app::menu_keys::tab, 4);
+    key(app::menu_keys::tab, 3);
     key(app::menu_keys::right, raise_effects);
     key(app::menu_keys::tab, 1);
     key(app::menu_keys::left, 35);
@@ -533,8 +533,8 @@ void play(
         OA_CHECK(run.oa_screens->modal());
         // The battle menu's OA icon opens the shared Controls section. The ring starts
         // hidden on that section, so Tab lands on the key layout's two buttons,
-        // then Show keys on buttons, then Sound effects.
-        for (int i = 0; i < 4; ++i)
+        // then Sound effects.
+        for (int i = 0; i < 3; ++i)
             key(app::menu_keys::tab);
         for (int i = 0; i < 56; ++i) {
             run.cinema.input.push_back({Kind::key, 0, 0, app::menu_keys::right});
@@ -716,7 +716,7 @@ void play(
     const auto toggle_music = [&](int32_t direction) {
         click(604, 36);
         click(135, 121);
-        press_key(app::menu_keys::tab, 6);
+        press_key(app::menu_keys::tab, 5);
         press_key(direction);
         click(518, 377);
     };

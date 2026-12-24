@@ -1563,6 +1563,7 @@ settings::Dialog& OaLayer::make_settings_dialog(settings::DialogKind kind) {
         dialog.match_enhanced_mode = facts.match_enhanced_mode;
     dialog.welcome_without_language = facts.welcome_without_language;
     dialog.game_controls = facts.game_controls;
+    dialog.left_out = facts.left_out;
     if (!facts.offered_renderers.empty())
         dialog.offered_renderers = std::move(facts.offered_renderers);
     if (engine_.fill_settings != nullptr)
@@ -2652,7 +2653,8 @@ void OaLayer::open_library(oa::ui::library::Tab tab) const {
 const kit::Fonts* OaLayer::shared_fonts() const {
     if (!fonts_ && !fonts_missing_) {
         kit::Fonts loaded;
-        if (game_.classic_fonts == nullptr || game_.classic_fonts(game_.context, loaded))
+        own_fonts_ = game_.classic_fonts != nullptr && game_.classic_fonts(game_.context, loaded);
+        if (own_fonts_ || game_.classic_fonts == nullptr || game_.classic_fonts_optional)
             fonts_ = std::move(loaded);
         else
             fonts_missing_ = true;
@@ -2663,10 +2665,9 @@ const kit::Fonts* OaLayer::shared_fonts() const {
     // from the bundled fonts, which follow the language shown; Classic, or
     // bundled fonts that did not open, in the game's own two fonts. A game
     // without fonts of its own has the bundled ones alone.
-    const bool bundled =
-        game_.classic_fonts == nullptr || settings_in_effect().look == settings::Look::modern;
+    const bool bundled = !own_fonts_ || settings_in_effect().look == settings::Look::modern;
     fonts_->modern = bundled ? smooth_fonts() : nullptr;
-    if (game_.classic_fonts == nullptr && fonts_->modern == nullptr)
+    if (!own_fonts_ && fonts_->modern == nullptr)
         return nullptr;
     return &*fonts_;
 }

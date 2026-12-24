@@ -41,6 +41,9 @@ class LibraryOffers {
     /// Tells whether start has run.
     [[nodiscard]] bool running() const noexcept { return session_ != nullptr; }
 
+    /// Returns the folder downloaded packages are kept in; empty where there is none.
+    [[nodiscard]] std::filesystem::path downloads_folder() const;
+
     /// Returns the registries and the queue. Only for offers that run.
     [[nodiscard]] oa::app::content::Session& session() noexcept { return *session_; }
 

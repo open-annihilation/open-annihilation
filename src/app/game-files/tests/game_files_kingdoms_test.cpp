@@ -697,6 +697,15 @@ void setup_copy(const fs::path& root) {
         OA_CHECK(check.bundles[1].files_differ == 2);
         OA_CHECK(check.bundles[2].files_differ == 0 && check.bundles[3].files_differ == 0);
     }
+    // Settings checks the folder later, with no list of what was copied: the
+    // two archives of each, and nothing of the player's own.
+    const auto folder = oa::app::game_files::check_kingdoms_folder(game);
+    OA_CHECK(folder.bundles.size() == 2 && folder.files_hashed == 4);
+    if (folder.bundles.size() == 2) {
+        OA_CHECK(folder.bundles[0].id == "kingdoms" && folder.bundles[0].files_differ == 2);
+        OA_CHECK(folder.bundles[1].id == "iron-plague" && folder.bundles[1].files_differ == 2);
+    }
+    OA_CHECK(oa::app::game_files::check_kingdoms_folder(player / "none").bundles.empty());
     // A copy whose bytes changed on the disk differs from its source.
     write_text(game / "Maps" / "Own Map.kmp", "a mop");
     const auto damaged = check_kingdoms_copy(game, copied);
@@ -744,6 +753,10 @@ void reference_setup_copy(const fs::path& install, const fs::path& player) {
     OA_CHECK(check.bundles.size() == 7);
     for (const auto& part : check.bundles)
         OA_CHECK(part.files_differ == 0);
+    const auto later = oa::app::game_files::check_kingdoms_folder(kingdoms_copy_folder(player));
+    OA_CHECK(later.bundles.size() == 2);
+    for (const auto& bundle : later.bundles)
+        OA_CHECK(bundle.file_count > 0 && bundle.files_differ == 0);
 }
 
 } // namespace

@@ -387,7 +387,6 @@ void settings_are_kept_and_put_back() {
           "user-interface",
           "language",
           "downloads",
-          "updates",
           "game-content",
           "replays",
           "engine-limits",
@@ -1182,6 +1181,134 @@ void a_language_changes_the_menus_words() {
     settings::set_kingdoms_language_hooks({});
 }
 
+/// A language chosen in the list changes the open dialog's words at once,
+/// Cancel puts the first language back, and OK is not needed for either.
+void a_language_shows_as_it_is_chosen() {
+    Shell shell("oa-screens-language-live", {});
+    static languages::InterfaceText catalogue;
+    OA_CHECK(catalogue.add("[Cancel]{de=Abbrechen;}"));
+    shell.hooks.show_language = [](void*, std::string_view choice) {
+        languages::set_interface_language(&catalogue, languages::chosen_language(choice, {}));
+    };
+    shell.bind();
+    languages::set_interface_language(&catalogue, languages::english());
+    Run run;
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(run.probe.press("settings.nav.language"));
+    OA_CHECK(run.control("settings.cancel").text == "Cancel");
+    OA_CHECK(run.probe.choose("settings.language", "de"));
+    OA_CHECK(run.screens.modal());
+    OA_CHECK(run.control("settings.cancel").text == "Abbrechen");
+    OA_CHECK(std::string_view(oa::kingdoms::ui::language::active_word()) == "german");
+    OA_CHECK(!shell.values().contains(std::string(stored::language)));
+    OA_CHECK(run.probe.press("settings.cancel"));
+    OA_CHECK(languages::interface_language().tag == "en");
+    OA_CHECK(std::string_view(oa::kingdoms::ui::language::active_word()) == "english");
+    OA_CHECK(!shell.values().contains(std::string(stored::language)));
+    languages::set_interface_language(nullptr, languages::english());
+}
+
+/// Game Content lists what the shell gives over its three buttons, follows
+/// the check, and hands the buttons on. Remove… asks before anything goes.
+void game_content_lists_the_shells_files() {
+    struct Files {
+        std::vector<engine::DialogAction> asked{};
+        std::string removed{};
+        bool finished{};
+        bool checked{};
+    };
+
+    static Files files;
+    files = {};
+    Shell shell("oa-screens-content", {});
+    auto& hooks = shell.hooks.game_content;
+    hooks.fill = [](void*, engine::Dialog& dialog) {
+        engine::GameContentRow row;
+        row.id = "kingdoms";
+        row.name = "The game";
+        row.size = "240 MB";
+        row.check = "not added";
+        dialog.game_content = {row};
+        engine::GameContentStray stray;
+        stray.name = "odd.hpi";
+        stray.line = "odd.hpi is not one of its files";
+        dialog.game_content_strays = {stray};
+    };
+    hooks.refresh = [](void*, engine::Dialog& dialog) {
+        if (!files.checked)
+            return false;
+        dialog.game_content.front().name = "The game, checked";
+        return true;
+    };
+    hooks.take = [](void*, engine::Dialog&, engine::DialogAction action) {
+        files.asked.push_back(action);
+    };
+    hooks.ask_stray = [](void*, const engine::GameContentStray& stray) {
+        kit::Question asked;
+        asked.title = "Remove " + stray.name + "?";
+        asked.buttons = {{"Move to Trash", true, "remove"}, {"Cancel", false, "cancel"}};
+        asked.cancel_button = 1;
+        return asked;
+    };
+    hooks.remove_stray = [](void*, engine::Dialog* dialog, const engine::GameContentStray& stray) {
+        OA_CHECK(dialog != nullptr);
+        files.removed = stray.name;
+    };
+    hooks.finish = [](void*) { files.finished = true; };
+    shell.bind();
+    Run run;
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(run.probe.press("settings.nav.game-content"));
+    OA_CHECK(run.probe.shows("The game"));
+    files.checked = true;
+    (void)run.screens.update();
+    OA_CHECK(run.probe.shows("The game, checked"));
+    OA_CHECK(run.probe.press("settings.content-check.check-again"));
+    OA_CHECK(run.probe.press("settings.content-copy.copy-again"));
+    const std::vector wanted{
+        engine::DialogAction::check_content, engine::DialogAction::copy_content_again
+    };
+    OA_CHECK(files.asked == wanted);
+    OA_CHECK(run.probe.press("settings.content-open.open-folder"));
+    OA_CHECK(run.opened.size() == 1 && run.opened.front().parent_path() == shell.files);
+    OA_CHECK(run.probe.press("settings.stray-0.remove-stray"));
+    OA_CHECK(files.removed.empty());
+    OA_CHECK(run.probe.shows("Remove odd.hpi?"));
+    OA_CHECK(run.probe.key(keys::escape) && files.removed.empty());
+    OA_CHECK(!files.finished);
+    OA_CHECK(run.probe.press("settings.cancel"));
+    OA_CHECK(files.finished);
+}
+
+/// Settings lists no row that does nothing in Kingdoms. Restore defaults
+/// leaves the other game's choices as they are.
+void rows_that_do_nothing_are_left_out() {
+    const std::string text_size(stored::text_size);
+    const std::string hud(stored::hud_scaling);
+    Shell shell("oa-screens-left-out", {{hud, "0"}, {text_size, "150"}});
+    Run run;
+    run.runtime.screen.width = 1600;
+    run.runtime.screen.height = 1200;
+    OA_CHECK(run.screens.open_settings());
+    const auto lists = [&](const char* section, const char* row) {
+        OA_CHECK(run.probe.press(section));
+        return run.probe.control(row).has_value();
+    };
+    OA_CHECK(lists("settings.nav.user-interface", "settings.menu-scaling"));
+    OA_CHECK(!lists("settings.nav.user-interface", "settings.hud-scaling"));
+    OA_CHECK(!lists("settings.nav.user-interface", "settings.cursor-size"));
+    OA_CHECK(lists("settings.nav.language", "settings.language"));
+    OA_CHECK(!lists("settings.nav.language", "settings.text-size"));
+    OA_CHECK(!lists("settings.nav.graphics", "settings.fog-of-war"));
+    // A heading goes with its last row.
+    OA_CHECK(!run.probe.shows("WATER"));
+    OA_CHECK(run.probe.shows("DISPLAY"));
+    OA_CHECK(!run.probe.control("settings.nav.updates"));
+    OA_CHECK(run.probe.press("settings.restore-defaults"));
+    OA_CHECK(run.probe.press("settings.ok"));
+    OA_CHECK(shell.values()[hud] == "0" && shell.values()[text_size] == "150");
+}
+
 /// The sound sliders are heard as they move. Cancel puts back the levels
 /// and the switches Settings opened with.
 void cancel_puts_the_sound_back() {
@@ -1227,6 +1354,9 @@ int main() {
     a_battles_library_locks_the_games();
     uninstall_asks_first();
     a_language_changes_the_menus_words();
+    a_language_shows_as_it_is_chosen();
+    game_content_lists_the_shells_files();
+    rows_that_do_nothing_are_left_out();
     cancel_puts_the_sound_back();
     return oa::test::check_exit_status();
 }

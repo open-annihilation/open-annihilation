@@ -1656,6 +1656,78 @@ ContentCheck check_kingdoms_copy(
     return check;
 }
 
+ContentCheck check_kingdoms_folder(
+    const fs::path& folder,
+    ContentCheckProgress on_progress,
+    void* context,
+    const std::atomic<bool>* stop
+) {
+    namespace bundles = oa::data::content_bundles;
+
+    /// A file of the folder, and what the table knows of its name.
+    struct Held {
+        fs::path path{};
+        const bundles::Bundle* bundle{};
+        const bundles::ContentFile* known{};
+    };
+
+    ContentCheck check;
+    std::vector<Held> held;
+    std::error_code failure;
+    if (oa::inspect_kingdoms_install(folder).present) {
+        for (fs::recursive_directory_iterator entry{folder, failure}, end; !failure && entry != end;
+             entry.increment(failure)) {
+            if (!entry->is_regular_file(failure))
+                continue;
+            const auto name = path_to_generic_utf8(entry->path().lexically_relative(folder));
+            for (const auto& bundle : bundles::bundles()) {
+                if (!bundles::bundle_of_game(bundle, oa::platform::kingdoms().id, false))
+                    continue;
+                const auto known = std::ranges::find_if(bundle.files, [&](const auto& file) {
+                    return same_folded(file.copy_name, name);
+                });
+                if (known != bundle.files.end())
+                    held.push_back({entry->path(), &bundle, &*known});
+            }
+        }
+    }
+    const auto told = [&] {
+        return on_progress == nullptr ||
+               on_progress(check.files_hashed, static_cast<uint32_t>(held.size()), context);
+    };
+    if (!told())
+        return check;
+    for (const auto& bundle : bundles::bundles()) {
+        ContentBundleCheck row;
+        row.id = bundle.id;
+        row.english_name = bundle.english_name;
+        row.kind = bundle.kind;
+        for (const auto& file : held) {
+            if (file.bundle != &bundle)
+                continue;
+            if (stop != nullptr && stop->load())
+                return check;
+            ++row.file_count;
+            oa::base::sha256::Digest digest{};
+            uint64_t size = 0;
+            int64_t modified = 0;
+            const bool read = hash_whole_file(file.path, digest, size, modified, stop);
+            if (!read && stop != nullptr && stop->load())
+                return check;
+            if (!read || !bundles::known_hash(*file.known, digest)) {
+                ++row.files_differ;
+                row.differing.push_back({std::string(file.known->copy_name)});
+            }
+            ++check.files_hashed;
+            if (!told())
+                return check;
+        }
+        if (row.file_count > 0)
+            check.bundles.push_back(std::move(row));
+    }
+    return check;
+}
+
 bool kingdoms_known_file(std::string_view source_name, uint64_t size) noexcept {
     const auto match = oa::data::content_bundles::match_file(source_name, size);
     if (!match)

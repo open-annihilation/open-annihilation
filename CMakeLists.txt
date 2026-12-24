@@ -1766,6 +1766,7 @@ if(OA_BUILD_PLATFORM)
   # The game and the local registry check run the same startup windows.
   add_library(oa-app-startup-windows STATIC src/totala/app/game_files_screen.cpp
     src/totala/app/game_files_paint.cpp src/totala/app/game_files_dialog.cpp src/totala/app/game_locate.cpp
+    src/totala/app/game_content_rows.cpp
     src/totala/app/library_demo_download.cpp src/totala/app/setup_before_game.cpp src/totala/app/window_pixels.cpp)
   add_library(oa::app::startup_windows ALIAS oa-app-startup-windows)
   target_include_directories(oa-app-startup-windows PUBLIC src/totala/app)

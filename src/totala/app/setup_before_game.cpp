@@ -1745,16 +1745,6 @@ void replace_token(std::string& text, std::string_view token, std::string_view v
         text.replace(at, token.size(), value);
 }
 
-/// The overall line, in the language the interface shows.
-std::string overall_line(uint64_t done, uint64_t total) {
-    std::string text{languages::interface_text("{done} of {total} · {percent}%")};
-    const uint64_t percent = total == 0 ? 0 : (done * 100ULL) / total;
-    replace_token(text, "{done}", std::to_string(done));
-    replace_token(text, "{total}", std::to_string(total));
-    replace_token(text, "{percent}", std::to_string(percent));
-    return text;
-}
-
 /// About how long is left, or empty when it cannot be said.
 std::string remaining_line(const CopyJob& job, uint64_t done, uint64_t total) {
     if (done == 0 || total <= done)
@@ -2724,6 +2714,19 @@ void apply_stored_interface_language(const Options& options) {
     apply_early_language(stored_language(options));
 }
 
+std::string setup_copy_line(uint64_t done, uint64_t total) {
+    std::string text{languages::interface_text("{done} of {total} · {percent}%")};
+    const uint64_t percent = total == 0 ? 0 : (done * 100ULL) / total;
+    replace_token(text, "{done}", std::to_string(done));
+    replace_token(text, "{total}", std::to_string(total));
+    replace_token(text, "{percent}", std::to_string(percent));
+    return text;
+}
+
+void apply_interface_language(std::string_view choice) {
+    apply_early_language(choice);
+}
+
 void setup_welcome_again() noexcept {
     resume_state().continue_setup = false;
 }
@@ -3664,7 +3667,7 @@ bool setup_pull_copy(first_run::CopyView& view) {
     const std::lock_guard<std::mutex> lock(job.mutex);
     view = job.view;
     if (job.files_total > 0)
-        view.overall = overall_line(job.files_done, job.files_total);
+        view.overall = setup_copy_line(job.files_done, job.files_total);
     if (view.running && !view.paused && !view.hashing)
         view.remaining = remaining_line(job, job.bytes_done, job.bytes_total);
     if (first_run::copy_failed(view))

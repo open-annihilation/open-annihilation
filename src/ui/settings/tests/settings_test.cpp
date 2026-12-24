@@ -372,7 +372,14 @@ void test_kingdoms_writes_the_shared_keys() {
     // Restore defaults takes the shared limit and Kingdoms' own search limit away.
     const auto again = oa::ui::settings::read_kingdoms_settings(profile, {});
     OA_CHECK(again.current.mod_folder.empty() && again.current.picked_mod_folder.empty());
-    OA_CHECK(again.defaults == engine::default_settings({}));
+    // Kingdoms' own fonts are drawn only where the player chose them.
+    auto defaults = engine::default_settings({});
+    defaults.look = engine::Look::modern;
+    OA_CHECK(again.defaults == defaults && again.current.look == engine::Look::modern);
+    const Values classic{{std::string(engine::key::look), "classic"}};
+    OA_CHECK(
+        oa::ui::settings::read_kingdoms_settings(classic, {}).current.look == engine::Look::classic
+    );
     oa::ui::settings::write_kingdoms_settings(profile, again, again.defaults, true);
     OA_CHECK(!profile.contains("open-annihilation.kingdoms.path-search-nodes"));
     OA_CHECK(!profile.contains(std::string(engine::key::unit_limit)));

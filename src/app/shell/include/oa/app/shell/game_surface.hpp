@@ -117,6 +117,9 @@ struct SettingsFacts {
     /// The renderers the game draws with, in the order Graphics lists them.
     /// Empty offers every renderer.
     std::vector<oa::ui::engine_settings::Renderer> offered_renderers{};
+    /// The rows that do nothing in this game, which Settings leaves out. They
+    /// outlive the dialog.
+    std::span<const oa::ui::engine_settings::Setting> left_out{};
 };
 
 /// Where an open settings dialog stands when the layer tells the game.
@@ -336,6 +339,9 @@ struct GameSurface {
     /// Null is a game without such fonts: every look writes in the
     /// interface's own.
     bool (*classic_fonts)(void* context, oa::ui::kit::Fonts& fonts){};
+    /// Where classic_fonts fails, every look writes in the interface's own
+    /// fonts, as a game without fonts of its own does, and every screen shows.
+    bool classic_fonts_optional{};
 
     /// Plays the game's own sound for what a screen of the layer did. Null
     /// plays none.

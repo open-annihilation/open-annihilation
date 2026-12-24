@@ -1042,6 +1042,10 @@ std::optional<bool> take_setup_button_key(Runtime& runtime, const MenuEvent& eve
 /// built again, since their captions were looked up when they opened.
 void change_interface_language(Runtime& runtime, const std::string& choice);
 
+/// Shows the menus, the battle and the voices in the language the options
+/// name now, as after Settings' Cancel has put the options back.
+void follow_interface_language(Runtime& runtime);
+
 /// Shows the language chosen: this game's server of the language row of the
 /// shared apply step (oa::app::EngineServices::set_language_choice). A
 /// choice that is the one stored changes nothing. With none stored, the

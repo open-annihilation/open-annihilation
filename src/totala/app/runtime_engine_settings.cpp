@@ -6,6 +6,7 @@
 // itself is the OA layer's (OaLayer::make_settings_dialog).
 
 #include "engine_settings_state.hpp"
+#include "game_content_rows.hpp"
 #include "game_locate.hpp"
 #include "graphics_card.hpp"
 #include "library_host.hpp"
@@ -152,42 +153,6 @@ namespace {
 
 namespace content = oa::app::content;
 
-/// What Downloads shows, from the registries in effect and the stored IDs.
-/// No ID is made here.
-///
-/// @param values the preference values
-/// @param snapshot the registries in effect; null lists no install ID
-/// @param folder the downloads folder
-/// @param busy a download is queued, running or paused
-/// @return the offer
-[[nodiscard]] settings::DownloadsOffer downloads_offer_of(
-    const std::map<std::string, std::string>& values,
-    const std::shared_ptr<const content::Snapshot>& snapshot,
-    const std::filesystem::path& folder,
-    bool busy
-) {
-    settings::DownloadsOffer offer;
-    if (snapshot) {
-        for (const content::RegistryView& listed : snapshot->registries) {
-            if (listed.registry.descriptor.install_id != oa::data::registry::InstallIdUse::required)
-                continue;
-            const content::InstallId stored =
-                content::read_install_id(values, listed.registry.descriptor.id);
-            settings::InstallIdRow row;
-            row.registry_id = listed.registry.descriptor.id;
-            row.registry_name = listed.registry.descriptor.name;
-            row.on = stored.state != content::InstallIdState::off;
-            row.made = stored.state == content::InstallIdState::on;
-            row.id_text = content::install_id_shown(stored.text);
-            offer.install_ids.push_back(std::move(row));
-        }
-    }
-    offer.kept_bytes = content::downloaded_bytes(folder);
-    offer.downloads_busy = busy;
-    offer.https_over_http = content::https_read_over_http();
-    return offer;
-}
-
 /// Gives the dialog the offer Downloads shows now.
 ///
 /// @param[in,out] dialog the dialog
@@ -203,50 +168,8 @@ void give_downloads(
     const std::filesystem::path& folder
 ) {
     settings::set_downloads_offer(
-        dialog, downloads_offer_of(values, service.snapshot(), folder, downloads.busy())
+        dialog, content::downloads_offer_of(values, service.snapshot(), folder, downloads.busy())
     );
-}
-
-/// Stores each install-ID switch the player moved. A switch turned on makes
-/// no ID; the next download asks for one.
-///
-/// @param[in,out] values the preference values
-/// @param opened the switches as the dialog opened
-/// @param chosen the switches the player leaves
-void store_install_switches(
-    std::map<std::string, std::string>& values,
-    const std::vector<settings::InstallIdChoice>& opened,
-    const std::vector<settings::InstallIdChoice>& chosen
-) {
-    const std::size_t count = std::min(opened.size(), chosen.size());
-    for (std::size_t index = 0; index < count; ++index) {
-        if (opened[index].on == chosen[index].on)
-            continue;
-        if (chosen[index].on)
-            content::turn_install_id_on(values, chosen[index].registry_id);
-        else
-            content::turn_install_id_off(values, chosen[index].registry_id);
-    }
-}
-
-/// Tells the queue each install-ID switch the player moved: nothing, so a
-/// switch turned off stops that registry's downloads, and one turned on
-/// waits until the next download asks.
-///
-/// @param downloads the queue
-/// @param opened the switches as the dialog opened
-/// @param chosen the switches the player leaves
-void tell_install_switches(
-    content::Downloads& downloads,
-    const std::vector<settings::InstallIdChoice>& opened,
-    const std::vector<settings::InstallIdChoice>& chosen
-) {
-    const std::size_t count = std::min(opened.size(), chosen.size());
-    for (std::size_t index = 0; index < count; ++index) {
-        if (opened[index].on == chosen[index].on)
-            continue;
-        downloads.set_install_id(chosen[index].registry_id, std::nullopt);
-    }
 }
 
 /// The content service's check that matches the dialog's.
@@ -263,477 +186,6 @@ void tell_install_switches(
         return content::CheckForUpdates::never;
     }
     return content::CheckForUpdates::automatically;
-}
-
-/// Replaces `{token}` once.
-void replace_token(std::string& text, std::string_view token, std::string_view value) {
-    const auto at = text.find(token);
-    if (at != std::string::npos)
-        text.replace(at, token.size(), value);
-}
-
-/// "Checking… N%". The check's thread only counts files; this writes the line.
-std::string checking_line(uint32_t done, uint32_t total) {
-    std::string text{oa::data::languages::interface_text("Checking… {percent}%")};
-    const uint32_t percent =
-        total == 0 ? 0 : static_cast<uint32_t>((static_cast<uint64_t>(done) * 100ULL) / total);
-    replace_token(text, "{percent}", std::to_string(percent));
-    return text;
-}
-
-/// "{done} of {total} · N%", the copy's file line.
-std::string files_progress_line(uint32_t done, uint32_t total) {
-    std::string text{oa::data::languages::interface_text("{done} of {total} · {percent}%")};
-    const uint32_t percent =
-        total == 0 ? 0 : static_cast<uint32_t>((static_cast<uint64_t>(done) * 100ULL) / total);
-    replace_token(text, "{done}", std::to_string(done));
-    replace_token(text, "{total}", std::to_string(total));
-    replace_token(text, "{percent}", std::to_string(percent));
-    return text;
-}
-
-/// The managed copy of the game files Game Content lists, checks and copies
-/// into. Which bundles it lists is the caller's choice, so no game is named here.
-struct ManagedContent {
-    std::span<const oa::data::content_bundles::Bundle> bundles{}; ///< the bundles listed
-    fs::path folder{}; ///< the player's folder, which holds the copy; empty for none
-};
-
-/// Returns every bundle the engine knows, in the player's folder.
-///
-/// @param user_folder the player's folder
-/// @return the content Settings lists
-ManagedContent managed_content(const fs::path& user_folder) {
-    return {oa::data::content_bundles::bundles(), user_folder};
-}
-
-/// The check Game Content starts. It hashes off the UI thread.
-struct ContentCheckJob {
-    ~ContentCheckJob() {
-        stop.store(true);
-        if (worker.joinable())
-            worker.join();
-    }
-
-    std::mutex mutex{};
-    std::atomic<bool> stop{false};
-    std::atomic<bool> exited{true};
-    std::thread worker{};
-    uint64_t generation{0};        ///< bumped to discard a check that was stopped
-    uint64_t worker_generation{0}; ///< the generation the running thread serves
-    bool running{false};
-    bool restart{false}; ///< start again once the thread has left
-    bool changed{false};
-    bool result_ready{false};
-    uint32_t done{0};
-    uint32_t total{0};
-    ContentCheck result{};
-    ManagedContent content{}; ///< what it checks, or is to check next
-};
-
-ContentCheckJob& content_check_job() {
-    static ContentCheckJob job;
-    return job;
-}
-
-/// A copy Game Content started. The copying step's worker does the bytes.
-struct ContentCopyWatch {
-    bool active{false}; ///< a copy this dialog started has not finished
-    bool awake{false};  ///< the screen saver was turned off for that copy
-    ManagedContent content{};
-    std::vector<settings::GameContentRow> before{}; ///< the rows before the bytes moved
-};
-
-ContentCopyWatch& content_copy_watch() {
-    static ContentCopyWatch watch;
-    return watch;
-}
-
-/// The check's progress. It runs on the check's thread and only stores counts.
-bool on_settings_check(uint32_t done, uint32_t total, void* context) {
-    if (context == nullptr)
-        return false;
-    auto* job = static_cast<ContentCheckJob*>(context);
-    const std::lock_guard<std::mutex> lock(job->mutex);
-    if (job->stop.load() || job->generation != job->worker_generation)
-        return false;
-    job->done = done;
-    job->total = total;
-    job->changed = true;
-    return true;
-}
-
-/// Starts a check. The caller has joined any thread that was still running.
-void launch_content_check(const ManagedContent& content) {
-    ContentCheckJob& job = content_check_job();
-    if (content.folder.empty() || job.worker.joinable())
-        return;
-    job.stop.store(false);
-    job.exited.store(false);
-    uint64_t generation = 0;
-    {
-        const std::lock_guard<std::mutex> lock(job.mutex);
-        ++job.generation;
-        generation = job.generation;
-        job.worker_generation = generation;
-        job.running = true;
-        job.restart = false;
-        job.result_ready = false;
-        job.changed = true;
-        job.done = 0;
-        job.total = 0;
-        job.content = content;
-        job.result = {};
-    }
-    job.worker = std::thread([generation, content] {
-        ContentCheckJob& held = content_check_job();
-        ContentCheck check;
-        bool threw = false;
-        try {
-            check = check_managed_content(
-                content.folder, content.bundles, on_settings_check, &held, &held.stop
-            );
-        } catch (const std::exception&) {
-            threw = true;
-        }
-        {
-            const std::lock_guard<std::mutex> lock(held.mutex);
-            if (!threw && held.generation == generation && !held.stop.load()) {
-                held.result = std::move(check);
-                held.result_ready = true;
-            }
-            held.running = false;
-            held.changed = true;
-        }
-        held.exited.store(true);
-    });
-}
-
-/// Asks a running check to stop. A restart waits until that thread has left,
-/// so this does not join it.
-void halt_content_check(bool restart_after, const ManagedContent& content) {
-    ContentCheckJob& job = content_check_job();
-    job.stop.store(true);
-    const std::lock_guard<std::mutex> lock(job.mutex);
-    job.restart = restart_after && !content.folder.empty();
-    if (!content.folder.empty())
-        job.content = content;
-    ++job.generation;
-    job.result_ready = false;
-    job.result = {};
-    job.done = 0;
-    job.total = 0;
-    job.changed = true;
-}
-
-/// Joins a check that has left, then starts one that was asked for again.
-void service_content_check() {
-    ContentCheckJob& job = content_check_job();
-    if (job.exited.load() && job.worker.joinable())
-        job.worker.join();
-    bool start = false;
-    ManagedContent content;
-    {
-        const std::lock_guard<std::mutex> lock(job.mutex);
-        if (!job.worker.joinable() && job.restart && !content_copy_watch().active) {
-            start = true;
-            content = job.content;
-            job.restart = false;
-        }
-    }
-    if (start)
-        launch_content_check(content);
-}
-
-/// Starts a check, or asks the running one to start again when it leaves.
-void request_content_check(const ManagedContent& content) {
-    if (content.folder.empty() || content_copy_watch().active)
-        return;
-    ContentCheckJob& job = content_check_job();
-    if (job.worker.joinable() && !job.exited.load()) {
-        halt_content_check(true, content);
-        return;
-    }
-    if (job.worker.joinable())
-        job.worker.join();
-    launch_content_check(content);
-}
-
-/// Stops a copy and a check and waits for both. The dialog is closing, so the
-/// wait is the time until the next chunk.
-void finish_content_workers() {
-    setup_request_cancel();
-    ContentCheckJob& job = content_check_job();
-    job.stop.store(true);
-    {
-        const std::lock_guard<std::mutex> lock(job.mutex);
-        job.restart = false;
-        ++job.generation;
-        job.result_ready = false;
-    }
-    setup_stop_join();
-    if (job.worker.joinable())
-        job.worker.join();
-    setup_release_located();
-    ContentCopyWatch& watch = content_copy_watch();
-    if (watch.awake)
-        SDL_EnableScreenSaver();
-    watch = {};
-}
-
-/// Lists every bundle with its size. An empty folder says nothing is copied.
-/// A folder that has a copy says the check is starting, and does not hash.
-void lay_game_content(settings::Dialog& dialog, const ManagedContent& content) {
-    const bool look = !content.folder.empty();
-    const std::string waiting = checking_line(0, 0);
-    dialog.game_content.clear();
-    dialog.game_content_strays.clear();
-    dialog.game_content.reserve(content.bundles.size());
-    for (const auto& bundle : content.bundles) {
-        settings::GameContentRow row;
-        row.id = std::string(bundle.id);
-        row.name = std::string(oa::data::languages::interface_text(bundle.english_name));
-        uint64_t bytes = 0;
-        for (const auto& file : bundle.files)
-            bytes += file.size;
-        row.size = settings::download_size_text(bytes);
-        row.checking = look;
-        row.check = look ? waiting : std::string(oa::data::languages::interface_text("not added"));
-        dialog.game_content.push_back(std::move(row));
-    }
-}
-
-/// Names the stray archives a check found, each on its own row.
-///
-/// @param[in,out] dialog the dialog
-/// @param check the check
-void paint_strays(settings::Dialog& dialog, const ContentCheck& check) {
-    dialog.game_content_strays.clear();
-    for (const ContentBundleCheck& bundle : check.bundles)
-        for (const ContentStrayArchive& stray : bundle.strays) {
-            settings::GameContentStray row;
-            row.line = content_stray_line(bundle, stray);
-            row.name = stray.name;
-            row.path = path_to_utf8(stray.folder / path_from_utf8(stray.name));
-            dialog.game_content_strays.push_back(std::move(row));
-        }
-}
-
-/// The question Remove… asks once before a stray archive goes.
-///
-/// @param stray the archive
-/// @return the question: Move to Trash, or Delete where the system has no
-///         trash, then Cancel
-kit::Question stray_removal_question(const settings::GameContentStray& stray) {
-    namespace languages = oa::data::languages;
-    const bool trash = oa::platform::system_has_trash();
-    kit::Question asked;
-    asked.title = std::string(languages::interface_text("Game content"));
-    asked.paragraphs.push_back({stray.line, false});
-    std::string sentence(
-        languages::interface_text(
-            trash ? "Move {file} to the trash?" : "Delete {file}? This system has no trash."
-        )
-    );
-    const std::size_t mark = sentence.find("{file}");
-    if (mark != std::string::npos)
-        sentence.replace(mark, std::string_view("{file}").size(), stray.name);
-    asked.paragraphs.push_back({sentence, false});
-    asked.buttons.push_back(
-        {std::string(languages::interface_text(trash ? "Move to Trash" : "Delete")), true, "remove"}
-    );
-    asked.buttons.push_back({std::string(languages::interface_text("Cancel")), false, "cancel"});
-    asked.primary_button = 0;
-    asked.cancel_button = 1;
-    asked.marked = 1;
-    asked.word = "content-stray";
-    return asked;
-}
-
-/// Writes a finished check onto the rows. `found` is not kept.
-void paint_check_result(settings::Dialog& dialog, const ContentCheck& check) {
-    paint_strays(dialog, check);
-    for (settings::GameContentRow& row : dialog.game_content) {
-        const ContentBundleCheck* found = nullptr;
-        for (const ContentBundleCheck& checked : check.bundles) {
-            if (checked.id == row.id) {
-                found = &checked;
-                break;
-            }
-        }
-        row.checking = false;
-        row.copying = false;
-        row.bar_done = -1;
-        row.bar_whole = 1;
-        if (found == nullptr) {
-            row.check = std::string(oa::data::languages::interface_text("not added"));
-            row.warn = false;
-        } else {
-            row.check = content_bundle_line(*found);
-            row.warn = found->files_differ > 0;
-        }
-    }
-}
-
-/// Writes the check's percent onto every row.
-void paint_checking(settings::Dialog& dialog, uint32_t done, uint32_t total) {
-    const std::string line = checking_line(done, total);
-    for (settings::GameContentRow& row : dialog.game_content) {
-        row.checking = true;
-        row.copying = false;
-        row.warn = false;
-        row.bar_done = -1;
-        row.bar_whole = 1;
-        row.check = line;
-    }
-}
-
-/// The bundle of this id, or -1.
-int find_copy_bundle(
-    const std::vector<oa::ui::first_run::CopyBundle>& bundles, std::string_view id
-) {
-    for (int index = 0; index < static_cast<int>(bundles.size()); ++index) {
-        if (bundles[static_cast<std::size_t>(index)].id == id)
-            return index;
-    }
-    return -1;
-}
-
-/// Writes a copy's progress, its check, or "Copied" after a check that was
-/// stopped once the bytes had landed.
-void paint_copy(
-    settings::Dialog& dialog,
-    const oa::ui::first_run::CopyView& view,
-    const std::vector<settings::GameContentRow>& before
-) {
-    dialog.game_content = before;
-    if (view.hashing) {
-        paint_checking(dialog, view.check_done, view.check_total);
-        // The bytes have landed. Cancel stays on the row that was copying, so
-        // the check can be stopped without closing Settings.
-        for (settings::GameContentRow& row : dialog.game_content) {
-            const int index = find_copy_bundle(view.bundles, row.id);
-            if (index < 0)
-                continue;
-            if (view.bundles[static_cast<std::size_t>(index)].phase ==
-                oa::ui::first_run::CopyPhase::copying)
-                row.copying = true;
-        }
-        return;
-    }
-    const bool landed = view.bytes_landed && !view.running && !view.checked;
-    for (settings::GameContentRow& row : dialog.game_content) {
-        const int index = find_copy_bundle(view.bundles, row.id);
-        row.copying = false;
-        row.checking = false;
-        row.bar_done = -1;
-        row.bar_whole = 1;
-        if (index < 0)
-            continue;
-        const oa::ui::first_run::CopyBundle& bundle = view.bundles[static_cast<std::size_t>(index)];
-        if (view.checked) {
-            if (bundle.phase == oa::ui::first_run::CopyPhase::waiting) {
-                row.check = std::string(oa::data::languages::interface_text("not added"));
-                row.warn = false;
-            } else {
-                row.check = bundle.amount.empty()
-                                ? std::string(oa::data::languages::interface_text("Copied"))
-                                : bundle.amount;
-                row.warn = bundle.phase == oa::ui::first_run::CopyPhase::differ;
-            }
-            continue;
-        }
-        if (landed && bundle.phase != oa::ui::first_run::CopyPhase::waiting) {
-            row.check = view.verdict.empty()
-                            ? std::string(oa::data::languages::interface_text("Copied"))
-                            : view.verdict;
-            row.warn = !view.verdict.empty();
-            continue;
-        }
-        if (bundle.phase != oa::ui::first_run::CopyPhase::copying)
-            continue;
-        row.copying = true;
-        row.warn = false;
-        row.bar_done = bundle.done;
-        row.bar_whole = bundle.whole > 0 ? bundle.whole : 1;
-        row.check = view.overall.empty() ? files_progress_line(0, 0) : view.overall;
-    }
-}
-
-/// True when two row lists would draw differently.
-bool content_rows_differ(
-    const std::vector<settings::GameContentRow>& left,
-    const std::vector<settings::GameContentRow>& right
-) {
-    if (left.size() != right.size())
-        return true;
-    for (std::size_t index = 0; index < left.size(); ++index) {
-        const settings::GameContentRow& a = left[index];
-        const settings::GameContentRow& b = right[index];
-        if (a.check != b.check || a.warn != b.warn || a.copying != b.copying ||
-            a.checking != b.checking || a.bar_done != b.bar_done || a.bar_whole != b.bar_whole)
-            return true;
-    }
-    return false;
-}
-
-/// True when a row was still being checked.
-bool rows_checking(const std::vector<settings::GameContentRow>& rows) {
-    for (const settings::GameContentRow& row : rows)
-        if (row.checking)
-            return true;
-    return false;
-}
-
-/// Asks for a place and starts the copy on the copying step's thread.
-/// The dialog keeps drawing. A second copy while one is running is ignored.
-///
-/// @param[in,out] dialog the dialog
-/// @param options the parsed command line
-/// @param window the window the picker is attached to
-/// @param content what the dialog lists and the folder the copy goes into
-void start_game_content_copy(
-    settings::Dialog& dialog,
-    const Options& options,
-    SDL_Window* window,
-    const ManagedContent& content
-) {
-    ContentCopyWatch& watch = content_copy_watch();
-    const fs::path& user_folder = content.folder;
-    if (watch.active || user_folder.empty())
-        return;
-    const bool was_checking = rows_checking(dialog.game_content);
-    halt_content_check(false, content);
-    oa::ui::first_run::GameOffer offer;
-    if (!locate_game(
-             GameId::totala,
-             LocateFor::copy,
-             {.options = &options, .window = window, .player = user_folder, .offer = &offer}
-        )
-             .added) {
-        setup_release_located();
-        if (was_checking)
-            halt_content_check(true, content);
-        return;
-    }
-    watch.before = dialog.game_content;
-    for (settings::GameContentRow& row : watch.before) {
-        row.copying = false;
-        row.bar_done = -1;
-    }
-    watch.content = content;
-    if (!setup_begin_copy(user_folder, offer)) {
-        setup_release_located();
-        watch.before.clear();
-        if (was_checking)
-            halt_content_check(true, content);
-        return;
-    }
-    watch.active = true;
-    if (!watch.awake) {
-        SDL_DisableScreenSaver();
-        watch.awake = true;
-    }
 }
 
 } // namespace
@@ -2105,9 +1557,7 @@ void Runtime::fill_settings_rows(settings::Dialog& dialog) {
             dialog, preference_values_, content_service(), downloads, content_downloads_folder()
         );
     }
-    const ManagedContent content = managed_content(user_folder_);
-    lay_game_content(dialog, content);
-    request_content_check(content);
+    fill_game_content(dialog, managed_content(user_folder_, options_));
     paint_updates(dialog, update_snapshot(), release_version(kVersionText));
     apply_update_download(dialog);
     note_updates_generation(update_snapshot());
@@ -2145,90 +1595,19 @@ bool Runtime::refresh_settings_rows(settings::Dialog& dialog) {
 bool Runtime::refresh_game_content(settings::Dialog& dialog) {
     const bool updates_moved = refill_updates(update_snapshot(), dialog);
     const bool download_moved = apply_update_download(dialog);
-    service_content_check();
-    ContentCopyWatch& watch = content_copy_watch();
-    if (watch.active) {
-        oa::ui::first_run::CopyView view;
-        static_cast<void>(setup_pull_copy(view));
-        const bool cancelled_bytes =
-            !view.running && !view.hashing && !view.bytes_landed && !view.checked;
-        if (cancelled_bytes) {
-            if (!view.verdict.empty())
-                std::ignore = settings::set_folder_notice(dialog, view.verdict);
-            dialog.game_content = watch.before;
-        } else {
-            paint_copy(dialog, view, watch.before);
-        }
-        if (!view.running && !view.hashing) {
-            const bool resume = cancelled_bytes && rows_checking(watch.before);
-            const ManagedContent content = watch.content;
-            setup_stop_join();
-            setup_release_located();
-            if (watch.awake)
-                SDL_EnableScreenSaver();
-            watch = {};
-            if (resume)
-                request_content_check(content);
-        }
-        // A match draws the dialog only when this says so, so the bar moves
-        // on the frames the copy is running.
-        return true;
-    }
-    ContentCheckJob& job = content_check_job();
-    bool apply = false;
-    bool running = false;
-    uint32_t done = 0;
-    uint32_t total = 0;
-    ContentCheck result;
-    {
-        const std::lock_guard<std::mutex> lock(job.mutex);
-        running = job.running || !job.exited.load();
-        done = job.done;
-        total = job.total;
-        if (job.result_ready) {
-            apply = true;
-            result = std::move(job.result);
-            job.result_ready = false;
-            running = false;
-        }
-    }
-    if (apply) {
-        const std::vector<settings::GameContentRow> saved = dialog.game_content;
-        const std::size_t strays = dialog.game_content_strays.size();
-        paint_check_result(dialog, result);
-        // The run's own answer follows the check, so the presence record and
-        // the Boneyards entry see a stray archive the player has removed.
-        content_check_ = std::move(result);
-        return updates_moved || download_moved || strays != dialog.game_content_strays.size() ||
-               content_rows_differ(saved, dialog.game_content);
-    }
-    if (running) {
-        paint_checking(dialog, done, total);
-        return true;
-    }
-    return updates_moved || download_moved;
+    std::optional<ContentCheck> checked;
+    const bool content_moved = refresh_game_content_rows(dialog, checked);
+    // The run's own answer follows the check, so the presence record and
+    // the Boneyards entry see a stray archive the player has removed.
+    if (checked)
+        content_check_ = std::move(*checked);
+    return updates_moved || download_moved || content_moved;
 }
 
 void Runtime::remove_stray_archive(const settings::GameContentStray& stray) {
-    const fs::path file = path_from_utf8(stray.path);
-    const oa::platform::TrashMove moved = oa::platform::move_to_trash(file);
-    if (moved.moved)
-        std::cerr << "open-annihilation: game content: moved " << stray.path
-                  << (moved.place == oa::platform::TrashPlace::trash ? " to the trash\n"
-                                                                     : " away (deleted)\n");
-    else
-        std::cerr << "open-annihilation: game content: " << stray.path
-                  << " could not be moved to the trash: " << moved.error << '\n';
-    std::cerr.flush();
-    settings::Dialog* dialog = engine_settings_dialog();
-    if (dialog == nullptr)
-        return;
-    if (!moved.moved)
-        std::ignore = settings::set_folder_notice(*dialog, moved.error);
-    if (content_copy_watch().active)
-        return;
-    paint_checking(*dialog, 0, 0);
-    request_content_check(managed_content(user_folder_));
+    remove_game_content_stray(
+        engine_settings_dialog(), stray, managed_content(user_folder_, options_)
+    );
 }
 
 void Runtime::follow_settings_change(settings::Dialog& dialog) {
@@ -2243,7 +1622,7 @@ void Runtime::keep_settings_rows(
     switch (moment) {
     case KeepMoment::before_apply:
         // The switches are stored before the settings, so one save writes both.
-        store_install_switches(
+        content::store_install_switches(
             preference_values_, dialog.install_id_opened, dialog.install_id_chosen
         );
         return;
@@ -2254,7 +1633,7 @@ void Runtime::keep_settings_rows(
             forget_first_run();
         return;
     case KeepMoment::after_save:
-        tell_install_switches(
+        content::tell_install_switches(
             content_downloads(), dialog.install_id_opened, dialog.install_id_chosen
         );
         if (chosen.content_check != dialog.opened.content_check)
@@ -2269,7 +1648,7 @@ void Runtime::keep_settings_rows(
 }
 
 void Runtime::end_settings_work() {
-    finish_content_workers();
+    finish_game_content();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2492,30 +1871,19 @@ void Runtime::take_settings_request(settings::Dialog& dialog, settings::DialogAc
         return;
     }
     case settings::DialogAction::check_content:
-        // A copy is already reading the files. The check waits for it.
-        if (content_copy_watch().active)
-            return;
-        paint_checking(dialog, 0, 0);
-        request_content_check(managed_content(user_folder_));
-        return;
     case settings::DialogAction::copy_content_again:
-        start_game_content_copy(dialog, options_, sdl_.window, managed_content(user_folder_));
-        return;
     case settings::DialogAction::cancel_content_copy:
-        // Stop between chunks. The dialog keeps drawing, and the bytes already
-        // in the managed folders stay.
-        if (content_copy_watch().active)
-            setup_request_cancel();
+        take_game_content_request(
+            dialog, action, sdl_.window, managed_content(user_folder_, options_)
+        );
         return;
     case settings::DialogAction::remove_stray_archive: {
         // One question, then the stray goes to the system's trash and the
         // copy is checked again. Cancel leaves it where it is.
-        const int32_t pressed = dialog.stray_pressed;
-        dialog.stray_pressed = -1;
-        if (pressed < 0 || static_cast<std::size_t>(pressed) >= dialog.game_content_strays.size())
+        const std::optional<settings::GameContentStray> pressed = take_pressed_stray(dialog);
+        if (!pressed)
             return;
-        const settings::GameContentStray stray =
-            dialog.game_content_strays[static_cast<std::size_t>(pressed)];
+        const settings::GameContentStray stray = *pressed;
         kit::Question asked = stray_removal_question(stray);
         Runtime* runtime = this;
         QuestionScreen::Host host;

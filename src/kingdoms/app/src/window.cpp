@@ -221,6 +221,7 @@ void Window::open(
     open.place = place;
     open.host = &parts.host;
     open.records = settings.records;
+    open.reader = settings.reader;
     parts.game.open(title, start, open);
     parts.window = parts.game.window();
     parts.battle_renderer = settings.battle_renderer;
@@ -292,19 +293,21 @@ Window::acceleration(oa::ui::engine_settings::Renderer asked) const {
     const auto& wanted = oa::ui::engine_settings::renderer_info(asked);
     // Software is drawn by the processor whatever drew last.
     const auto active = asked == Renderer::software ? std::optional(asked) : parts_->last_drawn;
-    // Before a battle is drawn, the card at most shows the menu's frames.
-    const auto& drawn = oa::ui::engine_settings::renderer_info(
-        active.value_or(wanted.can.uses_card ? Renderer::hardware_2d : Renderer::software)
-    );
     policy::TierInputs inputs = host.tier_inputs();
     parts_->fill_tier(inputs, asked);
-    auto facts = oa::app::tier_acceleration_facts(
-        inputs,
-        host.start_rung(),
-        drawn.can.draws_on_card ? policy::RenderTier::full
-        : drawn.can.uses_card   ? policy::RenderTier::accelerated
-                                : policy::RenderTier::standard
-    );
+    const auto tier_of = [](const oa::ui::engine_settings::RendererInfo& renderer) {
+        return renderer.can.draws_on_card ? policy::RenderTier::full
+               : renderer.can.uses_card   ? policy::RenderTier::accelerated
+                                          : policy::RenderTier::standard;
+    };
+    // Before a battle is drawn the row says what the next one is drawn with:
+    // the tier the facts choose. The card's own test waits for that battle,
+    // and does not count against the renderer until it has run.
+    const auto next = policy::decide_render_tier(inputs);
+    const auto tier = active ? tier_of(oa::ui::engine_settings::renderer_info(*active))
+                      : next.reason == policy::TierReason::function_test_due ? tier_of(wanted)
+                                                                             : next.tier;
+    auto facts = oa::app::tier_acceleration_facts(inputs, host.start_rung(), tier);
     facts.renderer_asked = asked;
     facts.renderer_active = active;
     // The Enhanced anti-aliasing row says what the card drew the last battle

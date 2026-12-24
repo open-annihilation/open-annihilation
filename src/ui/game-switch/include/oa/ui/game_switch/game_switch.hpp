@@ -8,6 +8,7 @@
 #pragma once
 
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/kit/components.hpp"
 #include "oa/ui/kit/layout.hpp"
 #include "oa/ui/kit/looks.hpp"
 #include "oa/ui/kit/theme.hpp"
@@ -24,6 +25,12 @@
 namespace oa::data::languages {
 struct Language;
 } // namespace oa::data::languages
+
+namespace oa::ui::engine_settings {
+enum class DialogAction : uint8_t;
+struct Dialog;
+struct GameContentStray;
+} // namespace oa::ui::engine_settings
 
 namespace oa::ui::settings {
 struct GameOptions;
@@ -150,6 +157,32 @@ struct WindowDensity {
     bool capture{};    ///< the run captures video
 };
 
+/// Settings' Game Content, for a game that leaves its copied files to the
+/// shell. Every function takes `context` back first. They are set together.
+struct GameContentHooks {
+    void* context{}; ///< passed back to every member
+    /// Lists the game's bundles in a dialog about to open, and starts their check.
+    void (*fill)(void* context, engine_settings::Dialog& dialog){};
+    /// Brings the rows up to date, and tells whether they show something else.
+    bool (*refresh)(void* context, engine_settings::Dialog& dialog){};
+    /// Does what Check again, Copy again from… or a copy's Cancel asks.
+    void (*take)(
+        void* context, engine_settings::Dialog& dialog, engine_settings::DialogAction action
+    ){};
+    /// Returns the question Remove… asks before a stray archive goes. Its
+    /// first button removes it.
+    kit::Question (*ask_stray)(void* context, const engine_settings::GameContentStray& stray){};
+    /// Removes a stray archive and checks the copy again. The dialog is null
+    /// once it has closed.
+    void (*remove_stray)(
+        void* context,
+        engine_settings::Dialog* dialog,
+        const engine_settings::GameContentStray& stray
+    ){};
+    /// Stops a check and a copy and waits for both, as the dialog closes.
+    void (*finish)(void* context){};
+};
+
 /// What the shell supplies for the duration of one game.
 struct SwitchHooks {
     OpenRequest request{};
@@ -176,6 +209,11 @@ struct SwitchHooks {
     /// Applies accepted changes, the interface language among them. Null
     /// leaves them local to the dialog.
     void (*accept_settings)(void*, const engine_settings::EngineSettings&, bool restored){};
+    /// Shows the shared words in a language a player has just chosen, before
+    /// OK keeps it: "system" or a tag. Null leaves them until accept_settings.
+    void (*show_language)(void*, std::string_view choice){};
+    /// Settings' Game Content. Without functions the page lists no files.
+    GameContentHooks game_content{};
     /// Connects the active game's preferences to this profile.
     void (*bind_options)(void*, oa::ui::settings::GameOptions){};
     /// True once the game has supplied its options.

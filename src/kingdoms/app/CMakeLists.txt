@@ -11,7 +11,7 @@
 if(OA_BUILD_PLATFORM)
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window.cpp src/window_events.cpp
-    src/library_offers.cpp src/runtime_game_surface.cpp src/screen_keys.cpp)
+    src/library_offers.cpp src/runtime_game_surface.cpp src/screen_keys.cpp src/classic_fonts.cpp)
 else()
   add_library(oa-kingdoms-app src/runtime.cpp src/extensions.cpp src/menu_controls.cpp
     src/demo.cpp src/menu_input.cpp src/input_script.cpp src/window_none.cpp
@@ -43,7 +43,8 @@ target_sources(oa-kingdoms-app PRIVATE src/match_setup.cpp src/match_story.cpp s
   src/runtime_camera.cpp
   src/runtime_match_view.cpp src/runtime_mutators.cpp src/runtime_frame_stats.cpp)
 # The performance statistics are written in the interface's own fonts.
-target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-frame-stats-text oa-ui-display-layout)
+target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-frame-stats-text oa-ui-display-layout
+  oa-ui-decoded)
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
   src/leader_board.cpp src/widget_desk.cpp src/diplomacy.cpp src/match_display.cpp src/match_picture.cpp src/match_turned.cpp src/renderer_ladder.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
@@ -58,7 +59,7 @@ add_library(oa-kingdoms-app-headers INTERFACE)
 add_library(oa::kingdoms::app::headers ALIAS oa-kingdoms-app-headers)
 target_include_directories(oa-kingdoms-app-headers INTERFACE include)
 target_compile_features(oa-kingdoms-app-headers INTERFACE cxx_std_20)
-target_link_libraries(oa-kingdoms-app PUBLIC oa-app-shell-game oa-app-battle-card oa-kingdoms-sim-brains oa-kingdoms-session-demo
+target_link_libraries(oa-kingdoms-app PUBLIC oa-platform-screen-reader oa-app-shell-game oa-app-battle-card oa-kingdoms-sim-brains oa-kingdoms-session-demo
   oa-data-mutators oa-netgame-room-loadout oa-formats-hpi oa-formats-gui
   oa-kingdoms-ui-gui oa-kingdoms-ui-screens-skirmish oa-kingdoms-ui-screens-mainmenu
   oa-kingdoms-ui-text oa-kingdoms-ui-touch oa-kingdoms-present-model oa-kingdoms-present-scene
@@ -1095,12 +1096,21 @@ if(BUILD_TESTING)
     endif()
     # Settings over the main menu, a battle's menu and exit panel and the menu
     # looked at before a game, in three windows: Cancel, OK, the page of keys,
-    # and the scales Interface size and HUD scaling give the dialog.
+    # and the scale Interface size gives the dialog, which HUD scaling leaves.
     oa_add_kingdoms_native_check(native-kingdoms-game-surface ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_settings.py" --surface
       $<TARGET_FILE:oa-game>)
     if(TEST native-kingdoms-game-surface)
       set_tests_properties(native-kingdoms-game-surface PROPERTIES TIMEOUT 300 PROCESSORS 6)
+    endif()
+    # What Settings' rows say and do: the renderer's line, the game's files
+    # over Game Content's buttons, the Classic look, a language as it is
+    # chosen, and no row that does nothing in Kingdoms.
+    oa_add_kingdoms_native_check(native-kingdoms-settings-rows ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_settings.py" --rows
+      $<TARGET_FILE:oa-game>)
+    if(TEST native-kingdoms-settings-rows)
+      set_tests_properties(native-kingdoms-settings-rows PROPERTIES TIMEOUT 240 PROCESSORS 3)
     endif()
     # A video of a run (--capture-video), made by the installed ffmpeg and
     # played back: the menu, the way into a battle, the battle and its sound;

@@ -118,7 +118,8 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
   ideographs, Noto Emoji): `modern_width` is a line's width in points, each
   character's advance at 1x and the tracking; `modern_line` draws it at a
   scale, each character at its 1x pen times the scale, so a line is as wide
-  at every scale as its measure; `modern_capitals` gives its capitals' rows.
+  at every scale as its measure, and letters that are shaped together
+  (Bengali's, Devanagari's) in one piece; `modern_capitals` gives its capitals' rows.
   `text_width`, `tracked_width`, `capitals`, `draw_text` and
   `draw_boxed_text` take that path, the text antialiased with no outline or
   shadow, and `with_stand_ins` leaves the text as it is.

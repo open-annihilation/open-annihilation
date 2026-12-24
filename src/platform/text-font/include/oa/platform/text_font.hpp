@@ -245,6 +245,10 @@ struct Placement {
     Face face{};
     int32_t pen{};     ///< the pen's column, counted from the line's start
     int32_t advance{}; ///< pixels the pen moves past it, letter spacing included
+    uint32_t start{};  ///< the character's first byte in the line's text
+    /// shaped with the character before it: drawn apart from it, its letters
+    /// neither join nor stand in their places
+    bool joined{};
 };
 
 /// One glyph of a shaped run, in the order it is drawn.

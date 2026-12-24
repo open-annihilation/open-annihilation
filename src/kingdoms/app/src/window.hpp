@@ -21,6 +21,7 @@
 #include "oa/app/shell/frame_pacing.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/platform/display_modes.hpp"
+#include "oa/platform/screen_reader.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/settings/settings.hpp"
@@ -113,6 +114,10 @@ struct WindowSettings {
     /// The Hardware acceleration setting.
     oa::ui::engine_settings::HardwareAcceleration acceleration{
         oa::ui::engine_settings::HardwareAcceleration::off
+    };
+    /// Whether a screen reader reads the window (the Screen reader setting).
+    oa::platform::screen_reader::Preference reader{
+        oa::platform::screen_reader::Preference::automatic
     };
     /// The game's frame policy, which plans how the window opens.
     oa::app::FramePolicy policy{};

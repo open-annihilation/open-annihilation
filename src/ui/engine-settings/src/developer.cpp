@@ -1282,7 +1282,8 @@ bool developer_page(const Dialog& dialog) noexcept {
     // A check's own section takes the place of the list and its footer too.
     const bool own_section =
         dialog.section_hooks != nullptr && dialog.section_hooks->settings != nullptr;
-    return dialog.kind == DialogKind::engine && dialog.page == Page::developer && !own_section;
+    return dialog.kind == DialogKind::engine && dialog.page == Page::developer && !own_section &&
+           !left_out(dialog, Setting::developer_mode);
 }
 
 bool developer_scrolls_as_one(const Dialog& dialog) noexcept {

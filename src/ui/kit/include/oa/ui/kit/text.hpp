@@ -186,9 +186,10 @@ modern_type(TextLevel level, SizeClass size_class = SizeClass::compact) noexcept
     int32_t tracking
 );
 
-/// One character of a line in the modern look, drawn at a scale.
+/// One character of a line in the modern look, or the characters of a script
+/// whose letters join, drawn at a scale.
 struct ModernGlyph {
-    oa::platform::text_font::Coverage coverage{}; ///< the character, antialiased
+    oa::platform::text_font::Coverage coverage{}; ///< the characters, antialiased
     int32_t pen{}; ///< the pen's column, in pixels from the line's start
 };
 
@@ -203,8 +204,9 @@ struct ModernLine {
 /// Draws a line in the modern look at a scale. Each character is drawn at
 /// the type's size times the scale, its pen at its pen at a scale of 1
 /// times the scale, rounded, so the line keeps the width its measure gave
-/// at every scale. A line in an alphabet Barlow lacks is drawn whole in
-/// the sans faces (oa::platform::text_font::Family).
+/// at every scale. Letters that are shaped together, as Bengali's and
+/// Devanagari's are, are drawn together at the pen of their first. A line in
+/// an alphabet Barlow lacks is drawn whole in the sans faces (oa::platform::text_font::Family).
 ///
 /// @param fonts the modern look's stack
 /// @param text the text, in UTF-8

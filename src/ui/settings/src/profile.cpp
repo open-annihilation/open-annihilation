@@ -163,6 +163,11 @@ read_kingdoms_settings(const Values& profile, const engine_settings::Inputs& inp
     const auto size = profile.find(std::string(key::screen_size));
     if (size == profile.end() || !engine_settings::screen_size_from_text(size->second))
         read.current.screen_size = engine_settings::desktop_screen_size;
+    // So is Classic with a named file, which its own pictures are compared
+    // in: Kingdoms shows its own fonts only where the player chose them.
+    read.defaults.look = engine_settings::Look::modern;
+    if (!profile.contains(std::string(key::look)))
+        read.current.look = engine_settings::Look::modern;
     if (renderer_chosen(profile))
         read.renderer = read.current.renderer;
     return read;

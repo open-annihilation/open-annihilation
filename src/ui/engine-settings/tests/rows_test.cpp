@@ -1229,7 +1229,7 @@ settings::Dialog graphics_with_packs(
 }
 
 /// Returns the settings Graphics shows in a dialog, top to bottom.
-std::span<const Setting> graphics_rows(const settings::Dialog& dialog) {
+std::vector<Setting> graphics_rows(const settings::Dialog& dialog) {
     return geometry::section_settings(
         settings::Page::graphics, nullptr, geometry::row_context(dialog)
     );

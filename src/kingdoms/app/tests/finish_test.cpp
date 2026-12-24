@@ -393,31 +393,31 @@ void room_after_wait(RoomChoice choice) {
     // The side change opened the panel again. The pointer stays on the side cell.
     OA_CHECK(run.menu->pointer_x() == 231 && run.menu->pointer_y() == 93);
 #ifdef OA_KINGDOMS_TEST_WINDOW
-    // Toggle Show on buttons, cancel, then reopen the same page to check the saved choice.
-    // Its switch is at (524, 273), under the key layout card; the card's own
-    // button sits at the point this test used before the card changed.
+    // Turn the wheel's zoom off and cancel, then reopen the same page to check
+    // that OK keeps the choice.
+    const OaScreensProbe probe{*run.oa_screens};
     const auto settings = [&] {
         click(500, 434);
         OA_CHECK(run.oa_screens->modal() && run.oa_screens->screen_id() == "oa_settings");
     };
-    const auto show_keys = [&] {
-        const auto row = OaScreensProbe{*run.oa_screens}.control("settings.show-keys-on-buttons");
+    const auto wheel_zooms = [&] {
+        const auto row = probe.control("settings.wheel-zoom");
         OA_CHECK(row.has_value());
         return row && row->checked;
     };
     settings();
-    OA_CHECK(!show_keys());
-    click(524, 273);
-    OA_CHECK(show_keys());
+    OA_CHECK(wheel_zooms());
+    OA_CHECK(probe.press("settings.wheel-zoom"));
+    OA_CHECK(!wheel_zooms());
     click(454, 377);
     OA_CHECK(!run.oa_screens->modal());
     settings();
-    OA_CHECK(!show_keys());
-    click(524, 273);
+    OA_CHECK(wheel_zooms());
+    OA_CHECK(probe.press("settings.wheel-zoom"));
     click(518, 377);
     OA_CHECK(!run.oa_screens->modal());
     settings();
-    OA_CHECK(show_keys());
+    OA_CHECK(!wheel_zooms());
     click(454, 377);
     OA_CHECK(!run.oa_screens->modal());
 #endif

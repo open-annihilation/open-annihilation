@@ -1091,6 +1091,24 @@ struct KingdomsCopiedFile {
     const std::atomic<bool>* stop = nullptr
 );
 
+/// Compares the files of the player's Kingdoms folder with the ones Kingdoms
+/// and the Iron Plague are known by.
+///
+/// A file the table does not name, such as a saved game, is passed over, and
+/// so is a known file the folder lacks: a copy holds what its source held.
+///
+/// @param folder the player's Kingdoms folder
+/// @param on_progress told after each file; may be null
+/// @param context passed to `on_progress`
+/// @param stop ends the check early; may be null
+/// @return one row a bundle the folder holds files of; none without a playable game
+[[nodiscard]] ContentCheck check_kingdoms_folder(
+    const fs::path& folder,
+    ContentCheckProgress on_progress = nullptr,
+    void* context = nullptr,
+    const std::atomic<bool>* stop = nullptr
+);
+
 /// Tells whether a file's name and size are a known file of Kingdoms or the Iron Plague.
 ///
 /// @param source_name the file's name or path

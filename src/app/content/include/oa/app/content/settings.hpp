@@ -8,13 +8,16 @@
 #include "oa/app/content/service.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/ui/engine_settings.hpp"
+#include "oa/ui/engine_settings/dialog.hpp"
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::app::content {
 
@@ -212,5 +215,47 @@ struct EmptyResult {
 /// @return the bytes removed, and how many download files were left in use
 EmptyResult
 empty_downloads(const std::filesystem::path& folder, std::span<const std::filesystem::path> in_use);
+
+class Downloads;
+
+/// Returns what Settings' Downloads shows, from the registries in effect and
+/// the stored IDs. No ID is made here.
+///
+/// @param values the preference values
+/// @param snapshot the registries in effect; null lists no install ID
+/// @param folder the downloads folder
+/// @param busy a download is queued, running or paused
+/// @return the offer
+[[nodiscard]] oa::ui::engine_settings::DownloadsOffer downloads_offer_of(
+    const oa::platform::preferences::Values& values,
+    const std::shared_ptr<const Snapshot>& snapshot,
+    const std::filesystem::path& folder,
+    bool busy
+);
+
+/// Stores each install-ID switch the player moved. A switch turned on makes
+/// no ID; the next download asks for one.
+///
+/// @param[in,out] values the preference values
+/// @param opened the switches as the dialog opened
+/// @param chosen the switches the player leaves
+void store_install_switches(
+    oa::platform::preferences::Values& values,
+    const std::vector<oa::ui::engine_settings::InstallIdChoice>& opened,
+    const std::vector<oa::ui::engine_settings::InstallIdChoice>& chosen
+);
+
+/// Tells the queue each install-ID switch the player moved: nothing, so a
+/// switch turned off stops that registry's downloads, and one turned on
+/// waits until the next download asks.
+///
+/// @param downloads the queue
+/// @param opened the switches as the dialog opened
+/// @param chosen the switches the player leaves
+void tell_install_switches(
+    Downloads& downloads,
+    const std::vector<oa::ui::engine_settings::InstallIdChoice>& opened,
+    const std::vector<oa::ui::engine_settings::InstallIdChoice>& chosen
+);
 
 } // namespace oa::app::content

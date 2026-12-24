@@ -119,6 +119,10 @@ TourAnswer OaScreens::take_tour_answer() {
 void OaScreens::read_settings() {
 }
 
+oa::platform::screen_reader::Preference OaScreens::reader() const {
+    return {};
+}
+
 oa::ui::settings::MenuDisplay OaScreens::display() const {
     return oa::ui::settings::display_choices(
         oa::app::shell::current_settings({.units_per_player = unit_limits})

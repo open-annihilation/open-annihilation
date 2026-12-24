@@ -31,8 +31,12 @@ a battle's own menu, a battle's exit panel and the menu a player looks at
 before a game. In each, Cancel puts a changed setting back, OK keeps it, and
 Kingdoms' page of keys, opened from Common Tweaks, closes Settings as Cancel
 does. The key editor, opened from Controls, stands over Settings.
-Interface size and HUD scaling set the dialog's size, and Text size, which is
-the game's own fonts', leaves it alone.
+Interface size sets the dialog's size. HUD scaling and Text size, which the
+other game keeps in the same preferences and Kingdoms has no row for, leave it alone.
+
+With --rows the check is of what the rows say and do: the game's files over
+Game Content's buttons, the rows Kingdoms leaves out, the Classic look in the
+game's own fonts, and a language that shows as it is chosen.
 """
 
 import argparse
@@ -278,8 +282,8 @@ EDITOR = [*key(9, 43), *key(9, 43), *key(32, 44)]
 TWEAKS = "settings.nav.common"
 KEYS = "settings.common.keys"
 F2 = key(1073741883, 59)
-HUD = "settings.hud-scaling"
-HUD_KEY = '"open-annihilation.hud-scaling"'
+FRAME = "settings.window-frame"
+FRAME_KEY = '"open-annihilation.window-frame"'
 FONTS_ON = '"open-annihilation.modern-fonts" "1"'
 # The menu's picture without a window, and the battle's at first.
 PLAIN = (640, 480)
@@ -298,12 +302,12 @@ def places(size):
 
 
 def require_settings(shown, over, changed):
-    """Settings shows over the menu named, with HUD scaling as given."""
+    """Settings shows over the menu named, with Window frame as given."""
     if shown.screens[-1] != "oa_settings" or [*shown.screens[-2:-1], over][0] != over:
         shown.fail(f"Settings does not show over {over}: {shown.screens}")
-    word = "Off" if changed else "On"
-    if shown.values.get(HUD) != word:
-        shown.fail(f"HUD scaling is {shown.values.get(HUD)}, not {word}")
+    word = "Always shown" if changed else "Hidden in play"
+    if shown.values.get(FRAME) != word:
+        shown.fail(f"Window frame is {shown.values.get(FRAME)}, not {word}")
 
 
 def check_place(game, keep, window, where, *arguments):
@@ -325,12 +329,11 @@ def check_place(game, keep, window, where, *arguments):
         opened = run("opened")
         page = run("page", opened.press(INTERFACE))
         require_settings(page, over, False)
-        change = [page.press(INTERFACE), page.press(HUD + ".off")]
-        # HUD scaling sizes the dialog over a battle at once, so its controls may have moved.
+        change = [page.press(INTERFACE), page.press(FRAME + ".always-shown")]
         changed = run("changed", *change)
         require_settings(changed, over, True)
-        if player.stored(HUD_KEY) is not None:
-            page.fail("a press alone stored HUD scaling")
+        if player.stored(FRAME_KEY) is not None:
+            page.fail("a press alone stored the choice")
         back = [opening, page.press(INTERFACE)]
         put_back = run("Cancel", *change, changed.press(CANCEL), *back)
         if put_back.screens[-3:] != ["oa_settings", over, "oa_settings"]:
@@ -345,22 +348,22 @@ def check_place(game, keep, window, where, *arguments):
         keys = run("page of keys", *down, tweaks.press(TWEAKS), tweaks.press(KEYS))
         if "Options page keybindings" not in keys.report or keys.screens[-1] != over:
             keys.fail(f"Common Tweaks did not open Kingdoms' page of keys in place of Settings: {keys.screens}")
-        if player.stored(HUD_KEY) is not None:
-            keys.fail("Cancel, the key editor or the page of keys kept HUD scaling")
+        if player.stored(FRAME_KEY) is not None:
+            keys.fail("Cancel, the key editor or the page of keys kept the choice")
         kept = run("OK", *change, changed.press(OK), opening, changed.press(INTERFACE))
         require_settings(kept, over, True)
-        if player.stored(HUD_KEY) != "0":
-            kept.fail(f"OK stored {player.stored(HUD_KEY)}, not 0")
+        if player.stored(FRAME_KEY) != "always-shown":
+            kept.fail(f"OK stored {player.stored(FRAME_KEY)}, not always-shown")
         require_settings(run("next start", changed.press(INTERFACE)), over, True)
-        print(f"{name}: Cancel and both pages of keys kept nothing, OK kept HUD scaling off")
+        print(f"{name}: Cancel and both pages of keys kept nothing, OK kept the choice")
 
 
 def check_scales(game, keep, window):
-    """Interface size and HUD scaling set the dialog's scale; Text size leaves it."""
+    """Interface size sets the dialog's scale; HUD scaling and Text size leave it."""
     cases = {
         "as it starts": ((), window.scale, window.scale),
         "Interface size 100%": (("interface-size", "100"), 100, 100),
-        "HUD scaling off": (("hud-scaling", "0"), window.scale, 100),
+        "HUD scaling off": (("hud-scaling", "0"), window.scale, window.scale),
         "Text size 150%": (("text-size", "150"), window.scale, window.scale),
     }
     if window.pixels[1] >= 1200:
@@ -401,6 +404,153 @@ def surface_windows(options):
     return [f"{window.name} failed" for window, run in zip(WINDOWS, runs) if run.wait()]
 
 
+CONTENT = "settings.nav.game-content"
+LANGUAGE = "settings.nav.language"
+LIST = "settings.language"
+LOOK_KEY = '"open-annihilation.ui.look"'
+# The sections, and of each some rows Kingdoms has and some it leaves out.
+SECTIONS = {
+    CONTROLS: (("wheel-zoom", "left-click-orders"), ("show-keys-on-buttons", "window-edge", "focus-lost")),
+    "settings.nav.accessibility": (("always-show-focus",), ("slow-keys", "sticky-modifiers", "colour-vision")),
+    GRAPHICS: (("renderer", "anti-aliasing", "unlocked-camera"), ("fog-of-war", "water-ripples", "graphics-card")),
+    INTERFACE: (("menu-scaling", "interface-size", "look"), ("hud-scaling", "cursor-size", "play-any-game")),
+    LANGUAGE: (("language",), ("modern-fonts", "text-size", "unicode-chat")),
+    "settings.nav.engine-limits": (("unit-limit",), ("path-search", "enhanced-mode")),
+    "settings.nav.developer": (("frame-stats", "kit-gallery.show"), ("developer-mode", "update-channel")),
+}
+
+
+def last_dialog(shown):
+    """The report of the last dialog a run showed."""
+    return shown.report.rsplit("Dialog oa_settings", 1)[-1]
+
+
+def check_renderer_line(game, keep):
+    """Before any battle the line under Renderer describes the renderer chosen."""
+    status = RENDERERS["full-3d"][1]
+    with tempfile.TemporaryDirectory() as folder:
+        player = Player(game, folder, keep, "renderer's line", f'{RENDERER_KEY} "full-3d"')
+        opened = player.play("open", [GEAR], "--force-capable")
+        page = player.play("stored", [GEAR, opened.press(GRAPHICS)], "--force-capable")
+        two = player.play("Hardware 2D", [GEAR, opened.press(GRAPHICS),
+                                         page.press("settings.renderer.hardware-2d")], "--force-capable")
+        back = player.play("Full 3D", [GEAR, opened.press(GRAPHICS),
+                                      page.press("settings.renderer.hardware-2d"),
+                                      page.press("settings.renderer.full-3d")], "--force-capable")
+        for shown in (page, back):
+            if f"Dialog line {status}" not in last_dialog(shown):
+                shown.fail(f"Full 3D's line is not {status!r}")
+        if "Dialog line Hardware 2D" not in last_dialog(two):
+            two.fail("Hardware 2D's line does not name it")
+        print(f"{page.name}: {status}")
+
+
+def check_content(game, keep):
+    """Game Content lists Kingdoms' files over its three buttons, and none of the other game's."""
+    with tempfile.TemporaryDirectory() as folder:
+        player = Player(game, folder, keep, "Game Content", f'{SIZE_KEY} "800x600"')
+        opened = player.play("open", [GEAR])
+        # The check of the copy has nothing to read, and is done in a few frames.
+        page = player.play("page", [GEAR, opened.press(CONTENT), *[None] * 30])
+        last = last_dialog(page)
+        for name in ("Total Annihilation: Kingdoms", "Iron Plague"):
+            if f"Dialog line {name}\n" not in last:
+                page.fail(f"Game Content does not list {name}")
+        for name in ("Core Contingency", "Battle Tactics"):
+            if name in last:
+                page.fail(f"Game Content lists {name}, the other game's")
+        if last.count("not added") < 2 or "Checking" in last:
+            page.fail("the check of the copy did not finish")
+        buttons = [page.place("settings.content-" + word)[1]
+                   for word in ("check.check-again", "copy.copy-again", "open.open-folder")]
+        if buttons != sorted(buttons):
+            page.fail(f"the buttons are at {buttons}")
+        print(f"{page.name}: Kingdoms' files over the buttons at {buttons}")
+    with tempfile.TemporaryDirectory() as folder:
+        player = Player(game, folder, keep, "Game Content, copied", f'{SIZE_KEY} "800x600"')
+        # Two archives of the game where the setup copies it.
+        copied = player.home / "user" / "Kingdoms"
+        copied.mkdir(parents=True)
+        for name in ("data.hpi", "english.hpi"):
+            (copied / name).symlink_to(Path(os.environ["OA_KINGDOMS_GAME_DIR"]) / name)
+        user = ("--user-folder", str(player.home / "user"))
+        page = player.play("page", [GEAR, opened.press(CONTENT), *[None] * 240], *user)
+        last = last_dialog(page)
+        if "All files match" not in last or last.count("not added") != 2:
+            page.fail("the game's copy is not listed as it is")
+        print(f"{page.name}: All files match")
+
+
+def inks(shown, control):
+    """How many colours a button's caption and face are drawn in."""
+    x, y, width, height = shown.place(control)
+    inset = height // 5
+    colours = set()
+    for row in range(y + inset, y + height - inset):
+        start = 3 * (row * shown.size[0] + x + inset)
+        line = shown.pixels[start:start + 3 * (width - 2 * inset)]
+        colours |= {line[at:at + 3] for at in range(0, len(line), 3)}
+    return len(colours)
+
+
+def check_look(game, keep):
+    """Classic writes in the game's own fonts, which have no soft edges."""
+    colours = {}
+    for word in ("modern", "classic"):
+        with tempfile.TemporaryDirectory() as folder:
+            player = Player(game, folder, keep, f"{word} look", f'{SIZE_KEY} "800x600"', f'{LOOK_KEY} "{word}"')
+            shown = player.play("open", [GEAR])
+            colours[word] = inks(shown, CANCEL)
+    if colours["classic"] != 2 or colours["modern"] < 8:
+        sys.exit(f"the letters of Cancel and its face have {colours} colours, not two in the Classic look")
+    print(f"looks: Cancel is drawn in {colours}")
+
+
+def check_language(game, keep):
+    """A language chosen in the list shows at once, over the menu and over a battle."""
+    for where, before in (("menu", [GEAR]), ("battle", [*SKIRMISH, None, F1, SHORTCUT])):
+        with tempfile.TemporaryDirectory() as folder:
+            player = Player(game, folder, keep, f"language over the {where}", f'{SIZE_KEY} "800x600"')
+            opened = player.play("open", before)
+            page = [*before, opened.press(LANGUAGE)]
+            row = player.play("page", page)
+            listed = [*page, row.press(LIST, 8)]
+            german = player.play("list", listed).press(LIST + ".de")
+            chosen = player.play("chosen", [*listed, german, None])
+            if chosen.screens[-1] != "oa_settings":
+                chosen.fail(f"the choice left Settings: {chosen.screens}")
+            if chosen.values.get(CANCEL) != "Abbrechen":
+                chosen.fail(f"after the choice Cancel says {chosen.values.get(CANCEL)}")
+            if player.stored('"open-annihilation.language"') is not None:
+                chosen.fail("a choice alone stored the language")
+            print(f"{chosen.name}: Cancel says Abbrechen before OK")
+
+
+def check_sections(game, keep):
+    """Each section lists the rows Kingdoms acts on, and none that would do nothing."""
+    with tempfile.TemporaryDirectory() as folder:
+        player = Player(game, folder, keep, "sections", f'{SIZE_KEY} "1600x1200"')
+        opened = player.play("open", [GEAR])
+        if "settings.nav.updates" in opened.controls:
+            opened.fail("Settings lists Updates, and nothing here looks for one")
+        for section, (kept, gone) in SECTIONS.items():
+            shown = player.play(section, [GEAR, opened.press(section)])
+            controls = re.findall(r"^Dialog control settings\.(\S+) ", last_dialog(shown), re.M)
+            if missing := [row for row in kept if row not in controls]:
+                shown.fail(f"{section} has no {missing}")
+            if idle := [row for row in gone if row in controls]:
+                shown.fail(f"{section} lists {idle}, which do nothing here")
+            print(f"{shown.name}: {len(controls)} controls")
+
+
+def row_parts(options):
+    """What the rows say and do, three at a time."""
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        parts = [pool.submit(part, options.game, options.keep)
+                 for part in (check_renderer_line, check_content, check_look, check_language, check_sections)]
+    return [part.exception() for part in parts if part.exception()]
+
+
 def pack_parts(options):
     """The graphics packs' parts, three at a time."""
     with ThreadPoolExecutor(max_workers=3) as pool:
@@ -416,6 +566,7 @@ def main():
     reader = argparse.ArgumentParser(description=__doc__)
     reader.add_argument("--keep", type=Path, help="a folder for the windows' pictures")
     reader.add_argument("--surface", action="store_true", help="check Settings over every menu")
+    reader.add_argument("--rows", action="store_true", help="check what the rows say and do")
     reader.add_argument("--window", choices=[window.name for window in WINDOWS],
                         help="check Settings over every menu in this window alone")
     reader.add_argument("game", help="open-annihilation")
@@ -425,6 +576,8 @@ def main():
     if options.window:
         window = next(window for window in WINDOWS if window.name == options.window)
         failures = check_surface(options.game, options.keep, window)
+    elif options.rows:
+        failures = row_parts(options)
     else:
         failures = surface_windows(options) if options.surface else pack_parts(options)
     if failures:

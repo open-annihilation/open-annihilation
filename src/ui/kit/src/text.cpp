@@ -336,14 +336,19 @@ ModernLine modern_line(
     // Each character alone is drawn in the family the whole line takes.
     drawn.family = fonts.line_family(text, measured);
     line.glyphs.reserve(placed->size());
-    for (std::size_t index = 0; index < placed->size(); ++index) {
+    for (std::size_t index = 0; index < placed->size();) {
         const text_font::Placement& placement = (*placed)[index];
-        std::string character;
-        present::append_utf8(character, placement.character);
-        auto coverage = fonts.draw(character, drawn);
+        // Letters that are shaped together are drawn together: apart, they
+        // would neither join nor stand in their places.
+        std::size_t next = index + 1;
+        while (next < placed->size() && (*placed)[next].joined)
+            ++next;
+        const std::size_t end = next < placed->size() ? (*placed)[next].start : text.size();
+        auto coverage = fonts.draw(text.substr(placement.start, end - placement.start), drawn);
+        const int32_t pen = placement.pen + tracking * static_cast<int32_t>(index);
+        index = next;
         if (!coverage)
             continue;
-        const int32_t pen = placement.pen + tracking * static_cast<int32_t>(index);
         line.glyphs.push_back({std::move(*coverage), scaled_pixels(pen, percent)});
     }
     return line;

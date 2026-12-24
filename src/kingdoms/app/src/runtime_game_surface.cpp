@@ -5,6 +5,7 @@
 // two records the OA layer reaches this game through, the hosts of the
 // settings' servers and of the Library, and what the screens ask back.
 
+#include "classic_fonts.hpp"
 #include "library_offers.hpp"
 #include "runtime_calls.hpp"
 #include "runtime_camera.hpp"
@@ -27,6 +28,7 @@
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/platform/log_files.hpp"
 #include "oa/platform/preferences/identity.hpp"
+#include "oa/platform/screen_reader.hpp"
 #include "oa/platform/trash.hpp"
 #include "oa/ui/engine_settings/challenge.hpp"
 #include "oa/ui/oa_layer.hpp"
@@ -80,6 +82,92 @@ using Action = game_switch::Action;
 /// The layer's name of the Settings screen.
 constexpr std::string_view settings_screen_name = "settings";
 
+/// The rows of Settings that do nothing in Kingdoms: the battle's panels have
+/// one size, its picture has none of the other game's effects, its keys take
+/// no helpers, its texts have their own fonts, and nothing here looks for a
+/// new release. A row goes from this list with the work that makes it act.
+constexpr std::array kLeftOut{
+    // Controls
+    graphics::Setting::show_keys_on_buttons,
+    graphics::Setting::view_past_map_edge,
+    graphics::Setting::double_click_selects,
+    graphics::Setting::window_edge,
+    graphics::Setting::window_edge_stickiness,
+    graphics::Setting::focus_lost,
+    graphics::Setting::group_keys_centre,
+    // Accessibility
+    graphics::Setting::colour_vision,
+    graphics::Setting::shape_cues,
+    graphics::Setting::colour_preview,
+    graphics::Setting::speak_chat,
+    graphics::Setting::speak_lobby,
+    graphics::Setting::speak_ticker,
+    graphics::Setting::sticky_modifiers,
+    graphics::Setting::hold_to_confirm,
+    graphics::Setting::long_press,
+    graphics::Setting::slow_keys,
+    graphics::Setting::bounce_keys,
+    graphics::Setting::order_wheel,
+    graphics::Setting::pointer_keys,
+    graphics::Setting::double_press,
+    graphics::Setting::repeat_delay,
+    graphics::Setting::repeat_rate,
+    graphics::Setting::drag_threshold,
+    // Touch and Controller
+    graphics::Setting::touch_drag,
+    graphics::Setting::touch_latches,
+    graphics::Setting::touch_haptics,
+    graphics::Setting::touch_control_size,
+    graphics::Setting::pad_scheme,
+    graphics::Setting::pad_right_trackpad,
+    graphics::Setting::pad_pointer_speed,
+    graphics::Setting::pad_acceleration,
+    graphics::Setting::pad_glide,
+    graphics::Setting::pad_right_stick,
+    graphics::Setting::pad_magnetism,
+    graphics::Setting::pad_gyro,
+    graphics::Setting::pad_gyro_speed,
+    graphics::Setting::pad_haptics,
+    graphics::Setting::pad_prompts,
+    // Graphics
+    graphics::Setting::graphics_card,
+    graphics::Setting::smooth_motion,
+    graphics::Setting::zoomed_out_units,
+    graphics::Setting::zoomed_out_after,
+    graphics::Setting::lighter_far_units,
+    graphics::Setting::new_unit_shadows,
+    graphics::Setting::explosion_flash,
+    graphics::Setting::fog_of_war,
+    graphics::Setting::weapon_lighting,
+    graphics::Setting::nanolathe_lighting,
+    graphics::Setting::wreck_glow,
+    graphics::Setting::heat_distortion,
+    graphics::Setting::water_ripples,
+    graphics::Setting::coastal_waves,
+    graphics::Setting::underwater_shimmer,
+    graphics::Setting::naval_reflections,
+    // User Interface
+    graphics::Setting::hud_scaling,
+    graphics::Setting::play_any_game,
+    graphics::Setting::cursor_size,
+    // Language & Text
+    graphics::Setting::modern_fonts,
+    graphics::Setting::text_size,
+    graphics::Setting::text_outline,
+    graphics::Setting::text_shadow,
+    graphics::Setting::text_background,
+    graphics::Setting::unicode_chat,
+    // Replays, Engine Limits and Developer
+    graphics::Setting::keep_replays,
+    graphics::Setting::path_search,
+    graphics::Setting::skirmish_players,
+    graphics::Setting::enhanced_mode,
+    graphics::Setting::weapon_types,
+    graphics::Setting::sides,
+    graphics::Setting::developer_mode,
+    graphics::Setting::update_channel,
+};
+
 /// The run's names of the screens it reports.
 constexpr const char* library_id = "oa_library";
 constexpr const char* iron_plague_id = "oa_box_iron_plague_missing";
@@ -88,6 +176,23 @@ constexpr const char* tour_id = "oa_first_run";
 /// The time between two pictures of the tour's pulse, in milliseconds. The
 /// step covers the window, so it is not drawn on every frame.
 constexpr uint32_t tour_pulse_ms = 33;
+
+/// Returns the screen reader's use as the reader takes it.
+///
+/// @param chosen the settings
+/// @return the preference
+oa::platform::screen_reader::Preference reader_preference(const graphics::EngineSettings& chosen) {
+    using oa::platform::screen_reader::Preference;
+    switch (chosen.screen_reader) {
+    case graphics::ScreenReaderMode::on:
+        return Preference::on;
+    case graphics::ScreenReaderMode::off:
+        return Preference::off;
+    case graphics::ScreenReaderMode::automatic:
+        break;
+    }
+    return Preference::automatic;
+}
 
 /// Copies a frame into the picture the layer draws on.
 ///
@@ -288,6 +393,10 @@ struct OaScreens::Parts {
         SettingsStep step
     );
     void write_preferences();
+    void read_preferences();
+    void show_downloads(graphics::Dialog& dialog);
+    void keep_downloads(const graphics::Dialog& dialog);
+    bool take_page_request(graphics::Dialog& dialog, graphics::DialogAction action);
     void close_settings();
     bool open_settings();
 
@@ -428,10 +537,10 @@ bool OaScreens::Parts::lay_out(layout::MatchLayout& laid) const {
     }
     if (canvas.width <= 0 || canvas.height <= 0)
         return false;
-    laid = layout::make_match_layout(
-        canvas.width, canvas.height, current.hud_scaling ? layout::kMaxChromeScale : 1.0
-    );
-    // Kingdoms' panels stand inside its own frame, so no column is kept clear.
+    // Kingdoms' panels stand inside its own frame at one size, so no column is
+    // kept clear, and HUD scaling, the other game's row, does not size the
+    // screens over a battle.
+    laid = layout::make_match_layout(canvas.width, canvas.height, layout::kMaxChromeScale);
     laid.left = 0;
     laid.px_per_point = canvas.density;
     if (touch)
@@ -539,6 +648,8 @@ ScreenInput OaScreens::Parts::input_of(const MenuEvent& event) const {
 // Settings
 
 void OaScreens::Parts::read_settings() {
+    // The windows' places, and what else the layer reads by its keys.
+    read_preferences();
     const auto& hooks = game_switch::switch_hooks();
     const auto request = game_switch::current_request();
     // A session without a profile or a shell keeps its accepted choices here.
@@ -561,10 +672,15 @@ void OaScreens::Parts::apply_rows(
     set_game_options(runtime.options, chosen);
     // The effects slider turns a muted profile's sound on as it is raised.
     // Cancel puts the switch and its level back too.
-    if (step == SettingsStep::put_back && opened_options)
+    if (step == SettingsStep::put_back && opened_options) {
+        const bool spoken = runtime.options.language() != opened_options->language();
         runtime.options = *opened_options;
+        if (spoken)
+            follow_interface_language(runtime);
+    }
     runtime.hardware_cursor = chosen.hardware_cursor;
     apply_stats_settings(runtime.frame_stats, chosen);
+    oa::platform::screen_reader::set_preference(reader_preference(chosen));
     if (runtime.sound)
         runtime.sound->apply(runtime.options);
     if (runtime.battle)
@@ -572,6 +688,7 @@ void OaScreens::Parts::apply_rows(
     if (step == SettingsStep::kept) {
         runtime.touch_left = chosen.touch_left_handed;
         runtime.pad_left = chosen.pad_left_handed;
+        runtime.touch_hold_ms = chosen.touch_hold_ms;
         kept = true;
     }
     if (step == SettingsStep::kept || step == SettingsStep::put_back)
@@ -594,6 +711,116 @@ void OaScreens::Parts::write_preferences() {
             file.erase(key);
     prefs::save(*request.profile, file);
     stored_preferences = preferences;
+}
+
+void OaScreens::Parts::read_preferences() {
+    const auto request = game_switch::current_request();
+    if (request.profile == nullptr)
+        return;
+    // The Mods row's choice is never in the file.
+    const std::string row(settings::mods_row_key);
+    const auto mod = preferences.find(row);
+    auto file = prefs::load(*request.profile);
+    if (mod != preferences.end())
+        file[row] = mod->second;
+    preferences = stored_preferences = std::move(file);
+}
+
+void OaScreens::Parts::show_downloads(graphics::Dialog& dialog) {
+    const auto request = game_switch::current_request();
+    if (!offers.running() || request.profile == nullptr)
+        return;
+    auto& session = offers.session();
+    graphics::set_downloads_offer(
+        dialog,
+        content::downloads_offer_of(
+            prefs::load(*request.profile),
+            session.service().snapshot(),
+            offers.downloads_folder(),
+            session.downloads().busy()
+        )
+    );
+}
+
+void OaScreens::Parts::keep_downloads(const graphics::Dialog& dialog) {
+    const auto request = game_switch::current_request();
+    const bool moved = !std::ranges::equal(
+        dialog.install_id_chosen,
+        dialog.install_id_opened,
+        {},
+        &graphics::InstallIdChoice::on,
+        &graphics::InstallIdChoice::on
+    );
+    if (!moved || !offers.running() || request.profile == nullptr)
+        return;
+    auto values = prefs::load(*request.profile);
+    content::store_install_switches(values, dialog.install_id_opened, dialog.install_id_chosen);
+    prefs::save(*request.profile, values);
+    content::tell_install_switches(
+        offers.session().downloads(), dialog.install_id_opened, dialog.install_id_chosen
+    );
+}
+
+bool OaScreens::Parts::take_page_request(graphics::Dialog& dialog, graphics::DialogAction action) {
+    const auto& files = game_switch::switch_hooks().game_content;
+    switch (action) {
+    case graphics::DialogAction::check_content:
+    case graphics::DialogAction::copy_content_again:
+    case graphics::DialogAction::cancel_content_copy:
+        if (files.take != nullptr)
+            files.take(files.context, dialog, action);
+        return true;
+    case graphics::DialogAction::open_content_folder: {
+        const auto* player = game_switch::current_request().files;
+        if (player == nullptr)
+            return true;
+        const auto opening = open_folder(
+            oa::platform::preferences::game_files_folder(
+                *player, oa::platform::preferences::GameScope::kingdoms
+            )
+        );
+        std::ignore = graphics::set_folder_notice(dialog, opening.opened ? "" : opening.reason);
+        return true;
+    }
+    case graphics::DialogAction::remove_stray_archive: {
+        const auto pressed = static_cast<std::size_t>(std::exchange(dialog.stray_pressed, -1));
+        if (files.ask_stray == nullptr || pressed >= dialog.game_content_strays.size())
+            return true;
+        const auto stray = dialog.game_content_strays[pressed];
+        show(files.ask_stray(files.context, stray), nullptr, [this, stray](int32_t button) {
+            const auto& hooks = game_switch::switch_hooks().game_content;
+            if (button == 0 && hooks.remove_stray != nullptr)
+                hooks.remove_stray(hooks.context, layer->settings_dialog(), stray);
+        });
+        return true;
+    }
+    case graphics::DialogAction::empty_downloads:
+        // Files a download is using stay, and Cancel does not bring one back.
+        if (offers.running())
+            std::ignore = content::empty_downloads(
+                offers.downloads_folder(), offers.session().downloads().files_in_use()
+            );
+        show_downloads(dialog);
+        return true;
+    case graphics::DialogAction::reset_install_id: {
+        // A new ID is stored at once. Cancel does not put the old one back.
+        const auto request = game_switch::current_request();
+        if (!offers.running() || request.profile == nullptr)
+            return true;
+        const std::string registry = dialog.install_id_registry;
+        auto values = prefs::load(*request.profile);
+        if (!content::reset_install_id(values, registry))
+            return true;
+        prefs::save(*request.profile, values);
+        if (const auto made = content::read_install_id(values, registry);
+            made.state == content::InstallIdState::on)
+            offers.session().downloads().set_install_id(registry, made.text);
+        show_downloads(dialog);
+        return true;
+    }
+    default:
+        return false;
+    }
 }
 
 void OaScreens::Parts::close_settings() {
@@ -677,11 +904,36 @@ oa::app::SettingsHost OaScreens::Parts::settings_host() {
             oa::app::graphics_pack_rows(packages_folder(runtime), oa::platform::kingdoms().id);
         if (const auto* files = game_switch::current_request().files; files != nullptr)
             dialog.user_folder = oa::platform::path_to_utf8(*files / "Kingdoms");
+        const auto& content = game_switch::switch_hooks().game_content;
+        if (content.fill != nullptr)
+            content.fill(content.context, dialog);
+        // Opening Settings starts the registries, whose install IDs it lists.
+        of(context).start_offers();
+        of(context).show_downloads(dialog);
+    };
+    host.refresh_rows = [](void*, graphics::Dialog& dialog) {
+        const auto& content = game_switch::switch_hooks().game_content;
+        return content.refresh != nullptr && content.refresh(content.context, dialog);
+    };
+    host.end_work = [](void*) {
+        const auto& content = game_switch::switch_hooks().game_content;
+        if (content.finish != nullptr)
+            content.finish(content.context);
+    };
+    host.openers_follow_ok = [](void* context) {
+        // A check, and any other run nobody plays, leaves every opener as it is.
+        const auto* launch = of(context).runtime.launch;
+        if (launch == nullptr)
+            return false;
+        const auto facts = tour_facts(*launch);
+        return !facts.headless_check && !facts.preferences_file && !facts.unattended;
     };
     host.fill_key_layout = [](void* context, graphics::Dialog& dialog) {
         of(context).show_layout(dialog);
     };
     host.take_request = [](void* context, graphics::Dialog& dialog, graphics::DialogAction action) {
+        if (of(context).take_page_request(dialog, action))
+            return;
         // Every other button's work is of a row Kingdoms does not show.
         if (action != graphics::DialogAction::edit_keys)
             return;
@@ -702,6 +954,9 @@ oa::app::SettingsHost OaScreens::Parts::settings_host() {
             if (!dialog.restored && chosen.frame_stats == dialog.opened.frame_stats)
                 stored.frame_stats = of(context).stored_stats;
             hooks.accept_settings(hooks.context, stored, dialog.restored);
+            of(context).keep_downloads(dialog);
+            // What OK stored of the settings the layer reads by their keys.
+            of(context).read_preferences();
         }
         if (moment == oa::app::KeepMoment::after_save && dialog.welcome_again)
             of(context).tour_answer.again = true;
@@ -788,6 +1043,7 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
         facts.replay = parts.runtime.watch != nullptr;
         facts.welcome_without_language = true;
         facts.game_controls = game_switch::switch_hooks().game_controls;
+        facts.left_out = kLeftOut;
         facts.offered_renderers.assign(
             settings::kingdoms_renderers.begin(), settings::kingdoms_renderers.end()
         );
@@ -810,6 +1066,22 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
                               const graphics::EngineSettings& before,
                               const graphics::EngineSettings& chosen,
                               SettingsStep step) { of(context).apply_rows(before, chosen, step); };
+    game.classic_fonts_optional = true;
+    game.classic_fonts = [](void* context, kit::Fonts& fonts) {
+        const auto& store = of(context).runtime.store;
+        if (!store)
+            return false;
+        try {
+            auto loaded = load_classic_fonts(*store);
+            if (loaded)
+                fonts = std::move(*loaded);
+            return loaded.has_value();
+        } catch (const std::exception& error) {
+            std::cerr << "open-annihilation: the Classic look has no fonts of the game's: "
+                      << error.what() << '\n';
+            return false;
+        }
+    };
     game.registered_pages = [](void* context) {
         Parts& parts = of(context);
         // The Library may have installed or removed one since the last time.
@@ -2053,6 +2325,8 @@ void OaScreens::Parts::mark_focus() {
 
 OaScreens::Parts::Parts(Runtime& run, MenuMarks& buttons, settings::GameDetails& installed)
     : runtime(run), marks(buttons), details(installed), screen_keys(run) {
+    // As a run without settings of its own reads them (read_kingdoms_settings).
+    current.look = graphics::Look::modern;
     host_library();
     servers.emplace(settings_host());
     layer = std::make_unique<oa_layer::OaLayer>(game_surface(), engine_services());
@@ -2472,6 +2746,10 @@ TourAnswer OaScreens::take_tour_answer() {
 
 void OaScreens::read_settings() {
     parts_->read_settings();
+}
+
+oa::platform::screen_reader::Preference OaScreens::reader() const {
+    return reader_preference(parts_->current);
 }
 
 settings::MenuDisplay OaScreens::display() const {

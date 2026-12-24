@@ -1151,6 +1151,34 @@ void the_modern_look_draws_in_barlow() {
     OA_CHECK(kit::modern_line(*stack, "\xD0\x96\xD0\xB4", label, 0, 200).glyphs.size() == 2);
     OA_CHECK(kit::text_width(modern, kit::FontRole::regular, "\xE4\xB8\xAD") > 0);
     OA_CHECK(kit::modern_line(*stack, "", label, 0, 200).glyphs.empty());
+    // Bengali's own name is one piece at every scale, the picture the fonts
+    // shape of it whole; the words beside it keep their pens.
+    constexpr std::string_view bengali =
+        "\xE0\xA6\xAC\xE0\xA6\xBE\xE0\xA6\x82\xE0\xA6\xB2\xE0\xA6\xBE";
+    if (stack->shape(bengali, {.pixel_size = 14}).has_value()) {
+        for (const int32_t percent : {150, 200}) {
+            const kit::ModernLine name = kit::modern_line(*stack, bengali, label, 0, percent);
+            text_font::Style whole{};
+            whole.pixel_size = 14 * percent / 100;
+            whole.weight = label.weight;
+            whole.rendering = text_font::Rendering::antialiased;
+            const auto shaped = stack->draw(bengali, whole);
+            OA_CHECK(shaped.has_value() && name.glyphs.size() == 1);
+            if (shaped && name.glyphs.size() == 1) {
+                OA_CHECK(name.glyphs[0].pen == 0);
+                OA_CHECK(name.glyphs[0].coverage.width == shaped->width);
+                OA_CHECK(name.glyphs[0].coverage.alpha == shaped->alpha);
+            }
+        }
+        const std::string between = "a " + std::string(bengali) + " b";
+        const kit::ModernLine line = kit::modern_line(*stack, between, label, 0, 200);
+        OA_CHECK(line.glyphs.size() == 5);
+        if (line.glyphs.size() == 5)
+            OA_CHECK(
+                line.glyphs[4].pen ==
+                2 * kit::modern_width(*stack, "a " + std::string(bengali) + " ", label, 0)
+            );
+    }
 
     // A boxed line at 2x lies inside its box, as wide as its measure twice.
     oa::ui::frontend_renderer::Surface surface;
@@ -1344,6 +1372,47 @@ void the_modern_header_takes_its_words_width() {
     kit::begin_text_fit_frame();
 }
 
+/// Checks that a header in the classic look starts its second word past a
+/// title a wide game font draws beyond the columns kept for it.
+void the_classic_header_clears_a_wide_title() {
+    constexpr uint16_t side = 12;
+    constexpr uint8_t ink = 255;
+    kit::Fonts wide;
+    auto& font = wide.regular;
+    font.font.nominal_height = side;
+    for (const char letter : {'A', 'B'}) {
+        auto& glyph = font.font.glyphs[static_cast<unsigned char>(letter)].emplace();
+        glyph.width = glyph.height = side;
+        glyph.pixels.assign(std::size_t{side} * side, ink);
+        glyph.coverage.assign(std::size_t{side} * side, 1);
+    }
+    font.ink[ink] = 256;
+    wide.small = font;
+    const auto drawn = [&](std::string_view second) {
+        kit::HeaderLook look;
+        look.width = 300;
+        look.mark = false;
+        look.title = "AAAA";
+        look.title_width = 10;
+        look.second = second;
+        look.second_width = 20;
+        oa::ui::frontend_renderer::Surface surface;
+        surface.width = 300;
+        surface.height = 60;
+        surface.rgb.assign(std::size_t{300} * 60 * 3, 0);
+        kit::draw_header({&surface, {0, 0, 1, {}}, &wide, {}}, look);
+        return surface.rgb;
+    };
+    const auto title = drawn("");
+    const auto both = drawn("B");
+    std::size_t first = 300;
+    for (std::size_t at = 0; at < both.size(); ++at)
+        if (both[at] != title[at])
+            first = std::min(first, at / 3 % 300);
+    const auto title_end = static_cast<std::size_t>(kit::compact_metrics.padding) + 4U * side;
+    OA_CHECK(first >= title_end && first < 300);
+}
+
 /// Checks the modern fonts' measure: the hooks when they are set, an estimate when not, and
 /// an empty line measured as nothing without asking the hook.
 void the_measure_uses_its_hooks() {
@@ -1477,6 +1546,7 @@ int main() {
     the_modern_look_draws_in_barlow();
     the_modern_look_takes_the_class_steps();
     the_modern_header_takes_its_words_width();
+    the_classic_header_clears_a_wide_title();
     text_levels_scale_in_one_family();
     return oa::test::check_exit_status();
 }

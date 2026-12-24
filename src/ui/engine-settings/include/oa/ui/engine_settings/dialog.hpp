@@ -1480,6 +1480,12 @@ struct Dialog {
     /// The welcome of the game shown does not ask for a language, so Welcome
     /// setup's hint names none. The host sets it as the dialog opens.
     bool welcome_without_language{};
+    /// The rows that do nothing in the game shown, which no section lists.
+    /// Their settings stay as they are stored, and Restore defaults leaves
+    /// them alone. A heading goes with the last row under it, Developer
+    /// Mode's list with its switch, the practice pad with Slow keys, and
+    /// Updates with Update channel. The host sets it as the dialog opens.
+    std::span<const Setting> left_out{};
     /// The game shown smooths its battlefield on the graphics card alone: its
     /// processor draws every unit at the game's own size, so Enhanced
     /// anti-aliasing's hint says the level is for 3D. The host that shows

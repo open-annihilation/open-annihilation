@@ -4252,8 +4252,16 @@ std::string_view page_heading(Page page) noexcept {
     return kPageHeadings[std::min(static_cast<std::size_t>(page), kPageHeadings.size() - 1)];
 }
 
+namespace {
+
+/// Returns every row a section can show, the rows left out among them.
+///
+/// @param page the section
+/// @param section a check's own section; null for the dialog's
+/// @param context what the dialog shows beyond each setting's rows
+/// @return its settings, top to bottom
 std::span<const Setting>
-section_settings(Page page, const SectionHooks* section, const RowContext& context) {
+every_section_setting(Page page, const SectionHooks* section, const RowContext& context) {
     if (section == nullptr || section->settings == nullptr) {
         if (page == Page::system)
             return context.file_type_switches ? std::span<const Setting>(kSystemRuntimeRows)
@@ -4275,6 +4283,29 @@ section_settings(Page page, const SectionHooks* section, const RowContext& conte
         return page_settings(page);
     }
     return section->settings(section->context, page);
+}
+
+} // namespace
+
+std::vector<Setting>
+section_settings(Page page, const SectionHooks* section, const RowContext& context) {
+    const auto every = every_section_setting(page, section, context);
+    std::vector<Setting> listed;
+    listed.reserve(every.size());
+    // A heading waits for a row under it.
+    std::optional<Setting> heading;
+    for (const Setting setting : every) {
+        if (std::ranges::find(context.left_out, setting) != context.left_out.end())
+            continue;
+        if (row_spec(setting).kind == kit::RowKind::heading) {
+            heading = setting;
+            continue;
+        }
+        if (heading)
+            listed.push_back(*std::exchange(heading, std::nullopt));
+        listed.push_back(setting);
+    }
+    return listed;
 }
 
 std::span<const oa::data::languages::Language* const> offered_languages() {

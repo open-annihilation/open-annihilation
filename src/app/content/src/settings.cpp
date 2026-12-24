@@ -5,17 +5,23 @@
 // (oa/app/content/settings.hpp).
 #include "oa/app/content/settings.hpp"
 
+#include "oa/app/content/downloads.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/random.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 namespace oa::app::content {
+
+namespace settings = oa::ui::engine_settings;
+
 namespace {
 
 /// Bytes of the system's generator an install ID holds.
@@ -327,6 +333,76 @@ EmptyResult empty_downloads(
         result.removed_bytes += static_cast<uint64_t>(size);
     }
     return result;
+}
+
+settings::DownloadsOffer downloads_offer_of(
+    const std::map<std::string, std::string>& values,
+    const std::shared_ptr<const Snapshot>& snapshot,
+    const std::filesystem::path& folder,
+    bool busy
+) {
+    settings::DownloadsOffer offer;
+    if (snapshot) {
+        for (const RegistryView& listed : snapshot->registries) {
+            if (listed.registry.descriptor.install_id != oa::data::registry::InstallIdUse::required)
+                continue;
+            const InstallId stored = read_install_id(values, listed.registry.descriptor.id);
+            settings::InstallIdRow row;
+            row.registry_id = listed.registry.descriptor.id;
+            row.registry_name = listed.registry.descriptor.name;
+            row.on = stored.state != InstallIdState::off;
+            row.made = stored.state == InstallIdState::on;
+            row.id_text = install_id_shown(stored.text);
+            offer.install_ids.push_back(std::move(row));
+        }
+    }
+    offer.kept_bytes = downloaded_bytes(folder);
+    offer.downloads_busy = busy;
+    offer.https_over_http = https_read_over_http();
+    return offer;
+}
+
+namespace {
+
+/// Calls a function with each switch the player moved.
+///
+/// @param opened the switches as the dialog opened
+/// @param chosen the switches the player leaves
+/// @param moved called with the switch as it is left
+void each_moved_switch(
+    const std::vector<settings::InstallIdChoice>& opened,
+    const std::vector<settings::InstallIdChoice>& chosen,
+    const auto& moved
+) {
+    const std::size_t count = std::min(opened.size(), chosen.size());
+    for (std::size_t index = 0; index < count; ++index)
+        if (opened[index].on != chosen[index].on)
+            moved(chosen[index]);
+}
+
+} // namespace
+
+void store_install_switches(
+    oa::platform::preferences::Values& values,
+    const std::vector<settings::InstallIdChoice>& opened,
+    const std::vector<settings::InstallIdChoice>& chosen
+) {
+    each_moved_switch(opened, chosen, [&](const settings::InstallIdChoice& moved) {
+        if (moved.on)
+            turn_install_id_on(values, moved.registry_id);
+        else
+            turn_install_id_off(values, moved.registry_id);
+    });
+}
+
+void tell_install_switches(
+    Downloads& downloads,
+    const std::vector<settings::InstallIdChoice>& opened,
+    const std::vector<settings::InstallIdChoice>& chosen
+) {
+    each_moved_switch(opened, chosen, [&](const settings::InstallIdChoice& moved) {
+        downloads.set_install_id(moved.registry_id, std::nullopt);
+    });
 }
 
 } // namespace oa::app::content

@@ -261,9 +261,9 @@ def saved_settings(game):
     left = tap("key", "left")
     # Tab from the section entry to the first Graphics row.
     renderer = graphics + tab
-    # Pass the key layout's two buttons, show shortcuts, adjust both volumes,
-    # and silence the music and spoken acknowledgements.
-    sound = controls + tab * 3 + right + tab + right + tab + left + tab + left + tab + left
+    # Pass the key layout's two buttons, adjust both volumes, and silence the
+    # music and spoken acknowledgements.
+    sound = controls + tab * 3 + right + tab + left + tab + left + tab + left
     # The renderer and the unit limit are choices both games share, so neither may
     # change here.
     other = '"open-annihilation.unit-limit" "1000"'
@@ -282,7 +282,7 @@ def saved_settings(game):
         page_down = key(1073741902, 78)
         page_up = key(1073741899, 75)
         check(command, "keyboard navigation in Controls",
-              [back_tab, space, controls, space, page_down, page_up, controls + tab * 8 + left,
+              [back_tab, space, controls, space, page_down, page_up, controls + tab * 7 + left,
                click(518, 377)],
               None, "OA screen oa_settings", "OA screen mainmenu1", preferences_file=prefs)
         check(command, "accept controls and graphics",
@@ -305,7 +305,6 @@ def saved_settings(game):
             sys.exit(f"The old menu scaling was not moved in {saved}")
         for item in (other, '"open-annihilation.menu-scaling" "whole-steps"',
                      r'"InterfaceOptions\\UseLeftClickIface" "0"',
-                     '"open-annihilation.keys.show-on-buttons" "1"',
                      '"open-annihilation.renderer" "hardware-2d"',
                      r'"SoundOptions\\SoundVolume" "33"', r'"MusicOptions\\MusicVolume" "63"',
                      r'"MusicOptions\\MusicOn" "0"', r'"SoundOptions\\SpeechFXOn" "0"'):
@@ -465,7 +464,7 @@ def skirmish(game):
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
         check(command, "change sound and renderer from the battle menu",
-              [enter, click(563, 432), pause, settings, over_settings, click(400, 327), click(135, 166),
+              [enter, click(563, 432), pause, settings, over_settings, click(400, 282), click(135, 166),
                click(435, 202), click(518, 377), leave, restart],
               None, "OA screen oa_settings", "OA screen f2menuskirmish",
               "F2Menu closed at tick 1.", "Renderer: hardware-2d (", preferences_file=prefs)

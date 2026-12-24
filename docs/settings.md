@@ -163,8 +163,13 @@ it for the next one. **Edit keys…** opens the [key editor](keys.md), whose
 layouts apply in both games.
 
 The descriptions below say what each setting does in Total Annihilation.
-Kingdoms keeps every choice, and does not use all of them yet. Under
-**Replays**, **Record my games** also decides whether Kingdoms keeps
+Kingdoms leaves out the rows that do nothing in it: HUD scaling, as its
+battle panels have one size, the text size and the modern fonts for game
+text, the cursor's size, most of the effects under Graphics, the keyboard
+helpers under Accessibility, Developer Mode's hacks and Updates. A choice
+you made for one of them in Total Annihilation stays as it was, also after
+**Restore defaults**. **Game Content** lists Kingdoms' own files, and
+**Look** set to Classic writes in Kingdoms' own fonts. Under **Replays**, **Record my games** also decides whether Kingdoms keeps
 [a recording](kingdoms/recordings.md) of your network games.
 
 ## OK, Cancel and Restore defaults

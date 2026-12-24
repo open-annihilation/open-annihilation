@@ -34,6 +34,10 @@ namespace runtime_calls {
 
 void change_interface_language(Runtime& runtime, const std::string& choice) {
     runtime.options.set_text("", oa::ui::engine_settings::key::language, choice);
+    follow_interface_language(runtime);
+}
+
+void follow_interface_language(Runtime& runtime) {
     show_interface_language(runtime);
     runtime.sound->set_language(runtime.options.language());
     runtime.pending.push_back("Interface language " + std::string(ui::language::active_word()));
@@ -70,6 +74,9 @@ void set_language_choice(void* context, std::string_view choice) {
             runtime.options.preference_entries(), system_default
         ) == choice)
         return;
+    // The screens over the game read the shared words, which the shell keeps.
+    if (const auto& hooks = game_switch::switch_hooks(); hooks.show_language != nullptr)
+        hooks.show_language(hooks.context, choice);
     change_interface_language(runtime, std::string(choice));
 }
 

@@ -256,8 +256,22 @@ RowContext row_context(const Dialog& dialog) noexcept {
         dialog.game_controls,
         dialog.kind == DialogKind::engine
             ? std::min(dialog.graphics_packs.size(), most_graphics_pack_rows)
-            : std::size_t{0}
+            : std::size_t{0},
+        dialog.left_out
     };
+}
+
+bool left_out(const Dialog& dialog, Setting setting) noexcept {
+    return std::ranges::find(dialog.left_out, setting) != dialog.left_out.end();
+}
+
+std::vector<Page> listed_pages(const Dialog& dialog) {
+    const auto every =
+        dialog_pages(dialog.kind, dialog.touch, dialog.game_files, dialog.controller);
+    std::vector<Page> listed(every.begin(), every.end());
+    if (left_out(dialog, Setting::update_channel))
+        std::erase(listed, Page::updates);
+    return listed;
 }
 
 bool estimated_measure(const TextWidth& measure) {
@@ -606,8 +620,9 @@ Rows place_section(
     const Sizes& sized = sized_here;
     // Accessibility's practice pad stands in a column right of its rows
     // where the section is wide enough, and follows them where it is not.
-    const bool with_pad =
-        page == Page::accessibility && !own_section && dialog.kind == DialogKind::engine;
+    const bool with_pad = page == Page::accessibility && !own_section &&
+                          dialog.kind == DialogKind::engine &&
+                          !left_out(dialog, Setting::slow_keys);
     const int32_t pad_column = with_pad ? cards::pad_column(sized) : 0;
     const int32_t column_gap = kit::metrics_of(sized.size_class).space * 3;
     const int32_t rows_right =
@@ -884,8 +899,7 @@ Sizes fitted_sizes(const Dialog& dialog, const TextWidth* regular, const TextWid
         estimated_measure(*small))
         return sized;
     int32_t widest = 0;
-    for (const Page page :
-         dialog_pages(dialog.kind, dialog.touch, dialog.game_files, dialog.controller)) {
+    for (const Page page : listed_pages(dialog)) {
         widest = std::max(widest, (*regular)(std::string(shown_text(page_name(page)))));
     }
     int32_t text_room = sized.list_item_width - sized.nav.text_left - list_text_margin;
@@ -1259,8 +1273,7 @@ NavLayout nav_layout(const Dialog& dialog, const Sizes* sizes) {
     };
     bool any = false;
     NavGroup group = NavGroup::play;
-    for (const Page page :
-         dialog_pages(dialog.kind, dialog.touch, dialog.game_files, dialog.controller)) {
+    for (const Page page : listed_pages(dialog)) {
         if (any && nav_group(page) != group)
             add_rule();
         else if (any)
@@ -2223,14 +2236,22 @@ DialogAction restore_defaults(Dialog& dialog) {
     // The backups switch changes only where the dialog lists it.
     if (!dialog.game_files)
         restored.game_files_backed_up = before.game_files_backed_up;
-    for (const Page page :
-         dialog_pages(dialog.kind, dialog.touch, dialog.game_files, dialog.controller)) {
+    for (const Page page : layout::listed_pages(dialog)) {
         const auto settings =
             layout::section_settings(page, dialog.section_hooks, geometry::row_context(dialog));
         for (const Setting setting : settings) {
             if (layout::section_lock(dialog.locks, setting, dialog.section_hooks) != Lock::none)
                 layout::copy_row(setting, {&restored, &dialog}, layout::reading(before, dialog));
         }
+    }
+    // What the game shown leaves out of the dialog keeps its setting: the
+    // player cannot see it go back, and another game may use it.
+    for (const Setting setting : dialog.left_out)
+        layout::copy_row(setting, {&restored, &dialog}, layout::reading(before, dialog));
+    if (layout::left_out(dialog, Setting::update_channel)) {
+        restored.update_check = before.update_check;
+        restored.update_download = before.update_download;
+        restored.update_install = before.update_install;
     }
     dialog.chosen = restored;
     // Every install ID goes back on. The checks follow the defaults.
@@ -2474,8 +2495,7 @@ DialogAction activate(Dialog& dialog, const layout::ScrolledRows& open, int32_t 
         return accept(dialog);
     // A section's entry, by its number: a dialog without Touch has no
     // entry numbered as Touch.
-    for (const Page page :
-         dialog_pages(dialog.kind, dialog.touch, dialog.game_files, dialog.controller))
+    for (const Page page : layout::listed_pages(dialog))
         if (control == page_control(page))
             return show_page(dialog, page);
     if (const std::optional<DialogAction> registered = activate_registered(dialog, control))

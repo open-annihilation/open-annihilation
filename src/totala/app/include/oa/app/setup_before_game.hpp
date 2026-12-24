@@ -88,6 +88,20 @@ enum class SetupBefore : uint8_t {
 /// @param options the parsed command line
 void apply_stored_interface_language(const Options& options);
 
+/// Puts a language in effect for the shared words of a game that does not
+/// read the catalogue itself, stored or not.
+///
+/// @param choice a tag, or the operating system's choice
+void apply_interface_language(std::string_view choice);
+
+/// Returns how far a copy has come, in the language the interface shows:
+/// "{done} of {total} · N%".
+///
+/// @param done what is copied
+/// @param total what is to be copied
+/// @return the line
+[[nodiscard]] std::string setup_copy_line(uint64_t done, uint64_t total);
+
 /// SHOW AGAIN walks language, online features and the buttons. It does not
 /// continue a five-step walk that already copied the game on this start.
 void setup_welcome_again() noexcept;

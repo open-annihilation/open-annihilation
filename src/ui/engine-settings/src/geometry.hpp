@@ -1154,6 +1154,8 @@ struct RowContext {
     /// GRAPHICS PACKS (Dialog::graphics_packs, at most
     /// most_graphics_pack_rows); 0 lists neither the heading nor a row.
     std::size_t graphics_packs{};
+    /// The rows no section lists (Dialog::left_out).
+    std::span<const Setting> left_out{};
 };
 
 /// Returns what a dialog shows beyond each setting's own rows and lines.
@@ -1179,9 +1181,23 @@ struct RowContext {
 ///     Controller starts with the Steam Input notice while it applies, and
 ///     Language has MORE IN THE LIBRARY… under its row while it links to
 ///     the Library
-/// @return its settings, top to bottom
-[[nodiscard]] std::span<const Setting>
+/// @return its settings, top to bottom, without the rows the context leaves out
+[[nodiscard]] std::vector<Setting>
 section_settings(Page page, const SectionHooks* section, const RowContext& context = {});
+
+/// Tells whether a dialog leaves a setting's row out (Dialog::left_out).
+///
+/// @param dialog the dialog
+/// @param setting the setting
+/// @return true when no section lists it
+[[nodiscard]] bool left_out(const Dialog& dialog, Setting setting) noexcept;
+
+/// Returns the sections a dialog lists: dialog_pages for what it shows,
+/// without Updates where the game shown has no Update channel to follow.
+///
+/// @param dialog the dialog
+/// @return the sections, in the list's order
+[[nodiscard]] std::vector<Page> listed_pages(const Dialog& dialog);
 
 /// A text's width in a font of the dialog, in source pixels.
 using TextWidth = std::function<int32_t(std::string_view)>;

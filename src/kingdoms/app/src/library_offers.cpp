@@ -45,6 +45,11 @@ void LibraryOffers::start(
     session_ = std::make_unique<content::Session>(std::move(options), values);
 }
 
+std::filesystem::path LibraryOffers::downloads_folder() const {
+    const auto kept = session_->service().content_folder();
+    return kept.empty() ? std::filesystem::path{} : content::downloads_folder(kept.parent_path());
+}
+
 void LibraryOffers::add_to(
     oa::ui::library::Inputs& inputs,
     const std::filesystem::path& user_folder,

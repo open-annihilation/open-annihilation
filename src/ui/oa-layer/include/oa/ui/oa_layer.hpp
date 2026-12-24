@@ -2309,6 +2309,7 @@ class OaLayer {
     std::optional<oa::ui::engine_settings::Dialog> settings_dialog_{};
     /// The fonts the dialog and the overlays share (shared_fonts).
     mutable std::optional<oa::ui::kit::Fonts> fonts_{};
+    mutable bool own_fonts_{};     ///< fonts_ holds the game's own
     mutable bool fonts_missing_{}; ///< loading the game's failed; they are not tried again
     mutable std::optional<oa::app::WindowIcon>
         app_icon_{};                  ///< the app icon's visible part (app_icon)

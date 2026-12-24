@@ -199,6 +199,7 @@ bool create_game(void* context) {
              .records = runtime.renderer_records,
              .density = choice.density,
              .acceleration = choice.acceleration,
+             .reader = runtime.oa_screens->reader(),
              .policy = kingdoms_frame_policy({runtime.screen.width, runtime.screen.height}, {}),
              .capture = capture}
         );
