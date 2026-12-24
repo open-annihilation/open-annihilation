@@ -89,13 +89,13 @@ struct StoredFrame {
 constexpr std::array<StoredFrame, 3> kFrames{{
     {kit::ToneSet::total_annihilation,
      "total-annihilation",
-     "8fe29783de168f8ffe84cb7b70fad681e00af30262014e65c51100000ccf2d8f"},
+     "3b1e619a37cbb09d726197811ceace6ec6685ed9a9aa1b2b49e44009debcf5e7"},
     {kit::ToneSet::kingdoms,
      "kingdoms",
-     "def00b2d3591b032e0523ac38fd3cbab14176a074203db945846d1e663bc0c40"},
+     "59ee238af8b32b52314c5ab434ee89f68beb643232fabd268bb8fb1f5dcad0f2"},
     {kit::ToneSet::neutral,
      "neutral",
-     "050d08ed69fcca0415393f3e9c8d82c5976a429970f6d07b8196cd934a568040"},
+     "188ef210a0a06217742a085c9a12202e4be9813a3168208068526ef98ad54e27"},
 }};
 
 /// The header band's pixel is that set's band, and the picture matches the

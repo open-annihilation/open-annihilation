@@ -1113,10 +1113,11 @@ void smooth_pill_keeps_its_words(text_font::FontStack* modern) {
     expect(built_in > active, "Built in is not wider than Active");
 }
 
-/// A font whose capitals are eight rows and whose small "p" hangs two more.
+/// A font whose capitals are eight rows, one row under the pen as a game
+/// font's are, and whose small "p" hangs two more.
 kit::Fonts tailed_fonts() {
     renderer::TextFont font;
-    font.font.nominal_height = 10;
+    font.font.nominal_height = 8;
     constexpr uint8_t ink_index = 1;
     for (int byte = 0; byte < 256; ++byte) {
         const uint16_t height = byte == 'p' ? 10 : 8;
@@ -1125,7 +1126,7 @@ kit::Fonts tailed_fonts() {
         for (std::size_t y = 0; y < height; ++y)
             coverage[y * 4 + 3] = 0;
         font.font.glyphs[static_cast<std::size_t>(byte)] = oa::formats::fnt::Glyph{
-            4, height, 0, 0, std::vector<uint8_t>(count, ink_index), std::move(coverage)
+            4, height, 0, -1, std::vector<uint8_t>(count, ink_index), std::move(coverage)
         };
     }
     font.ink[ink_index] = static_cast<uint16_t>(renderer::blend_opaque);
@@ -1135,6 +1136,15 @@ kit::Fonts tailed_fonts() {
 /// Returns the lowest row with ink, or -1.
 int32_t lowest_ink(const renderer::Surface& surface) {
     for (auto y = static_cast<int32_t>(surface.height) - 1; y >= 0; --y)
+        for (int32_t x = 0; x < static_cast<int32_t>(surface.width); ++x)
+            if (!pixel_is(surface, x, y, 0, 0, 0))
+                return y;
+    return -1;
+}
+
+/// Returns the highest row with ink, or -1.
+int32_t highest_ink(const renderer::Surface& surface) {
+    for (int32_t y = 0; y < static_cast<int32_t>(surface.height); ++y)
         for (int32_t x = 0; x < static_cast<int32_t>(surface.width); ++x)
             if (!pixel_is(surface, x, y, 0, 0, 0))
                 return y;
@@ -1179,6 +1189,30 @@ void large_lines_are_whole_on_a_crisp_canvas(text_font::FontStack* modern) {
             );
             if (look == &barlow)
                 expect(single_pixels(capitals) > 40, "a large line is a small one enlarged");
+        }
+    }
+}
+
+/// Checks that a large line's capitals sit in the middle of its box in both
+/// looks, whatever room is kept under them for tails.
+void large_capitals_are_centred(text_font::FontStack* modern) {
+    const kit::Fonts tailed = tailed_fonts();
+    kit::Fonts barlow;
+    barlow.modern = modern;
+    for (const int32_t scale : {1, 2, 3}) {
+        for (const kit::Fonts* look : {&tailed, static_cast<const kit::Fonts*>(&barlow)}) {
+            if (look == &barlow && modern == nullptr)
+                continue;
+            auto surface = black(500 * scale, 60 * scale);
+            kit::Canvas canvas{&surface, {0, 0, scale, {}}, look, {}};
+            kit::draw_prominent_line(canvas, "HIM", {10, 10, 480, 36}, kWhite);
+            const int32_t above = highest_ink(surface) - 10 * scale;
+            const int32_t below = (10 + 36) * scale - 1 - lowest_ink(surface);
+            expect(above >= 0 && below >= 0, "a large line's capitals leave their box");
+            expect(
+                above - below <= 2 * scale && below - above <= 2 * scale,
+                "a large line's capitals are not in the middle of their box"
+            );
         }
     }
 }
@@ -1260,6 +1294,7 @@ int main() {
         a_crisp_copy_keeps_modern_letters(modern.get());
         the_step_counter_needs_no_game_font(modern.get());
     }
+    large_capitals_are_centred(modern.get());
     outer_cards_leave_the_pill_off();
     every_component_at_every_class_and_scale(modern.get());
     return oa::test::check_exit_status();

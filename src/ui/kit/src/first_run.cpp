@@ -425,8 +425,9 @@ void draw_crisp_line(
 }
 
 /// Draws a centred line in the game's regular font, grown to the box's
-/// height with room for the letters' tails. A line wider than the box wraps
-/// at the font's own size.
+/// height with room for the letters' tails. The capitals are centred on the
+/// box's height, as in the modern look, and the tails hang under them. A line
+/// wider than the box wraps at the font's own size.
 ///
 /// @param canvas the canvas, crisp
 /// @param text the text
@@ -447,7 +448,8 @@ void draw_bitmap_line(const Canvas& canvas, std::string_view text, const Rect& b
     if (src_w > kMostSource)
         return;
     // A row over the capitals, and a third of their height for the tails.
-    const int32_t src_h = 1 + rows + rows / 3 + 1;
+    const int32_t tail_rows = rows / 3;
+    const int32_t src_h = 1 + rows + tail_rows + 1;
     renderer::Surface source;
     source.width = static_cast<uint32_t>(src_w);
     source.height = static_cast<uint32_t>(src_h);
@@ -547,7 +549,8 @@ void draw_bitmap_line(const Canvas& canvas, std::string_view text, const Rect& b
         );
     const Rect dest{
         box.x + (box.width - dest_w) / 2,
-        box.y + (box.height - dest_h) / 2,
+        // Half the tails' height lower, which puts the capitals in the middle.
+        box.y + (box.height - dest_h) / 2 + dest_h * tail_rows / (2 * src_h),
         dest_w,
         dest_h,
     };
