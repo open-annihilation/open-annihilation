@@ -1997,7 +1997,9 @@ shows the focus ring. A drag on the battlefield pans and never selects.
 With the panel hidden the arrow shows where the drag ended, and the photo
 is the frame outside it.
 Leaving before a frame, after Take photo in that same visit, says Photo not
-taken and writes nothing. The preferences file is unchanged.
+taken and writes nothing. The preferences file is unchanged. At 640×480 and
+1920×1080, in English, German, French, Spanish and Italian, no word on the
+panel is cut, a click chooses size 2× and Left goes back to Screen.
 `native-photo-pad-touch` (`--check-photo pad-touch`) on a phone-sized window
 opens photo mode from the game layer's L2, takes a photo, freezes, hides the
 panel and leaves with the face buttons, pans and zooms with the sticks, and

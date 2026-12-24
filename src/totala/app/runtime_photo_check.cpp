@@ -2206,6 +2206,69 @@ void Runtime::check_photo_panel() {
     require(
         file_bytes(options_.preferences_file) == preferences_settled, "the preferences file changed"
     );
+
+    // Every word on the panel is whole at 640x480 and 1920x1080, in the five
+    // languages the engine has words for, with every section open.
+    const std::string kept_language{shown_language().tag};
+    for (const std::string_view tag : {"en", "de", "fr", "es", "it"}) {
+        set_language_choice(tag);
+        require(shown_language().tag == tag, "the panel was not shown in " + std::string(tag));
+        for (const int size : {0, 2}) {
+            if (photo_mode())
+                leave_photo_mode();
+            size_window(widths[size], heights[size]);
+            tap(SDL_SCANCODE_F9);
+            show_frame();
+            const std::string where = std::to_string(widths[size]) + "x" +
+                                      std::to_string(heights[size]) + " in " + std::string(tag);
+            std::string cut;
+            const auto whole = [&](const std::string& words) {
+                if (words.find(oa::ui::kit::ellipsis) != std::string::npos)
+                    cut += " '" + words + "'";
+            };
+            const oa::ui::kit::DisplayList list = screen()->display_list();
+            for (const oa::ui::kit::Item& item : list.items) {
+                if (item.role == oa::ui::kit::Role::text)
+                    whole(item.text);
+                if (const auto* button = std::get_if<oa::ui::kit::ButtonLook>(&item.look))
+                    whole(button->caption);
+                if (const auto* levels = std::get_if<oa::ui::kit::LevelsLook>(&item.look))
+                    for (const std::string& caption : levels->captions)
+                        whole(caption);
+            }
+            require(cut.empty(), where + " cuts" + cut);
+            // The mouse and the arrow keys still choose a size where the
+            // stops have a row of their own.
+            const auto chosen = [&] {
+                const oa::ui::kit::DisplayList now = screen()->display_list();
+                for (const oa::ui::kit::AutomationEntry& entry :
+                     oa::ui::kit::automation_parts(now, screen()->interaction()))
+                    if (entry.chosen && entry.name.rfind("photo.size.", 0) == 0)
+                        return entry.name;
+                return std::string{};
+            };
+            for (const oa::ui::kit::AutomationEntry& entry :
+                 oa::ui::kit::automation_parts(list, screen()->interaction())) {
+                if (entry.name != "photo.size.2")
+                    continue;
+                click_at(
+                    static_cast<float>(entry.rect.x) + static_cast<float>(entry.rect.width) / 2.0F,
+                    static_cast<float>(entry.rect.y) + static_cast<float>(entry.rect.height) / 2.0F
+                );
+            }
+            show_frame();
+            require(chosen() == "photo.size.2", where + " a click on 2x chose " + chosen());
+            // The arrows are the panel's once Tab has shown the ring.
+            for (int step = 0; step < 40 && !(ring_shown() && focused_name() == "photo.size");
+                 ++step)
+                tap(SDL_SCANCODE_TAB);
+            require(focused_name() == "photo.size", where + " Tab did not reach Size");
+            tap(SDL_SCANCODE_LEFT);
+            show_frame();
+            require(chosen() == "photo.size.screen", where + " Left chose " + chosen());
+        }
+    }
+    set_language_choice(kept_language);
     if (photo_mode())
         leave_photo_mode();
     if (match_ != nullptr) {

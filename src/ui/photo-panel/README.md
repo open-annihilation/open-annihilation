@@ -64,10 +64,17 @@ row, so the reach does not take Leave or Take photo across that part.
   reasons wrap onto as many rows as they need and are drawn whole, as the
   size row's reason is. On a touch layout Depth is at least as wide as a
   finger's row.
-- A locked control stays reachable. Its reason is on the next line, and the
-  full reason is the control's text. The zoom's track stays wide enough to
+- Words are whole. Where a strip's row would cut its label, its value or a
+  stop, the stops take the whole row under the label; on the Size row that
+  is every size in the modern look. A file name longer than its row wraps
+  beside its label, and a switch's label wraps beside the switch.
+- A locked control stays reachable. Its reason is on the next line, whole,
+  and the full reason is the control's text. Where the rows would get too
+  short for their letters, neighbours locked for the same reason say it once,
+  under the first. Only a window too short even for that cuts words: the
+  reasons first, then strips, switches and File, each back on one row. The zoom's track stays wide enough to
   use; the tier's limit is that next line, only at the far stop.
-- Poster shares the Size row when its caption is set. While it is the
+- Poster shares the row of Size's label when its caption is set. While it is the
   picture, The view, Area and Whole map are the next row, and a marked
   rectangle is drawn with the guides. An empty caption leaves the button
   off.
@@ -80,7 +87,8 @@ row, so the reach does not take Leave or Take photo across that part.
 `ui-photo-panel-layout` checks the fit, the Tab order and the locks at
 640×480, 1280×720 and 1920×1080, in each size class and both looks, and
 measures every drawn label, value and caption in German, French, Spanish
-and Italian at Compact.
+and Italian at Compact. In English too, it requires Size, its stops, the
+picture's size and the file name to be drawn whole at those three sizes.
 `ui-photo-panel-draw` and `ui-photo-panel-draw-data` pin the pictures in
 `tests/frames.txt`. `ui-photo-panel-crop` checks a centred crop.
 `ui-photo-panel-input` checks that the ring waits for Tab, that the D-pad

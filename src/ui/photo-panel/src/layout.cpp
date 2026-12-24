@@ -35,6 +35,9 @@ constexpr int32_t kPad = 6;
 /// The zoom track stays at least this wide. A lock's reason takes its own
 /// line, so it is not part of the measure.
 constexpr int32_t kMinTrack = 64;
+/// The points a strip's stop keeps clear of its word, both sides together.
+/// German's Bildschirm needs all but these of a fourth of the narrowest panel.
+constexpr int32_t kStopPad = 2;
 /// The most rows the size row's reason wraps to. A longer reason ends in
 /// an ellipsis on the last of them.
 constexpr std::size_t kSizeReasonRows = 5;
@@ -171,36 +174,6 @@ button_look(const Model& model, kit::ControlId id, std::string caption, bool acc
     return look;
 }
 
-/// How many reason lines the open sections add under their controls.
-///
-/// @param model the panel
-/// @param size_reason_rows the rows the size row's reason wraps to
-/// @return the extra rows
-int reason_rows(const Model& model, int size_reason_rows) {
-    int extra = 0;
-    if (model.camera_open) {
-        if (!model.zoom_lock.empty() || !model.zoom_note.empty())
-            ++extra;
-        if (!model.turn_lock.empty())
-            ++extra;
-        if (!model.tilt_lock.empty())
-            ++extra;
-    }
-    if (model.time_open) {
-        if (!model.slow_lock.empty())
-            ++extra;
-        if (!model.speed_lock.empty())
-            ++extra;
-        if (!model.step_lock.empty())
-            ++extra;
-        if (!model.between_lock.empty())
-            ++extra;
-    }
-    if (model.capture_open && !model.size_reason.empty())
-        extra += std::max(size_reason_rows, 1);
-    return extra;
-}
-
 /// How many preset names fit on one row with every name whole.
 ///
 /// Six, then three, then two, then one. A name the font cannot measure is
@@ -229,19 +202,6 @@ int32_t preset_columns(
             return columns;
     }
     return 1;
-}
-
-/// How many rows the preset names take.
-///
-/// @param fonts the fonts the names are measured in
-/// @param labels the six names
-/// @param row_width the row, in points
-/// @return the rows, at least 1
-int preset_band_rows(
-    const kit::Fonts& fonts, const std::array<std::string, 6>& labels, int32_t row_width
-) {
-    const int32_t columns = std::max(preset_columns(fonts, labels, row_width), int32_t{1});
-    return (6 + columns - 1) / columns;
 }
 
 /// The most columns, of six, three, two and one, at or under `columns`
@@ -278,45 +238,14 @@ int32_t stop_columns(int32_t stops, int32_t row_width, int32_t least) {
     return 1;
 }
 
-/// How many rows the open panel lays out.
-///
-/// @param model the panel
-/// @param preset_rows how many rows the preset names take
-/// @param size_reason_rows the rows the size row's reason wraps to
-/// @param depth_note_rows the rows the depth page's notes and locks wrap to
-/// @return the rows
-int row_count(const Model& model, int preset_rows, int size_reason_rows, int depth_note_rows) {
-    int rows = 1;
-    rows += 1;
-    if (model.camera_open)
-        rows += 5;
-    rows += 1;
-    if (model.time_open)
-        rows += 5;
-    rows += 1;
-    if (model.look_open) {
-        // The depth page replaces the grade: five sliders, the rows its
-        // notes and locks wrap to, and the two switches and Guides. In the
-        // turned view the haze lock's rows become the depth-of-field slider,
-        // so the page grows no taller there.
-        if (model.depth_page)
-            rows += 5 + depth_note_rows + 3;
-        else
-            rows += 8 + std::max(preset_rows, 1);
-        if (!model.preview_note.empty())
-            ++rows;
-    }
-    rows += 1;
-    if (model.capture_open) {
-        rows += 7;
-        // Poster shares the Size row. The extents are one more row, and
-        // only while Poster is the picture.
-        if (model.poster && !model.poster_extent_captions[0].empty())
-            ++rows;
-    }
-    rows += reason_rows(model, size_reason_rows);
-    return rows;
-}
+/// How the rows give way when a window is too short for all of them, from
+/// the roomiest to the shortest. Each step keeps what the one before it did.
+enum class Fold : uint8_t {
+    none,          ///< every word whole, and every locked control's reason under it
+    shared_reason, ///< neighbours locked for the same reason say it once
+    short_reason,  ///< a reason takes one row, shortened when it is longer
+    single_rows,   ///< strips, switches and File keep to one row each
+};
 
 /// One column of rows inside the panel.
 struct Column {
@@ -328,6 +257,9 @@ struct Column {
     int32_t y{0};
     int32_t row_h{16};
     int32_t gap{2};
+    Fold fold{Fold::none};
+    int32_t rows{0};    ///< the rows taken so far
+    std::string said{}; ///< the reason under the control above; empty when it has none
 
     /// The next row's rectangle.
     ///
@@ -335,7 +267,20 @@ struct Column {
     kit::Rect take() {
         const kit::Rect row{x, y, width, row_h};
         y += row_h + gap;
+        ++rows;
         return row;
+    }
+
+    /// Notes the reason of the control just added, and tells whether it has
+    /// to be drawn: not when it is empty, and not when the control above has
+    /// said the same and the rows are short.
+    ///
+    /// @param reason the reason; empty when the control has none
+    /// @return true when the reason takes rows
+    bool says(const std::string& reason) {
+        const bool again = fold >= Fold::shared_reason && reason == said;
+        said = reason;
+        return !reason.empty() && !again;
     }
 };
 
@@ -375,16 +320,6 @@ void add_quiet(
     control.text = std::move(text);
     control.live = live;
     list.controls.push_back(std::move(control));
-}
-
-/// The reason under a control: a short line when the sentence is wider than
-/// the row, and the whole sentence in the control's text.
-void add_reason(Column& column, kit::ControlId id, const char* name, const std::string& reason) {
-    if (reason.empty())
-        return;
-    const kit::Rect row = column.take();
-    add_line(*column.list, row, fit_line(*column.fonts, reason, row.width));
-    add_quiet(*column.list, row, id, name, {}, reason, 0);
 }
 
 /// A reason broken into the rows it is drawn on, each no wider than `width`.
@@ -443,6 +378,23 @@ void add_wrapped_reason(
     add_quiet(*column.list, whole, id, name, {}, reason, 0);
 }
 
+/// The reason under a control: whole, over the rows it wraps to, or on one
+/// row and shortened where the window is too short for that. The control's
+/// text is the whole sentence.
+void add_reason(Column& column, kit::ControlId id, const char* name, const std::string& reason) {
+    if (!column.says(reason))
+        return;
+    if (column.fold < Fold::short_reason) {
+        add_wrapped_reason(
+            column, id, name, reason, wrapped_reason(*column.fonts, reason, column.width)
+        );
+        return;
+    }
+    const kit::Rect row = column.take();
+    add_line(*column.list, row, fit_line(*column.fonts, reason, row.width));
+    add_quiet(*column.list, row, id, name, {}, reason, 0);
+}
+
 /// The real automation name, after add_button's stand-in.
 void rename(kit::DisplayList& list, kit::ControlId id, std::string name) {
     for (kit::Control& control : list.controls) {
@@ -473,8 +425,7 @@ void add_button_row(
         "photo." + std::to_string(id)
     );
     stamp(*column.list, id, caption, with_reason(caption, lock));
-    if (!lock.empty())
-        add_reason(column, reason_id, reason_name, lock);
+    add_reason(column, reason_id, reason_name, lock);
 }
 
 /// Appends a slider. The drawn value is the short one. The reason, when
@@ -529,9 +480,7 @@ void add_slider_row(
     add_line(
         *column.list, {value_x, row.y, value_w, row.height}, fit_line(*column.fonts, value, value_w)
     );
-    if (reason.empty())
-        return;
-    if (wrap_reason)
+    if (wrap_reason && column.says(reason))
         add_wrapped_reason(
             column,
             reason_id,
@@ -539,12 +488,13 @@ void add_slider_row(
             reason,
             wrapped_reason(*column.fonts, reason, column.width)
         );
-    else
+    else if (!wrap_reason)
         add_reason(column, reason_id, reason_name, reason);
 }
 
-/// Appends a switch, wide enough for its On and Off words, leaving the label
-/// the rest of the row.
+/// Appends a switch, wide enough for its On and Off words where the label
+/// leaves them room. The words are not drawn on it, so a long label takes
+/// their room, and wraps when even that is too little.
 void add_switch_row(
     Column& column, kit::ControlId id, const std::string& label, bool on, const char* name
 ) {
@@ -557,12 +507,7 @@ void add_switch_row(
     constexpr int32_t kGap = 8;
     if (label_w + kGap + switch_w > row.width) {
         const int32_t room = row.width - label_w - kGap;
-        if (room >= caption * 2 + 8)
-            switch_w = room;
-        else {
-            const int32_t floor = std::max(row.width / 3, int32_t{1});
-            switch_w = std::max(int32_t{48}, std::min(switch_w, floor));
-        }
+        switch_w = std::max(room, int32_t{48});
     }
     if (switch_w > row.width)
         switch_w = row.width;
@@ -576,14 +521,26 @@ void add_switch_row(
     look.on_caption = fit_line(*column.fonts, column.model->on_word, half);
     kit::add_switch(*column.list, track, look, id, name);
     stamp(*column.list, id, label, on ? column.model->on_word : column.model->off_word);
-    add_line(
-        *column.list,
-        {row.x, row.y, label_box, row.height},
-        fit_line(*column.fonts, label, label_box)
-    );
+    if (column.fold >= Fold::single_rows || label_w <= label_box) {
+        add_line(
+            *column.list,
+            {row.x, row.y, label_box, row.height},
+            fit_line(*column.fonts, label, label_box)
+        );
+        return;
+    }
+    kit::Rect line{row.x, row.y, label_box, row.height};
+    bool first = true;
+    for (const std::string& part : wrapped_reason(*column.fonts, label, label_box)) {
+        if (!first)
+            line.y = column.take().y;
+        first = false;
+        add_line(*column.list, line, part);
+    }
 }
 
-/// Clock and File: words in the section, not a button that does nothing.
+/// Clock and File: words in the section, not a button that does nothing. A
+/// value too long for the row wraps beside its label.
 void add_readout(
     Column& column,
     kit::ControlId id,
@@ -593,8 +550,25 @@ void add_readout(
 ) {
     const kit::Rect row = column.take();
     const std::string shown = value.empty() ? label : label + "  " + value;
-    add_line(*column.list, row, fit_line(*column.fonts, shown, row.width));
-    add_quiet(*column.list, row, id, name, label, value, 0);
+    const int32_t beside = line_width(*column.fonts, label, 48) + 8;
+    if (column.fold >= Fold::single_rows || line_width(*column.fonts, shown, 0) <= row.width ||
+        beside >= row.width) {
+        add_line(*column.list, row, fit_line(*column.fonts, shown, row.width));
+        add_quiet(*column.list, row, id, name, label, value, 0);
+        return;
+    }
+    add_line(*column.list, {row.x, row.y, beside, row.height}, label);
+    kit::Rect line{row.x + beside, row.y, row.width - beside, row.height};
+    kit::Rect whole = row;
+    bool first = true;
+    for (const std::string& part : wrapped_reason(*column.fonts, value, line.width)) {
+        if (!first)
+            line.y = column.take().y;
+        first = false;
+        add_line(*column.list, line, part);
+        whole.height = line.y + line.height - whole.y;
+    }
+    add_quiet(*column.list, whole, id, name, label, value, 0);
 }
 
 /// The label, the stops and the value on one levels row. An empty value
@@ -644,14 +618,49 @@ LevelsParts levels_parts(
     return {label_w, track_w, value_w};
 }
 
+/// How wide each stop of a strip is.
+///
+/// @param track_w the strip's width
+/// @param stops how many stops it has
+/// @return the width, in points
+int32_t stop_width(int32_t track_w, int stops) {
+    return std::max((track_w - static_cast<int32_t>(stops - 1)) / stops, int32_t{1});
+}
+
+/// Tells whether a strip, its label and its value are all whole on one row.
+///
+/// @param fonts the fonts
+/// @param split the row's three widths
+/// @param label the caption
+/// @param value the pixels, or empty
+/// @param captions the stops' words
+/// @param stops how many stops there are
+/// @return true when no word would be shortened
+bool levels_whole(
+    const kit::Fonts& fonts,
+    const LevelsParts& split,
+    std::string_view label,
+    std::string_view value,
+    const std::string* captions,
+    int stops
+) {
+    if (line_width(fonts, label, 0) > split.label_w - 4 ||
+        line_width(fonts, value, 0) > std::max(split.value_w - 4, int32_t{0}))
+        return false;
+    const int32_t room = stop_width(split.track_w, stops) - kStopPad;
+    return std::all_of(captions, captions + stops, [&](const std::string& caption) {
+        return line_width(fonts, caption, 0) <= room;
+    });
+}
+
 /// A strip of choices. The label and, for Size, the chosen picture's pixels
 /// are drawn on the row. The control is the stops alone. Stops from the
 /// first locked one on are faded.
 ///
-/// On a touch layout each stop is a finger's target, as wide as a row is
-/// tall. The label and the pixels then take a row of their own, and the
-/// stops the whole row under them, wrapped onto two rows when they would be
-/// narrower than that.
+/// Where one row would cut a word, the label and the pixels take a row of
+/// their own, and the stops the whole row under them. A touch layout always
+/// has them so: each stop is a finger's target there, as wide as a row is
+/// tall, and the stops wrap onto two rows when they would be narrower.
 void add_levels_row(
     Column& column,
     kit::ControlId id,
@@ -672,39 +681,43 @@ void add_levels_row(
     LevelsParts split{};
     kit::Rect track{};
     int32_t columns = stops;
-    if (touch) {
-        row = column.take();
-        int32_t label_w = row.width;
-        if (share_right > 0) {
-            const int32_t used = std::min(share_right + 4, row.width);
-            label_w = std::max(row.width - used, int32_t{0});
-        }
-        const std::string shown = value.empty() ? label : label + "  " + value;
+    row = column.take();
+    if (share_right > 0) {
+        const int32_t used = std::min(share_right + 4, row.width);
+        row.width = std::max(row.width - used, int32_t{0});
+    }
+    split = levels_parts(*column.fonts, row.width, label, value);
+    const bool apart =
+        touch || (column.fold < Fold::single_rows &&
+                  !levels_whole(*column.fonts, split, label, value, captions, stops));
+    if (apart) {
+        const int32_t label_w =
+            label.empty() ? 0 : std::min(line_width(*column.fonts, label, 48) + 8, row.width);
         add_line(
             *column.list,
             {row.x, row.y, label_w, row.height},
-            fit_line(*column.fonts, shown, label_w)
+            fit_line(*column.fonts, label, label_w)
+        );
+        const int32_t value_w = row.width - label_w;
+        add_line(
+            *column.list,
+            {row.x + label_w, row.y, value_w, row.height},
+            fit_line(*column.fonts, value, value_w)
         );
         const kit::Rect first = column.take();
-        columns = stop_columns(stops, first.width, column.row_h);
+        if (touch)
+            columns = stop_columns(stops, first.width, column.row_h);
         const int32_t rows = (stops + columns - 1) / columns;
         for (int32_t extra = 1; extra < rows; ++extra)
             column.take();
         const int32_t band_bottom = column.y - column.gap;
         track = {first.x, first.y, first.width, std::max(band_bottom - first.y, first.height)};
     } else {
-        row = column.take();
-        if (share_right > 0) {
-            const int32_t used = std::min(share_right + 4, row.width);
-            row.width = std::max(row.width - used, int32_t{0});
-        }
-        split = levels_parts(*column.fonts, row.width, label, value);
         track = {row.x + split.label_w, row.y, std::max(split.track_w, int32_t{0}), row.height};
     }
     const bool wrapped = columns < stops;
-    const int32_t level_w =
-        wrapped ? std::max((track.width - 2) / columns, int32_t{1})
-                : std::max((track.width - static_cast<int32_t>(stops - 1)) / stops, int32_t{1});
+    const int32_t level_w = wrapped ? std::max((track.width - 2) / columns, int32_t{1})
+                                    : stop_width(track.width, stops);
     const int32_t index = std::clamp(chosen, int32_t{0}, static_cast<int32_t>(stops - 1));
     std::size_t offered = static_cast<std::size_t>(stops);
     for (int stop = 0; stop < stops; ++stop) {
@@ -723,7 +736,7 @@ void add_levels_row(
         levels.columns = columns;
         levels.row_gap = column.gap;
     }
-    const int32_t caption_room = std::max(level_w - 4, int32_t{1});
+    const int32_t caption_room = std::max(level_w - kStopPad, int32_t{1});
     for (int stop = 0; stop < stops; ++stop)
         levels.captions.push_back(fit_line(*column.fonts, captions[stop], caption_room));
     kit::add_levels(*column.list, track, levels, id, name);
@@ -733,7 +746,7 @@ void add_levels_row(
             continue;
         control.parts.assign(parts, parts + stops);
     }
-    if (touch)
+    if (apart)
         return;
     const int32_t label_box = std::max(split.label_w - 4, int32_t{0});
     add_line(
@@ -1035,8 +1048,7 @@ void fill_sections(Column& column, bool with_leave, bool with_take) {
                 continue;
             control.parts = {"run", "slow", "freeze"};
         }
-        if (!model.slow_lock.empty())
-            add_reason(column, kTimeReason, "photo.time.reason", model.slow_lock);
+        add_reason(column, kTimeReason, "photo.time.reason", model.slow_lock);
         add_slider_row(
             column,
             kSpeed,
@@ -1191,8 +1203,7 @@ void fill_sections(Column& column, bool with_leave, bool with_take) {
         }
     }
     if (model.look_open) {
-        if (!model.preview_note.empty())
-            add_reason(column, kLookRate, "photo.look.rate", model.preview_note);
+        add_reason(column, kLookRate, "photo.look.rate", model.preview_note);
         add_switch_row(
             column, kSelection, model.selection_label, model.selection, "photo.selection"
         );
@@ -1220,8 +1231,8 @@ void fill_sections(Column& column, bool with_leave, bool with_take) {
                                    ? size_fallback[stop]
                                    : model.size_captions[static_cast<std::size_t>(stop)];
         const char* size_parts[] = {"screen", "2", "3", "4"};
-        // Poster shares this row. On a touch layout only the label row
-        // narrows, so the stops stay a finger's width.
+        // Poster shares the label's row. Where the stops have a row of their
+        // own, it leaves them the whole of it.
         int32_t poster_w = 0;
         if (!model.poster_caption.empty()) {
             poster_w = line_width(fonts, model.poster_caption, 48) + 16;
@@ -1906,32 +1917,40 @@ Layout layout_of(const Model& model, const kit::Fonts& fonts) {
         panel_h = std::max(window_h - panel_y, int32_t{0});
 
     const int32_t column_w = std::max(panel_w - kPad * 2, int32_t{0});
-    const int preset_rows =
-        model.look_open ? preset_band_rows(fonts, model.preset_labels, column_w) : 1;
-    const int size_reason_rows =
-        model.capture_open
-            ? static_cast<int>(wrapped_reason(fonts, model.size_reason, column_w).size())
-            : 0;
-    int depth_note_rows = 0;
-    if (model.look_open && model.depth_page) {
-        const auto lines = [&](const std::string& text) {
-            if (text.empty())
-                return 0;
-            return static_cast<int>(wrapped_reason(fonts, text, column_w).size());
-        };
-        depth_note_rows = lines(model.tilt_note);
-        if (model.haze_lock.empty())
-            depth_note_rows += lines(model.haze_note);
-        else
-            depth_note_rows += lines(model.haze_lock);
-        depth_note_rows += lines(model.depth_of_field_lock);
-    }
-    const int rows = row_count(model, preset_rows, size_reason_rows, depth_note_rows);
+    const auto row_room = [](int32_t height) { return std::max(height - kPad * 2, int32_t{0}); };
+    // How many rows the open sections take, folded this far.
+    const auto rows_at = [&](Fold fold) {
+        kit::DisplayList measured;
+        Column column;
+        column.list = &measured;
+        column.model = &model;
+        column.fonts = &fonts;
+        column.width = column_w;
+        column.fold = fold;
+        fill_sections(column, true, true);
+        return column.rows;
+    };
+    // A row under 11 points cuts the tails of its letters, so neighbours say
+    // a shared reason once before the rows get that short, above a caption
+    // bar where they can. Words are shortened only when 10-point rows do not
+    // hold them.
+    const int32_t above_bar = row_room(window_h - std::max(kMargin, caption_clear) - panel_y);
+    const int32_t whole_window = row_room(window_h - kMargin - panel_y);
+    Fold fold = Fold::none;
+    int32_t rows = rows_at(fold);
+    const auto fold_to = [&](Fold next, int32_t row, int32_t between, int32_t height) {
+        if (rows * row + (rows - 1) * between <= height)
+            return;
+        fold = next;
+        rows = rows_at(fold);
+    };
+    fold_to(Fold::shared_reason, 11, 1, above_bar);
+    fold_to(Fold::short_reason, 10, 0, whole_window);
+    fold_to(Fold::single_rows, 10, 0, whole_window);
     const auto rows_need = [&](int32_t height, int32_t between) {
         const int32_t gaps = rows > 1 ? (rows - 1) * between : 0;
         return rows * height + gaps;
     };
-    const auto row_room = [](int32_t height) { return std::max(height - kPad * 2, int32_t{0}); };
     // The look's rows do not fit above the key line at 640x480. The panel
     // then grows into that band, and a row may be 10 points. A caption bar
     // keeps the bottom of the picture, so the panel stops above it while its
@@ -1989,6 +2008,7 @@ Layout layout_of(const Model& model, const kit::Fonts& fonts) {
     column.y = top;
     column.row_h = row_h;
     column.gap = gap;
+    column.fold = fold;
 
     fill_sections(column, true, true);
 

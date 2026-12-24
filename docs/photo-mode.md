@@ -190,7 +190,9 @@ Photo has Size (Screen, 2×, 3× and 4× the battlefield) and Smooth edges
 (Off, 2× and 4×). Each row is labelled. The chosen size's pixels are written
 once, on the Size row, as in Size 2× 1280×960. The classic look writes x,
 because its font has no multiplication sign. Then Copy to clipboard, Player
-names, the file name the next photo will use, Take photo and Copy.
+names, the file name the next photo will use, Take photo and Copy. Where
+one row would cut a word, Size's stops have a row of their own under the
+pixels, and a long file name takes two rows.
 
 Off and Basic draw a larger photo with bigger pixels, the same picture the
 window already drew, including a view that looks past the map's left or top
