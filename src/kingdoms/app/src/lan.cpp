@@ -319,8 +319,9 @@ struct LanRoom::Room : MatchState {
     // The seats of computer players that other machines run. A machine's own
     // player joins first, so a later player from the same machine is a computer.
     std::array<bool, seat_limit> remote_computer{};
-    // Registrations in flight at Play have a session seat but no army or owner clock.
-    std::array<bool, seat_limit> registering{};
+    // Keep the session id and colour reserved even when the loader needs the
+    // row empty. These players have no army or owner clock.
+    std::array<uint32_t, seat_limit> registering{};
     // The rows the host closed: nobody can take them until it opens them again.
     std::array<bool, seat_limit> closed{};
     std::array<std::optional<wire::PresenceRecord>, seat_limit> peer_room{};
@@ -616,10 +617,11 @@ struct LanRoom::Room : MatchState {
     /// Sends what a settled room queued, a colour another player asked for, for instance.
     bool serve_room() { return (stage != LanStage::seated && stage != LanStage::ready) || flush(); }
 
-    /// @return the seat of a seated player, or seat_limit for any other id
+    /// @return the row of a seated or registering player, or seat_limit for any other id
     uint8_t seat_of(uint32_t id) const {
         for (uint8_t slot = 0; slot < seat_limit; ++slot)
-            if (id && game.players[slot].occupied && game.players[slot].directplay_id == id)
+            if (id && (registering[slot] == id ||
+                       (game.players[slot].occupied && game.players[slot].directplay_id == id)))
                 return slot;
         return seat_limit;
     }
@@ -657,7 +659,8 @@ struct LanRoom::Room : MatchState {
     /// @return the first empty seat that is not closed, or seat_limit when there is none
     uint8_t free_seat() const {
         uint8_t slot = 0;
-        while (slot < seat_limit && (game.players[slot].occupied || closed[slot]))
+        while (slot < seat_limit &&
+               (game.players[slot].occupied || registering[slot] || closed[slot]))
             ++slot;
         return slot;
     }
@@ -908,11 +911,19 @@ struct LanRoom::Room : MatchState {
         release_seat(slot);
     }
 
-    /// Frees a row for a player who never entered the simulation.
+    /// Frees the session reservation as well as any remaining roster entry.
     void release_seat(uint8_t slot) {
+        registering[slot] = 0;
+        lobby::net_release_player_colour(owners, game.players[slot]);
+        if (game.players[slot].occupied)
+            remove_from_roster(slot);
+    }
+
+    /// Removes a player who never entered the simulation from the battle roster.
+    void remove_from_roster(uint8_t slot) {
         auto& seat = game.players[slot];
-        lobby::net_release_player_colour(owners, seat);
-        seat.directplay_id = 0;
+        // The allocator sorts even vacant seats by id when assigning unit pools.
+        seat.directplay_id = static_cast<uint32_t>(OA_KINGDOMS_NET_NO_ID);
         seat.occupied = 0;
         lobby::set_status<info_for>(this, seat, 0);
         --game.player_count;
@@ -1290,7 +1301,7 @@ struct LanRoom::Room : MatchState {
             if (slot == seat_limit || room.seat_of(id) != seat_limit ||
                 !room.seat_player(slot, id, mirrored))
                 return 0;
-            room.registering[slot] = true;
+            room.registering[slot] = id;
             room.game.players[slot].group = lobby::net_free_machine_group(room.game);
             room.greet(slot);
             return 1;
@@ -1507,7 +1518,6 @@ struct LanRoom::Room : MatchState {
     /// Drops a rejected or disconnected seat and updates host ownership on handover.
     void drop_seat(uint32_t id) {
         if (const auto slot = seat_of(id); slot != seat_limit && registering[slot]) {
-            registering[slot] = false;
             release_seat(slot);
             return;
         }
@@ -2181,7 +2191,15 @@ struct LanRoom::Room : MatchState {
                 wire::dplay::decode_create_player_image(packet.data(), size, &created)) {
                 if (created.data_size == join_data.size())
                     std::copy_n(created.data, join_data.size(), join_data.begin());
-                return dispatch_system_message(size) && flush();
+                // Setup, colour and any rejection need a seated recipient. Once the
+                // notice is handled, loading must see exactly the seats fixed at Play.
+                const bool loading = stage < LanStage::placed;
+                const bool sent = dispatch_system_message(size) && flush();
+                const auto slot = seat_of(created.id);
+                if (loading && slot != seat_limit && registering[slot] &&
+                    game.players[slot].occupied)
+                    remove_from_roster(slot);
+                return sent;
             }
             // On fixed steps the other machine leaves once it has played its
             // ticks. Its units stay as its last update left them. A live match
@@ -2189,15 +2207,17 @@ struct LanRoom::Room : MatchState {
             // match plays on without that player.
             const bool playing = stage == LanStage::placed && game.match_phase == 3;
             const bool stepped = playing && pace == LanPace::locked;
-            if (playing && !stepped)
-                return dispatch_system_message(size);
             // Once a seat has gone, no further owner tick can arrive from it.
             wire::dplay::PlayerDestroyedView player{};
             const bool destroyed =
                 wire::dplay::decode_player_destroyed_image(packet.data(), size, &player) &&
                 player.player_type == wire::dplay::system_message::player_type_player;
             const auto slot = destroyed ? seat_of(player.id) : seat_limit;
-            if (slot != seat_limit && registering[slot])
+            if (slot != seat_limit && registering[slot] && !game.players[slot].occupied) {
+                release_seat(slot);
+                return true;
+            }
+            if ((playing && !stepped) || (slot != seat_limit && registering[slot]))
                 return dispatch_system_message(size);
             if (destroyed)
                 std::erase(unseated, player.id);

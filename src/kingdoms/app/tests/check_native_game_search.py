@@ -339,7 +339,7 @@ class Pending:
         self.created[80:84] = machine
         self.created[118:120], self.created[134:136] = self.tcp, self.udp
         self.created = self.created.replace("Join".encode("utf-16le"), "Late".encode("utf-16le"))
-        self.valid, self.wrong = self.reserve(8), self.reserve(8)
+        self.valid, self.live, self.wrong = self.reserve(8), self.reserve(8), self.reserve(8)
 
     def exchange(self, request, command):
         request[6:8] = self.tcp
@@ -357,6 +357,27 @@ class Pending:
         expect("player id granted", reply[-4:], bytes(4))
         return reply[28:32]
 
+    def hold_during_loading(self):
+        """Keep this player registered while the original guest finishes loading."""
+        self.created[32:36] = self.created[56:60] = self.valid
+        send_reply(self.address, self.endpoint, self.created)
+        # Loading still uses the stream. Wait for the directed reply before
+        # resuming the guest so that this cannot slip past the loading gate.
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            packet = receive(self.listener)
+            if packet[24:28] == self.valid:
+                return packet[28:]
+        raise AssertionError("no directed reply to the registration during loading")
+
+    def leave(self, *endpoints):
+        delete = self.created[:48]
+        delete[:2] = struct.pack("<H", len(delete))
+        delete[24] = 11
+        delete[36:] = bytes(12)
+        for endpoint in endpoints:
+            send_reply(self.address, endpoint, delete)
+
     def register(self, host, guest, guest_endpoint, shared):
         """Check the two outcomes recorded with a delayed registration and a changed version."""
         # The stale browser got no machine id and this error from the live host.
@@ -366,7 +387,7 @@ class Pending:
         def seated(player):
             return any(p["name"] == "Late" for p in player.client.ask("match")["players"])
 
-        for player_id in (self.valid, self.wrong):
+        for player_id in (self.live, self.wrong):
             self.created[32:36] = self.created[56:60] = player_id
             if player_id == self.wrong:
                 self.created[165] ^= 1  # version word in the join data
@@ -384,15 +405,8 @@ class Pending:
                 packet, source = self.incoming.recvfrom(65536)
                 if source[0] != self.endpoint[0]:
                     continue
-                if player_id == self.valid and packet[4:8] == player_id:
-                    # Identify the compressed setup by its exact sealed bytes on the socket.
-                    def received_setup(_):
-                        host.game.take_output()
-                        return any(line.split()[3][FRAME_HEADER:].startswith("1e")
-                                   for line in host.game.lines if line.startswith("Kingdoms sent frame ")
-                                   and " sealed " + packet[8:].hex() in line)
-
-                    host.until("directed setup on the pending machine", received_setup)
+                if player_id == self.live and packet[4:8] == player_id:
+                    check_setup(host, packet[8:])
                     host.until("registered player", lambda _: seated(host))
                     break
                 # A stored rejection has a three-byte seal, a four-byte sequence,
@@ -413,15 +427,21 @@ class Pending:
             if player_id == self.wrong:
                 for player in (host, guest):
                     player.until("version rejection", lambda _: not seated(player))
-            delete = self.created[:48]
-            delete[:2] = struct.pack("<H", len(delete))
-            delete[24] = 11
-            delete[36:] = bytes(12)
-            for endpoint in (guest_endpoint, self.endpoint):
-                send_reply(self.address, endpoint, delete)
+            self.leave(guest_endpoint, self.endpoint)
             for player in (host, guest):
                 player.until("departed player", lambda _: not seated(player))
         print("Pending machine received setup and version rejection, shared seats", shared, flush=True)
+
+
+def check_setup(host, sealed):
+    """Identify the compressed setup by its exact sealed bytes on the pending socket."""
+    def received_setup(_):
+        host.game.take_output()
+        return any(line.split()[3][FRAME_HEADER:].startswith("1e")
+                   for line in host.game.lines if line.startswith("Kingdoms sent frame ")
+                   and " sealed " + sealed.hex() in line)
+
+    host.until("directed setup on the pending machine", received_setup)
 
 
 def check_late_join(native, root, late, relay, host_ip, guest_ip, shared=False):
@@ -487,12 +507,26 @@ def check_late_join(native, root, late, relay, host_ip, guest_ip, shared=False):
             late.reach("ok")
             expect("join during loading", value(late, "Message"), "There was an error joining the game.")
             print("Loading refused the cached room, session flags", closed[32:36].hex(), flush=True)
+            setup = pending.hold_during_loading()
         finally:
             guest.game.process.send_signal(signal.SIGCONT)
 
         play.result()
         for player in (host, guest):
             player.reach("battle")
+        check_setup(host, setup)
+        # DirectPlay counts the registered player, but the battle must use
+        # exactly the armies that were seated at Play.
+        armies = 3 if shared else 2
+        expect("registered during loading", struct.unpack_from("<I", description(), 72)[0], armies + 1)
+        for player in (host, guest):
+            match = player.client.ask("match", state_hash=True)
+            expect("starting players", len(match["players"]), armies)
+            expect("pending player has no army", "Late" in [p["name"] for p in match["players"]], False)
+            expect("starting monarchs", f" of {armies} units " in match["unit_digest"], True)
+        pending.leave(pending.endpoint)
+        host.until("pending departure", lambda _: struct.unpack_from("<I", description(), 72)[0] == armies)
+        print("Loading registration released with", armies, "original armies", flush=True)
         pending.register(host, guest, guest_endpoint, shared)
         late.press("Ok")
         request(relay, [host_ip])
