@@ -35,6 +35,9 @@ The chooser binds `MenuHooks::choose_save` and `MenuHooks::fill_names` to
 `oa/kingdoms/ui/screens_loadsave.hpp`. The [battle menus](../../ingame-menus/README.md)
 read the summary and radar and handle selection, deletion, validation and
 acceptance. A single click updates the preview and fills the edit on Save.
+The rows stay in place when clicked. Pressing the scroll track moves the
+list one row toward the pointer. Dragging the thumb scrolls to either end.
+The mouse wheel leaves the list alone.
 A double click on Load opens the selected bank. A damaged file can return
 the player to the main menu. The preview checks skirmish map names. A live
 campaign still needs its mission and profile services.
@@ -53,9 +56,11 @@ Deleting the very last file leaves the empty list open.
 - `kingdoms-ui-screens-loadsave` covers opening, filtering, row layout,
   name validation, preview and load outcomes in memory.
 - `kingdoms-ui-screens-loadsave-data` checks the two installed trees and
-  drives their controls with a temporary directory of twenty saved games.
+  drives their controls with a temporary directory of thirty saved games.
 - `kingdoms-app-loadsave` checks desktop input, SDL click counts, activation,
   radar drawing and the profile receiver.
 - `native-kingdoms-loadsave` runs the Linux game headless with a separate
   home for each journey. It opens both dialogs through the F2 menu,
   compares their snapshots and checks acceptance and a corrupt load.
+  It also checks which file Delete removes after repeated clicks, a wheel
+  turn, track presses and a drag through a list of thirty games.

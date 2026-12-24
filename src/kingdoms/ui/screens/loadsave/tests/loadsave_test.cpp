@@ -1210,10 +1210,10 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         }
     }
     const auto stamp = fs::file_time_type::clock::now();
-    for (int i = 0; i < 20; ++i) {
-        auto path = folder / (i == 19 ? "zulu.tak" : "fleet " + std::to_string(i) + ".tak");
-        test::write_bank(path, "Veruna", "Vale", "Abnar's Terrace", 1);
-        fs::last_write_time(path, stamp - std::chrono::seconds(std::min(i, 18) * 2));
+    for (int i = 0; i < 30; ++i) {
+        auto path = folder / (i == 29 ? "zulu.tak" : "fleet " + std::to_string(i) + ".tak");
+        test::write_bank(path, "Veruna", i == 3 ? "Coast" : "Vale", "Abnar's Terrace", 1);
+        fs::last_write_time(path, stamp - std::chrono::seconds(std::min(i, 28) * 2));
     }
     std::ofstream(folder / "highwater.tak");
     std::ofstream(folder / "highwaterEXPdarien.tak");
@@ -1275,6 +1275,22 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         return names;
     };
     OA_CHECK(visible(shown, 0).size() == static_cast<size_t>(page));
+    // Two presses at the same spot keep the fourth game under the pointer.
+    auto rows = open();
+    const auto first_page = visible(shown, 0);
+    const int32_t fourth = loading ? 159 : 218;
+    for (int i = 0; i < 2; ++i) {
+        press(rows, 90, fourth);
+        OA_CHECK(visible(rows.panel(), 3) == first_page);
+        OA_CHECK(label(rows.panel(), "Map") == "Coast");
+        OA_CHECK(rows.action() == Action::none && accepted.empty());
+    }
+    if (loading) {
+        rows.input({0x203, 0, 90 + dx, fourth + dy, 1});
+        OA_CHECK(rows.action() == Action::load && accepted.size() == 1);
+        OA_CHECK(!accepted.empty() && accepted.front().path == folder / "fleet 3.tak");
+        accepted.clear();
+    }
     // Dragging an arrow across the track still moves just one row.
     d.input({0x201, 0, 249 + dx, bottom - 10 + dy, 1});
     d.input({0x200, 0, 249 + dx, top + 32 + dy, 1});
@@ -1282,46 +1298,50 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
     OA_CHECK(visible(d.panel(), -1).front() == "Fleet 1");
     press(d, 249, top + 10);
     OA_CHECK(visible(d.panel(), 0).front() == "Fleet 0");
-    press(d, 249, bottom - 26);
-    OA_CHECK(visible(d.panel(), -1).front() == "Fleet " + std::to_string(page));
-    press(d, 249, top + 25);
-    OA_CHECK(visible(d.panel(), 0).front() == "Fleet 0");
+    auto scrolled = open();
+    press(scrolled, 249, bottom - 26);
+    OA_CHECK(visible(scrolled.panel(), -1).front() == "Fleet 1");
+    press(scrolled, 90, fourth);
+    OA_CHECK(visible(scrolled.panel(), 3).front() == "Fleet 1");
+    OA_CHECK(label(scrolled.panel(), "GameName") == (loading ? "" : "Fleet 4"));
+    press(scrolled, 249, top + 10);
+    OA_CHECK(visible(scrolled.panel(), 4) == first_page);
     d.input({0x201, 0, 249 + dx, top + 32 + dy, 1});
     d.input({0x200, 0, 249 + dx, bottom - 32 + dy, 1});
     d.input({0x202, 0, 249 + dx, bottom - 32 + dy, 0});
-    OA_CHECK(visible(d.panel(), -1).front() == "Fleet " + std::to_string(20 - page));
+    OA_CHECK(visible(d.panel(), -1).front() == "Fleet " + std::to_string(30 - page));
     d.input({0x200, 0, 249 + dx, top + 32 + dy, 1});
-    OA_CHECK(visible(d.panel(), -1).front() == "Fleet " + std::to_string(20 - page));
+    OA_CHECK(visible(d.panel(), -1).front() == "Fleet " + std::to_string(30 - page));
     OA_CHECK(d.action() == Action::none && label(d.panel(), "GameName").empty());
     const auto final_page = visible(d.panel(), -1);
     OA_CHECK(final_page.size() == static_cast<size_t>(page));
     if (final_page.size() >= 2) {
-        OA_CHECK(final_page[final_page.size() - 2] == "Fleet 18");
+        OA_CHECK(final_page[final_page.size() - 2] == "Fleet 28");
         OA_CHECK(final_page.back() == "Zulu");
     }
     press(d, 90, top + 10);
     OA_CHECK(visible(d.panel(), 0) == final_page && d.action() == Action::none);
-    OA_CHECK(label(d.panel(), "GameName") == (loading ? "" : "Fleet 14"));
+    OA_CHECK(label(d.panel(), "GameName") == (loading ? "" : "Fleet 24"));
     press(d, 90, top + 28);
-    OA_CHECK(label(d.panel(), "GameName") == (loading ? "" : "Fleet 15"));
+    OA_CHECK(label(d.panel(), "GameName") == (loading ? "" : "Fleet 25"));
     OA_CHECK(visible(d.panel(), 1) == final_page);
     OA_CHECK(d.action() == Action::none && accepted.empty());
     if (loading) {
         d.input({0x203, 0, 90 + dx, top + 28 + dy, 1});
         OA_CHECK(
             d.action() == Action::load && accepted.size() == 1 &&
-            accepted.front().path == folder / "fleet 12.tak"
+            accepted.front().path == folder / "fleet 22.tak"
         );
     } else {
         press(d, 120, 97);
         for (char c : " ax"sv)
             d.input({6, c});
         d.input({6, 8});
-        OA_CHECK(label(d.panel(), "GameName") == "Fleet 15 a");
+        OA_CHECK(label(d.panel(), "GameName") == "Fleet 25 a");
         press(d, 430, 332);
         OA_CHECK(
             d.action() == Action::save && accepted.size() == 1 &&
-            accepted.front().path == folder / "Fleet 15 a.tak"
+            accepted.front().path == folder / "Fleet 25 a.tak"
         );
         OA_CHECK(!fs::exists(accepted.at(0).path));
     }

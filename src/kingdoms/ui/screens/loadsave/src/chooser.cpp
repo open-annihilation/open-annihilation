@@ -30,15 +30,13 @@ using namespace ingame_menus;
 using formats::gui::Kind;
 using formats::gui::Widget;
 namespace fs = std::filesystem;
+namespace ops = gui::toolkit_ops;
 constexpr auto codes = gui::toolkit_rules::dispatch_codes();
 constexpr auto keys = gui::toolkit_rules::keys();
 constexpr int32_t double_click = 2;
-constexpr int32_t drag = 3;
-constexpr int32_t release = 200;
 constexpr int32_t view_width = 640;
 constexpr int32_t view_height = 480;
 constexpr size_t name_bytes = 256;
-constexpr int32_t ordinary = 2;
 constexpr int32_t wrapped = 0x10;
 
 /// The mounted store holds some maps. Others stay in map packages beside that store.
@@ -237,7 +235,7 @@ struct Chooser::State {
                 s.edit().length_limit =
                     static_cast<int32_t>(name_bytes - sizeof("\\.tak") - std::strlen(d.folder));
             fill_saved_game_list(d, stream, s.menus, s.directory);
-            s.layout(s.list());
+            ops::list_layout(&s.list(), s.access());
         };
         hooks.filename = [](void* p, oa_ref32 names, int32_t index) -> const char* {
             auto* entry = &self(p).at<char>(names);
@@ -306,8 +304,13 @@ struct Chooser::State {
         w.enabled = w.hittable = 1;
         w.state_count = item.state_count;
         w.state_index = item.state;
-        if (item.kind == Kind::slider)
+        if (item.kind == Kind::slider) {
             slider_slot = ref(&w);
+            slider().maximum =
+                item.maximum > 0 ? item.maximum : gui::toolkit_rules::slider_initial_range;
+            slider().step = item.step;
+            slider().repeat_delay = gui::toolkit_rules::slider_repeat_delay;
+        }
         if (item.kind == Kind::single_edit) {
             auto& line = at<KingdomsSingleEdit>(ref(&w));
             line.text.characters = take(name_bytes);
@@ -390,7 +393,9 @@ struct Chooser::State {
             ++box.item_count;
         };
         menus.selection.context = this;
-        menus.selection.layout_slider = [](void* p, KingdomsListBox& box) { self(p).layout(box); };
+        menus.selection.layout_slider = [](void* p, KingdomsListBox& box) {
+            ops::list_layout(&box, self(p).access());
+        };
         menus.selection.notice_selection = [](void* p, KingdomsListBox& box) {
             auto& s = self(p);
             if (box.item_count)
@@ -405,41 +410,6 @@ struct Chooser::State {
             );
         };
         menus.brushes.set_focused_highlight = menus.brushes.set_highlight;
-    }
-
-    void layout(KingdomsListBox& box) {
-        const int32_t page = std::max(1, (box.window.height - 1) / row_height);
-        auto& bar = slider();
-        const int32_t count = box.item_count;
-        const int32_t first = box.first_visible;
-        const int32_t maximum = std::max(0, count - page);
-        bar.maximum = maximum;
-        bar.step = page;
-        box.first_visible = std::clamp(first, 0, maximum);
-        box.last_visible = std::min(count, box.first_visible + page) - 1;
-        bar.value = bar.maximum - box.first_visible;
-        // The bar stays in view with nothing to scroll, greyed and at rest.
-        bar.window.enabled = 1;
-        bar.window.state_index = bar.maximum ? ordinary : 0;
-        for (auto name : {"incbutton", "decbutton", "sbutton"}) {
-            auto& part = control(name);
-            part.enabled = bar.window.enabled;
-            if (gui::desktop_captured(desktop) != &part)
-                part.state_index = bar.maximum ? ordinary : 0;
-        }
-        auto& thumb = control("sbutton");
-        bar.track_start = control("incbutton").top + control("incbutton").height;
-        bar.track_end = control("decbutton").top - thumb.height;
-        const auto range = bar.track_end - bar.track_start;
-        thumb.top =
-            bar.track_start + (bar.maximum ? range * box.first_visible / bar.maximum : range);
-        auto a = access();
-        for (int32_t i = 0; i < box.item_count; ++i) {
-            auto* row = a.child_at(&box.window, i + 1);
-            row->enabled = static_cast<uint8_t>(i >= box.first_visible && i <= box.last_visible);
-            if (row->enabled)
-                row->top = box.window.top + (i - box.first_visible) * row_height;
-        }
     }
 
     void bind_screen() {
@@ -635,14 +605,6 @@ struct Chooser::State {
         };
     }
 
-    void scroll(int32_t value) {
-        auto& bar = slider();
-        const int32_t maximum = bar.maximum;
-        bar.value = std::clamp(value, 0, maximum);
-        list().first_visible = bar.maximum - bar.value;
-        layout(list());
-    }
-
     void clear_preview() {
         pixels.clear();
         for (auto name : {"Side", "Map", "GameTime"})
@@ -650,25 +612,12 @@ struct Chooser::State {
     }
 
     void notify(oa_ref32 parent, const gui::WindowNotify& note) {
-        auto& w = at<KingdomsWindow>(note.source);
         if (parent == slider_slot) {
-            auto& bar = slider();
-            if (note.code == release)
-                bar.repeat_count = 0;
-            else if (note.code == gui::activated_code() && name_of(w) != "sbutton")
-                scroll(bar.value + (name_of(w) == "incbutton" ? 1 : -1));
-            else if (note.code == drag && name_of(w) == "sbutton") {
-                const auto distance = bar.track_end - bar.track_start;
-                if (distance > 0) {
-                    const int32_t y = at<gui::WindowMessage>(static_cast<oa_ref32>(note.value)).y;
-                    const auto position =
-                        std::clamp(y - w.height / 2 - bar.track_start, 0, distance);
-                    scroll(
-                        bar.maximum -
-                        static_cast<int32_t>(int64_t{position} * bar.maximum / distance)
-                    );
-                }
-            }
+            ops::slider_on_notify(&slider(), &note, access());
+            return;
+        }
+        if (parent == dialog->list && note.source == slider_slot) {
+            ops::list_on_notify(&list(), &note, access());
             return;
         }
         if (parent != ref(dialog))
@@ -683,9 +632,10 @@ struct Chooser::State {
     void button(KingdomsWindow& w, const gui::WindowMessage& event) {
         const bool scroll_button = w.calls == static_cast<oa_ref32>(Kind::scroll_button);
         if (event.code == codes.left_down || event.code == codes.left_double) {
-            if (gui::press_button(desktop, w) && scroll_button &&
-                gui::desktop_captured(desktop) == &w)
-                gui::activate_button(desktop, w);
+            if (scroll_button)
+                ops::scroll_button_left_down(&w, gui::toolkit_rules::controls, access());
+            else
+                (void)gui::press_button(desktop, w);
         } else if (event.code == codes.left_up) {
             if (scroll_button)
                 (void)gui::sbutton_handle_release(&w, &event, access());
@@ -730,7 +680,12 @@ struct Chooser::State {
         pointer_x = event.x;
         pointer_y = event.y;
         if (auto* held = gui::desktop_captured(desktop)) {
-            button(*held, event);
+            if (held != &slider().window)
+                button(*held, event);
+            else if (event.code == codes.left_up)
+                ops::slider_left_up(&slider(), access());
+            else if (event.code == codes.mouse_move)
+                ops::slider_mouse_move(&slider(), &event, access());
             return;
         }
         if (event.code != codes.left_down && event.code != codes.left_double)
@@ -749,26 +704,16 @@ struct Chooser::State {
                     return;
                 }
             }
-            const gui::WindowMessage page{
-                codes.key_down, event.y < control("sbutton").top ? keys.page_up : keys.page_down
-            };
-            (void)gui::toolkit_ops::slider_key_down(
-                &bar,
-                &page,
-                keys,
-                gui::toolkit_rules::slider_disabled_state,
-                codes.key_down,
-                access()
-            );
+            ops::slider_left_down(&bar, &event, access());
             return;
         }
         if (hit(box.window) && !hit(bar.window)) {
             editing = false;
             const auto index = box.first_visible + (event.y - box.window.top) / row_height;
-            if (index < box.first_visible || index > box.last_visible)
+            if (index < box.first_visible || index > box.last_visible || index >= box.item_count)
                 return;
             if (box.selection != index)
-                gui::gui_select_list_index(box, index, menus.selection);
+                ops::list_box_select(&box, index, access());
             else if (event.code == codes.left_down)
                 gui::activate_button(desktop, box.window);
             if (event.code == codes.left_double)
@@ -833,6 +778,7 @@ struct Chooser::State {
             const std::string_view name(kind);
             return (type == Kind::static_widget && name == "Static") ||
                    (type == Kind::list_box && name == "ListBox") ||
+                   (type == Kind::slider && name == "Slider") ||
                    (type == Kind::group_box && name == "GroupBox") ||
                    (type == Kind::single_edit && name == "SingleEdit");
         };
@@ -844,7 +790,9 @@ struct Chooser::State {
         h.notify = [](void* p, oa_ref32 parent, const gui::WindowNotify* note) {
             self(p).notify(parent, *note);
         };
-        h.slider_set_value = [](void* p, oa_ref32, int32_t value) { self(p).scroll(value); };
+        h.track_pressed = [](void* p, oa_ref32 slot) {
+            return self(p).at<KingdomsWindow>(slot).state_index == ops::face::pressed;
+        };
         bind_files();
         bind_screen();
         bind_rows();

@@ -33,7 +33,7 @@ def steps(scene):
     return [dict(frame=i, events=step) for i, step in enumerate(events, 2)]
 
 
-def run(game, scene, confirm, extra=(), second_save=False, pair=(), user_folder=False):
+def run(game, scene, confirm, extra=(), second_save=False, games=(), deleted=1, user_folder=False):
     with tempfile.TemporaryDirectory() as directory:
         home = Path(directory)
         # The folder of a run that names its preferences file is beside that file.
@@ -43,8 +43,8 @@ def run(game, scene, confirm, extra=(), second_save=False, pair=(), user_folder=
         if user_folder:
             saves = home / "Chosen" / "Saves"
         saves.mkdir(parents=True)
-        if pair:
-            for index, leaf in enumerate(pair):
+        if games:
+            for index, leaf in enumerate(games):
                 target = saves / leaf
                 target.write_bytes(f"dummy {index}".encode())
                 stamp = 5000 - 120 * index
@@ -72,11 +72,14 @@ def run(game, scene, confirm, extra=(), second_save=False, pair=(), user_folder=
                      SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),
             text=True, stdout=subprocess.PIPE, check=True, timeout=90,
         )
-        if pair:
+        if games:
             remaining = {p.name: p.read_bytes() for p in saves.iterdir()}
-            if remaining != {pair[0]: b"dummy 0"}:
-                raise RuntimeError(f"{pair} after Delete: {remaining}")
-            print("Delete row two", pair, remaining)
+            expected_files = {name: f"dummy {i}".encode()
+                              for i, name in enumerate(games) if i != deleted}
+            if remaining != expected_files:
+                missing = set(games) - remaining.keys()
+                raise RuntimeError(f"Expected Delete of {games[deleted]}, missing {missing}")
+            print(f"Deleted {games[deleted]} from {len(games)} games")
         lines = result.stdout.splitlines()
         requests = [line for line in lines if line.startswith(("OA save ", "OA load "))]
         wanted = [f"OA save skirmish {saves / 'f.tak'}"] if confirm and scene == "savegame" else []
@@ -142,7 +145,17 @@ if __name__ == "__main__":
             raise RuntimeError("Home or Page Up did not select the first row")
     run(game, "savegame", True, [key(4, ord("a")), left, key(76, 127)])
     for pair in (("first.tak", "second.tak"), ("Fleet.tak", "fleet.tak")):
-        run(game, "loadgame", False, [down, click(221, 342)], pair=pair)
+        run(game, "loadgame", False, [down, click(221, 342)], games=pair)
+    # Delete identifies the highlighted file even when none has a readable preview.
+    games = [f"Game {i:02}.tak" for i in range(30)]
+    fourth, erase = click(161, 201), click(221, 342)
+    wheel = [dict(kind="wheel", x=161, y=201, dx=0, dy=-1)]
+    run(game, "loadgame", False, [fourth, wheel, fourth, erase], games=games, deleted=3)
+    run(game, "loadgame", False, [click(320, 300), fourth, erase], games=games, deleted=4)
+    # Drag beyond the bottom, release and press the track above the thumb.
+    drag = [dict(kind="pointer_move", x=320, y=163), dict(kind="button_down"),
+            dict(kind="pointer_move", x=320, y=360), dict(kind="button_up")]
+    run(game, "loadgame", False, [drag, click(320, 180), fourth, erase], games=games, deleted=23)
     # With --user-folder both choosers use its Saves: the damaged file is found there and the new
     # save is written there.
     run(game, "loadgame", True, user_folder=True)
