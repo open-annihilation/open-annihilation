@@ -19,7 +19,7 @@ from unittest.mock import patch
 from check_native_fark import DOWN, ENTER, ESCAPE, FASTER, Player, automation, connect, expect
 from check_native_lan_match import FRAME_HEADER, RECEIVED, SENT
 from check_native_lan_players import wait_for
-from kingdoms_lan import HOST_BUTTONS, JOIN_BUTTONS, addresses, listen, live_steps, script
+from kingdoms_lan import HOST_BUTTONS, JOIN_BUTTONS, addresses, host_keys, listen, live_steps, script
 
 ENUM = 47624
 BACKSPACE, HOME, END = 42, 74, 77
@@ -70,12 +70,13 @@ def instance(reply, serial, wrong=False):
 
 def rows(player, count):
     player.key(HOME)
-    names = []
+    games = []
     for _ in range(count):
-        names.append(value(player, "Host"))
+        fields = {c["name"]: c.get("text") for c in player.client.ask("controls")["controls"]}
+        games.append((fields["Host"], fields["Game"], fields["MapName"]))
         player.key(DOWN)
-    expect("last row", value(player, "Host"), names[-1])
-    return names
+    expect("last row", value(player, "Host"), games[-1][0])
+    return games
 
 
 def clear_answers(player):
@@ -99,17 +100,20 @@ def check_replies(player, relay, sources, hosts, reply):
     player.reach("selectgame")
     # Let even the last answer arrive before examining the visible list.
     time.sleep(1.6)
-    names = rows(player, 3)
+    names = [host for host, _, _ in rows(player, 3)]
     print("Two local hosts, two addresses, wrong version, distinct cut and short replies:", names, flush=True)
     expect("compatible hosts exactly once", sorted(names), ["Host", "hosta", "hostb"])
 
-    # Keep a populated list on screen while the advertised text changes.
+    # A second answer for the same game during discovery.
     clear_answers(player)
     player.click(*JOIN_BUTTONS[1])
     query, endpoint = request(relay)
     send_reply(sources[0], endpoint, reply)
     player.reach("selectgame")
-    expect("original title", value(player, "Game"), "Capture")
+    title = value(player, "Game")
+    started = time.monotonic()
+    print(f"0.000s first title {title}", flush=True)
+    expect("original title", title, "Capture")
     live = next(iter(hosts))
     relay.sendto(query, (live, ENUM))
     player.until("live reply", lambda _: listed(player, 2))
@@ -120,17 +124,21 @@ def check_replies(player, relay, sources, hosts, reply):
     player.until("new title", lambda _: listed(player, 3))
     expect("selection after a change", value(player, "Host"), "hosta")
     player.key(HOME)
-    expect("changed game", value(player, "Game"), "Another")
+    title = value(player, "Game")
+    print(f"{time.monotonic() - started:.3f}s changed title {title}", flush=True)
+    expect("changed game", title, "Another")
     player.key(END)
     expect("last host", value(player, "Host"), "hosta")
     player.key(HOME)
     expect("before Update", value(player, "Game"), "Another")
+    print(f"{time.monotonic() - started:.3f}s Update", flush=True)
     player.click(*JOIN_BUTTONS[1])
     _, endpoint = request(relay)
     send_reply(sources[1], endpoint, reply)
     player.reach("selectgame")
-    expect("after Update", value(player, "Game"), "Capture")
-    print("Recorded and live games, late reply, title Capture -> Another -> Update -> Capture OK", flush=True)
+    title = value(player, "Game")
+    print(f"{time.monotonic() - started:.3f}s refreshed title {title}", flush=True)
+    expect("after Update", title, "Capture")
 
 
 def wheel(player, x, y):
@@ -191,7 +199,7 @@ def visit(player, relay, hosts, source, reply):
             time.sleep(1.6)
         else:
             player.until("all hosts", lambda _: listed(player, len(hosts)))
-        names = rows(player, len(hosts))
+        names = [host for host, _, _ in rows(player, len(hosts))]
         if mixed:
             print("After three wrong versions, listed:", names, flush=True)
         expect("listed hosts", sorted(names), sorted(hosts.values()))
@@ -217,22 +225,45 @@ def visit(player, relay, hosts, source, reply):
     request(relay, hosts)
     player.reach("selectgame")
     player.until("repopulated list", lambda _: listed(player, len(hosts)))
-    expect("before departure", sorted(rows(player, len(hosts))), sorted(hosts.values()))
+    if len(hosts) == 2:
+        expect("both games again", sorted(h for h, _, _ in rows(player, 2)), sorted(hosts.values()))
 
 
-def check_departure(player, relay, hosts, host, name):
+def check_departure(player, relay, hosts, host, name, survivor):
+    """Follow the open list while a host stops and another changes the map."""
+    started = time.monotonic()
+
+    def snapshot(phase, expected):
+        expect(phase, player.screen()["screen"], "selectgame")
+        elapsed = time.monotonic() - started
+        games = rows(player, len(expected))
+        print(f"{elapsed:.3f}s {phase} (host, game, map) {games}", flush=True)
+        expect(phase, sorted(h for h, _, _ in games), sorted(expected))
+        return next(level for h, _, level in games if h == "hosta")
+
+    expect("initial map", snapshot("before departure", hosts.values()), "Abnar's Terrace")
     stop(host)
+    print(f"{time.monotonic() - started:.3f}s stopped {name}", flush=True)
+    survivor.press("Map")
+    survivor.reach("choosemap")
+    survivor.key(HOME)
+    survivor.key(DOWN)
+    survivor.press("OK")
+    survivor.reach("battlemenumulti")
+    chosen = value(survivor, "MapName")
+    print(f"{time.monotonic() - started:.3f}s hosta chose {chosen}", flush=True)
+    expect("second map in the room", chosen, "Alkhest Quadrille")
+    snapshot("after map change", hosts.values())
     time.sleep(1.6)
-    before = rows(player, 14)
-    expect("open list before Update", sorted(before), sorted(hosts.values()))
+    snapshot("open list before Update", hosts.values())
     clear_answers(player)
+    print(f"{time.monotonic() - started:.3f}s Update", flush=True)
     player.click(*JOIN_BUTTONS[1])
     request(relay, hosts)
     player.reach("selectgame")
-    player.until("remaining hosts", lambda _: listed(player, 13))
-    after = rows(player, 13)
-    expect("closed host gone on Update", sorted(after), sorted(set(hosts.values()) - {name}))
-    print(f"Stopped {name} on populated list. Before Update {before}, after {after}", flush=True)
+    remaining = set(hosts.values()) - {name}
+    player.until("remaining hosts", lambda _: listed(player, len(remaining)))
+    expect("map after Update", snapshot("after Update", remaining), "Alkhest Quadrille")
     player.click(*JOIN_BUTTONS[1])
     request(relay)
     player.reach("selectgame")
@@ -432,28 +463,37 @@ def sent_frames(player):
     return " ".join(SENT.findall("\n".join(player.game.lines)))
 
 
+def open_browser(cleanup, native, folder, address):
+    """Start an interactive game on its own interface and enter Select Game."""
+    player = participant(cleanup, native, folder, address, address)
+    player.reach("mainmenu1")
+    player.click(*JOIN_BUTTONS[0])
+    player.reach("selectgame")
+    return player
+
+
 def main(native, root):
     guest, *sources = addresses(count=17)
     with ExitStack() as cleanup:
         relay = cleanup.enter_context(socket.socket(socket.AF_INET, socket.SOCK_DGRAM))
         relay.bind((guest, ENUM))
         relay.settimeout(15)
-        player = participant(cleanup, native, root / "guest", guest, guest)
-        game = player.game
+        player = open_browser(cleanup, native, root / "guest", guest)
         try:
-            player.reach("mainmenu1")
-            player.click(*JOIN_BUTTONS[0])
-            player.reach("selectgame")
             player.key(43)
             for letter in "guest":
                 player.key(ord(letter) - 93)
             reply = recorded_reply() if os.environ.get("OA_KINGDOMS_CORPUS_DIR") else None
-            hosts = {}
             if os.environ.get("OA_KINGDOMS_CORPUS_DIR"):
                 check_late_join(native, root, player, relay, *sources[-2:])
-                game.take_output()
-                game.lines.clear()
-            for i, address in enumerate(sources[:14]):
+                clear_answers(player)
+            survivor = open_browser(cleanup, native, root / "hosta", sources[0])
+            survivor.click(*HOST_BUTTONS[1])
+            survivor.reach("hostgame")
+            survivor.client.ask("input", events=host_keys("hosta", "duel"))
+            survivor.reach("battlemenumulti")
+            hosts = {sources[0]: "hosta"}
+            for i, address in enumerate(sources[1:14], 1):
                 name = "host" + chr(ord("a") + i)
                 host = listen([native, "--game", "kingdoms", "--skip-intro", "--mute"],
                               root / name, address, name, "duel")
@@ -463,7 +503,7 @@ def main(native, root):
                     check_replies(player, relay, sources[-2:], hosts, reply)
                 if len(hosts) in (2, 14):
                     visit(player, relay, hosts, sources[-1], reply)
-            check_departure(player, relay, hosts, host, name)
+            check_departure(player, relay, hosts, host, name, survivor)
             if reply:
                 check_capacity(player, relay, sources[-1], sources[0], reply)
             player.click(*JOIN_BUTTONS[1])
@@ -472,8 +512,8 @@ def main(native, root):
             player.key(ESCAPE)
             player.reach("selectgame")
         except Exception:
-            game.take_output()
-            print("\n".join(game.lines[-35:]))
+            player.game.take_output()
+            print("\n".join(player.game.lines[-35:]))
             raise
 
 

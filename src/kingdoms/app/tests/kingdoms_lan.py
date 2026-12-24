@@ -236,10 +236,15 @@ def play(command, scratch, arguments, battle=(None, None), computers=(), room=(N
     return [path.read_text(errors="replace") for path in logs], logs
 
 
+def host_keys(player, title):
+    """Fill in the host form and open the room."""
+    return type_keys(f"\t\t{player}\t{title}\r")
+
+
 def listen(command, folder, address, player, title):
     """Opens a named room through the menus and returns the listening game."""
     steps = {2: click(*HOST_BUTTONS[0]), 5: click(*HOST_BUTTONS[1]),
-             8: type_keys(f"\t\t{player}\t{title}\r")}
+             8: host_keys(player, title)}
     process, log, path = start(command, folder, player, steps, [],
                                {**DRIVERS, "OA_KINGDOMS_BIND_ADDRESS": address}, frames=36000)
     log.close()
