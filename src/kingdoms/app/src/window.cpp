@@ -11,7 +11,6 @@
 #include "oa/app/shell/acceleration_status.hpp"
 #include "oa/app/shell/capture_error.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
-#include "oa/ui/kit/artless.hpp"
 #include "oa/app/shell/frame_policy.hpp"
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/game_window.hpp"

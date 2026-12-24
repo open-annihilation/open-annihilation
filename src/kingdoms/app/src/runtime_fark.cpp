@@ -16,7 +16,6 @@
 #include "oa/app/shell/automation_control.hpp"
 #include "oa/app/shell/game_window.hpp"
 #include "oa/present/output.hpp"
-#include "oa/ui/kit/artless.hpp"
 
 #include <SDL3/SDL.h>
 
