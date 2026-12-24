@@ -732,6 +732,13 @@ void Runtime::check_key_editor() {
     chosen.developer_mode = true;
     apply_engine_settings(chosen);
     open_over_settings();
+    // The nav shows as many whole entries as its column holds; Down brings
+    // the later ones into view.
+    click_named("oa.key-editor.nav.groups");
+    for (int step = 0; step < 30 && !named("oa.key-editor.nav.developer"); ++step) {
+        PadAccess::send_key(*this, SDLK_DOWN);
+        frames(1);
+    }
     require(
         named("oa.key-editor.nav.developer").has_value(),
         "Developer is not listed in Developer Mode"

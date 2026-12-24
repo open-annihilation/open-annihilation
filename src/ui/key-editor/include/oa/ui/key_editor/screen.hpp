@@ -89,6 +89,14 @@ inline constexpr std::string_view name_footer_note = "key-editor.footer-note";
 inline constexpr std::string_view name_list_bar = "key-editor.list.bar";
 /// The details' scroll bar. It takes no focus.
 inline constexpr std::string_view name_details_bar = "key-editor.details.bar";
+/// Large's nav's scroll bar. It takes no focus.
+inline constexpr std::string_view name_nav_bar = "key-editor.nav-bar";
+/// The scroll bar of the keyboard view's list of every key. It takes no focus.
+inline constexpr std::string_view name_key_list_bar = "key-editor.key-list.bar";
+/// The mouse table, while it scrolls: Tab stops on it and the arrows move it.
+inline constexpr std::string_view name_mouse_table = "key-editor.mouse-table";
+/// The mouse table's scroll bar. It takes no focus.
+inline constexpr std::string_view name_mouse_table_bar = "key-editor.mouse-table-bar";
 /// + ADD KEY, in the details.
 inline constexpr std::string_view name_detail_add = "key-editor.detail.add";
 /// The capture prompt. Its text is the title, the chord and the status line.
@@ -265,8 +273,12 @@ inline constexpr std::string_view name_import_summary = "key-editor.import.summa
 inline constexpr int32_t large_layout_width = 200;
 /// The search field and Find by key's least width at Large, in points.
 inline constexpr int32_t large_search_width = 360;
-/// The nav's width at Large, in points.
+/// The nav's least width at Large, in points. It grows with its widest title.
 inline constexpr int32_t large_nav_width = 172;
+/// The most the nav's width grows to at Large, in points.
+inline constexpr int32_t large_nav_most_width = 256;
+/// The height of a nav entry at Large, in points.
+inline constexpr int32_t large_nav_row_height = 28;
 /// The chord column's width at Large, in points.
 inline constexpr int32_t large_chord_width = 240;
 /// The details' width at Large, in points.
@@ -369,12 +381,19 @@ struct ClashOutcome {
 
 /// What the editor's screen keeps between layouts, beside the model.
 struct ScreenState {
-    kit::Interaction interaction{};  ///< the hover, the press and the focus
-    int32_t list_scroll{};           ///< how far the list is scrolled, in points
-    int32_t details_scroll{};        ///< how far the details are scrolled, in points
+    kit::Interaction interaction{}; ///< the hover, the press and the focus
+    int32_t list_scroll{};          ///< how far the list is scrolled, in points
+    int32_t details_scroll{};       ///< how far the details are scrolled, in points
+    /// How far Large's nav is scrolled, in points; -1 keeps the category in
+    /// use in view.
+    int32_t nav_scroll{-1};
+    int32_t mouse_scroll{};          ///< how far the mouse table is scrolled, in points
     int32_t exchange_scroll{};       ///< how far a share, paste or import text block is scrolled
     kit::WheelCarry list_wheel{};    ///< the wheel's turn the list has not scrolled yet
     kit::WheelCarry details_wheel{}; ///< the wheel's turn the details have not scrolled yet
+    kit::WheelCarry nav_wheel{};     ///< the wheel's turn the nav has not scrolled yet
+    kit::WheelCarry mouse_wheel{};   ///< the wheel's turn the mouse table has not scrolled yet
+    kit::WheelCarry keys_wheel{};    ///< the wheel's turn the list of keys has not scrolled yet
     /// The search field's text and caret. The rows are filtered by its text.
     kit::TextField search{};
     Menu menu{Menu::none};   ///< which drop-down is open
@@ -390,23 +409,26 @@ struct ScreenState {
     /// The editor was opened over a match. The header says the game is paused.
     bool in_match{false};
 
-    /// Which scroll bar a press holds.
+    /// Which pane's scroll bar a press holds.
     enum class Bar : uint8_t {
         none,    ///< none
         list,    ///< the list's
         details, ///< the details'
+        nav,     ///< Large's nav's
+        mouse,   ///< the mouse table's
+        keys,    ///< the list of every key's
     };
     Bar bar{Bar::none}; ///< the held scroll bar
     int32_t bar_grab{}; ///< where on the thumb the pointer took hold, from its top
 
     /// A finger pressed in a pane, which may become a scroll.
-    bool finger{false};            ///< a finger is down
-    kit::Point finger_origin{};    ///< where the finger pressed
-    kit::Point finger_at{};        ///< where the finger is
-    int32_t finger_scroll{};       ///< the pane's scroll when the finger pressed
-    bool finger_moved{false};      ///< the finger has moved past its reach
-    bool finger_in_details{false}; ///< the finger pressed in the details
-    std::string finger_row{};      ///< the row under the finger, when it pressed on one
+    bool finger{false};         ///< a finger is down
+    kit::Point finger_origin{}; ///< where the finger pressed
+    kit::Point finger_at{};     ///< where the finger is
+    int32_t finger_scroll{};    ///< the pane's scroll when the finger pressed
+    bool finger_moved{false};   ///< the finger has moved past its reach
+    Bar finger_pane{Bar::none}; ///< the pane the finger pressed in
+    std::string finger_row{};   ///< the row under the finger, when it pressed on one
 
     Prompt prompt{Prompt::none}; ///< the capture or the clash question
     Capture capture{};           ///< the capture, while a prompt is open

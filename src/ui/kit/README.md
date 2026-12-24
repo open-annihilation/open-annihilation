@@ -459,9 +459,11 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
     picture keeps keys large enough for their legends. No legend is cut,
     in either picture: one too wide for the regular font is drawn in the
     small font when that fits it whole, a point nearer the key's sides
-    where it needs that, and a named key whose legend still does not fit
+    where it needs that, or in the modern look's narrow letters, and a
+    named key whose legend still does not fit
     takes its geometry's own label (Ent for a long Enter), then a shorter
-    one (Cap for Caps, PU for PgUp, PS for Prt), or none. A Mac's modifier
+    one (Cap for Caps, PU for PgUp, PS for Prt), or none. The arrow keys
+    show arrows in the modern look, whose fonts have them. A Mac's modifier
     key that the look names with its symbol (⌘ Cmd, ⌥ Option) keeps the
     symbol alone where the name does not fit, and a command key the look
     names for its platform (Cmd) never takes the geometry's Win. A
@@ -470,8 +472,10 @@ contract from version 15 (`src/totala/app/include/oa/app/extension.hpp`).
     `keyboard_size(look)` gives either picture's size and `keyboard_draws`
     tells whether it draws a key; each key keeps its control;
   - a mouse picture (`MouseLook`, `draw_mouse`, `add_mouse`, role
-    `mouse_picture`): the body, the buttons and the wheel, and the extra
-    buttons when the look asks;
+    `mouse_picture`): a mouse from above, its front the left and the right
+    button with the grooved wheel and the middle button between them, the
+    side buttons, and the extra buttons when the look asks. A button takes
+    some of its category's tint and shows its mark;
   - a hold ring (`HoldRingLook`, `draw_hold_ring`, `add_hold_ring`, role
     `hold_ring`): filled clockwise from the top, in quarters while
     `reduced_motion` is set.

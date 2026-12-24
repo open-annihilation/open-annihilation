@@ -182,8 +182,8 @@ void categories_and_letters() {
 
     const editor::CategoryEntry* photo = category_named(categories, "photo");
     expect(
-        photo != nullptr && photo->title == "Photo mode" && photo->letter.empty(),
-        "photo is not Photo mode with no letter"
+        photo != nullptr && photo->title == "Photo mode" && photo->letter == "F",
+        "photo is not Photo mode / F"
     );
     const editor::CategoryEntry* menus = category_named(categories, "menus");
     const editor::CategoryEntry* watching = category_named(categories, "watching");
@@ -192,7 +192,15 @@ void categories_and_letters() {
     const editor::CategoryEntry* mod = category_named(categories, "heading.mod");
     expect(menus != nullptr && menus->letter == "U", "menus letter is not U");
     expect(watching != nullptr && watching->letter == "A", "watching's letter is not A");
-    expect(screens != nullptr && screens->letter.empty(), "oa-screens has a letter");
+    expect(
+        screens != nullptr && screens->title == "Open Annihilation" && screens->letter == "OA",
+        "oa-screens is not Open Annihilation / OA"
+    );
+    for (const editor::CategoryEntry& category : categories)
+        expect(
+            category.id.starts_with("heading.") == category.letter.empty(),
+            category.id + " has no mark, or is a heading with one"
+        );
     expect(
         megamap != nullptr && megamap->title == "Megamap" && megamap->letter == "L",
         "ui.megamap is not Megamap / L"
@@ -996,6 +1004,16 @@ void menu_button_names() {
     }
     expect(card_names_it, "the key card still names gui.mainmenu.single");
 
+    // Menu buttons stay out of All actions, and out of its count, until a
+    // search or the clashes ask for one.
+    expect(!has_row(every_row(model), "gui.mainmenu.single"), "All actions lists the menu buttons");
+    const std::vector<editor::CategoryEntry> listed = model.categories();
+    const editor::CategoryEntry* all = category_named(listed, "all");
+    expect(
+        all != nullptr && all->count == every_row(model).size(),
+        "All actions does not count its own rows"
+    );
+
     const std::vector<std::string> ids = category_ids(model.categories());
     int menus_entries = 0;
     for (const std::string& id : ids) {
@@ -1184,5 +1202,5 @@ int main() {
     developer_category();
     menu_button_names();
     button_names_follow_the_interface_language();
-    return oa::test::failed_checks() == 0 ? 0 : 1;
+    return oa::test::check_exit_status();
 }

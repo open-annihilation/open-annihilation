@@ -167,22 +167,23 @@ inline constexpr Rect keyboard_main_block{0, 9, 60, 12};
 [[nodiscard]] bool keyboard_draws(const KeyPlace& place, const KeyboardLook& look) noexcept;
 
 /// Draws a keyboard picture scaled to fit the rectangle, whole points per
-/// quarter unit; the main block alone when the look asks for it, scaled on
-/// its own. A code with no entry in the look is a free key with its
-/// geometry's own label. Below 4 points a quarter, neighbouring keys keep
-/// a gap, or a one-point border in the free key's edge colour where a gap
-/// would take the whole key. A label there is drawn whole or left out, and
-/// when most of a row's labels cannot be drawn whole the picture's free
-/// keys are drawn without labels. A marked key is filled with its mark's
-/// colour when the corner mark would be smaller than its glyph. No legend
-/// is cut: one too wide for the regular font is drawn in the small font,
-/// and from 4 points a quarter a point nearer the key's sides where it
-/// needs that; a Mac modifier whose legend leads with its symbol (⌘ Cmd)
-/// keeps the symbol alone, at every scale; a named key whose legend still
-/// does not fit takes its geometry's own label (Ent for a long Enter), then
-/// a shorter one (Cap for Caps, PU for PgUp), or no legend. A command key
-/// the look names (Cmd on a Mac) never takes the geometry's Win. Nothing is
-/// drawn outside the rectangle.
+/// quarter unit; the main block alone when the look asks for it, scaled on its
+/// own. A code with no entry in the look is a free key with its geometry's own
+/// label. Below 4 points a quarter, neighbouring keys keep a gap, or a
+/// one-point border in the free key's edge colour where a gap would take the
+/// whole key. A label there is drawn whole or left out, and when most of a
+/// row's labels cannot be drawn whole the picture's free keys are drawn
+/// without labels. A marked key is filled with its mark's colour when the
+/// corner mark would be smaller than its glyph. No legend is cut: one too wide
+/// for the regular font is drawn in the small font, and from 4 points a
+/// quarter a point nearer the key's sides where it needs that, or in the
+/// modern look's narrow letters; a Mac modifier whose legend leads with its
+/// symbol (⌘ Cmd) keeps the symbol alone, at every scale; a named key whose
+/// legend still does not fit takes its geometry's own label (Ent for a long
+/// Enter), then a shorter one (Cap for Caps, PU for PgUp), or no legend. In
+/// the modern look the arrow keys show arrows. A command key the look names
+/// (Cmd on a Mac) never takes the geometry's Win. Nothing is drawn outside the
+/// rectangle.
 ///
 /// @param canvas where it is drawn
 /// @param rect the picture, in points
@@ -205,7 +206,12 @@ void add_keyboard(
     DisplayList& list, const Rect& rect, const KeyboardLook& look, ControlId first, std::string name
 );
 
-/// Draws a mouse picture: a body, the buttons and the wheel. The extra
+/// Draws a mouse seen from above: a rounded body whose front is the left and
+/// the right button, the grooved wheel between them with the middle button
+/// behind it, and the other buttons at its sides. A button with a category
+/// takes some of its tint, more under the pointer; its label is drawn where
+/// the small font holds it whole, and its mark at its foot. The upper half
+/// of the wheel is the turn up and the lower half the turn down. The extra
 /// buttons are drawn only when the look asks for them. Nothing is drawn
 /// outside the rectangle.
 ///

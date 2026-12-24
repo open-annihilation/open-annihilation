@@ -161,6 +161,120 @@ button_width(const kit::Fonts& fonts, const kit::Metrics& metrics, std::string_v
     return std::max(metrics.button_width, text + metrics.space * 4);
 }
 
+/// The rows from one line of the small font to the next, where lines stand
+/// under one another: the kit's small line in the classic look, and what the
+/// modern look's letters need from the top of a capital to the foot of a tail.
+///
+/// @param fonts the fonts
+/// @param metrics the size class
+/// @return the rows, in points
+int32_t small_line_step(const kit::Fonts& fonts, const kit::Metrics& metrics) {
+    if (!kit::modern_look(fonts))
+        return metrics.small_line;
+    return std::max(metrics.small_line, (metrics.small_size * 5 + 3) / 4);
+}
+
+/// Appends a category's mark: a keycap in its tint with its letter in the
+/// middle. A category with no tint wears the neutral grey one, so every mark
+/// is of one kind.
+///
+/// @param[in,out] built the layout
+/// @param rect the mark, in points
+/// @param letter the category's letter
+/// @param tint the category's tint
+void add_area_mark(Built& built, const kit::Rect& rect, std::string letter, kit::KeyTint tint) {
+    if (!roomy(rect))
+        return;
+    kit::KeycapLook cap;
+    cap.tint = tint == kit::KeyTint::none ? kit::KeyTint::window : tint;
+    kit::add_keycap(built.list, rect, cap, kit::no_control, {});
+    // The keycap's darker edge is its last eighth; the letter sits on its face.
+    const int32_t edge = std::max(rect.height / 8, int32_t{1});
+    kit::Item& item =
+        add_item(built.list, kit::Role::text, {rect.x, rect.y, rect.width, rect.height - edge});
+    item.text = std::move(letter);
+    item.font = kit::FontRole::small;
+    item.colour = kit::tint_ink(cap.tint);
+    item.align = kit::Align::centre;
+}
+
+/// Appends a pane's scroll bar. Its control's group is the content's height,
+/// which the input reads to scroll the pane.
+///
+/// @param[in,out] built the layout
+/// @param state the held bar and the pointer
+/// @param metrics the size class
+/// @param area the pane's view, well, content, limit and offset
+/// @param held_bar the bar's name in the state
+/// @param id the bar's control
+/// @param name the bar's automation name
+void add_pane_bar(
+    Built& built,
+    const ScreenState& state,
+    const kit::Metrics& metrics,
+    const kit::ScrollArea& area,
+    ScreenState::Bar held_bar,
+    kit::ControlId id,
+    std::string_view name
+) {
+    if (!roomy(area.well))
+        return;
+    kit::ScrollBarLook bar;
+    bar.thumb = area.thumb(metrics.least_thumb_height);
+    bar.hot = state.bar == held_bar || hot(state, id);
+    add_item(built.list, kit::Role::scroll_bar, area.well).look = bar;
+    kit::Control control;
+    control.id = id;
+    control.rect = area.well;
+    control.enabled = true;
+    control.focusable = false;
+    control.name = std::string(name);
+    control.kind = kit::ControlKind::scroll_bar;
+    control.group = area.content_height;
+    built.rest.push_back(std::move(control));
+}
+
+/// Appends the scroll bar that stands beside a pane, a button gap to its
+/// right, where the window holds it.
+///
+/// @param[in,out] built the layout
+/// @param state the held bar and the pointer
+/// @param metrics the size class
+/// @param window the window
+/// @param port what the content is seen through
+/// @param content_h the content's height
+/// @param offset how far the content is moved up
+/// @param held_bar the bar's name in the state
+/// @param id the bar's control
+/// @param name the bar's automation name
+void add_bar_beside(
+    Built& built,
+    const ScreenState& state,
+    const kit::Metrics& metrics,
+    const Window& window,
+    const kit::Rect& port,
+    int32_t content_h,
+    int32_t offset,
+    ScreenState::Bar held_bar,
+    kit::ControlId id,
+    std::string_view name
+) {
+    kit::ScrollArea area;
+    area.view = port;
+    area.well = {
+        port.x + port.width + metrics.button_gap,
+        port.y,
+        metrics.scroll_thumb_width + 2,
+        port.height,
+    };
+    if (!kit::wholly_in(area.well, {0, 0, window.width, window.height}))
+        return;
+    area.content_height = content_h;
+    area.limit = kit::ScrollArea::limit_for(content_h, port.height);
+    area.offset = offset;
+    add_pane_bar(built, state, metrics, area, held_bar, id, name);
+}
+
 /// A switch's width, wide enough for both captions.
 ///
 /// @param fonts the fonts
@@ -452,7 +566,10 @@ void add_summary(
                              show(editor.text(), words::own_changes),
                              {{"n", std::to_string(editor.changes())}}
                          );
-    add_line(built, fonts, rect, shown, kit::FontRole::small, kit::colour::hint);
+    // Where the row does not hold both, it shows the layout's part whole; the
+    // control's text keeps the changes.
+    const bool both = kit::text_width(fonts, kit::FontRole::small, shown) <= rect.width;
+    add_line(built, fonts, rect, both ? shown : by, kit::FontRole::small, kit::colour::hint);
     if (!roomy(rect))
         return;
     kit::Control control;
@@ -632,302 +749,171 @@ int32_t add_pills(
     return y + height;
 }
 
-/// One nav entry's words and the room they take. The kit draws no caption:
-/// a long title wraps onto another line beside the count, and the kit's one
-/// line would cut it.
-struct NavPlan {
-    int32_t height{};                 ///< the entry's height
-    std::vector<std::string> lines{}; ///< the title, one line a string
-    std::string count{};              ///< the count at the right, or empty
-    int32_t count_width{};            ///< the count's width
-    std::string caption{};            ///< the control's text
-    bool heading{};                   ///< a group heading, not a category
-};
+/// The parts of a nav entry, in points from its left: the selection's bar,
+/// then the category's mark, its title and its count.
+constexpr int32_t nav_text_offset = 12;
+constexpr int32_t nav_text_margin = 6;
+constexpr int32_t nav_mark_side = 18;
+constexpr int32_t nav_mark_gap = 7;
+constexpr int32_t nav_count_gap = 8;
 
-/// Breaks a nav title so the first line sits beside the count and a later
-/// line may run under the count. A word wider than its line is broken.
+/// A nav entry's count, in brackets; a heading has none.
 ///
-/// @param title the title
-/// @param narrow the first line's room, beside the count
-/// @param wide a later line's room
-/// @param measure a text's width
-/// @return the lines
-std::vector<std::string>
-wrap_nav_title(std::string_view title, int32_t narrow, int32_t wide, const kit::Measure& measure) {
-    const int32_t first_room = std::max(narrow, int32_t{1});
-    const int32_t next_room = std::max(wide, int32_t{1});
-    std::vector<std::string> words;
-    std::string pending;
-    auto take_word = [&] {
-        if (!pending.empty()) {
-            words.push_back(pending);
-            pending.clear();
-        }
-    };
-    for (const char byte : title) {
-        if (byte == ' ')
-            take_word();
-        else
-            pending.push_back(byte);
-    }
-    take_word();
-
-    std::vector<std::string> lines;
-    std::string line;
-    auto room_now = [&]() { return lines.empty() ? first_room : next_room; };
-    auto break_onto = [&](const std::string& piece) {
-        const std::vector<std::string> broken = kit::wrap(piece, room_now(), measure);
-        if (broken.empty()) {
-            line = piece;
-            return;
-        }
-        for (std::size_t part = 0; part + 1 < broken.size(); ++part)
-            lines.push_back(broken[part]);
-        line = broken.back();
-    };
-    for (const std::string& word : words) {
-        if (line.empty()) {
-            if (measure(word) <= room_now())
-                line = word;
-            else
-                break_onto(word);
-            continue;
-        }
-        const std::string joined = line + " " + word;
-        if (measure(joined) <= room_now()) {
-            line = joined;
-            continue;
-        }
-        lines.push_back(line);
-        line.clear();
-        if (measure(word) <= room_now())
-            line = word;
-        else
-            break_onto(word);
-    }
-    if (!line.empty())
-        lines.push_back(std::move(line));
-    if (lines.empty())
-        lines.emplace_back(title);
-    return lines;
+/// @param category the entry
+/// @return the count, or empty
+std::string nav_count(const CategoryEntry& category) {
+    if (category.id.starts_with("heading."))
+        return {};
+    return "(" + std::to_string(category.count) + ")";
 }
 
-/// Plans one nav entry. The count sits at the right of the first line, and a
-/// title that does not fit beside it wraps.
+/// The nav's width: every title on one line beside its mark and its count,
+/// between large_nav_width and large_nav_most_width.
 ///
+/// @param editor the categories
 /// @param fonts the fonts
-/// @param category the category
-/// @param inner the columns the title and the count share
-/// @return the plan
-NavPlan plan_nav_entry(const kit::Fonts& fonts, const CategoryEntry& category, int32_t inner) {
-    NavPlan plan;
-    plan.heading = category.id.starts_with("heading.");
-    const std::string title = category.title;
-    if (!plan.heading) {
-        plan.count = "(" + std::to_string(category.count) + ")";
-        plan.count_width = kit::text_width(fonts, kit::FontRole::small, plan.count);
+/// @param metrics the size class
+/// @return the width, in points
+int32_t nav_width(const Editor& editor, const kit::Fonts& fonts, const kit::Metrics& metrics) {
+    int32_t widest = 0;
+    for (const CategoryEntry& category : editor.categories()) {
+        const std::string count = nav_count(category);
+        int32_t width = kit::text_width(fonts, kit::FontRole::regular, category.title);
+        if (!count.empty())
+            width += nav_mark_side + nav_mark_gap + nav_count_gap +
+                     kit::text_width(fonts, kit::FontRole::small, count);
+        widest = std::max(widest, width);
     }
-    // The tint square takes the left of a category. A later line of a long
-    // title runs under the count, so one long word is not cut in half to
-    // leave the count its column.
-    constexpr int32_t square = 16;
-    constexpr int32_t square_gap = 4;
-    const bool squared = !plan.heading && !category.letter.empty();
-    const int32_t square_room = squared ? square + square_gap : 0;
-    const int32_t wide = std::max(inner - square_room, int32_t{8});
-    const int32_t beside = plan.count_width > 0 ? 4 : 0;
-    const int32_t narrow = std::max(wide - plan.count_width - beside, int32_t{8});
-    const kit::Measure measure = [&](std::string_view words) {
-        return kit::text_width(fonts, kit::FontRole::regular, words);
-    };
-    plan.lines = wrap_nav_title(title, narrow, wide, measure);
-    if (plan.lines.empty())
-        plan.lines.push_back(std::move(title));
-    const int32_t line_h = kit::metrics_of(kit::SizeClass::large).regular_line;
-    const int32_t lines_h = static_cast<int32_t>(plan.lines.size()) * line_h;
-    plan.height = std::max(line_h + 4, lines_h);
-    plan.caption = plan.lines.empty() ? std::string{} : plan.lines.front();
-    for (std::size_t index = 1; index < plan.lines.size(); ++index) {
-        plan.caption.push_back(' ');
-        plan.caption += plan.lines[index];
-    }
-    if (!plan.count.empty()) {
-        plan.caption.push_back(' ');
-        plan.caption += plan.count;
-    }
-    return plan;
+    const int32_t bar = metrics.scroll_thumb_width + 2;
+    return std::clamp(
+        nav_text_offset + widest + nav_text_margin + bar + 1, large_nav_width, large_nav_most_width
+    );
 }
 
-/// Appends Large's nav.
+/// Appends Large's nav: one line and one mark an entry, large_nav_row_height
+/// each. The nav is as many whole entries high as its column holds, and
+/// scrolls when there are more. All actions, the last, stands under a rule.
 ///
-/// The first entry reads "All", with its count at the right. A long title
-/// takes another line rather than an ellipsis. The kit's nav draws the
-/// selection and leaves the words to the lines placed under it, so a caption
-/// is not drawn wider than the column.
+/// The kit's nav draws the selection and leaves the words to the items over
+/// it.
 ///
 /// @param[in,out] built the layout
 /// @param editor the categories
-/// @param state the chosen category
+/// @param state the chosen category and the scroll
 /// @param fonts the fonts
-/// @param area the nav's column
+/// @param metrics the size class
+/// @param column the nav's column
 void add_nav(
     Built& built,
     const Editor& editor,
     const ScreenState& state,
     const kit::Fonts& fonts,
-    const kit::Rect& area
+    const kit::Metrics& metrics,
+    const kit::Rect& column
 ) {
     const std::vector<CategoryEntry> categories = editor.categories();
-    if (!roomy(area) || categories.empty())
+    if (!roomy(column) || categories.empty())
         return;
-    // The same insets the kit's nav keeps for a caption.
-    constexpr int32_t text_offset = 12;
-    constexpr int32_t text_margin = 4;
-    const int32_t text_x = area.x + text_offset;
-    const int32_t text_right = area.x + area.width - text_margin;
-    const int32_t inner = std::max(text_right - text_x, int32_t{0});
-    // A category's tint square sits at the left of its title. All and the
-    // headings have no letter, so they keep the whole column.
-    constexpr int32_t square = 16;
-    constexpr int32_t square_gap = 4;
-    const int32_t line_h = kit::metrics_of(kit::SizeClass::large).regular_line;
-    // All actions sits under a rule, apart from the categories.
-    constexpr int32_t kRuleRoom = 9;
-    std::vector<NavPlan> plans;
-    plans.reserve(categories.size());
-    int32_t total_h = 0;
-    for (const CategoryEntry& category : categories) {
-        plans.push_back(plan_nav_entry(fonts, category, inner));
-        total_h += plans.back().height;
-        if (category.id == "all")
-            total_h += kRuleRoom;
-    }
-    if (total_h > area.height) {
-        for (NavPlan& plan : plans) {
-            if (plan.lines.size() != 1 || plan.height <= line_h)
-                continue;
-            const int32_t give = std::min(plan.height - line_h, total_h - area.height);
-            plan.height -= give;
-            total_h -= give;
-            if (total_h <= area.height)
-                break;
-        }
-    }
+    constexpr int32_t row_h = large_nav_row_height;
+    const auto count = static_cast<int32_t>(categories.size());
+    const int32_t shown = std::clamp(column.height / row_h, int32_t{1}, count);
+    const kit::Rect area{column.x, column.y, column.width, std::min(shown * row_h, column.height)};
+    const int32_t first = nav_first_shown(state, categories, shown);
+    const bool scrolling = shown < count;
+    const int32_t bar_w = metrics.scroll_thumb_width + 2;
+    const int32_t entry_w = scrolling ? std::max(area.width - bar_w - 1, int32_t{1}) : area.width;
+
     kit::NavLook look;
     look.area = area;
     look.rule_column = area.x + area.width;
     std::vector<kit::ControlId> ids;
     std::vector<std::string> names;
     kit::ControlId chosen = kit::no_control;
-    const auto entry_chosen = [&](const CategoryEntry& category) {
-        return category.id == state.category;
-    };
-    int32_t y = area.y;
-    int32_t index = 0;
-    for (const CategoryEntry& category : categories) {
-        const NavPlan& plan = plans[static_cast<std::size_t>(index)];
-        const int32_t rule_room = category.id == "all" ? kRuleRoom : 0;
-        if (y + rule_room + plan.height > area.y + area.height)
-            break;
-        if (rule_room > 0) {
-            add_item(built.list, kit::Role::fill, {text_x, y + rule_room / 2, inner, 1}).colour =
-                kit::colour::rule;
-            y += rule_room;
-        }
+    for (int32_t place = 0; place < shown; ++place) {
+        const CategoryEntry& category = categories[static_cast<std::size_t>(first + place)];
+        const bool heading = category.id.starts_with("heading.");
         kit::NavEntry entry;
-        entry.rect = {area.x, y, area.width, plan.height};
-        entry.selected = !plan.heading && category.id == state.category;
-        const kit::ControlId id = controls::nav_first + static_cast<kit::ControlId>(index);
+        entry.rect = {area.x, area.y + place * row_h, entry_w, std::min(row_h, area.height)};
+        entry.selected = !heading && category.id == state.category;
+        const kit::ControlId id = controls::nav_first + first + place;
         entry.hovered = hot(state, id);
         entry.focused = focused_on(state, id);
+        // The nav is one Tab stop, the category in use, or the first one
+        // when that one is not shown; Up and Down move between them.
+        if (!heading && (entry.selected || chosen == kit::no_control))
+            chosen = id;
         look.entries.push_back(std::move(entry));
         ids.push_back(id);
         names.push_back(std::string(name_nav_prefix) + category.id);
-        // The nav is one Tab stop, the category in use, or the first one
-        // when that one is not shown; Up and Down move between them.
-        if (!plan.heading && (entry_chosen(category) || chosen == kit::no_control))
-            chosen = id;
-        y += plan.height;
-        ++index;
     }
-    if (look.entries.empty())
-        return;
-    const std::size_t drawn = look.entries.size();
     const std::size_t before = built.list.controls.size();
     kit::add_nav(built.list, look, ids, names);
     steal(built.list, built.rest, before);
-    const std::size_t tail = built.rest.size() - drawn;
+    const std::size_t tail = built.rest.size() - look.entries.size();
     one_stop(built, tail, chosen);
-    for (std::size_t place = 0; place < drawn; ++place) {
-        kit::Control& control = built.rest[tail + place];
-        const NavPlan& plan = plans[place];
-        control.text = plan.caption;
-        const kit::Rect entry = look.entries[place].rect;
-        const CategoryEntry& category = categories[place];
-        const bool squared = !plan.heading && !category.letter.empty();
-        int32_t line_x = text_x;
-        if (squared) {
-            kit::KeycapLook cap;
-            cap.label = category.letter;
-            cap.tint = category.tint;
-            const int32_t cap_y = entry.y + std::max((entry.height - square) / 2, int32_t{0});
-            const kit::Rect cap_rect{text_x, cap_y, square, square};
-            // An untinted area's key (Menus, Watching) is the untinted key,
-            // edged in the control border: its face is the nav's own ground,
-            // and the edge makes it read as a key, as the tinted ones do.
-            if (roomy(cap_rect) && category.tint == kit::KeyTint::none)
-                add_item(
-                    built.list,
-                    kit::Role::fill,
-                    {cap_rect.x - 1, cap_rect.y - 1, cap_rect.width + 2, cap_rect.height + 2}
-                )
-                    .colour = kit::colour::control_border;
-            if (roomy(cap_rect))
-                kit::add_keycap(built.list, cap_rect, cap, kit::no_control, {});
-            line_x = text_x + square + square_gap;
+    for (int32_t place = 0; place < shown; ++place) {
+        const auto at = static_cast<std::size_t>(place);
+        const CategoryEntry& category = categories[static_cast<std::size_t>(first + place)];
+        const bool heading = category.id.starts_with("heading.");
+        const kit::Rect entry = look.entries[at].rect;
+        const std::string counted = nav_count(category);
+        built.rest[tail + at].text = heading ? category.title : category.title + " " + counted;
+        if (category.id == "all" && place > 0)
+            add_item(
+                built.list,
+                kit::Role::fill,
+                {entry.x + nav_text_offset, entry.y, entry.width - nav_text_offset, 1}
+            )
+                .colour = kit::colour::rule;
+        int32_t x = entry.x + nav_text_offset;
+        int32_t right = entry.x + entry.width - nav_text_margin;
+        if (!heading) {
+            add_area_mark(
+                built,
+                {x, entry.y + (entry.height - nav_mark_side) / 2, nav_mark_side, nav_mark_side},
+                category.letter,
+                category.tint
+            );
+            x += nav_mark_side + nav_mark_gap;
+            const int32_t count_w = kit::text_width(fonts, kit::FontRole::small, counted);
+            add_line(
+                built,
+                fonts,
+                {right - count_w, entry.y, count_w, entry.height},
+                counted,
+                kit::FontRole::small,
+                kit::colour::hint
+            );
+            right -= count_w + nav_count_gap;
         }
-        const int32_t block = static_cast<int32_t>(plan.lines.size()) * line_h;
-        int32_t line_y = entry.y + std::max((entry.height - block) / 2, int32_t{0});
-        const int32_t first_line_y = line_y;
-        const int32_t title_right =
-            plan.count_width > 0 ? text_right - plan.count_width - 4 : text_right;
-        for (std::size_t line_at = 0; line_at < plan.lines.size(); ++line_at) {
-            const std::string& line = plan.lines[line_at];
-            const bool beside_count = line_at == 0 && plan.count_width > 0;
-            const int32_t right_edge = beside_count ? title_right : text_right;
-            const int32_t width = kit::text_width(fonts, kit::FontRole::regular, line);
-            const int32_t room = std::max(right_edge - line_x, int32_t{0});
-            const kit::Rect rect{
-                line_x, line_y, std::min(std::max(width, int32_t{1}), room), line_h
-            };
-            kit::Item& item = add_item(built.list, kit::Role::text, rect);
-            item.text = line;
-            item.font = kit::FontRole::regular;
-            if (plan.heading)
-                item.colour = kit::colour::quiet;
-            else if (look.entries[place].selected)
-                item.colour = kit::colour::text;
-            else
-                item.colour = kit::colour::list_text;
-            item.align = kit::Align::left;
-            line_y += line_h;
-        }
-        if (plan.count_width > 0) {
-            const int32_t count_h = kit::metrics_of(kit::SizeClass::large).small_line;
-            // One line keeps the count centred. A wrapped title puts the count
-            // on the first line, and the lines under it use the full column.
-            const int32_t count_y =
-                plan.lines.size() > 1
-                    ? first_line_y + std::max((line_h - count_h) / 2, int32_t{0})
-                    : entry.y + std::max((entry.height - count_h) / 2, int32_t{0});
-            const kit::Rect rect{text_right - plan.count_width, count_y, plan.count_width, count_h};
-            kit::Item& item = add_item(built.list, kit::Role::text, rect);
-            item.text = plan.count;
-            item.font = kit::FontRole::small;
-            item.colour = kit::colour::hint;
-            item.align = kit::Align::left;
-        }
+        // A title wider than its room takes the small font before it is cut.
+        const int32_t room = right - x;
+        const bool fits = kit::text_width(fonts, kit::FontRole::regular, category.title) <= room;
+        kit::Colour ink = kit::colour::list_text;
+        if (heading)
+            ink = kit::colour::quiet;
+        else if (look.entries[at].selected)
+            ink = kit::colour::text;
+        add_line(
+            built,
+            fonts,
+            {x, entry.y, room, entry.height},
+            category.title,
+            fits && !heading ? kit::FontRole::regular : kit::FontRole::small,
+            ink
+        );
     }
+    if (!scrolling)
+        return;
+    kit::ScrollArea scroll;
+    scroll.view = area;
+    scroll.well = {area.x + area.width - bar_w, area.y, bar_w, area.height};
+    scroll.content_height = count * row_h;
+    scroll.limit = (count - shown) * row_h;
+    scroll.offset = first * row_h;
+    add_pane_bar(
+        built, state, metrics, scroll, ScreenState::Bar::nav, controls::nav_bar, name_nav_bar
+    );
 }
 
 /// A chord chip's look.
@@ -958,6 +944,18 @@ kit::ChordChipLook chip_of(const Editor& editor, const keys::Chord& chord, kit::
     return look;
 }
 
+/// The part of a column that holds whole rows.
+///
+/// @param column the column
+/// @param row_h a row's height
+/// @return the column, as high as its whole rows; the column itself when it
+/// does not hold one
+kit::Rect whole_rows(kit::Rect column, int32_t row_h) noexcept {
+    if (row_h > 0 && column.height >= row_h)
+        column.height -= column.height % row_h;
+    return column;
+}
+
 /// Appends the list, its rows and, when Groups is in view, Number keys select groups.
 ///
 /// @param[in,out] built the layout
@@ -966,7 +964,7 @@ kit::ChordChipLook chip_of(const Editor& editor, const keys::Chord& chord, kit::
 /// @param fonts the fonts
 /// @param metrics the size class
 /// @param size_class the class, for the row height and how many chips show
-/// @param pane the list's column, including its scroll bar
+/// @param column the list's column, including its scroll bar
 /// @param window the window, so the scroll bar stays inside it
 void add_list(
     Built& built,
@@ -975,11 +973,13 @@ void add_list(
     const kit::Fonts& fonts,
     const kit::Metrics& metrics,
     kit::SizeClass size_class,
-    const kit::Rect& pane,
+    const kit::Rect& column,
     const Window& window
 ) {
-    if (!roomy(pane))
+    if (!roomy(column))
         return;
+    // The list ends on a whole row: what is left of the column stays empty.
+    const kit::Rect pane = whole_rows(column, list_row_height(size_class));
     const std::vector<Row> shown_rows =
         editor.rows(state.category, state.filter, state.search.text);
     const std::vector<Slot> slots = list_slots(editor, state);
@@ -997,6 +997,9 @@ void add_list(
         offset = 0;
     if (offset > limit)
         offset = limit;
+    // It starts on a whole row too, wherever a drag has left the offset.
+    if (pane.height >= row_h)
+        offset -= offset % row_h;
 
     const bool compact = size_class == kit::SizeClass::compact;
     for (std::size_t index = 0; index < slots.size(); ++index) {
@@ -1214,28 +1217,18 @@ void add_list(
 
     if (!scrolling)
         return;
-    const kit::Rect well{port.x + port.width + bar_gap, pane.y, well_width, pane.height};
-    const kit::Rect whole{0, 0, window.width, window.height};
-    if (!roomy(well) || !kit::wholly_in(well, whole))
-        return;
-    kit::ScrollArea area;
-    area.view = port;
-    area.well = well;
-    area.content_height = content_h;
-    area.limit = limit;
-    area.offset = offset;
-    kit::ScrollBarLook bar;
-    bar.thumb = area.thumb(metrics.least_thumb_height);
-    bar.hot = state.bar == ScreenState::Bar::list || hot(state, controls::list_bar);
-    add_item(built.list, kit::Role::scroll_bar, well).look = bar;
-    kit::Control control;
-    control.id = controls::list_bar;
-    control.rect = well;
-    control.enabled = true;
-    control.focusable = false;
-    control.name = std::string(name_list_bar);
-    control.kind = kit::ControlKind::scroll_bar;
-    built.rest.push_back(std::move(control));
+    add_bar_beside(
+        built,
+        state,
+        metrics,
+        window,
+        port,
+        content_h,
+        offset,
+        ScreenState::Bar::list,
+        controls::list_bar,
+        name_list_bar
+    );
 }
 
 /// One thing the details stack, in content points.
@@ -1433,10 +1426,10 @@ std::vector<Piece> detail_pieces(
 
     // Each chord on a well: the chip, Change… and the remove mark.
     kit::KeyMark row_mark = kit::KeyMark::none;
-    for (const Row& row : editor.rows(std::string_view{"all"}, Filter::all, "")) {
-        if (row.id == action.id) {
-            row_mark = row.mark;
-            break;
+    for (const std::string_view listed : {"all", "mod.menus"}) {
+        for (const Row& row : editor.rows(listed, Filter::all, "")) {
+            if (row.id == action.id)
+                row_mark = row.mark;
         }
     }
     const int32_t one_row_h = control_h + metrics.space * 2;
@@ -1524,14 +1517,17 @@ std::vector<Piece> detail_pieces(
         chip.width = std::min(chip_natural, std::max(chip_room, int32_t{0}));
         const int32_t kind_x = apart ? metrics.space : chip.x + chip.width + metrics.space * 2;
         pieces.push_back(std::move(chip));
-        if (!action.kind.empty() && right - kind_x > 24) {
+        // How the action fires stands beside its chord where it fits whole;
+        // More options says it too.
+        if (!action.kind.empty() &&
+            kit::text_width(fonts, kit::FontRole::small, action.kind) <= right - kind_x) {
             Piece kind;
             kind.kind = Piece::Kind::text;
             kind.x = kind_x;
             kind.y = row + (control_h - metrics.small_line) / 2;
             kind.height = metrics.small_line;
             kind.width = right - kind_x;
-            kind.text = kit::cut_to_width(fonts, kit::FontRole::small, action.kind, kind.width);
+            kind.text = action.kind;
             kind.ink = kit::colour::text_secondary;
             pieces.push_back(std::move(kind));
         }
@@ -1666,25 +1662,39 @@ std::vector<Piece> detail_pieces(
         );
         const std::string reset_caption = show(editor.text(), words::reset_title);
         const int32_t reset_w = std::min(button_width(fonts, metrics, reset_caption), width / 2);
-        Piece line;
-        line.kind = Piece::Kind::text;
-        line.y = y + (control_h - metrics.small_line) / 2;
-        line.height = metrics.small_line;
-        line.width = std::max(width - reset_w - metrics.space, int32_t{1});
-        line.text = kit::cut_to_width(fonts, kit::FontRole::small, from, line.width);
-        line.ink = kit::colour::text_secondary;
-        pieces.push_back(std::move(line));
+        // The words wrap beside Reset rather than being cut.
+        const int32_t from_w = std::max(width - reset_w - metrics.space, int32_t{1});
+        std::vector<std::string> from_lines =
+            kit::wrap(from, from_w, [&](std::string_view words_measured) {
+                return kit::text_width(fonts, kit::FontRole::small, words_measured);
+            });
+        const int32_t step =
+            from_lines.size() > 1 ? small_line_step(fonts, metrics) : metrics.small_line;
+        const int32_t from_h = static_cast<int32_t>(from_lines.size()) * step;
+        const int32_t foot_h = std::max(control_h, from_h);
+        int32_t from_y = y + (foot_h - from_h) / 2;
+        for (std::string& words_line : from_lines) {
+            Piece line;
+            line.kind = Piece::Kind::text;
+            line.y = from_y;
+            line.height = step;
+            line.width = from_w;
+            line.text = std::move(words_line);
+            line.ink = kit::colour::text_secondary;
+            pieces.push_back(std::move(line));
+            from_y += step;
+        }
         button_at(
             reset_caption,
             controls::detail_reset,
             name_detail_reset,
             kit::ButtonStyle::quiet,
             width - reset_w,
-            y,
+            y + (foot_h - control_h) / 2,
             reset_w,
             changed
         );
-        y += control_h;
+        y += foot_h;
     }
     return pieces;
 }
@@ -1751,10 +1761,7 @@ void add_details(
             continue;
         }
         if (piece.kind == Piece::Kind::square) {
-            kit::KeycapLook cap;
-            cap.label = piece.text;
-            cap.tint = piece.tint;
-            kit::add_keycap(built.list, full, cap, kit::no_control, {});
+            add_area_mark(built, full, piece.text, piece.tint);
             continue;
         }
         if (piece.kind == Piece::Kind::chip) {
@@ -1802,28 +1809,18 @@ void add_details(
     }
     if (!scrolling)
         return;
-    const kit::Rect well{port.x + port.width + bar_gap, pane.y, well_width, pane.height};
-    const kit::Rect whole{0, 0, window.width, window.height};
-    if (!roomy(well) || !kit::wholly_in(well, whole))
-        return;
-    kit::ScrollArea area;
-    area.view = port;
-    area.well = well;
-    area.content_height = content_h;
-    area.limit = limit;
-    area.offset = offset;
-    kit::ScrollBarLook bar;
-    bar.thumb = area.thumb(metrics.least_thumb_height);
-    bar.hot = state.bar == ScreenState::Bar::details || hot(state, controls::details_bar);
-    add_item(built.list, kit::Role::scroll_bar, well).look = bar;
-    kit::Control control;
-    control.id = controls::details_bar;
-    control.rect = well;
-    control.enabled = true;
-    control.focusable = false;
-    control.name = std::string(name_details_bar);
-    control.kind = kit::ControlKind::scroll_bar;
-    built.rest.push_back(std::move(control));
+    add_bar_beside(
+        built,
+        state,
+        metrics,
+        window,
+        port,
+        content_h,
+        offset,
+        ScreenState::Bar::details,
+        controls::details_bar,
+        name_details_bar
+    );
 }
 
 /// Appends the footer band: the draft line and Undo on the left, then
@@ -5210,59 +5207,6 @@ int32_t add_scheme_bar(
     return top + row_h;
 }
 
-/// Drops a caption the key is too small to show, and cuts one that is too wide.
-///
-/// The lower half holds the caption and the category letter. Below two small
-/// lines that half meets the printed label, so the key shows its tint and
-/// letter alone. The card still names the action.
-///
-/// @param[in,out] look the picture
-/// @param fonts the fonts
-/// @param scale points per quarter unit, as add_keyboard will scale the picture
-void fit_key_captions(kit::KeyboardLook& look, const kit::Fonts& fonts, int32_t scale) {
-    if (scale < 1)
-        scale = 1;
-    int32_t inset = 0;
-    if (scale >= 8)
-        inset = 2;
-    else if (scale >= 4)
-        inset = 1;
-    const std::span<const kit::KeyPlace> places = kit::keyboard_places(look.shape);
-    for (kit::KeyboardKey& key : look.keys) {
-        if (key.cap.sub.empty())
-            continue;
-        const kit::KeyPlace* place = nullptr;
-        for (const kit::KeyPlace& candidate : places) {
-            if (candidate.code == key.code) {
-                place = &candidate;
-                break;
-            }
-        }
-        if (place == nullptr)
-            continue;
-        const int32_t raw_w = static_cast<int32_t>(place->w) * scale;
-        const int32_t raw_h = static_cast<int32_t>(place->h) * scale;
-        const int32_t inset_x = inset * 2 < raw_w ? inset : 0;
-        const int32_t inset_y = inset * 2 < raw_h ? inset : 0;
-        const int32_t width = raw_w - 2 * inset_x;
-        const int32_t height = raw_h - 2 * inset_y;
-        const bool letter = !key.cap.letter.empty() && width >= 12 && height >= 12;
-        const int32_t letter_side = letter ? std::min(int32_t{8}, std::min(width, height) / 2) : 0;
-        const int32_t tail = letter_side > 0 ? letter_side + 2 : 2;
-        const int32_t room = std::max(width - tail - 2, int32_t{0});
-        if (height < 24 || room < 8) {
-            key.cap.sub.clear();
-            continue;
-        }
-        if (kit::text_width(fonts, kit::FontRole::small, key.cap.sub) <= room)
-            continue;
-        std::string cut = kit::cut_to_width(fonts, kit::FontRole::small, key.cap.sub, room);
-        if (kit::text_width(fonts, kit::FontRole::small, cut) > room)
-            cut.clear();
-        key.cap.sub = std::move(cut);
-    }
-}
-
 /// Marks one key focused or hovered, adding it when the picture left it free.
 ///
 /// @param[in,out] look the picture
@@ -5286,14 +5230,210 @@ void mark_key(kit::KeyboardLook& look, const std::string& code, bool focused, bo
     look.keys.push_back(std::move(key));
 }
 
-/// Appends the keyboard view: the picture, or every key as a list, with Show
-/// as list, the legend and the note under it, and the inspector.
+/// One line of the inspector: where the key is read and what it does there.
+struct InspectorLine {
+    std::string where{}; ///< the place
+    std::string what{};  ///< the action, and its note
+    bool fixed{};        ///< the binding cannot be changed
+};
+
+/// Appends the inspector's lines, each one line high: the place, then what
+/// the key does there. Above Compact they fill two columns, the places of a
+/// column under one another; at Compact they follow each other on a line.
+/// "+n" at the end counts the ones there is no room for.
+///
+/// @param[in,out] built the layout
+/// @param editor the words
+/// @param fonts the fonts
+/// @param metrics the size class
+/// @param lines the lines
+/// @param area the room
+/// @param compact one after another rather than in columns
+void add_inspector_lines(
+    Built& built,
+    const Editor& editor,
+    const kit::Fonts& fonts,
+    const kit::Metrics& metrics,
+    const std::vector<InspectorLine>& lines,
+    const kit::Rect& area,
+    bool compact
+) {
+    const int32_t step = small_line_step(fonts, metrics);
+    const int32_t rows = area.height / step;
+    if (rows <= 0 || area.width <= 0 || lines.empty())
+        return;
+    const kit::Measure measure = [&](std::string_view text) {
+        return kit::text_width(fonts, kit::FontRole::small, text);
+    };
+    const int32_t part_gap = metrics.space * 2;
+    const auto put = [&](const InspectorLine& line, kit::Rect rect, int32_t where_w) {
+        add_line(
+            built,
+            fonts,
+            {rect.x, rect.y, where_w, rect.height},
+            line.where,
+            kit::FontRole::small,
+            kit::colour::text_tertiary
+        );
+        add_line(
+            built,
+            fonts,
+            {rect.x + where_w + part_gap, rect.y, rect.width - where_w - part_gap, rect.height},
+            line.what,
+            kit::FontRole::small,
+            line.fixed ? kit::colour::quiet : kit::colour::text
+        );
+    };
+    std::size_t placed = 0;
+    // Room for "+n" at the right of the last row.
+    const std::string most =
+        fill(show(editor.text(), words::more_chords), {{"n", std::to_string(lines.size())}});
+    const int32_t more_w = measure(most) + part_gap;
+    if (compact) {
+        int32_t x = area.x;
+        int32_t row = 0;
+        while (placed < lines.size()) {
+            const InspectorLine& line = lines[placed];
+            const int32_t where_w = measure(line.where);
+            const int32_t width = where_w + part_gap + measure(line.what);
+            const bool last = placed + 1 == lines.size();
+            const bool last_row = row + 1 == rows;
+            const int32_t right = area.x + area.width - (last_row && !last ? more_w : 0);
+            if (x > area.x && x + width > right) {
+                if (last_row)
+                    break;
+                x = area.x;
+                ++row;
+                continue;
+            }
+            const int32_t room = std::min(width, right - x);
+            const int32_t shown_where =
+                std::min(where_w, std::max(room / 2, room - width + where_w));
+            put(line, {x, area.y + row * step, room, step}, shown_where);
+            x += width + part_gap * 2;
+            ++placed;
+        }
+    } else {
+        // One column where every line has a row and two would cut one.
+        const int32_t column_gap = part_gap * 2;
+        const int32_t half = (area.width - column_gap) / 2;
+        int32_t widest = 0;
+        for (const InspectorLine& line : lines)
+            widest = std::max(widest, measure(line.where) + part_gap + measure(line.what));
+        const bool one = widest > half && static_cast<int32_t>(lines.size()) <= rows;
+        const int32_t columns = one ? 1 : 2;
+        const int32_t column_w = one ? area.width : half;
+        const auto room_for = static_cast<std::size_t>(rows * columns);
+        placed = std::min(lines.size(), room_for);
+        for (int32_t column = 0; column < columns; ++column) {
+            const auto from = static_cast<std::size_t>(column * rows);
+            const std::size_t to = std::min(from + static_cast<std::size_t>(rows), placed);
+            int32_t where_w = 0;
+            int32_t what_w = 0;
+            for (std::size_t index = from; index < to; ++index) {
+                where_w = std::max(where_w, measure(lines[index].where));
+                what_w = std::max(what_w, measure(lines[index].what));
+            }
+            // Where a column cannot hold both parts, the place gives way
+            // down to half of it.
+            where_w = std::min(where_w, std::max(column_w - part_gap - what_w, column_w / 2));
+            for (std::size_t index = from; index < to; ++index) {
+                const auto row = static_cast<int32_t>(index - from);
+                int32_t width = column_w;
+                if (placed < lines.size() && index + 1 == placed)
+                    width -= more_w;
+                put(lines[index],
+                    {area.x + column * (column_w + column_gap), area.y + row * step, width, step},
+                    where_w);
+            }
+        }
+    }
+    if (placed >= lines.size())
+        return;
+    const std::string more = fill(
+        show(editor.text(), words::more_chords), {{"n", std::to_string(lines.size() - placed)}}
+    );
+    add_line(
+        built,
+        fonts,
+        {area.x + area.width - measure(more), area.y + (rows - 1) * step, measure(more), step},
+        more,
+        kit::FontRole::small,
+        kit::colour::hint
+    );
+}
+
+/// One entry of the keyboard's legend, and where it stands in it.
+struct LegendEntry {
+    kit::KeyTint tint{kit::KeyTint::none}; ///< the keys' tint; none is a free key
+    std::string letter{};                  ///< the category's letter
+    std::string title{};                   ///< what the tint means
+    int32_t x{};                           ///< its left, from the legend's
+    int32_t row{};                         ///< its row, from 0
+    int32_t width{};                       ///< its width
+};
+
+/// The side of a legend entry's key, in points.
+constexpr int32_t legend_mark = 16;
+
+/// The keyboard's legend, laid in a width: each tint's key and its area, and
+/// a free key.
+///
+/// @param editor the words
+/// @param fonts the fonts
+/// @param metrics the size class
+/// @param width the legend's width
+/// @return the entries
+std::vector<LegendEntry> plan_legend(
+    const Editor& editor, const kit::Fonts& fonts, const kit::Metrics& metrics, int32_t width
+) {
+    struct Meaning {
+        kit::KeyTint tint{};
+        std::string_view letter{};
+        std::string_view title{};
+    };
+
+    static constexpr Meaning meanings[] = {
+        {kit::KeyTint::orders, words::letter_orders, words::area_orders},
+        {kit::KeyTint::selection, words::letter_selection, words::area_selection},
+        {kit::KeyTint::groups, words::letter_groups, words::area_groups},
+        {kit::KeyTint::camera, words::letter_camera, words::area_camera},
+        {kit::KeyTint::building, words::letter_building, words::area_building},
+        {kit::KeyTint::game, words::letter_game, words::legend_game_window},
+        {kit::KeyTint::chat, words::letter_chat, words::area_chat},
+        {kit::KeyTint::hacks, words::letter_hacks, words::legend_hacks},
+        {kit::KeyTint::none, {}, words::free_role},
+    };
+    std::vector<LegendEntry> entries;
+    int32_t x = 0;
+    int32_t row = 0;
+    for (const Meaning& meaning : meanings) {
+        LegendEntry entry;
+        entry.tint = meaning.tint;
+        if (!meaning.letter.empty())
+            entry.letter = show(editor.text(), meaning.letter);
+        entry.title = show(editor.text(), meaning.title);
+        entry.width = legend_mark + 5 + kit::text_width(fonts, kit::FontRole::small, entry.title);
+        if (x > 0 && x + entry.width > width) {
+            x = 0;
+            ++row;
+        }
+        entry.x = x;
+        entry.row = row;
+        x += entry.width + metrics.space * 2;
+        entries.push_back(std::move(entry));
+    }
+    return entries;
+}
+
+/// Appends the keyboard view: the picture, as wide as the page, or every key
+/// as a list; under it Show as list and the legend; and under those the
+/// inspector, as wide as the page too.
 ///
 /// Keycaps show their legends and their category's tint; what a key does is
-/// the inspector's. At Regular and Large the inspector is a column at the
-/// right. At Compact the picture may be wider than the well: it scrolls, and
-/// the inspector sits under it. A press on a key only inspects it; the
-/// inspector's buttons open the capture.
+/// the inspector's. At Compact the inspector's buttons take the legend's
+/// place, and a picture wider than its well scrolls. A press on a key only
+/// inspects it; the inspector's buttons open the capture.
 ///
 /// @param[in,out] built the layout
 /// @param editor the bindings
@@ -5301,7 +5441,7 @@ void mark_key(kit::KeyboardLook& look, const std::string& code, bool focused, bo
 /// @param fonts the fonts
 /// @param metrics the size class
 /// @param body the room under the bars
-/// @param compact Compact may scroll a picture wider than the well
+/// @param compact Compact's shorter inspector
 void add_keyboard_body(
     Built& built,
     const Editor& editor,
@@ -5313,8 +5453,8 @@ void add_keyboard_body(
 ) {
     if (!roomy(body))
         return;
-    const int32_t gap = std::max(metrics.space * 2, int32_t{2});
-    const int32_t line_h = metrics.small_line;
+    const int32_t gap = metrics.space;
+    const int32_t line_h = small_line_step(fonts, metrics);
     KeyboardViewInputs inputs;
     inputs.shape = state.shape;
     inputs.shape_from_system = state.shape_from_system;
@@ -5353,103 +5493,29 @@ void add_keyboard_body(
         return std::string(code);
     };
 
-    // The inspector's column, and the picture's.
-    const bool beside = !compact && body.width >= 480;
-    const int32_t inspector_w =
-        beside ? std::clamp(body.width * 3 / 10, int32_t{200}, int32_t{260}) : body.width;
-    const int32_t column_w =
-        beside ? std::max(body.width - inspector_w - gap, int32_t{1}) : body.width;
-    const kit::Measure measure = [&](std::string_view words_measured) {
-        return kit::text_width(fonts, kit::FontRole::small, words_measured);
-    };
+    // Show as list, and the legend at its right.
+    const std::string list_caption =
+        show(editor.text(), state.keys_as_list ? words::show_keyboard : words::show_as_list);
+    const int32_t button_h = metrics.control_height;
+    const int32_t button_w = std::min(button_width(fonts, metrics, list_caption), body.width);
+    const int32_t legend_x = body.x + button_w + metrics.space * 2;
+    std::vector<LegendEntry> legend;
+    if (!compact)
+        legend = plan_legend(editor, fonts, metrics, body.x + body.width - legend_x);
+    const int32_t legend_step = std::max(line_h, legend_mark) + 3;
+    const int32_t legend_h = legend.empty() ? 0 : (legend.back().row + 1) * legend_step;
+    const int32_t strip_h = std::max(button_h, legend_h);
 
-    // The legend: each tint's square and letter, then its area.
-    struct Swatch {
-        kit::KeyTint tint{kit::KeyTint::none};
-        std::string letter{};
-        std::string title{};
-        int32_t x{};
-        int32_t row{};
-        int32_t width{};
-    };
-
-    std::vector<Swatch> swatches;
-    {
-        const kit::KeyTint tints[] = {
-            kit::KeyTint::orders,
-            kit::KeyTint::selection,
-            kit::KeyTint::groups,
-            kit::KeyTint::camera,
-            kit::KeyTint::building,
-            kit::KeyTint::game,
-            kit::KeyTint::chat,
-            kit::KeyTint::hacks,
-            kit::KeyTint::mod,
-        };
-        const std::string_view letters[] = {
-            words::letter_orders,
-            words::letter_selection,
-            words::letter_groups,
-            words::letter_camera,
-            words::letter_building,
-            words::letter_game,
-            words::letter_chat,
-            words::letter_hacks,
-            words::letter_mod,
-        };
-        const std::string_view titles[] = {
-            words::area_orders,
-            words::area_selection,
-            words::area_groups,
-            words::area_camera,
-            words::area_building,
-            words::legend_game_window,
-            words::area_chat,
-            words::legend_hacks,
-            words::legend_data,
-        };
-        int32_t x = 0;
-        int32_t row = 0;
-        for (std::size_t index = 0; index < std::size(tints); ++index) {
-            Swatch one;
-            one.tint = tints[index];
-            one.letter = show(editor.text(), letters[index]);
-            one.title = show(editor.text(), titles[index]);
-            one.width = 12 + 4 + kit::text_width(fonts, kit::FontRole::small, one.title);
-            if (x > 0 && x + one.width > column_w) {
-                x = 0;
-                ++row;
-            }
-            one.x = x;
-            one.row = row;
-            x += one.width + metrics.space * 3;
-            swatches.push_back(std::move(one));
-        }
-    }
-    const int32_t legend_lines = swatches.empty() ? 0 : swatches.back().row + 1;
-    const std::vector<std::string> legend_rows(static_cast<std::size_t>(legend_lines));
-    const std::vector<std::string> note_rows = kit::wrap(
-        show(editor.text(), words::grey_keys_free), std::max(column_w, int32_t{1}), measure
-    );
-    const int32_t button_row = metrics.control_height;
-    int32_t under = button_row;
-    if (beside)
-        under += gap + static_cast<int32_t>(legend_rows.size() + note_rows.size()) * line_h;
-    // At Compact the inspector shares the column under the picture.
-    const int32_t inspector_least = compact ? line_h * 2 : 0;
-    int32_t room_h = body.height - under - gap - (beside ? 0 : inspector_least + gap);
-    if (room_h < 25)
-        room_h = std::max(body.height - button_row - gap, int32_t{25});
-    const int32_t scale_h = std::max(room_h / 25, int32_t{1});
-    const int32_t scale_w = std::max(column_w / 91, int32_t{1});
-    int32_t scale = std::min(scale_h, scale_w);
-    if (compact && scale_h >= 4)
-        scale = std::min(scale_h, int32_t{5});
-    if (scale < 1)
-        scale = 1;
-    fit_key_captions(look, fonts, scale);
-    const int32_t pic_w = 91 * scale;
-    const int32_t pic_h = 25 * scale;
+    // The picture is as large as the page's width and the parts under it
+    // allow. The least the inspector takes is its buttons and two lines
+    // above Compact, and one line at Compact.
+    const int32_t pad = metrics.space;
+    const int32_t inspector_least = compact ? line_h + pad : pad * 3 + button_h + line_h * 2;
+    const kit::Point board = kit::keyboard_size();
+    const int32_t by_height = (body.height - gap - strip_h - gap - inspector_least) / board.y;
+    const int32_t scale = std::max(std::min(by_height, body.width / board.x), int32_t{1});
+    const int32_t pic_w = board.x * scale;
+    const int32_t pic_h = board.y * scale;
     int32_t y = body.y;
 
     if (state.keys_as_list) {
@@ -5464,23 +5530,28 @@ void add_keyboard_body(
                 rows.push_back(std::move(row));
             }
         }
-        const int32_t list_h = std::max(pic_h, room_h);
-        const kit::Rect port{body.x, y, column_w, list_h};
+        // The list ends on a whole line.
+        const int32_t inner = std::max(pic_h - metrics.space * 2, line_h);
+        const int32_t view_h = inner - inner % line_h;
+        const int32_t list_h = view_h + metrics.space * 2;
+        const kit::Rect port{body.x, y, body.width, list_h};
         add_item(built.list, kit::Role::fill, port).colour = kit::colour::list;
-        const int32_t content_h = static_cast<int32_t>(rows.size()) * line_h + metrics.space * 2;
-        const int32_t offset =
-            std::clamp(state.key_list_scroll, int32_t{0}, std::max(content_h - list_h, int32_t{0}));
-        int32_t row_y = y + metrics.space - offset;
+        const int32_t content_h = static_cast<int32_t>(rows.size()) * line_h;
+        int32_t offset =
+            std::clamp(state.key_list_scroll, int32_t{0}, std::max(content_h - view_h, int32_t{0}));
+        offset -= offset % line_h;
+        const int32_t view_y = y + metrics.space;
+        int32_t row_y = view_y - offset;
         std::string reading;
         for (const std::string& row : rows) {
             if (!reading.empty())
                 reading += '\n';
             reading += row;
-            if (row_y >= y && row_y + line_h <= y + list_h)
+            if (row_y >= view_y && row_y + line_h <= view_y + view_h)
                 add_line(
                     built,
                     fonts,
-                    {body.x + metrics.space * 2, row_y, column_w - metrics.space * 4, line_h},
+                    {body.x + metrics.space * 2, row_y, body.width - metrics.space * 4, line_h},
                     row,
                     kit::FontRole::small,
                     kit::colour::text
@@ -5497,16 +5568,33 @@ void add_keyboard_body(
         control.text = std::move(reading);
         built.rest.push_back(std::move(control));
         built.tabs.push_back(controls::key_list);
-        y += list_h + gap;
+        if (content_h > view_h) {
+            const int32_t bar_w = metrics.scroll_thumb_width + 2;
+            kit::ScrollArea scroll;
+            scroll.view = {port.x, view_y, port.width - bar_w, view_h};
+            scroll.well = {port.x + port.width - bar_w, view_y, bar_w, view_h};
+            scroll.content_height = content_h;
+            scroll.limit = content_h - view_h;
+            scroll.offset = offset;
+            add_pane_bar(
+                built,
+                state,
+                metrics,
+                scroll,
+                ScreenState::Bar::keys,
+                controls::key_list_bar,
+                name_key_list_bar
+            );
+            // The bar takes a press before the list it stands in.
+            std::swap(built.rest[built.rest.size() - 1], built.rest[built.rest.size() - 2]);
+        }
+        y += pic_h + gap;
     } else {
-        int32_t scroll = state.keyboard_scroll;
-        if (scroll < 0)
-            scroll = 0;
-        const int32_t max_scroll = std::max(pic_w - column_w, int32_t{0});
-        if (scroll > max_scroll)
-            scroll = max_scroll;
-        const kit::Rect picture{body.x - scroll, y, pic_w, pic_h};
-        const kit::Rect well{body.x, y, column_w, pic_h};
+        const int32_t max_scroll = std::max(pic_w - body.width, int32_t{0});
+        const int32_t scroll = std::clamp(state.keyboard_scroll, int32_t{0}, max_scroll);
+        const int32_t inset = std::max(body.width - pic_w, int32_t{0}) / 2;
+        const kit::Rect picture{body.x + inset - scroll, y, pic_w, pic_h};
+        const kit::Rect well{body.x, y, body.width, pic_h};
         kit::ControlId focus_id = kit::no_control;
         const std::span<const kit::KeyPlace> places = kit::keyboard_places(state.shape);
         for (std::size_t index = 0; index < places.size(); ++index) {
@@ -5537,9 +5625,22 @@ void add_keyboard_body(
     std::string title;
     if (state.layer != 0)
         title = layer_name(editor, state.layer) + " + " + key_label;
+    const std::string named_key = title.empty() ? key_label : title;
     const std::vector<CardLine> lines = key_card(editor, shown, state.layer);
-    std::string reading = title.empty() ? key_label : title;
-    // The buttons sit at the inspector's foot.
+    std::string reading = named_key;
+    std::vector<InspectorLine> said;
+    for (const CardLine& line : lines) {
+        InspectorLine one;
+        one.where = line.context;
+        one.what = line.action;
+        if (!line.note.empty())
+            one.what += (one.what.empty() ? "" : " · ") + line.note;
+        one.fixed = line.fixed;
+        reading += '\n' + one.where;
+        if (!one.what.empty())
+            reading += " · " + one.what;
+        said.push_back(std::move(one));
+    }
     const std::string face = [&]() -> std::string {
         const std::string playing = show(editor.text(), words::card_while_playing);
         for (const CardLine& line : lines) {
@@ -5578,268 +5679,147 @@ void add_keyboard_body(
             buttons.push_back(std::move(use));
         }
     }
-    // Show as list, then the legend and the note.
-    {
-        const std::string caption =
-            show(editor.text(), state.keys_as_list ? words::show_keyboard : words::show_as_list);
-        const int32_t width = std::min(button_width(fonts, metrics, caption), column_w);
+    // Places the buttons against the right of a row, as wide as their words
+    // where the row holds them, and equal shares of it where it does not.
+    // Returns the row's left that stays free.
+    const auto place_buttons = [&](int32_t left, int32_t right, int32_t top) {
+        const auto count = static_cast<int32_t>(buttons.size());
+        if (count == 0)
+            return right;
+        int32_t wanted = metrics.button_gap * (count - 1);
+        for (const PromptButton& one : buttons)
+            wanted += button_width(fonts, metrics, one.caption);
+        const int32_t share = (right - left - metrics.button_gap * (count - 1)) / count;
+        int32_t x = wanted <= right - left ? right - wanted : left;
+        const int32_t start = x;
+        for (const PromptButton& one : buttons) {
+            const int32_t natural = button_width(fonts, metrics, one.caption);
+            const int32_t width = wanted <= right - left ? natural : share;
+            if (width <= 8)
+                break;
+            kit::ButtonLook button;
+            button.caption = kit::cut_to_width(
+                fonts, kit::FontRole::small, one.caption, std::max(width - 8, int32_t{1})
+            );
+            button.style = one.quiet ? kit::ButtonStyle::quiet : kit::ButtonStyle::plain;
+            button.enabled = one.enabled;
+            button.hovered = hot(state, one.id);
+            button.held = held(state, one.id);
+            place_button(built, {x, top, width, button_h}, button, one.id, one.name, true);
+            x += width + metrics.button_gap;
+        }
+        return start;
+    };
+
+    // Show as list, then the legend; Compact keeps the inspector's buttons,
+    // or a line that asks for a key, in the legend's place.
+    const int32_t foot = body.y + body.height;
+    if (y + button_h <= foot) {
         kit::ButtonLook button;
-        button.caption = kit::cut_to_width(fonts, kit::FontRole::small, caption, width);
+        button.caption = kit::cut_to_width(fonts, kit::FontRole::small, list_caption, button_w);
         button.style = kit::ButtonStyle::plain;
         button.hovered = hot(state, controls::show_as_list);
         button.held = held(state, controls::show_as_list);
-        if (y + button_row <= body.y + body.height)
-            place_button(
-                built,
-                {body.x, y, width, button_row},
-                button,
-                controls::show_as_list,
-                std::string(name_show_as_list),
-                true
-            );
-        // Compact keeps the inspector's buttons beside it, or a note when the
-        // key has none.
-        if (!beside) {
-            int32_t right = body.x + column_w;
-            const int32_t least = body.x + width + gap;
-            for (auto one = buttons.rbegin(); one != buttons.rend(); ++one) {
-                const int32_t button_w = button_width(fonts, metrics, one->caption);
-                if (right - button_w < least)
-                    break;
-                kit::ButtonLook look_of;
-                look_of.caption = one->caption;
-                look_of.style = one->quiet ? kit::ButtonStyle::quiet : kit::ButtonStyle::plain;
-                look_of.enabled = one->enabled;
-                look_of.hovered = hot(state, one->id);
-                look_of.held = held(state, one->id);
-                place_button(
-                    built,
-                    {right - button_w, y, button_w, button_row},
-                    look_of,
-                    one->id,
-                    one->name,
-                    true
-                );
-                right -= button_w + gap;
-            }
-            if (buttons.empty() && column_w - width - gap > 24)
+        place_button(
+            built,
+            {body.x, y + (strip_h - button_h) / 2, button_w, button_h},
+            button,
+            controls::show_as_list,
+            std::string(name_show_as_list),
+            true
+        );
+        if (compact) {
+            const int32_t left = body.x + button_w + metrics.button_gap;
+            if (!buttons.empty())
+                static_cast<void>(place_buttons(left, body.x + body.width, y));
+            else if (body.x + body.width - legend_x > 24)
                 add_line(
                     built,
                     fonts,
-                    {least, y, column_w - width - gap, button_row},
+                    {legend_x, y, body.x + body.width - legend_x, button_h},
                     show(editor.text(), words::select_a_key),
                     kit::FontRole::small,
                     kit::colour::quiet
                 );
-            buttons.clear();
-        }
-        y += button_row + gap;
-    }
-    if (beside) {
-        const int32_t legend_top = y;
-        for (const Swatch& one : swatches) {
-            const int32_t row_y = legend_top + one.row * line_h;
-            if (row_y + line_h > body.y + body.height)
-                break;
-            kit::KeycapLook square;
-            square.label = one.letter;
-            square.tint = one.tint;
-            square.small = true;
-            kit::add_keycap(
-                built.list,
-                {body.x + one.x, row_y + std::max((line_h - 12) / 2, int32_t{0}), 12, 12},
-                square,
-                kit::no_control,
-                {}
-            );
-            add_line(
-                built,
-                fonts,
-                {body.x + one.x + 16, row_y, one.width - 16, line_h},
-                one.title,
-                kit::FontRole::small,
-                kit::colour::hint
-            );
-        }
-        y = legend_top + static_cast<int32_t>(legend_rows.size()) * line_h + metrics.space;
-        for (const std::string& wrapped : note_rows) {
-            if (y + line_h > body.y + body.height)
-                break;
-            add_line(
-                built,
-                fonts,
-                {body.x, y, column_w, line_h},
-                wrapped,
-                kit::FontRole::small,
-                kit::colour::quiet
-            );
-            y += line_h;
         }
     }
+    const int32_t legend_y = y + (strip_h - legend_h) / 2;
+    for (const LegendEntry& entry : legend) {
+        const int32_t row_y = legend_y + entry.row * legend_step;
+        if (row_y + legend_step > foot)
+            break;
+        const kit::Rect mark{
+            legend_x + entry.x, row_y + (legend_step - legend_mark) / 2, legend_mark, legend_mark
+        };
+        if (entry.tint == kit::KeyTint::none)
+            // A free key is drawn as the picture draws one.
+            kit::add_keycap(built.list, mark, kit::KeycapLook{}, kit::no_control, {});
+        else
+            add_area_mark(built, mark, entry.letter, entry.tint);
+        add_line(
+            built,
+            fonts,
+            {mark.x + legend_mark + 5, row_y, entry.width - legend_mark - 5, legend_step},
+            entry.title,
+            kit::FontRole::small,
+            kit::colour::hint
+        );
+    }
+    y += strip_h + gap;
 
-    // The inspector: the key, everything it does in each place, and the
-    // buttons that open the capture.
-    const kit::Rect pane =
-        beside ? kit::Rect{body.x + column_w + gap, body.y, inspector_w, body.height}
-               : kit::Rect{body.x, y, body.width, body.y + body.height - y};
+    // The inspector: the key, what it does in each place, and above Compact
+    // the buttons that open the capture.
+    const kit::Rect pane{body.x, y, body.width, foot - (compact ? 0 : gap) - y};
     if (!roomy(pane))
         return;
     add_item(built.list, kit::Role::fill, pane).colour = kit::colour::list;
-    const int32_t pad = metrics.space * 2;
-    const int32_t inner_w = std::max(pane.width - pad * 2, int32_t{1});
-    const int32_t bottom = pane.y + pane.height - pad;
-    int32_t at = pane.y + pad;
-    const int32_t buttons_h =
-        static_cast<int32_t>(buttons.size()) * (metrics.control_height + metrics.space);
-    const int32_t lines_stop = bottom - buttons_h;
-    const int32_t cap_side = std::min(metrics.control_height + 6, int32_t{44});
-    if (beside && at + cap_side <= lines_stop) {
-        kit::KeycapLook cap;
-        cap.label = key_label;
-        cap.modifier = key_label.size() > 1;
-        kit::KeycapLook measured = cap;
-        const int32_t cap_w =
-            std::min(std::max(kit::keycap_width(fonts, measured), cap_side), inner_w / 2);
-        kit::add_keycap(built.list, {pane.x + pad, at, cap_w, cap_side}, cap, kit::no_control, {});
-        if (!title.empty())
-            add_line(
-                built,
-                fonts,
-                {pane.x + pad + cap_w + pad, at, inner_w - cap_w - pad, cap_side},
-                title,
-                kit::FontRole::regular,
-                kit::colour::text
-            );
-        at += cap_side + pad;
+    const int32_t left = pane.x + pad;
+    const int32_t right = pane.x + pane.width - pad;
+    const int32_t bottom = pane.y + pane.height - pad / 2;
+    int32_t at = pane.y + pad / 2;
+    if (!compact) {
+        at = pane.y + pad;
+        if (at + button_h <= bottom) {
+            kit::KeycapLook cap;
+            cap.label = key_label;
+            cap.modifier = key_label.size() > 1;
+            const int32_t cap_w = std::max(kit::keycap_width(fonts, cap), button_h);
+            const int32_t heading_x = left + cap_w + pad;
+            const int32_t free_right =
+                place_buttons(std::min(heading_x, right), right, at) - metrics.space;
+            kit::add_keycap(built.list, {left, at, cap_w, button_h}, cap, kit::no_control, {});
+            if (free_right > heading_x + 24)
+                add_line(
+                    built,
+                    fonts,
+                    {heading_x, at, free_right - heading_x, button_h},
+                    fill(show(editor.text(), words::what_key_does), {{"key", named_key}}),
+                    kit::FontRole::regular,
+                    kit::colour::text
+                );
+            at += button_h + pad;
+        }
     }
-    if (at + line_h <= lines_stop) {
+    const kit::Rect room{left, at, right - left, std::max(bottom - at, int32_t{0})};
+    if (said.empty() && room.height >= line_h)
         add_line(
             built,
             fonts,
-            {pane.x + pad, at, inner_w, line_h},
-            fill(show(editor.text(), words::what_key_does), {{"key", key_label}}),
-            kit::FontRole::small,
-            kit::colour::quiet
-        );
-        at += line_h + metrics.space;
-    }
-    if (lines.empty() && at + line_h <= lines_stop) {
-        add_line(
-            built,
-            fonts,
-            {pane.x + pad, at, inner_w, line_h},
+            {room.x, room.y, room.width, line_h},
             show(editor.text(), words::does_nothing),
             kit::FontRole::small,
             kit::colour::quiet
         );
-        at += line_h;
-    }
-    for (const CardLine& line : lines) {
-        std::string row = line.context;
-        if (!line.action.empty())
-            row += " · " + line.action;
-        if (!line.note.empty())
-            row += " · " + line.note;
-        reading += '\n';
-        reading += row;
-        if (!beside) {
-            // Compact's inspector is one line a place.
-            if (at + line_h <= lines_stop)
-                add_line(
-                    built,
-                    fonts,
-                    {pane.x + pad, at, inner_w, line_h},
-                    row,
-                    kit::FontRole::small,
-                    line.fixed ? kit::colour::quiet : kit::colour::text
-                );
-            at += line_h;
-            continue;
-        }
-        // The place and what the key does there each wrap onto a second line
-        // rather than being cut.
-        const int32_t text_w = std::max(inner_w - pad * 2, int32_t{1});
-        const kit::Measure small_measure = [&](std::string_view words_measured) {
-            return kit::text_width(fonts, kit::FontRole::small, words_measured);
-        };
-        const auto two_lines = [&](const std::string& words) {
-            if (small_measure(words) <= text_w)
-                return std::vector<std::string>{words};
-            std::vector<std::string> broken = kit::wrap(words, text_w, small_measure);
-            if (broken.empty())
-                broken.emplace_back();
-            for (std::size_t rest = 2; rest < broken.size(); ++rest)
-                broken[1] += " " + broken[rest];
-            if (broken.size() > 2)
-                broken.resize(2);
-            return broken;
-        };
-        std::string what = line.action;
-        if (!line.note.empty())
-            what += "  " + line.note;
-        const std::vector<std::string> where_lines = two_lines(line.context);
-        const std::vector<std::string> what_lines = two_lines(what);
-        const int32_t box_h =
-            line_h * static_cast<int32_t>(where_lines.size() + what_lines.size()) +
-            metrics.space * 2;
-        if (at + box_h > lines_stop)
-            continue;
-        add_item(built.list, kit::Role::fill, {pane.x + pad, at, inner_w, box_h}).colour =
-            kit::colour::panel;
-        int32_t text_y = at + metrics.space;
-        for (const std::string& piece : where_lines) {
-            add_line(
-                built,
-                fonts,
-                {pane.x + pad * 2, text_y, text_w, line_h},
-                piece,
-                kit::FontRole::small,
-                kit::colour::text_tertiary
-            );
-            text_y += line_h;
-        }
-        for (const std::string& piece : what_lines) {
-            add_line(
-                built,
-                fonts,
-                {pane.x + pad * 2, text_y, text_w, line_h},
-                piece,
-                kit::FontRole::small,
-                line.fixed ? kit::colour::quiet : kit::colour::text
-            );
-            text_y += line_h;
-        }
-        at += box_h + metrics.space;
-    }
+    add_inspector_lines(built, editor, fonts, metrics, said, room, compact);
     kit::Control control;
     control.id = controls::key_card;
-    control.rect = {pane.x, pane.y, pane.width, std::clamp(at - pane.y, int32_t{1}, pane.height)};
+    control.rect = pane;
     control.enabled = true;
     control.focusable = false;
     control.name = std::string(name_key_card);
     control.kind = kit::ControlKind::area;
     control.text = std::move(reading);
     built.rest.push_back(std::move(control));
-    int32_t button_y = bottom - buttons_h + metrics.space;
-    for (const PromptButton& one : buttons) {
-        if (button_y < at || button_y + metrics.control_height > bottom)
-            break;
-        kit::ButtonLook button;
-        button.caption = kit::cut_to_width(fonts, kit::FontRole::small, one.caption, inner_w);
-        button.style = one.quiet ? kit::ButtonStyle::quiet : kit::ButtonStyle::plain;
-        button.enabled = one.enabled;
-        button.hovered = hot(state, one.id);
-        button.held = held(state, one.id);
-        place_button(
-            built,
-            {pane.x + pad, button_y, inner_w, metrics.control_height},
-            button,
-            one.id,
-            one.name,
-            true
-        );
-        button_y += metrics.control_height + metrics.space;
-    }
 }
 
 /// Which look a mouse control hovers. The wheel is one control and two looks.
@@ -5863,7 +5843,10 @@ int mouse_look_index(int index) noexcept {
 std::string mouse_row_chord(const Editor& editor, const RoleLine& row) {
     if (!row.has_chord)
         return row.button;
-    return keys::display_text(row.chord, editor.keyboard(), editor.platform());
+    // The role's own words say a double click or a hold.
+    keys::Chord chord = row.chord;
+    chord.gesture = keys::Gesture::press;
+    return keys::display_text(chord, editor.keyboard(), editor.platform());
 }
 
 /// The roles a button's callout shows: every role, or its one name.
@@ -6020,12 +6003,163 @@ kit::Colour callout_ink(const kit::KeycapLook& cap) noexcept {
     return kit::colour::hint;
 }
 
+/// Appends the table of the mouse's roles: each place's heading and its
+/// roles, the role at the left and its chord at the right, in rows as high
+/// as the Commands page's. It ends on a whole row and scrolls when it has
+/// more.
+///
+/// @param[in,out] built the layout
+/// @param editor the scheme and the words
+/// @param state the scroll and the pointer
+/// @param fonts the fonts
+/// @param metrics the size class
+/// @param row_h a row's height
+/// @param column the table's column
+void add_mouse_table(
+    Built& built,
+    const Editor& editor,
+    const ScreenState& state,
+    const kit::Fonts& fonts,
+    const kit::Metrics& metrics,
+    int32_t row_h,
+    const kit::Rect& column
+) {
+    if (column.width <= 0 || column.height < row_h)
+        return;
+    const std::vector<RoleLine> roles = mouse_table(editor, editor.scheme());
+
+    /// One row: a place's heading, or a role.
+    struct TableRow {
+        const RoleLine* line{}; ///< the role, or the first of the heading's
+        bool heading{};         ///< the place's heading
+        int32_t index{};        ///< the role's place in the table, from 0
+        int32_t number{};       ///< the role's number in its place, from 1
+    };
+
+    std::vector<TableRow> rows;
+    for (std::size_t index = 0; index < roles.size(); ++index) {
+        const RoleLine& line = roles[index];
+        const bool first = index == 0 || roles[index - 1].place_id != line.place_id;
+        if (first)
+            rows.push_back({&line, true, 0, 0});
+        const int32_t number = first ? 1 : rows.back().number + 1;
+        rows.push_back({&line, false, static_cast<int32_t>(index), number});
+    }
+    const kit::Rect pane = whole_rows(column, row_h);
+    const auto count = static_cast<int32_t>(rows.size());
+    const int32_t shown = std::min(pane.height / row_h, count);
+    const int32_t limit = (count - shown) * row_h;
+    const int32_t first = std::clamp(state.mouse_scroll, int32_t{0}, limit) / row_h;
+    const int32_t bar_w = metrics.scroll_thumb_width + 2;
+    const int32_t width =
+        limit > 0 ? std::max(pane.width - bar_w - metrics.button_gap, int32_t{1}) : pane.width;
+    for (int32_t place = 0; place < shown; ++place) {
+        const TableRow& row = rows[static_cast<std::size_t>(first + place)];
+        const RoleLine& line = *row.line;
+        const kit::Rect rect{pane.x, pane.y + place * row_h, width, row_h};
+        if (row.heading) {
+            kit::HeadingLook heading;
+            heading.text = kit::cut_to_width(fonts, kit::FontRole::small, line.place, width);
+            add_item(built.list, kit::Role::heading, rect).look = std::move(heading);
+            continue;
+        }
+        const kit::ControlId id = controls::mouse_table_first + row.index;
+        int32_t right = rect.x + rect.width - metrics.list_row_inset;
+        std::optional<kit::ChordChipLook> chip;
+        int32_t chip_w = 0;
+        if (line.has_chord) {
+            // The role's own words say a double click or a hold.
+            keys::Chord chord = line.chord;
+            chord.gesture = keys::Gesture::press;
+            chip = chip_of(editor, chord, line.mark);
+            chip_w = std::min(kit::chord_chip_width(fonts, *chip), rect.width * 2 / 3);
+            right -= chip_w + metrics.list_row_gap;
+        }
+        const int32_t text_x = rect.x + metrics.list_row_inset;
+        const int32_t room = std::max(right - text_x, int32_t{1});
+        const bool regular =
+            !line.free && kit::text_width(fonts, kit::FontRole::regular, line.role) <= room;
+        kit::ListRowLook look;
+        look.show_badge = false;
+        look.hovered = hot(state, id);
+        const std::size_t before = built.list.controls.size();
+        kit::add_list_row(
+            built.list,
+            rect,
+            look,
+            id,
+            std::string(name_mouse_table_prefix) + line.place_id + "." + std::to_string(row.number)
+        );
+        steal(built.list, built.rest, before);
+        // The control names the chord as well, so a row reads as
+        // "Alt+Left button · Orbit camera".
+        built.rest.back().text =
+            line.free ? line.role : mouse_row_chord(editor, line) + " · " + line.role;
+        built.rest.back().focusable = false;
+        kit::Colour ink = line.free ? kit::colour::quiet : kit::colour::text;
+        if (line.mark == kit::KeyMark::clash)
+            ink = kit::colour::danger;
+        else if (line.mark == kit::KeyMark::changed)
+            ink = kit::colour::accent;
+        add_line(
+            built,
+            fonts,
+            {text_x, rect.y, room, rect.height},
+            line.role,
+            regular ? kit::FontRole::regular : kit::FontRole::small,
+            ink
+        );
+        if (chip) {
+            constexpr int32_t chip_most = 24;
+            const int32_t chip_h = std::clamp(row_h - 4, int32_t{1}, chip_most);
+            kit::add_chord_chip(
+                built.list,
+                {rect.x + rect.width - metrics.list_row_inset - chip_w,
+                 rect.y + (row_h - chip_h) / 2,
+                 chip_w,
+                 chip_h},
+                *chip,
+                kit::no_control,
+                {}
+            );
+        }
+    }
+    if (limit <= 0)
+        return;
+    kit::ScrollArea scroll;
+    scroll.view = {pane.x, pane.y, width, pane.height};
+    scroll.well = {pane.x + pane.width - bar_w, pane.y, bar_w, pane.height};
+    scroll.content_height = count * row_h;
+    scroll.limit = limit;
+    scroll.offset = first * row_h;
+    add_pane_bar(
+        built,
+        state,
+        metrics,
+        scroll,
+        ScreenState::Bar::mouse,
+        controls::mouse_table_bar,
+        name_mouse_table_bar
+    );
+    // Tab reaches the table where it scrolls; the arrows then move it.
+    kit::Control control;
+    control.id = controls::mouse_table;
+    control.rect = scroll.view;
+    control.enabled = true;
+    control.focusable = true;
+    control.name = std::string(name_mouse_table);
+    control.kind = kit::ControlKind::list;
+    control.label = show(editor.text(), words::view_mouse);
+    built.rest.push_back(std::move(control));
+    built.tabs.push_back(controls::mouse_table);
+}
+
 /// Appends the mouse, the table of roles and the note under them.
 ///
 /// At Regular and Large the mouse is large on the left, with a callout by
-/// each button, and the table on the right is a chord and its role grouped
-/// by place. At Compact the roles stay in a list. A button too small for a
-/// name shows its tint and letter: the callout or the list names the role.
+/// each button, and the table on the right. At Compact the table stands
+/// beside a small mouse. The picture shows a button's tint and mark: the
+/// callout or the table names its roles.
 ///
 /// @param[in,out] built the layout
 /// @param editor the scheme
@@ -6033,7 +6167,7 @@ kit::Colour callout_ink(const kit::KeycapLook& cap) noexcept {
 /// @param fonts the fonts
 /// @param metrics the size class
 /// @param body the room under the bars
-/// @param compact Compact keeps the role list
+/// @param size_class the class, for the rows' height and the callouts
 void add_mouse_body(
     Built& built,
     const Editor& editor,
@@ -6041,11 +6175,13 @@ void add_mouse_body(
     const kit::Fonts& fonts,
     const kit::Metrics& metrics,
     const kit::Rect& body,
-    bool compact
+    kit::SizeClass size_class
 ) {
     if (!roomy(body))
         return;
-    const int32_t gap = std::max(metrics.paragraph_gap / 2, int32_t{2});
+    const bool compact = size_class == kit::SizeClass::compact;
+    const int32_t gap = metrics.space;
+    const int32_t line_h = small_line_step(fonts, metrics);
     // The note under the mouse wraps onto a second line rather than being cut.
     const kit::Measure note_measure = [&](std::string_view words_measured) {
         return kit::text_width(fonts, kit::FontRole::small, words_measured);
@@ -6057,11 +6193,11 @@ void add_mouse_body(
         note_lines[1] += " " + note_lines[rest];
     if (note_lines.size() > 2)
         note_lines.resize(2);
-    const int32_t note_h = metrics.small_line * static_cast<int32_t>(note_lines.size());
-    const int32_t note_y = body.y + body.height - note_h;
+    // The note keeps clear of the footer's rule as well as of the table.
+    const int32_t note_h = line_h * static_cast<int32_t>(note_lines.size());
+    const int32_t note_y = body.y + body.height - note_h - gap;
     const int32_t bottom = note_y - gap;
     const int32_t avail_h = std::max(bottom - body.y, int32_t{0});
-    const int32_t line_h = metrics.small_line;
     kit::MouseLook look = mouse_look(editor, editor.scheme());
     look.extra_buttons = state.extra_buttons;
     const int buttons = state.extra_buttons ? 9 : 6;
@@ -6114,7 +6250,9 @@ void add_mouse_body(
     for (kit::KeycapLook& cap : look.buttons) {
         cap.label.clear();
         cap.sub.clear();
+        cap.letter.clear();
     }
+    const int32_t row_h = list_row_height(size_class);
     const bool wide = !compact && body.width >= 560 && avail_h >= 64;
     if (wide) {
         const int32_t half = body.width / 2;
@@ -6242,11 +6380,8 @@ void add_mouse_body(
             4, 16, body.x, callout_w, kit::Align::right, left_name, left_roles, left_ink, true
         );
         beside_button(
-            18, 10, body.x, callout_w, kit::Align::right, back_name, back_roles, back_ink, true
-        );
-        beside_button(
-            30,
-            10,
+            29,
+            9,
             body.x,
             callout_w,
             kit::Align::right,
@@ -6254,6 +6389,9 @@ void add_mouse_body(
             forward_roles,
             forward_ink,
             true
+        );
+        beside_button(
+            40, 9, body.x, callout_w, kit::Align::right, back_name, back_roles, back_ink, true
         );
         beside_button(
             4, 16, right_x, callout_w, kit::Align::left, right_name, right_roles, right_ink, false
@@ -6279,82 +6417,9 @@ void add_mouse_body(
         }
         const int32_t table_x = body.x + half;
         const int32_t table_w = std::max(body.x + body.width - table_x, int32_t{0});
-        const int32_t row_h = line_h;
-        int32_t y = body.y;
-        const std::vector<RoleLine> rows = mouse_table(editor, editor.scheme());
-        std::string place;
-        int place_number = 0;
-        int row_index = 0;
-        for (const RoleLine& row : rows) {
-            if (row.place_id != place) {
-                place = row.place_id;
-                place_number = 0;
-                if (y + line_h > bottom)
-                    break;
-                add_line(
-                    built,
-                    fonts,
-                    {table_x, y, table_w, line_h},
-                    row.place,
-                    kit::FontRole::small,
-                    kit::colour::quiet
-                );
-                y += line_h;
-            }
-            if (y + row_h > bottom)
-                break;
-            ++place_number;
-            const kit::ControlId id =
-                controls::mouse_table_first + static_cast<kit::ControlId>(row_index);
-            const std::string name = std::string(name_mouse_table_prefix) + row.place_id + "." +
-                                     std::to_string(place_number);
-            int32_t text_x = table_x;
-            int32_t text_w = table_w;
-            if (row.has_chord && table_w > kit::keycap_least_width) {
-                const kit::ChordChipLook chip = chip_of(editor, row.chord, row.mark);
-                int32_t chip_w = kit::chord_chip_width(fonts, chip);
-                const int32_t most = std::max(table_w / 2, kit::keycap_least_width);
-                if (chip_w > most)
-                    chip_w = most;
-                const int32_t chip_h = std::min(kit::keycap_height, row_h);
-                const kit::Rect chip_rect{
-                    table_x, y + std::max((row_h - chip_h) / 2, int32_t{0}), chip_w, chip_h
-                };
-                if (roomy(chip_rect))
-                    kit::add_chord_chip(built.list, chip_rect, chip, kit::no_control, {});
-                text_x = table_x + chip_w + gap;
-                text_w = std::max(table_x + table_w - text_x, int32_t{0});
-            }
-            kit::Colour role_ink = kit::colour::hint;
-            if (row.mark == kit::KeyMark::clash)
-                role_ink = kit::colour::danger;
-            else if (row.mark == kit::KeyMark::changed)
-                role_ink = kit::colour::accent;
-            else if (hot(state, id))
-                role_ink = kit::colour::text;
-            if (text_w > 0)
-                add_line(
-                    built,
-                    fonts,
-                    {text_x, y, text_w, row_h},
-                    row.role,
-                    kit::FontRole::small,
-                    role_ink
-                );
-            kit::Control control;
-            control.id = id;
-            control.rect = {table_x, y, std::max(table_w, int32_t{1}), row_h};
-            control.enabled = true;
-            control.focusable = false;
-            control.name = name;
-            control.kind = kit::ControlKind::button;
-            // The picture draws the role beside the chip. The control names the
-            // chord as well, so a row reads as "Alt+Left button · Orbit camera".
-            control.text = row.free ? row.role : mouse_row_chord(editor, row) + " · " + row.role;
-            built.rest.push_back(std::move(control));
-            y += row_h + 2;
-            ++row_index;
-        }
+        add_mouse_table(
+            built, editor, state, fonts, metrics, row_h, {table_x, body.y, table_w, avail_h}
+        );
     } else {
         int32_t unit = 1;
         while (unit < 3 && (unit + 1) * 64 <= avail_h && (unit + 1) * 40 + 180 <= body.width)
@@ -6370,55 +6435,16 @@ void add_mouse_body(
         const bool beside = body.width - pic_w - gap >= 160;
         const int32_t table_x = beside ? body.x + pic_w + gap : body.x;
         const int32_t table_w = std::max(body.x + body.width - table_x, int32_t{0});
-        int32_t y = beside ? body.y : body.y + pic_h + gap;
-        const std::vector<RoleLine> rows = mouse_table(editor, editor.scheme());
-        std::string place;
-        int place_number = 0;
-        int row_index = 0;
-        for (const RoleLine& row : rows) {
-            if (row.place_id != place) {
-                place = row.place_id;
-                place_number = 0;
-                if (y + line_h > bottom)
-                    break;
-                add_line(
-                    built,
-                    fonts,
-                    {table_x, y, table_w, line_h},
-                    row.place,
-                    kit::FontRole::small,
-                    kit::colour::quiet
-                );
-                y += line_h;
-            }
-            if (y + metrics.field_height > bottom)
-                break;
-            ++place_number;
-            // The chord with its modifiers, so Alt+Left's role does not read
-            // as Left's.
-            std::string caption =
-                row.free ? row.role : mouse_row_chord(editor, row) + " · " + row.role;
-            kit::ButtonLook button;
-            button.caption = kit::cut_to_width(
-                fonts, kit::FontRole::small, caption, std::max(table_w, int32_t{1})
-            );
-            button.style = kit::ButtonStyle::plain;
-            const kit::ControlId id =
-                controls::mouse_table_first + static_cast<kit::ControlId>(row_index);
-            const std::string name = std::string(name_mouse_table_prefix) + row.place_id + "." +
-                                     std::to_string(place_number);
-            button.hovered = hot(state, id);
-            const kit::Rect rect{table_x, y, table_w, metrics.field_height};
-            if (roomy(rect)) {
-                const std::size_t added = built.list.controls.size();
-                kit::add_button(built.list, rect, button, id, name);
-                steal(built.list, built.rest, added);
-                if (!built.rest.empty())
-                    built.rest.back().focusable = false;
-            }
-            y += metrics.field_height + 2;
-            ++row_index;
-        }
+        const int32_t table_y = beside ? body.y : body.y + pic_h + gap;
+        add_mouse_table(
+            built,
+            editor,
+            state,
+            fonts,
+            metrics,
+            row_h,
+            {table_x, table_y, table_w, bottom - table_y}
+        );
     }
     if (body.width > 0) {
         int32_t line_y = note_y;
@@ -6426,12 +6452,12 @@ void add_mouse_body(
             add_line(
                 built,
                 fonts,
-                {body.x, line_y, body.width, metrics.small_line},
+                {body.x, line_y, body.width, line_h},
                 line,
                 kit::FontRole::small,
                 kit::colour::hint
             );
-            line_y += metrics.small_line;
+            line_y += line_h;
         }
     }
 }
@@ -6615,7 +6641,17 @@ lay(const Editor& editor,
             // The view tabs head the screen. Category and search share the next row.
             add_view_tabs(built, editor, state, fonts, metrics, window.left, y, content_w);
             y += tab_h + window.gap;
-            const int32_t category_w = std::min(compact_category_width, content_w);
+            // The drop-down holds the widest category whole, where that
+            // leaves the search half of the row.
+            int32_t category_w = compact_category_width;
+            for (const CategoryEntry& category : editor.categories())
+                category_w = std::max(
+                    category_w,
+                    kit::text_width(fonts, kit::FontRole::regular, category.title) +
+                        metrics.choice_text_inset + metrics.choice_arrow_room
+                );
+            category_w =
+                std::min({category_w, std::max(content_w / 2, compact_category_width), content_w});
             if (category_w > 0)
                 place_category({window.left, y, category_w, field_h});
             const int32_t search_x = window.left + category_w + (category_w > 0 ? gap : 0);
@@ -6733,18 +6769,21 @@ lay(const Editor& editor,
         );
         y += metrics.control_height + metrics.space;
     }
-    const int32_t body_h = std::max(window.footer_rule - y, int32_t{0});
+    // The Commands page stands clear of the footer's rule, as the other two
+    // keep themselves.
+    const int32_t clear = page || show_keyboard || show_mouse ? 0 : metrics.space;
+    const int32_t body_h = std::max(window.footer_rule - y - clear, int32_t{0});
     const kit::Rect body{window.left, y, content_w, body_h};
     if (page) {
         add_details(built, editor, state, fonts, metrics, body, window);
     } else if (show_keyboard) {
         add_keyboard_body(built, editor, state, fonts, metrics, body, compact);
     } else if (show_mouse) {
-        add_mouse_body(built, editor, state, fonts, metrics, body, compact);
+        add_mouse_body(built, editor, state, fonts, metrics, body, frame.size_class);
     } else if (compact) {
         add_list(built, editor, state, fonts, metrics, frame.size_class, body, window);
     } else if (large) {
-        const int32_t nav_w = std::min(large_nav_width, content_w);
+        const int32_t nav_w = std::min(nav_width(editor, fonts, metrics), content_w);
         int32_t details_w = std::min(
             large_details_width, std::max(content_w - nav_w - metrics.padding, int32_t{0})
         );
@@ -6755,7 +6794,7 @@ lay(const Editor& editor,
         }
         if (list_w < 0)
             list_w = 0;
-        add_nav(built, editor, state, fonts, {window.left, y, nav_w, body_h});
+        add_nav(built, editor, state, fonts, metrics, {window.left, y, nav_w, body_h});
         const int32_t list_x = window.left + nav_w + metrics.padding;
         add_list(
             built,
@@ -6846,6 +6885,7 @@ lay(const Editor& editor,
                 order.push_back(tab);
         }
         take(controls::key_list);
+        take(controls::mouse_table);
         take(controls::card_change);
         take(controls::card_use);
         take(controls::undo);

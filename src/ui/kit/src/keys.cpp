@@ -200,6 +200,22 @@ void blend_mark(const Canvas& canvas, const Rect& box, MarkShape shape, Colour i
     blend_coverage(canvas, box, coverage, ink);
 }
 
+/// Draws a key's mark in a rectangle: its own shape in its own colour.
+///
+/// @param canvas where it is drawn
+/// @param box the mark's rectangle, in points
+/// @param mark which mark; none draws nothing
+void draw_key_mark(const Canvas& canvas, const Rect& box, KeyMark mark) {
+    if (mark == KeyMark::changed)
+        blend_mark(canvas, box, MarkShape::diamond, colour::accent);
+    else if (mark == KeyMark::clash)
+        blend_mark(canvas, box, MarkShape::triangle, colour::danger);
+    else if (mark == KeyMark::unbound)
+        blend_mark(canvas, box, MarkShape::ring, colour::quiet);
+    else if (mark == KeyMark::fixed)
+        blend_mark(canvas, box, MarkShape::square, colour::text);
+}
+
 /// Returns the font a keycap's label is drawn in.
 ///
 /// @param look the keycap
@@ -341,7 +357,9 @@ std::vector<KeyPlace> build_places(KeyboardShape shape) {
     std::vector<KeyPlace> out;
     out.reserve(112);
 
-    put_key(out, "Escape", "Esc", 0, 0, 4, 4);
+    // Escape and Pause are wider than the keys beside them, so that they
+    // show their whole names on a small picture too.
+    put_key(out, "Escape", "Esc", 0, 0, 6, 4);
     put_key(out, "F1", "F1", 8, 0, 4, 4);
     put_key(out, "F2", "F2", 12, 0, 4, 4);
     put_key(out, "F3", "F3", 16, 0, 4, 4);
@@ -356,7 +374,7 @@ std::vector<KeyPlace> build_places(KeyboardShape shape) {
     put_key(out, "F12", "F12", 56, 0, 4, 4);
     put_key(out, "PrintScreen", "Prt", 61, 0, 4, 4);
     put_key(out, "ScrollLock", "Scr", 65, 0, 4, 4);
-    put_key(out, "Pause", "Pau", 69, 0, 4, 4);
+    put_key(out, "Pause", "Pause", 69, 0, 8, 4);
 
     put_key(out, "Backquote", "`", 0, 5, 4, 4);
     put_key(out, "Digit1", "1", 4, 5, 4, 4);
@@ -429,11 +447,11 @@ std::vector<KeyPlace> build_places(KeyboardShape shape) {
     put_key(out, "Numpad6", "6", 83, 13, 4, 4);
 
     if (iso)
-        put_key(out, "ShiftLeft", "Sh", 0, 17, 5, 4);
+        put_key(out, "ShiftLeft", "Shift", 0, 17, 5, 4);
     else if (jis)
-        put_key(out, "ShiftLeft", "Sh", 0, 17, 5, 4);
+        put_key(out, "ShiftLeft", "Shift", 0, 17, 5, 4);
     else
-        put_key(out, "ShiftLeft", "Sh", 0, 17, 9, 4);
+        put_key(out, "ShiftLeft", "Shift", 0, 17, 9, 4);
     if (iso)
         put_key(out, "IntlBackslash", "<", 5, 17, 4, 4);
     if (jis)
@@ -448,7 +466,7 @@ std::vector<KeyPlace> build_places(KeyboardShape shape) {
     put_key(out, "Comma", ",", 37, 17, 4, 4);
     put_key(out, "Period", ".", 41, 17, 4, 4);
     put_key(out, "Slash", "/", 45, 17, 4, 4);
-    put_key(out, "ShiftRight", "Sh", 49, 17, 11, 4);
+    put_key(out, "ShiftRight", "Shift", 49, 17, 11, 4);
     put_key(out, "ArrowUp", "Up", 65, 17, 4, 4);
     put_key(out, "Numpad1", "1", 75, 17, 4, 4);
     put_key(out, "Numpad2", "2", 79, 17, 4, 4);
@@ -456,7 +474,7 @@ std::vector<KeyPlace> build_places(KeyboardShape shape) {
     put_key(out, "NumpadEnter", "Ent", 87, 17, 4, 8);
 
     if (jis) {
-        put_key(out, "ControlLeft", "Ctl", 0, 21, 5, 4);
+        put_key(out, "ControlLeft", "Ctrl", 0, 21, 5, 4);
         put_key(out, "MetaLeft", "Win", 5, 21, 5, 4);
         put_key(out, "AltLeft", "Alt", 10, 21, 5, 4);
         put_key(out, "NonConvert", "Ncv", 15, 21, 5, 4);
@@ -465,20 +483,20 @@ std::vector<KeyPlace> build_places(KeyboardShape shape) {
         put_key(out, "KanaMode", "Kana", 40, 21, 5, 4);
         put_key(out, "AltRight", "Alt", 45, 21, 5, 4);
         put_key(out, "MetaRight", "Win", 50, 21, 5, 4);
-        put_key(out, "ControlRight", "Ctl", 55, 21, 5, 4);
+        put_key(out, "ControlRight", "Ctrl", 55, 21, 5, 4);
     } else {
-        put_key(out, "ControlLeft", "Ctl", 0, 21, 5, 4);
+        put_key(out, "ControlLeft", "Ctrl", 0, 21, 5, 4);
         put_key(out, "MetaLeft", "Win", 5, 21, 5, 4);
         put_key(out, "AltLeft", "Alt", 10, 21, 5, 4);
         put_key(out, "Space", "", 15, 21, 25, 4);
         put_key(out, "AltRight", "Alt", 40, 21, 5, 4);
         put_key(out, "MetaRight", "Win", 45, 21, 5, 4);
         put_key(out, "ContextMenu", "Menu", 50, 21, 5, 4);
-        put_key(out, "ControlRight", "Ctl", 55, 21, 5, 4);
+        put_key(out, "ControlRight", "Ctrl", 55, 21, 5, 4);
     }
-    put_key(out, "ArrowLeft", "Lt", 61, 21, 4, 4);
-    put_key(out, "ArrowDown", "Dn", 65, 21, 4, 4);
-    put_key(out, "ArrowRight", "Rt", 69, 21, 4, 4);
+    put_key(out, "ArrowLeft", "Left", 61, 21, 4, 4);
+    put_key(out, "ArrowDown", "Down", 65, 21, 4, 4);
+    put_key(out, "ArrowRight", "Right", 69, 21, 4, 4);
     put_key(out, "Numpad0", "0", 75, 21, 8, 4);
     put_key(out, "NumpadDecimal", ".", 83, 21, 4, 4);
     return out;
@@ -725,22 +743,14 @@ struct ShorterLegend {
 };
 
 /// The named keys whose geometry labels have shorter legends.
-constexpr std::array<ShorterLegend, 15> kShorterLegends{{
-    {"PrintScreen", {"PS", {}}},
-    {"ScrollLock", {"SL", {}}},
-    {"Pause", {"Pa", {}}},
-    {"Backspace", {"Bks", "BS"}},
-    {"Insert", {"In", {}}},
-    {"Home", {"Hm", {}}},
-    {"PageUp", {"PU", {}}},
-    {"PageDown", {"PD", {}}},
-    {"NumLock", {"NL", {}}},
-    {"Delete", {"Dl", {}}},
-    {"End", {"En", {}}},
-    {"CapsLock", {"Cap", {}}},
-    {"ContextMenu", {"Mn", {}}},
-    {"KanaMode", {"Kn", {}}},
-    {"Escape", {"Es", {}}},
+constexpr std::array<ShorterLegend, 20> kShorterLegends{{
+    {"ShiftLeft", {"Sh", {}}},     {"ShiftRight", {"Sh", {}}},  {"ControlLeft", {"Ctl", {}}},
+    {"ControlRight", {"Ctl", {}}}, {"ArrowLeft", {"Lt", {}}},   {"ArrowDown", {"Dn", {}}},
+    {"ArrowRight", {"Rt", {}}},    {"PrintScreen", {"PS", {}}}, {"ScrollLock", {"SL", {}}},
+    {"Backspace", {"Bks", "BS"}},  {"Insert", {"In", {}}},      {"Home", {"Hm", {}}},
+    {"PageUp", {"PU", {}}},        {"PageDown", {"PD", {}}},    {"NumLock", {"NL", {}}},
+    {"Delete", {"Dl", {}}},        {"End", {"En", {}}},         {"CapsLock", {"Cap", {}}},
+    {"ContextMenu", {"Mn", {}}},   {"KanaMode", {"Kn", {}}},
 }};
 
 /// The symbols a Mac's modifier keys print, which may lead a legend before a
@@ -806,14 +816,37 @@ bool legend_is_whole(
            (role == FontRole::regular && line_is_whole(canvas, FontRole::small, legend, box));
 }
 
+/// Returns the arrow an arrow key prints, which the modern look's fonts
+/// draw and the game's do not.
+///
+/// @param code the W3C code
+/// @return the arrow; empty for any other key
+std::string_view arrow_of(std::string_view code) noexcept {
+    if (code == "ArrowLeft")
+        return "←";
+    if (code == "ArrowUp")
+        return "↑";
+    if (code == "ArrowRight")
+        return "→";
+    if (code == "ArrowDown")
+        return "↓";
+    return {};
+}
+
 /// A legend a keyboard picture draws whole, and the box it needs.
 struct WholeLegend {
     std::string text{}; ///< the legend; empty draws none
     bool roomy{};       ///< it needs legend_box's roomy box
+    bool narrow{};      ///< it needs the modern look's narrow letters
 };
 
+/// The points between the letters of a narrow legend: any tracking draws
+/// the modern look's small text in its condensed face.
+constexpr int32_t kNarrowTracking = 1;
+
 /// Returns the legend a key of a keyboard picture draws whole: its label in
-/// the regular font or the small one, else a Mac modifier's symbol alone
+/// the regular font or the small one, or in the modern look's narrow letters
+/// where neither holds it, else a Mac modifier's symbol alone
 /// where the label leads with one (⌘ for ⌘ Cmd), else the geometry's own
 /// label of a named key (Ent for a long Enter), else that key's shorter
 /// legends, else none. Each is tried in the legend's box and then in the
@@ -830,18 +863,27 @@ struct WholeLegend {
 WholeLegend
 whole_legend(const Canvas& canvas, const KeyPlace& place, const KeycapLook& cap, const Rect& rect) {
     if (cap.label.empty() || cap.small)
-        return {cap.label, false};
+        return {cap.label, false, false};
     const Rect box = legend_box(canvas, rect, cap);
     const Rect roomy = legend_box(canvas, rect, cap, true);
+    const bool modern = canvas.fonts != nullptr && modern_look(*canvas.fonts);
     std::optional<WholeLegend> found;
     const auto take = [&](std::string_view legend) {
         if (found || legend.empty())
             return;
         if (legend_is_whole(canvas, cap, legend, box))
-            found = WholeLegend{std::string(legend), false};
+            found = WholeLegend{std::string(legend), false, false};
         else if (legend_is_whole(canvas, cap, legend, roomy))
-            found = WholeLegend{std::string(legend), true};
+            found = WholeLegend{std::string(legend), true, false};
+        else if (
+            modern &&
+            tracked_width(*canvas.fonts, FontRole::small, legend, kNarrowTracking) < rect.width &&
+            line_is_whole(canvas, FontRole::small, legend.substr(0, 1), roomy)
+        )
+            found = WholeLegend{std::string(legend), true, true};
     };
+    if (modern && cap.label == place.label)
+        take(arrow_of(place.code));
     take(cap.label);
     take(leading_symbol(cap.label));
     const bool named_command = meta_key(place.code) && cap.label != place.label;
@@ -971,17 +1013,19 @@ struct MouseSlot {
     int32_t h{};          ///< the height, in design points
 };
 
-/// The buttons, in the order their controls are numbered.
+/// The buttons, in the order their controls are numbered. Left and right are
+/// the front of the body, the wheel and the middle button between them, and
+/// the others stand at its sides.
 constexpr std::array<MouseSlot, 9> kMouseSlots{{
-    {"mouse-left", MouseButton::left, false, false, 8, 4, 10, 16},
-    {"mouse-right", MouseButton::right, false, false, 22, 4, 10, 16},
-    {"mouse-middle", MouseButton::middle, false, false, 14, 22, 12, 8},
-    {"wheel", MouseButton::wheel_up, false, true, 18, 6, 4, 12},
-    {"mouse-back", MouseButton::back, false, false, 0, 18, 6, 10},
-    {"mouse-forward", MouseButton::forward, false, false, 0, 30, 6, 10},
-    {"mouse-6", MouseButton::button6, true, false, 34, 16, 6, 8},
-    {"mouse-7", MouseButton::button7, true, false, 34, 26, 6, 8},
-    {"mouse-8", MouseButton::button8, true, false, 34, 36, 6, 8},
+    {"mouse-left", MouseButton::left, false, false, 6, 2, 10, 24},
+    {"mouse-right", MouseButton::right, false, false, 24, 2, 10, 24},
+    {"mouse-middle", MouseButton::middle, false, false, 17, 21, 6, 5},
+    {"wheel", MouseButton::wheel_up, false, true, 17, 6, 6, 13},
+    {"mouse-back", MouseButton::back, false, false, 0, 40, 6, 9},
+    {"mouse-forward", MouseButton::forward, false, false, 0, 29, 6, 9},
+    {"mouse-6", MouseButton::button6, true, false, 34, 27, 6, 8},
+    {"mouse-7", MouseButton::button7, true, false, 34, 36, 6, 8},
+    {"mouse-8", MouseButton::button8, true, false, 34, 45, 6, 8},
 }};
 
 /// Where the mouse's design lands in a rectangle.
@@ -1100,13 +1144,15 @@ namespace {
 /// @param fill_small_mark fill a mark the corner glyph cannot show
 /// @param small_legend fall back to the small font for a legend too wide
 /// @param roomy_legend draw the legend in legend_box's roomy box
+/// @param narrow_legend draw the legend in the modern look's narrow letters
 void draw_cap(
     const Canvas& canvas,
     const Rect& rect,
     const KeycapLook& look,
     bool fill_small_mark,
     bool small_legend,
-    bool roomy_legend
+    bool roomy_legend,
+    bool narrow_legend
 ) {
     if (!can_draw(canvas) || rect.width <= 0 || rect.height <= 0)
         return;
@@ -1118,14 +1164,7 @@ void draw_cap(
         const Rect box{
             rect.x + (rect.width - side) / 2, rect.y + (rect.height - side) / 2, side, side
         };
-        if (look.mark == KeyMark::changed)
-            blend_mark(local, box, MarkShape::diamond, colour::accent);
-        else if (look.mark == KeyMark::clash)
-            blend_mark(local, box, MarkShape::triangle, colour::danger);
-        else if (look.mark == KeyMark::unbound)
-            blend_mark(local, box, MarkShape::ring, colour::quiet);
-        else if (look.mark == KeyMark::fixed)
-            blend_mark(local, box, MarkShape::square, colour::text);
+        draw_key_mark(local, box, look.mark);
         return;
     }
     const Canvas local = clipped(canvas, rect);
@@ -1218,7 +1257,18 @@ void draw_cap(
             !line_is_whole(local, role, look.label, label_box) &&
             line_is_whole(local, FontRole::small, look.label, label_box))
             role = FontRole::small;
-        draw_fitted(local, role, look.label, label_box, align, ink);
+        if (narrow_legend)
+            box_text(
+                local,
+                FontRole::small,
+                look.label,
+                {rect.x, label_box.y, rect.width, label_box.height},
+                Align::centre,
+                ink,
+                kNarrowTracking
+            );
+        else
+            draw_fitted(local, role, look.label, label_box, align, ink);
     }
     if (!look.small && !look.sub.empty()) {
         const int32_t sub_top = rect.y + std::max((rect.height - edge_band) / 2, int32_t{1});
@@ -1235,14 +1285,7 @@ void draw_cap(
 
     if (mark_side > 0) {
         const Rect mark_box{rect.x + rect.width - mark_side - 1, rect.y + 1, mark_side, mark_side};
-        if (look.mark == KeyMark::changed)
-            blend_mark(local, mark_box, MarkShape::diamond, colour::accent);
-        else if (look.mark == KeyMark::clash)
-            blend_mark(local, mark_box, MarkShape::triangle, colour::danger);
-        else if (look.mark == KeyMark::unbound)
-            blend_mark(local, mark_box, MarkShape::ring, colour::quiet);
-        else if (look.mark == KeyMark::fixed)
-            blend_mark(local, mark_box, MarkShape::square, colour::text);
+        draw_key_mark(local, mark_box, look.mark);
     }
 
     if (look.mark == KeyMark::clash)
@@ -1260,7 +1303,7 @@ void draw_cap(
 void draw_keycap(
     const Canvas& canvas, const Rect& rect, const KeycapLook& look, bool fill_small_mark
 ) {
-    draw_cap(canvas, rect, look, fill_small_mark, false, false);
+    draw_cap(canvas, rect, look, fill_small_mark, false, false, false);
 }
 
 void add_keycap(
@@ -1475,12 +1518,14 @@ void draw_keyboard(const Canvas& canvas, const Rect& rect, const KeyboardLook& l
         // one is too wide, as a shorter legend where neither holds it, or
         // not at all.
         bool roomy = false;
+        bool narrow = false;
         if (board.quarter >= 4) {
             WholeLegend legend = whole_legend(local, places[index], caps[index], rects[index]);
             caps[index].label = std::move(legend.text);
             roomy = legend.roomy;
+            narrow = legend.narrow;
         }
-        draw_cap(local, rects[index], caps[index], board.quarter < 4, true, roomy);
+        draw_cap(local, rects[index], caps[index], board.quarter < 4, true, roomy, narrow);
         // A gap that would take the whole key is a one-point border in the
         // free key's edge colour instead. Real keys are wide enough to inset
         // once a quarter is a point, so this is the fallback.
@@ -1518,6 +1563,83 @@ void add_keyboard(
     }
 }
 
+namespace {
+
+/// How much of a category's tint a button of the mouse picture takes, in
+/// 256ths: enough to tell it from a free one, and a mouse is still drawn.
+constexpr uint32_t kMouseTint = 112;
+/// The same for the button under the pointer or held.
+constexpr uint32_t kMouseTintHot = 184;
+
+/// Returns the face a button of the mouse picture is filled with: the body's
+/// raised face, with some of the category's tint when the button has one.
+///
+/// @param look the button
+/// @return the colour
+Colour mouse_face(const KeycapLook& look) noexcept {
+    const bool lit = look.hovered || look.held;
+    if (look.disabled)
+        return colour::well;
+    if (look.tint == KeyTint::none)
+        return lit ? colour::raised_hover : colour::raised;
+    return mixed(tint_face(look.tint), colour::raised, lit ? kMouseTintHot : kMouseTint);
+}
+
+/// Draws a mark at the foot of a button of the mouse picture.
+///
+/// @param canvas where it is drawn
+/// @param area the button, in points
+/// @param mark which mark; none draws nothing
+void mouse_mark(const Canvas& canvas, const Rect& area, KeyMark mark) {
+    if (mark == KeyMark::none || area.width < 8 || area.height < 8)
+        return;
+    const int32_t side = std::min(int32_t{7}, std::min(area.width, area.height) / 2);
+    const Rect box{area.x + (area.width - side) / 2, area.y + area.height - side - 2, side, side};
+    draw_key_mark(canvas, box, mark);
+}
+
+/// Draws a button's label, where the small font holds it whole, and its
+/// mark, over the part of the mouse that is the button.
+///
+/// @param canvas where it is drawn
+/// @param area the button, in points
+/// @param look the button
+void mouse_words(const Canvas& canvas, const Rect& area, const KeycapLook& look) {
+    const Rect box{area.x + 1, area.y, std::max(area.width - 2, int32_t{0}), area.height};
+    if (!look.label.empty() && line_is_whole(canvas, FontRole::small, look.label, box))
+        box_text(canvas, FontRole::small, look.label, box, Align::centre, colour::text);
+    mouse_mark(canvas, area, look.mark);
+}
+
+/// Draws the wheel: a round-ended roller in its slot, its upper half the
+/// turn away from the player and its lower half the turn back, with the
+/// grooves across it.
+///
+/// @param canvas where it is drawn
+/// @param area the wheel, in points
+/// @param upper the upper turn's look
+/// @param lower the lower turn's look
+void mouse_wheel(
+    const Canvas& canvas, const Rect& area, const KeycapLook& upper, const KeycapLook& lower
+) {
+    const int32_t half = area.height / 2;
+    const int32_t round = std::max(area.width / 2, int32_t{1});
+    fill_corner_rect(canvas, area, round, colour::band);
+    const Rect roller = area.width > 6 && area.height > 6
+                            ? Rect{area.x + 2, area.y + 2, area.width - 4, area.height - 4}
+                            : area;
+    const int32_t roller_round = std::max(roller.width / 2, int32_t{1});
+    const Canvas above = clipped(canvas, {area.x, area.y, area.width, half});
+    const Canvas below = clipped(canvas, {area.x, area.y + half, area.width, area.height - half});
+    fill_corner_rect(above, roller, roller_round, mouse_face(upper));
+    fill_corner_rect(below, roller, roller_round, mouse_face(lower));
+    constexpr int32_t groove = 4;
+    for (int32_t y = roller.y + groove; y + groove <= roller.y + roller.height; y += groove)
+        fill_rect(canvas, {roller.x, y, roller.width, 1}, colour::band);
+}
+
+} // namespace
+
 void draw_mouse(const Canvas& canvas, const Rect& rect, const MouseLook& look) {
     if (!can_draw(canvas) || rect.width <= 0 || rect.height <= 0)
         return;
@@ -1526,37 +1648,63 @@ void draw_mouse(const Canvas& canvas, const Rect& rect, const MouseLook& look) {
         return;
     const Canvas local = clipped(canvas, rect);
     const Rect body = mouse_rect(board, 6, 2, 28, 60);
-    const int32_t radius = std::max(board.unit * 6, int32_t{1});
-    fill_corner_rect(local, body, radius, colour::list);
-    outline_corner_rect(local, body, radius, colour::control_border);
+    const int32_t radius = std::max(board.unit * 13, int32_t{1});
+    // The buttons at the sides reach under the body, which is drawn over them.
+    for (const MouseSlot& slot : kMouseSlots) {
+        const bool left_side = slot.x < 6;
+        const bool right_side = slot.x >= 34;
+        if ((slot.extra && !look.extra_buttons) || (!left_side && !right_side))
+            continue;
+        const KeycapLook& cap = button_look(look, slot.button);
+        const Rect pad = mouse_rect(board, left_side ? 3 : 32, slot.y, 5, slot.h);
+        const int32_t round = std::max(board.unit * 2, int32_t{1});
+        fill_corner_rect(local, pad, round, mouse_face(cap));
+        outline_corner_rect(local, pad, round, colour::strong_edge);
+    }
+    // The body, then its front: the two buttons are the body's own outline,
+    // each kept to its side of the wheel.
+    fill_corner_rect(local, body, radius, colour::list_selected);
+    const Rect inner{body.x + 1, body.y + 1, body.width - 2, body.height - 2};
+    const int32_t inner_radius = std::max(radius - 1, int32_t{1});
+    for (const MouseSlot& slot : kMouseSlots) {
+        if (slot.button != MouseButton::left && slot.button != MouseButton::right)
+            continue;
+        const Rect area = mouse_rect(board, slot.x, slot.y, slot.w, slot.h);
+        fill_corner_rect(
+            clipped(local, area), inner, inner_radius, mouse_face(button_look(look, slot.button))
+        );
+    }
+    // A seam round each button, where it meets the rest of the body.
+    const Rect front = mouse_rect(board, 6, 2, 28, 24);
+    const Rect spine = mouse_rect(board, 16, 2, 8, 24);
+    fill_rect(
+        local, {body.x + 1, front.y + front.height - 1, body.width - 2, 1}, colour::strong_edge
+    );
+    fill_rect(local, {spine.x, spine.y + 1, 1, spine.height - 1}, colour::strong_edge);
+    fill_rect(
+        local, {spine.x + spine.width - 1, spine.y + 1, 1, spine.height - 1}, colour::strong_edge
+    );
+    outline_corner_rect(local, body, radius, colour::strong_edge);
     for (const MouseSlot& slot : kMouseSlots) {
         if (slot.extra && !look.extra_buttons)
             continue;
         const Rect area = mouse_rect(board, slot.x, slot.y, slot.w, slot.h);
+        const KeycapLook& cap = button_look(look, slot.button);
         if (slot.wheel) {
+            const KeycapLook& lower = button_look(look, MouseButton::wheel_down);
+            mouse_wheel(local, area, cap, lower);
+            // A turn's own mark shows on its half of the wheel.
             const int32_t half = area.height / 2;
-            KeycapLook upper = button_look(look, MouseButton::wheel_up);
-            KeycapLook lower = button_look(look, MouseButton::wheel_down);
-            if (upper.label.empty())
-                upper.label = "+";
-            if (lower.label.empty())
-                lower.label = "-";
-            draw_keycap(local, Rect{area.x, area.y, area.width, std::max(half, int32_t{1})}, upper);
-            draw_keycap(
-                local,
-                Rect{area.x, area.y + half, area.width, std::max(area.height - half, int32_t{1})},
-                lower
-            );
+            mouse_mark(local, {area.x, area.y, area.width, half}, cap.mark);
+            mouse_mark(local, {area.x, area.y + half, area.width, area.height - half}, lower.mark);
             continue;
         }
-        // A label too wide for its button in the regular font is drawn in the
-        // small one over the whole button, as the keyboard's main block draws
-        // one: Barlow's capitals are wider than the game font's.
-        KeycapLook cap = button_look(look, slot.button);
-        if (!cap.small &&
-            !line_is_whole(local, label_role(cap), cap.label, label_boxes(area, cap).label))
-            cap.small = true;
-        draw_keycap(local, area, cap);
+        if (slot.button == MouseButton::middle) {
+            const int32_t round = std::max(board.unit * 2, int32_t{1});
+            fill_corner_rect(local, area, round, mouse_face(cap));
+            outline_corner_rect(local, area, round, colour::strong_edge);
+        }
+        mouse_words(local, area, cap);
     }
 }
 

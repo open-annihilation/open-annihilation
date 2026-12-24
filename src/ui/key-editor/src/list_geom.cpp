@@ -5,6 +5,8 @@
 
 #include "oa/ui/key_editor/text.hpp"
 
+#include <algorithm>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -187,6 +189,20 @@ std::vector<Slot> list_slots(const Editor& editor, const ScreenState& state) {
         }
     }
     return slots;
+}
+
+int32_t nav_first_shown(
+    const ScreenState& state, const std::vector<CategoryEntry>& categories, int32_t shown
+) noexcept {
+    const auto count = static_cast<int32_t>(categories.size());
+    const int32_t last = std::max(count - shown, int32_t{0});
+    if (state.nav_scroll >= 0)
+        return std::min(state.nav_scroll / large_nav_row_height, last);
+    for (int32_t place = 0; place < count; ++place) {
+        if (categories[static_cast<std::size_t>(place)].id == state.category)
+            return std::clamp(place - shown + 1, int32_t{0}, last);
+    }
+    return 0;
 }
 
 } // namespace oa::ui::key_editor

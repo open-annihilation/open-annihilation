@@ -48,7 +48,7 @@ constexpr AreaRow kAreas[] = {
     {"watching", words::area_watching, kit::KeyTint::none, words::letter_watching, true},
     {"window", words::area_window, kit::KeyTint::window, words::letter_window, true},
     {"menus", words::area_menus, kit::KeyTint::none, words::letter_menus, true},
-    {"photo", words::area_photo, kit::KeyTint::none, {}, true},
+    {"photo", words::area_photo, kit::KeyTint::none, words::letter_photo, true},
     {"developer", words::area_developer, kit::KeyTint::developer, words::letter_developer, false},
     {"megamap", words::area_megamap, kit::KeyTint::hacks, words::letter_hacks, false},
     {"whiteboard", words::area_whiteboard, kit::KeyTint::hacks, words::letter_hacks, false},
@@ -839,31 +839,31 @@ void category_look(
     if (id == "all") {
         title = show(hooks, words::all_actions);
         tint = kit::KeyTint::none;
-        letter.clear();
+        letter = words::sign_all;
         return;
     }
     if (id == "common") {
         title = show(hooks, words::common_commands);
         tint = kit::KeyTint::none;
-        letter.clear();
+        letter = words::sign_common;
         return;
     }
     if (id == "oa-screens") {
-        title = show(hooks, words::oa_screens);
+        title = show(hooks, words::context_oa);
         tint = kit::KeyTint::none;
-        letter.clear();
+        letter = words::sign_oa;
         return;
     }
     if (id == "unknown") {
         title = show(hooks, words::not_in_version);
         tint = kit::KeyTint::none;
-        letter.clear();
+        letter = words::sign_unknown;
         return;
     }
     if (id == "mod.categories") {
         title = show(hooks, words::tags);
         tint = kit::KeyTint::mod;
-        letter = show(hooks, words::letter_mod);
+        letter = words::sign_tags;
         return;
     }
     if (id == "mod.menus") {
@@ -1782,10 +1782,12 @@ categories_of(const std::vector<Listed>& listed, const EditorInputs& inputs) {
     const bool mod_rows = tag_count > 0 || count_of("mod.menus") > 0;
     const bool mod_data =
         !inputs.mod.categories.empty() || !inputs.mod.keys.empty() || !inputs.mod.tags.empty();
-    if (!inputs.mod_name.empty() || mod_rows || mod_data) {
+    // The mod's name heads its tags and its menu buttons. With no name there
+    // is no heading: Tags would stand over Tags.
+    if (!inputs.mod_name.empty() && (mod_rows || mod_data)) {
         CategoryEntry heading;
         heading.id = "heading.mod";
-        heading.title = inputs.mod_name.empty() ? show(inputs.text, words::tags) : inputs.mod_name;
+        heading.title = inputs.mod_name;
         heading.read_only = true;
         out.push_back(std::move(heading));
     }
@@ -1798,7 +1800,9 @@ categories_of(const std::vector<Listed>& listed, const EditorInputs& inputs) {
     add("oa-screens", count_of("oa-screens"), false);
     if (count_of("unknown") > 0)
         add("unknown", count_of("unknown"), true);
-    add("all", listed.size(), false);
+    // The mod's menu buttons, a thousand in some mods, are counted in their
+    // own category, where they stand under their screens.
+    add("all", listed.size() - count_of("mod.menus"), false);
     return out;
 }
 
@@ -1898,6 +1902,10 @@ Editor::rows(std::string_view category, Filter filter, std::string_view query) c
     }
     // Every category's rows in the nav's order: each row's place in the nav
     // is found once, then the rows are put in that order.
+    // The mod's menu buttons, a thousand in some mods, would bury every other
+    // action. They stay in their own category until something asks for them
+    // here: a search, the changes or the clashes.
+    const bool buttons = !query.empty() || filter == Filter::changed || filter == Filter::clashes;
     const std::vector<CategoryEntry>& order = listing_now->categories;
     auto index_of = [&](const std::string& id) {
         std::size_t index = 0;
@@ -1913,7 +1921,7 @@ Editor::rows(std::string_view category, Filter filter, std::string_view query) c
     std::vector<std::pair<std::size_t, const Listed*>> placed;
     placed.reserve(listed.size());
     for (const Listed& row : listed) {
-        if (!kept(row, filter) || !matches(row, query))
+        if ((!buttons && row.category == "mod.menus") || !kept(row, filter) || !matches(row, query))
             continue;
         placed.emplace_back(index_of(row.category), &row);
     }
@@ -2001,11 +2009,14 @@ FilterCounts Editor::counts() const {
     const std::shared_ptr<const Listing> listing_now = listing();
     const std::vector<Listed>& listed = listing_now->listed;
     for (const Listed& row : listed) {
-        ++counts.all;
         if (row.changed)
             ++counts.changed;
         if (row.mark == kit::KeyMark::clash)
             ++counts.clashes;
+        // As All actions lists them: without the mod's menu buttons.
+        if (row.category == "mod.menus")
+            continue;
+        ++counts.all;
         if (row.chords.empty())
             ++counts.unbound;
         if (row.latchable)

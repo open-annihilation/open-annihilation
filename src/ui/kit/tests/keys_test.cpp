@@ -311,6 +311,32 @@ void mouse_names_its_buttons() {
     OA_CHECK(fewer.controls.size() == 6);
 }
 
+/// The picture is a mouse's shape: the left and the right button are the
+/// front of one rounded body, so their outer corners stay clear of it, and a
+/// button's category colours the button and not the ground behind it.
+void mouse_buttons_follow_the_body() {
+    kit::MouseLook look;
+    for (const kit::MouseButton button : {kit::MouseButton::left, kit::MouseButton::right})
+        look.buttons[static_cast<std::size_t>(button)].tint = kit::KeyTint::pointer;
+    renderer::Surface surface = black(160, 256);
+    const kit::Rect picture{0, 0, 160, 256};
+    kit::draw_mouse(canvas_on(surface), picture, look);
+    kit::DisplayList list;
+    kit::add_mouse(list, picture, look, 1, "pointer");
+    const kit::Rect& left = list.controls[0].rect;
+    const kit::Rect& right = list.controls[1].rect;
+    const kit::Colour ground{};
+    const auto is_ground = [&](int32_t x, int32_t y) { return pixel_of(surface, x, y) == ground; };
+    // Two points of the design in from each outer corner.
+    OA_CHECK(is_ground(left.x + 8, left.y + 8));
+    OA_CHECK(is_ground(right.x + right.width - 9, right.y + 8));
+    // One face at the inner corners and in the middle of both.
+    const kit::Colour face = pixel_of(surface, left.x + left.width / 2, left.y + left.height / 2);
+    OA_CHECK(!(face == ground));
+    OA_CHECK(pixel_of(surface, left.x + left.width - 3, left.y + 12) == face);
+    OA_CHECK(pixel_of(surface, right.x + 3, right.y + 12) == face);
+}
+
 renderer::Surface draw_mark(kit::KeyMark mark) {
     kit::KeycapLook look;
     look.label = "A";
@@ -892,7 +918,8 @@ void whole_keyboard_keeps_named_legends() {
     // quarter a one-unit key's box is 10, or 12. A small glyph is 5 points
     // and a regular one 12.
     const Expected expected[] = {
-        {5, "ControlLeft", "Ctl"},
+        {5, "ControlLeft", "Ctrl"},
+        {5, "ShiftRight", "Shift"},
         {5, "MetaLeft", "Win"},
         {5, "AltLeft", "Alt"},
         {5, "CapsLock", "Caps"},
@@ -901,7 +928,10 @@ void whole_keyboard_keeps_named_legends() {
         {5, "PageUp", "PU"},
         {5, "Home", "Hm"},
         {4, "F10", ""},
-        {4, "Escape", "Es"},
+        {4, "Escape", "Esc"},
+        {5, "Escape", "Esc"},
+        {5, "Pause", "Pause"},
+        {7, "Pause", "Pause"},
     };
     for (const Expected& want : expected) {
         kit::KeyboardLook look;
@@ -982,6 +1012,7 @@ int main() {
     words_match_the_examples();
     keyboard_names_one_control_per_key();
     mouse_names_its_buttons();
+    mouse_buttons_follow_the_body();
     marks_differ_in_shape();
     clash_mark_paints_danger();
     tints_reach_contrast();

@@ -353,7 +353,9 @@ class Editor {
 
     /// The rows of one category, after a filter and a search.
     ///
-    /// An empty category, or "all", is every category. The search is folded
+    /// An empty category, or "all", is every category; the mod's menu buttons
+    /// are among them only for a search, the changes or the clashes, and are
+    /// otherwise left to their own category. The search is folded
     /// as the Library folds text: ASCII letters to lower case, other bytes
     /// unchanged. A row matches when every word of the search occurs in its
     /// name, its description, its id or its category's title.

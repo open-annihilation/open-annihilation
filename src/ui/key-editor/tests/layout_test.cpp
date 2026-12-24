@@ -100,6 +100,10 @@ bool menu_item(const kit::Control& control) {
 bool held_inside(const kit::Control& outer, const kit::Control& inner) {
     if (!kit::wholly_in(press_area(inner), press_area(outer)))
         return false;
+    if (outer.name == editor::name_key_card)
+        return inner.name == editor::name_card_change || inner.name == editor::name_card_use;
+    if (outer.name == "key-editor.mouse-table")
+        return starts(inner.name, editor::name_mouse_table_prefix);
     if (outer.name == editor::name_list) {
         return starts(inner.name, editor::name_row_prefix) ||
                inner.name == editor::name_number_keys || inner.name == editor::name_list_bar;
@@ -854,8 +858,7 @@ std::vector<std::string> picture_meetings(const kit::DisplayList& list) {
 }
 
 /// The keyboard or the mouse at one size. Keys may scroll past the window.
-/// The card sits under the picture, and to the right of the legend at Regular
-/// and Large.
+/// The card sits under the picture, as wide as the page.
 ///
 /// @param frame the frame
 /// @param window the dialog size this frame must give
@@ -908,21 +911,12 @@ void check_view(
         if (keys == 0)
             std::fprintf(stderr, "%s: the keyboard has no keys\n", where.c_str());
         OA_CHECK(keys > 0);
-        // The inspector is a column at the right of the picture at Regular
-        // and Large, and under it at Compact.
+        // The inspector stands under the picture, as wide as the page.
         const kit::Control* card = find_named(list, editor::name_key_card);
-        int32_t rightmost = 0;
-        for (const kit::Control& control : list.controls) {
-            if (key_control(control.name) && control.clip.width > 0)
-                rightmost = std::max(rightmost, control.clip.x + control.clip.width);
-        }
-        const bool beside = window.x >= 720;
         const bool placed =
-            card != nullptr && (beside ? card->rect.x >= rightmost : card->rect.y >= lowest);
+            card != nullptr && card->rect.y >= lowest && card->rect.width > window.x * 9 / 10;
         if (!placed)
-            std::fprintf(
-                stderr, "%s: the inspector is not beside or under the keyboard\n", where.c_str()
-            );
+            std::fprintf(stderr, "%s: the inspector is not under the keyboard\n", where.c_str());
         OA_CHECK(placed);
         OA_CHECK(find_named(list, editor::name_show_as_list) != nullptr);
         return;
@@ -1834,5 +1828,5 @@ int main() {
     check_view(large, {960, 600}, "mouse large", editor::View::mouse, kit::KeyboardShape::ansi);
     check_view(regular, {720, 486}, "mouse regular", editor::View::mouse, kit::KeyboardShape::ansi);
     menu_screen_headings();
-    return oa::test::failed_checks() == 0 ? 0 : 1;
+    return oa::test::check_exit_status();
 }

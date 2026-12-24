@@ -211,5 +211,11 @@ inline constexpr kit::ControlId keyboard_first = 6000;
 inline constexpr kit::ControlId mouse_first = 6300;
 /// One row of the mouse table, in table order.
 inline constexpr kit::ControlId mouse_table_first = 6400;
+/// The mouse table, while it scrolls. The rows' numbers end before it.
+inline constexpr kit::ControlId mouse_table = 7000;
+/// The mouse table's scroll bar.
+inline constexpr kit::ControlId mouse_table_bar = 7001;
+/// The nav's scroll bar.
+inline constexpr kit::ControlId nav_bar = 7002;
 
 } // namespace oa::ui::key_editor::controls

@@ -41,6 +41,16 @@ if(BUILD_TESTING)
   add_test(NAME ui-key-editor-layout COMMAND oa-ui-key-editor-layout-test)
   set_tests_properties(ui-key-editor-layout PROPERTIES TIMEOUT 60)
 
+  # The three pages in the bundled fonts, in English and French at every size: no line covers or
+  # cuts another, one line and one mark a category, whole rows, and a keyboard as wide as its page.
+  add_executable(oa-ui-key-editor-pages-test tests/pages_test.cpp)
+  target_link_libraries(oa-ui-key-editor-pages-test PRIVATE oa-ui-key-editor oa-ui-kit
+    oa-data-languages oa-platform-text-font oa-test-support)
+  oa_copy_text_fonts(oa-ui-key-editor-pages-test "$<TARGET_FILE_DIR:oa-ui-key-editor-pages-test>")
+  add_test(NAME ui-key-editor-pages COMMAND oa-ui-key-editor-pages-test
+    "${PROJECT_SOURCE_DIR}/languages/interface.tdf")
+  set_tests_properties(ui-key-editor-pages PROPERTIES TIMEOUT 60)
+
   # The keys overlay: groups, collapsed ranges, the mod's hacks, the latches and the panel.
   add_executable(oa-ui-key-editor-overlay-test tests/overlay_test.cpp)
   target_link_libraries(oa-ui-key-editor-overlay-test PRIVATE oa-ui-key-editor oa-ui-kit oa-test-support)

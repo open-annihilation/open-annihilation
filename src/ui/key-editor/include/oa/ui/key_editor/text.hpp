@@ -81,8 +81,6 @@ inline constexpr std::string_view not_in_loaded_units = "not in the loaded units
 inline constexpr std::string_view menus = "Menu buttons";
 /// Developer keys. Listed only in Developer Mode.
 inline constexpr std::string_view developer = "Developer";
-/// The kit's keys on Open Annihilation's screens.
-inline constexpr std::string_view oa_screens = "Open Annihilation's screens";
 /// Actions this version does not know. Read only, and written back.
 inline constexpr std::string_view not_in_version = "Not in this version";
 /// The built-in layout's name.
@@ -116,6 +114,15 @@ inline constexpr std::string_view letter_watching = "A";
 inline constexpr std::string_view letter_hacks = "L";
 inline constexpr std::string_view letter_mod = "D";
 inline constexpr std::string_view letter_developer = "V";
+inline constexpr std::string_view letter_photo = "F";
+/// The marks of the categories that are no area: Common commands, Tags, Open
+/// Annihilation's screens, the actions this version does not know, and All
+/// actions. They are signs, the same in every language.
+inline constexpr std::string_view sign_common = "*";
+inline constexpr std::string_view sign_tags = "#";
+inline constexpr std::string_view sign_oa = "OA";
+inline constexpr std::string_view sign_unknown = "?";
+inline constexpr std::string_view sign_all = "=";
 
 /// Area titles, in the registry's order. Mouse is shown as Pointer.
 inline constexpr std::string_view area_orders = "Orders";
@@ -297,8 +304,8 @@ inline constexpr std::string_view shape_iso = "ISO";
 inline constexpr std::string_view shape_jis = "JIS";
 /// The legend. Game and window share the game letter. The dashed sentence is gone.
 inline constexpr std::string_view legend_game_window = "Game and window";
-inline constexpr std::string_view legend_hacks = "The mod's hacks";
-inline constexpr std::string_view legend_data = "The mod's data";
+/// The keys of the two hacks that have areas of their own.
+inline constexpr std::string_view legend_hacks = "Megamap and whiteboard";
 /// Card contexts. These start with a capital, unlike "while playing".
 inline constexpr std::string_view card_while_playing = "While playing";
 inline constexpr std::string_view card_while_watching = "While watching";
@@ -326,6 +333,12 @@ inline constexpr std::string_view button_right = "Right";
 inline constexpr std::string_view button_middle = "Middle";
 inline constexpr std::string_view button_wheel = "Wheel";
 inline constexpr std::string_view button_forward = "Forward";
+/// A role of the mouse table that takes a double click, and one that takes a
+/// button held down. `{role}` is what it does.
+inline constexpr std::string_view role_double_click = "Double-click: {role}";
+inline constexpr std::string_view role_hold = "Hold: {role}";
+/// What the double click that selects a type does, after "Double-click:".
+inline constexpr std::string_view role_select_type = "select all of that type";
 /// Free is the catalogue's word.
 inline constexpr std::string_view free_role = "Free";
 inline constexpr std::string_view place_minimap = "On the minimap";
@@ -640,9 +653,6 @@ inline constexpr std::string_view change_action_key = "Change {action}'s key…"
 inline constexpr std::string_view use_key_for = "Use {key} for {action}…";
 /// The inspector while no key is chosen.
 inline constexpr std::string_view select_a_key = "Select a key to see everything on it.";
-/// Under the keyboard.
-inline constexpr std::string_view grey_keys_free =
-    "Grey keys are free while playing. Select a key to see what it does in each place.";
 /// A keycap's mark for the player's own change, in the legend.
 inline constexpr std::string_view your_change_mark = "Your change";
 /// The details' button, under More options, that outlines the action's keys.

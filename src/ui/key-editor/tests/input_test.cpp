@@ -505,6 +505,90 @@ void enter_opens_details() {
     OA_CHECK(session.state.details_page);
 }
 
+/// The wheel over Large's nav scrolls it and chooses nothing; a click on an
+/// entry leaves the nav where it is; and Down reaches All actions, in view.
+void the_nav_scrolls() {
+    Session session(frame_for(1280, 720, 100));
+    const auto shown = [&](std::string_view name) {
+        return find_named(session.list, name) != nullptr;
+    };
+    OA_CHECK(shown("key-editor.nav.common") && !shown("key-editor.nav.all"));
+    const kit::Control* groups = find_named(session.list, "key-editor.nav.groups");
+    OA_CHECK(groups != nullptr);
+    if (groups == nullptr)
+        return;
+    const kit::Point over = centre_of(*groups);
+    session.take(editor::editor_wheel(session.model, session.state, session.list, over, -2.0F, 0));
+    OA_CHECK(session.state.category == "common" && !shown("key-editor.nav.orders"));
+    const kit::Control* camera = find_named(session.list, "key-editor.nav.camera");
+    OA_CHECK(camera != nullptr);
+    if (camera == nullptr)
+        return;
+    const int32_t before = camera->rect.y;
+    session.click("key-editor.nav.camera");
+    camera = find_named(session.list, "key-editor.nav.camera");
+    OA_CHECK(session.state.category == "camera");
+    OA_CHECK(camera != nullptr && camera->rect.y == before);
+    for (int step = 0; step < 30; ++step)
+        session.take(
+            editor::editor_key(session.model, session.state, session.list, kit::Key::down)
+        );
+    OA_CHECK(session.state.category == "all" && shown("key-editor.nav.all"));
+}
+
+/// The mouse table scrolls to its last role by the wheel, by its bar and by
+/// the keys once Tab has reached it, and a click there still changes a role.
+void the_mouse_table_scrolls() {
+    const std::string last = [] {
+        const Session session(frame_for(1920, 1080, 200));
+        const std::vector<editor::RoleLine> roles =
+            editor::mouse_table(session.model, session.model.scheme());
+        return "key-editor.mouse-table." + roles.back().place_id + ".1";
+    }();
+    const auto open = [] {
+        Session session(frame_for(1920, 1080, 200));
+        session.state.view = editor::View::mouse;
+        session.show();
+        return session;
+    };
+    Session wheel = open();
+    const kit::Control* table = find_named(wheel.list, "key-editor.mouse-table");
+    OA_CHECK(table != nullptr && find_named(wheel.list, last) == nullptr);
+    if (table == nullptr)
+        return;
+    const kit::Point over = centre_of(*table);
+    wheel.take(editor::editor_wheel(wheel.model, wheel.state, wheel.list, over, -60.0F, 0));
+    OA_CHECK(find_named(wheel.list, last) != nullptr);
+    wheel.click(last);
+    OA_CHECK(wheel.state.prompt == editor::Prompt::capture);
+
+    Session keyed = open();
+    const kit::ControlId stop = kit::control_named(keyed.list, "key-editor.mouse-table");
+    bool stopped = false;
+    for (const kit::ControlId id : keyed.list.tab_order)
+        stopped = stopped || id == stop;
+    OA_CHECK(stopped);
+    keyed.state.interaction.focused = stop;
+    keyed.state.interaction.focus_shown = true;
+    keyed.take(editor::editor_key(keyed.model, keyed.state, keyed.list, kit::Key::end));
+    OA_CHECK(find_named(keyed.list, last) != nullptr);
+    keyed.take(editor::editor_key(keyed.model, keyed.state, keyed.list, kit::Key::home));
+    OA_CHECK(find_named(keyed.list, last) == nullptr);
+
+    Session dragged = open();
+    const kit::Control* bar = find_named(dragged.list, "key-editor.mouse-table-bar");
+    OA_CHECK(bar != nullptr);
+    if (bar == nullptr)
+        return;
+    const kit::Point foot{bar->rect.x + 2, bar->rect.y + bar->rect.height - 2};
+    dragged.take(
+        editor::editor_pointer(
+            dragged.model, dragged.state, dragged.list, editor::PointerKind::down, 1, foot, 0
+        )
+    );
+    OA_CHECK(find_named(dragged.list, last) != nullptr);
+}
+
 /// A finger drag in the list scrolls it. A tap with no move chooses a row.
 void finger_scrolls_and_taps() {
     constexpr int32_t reach = 12;
@@ -681,8 +765,10 @@ int main() {
     clone_from_more();
     arrows_move_the_row();
     nav_and_pills_are_one_stop();
+    the_nav_scrolls();
+    the_mouse_table_scrolls();
     enter_opens_details();
     finger_scrolls_and_taps();
     the_screen_opens_on_its_first_stop();
-    return oa::test::failed_checks() == 0 ? 0 : 1;
+    return oa::test::check_exit_status();
 }

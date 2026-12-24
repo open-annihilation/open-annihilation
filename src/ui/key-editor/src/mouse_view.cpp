@@ -84,6 +84,24 @@ std::string action_name(const keys::Bound& bound, const TextHooks& hooks) {
     return bound.id;
 }
 
+/// What a row of the table says a chord does: the action's name, and for a
+/// double click or a button held down a phrase that says so.
+///
+/// @param bound the action
+/// @param gesture how the button is pressed
+/// @param hooks the lookup
+/// @return the words
+std::string role_words(const keys::Bound& bound, keys::Gesture gesture, const TextHooks& hooks) {
+    std::string name = action_name(bound, hooks);
+    if (gesture == keys::Gesture::hold)
+        return fill(show(hooks, words::role_hold), {{"role", name}});
+    if (gesture != keys::Gesture::double_press)
+        return name;
+    if (bound.id == "pointer.select-type")
+        name = show(hooks, words::role_select_type);
+    return fill(show(hooks, words::role_double_click), {{"role", name}});
+}
+
 /// The photo context's bit, or 0 when the table has no photo context.
 ///
 /// @return the bit
@@ -367,7 +385,7 @@ std::vector<RoleLine> mouse_table(const Editor& editor, keys::PointerScheme sche
                 line.place = show(hooks, place.word);
                 line.place_id = std::string(place.id);
                 line.button = show(hooks, button_word(slot));
-                line.role = action_name(action, hooks);
+                line.role = role_words(action, chord.chord.gesture, hooks);
                 line.action = action.id;
                 line.chord = chord.chord;
                 line.has_chord = true;

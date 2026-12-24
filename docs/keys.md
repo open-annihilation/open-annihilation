@@ -137,7 +137,9 @@ Edit keys… and Edit keys… open there, on the All filter. A draft that
 already has a clash, or a chord taken from another command, opens on
 Clashes, across every area. Choose…, beside Hold keys that latch, opens
 on Latchable. The other areas follow Common commands, and All actions
-comes last. The filters are All, Changed, Clashes, Unbound and Latchable.
+comes last. It leaves out the menu buttons, which have a list of their
+own, until you search or filter for one. The filters are All, Changed,
+Clashes, Unbound and Latchable.
 The search finds commands by name, description, area and a 3.1c order
 word. In Common commands a search reaches every action, the common ones
 first.
@@ -160,10 +162,11 @@ changes the card counts as yours.
 
 **Keyboard** draws the keyboard, ANSI, ISO or JIS, from the system or from
 the choice beside it. Holding Shift, Ctrl, Alt or Cmd (where Primary is
-Command) shows that layer. A click on a key only shows what it does. The
-inspector offers **Change {command}'s key…** and **Use {key} for
-{command}…**, and those open the capture. **Show as list** lists every
-key that does something in the layer.
+Command) shows that layer. A click on a key only shows what it does, in
+the inspector under the keyboard. The inspector offers
+**Change {command}'s key…** and **Use {key} for {command}…**, and those
+open the capture. **Show as list** lists every key that does something in
+the layer.
 
 ![The mouse, with what each button does, and whether clicks give orders with the right or the left button.](images/keys/key-editor-mouse-regular.png)
 
@@ -241,8 +244,8 @@ Menus, for a mod's own menu keys, follow the played mod.
 ## Keys for a unit's tags
 
 Every word of the loaded units' Category lines can take a key. The editor
-lists them under Tags, in the mod's name (or "Tags" when no mod is
-named). The first press selects your units on screen that carry the word.
+lists them under Tags, below the mod's name when a mod is named. The
+first press selects your units on screen that carry the word.
 The second press selects them on the whole map. A Ctrl+letter selection
 stays map-wide, as it is today. It does not use the two-press rule.
 

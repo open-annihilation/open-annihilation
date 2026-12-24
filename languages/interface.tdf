@@ -1341,20 +1341,12 @@
 	it=Tab;
 	}
 
-[The mod's data]
+[Megamap and whiteboard]
 	{
-	de=Die Daten des Mods;
-	fr=Les données du mod;
-	es=Los datos del mod;
-	it=I dati del mod;
-	}
-
-[The mod's hacks]
-	{
-	de=Die Hacks des Mods;
-	fr=Les hacks du mod;
-	es=Los hacks del mod;
-	it=Gli hack del mod;
+	de=Großkarte und Tafel;
+	fr=Mégacarte et tableau;
+	es=Megamapa y pizarra;
+	it=Megamappa e lavagna;
 	}
 
 [While playing]
@@ -3941,6 +3933,14 @@
 	it=D;
 	}
 
+[F]
+	{
+	de=F;
+	fr=F;
+	es=F;
+	it=F;
+	}
+
 [D-GUN]
 	{
 	de=D-GUN;
@@ -4283,6 +4283,30 @@
 	fr=Sélection par double clic;
 	es=Selección con doble clic;
 	it=Selezione con doppio clic;
+	}
+
+[Double-click: {role}]
+	{
+	de=Doppelklick: {role};
+	fr=Double clic : {role};
+	es=Doble clic: {role};
+	it=Doppio clic: {role};
+	}
+
+[Hold: {role}]
+	{
+	de=Halten: {role};
+	fr=Maintenir : {role};
+	es=Mantener: {role};
+	it=Tieni premuto: {role};
+	}
+
+[select all of that type]
+	{
+	de=alle dieses Typs auswählen;
+	fr=sélectionner tout ce type;
+	es=seleccionar todo ese tipo;
+	it=seleziona tutto quel tipo;
 	}
 
 [Download]
@@ -9851,14 +9875,6 @@
 	fr=Les réglages propres d'Open Annihilation : commandes, graphismes, taille de l'interface, téléchargements et tes fichiers.;
 	es=Los ajustes propios de Open Annihilation: controles, gráficos, tamaño de la interfaz, descargas y tus archivos.;
 	it=Le impostazioni proprie di Open Annihilation: controlli, grafica, dimensione dell'interfaccia, download e i tuoi file.;
-	}
-
-[Open Annihilation's screens]
-	{
-	de=Bildschirme von Open Annihilation;
-	fr=Écrans d'Open Annihilation;
-	es=Pantallas de Open Annihilation;
-	it=Schermate di Open Annihilation;
 	}
 
 [Open Annihilation, or another copy of it, is still changing its folder. Try again in a moment.]
@@ -20963,14 +20979,6 @@
 	fr=De {layout};
 	es=De {layout};
 	it=Da {layout};
-	}
-
-[Grey keys are free while playing. Select a key to see what it does in each place.]
-	{
-	de=Graue Tasten sind beim Spielen frei. Wähl eine Taste, um zu sehen, was sie an jeder Stelle macht.;
-	fr=Les touches grises sont libres en jeu. Sélectionne une touche pour voir ce qu'elle fait à chaque endroit.;
-	es=Las teclas grises están libres mientras juegas. Selecciona una tecla para ver qué hace en cada lugar.;
-	it=I tasti grigi sono liberi mentre giochi. Seleziona un tasto per vedere cosa fa in ogni posto.;
 	}
 
 [Here and {name} both use it {context}.]
