@@ -200,8 +200,9 @@ def gone(command, scratch, pair):
         "^Control Yes at ",
         "^Control closed at ",
     )
+    # Bert's game seats the two who were there before him in the order its session lists them.
     bert_facts = (
-        f"^Diplomacy opened at tick {lists('host', 'anna', 'cora')}$",
+        f"^Diplomacy opened at tick (?:{lists('host', 'anna', 'cora')}|{lists('anna', 'host', 'cora')})$",
         f"^Diplomacy filled again at tick {lists('host', 'cora')}{says('Diplomacy')}",
         "^Diplomacy OK at ",
         "^Diplomacy closed at ",
