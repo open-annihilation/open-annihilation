@@ -53,6 +53,7 @@ TURNED = {
     "victory": (0, 4, 0, 0, 0),
     "defeat": (0, 4, 0, 0, 0),
     "victory-close": (2, 5, 2, 582, 0),
+    # The Taros monarch's casting ring has finished its one turn by the end of the wait.
     "defeat-close": (1, 1, 1, 441, 0),
     "alkhest": (1, 7, 1, 0, 0),
     "darien": (12, 59, 0, 0, 0),

@@ -13,29 +13,33 @@ The map is revealed, so black in the picture of the whole map is what lies besid
 """
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 from battle_steps import check, click, key, scrolled
+from check_native_fark import Player, automation, connect
 
 NOTCH = 1.15
 CLOSEST = 4
-# Map: its place in the setup screen's list of every installed map, counted from 0, and its cells. The
-# smallest and the largest of each kingdom's ground among the maps a skirmish can play.
+PAGE_DOWN = 78
+GARDENS = "The Gardens of Atys"
+# Cell dimensions of the smallest and largest skirmish maps on each kingdom's ground.
 MAPS = {
-    "Troubled Waters": (214, 160, 128),
-    "Castle": (8, 544, 544),
-    "Greenwater": (99, 160, 128),
-    "Syphon Channels": (192, 512, 512),
-    "Drialia's Cliffs": (79, 192, 128),
-    "Three Jewels": (209, 640, 640),
-    "Cursed Temple": (74, 192, 192),
-    "Ulasem Arena": (50, 640, 640),
-    "The Gardens Of Atys": (45, 322, 328),
-    "The Drafis Bridge": (44, 322, 328),
-    "Crusader's Keep": (9, 450, 392),
+    "Troubled Waters": (160, 128),
+    "Castle": (544, 544),
+    "Greenwater": (160, 128),
+    "Syphon Channels": (512, 512),
+    "Drialia's Cliffs": (192, 128),
+    "Three Jewels": (640, 640),
+    "Cursed Temple": (192, 192),
+    "Ulasem Arena": (640, 640),
+    GARDENS: (322, 328),
+    "The Drafis Bridge": (322, 328),
+    "Crusader's Keep": (450, 392),
 }
 # The side panel's width and the bar's height beside the playfield.
 PANEL = (128, 48)
@@ -43,6 +47,38 @@ SIZES = ((640, 480), (1920, 1080))
 # The setup screen's switches for sight and for a revealed map.
 SIGHT = click(564, 71)
 REVEALED = click(564, 93)
+
+
+def map_choices(native, names):
+    """Read the setup list once and return the wheel input for each requested map."""
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        game = automation.Game(Path(native).resolve(), os.environ["OA_KINGDOMS_GAME_DIR"], home,
+                               ["--game", "kingdoms", "--user-folder", str(home / "player")], keeps_data=False)
+        try:
+            with closing(connect(game)) as client:
+                player = Player(client, game)
+                player.reach("mainmenu1")
+                player.press("PlayComputer")
+                player.reach("battlemenusingle")
+                rows = {}
+                while True:
+                    count = len(rows)
+                    # Page Down keeps some rows in view on the first and last pages.
+                    for control in client.ask("controls")["controls"]:
+                        if control["name"] == "MapNameTemplate":
+                            rows.setdefault(control["text"], len(rows))
+                    missing = set(names).difference(rows)
+                    if not missing:
+                        break
+                    if len(rows) == count:
+                        sys.exit(f"Maps missing from skirmish setup: {sorted(missing)}")
+                    player.key(PAGE_DOWN)
+                client.ask("quit")
+                game.wait_end()
+        finally:
+            game.stop()
+    return {name: scrolled(425, 330, -rows[name]) if rows[name] else None for name in names}
 
 
 def playable(cells):
@@ -79,13 +115,13 @@ def turn(notches, at):
         {"kind": "wheel", "x": at[0], "y": at[1], "dx": 0, "dy": step}] * abs(notches)
 
 
-def zoomed(run, renderer, name, size):
+def zoomed(run, renderer, name, choose, size):
     """One battle: in to the closest view, out to the whole map, clicks on and beside it, and back."""
-    place, *cells = MAPS[name]
+    cells = MAPS[name]
     field = size[0] - PANEL[0], size[1] - PANEL[1]
     at = field[0] // 2, field[1] // 2
     settle = [None] * 130
-    steps = [None, click(121, 298), None, scrolled(425, 330, -place) if place else None, SIGHT, REVEALED,
+    steps = [None, click(121, 298), None, choose, SIGHT, REVEALED,
              click(563, 432), None,
              turn(12, at), *settle, turn(-60, at), *settle]
     # The corners of the playfield lie beside the map, or on its edge.
@@ -114,19 +150,20 @@ def zoomed(run, renderer, name, size):
     require_margins(case, pictures[0], size[0], field, cells)
 
 
-def gardens(run):
+def gardens(run, choose):
     """The monarchs of all six seats remain in view in the outer gardens, even tilted."""
-    name = "The Gardens Of Atys"
-    place, *cells = MAPS[name]
+    name = GARDENS
+    cells = MAPS[name]
     seats = 6
     down, up = key(1073742050, 226)
     middle = (256, 216)
     steps = [None, click(121, 298), None, *[click(86, 72 + seat * 22) for seat in range(2, seats)],
-             scrolled(425, 330, -place), SIGHT, REVEALED, click(563, 432), None,
+             choose, SIGHT, REVEALED, click(563, 432), None,
              [{"kind": "pointer_move", "x": 256, "y": 216}], [down], [{"kind": "button_down"}],
              [{"kind": "pointer_move", "x": 256, "y": 176}], [{"kind": "button_up"}], [up], None,
              turn(-40, middle), *[None] * 130]
-    report = check(run, name, steps, None, f"Terrain: {name},", "Camera yaw 0 pitch -10 ",
+    # The terrain report capitalises "Of" while the setup list shows "of".
+    report = check(run, name, steps, None, "Terrain: The Gardens Of Atys,", "Camera yaw 0 pitch -10 ",
                    snapshot=True, preferences={"open-annihilation.max-zoom-out": "whole-map"}, timeout=300)
     pictures = re.findall(r"^Turned view: .* at zoom ([\d.]+), .* triangles, (\d+) models,", report, re.M)
     if not pictures or abs(float(pictures[-1][0]) - whole_zoom(cells, (512, 432))) > 0.001:
@@ -147,10 +184,11 @@ def main(renderer, *command):
         print("The list of maps is the one of The Iron Plague.")
         return 77
     run = [word for word in command if word != "--mute"] + [f"--renderer={renderer}"]
+    choices = map_choices(command[0], [*names, GARDENS] if renderer == "full-3d" else names)
     with ThreadPoolExecutor(max_workers=8) as pool:
-        runs = [pool.submit(zoomed, run, renderer, name, size) for name in names for size in SIZES]
+        runs = [pool.submit(zoomed, run, renderer, name, choices[name], size) for name in names for size in SIZES]
         if renderer == "full-3d":
-            runs.append(pool.submit(gardens, [*command, "--renderer=full-3d"]))
+            runs.append(pool.submit(gardens, [*command, "--renderer=full-3d"], choices[GARDENS]))
     failed = [str(run.exception()) for run in runs if run.exception()]
     if failed:
         sys.exit("\n\n".join(failed))

@@ -21,6 +21,7 @@ import sys
 import tempfile
 
 from battle_steps import click, measured_run
+from check_native_whole_map import map_choices
 
 SEATS = 8
 LIMIT = 1500
@@ -30,28 +31,27 @@ SLIDER = 224
 THUMB = 443  # At 150 units of 1500.
 
 
-def steps():
+def steps(choose_map):
     """The player's input, a step a frame."""
     drag = [{"kind": "pointer_move", "x": THUMB, "y": SLIDER}, {"kind": "button_down"},
             {"kind": "pointer_move", "x": 500, "y": SLIDER},
             {"kind": "pointer_move", "x": 571, "y": SLIDER}, {"kind": "button_up"}]
     fill = [click(130, 70 + 22 * seat) for seat in range(2, SEATS)]
-    # One line down the list, then its last row.
-    choose_map = [click(570, 376), click(263, 375)]
-    return [None, click(121, 298), drag, *fill, *choose_map, click(563, 432)]
+    return [None, click(121, 298), drag, *fill, choose_map, click(563, 432)]
 
 
 def main(arguments):
     digest, ceiling = arguments[0], int(arguments[1])
     command = arguments[2:]
-    played = steps()
+    name = "Angvir's Maze"
+    played = steps(map_choices(command[0], [name])[name])
     events = [{"frame": i, "events": step} for i, step in enumerate(played, 1) if step]
     with tempfile.TemporaryDirectory() as folder:
         home = Path(folder)
         trace = home / "match.oat"
         report, resident, private = measured_run(
             [*command, "--match-ticks", str(TICKS), "--seed", "7", "--trace-digest", trace], "The match", home,
-            {"steps": events}, len(played), "Terrain: Angvir's Maze, ", f"Players: {SEATS}\n",
+            {"steps": events}, len(played), f"Terrain: {name}, ", f"Players: {SEATS}\n",
             f"Unit pool: {LIMIT * 10 + 1} slots, {LIMIT} per seat, one spare\n",
             f"slots {LIMIT * (SEATS - 1) + 1}-{LIMIT * SEATS}:", f"Skirmish battle at tick {TICKS + 1},")
         actual = hashlib.sha256(trace.read_bytes()).hexdigest()
