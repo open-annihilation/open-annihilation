@@ -124,6 +124,16 @@ void follow_pointer(Runtime& runtime, const MenuEvent& event) {
         runtime.pending.emplace_back("Notice hit");
 }
 
+/// A local connection box reads letters only in the entry with the caret.
+bool local_box_takes_text(const Runtime& runtime) {
+    if (!runtime.opponents || runtime.in_war_room || runtime.match)
+        return false;
+    const auto& boxes = *runtime.opponents;
+    return std::ranges::any_of(boxes.controls(), [&](const auto& control) {
+        return boxes.caret_in(control).has_value();
+    });
+}
+
 } // namespace
 
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
@@ -173,16 +183,23 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (event.middle)
         return runtime.showing_battle && runtime.battle && !runtime.chooser &&
                !battle_menu_open(*runtime.battle) && take_battle_mouse(runtime, event);
-    if (event.kind == MenuEvent::Kind::text || (event.right && !runtime.showing_battle)) {
-        // An open battle line takes the characters. Every other text stays with the war room.
-        const bool battle_text = event.kind == MenuEvent::Kind::text && runtime.showing_battle &&
-                                 runtime.battle && battle_console_open(*runtime.battle);
-        if (!battle_text)
-            return event.kind == MenuEvent::Kind::text && runtime.room_open() &&
-                           !runtime.options_dialog && !runtime.oa_screens->modal()
-                       ? type_room_line(runtime, event.text)
-                       : take_war_room_input(runtime, event);
-    }
+    if (event.kind == MenuEvent::Kind::text) {
+        if (runtime.requester || runtime.options_dialog || oa_screens.modal())
+            return false;
+        if (runtime.room_open())
+            return type_room_line(runtime, event.text);
+        if (local_box_takes_text(runtime)) {
+            // A paste or an on-screen keyboard gives a whole string. Control
+            // characters in it must never change fields or submit the form.
+            for (const char letter : event.text)
+                if (letter >= ' ' && letter <= '~')
+                    runtime.opponents->key(letter);
+            return true;
+        }
+        if (!runtime.showing_battle || !runtime.battle || !battle_console_open(*runtime.battle))
+            return take_war_room_input(runtime, event);
+    } else if (event.right && !runtime.showing_battle)
+        return take_war_room_input(runtime, event);
     if (const auto taken = take_pad_menu(runtime, event))
         return *taken;
     if (const auto taken = take_setup_button_key(runtime, event))
@@ -470,8 +487,18 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             return screens.wheel(event.x, event.y, wheel_rows(event));
         auto action = multiplayer::Action::none;
         // The window gives the letters of these keys as typed text.
-        if (key && typing && runtime.window && screens.takes_text())
-            return false;
+        if (key && typing) {
+            if (runtime.window && screens.takes_text())
+                return false;
+            // Local boxes also take keys on their own. When the window gives
+            // the text of the key, take the letter just once, from the text.
+            if (local_box_takes_text(runtime)) {
+                const auto& next = runtime.cinema.input;
+                if (event.primary || (!next.empty() && next.front().kind == MenuEvent::Kind::text &&
+                                      next.front().text.size() == 1))
+                    return false;
+            }
+        }
         // A held Tab goes one entry on. The original runs through the entries for as long as
         // Tab is held; ours differs on purpose, so that a slow press does not pass one by.
         if (key && event.key == menu_keys::tab && event.repeat)
@@ -901,10 +928,19 @@ bool receive_input(void* context) {
         }
     }
     std::vector<MenuEvent> events;
-    // The line opened on an earlier frame, so this frame's text is delivered.
-    if (runtime.window && runtime.showing_battle && runtime.battle &&
-        battle_console_open(*runtime.battle))
-        runtime.window->accept_text(true);
+    // Start text input before polling the first frame of a new field.
+    // A covered field cannot ask for the keyboard.
+    if (runtime.window) {
+        const bool console_line =
+            runtime.showing_battle && runtime.battle && battle_console_open(*runtime.battle);
+        const bool online = runtime.in_war_room && runtime.opponents && !runtime.match &&
+                            runtime.opponents->takes_text();
+        const bool field =
+            console_line || runtime.room_open() || online || local_box_takes_text(runtime);
+        const bool uncovered =
+            !runtime.requester && !runtime.options_dialog && !runtime.oa_screens->modal();
+        runtime.window->accept_text(runtime.oa_screens->wants_text() || (uncovered && field));
+    }
     // The input file's step for the frame about to be drawn.
     if (runtime.next_step < runtime.script.steps.size() &&
         runtime.script.steps[runtime.next_step].frame == runtime.frames_drawn + 1) {
@@ -981,16 +1017,6 @@ bool receive_input(void* context) {
             if (!runtime.opponents->notice().empty())
                 runtime.pending.emplace_back(runtime.opponents->notice());
         }
-    }
-    if (runtime.window) {
-        const bool console_line =
-            runtime.showing_battle && runtime.battle && battle_console_open(*runtime.battle);
-        runtime.window->accept_text(
-            console_line || runtime.oa_screens->wants_text() ||
-            (runtime.room_open() && !runtime.oa_screens->modal()) ||
-            (runtime.in_war_room && runtime.opponents && !runtime.match &&
-             !runtime.oa_screens->modal() && runtime.opponents->takes_text())
-        );
     }
     pump_war_room(runtime.online_table, runtime.now);
     if (!runtime.match && runtime.options_dialog && !runtime.oa_screens->modal())

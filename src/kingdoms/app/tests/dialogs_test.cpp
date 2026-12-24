@@ -2525,6 +2525,7 @@ void seat_players(LanRoom& room, bool hosting, uint8_t count, std::string_view m
 
 /// The online session's dialogue, which has the people of a gathering.
 struct GatheredPeople final : multiplayer::WarRoomDialogue {
+    std::string_view active{"bywarconsole"};
     std::vector<multiplayer::DialogueRow> rows{};
     multiplayer::DialogueList list{"PeopleList", multiplayer::DialogueRows::people};
 
@@ -2537,7 +2538,7 @@ struct GatheredPeople final : multiplayer::WarRoomDialogue {
         ++list.revision;
     }
 
-    std::string_view screen() const override { return "bywarconsole"; }
+    std::string_view screen() const override { return active; }
 
     void opened(oa::formats::gui::Widget&, const oa::AssetStore&) override {}
 
@@ -2551,7 +2552,7 @@ struct GatheredPeople final : multiplayer::WarRoomDialogue {
 
     void agree() override {}
 
-    std::size_t text_limit(std::string_view) const override { return 0; }
+    std::size_t text_limit(std::string_view) const override { return 15; }
 
     bool masked(std::string_view) const override { return false; }
 
@@ -2563,6 +2564,109 @@ struct GatheredPeople final : multiplayer::WarRoomDialogue {
 
     std::span<const multiplayer::DialogueList> lists() const override { return {&list, 1}; }
 };
+
+/// A panel rebuilt in the same room keeps its draft. A different room starts empty, even
+/// after the player has filled in each of the password boxes on the way there.
+void private_entries(Runtime& game, GatheredPeople& dialogue) {
+    const auto send = [&](const MenuEvent& event) { runtime_calls::take_menu_input(game, event); };
+    const auto type = [&](std::string_view letters) {
+        MenuEvent event{Kind::text};
+        event.text = letters;
+        send(event);
+    };
+    const auto fill = [&](std::string_view screen, std::string_view field) {
+        dialogue.active = screen;
+        auto& boxes = *game.opponents;
+        if (boxes.current() != screen)
+            OA_CHECK(boxes.open(screen));
+        const auto controls = boxes.controls();
+        const auto entry = std::ranges::find_if(controls, [&](const auto& widget) {
+            return widget.name.text == field;
+        });
+        OA_CHECK(entry != controls.end());
+        if (entry == controls.end())
+            return;
+        boxes.activate(static_cast<std::size_t>(entry - controls.begin()));
+        if (screen == "hostgame") {
+            // The window gives both the key and its letter.
+            game.cinema.input.push_back({Kind::key, 0, 0, 'k'});
+            game.cinema.input.push_back({.kind = Kind::text, .text = "k"});
+            game.cinema.input.push_back({Kind::key_up, 0, 0, 'k'});
+            OA_CHECK(runtime_calls::receive_input(&game));
+        } else {
+            send({Kind::key, 0, 0, 'k'});
+            send({Kind::key_up, 0, 0, 'k'});
+        }
+        if (field == "GameName") {
+            type("ings");
+            OA_CHECK(entry->edit_text.text == "kings");
+            return;
+        }
+        // A paste and the text committed by an on-screen keyboard arrive as whole strings.
+        type("paste");
+        type("pad");
+        if (screen == "bybattlehostdialogue") {
+            OA_CHECK(runtime_calls::show_message(game, {"ok", "Covered"}));
+            type("hidden");
+            runtime_calls::drop_message(game);
+        }
+        OA_CHECK(entry->edit_text.text == "kpastepad");
+    };
+    type("unfinished");
+    OA_CHECK(runtime_calls::open_room(game));
+    OA_CHECK(game.menu->edit_text() == "unfinished");
+    runtime_calls::leave_panel(game);
+    for (const bool online : {true, false}) {
+        if (online) {
+            fill("byloginconsole", "Password");
+            fill("byregisterconsole", "Password");
+            fill("byeditregistrationdialogue", "ChangePassword");
+            fill("bygatheringcreatedialogue", "Password");
+            fill("oa_by_gathering_password", "Password");
+            fill("oa_by_battle_password", "Password");
+            fill("bymetabattlehostdialogue", "GamePassword");
+            fill("bybattlehostdialogue", "GameName");
+            fill("bybattlehostdialogue", "GamePassword");
+        } else {
+            runtime_calls::leave_panel(game);
+            game.in_war_room = false;
+            OA_CHECK(runtime_calls::open_game_list(game));
+            fill("hostgame", "GameName");
+            fill("hostgame", "GamePassword");
+            fill("entergamepassword", "Password");
+        }
+        game.opponents.reset();
+        game.in_war_room = false;
+        game.war_room_launch_active = online;
+        runtime_calls::forget_room(game);
+        game.lan = std::make_unique<LanRoom>(true, std::cout);
+        auto& room = *game.lan;
+        seat_players(room, true, 2, "abnar's terrace");
+        OA_CHECK(runtime_calls::open_room(game));
+        OA_CHECK(game.menu->edit_text().empty());
+        send({Kind::key, 0, 0, menu_keys::enter});
+        const auto check_private = [](const auto& record) {
+            const std::string bytes(record.begin(), record.end());
+            OA_CHECK(bytes.find("kpastepad") == std::string::npos);
+            OA_CHECK(bytes.find("unfinished") == std::string::npos);
+        };
+        for (const auto& record : LoadProbe::take_sent(room))
+            check_private(record);
+        OA_CHECK(talk(game.panel_root).empty());
+        type("hello");
+        send({Kind::key, 0, 0, menu_keys::enter});
+        const auto sent = LoadProbe::take_sent(room);
+        OA_CHECK(sent.size() == 1);
+        for (const auto& record : sent) {
+            check_private(record);
+            LoadProbe::feed(room, record);
+            OA_CHECK(LoadProbe::dispatch(room));
+        }
+        OA_CHECK(runtime_calls::take_room_chat(game));
+        const std::vector<std::string> expected{"Elsin: hello", "Kirenna: hello"};
+        OA_CHECK(talk(game.panel_root) == expected);
+    }
+}
 
 /// The War Room's battle room lists the people of the gathering its players came from, those
 /// with the longest names too, and follows them while it is open.
@@ -2609,6 +2713,7 @@ void people_gather_in_the_room(Runtime& game) {
     OA_CHECK(whole == "WWWWWWWWWWWWWWW");
     gathered.gather({});
     OA_CHECK(runtime_calls::take_room_chat(game) && shown().empty());
+    private_entries(game, gathered);
     game.online_table = {};
 }
 

@@ -190,6 +190,10 @@ void close_room_map(Runtime& runtime) {
 void forget_room(Runtime& runtime) {
     runtime.room_lines.clear();
     runtime.room_typed.clear();
+    // The War Room can cover the old editor until the next battle opens. A panel
+    // rebuilt in the same room copies its draft, so clear that source too.
+    if (runtime.menu && runtime.menu->chatting())
+        runtime.menu->set_chat({}, {});
     runtime.room_rows.clear();
     runtime.room_map.clear();
     runtime.pad_focus.reset();

@@ -31,6 +31,7 @@ side must name.
   War Room. The host stays in the battle room and waits, as the host of any
   network room does: its Play starts nothing, it can still talk, and it goes
   back to the War Room when it leaves by itself.
+- rehost: a host leaves a draft behind, fills the host box again and chats.
 - wrong: a joiner with the wrong password is refused.
 - result: a launched battle played until one side wins. The winner's replay
   holds one score request per listed seat, and the loser's holds none.
@@ -73,6 +74,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_offline  # noqa: E402
 import overlay_launch_check as overlay_check  # noqa: E402
 from battle_steps import click, key, leave_battle  # noqa: E402
+from check_native_pad_menus import pad  # noqa: E402
 from kingdoms_lan import addresses, type_keys, type_line  # noqa: E402
 
 NAME = "native-kingdoms-warroom-launch"
@@ -645,6 +647,24 @@ def play_live(args):
     return ok
 
 
+def play_rehost(args):
+    """Only the new room's greeting may be said, even with a draft in the old one."""
+    steps = {
+        200: typed("unfinished"), 215: click(*PREVIOUS), 260: click(*BATTLES),
+        **ask_steps("host", 272),
+        375: pad("start"), 385: type_line("hello"),
+    }  # fmt: skip
+    host = start_side(args, "rehost", "host", frames=400, steps=steps, headless=False, launches=2)
+    code, text = host.wait(time.monotonic() + args.timeout)
+    lines = [line for line in text.splitlines() if line.startswith("Kingdoms war room chat ")]
+    return judge("rehost", "host", code, text, {
+        "exit 0": code == 0,
+        **asked_for("host", text, launches=2),
+        "hosted again": in_order(text, BATTLE_ROOM, LEFT_ROOM, HOSTED, BATTLE_ROOM, CHAT_LINE),
+        "only the greeting": lines == [CHAT_LINE],
+    })  # fmt: skip
+
+
 def play_idle(args):
     """A host that presses Play before its guest is ready starts nothing."""
     presses = {frame: click(*PLAY) for frame in range(900, 1500, 60)}
@@ -981,7 +1001,7 @@ def play_locked(args):
 PLAYS = {
     "overlay": play_overlay, "plain": play_plain, "live": play_live,
     "idle": play_idle, "leave": play_leave, "wrong": play_wrong, "result": play_result,
-    "gone": play_gone, "emptied": play_emptied,
+    "gone": play_gone, "emptied": play_emptied, "rehost": play_rehost,
     "crusades": play_crusades, "locked": play_locked,
     "four": play_four,  # last, because it also takes the addresses of the pair after it
 }  # fmt: skip
