@@ -576,12 +576,25 @@ void Runtime::follow_card_presentation() {
     forget_render_textures();
     sdl_.renderer = nullptr;
     std::string error;
+    // The run's first change to the card's device is written before and
+    // after it, so a run that stops while the window changes over says so.
+    const bool first_change = wanted && !card_presentation_logged_;
+    if (first_change) {
+        card_presentation_logged_ = true;
+        std::cout << graphics_log_prefix
+                  << "the window starts presenting the 3D view through the graphics device\n"
+                  << std::flush;
+    }
     if (!wanted) {
         host.present_walked();
     } else if (!host.present_on_card(error)) {
         card_presentation_refused_ = true;
         std::cout << graphics_log_prefix << "the 3D view's pictures are read back: " << error
                   << '\n'
+                  << std::flush;
+    } else if (first_change) {
+        std::cout << graphics_log_prefix
+                  << "the window presents the 3D view through the graphics device\n"
                   << std::flush;
     }
     sdl_.renderer = host.renderer();
@@ -1594,6 +1607,12 @@ bool Runtime::render_live_match_surface() {
         pull_place_for_turned_view();
     else if (!live_renderer_active())
         restore_classic_place_after_turn();
+    // The run's first turned frame is written before and after it is
+    // drawn, so a run that stops while the card draws it says so.
+    if (live_renderer_active() && !live.failed && !turned_frame_start_logged_) {
+        turned_frame_start_logged_ = true;
+        std::cout << "3D view: drawing the first turned frame\n" << std::flush;
+    }
     const auto place = match_view_place();
     const float zoom = match_zoom();
     // A tile's picture is one piece. The view is the whole photo's, and the
@@ -2230,6 +2249,10 @@ bool Runtime::render_live_match_surface() {
         }
         const Span on_screen(Stage::on_screen_units);
         rebuild_on_screen_units();
+        if (!turned_frame_end_logged_) {
+            turned_frame_end_logged_ = true;
+            std::cout << "3D view: the first turned frame is drawn\n" << std::flush;
+        }
     }
     return true;
 }

@@ -25406,6 +25406,13 @@ class Runtime final : public menu::Host,
     /// The window cannot present through the card's device in this run, so
     /// the turned view reads its pictures back.
     bool card_presentation_refused_ = false;
+    /// The log has the run's first change of the window to presenting
+    /// through the card's device.
+    bool card_presentation_logged_ = false;
+    /// The log has the start of the run's first turned frame.
+    bool turned_frame_start_logged_ = false;
+    /// The log has the end of the run's first turned frame.
+    bool turned_frame_end_logged_ = false;
     /// A check draws the turned frame on the card without a window to
     /// present it (draw_turned_frame_both_ways).
     bool turned_overlay_checked_ = false;
