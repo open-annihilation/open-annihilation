@@ -1012,10 +1012,14 @@ void building_at_the_edge_of_sight() {
     auto& fixture = stage.fixture;
     SecondGame game;
     game.profile.models_open_behind = true;
-    fixture.inputs.profile = &game.profile;
-    fixture.inputs.fog.explored = oa::present::ExploredLook::darkened;
-    fixture.inputs.sight.mapping = true;
-    fixture.inputs.view_direction = {0, 1, 1};
+    game.paint(0, alternate_index, alternate_color);
+    const auto setup = [&](Fixture& scene) {
+        scene.inputs.profile = &game.profile;
+        scene.inputs.fog.explored = oa::present::ExploredLook::darkened;
+        scene.inputs.sight.mapping = true;
+        scene.inputs.view_direction = {0, 1, 1};
+    };
+    setup(fixture);
     SingleWall model(fixture, alternate_index);
     constexpr int32_t fixed = SceneryStage::fixed;
     model.unit.position = {112 * fixed, 0, 112 * fixed};
@@ -1064,6 +1068,50 @@ void building_at_the_edge_of_sight() {
     }
     OA_CHECK(left && right);
     OA_CHECK(leak == 0);
+
+    // The wall's ends stand high, but through the middle we look down
+    // into the unexplored row. The same ray keeps x and z - height.
+    SceneryStage dip([](int column, int) { return column >= 8 && column <= 10 ? 0 : 16; });
+    auto& valley = dip.fixture;
+    setup(valley);
+    SingleWall raised(valley, alternate_index);
+    raised.unit.position = {112 * fixed, 16 * fixed, 112 * fixed};
+    live::BoundTestInputs over_dip(valley.inputs);
+    valley.draws.meshes[0].structure = true;
+    valley.draws.mesh_pieces[0].points = points;
+    dip.known[2 * (SceneryStage::cells / 2) + 4] = 0;
+    OA_CHECK(live::build(over_dip.get(), valley.scene, valley.error));
+
+    const auto vertices = std::span(valley.scene.vertices);
+    const auto terrain = vertices.first(valley.scene.terrain_vertex_count);
+    const auto face = vertices.subspan(terrain.size());
+    const auto light_at = [](auto layer, float x, float row) {
+        float front = -std::numeric_limits<float>::infinity();
+        float light = 0;
+        for (std::size_t i = 0; i + 2 < layer.size(); i += 3) {
+            std::array<std::array<float, 3>, 3> triangle{};
+            for (std::size_t k = 0; k < triangle.size(); ++k) {
+                const auto& v = layer[i + k];
+                triangle[k] = {v.x, v.z - v.height, v.z + v.height};
+            }
+            std::array<float, 3> weights{};
+            float depth{};
+            if (!oa::app::renderer_live_camera::triangle_hit(triangle, x, row, weights, depth) ||
+                depth < front)
+                continue;
+            float brightness = 0;
+            for (std::size_t k = 0; k < weights.size(); ++k)
+                brightness += weights[k] * layer[i + k].brightness;
+            light = depth > front ? brightness : std::max(light, brightness);
+            front = depth;
+        }
+        return std::pair{front, light};
+    };
+    const auto [depth, ground] = light_at(terrain, 136, 92);
+    OA_CHECK(std::abs(depth - 92) < tolerance && ground == 0);
+    OA_CHECK(light_at(face, 136, 92).second == 0);
+    OA_CHECK(light_at(face, 120, 92).second > 0);
+    OA_CHECK(light_at(face, 164, 94).second > 0);
 }
 
 /// A model painted to be seen from the south faces the camera at every turn,

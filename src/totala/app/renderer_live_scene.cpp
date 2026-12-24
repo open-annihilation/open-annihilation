@@ -6238,9 +6238,13 @@ struct StandingAxes {
     std::array<float, 3> toward{}; ///< the unit step towards the camera
 };
 
-/// Tests the fog cells that contribute to a painted rectangle.
+/// Tests the fog cells that contribute to a painted rectangle. A building
+/// takes its shade at the base and only needs the edge of explored ground.
 bool uneven_fog(
-    const Inputs& in, const std::array<float, 2>& least, const std::array<float, 2>& most
+    const Inputs& in,
+    const std::array<float, 2>& least,
+    const std::array<float, 2>& most,
+    bool exploration_only = false
 ) {
     constexpr int32_t fog_edge = present::world_renderer::fog_cell_pixels;
     if (in.sight.width <= 0 || in.sight.height <= 0)
@@ -6253,10 +6257,14 @@ bool uneven_fog(
     const int32_t right = cell(most[0], 1, in.sight.width);
     const int32_t top = cell(least[1], -1, in.sight.height);
     const int32_t bottom = cell(most[1], 1, in.sight.height);
-    const auto fog = fog_at(in.sight, left * fog_edge, top * fog_edge);
+    const auto shade = [&](int32_t column, int32_t row) {
+        const auto fog = fog_at(in.sight, column * fog_edge, row * fog_edge);
+        return exploration_only && fog == Fog::grey ? Fog::seen : fog;
+    };
+    const auto fog = shade(left, top);
     for (int32_t row = top; row <= bottom; ++row)
         for (int32_t column = left; column <= right; ++column)
-            if (fog_at(in.sight, column * fog_edge, row * fog_edge) != fog)
+            if (shade(column, row) != fog)
                 return true;
     return false;
 }
@@ -9770,12 +9778,44 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             std::array<float, 2> place;
         };
 
-        const auto project = [&](const Vertex& point) {
-            return FogCorner{point, fog_place(*in.map, away, h, {point.x, point.height, point.z})};
+        using FogTriangle = std::array<FogCorner, 3>;
+        // A triangle cut by another triangle has at most six corners,
+        // one cut by a fog rectangle at most seven.
+        constexpr std::size_t capacity = 7;
+        using Fragment = std::array<FogCorner, capacity>;
+        const auto split_at = [&](std::span<const FogCorner> part,
+                                  auto distance,
+                                  Fragment& before,
+                                  Fragment& after,
+                                  auto snap) {
+            std::size_t left = 0, right = 0;
+            auto previous = part.back();
+            float last = distance(previous.place);
+            for (const auto& point : part) {
+                const float next = distance(point.place);
+                if ((last < 0 && next > 0) || (last > 0 && next < 0)) {
+                    const auto& from = last < 0 ? previous : point;
+                    const auto& to = last < 0 ? point : previous;
+                    const auto [low, high] = std::minmax(last, next);
+                    const float t = low / (low - high);
+                    FogCorner cut{
+                        band_edge(ShadeCorner{from.vertex}, ShadeCorner{to.vertex}, t).vertex,
+                        {std::lerp(from.place[0], to.place[0], t),
+                         std::lerp(from.place[1], to.place[1], t)}
+                    };
+                    snap(cut.place);
+                    before[left++] = after[right++] = cut;
+                }
+                if (next <= 0)
+                    before[left++] = point;
+                if (next >= 0)
+                    after[right++] = point;
+                previous = point;
+                last = next;
+            }
+            return std::pair{left, right};
         };
         const auto draw_piece = [&](auto& self, std::span<const FogCorner> part) -> void {
-            // A triangle clipped to a rectangle has at most seven corners.
-            constexpr std::size_t capacity = 7;
             // Keep a sample in the middle of an isolated visible cell.
             constexpr float edge = present::world_renderer::fog_cell_pixels / 2;
             for (std::size_t axis = 0; axis < 2; ++axis) {
@@ -9786,30 +9826,14 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                 if (last - first <= 1)
                     continue;
                 const float line = std::floor((first + last) / 2) * edge;
-                std::array<FogCorner, capacity> before, after;
-                std::size_t left = 0, right = 0;
-                auto previous = part.back();
-                for (const auto& point : part) {
-                    if ((at(previous) < line && at(point) > line) ||
-                        (at(previous) > line && at(point) < line)) {
-                        const auto& from = at(previous) < line ? previous : point;
-                        const auto& to = at(previous) < line ? point : previous;
-                        const float t = (line - at(from)) / (at(to) - at(from));
-                        FogCorner cut{
-                            band_edge(ShadeCorner{from.vertex}, ShadeCorner{to.vertex}, t).vertex,
-                            {}
-                        };
-                        cut.place[axis] = line;
-                        cut.place[1 - axis] =
-                            std::lerp(from.place[1 - axis], to.place[1 - axis], t);
-                        before[left++] = after[right++] = cut;
-                    }
-                    if (at(point) <= line)
-                        before[left++] = point;
-                    if (at(point) >= line)
-                        after[right++] = point;
-                    previous = point;
-                }
+                Fragment before, after;
+                const auto [left, right] = split_at(
+                    part,
+                    [&](auto place) { return place[axis] - line; },
+                    before,
+                    after,
+                    [&](auto& place) { place[axis] = line; }
+                );
                 self(self, std::span(before).first(left));
                 self(self, std::span(after).first(right));
                 return;
@@ -9829,24 +9853,152 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             if (known)
                 polygon(pass, std::span(vertices).first(part.size()));
         };
+        // Use the point where each sight line crosses height zero as
+        // its coordinates. At height y it moves by y times the slope.
+        const float dx = away[1] > 0 ? away[0] / away[1] : 0;
+        const float dz = away[1] > 0 ? away[2] / away[1] : height_lift;
+        const bool straight = dx == 0 && dz == height_lift;
+        const auto project = [&](const Vertex& v) {
+            if (straight)
+                return FogCorner{v, fog_place(*in.map, away, h, {v.x, v.height, v.z})};
+            return FogCorner{v, {v.x - dx * v.height, v.z - dz * v.height}};
+        };
+        const auto paint = [&](FogCorner& point, float height) {
+            point.place[0] += dx * height;
+            point.place[1] += (dz - height_lift) * height;
+        };
+        std::vector<FogTriangle> pending;
+        // Take the part over each ground triangle, nearest cells first.
+        // Only within one such triangle is the painted place linear.
+        const auto over_ground = [&](GroundPoint a, GroundPoint b, GroundPoint c) {
+            const auto side = [](GroundPoint p, GroundPoint q, auto at) {
+                return (q.x - p.x) * (at[1] - p.y) - (q.y - p.y) * (at[0] - p.x);
+            };
+            const float area = side(a, b, std::array{c.x, c.y});
+            if (area <= 0)
+                return;
+            const std::array corners{a, b, c};
+            for (std::size_t index = pending.size(); index-- > 0;) {
+                Fragment inside, outside, kept;
+                std::copy_n(pending[index].begin(), 3, inside.begin());
+                std::size_t count = 3;
+                const auto start = pending.size();
+                for (std::size_t edge = 0; edge < 3 && count >= 3; ++edge) {
+                    const auto distance = [&](auto place) {
+                        return side(corners[edge], corners[(edge + 1) % 3], place);
+                    };
+                    const auto part = std::span(inside).first(count);
+                    if (std::ranges::none_of(part, [&](const FogCorner& point) {
+                            return distance(point.place) > 0;
+                        })) {
+                        count = 0;
+                        break;
+                    }
+                    const auto [left, right] =
+                        split_at(part, distance, outside, kept, [](auto&) {});
+                    for (std::size_t j = 2; j < left; ++j)
+                        pending.push_back({outside[0], outside[j - 1], outside[j]});
+                    count = right;
+                    std::copy_n(kept.begin(), count, inside.begin());
+                }
+                // A miss leaves the original triangle whole. On a hit only
+                // the pieces outside the three edges still need ground.
+                if (count < 3) {
+                    pending.resize(start);
+                    continue;
+                }
+                pending[index] = pending.back();
+                pending.pop_back();
+                for (auto& point : std::span(inside).first(count)) {
+                    const float u = side(c, a, point.place) / area;
+                    const float v = side(a, b, point.place) / area;
+                    paint(point, a.height + u * (b.height - a.height) + v * (c.height - a.height));
+                }
+                for (std::size_t j = 2; j < count; ++j)
+                    draw_piece(draw_piece, FogTriangle{inside[0], inside[j - 1], inside[j]});
+            }
+        };
         const auto draw_surface = [&](std::span<const Vertex> face) {
             if (!ground_fog) {
                 polygon(pass, face);
                 return;
             }
             for (std::size_t i = 2; i < face.size(); ++i) {
-                const std::array triangle{project(face[0]), project(face[i - 1]), project(face[i])};
-                // Leave the original texture interpolation intact away from fog.
+                const FogTriangle triangle{
+                    project(face[0]), project(face[i - 1]), project(face[i])
+                };
                 auto low = triangle.front().place, high = low;
-                for (const auto& point : triangle)
+                float top = 0;
+                for (const auto& point : triangle) {
+                    top = std::max(top, point.vertex.height);
                     for (std::size_t axis = 0; axis < low.size(); ++axis) {
                         low[axis] = std::min(low[axis], point.place[axis]);
                         high[axis] = std::max(high[axis], point.place[axis]);
                     }
-                if (uneven_fog(in, low, high))
+                }
+                // Bound the fog along the whole ray behind each corner.
+                constexpr float highest_ground = 255;
+                top = std::min(top, highest_ground);
+                const std::array least{
+                    low[0] + std::min(0.0F, dx * top),
+                    low[1] + std::min(0.0F, (dz - height_lift) * top)
+                };
+                const std::array most{
+                    high[0] + std::max(0.0F, dx * top),
+                    high[1] + std::max(0.0F, (dz - height_lift) * top)
+                };
+                if (!uneven_fog(in, least, most, !straight)) {
+                    if (brightness_at(in.sight, low[0], low[1], 1) > 0)
+                        polygon(pass, std::array{face[0], face[i - 1], face[i]});
+                    continue;
+                }
+                if (straight) {
                     draw_piece(draw_piece, triangle);
-                else if (brightness_at(in.sight, low[0], low[1], 1) > 0)
-                    polygon(pass, std::array{face[0], face[i - 1], face[i]});
+                    continue;
+                }
+                const auto& map = *in.map;
+                const auto cell = [](float at, uint32_t cells) {
+                    return static_cast<int32_t>(
+                               std::clamp(std::floor(at / cell_edge), 0.0F, float(cells - 1))
+                           ) *
+                           cell_edge;
+                };
+                const int32_t x0 = cell(least[0], map.attribute_width);
+                const int32_t x1 = cell(most[0], map.attribute_width);
+                const int32_t z0 = cell(low[1] + std::min(0.0F, dz * top), map.attribute_height);
+                const int32_t z1 = cell(high[1] + std::max(0.0F, dz * top), map.attribute_height);
+                pending.assign(1, triangle);
+                for (int32_t row = z0; row <= z1 && !pending.empty(); row += cell_edge)
+                    for (int32_t column = x0; column <= x1 && !pending.empty();
+                         column += cell_edge) {
+                        const int32_t left = dx > 0 ? x1 - (column - x0) : column;
+                        const int32_t first = dz > 0 ? z1 - (row - z0) : row;
+                        const auto [points, count] =
+                            cell_ground(map, left, first, [&](float u, float v, float height) {
+                                return GroundPoint{
+                                    left + u - dx * height, first + v - dz * height, height
+                                };
+                            });
+                        for (std::size_t j = 0; j < count; j += 3) {
+                            const auto& a = points[j];
+                            const auto& b = points[j + 1];
+                            const auto& c = points[j + 2];
+                            if (std::max({a.x, b.x, c.x}) <= low[0] ||
+                                std::min({a.x, b.x, c.x}) >= high[0] ||
+                                std::max({a.y, b.y, c.y}) <= low[1] ||
+                                std::min({a.y, b.y, c.y}) >= high[1])
+                                continue;
+                            over_ground(a, b, c);
+                        }
+                    }
+                // A part beyond the map has no terrain triangle under it.
+                for (auto& part : pending) {
+                    for (auto& point : part)
+                        point.place = fog_place(
+                            map, away, h, {point.vertex.x, point.vertex.height, point.vertex.z}
+                        );
+                    draw_piece(draw_piece, part);
+                }
             }
         };
         const bool image = uses_model_image(drawn);
