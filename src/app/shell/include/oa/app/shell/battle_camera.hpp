@@ -654,7 +654,8 @@ class BattleCamera {
     /// @param zoom screen pixels a map pixel covers
     /// @param focus_x frame pixels from the battlefield's left edge
     /// @param focus_y frame pixels from its top edge
-    void zoom_view(float zoom, double focus_x, double focus_y);
+    /// @param step fraction of the remaining travel this frame, zero for an immediate zoom
+    void zoom_view(float zoom, double focus_x, double focus_y, double step = 0.0);
 
     /// Counts the wheel's steps toward the zoom's target, so that as many back
     /// return it exactly.

@@ -16,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <optional>
 #include <stdexcept>
 #include <tuple>
@@ -199,6 +200,8 @@ void check_whole_map() {
             const int bars = kingdoms ? 48 : panel / 2;
             game.area = {kingdoms ? 0 : panel, 0, size[0] - panel, size[1] - bars};
             BattleCamera camera(game.adapter());
+            settings.view_past_map_edge =
+                kingdoms ? choices::ViewPastMapEdge::off : choices::ViewPastMapEdge::one_half;
             camera.configure(settings);
             camera.start_battle();
             const double x = game.area.width / 2.0;
@@ -207,7 +210,11 @@ void check_whole_map() {
                 map[0] / 5 - game.area.width / 2, map[1] / 4 - game.area.height / 2, 0
             );
             const auto middle = [&] {
-                const auto place = camera.view_place();
+                // Kingdoms draws the limited corner sent to the adapter. TA
+                // can also draw the fraction of a pixel kept by the camera.
+                const auto place =
+                    kingdoms ? std::array<double, 2>{double(game.placed.x), double(game.placed.z)}
+                             : camera.view_place();
                 return std::array{
                     (map[0] / 2.0 - place[0]) * camera.zoom() - x,
                     (map[1] / 2.0 - place[1]) * camera.zoom() - y
@@ -228,6 +235,8 @@ void check_whole_map() {
                 camera.ease_zoom(frame);
                 largest = std::max(largest, moved(before));
             }
+            const double outward = largest;
+            const double residual = moved();
             OA_CHECK(largest <= distance / 10);
             OA_CHECK(moved() < 1);
             OA_CHECK(double(map[0]) * camera.zoom() <= game.area.width + 1);
@@ -246,6 +255,18 @@ void check_whole_map() {
                 camera.ease_zoom(frame);
                 largest = std::max(largest, moved(before));
             }
+            std::printf(
+                "Map %dx%d at %dx%d: out %.3f/%.3f, centred within %.3f px, in %.3f/%.3f\n",
+                map[0],
+                map[1],
+                size[0],
+                size[1],
+                outward,
+                distance,
+                residual,
+                largest,
+                moved()
+            );
             OA_CHECK(moved() > 1 && largest <= moved() / 10);
         }
     }

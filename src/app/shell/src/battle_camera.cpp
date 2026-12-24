@@ -982,7 +982,8 @@ void BattleCamera::ease_zoom(const CameraFrame& frame) {
             static_cast<double>(now.zoom_focus.y) - static_cast<double>(shown.area.top),
             0.0,
             static_cast<double>(shown.area.height)
-        )
+        ),
+        step
     );
     // A followed point, which every zoom leaves followed, stays at the centre
     // as the zoom eases, or as near it as the limits let the view go, while a
@@ -990,7 +991,7 @@ void BattleCamera::ease_zoom(const CameraFrame& frame) {
     follow();
 }
 
-void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y) {
+void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y, double step) {
     const Viewport before = viewport();
     if (held() || !before.loaded() || !(zoom > 0.0F))
         return;
@@ -1003,7 +1004,37 @@ void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y) {
     // asks for the whole map in one go.
     const bool approaching = whole && zoom < before.zoom && before.zoom > fit &&
                              (before.zoom <= 2 * fit || state_->zoom_target <= fit);
-    if (whole && shows_turn() && !approaching) {
+    if (approaching) {
+        // With no room past the edge each axis has to be centred as soon
+        // as it fits, even if the other axis still has a long way to go.
+        const bool on_map = edge_share() == 0.0;
+        const double fit_x = on_map ? double(before.area.width) / before.map[0] : fit;
+        const double fit_z = on_map ? double(before.area.height) / before.map[1] : fit;
+        const auto from = view_place();
+        const double dx = (from[0] - (before.map[0] - before.visible_x) / 2) * before.zoom;
+        const double dz = (from[1] - (before.map[1] - before.visible_z) / 2) * before.zoom;
+        // Screen pixels travelled per unit of zoom, until that axis fits.
+        const double rate_x = before.zoom > fit_x ? dx / (before.zoom - fit_x) : 0.0;
+        const double rate_z = before.zoom > fit_z ? dz / (before.zoom - fit_z) : 0.0;
+        if (on_map && step > 0.0) {
+            // Limit the length of the diagonal step. Below one screen
+            // pixel let the scale finish crossing the first edge.
+            const double budget = std::max(1.0, step * std::hypot(dx, dz));
+            const double rate = std::hypot(rate_x, rate_z);
+            if (rate * (before.zoom - zoom) > budget)
+                zoom = static_cast<float>(before.zoom - budget / rate);
+        }
+        state_->zoom = zoom;
+        const Viewport after = viewport();
+        const double x = (after.map[0] - after.visible_x) / 2 +
+                         rate_x * std::max(0.0, after.zoom - fit_x) / after.zoom;
+        const double z = (after.map[1] - after.visible_z) / 2 +
+                         rate_z * std::max(0.0, after.zoom - fit_z) / after.zoom;
+        put_exact(x, z);
+        remember_view(x, z);
+        return;
+    }
+    if (whole && shows_turn()) {
         place_turned_zoom(zoom, state_->zoom_focus.x, state_->zoom_focus.y);
         return;
     }
@@ -1028,16 +1059,6 @@ void BattleCamera::zoom_view(float zoom, double focus_x, double focus_y) {
     };
     double x = along(point_x, focus_x, after.visible_x, after.map[0], state_->view_hold.centre_x);
     double z = along(point_z, focus_y, after.visible_z, after.map[1], state_->view_hold.centre_z);
-    // As the map fits, take its remaining screen displacement to zero
-    // in proportion to the scale still to go. A pan at rest is unaffected.
-    if (approaching) {
-        const double left =
-            std::max(0.0, after.zoom - fit) / (before.zoom - fit) * before.zoom / after.zoom;
-        x = (after.map[0] - after.visible_x) / 2.0 +
-            (from[0] - (before.map[0] - before.visible_x) / 2.0) * left;
-        z = (after.map[1] - after.visible_z) / 2.0 +
-            (from[1] - (before.map[1] - before.visible_z) / 2.0) * left;
-    }
     // The lines above are the classic view, which keeps a centre past the
     // closer limits. The turned view cannot draw that frame: a zoom in pulls
     // the centre back within the limits this zoom draws. A zoom out, and a
