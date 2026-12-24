@@ -5207,7 +5207,9 @@ CellGround cell_ground(const TerrainGrid& map, int32_t x, int32_t y, const Place
 /// Keeps nearest reads just inside the picture. A pixel centre on the
 /// closing edge otherwise reads the next column or row of the atlas.
 float scenery_texel(float at, uint32_t size) {
-    constexpr float inset = 1.0F / 256;
+    // Allow for rounding at the largest atlas coordinate. A wider margin
+    // shifts the nearest texel boundaries inside the picture as well.
+    constexpr float inset = maximum_atlas_edge * std::numeric_limits<float>::epsilon();
     return std::clamp(at, inset, float(size) - inset);
 }
 
@@ -12552,13 +12554,13 @@ int32_t picture_foot(const SpriteDraw& sprite, const SpriteArt& frame) {
     return 0;
 }
 
-/// Returns the lowest foot of the pictures a piece of scenery stands as, so
-/// that its layers stay together.
+/// Returns the lowest foot of all layers together and whether the picture
+/// covers its anchor. The ground seen through an arch cannot lift the arch.
 ///
 /// @param in the frame
 /// @param index one of the pictures, in WorldDrawList::sprites
 /// @param[in,out] feet the feet found so far, by the picture's art
-int32_t
+std::pair<int32_t, bool>
 scenery_foot(const Inputs& in, std::size_t index, std::unordered_map<const void*, int32_t>& feet) {
     const auto& sprites = in.frame->sprites;
     const auto& place = *sprites[index].world_position;
@@ -12570,6 +12572,7 @@ scenery_foot(const Inputs& in, std::size_t index, std::unordered_map<const void*
     while (first > 0 && together(sprites[first - 1]))
         --first;
     std::optional<int32_t> lowest;
+    bool supported = false;
     for (std::size_t at = first; at < sprites.size() && together(sprites[at]); ++at) {
         const auto& sprite = sprites[at];
         const auto art = art_of(sprite);
@@ -12581,8 +12584,13 @@ scenery_foot(const Inputs& in, std::size_t index, std::unordered_map<const void*
         if (fresh)
             found->second = picture_foot(sprite, *art);
         lowest = std::max(lowest.value_or(found->second), found->second);
+        if (!supported && art->origin_x >= 0 && art->origin_x < art->width && art->origin_y >= 0 &&
+            art->origin_y < art->height) {
+            const auto row = static_cast<std::size_t>(art->origin_y) * art->width;
+            supported = covers(sprite, row + art->origin_x);
+        }
     }
-    return lowest.value_or(0);
+    return {lowest.value_or(0), supported};
 }
 
 /// Returns the card an effect or scenery facing the camera is drawn on.
@@ -13177,15 +13185,23 @@ void sprites(const Inputs& in, Pass& pass, bool ground_pass, std::size_t first, 
         // where the ground under it goes, as its shadow does.
         float raised = 0;
         if (stands && !sprite.one_card) {
-            const float foot =
-                static_cast<float>(scenery_foot(in, index, feet)) * sprite.effect_scale;
-            const auto under = drawn_ground(
-                *in.map, origin_x + turn.down[0] * foot, origin_z + turn.down[1] * foot
-            );
-            const float rise = under.value_or(origin_h) - origin_h;
-            const float vertical =
-                std::hypot(toward[0], toward[2]) * std::sqrt(1 + height_lift * height_lift);
-            raised = foot * (1 - ground_foreshortening(toward)) + rise * vertical;
+            const auto [rows, supported] = scenery_foot(in, index, feet);
+            const float foot = rows * sprite.effect_scale;
+            raised = foot * (1 - ground_foreshortening(toward));
+            if (supported && foot != 0) {
+                // The placed height can differ from the ground at the anchor.
+                // Only the slope beyond those two heights moves the picture.
+                const float base = drawn_ground(*in.map, origin_x, origin_z).value_or(origin_h);
+                const auto under = drawn_ground(
+                    *in.map, origin_x + turn.down[0] * foot, origin_z + turn.down[1] * foot
+                );
+                const float height = under.value_or(origin_h);
+                const auto [low, high] = std::minmax(base, origin_h);
+                const float rise = height - std::clamp(height, low, high);
+                const float vertical =
+                    std::hypot(toward[0], toward[2]) * std::sqrt(1 + height_lift * height_lift);
+                raised += rise * vertical;
+            }
         }
         const auto vertex = [&](float box_x, float box_y, float nearer = 0) {
             const float across = (box_x - frame.origin_x) * sprite.effect_scale;
