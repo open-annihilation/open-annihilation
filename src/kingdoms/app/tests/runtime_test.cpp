@@ -2341,8 +2341,8 @@ void installation_notices() {
 }
 
 // A full-size canvas over a tiny picture. Exercise the same switch with and
-// without SDL. Cancelling the first question must leave the menu running.
-void the_menu_switches_only_after_confirmation() {
+// without SDL. Closing the Library must leave the menu running.
+void the_library_switches_the_game() {
     namespace game_switch = oa::ui::game_switch;
     using oa::kingdoms::app::stand_in::picture_menu_text;
     const ControlsFolder folder;
@@ -2365,12 +2365,12 @@ void the_menu_switches_only_after_confirmation() {
         R"({"frame":8,"events":[{"kind":"key_down","scancode":79,"keycode":1073741903},)"
         R"({"kind":"pad_down","button":"a"}]},)"
         R"({"frame":9,"events":[{"kind":"key_down","scancode":41,"keycode":27}]},)"
-        R"({"frame":10,"events":[{"kind":"finger_down","x":12,"y":420},)"
-        R"({"kind":"finger_up","x":12,"y":420}]},)"
+        R"({"frame":10,"events":[{"kind":"finger_down","x":544,"y":36},)"
+        R"({"kind":"finger_up","x":544,"y":36}]},)"
         R"({"frame":11,"events":[{"kind":"pad_down","button":"b"}]},)"
         R"({"frame":12,"events":[{"kind":"key_down","scancode":44,"keycode":32}]},)"
-        R"({"frame":13,"events":[{"kind":"pad_down","button":"right"}]},)"
-        R"({"frame":14,"events":[{"kind":"key_down","scancode":40,"keycode":13}]}]})"
+        R"({"frame":13,"events":[{"kind":"finger_down","x":505,"y":150},)"
+        R"({"kind":"finger_up","x":505,"y":150}]}]})"
     );
     int switches = 0;
     game_switch::SwitchHooks hooks;
@@ -2408,7 +2408,7 @@ void the_menu_switches_only_after_confirmation() {
     const auto wrapped = narrow_header.size() + (37 * 320 + 284) * 3;
     OA_CHECK(bytes.size() >= wrapped + 3 && bytes.compare(wrapped, 3, std::string(3, '\0')) == 0);
     write_bytes(main_menu, panel);
-    OA_CHECK(lit(1, 36, 444));
+    OA_CHECK(!lit(1, 36, 444));
     OA_CHECK(lit(1, 544, 36));
     OA_CHECK(lit(1, 604, 36));
     OA_CHECK(!lit(1, 612, 400));
@@ -2420,7 +2420,7 @@ void the_menu_switches_only_after_confirmation() {
     OA_CHECK(switches == 0);
     const auto run = [&](bool headless) {
         switches = 0;
-        const int result = run_input(root, headless, 14, {}, input, out, err);
+        const int result = run_input(root, headless, 13, {}, input, out, err);
         if (result != 0 || switches != 1)
             std::fprintf(stderr, "switch %d\n%s%s", result, out.c_str(), err.c_str());
         OA_CHECK(result == 0);
@@ -2436,9 +2436,9 @@ void the_menu_switches_only_after_confirmation() {
             "OA screen mainmenu\n"
             "OA screen oa_settings\n"
             "OA screen mainmenu\n"
-            "OA screen oa_confirm_switch\n"
+            "OA screen oa_library\n"
             "OA screen mainmenu\n"
-            "OA screen oa_confirm_switch\n"
+            "OA screen oa_library\n"
         ));
     };
     run(true);
@@ -4055,7 +4055,7 @@ int main(int argc, char** argv) {
     menu_soundtrack();
 #endif
     installation_notices();
-    the_menu_switches_only_after_confirmation();
+    the_library_switches_the_game();
     an_input_file_it_cannot_follow_is_named();
     the_cursor_is_drawn_at_the_pointer();
 #ifdef OA_KINGDOMS_TEST_WINDOW

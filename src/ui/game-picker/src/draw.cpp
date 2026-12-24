@@ -124,7 +124,7 @@ void draw(const Screen& screen, const kit::Canvas& canvas) {
     kit::paint(canvas, list);
 
     const std::string_view footer =
-        interface_text("Switch games any time from the main menu or from Settings.");
+        interface_text("Switch games any time in the Library, under Games.");
     const kit::Measure footer_measure = [&canvas](std::string_view text) {
         return kit::measure_text(canvas, kit::TextLevel::small, text);
     };

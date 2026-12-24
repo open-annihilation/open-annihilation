@@ -14,7 +14,7 @@
 
 #include "oa/ui/oa_layer.hpp"
 
-#include "game_switch.hpp"
+#include "check_notes.hpp"
 #include "oa/ui/oa_layer/library_screen.hpp"
 #include "oa/ui/oa_layer/setup_pickers.hpp"
 
@@ -6042,11 +6042,6 @@ void OaLayer::automation_controls(std::vector<AutomationControl>& controls) cons
         add_front_button(
             std::string(settings_button_name), std::string(kSettingsButtonText), places.settings
         );
-        if (places.game_switch.width > 0 && engine_.game_switch_text != nullptr) {
-            std::string words = engine_.game_switch_text(engine_.library_host);
-            if (!words.empty())
-                add_front_button("oa.game-switch", std::move(words), places.game_switch);
-        }
     }
     // The screens that show, from the top, down to the first that takes
     // every input: nothing under it takes any.

@@ -370,9 +370,9 @@ until **Skip**. **Quit** leaves it unfinished.
 This step has no setup frame. It lies over the real main menu, dimmed
 except a spotlight around both buttons. Two coach marks name them:
 
-1. **Library.** "Get, update and switch mods, map packs and languages. The
-   number counts every package you have added: mods, map packs, language
-   packs and expansions."
+1. **Library.** "Switch games here. Get, update and switch mods, map packs
+   and languages. The number counts every package you have added: mods, map
+   packs, language packs and expansions."
 2. **Settings.** "Open Annihilation's own settings: controls, graphics, the
    interface's size, downloads and your files."
 

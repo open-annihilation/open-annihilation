@@ -183,38 +183,28 @@ void the_menu_buttons_open_the_screens() {
         const auto& probe = run.probe;
         OA_CHECK(!run.screens.modal() && marks.focus == -1);
         OA_CHECK(!probe.key(keys::enter));
-        OA_CHECK(probe.send({Kind::move, 12, 420}) && marks.focus == 0);
-        OA_CHECK(probe.send({Kind::move, 60, 467}) && marks.focus == -1);
-        OA_CHECK(!probe.send({Kind::press, 60, 467}));
-        OA_CHECK(!probe.send({Kind::press, 12, 419}));
+        // No button starts the other game from the menu's bottom left.
+        OA_CHECK(!probe.send({Kind::move, 36, 444}) && marks.focus == -1);
+        OA_CHECK(!probe.send({Kind::press, 36, 444}));
 
         OA_CHECK(probe.key(keys::tab) && marks.focus == 0);
-        OA_CHECK(probe.pad(PadButton::right) && marks.focus == 1);
         OA_CHECK(run.screens.marks.help_text({}) == "Library");
         OA_CHECK(probe.key(keys::enter) && run.shows("oa_library"));
         OA_CHECK(!probe.list().controls.empty());
-        OA_CHECK(probe.key(keys::escape) && !run.screens.modal() && marks.focus == 1);
-        OA_CHECK(probe.key(keys::tab) && marks.focus == 2);
+        OA_CHECK(probe.key(keys::escape) && !run.screens.modal() && marks.focus == 0);
+        OA_CHECK(probe.key(keys::tab) && marks.focus == 1);
         OA_CHECK(probe.pad(PadButton::a) && run.shows("oa_settings"));
         OA_CHECK(kit::active_tone_set() == kit::ToneSet::kingdoms);
-        OA_CHECK(probe.pad(PadButton::b) && !run.screens.modal() && marks.focus == 2);
+        OA_CHECK(probe.pad(PadButton::b) && !run.screens.modal() && marks.focus == 1);
         OA_CHECK(probe.key(keys::right) && marks.focus == 0);
-        OA_CHECK(probe.pad(PadButton::left) && marks.focus == 2);
-
-        // The question's own answer is Cancel, and Escape cancels it too.
-        probe.click(36, 444);
-        OA_CHECK(run.shows("oa_confirm_switch"));
-        OA_CHECK(probe.key(keys::enter));
-        OA_CHECK(!run.screens.modal() && !run.screens.switching());
-        probe.click(59, 467);
-        OA_CHECK(run.shows("oa_confirm_switch"));
-        OA_CHECK(probe.key(keys::escape) && !run.screens.switching());
+        OA_CHECK(probe.pad(PadButton::left) && marks.focus == 1);
         OA_CHECK(shell.switches == 0);
     }
+    // Games in the Library starts the other game.
     Run run;
-    run.probe.click(36, 444);
-    OA_CHECK(run.probe.key(keys::right));
-    OA_CHECK(run.probe.key(keys::enter));
+    run.probe.click(544, 36);
+    OA_CHECK(run.checked("library.tab.games") && !run.screens.switching());
+    OA_CHECK(run.probe.press("library.games.totala.play"));
     OA_CHECK(run.screens.switching() && shell.switches == 1);
 }
 
@@ -310,7 +300,10 @@ void notices_return_to_the_menu() {
     OA_CHECK(run.probe.key(keys::enter));
     OA_CHECK(!run.screens.modal() && run.opened.empty());
     // A question after a notice has buttons of its own.
-    run.probe.click(36, 444);
+    run.screens.details = {"Kingdoms", "TA", true, true};
+    OA_CHECK(run.screens.open_settings());
+    OA_CHECK(run.probe.press("settings.nav.games"));
+    OA_CHECK(run.probe.press("settings.games.play"));
     OA_CHECK(run.shows("oa_confirm_switch"));
     OA_CHECK(run.probe.press("game-switch.play"));
     // The question stays until this game has closed.
@@ -520,11 +513,14 @@ void the_games_page_reaches_the_folders() {
     press("settings.games.library");
     OA_CHECK(run.shows("oa_library"));
     OA_CHECK(probe.key(keys::escape));
-    open();
-    press("settings.games.play");
-    OA_CHECK(run.shows("oa_confirm_switch"));
-    OA_CHECK(probe.key(keys::escape));
-    OA_CHECK(!screens.modal() && !screens.switching());
+    // The question's own answer is Cancel, and Escape cancels it too.
+    for (const auto answer : {keys::enter, keys::escape}) {
+        open();
+        press("settings.games.play");
+        OA_CHECK(run.shows("oa_confirm_switch"));
+        OA_CHECK(probe.key(answer));
+        OA_CHECK(!screens.modal() && !screens.switching() && shell.switches == 0);
+    }
 
     // A lock removes the routes, the locator of a missing game among them.
     shell.hooks.request.both_installed = false;
@@ -554,14 +550,14 @@ void the_games_page_reaches_the_folders() {
     OA_CHECK(probe.key(keys::enter));
     OA_CHECK(!screens.modal() && screens.details.other.empty());
 
-    // A folder found adds the button that starts the other game.
+    // A folder found adds no button to the menu.
     shell.error.clear();
     shell.picked = "Found TA";
     open();
     press("settings.games.locate");
     OA_CHECK(!screens.modal() && !screens.switching());
     OA_CHECK(screens.details.other == "Found TA");
-    OA_CHECK(screens.marks.menu().control_count == 3);
+    OA_CHECK(screens.marks.menu().control_count == 2);
     shell.picked = "Other Kingdoms";
     open();
     press("settings.games.change");

@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Drive both game switches on Total Annihilation's menu through the automation endpoint."""
+"""Switch games from the Library on Total Annihilation's menu through the automation endpoint."""
 
 import argparse
 import json
@@ -19,7 +19,7 @@ from check_native_automation_frame import frame
 from check_native_automation_screen_size import reconnect
 
 Failure = automation.AutomationFailure
-SWITCH = "oa.game-switch"
+LIBRARY = "oa.button"
 SETTINGS = "oa.settings-button"
 GAMES = "oa.library.tab.games"
 PLAY = "oa.library.games.kingdoms.play"
@@ -90,23 +90,26 @@ def show_games(client, device):
 
 
 def drag_off(client):
-    """Releasing the mouse outside the medallion must not open the Library."""
-    x, y = target(client, SWITCH)
+    """Releasing the mouse outside the button must not open the Library."""
+    x, y = target(client, LIBRARY)
     send(client, [dict(kind="button_down", space="window", x=x, y=y),
                   dict(kind="pointer_move", space="window", x=1, y=1),
                   dict(kind="button_up", space="window", x=1, y=1)])
     if client.request("screen").get("dialogs"):
-        raise Failure("Dragging off the game switch opened a dialog")
+        raise Failure("Dragging off the Library button opened a dialog")
 
 
-def check_order(client, unlocked):
-    """Check that Tab returns to the first game control after the last OA control."""
+def check_order(client):
+    """Check that the Library and Settings are the only OA stops, and Tab wraps after them."""
+    listed = [c["name"] for c in client.request("controls")["controls"] if c["name"].startswith("oa.")]
+    if listed != [LIBRARY, SETTINGS]:
+        raise Failure(f"Unexpected buttons of the main menu: {listed}")
+    reach(client, "key", LIBRARY)
+    send(client, tap("key", "next"))
+    if client.request("screen").get("focused") != SETTINGS:
+        raise Failure("Tab did not go from the Library to Settings")
     reach(client, "key", SETTINGS)
     send(client, tap("key", "next"))
-    if unlocked:
-        if client.request("screen").get("focused") != SWITCH:
-            raise Failure("Tab skipped the switch after Settings")
-        send(client, tap("key", "next"))
     focused = client.request("screen").get("focused")
     if focused not in ("SINGLE", "SingleBtn"):
         raise Failure(f"Tab did not return to Single Player, focus is {focused}")
@@ -130,18 +133,6 @@ def check_held(client, x, y):
                   dict(kind="button_up", space="window", x=cx, y=cy)])
     if automation.find_control(client, PLAY)["pressed"]:
         raise Failure("Play stayed pressed after release")
-
-
-def check_hover(client):
-    """Sample the face of the switch above the lettering and pointer."""
-    sx, sy = target(client, SWITCH)
-
-    def shade(x, y):
-        send(client, [dict(kind="pointer_move", x=x, y=y, space="window")])
-        return frame(client, space="window", region=[sx-4, sy-15, 8, 3], format="hash")[0]["hash"]
-
-    if shade(0, 0) == shade(sx, sy):
-        raise Failure("The game medallion did not light up")
 
 
 def check(args, scratch, device, reference=None):
@@ -190,9 +181,8 @@ def check(args, scratch, device, reference=None):
             raise Failure(f"hello was refused: {hello}")
         automation.wait_screen(client, "main_menu")
         if device == "fresh":
-            target(client, SWITCH)
             picture = resting_menu(client)
-            check_order(client, True)
+            check_order(client)
             # Losing a client with the shoulder held must release its pad.
             # A new client's first press must move focus again.
             send(client, [{"kind": "pad_down", "button": "rb"}])
@@ -205,16 +195,17 @@ def check(args, scratch, device, reference=None):
             game.wait_end()
             return picture
         if device == "locked":
-            check_order(client, False)
-            if any(c["name"] == SWITCH for c in client.request("controls")["controls"]):
-                raise Failure(f"{device} still lists the switch")
+            check_order(client)
+            send(client, reach(client, "key", LIBRARY))
+            automation.find_control(client, "oa.library.games.lock")
+            if any(c["name"] == PLAY and c["enabled"] for c in client.request("controls")["controls"]):
+                raise Failure("--game left Play enabled")
             client.send_raw(automation.encode({"id": client.next_id + 1, "op": "quit"}))
             game.wait_end()
             return
         if device == "touch":
-            check_hover(client)
             drag_off(client)
-        send(client, reach(client, device, SWITCH))
+        send(client, reach(client, device, LIBRARY))
         show_games(client, device)
         check_held(client, *target(client, PLAY))
         if device == "touch":
@@ -226,13 +217,13 @@ def check(args, scratch, device, reference=None):
             send(client, tap(device, "cancel"))
         if client.request("screen").get("dialogs"):
             raise Failure("Closing Games did not return to the main menu")
-        send(client, reach(client, device, "oa.button"))
+        send(client, reach(client, device, LIBRARY))
         show_games(client, device)
         if device == "pad":
             send(client, tap(device, "right"))
         send(client, reach(client, device, PLAY, "down" if device == "pad" else "next"))
         automation.wait_screen(client, "main_menu")
-        target(client, SWITCH)
+        target(client, LIBRARY)
         actual = resting_menu(client)
         if actual != reference:
             raise Failure(f"Returned menu {actual} differs from a fresh TA launch {reference}")

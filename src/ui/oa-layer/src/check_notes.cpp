@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-#include "game_switch.hpp"
+#include "check_notes.hpp"
 
 #include "oa/platform/system.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -13,22 +13,6 @@
 #include <variant>
 
 namespace oa::ui::oa_layer {
-
-void draw_game_switch(
-    const kit::Canvas& canvas,
-    const kit::Rect& face,
-    kit::OaButtonState state,
-    std::string_view name
-) {
-    const auto fill = state == kit::OaButtonState::pressed   ? kit::colour::accent_held
-                      : state == kit::OaButtonState::hovered ? kit::colour::accent_light
-                                                             : kit::colour::accent;
-    kit::fill_round_rect(canvas, face, face.width / 2, fill);
-    if (!name.empty())
-        kit::box_text(
-            canvas, kit::FontRole::regular, name, face, kit::Align::centre, kit::colour::on_accent
-        );
-}
 
 bool layer_notes_requested() {
     const auto value = oa::platform::environment_value("OA_NOTE_LIBRARY");

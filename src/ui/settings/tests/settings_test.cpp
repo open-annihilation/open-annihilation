@@ -114,65 +114,43 @@ void require_at(const Screen& screen, const char* id, int x, int y, int width, i
 void test_choice(const std::string& text) {
     oa::ui::kit::set_active_tone_set(oa::ui::kit::ToneSet::neutral);
     const oa::ui::kit::Colour neutral_ink = oa::ui::kit::colour::text;
-    const auto menu = oa::ui::game_switch::open_menu("mainmenu", {});
+    const auto menu = oa::ui::game_switch::open_menu("mainmenu");
     require_screen(text, menu);
     OA_CHECK(menu.tone == oa::ui::kit::ToneSet::kingdoms);
     OA_CHECK(!(neutral_ink == oa::ui::kit::colour::text));
 }
 
 void test_menus(const std::string& text) {
-    OpenRequest both;
-    both.both_installed = true;
-    both.playing = GameShown::kingdoms;
-    const Screen menu = oa::ui::game_switch::open_menu("mainmenu", both);
+    const Screen menu = oa::ui::game_switch::open_menu("mainmenu");
     require_screen(text, menu);
     OA_CHECK(std::strcmp(menu.exit_caption, "Exit to the system") == 0);
-    require_at(menu, "game-switch", 12, 420, 48, 48);
+    // The Library and Settings are the menu's only two.
+    OA_CHECK(menu.control_count == 2);
     require_at(menu, "library", 520, 12, 48, 48);
     require_at(menu, "settings", 580, 12, 48, 48);
     for (const auto& control : menu.controls)
         OA_CHECK(control.drawn_width == 48 && control.drawn_height == 48);
-    const Screen mirror = oa::ui::game_switch::open_menu("oa_ta_main_menu", both);
-    require_screen(text, mirror);
-    OA_CHECK(mirror.tone == oa::ui::kit::ToneSet::total_annihilation);
-    require_at(mirror, "library", 590, 378, 44, 44);
-    OA_CHECK(find_control(mirror, "game-switch") != nullptr);
-    OA_CHECK(std::strcmp(find_control(mirror, "game-switch")->label_key, "Games") == 0);
-
-    const Screen other = oa::ui::game_switch::open_menu("mainmenu1", both);
+    const Screen other = oa::ui::game_switch::open_menu("mainmenu1");
     require_screen(text, other);
-    OA_CHECK(find_control(other, "game-switch") != nullptr);
+    OA_CHECK(other.control_count == 2);
+    OA_CHECK(oa::ui::game_switch::open_menu("selectgame").control_count == 0);
 
-    OpenRequest one = both;
-    one.both_installed = false;
-    const Screen alone = oa::ui::game_switch::open_menu("mainmenu", one);
-    require_screen(text, alone);
-    OA_CHECK(find_control(alone, "game-switch") == nullptr);
-    OA_CHECK(find_control(alone, "library") != nullptr);
-
-    OpenRequest match = both;
-    match.during_match = true;
-    const Screen f2 = oa::ui::game_switch::open_menu("f2menusingleplayer", match);
+    const Screen f2 = oa::ui::game_switch::open_menu("f2menusingleplayer");
     require_screen(text, f2);
     const auto* f2_settings = find_control(f2, "settings");
-    OA_CHECK(find_control(f2, "game-switch") == nullptr);
     OA_CHECK(f2_settings != nullptr && f2_settings->drawn_width == 48);
     require_at(f2, "settings", 70, 188, 48, 48);
     // Nothing is left beside Resume.
     OA_CHECK(f2.control_count == 1);
-    require_screen(text, oa::ui::game_switch::open_menu("f2menuskirmish", match));
-    require_screen(text, oa::ui::game_switch::open_menu("f2menumultiplayer", match));
-    require_screen(text, oa::ui::game_switch::open_menu("oa_f2menu_replay", match));
-    const Screen hidden = oa::ui::game_switch::open_menu("mainmenu", match);
-    OA_CHECK(find_control(hidden, "game-switch") == nullptr);
+    require_screen(text, oa::ui::game_switch::open_menu("f2menuskirmish"));
+    require_screen(text, oa::ui::game_switch::open_menu("f2menumultiplayer"));
+    require_screen(text, oa::ui::game_switch::open_menu("oa_f2menu_replay"));
 }
 
 void test_targets() {
-    OpenRequest both;
-    both.both_installed = true;
     for (const char* menu :
          {"f2menusingleplayer", "f2menuskirmish", "f2menumultiplayer", "oa_f2menu_replay"}) {
-        const Screen f2 = oa::ui::game_switch::open_menu(menu, both);
+        const Screen f2 = oa::ui::game_switch::open_menu(menu);
         const auto* settings_button = find_control(f2, "settings");
         OA_CHECK(settings_button != nullptr);
         if (settings_button != nullptr) {
@@ -184,14 +162,14 @@ void test_targets() {
         }
     }
 
-    Screen keys = oa::ui::game_switch::open_menu("mainmenu", both);
-    OA_CHECK(keys.control_count == 3);
+    Screen keys = oa::ui::game_switch::open_menu("mainmenu");
+    OA_CHECK(keys.control_count == 2);
     OA_CHECK(shared::press_key(keys, Key::right) == Action::none);
     OA_CHECK(keys.focus == 1);
     OA_CHECK(shared::press_key(keys, Key::left) == Action::none);
     OA_CHECK(keys.focus == 0);
     OA_CHECK(shared::press_key(keys, Key::up) == Action::none);
-    OA_CHECK(keys.focus == 2);
+    OA_CHECK(keys.focus == 1);
     OA_CHECK(shared::press_key(keys, Key::enter) == Action::open_settings);
     OA_CHECK(shared::press_key(keys, Key::escape) == Action::cancel);
     keys.focus = keys.control_count;
@@ -212,12 +190,12 @@ void test_targets() {
     OA_CHECK(empty.control_count == 0);
     OA_CHECK(shared::press_key(empty, Key::up) == Action::none);
     OA_CHECK(empty.focus == 0);
-    OA_CHECK(empty.controls.size() == 3);
+    OA_CHECK(empty.controls.size() == 2);
     empty.focus = -1;
     OA_CHECK(shared::press_pad(empty, PadButton::right) == Action::none);
     OA_CHECK(empty.focus == -1);
 
-    Screen pad_step = oa::ui::game_switch::open_menu("mainmenu", both);
+    Screen pad_step = oa::ui::game_switch::open_menu("mainmenu");
     pad_step.focus = 1;
     OA_CHECK(shared::press_pad(pad_step, PadButton::up) == Action::none);
     OA_CHECK(pad_step.focus == 0);

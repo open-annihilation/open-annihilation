@@ -4,9 +4,8 @@
 // The main menu's side of the OA layer's buttons
 // (oa/ui/oa_layer/front_buttons.hpp), an overlay on the main menu under the
 // extensions' overlays: where the OA button, which opens the Library over
-// the darkened main menu (runtime_library.cpp), the Settings button beside
-// it and the medallion in the other corner stand, what the OA button wears,
-// and what opens when the layer answers a press.
+// the darkened main menu (runtime_library.cpp), and the Settings button
+// beside it stand, what the OA button wears, and what opens when the layer answers a press.
 
 #include "engine_settings_menu_host.hpp"
 #include "engine_settings_state.hpp"
@@ -14,7 +13,6 @@
 #include "oa_layer.hpp"
 
 #include "oa/app/runtime.hpp"
-#include "oa/ui/game_switch/game_switch.hpp"
 #include "oa/ui/engine_settings/dialog.hpp"
 #include "oa/ui/engine_settings/menu_places.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
@@ -37,7 +35,6 @@
 namespace oa::app {
 
 namespace settings = oa::ui::engine_settings;
-namespace game_switch = oa::ui::game_switch;
 namespace artless = oa::ui::frontend_renderer;
 namespace renderer = oa::ui::frontend_renderer;
 namespace kit = oa::ui::kit;
@@ -55,14 +52,14 @@ constexpr int16_t kButtonOverlayZ = -100;
 /// The sound Settings plays as it opens on the main menu.
 constexpr std::string_view kOpenSound = "Options";
 
-/// Places the buttons as 0.8.14 did on every menu: in the bottom corners,
-/// and in the top ones while an extension's overlay stands over the main
+/// Places the buttons as 0.8.14 did on every menu: in the bottom right
+/// corner, and in the top right one while an extension's overlay stands over the main
 /// menu's bottom rows. No mod's profile moves them.
 ///
 /// @param overlay_drawn an extension's overlay stands over the main menu
 /// @return the places
 settings::MenuPlaces places(bool overlay_drawn) {
-    return settings::menu_places(overlay_drawn, overlay_drawn);
+    return settings::menu_places(overlay_drawn);
 }
 
 } // namespace
@@ -72,13 +69,6 @@ bool Runtime::EngineSettingsMenuHost::button_shown(Runtime& runtime) {
            runtime.surface_.width >= static_cast<uint32_t>(kCanvasWidth) &&
            runtime.surface_.height >= static_cast<uint32_t>(kCanvasHeight) &&
            runtime.engine_settings_fonts() != nullptr;
-}
-
-artless::SourceRect Runtime::EngineSettingsMenuHost::switch_rect(const Runtime& runtime) {
-    const auto request = game_switch::current_request();
-    if (request.may_switch(game_switch::GameShown::kingdoms) != game_switch::SwitchRefusal::none)
-        return {};
-    return places(runtime.main_menu_overlay_).game_switch;
 }
 
 artless::SourceRect Runtime::EngineSettingsMenuHost::button_rect(const Runtime& runtime) {

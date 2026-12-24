@@ -165,7 +165,7 @@ it for Total Annihilation.
 |---|---|---|
 | `front_picture_size` | the front end's picture size | `surface_.width`, `surface_.height` |
 | `front_buttons_shown` | the OA buttons show on the main menu | `EngineSettingsMenuHost::button_shown` |
-| `front_button_places` | where the main menu leaves room for them | `EngineSettingsMenuHost::button_rect`, `settings_button_rect`, `switch_rect` |
+| `front_button_places` | where the main menu leaves room for them | `EngineSettingsMenuHost::button_rect`, `settings_button_rect` |
 | `presence_badges` | the OA badges of the players the screen shows, each with its dot | the battle room's, from `multiplayer_presence_badges` |
 
 The layer holds the main menu's buttons (`OaLayer::front_buttons`), but the
@@ -325,8 +325,7 @@ header says the rest.
 | `apply_battle_camera`, `apply_live_camera`, `apply_sticky_modifiers`, `apply_pointer_keys`, `cancel_hold_confirm`, `cancel_order_wheel`, `set_unit_supersampling`, `set_frame_graph_seconds`, `apply_vertical_sync`, `apply_hack_overrides`, `set_language_choice`, `apply_graphics_packs`, `apply_key_timings` | what puts each other shared row of Settings in effect, as `apply_settings` asks: the camera, the keys, the frame's graph, the rules played, the language and the graphics packs that are off |
 | `mod_options_offered`, `mod_options` | the profile of the mod being played |
 | `follow_language_fonts` | the language packs |
-| `open_library`, `library_mark`, `library_update_count`, `game_switch_text` | the shared Library host, for every game |
-| `game_switch_label` | the short name drawn on the game switch, `TA:K` over Total Annihilation |
+| `open_library`, `library_mark`, `library_update_count` | the shared Library host, for every game |
 | `connection_badge` | the automation endpoint's connection |
 | `note_timing` | the log's timing spans |
 | `forget_room_reads`, `keep_setup_screens`, `keep_room_screens` | the interface's own screens over a setup or a network room |

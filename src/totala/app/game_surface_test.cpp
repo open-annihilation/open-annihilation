@@ -181,7 +181,6 @@ GameSurface whole_game(World& world) {
         FrontButtonPlaces at;
         at.library = {10, 20, 30, world_of(context).library_height};
         at.settings = {50, 20, 30, 40};
-        at.game_switch = {90, 20, 60, 40};
         return at;
     };
     game.presence_badges = [](void* context, std::vector<PresenceBadge>& badges) {
@@ -336,8 +335,6 @@ EngineServices whole_engine(World& world) {
         return mark;
     };
     engine.library_update_count = [](void*) { return std::size_t{2}; };
-    engine.game_switch_text = [](void*) { return std::string("SWITCH GAME"); };
-    engine.game_switch_label = [](void*) { return std::string_view("TWO"); };
     engine.connection_badge = [](void*, bool match_running, bool) {
         return match_running ? std::string_view("PLAYING") : std::string_view("IDLE");
     };
@@ -619,8 +616,7 @@ void check_front_buttons() {
     OA_CHECK(library && library->text.find('2') != std::string::npos);
     const auto open = listed(layer, OaLayer::settings_button_name);
     OA_CHECK(open && open->x == 50 && open->enabled);
-    const auto other_game = listed(layer, "oa.game-switch");
-    OA_CHECK(other_game && other_game->x == 90 && other_game->text == "SWITCH GAME");
+    OA_CHECK(!listed(layer, "oa.game-switch"));
     OA_CHECK(layer.menu_button_windows().settings.x == 50);
 
     // A place of no height is a button that does not show.
@@ -634,8 +630,7 @@ void check_front_buttons() {
     world.place = GamePlace::main_menu;
 
     // Without places there is no button to list; without the engine's
-    // counts and words the Library's button says only its name, and no
-    // button switches the game.
+    // counts the Library's button says only its name.
     GameSurface placeless = whole_game(world);
     placeless.front_button_places = nullptr;
     OA_CHECK(!listed(OaLayer(placeless, whole_engine(world)), "oa.button"));
@@ -645,7 +640,6 @@ void check_front_buttons() {
     const OaLayer wordless(whole_game(world), EngineServices{});
     const auto named = listed(wordless, "oa.button");
     OA_CHECK(named && named->text.find('3') == std::string::npos);
-    OA_CHECK(!listed(wordless, "oa.game-switch"));
 }
 
 /// The main menu's OA buttons follow the pointer, and a press let go on the
@@ -658,15 +652,14 @@ void check_front_button_input() {
     const auto moved = [&](ScreenInputKind kind, float x) {
         return buttons.take_input(pointer(kind, x, 30.0F));
     };
-    // The middles of the Library, Settings and game switch buttons, and a
-    // place with none.
+    // The middles of the Library and Settings buttons, and a place with
+    // none.
     constexpr float library = 25.0F;
     constexpr float open = 65.0F;
-    constexpr float other_game = 120.0F;
     constexpr float nowhere = 300.0F;
 
     OA_CHECK(moved(ScreenInputKind::pointer_move, library) == FrontButtonAnswer::none);
-    OA_CHECK(buttons.button_hovered && !buttons.settings_hovered && !buttons.switch_hovered);
+    OA_CHECK(buttons.button_hovered && !buttons.settings_hovered);
     OA_CHECK(moved(ScreenInputKind::pointer_down, library) == FrontButtonAnswer::taken);
     OA_CHECK(buttons.button_pressed);
     OA_CHECK(moved(ScreenInputKind::pointer_up, library) == FrontButtonAnswer::open_library);
@@ -675,10 +668,6 @@ void check_front_button_input() {
     OA_CHECK(moved(ScreenInputKind::pointer_down, open) == FrontButtonAnswer::taken);
     OA_CHECK(buttons.settings_pressed && !buttons.button_pressed);
     OA_CHECK(moved(ScreenInputKind::pointer_up, open) == FrontButtonAnswer::open_settings);
-
-    OA_CHECK(moved(ScreenInputKind::pointer_down, other_game) == FrontButtonAnswer::taken);
-    OA_CHECK(buttons.switch_pressed);
-    OA_CHECK(moved(ScreenInputKind::pointer_up, other_game) == FrontButtonAnswer::open_library);
 
     // Let go elsewhere, also on another button, a press opens nothing.
     OA_CHECK(moved(ScreenInputKind::pointer_down, library) == FrontButtonAnswer::taken);
@@ -1437,14 +1426,12 @@ void check_front_button_picture() {
     const layout::Rect whole{0, 0, 640, 480};
     const layout::Rect library{10, 20, 30, 40};
     const layout::Rect open{50, 20, 30, 40};
-    const layout::Rect other_game{90, 20, 60, 40};
     artless::Surface drawn = menu;
     layer.front_buttons().draw(&drawn);
     const int in_library = differing(drawn, menu, library);
     const int in_settings = differing(drawn, menu, open);
-    const int in_switch = differing(drawn, menu, other_game);
-    OA_CHECK(in_library > 0 && in_settings > 0 && in_switch > 0);
-    OA_CHECK(differing(drawn, menu, whole) == in_library + in_settings + in_switch);
+    OA_CHECK(in_library > 0 && in_settings > 0);
+    OA_CHECK(differing(drawn, menu, whole) == in_library + in_settings);
 
     // Under the pointer a button looks different, and the others do not.
     OA_CHECK(
@@ -1456,15 +1443,7 @@ void check_front_button_picture() {
     OA_CHECK(differing(hovered, drawn, open) > 0);
     OA_CHECK(differing(hovered, drawn, whole) == differing(hovered, drawn, open));
 
-    // So does the game switch, until a screen covers the menu.
-    OA_CHECK(
-        layer.front_buttons().take_input(pointer(ScreenInputKind::pointer_move, 120.0F, 30.0F)) ==
-        FrontButtonAnswer::none
-    );
-    artless::Surface over_switch = menu;
-    layer.front_buttons().draw(&over_switch);
-    OA_CHECK(differing(over_switch, drawn, other_game) > 0);
-    OA_CHECK(differing(over_switch, drawn, whole) == differing(over_switch, drawn, other_game));
+    // Until a screen covers the menu.
     Probe probe;
     layer.push(std::make_unique<ProbeScreen>(probe));
     artless::Surface under_screen = menu;
@@ -1476,16 +1455,13 @@ void check_front_button_picture() {
     OA_CHECK(artless::picture_drawable(icon));
     OA_CHECK(layer.front_buttons().mods_icon().pixels.data() == icon.pixels.data());
 
-    // Without the engine's count the Library's button wears nothing, and
-    // without the other game's name its button has no words.
+    // Without the engine's count the Library's button wears nothing.
     EngineServices wordless = whole_engine(world);
     wordless.library_mark = nullptr;
-    wordless.game_switch_label = nullptr;
     OaLayer plain(whole_game(world), wordless);
     artless::Surface bare = menu;
     plain.front_buttons().draw(&bare);
-    OA_CHECK(differing(bare, drawn, library) > 0 && differing(bare, drawn, other_game) > 0);
-    OA_CHECK(differing(bare, drawn, open) == 0 && differing(bare, menu, other_game) == in_switch);
+    OA_CHECK(differing(bare, drawn, library) > 0 && differing(bare, drawn, open) == 0);
 
     // Off the main menu they do not draw.
     world.place = GamePlace::front_end;
@@ -1542,7 +1518,7 @@ void check_front_buttons_scaled() {
         OA_CHECK(buttons.replace_scaled(picture, frame));
         artless::Surface put_back = picture;
         put_back.rgb = frame;
-        // The menu is back under the two, and the game switch stays.
+        // The menu is back under the two.
         OA_CHECK(differing(put_back, menu, {0, 0, 85, 240}) == 0);
         OA_CHECK(differing(put_back, picture, {85, 0, 235, 240}) == 0);
         const int both = drawn_by(buttons);
@@ -1843,7 +1819,7 @@ void check_shared_library() {
         ~Hooks() { oa::ui::game_switch::set_switch_hooks({}); }
     } restore;
 
-    const auto open_one = [](World& world, std::string_view words, bool count_added) {
+    const auto open_one = [](World& world, bool count_added) {
         world.place = GamePlace::main_menu;
         LibraryHost host;
         host.refreshed = true;
@@ -1864,7 +1840,6 @@ void check_shared_library() {
         engine.open_library = open_library;
         engine.library_mark = library_mark;
         engine.library_update_count = library_update_count;
-        engine.game_switch_text = game_switch_text;
 
         oa::ui::game_switch::SwitchHooks hooks;
         hooks.request.both_installed = true;
@@ -1892,17 +1867,16 @@ void check_shared_library() {
         if (count_added)
             OA_CHECK(mark.count == 1);
         OA_CHECK(library_update_count(&host) == 4);
-        OA_CHECK(game_switch_text(&host) == words);
         layer.destroy_textures();
     };
 
     World totala;
     totala.base_game = "ta-3.1c";
-    open_one(totala, "Games", true);
+    open_one(totala, true);
 
     World other;
     other.base_game = "tak-30bb";
-    open_one(other, "Total Annihilation", false);
+    open_one(other, false);
 
     // A game with no row on Games is named there as the one being played, by
     // every open, and the row the shell took for it is not.

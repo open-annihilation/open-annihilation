@@ -12,7 +12,7 @@ if(OA_BUILD_PLATFORM)
     src/family_ring.cpp
     src/first_run_screen.cpp
     src/front_buttons.cpp
-    src/game_switch.cpp
+    src/check_notes.cpp
     src/key_editor_screen.cpp
     src/key_file_dialog.cpp
     src/key_services.cpp

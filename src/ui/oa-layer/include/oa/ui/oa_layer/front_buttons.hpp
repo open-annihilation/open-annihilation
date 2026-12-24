@@ -1,13 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The OA buttons of a game's main menu: the Library button, the Settings
-// button beside it, and the button that switches the game. The game says
-// whether they show and where (GameSurface::front_buttons_shown,
-// front_button_places), hands them the pointer and draws them into its
-// picture as an overlay of its main menu, so that its own overlays stay over
-// them; it opens what a press asks for. A window larger than the picture
-// draws the first two again in its own pixels.
+// The OA buttons of a game's main menu: the Library button and the Settings
+// button beside it. The game says whether they show and where
+// (GameSurface::front_buttons_shown, front_button_places), hands them the
+// pointer and draws them into its picture as an overlay of its main menu, so
+// that its own overlays stay over them; it opens what a press asks for. A
+// window larger than the picture draws them again in its own pixels.
 #pragma once
 
 #include "oa/app/shell/window_icon.hpp"
@@ -30,16 +29,13 @@ class OaLayer;
 enum class FrontButtonAnswer : uint8_t {
     none,         ///< nothing: the menu sees it
     taken,        ///< a button took it
-    open_library, ///< it asks for the Library: its button or the game switch was clicked
+    open_library, ///< it asks for the Library: its button was clicked
     open_settings ///< it asks for Settings: its button was clicked, or its key pressed
 };
 
 /// The main menu's OA buttons of one layer: what the pointer does to them,
 /// their icons, and how they are drawn in the picture and in the window.
 struct FrontButtons {
-    bool switch_hovered{}; ///< the pointer is over the game switch
-    bool switch_pressed{}; ///< a press on the game switch is held
-
     bool button_hovered{};   ///< the pointer is over the OA button
     bool button_pressed{};   ///< a press on the OA button is held
     bool settings_hovered{}; ///< the pointer is over the Settings button

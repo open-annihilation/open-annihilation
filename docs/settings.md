@@ -107,8 +107,8 @@ Ctrl+F2 in a match opens them in a dialog of their own
 ([ui.options-dialog](mods/standard-hacks/ui.options-dialog.md)).
 
 To switch games, locate a full game or install a demo, open
-[Games in the Library](library.md#games) from the main menu. The gears
-still open Settings. Each game remembers its own folder. Both read
+[Games in the Library](library.md#games) with the **OA button** on either
+game's main menu. The gears beside it open Settings. Each game remembers its own folder. Both read
 the same settings, the [unit limit](#engine-limits) among them. Each keeps
 its own mod, its own pathfinding and enhanced mode under Engine Limits, its own
 [Developer](#developer) settings, and its own sound levels. Kingdoms keeps its files in the **Kingdoms**

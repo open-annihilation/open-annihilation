@@ -1008,9 +1008,7 @@ oa::app::GameSurface OaScreens::Parts::game_surface() {
     game.front_button_places = [](void* context) {
         const MenuMarks& marks = of(context).marks;
         return oa::app::FrontButtonPlaces{
-            marks.place(Action::open_library),
-            marks.place(Action::open_settings),
-            marks.place(Action::confirm_switch)
+            marks.place(Action::open_library), marks.place(Action::open_settings)
         };
     };
     game.match_layout = [](void* context) { return of(context).laid_out(); };
@@ -1260,7 +1258,6 @@ oa::app::EngineServices OaScreens::Parts::engine_services() {
         return game_switch::current_request().files != nullptr ? oa_layer::library_mark(host)
                                                                : kit::OaButtonMark{};
     };
-    engine.game_switch_label = [](void*) { return std::string_view("TA"); };
     fill_picker_feeds(runtime, engine);
     engine.mutator_list_hold = [](void* context) {
         return &mutator_list_hold(of(context).runtime);
@@ -2210,8 +2207,6 @@ void OaScreens::Parts::act(Action action) {
         (void)open_settings();
     else if (action == Action::open_library)
         oa_layer::open_library(&library_host, std::nullopt);
-    else if (action == Action::confirm_switch)
-        ask_switch();
 }
 
 oa::app::FolderOpening OaScreens::Parts::open_folder(const std::filesystem::path& folder) const {
@@ -2243,7 +2238,6 @@ void OaScreens::Parts::choose_folder(game_switch::GameShown game) {
         close_settings();
         details.other = std::move(selected);
         game_switch::switch_hooks().request.both_installed = true;
-        marks.open(marks.name().c_str());
     } else if (!problem.empty()) {
         close_settings();
         show(
@@ -2319,7 +2313,6 @@ void OaScreens::Parts::mark_focus() {
     auto& buttons = layer->front_buttons();
     buttons.button_hovered = marks.focused(Action::open_library);
     buttons.settings_hovered = marks.focused(Action::open_settings);
-    buttons.switch_hovered = marks.focused(Action::confirm_switch);
     layer->focus_match_button(marks.in_battle() && marks.focused(Action::open_settings));
 }
 
@@ -2559,16 +2552,13 @@ bool OaScreens::take(const MenuEvent& event) {
         if (!parts.main_marks_shown())
             return false;
         auto& buttons = parts.layer->front_buttons();
-        // The layer's own answer to the switch button is the Library.
-        // Kingdoms asks before it changes games.
-        const bool on_switch = buttons.switch_pressed;
         const auto answer = buttons.take_input(parts.input_of(event));
         marks.point(event.x, event.y);
         parts.mark_focus();
         if (answer == oa_layer::FrontButtonAnswer::open_settings)
             parts.act(Action::open_settings);
         else if (answer == oa_layer::FrontButtonAnswer::open_library)
-            parts.act(on_switch ? Action::confirm_switch : Action::open_library);
+            parts.act(Action::open_library);
         return answer != oa_layer::FrontButtonAnswer::none;
     }
     if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::settings)

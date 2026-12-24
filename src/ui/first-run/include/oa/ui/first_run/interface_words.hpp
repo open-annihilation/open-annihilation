@@ -33,8 +33,6 @@ inline constexpr std::string_view interface_words[] = {
     "Downloads, updates and a number only you hold",
     "Get",
     "Get language packs, mods and map packs from Core Prime.",
-    "Get, update and switch mods, map packs and languages. The number counts every package you "
-    "have added: mods, map packs, language packs and expansions.",
     "Installed",
     "Library",
     "Lists of what is new are checked as the game starts and when the Library opens.",
@@ -53,6 +51,8 @@ inline constexpr std::string_view interface_words[] = {
     "Settings",
     "Skip",
     "Start playing",
+    "Switch games here. Get, update and switch mods, map packs and languages. The number counts "
+    "every package you have added: mods, map packs, language packs and expansions.",
     "THE MAIN MENU",
     "The Library is where you get mods, map packs and languages. Settings is where you change how "
     "Open Annihilation looks and plays. Everything else on this menu is the game's own.",

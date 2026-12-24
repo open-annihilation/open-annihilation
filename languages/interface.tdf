@@ -5509,12 +5509,12 @@
 	it=Ottieni pacchetti di lingua, mod e pacchetti di mappe da Core Prime.;
 	}
 
-[Get, update and switch mods, map packs and languages. The number counts every package you have added: mods, map packs, language packs and expansions.]
+[Switch games here. Get, update and switch mods, map packs and languages. The number counts every package you have added: mods, map packs, language packs and expansions.]
 	{
-	de=Hol, aktualisiere und wechsle Mods, Kartenpakete und Sprachen. Die Zahl zählt jedes Paket, das du hinzugefügt hast: Mods, Kartenpakete, Sprachpakete und Erweiterungen.;
-	fr=Obtiens, mets à jour et change les mods, les packs de cartes et les langues. Le nombre compte chaque paquet que tu as ajouté : mods, packs de cartes, packs de langue et extensions.;
-	es=Obtén, actualiza y cambia mods, paquetes de mapas e idiomas. El número cuenta cada paquete que has añadido: mods, paquetes de mapas, paquetes de idioma y expansiones.;
-	it=Ottieni, aggiorna e cambia mod, pacchetti di mappe e lingue. Il numero conta ogni pacchetto che hai aggiunto: mod, pacchetti di mappe, pacchetti di lingua ed espansioni.;
+	de=Hier wechselst du das Spiel. Hol, aktualisiere und wechsle Mods, Kartenpakete und Sprachen. Die Zahl zählt jedes Paket, das du hinzugefügt hast: Mods, Kartenpakete, Sprachpakete und Erweiterungen.;
+	fr=Change de jeu ici. Obtiens, mets à jour et change les mods, les packs de cartes et les langues. Le nombre compte chaque paquet que tu as ajouté : mods, packs de cartes, packs de langue et extensions.;
+	es=Cambia de juego aquí. Obtén, actualiza y cambia mods, paquetes de mapas e idiomas. El número cuenta cada paquete que has añadido: mods, paquetes de mapas, paquetes de idioma y expansiones.;
+	it=Cambia gioco qui. Ottieni, aggiorna e cambia mod, pacchetti di mappe e lingue. Il numero conta ogni pacchetto che hai aggiunto: mod, pacchetti di mappe, pacchetti di lingua ed espansioni.;
 	}
 
 [Get mutators]
@@ -33283,12 +33283,12 @@
 	it=Solo demo;
 	}
 
-[Switch games any time from the main menu or from Settings.]
+[Switch games any time in the Library, under Games.]
 	{
-	de=Wechsle das Spiel jederzeit im Hauptmenü oder in den Einstellungen.;
-	fr=Change de jeu à tout moment depuis le menu principal ou depuis Réglages.;
-	es=Cambia de juego en cualquier momento desde el menú principal o desde Ajustes.;
-	it=Cambia gioco in qualsiasi momento dal menu principale o dalle Impostazioni.;
+	de=Wechsle das Spiel jederzeit in der Bibliothek unter Spiele.;
+	fr=Change de jeu à tout moment dans la Bibliothèque, sous Jeux.;
+	es=Cambia de juego en cualquier momento en la Biblioteca, en Juegos.;
+	it=Cambia gioco in qualsiasi momento nella Biblioteca, sotto Giochi.;
 	}
 
 [v4.0BB · GOG 30BB, the reference build]

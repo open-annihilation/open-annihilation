@@ -73,8 +73,6 @@ class LibraryScreen;
 
 /// Opens the Library on the host the layer holds.
 void open_library(void* host, std::optional<oa::ui::library::Tab> tab);
-/// The words of the control that switches to the other game.
-std::string game_switch_text(void* host);
 
 /// A screen of the game, by the game's own id of it (GameSurface::screen).
 /// A game names its screens by an enumeration of its own, whose values are
@@ -1793,8 +1791,6 @@ class OaLayer {
     friend class FirstRunScreen;
     /// Opens the Library, reading the layer's place and its screens.
     friend void open_library(void* host, std::optional<oa::ui::library::Tab> tab);
-    /// Reads the game's facts to name the switch to the other game.
-    friend std::string game_switch_text(void* host);
 
     /// The settings dialog as a screen of the layer, on the main menu or in
     /// a match.

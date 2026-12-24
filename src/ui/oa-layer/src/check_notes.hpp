@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The main menu's button that starts the other game, and the lines a native
-// check reads to find the layer's dialogs and the Library's rows.
+// The lines a native check reads to find the layer's dialogs and the
+// Library's rows.
 #pragma once
 
 #include "oa/ui/kit/canvas.hpp"
@@ -13,20 +13,6 @@
 #include <string_view>
 
 namespace oa::ui::oa_layer {
-
-/// Draws the button that starts the other game: a disc with that game's
-/// short name.
-///
-/// @param canvas the menu's canvas
-/// @param face the disc, in the canvas' points
-/// @param state how it looks
-/// @param name the other game's short name; empty draws no words
-void draw_game_switch(
-    const kit::Canvas& canvas,
-    const kit::Rect& face,
-    kit::OaButtonState state,
-    std::string_view name
-);
 
 /// Tells whether a check asked for the lines below.
 ///

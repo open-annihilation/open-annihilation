@@ -2,12 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The main menu's OA buttons (front_buttons.hpp): the Library button, which
-// wears a dot while updates wait there, the Settings button beside it, and
-// the button that switches the game.
+// wears a dot while updates wait there, and the Settings button beside it.
 
 #include "oa/ui/oa_layer/front_buttons.hpp"
 
-#include "game_switch.hpp"
 #include "oa/ui/oa_layer.hpp"
 
 #include "oa/present/renderer/render_state.hpp"
@@ -312,8 +310,6 @@ FrontButtonAnswer FrontButtons::take_input(const ScreenInput& input) {
         button_pressed = false;
         settings_hovered = false;
         settings_pressed = false;
-        switch_hovered = false;
-        switch_pressed = false;
         return FrontButtonAnswer::none;
     }
     if (input.kind == ScreenInputKind::key_down) {
@@ -329,36 +325,27 @@ FrontButtonAnswer FrontButtons::take_input(const ScreenInput& input) {
     const FrontButtonPlaces places = layer_.front_button_places();
     const bool over_library = contains(places.library, x, y);
     const bool over_settings = contains(places.settings, x, y);
-    const bool over_switch = contains(places.game_switch, x, y);
     switch (input.kind) {
     case ScreenInputKind::pointer_move:
         button_hovered = over_library;
         settings_hovered = over_settings;
-        switch_hovered = over_switch;
         return FrontButtonAnswer::none;
     case ScreenInputKind::pointer_down:
         button_hovered = over_library;
         settings_hovered = over_settings;
-        switch_hovered = over_switch;
-        if (input.button != SDL_BUTTON_LEFT || (!over_library && !over_settings && !over_switch))
+        if (input.button != SDL_BUTTON_LEFT || (!over_library && !over_settings))
             return FrontButtonAnswer::none;
         button_pressed = over_library;
         settings_pressed = over_settings;
-        switch_pressed = over_switch;
         return FrontButtonAnswer::taken;
     case ScreenInputKind::pointer_up: {
         button_hovered = over_library;
         settings_hovered = over_settings;
-        switch_hovered = over_switch;
-        if (input.button != SDL_BUTTON_LEFT ||
-            (!button_pressed && !settings_pressed && !switch_pressed))
+        if (input.button != SDL_BUTTON_LEFT || (!button_pressed && !settings_pressed))
             return FrontButtonAnswer::none;
-        // Both medallions open Games, but the release must land on the
-        // same one that received the press.
-        const bool opens_library =
-            (button_pressed && over_library) || (switch_pressed && over_switch);
+        // The release must land on the button that received the press.
+        const bool opens_library = button_pressed && over_library;
         const bool opens_settings = settings_pressed && over_settings;
-        switch_pressed = false;
         button_pressed = false;
         settings_pressed = false;
         if (opens_library)
@@ -396,9 +383,8 @@ void FrontButtons::draw(artless::Surface* surface) {
     // draws that icon again from a source at least that large
     // (replace_scaled). A window the size of this picture shows this
     // draw, so nothing is painted over it.
-    // The picture is drawn at one pixel a point, so the count and the short
-    // name are in the smallest class's type whatever class the screens over
-    // it are in.
+    // The picture is drawn at one pixel a point, so the count is in the
+    // smallest class's type whatever class the screens over it are in.
     const kit::Fonts* fonts = layer_.screen_fonts(kit::SizeClass::compact);
     const auto draw_icon = [&](const artless::SourceRect& at,
                                bool mods,
@@ -428,19 +414,6 @@ void FrontButtons::draw(artless::Surface* surface) {
     draw_icon(rect, true, library_state, library_badge);
     // The Settings button wears neither the dot nor the package count.
     draw_icon(beside, false, settings_state, {});
-    const artless::SourceRect& game = places.game_switch;
-    if (game.width > 0) {
-        const kit::OaButtonState state =
-            static_cast<kit::OaButtonState>(button_look(switch_hovered, switch_pressed, covered));
-        draw_game_switch(
-            {&picture, {game.x, game.y, 1}, fonts, {}},
-            {0, 0, game.width, game.height},
-            state,
-            layer_.engine_.game_switch_label != nullptr
-                ? layer_.engine_.game_switch_label(layer_.engine_.context)
-                : std::string_view{}
-        );
-    }
     keep_button_drawn(picture, library_state, library_badge, settings_state);
 }
 

@@ -257,7 +257,8 @@ void the_menu_marks_share_the_help_line() {
         (void)marks.point(x, y);
         return marks.help_text(menu.help_text());
     };
-    OA_CHECK(hover(36, 444) == "Play Total Annihilation");
+    // Nothing of Open Annihilation's stands at the bottom left.
+    OA_CHECK(hover(36, 444).empty());
     OA_CHECK(hover(59, 419).empty());
     OA_CHECK(hover(544, 36) == "Library");
     OA_CHECK(hover(574, 36).empty());
@@ -277,19 +278,19 @@ void the_menu_marks_take_the_keys() {
     oa::kingdoms::app::MenuMarks marks;
     marks.open("mainmenu1");
     const auto& list = marks.buttons().controls;
-    OA_CHECK(list.size() == 3);
-    if (list.size() == 3) {
-        OA_CHECK(list[0].name == "game-switch" && list[0].label == "Play Total Annihilation");
-        OA_CHECK(list[1].name == "library" && list[1].label == "Library / Games");
-        OA_CHECK(list[2].name == "settings" && list[2].label == "Open Annihilation settings");
+    OA_CHECK(list.size() == 2);
+    if (list.size() == 2) {
+        OA_CHECK(list[0].name == "library" && list[0].label == "Library / Games");
+        OA_CHECK(list[1].name == "settings" && list[1].label == "Open Annihilation settings");
     }
     OA_CHECK(marks.menu().focus == -1 && !marks.key(Key::enter).taken);
-    OA_CHECK(marks.key(Key::tab).taken && marks.focused(Action::confirm_switch));
-    OA_CHECK(marks.key(Key::right).taken && marks.focused(Action::open_library));
+    OA_CHECK(marks.key(Key::tab).taken && marks.focused(Action::open_library));
     OA_CHECK(marks.key(Key::enter).action == Action::open_library);
-    OA_CHECK(marks.key(Key::back_tab).taken && marks.focused(Action::confirm_switch));
+    OA_CHECK(marks.key(Key::right).taken && marks.focused(Action::open_settings));
+    OA_CHECK(marks.key(Key::tab).taken && marks.focused(Action::open_library));
+    OA_CHECK(marks.key(Key::back_tab).taken && marks.focused(Action::open_settings));
     marks.leave();
-    OA_CHECK(!marks.focused(Action::confirm_switch));
+    OA_CHECK(!marks.focused(Action::open_settings));
 
     marks.open("f2menuskirmish", {-20, 66});
     OA_CHECK(marks.in_battle() && marks.buttons().controls.empty());

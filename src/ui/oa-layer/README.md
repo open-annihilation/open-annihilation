@@ -92,7 +92,7 @@ Annihilation, is in [src/totala/app](../../totala/app/README.md#the-oa-layer).
 | `src/oa_layer.cpp` | the stack, input, drawing, Settings, the notice, work, question and gallery screens, automation |
 | `src/arrange.cpp` | Arrange overlays and the overlays' places in effect |
 | `src/front_buttons.cpp` | the main menu's OA buttons |
-| `src/game_switch.cpp` | the button that starts the other game, and the notes of open dialogs a check reads (`OA_NOTE_LIBRARY`) |
+| `src/check_notes.cpp` | the notes of open dialogs a check reads (`OA_NOTE_LIBRARY`) |
 | `src/first_run_screen.cpp` | the first-run setup's screen, over the steps of `oa/ui/first_run` |
 | `src/key_editor_screen.cpp` | the key editor's screen, its questions and notices over a match, its fill from the game's resolver and its save |
 | `src/key_use.cpp` | USE on a key layout, and its Undo |

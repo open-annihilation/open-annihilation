@@ -71,16 +71,13 @@ def play(game, menu, device, locked):
         step(tap(device, "cancel", (454, 377)), pause)
         step(tap(device, "cancel", (450, 212)), menu)
 
-    # With no switch the books come first. Otherwise move past the arrows.
     # The pad's focus walks the menu's own controls, then the marks, so from
     # none the last mark is one step back and the Library two.
     if device == "pad":
         step(tap(device, "left"))
         step(choose(device, "left", None), LOCKED if locked else GAMES)
-    elif not locked and device != "touch":
-        step(tap(device, "tab" if device == "key" else "right"))
     if device == "touch":
-        for point in [(12, y) for y in range(416, 420)] + [(x, 36) for x in range(576, 580)]:
+        for point in [(36, 444)] + [(x, 36) for x in range(576, 580)]:
             step(tap(device, "accept", point))
     if device != "pad":
         step(choose(device, "right", (520, 12)), LOCKED if locked else GAMES)
@@ -93,11 +90,10 @@ def play(game, menu, device, locked):
     step(choose(device, "left", (567, 59)), LOCKED if locked else GAMES)
     step(tap(device, "cancel", (520, 382)), menu)
     if not locked:
-        step(choose(device, "left", (12, 420)), "oa_confirm_switch")
-        step(tap(device, "cancel", (414, 289)), menu)
-        step(tap(device, "space" if device == "key" else "accept", (59, 467)),
-             "oa_confirm_switch")
-        step(choose(device, "right", (478, 289)))
+        # The same button opens Games again, and Play there starts the other game.
+        step(tap(device, "space" if device == "key" else "accept", (544, 36)), GAMES)
+        # Games' first action is Total Annihilation's Play.
+        step(choose(device, "tab" if device == "key" else "right", (505, 150)))
 
     with tempfile.TemporaryDirectory() as home:
         script = Path(home, "input.json")
@@ -121,10 +117,9 @@ def play(game, menu, device, locked):
         actual = [line.removeprefix("OA screen ") for line in run.stdout.splitlines()
                   if line.startswith("OA screen ")]
         buttons = [line for line in run.stdout.splitlines() if line.startswith("OA button ")]
-        marks = ["OA button oa.game-switch Play Total Annihilation 12,420 48x48",
-                 "OA button oa.library Library / Games 520,12 48x48",
+        marks = ["OA button oa.library Library / Games 520,12 48x48",
                  "OA button oa.settings Open Annihilation settings 580,12 48x48"]
-        if buttons != (marks[1:] if locked else marks):
+        if buttons != marks:
             print(f"{menu} {device}: unexpected menu controls {buttons}")
             return False
         saved = preferences.read_text(encoding="utf-8")
@@ -151,10 +146,9 @@ def picture(game, locked):
     """Check the panel, heading and text on an actual menu frame."""
     with tempfile.TemporaryDirectory() as home:
         root = Path(home)
-        focus = [] if locked else tap("key", "tab")
         script = root / "open.json"
         script.write_text(json.dumps({"steps": [
-            {"frame": 2, "events": focus + choose("key", "tab", None)}
+            {"frame": 2, "events": choose("key", "tab", None)}
         ]}), encoding="utf-8")
         prefs = root / "prefs"
         prefs.write_text(native_offline.preferences_text() +
@@ -242,7 +236,7 @@ def discover(game):
                                   "--preferences-file", str(profile), "--frames", "3",
                                   "--input-events", str(script)], cwd=root, env=env, timeout=90,
                                  capture_output=True, text=True)
-            if (run.returncode or "OA button oa.game-switch" in run.stdout or
+            if (run.returncode or
                     ("OA screen mainmenu1" in run.stdout) != first or
                     install not in profile.read_text()):
                 raise RuntimeError(f"automatic discovery, first={first}: {run.stdout} {run.stderr}")
@@ -697,10 +691,10 @@ def shared_choices(game):
     over_battle = [dict(kind="pointer_move", x=121, y=298)]
     steps = [*gear, click(153, 159), wheel, click(537, 154), *choose_language(276), over_battle, [],
              *battle[1:], *choose_language(244), click(256, 204), click(256, 200), over_battle, [],
-             click(12, 420), click(478, 289)]
+             click(544, 36), click(505, 150)]
     expected = ["OA screen oa_settings", "Interface language french", "Help line: Escarmouche",
                 "OA screen f2menuskirmish", "OA screen oa_settings", "Interface language german",
-                "OA screen mainmenu1", "Help line: Gefecht spielen", "OA screen oa_confirm_switch"]
+                "OA screen mainmenu1", "Help line: Gefecht spielen", "OA screen oa_library"]
     with tempfile.TemporaryDirectory() as home:
         root = Path(home)
         script = root / "input.json"

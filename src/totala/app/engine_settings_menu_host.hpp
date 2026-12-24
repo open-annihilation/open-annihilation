@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The main menu overlay in runtime_engine_settings_menu.cpp. The OA
-// button and the game medallion both open Games in the Library. The
-// Settings button beside the OA button opens Settings. Both screens use
-// the OA layer (oa_layer.hpp, runtime_library.cpp), which also holds the
-// buttons and draws them (OaLayer::front_buttons); this gives it where they
-// stand and opens what they ask for.
+// The main menu overlay in runtime_engine_settings_menu.cpp. The OA button
+// opens Games in the Library, and the Settings button beside it opens
+// Settings. Both screens use the OA layer (oa_layer.hpp,
+// runtime_library.cpp), which also holds the buttons and draws them
+// (OaLayer::front_buttons); this gives it where they stand and opens what
+// they ask for.
 #pragma once
 
 #include "oa/app/runtime.hpp"
@@ -16,10 +16,6 @@
 namespace oa::app {
 
 struct Runtime::EngineSettingsMenuHost {
-    /// Returns the game switch's square on a main menu with two games,
-    /// or an empty square when this launch fixed the game.
-    [[nodiscard]] static oa::ui::frontend_renderer::SourceRect switch_rect(const Runtime& runtime);
-
     /// Tells whether the main menu's buttons show: the menu's own panel is
     /// drawn, no package owns the frame, and the dialog's fonts are there.
     ///

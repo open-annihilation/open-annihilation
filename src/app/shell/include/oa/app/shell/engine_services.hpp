@@ -451,15 +451,6 @@ struct EngineServices {
     /// `library_host`. A null function, or a null host, is 0.
     std::size_t (*library_update_count)(void* context){};
 
-    /// Returns the words of the button that switches the game. Called with
-    /// `library_host`. A null function, or a null host, is empty, and the
-    /// button is not listed for automation.
-    std::string (*game_switch_text)(void* context){};
-
-    /// Returns the short name of the other game, which is drawn on that
-    /// button. Null draws the button without words.
-    std::string_view (*game_switch_label)(void* context){};
-
     // -- Automation -------------------------------------------------------------------------
 
     /// Returns the words of the badge that shows while an automation client

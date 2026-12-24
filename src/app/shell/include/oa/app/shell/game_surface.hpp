@@ -56,9 +56,8 @@ struct FrontPictureSize {
 /// Where the OA buttons of the game's main menu are, in the front end's
 /// picture's pixels. An empty rectangle is a button that does not show.
 struct FrontButtonPlaces {
-    oa::ui::kit::Rect library{};     ///< the OA button, which opens the Library
-    oa::ui::kit::Rect settings{};    ///< the Settings button beside it
-    oa::ui::kit::Rect game_switch{}; ///< the button that switches the game
+    oa::ui::kit::Rect library{};  ///< the OA button, which opens the Library
+    oa::ui::kit::Rect settings{}; ///< the Settings button beside it
 };
 
 /// An OA badge beside a player of a network room, in the front end's

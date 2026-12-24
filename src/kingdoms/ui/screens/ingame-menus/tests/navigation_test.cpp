@@ -1492,9 +1492,9 @@ void icons_clear_the_installed_buttons() {
         if (!decoded.ok() || !decoded.value || decoded.value->roots.empty())
             return;
         const auto& root = decoded.value->roots.front();
-        const auto icons = game_switch::open_menu(menu, {.both_installed = true});
+        const auto icons = game_switch::open_menu(menu);
         const bool main_menu = icons.kingdoms_main_menu;
-        OA_CHECK(icons.control_count == (main_menu ? 3 : 1));
+        OA_CHECK(icons.control_count == (main_menu ? 2 : 1));
         int buttons = 0;
         for (const auto& child : root.children) {
             const bool help = child.name.text == "HelpText";
@@ -1510,7 +1510,7 @@ void icons_clear_the_installed_buttons() {
                 OA_CHECK(!covers);
             }
             // The corner the other game uses is taken here.
-            const auto theirs = oa::ui::engine_settings::menu_places(false, false);
+            const auto theirs = oa::ui::engine_settings::menu_places(false);
             if (main_menu && child.name.text == "Options")
                 OA_CHECK(overlap(at, theirs.library) && overlap(at, theirs.settings));
             if (!main_menu && child.name.text == "Resume") {

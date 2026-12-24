@@ -172,20 +172,20 @@ Play the Machine opens the installed `battlemenusingle` screen. The initial game
 
 Clear **Random Start Locations** to use the map’s fixed positions. Use **Map Revealed** to uncover the terrain and **Line of Sight** to control visibility beyond your units’ sight. Check **Monarch Expendable** to keep playing if your monarch dies while you still have other units. Select **Crusades Balance** to play with the alternate unit set. Changing maps or restarting keeps these choices.
 
-Tab, Right and D-pad Right cycle through the game switch, the Library and
-Settings. Left reverses the order. They are the other game's menu icon
+Tab, Right and D-pad Right cycle through the Library and Settings. Left
+reverses the order. They are the other game's menu icon
 buttons, 48 points on a side, at the places it uses in its menu's corners;
 the Library and Settings take the top corner, since Options has the bottom
 one. The Library's corner counts the packages the player added. Hover and focus use the original
 `HelpText` line. Enter, Space or A activates the button. Escape or B
 dismisses the dialog and returns focus to its button. Ctrl+comma or
-Command+comma opens Settings from the menu.
+Command+comma opens Settings from the menu. **Play** in the Library's Games
+starts the other game.
 
 The startup report and screen reader use the same controls, in order.
 
 | Report ID | Name | Hit area in menu points |
 | --- | --- | --- |
-| `oa.game-switch` | Play Total Annihilation | 12,420 to 59,467 |
 | `oa.library` | Library / Games | 520,12 to 567,59 |
 | `oa.settings` | Open Annihilation settings | 580,12 to 627,59 |
 

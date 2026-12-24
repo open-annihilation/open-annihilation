@@ -135,18 +135,7 @@ void note_library_facts(LibraryHost& host);
 /// @return the host's count; 0 when the host is null
 [[nodiscard]] std::size_t library_update_count(void* host);
 
-/// Returns the words of the button that switches the game.
-///
-/// Total Annihilation, and a game that names no base, uses that game's
-/// menu. Any other base uses Kingdoms' menu. The words are the first
-/// control's. A null host, or a menu with no control, is empty.
-///
-/// @param host the Library's host
-/// @return the words
-[[nodiscard]] std::string game_switch_text(void* host);
-
-/// Fills the Library members of an EngineServices, but for the other game's
-/// short name (EngineServices::game_switch_label), from the host the layer's
+/// Fills the Library members of an EngineServices from the host the layer's
 /// Library is kept in. Every game binds them this way.
 ///
 /// @param[in,out] engine the record

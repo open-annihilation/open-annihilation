@@ -7,7 +7,7 @@
 
 #include "oa/ui/oa_layer/library_screen.hpp"
 
-#include "game_switch.hpp"
+#include "check_notes.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/ui/key_bindings/dispatcher.hpp"
 #include "oa/ui/kit/input.hpp"
@@ -61,7 +61,6 @@ void bind_library_services(oa::app::EngineServices& engine, LibraryHost* host) n
     engine.open_library = open_library;
     engine.library_mark = library_mark;
     engine.library_update_count = library_update_count;
-    engine.game_switch_text = game_switch_text;
 }
 
 library::Games library_games(const LibraryHost& host) {
@@ -125,8 +124,6 @@ void open_library(void* raw, std::optional<library::Tab> tab) {
     FrontButtons& button = layer->front_buttons();
     button.button_hovered = false;
     button.button_pressed = false;
-    button.switch_hovered = false;
-    button.switch_pressed = false;
     layer->play_sound(oa::app::LayerSound::open);
 }
 
@@ -167,30 +164,6 @@ std::size_t library_update_count(void* raw) {
     if (raw == nullptr)
         return 0;
     return static_cast<const LibraryHost*>(raw)->update_count;
-}
-
-std::string game_switch_text(void* raw) {
-    if (raw == nullptr)
-        return {};
-    const LibraryHost& host = *static_cast<const LibraryHost*>(raw);
-    if (host.layer == nullptr)
-        return {};
-    std::string base;
-    if (host.layer->game_.library_facts != nullptr) {
-        oa::app::LibraryFacts facts;
-        host.layer->game_.library_facts(host.layer->game_.context, facts);
-        base = std::string(facts.base_game);
-    }
-    const char* menu =
-        base.empty() || base == library::supported_base ? "oa_ta_main_menu" : "mainmenu";
-    const oa::ui::game_switch::Screen opened =
-        oa::ui::game_switch::open_menu(menu, oa::ui::game_switch::current_request());
-    if (opened.control_count <= 0)
-        return {};
-    const char* key = opened.controls.front().label_key;
-    if (key == nullptr || key[0] == '\0')
-        return {};
-    return std::string(oa::data::languages::interface_text(key));
 }
 
 LayerPlacement LibraryScreen::placement(const LayerView& view) const {

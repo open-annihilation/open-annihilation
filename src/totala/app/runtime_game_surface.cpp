@@ -268,9 +268,6 @@ void Runtime::apply_menu_keyboard_focus(std::vector<AutomationControl>& controls
         case MenuKeyboardKind::library:
             match = control.window.empty() && control.name == library;
             break;
-        case MenuKeyboardKind::game_switch:
-            match = control.name == "oa.game-switch";
-            break;
         case MenuKeyboardKind::settings:
             match = control.name == OaLayer::settings_button_name;
             break;
@@ -537,8 +534,7 @@ GameSurface Runtime::game_surface() {
         const Runtime& runtime = runtime_of(context);
         return FrontButtonPlaces{
             EngineSettingsMenuHost::button_rect(runtime),
-            EngineSettingsMenuHost::settings_button_rect(runtime),
-            EngineSettingsMenuHost::switch_rect(runtime)
+            EngineSettingsMenuHost::settings_button_rect(runtime)
         };
     };
     game.presence_badges = [](void*, std::vector<PresenceBadge>& badges) {
@@ -795,7 +791,7 @@ EngineServices Runtime::engine_services() {
     engine.mod_options = [](void* context, ModOptionsFacts& facts) {
         runtime_of(context).fill_mod_options(facts);
     };
-    // The interface's fonts, the Library and the game switch.
+    // The interface's fonts and the Library.
     engine.note_timing = [](void*, std::string_view phase, uint32_t began_ms) {
         oa::platform::log_files::note_timing_span(phase, began_ms);
     };
@@ -808,7 +804,6 @@ EngineServices Runtime::engine_services() {
     // would read that folder before it exists, and the layer is given the
     // pointer when the host is built.
     oa::ui::oa_layer::bind_library_services(engine, library_ ? &library_->screen : nullptr);
-    engine.game_switch_label = [](void* /*context*/) { return std::string_view("TA:K"); };
     engine.connection_badge = [](void* /*context*/, bool match_running, bool clock_held) {
         return mcp::connected_badge(match_running, clock_held);
     };

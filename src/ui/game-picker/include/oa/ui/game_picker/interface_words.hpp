@@ -21,7 +21,7 @@ inline constexpr std::string_view interface_words[] = {
     "Play the Demo",
     "Point at your installed game folder, or play the demo.",
     "Set up…",
-    "Switch games any time from the main menu or from Settings.",
+    "Switch games any time in the Library, under Games.",
     "Total Annihilation",
     "Total Annihilation: Kingdoms",
 };

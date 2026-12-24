@@ -619,11 +619,8 @@ def drive_menus(client):
         opened.get("focused") is None and not opened.get("focus_shown"),
         f"the main menu at open names {opened.get('focused')!r}, ring {opened.get('focus_shown')}",
     )
-    # With a second installation the switch comes immediately after OA
-    # settings in both menu layouts. Keep the entire cycle pinned.
-    kingdoms = os.environ.get("OA_KINGDOMS_GAME_DIR")
-    switch = ["game-switch"] if kingdoms and Path(kingdoms).is_dir() else []
-    expect_one("main menu", walk(client, "main menu"), (MENU_PLAIN + switch, MENU_STRIP + switch))
+    # A second installation adds no stop.
+    expect_one("main menu", walk(client, "main menu"), (MENU_PLAIN, MENU_STRIP))
     click_first(client, ["SINGLE", "SingleBtn"])
     wait_screen(client, "single_player")
     expect_one("single player", walk(client, "single player"), (SINGLE,))

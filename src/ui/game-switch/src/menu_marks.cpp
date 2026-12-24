@@ -15,10 +15,9 @@ namespace oa::ui::game_switch {
 using oa::data::languages::interface_text;
 
 void MenuMarks::open(const char* menu, kit::Point shift) {
-    const auto request = current_request();
     const std::string_view name(menu);
     in_battle_ = f2_menu(name) || name == "singleplayerexitmenu" || name == "multiplayerexitmenu";
-    menu_ = open_menu(menu, request);
+    menu_ = open_menu(menu);
     for (int i = 0; i < menu_.control_count; ++i) {
         auto& mark = menu_.controls[static_cast<std::size_t>(i)];
         mark.x += shift.x;
@@ -40,9 +39,7 @@ void MenuMarks::relabel() {
         button.rect = {mark.x, mark.y, mark.width, mark.height};
         button.name = mark.id;
         button.text = interface_text(mark.label_key);
-        if (mark.action == Action::confirm_switch)
-            button.label = interface_text("Play Total Annihilation");
-        else if (mark.action == Action::open_settings)
+        if (mark.action == Action::open_settings)
             button.label = interface_text("Open Annihilation settings");
         else
             button.label = button.text + " / " + std::string(interface_text("Games"));

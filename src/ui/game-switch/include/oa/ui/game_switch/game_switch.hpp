@@ -56,11 +56,10 @@ enum class SwitchRefusal : uint8_t {
 
 /// What a control does when it is chosen.
 enum class Action : uint8_t {
-    none,           ///< nothing
-    cancel,         ///< leave without switching
-    open_settings,  ///< show engine settings
-    confirm_switch, ///< ask before starting Total Annihilation
-    open_library,   ///< show the Library on Games
+    none,          ///< nothing
+    cancel,        ///< leave without switching
+    open_settings, ///< show engine settings
+    open_library,  ///< show the Library on Games
 };
 
 /// One control the player can reach.
@@ -83,7 +82,7 @@ struct Screen {
     const char* title{};               ///< the English title, or null
     const char* locked{};              ///< why a switch is refused, or null
     const char* exit_caption{};        ///< the Exit caption, or null
-    std::array<Control, 3> controls{}; ///< the first choice or the menu's OA buttons
+    std::array<Control, 2> controls{}; ///< the menu's OA buttons
     bool kingdoms_main_menu{};         ///< the marks share the menu's help line
     kit::OaButtonMark library_mark{};  ///< what the Library button wears
     int control_count{0};
@@ -124,16 +123,14 @@ struct OpenRequest {
 
 /// Opens the OA buttons laid over a menu.
 ///
-/// `mainmenu` and `mainmenu1` are Kingdoms' main menu. `oa_ta_main_menu` is
-/// Total Annihilation's. The three F2 menus and the playback menu
-/// (`oa_f2menu_replay`) offer Settings only, at the panel's bottom left
-/// across from Resume. The game switch is there when both games are
-/// installed, and not during a match.
+/// `mainmenu` and `mainmenu1`, Kingdoms' main menu, offer the Library and
+/// Settings. The three F2 menus and the playback menu (`oa_f2menu_replay`)
+/// offer Settings only, at the panel's bottom left across from Resume. Any
+/// other menu offers none.
 ///
 /// @param menu the screen's name
-/// @param request which game is playing, and whether both are installed
 /// @return the screen
-[[nodiscard]] Screen open_menu(const char* menu, const OpenRequest& request);
+[[nodiscard]] Screen open_menu(const char* menu);
 
 /// What a Library package action did for the menu.
 struct PackageActionResult {

@@ -53,15 +53,12 @@ Choosing a brain is [Playing with brains](playing-with-brains.md).
 In Kingdoms, choose the **OA button**, the plates over drive bays at the
 top right of the menu. The Library opens on **Games**, and its other
 sections hold what is made for Kingdoms
-([in Kingdoms](#downloads-in-kingdoms)). The gears beside it open [Settings](settings.md). With both full games
-installed and switching unlocked, the **TA** button at the lower left offers
-a shortcut to Total Annihilation. **Cancel** is selected first. Choose
-**Play** to switch.
+([in Kingdoms](#downloads-in-kingdoms)). The gears beside it open [Settings](settings.md).
 
-In Total Annihilation the left medallion opens **Games** when both full
-games are available and the game is unlocked.
+To switch between the two games, open the Library from either game's main
+menu and choose **Play** beside the other one in [Games](#games).
 
-In Total Annihilation you can also open the Library from
+In Total Annihilation you can open the Library from
 
 - **the OA button**, the plates over drive bays at the bottom right of
   the main menu, a 48-pixel square left of the **Settings** button and its
@@ -170,7 +167,7 @@ Network invitations and recordings still start Total Annihilation.
 
 On the main menu, Tab or the right shoulder button moves between
 controls in Total Annihilation. In Kingdoms, Tab, Right or D-pad Right
-cycles through the game switch (when available), the Library and Settings. Left goes
+moves between the Library and Settings. Left goes
 backwards. The help line names the focused control. Press Enter, Space
 or A, click or tap. In Games, Tab moves from the section list to
 the actions. Escape or B returns to the menu.

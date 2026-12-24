@@ -21,9 +21,8 @@ with no SDL: a build without the platform layer links it as any other does.
   match, for a run the command line chose and while another row installs.
 - `open_menu` returns the OA buttons a menu wears (`Screen`, its `Control`
   marks and what each does, `Action`): Library and Settings on Kingdoms'
-  main menu, with the button that starts the other game when
-  `OpenRequest::may_switch` allows it, and Settings alone on a pause menu
-  (`f2_menu`), across from Resume. Hit targets are at least
+  main menu, and Settings alone on a pause menu (`f2_menu`), across from
+  Resume. Hit targets are at least
   `minimum_target` points on a side.
 
 - `MenuMarks` (`oa/ui/game_switch/menu_marks.hpp`) keeps the marks of the
