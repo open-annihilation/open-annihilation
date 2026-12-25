@@ -797,6 +797,8 @@ struct Setup {
     std::vector<std::unique_ptr<ShotLayer>> shot_layers{};
     size_t next_layer{};
     MatchPalette effect_colours{};
+    /// The terrain's and the markers' samples of the map opened over the battlefield.
+    std::array<present::palette::Ramp, 2> opened_map_ramps{};
     MatchPalette logo_colours{};
     MatchPalette cursor_colours{};
     ui::gui::TextHooks message_text{};

@@ -21,6 +21,7 @@
 #include "oa/kingdoms/ui/hud/radar_setup.hpp"
 #include "oa/kingdoms/ui/text/fonts.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -199,6 +200,13 @@ void bind_radar_textures(Setup& setup, RadarRenderer& renderer) {
         const auto* ramp = match_ramp(state, palette);
         if (!pixels || !ramp)
             records::not_implemented("radar pixels and palette");
+        // The opened map lies over the battlefield, so its black must cover it.
+        if (state.battle_map && state.battle_map->expanded) {
+            auto& covering = state.opened_map_ramps[palette == state.game.fx_pcx];
+            std::copy_n(ramp, covering.samples.size(), covering.samples.begin());
+            cover_black(covering);
+            ramp = covering.samples.data();
+        }
         return display_backend(state, device)
             .bind_surface(format, width, height, pixels, access.refer(access.context, ramp));
     };

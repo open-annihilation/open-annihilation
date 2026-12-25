@@ -308,6 +308,89 @@ void check_campaign_picture() {
     OA_CHECK(pixels[5676] == 82);
     OA_CHECK(pixels[6504] == 118);
     OA_CHECK(pixels[7389] == 147);
+
+    // The original's memory under the same picture, the same in battles on four
+    // maps but for the last two specks, which are 10 on one of them. The specks
+    // are samples the terrain picture leaves out.
+    struct Kept {
+        std::size_t at{};
+        uint8_t value{};
+    };
+
+    constexpr Kept specks[] = {
+        {8396, 70},
+        {9803, 3},
+        {10276, 8},
+        {13362, 2},
+        {14781, 1},
+        {14907, 3},
+        {14949, 6},
+        {10267, 9},
+        {10271, 9},
+    };
+    constexpr Kept others[] = {
+        {787, 255},
+        {1300, 0},
+        {2875, 255},
+        {2880, 0},
+        {3000, 23},
+        {8760, 94},
+        {9260, 150},
+        {10278, 6},
+        {10412, 9},
+        {10548, 9},
+        {10688, 255},
+        {13300, 1},
+        {13536, 255},
+    };
+    for (const auto& kept : specks)
+        OA_CHECK(pixels[kept.at] == kept.value);
+    for (const auto& kept : others)
+        OA_CHECK(pixels[kept.at] == kept.value);
+}
+
+/// The map opened over the battlefield covers it with its black, and the small
+/// map in the panel keeps its plain samples.
+void check_opened_map_black() {
+    using namespace oa::kingdoms;
+    oa::AssetStore artwork{std::filesystem::path{"."}};
+    auto state = std::make_unique<app::MatchState>();
+    auto match = std::make_unique<app::match_calls::Setup>(artwork, *state);
+    match->window_width = 16;
+    match->window_height = 16;
+    app::match_calls::bind_radar_textures(*match, match->radar_device);
+    present::palette::Ramp terrain_colours{}, marker_colours{};
+    terrain_colours.samples[1] = 0x1234;
+    marker_colours.samples[1] = 0x4321;
+    match->terrain.tile_set.palette = 5;
+    match->game.fx_pcx = 6;
+    match->ground.set.ramp = terrain_colours.samples.data();
+    match->effect_colours.set.ramp = marker_colours.samples.data();
+    match->battle_map = std::make_unique<ui::hud::Radar>();
+    const auto access = match->radar_images.access();
+    const std::array<uint8_t, 4> plane{};
+    const auto shown = [&](oa_ref32 palette) {
+        constexpr int32_t indexed = 6;
+        const auto handle = match->radar_device.texture(
+            &*match->software,
+            match->software->holder.backend,
+            indexed,
+            2,
+            2,
+            access.refer(access.context, plane.data()),
+            palette,
+            access
+        );
+        const auto& texture = match->software->texture(handle);
+        return reinterpret_cast<const uint16_t*>(access.resolve(access.context, texture.palette));
+    };
+    OA_CHECK(shown(5)[0] == 0 && shown(5)[1] == 0x1234);
+    OA_CHECK(shown(6)[0] == 0 && shown(6)[1] == 0x4321);
+    match->battle_map->expanded = 1;
+    const auto* terrain = shown(5);
+    const auto* markers = shown(6);
+    OA_CHECK(terrain[0] != 0 && (terrain[0] & 0x7fff) == 0 && terrain[1] == 0x1234);
+    OA_CHECK(markers[0] != 0 && (markers[0] & 0x7fff) == 0 && markers[1] == 0x4321);
 }
 } // namespace
 
@@ -348,6 +431,7 @@ int main() {
     check_terrain(radar);
 
     check_campaign_picture();
+    check_opened_map_black();
     check_markers(radar);
     return oa::test::check_exit_status();
 }

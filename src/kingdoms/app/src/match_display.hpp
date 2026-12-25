@@ -36,6 +36,13 @@ namespace oa::kingdoms::app {
 
 struct GroundPicture;
 
+/// The word of the software frame that lets the battlefield show.
+inline constexpr uint16_t interface_hole = 0;
+
+/// Marks a ramp's black, so that a picture in it covers the battlefield.
+/// @param[in,out] ramp samples of a picture that lies over the battlefield
+void cover_black(present::palette::Ramp& ramp) noexcept;
+
 /// Selection uses the same device, radar and clip as the battle frame.
 /// @param view the live display, held for the duration of the draw
 /// @return operations for the selection band on the map and radar
@@ -239,7 +246,7 @@ struct MatchSoftware {
     const present::core::Picture&
     bind_indexed(const formats::gaf::Frame& cel, std::optional<oa::present::PictureUse> use);
 
-    /// Draws the sender emblem using the same transparency key as indexed scene pictures.
+    /// Draws the sender emblem. The battlefield shows only where its file leaves texels out.
     /// @param game side logos for this match
     /// @param seat message sender
     /// @param x horizontal anchor

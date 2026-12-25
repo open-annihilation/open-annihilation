@@ -7747,6 +7747,54 @@ void check_indexed_scene() {
     }
 }
 
+/// The sign beside a chat message covers the battlefield with its black too.
+/// A zero word of the frame is a hole, so the black in it carries bit 15.
+void check_message_logo() {
+    using namespace oa::kingdoms;
+    const TestColours colours;
+    app::MatchRadar pictures;
+    app::MatchSoftware screen(8, 4, pictures.access());
+    screen.profile = &colours.rules;
+
+    struct Sign {
+        app::MatchSoftware& screen;
+        oa::formats::gaf::Frame cel{};
+        KingdomsPlayerInfo info{};
+    } sign{screen};
+
+    sign.cel.width = 3;
+    sign.cel.height = 1;
+    sign.cel.pixels = {0, 2, 0};
+    sign.cel.coverage = {1, 1, 0};
+
+    ui::hud::LogoHooks hooks{};
+    hooks.context = &sign;
+    hooks.info = [](void* context, oa_ref32) -> const KingdomsPlayerInfo& {
+        return static_cast<Sign*>(context)->info;
+    };
+    hooks.frame = [](void* context, oa_ref32, int32_t) -> const present::core::Picture* {
+        auto& shown = *static_cast<Sign*>(context);
+        return &shown.screen.bind_indexed(shown.cel, oa::present::PictureUse::logo);
+    };
+    hooks.texture = [](void* context, oa_ref32) {
+        const auto& shown = *static_cast<Sign*>(context);
+        return shown.screen.animations.at(&shown.cel).binding.handle;
+    };
+    hooks.mode = [](void*, oa_ref32, int32_t) {};
+
+    constexpr uint16_t before = 0x2222, colour = 0x7fff;
+    std::fill_n(screen.frame.pixels(), screen.frame.pixel_count(), before);
+    screen.record.sample_key = before;
+    const auto game = std::make_unique<KingdomsGame>();
+    const auto seat = std::make_unique<KingdomsPlayer>();
+    screen.draw_message_logo(*game, *seat, 2, 1, hooks);
+    OA_CHECK(screen.record.sample_key == before);
+    const auto* row = screen.frame.pixels() + screen.frame.stride() + 2;
+    OA_CHECK(row[0] != 0 && (row[0] & colour) == 0);
+    OA_CHECK((row[1] & colour) == colour);
+    OA_CHECK(row[2] == before);
+}
+
 /// A cell of the fog whose left and right edges have a weight each.
 oa::kingdoms::present::core::HandlerQuad
 shroud_cell(int32_t x, int32_t y, int32_t width, int32_t height, uint32_t left, uint32_t right) {
@@ -8674,6 +8722,7 @@ int main() {
     check_health_texture();
     check_uploads();
     check_indexed_scene();
+    check_message_logo();
     using namespace oa::kingdoms;
     app::MatchRadar radar;
     auto pixels = radar.access();

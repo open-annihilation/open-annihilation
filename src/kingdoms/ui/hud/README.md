@@ -33,6 +33,11 @@ their own limits. `kingdoms-ui-hud-radar-map` checks both directions of projecti
 `radar_minimap_source` in `radar.hpp` gives the shared compositor
 (`oa/present/drawing/radar.hpp`) the map's picture and the radar's palette indices.
 
+`prime_chapter_minimap` fills the plane beneath a chapter's small map with the
+tables of the JPEG reader, whose memory the original draws the map on. The samples
+its picture leaves out show them as specks. `kingdoms-app-match-radar` checks them
+against the original's memory.
+
 `render_size_radar_pictures` uses the same panel. It releases the previous textures
 and owned images, centers the map and creates the sight and contact layers. Large
 panels share one tile buffer between the two texture bindings. The display supplies

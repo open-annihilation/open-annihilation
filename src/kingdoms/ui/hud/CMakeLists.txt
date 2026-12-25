@@ -13,6 +13,7 @@ add_library(oa-kingdoms-ui-hud
   src/readout.cpp
   src/desktop.cpp
   src/battle_widgets.cpp
+  src/chapter_minimap.cpp
   src/messages.cpp
   src/order_marks.cpp
   src/playfield.cpp

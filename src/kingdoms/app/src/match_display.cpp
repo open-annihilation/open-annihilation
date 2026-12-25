@@ -239,6 +239,11 @@ void MatchSoftware::upload_animation(const formats::gaf::Sequence& sequence, boo
     leave();
 }
 
+void cover_black(present::palette::Ramp& ramp) noexcept {
+    constexpr uint16_t opaque_black = 0x8000;
+    std::ranges::replace(ramp.samples, interface_hole, opaque_black);
+}
+
 const present::core::Picture& MatchSoftware::bind_indexed(
     const formats::gaf::Frame& cel, std::optional<oa::present::PictureUse> use
 ) {
@@ -270,10 +275,16 @@ const present::core::Picture& MatchSoftware::bind_indexed(
     loaded.rendered = std::move(*rendered.frame);
     present::palette::Ramp ramp;
     present::palette::pack_ramp(colours.first<formats::palette_sets::palette_bytes>(), ramp);
+    // A logo is interface: its black covers the battlefield, and the texels
+    // its file leaves out are holes.
+    const bool logo = use == oa::present::PictureUse::logo;
+    if (logo)
+        cover_black(ramp);
+    const uint16_t uncovered = logo ? interface_hole : uncovered_sample;
     // In compressed rows even the key index can occur as a covered literal.
     loaded.samples.resize(size);
     for (std::size_t i = 0; i < size; ++i)
-        loaded.samples[i] = cel.coverage[i] ? ramp.samples[cel.pixels[i]] : uncovered_sample;
+        loaded.samples[i] = cel.coverage[i] ? ramp.samples[cel.pixels[i]] : uncovered;
     auto& binding = loaded.binding;
     binding.width = cel.width;
     binding.height = cel.height;
@@ -339,7 +350,7 @@ void MatchSoftware::draw_message_logo(
 ) {
     hooks.draw = drawing();
     const auto saved_key = record.sample_key;
-    record.sample_key = uncovered_sample;
+    record.sample_key = interface_hole;
     ui::hud::ui_hud_draw_message_logo(game, seat, x, y, hooks);
     record.sample_key = saved_key;
 }
