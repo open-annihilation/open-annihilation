@@ -232,6 +232,78 @@ void timed_shells_run_out(bool enabled, WeaponsTimedShellDetonationRule rule) {
     CHECK(shell_explodes(f, 6) == !hacked);
 }
 
+// Shells fired low over the ground with a 6-tick weapontimer: a flame
+// thrower's, which bounces off the ground (groundbounce) and so is still
+// flying when its timer runs out, and a plain one, which explodes on the
+// ground first.
+const std::string ground_shells =
+    "[TESTGUN]{id=1; reloadtime=0.1; range=400; lineofsight=1; weaponvelocity=100; turret=1;"
+    " [DAMAGE]{default=10;}}"
+    "[FLAMESHELL]{id=3; ballistic=1; range=160; weaponvelocity=188; weapontimer=0.2;"
+    " groundbounce=1; areaofeffect=32; [DAMAGE]{default=10;}}"
+    "[GROUNDSHELL]{id=4; ballistic=1; range=160; weaponvelocity=188; weapontimer=0.2;"
+    " areaofeffect=32; [DAMAGE]{default=10;}}";
+
+struct GroundShell {
+    int32_t detonations{};   // shot_detonated events
+    uint32_t detonated_at{}; // the tick of the first
+};
+
+/// Fires a shell one unit over the ground, falling, and flies it until it is gone.
+///
+/// @param f the fixture
+/// @param weapon its weapon ID
+/// @return its detonations, and the tick of the first
+GroundShell shell_over_ground(Fixture& f, uint8_t weapon) {
+    GroundShell seen;
+    f.match->event_hooks.context = &seen;
+    f.match->event_hooks.shot_detonated =
+        [](void* context, const oa::World& world, const oa::Projectile&, uint16_t) {
+            auto& counted = *static_cast<GroundShell*>(context);
+            if (counted.detonations++ == 0)
+                counted.detonated_at = world.game.tick;
+        };
+    auto& world = f.match->state();
+    auto* shot = sim::weapon_execution::allocate_projectile(world);
+    CHECK(shot != nullptr);
+    const FixedVec3 from{fx(64), fx(1), fx(128)};
+    sim::weapon_execution::init_projectile_record(
+        world, *shot, oa_ref_from_index(weapon), from, &from, world.game.tick, nullptr, 0
+    );
+    shot->owner_index = 1;
+    shot->velocity = {fx(6), -fx(2), 0};
+    const auto fired = world.game.tick;
+    shot->lifetime_tick = fired + 6;
+    for (int step = 0; step < 10 && !f.match->projectiles().empty(); ++step) {
+        ++world.game.tick;
+        f.match->update_projectiles();
+    }
+    CHECK(f.match->projectiles().empty());
+    f.match->event_hooks.shot_detonated = nullptr;
+    if (seen.detonations != 0)
+        seen.detonated_at -= fired;
+    return seen;
+}
+
+// weapons.timed-shell-detonation over the ground: a groundbounce shell
+// reaches its timer, so the rule decides it as in flight; a shell without
+// groundbounce explodes on the ground at once, before its timer, whatever
+// the rule.
+void ground_shells_run_out(bool enabled) {
+    Options options;
+    options.rules.weapons.timed_shell_detonation.enabled = enabled;
+    options.rules.weapons.timed_shell_detonation.rule =
+        WeaponsTimedShellDetonationRule::not_noautorange;
+    Fixture f(options);
+    reinstall(f, ground_shells, 3);
+    const auto flame = shell_over_ground(f, 3);
+    CHECK(flame.detonations == (enabled ? 1 : 0));
+    if (enabled)
+        CHECK(flame.detonated_at == 6);
+    const auto plain = shell_over_ground(f, 4);
+    CHECK(plain.detonations == 1 && plain.detonated_at == 1);
+}
+
 // A self-propelled water weapon fired above the sea. In 3.1c it only falls
 // there, level and at its launch speed; with the surface-fire key it flies
 // as it would under water, accelerating along its pitch.
@@ -432,6 +504,8 @@ int main() {
         timed_shells_run_out(false, WeaponsTimedShellDetonationRule::burnblow);
         timed_shells_run_out(true, WeaponsTimedShellDetonationRule::burnblow);
         timed_shells_run_out(true, WeaponsTimedShellDetonationRule::not_noautorange);
+        ground_shells_run_out(false);
+        ground_shells_run_out(true);
         reach_keys_in_match();
         rules_follow_the_whole_id();
     } catch (const std::exception& error) {

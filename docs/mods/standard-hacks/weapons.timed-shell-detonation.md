@@ -43,6 +43,10 @@ A shell that does not explode goes out in a light puff and is removed without de
 
 Only ballistic flight is affected; other flight modes treat their timers as before.
 
+A shell without `groundbounce` that reaches the ground before its timer runs out explodes there, whatever the rule. A `groundbounce` shell keeps going along the ground, so its timer still decides.
+
+With 3.1c's own data the hack shows almost nothing. Every ballistic weapon there with a `weapontimer` has `burnblow=1`, except the Pyro's flame thrower. Its flames bounce along the ground until their timer runs out, and with the hack each one then explodes. They have `endsmoke=1`, so the explosion looks like the puff a flame leaves without the hack. What the hack adds is the flame's damage, 10 over a 32-unit area, where each flame runs out.
+
 ### Baseline
 
 3.1c explodes a timed-out shell only with `burnblow=1`.
@@ -58,7 +62,7 @@ Every machine runs the shared projectile and decides the same way whether it exp
 ### Implementation notes
 
 - `timed_shell_explodes` in `src/sim/match-runtime/src/tick_projectiles.cpp` applies the rule from the rules record `weapons.timed_shell_detonation` (`enabled` and `rule`) in the ballistic case of the projectile tick.
-- Tested by `match-weapon-rules` (`timed_shells_run_out`, with the hack off, on with each rule).
+- Tested by `match-weapon-rules` (`timed_shells_run_out`, with the hack off, on with each rule; `ground_shells_run_out`, a `groundbounce` shell and a plain one fired at the ground, off and on).
 
 ## Full configuration schema
 
