@@ -15,9 +15,11 @@
 #include "oa/app/game_directory.hpp"
 #include "oa/app/netgame/launch_file.hpp"
 #include "oa/netgame/dplay.hpp"
+#include "oa/netgame/wire_rules.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -121,6 +123,7 @@ game:
   launcher-name: Ladder
   tournament: off
   closed: off
+  platform-key: "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a"
   directplay:
     application-guid: "{99797420-F5F5-11CF-9827-00A0241496C8}"
     port: 47624
@@ -191,6 +194,8 @@ const std::vector<const char*> kLaunchOptions = {
     "Ladder",
     "--tournament=off",
     "--closed=off",
+    "--platform-key",
+    "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
     "--dplay-guid",
     "{99797420-F5F5-11CF-9827-00A0241496C8}",
     "--dplay-port",
@@ -397,10 +402,10 @@ void check_ini(const std::string& path) {
             launch_file::launch_place(plan, "game.name").ends_with("launcher.ini: session"),
         "a refusal of a field the file filled names its key"
     );
-    // The table holds the 22 keys 3.1c reads, then the two it never reads;
-    // each read key names a launch field, or none.
+    // The table holds the 22 keys 3.1c reads, this game's own platformkey and
+    // the two neither reads; each read key names a launch field, or none.
     const auto keys = launch_file::launch_ini_keys();
-    expect(keys.size() == 24, "the INI's table has 24 keys");
+    expect(keys.size() == 25, "the INI's table has 25 keys");
     std::size_t read = 0;
     for (const auto& key : keys) {
         read += key.read ? 1 : 0;
@@ -411,7 +416,7 @@ void check_ini(const std::string& path) {
             std::string(key.key) + " names a launch field"
         );
     }
-    expect(read == 22, "3.1c reads 22 keys");
+    expect(read == 23, "the game reads 3.1c's 22 keys and its own platformkey");
 }
 
 /// The plan an INI's `[TotalA]` lines give.
@@ -647,6 +652,69 @@ void check_ini_reader() {
     for (const auto& key : launch_file::launch_ini_keys())
         odd += std::string(key.key) + "=\"-99999999999 not a number\n";
     expect(refused_text("[TotalA]\n" + odd).empty(), "no value of the INI is refused");
+}
+
+/// Which starts use a platform key, and which key.
+///
+/// @param scratch the directory the files are written in
+void check_platform_key(const Scratch& scratch) {
+    constexpr auto own = oa::netgame::recorder_platform_key;
+    const std::string digits = "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a";
+    std::string upper = digits;
+    for (char& digit : upper)
+        digit = static_cast<char>(std::toupper(static_cast<unsigned char>(digit)));
+    const auto named = launch_file::read_launch_text(
+        "launch.oalaunch", "oalaunch: 1\ngame:\n  role: host\n  platform-key: \"" + digits + "\"\n"
+    );
+    const auto ini = [&scratch](const char* name, const std::string& lines) {
+        const std::string file = scratch.write(name, "[TotalA]\nsession=x\n" + lines);
+        return parse({"-c", file.c_str()}).net.platform_key;
+    };
+    const std::string plain = scratch.write("platform-key.oalaunch", kPlainHost);
+
+    // A start no launcher made has no key, whatever it hosts.
+    expect(!parse({}).net.platform_key, "a plain start has no platform key");
+    expect(!parse({"--host"}).net.platform_key, "--host has no platform key");
+    expect(
+        !parse({"--host", "--metal", "2000"}).net.platform_key,
+        "launch options without a file have no platform key"
+    );
+    // A launch file, of either kind, has the recorder's own key.
+    expect(parse({"--launch", plain.c_str()}).net.platform_key == own, "--launch has the own key");
+    expect(parse({"-c", plain.c_str()}).net.platform_key == own, "-c has the own key");
+    expect(ini("platform-key-none-named.ini", "") == own, "a launcher's file has the own key");
+    // Each way to name one.
+    expect(
+        parse({"--host", "--platform-key", digits.c_str()}).net.platform_key == named.platform_key,
+        "--platform-key names a key without a file"
+    );
+    expect(
+        parse({"--launch", plain.c_str(), "--platform-key", upper.c_str()}).net.platform_key ==
+            named.platform_key,
+        "--platform-key replaces the file's, in any case"
+    );
+    expect(
+        ini("platform-key.ini", "PlatformKey=\"" + digits + "\"\n") == named.platform_key,
+        "platformkey names a key"
+    );
+    expect(
+        ini("platform-key-empty.ini", "platformkey=\n") == own, "an empty platformkey is absent"
+    );
+    expect(!ini("platform-key-none.ini", "platformkey=none\n"), "platformkey=none has no key");
+    // A key that cannot be read never falls back to another one.
+    expect(!ini("platform-key-bad.ini", "platformkey=a6b2\n"), "a bad platformkey has no key");
+    const auto noted = ini_plan("platformkey=a6b2\n").notes;
+    expect(
+        noted.size() == 1 && noted[0].starts_with("platformkey is not a key"),
+        "a bad platformkey is logged"
+    );
+    expect(
+        !refused_text(
+             "oalaunch: 1\ngame:\n  role: host\n  platform-key: \"" + std::string(63, 'a') + "g\"\n"
+        )
+             .empty(),
+        "a digit that is not hexadecimal is refused"
+    );
 }
 
 /// Who hosts or joins, from connect, creator and address, with -h, -n and the long options.
@@ -1017,6 +1085,11 @@ void check_launch() {
     expect(same_text(block.provider_label, "Ladder"), "game.launcher-name");
     expect(block.tournament == 0, "game.tournament");
     expect(block.closed == 0, "game.closed");
+    expect(
+        plan.platform_key_named && plan.platform_key && plan.platform_key->front() == 0x85 &&
+            plan.platform_key->back() == 0x6a,
+        "game.platform-key"
+    );
     std::array<uint8_t, 16> guid{};
     expect(
         oa::netgame::parse_application_guid(
@@ -1111,7 +1184,9 @@ void check_options_match_the_file(const std::string& launch, const std::string& 
             from_file.net.direct_game.player_name == from_options.net.direct_game.player_name &&
             from_file.net.direct_game.password == from_options.net.direct_game.password &&
             from_file.net.dplay_port == from_options.net.dplay_port &&
-            from_file.net.dplay_guid == from_options.net.dplay_guid &&
+            from_file.net.dplay_guid == from_options.net.dplay_guid && from_file.net.platform_key &&
+            from_options.net.platform_key &&
+            *from_file.net.platform_key == *from_options.net.platform_key &&
             from_file.net.direct_game.kind == from_options.net.direct_game.kind,
         "the options name the game as the file does"
     );
@@ -1134,6 +1209,7 @@ void check_options_match_the_file(const std::string& launch, const std::string& 
          [](const Parsed& p) { return same_text(p.launch.block.provider_label, "Tourney"); }},
         {{"--tournament"}, [](const Parsed& p) { return p.launch.block.tournament == 1; }},
         {{"--closed"}, [](const Parsed& p) { return p.launch.block.closed == 1; }},
+        {{"--platform-key", "none"}, [](const Parsed& p) { return !p.net.platform_key; }},
         {{"--unit-restriction", "CORKROG=3"},
          [](const Parsed& p) {
              const auto& block = p.launch.block;
@@ -1458,6 +1534,10 @@ void check_refusals(const Scratch& scratch) {
          "is longer than 15 characters"},
         {"--tournament=maybe", nullptr, "game:\n  tournament: maybe\n", "expected on or off"},
         {"--closed=maybe", nullptr, "game:\n  closed: maybe\n", "expected on or off"},
+        {"--platform-key",
+         "a6b2",
+         "game:\n  platform-key: a6b2\n",
+         "expected a key of 64 hexadecimal digits, or none"},
         {"--unit-restriction",
          "CORKROG=101",
          "rules:\n  unit-restrictions:\n    CORKROG: 101\n",
@@ -2064,6 +2144,7 @@ int main() {
     check_ini_keys();
     check_ini_reader();
     check_ini_hosting(scratch);
+    check_platform_key(scratch);
     check_battle_words(scratch);
     check_c_file(scratch);
     check_spaced_paths(scratch);

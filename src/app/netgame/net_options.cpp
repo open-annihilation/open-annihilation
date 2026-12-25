@@ -13,6 +13,7 @@
 #include "oa/data/content_bundles/content_choice.hpp"
 #include "oa/data/mutators/choice.hpp"
 #include "oa/netgame/dplay.hpp"
+#include "oa/netgame/wire_rules.hpp"
 #include "oa/platform/log_files.hpp"
 
 #include <algorithm>
@@ -691,6 +692,12 @@ bool apply_launch_plan(NetgameContext& netgame, LaunchPlan plan) {
     options.launch_status = plan.status;
     options.launch_planned = true;
     options.launch_source = plan.source;
+    if (plan.platform_key_named)
+        options.platform_key = plan.platform_key;
+    else if (!plan.source.empty())
+        options.platform_key = oa::netgame::recorder_platform_key;
+    else
+        options.platform_key.reset();
     options.launch_replaced = plan.replaced;
     for (const auto& [field, key] : plan.ini_keys)
         if (std::none_of(

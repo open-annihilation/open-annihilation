@@ -37,7 +37,13 @@ hacks:
 - An encrypted packet whose sender's key is not known is dropped, and counts as lost.
 - When the system gives no random bytes, packets stay plain.
 
-**`send-key-copy`.** The original recorder's host also sends a copy of the game key, encrypted to a public key built into every copy of that recorder. Whoever holds the matching private key can read the whole game from it. Players' machines ignore the copy, and nothing in the game needs it. It is off unless a profile asks for it, and only a host sends it.
+**`send-key-copy`.** The original recorder's host also sends a copy of the game key, encrypted to a public key built into every copy of that recorder: the platform key. Whoever holds the matching private key can read the whole game from it. Players' machines ignore the copy, and nothing in the game needs it. It goes out only when all of these are so:
+
+- the profile sets `send-key-copy`;
+- this machine hosts;
+- a launcher started the game: from a launch file with `-c` or `--launch`, one piped in or one the system opens, or with [`--platform-key`](../../command-line.md#launch-settings) on the command line.
+
+The launch can name another key, or `none`, in `game.platform-key`, in `platformkey` of a launcher's settings file, or with `--platform-key`. Without one, a launch file uses the recorder's own key. A game started any other way sends no copy. When a copy went out, the log names its key as the game ends.
 
 ### What it protects
 
@@ -73,7 +79,8 @@ The game key is encrypted with ChaCha20 under SHA-256 of a label, the X25519 sec
 
 - `src/netgame/match/src/packet_cipher.cpp` holds the exchange and the packets, `packet_layer_start_cipher` puts it under the session's packets, and `net_match_enter_game` starts the encrypting.
 - X25519 and ChaCha20 are Monocypher's (`src/base/signing/include/oa/base/signing/key_exchange.hpp`).
-- Test: `net-packet-cipher`.
+- `NetOptions::platform_key` (`src/app/netgame/net_options.hpp`) holds the launch's key, and `WireRules::platform_key` carries it to the session.
+- Tests: `net-packet-cipher` for the exchange and who can open the copy, `netgame-launch-file` for which starts have a key.
 
 ## Full configuration schema
 

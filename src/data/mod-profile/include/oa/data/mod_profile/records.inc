@@ -87,8 +87,9 @@ struct NetworkCommanderStartState {
 };
 
 /// network.packet-encryption: Recorder peers exchange keys in 0xf7 records; once the match runs,
-/// packets to a player who has the game key are encrypted, and the rest go plain. The host can also
-/// send the copy of the game key that is locked to the public key built into the original recorder.
+/// packets to a player who has the game key are encrypted, and the rest go plain. With
+/// send-key-copy, the host of a game a launcher started also sends a copy of the game key, locked
+/// to the launcher's public key or the one built into the original recorder.
 struct NetworkPacketEncryption {
     bool enabled{}; ///< the profile turns the hack on
     /// send-key-copy; 3.1c: false

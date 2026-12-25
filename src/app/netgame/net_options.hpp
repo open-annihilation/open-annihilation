@@ -190,6 +190,11 @@ struct NetOptions {
     // the map, the rules and the seats.
     bool launch_planned = false;
     std::string launch_source{};
+    // The public key a host's copy of the game's packet key is encrypted to
+    // (network.packet-encryption's send-key-copy): the one the launch names,
+    // or the recorder's own for a launch from a file or standard input. None
+    // for a game no launcher started, whose host sends no copy.
+    std::optional<std::array<uint8_t, 32>> platform_key{};
     // Where a later refusal of a field points (launch_place): the option
     // that replaced it, or the key of an INI that filled it, written
     // "launcher.ini: mission".

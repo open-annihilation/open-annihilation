@@ -112,10 +112,15 @@ void packet_layer_start(PacketLayer* layer, const NetTransport& transport) noexc
 /// @param[in,out] layer Started queue.
 /// @param hosting This machine made the session.
 /// @param own_id Its player id.
-/// @param send_key_copy The host also sends the copy of the game key (cipher_start).
+/// @param copy_key The key the host also sends a copy of the game key to; none
+///        sends no copy (cipher_start).
 /// @param seed Fresh random bytes.
 void packet_layer_start_cipher(
-    PacketLayer* layer, bool hosting, uint32_t own_id, bool send_key_copy, const CipherSeed& seed
+    PacketLayer* layer,
+    bool hosting,
+    uint32_t own_id,
+    const std::optional<std::array<uint8_t, 32>>& copy_key,
+    const CipherSeed& seed
 ) noexcept;
 
 /// Says whether the match runs, from when on packets are encrypted: one to a

@@ -119,7 +119,11 @@ void start_cipher(NetConnection& c) {
     if (platform::random::fill_random(seed.secret) &&
         platform::random::fill_random(seed.game_key) && platform::random::fill_random(seed.salt))
         packet_layer_start_cipher(
-            c.packets, c.hosting, c.local_id, c.rules.send_game_key_copy, seed
+            c.packets,
+            c.hosting,
+            c.local_id,
+            c.rules.send_game_key_copy ? c.rules.platform_key : std::nullopt,
+            seed
         );
     base::signing::wipe(seed.secret);
     base::signing::wipe(seed.game_key);

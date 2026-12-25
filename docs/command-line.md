@@ -2112,6 +2112,7 @@ settings in src/app/netgame/launch_file.cpp, word for word. -->
 | `game.closed` | `--closed[=on\|off]` | Closes the game to more players once the launch's own computer players are seated: `on` or `off`. |
 | `game.directplay.application-guid` | `--dplay-guid GUID` | The DirectPlay application GUID the game hosts under and looks for, with or without braces. |
 | `game.directplay.port` | `--dplay-port PORT` | The DirectPlay port the game hosts on and looks for games at, from 1 through 65535. |
+| `game.platform-key` | `--platform-key KEY\|none` | The launcher's X25519 public key, 64 hexadecimal digits, or `none`. When the mod's recorder has its host send a copy of the game's packet key, the copy is encrypted to this key, and whoever holds the private key can read the game's packets. When this is left out, a game started from a launch file uses the recorder's own key, and any other game sends no copy. |
 | `player.name` | `--player-name NAME` | The player's name, at most 16 characters. |
 | `player.side` | `--side arm\|core\|watcher\|0-31\|NAME` | The player's side: `arm`, `core` or `watcher` to watch instead of play, a side's number from 0 through 31 (SIDEDATA's sections, counting from 0) or its name, 1 to 29 characters, matched without regard to case. A side this game does not have leaves the battle room's own choice. |
 | `player.team` | `--team 1-5\|none` | The player's team, from 1 through 5, or `none`. |
@@ -2389,6 +2390,7 @@ Launchers written for 3.1c write a settings file and pass it with `-c`: a
 - No value is refused: each row of the table says what an odd one does.
   Lines that are not `key=value`, other sections, and keys 3.1c does not
   read are skipped, and the log names each key that is not read, once.
+  `platformkey` is this game's own and is read; 3.1c skips it.
 
 `connect`, `creator` and `address` decide how the game starts, as in 3.1c.
 With TCP/IP and an address, the game is hosted at once when `creator` is not
@@ -2437,6 +2439,7 @@ the -c file in src/app/netgame/launch_file.cpp, word for word. -->
 | `location` | `rules.start-positions` | `1` fixed start positions, any other number but 0 random, and 0 leaves the battle room's choice. |
 | `mapmode` | `rules.mapping` | `1` starts the map unmapped, any other number but 0 mapped, and 0 leaves the battle room's choice. |
 | `watching` | `rules.watchers` | `2` allows watchers, any other number but 0 disallows them, and 0 leaves the battle room's choice. |
+| `platformkey` | `game.platform-key` | This game's own key, which 3.1c does not read: the launcher's X25519 public key, 64 hexadecimal digits, or `none`. Absent or empty, the recorder's own key is used; any other value counts as `none`, and the log says so. |
 | `tournament` | none | Not read: 3.1c never reads it. The game logs it and goes on; a tournament game is `game.tournament` in an `.oalaunch` file. |
 | `tournment` | none | Not read: 3.1c never reads it. The game logs it and goes on. |
 

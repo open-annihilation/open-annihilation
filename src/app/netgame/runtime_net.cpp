@@ -87,6 +87,7 @@
 #include <ctime>
 #include <exception>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <limits>
@@ -94,6 +95,7 @@
 #include <new>
 #include <optional>
 #include <ostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1185,6 +1187,7 @@ std::vector<uint8_t> write_presence_record(
 /// @return its rules; 3.1c's without a profile
 oa::netgame::WireRules runtime_wire_rules(const Runtime& runtime) {
     auto rules = oa::app::netgame::wire_rules_of(runtime.mod_profile());
+    rules.platform_key = net_options().platform_key;
     // A game that joins a replayer to watch a recording presents the
     // replay version.
     if (net_options().replay_viewer) {
@@ -2397,6 +2400,14 @@ struct NetworkPlay::NetHost {
         std::cout << "multiplayer: encrypted packets: " << packets->encrypted_sent << " sent, "
                   << packets->encrypted_received << " received, " << packets->encrypted_refused
                   << " refused\n";
+        if (!packets->cipher.copy_sent || !packets->cipher.copy_key)
+            return;
+        std::ostringstream key;
+        for (const uint8_t byte : *packets->cipher.copy_key)
+            key << std::hex << std::setw(2) << std::setfill('0') << int{byte};
+        std::cout << "multiplayer: a copy of the game's packet key was sent, encrypted to platform "
+                     "key "
+                  << key.str() << '\n';
     }
 
     /// Says how the last game's recording went, once the finish has run.
@@ -4588,12 +4599,14 @@ void NetworkPlay::bind_profile_rules() {
     bound_profile_ = profile;
     bound_sim_hash_ = profile != nullptr ? profile->sim_hash : oa::base::sha256::Digest{};
     bound_lobby_buttons_ = buttons;
+    bound_platform_key_ = rules.platform_key;
 }
 
 void NetworkPlay::follow_profile_rules() {
     const auto* profile = runtime_.mod_profile();
     const auto sim_hash = profile != nullptr ? profile->sim_hash : oa::base::sha256::Digest{};
     if (profile == bound_profile_ && sim_hash == bound_sim_hash_ &&
+        net_options().platform_key == bound_platform_key_ &&
         view_rules::lobby_button_bits(runtime_.ui_rules()) == bound_lobby_buttons_)
         return;
     bind_profile_rules();
