@@ -5280,8 +5280,8 @@ void Runtime::activate_campaign_gadget() {
 void Runtime::start_campaign_setup() {
     play_ui_sound("BigButton", 0);
     // Start marks every mission unplayed and loads the campaign on the
-    // list's selected row; New Campaign binds its first mission, Any
-    // Mission the selected one.
+    // list's selected row. A screen that lists no missions binds the
+    // campaign's first, the other one the mission selected.
     entry::reset_mission_results(state_);
     if (screen_ == Screen::new_campaign)
         load_campaign_missions(selected_campaign_index_);

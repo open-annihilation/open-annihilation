@@ -644,6 +644,10 @@ bool Runtime::offers_any_mission() const {
            assets_.file_size("bitmaps/playanygame4.pcx") != 0;
 }
 
+Screen Runtime::new_campaign_screen() const {
+    return offers_any_mission() ? Screen::any_mission : Screen::new_campaign;
+}
+
 // The mounted folders and archives, the language and its packs: a change of
 // any of them is a different set of campaign files, and the remembered
 // answers no longer apply. A mod switch builds a new runtime, whose answers

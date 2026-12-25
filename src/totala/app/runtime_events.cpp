@@ -600,8 +600,9 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
                 ) {
                     // A press on a NEWGAME.GUI list selects the row under it
                     // and gives the list the focus. A double-click on a row
-                    // of the list that stands for Start, Campaign for a new
-                    // campaign and Missions for any mission, starts it.
+                    // of the list that stands for Start, Missions where the
+                    // screen lists them and Campaign where it does not,
+                    // starts it.
                     campaign_setup_focus_ = released_name;
                     const bool picked = select_campaign_list_row(released_name, y);
                     const auto* start_list =

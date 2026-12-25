@@ -171,7 +171,7 @@ void Runtime::check_navigation_without_maps(const fs::path& report_directory) {
 
     // New Campaign opens on a side with a campaign; a side without one is grayed out.
     exercise_click(entry::resource_name(entry::Button::new_campaign));
-    expect(screen_ == Screen::new_campaign, "New Campaign did not open NEWGAME.GUI");
+    expect(screen_ == new_campaign_screen(), "New Campaign did not open NEWGAME.GUI");
     snapshot("native-newcamp.ppm");
     for (uint32_t side = 0; side < 2; ++side) {
         const auto* button = side == 0 ? "Side0" : "Side1";

@@ -103,9 +103,10 @@ dispatch on the frames of the game's own loop, so the pointer glides to what
 it clicks and each button shows pressed. In order:
 
 1. The main menu for three seconds, then SINGLE and New Campaign.
-2. On the New Campaign screen, the Arm side; the Arm Campaign must be the
-   one chosen. Start opens the first mission's briefing, which shows with
-   its narration for nine seconds before its Start begins the mission.
+2. On the screen New Campaign opens, the Arm side; the Arm Campaign must be
+   the one chosen, at its first mission. Start opens that mission's briefing,
+   which shows with its narration for nine seconds before its Start begins
+   the mission.
 3. Three seconds into the mission, Ctrl+A selects every unit of the player,
    and MOVE ORDERS in the orders panel is clicked until every unit that
    moves shows Hold Position. Fire orders stay as the units start: Fire At

@@ -24195,10 +24195,11 @@ class Runtime final : public menu::Host,
     /// @param selector_value 0 main menu, 1 campaign, 2 skirmish, 3 multiplayer
     void select_map_list(frontend::State& state, int32_t selector_value) override;
 
-    /// Opens NEWGAME.GUI as New Campaign, or as Any Mission when the dispatcher signals it.
+    /// Opens NEWGAME.GUI, with the missions of each campaign or without them.
     ///
     /// @param state dispatcher state
-    /// @param value 0 for a new campaign, 1 for any mission; kept for the screen
+    /// @param value 1 for new_campaign_screen(), which New Campaign and Any Mission both ask
+    ///              for; 0 for the campaigns alone; kept for the screen
     void open_new_game_panel(frontend::State& state, int32_t value) override;
 
     /// Sets the application mode, kept here and in the frontend Game block,
@@ -24553,6 +24554,14 @@ class Runtime final : public menu::Host,
     ///
     /// @return true when the screen's layout and background are both present
     [[nodiscard]] bool offers_any_mission() const;
+
+    /// The screen Single Player's New Campaign opens.
+    ///
+    /// It is Any Mission's, Play Any Game, whose Start opens the mission picked, as in 3.1c.
+    /// Game data without that screen, such as the demo's, opens the one that lists campaigns only.
+    ///
+    /// @return Screen::any_mission, or Screen::new_campaign where the data has no such screen
+    [[nodiscard]] Screen new_campaign_screen() const;
 
     /// Tells whether the game data holds LOADGAME.GUI, the save and load dialog.
     ///

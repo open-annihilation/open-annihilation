@@ -1190,7 +1190,13 @@ void Runtime::check_frontend_controls() {
     click(skirmish::resource_name(skirmish::Button::previous_menu));
     require(screen_ == Screen::single_player, "Previous Menu did not return to SINGLE.GUI");
     click(entry::resource_name(entry::Button::new_campaign));
-    require(screen_ == Screen::new_campaign, "New Campaign did not open NEWGAME.GUI");
+    require(
+        screen_ == Screen::any_mission, "New Campaign did not open the screen that lists missions"
+    );
+    for (const std::string_view list : {"Campaign", "CampaignKnob", "Missions", "MissionsKnob"})
+        expect(
+            gadget_named(list).common.active != 0, "New Campaign does not show " + std::string(list)
+        );
     expect(
         caption("Difficulty") == kDifficultyCaptions[preferences_.difficulty % 3U],
         "NEWGAME.GUI opens showing '" + caption("Difficulty") + "' for difficulty " +
@@ -1438,35 +1444,42 @@ void Runtime::check_frontend_controls() {
 
     // The Campaign list of the chosen side's campaigns: a click on another
     // campaign's row selects it and shows it selected without leaving the
-    // screen, Down and Up move the selection a row, and a double-click on a
-    // row opens that campaign's first briefing, as Start does.
-    const auto campaign_rows = [&]() -> const oa::ui::gui_input::ScrollList& {
+    // screen, Down and Up move the selection a row, a double-click on a row
+    // only selects it, and Start opens the briefing of the mission picked in
+    // the Missions list.
+    const auto list_rows = [&](std::string_view name) -> const oa::ui::gui_input::ScrollList& {
         auto* scrolls = frontend_scrolls();
         const auto index =
-            static_cast<std::size_t>(&gadget_named("Campaign") - resources_.layout.gadgets.data());
+            static_cast<std::size_t>(&gadget_named(name) - resources_.layout.gadgets.data());
         const auto* bound =
             scrolls != nullptr ? renderer::find_layout_list(*scrolls, index) : nullptr;
         if (bound == nullptr)
-            fail("NEWGAME.GUI's Campaign list is not bound");
+            fail("NEWGAME.GUI's " + std::string(name) + " list is not bound");
         return bound->list;
     };
-    // The canvas point in the middle of a shown row of the Campaign list.
-    const auto campaign_row_point = [&](std::size_t row) {
-        const auto& rows = campaign_rows();
+    const auto campaign_rows = [&]() -> const oa::ui::gui_input::ScrollList& {
+        return list_rows("Campaign");
+    };
+    // The canvas point in the middle of a shown row of a list.
+    const auto list_row_point = [&](std::string_view name, std::size_t row) {
+        const auto& rows = list_rows(name);
         const auto pitch =
             oa::ui::gui_input::scroll_list_pitch(rows, frontend_scrolls()->line_height);
-        const auto box = box_of("Campaign");
+        const auto box = box_of(name);
         const auto shown = static_cast<int32_t>(row) - rows.first;
         return std::pair{box.x + box.width / 2, box.y + kListRowsTop + shown * pitch + pitch / 2};
     };
-    const auto click_campaign_row = [&](std::size_t row, uint8_t clicks) {
-        const auto [x, y] = campaign_row_point(row);
+    const auto click_list_row = [&](std::string_view name, std::size_t row, uint8_t clicks) {
+        const auto [x, y] = list_row_point(name, row);
         send(SDL_EVENT_MOUSE_MOTION, x, y, 0);
         for (uint8_t click = 1; click <= clicks; ++click) {
             send(SDL_EVENT_MOUSE_BUTTON_DOWN, x, y, kLeft, click);
             send(SDL_EVENT_MOUSE_BUTTON_UP, x, y, kLeft, click);
         }
         idle_tick();
+    };
+    const auto click_campaign_row = [&](std::size_t row, uint8_t clicks) {
+        click_list_row("Campaign", row, clicks);
     };
     const auto press_key = [&](SDL_Keycode code, SDL_Scancode scancode) {
         SDL_Event event{};
@@ -1488,7 +1501,8 @@ void Runtime::check_frontend_controls() {
     const auto page_rows = static_cast<std::size_t>(
         oa::ui::gui_input::scroll_list_page_rows(campaign_rows(), frontend_scrolls()->line_height)
     );
-    const auto first_shown = static_cast<std::size_t>(std::max<int16_t>(0, campaign_rows().first));
+    const auto opening_row = campaign_rows().first;
+    const auto first_shown = static_cast<std::size_t>(std::max<int16_t>(0, opening_row));
     const auto shown_end = std::min(campaigns, first_shown + page_rows);
     auto picked = first_shown;
     while (picked < shown_end &&
@@ -1509,7 +1523,7 @@ void Runtime::check_frontend_controls() {
     const auto list_pixels = repainted(before, after, "Campaign");
     std::cout << "frontend controls check: a click on '" << picked_label << "' selects row "
               << selected_campaign_index_ << ", " << list_pixels << " list pixels repainted\n";
-    expect(screen_ == Screen::new_campaign, "a click on '" + picked_label + "' left NEWGAME.GUI");
+    expect(screen_ == Screen::any_mission, "a click on '" + picked_label + "' left NEWGAME.GUI");
     expect(shows_campaign(picked), "a click on '" + picked_label + "' did not select it");
     expect(list_pixels != 0, "the Campaign list was not repainted after a click on another row");
     snapshot("newgame-campaign-picked");
@@ -1550,24 +1564,48 @@ void Runtime::check_frontend_controls() {
         );
         snapshot("newgame-campaign-scrolled");
     }
-    const auto& started_label = campaign_labels_[picked + 1];
-    click_campaign_row(picked + 1, 2);
-    const char* loaded = oa::data::campaign::campaign_name_if_loaded(&campaign_object());
-    std::cout << "frontend controls check: a double-click on '" << started_label
-              << "' shows screen " << static_cast<int>(screen_) << " for '"
-              << (loaded != nullptr ? loaded : "") << "'\n";
+    // Back on the list's opening page, a double-click on the campaign only
+    // selects it.
+    for (std::size_t step = 0; step < campaigns && campaign_rows().first > opening_row; ++step)
+        click_check_arrow("CampaignKnob", false);
+    idle_tick();
+    const std::string started_label = campaign_labels_[picked];
+    click_campaign_row(picked, 2);
     require(
-        screen_ == Screen::briefing,
-        "a double-click on '" + started_label + "' did not open its briefing"
+        screen_ == Screen::any_mission, "a double-click on '" + started_label + "' left NEWGAME.GUI"
     );
+    expect(shows_campaign(picked), "a double-click on '" + started_label + "' did not select it");
+    // The third mission, picked: Start opens its briefing, not the first's.
+    constexpr std::size_t third = 2;
+    require(
+        campaign_mission_files_.size() > third,
+        "'" + started_label + "' lists no third mission to pick"
+    );
+    const std::string third_file = campaign_mission_files_[third];
+    click_list_row("Missions", third, 1);
     expect(
-        loaded != nullptr && tdf_names_equal(loaded, started_label),
-        "a double-click on '" + started_label + "' did not start that campaign"
+        screen_ == Screen::any_mission && selected_mission_index_ == third &&
+            list_rows("Missions").selection == static_cast<int16_t>(third),
+        "a click on the third mission did not select it"
+    );
+    snapshot("newgame-mission-picked");
+    click("Start");
+    const char* loaded = oa::data::campaign::campaign_name_if_loaded(&campaign_object());
+    std::cout << "frontend controls check: Start on the third mission of '" << started_label
+              << "' shows screen " << static_cast<int>(screen_) << " for mission "
+              << campaign_object().mission_index + 1 << " of '" << (loaded != nullptr ? loaded : "")
+              << "'\n";
+    require(screen_ == Screen::briefing, "Start did not open the third mission's briefing");
+    expect(
+        loaded != nullptr && tdf_names_equal(loaded, started_label) &&
+            campaign_object().mission_index == static_cast<int32_t>(third) &&
+            resolve_campaign_mission_file() == third_file,
+        "Start did not open the mission picked in '" + started_label + "'"
     );
     snapshot("newgame-campaign-briefing");
     click("PrevMenu");
     require(
-        screen_ == Screen::new_campaign, "the briefing's PrevMenu did not go back to NEWGAME.GUI"
+        screen_ == Screen::any_mission, "the briefing's PrevMenu did not go back to NEWGAME.GUI"
     );
     click("PrevMenu");
     require(screen_ == Screen::single_player, "Previous Menu did not leave NEWGAME.GUI");

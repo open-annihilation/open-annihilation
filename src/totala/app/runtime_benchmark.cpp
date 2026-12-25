@@ -1785,7 +1785,7 @@ void Runtime::write_presented_snapshot(std::string_view stage) {
 std::string Runtime::start_headless_campaign_mission() {
     // Game data without the any-mission screen starts its missions from the
     // new-campaign screen, whose lists the check fills the same way.
-    load(offers_any_mission() ? Screen::any_mission : Screen::new_campaign);
+    load(new_campaign_screen());
     bool found = false;
     for (uint8_t side = 0; side < 2 && !found; ++side) {
         preferences_.side = side;

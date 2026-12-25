@@ -1197,7 +1197,7 @@ void Runtime::run_showcase() {
     wait_for(shows(Screen::single_player), "SINGLE.GUI");
     hold(kScreenSeconds);
     click_gadget(entry::resource_name(entry::Button::new_campaign));
-    wait_for(shows(Screen::new_campaign), "NEWGAME.GUI");
+    wait_for(shows(new_campaign_screen()), "NEWGAME.GUI");
     hold(kScreenSeconds);
     click_gadget("Arm");
     if (preferences_.side != 0)

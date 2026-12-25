@@ -60,7 +60,7 @@ GAMES = 4
 SINGLE = [("SINGLE", "single_player")]
 OPTIONS = [*SINGLE, ("Options", "options")]
 SKIRMISH = [*SINGLE, ("Skirmish", "skirmish")]
-CAMPAIGN = [*SINGLE, ("NewCamp", "new_campaign")]
+CAMPAIGN = [*SINGLE, ("NewCamp", "any_mission")]
 PROVIDERS = [("MULTI", "mp_providers")]
 GAME_LIST = [*PROVIDERS, ("SELECT", "mp_tcp/tcp"), ("OK", "mp_game_list")]
 # A step whose second part starts with TYPED types the rest into the box pressed.
@@ -82,7 +82,7 @@ SCREENS = {
          "i": None, "e": None}),
     "Single Player": (
         SINGLE,
-        {"Enter": "new_campaign", "Escape": "main_menu", "n": "new_campaign",
+        {"Enter": "any_mission", "Escape": "main_menu", "n": "any_mission",
          "l": "load_game/msgbox", "s": "skirmish", "p": "main_menu", "o": "options"}),
     "Load Game with no saves": (
         [*SINGLE, ("LoadGame", "load_game/msgbox")],
@@ -91,11 +91,11 @@ SCREENS = {
         CAMPAIGN,
         # A and C choose a side (native-frontend-controls).
         {"Enter": "briefing", "Escape": "single_player", "s": "briefing", "p": "single_player",
-         "a": "new_campaign", "c": "=Campaign"}),
+         "a": "any_mission", "c": "=Campaign"}),
     "a mission's briefing": (
         [*CAMPAIGN, ("Start", "briefing")],
         # N turns the narration on and off (native-briefing-narration).
-        {"Enter": "match", "Escape": "new_campaign", "s": "match", "p": "new_campaign",
+        {"Enter": "match", "Escape": "any_mission", "s": "match", "p": "any_mission",
          "n": "briefing"}),
     "Skirmish": (
         SKIRMISH,

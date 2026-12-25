@@ -550,9 +550,11 @@ On the other screens Tab reads the screen:
 - **Single player.** Down the column: New Campaign, Skirmish, Options, Load
   Game, Previous Menu. Any Mission, when it can take the keyboard, is a
   column of its own to the right and comes after that column.
-- **A new campaign, and Any mission.** The side, then the campaign or
-  mission list, then the difficulty, Mutators, the brain seat, Start and
-  Previous Menu.
+- **A new campaign, and Any mission.** The side, then the campaign list and
+  the mission list, then the difficulty, Mutators, the brain seat, Start and
+  Previous Menu. Both buttons open the same screen. A double-click on a
+  campaign only picks it; Start, or a double-click on a mission, opens the
+  briefing of the mission picked.
 - **Load game.** The list of saved games, the name, Load, Delete, Cancel.
   Enter on the list, the name or Load loads the game, or saves it under
   the name, as it always has. With the ring on Delete or Cancel, Enter

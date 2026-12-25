@@ -160,11 +160,11 @@ def skirmish(part):
 def campaign(part):
     """The campaign setup, with Use these pressed before the registry asks."""
     part.state.ask_for_check(CODE, after=3.0)
-    part.walk(("SINGLE", "single_player"), ("NewCamp", "new_campaign"))
+    part.walk(("SINGLE", "single_player"), ("NewCamp", "any_mission"))
     part.press("oa.mutators")
     part.press(SWITCH)
     part.press("oa.mutators.use")
-    part.shows_check("new_campaign")
+    part.shows_check("any_mission")
     part.goes_on("oa.prompt")
 
 

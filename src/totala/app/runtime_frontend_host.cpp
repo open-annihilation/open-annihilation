@@ -200,11 +200,8 @@ void Runtime::select_map_list(frontend::State&, int32_t selector_value) {
 
 void Runtime::open_new_game_panel(frontend::State&, int32_t value) {
     new_game_selection_ = value;
-    if (state_.signal == frontend::signal_id::any_mission ||
-        state_.pending_signal == frontend::signal_id::any_mission)
-        load(Screen::any_mission);
-    else
-        load(Screen::new_campaign);
+    constexpr int32_t with_missions = 1;
+    load(value == with_missions ? new_campaign_screen() : Screen::new_campaign);
 }
 
 void Runtime::set_app_mode(frontend::State&, int32_t mode) {

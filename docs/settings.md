@@ -1170,9 +1170,11 @@ kept when you press OK.
 - **Show Play Any Game**, On by default: "Single Player shows Play Any
   Game, to start any mission of a campaign. Off, typing DRDEATH there
   shows it." Play Any Game lists every campaign and its missions, and
-  starts the one you choose. 3.1c shows it only once **DRDEATH** has been
-  typed on the Single Player menu ([Other codes](cheats.md#other-codes));
-  with the setting Off, Open Annihilation does the same. Its button, the
+  starts the one you choose. New Campaign opens the same screen, as in
+  3.1c, whatever this setting says. 3.1c shows the button for Play Any Game
+  itself only once **DRDEATH** has been typed on the Single Player menu
+  ([Other codes](cheats.md#other-codes)); with the setting Off, Open
+  Annihilation does the same. Its button, the
   bone, keeps its place between Load Game and Previous Menu and is drawn
   without the square of the menu's background it was cut with, so no box
   shows round it, over a mod's own menu too; on a menu whose other buttons

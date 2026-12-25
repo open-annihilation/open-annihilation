@@ -50,7 +50,7 @@ WALK_LIMIT = 80
 # Any Mission shows only once every mission is unlocked, which a new
 # preferences file never says, so it is not a stop here.
 SINGLE = ["NewCamp", "Skirmish", "Options", "LoadGame", "PrevMenu"]
-CAMPAIGN = ["Arm", "Core", "Campaign", "Difficulty", "mutators", "Start", "PrevMenu"]
+CAMPAIGN = ["Arm", "Core", "Campaign", "Missions", "Difficulty", "mutators", "Start", "PrevMenu"]
 LOAD = ["GAMES", "LOAD", "CANCEL"]
 MAP_SELECT = ["MAPNAMES", "more-maps", "LOAD", "PREVMENU"]
 HUB = ["SOUND", "MUSIC", "SPEEDS", "VISUALS", "PREV", "CANCEL", "RESTORE", "UNDO"]

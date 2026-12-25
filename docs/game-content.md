@@ -32,7 +32,8 @@ hidden. New Campaign, Options and Previous Menu stay available. The
 full game leaves Skirmish available. When no side has a campaign (the
 Campaign expansion is off, or a mod hides every campaign file with an
 empty file of the same name), New Campaign is greyed and Any Mission
-is hidden. The demo keeps New Campaign.
+is hidden. The demo keeps New Campaign, whose screen there lists the
+campaigns alone and starts at the first mission.
 
 ## Expansions
 

@@ -316,26 +316,21 @@ void Runtime::check_brain_campaign() {
             oa_layer().close(mutator_picker);
         frames(1);
     };
-    const auto open_from_menu = [&](Screen which, std::string_view gadget, std::string_view on) {
+    const auto open_from_menu = [&](Screen which, std::string_view on) {
         load(Screen::main_menu);
         frames(2);
         close_covering();
-        // Any Mission opens straight from the main menu, whether or not
-        // Show Play Any Game puts AnyMsn on SINGLE.GUI. Loading from the
+        // Both forms of NEWGAME.GUI open straight from the main menu, since
+        // New Campaign opens the one the game data offers. Loading from the
         // main menu still reads the remembered campaign seat.
-        if (which == Screen::any_mission) {
-            load(Screen::any_mission);
-            frames(2);
-            close_covering();
-            require(screen_ == which, "Any Mission did not open" + std::string(on));
-            return;
-        }
-        exercise_click(menu::resource_name(menu::Button::single_player));
-        frames(1);
-        exercise_click(gadget);
+        load(which);
         frames(2);
         close_covering();
-        require(screen_ == which, std::string(gadget) + " did not open" + std::string(on));
+        require(
+            screen_ == which,
+            std::string(which == Screen::any_mission ? "Any Mission" : "NEWGAME") +
+                " did not open" + std::string(on)
+        );
     };
     const auto gadget_index = [this](std::string_view name) {
         const auto& gadgets = resources_.layout.gadgets;
@@ -396,7 +391,7 @@ void Runtime::check_brain_campaign() {
         const auto kept_preferences = preferences_;
         const auto kept_values = preference_values_;
 
-        open_from_menu(Screen::new_campaign, entry::resource_name(entry::Button::new_campaign), on);
+        open_from_menu(Screen::new_campaign, on);
         require(!button_shown(), "a campaign button shows before any brain is written" + on);
         park();
         const int32_t newgame_focus = frontend_focus();
@@ -411,7 +406,7 @@ void Runtime::check_brain_campaign() {
         std::cout << "brain campaign check: kept a frame before any brain was written on NEWGAME"
                   << on << "\n";
 
-        open_from_menu(Screen::any_mission, entry::resource_name(entry::Button::any_mission), on);
+        open_from_menu(Screen::any_mission, on);
         require(!button_shown(), "Any Mission shows a campaign button before any brain" + on);
         park();
         const int32_t mission_focus = frontend_focus();
@@ -428,7 +423,7 @@ void Runtime::check_brain_campaign() {
         write_commander(commander);
         reload_installed_brains();
         forget_campaign_seat();
-        open_from_menu(Screen::new_campaign, entry::resource_name(entry::Button::new_campaign), on);
+        open_from_menu(Screen::new_campaign, on);
 
         const AutomationControl seat =
             require_named(kButton, std::string(kButton) + " is not shown" + on);
@@ -608,7 +603,7 @@ void Runtime::check_brain_campaign() {
         save_preferences();
         setup_brain_seats(brain::Setup::campaign) = {};
 
-        open_from_menu(Screen::new_campaign, entry::resource_name(entry::Button::new_campaign), on);
+        open_from_menu(Screen::new_campaign, on);
         require(!button_shown(), "a campaign button remains with no brain installed" + on);
         for (int32_t step = 0; step < 6 && difficulty_word() != opening_word; ++step) {
             exercise_click("Difficulty");
@@ -627,7 +622,7 @@ void Runtime::check_brain_campaign() {
             "NEWGAME differs from the frame kept before any brain was written" + on
         );
 
-        open_from_menu(Screen::any_mission, entry::resource_name(entry::Button::any_mission), on);
+        open_from_menu(Screen::any_mission, on);
         require(!button_shown(), "Any Mission keeps a campaign button with no brain" + on);
         if (frontend_focus() != mission_focus)
             set_frontend_focus(mission_focus);

@@ -2282,8 +2282,9 @@ if(OA_BUILD_PLATFORM)
       # Space or Return, plays its sound and the Campaign list's and lights
       # its emblem, which dims to none in 16 frontend ticks. NEWGAME.GUI's
       # Campaign list selects the clicked campaign, steps with
-      # Up and Down until a button takes the focus, scrolls with its arrow and
-      # starts a double-clicked one.
+      # Up and Down until a button takes the focus and scrolls with its arrow;
+      # a double-click on one only selects it. New Campaign shows the Missions
+      # list as well, and Start opens the briefing of the mission picked there.
       set(oa_frontend_controls_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/frontend-controls")
       file(MAKE_DIRECTORY "${oa_frontend_controls_dir}")
       add_test(NAME native-frontend-controls COMMAND oa-game --game-dir "${OA_GAME_DIR}"

@@ -227,7 +227,7 @@ void Runtime::check_single_player_offers() {
         );
     } else {
         exercise_click(entry::resource_name(entry::Button::new_campaign));
-        expect(screen_ == Screen::new_campaign, "New Campaign did not open NEWGAME.GUI");
+        expect(screen_ == new_campaign_screen(), "New Campaign did not open NEWGAME.GUI");
         exercise_click(entry::resource_name(entry::Button::previous_menu));
         expect(screen_ == Screen::single_player, "Previous Menu did not return to SINGLE.GUI");
     }

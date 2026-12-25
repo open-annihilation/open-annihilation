@@ -88,7 +88,7 @@ void Runtime::check_briefing_narration() {
         exercise_click(menu::resource_name(menu::Button::single_player));
         require(screen_ == Screen::single_player, "did not reach SINGLE.GUI");
         exercise_click(entry::resource_name(entry::Button::new_campaign));
-        require(screen_ == Screen::new_campaign, "New Campaign did not open NEWGAME.GUI");
+        require(screen_ == new_campaign_screen(), "New Campaign did not open NEWGAME.GUI");
     };
     // A key pressed through SDL input.
     const auto press = [&](SDL_Keycode key) {
@@ -121,7 +121,7 @@ void Runtime::check_briefing_narration() {
 
     // PrevMenu silences it and goes back.
     exercise_click("PrevMenu");
-    require(screen_ == Screen::new_campaign, "PrevMenu did not go back to NEWGAME.GUI");
+    require(screen_ == new_campaign_screen(), "PrevMenu did not go back to NEWGAME.GUI");
     require(!narrating(), "the narration plays on after PrevMenu");
     std::cout << "briefing narration check: PrevMenu, narration silent\n";
 
@@ -144,7 +144,7 @@ void Runtime::check_briefing_narration() {
 
     // Escape is PrevMenu's key: it silences the narration and goes back.
     press(SDLK_ESCAPE);
-    require(screen_ == Screen::new_campaign, "Escape did not go back to NEWGAME.GUI");
+    require(screen_ == new_campaign_screen(), "Escape did not go back to NEWGAME.GUI");
     require(!narrating(), "the narration plays on after Escape");
     std::cout << "briefing narration check: Escape, narration silent\n";
 
