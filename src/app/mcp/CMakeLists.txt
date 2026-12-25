@@ -172,8 +172,9 @@ if(BUILD_TESTING AND TARGET oa-game AND IS_DIRECTORY "${OA_GAME_DIR}")
       --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
       --scratch-root "${oa_mcp_checks}")
     set_tests_properties(native-mcp-ui PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
-    # A skirmish, reached through --fark, then game.speed and game.pause on
-    # --mcp. game.status reports the speed and the pause.
+    # A skirmish, reached through --fark, with a saved game speed of 0: it
+    # starts at the normal speed. Then game.speed and game.pause on --mcp.
+    # game.status reports the speed and the pause.
     add_test(NAME native-mcp-play COMMAND ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_play.py"
       --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"

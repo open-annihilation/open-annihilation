@@ -252,7 +252,11 @@ inline constexpr uint16_t normal_game_speed = 10;
 
 /// Resets the timing as a session or match starts.
 ///
-/// @param[in,out] timing its tick remainder restarts at zero
+/// A requested speed of 0, at which no tick would ever run, becomes the normal
+/// speed; any other requested speed is kept.
+///
+/// @param[in,out] timing its tick remainder restarts at zero, and an actual
+///     speed of 0 becomes the requested one
 /// @param multiplayer true to also set the requested and actual speed to the normal speed
 void reset_mode_timing(Timing& timing, bool multiplayer) noexcept;
 

@@ -234,9 +234,13 @@ LoopError run_ticks(State& s, Host& h, bool live) {
 }
 
 void reset_mode_timing(Timing& t, bool multiplayer) noexcept {
-    if (multiplayer) {
+    // A mod whose speeds go down to 0 can leave that speed in the player's
+    // settings, which every later game starts from.
+    if (multiplayer || t.requested_rate == 0) {
         t.requested_rate = normal_game_speed;
         t.actual_rate = normal_game_speed;
+    } else if (t.actual_rate == 0) {
+        t.actual_rate = t.requested_rate;
     }
     t.remainder = 0.0f;
 }
