@@ -309,6 +309,8 @@ SENTENCES = {
         "Sends and reads chat as UTF-8, for every language, and can force the message log's backdrop on.",
     "ui.health-bar-colours":
         "The health bar under a unit changes through five colours instead of three.",
+    "ui.unit-counters":
+        "Shows a unit's stockpiled shots and a transport's load above its health bar.",
     "ui.veterancy-label":
         "The info panel shows a unit's veterancy level as a number.",
     "ui.map-features-ignore-los":

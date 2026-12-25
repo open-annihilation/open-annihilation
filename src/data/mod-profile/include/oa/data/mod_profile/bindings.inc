@@ -235,6 +235,12 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("ui.text-rendering", "chat-backdrop", profile.ui.text_rendering.chat_backdrop);
     visitor.hack("ui.veterancy-label", profile.ui.veterancy_label.enabled);
     visitor.hack("ui.health-bar-colours", profile.ui.health_bar_colours.enabled);
+    visitor.hack("ui.unit-counters", profile.ui.unit_counters.enabled);
+    visitor.parameter("ui.unit-counters", "stockpile", profile.ui.unit_counters.stockpile);
+    visitor.parameter("ui.unit-counters", "transport", profile.ui.unit_counters.transport);
+    visitor.parameter("ui.unit-counters", "stockpile-colour", profile.ui.unit_counters.stockpile_colour);
+    visitor.parameter("ui.unit-counters", "transport-colour", profile.ui.unit_counters.transport_colour);
+    visitor.parameter("ui.unit-counters", "group-colour", profile.ui.unit_counters.group_colour);
     visitor.hack("ui.map-features-ignore-los", profile.ui.map_features_ignore_los.enabled);
     visitor.parameter("ui.map-features-ignore-los", "feature-owner", profile.ui.map_features_ignore_los.feature_owner);
     visitor.hack("ui.unit-voice-fixes", profile.ui.unit_voice_fixes.enabled);

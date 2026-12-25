@@ -360,6 +360,25 @@ struct UiHealthBarColours {
     bool operator==(const UiHealthBarColours&) const = default;
 };
 
+/// ui.unit-counters: With health bars shown, the player's own units show their stockpile as
+/// "<ready> +<queued>" and their load as "<carried>/<capacity>" above the bar, and the squad
+/// number's colour can be set.
+struct UiUnitCounters {
+    bool enabled{}; ///< the profile turns the hack on
+    /// stockpile; 3.1c: false
+    bool stockpile{false};
+    /// transport; 3.1c: false
+    bool transport{false};
+    /// stockpile-colour (palette index); 3.1c: 255
+    int32_t stockpile_colour{255};
+    /// transport-colour (palette index); 3.1c: 255
+    int32_t transport_colour{255};
+    /// group-colour (palette index); 3.1c: 255
+    int32_t group_colour{255};
+    /// Compares every field.
+    bool operator==(const UiUnitCounters&) const = default;
+};
+
 /// ui.map-features-ignore-los: Map-placed features are drawn regardless of LOS: the map loader
 /// stamps them with an owner slot that skips the LOS test.
 struct UiMapFeaturesIgnoreLos {
@@ -509,6 +528,7 @@ struct UiRules {
     UiTextRendering text_rendering{};
     UiVeterancyLabel veterancy_label{};
     UiHealthBarColours health_bar_colours{};
+    UiUnitCounters unit_counters{};
     UiMapFeaturesIgnoreLos map_features_ignore_los{};
     UiUnitVoiceFixes unit_voice_fixes{};
     UiEffectsTweaks effects_tweaks{};

@@ -621,6 +621,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Selection Shortcuts](standard-hacks/ui.selection-shortcuts.md) | `ui.selection-shortcuts` | Adds selection shortcuts: same type, filters while dragging and larger queue steps. | view | implemented |
 | [Share Dialog and Lobby Buttons](standard-hacks/ui.share-dialog-and-lobby-buttons.md) | `ui.share-dialog-and-lobby-buttons` | Expands the share dialog and adds buttons to the battle room. | view | implemented |
 | [Text Rendering](standard-hacks/ui.text-rendering.md) | `ui.text-rendering` | Sends and reads chat as UTF-8, for every language, and can force the message log's backdrop on. | view | implemented |
+| [Unit Counters](standard-hacks/ui.unit-counters.md) | `ui.unit-counters` | Shows a unit's stockpiled shots and a transport's load above its health bar. | view | implemented |
 | [Unit Voice Fixes](standard-hacks/ui.unit-voice-fixes.md) | `ui.unit-voice-fixes` | Changes when the reclaim and landing voices play. | view | implemented |
 | [Veterancy Label](standard-hacks/ui.veterancy-label.md) | `ui.veterancy-label` | The info panel shows a unit's veterancy level as a number. | view | implemented |
 | [Whiteboard](standard-hacks/ui.whiteboard.md) | `ui.whiteboard` | Allies draw lines, dots and text markers on the map for each other. | view | implemented |

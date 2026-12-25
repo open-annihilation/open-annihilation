@@ -7173,6 +7173,20 @@ class Runtime final : public menu::Host,
         int x, int y, int player, uint8_t palette_index, int scale = 1, bool plate = false
     );
 
+    /// Draws the figures over a unit's health bar (ui.unit-counters): its
+    /// stockpile, and above it a transport's load, each centred over the bar
+    /// and outlined. Nothing is drawn for a unit without a health bar.
+    ///
+    /// @param unit the unit
+    /// @param x the bar's centre column
+    /// @param y the bar's centre row
+    void draw_unit_counters(const oa::Unit& unit, int x, int y);
+
+    /// Returns the palette index squad digits are drawn in.
+    ///
+    /// @return the profile's (ui.unit-counters group-colour), else the game's white
+    [[nodiscard]] uint8_t squad_digit_colour() const;
+
     /// Draws the one-third and two-thirds notches of a health bar.
     ///
     /// The notches are the trough's colour, so they show on the fill and

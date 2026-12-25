@@ -720,6 +720,7 @@ inline constexpr std::string_view interface_words[] = {
     "Turns the building being placed.",
     "Two presses this close are a double press, and two clicks a double click.",
     "UI kit gallery",
+    "Unit Counters",
     "UPDATE",
     "UPDATES",
     "Update…",

@@ -4170,12 +4170,14 @@ bool Runtime::draw_match_surface() {
         // digits under and over the bar keep the game font's size at most,
         // so that they stay clear of the bar.
         const PanelText unit_labels(*this);
+        if (!dots)
+            draw_unit_counters(slot.record, bar_x, bar_y);
         if (!dots && oa::ui::hud::draws_squad_digit(match_->state(), slot.record))
             draw_match_label(
                 bar_x - 4,
                 bar_y + bar_size.half_height + 2,
                 std::string(1, oa::ui::hud::squad_digit(slot.record)),
-                255
+                squad_digit_colour()
             );
         const uint16_t count = skip_zero_countdowns
                                    ? early_countdown

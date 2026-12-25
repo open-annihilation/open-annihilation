@@ -84,12 +84,13 @@ void Runtime::draw_live_unit_overlays() {
             }
         }
         const PanelText labels(*this);
+        draw_unit_counters(unit, x, y);
         if (oa::ui::hud::draws_squad_digit(world, unit))
             draw_match_label(
                 x - label_left,
                 y + size.half_height + squad_gap,
                 std::string(1, oa::ui::hud::squad_digit(unit)),
-                255
+                squad_digit_colour()
             );
         if (const auto count = match_->self_destruct_remaining(id); count != 0)
             draw_match_label(

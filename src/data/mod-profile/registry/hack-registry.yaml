@@ -1748,6 +1748,21 @@ entries:
     ownership: local-view
     scope: view
     params: {}
+  ui.unit-counters:
+    kind: hack
+    title: Unit Counters
+    implemented: true
+    area: ui
+    visual: true
+    summary: "With health bars shown, the player's own units show their stockpile as \"<ready> +<queued>\" and their load as \"<carried>/<capacity>\" above the bar, and the squad number's colour can be set."
+    ownership: local-view
+    scope: view
+    params:
+      stockpile: {type: bool, baseline: false, default: true, adjustable: fixed, scope: view}
+      transport: {type: bool, baseline: false, default: true, adjustable: fixed, scope: view}
+      stockpile-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
+      transport-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
+      group-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
   ui.map-features-ignore-los:
     kind: hack
     title: Map Features Always Drawn

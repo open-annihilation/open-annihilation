@@ -13858,6 +13858,14 @@
 	it=Galleria del kit di interfaccia;
 	}
 
+[Unit Counters]
+	{
+	de=Einheitenzähler;
+	fr=Compteurs d'unité;
+	es=Contadores de unidad;
+	it=Contatori delle unità;
+	}
+
 [UNDO]
 	{
 	de=RÜCKGÄNGIG;
