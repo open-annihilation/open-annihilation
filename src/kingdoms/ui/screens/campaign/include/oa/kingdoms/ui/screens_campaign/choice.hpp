@@ -106,7 +106,11 @@ class Choice {
     /// @param index pressed campaign row
     void select_campaign(oa::formats::gui::Widget& root, int32_t index);
 
+    /// @return whether Darien is the only book, beside the row of the missing Iron Plague
+    [[nodiscard]] bool one_book() const;
+
     /// Passes the keyboard from the name to the campaigns, the players and round again.
+    /// With one book there is nothing to choose among the campaigns, so they are passed over.
     /// @param back true with Shift held, which goes round the other way
     void next_focus(bool back);
 

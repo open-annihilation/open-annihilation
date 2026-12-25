@@ -1235,6 +1235,18 @@ void base_only(Widget root) {
     OA_CHECK(pointer.handle(root, choice, rows, Action::press, 333, 225));
     OA_CHECK(pointer.row.empty());
     OA_CHECK(!choice.iron && choice.player == "T");
+    // With one book Tab goes between the name and the players, either way round.
+    choice.profiles = {"Ada", "Bob"};
+    choice.click(root, "PlayerEditName", false);
+    for (const bool back : {false, true}) {
+        const auto before = choice.player;
+        choice.key(root, 9, {.shift = back});
+        choice.key(root, back ? 0x40000052 : 0x40000051);
+        OA_CHECK(choice.player != before && choice.player == (back ? "Ada" : "Bob"));
+        choice.key(root, 9, {.shift = back});
+        choice.key(root, 'c');
+        OA_CHECK(choice.player == "c");
+    }
     OA_CHECK(choice.click(root, "Cancel", false) == ChoiceResult::cancel);
     OA_CHECK(choice.to_menu);
 }

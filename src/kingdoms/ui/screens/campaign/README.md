@@ -13,8 +13,9 @@ expansion data. The PretendNoExpansion option limits play to Darien.
 Click a row to select it. The keyboard stays where it was, so typing
 still goes to the name. Pressing a list below its last row or on its scroll
 bar, even a grey one, gives that list the keyboard. Tab passes it from the
-name to the campaigns, the players and round again. The arrow keys then
-move the selection. Home and End select the first and last rows.
+name to the campaigns, the players and round again. With one campaign it
+passes over that list, as the original's box has only the names. The arrow
+keys then move the selection. Home and End select the first and last rows.
 Dragging the thumb or turning the wheel leaves the selection alone.
 After a press on the bar's track, the first press on an arrow moves nothing,
 as in the original: the track leaves its hold count behind. A held bar

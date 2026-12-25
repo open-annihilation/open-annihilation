@@ -458,16 +458,20 @@ void Choice::edit_key(int32_t code, gui::LineModifiers held) {
     player.resize(static_cast<size_t>(edit_.text_length));
 }
 
+bool Choice::one_book() const {
+    return !installed_ && campaigns.back().control == "IronPlague";
+}
+
 void Choice::next_focus(bool back) {
     switch (focus_) {
     case Focus::edit:
-        focus_ = back ? Focus::players : Focus::campaigns;
+        focus_ = back || one_book() ? Focus::players : Focus::campaigns;
         break;
     case Focus::campaigns:
         focus_ = back ? Focus::edit : Focus::players;
         break;
     case Focus::players:
-        focus_ = back ? Focus::campaigns : Focus::edit;
+        focus_ = back && !one_book() ? Focus::campaigns : Focus::edit;
         break;
     }
 }
@@ -484,8 +488,7 @@ void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
         if (focus_ == Focus::edit)
             return;
         auto& box = focus_ == Focus::players ? players_ : books_;
-        if (!box.item_count ||
-            (focus_ == Focus::campaigns && !installed_ && campaigns.back().control == "IronPlague"))
+        if (!box.item_count || (focus_ == Focus::campaigns && one_book()))
             return;
         constexpr auto keys = gui::toolkit_rules::keys();
         const auto key = code == up        ? keys.up
