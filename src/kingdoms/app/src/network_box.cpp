@@ -3,6 +3,7 @@
 
 #include "network_box.hpp"
 
+#include "battle_message.hpp"
 #include "campaign.hpp"
 #include "widget_shift.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
@@ -11,7 +12,6 @@
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/gui/window_record.hpp"
 #include "oa/kingdoms/ui/language.hpp"
-#include "oa/kingdoms/ui/screens_dialogs.hpp"
 
 #include <sstream>
 #include <stdexcept>
@@ -20,16 +20,12 @@ namespace oa::kingdoms::app {
 namespace {
 namespace gui = ui::gui;
 namespace menus = ui::ingame_menus;
-namespace dialogs = ui::screens_dialogs;
 using formats::gui::Kind;
 using formats::gui::Widget;
 
 /// A check box's resting states: clear and ticked. Greyed is 0.
 constexpr int32_t box_clear = 3;
 constexpr int32_t box_ticked = 4;
-/// The numbers of a message box's buttons, which also name its form.
-constexpr int32_t choice_ok = 1;
-constexpr int32_t choice_yes = 4;
 } // namespace
 
 void centre_in_battlefield(Widget& root, int32_t width, int32_t height) {
@@ -58,9 +54,7 @@ std::string read_network_box(
 }
 
 struct NetworkBox::Message {
-    dialogs::Display display{};
-    dialogs::Screen screen{display};
-    std::unique_ptr<MenuInput> input{};
+    BattleMessage box;
     bool asks{};
 };
 
@@ -141,15 +135,8 @@ std::string NetworkBox::draw(
     for (const auto& message : messages_) {
         if (message == messages_.back())
             dim();
-        auto shown = message->screen.root;
-        const auto& input = *message->input;
-        for (size_t index = 0; index < shown.children.size(); ++index)
-            shown.children[index].state = input.state(index);
-        input.apply_help(shown, input.help_text());
-        if (auto problem = draw_panel(store, shown, frame, cache); !problem.empty())
+        if (auto problem = message->box.draw(store, frame, cache); !problem.empty())
             return problem;
-        if (auto drawn = draw_controls(store, shown, frame, cache); !drawn.problem.empty())
-            return drawn.problem;
     }
     return {};
 }
@@ -165,30 +152,24 @@ NetworkBox::draw_box(AssetStore& store, present::surface::Frame& frame, PictureC
 }
 
 void NetworkBox::show_message(const char* text, int32_t kind, bool asks) {
-    constexpr int32_t in_battle = 3;
-    auto message = std::make_unique<Message>();
-    message->asks = asks;
-    dialogs::Request request{kind == choice_ok ? "ok" : "yesno", text, ui::language::active_word()};
-    request.phase = in_battle;
-    if (auto problem = message->screen.open(*store_, request, width_, height_); !problem.empty())
-        throw std::runtime_error(problem);
-    message->input = std::make_unique<MenuInput>(message->screen);
-    (void)message->input->handle({MenuEvent::Kind::move, pointer_x_, pointer_y_});
+    std::unique_ptr<Message> message(
+        new Message{.box{*store_, text, kind, width_, height_}, .asks = asks}
+    );
+    (void)message->box.take({MenuEvent::Kind::move, pointer_x_, pointer_y_});
     messages_.push_back(std::move(message));
 }
 
 std::string NetworkBox::answer(const MenuEvent& event) {
     auto& front = *messages_.back();
-    (void)front.input->handle(event);
-    if (!front.input->closed())
+    const auto choice = front.box.take(event);
+    if (!choice)
         return {};
-    const int32_t choice = front.screen.choice;
     const bool asks = front.asks;
     messages_.pop_back();
     if (asks)
-        answered(choice);
+        answered(*choice);
     desk_->apply();
-    return choice == choice_ok ? "OK" : choice == choice_yes ? "Yes" : "No";
+    return std::string(BattleMessage::button_name(*choice));
 }
 
 bool NetworkBox::follow_players() {
@@ -280,17 +261,7 @@ std::string NetworkBox::describe() const {
     if (messages_.empty())
         return line.str();
     const auto& front = *messages_.back();
-    for (const auto& child : front.screen.root.children) {
-        if (child.kind == Kind::button)
-            line << ' ' << child.name.text << '@' << child.x + child.width / 2 << ','
-                 << child.y + child.height / 2;
-        else if (
-            child.name.text == "Message" && child.state >= 0 &&
-            static_cast<size_t>(child.state) < child.texts.size()
-        )
-            line << (front.asks ? " asks \"" : " says \"")
-                 << child.texts[static_cast<size_t>(child.state)].text.text << '"';
-    }
+    front.box.describe(line, front.asks ? "asks" : "says");
     return line.str();
 }
 

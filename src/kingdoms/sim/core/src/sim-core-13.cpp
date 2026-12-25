@@ -486,6 +486,67 @@ void sim_set_match_phase_3(KingdomsGame& game, const PhaseHooks& hooks) noexcept
     require_hook(hooks.set_phase, "set_phase")(hooks.context, phase_argument_three);
 }
 
+bool sim_seat_plays(const KingdomsPlayer& player) noexcept {
+    return player.occupied != 0 && status_active(player.status) && player.index != absent_index &&
+           (player.unit_limit != 0 || player.units_built == 0);
+}
+
+bool sim_end_lost_match(
+    KingdomsGame& game, const SeatInfoHooks& info, const PumpHooks& hooks
+) noexcept {
+    if ((game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) == 0)
+        return false;
+    if (session_kind(hooks, game) != mission_kind_three) {
+        leave_now(hooks);
+        return true;
+    }
+    if (require_hook(hooks.host_still_connected, "host_still_connected")(hooks.context) == 0)
+        return false;
+    KingdomsPlayer& local = game.players[game.local_seat];
+    if ((game.link_flags & link_drop_noted) == 0) {
+        KingdomsPlayerInfo& local_info = info_at(info, local);
+        local_info.flags_hi = static_cast<uint8_t>(local_info.flags_hi | OA_KINGDOMS_INFO_HI_OPEN);
+        require_hook(hooks.prepare_drop, "prepare_drop")(hooks.context);
+        const int32_t count = require_hook(hooks.drop_count, "drop_count")(hooks.context);
+        if (count > 0 && local.send_block == 0) {
+            if (require_hook(hooks.pending_drop, "pending_drop")(hooks.context) > 0) {
+                note_drop(hooks, game, 1);
+                return true;
+            }
+            const uint32_t seat =
+                require_hook(hooks.drop_seat, "drop_seat")(hooks.context) & seat_mask;
+            if (seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
+                not_implemented("unit seat");
+            if ((info_at(info, game.players[seat]).flags & info_flag_bit) != 0) {
+                note_drop(hooks, game, 0);
+                return true;
+            }
+        }
+        require_hook(hooks.notify_drop, "notify_drop")(
+            hooks.context, drop_notice_first, drop_notice_second
+        );
+        leave_now(hooks);
+        return true;
+    }
+    if ((info_at(info, local).flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0 &&
+        require_hook(hooks.drop_count, "drop_count")(hooks.context) != 0)
+        return false;
+    for (int seat = 0; seat < seat_count; ++seat) {
+        KingdomsPlayer& player = game.players[seat];
+        if (player.status != status_two || !sim_seat_plays(player))
+            continue;
+        const uint32_t id = require_hook(hooks.seat_id, "seat_id")(hooks.context, player.index);
+        require_hook(hooks.reject_seat, "reject_seat")(hooks.context, id, seat_reject_reason);
+    }
+    if (session_kind(hooks, game) == mission_kind_three) {
+        require_hook(hooks.notify_drop, "notify_drop")(
+            hooks.context, drop_notice_first, drop_notice_second
+        );
+    }
+    leave_now(hooks);
+    return true;
+}
+
 void sim_pump_match_frame(
     KingdomsGame& game,
     FrameClock& clock,
@@ -509,70 +570,8 @@ void sim_pump_match_frame(
         }
     }
 
-    if ((game.link_flags & OA_KINGDOMS_LINK_LOCAL_LOST) != 0) {
-        const uint32_t kind = session_kind(hooks, game);
-        if (kind != mission_kind_three) {
-            leave_now(hooks);
-            return;
-        }
-        if (require_hook(hooks.host_still_connected, "host_still_connected")(hooks.context) != 0) {
-            KingdomsPlayer& local = game.players[game.local_seat];
-            if ((game.link_flags & link_drop_noted) == 0) {
-                KingdomsPlayerInfo& local_info = info_at(info, local);
-                local_info.flags_hi =
-                    static_cast<uint8_t>(local_info.flags_hi | OA_KINGDOMS_INFO_HI_OPEN);
-                require_hook(hooks.prepare_drop, "prepare_drop")(hooks.context);
-                const int32_t count = require_hook(hooks.drop_count, "drop_count")(hooks.context);
-                if (count > 0 && local.send_block == 0) {
-                    if (require_hook(hooks.pending_drop, "pending_drop")(hooks.context) > 0) {
-                        note_drop(hooks, game, 1);
-                        return;
-                    }
-                    const uint32_t seat =
-                        require_hook(hooks.drop_seat, "drop_seat")(hooks.context) & seat_mask;
-                    if (seat >= OA_KINGDOMS_PLAYER_RECORD_COUNT)
-                        not_implemented("unit seat");
-                    if ((info_at(info, game.players[seat]).flags & info_flag_bit) != 0) {
-                        note_drop(hooks, game, 0);
-                        return;
-                    }
-                }
-                require_hook(hooks.notify_drop, "notify_drop")(
-                    hooks.context, drop_notice_first, drop_notice_second
-                );
-                leave_now(hooks);
-                return;
-            }
-            const bool open = (info_at(info, local).flags_hi & OA_KINGDOMS_INFO_HI_OPEN) != 0;
-            const int32_t count =
-                open ? require_hook(hooks.drop_count, "drop_count")(hooks.context) : 0;
-            if (!open || count == 0) {
-                for (int seat = 0; seat < seat_count; ++seat) {
-                    KingdomsPlayer& player = game.players[seat];
-                    if (player.occupied == 0)
-                        continue;
-                    if (player.status != status_two)
-                        continue;
-                    if (player.index == absent_index)
-                        continue;
-                    if (player.unit_limit != 0 || player.units_built == 0) {
-                        const uint32_t id =
-                            require_hook(hooks.seat_id, "seat_id")(hooks.context, player.index);
-                        require_hook(hooks.reject_seat, "reject_seat")(
-                            hooks.context, id, seat_reject_reason
-                        );
-                    }
-                }
-                if (session_kind(hooks, game) == mission_kind_three) {
-                    require_hook(hooks.notify_drop, "notify_drop")(
-                        hooks.context, drop_notice_first, drop_notice_second
-                    );
-                }
-                leave_now(hooks);
-                return;
-            }
-        }
-    }
+    if (sim_end_lost_match(game, info, hooks))
+        return;
 
     if (game.restart != 0) {
         if (session_kind(hooks, game) == mission_kind_one) {

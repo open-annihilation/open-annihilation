@@ -402,7 +402,7 @@ report_network_starts(Setup& setup, std::span<const NetworkSeat> seats, std::ost
 }
 
 bool plays_on(const Setup& state) noexcept {
-    return state.play_past_end || !result_opens(state.game);
+    return state.play_past_end || !result_opens(state.game) || result_asked(state.game);
 }
 
 bool takes_orders(const Setup& state) noexcept {

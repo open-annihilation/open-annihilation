@@ -232,7 +232,12 @@ class MenuInput {
     ///
     /// @param[in,out] screen receives the answer and outlives this desktop
     /// @param requester desktop to suspend and refocus on close, if present
-    explicit MenuInput(ui::screens_dialogs::Screen& screen, MenuInput* requester = nullptr);
+    /// @param sound plays the buttons' sounds; a requester's own playback comes first
+    explicit MenuInput(
+        ui::screens_dialogs::Screen& screen,
+        MenuInput* requester = nullptr,
+        GameSound* sound = nullptr
+    );
     /// Returns whether the active message box has asked to close.
     [[nodiscard]] bool closed() const;
     /// The focused control, in this desktop's own store.

@@ -910,8 +910,7 @@ void begin_finish(Runtime& runtime, const MatchFinish& finish);
 /// A network battle leaves its session first, so nobody waits for this machine
 /// while the player reads.
 /// @param[in,out] runtime the run, whose battle stays loaded under the statistics
-/// @param left whether the player left a battle that was not decided
-void finish_battle(Runtime& runtime, bool left);
+void finish_battle(Runtime& runtime);
 
 /// The input file supplies observed standings. Draw the installed map once
 /// for runs without a running match's last frame.

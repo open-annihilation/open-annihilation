@@ -204,6 +204,8 @@ std::string draw_open_console(Setup& setup, AssetStore& store) {
 namespace match_calls {
 
 BattleBox front_battle_box(const Setup& state) {
+    if (state.watch.question)
+        return BattleBox::question;
     if (console_line_open(state))
         return BattleBox::typed_line;
     if (state.pause_menu)
@@ -619,7 +621,7 @@ std::string draw_battle_panels(
         if (auto problem = setup.room->draw_reject_dialog(store, frame, cache); !problem.empty())
             return problem;
     }
-    if (game.finish_clock >= 0) {
+    if (result_shown(setup)) {
         const bool cleared = (game.link_flags & OA_KINGDOMS_LINK_CLEARED) != 0;
         const std::string_view file = cleared ? ui::hud::victory_file : ui::hud::defeat_file;
         if (auto problem = draw_centred(std::string(file.substr(0, file.rfind('.'))));
@@ -657,6 +659,11 @@ std::string draw_battle_panels(
     if (auto problem = draw_open_console(setup, store); !problem.empty())
         return problem;
     draw_frame_rate_meter(setup);
+    if (setup.watch.question) {
+        dim_under(BattleBox::question);
+        if (auto problem = setup.watch.question->draw(store, frame, cache); !problem.empty())
+            return problem;
+    }
     if (picture && picture->pointer) {
         const auto [x, y] = *picture->pointer;
         return draw_cursor(store, frame, x, y, cache);

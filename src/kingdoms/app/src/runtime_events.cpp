@@ -117,7 +117,8 @@ void follow_pointer(Runtime& runtime, const MenuEvent& event) {
         runtime.battle_y = event.y;
         // A menu over the battle keeps its pointer too: the camera reads it when Settings closes.
         if (runtime.battle && !runtime.options_dialog &&
-            (battle_menu_open(*runtime.battle) || battle_aims_open(*runtime.battle)))
+            (battle_menu_open(*runtime.battle) || battle_aims_open(*runtime.battle) ||
+             battle_question_open(*runtime.battle)))
             track_menu_pointer(*runtime.battle, event.x, event.y, event.focused);
     } else if (runtime.menu) {
         runtime.menu->point(event.x, event.y);
@@ -218,6 +219,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         battle_aims_open(*runtime.battle)) {
         follow_pointer(runtime, event);
         take_aims_input(*runtime.battle, event, runtime.pending);
+        return true;
+    }
+    // Neither the battle nor its menu hears anything until the question is answered.
+    if (runtime.showing_battle && runtime.battle && !runtime.requester &&
+        battle_question_open(*runtime.battle)) {
+        oa::kingdoms::ui::touch::drop_fingers(runtime.touch);
+        follow_pointer(runtime, event);
+        take_question_input(*runtime.battle, event, runtime.pending);
         return true;
     }
     if (event.kind == MenuEvent::Kind::wheel) {
@@ -445,13 +454,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return restart_battle(runtime);
             if (action == BattleAction::restart || action == BattleAction::main_menu) {
                 if (shared) {
-                    if (runtime.lan->info(runtime.lan->game().local_seat).host) {
-                        // Release the host's armies before closing the room and
-                        // returning directly to the main menu.
-                        release_battle(runtime);
-                        close_panel(runtime);
-                    } else
-                        finish_battle(runtime, true);
+                    // Release the armies before closing the room and returning
+                    // directly to the main menu.
+                    release_battle(runtime);
+                    close_panel(runtime);
                     return true;
                 }
                 if (!return_from_battle(runtime))

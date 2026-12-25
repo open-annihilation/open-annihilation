@@ -280,9 +280,8 @@ std::string step_battle(
     }
     const bool decided = game.finish_clock >= 0;
     // The battle plays on under "Victory" or "Defeat". Its own status pass closes it once the
-    // deadline has gone. A live network match stays open until every other machine has this
-    // player's last scores and has sent its own.
-    if (result_opens(game) && (fixed || !state.room || state.room->scores_settled())) {
+    // deadline has gone.
+    if (end_match(state, fixed)) {
         victory = match_result(game);
         return {};
     }

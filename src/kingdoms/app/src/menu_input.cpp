@@ -1908,8 +1908,9 @@ MenuInput::MenuInput(
     records_->build(root);
 }
 
-MenuInput::MenuInput(ui::screens_dialogs::Screen& screen, MenuInput* requester)
+MenuInput::MenuInput(ui::screens_dialogs::Screen& screen, MenuInput* requester, GameSound* sound)
     : records_(std::make_unique<Records>()) {
+    records_->playback = sound;
     records_->modal = &screen;
     records_->bind();
     records_->build(screen.root);

@@ -512,6 +512,29 @@ void sim_shutdown_match(
 /// @param hooks calls reached from this routine
 void sim_set_match_phase_3(KingdomsGame& game, const PhaseHooks& hooks) noexcept;
 
+/// Tells whether a seat's player still takes part in the match.
+///
+/// @param player the seat
+/// @return whether it has an owner, and units or none built yet
+[[nodiscard]] bool sim_seat_plays(const KingdomsPlayer& player) noexcept;
+
+/// Ends a match whose local player has a result, or asks that player to watch it.
+///
+/// Nothing happens without the lost-link bit. A session kind other than 3 leaves
+/// at once. In kind 3 the first pass marks the local setup as watching and sends
+/// it. While other people play, it opens the notice for a machine with computer
+/// players, or the question where the host allows watching. Later passes go on
+/// for as long as the local player watches and other people play. Leaving then
+/// rejects the machine's own computer players.
+///
+/// @param[in,out] game match whose link flags are read
+/// @param info resolves a seat's info block
+/// @param hooks the services from session_kind through notify_drop
+/// @return whether the match was left or the notice or question opened
+bool sim_end_lost_match(
+    KingdomsGame& game, const SeatInfoHooks& info, const PumpHooks& hooks
+) noexcept;
+
 /// Pumps one frame, writes the timing line, and leaves or reloads the match.
 ///
 /// The frame count steps by one. The timing line is written when the autostop

@@ -403,7 +403,7 @@ void ui_apply_watch_game_result(
         const auto& player = game.players[game.local_seat];
         access_for(hooks).resolve<KingdomsPlayerInfo>(player.player_info)->flags_hi &=
             static_cast<uint8_t>(~OA_KINGDOMS_INFO_HI_OPEN);
-        need(hooks.send_setup, "net_send_player_setup")();
+        need(hooks.send_setup, "net_send_player_setup")(hooks.context);
     }
 }
 

@@ -9,6 +9,7 @@
 #include "oa/kingdoms/media/video/display.hpp"
 #include "oa/kingdoms/sim/ai/knowledge.hpp"
 #include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/core/session.hpp"
 #include "oa/kingdoms/sim/movement/path_search.hpp"
 #include "oa/kingdoms/sim/orders/nearby_units.hpp"
 
@@ -45,6 +46,20 @@ void net_mark_units_to_draw(
     const sim::visibility::SightBuffers& sight,
     const RadarSightHooks& hooks
 );
+
+/// Counts the people who still play: on this machine or on another, and not watching.
+///
+/// @param game match whose seats are read
+/// @param info resolves a seat's player information
+/// @return the count, without the computer players of any machine
+[[nodiscard]] int32_t
+net_count_playing_people(const KingdomsGame& game, const sim::core::session::SeatInfoHooks& info);
+
+/// Counts this machine's computer players that still play.
+///
+/// @param game match whose seats are read
+/// @return the count
+[[nodiscard]] int32_t net_count_own_computers(const KingdomsGame& game);
 
 /// Match services for the local result. Each missing service ends the program when needed.
 struct FinishHooks {

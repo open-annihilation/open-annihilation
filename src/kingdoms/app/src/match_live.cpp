@@ -160,6 +160,10 @@ std::span<const formats::gui::Widget> battle_panels(const LiveBattle& battle, bo
         return {};
     const auto& state = *battle.state;
     over = state.aims || (state.pause_menu && !state.pause_covered);
+    if (state.watch.question) {
+        over = true;
+        return {&state.watch.question->root(), 1};
+    }
     if (state.aims)
         return {&state.aims->root, 1};
     if (over && state.network_box())
@@ -294,7 +298,7 @@ std::pair<int32_t, int32_t> battle_menu_shift(const LiveBattle& battle) {
 
 std::string_view battle_cursor(LiveBattle& battle) {
     // "Victory" or "Defeat" is up, and the player waits for the statistics.
-    if (battle.state->game.finish_clock >= 0)
+    if (result_shown(*battle.state) && !battle.state->watch.question)
         return wait_cursor_sequence;
     return shown_cursor(*battle.state);
 }

@@ -198,7 +198,7 @@ void close_battle_menu(LiveBattle& battle, std::vector<std::string>& messages);
 
 /// Tells whether a box of the battle's own has dimmed its picture.
 /// @param battle active match
-/// @return true while its menu, aims, diplomacy, late player or typed line is showing
+/// @return true while its menu, aims, diplomacy, late player, typed line or question is showing
 [[nodiscard]] bool battle_dimmed(const LiveBattle& battle);
 
 /// Tells whether the open battle menu takes the input, with neither Diplomacy
@@ -279,6 +279,19 @@ struct BattleTouch {
 /// @param event the player's input
 /// @param[out] messages lines for the report
 void take_aims_input(
+    LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages
+);
+
+/// @param battle active match
+/// @return whether a player with a result is asked to watch the others, or told to
+[[nodiscard]] bool battle_question_open(const LiveBattle& battle);
+
+/// Gives an event to the open question. Its answer lets the player watch or
+/// ends the battle for that player.
+/// @param[in,out] battle active match, with its question open
+/// @param event the player's input
+/// @param[out] messages lines for the report
+void take_question_input(
     LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages
 );
 

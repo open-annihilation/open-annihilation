@@ -29,9 +29,8 @@ void begin_finish(Runtime& runtime, const MatchFinish& finish) {
     );
 }
 
-void finish_battle(Runtime& runtime, bool left) {
+void finish_battle(Runtime& runtime) {
     auto finish = take_battle_finish(*runtime.battle);
-    finish.left = left;
     finish.desktop->move_pointer(runtime.battle_x, runtime.battle_y);
     if (runtime.in_room) {
         runtime.lan->leave();

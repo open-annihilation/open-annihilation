@@ -39,8 +39,6 @@ struct MatchFinish {
     present::surface::Frame picture{0, 0};
     std::string map{};
     bool victory{};
-    /// The player left the battle: its statistics open with no "Defeat" before them.
-    bool left{};
 };
 
 } // namespace oa::kingdoms::app

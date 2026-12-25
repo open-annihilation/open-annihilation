@@ -118,7 +118,7 @@ MatchEnd::MatchEnd(
     if (story)
         bind_campaign();
     // A live battle has already held its last picture for the finish wait.
-    if (battle.left || game.finish_clock >= 0) {
+    if (game.finish_clock >= 0) {
         open_results();
         return;
     }

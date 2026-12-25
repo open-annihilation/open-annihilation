@@ -15,9 +15,9 @@ Each scene is a host and a guest who meet through the installed menus.
   battle goes on to its victory.
 - Three: the same with two guests. The one put out sees the statistics, and the
   host and the other guest play on.
-- Leave: the guest leaves with Exit and Main Menu. It sees the statistics at
-  once and the host sees its own after its victory. Proceed goes to the list
-  of games on both sides, and Host Game there still opens a room.
+- Leave: the guest leaves with Exit and Main Menu. It goes to the main menu and
+  sees no statistics. The host sees its own after its victory. Proceed goes to
+  the list of games, and Host Game there still opens a room.
 - Host: Exit Battle returns the host to the main menu. The guests play on
   without the host or its computer, or see Victory when only one is left.
 - Back: the guest leaves the battle room before the battle. The list of games
@@ -197,12 +197,12 @@ def three(command, scratch, pair):
 
 def leave(command, scratch, pair):
     steps = at(lan.ACT, MENU, EXIT, LEAVE)
-    guest = steps | at(lan.ACT + 600, PROCEED, HOST_GAME)
     host = at(lan.ACT + AFTER, PROCEED, HOST_GAME)
     after = ("^Opened the list of games", f"^{LIST}", "^Multiplayer screen (?!selectgame)")
-    return scene(command, scratch, pair, host, guest,
+    return scene(command, scratch, pair, host, steps,
                  ("^Victory at tick ", VICTORY, *after),
-                 (DEFEAT, *after))  # fmt: skip
+                 ("^OA screen multiplayerexitmenu", "^OA screen mainmenu1"),
+                 ((), (DEFEAT, "^Opened the list of games")))  # fmt: skip
 
 
 def host_leaves(command, scratch, pair, players=2):

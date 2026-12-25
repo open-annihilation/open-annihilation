@@ -389,6 +389,18 @@ void open_control(Setup& state) {
                   << state.control->describe() << '\n';
 }
 
+void refill_match_sight(Setup& active) {
+    KingdomsUnit* begin = nullptr;
+    KingdomsUnit* end = nullptr;
+    if (active.env.unit_count > 0 && active.env.units) {
+        begin = active.env.units;
+        end = active.env.units + active.env.unit_count - 1;
+    }
+    sim::visibility::refill_sight(
+        active.game, active.rules, begin, end, active.sight.buffers, active.queue, active.sight
+    );
+}
+
 } // namespace match_calls
 
 namespace {
@@ -460,19 +472,6 @@ void move_to_last_report(ui::console::CommandContext& command) {
         if (message.tag & current)
             *state.report << "Report unit slot " << message.code << " at tick " << game.sim_tick
                           << ".\n";
-}
-
-/// Refills sight for every unit currently in the match.
-void refill_match_sight(Setup& active) {
-    KingdomsUnit* begin = nullptr;
-    KingdomsUnit* end = nullptr;
-    if (active.env.unit_count > 0 && active.env.units) {
-        begin = active.env.units;
-        end = active.env.units + active.env.unit_count - 1;
-    }
-    sim::visibility::refill_sight(
-        active.game, active.rules, begin, end, active.sight.buffers, active.queue, active.sight
-    );
 }
 
 /// Toggles line of sight, or stores Off or On, then refills the map.

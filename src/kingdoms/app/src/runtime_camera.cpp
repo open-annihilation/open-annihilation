@@ -791,7 +791,7 @@ void MatchCamera::step() {
             frame.edge_point =
                 std::array<float, 2>{static_cast<float>(sample.x), static_cast<float>(sample.y)};
     }
-    const bool covered = state_.pause_menu || state_.aims;
+    const bool covered = state_.pause_menu || state_.aims || state_.watch.question;
     if (covered)
         camera_.end_middle_pan();
     camera_.ease_zoom(frame);

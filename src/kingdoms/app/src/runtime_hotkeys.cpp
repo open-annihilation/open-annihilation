@@ -301,8 +301,8 @@ bool edits_console_line(const Setup& state, const MenuEvent& event) {
 namespace match_calls {
 
 bool dialog_open(const Setup& state) {
-    return state.pause_menu != nullptr || state.aims || state.network_box() != nullptr ||
-           console_line_open(state);
+    return state.pause_menu != nullptr || state.aims || state.watch.question != nullptr ||
+           state.network_box() != nullptr || console_line_open(state);
 }
 
 oa::ui::key_bindings::Contexts key_contexts(const Setup& state) {
@@ -328,7 +328,7 @@ void tick_battle_keys(Setup& state, uint64_t now_ms) {
     if (!state.battle_keys.ready())
         return;
     // A decided battle takes no keys, so it would not hear one let go either.
-    if (dialog_open(state) || state.game.finish_clock >= 0)
+    if (dialog_open(state) || result_shown(state))
         state.battle_keys.release();
     const auto answer = state.battle_keys.advance(now_ms, key_contexts(state));
     // No action a layout holds a key for asks the application for a screen.
@@ -661,7 +661,7 @@ oa::ui::key_bindings::Contexts battle_key_contexts(const LiveBattle& battle) {
 
 oa::ui::engine_settings::EscapeStep battle_escape_step(const LiveBattle& battle, bool opens_menu) {
     auto& state = *battle.state;
-    if (!state.presenting || state.game.finish_clock >= 0)
+    if (!state.presenting || result_shown(state))
         return oa::ui::engine_settings::EscapeStep::none;
     return oa::ui::engine_settings::escape_step(escape_state(state), opens_menu);
 }
@@ -676,7 +676,7 @@ void close_battle_menu(LiveBattle& battle, std::vector<std::string>& messages) {
 
 BattleAction
 battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages) {
-    if (!battle.state->presenting || battle.state->game.finish_clock >= 0)
+    if (!battle.state->presenting || result_shown(*battle.state))
         return BattleAction::none;
     auto& state = *battle.state;
     record_input(state, event);

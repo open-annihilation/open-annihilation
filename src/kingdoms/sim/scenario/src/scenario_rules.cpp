@@ -9,6 +9,7 @@
 #include "oa/base/rand15.hpp"
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/sim/core/phases.hpp"
+#include "oa/kingdoms/sim/core/session.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/sim/map/footprint.hpp"
 #include "oa/kingdoms/sim/orders/order_choice.hpp"
@@ -30,7 +31,7 @@ constexpr uint32_t ticks_per_second = 30;
 constexpr int32_t every_player = -1;
 constexpr int32_t no_area = -1;
 constexpr uint16_t any_type = 0;
-constexpr uint8_t local_status = 1, reserve_status = 2, remote_status = 3;
+constexpr uint8_t remote_status = 3;
 
 enum class Action : int32_t {
     count_down = 0,
@@ -100,16 +101,10 @@ const KingdomsPlayerInfo& info_of(const KingdomsPlayer& player, const ScenarioRu
     );
 }
 
-/// A seat in play: it has an owner, and room for units or no unit built yet.
-bool in_play(const KingdomsPlayer& player) {
-    return player.occupied != 0 && player.status >= local_status &&
-           player.status <= remote_status && player.index != OA_KINGDOMS_PLAYER_COUNT &&
-           (player.unit_limit != 0 || player.units_built == 0);
-}
-
 /// A seat in play whose player does not only watch.
 bool competes(const KingdomsPlayer& player, const ScenarioRuleHooks& hooks) {
-    return in_play(player) && !(info_of(player, hooks).flags_hi & OA_KINGDOMS_INFO_HI_OPEN);
+    return core::session::sim_seat_plays(player) &&
+           !(info_of(player, hooks).flags_hi & OA_KINGDOMS_INFO_HI_OPEN);
 }
 
 template <class Seat>
@@ -425,7 +420,7 @@ void finish_others(
     auto& game = game_of(hooks);
     for (int32_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
         const auto& player = game.players[i];
-        if (i == seat.head.seat || !in_play(player))
+        if (i == seat.head.seat || !core::session::sim_seat_plays(player))
             continue;
         auto& own = rule_player(seat, hooks);
         const bool second = core::phases::second_alliance_row(own).allied[i] != 0;
@@ -472,7 +467,8 @@ void say(
     line.add(text);
     const auto& game = game_of(hooks);
     for (const auto& player : std::span(game.players).first(OA_KINGDOMS_PLAYER_COUNT)) {
-        if (in_play(player) && (recipient == every_player || player.roster_flag == recipient))
+        if (core::session::sim_seat_plays(player) &&
+            (recipient == every_player || player.roster_flag == recipient))
             required(hooks.say, "scenario message")(hooks.context, player, line.text);
     }
 }

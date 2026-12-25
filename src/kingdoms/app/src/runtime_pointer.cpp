@@ -110,7 +110,7 @@ void sample_battle_pointer(Setup& state, int32_t x, int32_t y, bool focused) {
     state.pointer_seen = true;
     state.pointer_focused = focused;
     present::core::restore_cursor_sample(state.pointer, {x, y});
-    if (!state.pause_menu && !state.aims)
+    if (!state.pause_menu && !state.aims && !state.watch.question)
         update_playfield_pointer(state);
 }
 
@@ -123,7 +123,7 @@ void pick_field_cursor(Setup& state, BattleGesture& input) {
 }
 
 void pick_resting_cursor(Setup& state) {
-    if (!state.pointer_on_field || state.pause_menu || state.exit_menu)
+    if (!state.pointer_on_field || state.pause_menu || state.exit_menu || state.watch.question)
         return;
     const oa_ref32 shown = state.active_cursor;
     BattleGesture input(state);

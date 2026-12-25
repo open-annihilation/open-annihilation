@@ -858,9 +858,16 @@ bool step_game(void* context) {
     // The recording failed, not the game: the Library shows why.
     if (!problem.empty() && !runtime.watched_file.empty())
         return stop_watching(runtime, std::move(problem));
+    // The question stands in front of the pages the battle menu opens.
+    const bool asked = problem.empty() && !result && battle_question_open(*runtime.battle);
+    if (asked) {
+        runtime.options_dialog.reset();
+        runtime.information = false;
+    }
     if (problem.empty() && !result) {
         if (runtime.battle && !battle_menu_open(*runtime.battle) &&
-            !battle_aims_open(*runtime.battle) && (runtime.touch_finger || runtime.touch_pad))
+            !battle_aims_open(*runtime.battle) && !asked &&
+            (runtime.touch_finger || runtime.touch_pad))
             paint_touch_overlay(runtime);
         if (runtime.chooser) {
             if (!draw_chooser(runtime, whole_battle(runtime))) {
@@ -872,7 +879,9 @@ bool step_game(void* context) {
                 runtime.failed = true;
                 return false;
             }
-        } else if (battle_menu_open(*runtime.battle) || runtime.oa_screens->overlay_shown()) {
+        } else if (
+            (battle_menu_open(*runtime.battle) && !asked) || runtime.oa_screens->overlay_shown()
+        ) {
             runtime.oa_screens->draw(whole_battle(runtime));
         }
         const bool over = runtime.oa_screens->cursor_over_layer();
@@ -915,7 +924,7 @@ bool step_game(void* context) {
     runtime.information = false;
     // The War Room shows the result of a battle it launched.
     if (!runtime.war_room_launch_active) {
-        finish_battle(runtime, false);
+        finish_battle(runtime);
     } else if (!return_from_battle(runtime)) {
         runtime.failed = true;
         return false;

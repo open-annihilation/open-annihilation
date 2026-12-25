@@ -4720,10 +4720,8 @@ void check_control() {
 }
 
 void check_watch() {
-    static Events* log{};
     for (const auto& c : watch_cases) {
         Fixture f;
-        log = &f.events;
         f.seats(false);
         f.game->local_seat = c.game_seat;
         KingdomsMatchSettings settings{};
@@ -4739,7 +4737,7 @@ void check_watch() {
         f.hooks.close_defeat = [](void* p) {
             Fixture::get(p).events.push_back({watch_calls_defeat});
         };
-        f.hooks.send_setup = []() { log->push_back({watch_calls_send}); };
+        f.hooks.send_setup = [](void* p) { Fixture::get(p).events.push_back({watch_calls_send}); };
         menus::ui_apply_watch_game_result(
             static_cast<int32_t>(c.choice), *f.game, settings, f.hooks
         );
@@ -4749,7 +4747,6 @@ void check_watch() {
         for (auto& call : calls_for(c, watch_calls))
             expected.push_back({call.called});
         OA_CHECK(f.events == expected);
-        log = nullptr;
     }
 }
 

@@ -20,6 +20,7 @@
 // side's header.
 #pragma once
 
+#include "battle_message.hpp"
 #include "campaign.hpp"
 #include "campaign_save.hpp"
 #include "control_box.hpp"
@@ -1215,6 +1216,16 @@ struct Setup {
     formats::gui::Widget exit_root{};
     /// The chapter's aims, until the player starts the battle.
     std::optional<BattleAims> aims{};
+
+    /// What a player with a result does while others play on.
+    struct Watching {
+        /// The question whether to watch, or the notice that this player must.
+        std::unique_ptr<BattleMessage> question{};
+        /// The player watches: "Defeat" is gone, and the battle takes the player's input again.
+        bool watching{};
+    };
+
+    Watching watch{};
     /// The pause under the game information, while it covers the battle.
     std::optional<ui::hud::BattleHold> information_hold{};
     /// The leader board the scorecard key shows.
@@ -2664,6 +2675,27 @@ void record_input(const Setup& state, const MenuEvent& event);
 /// Save and Load are returned to the caller, which opens the matching screen.
 void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chosen);
 
+/// Refills sight for every unit currently in the match, after its rules change.
+void refill_match_sight(Setup& active);
+
+// Defined in match_watch.cpp.
+
+/// Tells whether "Victory" or "Defeat" stands over the battle, which then takes no input.
+[[nodiscard]] bool result_shown(const Setup& state) noexcept;
+
+/// Tells whether the player with a result has been asked to watch, or told to.
+[[nodiscard]] bool result_asked(const KingdomsGame& game) noexcept;
+
+/// Writes how many of the battle's living units the local player sees.
+void report_sight(Setup& state, std::ostream& out);
+
+/// Ends the battle for a player whose result has stood long enough, or asks that player
+/// to watch the others. Does nothing before that.
+/// @param[in,out] state the match
+/// @param fixed whether the battle runs by counted frames, which wait for no other machine
+/// @return whether the battle is over for this player, and the statistics follow
+[[nodiscard]] bool end_match(Setup& state, bool fixed);
+
 /// Tells whether a menu, a dialog or the typed line is open over the battle.
 ///
 /// It has the keyboard, and the unit card is empty under it.
@@ -3375,7 +3407,7 @@ struct BattleGesture {
 [[nodiscard]] bool console_line_open(const Setup& state);
 
 /// A box over the battle that dims what is beneath it, from back to front.
-enum class BattleBox : uint8_t { none, aims, diplomacy, late_player, menu, typed_line };
+enum class BattleBox : uint8_t { none, aims, diplomacy, late_player, menu, typed_line, question };
 
 /// Returns the box in front of the others, the only one of them that dims.
 /// @param state the match

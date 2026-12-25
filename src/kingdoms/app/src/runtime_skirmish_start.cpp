@@ -897,12 +897,9 @@ std::string check_match(
     if (!live_count)
         return "Live unit has an invalid type or order queue.";
     if (lan && lan->watching(game.local_seat)) {
-        const auto& viewer = game.players[game.local_seat];
-        const auto seen = std::ranges::count_if(setup->slots, [&](const auto& unit) {
-            return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) &&
-                   unit_in_sight(setup.get(), viewer, unit);
-        });
-        out << "Watching the battle. Units in sight: " << seen << " of " << *live_count << ".\n";
+        out << "Watching the battle. ";
+        report_sight(*setup, out);
+        out << '\n';
     }
     if (!pending.empty()) {
         out << "Match start blocked. Units placed: " << *live_count << ".";

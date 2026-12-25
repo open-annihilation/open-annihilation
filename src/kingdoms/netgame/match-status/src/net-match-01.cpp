@@ -6,6 +6,7 @@
 #include "oa/netgame/match_records/unit_stream.hpp"
 #include "oa/sim/sight.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <span>
@@ -136,6 +137,30 @@ void share_mogrium(KingdomsGame& game, uint8_t seat, const StatusHooks& h) {
 }
 
 } // namespace
+
+int32_t
+net_count_playing_people(const KingdomsGame& game, const sim::core::session::SeatInfoHooks& info) {
+    constexpr uint8_t person = 1;
+    const auto plays = [&](const KingdomsPlayer& player) {
+        if (player.status == computer || !sim::core::session::sim_seat_plays(player))
+            return false;
+        const auto* setup = need(info.info_at, "player_info")(info.context, player);
+        return (player.status == local || setup->lobby_role == person) &&
+               (setup->flags_hi & OA_KINGDOMS_INFO_HI_OPEN) == 0;
+    };
+    return static_cast<int32_t>(
+        std::count_if(game.players, game.players + OA_KINGDOMS_PLAYER_COUNT, plays)
+    );
+}
+
+int32_t net_count_own_computers(const KingdomsGame& game) {
+    const auto plays = [](const KingdomsPlayer& player) {
+        return player.status == computer && sim::core::session::sim_seat_plays(player);
+    };
+    return static_cast<int32_t>(
+        std::count_if(game.players, game.players + OA_KINGDOMS_PLAYER_COUNT, plays)
+    );
+}
 
 std::span<const char* const> not_implemented_routines() noexcept {
     return pending;
