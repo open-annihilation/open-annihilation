@@ -573,6 +573,8 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
                         }
             }
             const bool changed = runtime.menu->handle(event);
+            if (before == Screen::choice && event.kind == Event::press)
+                state.choice.press(runtime.menu->pointed_name());
             const auto clicked = runtime.menu->take_choice();
             if (clicked.empty())
                 return changed || (before == Screen::choice && event.kind == Event::move);
@@ -593,6 +595,11 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
     if (before != state.screen || mission != state.mission()) {
         runtime.last_row.clear();
         if (state.screen == Screen::book) {
+            if (before == Screen::choice && !state.choice.accepted.empty()) {
+                runtime.options.set_text("GameOptions", "FavoriteUser", state.player());
+                runtime.options.set_text("GameOptions", "FavoriteCampaign", state.file());
+                save_game_options(runtime);
+            }
             if (!show_chapter(runtime))
                 return false;
         } else if (

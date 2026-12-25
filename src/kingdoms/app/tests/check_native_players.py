@@ -183,10 +183,15 @@ def campaigns(command):
             for index in range(begin, last + 1):
                 (camps / f"campaign {index:02}.tdf").write_text(chapters, encoding="ascii")
 
+        def from_darien(name, steps):
+            """Start each independent row check at Darien, keeping Walk's saves and progress."""
+            (home.folder / "preferences.conf").write_text(native_offline.preferences_text(), encoding="utf-8")
+            return home.play(name, steps)
+
         add(1, 1)
         hidden = camps / ".hidden.tdf"
         hidden.write_text(chapters, encoding="ascii")
-        report = home.play("first row", [DOOR, WALK, first, OK, None])
+        report = from_darien("first row", [DOOR, WALK, first, OK, None])
         expect("dot-prefixed book", f".hidden.tdf, {OPENING}" in report, report)
         print("first row opened .hidden.tdf")
         hidden.unlink()
@@ -199,7 +204,7 @@ def campaigns(command):
             ("edit focus", [down], "Book of Darien"),
             ("wheel", [second, wheel], "campaign 01.tdf"),
         ):
-            report = home.play(method, [DOOR, WALK, *events, OK, None])
+            report = from_darien(method, [DOOR, WALK, *events, OK, None])
             expect(method, f"{book}, {OPENING}" in report, report)
             print(f"four books: {method} opened {book}")
 
@@ -209,8 +214,9 @@ def campaigns(command):
         start = darien_steps()[-1]
         pause = key(1073741882, 58)
         save = [pause, click(424, 204), key(102, 9), ENTER, ESCAPE]
-        reopen = [*leave_battle(), DOOR, WALK, OK]
-        report = home.play("load an added book", [
+        # The chooser remembers the added book. Go to the first row to load from Darien.
+        reopen = [*leave_battle(), DOOR, tab, key(1073741898, 74), OK]
+        report = from_darien("load an added book", [
             *choose, start, ENTER, click(192, 216), click(260, 180), *save, *reopen,
             click(496, 432), ENTER, key(32, 44), None,
         ])
@@ -221,22 +227,22 @@ def campaigns(command):
 
         steps = choose + escort_steps()[3:]
         steps += [None] * (1500 - len(steps)) + [click(553, 432), None]
-        report = home.play("win an added chapter", steps)
+        report = from_darien("win an added chapter", steps)
         expect("progress for the selected book", (home.own()["Walk"] / "highwaterEXPcampaign 07.tdf.tak").is_file(),
                report)
-        report = home.play("return to the added book", choose + [None])
+        report = from_darien("return to the added book", choose + [None])
         expect("next chapter", "campaign 07.tdf, chapter 2: Victims, Not Victors" in report, report)
         print("campaign 07: won chapter one and reopened chapter two")
 
         (camps / "campaign 01.tdf").write_text("[MISSION0]\n{", encoding="ascii")
-        report = home.play("broken book", [DOOR, WALK, second, OK, ENTER, third, OK, None])
+        report = from_darien("broken book", [DOOR, WALK, second, OK, ENTER, third, OK, None])
         after_error = report.partition("Message box ok")[2]
         expect("the next book still opens", f"campaign 02.tdf, {OPENING}" in after_error, report)
         print("malformed table: dismissed OK and chose campaign 02 in the same dialog")
         (camps / "campaign 01.tdf").write_text(chapters.replace("takmission01_mt.ota", "absent.ota"),
                                                encoding="ascii")
         # Change User puts the failed book at the top of the visible rows.
-        report = home.play("missing mission", [DOOR, WALK, second, OK, click(143, 431), first, tab, down, OK, None])
+        report = from_darien("missing mission", [DOOR, WALK, second, OK, click(143, 431), first, tab, down, OK, None])
         after_error = report.partition("Cannot read missions/absent.ota")[2]
         expect("leave a broken chapter", f"campaign 02.tdf, {OPENING}" in after_error, report)
         print("Cannot read missions/absent.ota: Change User opened the chooser and campaign 02 opened")
@@ -408,7 +414,9 @@ def delete(command):
             expect(f"{name}: the row holds {opened}, not {chosen}",
                    ASKED in report and opened == [chosen] and f"Book of Darien, {chapter}" in report, report)
             # The next start agrees, and a new player of the name begins anew.
-            report = home.play(f"{name}, the next start", [DOOR, WALK, OK, None])
+            # If Zoe took Walk's place, replace her name. Otherwise accept the remembered Walk.
+            player = key(8, 42) * len("Zoe") + WALK if removed else []
+            report = home.play(f"{name}, the next start", [DOOR, player, OK, None])
             expect(f"{name}: the next start",
                    f"Book of Darien, {OPENING if removed else FIFTH}" in report, report)
         return name

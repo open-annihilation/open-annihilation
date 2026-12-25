@@ -2168,14 +2168,50 @@ void installed_name_box(const std::filesystem::path& folder) {
             const bool open = !box.opened.empty();
             OA_CHECK(run.oa_screens->screen_id() == (open ? "bod" : "playerdialogue"));
             OA_CHECK(run.story->journal.player() == box.opened);
-            if (open) {
+            if (!open) {
+                // Pressing the dark OK takes the keys away from the name field.
+                run.cinema.input.push_back({Kind::key, 0, 0, 'x'});
+                OA_CHECK(hooks.receive_input(&run));
+                OA_CHECK(run.menu->edit_text().empty());
+            } else {
                 press(143, 431);
                 OA_CHECK(run.oa_screens->screen_id() == "playerdialogue");
                 OA_CHECK(run.menu->edit_text() == box.back);
+                if (box.opened == "Walk" && box.players.size() == 3) {
+                    // Leave another row highlighted, cancel Change User and leave the book.
+                    press(199, 237);
+                    OA_CHECK(run.menu->edit_text() == "Berta");
+                    const app::MenuEvent escape{Kind::key, 0, 0, app::menu_keys::escape};
+                    run.cinema.input.push_back(escape);
+                    run.cinema.input.push_back(escape);
+                    OA_CHECK(hooks.receive_input(&run));
+                    OA_CHECK(run.oa_screens->screen_id() == "mainmenu1");
+                    press(320, 300);
+                    OA_CHECK(run.oa_screens->screen_id() == "playerdialogue");
+                    OA_CHECK(run.menu->edit_text() == "Walk");
+                }
             }
         } else
             OA_CHECK(false);
         hooks.shutdown(&run);
+        if (box.opened == "Walk" && box.players.size() == 3) {
+            // A new game reads the same profile from disk.
+            app::Runtime next;
+            next.folder = folder;
+            next.preferences_file = scratch / "preferences";
+            next.profiles = scratch;
+            next.headless = true;
+            next.skip_intro = true;
+            next.cinema.muted = true;
+            next.frame_limit = 3;
+            const auto restart = next.game_hooks();
+            OA_CHECK(restart.create(&next));
+            next.cinema.input.push_back({Kind::press, 320, 300});
+            OA_CHECK(restart.receive_input(&next));
+            OA_CHECK(next.oa_screens->screen_id() == "playerdialogue");
+            OA_CHECK(next.menu && next.menu->edit_text() == "Walk");
+            restart.shutdown(&next);
+        }
         std::filesystem::remove_all(scratch);
     }
 }

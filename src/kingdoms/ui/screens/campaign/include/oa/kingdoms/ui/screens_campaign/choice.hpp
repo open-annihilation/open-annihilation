@@ -64,6 +64,10 @@ class Choice {
     /// @return its row, or -1 when absent
     [[nodiscard]] int32_t campaign_index(std::string_view name) const;
 
+    /// Routes the keyboard on a press, even when the button cannot activate.
+    /// @param name control under the pointer
+    void press(std::string_view name);
+
     /// Handles a control activation, including a double click on a list row.
     ///
     /// @param[in,out] root open dialog
@@ -144,7 +148,7 @@ class Choice {
     const data::languages::TranslationTable* words_{};
     std::string_view sender_{};
     bool installed_{};
-    enum class Focus { edit, players, campaigns };
+    enum class Focus { edit, players, campaigns, ok };
     Focus focus_{Focus::edit};
     /// Ticks each bar has been held for. A release of the track leaves them.
     int32_t player_bar_ticks_{};

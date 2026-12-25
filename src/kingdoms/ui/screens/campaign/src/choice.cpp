@@ -247,6 +247,7 @@ void Choice::open(
     if (const auto* edit = find_control(root, "PlayerEditName"))
         field_ = *edit;
     write_name({});
+    accepted.clear();
     confirmation.clear();
     focus_ = Focus::edit;
     player_bar_ticks_ = campaign_bar_ticks_ = 0;
@@ -366,6 +367,13 @@ void Choice::select_campaign(Widget& root, int32_t index) {
     refresh(root);
 }
 
+void Choice::press(std::string_view name) {
+    if (name == "OK" && ok_.state_index == gui::toolkit_ops::face::disabled)
+        focus_ = Focus::ok;
+    else if (name == "PlayerEditName")
+        focus_ = Focus::edit;
+}
+
 ChoiceResult Choice::click(Widget& root, std::string_view name, bool twice) {
     if (!confirmation.empty())
         return ChoiceResult::stay;
@@ -397,7 +405,7 @@ ChoiceResult Choice::click(Widget& root, std::string_view name, bool twice) {
         name = "PlayerList";
     } else if (name == "PlayerEditName") {
         // The caret stays where it was, as in the original.
-        focus_ = Focus::edit;
+        press(name);
         refresh(root);
         return ChoiceResult::stay;
     }
@@ -478,6 +486,9 @@ bool Choice::one_book() const {
 
 void Choice::next_focus(bool back) {
     switch (focus_) {
+    case Focus::ok:
+        focus_ = back ? Focus::players : Focus::edit;
+        break;
     case Focus::edit:
         focus_ = back || one_book() ? Focus::players : Focus::campaigns;
         break;
@@ -497,6 +508,8 @@ void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
         next_focus(held.shift);
         return;
     }
+    if (focus_ == Focus::ok)
+        return;
     const bool list_end = focus_ != Focus::edit && (code == home || code == end);
     if (code == up || code == down || code == page_up || code == page_down || list_end) {
         if (focus_ == Focus::edit)
