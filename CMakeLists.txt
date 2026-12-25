@@ -4547,7 +4547,7 @@ if(OA_BUILD_PLATFORM)
       set(oa_director_render_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/director-render")
       set(oa_director_render_sound "1472fefbf92e2976272b8caa626c458118d9767b2e7919384723683d92a9fd8f")
       set(oa_director_render_hashes
-        "director render: frames 97e01dc87a82e66966dcb06a0ee798e13bec74eb176717d535dea286b0516d65 sound ${oa_director_render_sound}")
+        "director render: frames a134948300771278698d8705e5ca1dea1b425f226da25dc6537c218992276627 sound ${oa_director_render_sound}")
       file(MAKE_DIRECTORY "${oa_director_render_dir}")
       # Preserve the original frame reference independently of optional effects.
       # Their enabled rendering and simulation invariance have separate checks.

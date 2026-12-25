@@ -2527,7 +2527,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   [`src/present/scene`](../../present/scene/README.md), and beside it what the
   bands of `world_bands.hpp` need):
   the effect layers' particles, the features and units far to near, the
-  projectiles, debris, explosions and smoke. Each explosion's flash, before
+  projectiles, debris, explosions and smoke. An effect layer's picture,
+  smoke, sparks or flames, is mixed with what is under it through the alpha
+  table (`WorldDrawKind::blended_sprite`), half of it in the turned view
+  (`turned_blends_half`); an explosion's picture is copied. Each explosion's flash, before
   its sprite and under the units off the ground, the smoke and the fog,
   lights the palette entry under each of its pixels through the light
   table's row the pixel names (`blit_world_lit_hotspot`), culled on its

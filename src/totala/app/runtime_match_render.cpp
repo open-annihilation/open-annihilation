@@ -3590,6 +3590,9 @@ bool Runtime::draw_match_surface() {
         effect.key = sprite_key(item.sequence->frames[static_cast<std::size_t>(item.frame)]);
         effect.surface_effect = explosion_pass && !flash;
         effect.explosion = explosion_pass;
+        // The game mixes its smoke, sparks and flames with what is under them
+        // through its alpha table; an explosion's picture is copied.
+        effect.half = !explosion_pass;
         effect.ends_with_map = true;
         if (!flash && emg_impact_at(item.position) &&
             std::find(emg_impacts.begin(), emg_impacts.end(), item.sequence) != emg_impacts.end()) {
@@ -3606,8 +3609,9 @@ bool Runtime::draw_match_surface() {
             (item.sequence == light_smoke || item.sequence == dark_smoke)) {
             style_row.soft = true;
             if (emg_smoke_at(item.position)) {
-                // Sustained rapid-fire hits keep a readable target silhouette through local smoke.
-                constexpr float smoke_opacity = 0.35F;
+                // Sustained rapid-fire hits keep a readable target silhouette through local
+                // smoke: the puff's half mix, fainter still.
+                constexpr float smoke_opacity = 0.7F;
                 style_row.opacity = smoke_opacity;
             }
             styled = true;

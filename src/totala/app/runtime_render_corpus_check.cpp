@@ -478,6 +478,9 @@ int Runtime::check_render_corpus() {
             const std::vector<uint8_t> model_flags =
                 corpus::mark_models(models_drawn(false), models_drawn(true), key);
 
+            const std::vector<std::size_t> order_marks =
+                shift_held_by_check_ ? see_through_order_marks() : std::vector<std::size_t>{};
+
             // 2. The Full 3D default-view frame (Full tier).
             apply_classic_settings(HardwareAcceleration::full);
             const renderer::Surface full_frame = capture_presented(tag, width, height);
@@ -485,8 +488,11 @@ int Runtime::check_render_corpus() {
             const WorldDrawList& draws = models.draws;
             assert_content(draws, field);
 
-            const std::vector<uint8_t> pixel_flags =
+            std::vector<uint8_t> pixel_flags =
                 corpus::classify_battlefield_pixels(draws, fog_grid_, field, model_flags);
+            // The marks at the orders' ends are mixed over the drawn field.
+            for (const std::size_t mark : order_marks)
+                pixel_flags.at(mark) |= corpus::kPixelBlend;
             std::vector<std::array<uint8_t, 3>> line_colours;
             for (const auto& draw : draws.draws) {
                 if (draw.kind != WorldDrawKind::line && draw.kind != WorldDrawKind::selection_line)
@@ -740,9 +746,21 @@ int Runtime::check_render_corpus() {
                     shown_particles(match_->effects(), effects::layer_smoke, match_models());
                 bool smoking = false;
                 bool exploding = false;
-                for (const SpriteDraw& sprite : draws.sprites) {
+                for (const WorldDraw& draw : draws.draws) {
+                    const bool see_through = draw.kind == WorldDrawKind::blended_sprite;
+                    if (!see_through && draw.kind != WorldDrawKind::sprite)
+                        continue;
+                    const SpriteDraw& sprite = draws.sprites[draw.index];
                     if (!sprite.world_position || !sprite_shown(sprite, field))
                         continue;
+                    // The game mixes its smoke with what is under it and copies
+                    // its explosions.
+                    if (sprite.explosion ||
+                        (!sprite.on_map && holds_place(smoke, *sprite.world_position)))
+                        require_corpus(
+                            see_through != sprite.explosion,
+                            "explosion-burning-wreck drew solid smoke or a see-through explosion"
+                        );
                     if (!sprite.explosion) {
                         smoking = smoking || (near_site(*sprite.world_position, wreck_x, site_z) &&
                                               holds_place(smoke, *sprite.world_position) &&

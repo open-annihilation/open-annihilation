@@ -4070,6 +4070,15 @@ void flash_masks_and_effect_altitude() {
         OA_CHECK(std::abs(vertex.opacity - 0.4F) < tolerance);
         OA_CHECK(vertex.terrain_size == -1);
     }
+    // A see-through effect covers half of what is behind it, as in the unturned view.
+    const oa::app::TaRenderProfile game;
+    fixture.inputs.profile = &game.profile;
+    fixture.draws.draws[0].kind = oa::app::WorldDrawKind::blended_sprite;
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    for (std::size_t i = fixture.scene.terrain_vertex_count; i < fixture.scene.vertices.size(); ++i)
+        OA_CHECK(std::abs(fixture.scene.vertices[i].opacity - 0.2F) < tolerance);
+    fixture.inputs.profile = nullptr;
+    fixture.draws.draws[0].kind = oa::app::WorldDrawKind::sprite;
     fixture.draws.sprites[0].effect_scale = 1;
     fixture.draws.sprites[0].effect_opacity = 1;
     fixture.draws.sprites[0].soft_effect = false;

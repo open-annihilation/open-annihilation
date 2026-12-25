@@ -288,6 +288,9 @@ std::array<uint8_t, 3> pixel_at(const std::vector<uint8_t>& rgb, int32_t x, int3
     return {rgb[at], rgb[at + 1], rgb[at + 2]};
 }
 
+/// The column the map ends before in test_blended_effect_ends_with_map, inside the square.
+constexpr int32_t square_edge = 22;
+
 /// Draws a 4x4 GAF frame of one colour at (20, 20) into a frame of the
 /// ground, as a sprite or blended, a feature's shadow or not, from a list
 /// at a shadow level, on one band.
@@ -296,9 +299,15 @@ std::array<uint8_t, 3> pixel_at(const std::vector<uint8_t>& rgb, int32_t x, int3
 /// @param kind WorldDrawKind::sprite or WorldDrawKind::blended_sprite
 /// @param shadow the frame is a feature's shadow
 /// @param level the list's shadow level
+/// @param map_end the column the map ends before, for a frame that ends with it
 /// @return the frame's RGB pixels
-std::vector<uint8_t>
-draw_square(const oa::PaletteBytes& palette, WorldDrawKind kind, bool shadow, uint32_t level) {
+std::vector<uint8_t> draw_square(
+    const oa::PaletteBytes& palette,
+    WorldDrawKind kind,
+    bool shadow,
+    uint32_t level,
+    std::optional<int32_t> map_end = {}
+) {
     auto rgb = ground_frame(palette);
     model_render::ModelDisplay display;
     model_render::build_model_display(display, oa::present::palette_from_bytes(palette));
@@ -315,10 +324,13 @@ draw_square(const oa::PaletteBytes& palette, WorldDrawKind kind, bool shadow, ui
     oa::app::WorldDrawList list;
     list.shadow_level = level;
     list.sprites.push_back({&square, {20, 20}, shadow});
+    list.sprites.back().ends_with_map = map_end.has_value();
     oa::app::add_world_draw(list, kind, 0);
     oa::app::BandInputs draw;
     draw.rgb = rgb.data();
     list.view = whole_view();
+    if (map_end)
+        list.view.shown_map = {0, 0, *map_end, frame_height};
     draw.palette = &palette;
     draw.bridge = &bridge;
     draw.display = &display;
@@ -363,6 +375,20 @@ void test_feature_shadows() {
         }
         OA_CHECK(draw_square(palette, kind, true, 0) == ground_frame(palette));
         OA_CHECK(draw_square(palette, kind, false, 0) == plain);
+    }
+}
+
+/// An effect mixed with what is under it ends with the map, as a copied one does.
+void test_blended_effect_ends_with_map() {
+    const auto palette = test_palette();
+    const auto ground = entry_colour(palette, ground_index);
+    for (const auto kind : {WorldDrawKind::sprite, WorldDrawKind::blended_sprite}) {
+        const auto whole = draw_square(palette, kind, false, model_render::shadow_full_level);
+        const auto cut =
+            draw_square(palette, kind, false, model_render::shadow_full_level, square_edge);
+        OA_CHECK(pixel_at(whole, square_edge, 21) != ground);
+        OA_CHECK(pixel_at(cut, square_edge - 1, 21) == pixel_at(whole, square_edge - 1, 21));
+        OA_CHECK(pixel_at(cut, square_edge, 21) == ground);
     }
 }
 
@@ -1934,6 +1960,7 @@ int main() {
     test_full_site_band_width();
     test_thin_lines_in_bands();
     test_feature_shadows();
+    test_blended_effect_ends_with_map();
     test_sprites_stay_on_their_ground();
     test_frame_shadows();
     test_explosion_flashes();

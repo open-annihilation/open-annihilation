@@ -881,7 +881,7 @@ void draw_world_band(
             if (sprite.shadow && !shadows_drawn(list))
                 break;
             blit_world_blended_hotspot(
-                sprite.on_map ? on_map : target,
+                sprite.on_map || sprite.ends_with_map ? on_map : target,
                 *sprite.frame,
                 sprite.place,
                 view.scale,

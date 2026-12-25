@@ -13776,6 +13776,24 @@ class Runtime final : public menu::Host,
     [[nodiscard]] std::optional<oa::sim::ground_orders::Point>
     snapped_reclaim_point(const oa::sim::ground_orders::Point& ground) const;
 
+    /// A pixel of a frame with something mixed over it.
+    struct MixedPixel {
+        std::array<uint8_t, 3> under{}; ///< its colour without the thing
+        std::array<uint8_t, 3> shown{}; ///< its colour with it
+    };
+
+    /// Tells whether the game's alpha table mixes one colour over each of some
+    /// pixels, for the checks of what is see-through.
+    /// @param pixels the pixels
+    /// @return true when one palette colour gives every pixel as shown
+    [[nodiscard]] bool mixes_one_colour(std::span<const MixedPixel> pixels);
+    /// Finds the pixels of the marks at the ends of the orders the battlefield
+    /// shows while Shift is held, for the checks: draws the overlays over two
+    /// flat grounds, where a mark shows each through it.
+    /// @return the pixels' places in the battlefield layer, row by row
+    /// @throw std::runtime_error when one is not mixed through the alpha table
+    [[nodiscard]] std::vector<std::size_t> see_through_order_marks();
+
     // The order overlays the battlefield draws while Shift is held
     // (runtime_order_overlays.cpp): what one pass drew.
     struct OrderOverlayPass {

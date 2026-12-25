@@ -14,6 +14,7 @@
 #include "world_draws.hpp"
 
 #include "oa/formats/gaf.hpp"
+#include "oa/present/scene_grid.hpp"
 #include "oa/sim/match_runtime.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/hud/game_fields.hpp"
@@ -27,6 +28,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -46,6 +48,8 @@ constexpr float kBuildQueueDragPixels = 4.0F;
 constexpr int32_t kBuildQueueGrabPad = 6;
 /// The smallest screen span a queued site can be grabbed across.
 constexpr int32_t kBuildQueueGrabMin = 12;
+/// Half of paint_world_blend's 256ths: how much of an order's mark covers what is under it.
+constexpr uint32_t kHalfMix = 128;
 
 /// Reports whether a queued MobileBuild or VTOL_MobileBuild has not spawned its building.
 ///
@@ -75,6 +79,65 @@ void pad_grab_span(int32_t& low, int32_t& high) {
     const auto mid = low + (high - low) / 2;
     low = mid - kBuildQueueGrabMin / 2;
     high = mid + kBuildQueueGrabMin / 2;
+}
+
+/// A rectangle of the frame's pixels.
+struct PixelRect {
+    int32_t x{};
+    int32_t y{};
+    int32_t w{};
+    int32_t h{};
+};
+
+/// Visits the covered pixels of a mark's picture, a row's run of one colour at a
+/// time, as the rectangle of the frame blit_world_sprite would lay it on.
+///
+/// @param mark the mark's picture
+/// @param place where its origin lies
+/// @param scale frame pixels per picture pixel
+/// @param clip the frame's pixels that may be drawn
+/// @param visit called with each run's rectangle, never empty, and its palette index
+template <typename Visit>
+void visit_mark_runs(
+    const oa::formats::gaf::RenderedFrame& mark,
+    const oa::present::world_renderer::ScreenPoint& place,
+    float scale,
+    const PixelRect& clip,
+    Visit&& visit
+) {
+    const uint32_t step = oa::present::scene_step(scale);
+    const std::size_t width = mark.width;
+    const std::size_t readable = std::min(mark.coverage.size(), mark.pixels.size());
+    if (readable < width * mark.height)
+        return;
+    const auto edge = [step](int64_t at, int32_t low, int32_t length) {
+        return static_cast<int32_t>(std::clamp<int64_t>(
+            oa::present::first_scene_pixel(at, step), low, int64_t{low} + std::max(length, 0)
+        ));
+    };
+    const int64_t left = int64_t{place.x} - mark.origin_x;
+    const int64_t top = int64_t{place.y} - mark.origin_y;
+    for (std::size_t row = 0; row < mark.height; ++row) {
+        const auto line = static_cast<int64_t>(row);
+        const int32_t y = edge(top + line, clip.y, clip.h);
+        const int32_t end_y = edge(top + line + 1, clip.y, clip.h);
+        if (y >= end_y)
+            continue;
+        const std::size_t first = row * width;
+        for (std::size_t column = 0; column < width;) {
+            const std::size_t start = column++;
+            if (mark.coverage[first + start] == 0)
+                continue;
+            const uint8_t color = mark.pixels[first + start];
+            while (column < width && mark.coverage[first + column] != 0 &&
+                   mark.pixels[first + column] == color)
+                ++column;
+            const int32_t x = edge(left + static_cast<int64_t>(start), clip.x, clip.w);
+            const int32_t end_x = edge(left + static_cast<int64_t>(column), clip.x, clip.w);
+            if (x < end_x)
+                visit(PixelRect{x, y, end_x - x, end_y - y}, color);
+        }
+    }
 }
 
 // One unit's primary queue as the module walks it, with the unit it came
@@ -134,6 +197,63 @@ Runtime::OrderOverlayPass Runtime::draw_order_overlays(
                 viewport->destination_y +
                     static_cast<int32_t>(std::lround((y - hud::kBattlefieldTop) * scale))
             };
+        }
+
+        /// Draws the mark at an order's end, mixed with what is under it: through
+        /// the game's alpha table on the processor's picture, and half and half
+        /// where the picture under the canvas stays on the graphics card.
+        ///
+        /// @param mark the mark's picture
+        /// @param place where its origin lies
+        void blend_mark(
+            const oa::formats::gaf::RenderedFrame& mark,
+            const oa::present::world_renderer::ScreenPoint& place
+        ) const {
+            auto& world_layer = runtime->match_world_cpu_;
+            // A turned frame's overlay is painted on the battlefield layer
+            // itself, whose pixels this pass was handed.
+            const bool turned = runtime->turned_overlay_painted() && world_layer.rgb.empty();
+            renderer::Surface held{
+                destination->width, destination->height, std::move(destination->rgb)
+            };
+            auto& canvas = turned ? world_layer : held;
+            if (turned)
+                world_layer.rgb = std::move(held.rgb);
+            auto* const kept_target = std::exchange(runtime->overlay_target_, &canvas);
+            const auto& clip = runtime->world_pixel_clip_;
+            const PixelRect whole{clip.x, clip.y, clip.w, clip.h};
+            const auto through_table = [&](const PixelRect& area) {
+                auto& models = runtime->match_models();
+                const WorldTarget target{
+                    canvas.rgb.data(),
+                    static_cast<int32_t>(canvas.width),
+                    static_cast<int32_t>(canvas.height),
+                    area.x,
+                    area.y,
+                    area.w,
+                    area.h,
+                    0,
+                    static_cast<int32_t>(canvas.height)
+                };
+                blit_world_blended_hotspot(
+                    target, mark, place, scale, models.display, models.bridge, nullptr
+                );
+            };
+            if (runtime->paints_turned_overlay() || runtime->paints_full_canvas()) {
+                visit_mark_runs(
+                    mark, place, scale, whole, [&](const PixelRect& run, uint8_t color) {
+                        // The card can hand its picture back before a run is mixed.
+                        if (!runtime->paint_world_blend(
+                                run.x, run.y, run.w, run.h, runtime->palette_rgb(color), kHalfMix
+                            ))
+                            through_table(run);
+                    }
+                );
+            } else {
+                through_table(whole);
+            }
+            runtime->overlay_target_ = kept_target;
+            destination->rgb = std::move(canvas.rgb);
         }
     } frame{this, &destination, &viewport, scale, site_width, &pass, {}, {}, {}};
 
@@ -228,13 +348,17 @@ Runtime::OrderOverlayPass Runtime::draw_order_overlays(
             found = self.runtime->overlay_sprite_frames_.emplace(source, std::move(*rendered.frame))
                         .first;
         }
-        self.runtime->blit_gaf_hotspot(
-            *self.destination,
-            found->second,
-            self.at(x, y),
-            self.runtime->match_palette_,
-            self.scale
-        );
+        // The path's pips are copied; the mark at an order's end is see-through.
+        if (sprite == hud::OverlaySprite::path_pip)
+            self.runtime->blit_gaf_hotspot(
+                *self.destination,
+                found->second,
+                self.at(x, y),
+                self.runtime->match_palette_,
+                self.scale
+            );
+        else
+            self.blend_mark(found->second, self.at(x, y));
         ++self.pass->sprites;
     };
     context.sink.ground_height = [](void* user, const FixedVec3& point) {
@@ -482,6 +606,60 @@ bool Runtime::build_queue_drag_pointer(const SDL_Event& event, float x, float y)
     return true;
 }
 
+bool Runtime::mixes_one_colour(std::span<const MixedPixel> pixels) {
+    const uint8_t* const alpha = match_models().display.context.alpha_table;
+    if (alpha == nullptr)
+        return false;
+    for (std::size_t colour = 0; colour < OA_PALETTE_COLORS; ++colour) {
+        const auto mixes = [&](const MixedPixel& pixel) {
+            for (std::size_t under = 0; under < OA_PALETTE_COLORS; ++under)
+                if (palette_rgb(static_cast<uint8_t>(under)) == pixel.under &&
+                    palette_rgb(alpha[colour * OA_PALETTE_COLORS + under]) == pixel.shown)
+                    return true;
+            return false;
+        };
+        if (std::all_of(pixels.begin(), pixels.end(), mixes))
+            return true;
+    }
+    return false;
+}
+
+std::vector<std::size_t> Runtime::see_through_order_marks() {
+    // A line and a pip cover two grounds alike; a mark shows each through it.
+    ensure_ui_colors();
+    const std::array grounds{palette_rgb(ui_colors_[kUiColorText]), palette_rgb(0)};
+    std::array<oa::present::world_renderer::Surface, 2> frames;
+    auto viewport = live_viewport(match_camera_x_, match_camera_z_);
+    viewport.destination_x = 0;
+    viewport.destination_y = 0;
+    viewport.surface_width = match_world_cpu_.width;
+    viewport.surface_height = match_world_cpu_.height;
+    for (std::size_t index = 0; index < frames.size(); ++index) {
+        auto& frame = frames[index];
+        frame.width = match_world_cpu_.width;
+        frame.height = match_world_cpu_.height;
+        frame.rgb.resize(std::size_t{frame.width} * frame.height * 3U);
+        for (std::size_t at = 0; at < frame.rgb.size(); ++at)
+            frame.rgb[at] = grounds[index][at % 3U];
+        std::ignore = draw_order_overlays(frame, viewport);
+    }
+    std::vector<std::size_t> marks;
+    for (std::size_t pixel = 0; pixel < frames[0].rgb.size() / 3U; ++pixel) {
+        const auto shown = [&](std::size_t index) {
+            const auto* at = frames[index].rgb.data() + pixel * 3U;
+            return std::array<uint8_t, 3>{at[0], at[1], at[2]};
+        };
+        const std::array pair{MixedPixel{grounds[0], shown(0)}, MixedPixel{grounds[1], shown(1)}};
+        if (pair[0].shown == pair[1].shown ||
+            (pair[0].shown == grounds[0] && pair[1].shown == grounds[1]))
+            continue;
+        if (!mixes_one_colour(pair))
+            throw std::runtime_error("an order's mark is not mixed through the alpha table");
+        marks.push_back(pixel);
+    }
+    return marks;
+}
+
 void Runtime::check_console_range_overlays(const std::function<void(const char*)>& enter_line) {
     const auto require = [](bool ok, const std::string& what) {
         if (!ok)
@@ -526,6 +704,9 @@ void Runtime::check_console_range_overlays(const std::function<void(const char*)
     const auto plain = pass();
     require(plain.labels.empty(), "ranges were labelled with ShowRanges off");
     require(plain.sprites != 0, "the Move_Ground order drew no target marker");
+    require(
+        !see_through_order_marks().empty(), "the mark at an order's end hides what is under it"
+    );
     enter_line("+showranges");
     require(hud::show_ranges(world.game), "+showranges did not turn the range display on");
     const auto ranged = pass();

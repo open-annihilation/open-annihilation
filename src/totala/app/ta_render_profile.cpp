@@ -68,6 +68,7 @@ TaRenderProfile::TaRenderProfile() noexcept {
     profile.model = default_model_policy();
     profile.minimap = &minimap_source;
     profile.terrain = &terrain_source;
+    profile.turned_blends_half = true;
 }
 
 oa::PaletteBytes palette_bytes(const oa::present::ColourTables& colours) noexcept {

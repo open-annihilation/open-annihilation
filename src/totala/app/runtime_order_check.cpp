@@ -94,6 +94,14 @@ void require(bool condition, const std::string& what) {
         throw std::runtime_error("match order check: " + what);
 }
 
+// The colour a frame shows at a pixel.
+std::array<uint8_t, 3> pixel(const renderer::Surface& surface, int32_t x, int32_t y) {
+    const auto* at =
+        surface.rgb.data() +
+        (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3U;
+    return {at[0], at[1], at[2]};
+}
+
 } // namespace
 
 void Runtime::check_match_orders() {
@@ -1125,16 +1133,11 @@ void Runtime::check_order_overlays_over_fog(uint16_t commander, uint16_t scout) 
     const auto clear = frame(true, false);
     const auto fogged_plain = frame(false, true);
     const auto clear_plain = frame(false, false);
-    const auto pixel = [](const renderer::Surface& surface, int32_t x, int32_t y) {
-        const auto* at =
-            surface.rgb.data() +
-            (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3U;
-        return std::array<uint8_t, 3>{at[0], at[1], at[2]};
-    };
-    // Without Shift the moves change no pixel. With it, a marker's pixels are
-    // those the overlays change in the frame without fog: over the fog each
-    // must show as it does there, and every other pixel keeps the fog it has
-    // without Shift.
+    const auto marks = see_through_order_marks();
+    // Without Shift the moves change no pixel. With it, a marker is mixed with
+    // what is under it: over the fog each of its pixels must mix the colour it
+    // mixes in the frame without fog. A line shows in both alike, and every
+    // other pixel keeps the fog it has without Shift.
     std::string failures;
     const auto fail = [&](const std::string& what) {
         failures += (failures.empty() ? "" : "; ") + what;
@@ -1144,6 +1147,7 @@ void Runtime::check_order_overlays_over_fog(uint16_t commander, uint16_t scout) 
         std::size_t unshifted = 0;
         std::size_t drawn = 0;
         std::size_t shown = 0;
+        std::size_t covered = 0;
         std::size_t fogged_ground = 0;
         std::size_t fog_changed = 0;
         for (int32_t y = std::max(0, target.y - marker_reach);
@@ -1153,13 +1157,23 @@ void Runtime::check_order_overlays_over_fog(uint16_t commander, uint16_t scout) 
                  x <= std::min(width - 1, target.x + marker_reach);
                  ++x) {
                 unshifted += pixel(clear_plain, x, y) != pixel(unordered_plain, x, y);
+                const auto place = static_cast<std::size_t>(y) * match_world_cpu_.width +
+                                   static_cast<std::size_t>(x);
+                if (std::binary_search(marks.begin(), marks.end(), place)) {
+                    const std::array mixed{
+                        MixedPixel{pixel(clear_plain, x, y), pixel(clear, x, y)},
+                        MixedPixel{pixel(fogged_plain, x, y), pixel(fogged, x, y)}
+                    };
+                    ++drawn;
+                    shown += mixes_one_colour(mixed);
+                    continue;
+                }
                 if (pixel(clear, x, y) == pixel(clear_plain, x, y)) {
                     fogged_ground += pixel(fogged_plain, x, y) != pixel(clear_plain, x, y);
                     fog_changed += pixel(fogged, x, y) != pixel(fogged_plain, x, y);
                     continue;
                 }
-                ++drawn;
-                shown += pixel(fogged, x, y) == pixel(clear, x, y);
+                covered += pixel(fogged, x, y) != pixel(clear, x, y);
             }
         if (unshifted != 0)
             fail(move + " changes " + std::to_string(unshifted) + " pixels without Shift held");
@@ -1174,6 +1188,11 @@ void Runtime::check_order_overlays_over_fog(uint16_t commander, uint16_t scout) 
             fail(
                 "the marker of " + move + " shows " + std::to_string(shown) + " of its " +
                 std::to_string(drawn) + " pixels over the fog"
+            );
+        if (covered != 0)
+            fail(
+                std::to_string(covered) + " pixels of the line of " + move +
+                " do not show over the fog"
             );
         if (fog_changed != 0)
             fail(
@@ -1201,12 +1220,6 @@ std::string Runtime::queued_site_band_fault(
     const std::array<uint8_t, 3>& inner
 ) {
     const auto [left, top, right, bottom] = box;
-    const auto pixel = [](const renderer::Surface& surface, int32_t x, int32_t y) {
-        const auto* at =
-            surface.rgb.data() +
-            (static_cast<std::size_t>(y) * surface.width + static_cast<std::size_t>(x)) * 3U;
-        return std::array<uint8_t, 3>{at[0], at[1], at[2]};
-    };
     enum class Band { ground, outer, inner };
     std::string fault;
     // Looks at one pixel; the first that is not what it should be is named.
@@ -1373,12 +1386,6 @@ void Runtime::check_queued_site_bands(uint16_t commander) {
         // other pixel of the box's neighbourhood has either colour: the
         // outer ring is the inner one's, a pixel out.
         if (fault.empty() && zoom == 1.0F) {
-            const auto pixel = [&](const renderer::Surface& surface, int32_t x, int32_t y) {
-                const auto* at = surface.rgb.data() + (static_cast<std::size_t>(y) * surface.width +
-                                                       static_cast<std::size_t>(x)) *
-                                                          3U;
-                return std::array<uint8_t, 3>{at[0], at[1], at[2]};
-            };
             // The box's rectangle grown by `grow` pixels, negative to shrink it.
             const auto within = [&](int32_t x, int32_t y, int32_t grow) {
                 return x >= box[0] - grow && x <= box[2] + grow && y >= box[1] - grow &&
