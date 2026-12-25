@@ -253,7 +253,7 @@ bool decode_png(std::span<const uint8_t> file, int32_t side, Thumbnail* thumbnai
     transforms.strip_16 = header.bit_depth == 16;
     transforms.unpack = header.bit_depth < 8;
     const auto stride = oa::formats::png::row_bytes(header, transforms);
-    if (stride == 0 || header.height > std::numeric_limits<std::size_t>::max() / stride)
+    if (stride == 0 || header.height > most_picture_bytes / stride)
         return false;
     std::vector<uint8_t> rows(static_cast<std::size_t>(header.height) * stride);
     const auto progress = oa::formats::png::read_image(file, info, transforms, messages, rows);

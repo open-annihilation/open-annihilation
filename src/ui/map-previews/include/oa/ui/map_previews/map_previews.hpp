@@ -27,6 +27,10 @@ inline constexpr int32_t minimap_right_margin = 32;
 /// World pixels at a map's bottom edge that its minimap leaves out. A base
 /// map's thumbnail shows the map's height in world pixels less this.
 inline constexpr int32_t minimap_bottom_margin = 128;
+/// The most bytes a pack or online picture's rows may decode to; a larger
+/// picture fails. It holds 4096 by 4096 pixels of 4 bytes each, sixteen times
+/// the largest preview a map pack may hold.
+inline constexpr std::size_t most_picture_bytes = std::size_t{64} << 20U;
 
 /// Where a thumbnail's pixels come from.
 enum class PreviewSource : uint8_t {
