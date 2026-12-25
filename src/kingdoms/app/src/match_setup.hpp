@@ -2691,7 +2691,8 @@ void refill_match_sight(Setup& active);
 
 // Defined in match_watch.cpp.
 
-/// Tells whether "Victory" or "Defeat" stands over the battle, which then takes no input.
+/// Tells whether "Victory" or "Defeat" stands over the battle, which then takes no
+/// orders: the pointer still names units, and Pause works.
 [[nodiscard]] bool result_shown(const Setup& state) noexcept;
 
 /// The sound files of the battle's controls, or of the menu that stands over them.

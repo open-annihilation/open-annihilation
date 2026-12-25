@@ -16,6 +16,7 @@
 #include "oa/kingdoms/present/surface.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -470,7 +471,8 @@ cursor_name(oa::AssetStore& store, PictureCache& cache, int32_t number);
     int32_t index = 0
 );
 
-/// The part of a frame that a cursor is about to cover.
+/// The part of a frame that a cursor is about to cover, kept and put back by the
+/// drawing code both games share.
 class CursorGround {
   public:
 
@@ -479,7 +481,7 @@ class CursorGround {
     /// @param frame the frame, before the cursor is drawn into it
     /// @param x the pointer's column
     /// @param y the pointer's row
-    void keep(const oa::kingdoms::present::surface::Frame& frame, int32_t x, int32_t y);
+    void keep(oa::kingdoms::present::surface::Frame& frame, int32_t x, int32_t y);
 
     /// Takes the cursor out of the frame again. Without a kept part nothing changes.
     ///
@@ -487,14 +489,17 @@ class CursorGround {
     void put_back(oa::kingdoms::present::surface::Frame& frame);
 
     /// Forgets the kept part, as when the frame is drawn anew.
-    void clear() noexcept { rows_.clear(); }
+    void clear() noexcept { kept_ = false; }
 
   private:
 
+    static constexpr int32_t reach = 64;
+    static constexpr int32_t side = 2 * reach;
+
     int32_t left_{};
     int32_t top_{};
-    int32_t width_{};
-    std::vector<uint16_t> rows_{};
+    bool kept_{};
+    std::vector<uint16_t> samples_ = std::vector<uint16_t>(std::size_t{side} * side);
 };
 
 } // namespace oa::kingdoms::app

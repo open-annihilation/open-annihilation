@@ -9,8 +9,8 @@
 // the Game Speed slider writes the speed over the battle at each step. The buttons of
 // the plain orders sound at a press on every side. A page or a box over the battle
 // blanks the help box and leaves no second pointer behind it, the word "Paused" keeps
-// the pointer that comes over it, Pause holds "Victory", and a unit without a portrait
-// leaves its place on the bar bare.
+// the pointer that comes over it, Pause holds "Victory", the card follows the pointer
+// under it, and a unit without a portrait leaves its place on the bar bare.
 #include "game_sound.hpp"
 #include "match_setup.hpp"
 #include "menu_play.hpp"
@@ -636,6 +636,35 @@ void pause_holds_the_result() {
     OA_CHECK(!play.run.showing_battle);
 }
 
+/// Under "Victory" the unit card still follows the pointer: it names the monarch under it
+/// and is empty once the pointer has left them.
+void the_card_follows_the_pointer_under_a_result() {
+    PanelPlay play;
+    if (!play.open())
+        return;
+    const auto card = [&] { return play.part(0, 432, 500, 48); };
+    play.command("TogglePause");
+    play.send(MenuEvent::Kind::press, 100, 60, true);
+    play.send(MenuEvent::Kind::release, 100, 60, true);
+    play.steps(2);
+    OA_CHECK(play.match().panel_selection.count == 0);
+    const auto empty = card();
+    play.point(PanelPlay::monarch_x, PanelPlay::monarch_y);
+    const auto monarch = card();
+    OA_CHECK(monarch != empty);
+
+    // Without a finish time of its own the result stands as long as the battle does.
+    OA_CHECK(arm_campaign_result(*play.run.battle, true));
+    play.steps(2);
+    OA_CHECK(play.run.showing_battle && card() == monarch);
+    play.point(100, 60);
+    OA_CHECK(card() == empty);
+    play.point(PanelPlay::monarch_x, PanelPlay::monarch_y);
+    OA_CHECK(card() == monarch);
+    play.point(581, 301);
+    OA_CHECK(card() == empty);
+}
+
 /// The Trapdoor Spider has no portrait in the installed files. Its place on the bottom bar
 /// shows the bar's own stone, as with nothing selected.
 void a_unit_without_a_portrait_leaves_the_stone() {
@@ -848,6 +877,7 @@ int main() {
     boxes_leave_no_second_pointer();
     the_word_paused_keeps_the_pointer();
     pause_holds_the_result();
+    the_card_follows_the_pointer_under_a_result();
     a_unit_without_a_portrait_leaves_the_stone();
     return oa::test::check_exit_status();
 }

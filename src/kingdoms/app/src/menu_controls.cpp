@@ -28,6 +28,7 @@
 #include "oa/platform/text_font.hpp"
 #include "oa/present/drawing/caption_layout.hpp"
 #include "oa/present/drawing/copy.hpp"
+#include "oa/present/drawing/cursor.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -1443,27 +1444,36 @@ std::string draw_cursor(
     return {};
 }
 
-void CursorGround::keep(const Frame& frame, int32_t x, int32_t y) {
-    constexpr int32_t reach = 64;
-    rows_.clear();
-    left_ = std::clamp(x - reach, 0, frame.width());
-    top_ = std::clamp(y - reach, 0, frame.height());
-    width_ = std::clamp(x + reach, 0, frame.width()) - left_;
-    const int32_t bottom = std::clamp(y + reach, 0, frame.height());
-    for (int32_t row = top_; row < bottom; ++row) {
-        const auto* from =
-            frame.pixels() + static_cast<std::ptrdiff_t>(row) * frame.stride() + left_;
-        rows_.insert(rows_.end(), from, from + width_);
-    }
+namespace {
+
+/// Gives samples to the shared drawing code.
+oa::present::drawing::Plane<uint16_t>
+sample_plane(uint16_t* samples, int32_t stride, int32_t width, int32_t height) {
+    return {samples, stride * static_cast<int32_t>(sizeof(uint16_t)), width, height};
+}
+
+} // namespace
+
+void CursorGround::keep(Frame& frame, int32_t x, int32_t y) {
+    left_ = x - reach;
+    top_ = y - reach;
+    auto under = sample_plane(samples_.data(), side, side, side);
+    oa::present::drawing::save_under(
+        under,
+        sample_plane(frame.pixels(), frame.stride(), frame.width(), frame.height()),
+        left_,
+        top_
+    );
+    kept_ = true;
 }
 
 void CursorGround::put_back(Frame& frame) {
-    auto* to = frame.pixels() + static_cast<std::ptrdiff_t>(top_) * frame.stride() + left_;
-    for (std::size_t at = 0; at < rows_.size(); at += static_cast<std::size_t>(width_)) {
-        std::copy_n(rows_.data() + at, width_, to);
-        to += frame.stride();
-    }
-    rows_.clear();
+    if (!std::exchange(kept_, false))
+        return;
+    auto shown = sample_plane(frame.pixels(), frame.stride(), frame.width(), frame.height());
+    oa::present::drawing::restore_under(
+        shown, sample_plane(samples_.data(), side, side, side), left_, top_
+    );
 }
 
 DrawnControls draw_controls(

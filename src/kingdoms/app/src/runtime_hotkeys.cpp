@@ -298,6 +298,18 @@ void take_result_key(Setup& state, const MenuEvent& event) {
         (void)run_key_commands(state, pause, unasked);
 }
 
+/// Follows the pointer under "Victory" or "Defeat", so that the unit card names what lies
+/// under it. A press only brings its place.
+void follow_result_pointer(Setup& state, const MenuEvent& event) {
+    using Kind = MenuEvent::Kind;
+    if (event.kind != Kind::move && event.kind != Kind::press && event.kind != Kind::release)
+        return;
+    sample_battle_pointer(state, event.x, event.y, event.focused);
+    const auto& area = battle_screen_area(state);
+    state.pointer_on_field =
+        event.x >= area.x1 && event.x <= area.x2 && event.y >= area.y1 && event.y <= area.y2;
+}
+
 /// Tells whether a key takes a character out of the open typed line or moves its caret.
 ///
 /// The characters themselves arrive as text events.
@@ -697,6 +709,7 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
     auto action = BattleAction::none;
     if (result_shown(state)) {
         take_result_key(state, event);
+        follow_result_pointer(state, event);
         return action;
     }
     record_input(state, event);
