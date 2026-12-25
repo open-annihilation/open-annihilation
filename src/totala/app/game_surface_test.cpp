@@ -1926,10 +1926,8 @@ void check_shared_library() {
         OA_CHECK(host.model.inputs.games.only_section == !every_tab);
         layer.tick();
         OA_CHECK(layer.find(library_screen_name) != nullptr);
-        // Settings links to the Library only where every tab opens.
-        OA_CHECK(
-            layer.make_settings_dialog(settings::DialogKind::engine).library_link == every_tab
-        );
+        // No game's Settings links to the Library during a match.
+        OA_CHECK(!layer.make_settings_dialog(settings::DialogKind::engine).library_link);
         layer.drop_settings_dialog();
         world.menu_shown = false;
         layer.tick();

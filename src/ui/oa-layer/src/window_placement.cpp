@@ -404,14 +404,22 @@ kit::Viewport match_viewport(
     };
     int32_t percent =
         kit::layer_viewport(canvas, interface_percent, wanted_class(size)).scale_percent;
+    // The window grows as far as a whole Compact dialog fits, and no further
+    // than the side column at its largest. HUD scaling is not asked: it
+    // changes the column and the bars, never the window over them.
+    const double most = std::max(
+        match_layout.scale,
+        std::min(
+            {static_cast<double>(match_layout.width) / kit::compact_metrics.dialog_width,
+             static_cast<double>(match_layout.height) / kit::compact_metrics.dialog_height,
+             layout::kMaxChromeScale}
+        )
+    );
     // A hair under a whole step counts as that step.
     constexpr double whole_step_slack = 1e-9;
-    if (static_cast<double>(percent) > match_layout.scale * 100.0 + whole_step_slack)
+    if (static_cast<double>(percent) > most * 100.0 + whole_step_slack)
         percent =
-            std::max(
-                int32_t{1}, static_cast<int32_t>(std::floor(match_layout.scale + whole_step_slack))
-            ) *
-            100;
+            std::max(int32_t{1}, static_cast<int32_t>(std::floor(most + whole_step_slack))) * 100;
     canvas.scale_percent = percent;
     return canvas;
 }
@@ -491,7 +499,14 @@ MatchDialogPlace match_window(
     // Centred in the safe area; clear of the side column where the safe area
     // right of it holds the dialog, centred there across instead.
     int32_t left = safe.x + floor_div(safe.width - drawn.width, 2);
-    const int32_t column_right = std::max(match_layout.left, safe.x);
+    // HUD scaling Off leaves the place of On, so that its own switch stays
+    // under the pointer that pressed it.
+    // A game with no side column has nothing to stay clear of.
+    const int32_t grown =
+        match_layout.left > 0
+            ? layout::make_match_layout(match_layout.width, match_layout.height).left
+            : 0;
+    const int32_t column_right = std::max({match_layout.left, grown, safe.x});
     const int32_t beside = safe.x + safe.width - column_right;
     if (left < column_right && beside >= drawn.width)
         left = column_right + (beside - drawn.width) / 2;

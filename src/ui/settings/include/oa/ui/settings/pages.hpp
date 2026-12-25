@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The pages TA: Kingdoms adds to Settings: Games, Mods and Common Tweaks.
+// The pages TA: Kingdoms adds to Settings: Games and Mods.
 // The game hands them to the OA layer (GameSurface::registered_pages) and
 // carries out what their buttons ask.
 #pragma once
@@ -79,7 +79,7 @@ class KingdomsPages {
     std::filesystem::path profile_{};
     std::vector<kit::PreferenceRow> games_{};
     std::vector<kit::PreferenceRow> mods_{};
-    std::array<engine_settings::RegisteredPage, 3> pages_{};
+    std::array<engine_settings::RegisteredPage, 2> pages_{};
 };
 
 } // namespace oa::ui::settings

@@ -134,7 +134,7 @@ constexpr std::array kMonitor{
     line(8, 21, 16, 21),
     line(12, 17, 12, 21),
 };
-/// User Interface and a registered page: a window with a bar and a side pane.
+/// User Interface and any other registered page: a window with a bar and a side pane.
 constexpr std::array kWindow{
     box(3, 4, 18, 16, 2),
     line(3, 9, 21, 9),
@@ -243,6 +243,42 @@ constexpr std::array kBubble{
     line(8, 17, 7, 21),
     line(7, 21, 12, 17),
 };
+
+/// A page of games: a play mark in a circle.
+constexpr std::array kPlay{
+    circle(12, 12, 9),
+    line(10, 8, 16, 12),
+    line(16, 12, 10, 16),
+    line(10, 16, 10, 8),
+};
+/// A page of mods: a package, seen from a corner.
+constexpr std::array kPackage{
+    line(12, 3, 20, 7.5),
+    line(20, 7.5, 20, 16.5),
+    line(20, 16.5, 12, 21),
+    line(12, 21, 4, 16.5),
+    line(4, 16.5, 4, 7.5),
+    line(4, 7.5, 12, 3),
+    line(4, 7.5, 12, 12),
+    line(12, 12, 20, 7.5),
+    line(12, 12, 12, 21),
+};
+
+/// Returns a registered page's shapes.
+///
+/// @param icon its icon
+/// @return the shapes
+std::span<const Shape> shapes_of(PageIcon icon) noexcept {
+    switch (icon) {
+    case PageIcon::play:
+        return kPlay;
+    case PageIcon::packages:
+        return kPackage;
+    case PageIcon::window:
+        break;
+    }
+    return kWindow;
+}
 
 /// Returns a section's shapes.
 ///
@@ -393,23 +429,29 @@ std::vector<uint8_t> drawn(std::span<const Shape> shapes, kit::Colour ink) {
 /// The sections, in Page's order, each icon's picture is kept for.
 constexpr std::size_t kPages = page_count;
 
-/// Every section's icon in both tones, drawn once.
+/// The registered pages' icons, whose pictures follow the sections'.
+constexpr std::size_t kPageIcons = static_cast<std::size_t>(PageIcon::packages) + 1;
+/// Every icon there is.
+constexpr std::size_t kIcons = kPages + kPageIcons;
+
+/// Every icon in both tones, drawn once.
 struct Drawn {
-    std::array<std::vector<uint8_t>, kPages * 2> pixels{};
-    std::array<renderer::RgbaPicture, kPages * 2> pictures{};
+    std::array<std::vector<uint8_t>, kIcons * 2> pixels{};
+    std::array<renderer::RgbaPicture, kIcons * 2> pictures{};
 };
 
 /// Returns every icon, drawing them the first time.
 const Drawn& every_icon() {
     static const Drawn icons = [] {
         Drawn made;
-        for (std::size_t index = 0; index < kPages; ++index) {
-            const auto page = static_cast<Page>(index);
+        for (std::size_t index = 0; index < kIcons; ++index) {
+            const std::span<const Shape> shapes =
+                index < kPages ? shapes_of(static_cast<Page>(index))
+                               : shapes_of(static_cast<PageIcon>(index - kPages));
             for (const Tone tone : {Tone::quiet, Tone::lit}) {
                 const std::size_t slot = index * 2 + static_cast<std::size_t>(tone);
-                made.pixels[slot] = drawn(
-                    shapes_of(page), tone == Tone::lit ? kit::colour::text : kit::colour::list_text
-                );
+                made.pixels[slot] =
+                    drawn(shapes, tone == Tone::lit ? kit::colour::text : kit::colour::list_text);
                 made.pictures[slot] = {picture_side, picture_side, made.pixels[slot]};
             }
         }
@@ -422,6 +464,11 @@ const Drawn& every_icon() {
 
 const renderer::RgbaPicture& section_icon(Page page, Tone tone) {
     const std::size_t index = std::min(static_cast<std::size_t>(page), kPages - 1);
+    return every_icon().pictures[index * 2 + static_cast<std::size_t>(tone)];
+}
+
+const renderer::RgbaPicture& registered_icon(PageIcon icon, Tone tone) {
+    const std::size_t index = kPages + std::min(static_cast<std::size_t>(icon), kPageIcons - 1);
     return every_icon().pictures[index * 2 + static_cast<std::size_t>(tone)];
 }
 

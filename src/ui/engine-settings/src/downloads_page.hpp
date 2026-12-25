@@ -3,7 +3,7 @@
 
 // Downloads' rows (downloads_page.cpp): the check for content updates, one
 // install-ID switch and value per registry the host offers, the downloaded
-// files, and, on the main menu, REGISTRIES IN THE LIBRARY…. The dialog's
+// files, and, on the main menu, Registries. The dialog's
 // events (dialog.cpp) call these for that section's rows; the rows are
 // built when the page is laid out.
 #pragma once
@@ -22,8 +22,8 @@ namespace oa::ui::engine_settings::downloads {
 inline constexpr int32_t reset_install_id_action = 4;
 /// What EMPTY asks the host for.
 inline constexpr int32_t empty_downloads_action = 5;
-/// What REGISTRIES IN THE LIBRARY… asks for: the Library's Registries tab.
-/// It follows every other row's button's action, MORE IN THE LIBRARY…'s
+/// What Registries asks for: the Library's Registries tab.
+/// It follows every other row's button's action, More languages'
 /// among them. The page lists the row only while the Library can open
 /// (Dialog::library_link).
 inline constexpr int32_t manage_registries_action = 7;
@@ -95,7 +95,7 @@ void apply_choice(Dialog& dialog, int32_t index);
 /// @param[in,out] dialog the dialog
 /// @param row the row
 /// @return what the key asks; a RESET names Dialog::install_id_registry, and
-///     REGISTRIES IN THE LIBRARY… asks the host to open the Library
+///     Registries asks the host to open the Library
 [[nodiscard]] oa::ui::kit::RowResult activate(Dialog& dialog, const geometry::Row& row);
 
 /// Takes a released press on a Downloads row.
@@ -105,7 +105,7 @@ void apply_choice(Dialog& dialog, int32_t index);
 /// @param x the pointer's column, in source pixels from the dialog's left edge
 /// @param y the pointer's row
 /// @return what the release asks; a RESET names Dialog::install_id_registry,
-///     and REGISTRIES IN THE LIBRARY… asks the host to open the Library
+///     and Registries asks the host to open the Library
 [[nodiscard]] oa::ui::kit::RowResult
 release(Dialog& dialog, const geometry::Row& row, int32_t x, int32_t y);
 

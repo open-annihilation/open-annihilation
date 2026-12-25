@@ -615,9 +615,38 @@ void test_the_pages_are_rows_like_the_others(const std::string& text) {
                             continue;
                         require_rows(text, pages.build(details, request, picker), folders);
                     }
+    // Games ends with the recordings, the key bindings and the Library, and
+    // no page repeats a folder System shows.
     const auto shown = pages.build({}, {}, false);
-    for (const auto& row : std::span(shown[2].rows, shown[2].row_count))
-        OA_CHECK(row.id != "saves" && row.id != "screenshots" && row.id != "mods");
+    OA_CHECK(shown.size() == 2);
+    const auto games = std::span(shown[0].rows, shown[0].row_count);
+    OA_CHECK(games.size() >= 3);
+    if (games.size() >= 3) {
+        const auto last = games.last(3);
+        OA_CHECK(last[0].id == "recordings" && last[1].id == "keys" && last[2].id == "library");
+    }
+    using oa::ui::engine_settings::PageIcon;
+    OA_CHECK(shown[0].icon == PageIcon::play && shown[1].icon == PageIcon::packages);
+}
+
+/// Total Annihilation's row, while it is not set up, tells the player what to
+/// do from where they are.
+void test_a_missing_game_says_what_to_do() {
+    namespace settings = oa::ui::settings;
+    settings::KingdomsPages pages;
+    const auto hint = [&pages](bool match, bool named) {
+        OpenRequest request;
+        request.playing = GameShown::kingdoms;
+        request.during_match = match;
+        request.command_line_chose = named;
+        const auto shown = pages.build({}, request, true);
+        for (const auto& row : std::span(shown[0].rows, shown[0].row_count))
+            if (row.id == "ta")
+                return oa::ui::kit::view_of(row, {}, {}).hints.front();
+        return std::string{};
+    };
+    OA_CHECK(hint(true, false).find("go to the main menu") != std::string::npos);
+    OA_CHECK(hint(false, true).find("from its own icon") != std::string::npos);
 }
 
 } // namespace
@@ -639,5 +668,6 @@ int main(int argc, char** argv) {
     test_interface_size_needs_no_modern_fonts();
     test_the_old_screen_size_moves();
     test_the_pages_are_rows_like_the_others(text);
+    test_a_missing_game_says_what_to_do();
     return oa::test::check_exit_status();
 }

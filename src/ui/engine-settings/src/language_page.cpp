@@ -46,7 +46,7 @@ std::string download_size_text(uint64_t bytes) {
     constexpr uint64_t kB = 1000;
     constexpr uint64_t one_mb = 1000 * 1000;
     if (bytes < one_mb)
-        return std::to_string(bytes / kB) + " " + std::string(geometry::shown_text("kB"));
+        return std::to_string(bytes / kB) + " " + std::string(geometry::shown_text("KB"));
     if (bytes < 100 * one_mb) {
         const uint64_t tenths = bytes * 10 / one_mb;
         return std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " " +

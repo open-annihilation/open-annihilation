@@ -132,25 +132,25 @@ Solo play stays paused until you resume. Multiplayer keeps running while
 you change settings.
 
 The dialog is the one Total Annihilation shows, with the same sections
-below, and it is the same from the main menu and from a battle. Three
+below, and it is the same from the main menu and from a battle, but that
+the rows which lead to the Library show on the main menu alone. Two
 sections under **Kingdoms** end its list:
 
 - **Games** names each game, its version and its folder, with **Open
   folder** beside it. It says whether the Iron Plague is installed, names
   the language of the voices, and opens the **Atlas of Darien**
-  ([the Atlas](kingdoms/atlas.md)), the Library and, when it is installed,
+  ([the Atlas](kingdoms/atlas.md)), your Recordings folder, the Library and, when it is installed,
   Total Annihilation. **Change…** picks another folder, and **Locate…**
   finds Total Annihilation if its folder is missing. Cancelling the picker
   leaves both games as they were. Choosing a usable folder updates the
   Library immediately. Changing the running Kingdoms installation restarts
   its menu. A match or a game chosen with `--game` locks the folder and
-  switch actions, and the page says which.
-- **Mods** chooses the rules Kingdoms plays by, says what the chosen mod
-  is, and opens its Mods folder.
-- **Common Tweaks** opens your Recordings folder and, with **Kingdoms key
-  bindings**, the page that changes Kingdoms' own key table. Your saves,
+  switch actions, and the page says which. **Kingdoms key bindings**
+  opens the page that changes Kingdoms' own key table. Your saves,
   screenshots and mods are under [System](#system), as in Total
   Annihilation.
+- **Mods** chooses the rules Kingdoms plays by, says what the chosen mod
+  is, and opens its Mods folder.
 
 What plays today is [Kingdoms](kingdoms/README.md).
 
@@ -491,7 +491,7 @@ focus, a key or a click. Resting on either says
 
 ## Language & Text
 
-![The top of the Language & Text section: Language set to System default (English), More in the Library… under it, Use modern fonts for game text On, and the Text size row.](images/settings/language-1.png)
+![The top of the Language & Text section: Language set to System default (English), the row More languages under it, Use modern fonts for game text On, and the Text size row.](images/settings/language-1.png)
 
 The Language & Text section says which language the game's text is shown in and
 how that text is drawn. None of these changes the game itself, so no game
@@ -509,7 +509,7 @@ locks them, and players in different languages play together.
   decides it for the run.
   A registry's list can offer further languages. They are listed under
   AVAILABLE TO DOWNLOAD, after the installed ones, each with its size:
-  whole kB under 1,000,000 bytes, one decimal of MB under 100 MB, and whole
+  whole KB under 1,000,000 bytes, one decimal of MB under 100 MB, and whole
   MB from there on. A pack the OA team published shows that size and a
   download mark. A
   community pack shows "community", the share of the game it translates
@@ -527,9 +527,9 @@ locks them, and players in different languages play together.
   languages only.
   [Languages](languages.md) says what the game data and the language packs
   translate.
-- **More in the Library…**, under Language on the main menu, opens the
-  Library on its Languages tab, over the settings, for every language pack
-  the registries offer ([the Library](library.md)).
+- **More languages**, under Language on the main menu: **Open the
+  Library…** opens the Library on its Languages tab, over the settings, for
+  every language pack the registries offer ([the Library](library.md)).
 - **Use modern fonts for game text**, On by default. The game's text is
   drawn in modern fonts, which hold the letters of many languages and stay
   sharp at any size, in place of the game's own 8-bit fonts. Turn it off
@@ -1068,7 +1068,8 @@ kept when you press OK.
   game's 640x480 size on every window, and the battlefield takes all the
   room they leave. Clicks and the minimap follow either way, and at
   640x480 the two look the same. The touch controls keep their own sizes.
-  It takes effect at once, in a game too.
+  It changes the battle's panels alone: a window of settings over the
+  battle keeps its size either way. It takes effect at once, in a game too.
 - **Interface size**, Auto, 100%, 150%, 200%, 300% or 400%, Auto by
   default: how large Open Annihilation's own screens are drawn. These are
   the settings, their notices and questions, the Library, the key editor,
@@ -1143,8 +1144,7 @@ kept when you press OK.
   chips and the notices). It applies as you choose it, the open dialog
   with the rest; Cancel puts back the look the dialog opened with, and
   Restore defaults puts Modern back.
-  - **Modern**, "Open Annihilation's own screens in Barlow, a clear modern
-    face.": labels, values and buttons in Barlow SemiBold, hints and small
+  - **Modern**, "OA's screens in a clear modern type.": labels, values and buttons in Barlow SemiBold, hints and small
     text in Barlow Regular, and the tracked capitals of window titles and
     section headings in Barlow Condensed. A line in Greek or Cyrillic,
     which Barlow lacks, is drawn whole in DejaVu Sans, so a word never
@@ -1245,8 +1245,9 @@ skipped by Tab. Its reason is only written beside it.
   joining or leaving the battle room, a change of ready, side, colour,
   team, map or option, the countdown, and the host leaving. Your own
   changes are not spoken. It covers the battle room only.
-- **Speak the ticker**, Off or On, Off by default. The ticker repeats, so
-  it stays quiet until this is on.
+- **Speak the ticker**, Off or On, Off by default. On reads the news line
+  that runs across the screen aloud, which says the same things again and
+  again.
 - **Always show focus**, Off or On, Off by default. On, the focus ring is
   drawn on the first item when a screen opens.
 
@@ -1266,8 +1267,9 @@ off.
 - **Hold keys that latch** shows how many latchable actions the layout in
   use has turned on, of how many the game offers, as "2 of 7", and
   **Choose…**. Choose… opens the key editor on Latchable, over the
-  settings. Key layout's Edit keys… still opens the editor on All. Queue
-  and the status strip latch: tap on, tap off. A chip shows each one on.
+  settings. Key layout's Edit keys… still opens the editor on All. A key
+  that latches works as a switch: press once for on, again for off. A label
+  in the battle shows which are on.
 - **Sticky modifiers**, Off or On, Off by default. A tapped Shift, Ctrl or
   Alt holds for the next key or click. Tap twice to lock it.
 - **Hold to confirm**, Off or On, Off by default. Self-destruct, surrender
@@ -1287,9 +1289,9 @@ off.
   default. System uses the system's double-click time. Two presses this
   close are a double press, and two clicks a double click.
 - **Key repeat delay**, System, then 150 to 1000 ms in steps of 50, System
-  by default, and **Key repeat rate**, System, then 2 to 30 a second,
-  System by default. System uses the system's repeat. Together they say
-  how soon a held camera, speed or page key repeats, and how fast. They
+  by default: how long you hold a camera, speed or page key before it
+  repeats. **Key repeat rate**, System, then 2 to 30 a second, System by
+  default: how fast it then repeats. System uses the system's repeat. They
   reach a held focus key (Next button, Previous button, the focus arrows
   and the list keys) only on the multiplayer screens and in the lobby's
   consoles.
@@ -1302,7 +1304,8 @@ off.
   chat line over the battlefield and the latch chips stand where you put
   them; off, where the game puts them, and your places are kept.
 - **Overlay places**: whose places the overlays stand at, and
-  **Arrange…**, which can be pressed while Move overlays is on. It opens a
+  **Arrange…**, which can be pressed while Move overlays is on, and says
+  "Needs Move overlays" while it is off. It opens a
   picture of the match where you drag them on a grid; each window size
   keeps its own places ([Arrange overlays](controls.md#arrange-overlays)).
 
@@ -1398,9 +1401,9 @@ them.
 
 ## Downloads
 
-![The top of the Downloads section: Check for content updates at Automatically, Install ID On with its hint, and under that hint the line "Made at your first download".](images/settings/downloads-1.png)
+![The top of the Downloads section: Check for content updates at Automatically, Install ID On with its hint, and under that hint the line "Made at your first download.".](images/settings/downloads-1.png)
 
-![The end of the Downloads section: Install ID On with "Made at your first download", Downloaded files reading "Nothing kept" with Empty greyed, and Registries in the Library… with the line "Registries are in the Library."](images/settings/downloads-2.png)
+![The end of the Downloads section: Install ID On with "Made at your first download.", Downloaded files reading "Nothing kept" with Empty greyed, and Registries with the button Open the Library….](images/settings/downloads-2.png)
 
 Downloads says when Open Annihilation looks for new content, holds the
 install ID a registry asks for, and keeps the files downloads leave behind.
@@ -1421,7 +1424,7 @@ download sends and records.
   automated downloads, made at your first download from its registry.
   Turned off, you can browse the Library, but downloads from that registry
   are off; installed content keeps working. Before an ID is made, the
-  line under the hint says "Made at your first download". Once one exists,
+  line under the hint says "Made at your first download.". Once one exists,
   a row labelled **Your install ID** shows it in part, as
   "7f3a90d2 · · · c91e", or "Off" while the switch is off, and **Reset**
   replaces it with a new random one at once. Each registry that asks for
@@ -1442,10 +1445,9 @@ download sends and records.
 - **Downloaded files**: how much the download folder keeps for resuming and
   repairs, or "Nothing kept". **Empty** removes those files at once; it is
   greyed while nothing is kept, or while a download is using them.
-- **Registries in the Library…**, on the main menu only: opens the Library
-  on its Registries tab, where every registry is listed, switched, removed
-  or added. The line under it says "Registries are in the Library." During
-  a game the row is not listed. [The Registries tab](library.md#the-registries-tab)
+- **Registries**, on the main menu only: **Open the Library…** opens the
+  Library on its Registries tab, where every registry is listed, switched,
+  removed or added. During a game the row is not listed. [The Registries tab](library.md#the-registries-tab)
   and [Registries](downloads.md#registries) explain adding one, mirrors and
   what "not reviewed" means.
 
@@ -1564,9 +1566,9 @@ asked, and a needed install ID that stays off stops the download with
 ![The top of Game Content: the copy in Documents, then Total Annihilation, Core Contingency and Battle Tactics, each "All files match", and the top of Total Annihilation Music.](images/settings/game-content.png)
 
 Game Content lists each base game and expansion, its size, and what the
-last check said. A bundle that is not in the copy says "Installed" when the
-game plays it from the folder it was installed in, as the Library does, and
-"not added" when it is in neither. A bundle whose files differ is marked.
+last check said. A bundle that is not in the copy says "Installed · not
+checked" when the game plays it from the folder it was installed in, and
+"Not added" when it is in neither. A bundle whose files differ is marked.
 
 **Game folder**, the first row, names the folder the game you are playing
 reads its files from. That is OA's own copy, in Documents › Open
@@ -1575,7 +1577,9 @@ folder you chose, whose files OA plays where they are and does not change.
 The buttons under the list act on OA's own copy:
 
 - **Check the files**: **Check again** reads the copy on its own and the row shows "Checking…
-  N%" until the result replaces it. The dialog stays open and keeps drawing.
+  N%" until the result replaces it. The line under the button then says what
+  the check found. A game that plays from its own folder has no copy to
+  check, and the line says so. The dialog stays open and keeps drawing.
   The result is the one the presence record and the Boneyards entry read
   until the next start.
 - Each stray archive the check found, a `.hpi`, `.ufo`, `.ccx` or `.gp3`
@@ -1778,11 +1782,11 @@ The Developer section sits at the foot of the column, under the divider.
 Under them the section lists every standard hack, grouped by area, with a
 switch for each and a control for each of its values. A retired hack, one
 Open Annihilation no longer offers, is not listed, and a change to one kept
-from an earlier build is left out. **Show Active Only**
+from an earlier build is left out. **Show active only**
 shows only the hacks that are on, and **Restore profile values** clears
 every change. Developer Mode keeps its changes for each mod apart. Restore
 defaults turns it off but keeps the changes. The whole section scrolls as
-one: the five rows, then the list, then Show Active Only and Restore
+one: the five rows, then the list, then Show active only and Restore
 profile values, and the arrow keys walk from the rows into the list and on
 to those two.
 

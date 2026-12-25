@@ -259,6 +259,8 @@ def edited_keys(command):
 
     with tempfile.TemporaryDirectory() as folder:
         name = "stop on J from a battle's editor"
+        # Without the way to the Library, Edit keys lies higher on the card.
+        edit[0] = click(497, 176)
         report = play(command, name, [letter("s"), F1, click(76, 278), *edit, ESCAPE, *presses],
                       profile_home=folder, extra=["--user-folder", folder],
                       ordered=["Key command at tick ", *opened, "F2Menu closed at tick ",

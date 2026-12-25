@@ -12,9 +12,9 @@ The hooks, the rows and the buttons a menu wears (`SwitchHooks`,
 
 ## The pages
 
-`oa/ui/settings/pages.hpp` makes the three pages Kingdoms adds to the engine's
-own [settings dialog](../engine-settings/README.md#the-dialog): Games, Mods and
-Common Tweaks (`KingdomsPages`). The game hands them to the layer
+`oa/ui/settings/pages.hpp` makes the two pages Kingdoms adds to the engine's
+own [settings dialog](../engine-settings/README.md#the-dialog): Games and
+Mods (`KingdomsPages`). The game hands them to the layer
 (`GameSurface::registered_pages`). Every row has a name and a hint, as the
 engine's own rows do, and a row that does something has a button; a folder is
 a row's hint, never its name. What System already opens (Saves, Screenshots

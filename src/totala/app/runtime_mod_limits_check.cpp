@@ -59,8 +59,8 @@ void Runtime::check_mod_limits() {
             count_text(limits.weapon_types, limits.mod, limits.loaded_weapon_types);
         const std::string sides = count_text(limits.sides, limits.mod, limits.loaded_sides);
         const std::vector<settings::LayoutPart> parts = settings::dialog_layout(dialog);
-        require(shows_text(parts, "Weapon types"), "Weapon types is not shown");
-        require(shows_text(parts, "Sides"), "Sides is not shown");
+        require(shows_text(parts, "Weapon types at most"), "Weapon types is not shown");
+        require(shows_text(parts, "Sides at most"), "Sides is not shown");
         require(shows_text(parts, weapons), "weapon types show " + weapons + " nowhere");
         require(shows_text(parts, sides), "sides show " + sides + " nowhere");
         require(

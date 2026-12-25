@@ -76,8 +76,8 @@ struct Expected {
 constexpr std::array<Expected, 174> kExpected{{
     {Setting::path_search, RowKind::slider, "Pathfinding cycles", 1, 1, 8, 0, 0, false, Lock::in_game, &Locks::path_search},
     {Setting::wheel_zoom, RowKind::toggle, "Mouse wheel zoom", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::max_zoom_out, RowKind::choice, "Maximum zoom out", 1, 1, 7, 200, 0, false, Lock::none, nullptr},
-    {Setting::max_zoom_in, RowKind::choice, "Maximum zoom in", 1, 1, 4, 200, 0, false, Lock::none, nullptr},
+    {Setting::max_zoom_out, RowKind::choice, "Maximum zoom out", 1, 1, 7, 248, 0, false, Lock::none, nullptr},
+    {Setting::max_zoom_in, RowKind::choice, "Maximum zoom in", 1, 1, 4, 248, 0, false, Lock::none, nullptr},
     {Setting::view_past_map_edge, RowKind::levels, "View past the map's edge", 1, 1, 3, 34, 3, false, Lock::none, nullptr},
     {Setting::middle_click_pan, RowKind::toggle, "Middle-click pans", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::escape_opens_menu, RowKind::toggle, "Escape opens the game menu", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
@@ -88,7 +88,7 @@ constexpr std::array<Expected, 174> kExpected{{
     {Setting::max_frame_rate, RowKind::slider, "Maximum frame rate", 1, 2, 19, 0, 0, false, Lock::none, &Locks::max_frame_rate},
     {Setting::anti_aliasing, RowKind::levels, "Enhanced anti-aliasing", 1, 1, 5, 23, 5, false, Lock::none, nullptr},
     {Setting::screen_size, RowKind::slider, "Screen size", 1, 1, 5, 0, 0, false, Lock::none, nullptr},
-    {Setting::developer_mode, RowKind::toggle, "Enable Developer Mode", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::developer_mode, RowKind::toggle, "Enable developer mode", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::frame_stats, RowKind::toggle, "Show performance statistics", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::renderer, RowKind::levels, "Renderer", 2, 2, 3, 76, 3, true, Lock::none, &Locks::renderer},
     {Setting::vertical_sync, RowKind::toggle, "Vertical sync", 1, 1, 0, 0, 0, false, Lock::none, &Locks::vertical_sync},
@@ -97,7 +97,7 @@ constexpr std::array<Expected, 174> kExpected{{
     {Setting::text_outline, RowKind::toggle, "Font outline", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::text_shadow, RowKind::toggle, "Font shadow", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::text_background, RowKind::toggle, "Game text background", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::unicode_chat, RowKind::toggle, "Enable Unicode Multiplayer Chat", 1, 1, 0, 0, 0, false, Lock::none, &Locks::unicode_chat},
+    {Setting::unicode_chat, RowKind::toggle, "Enable Unicode multiplayer chat", 1, 1, 0, 0, 0, false, Lock::none, &Locks::unicode_chat},
     {Setting::text_size, RowKind::slider, "Text size", 1, 1, 26, 0, 0, false, Lock::none, &Locks::text_size},
     {Setting::touch_drag, RowKind::levels, "One-finger drag", 1, 1, 3, 59, 3, false, Lock::none, nullptr},
     {Setting::touch_hold_delay, RowKind::slider, "Hold delay", 1, 1, 10, 0, 0, false, Lock::none, nullptr},
@@ -140,14 +140,14 @@ constexpr std::array<Expected, 174> kExpected{{
     {Setting::menu_scaling, RowKind::levels, "Menu scaling", 1, 1, 3, 71, 3, false, Lock::none, nullptr},
     {Setting::native_density, RowKind::toggle, "Native pixel density", 1, 1, 0, 0, 0, false, Lock::none, &Locks::native_density},
     {Setting::explosion_flash, RowKind::levels, "Explosion flash", 1, 1, 3, 50, 3, false, Lock::none, nullptr},
-    {Setting::zoomed_out_units, RowKind::levels, "Zoomed out units", 1, 1, 3, 56, 2, false, Lock::none, nullptr},
+    {Setting::zoomed_out_units, RowKind::levels, "Zoomed out units", 2, 2, 3, 56, 2, false, Lock::none, nullptr},
     {Setting::zoomed_out_after, RowKind::choice, "After zoom", 1, 1, 10, 200, 0, false, Lock::none, &Locks::zoomed_out_after},
     {Setting::window_frame, RowKind::levels, "Window frame", 1, 1, 2, 85, 2, false, Lock::none, nullptr},
     {Setting::hud_scaling, RowKind::toggle, "HUD scaling", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::interface_size, RowKind::choice, "Interface size", 1, 1, 5, 200, 0, false, Lock::none, nullptr},
-    {Setting::more_in_library, RowKind::link, "", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::more_in_library, RowKind::value_and_button, "More languages", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::kit_gallery, RowKind::value_and_button, "UI kit gallery", 2, 2, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::file_type_registration, RowKind::text, "File Type Registration", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::file_type_registration, RowKind::text, "File type registration", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::file_type_oamod, RowKind::toggle, "Mod packages (.oamod)", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::file_type_oamap, RowKind::toggle, "Map packs (.oamap)", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::file_type_oalang, RowKind::toggle, "Language packs (.oalang)", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
@@ -163,25 +163,25 @@ constexpr std::array<Expected, 174> kExpected{{
 #endif
     {Setting::skirmish_players, RowKind::slider, "Skirmish players", 1, 1, 9, 0, 0, false, Lock::in_game, &Locks::skirmish_players},
     {Setting::smooth_motion, RowKind::toggle, "Smooth motion", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::weapon_lighting, RowKind::slider, "Coloured weapon lighting", 0, 0, 21, 0, 0, false, Lock::none, nullptr},
-    {Setting::nanolathe_lighting, RowKind::slider, "Nanolathe glow", 0, 0, 21, 0, 0, false, Lock::none, nullptr},
-    {Setting::wreck_glow, RowKind::slider, "Wreck glow", 0, 0, 21, 0, 0, false, Lock::none, nullptr},
-    {Setting::heat_distortion, RowKind::slider, "Heat distortion", 0, 0, 21, 0, 0, false, Lock::none, nullptr},
-    {Setting::water_ripples, RowKind::slider, "Water ripples", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
-    {Setting::coastal_waves, RowKind::slider, "Coastal waves", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
-    {Setting::underwater_shimmer, RowKind::slider, "Underwater shimmer", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
-    {Setting::naval_reflections, RowKind::slider, "Naval reflections", 0, 0, 21, 0, 0, false, Lock::none, &Locks::water_effects},
+    {Setting::weapon_lighting, RowKind::slider, "Coloured weapon lighting", 1, 1, 21, 0, 0, false, Lock::none, nullptr},
+    {Setting::nanolathe_lighting, RowKind::slider, "Nanolathe glow", 1, 1, 21, 0, 0, false, Lock::none, nullptr},
+    {Setting::wreck_glow, RowKind::slider, "Wreck glow", 1, 1, 21, 0, 0, false, Lock::none, nullptr},
+    {Setting::heat_distortion, RowKind::slider, "Heat distortion", 1, 1, 21, 0, 0, false, Lock::none, nullptr},
+    {Setting::water_ripples, RowKind::slider, "Water ripples", 1, 1, 21, 0, 0, false, Lock::none, &Locks::water_effects},
+    {Setting::coastal_waves, RowKind::slider, "Coastal waves", 1, 1, 21, 0, 0, false, Lock::none, &Locks::water_effects},
+    {Setting::underwater_shimmer, RowKind::slider, "Underwater shimmer", 1, 1, 21, 0, 0, false, Lock::none, &Locks::water_effects},
+    {Setting::naval_reflections, RowKind::slider, "Naval reflections", 1, 1, 21, 0, 0, false, Lock::none, &Locks::water_effects},
     {Setting::allow_full_3d, RowKind::toggle, "3D camera", 1, 1, 0, 0, 0, false, Lock::none, &Locks::camera_3d},
     {Setting::unlocked_camera, RowKind::toggle, "Unlocked camera", 1, 1, 0, 0, 0, false, Lock::none, &Locks::unlocked_camera},
     {Setting::welcome_setup, RowKind::value_and_button, "Welcome setup", 2, 2, 0, 0, 0, false, Lock::main_menu, &Locks::welcome_setup},
-    {Setting::fog_of_war, RowKind::levels, "Fog of War", 1, 1, 2, 56, 2, false, Lock::none, nullptr},
+    {Setting::fog_of_war, RowKind::levels, "Fog of war", 1, 1, 2, 56, 2, false, Lock::none, nullptr},
     {Setting::lighter_far_units, RowKind::toggle, "Lighter far units", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::new_unit_shadows, RowKind::toggle, "New unit shadows", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::mod_limits_heading, RowKind::text, "Set by the mod", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::weapon_types, RowKind::text, "Weapon types", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::sides, RowKind::text, "Sides", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::mod_limits_heading, RowKind::heading, "SET BY THE MOD", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::weapon_types, RowKind::text, "Weapon types at most", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::sides, RowKind::text, "Sides at most", 0, 0, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::key_layout, RowKind::value_and_button, "Key layout", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::key_layout_for_mod, RowKind::choice, "Key layout with {mod}", 1, 1, 1, 200, 0, false, Lock::none, nullptr},
+    {Setting::key_layout_for_mod, RowKind::choice, "Key layout with {mod}", 1, 1, 1, 248, 0, false, Lock::none, nullptr},
     {Setting::show_keys_on_buttons, RowKind::toggle, "Show keys on buttons", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::latching, RowKind::value_and_button, "Hold keys that latch", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::sticky_modifiers, RowKind::toggle, "Sticky modifiers", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
@@ -197,7 +197,7 @@ constexpr std::array<Expected, 174> kExpected{{
     {Setting::drag_threshold, RowKind::slider, "Drag threshold", 1, 1, 9, 0, 0, false, Lock::none, nullptr},
     {Setting::edge_scroll, RowKind::toggle, "Edge scrolling", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::move_overlays, RowKind::toggle, "Move overlays", 2, 2, 0, 0, 0, false, Lock::none, nullptr},
-    {Setting::arrange_overlays, RowKind::value_and_button, "Overlay places", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
+    {Setting::arrange_overlays, RowKind::value_and_button, "Overlay places", 1, 1, 0, 0, 0, false, Lock::none, &Locks::arrange_overlays},
     {Setting::window_size, RowKind::choice, "Window size", 1, 1, 4, 200, 0, false, Lock::none, nullptr},
     {Setting::reset_window_positions, RowKind::value_and_button, "Reset window positions", 1, 1, 0, 0, 0, false, Lock::none, nullptr},
     {Setting::group_keys_centre, RowKind::choice, "Group keys centre the view", 1, 1, 3, 248, 0, false, Lock::none, nullptr},
@@ -261,7 +261,7 @@ static_assert(
 );
 
 /// Every field of the dialog's locks that locks a row.
-constexpr std::array<Lock Locks::*, 22> kLockFields{
+constexpr std::array<Lock Locks::*, 23> kLockFields{
     &Locks::path_search,     &Locks::unit_limit,       &Locks::skirmish_players,
     &Locks::max_frame_rate,  &Locks::renderer,         &Locks::vertical_sync,
     &Locks::mex_snap,        &Locks::wreck_snap,       &Locks::text_size,
@@ -269,7 +269,7 @@ constexpr std::array<Lock Locks::*, 22> kLockFields{
     &Locks::native_density,  &Locks::zoomed_out_after, &Locks::edge_stickiness,
     &Locks::unlocked_camera, &Locks::water_effects,    &Locks::enhanced_mode,
     &Locks::welcome_setup,   &Locks::shape_cues,       &Locks::graphics_card,
-    &Locks::camera_3d,
+    &Locks::camera_3d,       &Locks::arrange_overlays,
 };
 
 /// Returns a dialog of the engine's settings opened over the defaults.
@@ -859,7 +859,7 @@ void tab_follows_the_dialogs_focus_order() {
     );
     // Developer with its first area open: the section list, then its rows,
     // Performance graph's strip, UI kit gallery's SHOW and Update channel
-    // last of them, its list's headers, Show Active Only and Restore profile
+    // last of them, its list's headers, Show active only and Restore profile
     // values, then the footer and the close mark.
     settings::Dialog developer = controls;
     developer.page = settings::Page::developer;

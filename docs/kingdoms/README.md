@@ -28,9 +28,9 @@ The main menu opens the installed screens.
   Your network games are recorded, and **Recordings** there plays them
   back ([recordings](recordings.md)).
 - **Settings**, the gear, has the settings both games share, Controls,
-  Language and Graphics among them, then Games, Mods and Common Tweaks for
+  Language and Graphics among them, then Games and Mods for
   Kingdoms. **Edit keys…** on Controls changes the keys for both games, and
-  **Kingdoms key bindings** on Common Tweaks changes Kingdoms' own key
+  **Kingdoms key bindings** on Games changes Kingdoms' own key
   table ([Settings in Kingdoms](../settings.md#settings-in-kingdoms)).
   **Atlas of Darien** is on Games ([the Atlas](atlas.md)).
 - The **Library**, the button beside the gear, gets mods, mutators, brains,

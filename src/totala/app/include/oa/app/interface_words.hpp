@@ -225,8 +225,6 @@ inline constexpr std::string_view interface_words[] = {
     "Downloads are off for {registry}.",
     "Drag an overlay where it suits you. Each screen size keeps its own places.",
     "Edit keys…",
-    "Enable Developer Mode",
-    "Enable Unicode Multiplayer Chat",
     "English",
     "Enhanced anti-aliasing",
     "Esc leaves",
@@ -235,7 +233,6 @@ inline constexpr std::string_view interface_words[] = {
     "FOLDER IN USE",
     "FOLLOW",
     "FORCE",
-    "File Type Registration",
     "File types",
     "Files that differ:",
     "Font outline",
@@ -780,6 +777,8 @@ inline constexpr std::string_view interface_words[] = {
     "Paused at tick {tick}: seat {seat} stopped: {message}",
     "{file} at line {line} is not one of this brain's files",
     "Brain Lab could not start: {reason}",
+    "Checked. Every file OA copied is right.",
+    "Checked. Some files differ; copy them again.",
     "{file} cannot be read",
     "{file} is longer than {size} KiB",
     "{file}: {reason}",
@@ -827,6 +826,12 @@ inline constexpr std::string_view interface_words[] = {
     "Choose the folder that holds Kingdoms or its installer",
     "Choose a playable Total Annihilation installation.",
     "Choose a Kingdoms installation with a readable data.hpi.",
+    "Enable Unicode multiplayer chat",
+    "Enable developer mode",
+    "File type registration",
+    "Installed · not checked",
+    "Not added",
+    "OA has no copy of its own to check. The game plays from its own folder.",
 };
 
 } // namespace oa::app

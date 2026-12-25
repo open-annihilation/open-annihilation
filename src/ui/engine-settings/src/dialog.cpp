@@ -925,6 +925,9 @@ Locks shown_locks(const Dialog& dialog) noexcept {
     // and Free never holds it.
     if (locks.edge_stickiness == Lock::none && dialog.chosen.window_edge != WindowEdge::sticky)
         locks.edge_stickiness = Lock::needs_sticky;
+    // The places are the player's to arrange only while the overlays move.
+    if (locks.arrange_overlays == Lock::none && !dialog.chosen.move_overlays)
+        locks.arrange_overlays = Lock::needs_move_overlays;
     // Achromatopsia keeps a shape with every colour. The switch stays on.
     if (locks.shape_cues == Lock::none &&
         dialog.chosen.colour_vision == ColourVision::achromatopsia)
@@ -1072,6 +1075,15 @@ ScrolledRows open_rows(
         &sized,
         regular_width
     );
+    // A registered page's rows are its own (registered_content); what scrolls
+    // them is every section's.
+    if (dialog.page == Page::registered) {
+        const RegisteredContent content = registered_content(dialog, &sized);
+        open.scroll = content.offset;
+        open.limit = content.scroll.limit;
+        open.content_height = content.scroll.content_height;
+        return open;
+    }
     if (developer_page(dialog)) {
         int32_t switch_columns = 0;
         if (small_width != nullptr && !estimated_measure(*small_width)) {
@@ -1553,6 +1565,8 @@ std::string_view lock_text(Lock lock) noexcept {
         return "Needs Dots";
     case Lock::needs_sticky:
         return "Needs Sticky";
+    case Lock::needs_move_overlays:
+        return "Needs Move overlays";
     case Lock::needs_3d_renderer:
         return "Needs Full 3D";
     case Lock::needs_full_3d:
@@ -1727,7 +1741,7 @@ DialogAction show_row(Dialog& dialog, layout::ScrolledRows& open, int32_t contro
         dialog.scroll[static_cast<std::size_t>(Page::registered)] = next;
         return next == content.offset ? DialogAction::none : DialogAction::redraw;
     }
-    // On Developer a row, a row of its list, Show Active Only and Restore
+    // On Developer a row, a row of its list, Show active only and Restore
     // profile values each scroll the least that shows them whole, the line
     // over a row included.
     if (layout::developer_page(dialog)) {
@@ -2384,6 +2398,9 @@ DialogAction cancel(Dialog& dialog) noexcept {
 /// @param page the section
 /// @return DialogAction::redraw
 DialogAction show_page(Dialog& dialog, Page page) noexcept {
+    // A section opens at its top, wherever it was last left.
+    if (page != dialog.page)
+        dialog.scroll[layout::scroll_index(page)] = 0;
     dialog.open_list = no_control;
     dialog.list_pressed = -1;
     dialog.page = page;
@@ -2412,8 +2429,8 @@ DialogAction open_folder(Dialog& dialog, FolderButton button) noexcept {
 }
 
 /// Takes what a row's button asks for: MANAGE… the Game files screen, a
-/// button of Your files its folder, MORE IN THE LIBRARY… the Library's
-/// Languages, REGISTRIES IN THE LIBRARY… the Library's Registries, SHOW
+/// button of Your files its folder, More languages the Library's
+/// Languages, Registries the Library's Registries, SHOW
 /// the UI kit gallery, SHOW AGAIN the welcome setup at the next main menu.
 ///
 /// @param[in,out] dialog the dialog
@@ -2429,7 +2446,7 @@ DialogAction row_action(Dialog& dialog, kit::ActionId action) noexcept {
             (layout::open_library_action < layout::first_folder_action ||
              layout::open_library_action >=
                  layout::first_folder_action + static_cast<kit::ActionId>(folder_button_count)),
-        "MORE IN THE LIBRARY… asks for an action no other row's button asks for"
+        "More languages asks for an action no other row's button asks for"
     );
     static_assert(
         layout::show_gallery_action != downloads::reset_install_id_action &&
@@ -4178,7 +4195,7 @@ std::vector<LayoutPart> dialog_layout(const Dialog& dialog, const DialogFonts* f
             if (item >= static_cast<int32_t>(list->choices))
                 break;
             const layout::SourceRect box =
-                layout::choice_item(list->rect, shown, layout::sizes_of(dialog));
+                layout::choice_item(list->rect, shown, list->choices, layout::sizes_of(dialog));
             if (list->registered != nullptr) {
                 parts.push_back(
                     LayoutPart{

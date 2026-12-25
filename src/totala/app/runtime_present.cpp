@@ -1403,8 +1403,11 @@ void Runtime::present_software_cursor(bool match_layers) {
     };
 
     // Cursor size draws the sprite that many times larger, its hot spot
-    // still on the pointer's point.
-    const int32_t size_percent = cursor_size_percent();
+    // still on the pointer's point. Over a window of the OA layer in a match
+    // it is at least as large as that window is drawn.
+    const int32_t size_percent = std::max(
+        cursor_size_percent(), screen_ == Screen::match ? oa_layer().modal_scale_percent(true) : 100
+    );
     const bool enlarged = size_percent > 100;
     const float size = static_cast<float>(size_percent) / 100.0F;
     // Above an OA screen the cursor is stamped into a texture the size of

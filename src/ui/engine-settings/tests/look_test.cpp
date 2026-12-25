@@ -272,7 +272,7 @@ void a_phones_dialog_fills_its_room_with_controls_a_finger_can_touch() {
     const std::size_t count = geometry::choice_count(dialog, Setting::language);
     const auto menu = geometry::choice_list(language.control_area, count, sized);
     OA_CHECK(menu.y >= 0 && menu.y + menu.height <= room.y);
-    OA_CHECK(geometry::choice_item(menu, 0, sized).height >= kit::touch_target);
+    OA_CHECK(geometry::choice_item(menu, 0, count, sized).height >= kit::touch_target);
 }
 
 void developer_scrolls_as_one_list() {

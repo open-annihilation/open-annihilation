@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What Settings' Game Content says of a bundle the player's copy does not
-// hold: "Installed" when the game plays it from the folder it was found in, as
-// the Library says, and "not added" when no folder has it. The page also names
+// hold: "Installed · not checked" when the game plays it from the folder it was
+// found in, and "Not added" when no folder has it. The page also names
 // the folder the game in play reads, the demo's while the demo is played.
 #include "game_content_rows.hpp"
 #include "startup_stand_ins.hpp"
@@ -119,26 +119,26 @@ void a_bundle_the_game_plays_is_installed() {
     for (const fs::path& player : {fs::path{}, root / "player"}) {
         const auto content = managed_content_of(GameId::kingdoms, player, options);
         found.kingdoms.clear();
-        OA_CHECK(said(kingdoms, content) == "not added");
-        OA_CHECK(said(plague, content) == "not added");
+        OA_CHECK(said(kingdoms, content) == "Not added");
+        OA_CHECK(said(plague, content) == "Not added");
         found.kingdoms = root / "base";
-        OA_CHECK(said(kingdoms, content) == "Installed");
-        OA_CHECK(said(plague, content) == "not added");
+        OA_CHECK(said(kingdoms, content) == "Installed · not checked");
+        OA_CHECK(said(plague, content) == "Not added");
         for (const char* folder : {"beside", "below"}) {
             found.kingdoms = root / folder;
-            OA_CHECK(said(kingdoms, content) == "Installed");
-            OA_CHECK(said(plague, content) == "Installed");
+            OA_CHECK(said(kingdoms, content) == "Installed · not checked");
+            OA_CHECK(said(plague, content) == "Installed · not checked");
         }
         // Total Annihilation's page answers for each game by itself.
         const auto every = managed_content(player, options);
-        OA_CHECK(said(kingdoms, every) == "Installed");
-        OA_CHECK(said("totala", every) == "not added");
+        OA_CHECK(said(kingdoms, every) == "Installed · not checked");
+        OA_CHECK(said("totala", every) == "Not added");
     }
     // Without a shell there is only the copy to go by.
     oa::ui::game_switch::set_switch_hooks({});
     OA_CHECK(
         said(kingdoms, managed_content_of(GameId::kingdoms, root / "player", options)) ==
-        "not added"
+        "Not added"
     );
     fs::remove_all(root);
 }
@@ -217,9 +217,48 @@ void the_copy_names_the_place_it_opens() {
     OA_CHECK(rows[1].bar_done == 313 && rows[1].bar_whole == 1000);
 }
 
+/// Check again says beside its button what it found, at once where there is no
+/// copy to read, and a check nobody asked for says nothing there.
+void check_again_says_what_it_found() {
+    const fs::path root = oa::test::make_scratch_directory("game-content-check-again");
+    fs::create_directories(root / "player");
+    const Options options;
+    Found found;
+    bind(found);
+    settings::Dialog without;
+    const auto none = managed_content(fs::path{}, options);
+    fill_game_content(without, none);
+    OA_CHECK(without.game_content_result.empty());
+    take_game_content_request(without, settings::DialogAction::check_content, nullptr, none);
+    OA_CHECK(without.game_content_result.starts_with("OA has no copy of its own to check."));
+
+    settings::Dialog dialog;
+    const auto content = managed_content(root / "player", options);
+    fill_game_content(dialog, content);
+    const auto checked = [&dialog] {
+        std::optional<ContentCheck> check;
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds{20};
+        while (!check && std::chrono::steady_clock::now() < until) {
+            (void)refresh_game_content_rows(dialog, check);
+            std::this_thread::sleep_for(std::chrono::milliseconds{2});
+        }
+        OA_CHECK(check.has_value());
+    };
+    checked();
+    OA_CHECK(dialog.game_content_result.empty());
+    take_game_content_request(dialog, settings::DialogAction::check_content, nullptr, content);
+    OA_CHECK(dialog.game_content_result.empty());
+    checked();
+    OA_CHECK(!dialog.game_content_result.empty());
+    finish_game_content();
+    oa::ui::game_switch::set_switch_hooks({});
+    fs::remove_all(root);
+}
+
 } // namespace
 
 int main() {
+    check_again_says_what_it_found();
     the_copy_names_the_place_it_opens();
     a_bundle_the_game_plays_is_installed();
     the_page_names_the_folder_in_play();

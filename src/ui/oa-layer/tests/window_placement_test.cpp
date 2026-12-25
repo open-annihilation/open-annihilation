@@ -374,13 +374,17 @@ void the_match_measures_the_whole_window() {
     const auto held =
         places::match_window(layout::make_match_layout(800, 600), 0, WindowSize::large, false);
     OA_CHECK(held.size_class == kit::SizeClass::regular);
-    // HUD scaling Off caps the scale at the side column's 1x.
+    // HUD scaling Off keeps the side column at 1x and leaves the window as
+    // it is with the switch On.
     const layout::MatchLayout unscaled = layout::make_match_layout(1920, 1080, 1.0);
     const auto off = places::match_window(
         unscaled, kit::auto_with_fraction_percent, WindowSize::automatic, false
     );
-    OA_CHECK(off.scale_percent == 100 && off.size_class == kit::SizeClass::large);
-    OA_CHECK(rect_is(off.shown, 480, 240, 960, 600));
+    const auto on = places::match_window(
+        full_hd, kit::auto_with_fraction_percent, WindowSize::automatic, false
+    );
+    OA_CHECK(off.scale_percent == 150 && off.size_class == kit::SizeClass::large);
+    OA_CHECK(rect_is(off.shown, on.shown.x, on.shown.y, on.shown.width, on.shown.height));
     // A MacBook's full screen at two pixels a point: 3x, held to the side
     // column's 2x, leaves 1512 by 982 points.
     layout::MatchLayout macbook = layout::make_match_layout(3024, 1964);

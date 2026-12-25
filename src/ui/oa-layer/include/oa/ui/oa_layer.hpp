@@ -1118,6 +1118,14 @@ class OaLayer {
     /// @return true while a modal screen shows there
     [[nodiscard]] bool modal_shown(bool match) const;
 
+    /// Returns the scale the modal screen on top is drawn at, so that the
+    /// pointer over it can be as large as what it points at.
+    ///
+    /// @param match true for a match, false for the front end
+    /// @return the scale, in percent; 100 where no modal screen shows, and for
+    ///     one drawn at its own size
+    [[nodiscard]] int32_t modal_scale_percent(bool match) const;
+
     /// Tells whether the pointer at a point is over the layer, so that it
     /// shows the arrow rather than the cursor of what lies under the layer
     /// (Runtime::shown_match_cursor): anywhere while a modal screen shows;

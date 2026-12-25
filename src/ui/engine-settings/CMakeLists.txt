@@ -92,6 +92,13 @@ if(BUILD_TESTING)
   target_include_directories(oa-ui-engine-settings-look-test PRIVATE src)
   add_test(NAME ui-engine-settings-look COMMAND oa-ui-engine-settings-look-test)
 
+  # What the rows tell a player, in plain words, and how the rows hold still.
+  add_executable(oa-ui-engine-settings-plain-words-test tests/plain_words_test.cpp)
+  target_link_libraries(oa-ui-engine-settings-plain-words-test PRIVATE oa-ui-engine-settings
+    oa-test-support oa-options)
+  target_include_directories(oa-ui-engine-settings-plain-words-test PRIVATE src)
+  add_test(NAME ui-engine-settings-plain-words COMMAND oa-ui-engine-settings-plain-words-test)
+
   # Downloads: the section list, the check, install IDs and the downloaded files.
   add_executable(oa-ui-engine-settings-downloads-test tests/downloads_page_test.cpp)
   target_link_libraries(oa-ui-engine-settings-downloads-test PRIVATE oa-ui-engine-settings

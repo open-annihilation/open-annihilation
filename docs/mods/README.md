@@ -458,7 +458,7 @@ it each hack with its title and an Off/On switch, areas and hacks
 alphabetically by title. Opened, a hack shows its id, its summary, "Applies
 at next match" for a sim hack, and a control for each parameter that fits
 its type, bounds and unit: a switch, a slider of numbers, of values or of a
-list's items, or a switch for each value of a set. **Show Active Only
+list's items, or a switch for each value of a set. **Show active only
 (X/Y)**, under the list, shows only the hacks that are on: X is how many
 are on as the section shows them, Y every standard hack. **Restore profile
 values** clears every change. A retired hack is not a standard hack: the

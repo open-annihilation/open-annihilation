@@ -1590,10 +1590,9 @@ settings::Dialog& OaLayer::make_settings_dialog(settings::DialogKind kind) {
         dialog.offered_renderers = std::move(facts.offered_renderers);
     if (engine_.fill_settings != nullptr)
         engine_.fill_settings(engine_.context, dialog);
-    // On the main menu Language links to the Library, which opens over the
-    // dialog; in a match only where the Library opens at every tab there.
-    const auto* library = static_cast<const LibraryHost*>(engine_.library_host);
-    dialog.library_link = on_main_menu || (library != nullptr && library->match_tabs);
+    // On the main menu the dialog links to the Library, which opens over it.
+    // No game's dialog does during a match.
+    dialog.library_link = on_main_menu;
     // Developer Mode opens as it was left: its open areas and hacks and its filter.
     if (opening.developer) {
         dialog.developer.areas_open = opening.developer->areas_open;
@@ -1757,7 +1756,7 @@ bool OaLayer::take_settings_action(settings::DialogAction action) {
         std::ignore = open_arrange_overlays();
         return false;
     case settings::DialogAction::open_library:
-        // MORE IN THE LIBRARY…: the Library opens over the dialog, which
+        // More languages: the Library opens over the dialog, which
         // stays open under it; where the Library is under the dialog
         // already, the dialog closes back to it.
         open_library(library_tab_of(dialog->library_tab));
@@ -3302,6 +3301,13 @@ bool OaLayer::shows(bool match) const {
 bool OaLayer::modal_shown(bool match) const {
     const LayerView seen = view();
     return seen.match == match && top_modal(seen) != nullptr;
+}
+
+int32_t OaLayer::modal_scale_percent(bool match) const {
+    const LayerView seen = view();
+    const LayerScreen* shown = seen.match == match ? top_modal(seen) : nullptr;
+    const int32_t scale = shown != nullptr ? shown_placement(*shown, seen).scale_percent : 0;
+    return scale > 0 ? scale : 100;
 }
 
 bool OaLayer::covers_pointer(float x, float y) const {

@@ -299,7 +299,7 @@ Off, and while Automatic finds no reader running.
 | --- | --- | --- |
 | Speak chat | All | All speaks chat lines, whispers, pages and someone joining or leaving a chat room, in the lobby and in a battle room or a match. Pages only speaks pages, the short messages one player sends another, and leaves the rest quiet. Off speaks none of them. A burst of lines is spoken as one count, "5 new lines in Main". Your own lines are not spoken, and neither is a player you have muted. |
 | Speak lobby changes | On | The battle room only: a player joining or leaving, a change of ready, side, colour, team, map or option, the countdown, and the host leaving. Your own changes are not spoken. It does not cover the lobby's consoles. |
-| Speak the ticker | Off | The ticker repeats, so it stays quiet until this is on. |
+| Speak the ticker | Off | The news line that runs across the screen. It says the same things again and again, so it stays quiet until this is on. |
 
 These are spoken whenever a reader or the fallback voice is in use. They
 have no row of their own:

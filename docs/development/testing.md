@@ -1670,7 +1670,7 @@ it Off: Compact at 1x at 640x480 and Large at 1x on the others, clear of the
 side column, and the wheel scrolls a section only where it is taller than
 its view. It reads the step Page Up and Page Down take from the dialog
 (`dialog_page_step`, 184 points at Compact). At Compact, Developer scrolls
-as one: its walk pages down past its rows and its list to Show Active Only
+as one: its walk pages down past its rows and its list to Show active only
 and Restore profile values, and scrolls back up before it presses Enable
 Developer Mode. The OA layer's own steps in the same check move Settings by
 its title (it keeps its place, a double-click centres it, Alt and the

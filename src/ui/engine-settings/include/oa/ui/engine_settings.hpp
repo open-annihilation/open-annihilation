@@ -2744,6 +2744,8 @@ enum class Lock : uint8_t {
     needs_dots,
     /// Window edge is Capture or Free: only a sticky edge has a firmness.
     needs_sticky,
+    /// Move overlays is off: the overlays lie where the game puts them.
+    needs_move_overlays,
     /// The welcome setup is walked through again only from the main menu.
     main_menu,
     /// The renderer chosen cannot use it: only one that draws the
@@ -2825,6 +2827,9 @@ struct Locks {
     /// Edge stickiness: the dialog itself locks it needs_sticky while it
     /// shows Window edge Capture or Free.
     Lock edge_stickiness{};
+    /// Overlay places: the dialog itself locks it needs_move_overlays while
+    /// it shows Move overlays Off.
+    Lock arrange_overlays{};
     /// Welcome setup: locked while a game is running. SHOW AGAIN is chosen
     /// from the main menu.
     Lock welcome_setup{};

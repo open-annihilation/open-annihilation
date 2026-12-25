@@ -13,7 +13,7 @@
 // GET and CANCEL reach the feed, OPEN FOLDER and HOMEPAGE the recorded
 // openers, ROLL BACK asks the Roll Back Mod question over the Library and
 // PLAY NOW asks for a soft restart. The settings shortcut opens Settings over the Library, Settings ›
-// Language's MORE IN THE LIBRARY… the Library over Settings, and never two
+// Language's More languages the Library over Settings, and never two
 // of either; the shortcut and the in-match OA button open Settings. At
 // 640x480 and 1920x1080. The header reads OPEN ANNIHILATION LIBRARY and the
 // searches are a button high at 640x480, 1024x660, 1280x720 and 1920x1080.
@@ -1956,7 +1956,7 @@ void Runtime::check_library() {
             "the shortcut did not open Settings alone" + on
         );
 
-        // 8. Settings › Language's MORE IN THE LIBRARY… opens the Library on
+        // 8. Settings › Language's More languages opens the Library on
         // Languages over Settings, and closing it goes back to Settings.
         click_named("oa.settings.nav.language");
         snapshot("settings-language-" + size);
@@ -1964,7 +1964,7 @@ void Runtime::check_library() {
         require(
             top_is(library_screen_name) && oa_layer().find("settings") != nullptr &&
                 engine_settings_dialog() != nullptr && host.model.tab == library::Tab::languages,
-            "MORE IN THE LIBRARY… did not open the Library on Languages over Settings" + on
+            "More languages did not open the Library on Languages over Settings" + on
         );
         click_named("oa.library.close");
         require(
@@ -1973,7 +1973,7 @@ void Runtime::check_library() {
         );
         tap(SDLK_ESCAPE);
         require(oa_layer().top() == nullptr, "Escape did not close Settings" + on);
-        // From the Library, Settings, then MORE IN THE LIBRARY… goes back to
+        // From the Library, Settings, then More languages goes back to
         // the Library: never two of either.
         press_button();
         tap(SDLK_COMMA, kShortcutModifier);
@@ -1982,7 +1982,7 @@ void Runtime::check_library() {
         require(
             top_is(library_screen_name) && oa_layer().find("settings") == nullptr &&
                 engine_settings_dialog() == nullptr && host.model.tab == library::Tab::languages,
-            "MORE IN THE LIBRARY… over the Library stacked a second Library" + on
+            "More languages over the Library stacked a second Library" + on
         );
         click_named("oa.library.close");
         require(

@@ -410,7 +410,7 @@ def check_places(client):
     out_of_view = 0
     for section, buttons in (("game-content", ("content-check.check-again", "content-copy.copy-again",
                                                "content-open.open-folder")),
-                             ("common", ("common.keys.change",)),
+                             ("games", ("games.keys.change",)),
                              ("system", ("first-run", "user-folder.mods"))):
         hits.show_section(client, f"oa.settings.nav.{section}")
         hits.show_focus(client, hits.SETTINGS)

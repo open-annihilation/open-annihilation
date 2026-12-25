@@ -29,7 +29,7 @@ With --surface the check is of Settings itself, in windows of 800x600 and
 1600x1200 and on a display of twice the density. It opens over the main menu,
 a battle's own menu, a battle's exit panel and the menu a player looks at
 before a game. In each, Cancel puts a changed setting back, OK keeps it, and
-Kingdoms' page of keys, opened from Common Tweaks, closes Settings as Cancel
+Kingdoms' page of keys, opened from Games, closes Settings as Cancel
 does. The key editor, opened from Controls, stands over Settings.
 Interface size sets the dialog's size. HUD scaling, Text size and the modern
 fonts, which the other game keeps in the same preferences and Kingdoms has no
@@ -279,10 +279,10 @@ def check_switch(game, keep, save, word):
 CANCEL = "settings.cancel"
 INTERFACE = "settings.nav.user-interface"
 CONTROLS = "settings.nav.controls"
-# Two tabs from the section entry reach Edit keys, past Change layout.
-EDITOR = [*key(9, 43), *key(9, 43), *key(32, 44)]
-TWEAKS = "settings.nav.common"
-KEYS = "settings.common.keys.change"
+# The key layout card's button that opens the key editor.
+EDITOR = "settings.key-layout.edit"
+GAMES = "settings.nav.games"
+KEYS = "settings.games.keys.change"
 FRAME = "settings.window-frame"
 FRAME_KEY = '"open-annihilation.window-frame"'
 FONTS_ON = '"open-annihilation.modern-fonts" "1"'
@@ -340,15 +340,18 @@ def check_place(game, keep, window, where, *arguments):
         if put_back.screens[-3:] != ["oa_settings", over, "oa_settings"]:
             put_back.fail(f"Cancel did not go back to {over}: {put_back.screens}")
         require_settings(put_back, over, False)
-        editor = run("key editor", *change, changed.press(CONTROLS), EDITOR)
+        changed_controls = run("Controls", *change, changed.press(CONTROLS))
+        editor = run("key editor", *change, changed.press(CONTROLS), changed_controls.press(EDITOR))
         if editor.screens[-2:] != ["oa_settings", "oa_key-editor"]:
             editor.fail(f"Edit keys did not open the key editor over Settings: {editor.screens}")
-        # Common Tweaks is the last of the sections, which may be out of view.
+        # Games is one of the last sections, which may be out of view.
         down = [*change, changed.press(CONTROLS)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40]
-        tweaks = run("Common Tweaks", *down, run("sections", *down).press(TWEAKS))
-        keys = run("page of keys", *down, tweaks.press(TWEAKS), tweaks.press(KEYS))
+        # The button is near the page's end.
+        games = [*down, run("sections", *down).press(GAMES),
+                 changed.press(CANCEL)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 80]
+        keys = run("page of keys", *games, run("Games", *games).press(KEYS))
         if "Options page keybindings" not in keys.report or keys.screens[-1] != over:
-            keys.fail(f"Common Tweaks did not open Kingdoms' page of keys in place of Settings: {keys.screens}")
+            keys.fail(f"Games did not open Kingdoms' page of keys in place of Settings: {keys.screens}")
         if player.stored(FRAME_KEY) is not None:
             keys.fail("Cancel, the key editor or the page of keys kept the choice")
         kept = run("OK", *change, changed.press(OK), opening, changed.press(INTERFACE))
@@ -467,7 +470,7 @@ def check_content(game, keep):
             if name in last:
                 page.fail(f"Game Content lists {name}, the other game's")
         # Nothing is copied. Both are where the game was found, and the demo is nowhere.
-        if last.count(" · Installed\n") != 2 or last.count("not added") != 1 or "Checking" in last:
+        if last.count(" · Installed · not checked\n") != 2 or last.count("Not added") != 1 or "Checking" in last:
             page.fail("Game Content does not say that Kingdoms and Iron Plague are installed")
         buttons = [page.place("settings.content-" + word)[1]
                    for word in ("check.check-again", "copy.copy-again", "open.open-folder")]
@@ -484,7 +487,7 @@ def check_content(game, keep):
         user = ("--user-folder", str(player.home / "user"))
         page = player.play("page", [GEAR, opened.press(CONTENT), *[None] * 240], *user)
         last = last_dialog(page)
-        if "All files match" not in last or last.count("not added") != 1:
+        if "All files match" not in last or last.count("Not added") != 1:
             page.fail("the game's copy is not listed as it is")
         print(f"{page.name}: All files match")
 

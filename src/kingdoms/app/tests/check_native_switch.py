@@ -542,14 +542,17 @@ def dialog_steps():
 
 def one_dialog(game):
     """Settings from the main menu and from a battle differ only in what lies behind them."""
-    from battle_steps import check, click
+    from battle_steps import check, click, scrolled
 
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
     # The pointer ends outside the dialog, since each screen draws its own.
     aside = [dict(kind="pointer_move", x=5, y=5)]
+    # Controls and Language lead to the Library from the main menu alone.
     language = click(153, 242)
+    interface = click(153, 223)
+    size_list = [interface, scrolled(400, 250, -4), click(338, 287)]
     shown = {}
-    for page, steps in (("controls", []), ("language list", [language, click(338, 205)])):
+    for page, steps in (("interface page", [interface]), ("size list", size_list)):
         for entry, opening in zip(("mainmenu1", "f2menuskirmish"), dialog_steps()):
             taken = []
             check(command, f"{page} from {entry}", [*opening, *steps, aside, []],
@@ -570,8 +573,8 @@ def one_dialog(game):
             sys.exit(f"The dialog's {page} differ between the main menu and a battle")
         if menu[1] == battle[1]:
             sys.exit(f"Both pictures of {page} show the same screen behind the dialog")
-    if shown["controls", "mainmenu1"][0] == shown["language list", "mainmenu1"][0]:
-        sys.exit("The language list did not open")
+    if shown["interface page", "mainmenu1"][0] == shown["size list", "mainmenu1"][0]:
+        sys.exit("The list of interface sizes did not open")
     # The dialog's own words follow the language too, so its Controls page
     # reads differently when Settings opens again.
     gear, accept = dialog_steps()[0], click(518, 377)
@@ -588,7 +591,7 @@ def one_dialog(game):
 
 
 def kingdoms_keys(game):
-    """Settings' Controls card offers the key editor, and Common Tweaks Kingdoms' own page."""
+    """Settings' Controls card offers the key editor, and Games Kingdoms' own page."""
     from battle_steps import check, click, scrolled
 
     command = [game, "--game", "kingdoms", "--headless-check", "--skip-intro", "--mute"]
@@ -612,9 +615,10 @@ def kingdoms_keys(game):
         sys.exit(f"Settings Controls card at {box} has digest {digest}, expected {expected}")
     check(command, "Edit keys from Settings", [*gear, controls, click(497, 214), []],
           None, ordered=["OA screen oa_settings", "OA screen oa_key-editor"])
-    # The controller adds a section, and Common Tweaks stays the last one.
+    # The controller adds a section, and Games stays the last but one.
     check(command, "Kingdoms key bindings from Settings",
-          [*gear, scrolled(153, 229, -9), click(153, 336), click(520, 223), []],
+          [*gear, scrolled(153, 229, -9), click(153, 317),
+           scrolled(400, 229, -30), click(510, 251), []],
           None, "OA screen oa_settings", "Options page keybindings")
     print("Settings offers the key editor and Kingdoms' own key bindings page")
 

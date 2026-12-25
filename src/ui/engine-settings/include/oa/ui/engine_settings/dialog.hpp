@@ -310,7 +310,7 @@ enum class Setting : uint8_t {
     /// Interface size: a drop-down of Auto, 100%, 200%, 300% and 400%, on
     /// User Interface
     interface_size,
-    /// MORE IN THE LIBRARY…: a link under Language's row that opens the
+    /// More languages: a link under Language's row that opens the
     /// Library on Languages, listed only while Dialog::library_link is set;
     /// it changes no setting
     more_in_library,
@@ -580,7 +580,7 @@ inline constexpr int32_t first_row_control = scroll_bar_control + 1;
 inline constexpr int32_t developer_row_count = 5;
 /// Developer's Enable Developer Mode switch, its first row's control.
 inline constexpr int32_t developer_mode_control = first_row_control;
-/// Developer's Show Active Only switch, under its list.
+/// Developer's Show active only switch, under its list.
 inline constexpr int32_t active_only_control = first_row_control + developer_row_count;
 /// Developer's Restore profile values button, under its list.
 inline constexpr int32_t restore_profile_control = active_only_control + 1;
@@ -800,7 +800,7 @@ enum class DialogAction : uint8_t {
     /// Kept so a host's switch over every action still compiles. The Library's
     /// Registries tab asks for its own mirror, not this.
     add_mirror,
-    /// MORE IN THE LIBRARY… was pressed: the host opens the Library on
+    /// More languages was pressed: the host opens the Library on
     /// Dialog::library_tab over the dialog, which stays open under it
     open_library,
     /// SHOW on Developer's UI kit gallery: the host opens the gallery over
@@ -936,7 +936,7 @@ struct DeveloperList {
     /// Which hacks are open (1) or closed (0), in the registry's order;
     /// every one starts closed.
     std::vector<uint8_t> hacks_open;
-    /// Show Active Only: the list shows only the hacks that are on, and the
+    /// Show active only: the list shows only the hacks that are on, and the
     /// areas that hold one.
     bool active_only{};
 };
@@ -991,7 +991,7 @@ struct AvailableLanguage {
 /// bytes, whole kB; under 100 MB, one decimal of MB; otherwise whole MB.
 ///
 /// @param bytes the pack's size
-/// @return the size, such as "312 kB", "4.0 MB" or "188 MB"
+/// @return the size, such as "312 KB", "4.0 MB" or "188 MB"
 [[nodiscard]] std::string download_size_text(uint64_t bytes);
 
 /// Returns a package's size as the Library shows it, the figure the update
@@ -1195,6 +1195,13 @@ struct InstallIdChoice {
     bool on{true};           ///< the switch
 };
 
+/// The icon a registered page's entry shows in the section list.
+enum class PageIcon : uint8_t {
+    window,   ///< a window, for a page of any other kind
+    play,     ///< a play mark in a circle, for the games
+    packages, ///< a package, for the mods
+};
+
 /// One registered settings page the engine's dialog lists after its own
 /// sections, under a divider naming its owner. The rows stay the caller's.
 struct RegisteredPage {
@@ -1210,6 +1217,7 @@ struct RegisteredPage {
     void (*act)(void* state, oa::ui::kit::ActionId action){};
     /// A page can ask for a taller section entry and buttons for fingers.
     int32_t minimum_height{};
+    PageIcon icon{PageIcon::window}; ///< its entry's icon
 };
 
 /// One key OK changed on a registered page, and who the host tells once it is saved.
@@ -1546,7 +1554,7 @@ struct Dialog {
     std::vector<AvailableLanguage> available_languages{};
     /// The tag DialogAction::download_language asks the host to download.
     std::string download_request;
-    /// Language lists MORE IN THE LIBRARY… under its row: a host sets it as
+    /// Language lists More languages under its row: a host sets it as
     /// the engine's settings open on the main menu, where the Library can
     /// open over them; never in a match, and never for Language alone.
     bool library_link{};
@@ -1642,6 +1650,11 @@ struct Dialog {
     std::string game_content_folder{};
     /// That folder is the player's own copy, not one the player chose.
     bool game_content_own_copy{true};
+    /// What the check the player asked for with Check again found, under that
+    /// button; empty before a press and while the check runs.
+    std::string game_content_result{};
+    /// The player pressed Check again, and its check has not ended.
+    bool game_content_asked{};
     /// The stray whose REMOVE… was pressed, as an index into
     /// game_content_strays; -1 when none was.
     int32_t stray_pressed{-1};
@@ -1673,7 +1686,7 @@ struct Dialog {
 [[nodiscard]] std::vector<oa::data::mod_profile::HackState> shown_hacks(const Dialog& dialog);
 
 /// Counts the standard hacks that are on as Developer Mode shows them: the
-/// X of Show Active Only (X/Y), whose Y is every standard hack.
+/// X of Show active only (X/Y), whose Y is every standard hack.
 ///
 /// @param dialog the dialog
 /// @return the hacks that are on
@@ -2001,7 +2014,7 @@ set_controller_section(Dialog& dialog, bool controller, bool steam_input) noexce
 /// Enter is OK and Escape Cancel, whatever has the focus. Tab and Shift+Tab
 /// move the focus to the next and the previous control in the declared
 /// order, round from one end to the other: the open section's rows that
-/// take a change (on Developer, then its list's rows, Show Active Only and,
+/// take a change (on Developer, then its list's rows, Show active only and,
 /// while Developer Mode is on, Restore profile values), the footer's
 /// buttons, then the sections' entries. Up and Down move the focus to the
 /// control above or below, by where the controls lie
@@ -2157,7 +2170,7 @@ namespace geometry {
 /// heading and rows (the kit's rows, or Developer's rows, list and
 /// footer), the footer band and buttons, the edge and an open drop-down
 /// list. Tab follows the declared order: the open section's rows that take
-/// a change (on Developer, then its list's rows, Show Active Only and,
+/// a change (on Developer, then its list's rows, Show active only and,
 /// while Developer Mode is on, Restore profile values), the footer's
 /// buttons, then the sections' entries. A row's control lies across the
 /// section at its control's line, so that the arrows keep to the column of

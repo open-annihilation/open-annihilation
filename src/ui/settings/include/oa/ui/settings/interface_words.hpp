@@ -19,8 +19,6 @@ inline constexpr std::string_view interface_words[] = {
     "Both games, and the mods, maps and other extras you add to them.",
     "Change…",
     "Choose the folder Total Annihilation is in to play both games.",
-    "Common Tweaks",
-    "COMMON TWEAKS",
     "Creon, the Iron Plague campaign and its maps are available.",
     "Exit to the system",
     "GAMES",
@@ -63,10 +61,13 @@ inline constexpr std::string_view interface_words[] = {
     "The Iron Plague is not installed in this TA: Kingdoms folder. Creon, the "
     "Iron Plague campaign and its maps are not available, and games that allow "
     "Creon cannot be joined.",
-    "The command line chose this run's game.",
     "The Kingdoms mods in this folder are the choices of Rules.",
     "The language your copy of the game speaks.",
     "The language your copy of the game speaks. What it lacks is in English.",
+    "This start was told which folder to play from. Start Open Annihilation from its own icon to "
+    "choose another.",
+    "To set it up, go to the main menu and choose the game's folder in Settings.",
+    "To set it up, start Open Annihilation from its own icon and choose the game's folder here.",
     "Total Annihilation",
     "Total Annihilation closes. Total Annihilation: Kingdoms starts at its main menu. Each "
     "game keeps its own settings, saved games and recordings.",

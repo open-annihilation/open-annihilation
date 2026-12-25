@@ -41,7 +41,8 @@ OK = "settings.ok"
 LANGUAGE = "settings.nav.language"
 CHOICE = "settings.language"
 GERMAN = "settings.language.de"
-LIBRARY = "settings.more-in-library"
+GAMES = "settings.nav.games"
+LIBRARY = "settings.games.library.open"
 CLOSE = "library.close"
 # A row's box or link is within this part of its width, from the left.
 ROW = 10
@@ -199,7 +200,6 @@ def check_window(command, keep, window):
         page.fail("the language list is open before its press")
     language.append(page.press(CHOICE, ROW))
     accept = settings.press(OK)
-    library = [settings.press(LANGUAGE), page.press(LIBRARY, ROW)]
     battle = [*SKIRMISH, F1, SHORTCUT]
 
     # A press on OK closes Settings, and the Library opens from its own mark.
@@ -215,8 +215,14 @@ def check_window(command, keep, window):
     require_dialog(window, fought, "oa_settings", OK)
     if fought.place(OK) != settings.place(OK):
         fought.fail("OK lies elsewhere than over the main menu")
-    # In a battle the Library opens from Settings' own link.
-    fought = run("battle library", *battle, accept, SHORTCUT, *library)
+    # In a battle only Games' own button opens the Library from Settings.
+    games = [settings.press(LANGUAGE)[:1] + [{"kind": "wheel", "dx": 0, "dy": -1}] * 40]
+    games.append(run("sections", GEAR, *games).press(GAMES))
+    page = run("Games", GEAR, *games)
+    middle = settings.press(OK, 6)[:1]
+    games.append(middle + [{"kind": "wheel", "dx": 0, "dy": -1}] * 80)
+    games.append(run("end of Games", GEAR, *games).press(LIBRARY))
+    fought = run("battle library", *battle, accept, SHORTCUT, *games)
     require_dialog(window, fought, "oa_library", CLOSE)
     if fought.screens[-4:] != ["oa_settings", "f2menuskirmish", "oa_settings", "oa_library"]:
         fought.fail(f"OK did not close Settings: {fought.screens}")

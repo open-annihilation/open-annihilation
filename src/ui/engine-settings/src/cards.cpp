@@ -481,7 +481,7 @@ Pad practice_pad(
     y += space;
 
     // The well: the modifiers held, latched or locked, then the key, joined
-    // by "+". Before any key it shows what to try, not pressed.
+    // by "+". It is empty until a key is pressed.
     std::vector<std::pair<std::string, bool>> shown;
     const auto down_set = static_cast<uint8_t>(state.held | state.latched | state.locked);
     for (const auto& [modifier, name] : kModifiers)
@@ -495,11 +495,6 @@ Pad practice_pad(
          state.outcome == PracticeOutcome::bounced)
     )
         shown.emplace_back(state.outcome_key, false);
-    if (shown.empty()) {
-        if (on.sticky_modifiers)
-            shown.emplace_back(std::string(geometry::shown_text("Shift")), false);
-        shown.emplace_back("A", false);
-    }
     const int32_t cap_height = kit::compact_metrics.regular_line + 2 * space;
     const int32_t plus_width = regular("+") + 2 * space;
     const int32_t well_top = y;

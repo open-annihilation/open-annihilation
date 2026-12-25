@@ -53,8 +53,8 @@ asks first ([which downloads ask first](library.md#which-downloads-ask-first)).
 
 The Library's **Registries** tab lists them
 ([the Registries tab](library.md#the-registries-tab)). Settings ›
-Downloads, on the main menu, has **Registries in the Library…**, which
-opens the Library on that tab ([picture](settings.md#downloads)).
+Downloads, on the main menu, has **Registries**, whose
+**Open the Library…** opens the Library on that tab ([picture](settings.md#downloads)).
 
 ### Core Prime's registry
 
@@ -208,7 +208,7 @@ and serve one, and how to sign its catalogue.
 Settings › Downloads ([pictures](settings.md#downloads)) holds when OA
 checks for content, the install ID and the files downloads keep. The
 registries are on the Library's Registries tab. On the main menu,
-**Registries in the Library…** opens it there.
+**Open the Library…** beside **Registries** opens it there.
 
 ### When OA checks for content
 
@@ -244,7 +244,7 @@ install ID" never receives one.
   player.
 - **Made at your first download** from that registry, not when the game
   starts. Until then Settings › Downloads says "Made at your first
-  download" under the Install ID hint. Afterwards a row labelled "Your
+  download." under the Install ID hint. Afterwards a row labelled "Your
   install ID" shows the ID in part, as "7f3a90d2 · · · c91e".
 - **Sent when asking that registry for a download**
   ([what a download sends](#what-a-download-sends)), and with the report of

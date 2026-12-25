@@ -182,7 +182,9 @@ std::string_view folder_lock(const OpenRequest& request) {
     if (request.during_match)
         return "Locked during a game. Switch games from the main menu.";
     if (request.command_line_chose)
-        return "The command line chose this run's game.";
+        return "This start was told which folder to play from. Start Open Annihilation from its "
+               "own "
+               "icon to choose another.";
     return {};
 }
 
@@ -219,26 +221,6 @@ KingdomsPages::build(const GameDetails& details, const OpenRequest& request, boo
             "open",
             PageRequest::mods,
             "The Kingdoms mods in this folder are the choices of Rules."
-        ),
-    };
-    static const std::array common{
-        button_row(
-            "recordings",
-            "Recordings",
-            nullptr,
-            "Open folder",
-            "open",
-            PageRequest::recordings,
-            "Your network games, recorded so that you can watch them again."
-        ),
-        button_row(
-            "keys",
-            "Kingdoms key bindings",
-            nullptr,
-            "Change…",
-            "change",
-            PageRequest::keys,
-            "Kingdoms' own key table, which gives its orders and menus their keys."
         ),
     };
     const std::string_view lock = folder_lock(request);
@@ -318,7 +300,17 @@ KingdomsPages::build(const GameDetails& details, const OpenRequest& request, boo
                 "Choose the folder Total Annihilation is in to play both games."
             ));
         else
-            games_.push_back(told_row("ta", "Total Annihilation", not_set_up, lock));
+            games_.push_back(told_row(
+                "ta",
+                "Total Annihilation",
+                not_set_up,
+                request.during_match
+                    ? "To set it up, go to the main menu and choose the game's folder in Settings."sv
+                : request.command_line_chose
+                    ? "To set it up, start Open Annihilation from its own icon and choose the "
+                      "game's folder here."sv
+                    : ""sv
+            ));
     }
     if (request.may_switch(GameShown::totala) == SwitchRefusal::none)
         games_.push_back(button_row(
@@ -332,6 +324,24 @@ KingdomsPages::build(const GameDetails& details, const OpenRequest& request, boo
             "own settings, saved games and recordings."
         ));
     games_.push_back(button_row(
+        "recordings",
+        "Recordings",
+        nullptr,
+        "Open folder",
+        "open",
+        PageRequest::recordings,
+        "Your network games, recorded so that you can watch them again."
+    ));
+    games_.push_back(button_row(
+        "keys",
+        "Kingdoms key bindings",
+        nullptr,
+        "Change…",
+        "change",
+        PageRequest::keys,
+        "Kingdoms' own key table, which gives its orders and menus their keys."
+    ));
+    games_.push_back(button_row(
         "library",
         "Library",
         nullptr,
@@ -340,28 +350,30 @@ KingdomsPages::build(const GameDetails& details, const OpenRequest& request, boo
         PageRequest::library,
         "Both games, and the mods, maps and other extras you add to them."
     ));
-    const auto page = [&](const char* id, const char* title, std::span<const Row> rows) {
-        engine_settings::RegisteredPage section;
-        section.id = id;
-        section.title = title;
-        section.owner = "Kingdoms";
-        section.rows = rows.data();
-        section.row_count = rows.size();
-        section.state = this;
-        section.act = [](void* pages, kit::ActionId action) {
-            static_cast<KingdomsPages*>(pages)->request_ = static_cast<PageRequest>(action);
+    using engine_settings::PageIcon;
+    const auto page =
+        [&](const char* id, const char* title, PageIcon icon, std::span<const Row> rows) {
+            engine_settings::RegisteredPage section;
+            section.id = id;
+            section.title = title;
+            section.icon = icon;
+            section.owner = "Kingdoms";
+            section.rows = rows.data();
+            section.row_count = rows.size();
+            section.state = this;
+            section.act = [](void* pages, kit::ActionId action) {
+                static_cast<KingdomsPages*>(pages)->request_ = static_cast<PageRequest>(action);
+            };
+            // The Mods row is the one choice these pages hold.
+            section.applied = [](void* pages, const char* key, const char* value) {
+                if (std::string_view(key) == mods_row_key)
+                    static_cast<const KingdomsPages*>(pages)->store_mod(value);
+            };
+            return section;
         };
-        // The Mods row is the one choice these pages hold.
-        section.applied = [](void* pages, const char* key, const char* value) {
-            if (std::string_view(key) == mods_row_key)
-                static_cast<const KingdomsPages*>(pages)->store_mod(value);
-        };
-        return section;
-    };
     pages_ = {
-        page("games", "Games", games_),
-        page("mods", "Mods", mods_),
-        page("common", "Common Tweaks", common)
+        page("games", "Games", PageIcon::play, games_),
+        page("mods", "Mods", PageIcon::packages, mods_),
     };
     return pages_;
 }

@@ -1507,7 +1507,7 @@ std::string list_value_text(const Value& value, std::string_view unit) {
 
 std::string active_only_text(std::size_t active, std::size_t total) {
     return filled(
-        "Show Active Only ({active}/{total})",
+        "Show active only ({active}/{total})",
         {{"active", std::to_string(active)}, {"total", std::to_string(total)}}
     );
 }

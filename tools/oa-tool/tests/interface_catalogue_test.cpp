@@ -146,10 +146,10 @@ constexpr std::pair<std::string_view, std::string_view> kGermanWords[] = {
     {"Cancel", "Abbrechen"},
     {"Settings", "Einstellungen"},
     {"Enhanced Mode", "Erweiterter Modus"},
-    {"Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you "
-     "host. Applies from the next game.",
-     "Spielt den Erweiterten Modus, Revision {revision}, in Gefechten, Kampagnen und den "
-     "Kampfräumen, die du leitest. Gilt ab dem nächsten Spiel."},
+    {"Up to 10,000 units a player and larger battles than the original allows, in games you start "
+     "or host. Applies from the next game.",
+     "Bis zu 10.000 Einheiten je Spieler und größere Schlachten als im Original, in Partien, die "
+     "du startest oder leitest. Gilt ab dem nächsten Spiel."},
 };
 
 /// The Library's sections, as its section list names them.

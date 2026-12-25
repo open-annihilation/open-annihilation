@@ -29,13 +29,21 @@ inline constexpr uint32_t picture_side = 72;
 /// wide with round ends, as the design's icons are. Touch is a hand,
 /// Controller a gamepad, Updates a turning arrow, Game Content a disc,
 /// Replays a strip of film, System a box, Engine Limits three sliders and
-/// Developer two angle brackets; a mod's options and a registered page take
-/// the icons nearest their meaning.
+/// Developer two angle brackets; a mod's options take the icons nearest
+/// their meaning.
 ///
 /// @param page the section
 /// @param tone the colour
 /// @return the picture, picture_side square; it lives as long as the program
 [[nodiscard]] const oa::ui::frontend_renderer::RgbaPicture& section_icon(Page page, Tone tone);
+
+/// Returns a registered page's icon.
+///
+/// @param icon which one
+/// @param tone the colour
+/// @return the picture, picture_side square; it lives as long as the program
+[[nodiscard]] const oa::ui::frontend_renderer::RgbaPicture&
+registered_icon(PageIcon icon, Tone tone);
 
 /// Returns the key layout card's tile: a keyboard in the accent on a rounded
 /// square of the hover surface.

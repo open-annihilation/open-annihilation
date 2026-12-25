@@ -305,7 +305,7 @@ struct ScrollArea {
 // Developer: its rows under the heading, from Enable Developer Mode to
 // Update channel, placed closer than a section's so that the list
 // under them has room; Developer Mode's list of the standard hacks in a view
-// of its own; and a footer of its own with Show Active Only and Restore
+// of its own; and a footer of its own with Show active only and Restore
 // profile values. Only the list scrolls.
 
 /// The rows between the line of each of Developer's rows and its label, and
@@ -407,11 +407,11 @@ struct Sizes {
     int32_t page_step{};
     ScrollArea section_scroll{}; ///< where a section's rows scroll
     ListSizes list{};            ///< Developer's list's rows
-    /// Show Active Only's label, under Developer's list. Its row, and the
+    /// Show active only's label, under Developer's list. Its row, and the
     /// next two parts', is where the list ends (open_rows).
     SourceRect active_only_label{};
-    SourceRect active_only_switch{};     ///< Show Active Only's switch, at the section's right
-    SourceRect restore_profile_button{}; ///< Restore profile values, under Show Active Only
+    SourceRect active_only_switch{};     ///< Show active only's switch, at the section's right
+    SourceRect restore_profile_button{}; ///< Restore profile values, under Show active only
 };
 
 /// Works out the dialog's sizes at a size class from the class's metrics.
@@ -559,12 +559,14 @@ inline constexpr std::array<Sizes, 3> class_sizes{
 
 /// Tells whether the dialog's rows have the modern look's controls: each as
 /// tall as its class's, with a hint always as far under its label. A phone's
-/// have them in either look, since a finger touches them.
+/// have them in either look, since a finger touches them. The look the
+/// dialog opened with decides, so choosing another moves no row while the
+/// dialog is open.
 ///
 /// @param dialog the dialog
-/// @return true in the modern look, and on a phone
+/// @return true where the dialog opened in the modern look, and on a phone
 [[nodiscard]] inline bool tall_controls(const Dialog& dialog) noexcept {
-    return dialog.chosen.look == Look::modern || dialog.phone_room.x > 0;
+    return dialog.opened.look == Look::modern || dialog.phone_room.x > 0;
 }
 
 /// Returns the metrics the dialog's controls are sized by.
@@ -854,10 +856,10 @@ struct ScrolledRows {
     int32_t scroll{};                ///< the offset, 0 to `limit`
     int32_t limit{};                 ///< the most the section scrolls; 0 when its rows fit the view
     int32_t content_height{}; ///< rows from the first row's line to the end gap under the last
-    /// Developer's footer as drawn: Show Active Only's label and switch and
+    /// Developer's footer as drawn: Show active only's label and switch and
     /// Restore profile values, under the list and `scroll` rows higher.
     SourceRect active_only_label{};
-    SourceRect active_only_switch{};     ///< Show Active Only's switch
+    SourceRect active_only_switch{};     ///< Show active only's switch
     SourceRect restore_profile_button{}; ///< Restore profile values
     int32_t footer_rule{};               ///< the row of the line over Developer's footer
 };
@@ -1016,12 +1018,30 @@ void set_strip_level(EngineSettings& settings, Setting setting, std::size_t leve
 /// @param index the choice, clamped to the drop-down's
 void set_choice(Dialog& dialog, Setting setting, std::size_t index);
 
-/// Returns the rows of a drop-down's open list: Compact's, or a phone's.
+/// Returns the rows of a drop-down's open list: a phone's, or Compact's where
+/// the controls are not tall (tall_controls). Where they are, an item is as
+/// tall as the field, and lower, down to Compact's, where the choices would
+/// not all fit over or under a field in the middle of the section.
 ///
 /// @param sized the sizes the dialog is laid out at
+/// @param choices the choices the drop-down offers
 /// @return the rows
-[[nodiscard]] constexpr oa::ui::kit::MenuRows menu_rows(const Sizes& sized) noexcept {
-    return sized.phone ? oa::ui::kit::phone_menu : oa::ui::kit::MenuRows{};
+[[nodiscard]] constexpr oa::ui::kit::MenuRows
+menu_rows(const Sizes& sized, std::size_t choices) noexcept {
+    if (sized.phone)
+        return oa::ui::kit::phone_menu;
+    if (!sized.list.regular_names)
+        return {};
+    constexpr oa::ui::kit::MenuRows compact;
+    const int32_t field = sized.list.control_height;
+    // The tallest field a list hangs from is a text field's.
+    const int32_t tallest = std::max(field, control_metrics(sized).text_field_height);
+    const int32_t beside = (sized.footer_rule_row - sized.body_top - tallest) / 2 - 2;
+    const auto wanted = static_cast<int32_t>(
+        std::clamp(choices, std::size_t{1}, static_cast<std::size_t>(compact.most))
+    );
+    const int32_t height = std::clamp(beside / wanted, compact.height, field);
+    return {height, std::clamp(beside / height, int32_t{1}, compact.most)};
 }
 
 /// Returns where a drop-down's open list lies: under its field, its left
@@ -1036,7 +1056,9 @@ void set_choice(Dialog& dialog, Setting setting, std::size_t index);
 [[nodiscard]] inline SourceRect choice_list(
     const SourceRect& field, std::size_t choices, const Sizes& sized = compact_sizes
 ) noexcept {
-    return oa::ui::kit::choice_menu(field, choices, sized.footer_rule_row, menu_rows(sized));
+    return oa::ui::kit::choice_menu(
+        field, choices, sized.footer_rule_row, menu_rows(sized, choices)
+    );
 }
 
 /// Returns how many items an open list shows at once.
@@ -1046,18 +1068,20 @@ void set_choice(Dialog& dialog, Setting setting, std::size_t index);
 /// @return at most most_shown_choices, or a phone's fewer
 [[nodiscard]] inline int32_t
 shown_choices(std::size_t choices, const Sizes& sized = compact_sizes) noexcept {
-    return oa::ui::kit::shown_choices(choices, menu_rows(sized));
+    return oa::ui::kit::shown_choices(choices, menu_rows(sized, choices));
 }
 
 /// Returns one shown item's rectangle in an open list.
 ///
 /// @param list the list (choice_list)
 /// @param shown the item's place among those shown, from 0
+/// @param choices the choices the drop-down offers
 /// @param sized the sizes the dialog is laid out at
 /// @return the item's rectangle, inside the list's border
-[[nodiscard]] inline SourceRect
-choice_item(const SourceRect& list, int32_t shown, const Sizes& sized = compact_sizes) noexcept {
-    return oa::ui::kit::choice_item(list, shown, menu_rows(sized));
+[[nodiscard]] inline SourceRect choice_item(
+    const SourceRect& list, int32_t shown, std::size_t choices, const Sizes& sized = compact_sizes
+) noexcept {
+    return oa::ui::kit::choice_item(list, shown, menu_rows(sized, choices));
 }
 
 /// The columns between two of Your files' buttons.
@@ -1118,7 +1142,7 @@ struct RowContext {
     /// Maximum frame rate's hint has a second line naming a Steam Deck's
     /// screen rate (Dialog::steam_deck_panel_hz); 0 for none.
     uint32_t steam_deck_panel_hz{};
-    /// Language lists MORE IN THE LIBRARY… under its row
+    /// Language lists More languages under its row
     /// (Dialog::library_link, for the engine's settings).
     bool library_link{};
     /// System lists the file-type switches (Dialog::file_type_switches).
@@ -1158,7 +1182,7 @@ struct RowContext {
 /// @param section a check's own section; null for the dialog's
 /// @param context what the dialog shows beyond each setting's rows:
 ///     Controller starts with the Steam Input notice while it applies, and
-///     Language has MORE IN THE LIBRARY… under its row while it links to
+///     Language has More languages under its row while it links to
 ///     the Library
 /// @return its settings, top to bottom, without the rows the context leaves out
 [[nodiscard]] std::vector<Setting>
@@ -1451,7 +1475,7 @@ inline constexpr int32_t first_menu_item_control = no_control - 1;
 
 /// Places Developer's list: the areas, and under each open one its
 /// hacks, and under each open hack its summary, its scope, its notes and its
-/// parameters, as Show Active Only filters them.
+/// parameters, as Show active only filters them.
 ///
 /// @param dialog the dialog
 /// @param scroll the rows the list is scrolled by from its top; not clamped
@@ -1691,11 +1715,11 @@ inline constexpr std::string_view not_implemented_text = "Not implemented by thi
 /// The name of a list's length.
 inline constexpr std::string_view items_text = "Items";
 
-/// Returns Show Active Only's label.
+/// Returns Show active only's label.
 ///
 /// @param active the hacks that are on (active_hack_count)
 /// @param total every standard hack
-/// @return "Show Active Only (X/Y)"
+/// @return "Show active only (X/Y)"
 [[nodiscard]] std::string active_only_text(std::size_t active, std::size_t total);
 
 /// Returns a footer button's rectangle.

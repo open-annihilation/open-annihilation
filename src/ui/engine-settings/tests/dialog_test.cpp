@@ -16,7 +16,7 @@
 // section: its two rows over Developer Mode's list of the standard hacks,
 // the list's areas and hacks opening and closing, static while Off, each
 // kind of parameter's control, the overrides it makes, Restore profile
-// values, Show Active Only, its scrolling and its focus. The Touch section,
+// values, Show active only, its scrolling and its focus. The Touch section,
 // listed only with touch controls: its place in the list, the entries'
 // numbers kept with and without it, its rows and their values, and a
 // finger's press taking the nearest control within reach. The Controller
@@ -881,10 +881,10 @@ void each_section_shows_its_rows() {
     CHECK(settings::page_settings(Page::developer)[3] == Setting::kit_gallery);
     CHECK(settings::page_settings(Page::developer)[4] == Setting::update_channel);
     // Graphics' twenty-nine rows, five of them headings, are taller than the
-    // view, by 1354 rows.
+    // view, by 1594 rows.
     const auto graphics = geometry::place_rows(Page::graphics, {});
     CHECK(graphics.rows.size() == 29);
-    CHECK(geometry::scroll_limit(geometry::content_height(graphics, 0)) == 1354);
+    CHECK(geometry::scroll_limit(geometry::content_height(graphics, 0)) == 1594);
 
     auto parts = settings::dialog_layout(opened(Page::controls));
     for (const std::string_view text :
@@ -1259,7 +1259,7 @@ void language_and_text_shows_a_language_five_switches_and_a_size() {
           "A dark shadow under modern text.",
           "Game text background",
           "A shaded box behind each line of game text.",
-          "Enable Unicode Multiplayer Chat",
+          "Enable Unicode multiplayer chat",
           "Chat in any language with players who have it;",
           "others see ? for letters they lack."})
         CHECK(find_part(settings::dialog_layout(dialog), text, settings::no_control) != nullptr);
@@ -1451,7 +1451,7 @@ void language_drop_down_opens_marks_and_chooses() {
     CHECK(list.x == field.x && list.y == field.y + field.height && list.width == field.width);
     CHECK(list.height == 6 * geometry::choice_item_height + 2);
     CHECK(list.y + list.height <= geometry::footer_rule_row);
-    const auto item = [&](int32_t shown) { return centre(geometry::choice_item(list, shown)); };
+    const auto item = [&](int32_t shown) { return centre(geometry::choice_item(list, shown, 6)); };
 
     // A click on the field opens the list, marking the choice.
     CHECK(click(dialog, centre(field)) == DialogAction::redraw);
@@ -1792,11 +1792,11 @@ void available_languages_at(oa::ui::kit::SizeClass size_class) {
     const auto pressed_list =
         geometry::choice_list(pressed_field, 9, geometry::sizes_of(size_class));
     CHECK(click(pressed, centre(pressed_field)) == DialogAction::redraw);
-    CHECK(click(pressed, centre(geometry::choice_item(pressed_list, 6))) == DialogAction::none);
+    CHECK(click(pressed, centre(geometry::choice_item(pressed_list, 6, 9))) == DialogAction::none);
     CHECK(pressed.open_list == settings::first_row_control && pressed.chosen.language == "system");
     pressed.available_languages[1].choosable = false;
     pressed.list_first = 1;
-    const auto refused = centre(geometry::choice_item(pressed_list, 7));
+    const auto refused = centre(geometry::choice_item(pressed_list, 7, 9));
     CHECK(click(pressed, refused) == DialogAction::redraw);
     CHECK(pressed.open_list == settings::first_row_control && pressed.chosen.language == "system");
     CHECK(pressed.download_request.empty());
@@ -1863,8 +1863,8 @@ void available_languages_at(oa::ui::kit::SizeClass size_class) {
 }
 
 void available_languages_list_download_and_show_their_state() {
-    CHECK(settings::download_size_text(312000) == "312 kB");
-    CHECK(settings::download_size_text(999999) == "999 kB");
+    CHECK(settings::download_size_text(312000) == "312 KB");
+    CHECK(settings::download_size_text(999999) == "999 KB");
     CHECK(settings::download_size_text(1000000) == "1.0 MB");
     CHECK(settings::download_size_text(4012345) == "4.0 MB");
     CHECK(settings::download_size_text(99999999) == "99.9 MB");
@@ -1915,7 +1915,7 @@ void drop_down_lists_scroll_and_open_over_their_field() {
     CHECK(over.y + over.height == low.y && over.height == under.height);
     CHECK(over.y >= geometry::body_top);
     for (int32_t shown = 0; shown < 8; ++shown) {
-        const auto item = geometry::choice_item(over, shown);
+        const auto item = geometry::choice_item(over, shown, 12);
         CHECK(inside(item, over));
         CHECK(item.height == geometry::choice_item_height);
     }
@@ -3016,9 +3016,9 @@ void sections_that_fit_do_not_scroll() {
     // Double-click selects' drop-down, Window edge's strip, Edge stickiness's
     // slider, When the window loses focus's drop-down and Group keys centre
     // the view's drop-down are 957.
-    // Engine Limits' three sliders, Enhanced Mode, the mod's heading and
-    // its two rows are 440. Enhanced Mode's hint wraps to one more line than
-    // the previous sentence, 12 points. Graphics' twenty-nine rows are 1574, Language's
+    // Engine Limits' three sliders, Enhanced Mode, the heading over
+    // the limits no player changes and its two rows are 404. Graphics'
+    // twenty-nine rows are 1814, Language's
     // drop-down, five switches and slider 424, and User Interface's five
     // strips and switches with the Interface and Window size rows, Reset
     // window positions, Look, Show Play Any Game, whose hint wraps to two
@@ -3029,8 +3029,8 @@ void sections_that_fit_do_not_scroll() {
     const std::array<Page, 5> pages{
         Page::controls, Page::common_tweaks, Page::graphics, Page::language, Page::user_interface
     };
-    const std::array<int32_t, 5> content{957, 440, 1574, 424, 718};
-    const std::array<int32_t, 5> limits{737, 220, 1354, 204, 498};
+    const std::array<int32_t, 5> content{957, 404, 1814, 424, 718};
+    const std::array<int32_t, 5> limits{737, 184, 1594, 204, 498};
     for (std::size_t index = 0; index < content.size(); ++index) {
         const Page page = pages[index];
         if (limits[index] != 0) {
@@ -3094,10 +3094,10 @@ void the_mod_limits_rows_show_the_counts_and_take_no_input() {
     settings::Dialog dialog = opened(Page::common_tweaks);
     at_end(dialog);
     auto parts = settings::dialog_layout(dialog);
-    CHECK(find_part(parts, "Set by the mod", settings::no_control) != nullptr);
-    CHECK(find_part(parts, "Weapon types", settings::no_control) != nullptr);
-    CHECK(find_part(parts, "Sides", settings::no_control) != nullptr);
-    CHECK(shows_wrapped(parts, "Set by the mod. Every player in a game has the same.", dialog));
+    CHECK(find_part(parts, "SET BY THE GAME", settings::no_control) != nullptr);
+    CHECK(find_part(parts, "Weapon types at most", settings::no_control) != nullptr);
+    CHECK(find_part(parts, "Sides at most", settings::no_control) != nullptr);
+    CHECK(shows_wrapped(parts, "Every player in a game has the same.", dialog));
     auto open = geometry::open_rows(dialog);
     const auto count_part = [&parts, &open](Setting setting) -> const settings::LayoutPart* {
         const auto row = std::find_if(
@@ -3156,7 +3156,7 @@ void the_mod_limits_rows_show_the_counts_and_take_no_input() {
     const Page page = dialog.page;
     const int32_t scroll = dialog.scroll[static_cast<std::size_t>(Page::common_tweaks)];
     for (const std::string_view text :
-         {"Set by the mod", "Weapon types", "312 of 1024", "Sides", "7 of 10"}) {
+         {"SET BY THE MOD", "Weapon types at most", "312 of 1024", "Sides at most", "7 of 10"}) {
         const settings::LayoutPart* part = find_part(parts, text, settings::no_control);
         CHECK(part != nullptr);
         CHECK(click(dialog, centre(part->rect)) == DialogAction::none);
@@ -3275,7 +3275,7 @@ void control_numbers_put_the_rows_after_every_fixed_control() {
     CHECK(settings::ok_control == 18);
     CHECK(settings::scroll_bar_control == 19);
     CHECK(settings::first_row_control == 20);
-    // Developer's five rows come first, Enable Developer Mode, Show
+    // Developer's five rows come first, Enable developer mode, Show
     // performance statistics, Performance graph, UI kit gallery and Update
     // channel, then its footer's switch and button, then its list's rows.
     CHECK(settings::developer_mode_control == 20);
@@ -3456,6 +3456,8 @@ void the_wheel_scrolls_by_notches_and_carries_fractions() {
     CHECK(click(five.dialog, centre(geometry::list_item(Page::controls))) == DialogAction::redraw);
     CHECK(five.dialog.wheel_rows == 0.0F);
     CHECK(click(five.dialog, centre(geometry::list_item(Page::graphics))) == DialogAction::redraw);
+    CHECK(five.scroll() == 0);
+    CHECK(wheel(five.dialog, -1.0e9F) == DialogAction::redraw);
     CHECK(five.scroll() == 96);
 
     // Anywhere over the dialog, the header and the footer included; nowhere
@@ -3732,13 +3734,18 @@ void a_cut_row_answers_only_where_it_shows() {
     CHECK(five.scroll() == 80);
 }
 
-void offsets_are_kept_for_each_section_until_the_dialog_opens_again() {
+void a_section_opens_at_its_top_and_a_press_on_it_keeps_its_place() {
     Scrolling five(five_rows());
     CHECK(wheel(five.dialog, -1.0F) == DialogAction::redraw);
     CHECK(five.scroll() == 24);
+    // Another section opens at its top, and so does this one again.
     CHECK(click(five.dialog, centre(geometry::list_item(Page::controls))) == DialogAction::redraw);
     CHECK(geometry::open_rows(five.dialog).scroll == 0);
     CHECK(click(five.dialog, centre(geometry::list_item(Page::graphics))) == DialogAction::redraw);
+    CHECK(five.scroll() == 0);
+    // A press on the open section's own entry keeps its place.
+    CHECK(wheel(five.dialog, -1.0F) == DialogAction::redraw);
+    CHECK(click(five.dialog, centre(geometry::list_item(Page::graphics))) != DialogAction::changed);
     CHECK(five.scroll() == 24);
     CHECK(geometry::open_rows(five.dialog).rows.rows[0].top == geometry::first_row_top - 24);
     // Restore defaults is no scroll: the offset stays.
@@ -3879,12 +3886,12 @@ int32_t graphics_scroll(const settings::Dialog& dialog) {
 /// the focus scrolls to it.
 constexpr int32_t smooth_motion_in_view = 326;
 /// Graphics' offset at which Explosion flash shows whole with its hint.
-constexpr int32_t explosion_flash_in_view = 976;
-/// Graphics' offset at which Fog of War shows whole with its hint.
-constexpr int32_t fog_of_war_in_view = 1035;
+constexpr int32_t explosion_flash_in_view = 1024;
+/// Graphics' offset at which Fog of war shows whole with its hint.
+constexpr int32_t fog_of_war_in_view = 1083;
 /// Graphics' offset at which Zoomed out units and After zoom show whole
 /// with their hints.
-constexpr int32_t zoomed_out_units_in_view = 638;
+constexpr int32_t zoomed_out_units_in_view = 662;
 
 void the_graphics_page_scrolls_its_rows() {
     settings::EngineSettings rendered{};
@@ -3893,19 +3900,19 @@ void the_graphics_page_scrolls_its_rows() {
     const auto open = geometry::open_rows(dialog);
     CHECK(open.rows.rows.size() == 29);
     const std::array<int32_t, 29> tops{54,   131,  198,  257,  292,  369,  428,  493,  540,  599,
-                                       634,  681,  746,  781,  840,  919,  966,  1025, 1060, 1119,
-                                       1178, 1231, 1284, 1337, 1390, 1425, 1478, 1531, 1584};
+                                       634,  681,  758,  793,  864,  943,  1014, 1073, 1108, 1167,
+                                       1226, 1303, 1380, 1457, 1534, 1569, 1646, 1723, 1800};
     const std::array<int32_t, 29> heights{77, 67, 59, 35, 77, 59, 65, 47, 59, 35,
-                                          47, 65, 35, 59, 79, 47, 59, 35, 59, 59,
-                                          53, 53, 53, 53, 35, 53, 53, 53, 53};
+                                          47, 77, 35, 71, 79, 71, 59, 35, 59, 59,
+                                          77, 77, 77, 77, 35, 77, 77, 77, 77};
     for (std::size_t index = 0; index < open.rows.rows.size() && index < tops.size(); ++index) {
         const auto& row = open.rows.rows[index];
         CHECK(row.top == tops[index]);
         CHECK(row.height == heights[index]);
         CHECK(row.control == settings::first_row_control + static_cast<int32_t>(index));
     }
-    CHECK(open.rows.bottom == 1637);
-    CHECK(open.limit == 1372);
+    CHECK(open.rows.bottom == 1877);
+    CHECK(open.limit == 1612);
     // The five headings: a label across the column, no control, no hint.
     for (const std::size_t index : {3, 9, 12, 17, 24}) {
         const auto& heading = open.rows.rows[index];
@@ -3966,29 +3973,29 @@ void the_graphics_page_scrolls_its_rows() {
     // columns a level, and After zoom a drop-down under its label.
     const auto& zoomed_out = open.rows.rows[13];
     CHECK(zoomed_out.setting == Setting::zoomed_out_units);
-    CHECK(same_rect(zoomed_out.label, {158, 790, 131, 16}));
-    CHECK(same_rect(zoomed_out.control_area, {297, 790, 170, 16}));
-    CHECK(zoomed_out.hint_lines == 2);
-    CHECK(zoomed_out.hints[0].y == 808 && zoomed_out.hints[1].y == 820);
+    CHECK(same_rect(zoomed_out.label, {158, 802, 131, 16}));
+    CHECK(same_rect(zoomed_out.control_area, {297, 802, 170, 16}));
+    CHECK(zoomed_out.hint_lines == 3);
+    CHECK(zoomed_out.hints[0].y == 820 && zoomed_out.hints[2].y == 844);
     const auto& after = open.rows.rows[14];
     CHECK(after.setting == Setting::zoomed_out_after);
-    CHECK(same_rect(after.label, {158, 849, 153, 16}));
-    CHECK(same_rect(after.control_area, {158, 895, 200, 16}));
+    CHECK(same_rect(after.label, {158, 873, 153, 16}));
+    CHECK(same_rect(after.control_area, {158, 919, 200, 16}));
     CHECK(after.hint_lines == 2);
-    CHECK(after.hints[0].y == 867 && after.hints[1].y == 879);
-    // Effects: Explosion flash, 50 columns a level, and Fog of War, 56.
+    CHECK(after.hints[0].y == 891 && after.hints[1].y == 903);
+    // Effects: Explosion flash, 50 columns a level, and Fog of war, 56.
     const auto& flash = open.rows.rows[18];
     CHECK(flash.setting == Setting::explosion_flash);
-    CHECK(same_rect(flash.label, {158, 1069, 149, 16}));
-    CHECK(same_rect(flash.control_area, {315, 1069, 152, 16}));
+    CHECK(same_rect(flash.label, {158, 1117, 149, 16}));
+    CHECK(same_rect(flash.control_area, {315, 1117, 152, 16}));
     CHECK(flash.hint_lines == 2);
-    CHECK(flash.hints[0].y == 1087 && flash.hints[1].y == 1099);
+    CHECK(flash.hints[0].y == 1135 && flash.hints[1].y == 1147);
     const auto& fog = open.rows.rows[19];
     CHECK(fog.setting == Setting::fog_of_war);
-    CHECK(same_rect(fog.label, {158, 1128, 187, 16}));
-    CHECK(same_rect(fog.control_area, {353, 1128, 114, 16}));
+    CHECK(same_rect(fog.label, {158, 1176, 187, 16}));
+    CHECK(same_rect(fog.control_area, {353, 1176, 114, 16}));
     CHECK(fog.hint_lines == 2);
-    CHECK(fog.hints[0].y == 1146 && fog.hints[1].y == 1158);
+    CHECK(fog.hints[0].y == 1194 && fog.hints[1].y == 1206);
 
     // At the top the renderer's rows show, and the Display heading passes
     // the view's foot; at the end the closing line is at 265.
@@ -4001,18 +4008,18 @@ void the_graphics_page_scrolls_its_rows() {
     CHECK(find_part(top, {}, settings::first_row_control + 4) == nullptr);
     dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 2000;
     const auto end = geometry::open_rows(dialog);
-    CHECK(end.scroll == 1372);
+    CHECK(end.scroll == 1612);
     CHECK(end.rows.bottom == 265);
-    CHECK(end.rows.rows[0].control_area.y == -1291);
-    CHECK(end.rows.rows[13].label.y == -582);
-    CHECK(end.rows.rows[14].control_area.y == -477);
-    CHECK(end.rows.rows[18].label.y == -303);
-    CHECK(end.rows.rows[19].label.y == -244);
+    CHECK(end.rows.rows[0].control_area.y == -1531);
+    CHECK(end.rows.rows[13].label.y == -810);
+    CHECK(end.rows.rows[14].control_area.y == -693);
+    CHECK(end.rows.rows[18].label.y == -495);
+    CHECK(end.rows.rows[19].label.y == -436);
     // At the end the Water section shows, down to Naval reflections, locked
     // with Software. Menu scaling, Window frame, HUD scaling and Interface
     // size are on User Interface.
     const auto last = settings::dialog_layout(dialog);
-    CHECK(find_part(last, "Coastal waves", settings::no_control) != nullptr);
+    CHECK(find_part(last, "Underwater shimmer", settings::no_control) != nullptr);
     CHECK(find_part(last, "Naval reflections", settings::no_control) != nullptr);
     CHECK(find_part(last, "Needs Full 3D", settings::no_control) != nullptr);
     CHECK(find_part(last, "After zoom", settings::no_control) == nullptr);
@@ -4035,11 +4042,11 @@ void the_graphics_page_scrolls_its_rows() {
         {settings::first_row_control + 6, 220},
         {settings::first_row_control + 7, 267},
         {settings::first_row_control + 8, 326},
-        {settings::first_row_control + 13, 567},
-        {settings::first_row_control + 15, 693},
-        {settings::first_row_control + 16, 752},
-        {settings::first_row_control + 18, 846},
-        {settings::first_row_control + 19, 905},
+        {settings::first_row_control + 13, 591},
+        {settings::first_row_control + 15, 741},
+        {settings::first_row_control + 16, 800},
+        {settings::first_row_control + 18, 894},
+        {settings::first_row_control + 19, 953},
     }};
     for (const auto& [control, expected] : forward) {
         CHECK(settings::dialog_key(keys, DialogKey::tab) == DialogAction::redraw);
@@ -4047,10 +4054,10 @@ void the_graphics_page_scrolls_its_rows() {
         CHECK(graphics_scroll(keys) == expected);
     }
     const std::array<std::pair<int32_t, int32_t>, 12> back{{
-        {settings::first_row_control + 18, 905},
-        {settings::first_row_control + 16, 905},
-        {settings::first_row_control + 15, 865},
-        {settings::first_row_control + 13, 727},
+        {settings::first_row_control + 18, 953},
+        {settings::first_row_control + 16, 953},
+        {settings::first_row_control + 15, 889},
+        {settings::first_row_control + 13, 739},
         {settings::first_row_control + 8, 486},
         {settings::first_row_control + 7, 439},
         {settings::first_row_control + 6, 374},
@@ -4457,7 +4464,7 @@ void the_new_rows_lock_in_their_own_forms() {
     CHECK(same_rect(rows[7].lock_area, {259, 502, 148, 16}));
     CHECK(same_rect(rows[7].label, {158, 502, 93, 16}));
     // The lock takes no line of its own, so Graphics' scroll range stays.
-    CHECK(geometry::open_rows(dialog).limit == 1372);
+    CHECK(geometry::open_rows(dialog).limit == 1612);
 
     // At the top: Renderer's lock text, the status and the strip's captions,
     // with no control; scrolled to Vertical sync, its lock text.
@@ -4551,8 +4558,8 @@ void hardware_acceleration_shows_its_status() {
          needs_memory,
          "A failed graphics driver is skipped."},
         {AccelerationState::needs_memory, needs_memory, processor},
-        {AccelerationState::off_by_setting, off, "Hardware 2D lets the card scale it evenly."},
-        {AccelerationState::off_by_command_line, off, "For this run only. The setting is kept."},
+        {AccelerationState::off_by_setting, off, "Hardware 2D looks more even in a large window."},
+        {AccelerationState::off_by_command_line, off, "This lasts until you close the game."},
         {AccelerationState::environment_driver,
          "Not in use: the environment names a driver.",
          processor},
@@ -4645,15 +4652,16 @@ void hardware_acceleration_shows_its_status() {
          "Hardware 2D in use: too little memory for 3D."},
         {AccelerationState::full_lacks_feature, "Hardware 2D in use: the card lacks a 3D feature."},
         {AccelerationState::in_use_on_another_driver, "Hardware 2D on another driver: one failed."},
-        {AccelerationState::in_use_no_smoothing, "Hardware 2D; no smoothing when zoomed out here."},
+        {AccelerationState::in_use_no_smoothing,
+         "Hardware 2D in use. Zoomed out, it looks rougher."},
         {AccelerationState::in_use, "Hardware 2D in use."},
     }};
     const std::array<std::pair<AccelerationReach, std::string_view>, 5> reaches{{
-        {AccelerationReach::menus, "It scales the menus and the interface evenly."},
-        {AccelerationReach::zoomed_in, "It scales the interface and zoomed-in view evenly."},
-        {AccelerationReach::zoomed_out, "It scales evenly and smooths the zoomed-out view."},
-        {AccelerationReach::nearest_zoomed_out, "It smooths the zoomed-out view."},
-        {AccelerationReach::nearest_none, "Here the view is drawn as with Software."},
+        {AccelerationReach::menus, "Menus and panels look even at any window size."},
+        {AccelerationReach::zoomed_in, "Panels and a zoomed-in view look even."},
+        {AccelerationReach::zoomed_out, "The picture looks even, and smooth zoomed out."},
+        {AccelerationReach::nearest_zoomed_out, "A zoomed-out view looks smooth."},
+        {AccelerationReach::nearest_none, "On this computer it looks the same as Software."},
     }};
     for (const auto& [state, first] : in_use)
         for (const auto& [reach, second] : reaches) {
@@ -4715,9 +4723,8 @@ void hardware_acceleration_shows_its_status() {
     const auto parts = settings::dialog_layout(dialog);
     CHECK(find_part(parts, "Hardware 2D in use.", settings::no_control) != nullptr);
     CHECK(
-        find_part(
-            parts, "It scales evenly and smooths the zoomed-out view.", settings::no_control
-        ) != nullptr
+        find_part(parts, "The picture looks even, and smooth zoomed out.", settings::no_control) !=
+        nullptr
     );
     CHECK(
         settings::set_acceleration_status(
@@ -4762,7 +4769,7 @@ void hardware_acceleration_shows_its_status() {
     );
     CHECK(
         find_part(
-            full_parts, "It scales the menus and the interface evenly.", settings::no_control
+            full_parts, "Menus and panels look even at any window size.", settings::no_control
         ) != nullptr
     );
 }
@@ -5596,7 +5603,7 @@ DialogAction key_on(settings::Dialog& dialog, int32_t control, DialogKey key) {
     return settings::dialog_key(dialog, key);
 }
 
-/// Scrolls Developer to its end, where Show Active Only and Restore profile
+/// Scrolls Developer to its end, where Show active only and Restore profile
 /// values show.
 ///
 /// @param[in,out] dialog the dialog, its section Developer
@@ -5642,7 +5649,7 @@ void developer_mode_lists_every_hack_by_area_closed_at_first() {
     CHECK(same_rect(open.area.well, sized.scroll_well));
     CHECK(open.footer_rule == open.list.bottom);
     const auto top_of_page = settings::dialog_layout(dialog);
-    CHECK(find_part(top_of_page, "Enable Developer Mode", settings::no_control) != nullptr);
+    CHECK(find_part(top_of_page, "Enable developer mode", settings::no_control) != nullptr);
     CHECK(find_part(top_of_page, "Restore profile values", settings::no_control) == nullptr);
     auto parts = top_of_page;
     settings::Dialog at_end = dialog;
@@ -5651,11 +5658,11 @@ void developer_mode_lists_every_hack_by_area_closed_at_first() {
         if (part.control != settings::scroll_bar_control)
             parts.push_back(part);
     const std::string label = geometry::active_only_text(0, hacks.size());
-    CHECK(label == "Show Active Only (0/" + std::to_string(hacks.size()) + ")");
+    CHECK(label == "Show active only (0/" + std::to_string(hacks.size()) + ")");
     for (const std::string_view text :
          {"Developer",
           "DEVELOPER",
-          "Enable Developer Mode",
+          "Enable developer mode",
           "Show performance statistics",
           "Frame and tick times over the battlefield."})
         CHECK(find_part(parts, text, settings::no_control) != nullptr);
@@ -5671,10 +5678,10 @@ void developer_mode_lists_every_hack_by_area_closed_at_first() {
         }
     CHECK(bars == 1);
     // At Compact the section's parts keep their places: its five rows at
-    // its top, closer than a section's, Enable Developer Mode first, then
+    // its top, closer than a section's, Enable developer mode first, then
     // Show performance statistics, Performance graph, UI kit gallery, whose
     // hint takes two lines, and Update channel last; then, scrolling with
-    // them, the list from the line under them, and Show Active Only and
+    // them, the list from the line under them, and Show active only and
     // Restore profile values under the list's last row.
     const settings::Dialog compact =
         developer_dialog(false, {}, {}, oa::ui::kit::SizeClass::compact);
@@ -5687,7 +5694,7 @@ void developer_mode_lists_every_hack_by_area_closed_at_first() {
     CHECK(rows[0].control == settings::developer_mode_control);
     for (std::size_t row = 1; row < rows.size(); ++row)
         CHECK(rows[row].control == settings::first_row_control + static_cast<int32_t>(row));
-    // Enable Developer Mode's hint is one character over Compact's budget, so
+    // Enable developer mode's hint is one character over Compact's budget, so
     // that row is one line taller and the rows under it sit that much lower.
     const int32_t mode_extra =
         static_cast<int32_t>(
@@ -5739,7 +5746,7 @@ void developer_mode_lists_every_hack_by_area_closed_at_first() {
     const auto end_parts = settings::dialog_layout(ended);
     CHECK(find_part(end_parts, label, settings::no_control) != nullptr);
     CHECK(find_part(end_parts, "Restore profile values", settings::no_control) != nullptr);
-    CHECK(find_part(end_parts, "Enable Developer Mode", settings::no_control) == nullptr);
+    CHECK(find_part(end_parts, "Enable developer mode", settings::no_control) == nullptr);
     int32_t compact_bars = 0;
     for (const auto& part : end_parts)
         if (part.control == settings::scroll_bar_control) {
@@ -5871,7 +5878,7 @@ void the_kit_gallery_row_moves_only_developers_list() {
         const int32_t row_height =
             geometry::developer_row_height +
             (size_class == oa::ui::kit::SizeClass::compact ? geometry::hint_line_height : 0);
-        // Enable Developer Mode wraps onto a second line only at Compact.
+        // Enable developer mode wraps onto a second line only at Compact.
         const int32_t mode_extra = static_cast<int32_t>(
                                        geometry::break_lines(
                                            "Your own changes to the mod apply while this is on.",
@@ -5924,7 +5931,7 @@ void the_kit_gallery_row_moves_only_developers_list() {
         {Page::controls, 0x68059d4c868349a5},
         {Page::common_tweaks, 0xdde73004f9ac05b6},
         {Page::language, 0x3a083d8db6d1a362},
-        {Page::graphics, 0x4dfa7b54af372cdb},
+        {Page::graphics, 0xf7f6ab77153aee7e},
         {Page::user_interface, 0x9f55844c9fe4b8e1},
         {Page::touch, 0x9da986cbee976181},
         {Page::controller, 0xd4884b1b467b0a7a},
@@ -5981,7 +5988,7 @@ void areas_and_hacks_open_and_close() {
         if (row.hack == whiteboard)
             CHECK(row.kind != geometry::ListRowKind::scope);
     dialog.developer.areas_open[area_index("ui")] = 0;
-    // The keys: the focus goes to Enable Developer Mode, Show performance
+    // The keys: the focus goes to Enable developer mode, Show performance
     // statistics, Performance graph, UI kit gallery's SHOW, Update channel,
     // then the list's headers; Left closes an open area, Right opens it,
     // Space flips it.
@@ -6363,7 +6370,7 @@ void every_kind_of_parameter_has_its_control() {
 }
 
 /// A press on a switch's knob flips it, each way, as a press anywhere on
-/// it does: Show Active Only, a hack's header and a parameter's switch. The
+/// it does: Show active only, a hack's header and a parameter's switch. The
 /// knob lies at the track's right while On and its left while Off.
 void a_press_on_a_switch_knob_flips_it() {
     settings::Dialog dialog =
@@ -6407,7 +6414,7 @@ void restore_profile_values_and_show_active_only() {
          profiles::HackOverride{"ui.whiteboard", true, {}}}
     );
     CHECK(settings::active_hack_count(dialog) == 2);
-    // Show Active Only lists only the areas and hacks that are on.
+    // Show active only lists only the areas and hacks that are on.
     to_developer_end(dialog);
     CHECK(
         click(dialog, switch_half(geometry::open_rows(dialog).active_only_switch, true)) ==
@@ -6474,7 +6481,7 @@ bool shows_whole(const renderer::SourceRect& rect, const renderer::SourceRect& v
     return rect.y >= view.y && rect.y + rect.height <= view.y + view.height;
 }
 
-/// Developer scrolls as one at every class: its rows, its list, Show Active Only
+/// Developer scrolls as one at every class: its rows, its list, Show active only
 /// and Restore profile values in the section's own view. The focus walks
 /// from the rows into the list and on to the footer, each scrolled into
 /// view; Page Down, End and the wheel move all of it; a press reaches the
@@ -6491,8 +6498,8 @@ void developer_scrolls_as_one(oa::ui::kit::SizeClass size_class) {
     CHECK(first.limit > 0 && first.scroll == 0);
     CHECK(!shows_whole(first.active_only_switch, first.area.view));
 
-    // Down from Enable Developer Mode: the rows, then the list's areas, each
-    // shown whole, then Show Active Only and Restore profile values.
+    // Down from Enable developer mode: the rows, then the list's areas, each
+    // shown whole, then Show active only and Restore profile values.
     dialog.focused = settings::developer_mode_control;
     dialog.focus_shown = true;
     const int32_t areas = static_cast<int32_t>(settings::developer_areas().size());
@@ -6544,14 +6551,14 @@ void developer_scrolls_as_one(oa::ui::kit::SizeClass size_class) {
     CHECK(wheel(dialog, -1.0F) == DialogAction::redraw);
     CHECK(dialog.scroll[kDeveloperScroll] == geometry::wheel_step);
 
-    // A press on Show Active Only where it shows.
+    // A press on Show active only where it shows.
     CHECK(!dialog.developer.active_only);
     dialog.scroll[kDeveloperScroll] = first.limit;
     const auto shown = geometry::open_rows(dialog).active_only_switch;
     CHECK(click(dialog, switch_half(shown, true)) == DialogAction::redraw);
     CHECK(dialog.developer.active_only);
 
-    // Drawn at the end: the footer's line and Show Active Only's switch at
+    // Drawn at the end: the footer's line and Show active only's switch at
     // their scrolled places, and the dialog's footer band clear of the list.
     const auto fonts = block_fonts();
     settings::Dialog drawn = developer_dialog(true, {}, {}, oa::ui::kit::SizeClass::compact);
@@ -6768,8 +6775,8 @@ void the_developer_section_draws_its_parts() {
     dialog.developer.areas_open[0] = 1;
     Canvas canvas = blank(canvas_width, canvas_height);
     settings::draw_dialog(canvas.surface, {0, 0, 1}, dialog, fonts, kNoIcon);
-    // Its four lines, Enable Developer Mode's On with the accent, Show
-    // performance statistics' and Show Active Only's Off, and the list's
+    // Its four lines, Enable developer mode's On with the accent, Show
+    // performance statistics' and Show active only's Off, and the list's
     // scroll bar.
     const auto rows = rows_as_drawn(dialog, fonts).rows.rows;
     CHECK(canvas.at(300, sized.first_row_top) == kRule);
@@ -7654,7 +7661,7 @@ void fonts_load_and_every_text_fits_its_place() {
             flash.scroll[static_cast<std::size_t>(Page::graphics)] = explosion_flash_in_view;
             every_text_fits(flash);
         }
-        // Fog of War each way, scrolled into view with its hint.
+        // Fog of war each way, scrolled into view with its hint.
         for (const auto way : settings::fog_of_war_choices) {
             settings::Dialog fog = opened(Page::graphics);
             fog.chosen.fog_of_war = way;
@@ -7733,13 +7740,13 @@ void fonts_load_and_every_text_fits_its_place() {
          {"Not in use: the game cannot save its files.",
           "Not in use: it needs at least 2 GB of memory.",
           "Hardware 2D on another driver: one failed.",
-          "Hardware 2D; no smoothing when zoomed out here.",
+          "Hardware 2D in use. Zoomed out, it looks rougher.",
           "Hardware 2D in use.",
           "Hardware 2D for this shared game.",
           "Full 3D in use: the processor places models.",
           "Full 3D in use: the view cannot turn here.",
-          "It smooths the zoomed-out view.",
-          "Here the view is drawn as with Software.",
+          "A zoomed-out view looks smooth.",
+          "On this computer it looks the same as Software.",
           "Each frame waits for the display: no tearing.",
           "Not available here",
           "Software",
@@ -9033,7 +9040,7 @@ void menu_scaling_and_native_density_show_and_change() {
 
 /// New unit shadows' hint while it is On.
 constexpr std::string_view new_unit_shadows_on_hint =
-    "Softer aircraft shadows, laid under every unit and tree (3D).";
+    "Aircraft cast softer shadows, which never cover a unit or a tree. Needs Full 3D.";
 /// New unit shadows' hint while it is Off.
 constexpr std::string_view new_unit_shadows_off_hint =
     "Units cast the original game's shadows, as trees and rocks do.";
@@ -9052,7 +9059,7 @@ void new_unit_shadows_shows_and_changes() {
     // Scrolled to the end of the Units section, under Lighter far units:
     // its label and On's hint.
     settings::Dialog dialog = graphics_page();
-    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 783;
+    dialog.scroll[static_cast<std::size_t>(Page::graphics)] = 831;
     const auto rows = geometry::open_rows(dialog).rows.rows;
     CHECK(rows.size() == 29);
     const auto row = rows[16];
@@ -9319,7 +9326,7 @@ void explosion_flash_shows_and_changes() {
     CHECK(dialog.chosen == dialog.opened);
 }
 
-/// Fog of War's strip: Smooth by default, Classic and Smooth each with its
+/// Fog of war's strip: Smooth by default, Classic and Smooth each with its
 /// hint, a click or a key choosing either, and Restore defaults giving
 /// Smooth.
 void fog_of_war_shows_and_changes() {
@@ -9341,7 +9348,7 @@ void fog_of_war_shows_and_changes() {
     settings::Dialog dialog = graphics_page();
     dialog.scroll[static_cast<std::size_t>(Page::graphics)] = fog_of_war_in_view;
     auto parts = settings::dialog_layout(dialog);
-    for (const std::string_view text : {"Fog of War", "Classic", "Smooth"})
+    for (const std::string_view text : {"Fog of war", "Classic", "Smooth"})
         CHECK(find_part(parts, text, settings::no_control) != nullptr);
     CHECK(begins(parts, "Soft edges where the graphics card"));
 
@@ -9539,8 +9546,7 @@ void zoomed_out_units_show_and_change() {
           "Rendered",
           "Dots",
           "Icons",
-          "Past After zoom, each unit is a dot of its owner's",
-          "colour, framed while selected.",
+          "Icons cannot be chosen yet.",
           "After zoom",
           "Unit size"})
         CHECK(find_part(parts, text, settings::no_control) != nullptr);
@@ -9569,12 +9575,9 @@ void zoomed_out_units_show_and_change() {
     CHECK(click_caption("Dots") == DialogAction::changed);
     CHECK(dialog.chosen.zoomed_out_units == settings::ZoomedOutUnits::dots);
     parts = settings::dialog_layout(dialog);
-    CHECK(
-        find_part(
-            parts, "Past After zoom, each unit is a dot of its owner's", settings::no_control
-        ) != nullptr
-    );
-    CHECK(find_part(parts, "colour, framed while selected.", settings::no_control) != nullptr);
+    CHECK(shows_wrapped(
+        parts, "Beyond After zoom, units show as dots in their player's colour.", dialog
+    ));
     // With Dots, After zoom is free, and its hint names its choice.
     CHECK(find_part(parts, "Needs Dots", settings::no_control) == nullptr);
     CHECK(geometry::open_rows(dialog).rows.rows[14].lock == Lock::none);
@@ -11214,9 +11217,9 @@ void a_finger_takes_the_nearest_control() {
     const auto field = geometry::open_rows(languages).rows.rows[0].control_area;
     static_cast<void>(click(languages, centre(field)));
     CHECK(languages.open_list == settings::first_row_control);
-    const auto list =
-        geometry::choice_list(field, geometry::choice_count(languages, Setting::language));
-    const auto second = geometry::choice_item(list, 1);
+    const std::size_t offered = geometry::choice_count(languages, Setting::language);
+    const auto list = geometry::choice_list(field, offered);
+    const auto second = geometry::choice_item(list, 1, offered);
     const Point beside_list{list.x + list.width + 6, second.y + second.height / 2};
     static_cast<void>(settings::dialog_finger_down(languages, beside_list.x, beside_list.y, 22));
     CHECK(languages.list_pressed == 1);
@@ -11432,8 +11435,8 @@ void language_links_to_the_library_where_the_host_says() {
         settings::page_settings(Page::language).size()
     );
 
-    // With it, MORE IN THE LIBRARY… stands right under the language's row,
-    // and a click asks the host for the Library on Languages.
+    // With it, More languages stands right under the language's row, and a
+    // click on its button asks the host for the Library on Languages.
     auto linked = language_dialog();
     linked.library_link = true;
     const auto rows = geometry::open_rows(linked).rows.rows;
@@ -11441,18 +11444,18 @@ void language_links_to_the_library_where_the_host_says() {
     CHECK(rows.size() > 1 && rows[1].setting == Setting::more_in_library);
     const std::optional<oa::ui::kit::Control> link =
         named_control(linked, "settings.more-in-library");
-    CHECK(link && link->text == "More in the Library…");
+    CHECK(link && link->text == "Open the Library…");
     if (link) {
         linked.library_tab = settings::LibraryTab::mods;
         CHECK(
             click(
-                linked, {link->rect.x + link->rect.width / 2, link->rect.y + link->rect.height / 2}
+                linked, {link->clip.x + link->clip.width / 2, link->clip.y + link->clip.height / 2}
             ) == DialogAction::open_library
         );
         CHECK(linked.library_tab == settings::LibraryTab::languages);
     }
     const auto parts = settings::dialog_layout(linked);
-    CHECK(find_part(parts, "More languages are in the Library.", settings::no_control) != nullptr);
+    CHECK(find_part(parts, "More languages", settings::no_control) != nullptr);
 
     // Language alone never lists it, whatever the host says.
     settings::Dialog alone;
@@ -11672,7 +11675,7 @@ void the_arrows_move_by_geometry() {
                                                    )
     );
     // Developer, Developer Mode off: its five rows, every area of its list,
-    // then Show Active Only.
+    // then Show active only.
     std::vector<int32_t> developer{row, row + 1, row + 2, row + 3, row + 4};
     for (std::size_t area = 0; area < settings::developer_areas().size(); ++area)
         developer.push_back(settings::first_hack_list_control + static_cast<int32_t>(area));
@@ -12803,7 +12806,7 @@ bool fake_write(
     return true;
 }
 
-/// The hint under File Type Registration, joined as one sentence.
+/// The hint under File type registration, joined as one sentence.
 std::string registration_hint(const settings::Dialog& dialog) {
     std::string text;
     for (std::size_t line = 0;; ++line) {
@@ -13596,7 +13599,7 @@ void look_play_any_game_then_the_cursor_rows_end_user_interface() {
     CHECK(settings::dialog_key(dialog, DialogKey::left) == DialogAction::changed);
     CHECK(dialog.chosen.look == settings::Look::modern);
     parts = settings::dialog_layout(dialog);
-    CHECK(shows(parts, "Barlow"));
+    CHECK(shows(parts, "clear modern type"));
     CHECK(settings::changed_settings_count(dialog) == 1);
     CHECK(settings::dialog_key(dialog, DialogKey::right) == DialogAction::changed);
     CHECK(dialog.chosen.look == settings::Look::classic);
@@ -13942,7 +13945,7 @@ void return_on_a_drop_down_outlines_its_mark() {
     CHECK(dialog.list_marked == 1 && dialog.list_first == 0 && dialog.focus_shown);
     const auto field = rows_as_drawn(dialog, settings::DialogFonts{}).rows.rows[0].control_area;
     const auto list = geometry::choice_list(field, 6);
-    const auto marked = geometry::choice_item(list, dialog.list_marked);
+    const auto marked = geometry::choice_item(list, dialog.list_marked, 6);
     // The outline is the top of the marked item, in the focus colour.
     const renderer::SourceRect edge{marked.x, marked.y, marked.width, 3};
     Canvas canvas = blank(settings::dialog_width, settings::dialog_height);
@@ -14011,7 +14014,7 @@ int main(int argc, char** argv) {
         the_focus_scrolls_its_row_into_view();
         the_scroll_bar_follows_a_drag();
         a_cut_row_answers_only_where_it_shows();
-        offsets_are_kept_for_each_section_until_the_dialog_opens_again();
+        a_section_opens_at_its_top_and_a_press_on_it_keeps_its_place();
         the_hover_follows_the_rows_under_a_still_pointer();
         locked_switch_rows_keep_their_value_in_sight();
         the_graphics_page_scrolls_its_rows();

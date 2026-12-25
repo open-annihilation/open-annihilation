@@ -154,9 +154,9 @@ static_assert(kWindowLayouts.size() == kWindowSizes.size(), "one layout for each
 /// Graphics' scroll limit at Compact: its twenty-nine rows, five of them
 /// headings, after Menu scaling, Window frame, HUD scaling and
 /// Interface size left for User Interface.
-constexpr int32_t kGraphicsScrollLimit = 1354;
+constexpr int32_t kGraphicsScrollLimit = 1582;
 /// Graphics' scroll limit at Large, whose taller view holds more of its rows.
-constexpr int32_t kGraphicsLargeScrollLimit = 980;
+constexpr int32_t kGraphicsLargeScrollLimit = 1088;
 /// Interface size's place on User Interface, from the section's first row.
 constexpr int32_t kInterfaceSizeRow = 3;
 /// The most pages down that bring Interface size's row into view on User
@@ -316,12 +316,12 @@ constexpr std::string_view kShownHack = kRuleHack;
 /// check turns it on.
 constexpr std::string_view kDisplayHack = "Whiteboard";
 
-/// Returns Show Active Only's label for a count of hacks that are on.
+/// Returns Show active only's label for a count of hacks that are on.
 ///
 /// @param active the hacks that are on
-/// @return "Show Active Only (X/Y)" with every standard hack as Y
+/// @return "Show active only (X/Y)" with every standard hack as Y
 std::string active_only_label(std::size_t active) {
-    return "Show Active Only (" + std::to_string(active) + "/" +
+    return "Show active only (" + std::to_string(active) + "/" +
            std::to_string(oa::data::mod_profile::standard_hacks().size()) + ")";
 }
 
@@ -395,7 +395,7 @@ std::string_view label_of(settings::Setting setting) {
     case settings::Setting::screen_size:
         return "Screen size";
     case settings::Setting::developer_mode:
-        return "Enable Developer Mode";
+        return "Enable developer mode";
     case settings::Setting::frame_stats:
         return "Show performance statistics";
     case settings::Setting::frame_graph:
@@ -443,7 +443,7 @@ std::string_view label_of(settings::Setting setting) {
     case settings::Setting::text_background:
         return "Game text background";
     case settings::Setting::unicode_chat:
-        return "Enable Unicode Multiplayer Chat";
+        return "Enable Unicode multiplayer chat";
     case settings::Setting::text_size:
         return "Text size";
     case settings::Setting::language:
@@ -453,7 +453,7 @@ std::string_view label_of(settings::Setting setting) {
     case settings::Setting::kit_gallery:
         return "UI kit gallery";
     case settings::Setting::file_type_registration:
-        return "File Type Registration";
+        return "File type registration";
     case settings::Setting::file_type_oamod:
         return "Mod packages (.oamod)";
     case settings::Setting::file_type_oamap:
@@ -495,11 +495,11 @@ std::string_view label_of(settings::Setting setting) {
     case settings::Setting::unlocked_camera:
         return "Unlocked camera";
     case settings::Setting::mod_limits_heading:
-        return "Set by the mod";
+        return "SET BY THE GAME";
     case settings::Setting::weapon_types:
-        return "Weapon types";
+        return "Weapon types at most";
     case settings::Setting::sides:
-        return "Sides";
+        return "Sides at most";
     case settings::Setting::key_layout:
         return "Key layout";
     case settings::Setting::key_layout_for_mod:
@@ -539,7 +539,7 @@ std::string_view label_of(settings::Setting setting) {
     case settings::Setting::welcome_setup:
         return "Welcome setup";
     case settings::Setting::fog_of_war:
-        return "Fog of War";
+        return "Fog of war";
     case settings::Setting::lighter_far_units:
         return "Lighter far units";
     case settings::Setting::new_unit_shadows:
@@ -1435,18 +1435,18 @@ void Runtime::check_engine_settings_dialog() {
         explosion_flash() == settings::ExplosionFlash::reduced,
         "Explosion flash Reduced is not the level the frames draw"
     );
-    // Fog of War: Classic is the fog the next frame draws, and its hint says so.
-    focus(settings::first_row_control + 19, "Fog of War");
-    click(settings::first_row_control + 19, "Classic", "Fog of War's Classic");
+    // Fog of war: Classic is the fog the next frame draws, and its hint says so.
+    focus(settings::first_row_control + 19, "Fog of war");
+    click(settings::first_row_control + 19, "Classic", "Fog of war's Classic");
     chosen.fog_of_war = settings::FogOfWar::classic;
-    expect("Fog of War Classic");
+    expect("Fog of war Classic");
     require(
         fog_of_war() == settings::FogOfWar::classic &&
             shows_sentence(
                 settings::dialog_layout(*dialog),
                 "Hard edges that step from cell to cell, as the game drew the fog."
             ),
-        "Fog of War Classic is not the fog the frames draw, or its hint does not say what it is"
+        "Fog of war Classic is not the fog the frames draw, or its hint does not say what it is"
     );
     // Menu scaling, the first row of User Interface.
     click(settings::page_control(settings::Page::user_interface), {}, "User Interface's entry");
@@ -1495,7 +1495,7 @@ void Runtime::check_engine_settings_dialog() {
     chosen.language = "en";
     expect("Language English");
     require(shown_language().tag == "en", "Language English did not put English back");
-    // On the main menu MORE IN THE LIBRARY… stands right under Language's
+    // On the main menu More languages stands right under Language's
     // row, and the rows under it come one control later.
     const int32_t library_link = engine_settings_dialog()->library_link ? 1 : 0;
     click(
@@ -1916,14 +1916,14 @@ void Runtime::check_engine_settings_dialog() {
         require(dialog->page == settings::Page::developer, "Developer did not show");
         auto parts = parts_now();
         require(
-            shows_text(parts, "Enable Developer Mode") &&
+            shows_text(parts, "Enable developer mode") &&
                 shows_text(parts, "Show performance statistics"),
             "Developer does not show its switches with no hack on"
         );
         require(!shows_text(parts, kRuleHack), "an area of Developer Mode starts open");
-        // At Compact Developer scrolls as one: Show Active Only follows the
+        // At Compact Developer scrolls as one: Show active only follows the
         // list, and the walk pages down to it.
-        require(reveal(active_only_label(0)), "Developer does not show Show Active Only");
+        require(reveal(active_only_label(0)), "Developer does not show Show active only");
         // The rows over the list leave its first area under the view's
         // foot at the top: the walk pages down to it.
         require(reveal(kFirstArea), "Developer does not show its first area");
@@ -1935,8 +1935,8 @@ void Runtime::check_engine_settings_dialog() {
             "a hack's switch took a change while Developer Mode was off"
         );
         tap(SDLK_HOME);
-        click(settings::developer_mode_control, "On", "Enable Developer Mode's On");
-        require(developer_mode(), "Enable Developer Mode did not turn it on at once");
+        click(settings::developer_mode_control, "On", "Enable developer mode's On");
+        require(developer_mode(), "Enable developer mode did not turn it on at once");
         require(reveal(kRuleHack), "the rule hack did not show again");
         click_hack(kRuleHack, "On");
         const auto* rules = mod_profile();
@@ -1973,8 +1973,8 @@ void Runtime::check_engine_settings_dialog() {
             "Restore profile values did not put the profile's values back at once"
         );
         tap(SDLK_HOME);
-        click(settings::developer_mode_control, "Off", "Enable Developer Mode's Off");
-        require(!developer_mode(), "Enable Developer Mode did not turn it off at once");
+        click(settings::developer_mode_control, "Off", "Enable developer mode's Off");
+        require(!developer_mode(), "Enable developer mode did not turn it off at once");
         click(settings::ok_control, "OK", "OK");
         const auto cleared = oa::platform::preferences::load(preference_path_);
         require(
@@ -2762,13 +2762,13 @@ void Runtime::check_engine_settings_window_sizes() {
                 click_text(kFirstArea);
                 shows_dialog("Developer Mode with an area open");
                 snapshot("menu-dialog-developer-area-" + size);
-                // Home brings Enable Developer Mode back into the view.
+                // Home brings Enable developer mode back into the view.
                 tap(SDLK_HOME);
                 {
                     const auto area_parts = settings::dialog_layout(*engine_settings_dialog());
                     click_part(
                         find_part(area_parts, settings::developer_mode_control, "On"),
-                        "Enable Developer Mode's On"
+                        "Enable developer mode's On"
                     );
                 }
                 shows_dialog("Developer Mode on");
@@ -3491,7 +3491,7 @@ void Runtime::check_engine_settings_window_sizes() {
         tap(SDLK_COMMA, kShortcutModifier);
         auto* fraction_dialog = engine_settings_dialog();
         require(fraction_dialog != nullptr, "the shortcut did not open the dialog" + on);
-        // On the main menu MORE IN THE LIBRARY… stands right under
+        // On the main menu More languages stands right under
         // Language's row, and the rows under it come one control later.
         const int32_t fonts_row =
             settings::first_row_control + 1 + (fraction_dialog->library_link ? 1 : 0);
@@ -3739,7 +3739,7 @@ void Runtime::check_window_edge_rows_fit() {
 }
 
 void Runtime::check_file_type_rows_fit() {
-    // System's File Type Registration and its eight switches, the launch
+    // System's File type registration and its eight switches, the launch
     // file's last, on the 640x480 window, Compact, in English and German, at
     // the section's top and at its end: no text of theirs is wider than its
     // box or drawn across another. Simplified Chinese draws from its pack,
@@ -3752,7 +3752,7 @@ void Runtime::check_file_type_rows_fit() {
     require(screen_ == Screen::main_menu, "the main menu did not open on the 640x480 window");
     const std::string kept_language = language_state().choice;
     constexpr std::array<std::string_view, 10> words{
-        "File Type Registration",
+        "File type registration",
         "Open these files with the game from your file manager.",
         "Mod packages (.oamod)",
         "Map packs (.oamap)",
@@ -3815,7 +3815,7 @@ void Runtime::check_file_type_rows_fit() {
             launch_shown,
             "System at its end does not show Launch files (.oalaunch) in " + std::string(tag)
         );
-        std::cout << "engine settings check: File Type Registration and its six switches fit "
+        std::cout << "engine settings check: File type registration and its six switches fit "
                      "the 640x480 dialog in "
                   << tag << '\n';
     }

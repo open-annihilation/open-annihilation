@@ -360,9 +360,9 @@ above those rows has no automation name.
 
 While the host says the Library can open over the dialog
 (`Dialog::library_link`, which the game sets on the main menu's engine
-settings alone), MORE IN THE LIBRARY… stands right under Language's row, a
-link (`Setting::more_in_library`, named `settings.more-in-library`) whose
-hint says "More languages are in the Library.". Its press sets
+settings alone), More languages stands right under Language's row
+(`Setting::more_in_library`, named `settings.more-in-library`) with a
+button, Open the Library…. Its press sets
 `Dialog::library_tab` to Languages and asks the host for the Library
 (`DialogAction::open_library`); the dialog stays open under it. In a match
 and in Language & Text alone it is not listed, and Language's rows stand as
@@ -748,9 +748,8 @@ host's offer (`set_downloads_offer`), not from a fixed list of settings:
   kept. EMPTY acts at once. It is disabled when nothing is kept, and while
   a download is queued, running or paused the value names that the files
   are in use and EMPTY stays disabled.
-- Registries in the Library… (`settings.registries-in-library`), on the
-  main menu only (`Dialog::library_link`): a link whose hint reads
-  "Registries are in the Library." It asks the host to open the Library
+- Registries (`settings.registries-in-library`), on the main menu only
+  (`Dialog::library_link`): its button, Open the Library…, asks the host to open the Library
   on the Registries tab (`DialogAction::open_library`,
   `Dialog::library_tab` set to `LibraryTab::registries`). The registries
   themselves are drawn by the Library (`oa-ui-library`), not by this
@@ -873,7 +872,7 @@ notices and its prompts.
 | Tab | the focus to the next control in the declared order: the section's rows, Restore defaults, Cancel, OK, then the sections, and round to the first |
 | Shift+Tab | the focus to the previous control in that order |
 | Up, Down | the focus to the control above or below |
-| Left, Right | a switch Off or On, a slider, a level strip or a drop-down one step, Your files' mark along its buttons, a row of Developer's list, Show Active Only; from any other control, the focus to the control on that side |
+| Left, Right | a switch Off or On, a slider, a level strip or a drop-down one step, Your files' mark along its buttons, a row of Developer's list, Show active only; from any other control, the focus to the control on that side |
 | Space | flips a switch, presses a button, opens a section or a drop-down's list |
 | Page Down, Page Up | scroll the section a view less three hint lines down or up: 184 pixels at Compact |
 | End, Home | scroll the section to its end or its top |
@@ -1057,13 +1056,14 @@ In a match the dialog is laid out and drawn at a class and scale of its own
 (`OaLayer::match_dialog`, `window_placement::match_window`,
 [src/totala/app](../../totala/app/README.md#the-oa-layer)), never drawn at 1× and
 enlarged. Its scale is the layer's on the match's canvas, the Interface
-size's or Auto's with Auto's step down, capped by HUD scaling, as the
-dialog always was: above the side column's scale it is the largest whole
-step at or below that scale, and at least 1. The class comes from the
+size's or Auto's with Auto's step down, and no larger than
+the side column can grow in that window, whether or not HUD scaling lets
+it: above that it is the largest whole step at or below it, and at least
+1. HUD scaling changes the battle's panels, not the dialog. The class comes from the
 window's whole safe area at that scale, and the dialog, its class's size
 at the scale, is centred in the window, or centred across the area right
 of the side column where the middle would cover the column and that area
-holds it. With HUD scaling On:
+holds it:
 
 | Window | Scale | Class | The dialog's place, in pixels |
 |---|---|---|---|
@@ -1161,8 +1161,8 @@ the section at its control's line, and its clip, the view narrowed to the
 control's columns, keeps a press to the control where the view shows it.
 The controls that take Left and Right as steps say so (`Control::steps`):
 the rows' switches, strips, sliders and drop-downs, Your files, Developer's
-list's rows and Show Active Only. The scroll group is the section's rows
-(`section_group`), with Developer's list, Show Active Only and Restore
+list's rows and Show active only. The scroll group is the section's rows
+(`section_group`), with Developer's list, Show active only and Restore
 profile values; the entries and the footer are in none.
 
 The names: a registered page's entry is `settings.nav.<id>`, its id as
@@ -1180,7 +1180,7 @@ Developer's `settings.active-only`,
 `settings.restore-profile-values`, `settings.hack-area.<area>`,
 `settings.hack.<hack id>` and `settings.hack.<hack id>.<parameter>`, with
 `.<value>` for a set's value, `.<n>` for a list's item and `.length` for
-its length; Downloads' Registries in the Library…
+its length; Downloads' Registries
 `settings.registries-in-library`, on the main menu, which opens the
 Library on its Registries tab.
 
@@ -1248,7 +1248,7 @@ Active Only and Restore profile values, all in the section's own view with
 the section's one scroll bar, as a long section scrolls. In the modern look
 the list's names are drawn in the rows' own font and its switches are as
 tall as theirs (`ListSizes`). The
-focus walks from the rows into the list and on to Show Active Only, each
+focus walks from the rows into the list and on to Show active only, each
 scrolled the least that shows it whole; Page Down, End, the wheel and the
 scroll bar move all of it.
 
@@ -1292,7 +1292,7 @@ filter while the game runs (`DeveloperList`).
 
 Developer's controls are numbered from the open section's first row's:
 Enable Developer Mode 19, Show performance statistics 20, Performance
-graph 21, UI kit gallery 22, Update channel 23, Show Active Only 24,
+graph 21, UI kit gallery 22, Update channel 23, Show active only 24,
 Restore profile values 25, and the list's rows that take input from 26, in
 the list's order. Every header takes the focus and a press, which
 opens or closes it; a press on a hack's switch sets it. Space opens or
@@ -1303,7 +1303,7 @@ section, the wheel over the dialog too; the two rows over it and its
 footer stay where they are. Tab moves the focus through Enable Developer
 Mode, Show performance statistics, Performance graph, UI kit gallery,
 Update channel, the
-list's rows, Show Active Only and,
+list's rows, Show active only and,
 while Developer Mode is on, Restore profile values, then the footer's
 buttons and the sections. Down from the list's last row reaches Show Active
 Only, and Down from there Restore profile values, under it.
@@ -1727,9 +1727,9 @@ the list, Show performance statistics and Performance graph taking changes
 whatever Developer Mode is, the list's areas closed at first and opening, the list static
 while Off, a hack turned on and off, a switch, a slider and a set's value
 set through the pointer and the keys, a press on the knob of a hack's
-switch, a parameter's switch and Show Active Only flipping each, each
+switch, a parameter's switch and Show active only flipping each, each
 way, the overrides kept and dropped as the profile's own values come
-back, Restore profile values, Show Active Only and its count, the list's scrolling and focus, and its summaries'
+back, Restore profile values, Show active only and its count, the list's scrolling and focus, and its summaries'
 lines; Controller: listed only once a gamepad has sent input, after
 User Interface and Touch and before Game files, each entry's number kept, the
 focus walking it, `set_controller_section` listing and unlisting it, its
@@ -1816,7 +1816,7 @@ drawn after the rest of the window, with the tracking the item names.
 The arrows' scoring rule is the kit's (`kit::focus_toward`), to be
 revisited after controller playtests (D30). Because a row's control lies
 across its row, Down from a section's last row reaches Cancel even under a
-switch in OK's column, and Down from Show Active Only reaches OK, passing
+switch in OK's column, and Down from Show active only reaches OK, passing
 Restore profile values, which lies off to its left. Each pointer event and
 arrow builds the display list afresh to read its controls; with every area
 and hack of Developer's list open, a pointer move costs about a quarter of

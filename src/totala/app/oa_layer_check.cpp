@@ -2184,68 +2184,81 @@ void OaLayer::check_match_redraws<Runtime>(Runtime& runtime) {
         const layout::Point pointer{kRedrawLargerWindow.x / 2, kRedrawLargerWindow.y / 2};
         runtime.send_check_pointer(SDL_EVENT_MOUSE_MOTION, pointer, 0);
         const std::array<const oa::formats::gaf::Frame*, 2> candidates{nullptr, &aimed};
-        for (const oa::formats::gaf::Frame* candidate : candidates)
-            for (const settings::CursorSize size :
-                 {settings::CursorSize::size_100,
-                  settings::CursorSize::size_200,
-                  settings::CursorSize::size_300}) {
-                const int32_t percent = settings::cursor_size_percent(size);
-                const std::string at_size = " at " + std::to_string(percent) + "%";
-                current.cursor_size = size;
-                if (candidate != nullptr) {
-                    runtime.cursor_image_ = candidate;
-                    runtime.gui_context_.cursor_still = candidate;
-                    runtime.gui_context_.hover_cursor_still = candidate;
-                }
-                // The match's own arrow is animated by the clock, so a slow
-                // frame can step it between the reads. The three reads are
-                // taken again, a few times, until one cursor image lasts
-                // through them; the comparison below is of that one set.
-                constexpr int kCursorReadAttempts = 8;
-                const oa::formats::gaf::Frame* image = nullptr;
-                artless::Surface with_cursor;
-                artless::Surface bare_window;
-                for (int attempt = 0; attempt < kCursorReadAttempts; ++attempt) {
-                    artless::Surface settled;
-                    read_window(settled, true);
-                    image = runtime.cursor_image_;
-                    require(image != nullptr, "the match shows no cursor" + at_size);
-                    read_window(with_cursor, true);
-                    read_window(bare_window, false);
-                    if (runtime.cursor_image_ == image)
-                        break;
-                }
-                require(
-                    runtime.cursor_image_ == image, "the match's cursor changed between frames"
-                );
-                const auto sprite_read = oa::formats::gaf::render_normal(*image);
-                require(
-                    sprite_read.ok() && sprite_read.frame, "the cursor's sprite does not render"
-                );
-                const oa::formats::gaf::RenderedFrame& sprite = *sprite_read.frame;
-                artless::Surface expected = bare_window;
-                const std::size_t laid = lay_cursor(
-                    expected,
-                    sprite,
-                    std::span<const uint8_t>(palette.data(), palette.size()),
-                    pointer.x - sprite.origin_x * percent / 100,
-                    pointer.y - sprite.origin_y * percent / 100,
-                    percent / 100,
-                    percent / 100
-                );
-                require(laid > 0, "the match's cursor is outside the window" + at_size);
-                // Only the cursor's square is compared: the battlefield's bars
-                // draw a clock that the frames do not hold still.
-                const int32_t reach =
-                    std::max<int32_t>(sprite.width, sprite.height) * percent / 100;
-                const std::size_t wrong =
-                    cursor_square_differences(with_cursor, expected, {pointer, reach});
-                require(
-                    wrong == 0,
-                    "the match's window does not show the cursor" + at_size + ": " +
-                        std::to_string(wrong) + " pixels of its square differ"
-                );
+        // Checks the cursor of a Cursor size against the sprite at a scale.
+        const auto cursor_shows = [&](const oa::formats::gaf::Frame* candidate,
+                                      settings::CursorSize size,
+                                      int32_t percent) {
+            const std::string at_size = " at " + std::to_string(percent) + "%";
+            current.cursor_size = size;
+            if (candidate != nullptr) {
+                runtime.cursor_image_ = candidate;
+                runtime.gui_context_.cursor_still = candidate;
+                runtime.gui_context_.hover_cursor_still = candidate;
             }
+            // The match's own arrow is animated by the clock, so a slow
+            // frame can step it between the reads. The three reads are
+            // taken again, a few times, until one cursor image lasts
+            // through them; the comparison below is of that one set.
+            constexpr int kCursorReadAttempts = 8;
+            const oa::formats::gaf::Frame* image = nullptr;
+            artless::Surface with_cursor;
+            artless::Surface bare_window;
+            for (int attempt = 0; attempt < kCursorReadAttempts; ++attempt) {
+                artless::Surface settled;
+                read_window(settled, true);
+                image = runtime.cursor_image_;
+                require(image != nullptr, "the match shows no cursor" + at_size);
+                read_window(with_cursor, true);
+                read_window(bare_window, false);
+                if (runtime.cursor_image_ == image)
+                    break;
+            }
+            require(runtime.cursor_image_ == image, "the match's cursor changed between frames");
+            const auto sprite_read = oa::formats::gaf::render_normal(*image);
+            require(sprite_read.ok() && sprite_read.frame, "the cursor's sprite does not render");
+            const oa::formats::gaf::RenderedFrame& sprite = *sprite_read.frame;
+            artless::Surface expected = bare_window;
+            const std::size_t laid = lay_cursor(
+                expected,
+                sprite,
+                std::span<const uint8_t>(palette.data(), palette.size()),
+                pointer.x - sprite.origin_x * percent / 100,
+                pointer.y - sprite.origin_y * percent / 100,
+                percent / 100,
+                percent / 100
+            );
+            require(laid > 0, "the match's cursor is outside the window" + at_size);
+            // Only the cursor's square is compared: the battlefield's bars
+            // draw a clock that the frames do not hold still.
+            const int32_t reach = std::max<int32_t>(sprite.width, sprite.height) * percent / 100;
+            const std::size_t wrong =
+                cursor_square_differences(with_cursor, expected, {pointer, reach});
+            require(
+                wrong == 0,
+                "the match's window does not show the cursor" + at_size + ": " +
+                    std::to_string(wrong) + " pixels of its square differ"
+            );
+        };
+        const std::array sizes{
+            settings::CursorSize::size_100,
+            settings::CursorSize::size_200,
+            settings::CursorSize::size_300
+        };
+        for (const oa::formats::gaf::Frame* candidate : candidates)
+            for (const settings::CursorSize size : sizes)
+                cursor_shows(candidate, size, settings::cursor_size_percent(size));
+        // Over Settings drawn at twice its size, the cursor is that large too.
+        const settings::InterfaceSize kept_interface = current.interface_size;
+        current.interface_size = settings::InterfaceSize::size_200;
+        runtime.open_engine_settings_in_match();
+        require(
+            placement_of("settings").scale_percent == 200 && modal_scale_percent(true) == 200,
+            "Settings is not at 200% for the cursor over it"
+        );
+        for (const settings::CursorSize size : sizes)
+            cursor_shows(&aimed, size, std::max(settings::cursor_size_percent(size), 200));
+        tap(SDLK_ESCAPE);
+        current.interface_size = kept_interface;
         std::cout << "OA layer check: over the match's layers the cursor is the sprite, at 200% "
                      "and 300% its pixels repeated, its hot spot on the pointer\n";
     }

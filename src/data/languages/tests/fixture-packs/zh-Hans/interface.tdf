@@ -229,7 +229,7 @@
 	zh-Hans=基础模式让显卡均匀缩放画面。;
 	}
 
-[For this run only. The setting is kept.]
+[This lasts until you close the game.]
 	{
 	zh-Hans=仅限本次运行。设置保持不变。;
 	}
@@ -384,22 +384,22 @@
 	zh-Hans=各缩放级别均做平滑；每像素16x16个采样。;
 	}
 
-[It scales the menus and the interface evenly.]
+[Menus and panels look even at any window size.]
 	{
 	zh-Hans=均匀缩放菜单和界面。;
 	}
 
-[It scales the interface and zoomed-in view evenly.]
+[Panels and a zoomed-in view look even.]
 	{
 	zh-Hans=均匀缩放界面和放大后的视图。;
 	}
 
-[It scales evenly and smooths the zoomed-out view.]
+[The picture looks even, and smooth zoomed out.]
 	{
 	zh-Hans=均匀缩放，并平滑缩小后的视图。;
 	}
 
-[It smooths the zoomed-out view.]
+[A zoomed-out view looks smooth.]
 	{
 	zh-Hans=平滑缩小后的视图。;
 	}
@@ -629,7 +629,7 @@
 	zh-Hans=画面尺寸;
 	}
 
-[Enable Developer Mode]
+[Enable developer mode]
 	{
 	zh-Hans=启用开发者模式;
 	}
@@ -4864,7 +4864,7 @@
 	zh-Hans={order}已启用;
 	}
 
-[Enable Unicode Multiplayer Chat]
+[Enable Unicode multiplayer chat]
 	{
 	zh-Hans=启用Unicode多人聊天;
 	}
@@ -4936,7 +4936,7 @@
 	{
 	zh-Hans=已开启{on}/{total};
 	}
-[Show Active Only ({active}/{total})]
+[Show active only ({active}/{total})]
 	{
 	zh-Hans=仅显示已开启（{active}/{total}）;
 	}

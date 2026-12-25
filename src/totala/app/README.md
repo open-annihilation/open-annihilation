@@ -395,10 +395,10 @@ latched the closing key and drew a backdrop.
   view's scale and size class (the Interface size, or the Auto scale) and
   centres the room's points at that scale in the window; in a match it
   takes `OaLayer::match_gallery`: the match canvas's points at the layer's
-  scale on it, one step down where that gives Large, capped by the side
-  column's scale, so that 640x480 is Compact at 1×, and 1280x720 and
-  1920x1080 are Large at 1× with HUD scaling On (1920x1080 Large at 1.5×
-  while 150% is offered), the room right of the column playing no part. Its model is
+  scale on it, one step down where that gives Large, capped by the scale the
+  side column can grow to, HUD scaling On or Off, so that 640x480 is
+  Compact at 1×, and 1280x720 and 1920x1080 are Large at 1× (1920x1080
+  Large at 1.5× while 150% is offered), the room right of the column playing no part. Its model is
   its own (`kit::GalleryModel`); it reads and changes no setting. Its
   events go to `kit::gallery_act`, and it is laid out again
   (`kit::gallery_layout`) whenever the model or the frame changes; Escape
@@ -516,18 +516,18 @@ latched the closing key and drew a backdrop.
   scale is the layer's on the match's canvas (`window_placement::match_viewport`:
   `kit::layer_viewport` of the canvas's pixels at the Interface size in
   effect, `LayerView::interface_percent`, with Auto's step down for the
-  class the Window size wants), capped by the side column's scale
-  (`MatchLayout::scale`, which HUD scaling caps, as before): above it, the
+  class the Window size wants), capped by the scale the side
+  column can grow to in that window, whether or not HUD scaling lets it: above it, the
   largest whole step at or below it, and at least 1. The class comes from
   the points of the window's whole safe area at that scale, or the Window
   size held to what fits it, as on the front end: the dialog measures the
-  whole window, not the area beside the side column. So with HUD scaling
-  On and the modern fonts off, 640 by 480 is Compact at 1×, 800 by 600
+  whole window, not the area beside the side column. So with
+  the modern fonts off, 640 by 480 is Compact at 1×, 800 by 600
   Regular at 1×, and 1024 by 768, 1280 by 720, 1920 by 1080 and 2560 by
   1080 Large at 1×; with the modern fonts on, 1920 by 1080 is Large at
   1.5×; 2560 by 1440 is Large at 2×, and 3840 by 2160 Large at 2× too, the
-  column's scale of 2 holding 3× down. With HUD scaling Off, 1920 by 1080
-  is Large at 1×. On a phone with touch controls (`match_fits_safe_area`)
+  column's scale of 2 holding 3× down. HUD scaling Off changes none of
+  these. On a phone with touch controls (`match_fits_safe_area`)
   Settings is Compact, drawn at 1× and fitted to the safe area, as before.
 - **Placement.** A screen says where it shows (`LayerPlacement::shown`) in
   window pixels, and how many points it has. Settings, a notice and a
@@ -900,12 +900,12 @@ runtime goes).
 - **How it opens.** The main menu's OA button opens it
   (`Runtime::open_library`) when a press is released over it, on Games,
   with the button's sound;
-  Settings › Language's MORE IN THE LIBRARY… opens it on Languages over
+  Settings › Language's Open the Library… opens it on Languages over
   Settings (`DialogAction::open_library`). Ctrl+L on the pause menu opens Games alone, locked.
   The full Library opens on the main menu, never over a message box, a frame a
   package owns or the saves notice. The layer never holds two Libraries or
   two Settings: opening one already on the stack goes back to it
-  (`OaLayer::return_to`), so Library › SETTINGS… › MORE IN THE LIBRARY…
+  (`OaLayer::return_to`), so Library › SETTINGS… › Open the Library…
   returns to the first Library. The main menu's Settings button beside
   the OA button, Cmd+, (Ctrl+, elsewhere), the macOS menu's Settings… and
   the in-game OA button open Settings.
@@ -4261,7 +4261,7 @@ prompts, Settings › Updates and the headers name one state with one size.
   page step (`settings::dialog_page_step`: the view at the dialog's class
   less three hint lines, 184 rows at Compact); the wheel events are the
   check host's (`check_host_input.hpp`). At Compact Developer scrolls as
-  one, its rows, its list, Show Active Only and Restore profile values in
+  one, its rows, its list, Show active only and Restore profile values in
   the section's own view, so the dialog step pages down to Show Active
   Only and Restore profile values, then scrolls back up before it turns
   Developer Mode on. With `--snapshot`, the check writes each of

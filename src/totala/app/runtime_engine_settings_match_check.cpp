@@ -42,7 +42,7 @@ namespace {
 /// sections under their headings, now that User Interface holds Menu
 /// scaling, Window frame, HUD scaling and Interface size. The dialog check
 /// pins the same end.
-constexpr int32_t kMatchGraphicsEnd = 1354;
+constexpr int32_t kMatchGraphicsEnd = 1582;
 /// The rows Graphics moves at a time while the check looks for a row's lock.
 constexpr int32_t kLockSearchStep = 60;
 
@@ -221,11 +221,12 @@ void Runtime::check_engine_settings_in_match() {
         );
         const auto button = match_button_rect(phone, true);
         require(inside_safe(button), "the OA button leaves the phone's safe area");
-        // Unfitted, the phone's side column is at 1x, which caps the dialog.
+        // Unfitted, the dialog grows with the window as the side column does
+        // with HUD scaling On, to twice its size.
         const auto unfitted = OaLayer::match_dialog(phone, 0);
         require(
-            unfitted.scale_percent == 100 && !inside_safe(match_button_rect(phone)),
-            "without fitting, the dialog does not keep the side column's scale"
+            unfitted.scale_percent == 200 && !inside_safe(match_button_rect(phone)),
+            "without fitting, the dialog does not grow with the window"
         );
     }
 

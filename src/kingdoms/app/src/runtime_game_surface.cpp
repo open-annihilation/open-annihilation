@@ -166,6 +166,8 @@ constexpr std::array kLeftOut{
     graphics::Setting::unicode_chat,
     // Replays, Engine Limits and Developer
     graphics::Setting::keep_replays,
+    // It opens Total Annihilation's recordings alone.
+    graphics::Setting::open_replay_files,
     graphics::Setting::path_search,
     graphics::Setting::skirmish_players,
     graphics::Setting::enhanced_mode,

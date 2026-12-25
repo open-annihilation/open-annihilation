@@ -2317,12 +2317,12 @@
 	it=Visualizzazione delle unità alleate;
 	}
 
-[Allow angles outside the ideal range for TA art.]
+[Turn and tilt the view past the angles the game's pictures were drawn for.]
 	{
-	de=Erlaubt Winkel außerhalb des idealen Bereichs für TA-Grafiken.;
-	fr=Autorise des angles hors de la plage idéale pour les graphismes de TA.;
-	es=Permite ángulos fuera del rango ideal para los gráficos de TA.;
-	it=Consente angoli fuori dall'intervallo ideale per la grafica di TA.;
+	de=Dreht und neigt die Ansicht über die Winkel hinaus, für die die Bilder des Spiels gezeichnet sind.;
+	fr=Tourne et incline la vue au-delà des angles pour lesquels les images du jeu ont été dessinées.;
+	es=Gira e inclina la vista más allá de los ángulos para los que se dibujaron las imágenes del juego.;
+	it=Ruota e inclina la vista oltre gli angoli per cui sono state disegnate le immagini del gioco.;
 	}
 
 [Alongside, {incoming} goes in a folder of its own:]
@@ -4533,7 +4533,7 @@
 	it=Regolazioni degli effetti;
 	}
 
-[Enable Developer Mode]
+[Enable developer mode]
 	{
 	de=Entwicklermodus einschalten;
 	fr=Activer le mode développeur;
@@ -4541,7 +4541,7 @@
 	it=Attiva la modalità sviluppatore;
 	}
 
-[Enable Unicode Multiplayer Chat]
+[Enable Unicode multiplayer chat]
 	{
 	de=Unicode-Mehrspielerchat einschalten;
 	fr=Activer la discussion multijoueur Unicode;
@@ -4829,12 +4829,12 @@
 	it=Non riuscito;
 	}
 
-[Far units keep the full picture.]
+[Units far away are drawn in full. On draws them simpler, so large Enhanced Mode battles run faster.]
 	{
-	de=Ferne Einheiten behalten das volle Bild.;
-	fr=Les unités lointaines gardent l'image complète.;
-	es=Las unidades lejanas conservan la imagen completa.;
-	it=Le unità lontane tengono l'immagine intera.;
+	de=Ferne Einheiten werden vollständig gezeichnet. Eingeschaltet werden sie einfacher, damit große Schlachten im Erweiterten Modus schneller laufen.;
+	fr=Les unités lointaines sont dessinées en entier. Activé, elles sont plus simples et les grandes batailles en mode amélioré plus rapides.;
+	es=Las unidades lejanas se dibujan completas. Activado, son más simples y las grandes batallas del Modo mejorado van más rápido.;
+	it=Le unità lontane sono disegnate per intero. Attivo, sono più semplici e le grandi battaglie in Modalità avanzata vanno più veloci.;
 	}
 
 [Features]
@@ -4845,7 +4845,7 @@
 	it=Elementi;
 	}
 
-[File Type Registration]
+[File type registration]
 	{
 	de=Dateitypregistrierung;
 	fr=Enregistrement des types de fichiers;
@@ -4957,7 +4957,7 @@
 	it=Adatto a {game} ✓;
 	}
 
-[Fog of War]
+[Fog of war]
 	{
 	de=Kriegsnebel;
 	fr=Brouillard de guerre;
@@ -4989,12 +4989,12 @@
 	it=Solo per la demo di Total Annihilation;
 	}
 
-[For this run only. The setting is kept.]
+[This lasts until you close the game.]
 	{
-	de=Nur für diesen Lauf. Die Einstellung bleibt.;
-	fr=Pour cette session seulement. Le réglage est conservé.;
-	es=Solo para esta sesión. El ajuste se conserva.;
-	it=Solo per questa sessione. L'impostazione resta.;
+	de=Das gilt, bis du das Spiel schließt.;
+	fr=Cela dure jusqu'à la fermeture du jeu.;
+	es=Esto dura hasta que cierres el juego.;
+	it=Vale finché non chiudi il gioco.;
 	}
 
 [For {name} only]
@@ -5797,12 +5797,12 @@
 	it=Hardware 2D in uso: troppo poca memoria per il 3D.;
 	}
 
-[Hardware 2D lets the card scale it evenly.]
+[Hardware 2D looks more even in a large window.]
 	{
-	de=Mit Hardware-2D skaliert die Grafikkarte gleichmäßig.;
-	fr=2D matérielle : mise à l'échelle uniforme par la carte.;
-	es=Hardware 2D: la tarjeta la escala uniformemente.;
-	it=Hardware 2D: la scheda la scala in modo uniforme.;
+	de=Hardware-2D sieht in einem großen Fenster gleichmäßiger aus.;
+	fr=2D matérielle : plus régulière dans une grande fenêtre.;
+	es=Hardware 2D se ve más uniforme en una ventana grande.;
+	it=Hardware 2D appare più uniforme in una finestra grande.;
 	}
 
 [Hardware 2D on another driver: one failed.]
@@ -5821,12 +5821,12 @@
 	it=Hardware 2D ha effetto dalla prossima partita.;
 	}
 
-[Hardware 2D; no smoothing when zoomed out here.]
+[Hardware 2D in use. Zoomed out, it looks rougher.]
 	{
-	de=Hardware-2D, hier keine Glättung beim Herauszoomen.;
-	fr=2D matérielle, pas de lissage en dézoomant ici.;
-	es=Hardware 2D, sin suavizado al alejar aquí.;
-	it=Hardware 2D, niente smussatura quando ti allontani qui.;
+	de=Hardware-2D in Verwendung. Herausgezoomt wirkt es gröber.;
+	fr=2D matérielle en cours. De loin, c'est plus grossier.;
+	es=Hardware 2D en uso. Al alejar se ve más tosco.;
+	it=Hardware 2D in uso. Da lontano appare più grezzo.;
 	}
 
 [Hardware acceleration]
@@ -5877,12 +5877,12 @@
 	it=Tenuto, un clic non si aggancia.;
 	}
 
-[Here the view is drawn as with Software.]
+[On this computer it looks the same as Software.]
 	{
-	de=Hier wird die Ansicht wie mit Software gezeichnet.;
-	fr=Ici la vue est dessinée comme avec Logiciel.;
-	es=Aquí la vista se dibuja como con Software.;
-	it=Qui la vista è disegnata come con Software.;
+	de=Auf diesem Computer sieht es aus wie mit Software.;
+	fr=Sur cet ordinateur, l'image est la même qu'avec Logiciel.;
+	es=En este equipo se ve igual que con Software.;
+	it=Su questo computer appare come con Software.;
 	}
 
 [Heroic]
@@ -6285,12 +6285,12 @@
 	it=In 3D la scheda grafica disegna la vista 1:1, un livello lo disegna più fine per bordi più lisci.;
 	}
 
-[In Enhanced Mode games, draws far units with simpler animated bodies on the graphics card. Changes how they look.]
+[Units far away are drawn simpler, so large Enhanced Mode battles run faster. They look a little different.]
 	{
-	de=Zeichnet in Spielen im Erweiterten Modus ferne Einheiten mit einfacheren bewegten Körpern auf der Grafikkarte. Das ändert, wie sie aussehen.;
-	fr=Dans les parties en mode amélioré, dessine les unités lointaines avec des corps animés plus simples sur la carte graphique. Ça change leur aspect.;
-	es=En partidas con el modo mejorado, dibuja las unidades lejanas con cuerpos animados más simples en la tarjeta gráfica. Cambia cómo se ven.;
-	it=Nelle partite in modalità avanzata, disegna le unità lontane con corpi animati più semplici sulla scheda grafica. Cambia come appaiono.;
+	de=Ferne Einheiten werden einfacher gezeichnet, damit große Schlachten im Erweiterten Modus schneller laufen. Sie sehen etwas anders aus.;
+	fr=Les unités lointaines sont dessinées plus simplement : les grandes batailles en mode amélioré sont plus rapides. Leur aspect change un peu.;
+	es=Las unidades lejanas se dibujan más simples, para que las grandes batallas del Modo mejorado vayan más rápido. Se ven algo distintas.;
+	it=Le unità lontane sono disegnate più semplici, così le grandi battaglie in Modalità avanzata vanno più veloci. Appaiono un po' diverse.;
 	}
 
 [In to 2x normal size at most. The wheel, a pinch and a controller stop there.]
@@ -6853,36 +6853,36 @@
 	it=Servono {size} liberi, e il disco della tua cartella Mutators ha {free}.;
 	}
 
-[It scales evenly and smooths the zoomed-out view.]
+[The picture looks even, and smooth zoomed out.]
 	{
-	de=Es skaliert gleichmäßig und glättet die herausgezoomte Ansicht.;
-	fr=La carte graphique ajuste uniformément l'échelle et lisse la vue éloignée.;
-	es=Escala de forma uniforme y suaviza la vista alejada.;
-	it=Scala in modo uniforme e smussa la vista allontanata.;
+	de=Das Bild sieht gleichmäßig aus, herausgezoomt auch glatt.;
+	fr=L'image reste régulière, et lisse en vue éloignée.;
+	es=La imagen se ve uniforme, y suave al alejar.;
+	it=L'immagine appare uniforme, e morbida da lontano.;
 	}
 
-[It scales the interface and zoomed-in view evenly.]
+[Panels and a zoomed-in view look even.]
 	{
-	de=Es skaliert die Oberfläche und die hineingezoomte Ansicht gleichmäßig.;
-	fr=La carte graphique met à l'échelle uniformément l'interface et la vue rapprochée.;
-	es=Escala de forma uniforme la interfaz y la vista acercada.;
-	it=Scala in modo uniforme l'interfaccia e la vista ravvicinata.;
+	de=Leisten und die herangezoomte Ansicht sehen gleichmäßig aus.;
+	fr=Les panneaux et la vue rapprochée restent réguliers.;
+	es=Los paneles y la vista acercada se ven uniformes.;
+	it=I pannelli e la vista ravvicinata appaiono uniformi.;
 	}
 
-[It scales the menus and the interface evenly.]
+[Menus and panels look even at any window size.]
 	{
-	de=Es skaliert die Menüs und die Oberfläche gleichmäßig.;
-	fr=La carte graphique met à l'échelle uniformément les menus et l'interface.;
-	es=Escala de forma uniforme los menús y la interfaz.;
-	it=Scala in modo uniforme i menu e l'interfaccia.;
+	de=Menüs und Leisten sehen in jeder Fenstergröße gleichmäßig aus.;
+	fr=Les menus et les panneaux restent réguliers à toute taille de fenêtre.;
+	es=Los menús y los paneles se ven uniformes con cualquier tamaño de ventana.;
+	it=Menu e pannelli appaiono uniformi con ogni dimensione della finestra.;
 	}
 
-[It smooths the zoomed-out view.]
+[A zoomed-out view looks smooth.]
 	{
-	de=Es glättet die herausgezoomte Ansicht.;
-	fr=La carte graphique lisse la vue éloignée.;
-	es=Suaviza la vista alejada.;
-	it=Smussa la vista allontanata.;
+	de=Herausgezoomt sieht das Bild glatt aus.;
+	fr=La vue éloignée est lisse.;
+	es=Al alejar, la vista se ve suave.;
+	it=Da lontano la vista appare morbida.;
 	}
 
 [It unpacks to {size} from {packed}, far more than a brain's files take.]
@@ -8093,12 +8093,12 @@
 	it=Fatto per {names};
 	}
 
-[Made at your first download]
+[Made at your first download.]
 	{
-	de=Bei deinem ersten Download erzeugt;
-	fr=Créé à ton premier téléchargement;
-	es=Creado en tu primera descarga;
-	it=Creato al tuo primo download;
+	de=Bei deinem ersten Download erzeugt.;
+	fr=Créé à ton premier téléchargement.;
+	es=Creado en tu primera descarga.;
+	it=Creato al tuo primo download.;
 	}
 
 [Magnetism (stick pointer)]
@@ -8347,14 +8347,6 @@
 	fr=Plus de cycles trouvent les chemins plus vite, mais utilisent plus de CPU.;
 	es=Más ciclos encuentran rutas más rápido, pero usan más CPU.;
 	it=Più cicli trovano i percorsi più in fretta, ma usano più CPU.;
-	}
-
-[More languages are in the Library.]
-	{
-	de=Weitere Sprachen sind in der Bibliothek.;
-	fr=D'autres langues sont dans la Bibliothèque.;
-	es=Hay más idiomas en la Biblioteca.;
-	it=Altre lingue sono nella Biblioteca.;
 	}
 
 [Mouse button {button}]
@@ -10173,12 +10165,12 @@
 	it=Pannelli;
 	}
 
-[Past After zoom, each unit is a dot of its owner's colour, framed while selected.]
+[Beyond After zoom, units show as dots in their player's colour.]
 	{
-	de=Weiter draußen als "Nach dem Zoom" ist jede Einheit ein Punkt in der Farbe ihres Besitzers, umrahmt, solange sie gewählt ist.;
-	fr=Au-delà de "Après le zoom", chaque unité est un point de la couleur de son propriétaire, encadré tant qu'elle est sélectionnée.;
-	es=Más allá de Tras el zoom, cada unidad es un punto de su color del dueño, enmarcada mientras está seleccionada.;
-	it=Oltre Dopo lo zoom, ogni unità è un punto del suo colore del proprietario, incorniciata mentre è selezionata.;
+	de=Jenseits von „Nach dem Zoom“ sind Einheiten Punkte in der Farbe ihres Spielers.;
+	fr=Au-delà de « Après le zoom », les unités sont des points de la couleur de leur joueur.;
+	es=Más allá de «Tras el zoom», las unidades son puntos del color de su jugador.;
+	it=Oltre «Dopo lo zoom», le unità sono punti del colore del loro giocatore.;
 	}
 
 [Pathfinding cycles]
@@ -10755,14 +10747,6 @@
 	fr=Sources;
 	es=Fuentes;
 	it=Fonti;
-	}
-
-[Registries are in the Library.]
-	{
-	de=Quellen sind in der Bibliothek.;
-	fr=Les sources sont dans la Bibliothèque.;
-	es=Las fuentes están en la Biblioteca.;
-	it=Le fonti sono nella Biblioteca.;
 	}
 
 [Registry files (.oareg)]
@@ -11509,12 +11493,12 @@
 	it=Impostato dal mod;
 	}
 
-[Set by the mod. Every player in a game has the same.]
+[Every player in a game has the same.]
 	{
-	de=Vom Mod gesetzt. Alle Spieler einer Partie haben denselben Wert.;
-	fr=Fixé par le mod. Tous les joueurs d'une partie ont la même valeur.;
-	es=Fijado por el mod. Todos los jugadores de una partida tienen el mismo valor.;
-	it=Impostato dal mod. Tutti i giocatori di una partita hanno lo stesso valore.;
+	de=Alle Spieler einer Partie haben denselben Wert.;
+	fr=Tous les joueurs d'une partie ont la même valeur.;
+	es=Todos los jugadores de una partida tienen el mismo valor.;
+	it=Tutti i giocatori di una partita hanno lo stesso valore.;
 	}
 
 [Set on the command line]
@@ -11605,7 +11589,7 @@
 	it=Nitido;
 	}
 
-[Show Active Only ({active}/{total})]
+[Show active only ({active}/{total})]
 	{
 	de=Nur Aktive zeigen ({active}/{total});
 	fr=Actifs seulement ({active}/{total});
@@ -11667,6 +11651,14 @@
 	fr=Camps;
 	es=Bandos;
 	it=Fazioni;
+	}
+
+[Sides at most]
+	{
+	de=Seiten höchstens;
+	fr=Camps au plus;
+	es=Bandos como máximo;
+	it=Fazioni al massimo;
 	}
 
 [Signing key]
@@ -11853,12 +11845,12 @@
 	it=Bordi morbidi dove la scheda grafica disegna il campo di battaglia (3D).;
 	}
 
-[Softer aircraft shadows, laid under every unit and tree (3D).]
+[Aircraft cast softer shadows, which never cover a unit or a tree. Needs Full 3D.]
 	{
-	de=Weichere Schatten der Luftfahrzeuge, unter jeder Einheit und jedem Baum (3D).;
-	fr=Ombres des aéronefs plus douces, posées sous chaque unité et chaque arbre (3D).;
-	es=Sombras de aeronaves más suaves, bajo cada unidad y cada árbol (3D).;
-	it=Ombre degli aerei più morbide, stese sotto ogni unità e ogni albero (3D).;
+	de=Flugzeuge werfen weichere Schatten, die keine Einheit und keinen Baum verdecken. Braucht Voll-3D.;
+	fr=Les avions projettent des ombres plus douces, qui ne couvrent ni unité ni arbre. Requiert 3D complète.;
+	es=Los aviones proyectan sombras más suaves, que no tapan unidades ni árboles. Necesita 3D completo.;
+	it=Gli aerei proiettano ombre più morbide, che non coprono unità né alberi. Richiede 3D completo.;
 	}
 
 [Software]
@@ -14949,12 +14941,12 @@
 	it=Usa font moderni per il testo di gioco;
 	}
 
-[Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you host. Applies from the next game.]
+[Up to 10,000 units a player and larger battles than the original allows, in games you start or host. Applies from the next game.]
 	{
-	de=Spielt den Erweiterten Modus, Revision {revision}, in Gefechten, Kampagnen und den Kampfräumen, die du leitest. Gilt ab dem nächsten Spiel.;
-	fr=Joue en mode amélioré, révision {revision}, dans les escarmouches, les campagnes et les salles de bataille que tu héberges. S'applique dès la prochaine partie.;
-	es=Juega al Modo mejorado, revisión {revision}, en escaramuzas, campañas y las salas de batalla que alojas. Se aplica a partir de la próxima partida.;
-	it=Gioca alla Modalità avanzata, revisione {revision}, nelle schermaglie, nelle campagne e nelle stanze di battaglia che ospiti. Si applica dalla prossima partita.;
+	de=Bis zu 10.000 Einheiten je Spieler und größere Schlachten als im Original, in Partien, die du startest oder leitest. Gilt ab dem nächsten Spiel.;
+	fr=Jusqu'à 10 000 unités par joueur et des batailles plus grandes que l'original, dans les parties que tu lances ou héberges. S'applique dès la prochaine partie.;
+	es=Hasta 10.000 unidades por jugador y batallas más grandes que en el original, en las partidas que inicias o alojas. Se aplica a partir de la próxima partida.;
+	it=Fino a 10.000 unità per giocatore e battaglie più grandi dell'originale, nelle partite che avvii o ospiti. Si applica dalla prossima partita.;
 	}
 
 [Use the system picker…]
@@ -15309,12 +15301,12 @@
 	it=Regole dello stato dell'acqua;
 	}
 
-[Weapon types]
+[Weapon types at most]
 	{
-	de=Waffentypen;
-	fr=Types d'armes;
-	es=Tipos de armas;
-	it=Tipi di armi;
+	de=Waffentypen höchstens;
+	fr=Types d'armes au plus;
+	es=Tipos de armas como máximo;
+	it=Tipi di armi al massimo;
 	}
 
 [Weapons]
@@ -16581,12 +16573,12 @@
 	it=proprio ora;
 	}
 
-[kB]
+[KB]
 	{
-	de=kB;
-	fr=kB;
-	es=kB;
-	it=kB;
+	de=KB;
+	fr=KB;
+	es=KB;
+	it=KB;
 	}
 
 [key layouts]
@@ -19853,12 +19845,12 @@
 	it=Quanti secondi di fotogrammi mostra il grafico.;
 	}
 
-[How soon a held camera, speed or page key repeats, and how fast.]
+[How long you hold a camera, speed or page key before it repeats.]
 	{
-	de=Wie bald eine gehaltene Kamera-, Geschwindigkeits- oder Seitentaste sich wiederholt, und wie schnell.;
-	fr=Après combien de temps une touche de caméra, de vitesse ou de page maintenue se répète, et à quel rythme.;
-	es=Cuándo empieza a repetirse una tecla de cámara, de velocidad o de página mantenida, y a qué ritmo.;
-	it=Dopo quanto un tasto di camera, di velocità o di pagina tenuto si ripete, e quanto in fretta.;
+	de=Wie lange du eine Kamera-, Geschwindigkeits- oder Seitentaste hältst, bis sie sich wiederholt.;
+	fr=Combien de temps tu maintiens une touche de caméra, de vitesse ou de page avant qu'elle se répète.;
+	es=Cuánto mantienes una tecla de cámara, de velocidad o de página antes de que se repita.;
+	it=Quanto tieni premuto un tasto di camera, di velocità o di pagina prima che si ripeta.;
 	}
 
 [Key layouts]
@@ -19909,12 +19901,12 @@
 	it=Ruota degli ordini;
 	}
 
-[Queue and the status strip latch: tap on, tap off. A chip shows each one on.]
+[A key that latches works as a switch: press once for on, again for off. A label in the battle shows which are on.]
 	{
-	de=Die Warteschlange und die Statusleiste rasten ein: Antippen schaltet sie ein, noch einmal aus. Ein Plättchen zeigt, was an ist.;
-	fr=La file et la barre d'état se verrouillent : un appui active, un autre désactive. Une pastille montre ce qui est actif.;
-	es=La cola y la barra de estado se fijan: un toque enciende, un toque apaga. Una ficha muestra cada una encendida.;
-	it=La coda e la barra di stato si bloccano: un tocco accende, un tocco spegne. Un tassello mostra ciascuna accesa.;
+	de=Eine Taste, die einrastet, wirkt als Schalter: einmal drücken für an, noch einmal für aus. Ein Schild in der Schlacht zeigt, was an ist.;
+	fr=Une touche qui se verrouille sert d'interrupteur : un appui active, un autre désactive. Une étiquette dans la bataille montre ce qui est actif.;
+	es=Una tecla que se fija funciona como un interruptor: una pulsación enciende, otra apaga. Un letrero en la batalla muestra cuáles están encendidas.;
+	it=Un tasto che si blocca funziona da interruttore: una pressione accende, un'altra spegne. Un'etichetta nella battaglia mostra quali sono accesi.;
 	}
 
 [Self-destruct, surrender and quitting need a long press. A ring fills as you hold.]
@@ -20069,12 +20061,12 @@
 	it=Sposta gli overlay;
 	}
 
-[The keys overlay, the chat line and the latch chips show where you put them.]
+[The key list, the chat line and latched keys' labels show where you put them.]
 	{
-	de=Das Tasten-Overlay, die Chatzeile und die Einrast-Chips stehen dort, wo du sie hingelegt hast.;
-	fr=La surcouche des touches, la ligne de discussion et les pastilles de verrou s'affichent là où tu les as mises.;
-	es=La capa de teclas, la línea de chat y las fichas de fijado aparecen donde las pusiste.;
-	it=L'overlay dei tasti, la riga di chat e i chip di blocco compaiono dove li hai messi.;
+	de=Die Tastenliste, die Chatzeile und die Schilder eingerasteter Tasten stehen dort, wo du sie hinlegst.;
+	fr=La liste des touches, la ligne de discussion et les étiquettes des touches verrouillées s'affichent là où tu les mets.;
+	es=La lista de teclas, la línea de chat y los letreros de las teclas fijadas aparecen donde los pones.;
+	it=L'elenco dei tasti, la riga di chat e le etichette dei tasti bloccati compaiono dove li metti.;
 	}
 
 [Off, they show where the game puts them.]
@@ -20869,12 +20861,12 @@
 	it=Moderno;
 	}
 
-[OA's screens in Barlow, a clear modern face.]
+[OA's screens in a clear modern type.]
 	{
-	de=OA-Bildschirme in Barlow, einer klaren modernen Schrift.;
-	fr=Écrans d'OA en Barlow, une police moderne et claire.;
-	es=Pantallas de OA en Barlow, una letra moderna y clara.;
-	it=Schermate di OA in Barlow, un carattere moderno e chiaro.;
+	de=OA-Bildschirme in einer klaren modernen Schrift.;
+	fr=Écrans d'OA dans une police moderne et claire.;
+	es=Pantallas de OA con una letra moderna y clara.;
+	it=Schermate di OA in un carattere moderno e chiaro.;
 	}
 
 [OA's screens in the game's own bitmap fonts.]
@@ -22988,12 +22980,12 @@
 	it=Pulsanti dei menu;
 	}
 
-[More in the Library…]
+[More languages]
 	{
-	de=Mehr in der Bibliothek…;
-	fr=Plus dans la Bibliothèque…;
-	es=Más en la Biblioteca…;
-	it=Altro nella Biblioteca…;
+	de=Weitere Sprachen;
+	fr=Autres langues;
+	es=Más idiomas;
+	it=Altre lingue;
 	}
 
 [OA can't tell whether {to} changes the game's rules. If it does, saved games from {from} won't load under it. {From} is kept, and Roll back brings it back.]
@@ -23028,12 +23020,12 @@
 	it=Gioca ora;
 	}
 
-[Registries in the Library…]
+[Open the Library…]
 	{
-	de=Quellen in der Bibliothek…;
-	fr=Sources dans la Bibliothèque…;
-	es=Fuentes en la Biblioteca…;
-	it=Fonti nella Biblioteca…;
+	de=Bibliothek öffnen…;
+	fr=Ouvrir la Bibliothèque…;
+	es=Abrir la Biblioteca…;
+	it=Apri la Biblioteca…;
 	}
 
 [Reinstall]
@@ -31626,12 +31618,12 @@
 	it=Un giocatore che entra o esce dalla stanza di battaglia, e un cambio di pronto, fazione, colore, squadra, mappa o opzione.;
 	}
 
-[The ticker repeats, so it stays quiet until this is on.]
+[Reads the news line that runs across the screen aloud. It says the same things again and again.]
 	{
-	de=Der Lauftext wiederholt sich, darum bleibt er still, bis du das einschaltest.;
-	fr=Le bandeau se répète, il reste donc silencieux tant que ce réglage est désactivé.;
-	es=La cinta se repite, así que se queda en silencio hasta que esto está activado.;
-	it=Il nastro si ripete, quindi resta in silenzio finché questo non è attivo.;
+	de=Liest die Nachrichtenzeile vor, die über den Bildschirm läuft. Sie sagt immer wieder dasselbe.;
+	fr=Lit à voix haute la ligne de nouvelles qui défile à l'écran. Elle répète toujours les mêmes choses.;
+	es=Lee en voz alta la línea de noticias que recorre la pantalla. Repite lo mismo una y otra vez.;
+	it=Legge ad alta voce la riga di notizie che scorre sullo schermo. Ripete sempre le stesse cose.;
 	}
 
 [The focus ring is drawn on the first item when a screen opens.]
@@ -33546,6 +33538,14 @@
 	it=La riga di comando ha scelto il gioco di questa esecuzione.;
 	}
 
+[This start was told which folder to play from. Start Open Annihilation from its own icon to choose another.]
+	{
+	de=Diesem Start wurde der Spielordner vorgegeben. Starte Open Annihilation über sein eigenes Symbol, um einen anderen zu wählen.;
+	fr=Ce lancement a reçu son dossier de jeu. Lance Open Annihilation depuis son icône pour en choisir un autre.;
+	es=A este inicio se le indicó la carpeta del juego. Inicia Open Annihilation desde su icono para elegir otra.;
+	it=A questo avvio è stata indicata la cartella del gioco. Avvia Open Annihilation dalla sua icona per sceglierne un'altra.;
+	}
+
 [Your network games, recorded so that you can watch them again.]
 	{
 	de=Deine Netzwerkspiele, aufgezeichnet, damit du sie wieder ansehen kannst.;
@@ -33650,14 +33650,6 @@
 	it=Registra le partite in rete;
 	}
 
-[Common Tweaks]
-	{
-	de=Anpassungen;
-	fr=Réglages courants;
-	es=Ajustes habituales;
-	it=Regolazioni comuni;
-	}
-
 [Kingdoms' own key table, which gives its orders and menus their keys.]
 	{
 	de=Die Tasten für Befehle und Menüs in Kingdoms.;
@@ -33712,14 +33704,6 @@
 	fr=MODS;
 	es=MODS;
 	it=MOD;
-	}
-
-[COMMON TWEAKS]
-	{
-	de=ANPASSUNGEN;
-	fr=RÉGLAGES COURANTS;
-	es=AJUSTES HABITUALES;
-	it=REGOLAZIONI COMUNI;
 	}
 
 [Off or Basic]
@@ -34464,4 +34448,180 @@
 	fr={size} copiés;
 	es={size} copiados;
 	it={size} copiati;
+	}
+
+[Hardware 2D: the graphics card scales the picture.]
+	{
+	de=Hardware-2D: Die Grafikkarte skaliert das Bild.;
+	fr=2D matérielle : la carte graphique met l'image à l'échelle.;
+	es=Hardware 2D: la tarjeta gráfica escala la imagen.;
+	it=Hardware 2D: la scheda grafica scala l'immagine.;
+	}
+
+[Full 3D: the graphics card draws the battlefield.]
+	{
+	de=Voll-3D: Die Grafikkarte zeichnet das Schlachtfeld.;
+	fr=3D complète : la carte graphique dessine le champ de bataille.;
+	es=3D completo: la tarjeta gráfica dibuja el campo de batalla.;
+	it=3D completo: la scheda grafica disegna il campo di battaglia.;
+	}
+
+[Takes effect when you press OK.]
+	{
+	de=Gilt, sobald du OK drückst.;
+	fr=Prend effet quand tu appuies sur OK.;
+	es=Se aplica cuando pulsas Aceptar.;
+	it=Ha effetto quando premi OK.;
+	}
+
+[How fast a held camera, speed or page key repeats.]
+	{
+	de=Wie schnell sich eine gehaltene Kamera-, Geschwindigkeits- oder Seitentaste wiederholt.;
+	fr=À quel rythme une touche de caméra, de vitesse ou de page maintenue se répète.;
+	es=Con qué rapidez se repite una tecla de cámara, de velocidad o de página mantenida.;
+	it=Quanto in fretta si ripete un tasto di camera, di velocità o di pagina tenuto premuto.;
+	}
+
+[Icons cannot be chosen yet.]
+	{
+	de=Symbole lassen sich noch nicht wählen.;
+	fr=Les icônes ne peuvent pas encore être choisies.;
+	es=Los iconos aún no se pueden elegir.;
+	it=Le icone non si possono ancora scegliere.;
+	}
+
+[How strongly shots light the ground in their own colour. 100% is normal, 200% the most.]
+	{
+	de=Wie stark Schüsse den Boden in ihrer Farbe beleuchten. 100% ist normal, 200% das Höchste.;
+	fr=L'éclat dont les tirs colorent le sol. 100% est normal, 200% le maximum.;
+	es=Con qué fuerza los disparos iluminan el suelo de su color. 100% es lo normal, 200% lo máximo.;
+	it=Quanto i colpi illuminano il suolo del loro colore. 100% è normale, 200% il massimo.;
+	}
+
+[How brightly the nanolathe's spray glows while it builds. 100% is normal, 200% the most.]
+	{
+	de=Wie hell der Strahl der Nanolathe beim Bauen leuchtet. 100% ist normal, 200% das Höchste.;
+	fr=L'éclat du jet de la nanolathe pendant la construction. 100% est normal, 200% le maximum.;
+	es=Cuánto brilla el chorro de la nanolathe al construir. 100% es lo normal, 200% lo máximo.;
+	it=Quanto brilla il getto della nanolathe mentre costruisce. 100% è normale, 200% il massimo.;
+	}
+
+[How brightly fresh wrecks glow. 100% is normal, 200% the most.]
+	{
+	de=Wie hell frische Wracks glühen. 100% ist normal, 200% das Höchste.;
+	fr=L'éclat des épaves récentes. 100% est normal, 200% le maximum.;
+	es=Cuánto brillan los restos recientes. 100% es lo normal, 200% lo máximo.;
+	it=Quanto brillano i relitti recenti. 100% è normale, 200% il massimo.;
+	}
+
+[How far hot air makes the picture shimmer. 100% is normal, 200% the most.]
+	{
+	de=Wie stark heiße Luft das Bild flimmern lässt. 100% ist normal, 200% das Höchste.;
+	fr=À quel point l'air chaud fait trembler l'image. 100% est normal, 200% le maximum.;
+	es=Cuánto hace temblar la imagen el aire caliente. 100% es lo normal, 200% lo máximo.;
+	it=Quanto l'aria calda fa tremolare l'immagine. 100% è normale, 200% il massimo.;
+	}
+
+[How strongly swells and ripples move the water. 100% is normal, 200% the most.]
+	{
+	de=Wie stark Wellen und Kräuseln das Wasser bewegen. 100% ist normal, 200% das Höchste.;
+	fr=À quel point la houle et les rides animent l'eau. 100% est normal, 200% le maximum.;
+	es=Con qué fuerza el oleaje y las ondas mueven el agua. 100% es lo normal, 200% lo máximo.;
+	it=Quanto onde e increspature muovono l'acqua. 100% è normale, 200% il massimo.;
+	}
+
+[How strong the foam that runs to the shore is. 100% is normal, 200% the most.]
+	{
+	de=Wie kräftig der Schaum ist, der ans Ufer läuft. 100% ist normal, 200% das Höchste.;
+	fr=La force de l'écume qui court vers le rivage. 100% est normal, 200% le maximum.;
+	es=Lo intensa que es la espuma que corre hacia la orilla. 100% es lo normal, 200% lo máximo.;
+	it=Quanto è forte la schiuma che corre verso riva. 100% è normale, 200% il massimo.;
+	}
+
+[How strongly the water tints and lights what is under it. 100% is normal, 200% the most.]
+	{
+	de=Wie stark das Wasser färbt und beleuchtet, was darunter liegt. 100% ist normal, 200% das Höchste.;
+	fr=À quel point l'eau teinte et éclaire ce qu'elle recouvre. 100% est normal, 200% le maximum.;
+	es=Con qué fuerza el agua tiñe e ilumina lo que hay debajo. 100% es lo normal, 200% lo máximo.;
+	it=Quanto l'acqua tinge e illumina ciò che sta sotto. 100% è normale, 200% il massimo.;
+	}
+
+[How clearly ships are mirrored in the water. 100% is normal, 200% the most.]
+	{
+	de=Wie deutlich sich Schiffe im Wasser spiegeln. 100% ist normal, 200% das Höchste.;
+	fr=La netteté du reflet des navires dans l'eau. 100% est normal, 200% le maximum.;
+	es=Con qué claridad se reflejan los barcos en el agua. 100% es lo normal, 200% lo máximo.;
+	it=Quanto nitide sono le navi riflesse nell'acqua. 100% è normale, 200% il massimo.;
+	}
+
+[SET BY THE MOD]
+	{
+	de=VOM MOD GESETZT;
+	fr=FIXÉ PAR LE MOD;
+	es=FIJADO POR EL MOD;
+	it=IMPOSTATO DAL MOD;
+	}
+
+[SET BY THE GAME]
+	{
+	de=VOM SPIEL GESETZT;
+	fr=FIXÉ PAR LE JEU;
+	es=FIJADO POR EL JUEGO;
+	it=IMPOSTATO DAL GIOCO;
+	}
+
+[Needs Move overlays]
+	{
+	de=Braucht „Overlays verschieben“;
+	fr=Requiert « Déplacer les surcouches »;
+	es=Necesita «Mover las capas»;
+	it=Richiede «Sposta gli overlay»;
+	}
+
+[Installed · not checked]
+	{
+	de=Installiert · nicht geprüft;
+	fr=Installé · non vérifié;
+	es=Instalado · sin comprobar;
+	it=Installato · non controllato;
+	}
+
+[Checked. Every file OA copied is right.]
+	{
+	de=Geprüft. Jede Datei, die OA kopiert hat, stimmt.;
+	fr=Vérifié. Tous les fichiers copiés par OA sont bons.;
+	es=Comprobado. Todos los archivos que OA copió están bien.;
+	it=Controllato. Tutti i file copiati da OA sono a posto.;
+	}
+
+[Checked. Some files differ; copy them again.]
+	{
+	de=Geprüft. Einige Dateien weichen ab. Kopiere sie noch einmal.;
+	fr=Vérifié. Certains fichiers diffèrent : copie-les à nouveau.;
+	es=Comprobado. Algunos archivos difieren: cópialos de nuevo.;
+	it=Controllato. Alcuni file sono diversi: copiali di nuovo.;
+	}
+
+[OA has no copy of its own to check. The game plays from its own folder.]
+	{
+	de=OA hat keine eigene Kopie zum Prüfen. Das Spiel läuft aus seinem eigenen Ordner.;
+	fr=OA n'a pas de copie à vérifier. Le jeu se lance depuis son propre dossier.;
+	es=OA no tiene una copia propia que comprobar. El juego se ejecuta desde su propia carpeta.;
+	it=OA non ha una copia propria da controllare. Il gioco parte dalla sua cartella.;
+	}
+
+[To set it up, start Open Annihilation from its own icon and choose the game's folder here.]
+	{
+	de=Um es einzurichten, starte Open Annihilation über sein eigenes Symbol und wähle hier den Ordner des Spiels.;
+	fr=Pour le configurer, lance Open Annihilation depuis son icône et choisis ici le dossier du jeu.;
+	es=Para configurarlo, inicia Open Annihilation desde su icono y elige aquí la carpeta del juego.;
+	it=Per configurarlo, avvia Open Annihilation dalla sua icona e scegli qui la cartella del gioco.;
+	}
+
+[To set it up, go to the main menu and choose the game's folder in Settings.]
+	{
+	de=Um es einzurichten, geh ins Hauptmenü und wähle den Ordner des Spiels in den Einstellungen.;
+	fr=Pour le configurer, va au menu principal et choisis le dossier du jeu dans les réglages.;
+	es=Para configurarlo, ve al menú principal y elige la carpeta del juego en los ajustes.;
+	it=Per configurarlo, vai al menu principale e scegli la cartella del gioco nelle impostazioni.;
 	}

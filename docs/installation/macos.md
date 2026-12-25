@@ -100,7 +100,7 @@ Open Annihilation is the program Finder uses for that type, and a
 `.oalaunch` file to start the network game it describes
 ([opening a launch file](../command-line.md#opening-a-launch-file)).
 [Settings › System](../settings.md#system) lists a switch for each type
-under **File Type Registration**. On makes this copy the program Finder
+under **File type registration**. On makes this copy the program Finder
 opens that type with. Off hands it back to the program that opens a zip
 archive (the six packages, usually Archive Utility) or plain text (a
 registry file or a launch file). The type and its icon stay declared by the app; only the

@@ -81,8 +81,8 @@ In Total Annihilation you can open the Library from
   top right corner, from the moment OA finds them: you
   need not open the Library to learn of them, and its **Updates** tab lists
   them;
-- **More in the Library…** in Settings › Language, which opens it on
-  Languages, over the settings, which stay open under it;
+- **Open the Library…** beside **More languages** in Settings ›
+  Language, which opens it on Languages, over the settings, which stay open under it;
 - **Change layout…** on the key layout card in Settings › Controls, which
   opens it on Keys, over the settings;
 - **Get more brains...** in the brain menu of the skirmish setup or a

@@ -263,7 +263,7 @@ name, word and drawing needs as they are. A language a registry offers,
 whose pack is not installed and whose text this build can draw, is offered
 under AVAILABLE TO DOWNLOAD, by the name, tag and locales the catalogue
 gives, until its pack arrives.
-`unicode: true` turns Enable Unicode Multiplayer Chat on while the
+`unicode: true` turns Enable Unicode multiplayer chat on while the
 language is shown ([Settings](settings.md#language)). A language whose
 text needs the modern fonts, or shaping, turns it on too, with or without
 its pack, since its text is UTF-8. The installer checks `requires.engine` when a pack is
@@ -322,7 +322,7 @@ nobody watches, and it does not install while a match loads or runs.
 
 Language packs are downloaded from inside the game: from Settings ›
 Language's list, from the notice at start, and from the Library's
-Languages tab, which Settings › Language's **MORE IN THE LIBRARY…** opens
+Languages tab, which Settings › Language's **Open the Library…** opens
 ([the Library](library.md)). Each pack and revision is also a release of
 the open-annihilation/languages repository on GitHub, named by the pack's
 tag and revision (`zh-Hans-r2`), whose `.oalang` file installs as above

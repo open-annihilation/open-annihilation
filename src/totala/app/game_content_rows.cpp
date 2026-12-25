@@ -358,7 +358,7 @@ void lay_game_content(settings::Dialog& dialog, const ManagedContent& content) {
         row.checking = look;
         row.absent = std::string(
             oa::data::languages::interface_text(
-                installed_elsewhere(bundle) ? "Installed" : "not added"
+                installed_elsewhere(bundle) ? "Installed · not checked" : "Not added"
             )
         );
         row.check = look ? waiting : row.absent;
@@ -383,9 +383,30 @@ void paint_strays(settings::Dialog& dialog, const ContentCheck& check) {
         }
 }
 
+/// Says beside Check again what the check the player asked for found.
+///
+/// @param[in,out] dialog the dialog
+/// @param check the check; one that lists no bundle found no copy
+void say_what_was_found(settings::Dialog& dialog, const ContentCheck& check) {
+    if (!std::exchange(dialog.game_content_asked, false))
+        return;
+    const bool differ = std::ranges::any_of(check.bundles, [](const ContentBundleCheck& bundle) {
+        return bundle.files_differ > 0;
+    });
+    dialog.game_content_result = std::string(
+        oa::data::languages::interface_text(
+            check.bundles.empty()
+                ? "OA has no copy of its own to check. The game plays from its own folder."
+            : differ ? "Checked. Some files differ; copy them again."
+                     : "Checked. Every file OA copied is right."
+        )
+    );
+}
+
 /// Writes a finished check onto the rows. `found` is not kept.
 void paint_check_result(settings::Dialog& dialog, const ContentCheck& check) {
     paint_strays(dialog, check);
+    say_what_was_found(dialog, check);
     for (settings::GameContentRow& row : dialog.game_content) {
         const ContentBundleCheck* found = nullptr;
         for (const ContentBundleCheck& checked : check.bundles) {
@@ -695,6 +716,13 @@ void take_game_content_request(
         // A copy is already reading the files. The check waits for it.
         if (content_copy_watch().active)
             return;
+        dialog.game_content_asked = true;
+        dialog.game_content_result.clear();
+        // With no copy there is nothing to read, and the row says so at once.
+        if (content.folder.empty()) {
+            say_what_was_found(dialog, {});
+            return;
+        }
         paint_checking(dialog, 0, 0);
         request_content_check(content);
         return;

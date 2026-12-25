@@ -210,7 +210,7 @@ constexpr std::array<Setting, 7> kLanguageRows{
     Setting::unicode_chat,
 };
 /// Language's rows on the main menu's dialog, where the Library opens over
-/// it (Dialog::library_link): MORE IN THE LIBRARY… right under the
+/// it (Dialog::library_link): More languages right under the
 /// language's row and the packs its list offers to download.
 constexpr std::array<Setting, 8> kLanguageLibraryRows{
     Setting::language,
@@ -1158,26 +1158,29 @@ std::string sides_text(const SettingsModel& model) {
     return plain_or_of(limits.sides, limits.mod, limits.loaded_sides);
 }
 
-/// The hint under Weapon types and under Sides.
-constexpr std::string_view kModLimitsHint = "Set by the mod. Every player in a game has the same.";
+/// Returns the heading over the limits no player changes: who set them.
+std::string mod_limits_heading_text(const SettingsModel& model) {
+    return limits_shown(model).mod ? "SET BY THE MOD" : "SET BY THE GAME";
+}
 
 /// The heading over the limits the mod fixes. It keeps no setting.
 constexpr Spec mod_limits_heading_row() noexcept {
-    return kit::text<SettingsModel>("set-by-the-mod", "Set by the mod", nullptr);
+    Spec spec = kit::heading<SettingsModel>("set-by-the-mod", "SET BY THE MOD");
+    spec.label_text = &mod_limits_heading_text;
+    return spec;
 }
 
 /// Weapon types, read from the dialog's mod limits. It keeps no setting.
 constexpr Spec weapon_types_row() noexcept {
-    Spec spec = kit::text<SettingsModel>("weapon-types", "Weapon types", &weapon_types_text);
-    spec.hint = {kModLimitsHint, {}};
+    Spec spec =
+        kit::text<SettingsModel>("weapon-types", "Weapon types at most", &weapon_types_text);
+    spec.hint = {"Every player in a game has the same.", {}};
     return spec;
 }
 
 /// Sides, read from the dialog's mod limits. It keeps no setting.
 constexpr Spec sides_row() noexcept {
-    Spec spec = kit::text<SettingsModel>("sides", "Sides", &sides_text);
-    spec.hint = {kModLimitsHint, {}};
-    return spec;
+    return kit::text<SettingsModel>("sides", "Sides at most", &sides_text);
 }
 
 // Maximum frame rate, Text size, Hold delay, Pointer speed and Gyro speed.
@@ -1569,8 +1572,8 @@ constexpr std::array<StatusText, 27> kStatusTexts{{
     {AccelerationState::off_driver_skipped, kOff, kDriverSkipped},
     {AccelerationState::needs_memory_driver_skipped, kNeedsMemory, kDriverSkipped},
     {AccelerationState::needs_memory, kNeedsMemory, kProcessorDraws},
-    {AccelerationState::off_by_setting, kOff, "Hardware 2D lets the card scale it evenly."},
-    {AccelerationState::off_by_command_line, kOff, "For this run only. The setting is kept."},
+    {AccelerationState::off_by_setting, kOff, "Hardware 2D looks more even in a large window."},
+    {AccelerationState::off_by_command_line, kOff, "This lasts until you close the game."},
     {AccelerationState::environment_driver,
      "Not in use: the environment names a driver.",
      kProcessorDraws},
@@ -1612,7 +1615,9 @@ constexpr std::array<StatusText, 27> kStatusTexts{{
      kRetry},
     {AccelerationState::full_3d_no_turning, "Full 3D in use: the view cannot turn here.", kRetry},
     {AccelerationState::in_use_on_another_driver, "Hardware 2D on another driver: one failed.", {}},
-    {AccelerationState::in_use_no_smoothing, "Hardware 2D; no smoothing when zoomed out here.", {}},
+    {AccelerationState::in_use_no_smoothing,
+     "Hardware 2D in use. Zoomed out, it looks rougher.",
+     {}},
     {AccelerationState::full_in_use, kFullInUse, {}},
     {AccelerationState::in_use, "Hardware 2D in use.", {}},
 }};
@@ -1718,15 +1723,15 @@ std::string_view full_line(uint8_t supersample) noexcept {
 std::string_view reach_line(AccelerationReach reach) noexcept {
     switch (reach) {
     case AccelerationReach::menus:
-        return "It scales the menus and the interface evenly.";
+        return "Menus and panels look even at any window size.";
     case AccelerationReach::zoomed_in:
-        return "It scales the interface and zoomed-in view evenly.";
+        return "Panels and a zoomed-in view look even.";
     case AccelerationReach::zoomed_out:
-        return "It scales evenly and smooths the zoomed-out view.";
+        return "The picture looks even, and smooth zoomed out.";
     case AccelerationReach::nearest_zoomed_out:
-        return "It smooths the zoomed-out view.";
+        return "A zoomed-out view looks smooth.";
     case AccelerationReach::nearest_none:
-        return "Here the view is drawn as with Software.";
+        return "On this computer it looks the same as Software.";
     }
     return {};
 }
@@ -1918,10 +1923,38 @@ std::string anti_aliasing_hint(const SettingsModel& model, std::size_t line) {
     return "Units drawn at higher resolution and scaled down for smoother edges.";
 }
 
-/// Returns a line of Renderer's status.
+/// Returns what a renderer does, for a choice that is not in use yet.
+///
+/// @param renderer the renderer chosen
+/// @return the line, in English
+std::string_view chosen_renderer_line(Renderer renderer) noexcept {
+    switch (renderer) {
+    case Renderer::software:
+        return kOff;
+    case Renderer::hardware_2d:
+        return "Hardware 2D: the graphics card scales the picture.";
+    case Renderer::full_3d:
+        return "Full 3D: the graphics card draws the battlefield.";
+    }
+    return {};
+}
+
+/// Returns a line of Renderer's status: the host's while it speaks of the
+/// renderer the row shows, else what the renderer chosen does.
 std::string renderer_hint(const SettingsModel& model, std::size_t line) {
-    // Its hint is its status, which the host keeps up to date.
-    return std::string(status_line(acceleration_of(model), line));
+    const AccelerationStatus status = acceleration_of(model);
+    if (model.dialog != nullptr && model.dialog->locks.renderer == Lock::none) {
+        const Dialog& dialog = *model.dialog;
+        const Renderer chosen = shown_renderer(model.settings->renderer, dialog.offered_renderers);
+        const bool changed =
+            chosen != shown_renderer(dialog.opened.renderer, dialog.offered_renderers);
+        if (changed && chosen != asked_renderer(status))
+            return std::string(
+                line == 0 ? chosen_renderer_line(chosen)
+                          : std::string_view{line == 1 ? "Takes effect when you press OK." : ""}
+            );
+    }
+    return std::string(status_line(status, line));
 }
 
 /// Returns a line of Menu scaling's hint, by the way chosen.
@@ -1977,11 +2010,15 @@ std::string fog_of_war_hint(const SettingsModel& model, std::size_t line) {
 std::string lighter_far_units_hint(const SettingsModel& model, std::size_t line) {
     if (model.settings->lighter_far_units)
         return line_of(
-            {"In Enhanced Mode games, draws far units with simpler animated bodies on the "
-             "graphics card. Changes how they look."},
+            {"Units far away are drawn simpler, so large Enhanced Mode battles run faster. They "
+             "look a little different."},
             line
         );
-    return line_of({"Far units keep the full picture."}, line);
+    return line_of(
+        {"Units far away are drawn in full. On draws them simpler, so large Enhanced Mode battles "
+         "run faster."},
+        line
+    );
 }
 
 /// Returns a line of New unit shadows' hint, by the switch.
@@ -1989,12 +2026,18 @@ std::string new_unit_shadows_hint(const SettingsModel& model, std::size_t line) 
     // Which shadows units cast where the graphics card draws the
     // battlefield; the processor always casts the game's own.
     if (model.settings->new_unit_shadows)
-        return line_of({"Softer aircraft shadows, laid under every unit and tree (3D)."}, line);
+        return line_of(
+            {"Aircraft cast softer shadows, which never cover a unit or a tree. Needs Full 3D."},
+            line
+        );
     return line_of({"Units cast the original game's shadows, as trees and rocks do."}, line);
 }
 
 /// Returns a line of Zoomed out units' hint, by the way chosen.
 std::string zoomed_out_units_hint(const SettingsModel& model, std::size_t line) {
+    // The last line says why Icons is grey.
+    if (line == 1)
+        return "Icons cannot be chosen yet.";
     // What the way chosen draws past After zoom, and what it costs.
     switch (model.settings->zoomed_out_units) {
     case ZoomedOutUnits::rendered:
@@ -2004,10 +2047,7 @@ std::string zoomed_out_units_hint(const SettingsModel& model, std::size_t line) 
             line
         );
     case ZoomedOutUnits::dots:
-        return line_of(
-            {"Past After zoom, each unit is a dot of its owner's colour, framed while selected."},
-            line
-        );
+        return line_of({"Beyond After zoom, units show as dots in their player's colour."}, line);
     }
     return {};
 }
@@ -2110,7 +2150,7 @@ std::string window_frame_hint(const SettingsModel& model, std::size_t line) {
 std::string look_hint(const SettingsModel& model, std::size_t line) {
     switch (model.settings->look) {
     case Look::modern:
-        return line_of({"OA's screens in Barlow, a clear modern face."}, line);
+        return line_of({"OA's screens in a clear modern type."}, line);
     case Look::classic: {
         namespace languages = oa::data::languages;
         const languages::Language& system =
@@ -2433,8 +2473,8 @@ std::string intensity_text(const SettingsModel& model) {
 
 /// Creates an effect slider with ten-percent steps and an Off endpoint.
 template <uint32_t EngineSettings::* Field>
-constexpr Spec effect_slider(std::string_view id, std::string_view label) noexcept {
-    return linear<Linear<uint32_t, Field, 0, 200, 10>, &intensity_text<Field>>(id, label, {});
+constexpr Spec effect_slider(std::string_view id, std::string_view label, Hint hint) noexcept {
+    return linear<Linear<uint32_t, Field, 0, 200, 10>, &intensity_text<Field>>(id, label, hint);
 }
 
 /// The Game files summary row: what is installed, and MANAGE….
@@ -2567,7 +2607,7 @@ std::size_t file_type_heading_hint_count(const SettingsModel& model) {
 /// The File Type Registration heading. It keeps no setting.
 constexpr Spec file_type_heading_row() noexcept {
     const Spec spec =
-        kit::text<SettingsModel>("file-type-registration", "File Type Registration", nullptr);
+        kit::text<SettingsModel>("file-type-registration", "File type registration", nullptr);
     return changing(spec, &file_type_heading_hint, &file_type_heading_hint_count);
 }
 
@@ -2972,7 +3012,7 @@ constexpr Spec key_layout_for_mod_row() noexcept {
         },
         {}
     );
-    spec.control_width = choice_width;
+    spec.control_width = wide_choice_width;
     spec.label_text = &key_layout_for_mod_label;
     spec.hint_text = &key_layout_for_mod_hint;
     spec.hint_lines = &lines<1>;
@@ -3043,7 +3083,9 @@ constexpr Spec latching_row() noexcept {
         "Choose…",
         "choose",
         choose_latch_action,
-        {"Queue and the status strip latch: tap on, tap off. A chip shows each one on.", {}}
+        {"A key that latches works as a switch: press once for on, again for off. A label in the "
+         "battle shows which are on.",
+         {}}
     );
     spec.hint_lines = &lines<1>;
     return spec;
@@ -3054,11 +3096,6 @@ std::string overlay_places_value(const SettingsModel& model) {
     return std::string(
         shown_text(model.settings->move_overlays ? "Your places" : "The game's places")
     );
-}
-
-/// Overlay places' ARRANGE… can be pressed while Move overlays is on.
-bool overlays_move(const SettingsModel& model) {
-    return model.settings->move_overlays;
 }
 
 /// Overlay places: whose places the overlays show at, and ARRANGE…, which
@@ -3073,7 +3110,6 @@ constexpr Spec arrange_overlays_row() noexcept {
         arrange_overlays_action,
         {"Drag them on a picture of the match. Each window size keeps its own places.", {}}
     );
-    spec.enabled = &overlays_move;
     spec.hint_lines = &lines<1>;
     return spec;
 }
@@ -3107,17 +3143,10 @@ using S = Setting;
 using E = EngineSettings;
 using O = ModOptions;
 
-/// Enhanced Mode's hint. {revision} is the revision new games play.
+/// Enhanced Mode's hint: what it gives, and in which games.
 constexpr std::string_view enhanced_mode_hint_text =
-    "Plays Enhanced Mode, Revision {revision}, in skirmishes, campaigns and the battle rooms you "
-    "host. Applies from the next game.";
-
-/// Returns Enhanced Mode's hint, naming Revision 1.
-std::string enhanced_mode_hint(const SettingsModel&, std::size_t line) {
-    if (line != 0)
-        return {};
-    return filled(enhanced_mode_hint_text, {{"revision", "1"}});
-}
+    "Up to 10,000 units a player and larger battles than the original allows, in games you start "
+    "or host. Applies from the next game.";
 
 // Graphics packs: one switch for each pack the dialog lists.
 
@@ -3222,12 +3251,12 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
     {.setting = S::max_zoom_out,
      .spec = changing(wide(kit::choice("max-zoom-out", "Maximum zoom out",
                                        DropDown<ZoomOutLimit, 7, zoom_out_limits, &E::max_zoom_out, kZoomOutCaptions, &table_word<zoom_out_words, ZoomOutLimit>>::stepper()),
-                           choice_width),
+                           wide_choice_width),
                       &max_zoom_out_hint, &lines<1>)},
     {.setting = S::max_zoom_in,
      .spec = changing(wide(kit::choice("max-zoom-in", "Maximum zoom in",
                                        DropDown<ZoomInLimit, 4, zoom_in_limits, &E::max_zoom_in, kZoomInCaptions, &table_word<zoom_in_words, ZoomInLimit>>::stepper()),
-                           choice_width),
+                           wide_choice_width),
                       &max_zoom_in_hint, &lines<1>)},
     {.setting = S::view_past_map_edge,
      .spec = changing(kit::levels("view-past-map-edge", "View past the map's edge",
@@ -3277,7 +3306,7 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                     {"Full screen at this size, or a window of it. Applies when you press OK."}),
      .copy = &copy_field<&E::screen_size>},
     {.setting = S::developer_mode,
-     .spec = changing(engine_switch<&E::developer_mode>("developer-mode", "Enable Developer Mode", {}),
+     .spec = changing(engine_switch<&E::developer_mode>("developer-mode", "Enable developer mode", {}),
                       &developer_mode_hint, &lines<1>)},
     {.setting = S::frame_stats,
      .spec = engine_switch<&E::frame_stats>("frame-stats", "Show performance statistics",
@@ -3307,7 +3336,7 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = engine_switch<&E::text_background>("text-background", "Game text background",
                                                 {"A shaded box behind each line of game text.", {}})},
     {.setting = S::unicode_chat,
-     .spec = engine_switch<&E::unicode_chat>("unicode-chat", "Enable Unicode Multiplayer Chat",
+     .spec = engine_switch<&E::unicode_chat>("unicode-chat", "Enable Unicode multiplayer chat",
                                              {"Chat in any language with players who have it; others see ? for letters they lack."}),
      .lock = &Locks::unicode_chat},
     {.setting = S::text_size,
@@ -3475,7 +3504,7 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = changing(kit::levels("zoomed-out-units", "Zoomed out units",
                                   LevelStrip<ZoomedOutUnits, 3, zoomed_out_units_choices, &E::zoomed_out_units, kZoomedOutUnitsCaptions, &zoomed_out_units_word, offered_zoomed_out_units>::stepper(),
                                   zoomed_out_units_level_width),
-                      &zoomed_out_units_hint, &lines<1>),
+                      &zoomed_out_units_hint, &lines<2>),
      .copy = &copy_field<&E::zoomed_out_units>},
     {.setting = S::zoomed_out_after,
      .spec = changing(wide(kit::choice("zoomed-out-after", "After zoom",
@@ -3531,36 +3560,55 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = changing(engine_switch<&E::smooth_motion>("smooth-motion", "Smooth motion", {}),
                       &smooth_motion_hint, &lines<1>)},
     {.setting = S::weapon_lighting,
-     .spec = effect_slider<&E::weapon_lighting>("weapon-lighting", "Coloured weapon lighting")},
+     .spec = effect_slider<&E::weapon_lighting>(
+         "weapon-lighting", "Coloured weapon lighting",
+         {"How strongly shots light the ground in their own colour. 100% is normal, 200% the "
+         "most.", {}})},
     {.setting = S::nanolathe_lighting,
-     .spec = effect_slider<&E::nanolathe_lighting>("nanolathe-lighting", "Nanolathe glow")},
+     .spec = effect_slider<&E::nanolathe_lighting>(
+         "nanolathe-lighting", "Nanolathe glow",
+         {"How brightly the nanolathe's spray glows while it builds. 100% is normal, 200% the "
+         "most.", {}})},
     {.setting = S::wreck_glow,
-     .spec = effect_slider<&E::wreck_glow>("wreck-glow", "Wreck glow")},
+     .spec = effect_slider<&E::wreck_glow>(
+         "wreck-glow", "Wreck glow",
+         {"How brightly fresh wrecks glow. 100% is normal, 200% the most.", {}})},
     {.setting = S::heat_distortion,
-     .spec = effect_slider<&E::heat_distortion>("heat-distortion", "Heat distortion")},
+     .spec = effect_slider<&E::heat_distortion>(
+         "heat-distortion", "Heat distortion",
+         {"How far hot air makes the picture shimmer. 100% is normal, 200% the most.", {}})},
     {.setting = S::water_ripples,
-     .spec = effect_slider<&E::water_ripples>("water-ripples", "Water ripples"),
+     .spec = effect_slider<&E::water_ripples>(
+         "water-ripples", "Water ripples",
+         {"How strongly swells and ripples move the water. 100% is normal, 200% the most.", {}}),
      .lock = &Locks::water_effects},
     {.setting = S::coastal_waves,
-     .spec = effect_slider<&E::coastal_waves>("coastal-waves", "Coastal waves"),
+     .spec = effect_slider<&E::coastal_waves>(
+         "coastal-waves", "Coastal waves",
+         {"How strong the foam that runs to the shore is. 100% is normal, 200% the most.", {}}),
      .lock = &Locks::water_effects},
     {.setting = S::underwater_shimmer,
-     .spec = effect_slider<&E::underwater_shimmer>("underwater-shimmer", "Underwater shimmer"),
+     .spec = effect_slider<&E::underwater_shimmer>(
+         "underwater-shimmer", "Underwater shimmer",
+         {"How strongly the water tints and lights what is under it. 100% is normal, 200% the "
+         "most.", {}}),
      .lock = &Locks::water_effects},
     {.setting = S::naval_reflections,
-     .spec = effect_slider<&E::naval_reflections>("naval-reflections", "Naval reflections"),
+     .spec = effect_slider<&E::naval_reflections>(
+         "naval-reflections", "Naval reflections",
+         {"How clearly ships are mirrored in the water. 100% is normal, 200% the most.", {}}),
      .lock = &Locks::water_effects},
     {.setting = S::allow_full_3d,
      .spec = engine_switch<&E::allow_full_3d>("allow-full-3d", "3D camera", {"Alt and a drag turn and tilt the view."}),
      .lock = &Locks::camera_3d},
     {.setting = S::unlocked_camera,
-     .spec = engine_switch<&E::unlocked_camera>("unlocked-camera", "Unlocked camera", {"Allow angles outside the ideal range for TA art."}),
+     .spec = engine_switch<&E::unlocked_camera>("unlocked-camera", "Unlocked camera", {"Turn and tilt the view past the angles the game's pictures were drawn for."}),
      .lock = &Locks::unlocked_camera},
     {.setting = S::welcome_setup,
      .spec = welcome_setup_row(),
      .lock = &Locks::welcome_setup},
     {.setting = S::fog_of_war,
-     .spec = changing(kit::levels("fog-of-war", "Fog of War",
+     .spec = changing(kit::levels("fog-of-war", "Fog of war",
                                   LevelStrip<FogOfWar, 2, fog_of_war_choices, &E::fog_of_war, kFogOfWarCaptions, &table_word<fog_of_war_words, FogOfWar>>::stepper(),
                                   fog_of_war_level_width),
                       &fog_of_war_hint, &lines<1>),
@@ -3637,13 +3685,13 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = linear<RepeatDelay, &system_or_ms<&E::repeat_delay_ms>>(
          "repeat-delay",
          "Key repeat delay",
-         {"How soon a held camera, speed or page key repeats, and how fast.", {}}),
+         {"How long you hold a camera, speed or page key before it repeats.", {}}),
      .copy = &copy_field<&E::repeat_delay_ms>},
     {.setting = S::repeat_rate,
      .spec = linear<RepeatRate, &repeat_rate_text>(
          "repeat-rate",
          "Key repeat rate",
-         {"How soon a held camera, speed or page key repeats, and how fast.", {}}),
+         {"How fast a held camera, speed or page key repeats.", {}}),
      .copy = &copy_field<&E::repeat_rate>},
     {.setting = S::drag_threshold,
      .spec = linear<DragThreshold, &drag_threshold_text>(
@@ -3661,11 +3709,12 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = engine_switch<&E::move_overlays>(
          "move-overlays",
          "Move overlays",
-         {"The keys overlay, the chat line and the latch chips show where you put them.",
+         {"The key list, the chat line and latched keys' labels show where you put them.",
           "Off, they show where the game puts them."}),
      .copy = &copy_field<&E::move_overlays>},
     {.setting = S::arrange_overlays,
-     .spec = arrange_overlays_row()},
+     .spec = arrange_overlays_row(),
+     .lock = &Locks::arrange_overlays},
     {.setting = S::window_size,
      .spec = wide(kit::choice("window-size", "Window size",
                               DropDown<WindowSize, 4, window_size_choices, &E::window_size, kWindowSizeCaptions, &table_word<window_size_words, WindowSize>>::stepper(),
@@ -3757,7 +3806,9 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
      .spec = engine_switch<&E::speak_ticker>(
          "speak-ticker",
          "Speak the ticker",
-         {"The ticker repeats, so it stays quiet until this is on.", {}})},
+         {"Reads the news line that runs across the screen aloud. It says the same things again and "
+          "again.",
+          {}})},
     {.setting = S::always_show_focus,
      .spec = engine_switch<&E::always_show_focus>(
          "always-show-focus",
@@ -3769,11 +3820,10 @@ constexpr std::array<SettingRow, kSettingCount> kDeclared{{
                          frame_graph_level_width,
                          {"How many seconds of frames the graph shows.", {}})},
     {.setting = S::enhanced_mode,
-     .spec = changing(kit::toggle(
+     .spec = kit::toggle(
          "enhanced-mode", "Enhanced Mode",
          &enhanced_mode_on, &set_enhanced_mode,
-         {}),
-         &enhanced_mode_hint, &lines<1>),
+         {enhanced_mode_hint_text, {}}),
      .lock = &Locks::enhanced_mode,
      .copy = &copy_field<&E::enhanced_mode>},
     {.setting = S::graphics_card,

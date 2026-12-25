@@ -157,6 +157,14 @@ geometry::Rows place(
           button_row("content-copy", "copy-again", "Copy again from…", "Copy the files"),
           button_row("content-open", "open-folder", "Open folder", "Show the files")}) {
         geometry::fit_measured(view, sized.content_width, width, regular, dialog);
+        // What the check the player asked for found, beside its button.
+        if (view.id == "content-check" && !dialog.game_content_result.empty()) {
+            const int32_t beside =
+                std::max(room - view.control_width - geometry::label_gap, int32_t{1});
+            view.hints = kit::wrap(dialog.game_content_result, beside, width);
+            if (view.hints.size() > geometry::most_row_lines)
+                view.hints.resize(geometry::most_row_lines);
+        }
         views.push_back(std::move(view));
     }
 

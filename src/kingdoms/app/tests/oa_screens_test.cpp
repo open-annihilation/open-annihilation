@@ -310,8 +310,12 @@ void every_menu_opens_one_dialog() {
     Run front;
     const auto menu = rows(front);
     for (const char* section :
-         {"controls", "touch", "controller", "graphics", "language", "games", "mods", "common"})
+         {"controls", "touch", "controller", "graphics", "language", "games", "mods"})
         OA_CHECK(std::ranges::count(menu, std::string("== settings.nav.") + section) == 1);
+    // Kingdoms plays only its own recordings, so it has no row for opening
+    // the other game's from the file manager.
+    for (const auto& name : menu)
+        OA_CHECK(!name.starts_with("settings.open-replay-files"));
     Run other("mainmenu");
     OA_CHECK(rows(other) == menu);
 }
@@ -436,8 +440,7 @@ void settings_are_kept_and_put_back() {
           "system",
           "developer",
           "games",
-          "mods",
-          "common"}) {
+          "mods"}) {
         const auto section = std::string("settings.nav.") + page;
         press(section);
         OA_CHECK(run.checked(section) && run.shows("oa_settings"));
@@ -467,12 +470,12 @@ void settings_are_kept_and_put_back() {
     press("settings.nav.mods");
     press("settings.mods.open.open");
     OA_CHECK(run.last_opened() == "Mods");
-    press("settings.nav.common");
-    press("settings.common.recordings.open");
+    press("settings.nav.games");
+    press("settings.games.recordings.open");
     OA_CHECK(run.last_opened() == "Recordings");
     // System opens the other folders, and Replays has the switch.
     for (const char* name : {"saves", "screenshots", "mods", "record"})
-        OA_CHECK(!probe.control(std::string("settings.common.") + name));
+        OA_CHECK(!probe.control(std::string("settings.games.") + name));
     press("settings.nav.system");
     for (int part = 0; const char* folder : {"Saves", "Screenshots", "Mods"}) {
         OA_CHECK(probe.press("settings.user-folder", part++, 3));
@@ -580,7 +583,7 @@ void the_games_page_reaches_the_folders() {
     for (const char* name :
          {"settings.games.change.change", "settings.games.ta.locate", "settings.games.play.play"})
         OA_CHECK(!probe.control(name));
-    OA_CHECK(probe.shows("The command line chose this run's game."));
+    OA_CHECK(probe.shows("This start was told which folder to play from."));
     OA_CHECK(probe.key(keys::escape));
     OA_CHECK(shell.choices.empty());
 
@@ -751,6 +754,9 @@ void interface_size_needs_no_modern_fonts() {
     const auto whole = width();
     OA_CHECK(run.probe.press("settings.nav.user-interface"));
     OA_CHECK(run.probe.choose("settings.interface-size", "150"));
+    // The pointer over a window grows with it, on the screen the window is on.
+    const auto& layer = run.probe.layer();
+    OA_CHECK(layer.modal_scale_percent(false) == 150 && layer.modal_scale_percent(true) == 100);
     const auto larger = width();
     OA_CHECK(larger > whole);
     OA_CHECK(run.probe.press("settings.ok"));
@@ -759,7 +765,7 @@ void interface_size_needs_no_modern_fonts() {
     OA_CHECK(width() == larger);
 }
 
-/// Enable Developer Mode is Kingdoms' own switch and has no hacks under it.
+/// Enable developer mode is Kingdoms' own switch and has no hacks under it.
 void developer_mode_is_kept_apart() {
     const std::string kingdoms("open-annihilation.kingdoms.developer-mode");
     Shell shell("oa-screens-developer", {});
@@ -1176,21 +1182,21 @@ void the_library_uses_a_layout() {
     OA_CHECK(shell.read.current.sticky_modifiers);
 }
 
-/// Kingdoms' page of its own key table opens from Common Tweaks.
-void common_tweaks_asks_for_the_games_own_keys() {
+/// Kingdoms' page of its own key table opens from Games.
+void games_asks_for_the_games_own_keys() {
     Shell shell("oa-screens-own-keys", {});
     settings::KingdomsPages pages;
     const auto shown = pages.build({}, shell.hooks.request, false);
-    OA_CHECK(shown.size() == 3);
-    const auto& common = shown[2];
+    OA_CHECK(shown.size() == 2);
+    const auto& games = shown[0];
     bool found = false;
-    for (std::size_t at = 0; at < common.row_count; ++at) {
-        const auto& row = common.rows[at];
+    for (std::size_t at = 0; at < games.row_count; ++at) {
+        const auto& row = games.rows[at];
         if (row.id != "keys")
             continue;
         found = true;
         OA_CHECK(row.label == "Kingdoms key bindings" && row.buttons[0] == "Change…");
-        common.act(common.state, row.actions[0]);
+        games.act(games.state, row.actions[0]);
     }
     OA_CHECK(found);
     OA_CHECK(pages.take_request() == settings::PageRequest::keys);
@@ -1344,9 +1350,13 @@ void a_battles_library() {
     Run run;
     run.preview("f2menusingleplayer");
     OA_CHECK(run.screens.open_settings());
+    // During a battle Settings itself does not lead there. The Library
+    // button on Games does.
     OA_CHECK(run.probe.press("settings.nav.language"));
-    OA_CHECK(run.probe.press("settings.more-in-library"));
-    OA_CHECK(run.shows("oa_library") && run.checked("library.tab.languages"));
+    OA_CHECK(!run.probe.control("settings.more-in-library"));
+    OA_CHECK(run.probe.press("settings.nav.games"));
+    OA_CHECK(run.probe.press("settings.games.library.open"));
+    OA_CHECK(run.shows("oa_library"));
     OA_CHECK(run.screens.screen_line() == "oa_library Switch games from the main menu.");
     OA_CHECK(run.probe.press("library.tab.games"));
     OA_CHECK(run.probe.shows("Switch games from the main menu."));
@@ -1454,6 +1464,13 @@ void a_language_changes_the_menus_words() {
     languages::set_pack_languages(installed, {});
     open();
     OA_CHECK(run.probe.press("settings.language"));
+    // The list is longer than its room, and ends with the pack's language.
+    if (const auto first = run.probe.control("settings.language.system")) {
+        const auto at = run.probe.shown_at({first->rect.x + 9, first->rect.y + 9});
+        app::MenuEvent wheel{Kind::wheel, at.x, at.y};
+        wheel.notches = -20;
+        OA_CHECK(run.probe.send(wheel));
+    }
     OA_CHECK(run.control("settings.language.qps-ploc").text == "Pseudo");
     OA_CHECK(run.probe.key(keys::escape));
     OA_CHECK(run.probe.press("settings.nav.games"));
@@ -1552,7 +1569,7 @@ void game_content_lists_the_shells_files() {
         row.id = "kingdoms";
         row.name = "The game";
         row.size = "240 MB";
-        row.check = "not added";
+        row.check = "Not added";
         dialog.game_content = {row};
         engine::GameContentStray stray;
         stray.name = "odd.hpi";
@@ -1751,7 +1768,7 @@ int main() {
     edit_keys_lists_kingdoms_commands();
     a_held_escape_leaves_the_capture_open();
     the_library_uses_a_layout();
-    common_tweaks_asks_for_the_games_own_keys();
+    games_asks_for_the_games_own_keys();
     the_library_button_counts_the_packages();
     settings_lists_the_librarys_mods();
     the_library_plays_a_package();

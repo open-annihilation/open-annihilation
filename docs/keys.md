@@ -424,7 +424,7 @@ without it reaching the game.
 | Order wheel | Holding the right button, or the middle, opens the order wheel at the pointer. A wedge gives that order, the same order the button would | Off |
 | Pointer keys | The numpad moves the pointer. 5 clicks, 0 right-clicks, and the other pointer commands in the Pointer table do what they say | Off |
 | Double press | How close two presses must be to count as a double press, and two clicks as a double click | System, the system's double-click time (or 200 to 1000 ms, steps of 50) |
-| Key repeat delay | How soon a held repeat command starts repeating | System (or 150 to 1000 ms, steps of 50) |
+| Key repeat delay | How long you hold a repeat command before it repeats | System (or 150 to 1000 ms, steps of 50) |
 | Key repeat rate | How fast it then repeats | System (or 2 to 30 a second) |
 | Drag threshold | How far a press may move and still be a click | 32 px (32 to 96, steps of 8) |
 | Edge scrolling | Off, the view does not scroll while the pointer rests at the window's edge. The arrow keys still move it | On |
