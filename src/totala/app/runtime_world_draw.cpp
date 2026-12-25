@@ -135,8 +135,7 @@ bool Runtime::past_build_reach(float x, float y) const {
         pixel = {(*hit)[0] >> 16, ((*hit)[2] >> 16) - ((*hit)[1] >> 17)};
     } else {
         const auto drawn = map_pixel_drawn_at(
-            live_viewport(match_camera_x_, match_camera_z_),
-            {static_cast<int32_t>(x), static_cast<int32_t>(y)}
+            drawn_viewport(), {static_cast<int32_t>(x), static_cast<int32_t>(y)}
         );
         if (!drawn)
             return false;

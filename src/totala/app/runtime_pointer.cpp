@@ -471,7 +471,7 @@ void Runtime::refresh_on_screen_view() {
         return;
     // The view a frame would show: the camera held within the view's
     // limits, bound to the Game block, and the units on screen in it.
-    const auto camera = view_camera();
+    const auto camera = resting_camera();
     match_camera_x_ = camera[0];
     match_camera_z_ = camera[1];
     bind_match_view();

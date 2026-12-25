@@ -21,7 +21,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <string_view>
 #include <tuple>
@@ -38,6 +40,20 @@ void release_launch_window() {
 }
 
 namespace {
+
+/// How far the picture lies from the view's place, right and down, a tick at a time.
+using Offsets = std::vector<std::array<int32_t, 2>>;
+
+/// The original's own offsets after one blast, its random numbers begun at 1, up
+/// to the tick the shake runs out. BIG_UNITEX, the end of a large unit a D-gun
+/// hits, shakes by 8 for 0.3 seconds, and COMMANDER_BLAST by 32 for 2 seconds.
+const Offsets kLargeUnitShake{{-4, 0}, {-4, 1}, {-2, 0}, {-2, 0}, {-1, 0}};
+const Offsets kCommanderShake{
+    {-16, 2},  {-18, 10},  {-7, 4}, {-9, 13},  {4, 14},   {-7, 16}, {1, 8},  {-4, -8},
+    {-11, -7}, {-14, -12}, {3, -7}, {-6, -14}, {-12, -9}, {-6, -4}, {-1, 0}, {-7, 2},
+    {-5, -2},  {-9, 0},    {-2, 3}, {-1, 0},   {2, 2},    {5, 5},   {3, 0},  {2, -2},
+    {3, -3},   {3, 0},     {3, 1},  {2, 1},    {0, 0},    {0, 0},   {0, 0},
+};
 
 /// The time one frame of the run stands for: 60 frames a second.
 constexpr uint64_t kFrameNs = 1'000'000'000ULL / 60ULL;
@@ -470,6 +486,132 @@ struct TaCameraTestAccess {
         OA_CHECK(distance > 1 && largest <= distance / 10);
     }
 
+    /// Sets off a weapon of the installed game, whose shake starts from rest.
+    void set_off(std::string_view weapon) {
+        auto& record = game.match_->state().game;
+        const auto found = std::find_if(
+            std::begin(record.weapon_defs), std::end(record.weapon_defs), [&](const auto& def) {
+                return std::string_view(def.key) == weapon;
+            }
+        );
+        OA_CHECK(found != std::end(record.weapon_defs));
+        if (found == std::end(record.weapon_defs))
+            return;
+        record.shake_duration = 0;
+        game.view_shake_.random = 1;
+        const std::array<uint32_t, 3> at{900U << 16, 0, 800U << 16};
+        OA_CHECK(game.match_->spawn_weapon_explosion(*found, at, true));
+    }
+
+    /// The frame drawn is the one a view that far away draws, and a press on it
+    /// takes the ground the player sees, while the view and the small map stay.
+    void check_shaken_frame(const std::array<int32_t, 2>& rest) {
+        const auto shake = game.view_shake();
+        const auto& record = game.match_->state().game;
+        const auto marked = record.radar_view_rect;
+        const float x = static_cast<float>(game.match_layout_.left + 300);
+        const float y = static_cast<float>(game.match_layout_.top + 250);
+        game.render_match_surface();
+        const auto shaken = game.match_world_cpu_.rgb;
+        const auto pressed = game.ground_point_under(x, y);
+        const auto dragged = game.match_pointer_ground(x, y);
+        OA_CHECK(static_cast<int32_t>(record.camera_x) == rest[0] + shake[0]);
+        OA_CHECK(static_cast<int32_t>(record.camera_y) == rest[1] + shake[1]);
+        OA_CHECK(std::memcmp(&marked, &record.radar_view_rect, sizeof marked) == 0);
+        OA_CHECK((std::array{game.match_camera_x_, game.match_camera_z_} == rest));
+        game.store_camera_bookmark(2);
+        OA_CHECK(record.camera_slot_x[2] == rest[0] && record.camera_slot_y[2] == rest[1]);
+
+        const auto kept = game.view_shake_.offset;
+        game.view_shake_.offset = {};
+        // A press held still through the shake stays on one point of the box.
+        OA_CHECK(game.match_pointer_ground(x, y) == dragged);
+        game.set_camera_position(rest[0] + shake[0], rest[1] + shake[1], 0);
+        game.render_match_surface();
+        OA_CHECK(shaken == game.match_world_cpu_.rgb);
+        const auto seen = game.ground_point_under(x, y);
+        OA_CHECK(pressed.has_value() && pressed == seen);
+        game.set_camera_position(rest[0], rest[1], 0);
+        game.render_match_surface();
+        OA_CHECK(shaken != game.match_world_cpu_.rgb);
+        game.view_shake_.offset = kept;
+    }
+
+    void check_shake(std::string_view weapon, const Offsets& original) {
+        // The first commander's ground, which the map shows.
+        constexpr std::array<int32_t, 2> rest{100, 1400};
+        classic(rest[0], rest[1]);
+        game.render_match_surface();
+        set_off(weapon);
+        for (std::size_t tick = 0; tick < original.size() + 10; ++tick) {
+            OA_CHECK(game.run_one_match_step());
+            // The original keeps the last pixel for good. The picture here comes back.
+            const auto wanted = tick < original.size() ? original[tick] : std::array<int32_t, 2>{};
+            OA_CHECK(game.view_shake() == wanted);
+            OA_CHECK((game.view_camera() == std::array{rest[0] + wanted[0], rest[1] + wanted[1]}));
+            OA_CHECK((game.match_view_place() == std::array<double, 2>{100.0, 1400.0}));
+            if (tick == 1)
+                check_shaken_frame(rest);
+        }
+        OA_CHECK((game.match_->state().game.camera_flags & 1) == 0);
+    }
+
+    /// The shake's own step changes nothing the match's digest or its random
+    /// numbers hold, the map's edge stops it, and the console's noshake ends it.
+    void check_shake_limits() {
+        classic(600, 500);
+        set_off("COMMANDER_BLAST");
+        OA_CHECK(game.run_one_match_step());
+        const auto digest = game.match_world_digest();
+        const auto random = game.match_->random_state();
+        game.step_view_shake(game.match_timing_.tick);
+        OA_CHECK((game.view_shake() == kCommanderShake[1]));
+        OA_CHECK(digest == game.match_world_digest());
+        OA_CHECK(random == game.match_->random_state());
+
+        classic(0, 0);
+        OA_CHECK((game.view_shake() == std::array<int32_t, 2>{0, kCommanderShake[1][1]}));
+        classic(600, 500);
+        OA_CHECK((game.view_shake() == kCommanderShake[1]));
+
+        auto& record = game.match_->state().game;
+        record.console_flags |= OA_CONSOLE_FLAG_NO_SHAKE;
+        OA_CHECK((game.view_shake() == std::array<int32_t, 2>{}));
+        OA_CHECK(game.run_one_match_step());
+        record.console_flags &= static_cast<uint16_t>(~OA_CONSOLE_FLAG_NO_SHAKE);
+        OA_CHECK((game.view_shake() == std::array<int32_t, 2>{}));
+        OA_CHECK(game.run_one_match_step());
+        OA_CHECK((game.view_shake() == std::array<int32_t, 2>{}));
+    }
+
+    /// A commander told to destroy itself shakes the picture as the original's
+    /// blast does, and the view stands where it stood.
+    void check_commander_end() {
+        classic(600, 500);
+        const auto& slots = game.match_->world().slots;
+        const auto found = std::find_if(slots.begin(), slots.end(), [](const auto& slot) {
+            return slot.unit != nullptr && slot.record.type_index != 0;
+        });
+        OA_CHECK(found != slots.end());
+        if (found == slots.end())
+            return;
+        // The next blast's shake starts from rest, as the recorded one did.
+        game.match_->state().game.shake_duration = 0;
+        game.view_shake_.random = 1;
+        const std::array unit{static_cast<uint16_t>(found - slots.begin())};
+        game.match_->toggle_self_destruct(unit);
+        Offsets seen_shake;
+        for (int tick = 0; tick < 400 && game.run_one_match_step(); ++tick)
+            if (const auto shake = game.view_shake();
+                !seen_shake.empty() || shake != std::array<int32_t, 2>{})
+                seen_shake.push_back(shake);
+        OA_CHECK(seen_shake.size() > kCommanderShake.size());
+        seen_shake.resize(kCommanderShake.size());
+        OA_CHECK(seen_shake == kCommanderShake);
+        OA_CHECK((game.view_shake() == std::array<int32_t, 2>{}));
+        OA_CHECK((game.match_view_place() == std::array<double, 2>{600.0, 500.0}));
+    }
+
     void run_saved_views() {
         classic(612, 344);
         game.store_camera_bookmark(1);
@@ -569,7 +711,11 @@ void check_total_annihilation() {
     camera.run_follow();
     camera.check_right_click_chords();
     camera.check_reset_keeps_the_middle();
+    camera.check_shake("BIG_UNITEX", kLargeUnitShake);
+    camera.check_shake("COMMANDER_BLAST", kCommanderShake);
+    camera.check_shake_limits();
     camera.check_whole_map_press();
+    camera.check_commander_end();
 
     bool same = camera.seen.size() == kRecorded.size();
     for (std::size_t at = 0; same && at < kRecorded.size(); ++at) {

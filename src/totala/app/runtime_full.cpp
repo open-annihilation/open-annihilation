@@ -1948,7 +1948,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             }
         };
         if (want_match) {
-            const auto place = match_view_place();
+            const auto place = drawn_view_place();
             const float effect_zoom = match_zoom();
             float left = static_cast<float>(battlefield.width);
             float top = static_cast<float>(battlefield.height);

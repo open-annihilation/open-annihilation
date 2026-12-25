@@ -63,7 +63,7 @@ void Runtime::draw_live_overlays() {
         oa::present::world_renderer::Surface surface{
             match_world_cpu_.width, match_world_cpu_.height, std::move(match_world_cpu_.rgb)
         };
-        const auto viewport = live_viewport(match_camera_x_, match_camera_z_);
+        const auto viewport = drawn_viewport();
         const auto old_clip = world_pixel_clip_;
         world_pixel_clip_ = {
             0, 0, static_cast<int32_t>(surface.width), static_cast<int32_t>(surface.height)
@@ -76,7 +76,7 @@ void Runtime::draw_live_overlays() {
         oa::present::world_renderer::Surface surface{
             match_world_cpu_.width, match_world_cpu_.height, std::move(match_world_cpu_.rgb)
         };
-        auto viewport = live_viewport(match_camera_x_, match_camera_z_);
+        auto viewport = drawn_viewport();
         const auto old_clip = world_pixel_clip_;
         world_pixel_clip_ = {
             0, 0, static_cast<int32_t>(surface.width), static_cast<int32_t>(surface.height)

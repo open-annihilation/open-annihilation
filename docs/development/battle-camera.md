@@ -115,7 +115,16 @@ edges. A game keeps no scroll of its own; it supplies its speed through
 - Total Annihilation: the map's shown size from its TNT file, its height and
   sea level, its match record's camera fields and saved views, its follow and
   report cycling, photo mode, the director's shots, and the pick against the
-  drawn ground. It draws no shake.
+  drawn ground.
+  - The match works out a blast's shake in its record. `step_view_shake` steps
+    it once a tick into an offset of its own, with random numbers of its own,
+    and the controller takes it through `shake_offset`. The offset halves each
+    tick as the game's glide halves it, and its last pixel goes too, where the
+    game leaves the view a pixel away.
+  - The record's camera fields hold the view drawn, so that a press picks what
+    the player sees. The minimap's rectangle, the saves, the match's digest,
+    the saved views and the camera network play shares hold the view at rest
+    (`resting_camera`, `on_map_camera`).
 - Kingdoms: the map's plots and heights, the start entry's view, its report
   marks, the BMP screenshots, and the key table `keys.tdf`.
   - Its glide and its shake are worked out each tick, because the shake draws
@@ -143,7 +152,7 @@ its game needs one:
 | Entry | What it answers | Null means |
 |---|---|---|
 | `store_view`, `recall_view` | Write a saved view to the game's record, and read one back. Supply both or neither. | The controller keeps the four saved views itself for the battle. No saved game holds them. |
-| `shake_offset` | The shake this frame, in map pixels. | No shake. |
+| `shake_offset` | The shake this frame, in map pixels. It moves the view drawn (`view_camera()`) and never the view's place (`view_place()`): a turned zoom leaves it out. | No shake. |
 | `next_report` | Moves the game's own report cycling on to its next report. | `camera.next-report` is not taken. |
 | `view_placed` | Takes the view the controller placed, its shake included, and whether a follow put it there, for game code that reads the camera from a record (the minimap's rectangle, the sight and the sound). | Nothing is told. The game reads `view_camera()`. |
 | `game_key_claims` | The game's own key table binds this key, so it keeps the key from a camera action. | No key is kept. |

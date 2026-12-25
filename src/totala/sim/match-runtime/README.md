@@ -717,7 +717,7 @@ splashes. A detonation logs its effects in the match's effect world: the water
 or lava art from the plot under the burst when no unit was hit, else the land
 art or an endsmoke puff; a nosealeveltrigger sea swallows such a shot whole.
 It adds the weapon's shake to the running screen shake in `Game`, which the
-app's camera does not apply yet, and plays `soundhit` or `soundwater` where
+app's camera steps each tick (`Runtime::step_view_shake`), and plays `soundhit` or `soundwater` where
 the viewpoint player sees the burst. An interceptor's blast detonates the
 shots near it and shares each one (`shot_intercepted`). A dying unit's
 explodeas or selfdestructas weapon detonates through a stand-in shot with no

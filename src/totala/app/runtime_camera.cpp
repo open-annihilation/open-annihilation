@@ -4,6 +4,7 @@
 // Radar interaction, zoom, camera panning and move/patrol orders.
 #include "oa/app/runtime.hpp"
 #include "oa/base/geometry/camera.hpp"
+#include "oa/base/rand15.hpp"
 #include "oa_layer.hpp"
 #include "oa/app/far_view.hpp"
 #include "oa/app/shell/frame_coordinates.hpp"
@@ -195,6 +196,10 @@ void Runtime::bind_match_view() {
         game.radar_blink_flags =
             static_cast<uint16_t>(game.radar_blink_flags | wr::radar_flag_redraw);
     }
+    // The picks and the list of units on screen take the view as it is drawn.
+    const auto shake = view_shake();
+    game.camera_x += static_cast<uint32_t>(shake[0]);
+    game.camera_y += static_cast<uint32_t>(shake[1]);
 }
 
 bool Runtime::issue_radar_orders(float x, float y) {
@@ -298,6 +303,73 @@ std::array<uint32_t, 2> Runtime::shown_tile_grid() const noexcept {
 
 std::array<int32_t, 2> Runtime::view_camera() const {
     return camera_->view_camera();
+}
+
+std::array<int32_t, 2> Runtime::resting_camera() const {
+    return camera_->limited_camera();
+}
+
+void Runtime::step_view_shake(uint32_t tick_before) {
+    namespace wr = oa::present::world_renderer;
+    if (!match_)
+        return;
+    auto& game = match_->state().game;
+    // A load, a new match or a replay's jump leaves no shake behind.
+    if (view_shake_.tick != tick_before)
+        view_shake_.offset = {};
+    view_shake_.tick = match_timing_.tick;
+    if ((game.console_flags & OA_CONSOLE_FLAG_NO_SHAKE) != 0) {
+        game.camera_flags = static_cast<uint8_t>(game.camera_flags & ~wr::camera_flag_shake);
+        view_shake_.offset = {};
+        return;
+    }
+    const bool shaking = (game.camera_flags & wr::camera_flag_shake) != 0;
+    if (!shaking && view_shake_.offset == std::array<int32_t, 2>{})
+        return;
+    // The game shakes the Game block's camera. It is lent the offset alone, so
+    // that the view's own place never moves.
+    const uint32_t camera_x = game.camera_x;
+    const uint32_t camera_y = game.camera_y;
+    const auto settled = [](int32_t offset) {
+        return static_cast<uint32_t>(
+            oa::base::geometry::glide_axis(offset, 0, wr::camera_glide_max_step)
+        );
+    };
+    game.camera_x = settled(view_shake_.offset[0]);
+    game.camera_y = settled(view_shake_.offset[1]);
+    wr::camera_shake(game, {&view_shake_.random, [](void* state) {
+                                return oa::base::rand15::draw15(*static_cast<uint32_t*>(state));
+                            }});
+    view_shake_.offset = {static_cast<int32_t>(game.camera_x), static_cast<int32_t>(game.camera_y)};
+    game.camera_x = camera_x;
+    game.camera_y = camera_y;
+    // Half of one pixel is none, so the last pixel would stay for good.
+    if (!shaking)
+        for (int32_t& offset : view_shake_.offset)
+            if (std::abs(offset) == 1)
+                offset = 0;
+}
+
+std::array<int32_t, 2> Runtime::view_shake() const {
+    if (!match_ || !selected_tnt_ || view_shake_.offset == std::array<int32_t, 2>{} ||
+        view_shake_.tick != match_timing_.tick || photo_mode() || director_mode() ||
+        (match_->state().game.console_flags & OA_CONSOLE_FLAG_NO_SHAKE) != 0)
+        return {};
+    const auto rest = resting_camera();
+    const auto map = shown_map_size();
+    const auto along = [](int32_t offset, int32_t at, int32_t last) {
+        return std::clamp(at + offset, std::min(at, 0), std::max(at, last)) - at;
+    };
+    return {
+        along(view_shake_.offset[0], rest[0], map[0] - visible_map_width()),
+        along(view_shake_.offset[1], rest[1], map[1] - visible_map_height())
+    };
+}
+
+std::array<double, 2> Runtime::drawn_view_place() const {
+    const auto place = match_view_place();
+    const auto shake = view_shake();
+    return {place[0] + shake[0], place[1] + shake[1]};
 }
 
 std::array<int32_t, 2> Runtime::on_map_camera() const {

@@ -50,15 +50,16 @@ std::array<int32_t, 2> Runtime::battlefield_map_point(float x, float y) const {
     // with neither, adding zero leaves the quotient as it was.
     const auto offset = view_offset();
     const auto shift = view_shift();
+    const auto shake = view_shake();
     const auto map_x =
-        match_camera_x_ +
+        match_camera_x_ + shake[0] +
         static_cast<int32_t>(
             (x - static_cast<float>(match_layout_.left) - static_cast<float>(shift[0])) *
                 static_cast<float>(visible_map_width()) / static_cast<float>(width) +
             static_cast<float>(offset.x)
         );
     const auto map_y =
-        match_camera_z_ +
+        match_camera_z_ + shake[1] +
         static_cast<int32_t>(
             (y - static_cast<float>(match_layout_.top) - static_cast<float>(shift[1])) *
                 static_cast<float>(visible_map_height()) / static_cast<float>(height) +
@@ -267,10 +268,10 @@ void Runtime::draw_whiteboard(const oa::present::world_renderer::BattlefieldView
             viewport, {static_cast<uint32_t>(x) << 16, 0, static_cast<uint32_t>(y) << 16}
         );
     };
-    const int32_t left = match_camera_x_ - kLineMargin;
-    const int32_t top = match_camera_z_ - kLineMargin;
-    const int32_t right = match_camera_x_ + visible_map_width() + kLineMargin;
-    const int32_t bottom = match_camera_z_ + visible_map_height() + kLineMargin;
+    const int32_t left = viewport.source_x - kLineMargin;
+    const int32_t top = viewport.source_y - kLineMargin;
+    const int32_t right = viewport.source_x + visible_map_width() + kLineMargin;
+    const int32_t bottom = viewport.source_y + visible_map_height() + kLineMargin;
     const auto inside = [&](int32_t x, int32_t y) {
         return x >= left && x < right && y >= top && y < bottom;
     };

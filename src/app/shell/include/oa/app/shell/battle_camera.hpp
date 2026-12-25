@@ -480,6 +480,10 @@ class BattleCamera {
     /// map's edge.
     [[nodiscard]] std::array<int32_t, 2> view_camera() const;
 
+    /// Returns the whole map pixel the view rests at: view_camera() without
+    /// the shake.
+    [[nodiscard]] std::array<int32_t, 2> limited_camera() const;
+
     /// Returns how far past view_camera() the view is drawn, in map pixels.
     [[nodiscard]] std::array<double, 2> view_offset() const;
 
@@ -586,8 +590,8 @@ class BattleCamera {
     /// @param z the map row, in map pixels
     void put_exact(double x, double z);
 
-    /// Returns the camera held within the view's limits, without the shake.
-    [[nodiscard]] std::array<int32_t, 2> limited_camera() const;
+    /// Returns the shake the game gives for this frame, or none.
+    [[nodiscard]] std::array<int32_t, 2> shake() const;
 
     /// Returns whether the frame draws the exact place between map pixels.
     [[nodiscard]] bool draws_exact_view() const;

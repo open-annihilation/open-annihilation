@@ -2622,11 +2622,13 @@ bool Runtime::draw_match_surface() {
     // A photo seek puts the framed camera back before this frame clamps it,
     // including the frame the jump lands on.
     guard_photo_replay_camera();
-    const auto held = view_camera();
-    const int32_t camera_x = directed ? std::max(0, match_camera_x_) : held[0];
-    const int32_t camera_y = directed ? std::max(0, match_camera_z_) : held[1];
-    match_camera_x_ = camera_x;
-    match_camera_z_ = camera_y;
+    const auto held = resting_camera();
+    match_camera_x_ = directed ? std::max(0, match_camera_x_) : held[0];
+    match_camera_z_ = directed ? std::max(0, match_camera_z_) : held[1];
+    // A blast shakes the picture and never the place the view rests at.
+    const auto shake = view_shake();
+    const int32_t camera_x = match_camera_x_ + shake[0];
+    const int32_t camera_y = match_camera_z_ + shake[1];
     if (!directed) {
         // The limits hold the next view from this one's exact place, which
         // its camera is taken from, so that its rounding never moves them.
@@ -4125,7 +4127,7 @@ bool Runtime::draw_match_surface() {
     // Magnified scenes must carry their effects through the same camera shift
     // and sampling as their terrain, rather than becoming fixed opaque overlays.
     if (!card_world && !live_renderer_active() && scaling.method == SceneMethod::magnify) {
-        const auto place = match_view_place();
+        const auto place = drawn_view_place();
         const float zoom = match_zoom();
         compose_match_effect_pixels(
             world_surface.rgb,
@@ -4220,7 +4222,11 @@ bool Runtime::draw_match_surface() {
         else
             draw_build_ghost(world_surface, painted);
         draw_move_formation(world_surface, painted);
-        draw_selection_band(world_surface, painted);
+        // The box is the pointer's, which a shake does not move.
+        auto resting = painted;
+        resting.source_x -= shake[0];
+        resting.source_y -= shake[1];
+        draw_selection_band(world_surface, resting);
     }
     mark_profile(OA_PROFILE_RENDER_FOG);
     match_world_cpu_ = {world_surface.width, world_surface.height, std::move(world_surface.rgb)};

@@ -1127,7 +1127,7 @@ bool Runtime::prepare_preplanning_visibility_frame(preplanning_visibility::Frame
     const auto prepared = renderer_live_frame::prepare(
         map,
         live.camera,
-        match_view_place(),
+        drawn_view_place(),
         match_zoom(),
         static_cast<float>(width),
         static_cast<float>(height),
@@ -1231,7 +1231,15 @@ bool Runtime::render_live_match_surface() {
     const bool turned = live_renderer_active();
     const auto& terrain = *render_profile().terrain;
     const auto prepared = renderer_live_frame::prepare(
-        terrain, live.camera, place, zoom, width, height, turned, live.pivot_held, live.view.focus_y
+        terrain,
+        live.camera,
+        drawn_view_place(),
+        zoom,
+        width,
+        height,
+        turned,
+        live.pivot_held,
+        live.view.focus_y
     );
     live.pivot_held = turned;
     live.view = prepared.view;

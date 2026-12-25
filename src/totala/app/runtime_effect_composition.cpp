@@ -48,7 +48,7 @@ bool Runtime::match_effects_in_view(bool distortion_only) {
     if (!match_)
         return false;
     const auto& settings = engine_settings();
-    const auto place = match_view_place();
+    const auto place = drawn_view_place();
     const float zoom = match_zoom();
     for (const auto& source : match_effect_sources()) {
         const auto detail = renderer_effects::detail_strength(source.radius * zoom, zoom);
@@ -140,7 +140,7 @@ std::vector<renderer_effects::Source> Runtime::project_match_effects(
     const float zoom = match_zoom();
     if (!std::isfinite(zoom) || zoom <= 0)
         return projected;
-    const auto place = match_view_place();
+    const auto place = drawn_view_place();
     const auto& settings = engine_settings();
     // Underwater shimmer's strength, which a lava sea leaves at none.
     const float shimmer = std::min(water_levels().shimmer, 2.0F);
@@ -226,7 +226,7 @@ void Runtime::compose_projected_match_effects(
         scale_y <= 0)
         return;
     const float zoom = match_zoom();
-    const auto place = match_view_place();
+    const auto place = drawn_view_place();
     // Only pixels reached by an effect need visibility sampling, and only
     // the effects compose draws: the first max_sources of them.
     std::vector<uint32_t> row_left(height, width), row_right(height, 0);

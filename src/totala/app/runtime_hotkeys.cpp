@@ -1341,15 +1341,18 @@ bool Runtime::select_units_in_classic_box(int x0, int y0, int x1, int y1, bool a
     // camera the view has now; the box goes back to Game.drag_start and
     // drag_end as map points at height 0.
     const auto zoom = match_zoom() == 0.0F ? 1.0 : static_cast<double>(match_zoom());
+    const auto shake = view_shake();
     const auto map_point = [&](int x, int y) {
         return std::array<int32_t, 3>{
-            match_camera_x_ + static_cast<int32_t>(
-                                  std::llround(static_cast<double>(x - match_layout_.left) / zoom)
-                              ),
+            match_camera_x_ + shake[0] +
+                static_cast<int32_t>(
+                    std::llround(static_cast<double>(x - match_layout_.left) / zoom)
+                ),
             0,
-            match_camera_z_ + static_cast<int32_t>(
-                                  std::llround(static_cast<double>(y - match_layout_.top) / zoom)
-                              )
+            match_camera_z_ + shake[1] +
+                static_cast<int32_t>(
+                    std::llround(static_cast<double>(y - match_layout_.top) / zoom)
+                )
         };
     };
     const auto start = map_point(x0, y0);
@@ -1370,7 +1373,7 @@ void Runtime::area_order_units(int x0, int y0, int x1, int y1, std::string_view 
         std::swap(x0, x1);
     if (y0 > y1)
         std::swap(y0, y1);
-    const auto viewport = live_viewport(match_camera_x_, match_camera_z_);
+    const auto viewport = drawn_viewport();
     int count = 0;
     // Each selected unit takes the box's first order in place of its orders
     // (or after them, with shift held) and queues the rest behind it.
@@ -1962,7 +1965,10 @@ std::optional<std::array<int32_t, 3>> Runtime::match_pointer_ground(float x, flo
         const auto point = live_ground_point(x, y);
         if (!point)
             return std::nullopt;
-        return std::array<int32_t, 3>{(*point)[0] >> 16, (*point)[1] >> 16, (*point)[2] >> 16};
+        const auto shake = view_shake();
+        return std::array<int32_t, 3>{
+            ((*point)[0] >> 16) - shake[0], (*point)[1] >> 16, ((*point)[2] >> 16) - shake[1]
+        };
     }
     if (!match_ || !selected_tnt_)
         return std::nullopt;
@@ -2009,19 +2015,17 @@ void Runtime::track_match_drag() {
 std::array<oa::present::world_renderer::ScreenPoint, 2> Runtime::match_drag_corners(
     const oa::present::world_renderer::BattlefieldViewport& viewport
 ) const {
-    if (live_renderer_active() && match_drag_)
-        return {
-            live_project_world(
-                static_cast<float>(match_drag_->start[0]),
-                static_cast<float>(match_drag_->start[1]),
-                static_cast<float>(match_drag_->start[2])
-            ),
-            live_project_world(
-                static_cast<float>(match_drag_->end[0]),
-                static_cast<float>(match_drag_->end[1]),
-                static_cast<float>(match_drag_->end[2])
-            )
+    if (live_renderer_active() && match_drag_) {
+        const auto shake = view_shake();
+        const auto drawn = [&](const std::array<int32_t, 3>& point) {
+            return live_project_world(
+                static_cast<float>(point[0] + shake[0]),
+                static_cast<float>(point[1]),
+                static_cast<float>(point[2] + shake[1])
+            );
         };
+        return {drawn(match_drag_->start), drawn(match_drag_->end)};
+    }
     const double scale = viewport.scale == 0.0F ? 1.0 : static_cast<double>(viewport.scale);
     const auto project = [&](const std::array<int32_t, 3>& point) {
         return oa::present::world_renderer::ScreenPoint{

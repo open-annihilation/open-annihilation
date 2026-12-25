@@ -2153,6 +2153,7 @@ bool Runtime::run_one_match_step() {
         return false;
     }
     if (match_timing_.tick != tick_before) {
+        step_view_shake(tick_before);
         const auto tick_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
                                  std::chrono::steady_clock::now() - step_start
         )

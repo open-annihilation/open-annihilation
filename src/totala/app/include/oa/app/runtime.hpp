@@ -23432,7 +23432,13 @@ class Runtime final : public menu::Host,
     /// pan's direction instead of the usual cursor.
     [[nodiscard]] bool middle_pan_shows_direction() const;
 
-    /// Returns the camera as the next frame draws it: held within the
+    /// Returns the camera as the next frame draws it: where the view rests
+    /// (resting_camera), moved by a blast's shake (view_shake).
+    ///
+    /// @return the camera's column and row in map pixels
+    [[nodiscard]] std::array<int32_t, 2> view_camera() const;
+
+    /// Returns the camera where the view rests, without a shake: held within the
     /// view's limits (held_camera), which let the view go past the map's
     /// edges as far as view_centre_span allows for View past the map's
     /// edge (past_map_edge_share), or at 50% as far as the view the limits
@@ -23442,7 +23448,37 @@ class Runtime final : public menu::Host,
     ///
     /// @return the camera's column and row in map pixels; the camera as it
     ///         is without a map
-    [[nodiscard]] std::array<int32_t, 2> view_camera() const;
+    [[nodiscard]] std::array<int32_t, 2> resting_camera() const;
+
+    /// Moves the shake of the picture on by the tick just run.
+    ///
+    /// Half of what is left of the last tick's offset goes, and while the match's
+    /// blasts shake the view (Game.shake_*) a random offset is added, smaller each
+    /// tick. The draws are the picture's own: none is the match's. The console's
+    /// noshake option ends a shake.
+    ///
+    /// @param tick_before the match clock's tick before the step
+    void step_view_shake(uint32_t tick_before);
+
+    /// Returns how far a blast's shake moves the picture, and what the pointer
+    /// picks in it, from where the view rests. A shaken view goes no further past
+    /// the map's edges than it rests. The small map, saves, network play and
+    /// what moves the view never read it, and a photo or a film has none.
+    ///
+    /// @return map pixels right and down
+    [[nodiscard]] std::array<int32_t, 2> view_shake() const;
+
+    /// Returns the battlefield viewport as the frame draws it, a shake
+    /// included: what the pointer picks from and a painter draws on.
+    ///
+    /// @return the viewport
+    [[nodiscard]] oa::present::world_renderer::BattlefieldViewport drawn_viewport() const;
+
+    /// Returns the exact place the frame draws the view from:
+    /// match_view_place moved by view_shake.
+    ///
+    /// @return the map column and row
+    [[nodiscard]] std::array<double, 2> drawn_view_place() const;
 
     /// Returns the camera held on the map as the game holds it: from 0 to
     /// the shown map's size less the map pixels the battlefield shows on
@@ -25376,7 +25412,8 @@ class Runtime final : public menu::Host,
     ///
     /// The camera, the view size in cells and the battlefield rectangle the load
     /// screen sets on the 640x480 screen. As the camera setter does, a moved view
-    /// asks the radar for a redraw once its rectangle is refreshed.
+    /// asks the radar for a redraw once its rectangle is refreshed. The camera is
+    /// the one drawn, which picks read; the radar's rectangle leaves a shake out.
     void bind_match_view();
 
     /// Fills the render profile's minimap source: its picture is minimap_picture, and its
@@ -26416,7 +26453,8 @@ class Runtime final : public menu::Host,
     // The drag box kept while the left button is held on the
     // battlefield (Game.drag_start and drag_end): whole map pixels x,
     // height and z of the terrain under the pointer, and the game tick
-    // of the press.
+    // of the press. A blast's shake is left out of both, so that the box
+    // stays under the pointer and a press held still stays a click.
     struct MatchDragBox {
         std::array<int32_t, 3> start{};
         std::array<int32_t, 3> end{};
@@ -26424,6 +26462,15 @@ class Runtime final : public menu::Host,
     };
 
     std::optional<MatchDragBox> match_drag_{};
+
+    /// The shake of the picture (step_view_shake).
+    struct ViewShake {
+        std::array<int32_t, 2> offset{}; ///< map pixels right and down from the view's place
+        uint32_t tick{};                 ///< the match clock's tick the offset is for
+        uint32_t random{1};              ///< state of the picture's own random numbers
+    };
+
+    ViewShake view_shake_{};
     bool match_tracking_ = false;
     uint16_t tracked_match_unit_ = 0;
     // The on-screen unit list (Game.hot_units), one id per unit slot at most;

@@ -91,12 +91,15 @@ std::unique_ptr<BattleCamera> Runtime::make_battle_camera(Runtime& runtime) {
         // A pan during a photo seek keeps the place the player just set.
         runtime_of(context).note_photo_replay_camera();
     };
-    adapter.store_view = [](void* context, int32_t slot, int32_t x, int32_t z) {
+    adapter.store_view = [](void* context, int32_t slot, int32_t, int32_t) {
         Runtime& game = runtime_of(context);
         game.bind_match_view();
         auto& record = game.match_->state().game;
-        record.camera_x = static_cast<uint32_t>(x);
-        record.camera_y = static_cast<uint32_t>(z);
+        // The view's own place: a view saved while a blast shakes it comes
+        // back to where it rests.
+        const auto place = game.resting_camera();
+        record.camera_x = static_cast<uint32_t>(place[0]);
+        record.camera_y = static_cast<uint32_t>(place[1]);
         oa::present::world_renderer::camera_store_slot(record, slot);
     };
     adapter.recall_view = [](void* context, int32_t slot) -> std::optional<std::array<int32_t, 2>> {
@@ -108,6 +111,7 @@ std::unique_ptr<BattleCamera> Runtime::make_battle_camera(Runtime& runtime) {
         oa::present::world_renderer::camera_recall_slot(record, slot);
         return stored;
     };
+    adapter.shake_offset = [](void* context) { return runtime_of(context).view_shake(); };
     adapter.ground_hit = [](void* context, float x, float y) -> std::optional<GroundPoint> {
         const auto hit = runtime_of(context).live_ground_hit(x, y);
         if (!hit)

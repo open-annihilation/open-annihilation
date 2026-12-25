@@ -354,7 +354,7 @@ std::optional<oa::sim::ground_orders::Point> Runtime::ground_point_under(float x
         return live_ground_point(x, y);
     if (!selected_tnt_)
         return std::nullopt;
-    const auto viewport = live_viewport(match_camera_x_, match_camera_z_);
+    const auto viewport = drawn_viewport();
     // The map pixel drawn under the point, a whole one as orders take.
     auto screen_map =
         map_pixel_drawn_at(viewport, {static_cast<int32_t>(x), static_cast<int32_t>(y)});

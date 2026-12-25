@@ -318,14 +318,16 @@ std::array<int32_t, 2> BattleCamera::limited_camera() const {
     };
 }
 
+std::array<int32_t, 2> BattleCamera::shake() const {
+    if (adapter_.shake_offset == nullptr)
+        return {};
+    return adapter_.shake_offset(adapter_.context);
+}
+
 std::array<int32_t, 2> BattleCamera::view_camera() const {
-    auto camera = limited_camera();
-    if (adapter_.shake_offset != nullptr) {
-        const auto shake = adapter_.shake_offset(adapter_.context);
-        camera[0] += shake[0];
-        camera[1] += shake[1];
-    }
-    return camera;
+    const auto camera = limited_camera();
+    const auto shaken = shake();
+    return {camera[0] + shaken[0], camera[1] + shaken[1]};
 }
 
 bool BattleCamera::draws_exact_view() const {
@@ -1548,8 +1550,11 @@ void BattleCamera::place_turned_zoom(float zoom, float x, float y) {
     // centre the wider view left past them back inside, which is a frame
     // the card can draw, and the next pan widens from that held place.
     const float lifted = view.focus_z - view.focus_y * kHeightLift;
+    // The frame last drawn holds the shake, which the place never does.
+    const auto shaken = was_drawn ? shake() : std::array<int32_t, 2>{};
     const auto to = held_turned_place(
-        static_cast<double>(view.focus_x - half_width), static_cast<double>(lifted - half_height)
+        static_cast<double>(view.focus_x - half_width) - shaken[0],
+        static_cast<double>(lifted - half_height) - shaken[1]
     );
     put_exact(to[0], to[1]);
     const auto placed = view_place();

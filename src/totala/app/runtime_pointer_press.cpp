@@ -172,7 +172,7 @@ void Runtime::drive_mouse_look(bool begin) {
     // limits rather than on the map, and the look goes on from there.
     match_camera_x_ = cell_x * OA_MAP_CELL_PIXELS;
     match_camera_z_ = cell_y * OA_MAP_CELL_PIXELS;
-    const auto held = view_camera();
+    const auto held = resting_camera();
     match_camera_x_ = held[0];
     match_camera_z_ = held[1];
     game.mouse_look_cell_x = cell_of(held[0]);

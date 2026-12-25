@@ -315,6 +315,40 @@ void check_turn() {
     OA_CHECK(!camera.pick(400.0F, 300.0F).has_value());
 }
 
+/// A turned view zoomed while the picture shakes goes where it goes without the
+/// shake, but for the pixel the ground's slope under the pointer makes.
+void check_a_shaken_turn() {
+    const auto place_after = [](std::array<int32_t, 2> shake) {
+        SmallGame game;
+        BattleCamera camera(game.adapter());
+        camera.start_battle();
+        camera.use_renderer({.turned_drawable = true, .furthest_zoom = 0.5F});
+        camera.turn_by(20.0F, 0.0F);
+        // The renderer draws the turned frame from the shaken view.
+        const auto place = camera.view_place();
+        const renderer_live_camera::View view{
+            static_cast<float>(place[0]) + 400.0F + static_cast<float>(shake[0]),
+            0.0F,
+            static_cast<float>(place[1]) + 300.0F + static_cast<float>(shake[1]),
+            400.0F,
+            300.0F,
+            1.0F
+        };
+        renderer_live_camera::Matrix matrix{};
+        OA_CHECK(renderer_live_camera::projection(camera.pose(), view, matrix));
+        camera.note_drawn(view, matrix);
+        game.shake = shake;
+        ui::key_bindings::InputEvent wheel;
+        wheel.kind = ui::key_bindings::InputKind::wheel;
+        OA_CHECK(camera.take_drag(&wheel, {.x = 520.0F, .y = 210.0F, .wheel = 1.0F}));
+        OA_CHECK(camera.zoom() > 1.0F);
+        return camera.view_place();
+    };
+    const auto still = place_after({});
+    const auto shaken = place_after({12, -9});
+    OA_CHECK(std::abs(still[0] - shaken[0]) < 1 && std::abs(still[1] - shaken[1]) < 1);
+}
+
 /// A renderer that cannot turn the view still hears the press that asks for
 /// a turn, so that it can tell the player why nothing turned.
 void check_a_press_that_asks_for_a_turn() {
@@ -633,6 +667,7 @@ int main() {
     oa::app::check_places();
     oa::app::check_whole_map();
     oa::app::check_turn();
+    oa::app::check_a_shaken_turn();
     oa::app::check_a_press_that_asks_for_a_turn();
     oa::app::check_turned_zoom_without_drawn();
     oa::app::check_reset_keeps_the_middle();

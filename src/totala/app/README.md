@@ -2352,13 +2352,15 @@ prompts, Settings › Updates and the headers name one state with one size.
   for a smaller battlefield, such as the first view of a match, placed
   for the game's own screen before the match is laid out for the window,
   comes back within them. Every frame holds the camera so
-  (`view_camera`, `held_camera`), which catches the moves that set the
+  (`resting_camera`, `held_camera`), which catches the moves that set the
   camera themselves: the minimap, the megamap, a follow, a jump to a unit
   or a marker, a load. The camera may lie left of and above the map, and
   every drawing and pointer path takes it signed. Saves, the match's
   digest, a meteor strike and the camera network play shares take the
   camera held on the map as the game holds it (`on_map_camera`), so a
-  view past the map's edges reaches none of them.
+  view past the map's edges reaches none of them. Nor does a blast's shake,
+  which moves only the picture and what a press picks in it (`view_camera`,
+  `view_shake`): each tick steps it as an offset from the resting view.
   A turn the bindings give an action other than the zoom, the megamap's
   wheel or the build tools' wheel, such as Alt and the wheel bound to Speed
   up, presses that action once a notch as its key would, and neither zooms

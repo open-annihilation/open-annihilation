@@ -295,6 +295,11 @@ Runtime::live_viewport(int32_t camera_x, int32_t camera_y) const {
     };
 }
 
+oa::present::world_renderer::BattlefieldViewport Runtime::drawn_viewport() const {
+    const auto shake = view_shake();
+    return live_viewport(match_camera_x_ + shake[0], match_camera_z_ + shake[1]);
+}
+
 WorldScaling Runtime::world_scaling() const {
     // The Full tier draws at the zoom with no split: the card draws the
     // terrain, and the processor the rest over it, in screen pixels at the

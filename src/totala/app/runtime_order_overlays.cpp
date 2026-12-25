@@ -459,7 +459,7 @@ bool Runtime::build_queue_drag_pointer(const SDL_Event& event, float x, float y)
     const auto site_at = [this](float px, float py) -> std::optional<BuildQueueDrag> {
         if (!match_)
             return std::nullopt;
-        auto viewport = live_viewport(match_camera_x_, match_camera_z_);
+        auto viewport = drawn_viewport();
         align_order_overlay_viewport(viewport);
         const float scale = viewport.scale == 0.0F ? 1.0F : viewport.scale;
         const auto screen_of = [&](int32_t hx, int32_t hy) {

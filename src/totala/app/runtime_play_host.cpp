@@ -874,7 +874,7 @@ struct PlayHostAccess {
     /// @param app the running game
     /// @param keep_follow true when a follow of a unit goes on, as a zoom keeps it
     static void show_new_view(Runtime& app, bool keep_follow) {
-        const std::array<int32_t, 2> camera = app.view_camera();
+        const std::array<int32_t, 2> camera = app.resting_camera();
         if (!app.exact_view_.held)
             app.place_match_view(static_cast<double>(camera[0]), static_cast<double>(camera[1]));
         else
