@@ -641,6 +641,14 @@ void SdlWavPlayer::collect_finished() noexcept {
 
 namespace oa::audio {
 
+void wait_for_menu_sound(const std::function<bool()>& playing) {
+    constexpr uint64_t longest_ms = 1000;
+    constexpr uint32_t look_again_ms = 10;
+    const uint64_t until = SDL_GetTicks() + longest_ms;
+    while (playing() && SDL_GetTicks() < until)
+        SDL_Delay(look_again_ms);
+}
+
 struct SdlVoice {
     std::vector<uint8_t> pcm;
     PcmFormat format{};

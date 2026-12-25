@@ -12,8 +12,6 @@
 #ifdef OA_KINGDOMS_AUDIO
 #include "score.hpp"
 #include "oa/audio/sdl_audio.hpp"
-
-#include <SDL3/SDL_timer.h>
 #endif
 
 #include <algorithm>
@@ -200,17 +198,12 @@ void GameSound::play_out() {
 #ifdef OA_KINGDOMS_AUDIO
     if (!device_)
         return;
-    constexpr uint64_t longest_ms = 1000;
-    constexpr uint32_t look_again_ms = 10;
-    const uint64_t until = SDL_GetTicks() + longest_ms;
-    const auto sounding = [this] {
+    output::wait_for_menu_sound([this] {
         output::mixer_collect_finished(mixer);
         return std::ranges::any_of(mixer.voices, [](const auto& voice) {
             return voice.buffer != oa::audio::no_buffer && voice.repeating == 0;
         });
-    };
-    while (sounding() && SDL_GetTicks() < until)
-        SDL_Delay(look_again_ms);
+    });
 #endif
 }
 

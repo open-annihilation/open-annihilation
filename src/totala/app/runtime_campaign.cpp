@@ -515,6 +515,9 @@ campaign::CampaignSetup& new_game_setup() {
 campaign::FrontendHost Runtime::single_player_host() {
     campaign::FrontendHost host{};
     host.context = this;
+    host.play_sound = [](void* context, const char* name) {
+        static_cast<Runtime*>(context)->play_ui_sound(name, 0);
+    };
     host.translate = translation_hook;
     // A button's keyboard shortcut, which Spanish moves to the letter its
     // caption has (single_player_enter).
@@ -727,10 +730,6 @@ void Runtime::enter_new_game_panel(bool any_mission) {
     campaign_first_visible_ = 0;
     campaign_mission_first_visible_ = 0;
     auto host = single_player_host();
-    // The Campaign list plays its sound as it fills.
-    host.play_sound = [](void* context, const char* name) {
-        static_cast<Runtime*>(context)->play_ui_sound(name, 0);
-    };
     host.load_background = [](void* context, const char* name) {
         // A bitmap that cannot be read throws; whether the backdrop changed
         // is not needed.
@@ -1533,14 +1532,47 @@ void Runtime::discover_campaigns() {
     load_campaign_missions(selected_campaign_index_);
 }
 
+void Runtime::activate_campaign_gadget() {
+    if (!hovered_ || *hovered_ >= resources_.layout.gadgets.size())
+        return;
+    const auto name = resources_.layout.gadgets[*hovered_].common.name;
+    // The pressed control takes the keyboard focus, so Up and Down leave the
+    // lists alone after a button.
+    campaign_setup_focus_ = name;
+    const bool previous = names_equal(name, "PrevMenu");
+    if (previous || names_equal(name, "Difficulty")) {
+        auto& setup = new_game_setup();
+        const auto host = single_player_host();
+        campaign::campaign_setup_click(&setup, &host, name.c_str());
+        if (previous) {
+            load(Screen::single_player);
+            return;
+        }
+        preferences_.difficulty = static_cast<uint32_t>(setup.difficulty);
+        write_number(init::general_section, "Difficulty", preferences_.difficulty);
+        flush_preferences();
+        sync_campaign_option_widgets();
+        rebuild_surface();
+        return;
+    }
+    // The side buttons, emblem or name, pick their side.
+    if (name == "Side0" || name == oa::data::defs::side_name(0)) {
+        pick_campaign_side(0);
+        return;
+    }
+    if (name == "Side1" || name == oa::data::defs::side_name(1)) {
+        pick_campaign_side(1);
+        return;
+    }
+    if (name == "Start")
+        start_campaign_setup();
+}
+
 void Runtime::pick_campaign_side(uint32_t side) {
     const uint8_t picked = side == 0 ? uint8_t{0} : uint8_t{1};
     set_button_status(oa::data::defs::side_name(picked), 1);
     set_button_status(picked == 0 ? "Side0" : "Side1", 1);
     auto host = single_player_host();
-    host.play_sound = [](void* context, const char* name) {
-        static_cast<Runtime*>(context)->play_ui_sound(name, 0);
-    };
     host.light_button = [](void* context, const char* name, int32_t level) {
         if (auto* gadget = static_cast<Runtime*>(context)->widget(name))
             gadget->common.foreground_color = static_cast<uint16_t>(level);

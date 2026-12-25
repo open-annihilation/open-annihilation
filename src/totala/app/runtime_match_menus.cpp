@@ -4750,11 +4750,7 @@ void Runtime::bind_options_context() {
     };
     // Sound Mode at Off silences what plays, the menu's hum with it, and Mono
     // starts the hum again.
-    context.host.stop_sound = [](void* host) {
-        auto& runtime = *static_cast<Runtime*>(host);
-        runtime.audio_player_.stop_all();
-        runtime.menu_music_playing_ = false;
-    };
+    context.host.stop_sound = screen_context().services->stop_sounds;
     context.host.play_voice_test = [](void* host) {
         static_cast<Runtime*>(host)->play_menu_voice(ui::kMainMenuMusic);
     };
@@ -5254,40 +5250,6 @@ bool Runtime::close_options_page() {
     set_frontend_focus(ui::panel_find(session.panel, tab));
     rebuild_surface();
     return true;
-}
-
-void Runtime::activate_campaign_gadget() {
-    if (!hovered_ || *hovered_ >= resources_.layout.gadgets.size())
-        return;
-    const auto name = resources_.layout.gadgets[*hovered_].common.name;
-    // The pressed control takes the keyboard focus, so Up and Down leave the
-    // lists alone after a button.
-    campaign_setup_focus_ = name;
-    if (name == "PrevMenu" || name == "PREVMENU") {
-        play_ui_sound("Previous", 0);
-        load(Screen::single_player);
-        return;
-    }
-    // The side buttons, emblem or name, pick their side.
-    if (name == "Side0" || name == oa::data::defs::side_name(0)) {
-        pick_campaign_side(0);
-        return;
-    }
-    if (name == "Side1" || name == oa::data::defs::side_name(1)) {
-        pick_campaign_side(1);
-        return;
-    }
-    if (name == "Difficulty") {
-        play_ui_sound("SmlButton", 0);
-        preferences_.difficulty = (preferences_.difficulty + 1U) % 3U;
-        write_number(init::general_section, "Difficulty", preferences_.difficulty);
-        flush_preferences();
-        sync_campaign_option_widgets();
-        rebuild_surface();
-        return;
-    }
-    if (name == "Start")
-        start_campaign_setup();
 }
 
 void Runtime::start_campaign_setup() {

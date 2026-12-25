@@ -758,6 +758,53 @@ void Runtime::check_frontend_controls() {
             require(screen_ == Screen::single_player, "Escape did not leave the options");
             expect_heard("sounds/butoptn.wav", "Escape on Options " + std::string(page));
         }
+        // In 3.1c Escape saves the edit, just as OK (PREV) does. Cancel
+        // restores the setting the page opened with. Check the file before
+        // reopening so that a later press cannot save the edit for us.
+        click(options);
+        click("SPEEDS");
+        if (preferences_.interface_type != 0)
+            click("LEFTCLICK");
+        click("PREV");
+        click(options);
+        click("SPEEDS");
+
+        struct SpeedsPress {
+            std::string_view close;
+            int before;
+            int after;
+            const char* wave;
+        };
+
+        constexpr SpeedsPress presses[]{
+            {"Escape", 0, 1, "sounds/butoptn.wav"},
+            {"CANCEL", 1, 1, "sounds/button1.wav"},
+            {"PREV", 1, 0, "sounds/butoptn.wav"}
+        };
+        for (const auto& [close, before, after, wave] : presses) {
+            click("LEFTCLICK");
+            require(preferences_.interface_type == 1 - before, "LEFTCLICK did not switch");
+            expect(saved_general_number("Interface Type") == before, "LEFTCLICK saved early");
+            heard.clear();
+            if (close == "Escape")
+                type_key(SDLK_ESCAPE);
+            else
+                click(close);
+            require(screen_ == Screen::single_player, "the Speeds page stayed open");
+            expect_heard(wave, std::string(close) + " after LEFTCLICK");
+            const auto saved = saved_general_number("Interface Type");
+            expect(saved == after, std::string(close) + " left the wrong Interface Type on disk");
+            click(options);
+            click("SPEEDS");
+            const auto shown = caption("LEFTCLICK");
+            expect(
+                shown == (after == 0 ? "Left Click" : "Right Click"),
+                std::string(close) + " reopened Speeds with " + shown
+            );
+            std::cout << "frontend controls check: " << close << " saved Interface Type " << saved
+                      << ", reopened with " << shown << '\n';
+        }
+        click("CANCEL");
         // Sound Mode, round its stages to where it stood.
         click(options);
         click("SOUND");

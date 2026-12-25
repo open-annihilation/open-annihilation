@@ -7,6 +7,7 @@
 #include "oa/audio/game_audio.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
@@ -148,6 +149,11 @@ class SdlWavPlayer {
 } // namespace oa::audio::game_audio
 
 namespace oa::audio {
+
+/// Gives the last menu press up to one second to finish before shutdown.
+///
+/// @param playing True while a sound to wait for is still playing. Exclude loops.
+void wait_for_menu_sound(const std::function<bool()>& playing);
 
 // The mixer's sound-device boundary over the sound output
 // (oa/audio/sound_output.hpp). Each buffer is a stream fed from its PCM

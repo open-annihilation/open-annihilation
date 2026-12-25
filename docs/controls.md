@@ -519,9 +519,10 @@ outline is where you left it. The main menu lights no outline this way.
 Before you press Tab, Enter presses the screen's default button. On the
 main menu it opens Single player. On New Campaign it opens the briefing,
 and on Skirmish it starts the battle. On a page of Options it closes that
-page and leaves Options open. Escape goes back one screen, with the sound
-of the button that does the same: Previous Menu, or OK on Options and its
-pages. On the main menu, and on the results of a battle or a mission,
+page and leaves Options open. Escape on Options or any of its pages saves
+the changes and closes Options with the same click as OK. Cancel discards
+the changes. On other menus Escape goes back with the sound of Previous
+Menu. On the main menu, and on the results of a battle or a mission,
 Escape does nothing.
 
 After Tab, Enter presses the focused button and hides the ring. If you stay
