@@ -4347,7 +4347,7 @@ if(OA_BUILD_PLATFORM)
       # battlefield with the player's gamma, pinned below, a second photo in
       # that second is named with " 2", and one taken with the played profile
       # id ridge lands in Screenshots/ridge.
-      set(oa_photo_capture_sha256 "37d2450be25f98bfd47ccdb9e8f638e68fa369303f9a752ef458a8fe9e83b694")
+      set(oa_photo_capture_sha256 "41d2d9de4aaae6c6360bb7618a7374032ec19c476ae5bee392140b107da6631f")
       set(oa_photo_capture_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/photo-capture")
       file(MAKE_DIRECTORY "${oa_photo_capture_dir}/user")
       add_test(NAME native-photo-capture COMMAND oa-game --game-dir "${OA_GAME_DIR}"
@@ -4449,7 +4449,7 @@ if(OA_BUILD_PLATFORM)
       set_tests_properties(native-photo-sizes PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_photo_sizes_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
-        PASS_REGULAR_EXPRESSION "photo sizes pinned: 37d2450be25f98bfd47ccdb9e8f638e68fa369303f9a752ef458a8fe9e83b694 028e5f12803327294fcdd3b71dab6f1696374e13137b60724d0e917f3e890ae4 c36d5e5b2dc4a78f8e0e975fcd9827c97f7716c08053becdb48073c25ccabeda"
+        PASS_REGULAR_EXPRESSION "photo sizes pinned: 41d2d9de4aaae6c6360bb7618a7374032ec19c476ae5bee392140b107da6631f 28ae1a5892e874ce1a9749fbb78ce116ed40f9bb14808e7f40be469f157059fb 8b0fe50a79d3e38a5c5c8ab8bcb9d58e6cc5f2032e180a57919eee7df4f129fe"
         FAIL_REGULAR_EXPRESSION "photo sizes failed:")
       # A 2× photo drawn by Full on SDL's software renderer. At the 2× world
       # target's edge, 4× is offered in tiles; a tighter edge leaves it
@@ -4565,7 +4565,7 @@ if(OA_BUILD_PLATFORM)
       set(oa_director_render_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/director-render")
       set(oa_director_render_sound "1472fefbf92e2976272b8caa626c458118d9767b2e7919384723683d92a9fd8f")
       set(oa_director_render_hashes
-        "director render: frames a134948300771278698d8705e5ca1dea1b425f226da25dc6537c218992276627 sound ${oa_director_render_sound}")
+        "director render: frames ad37f32e68f3ac1e07753e5680507860a25abe7e0311f55900c90c2561c986a0 sound ${oa_director_render_sound}")
       file(MAKE_DIRECTORY "${oa_director_render_dir}")
       # Preserve the original frame reference independently of optional effects.
       # Their enabled rendering and simulation invariance have separate checks.

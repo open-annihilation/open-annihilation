@@ -51,6 +51,8 @@ constexpr uint32_t map_tiles_wide = 9;
 constexpr uint32_t map_tiles_high = 7;
 /// Map pixels in a tile edge, and bytes in a tile.
 constexpr int32_t tile_edge = static_cast<int32_t>(gw::tile_edge);
+/// Texels to a row of a FOG.GAF tile's art.
+constexpr int32_t shape_edge = wr::fog_art_pixels;
 constexpr std::size_t tile_bytes = oa::formats::tnt::layout::tile_bytes;
 /// The view's size in map pixels: four tiles and a half each way.
 constexpr int32_t view_width = 144;
@@ -1217,14 +1219,17 @@ void refusals_add_nothing() {
 /// A FOG.GAF tile set of seeded shapes: each tile's texels opaque at
 /// random, in three palette indices.
 ///
+/// @param past_edge also the texels past the tile's right and bottom edges
 /// @return the tiles
-wr::FogTileSet seeded_tiles() {
+wr::FogTileSet seeded_tiles(bool past_edge) {
     std::mt19937 random(test_seed + 2);
     wr::FogTileSet tiles;
     tiles.art.assign(2 * wr::FogTileSet::tiles_per_bank, {});
     for (auto& art : tiles.art)
         for (std::size_t texel = 0; texel < art.opaque.size(); ++texel) {
-            art.opaque[texel] = random() % 3 != 0 ? 1 : 0;
+            const bool inside = texel % shape_edge < static_cast<std::size_t>(tile_edge) &&
+                                texel / shape_edge < static_cast<std::size_t>(tile_edge);
+            art.opaque[texel] = random() % 3 != 0 && (inside || past_edge) ? 1 : 0;
             art.index[texel] = static_cast<uint8_t>(random() % 3);
         }
     return tiles;
@@ -1234,7 +1239,7 @@ wr::FogTileSet seeded_tiles() {
 /// palette index and within one quarter, and nothing else; a tile's runs
 /// that match the row above grow one rectangle.
 void classic_shapes_cover_the_art() {
-    const wr::FogTileSet tiles = seeded_tiles();
+    const wr::FogTileSet tiles = seeded_tiles(true);
     fog::ClassicShapes shapes;
     fog::build_classic_shapes(tiles.art, shapes);
     OA_CHECK(shapes.built());
@@ -1242,14 +1247,15 @@ void classic_shapes_cover_the_art() {
         for (int32_t variant = 0; variant < wr::fog_tile_variants; ++variant)
             for (uint8_t mask = 1; mask < wr::fog_mask_full; ++mask) {
                 const wr::FogTileArt& art = tiles.at(bank, variant, mask);
-                std::array<uint8_t, tile_edge * tile_edge> covered{};
+                std::array<uint8_t, shape_edge * shape_edge> covered{};
                 for (const fog::ShapeBox& box : shapes.at(bank, variant, mask)) {
                     OA_CHECK(box.width >= 1 && box.height >= 1);
-                    OA_CHECK(box.x / 16 == (box.x + box.width - 1) / 16);
-                    OA_CHECK(box.y / 16 == (box.y + box.height - 1) / 16);
+                    // The texel past the edge belongs to the quarter beside it.
+                    OA_CHECK(box.x >= 16 || box.x + box.width <= 16);
+                    OA_CHECK(box.y >= 16 || box.y + box.height <= 16);
                     for (int32_t y = box.y; y < box.y + box.height; ++y)
                         for (int32_t x = box.x; x < box.x + box.width; ++x) {
-                            const auto texel = static_cast<std::size_t>(y * tile_edge + x);
+                            const auto texel = static_cast<std::size_t>(y * shape_edge + x);
                             OA_CHECK(art.opaque[texel] != 0 && art.index[texel] == box.index);
                             ++covered[texel];
                         }
@@ -1263,7 +1269,7 @@ void classic_shapes_cover_the_art() {
     for (int32_t y = 0; y < tile_edge / 2; ++y)
         for (int32_t x = 0; x < tile_edge / 2; ++x)
             solid.at(wr::FogTileSet::black, 0, 1)
-                .opaque[static_cast<std::size_t>(y * tile_edge + x)] = 1;
+                .opaque[static_cast<std::size_t>(y * shape_edge + x)] = 1;
     fog::build_classic_shapes(solid.art, shapes);
     const auto one = shapes.at(wr::FogTileSet::black, 0, 1);
     OA_CHECK(one.size() == 1);
@@ -1349,7 +1355,7 @@ ClassicField classic_field(
             const int32_t variant = (row + column + grid.variant_phase) & 3;
             for (int32_t y = 0; y < tile_edge; ++y)
                 for (int32_t x = 0; x < tile_edge; ++x) {
-                    const auto texel = static_cast<std::size_t>(y * tile_edge + x);
+                    const auto texel = static_cast<std::size_t>(y * shape_edge + x);
                     int32_t value = -1;
                     if (mask == wr::fog_mask_full)
                         value = whole_fill;
@@ -1372,7 +1378,7 @@ ClassicField classic_field(
 void classic_passes_draw_the_processors_tiles() {
     const Atlas built = build_atlas();
     const Sight sight = mixed_sight();
-    const wr::FogTileSet tiles = seeded_tiles();
+    const wr::FogTileSet tiles = seeded_tiles(false);
     fog::ClassicShapes shapes;
     fog::build_classic_shapes(tiles.art, shapes);
     std::array<card::Colour, OA_PALETTE_COLORS> palette{};
@@ -1579,7 +1585,7 @@ void classic_passes_draw_the_processors_tiles() {
 /// is; each quad's texels lie within the page.
 void classic_dither_keeps_to_the_targets_pixels() {
     const Sight sight = mixed_sight();
-    const wr::FogTileSet tiles = seeded_tiles();
+    const wr::FogTileSet tiles = seeded_tiles(false);
     fog::ClassicShapes shapes;
     fog::build_classic_shapes(tiles.art, shapes);
     const card::Colour dither{0.0F, 0.5F, 0.25F, 0.0F};
@@ -1736,7 +1742,7 @@ cover_triangles(const std::vector<fog::CoverPiece>& pieces) {
 void greyed_cover_takes_the_terrains_alphas() {
     const Atlas built = build_atlas();
     const Sight sight = mixed_sight();
-    const wr::FogTileSet tiles = seeded_tiles();
+    const wr::FogTileSet tiles = seeded_tiles(true);
     fog::ClassicShapes shapes;
     fog::build_classic_shapes(tiles.art, shapes);
     const fog::GreyedLevel levels[] = {{0, card::Sampling::nearest, 1.0F}};

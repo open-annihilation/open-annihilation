@@ -207,7 +207,7 @@ wr::FogTileSet test_tiles() {
         auto& gray = tiles.at(wr::FogTileSet::gray, variant, wr::fog_corner_top_left);
         for (int32_t y = 0; y < 16; ++y)
             for (int32_t x = 0; x < 16; ++x)
-                gray.opaque[static_cast<std::size_t>(y * 32 + x)] = 1;
+                gray.opaque[static_cast<std::size_t>(y * wr::fog_art_pixels + x)] = 1;
         auto& black = tiles.at(wr::FogTileSet::black, variant, wr::fog_corner_top_left);
         black.opaque[0] = 1;
         black.index[0] = 200;
@@ -246,6 +246,57 @@ void drawing_fills_grays_and_masks_tiles() {
     OA_CHECK(canvas.red(16, 48) == 200);
     OA_CHECK(canvas.red(17, 48) == 50 && canvas.red(31, 63) == 50);
     OA_CHECK(canvas.red(32, 48) == 100);
+}
+
+// The game's gray tiles for one corner and for two reach a pixel past their
+// cell, below it and to its right, and the game draws that pixel on the next
+// tile. A tile drawn later, or one never seen, still covers it.
+void art_past_the_tile_lies_on_the_next_tile() {
+    auto tiles = test_tiles();
+    for (int32_t variant = 0; variant < wr::fog_tile_variants; ++variant) {
+        tiles.at(wr::FogTileSet::gray, variant, wr::fog_corner_bottom_right)
+            .opaque[static_cast<std::size_t>(32 * wr::fog_art_pixels + 13)] = 1;
+        tiles.at(wr::FogTileSet::gray, variant, wr::fog_corner_top_right)
+            .opaque[static_cast<std::size_t>(5 * wr::fog_art_pixels + 32)] = 1;
+    }
+    wr::FogGrid grid;
+    grid.width = 3;
+    grid.height = 3;
+    grid.offset_x = -16;
+    grid.offset_z = -16;
+    grid.tiles.assign(9, {});
+    // Tile (0, 1) at map (-16, 16) reaches down to (-3, 48), off the view;
+    // tile (1, 1) at (16, 16) down to (29, 48); tile (1, 0) at (16, -16)
+    // down to (29, 16), which tile (1, 1) leaves as it is.
+    grid.tiles[1 * 3 + 0].unseen = wr::fog_corner_bottom_right;
+    grid.tiles[1 * 3 + 1].unseen = wr::fog_corner_bottom_right;
+    grid.tiles[0 * 3 + 1].unseen = wr::fog_corner_bottom_right;
+    // Tile (1, 2) at (16, 48) reaches right to (48, 53).
+    grid.tiles[2 * 3 + 1].unseen = wr::fog_corner_top_right;
+    const auto grayed = [](const Canvas& drawn, int32_t size) {
+        int32_t count = 0;
+        for (int32_t y = 0; y < size; ++y)
+            for (int32_t x = 0; x < size; ++x)
+                count += drawn.red(x, y) == 50 ? 1 : 0;
+        return count;
+    };
+    Canvas canvas(64);
+    const wr::FogView view{0, 0, 64, 64, 0, 0, wr::fog_zoom_one};
+    wr::draw_fog_grid(canvas.surface, view, grid, tiles, test_shading());
+    OA_CHECK(canvas.red(29, 48) == 50 && canvas.red(29, 16) == 50 && canvas.red(48, 53) == 50);
+    OA_CHECK(grayed(canvas, 64) == 3);
+    // Zoom 2: each is two destination pixels a side.
+    Canvas zoomed(128);
+    const wr::FogView in{0, 0, 128, 128, 0, 0, 2 * wr::fog_zoom_one};
+    wr::draw_fog_grid(zoomed.surface, in, grid, tiles, test_shading());
+    OA_CHECK(zoomed.red(58, 96) == 50 && zoomed.red(59, 97) == 50 && zoomed.red(97, 107) == 50);
+    OA_CHECK(grayed(zoomed, 128) == 12);
+    // The tiles below and to the right, never seen, fill over them.
+    grid.tiles[2 * 3 + 1].unmapped = wr::fog_mask_full;
+    grid.tiles[1 * 3 + 1].unmapped = wr::fog_mask_full;
+    Canvas filled(64);
+    wr::draw_fog_grid(filled.surface, view, grid, tiles, test_shading());
+    OA_CHECK(filled.red(29, 48) == 1 && filled.red(29, 16) == 1 && filled.red(48, 53) == 100);
 }
 
 void drawing_scales_with_the_zoom() {
@@ -458,6 +509,7 @@ int main() {
     border_tile_follows_the_edge_cell_at_any_view_size();
     map_span_follows_the_terrain_dda();
     drawing_fills_grays_and_masks_tiles();
+    art_past_the_tile_lies_on_the_next_tile();
     drawing_scales_with_the_zoom();
     drawing_clips_to_the_surface_and_view();
     dithered_fog_clears_alternate_map_pixels();

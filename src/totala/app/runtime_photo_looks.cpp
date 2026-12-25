@@ -209,7 +209,9 @@ void write_fog_column(void* user, int32_t map_x, int32_t first_row, uint8_t* bla
                 ground->fog_tiles->at(world_renderer::FogTileSet::black, variant, mask);
             for (int32_t at = 0; at < rows; ++at) {
                 const int32_t texel_z = map_z + at - tile_top;
-                black[row + at] = tile.opaque[static_cast<std::size_t>(texel_z * kCell + texel_x)];
+                black[row + at] = tile.opaque[static_cast<std::size_t>(
+                    texel_z * world_renderer::fog_art_pixels + texel_x
+                )];
             }
         }
         row += rows;

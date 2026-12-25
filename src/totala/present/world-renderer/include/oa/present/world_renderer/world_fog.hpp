@@ -23,6 +23,9 @@
 namespace oa::present::world_renderer {
 
 inline constexpr int32_t fog_cell_pixels = scene::fog_tile_pixels;
+/// Texels along a side of a tile's art: the tile's, and one past its right
+/// and bottom edges.
+inline constexpr int32_t fog_art_pixels = scene::fog_shape_pixels;
 // Corner bits of a fog tile mask, and the mask of every corner fogged: the
 // whole tile is filled instead of masked.
 using scene::fog_corner_bottom_left;
@@ -126,8 +129,10 @@ struct FogGrid {
     }
 };
 
-// One 32x32 FOG.GAF tile: the palette index of each texel and whether the
-// texel covers the ground at all.
+// One FOG.GAF tile: the palette index of each texel and whether the texel
+// covers the ground at all. Two of the gray masks' tiles are drawn a pixel
+// past the 32x32 cell, one to the right and one below, so the art holds that
+// column and row too.
 using FogTileArt = scene::FogShape;
 
 // The FOG.GAF tile sets: black tiles for never-mapped corners and gray tiles
@@ -297,9 +302,10 @@ bool update_fog_grid(
 ///
 /// Wholly never-mapped tiles are filled, wholly unseen tiles grayed (or
 /// dithered), and partial tiles drawn through their FOG.GAF masks, gray before
-/// black. Each row of the grid is a band that draws only the surface rows
-/// under it, on the pool's threads when one is given; every row is the same
-/// whichever thread draws it.
+/// black, each tile over what the tiles to its left and above drew on it.
+/// Each row of the grid is a band that draws only the surface rows under it,
+/// first the texels the tiles above reach down to it, on the pool's threads
+/// when one is given; every row is the same whichever thread draws it.
 ///
 /// @param[in,out] surface RGB world surface
 /// @param view destination rectangle, camera and zoom

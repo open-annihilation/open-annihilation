@@ -201,22 +201,24 @@ struct FogPainter {
             gray(xs, ys);
     }
 
-    // Draws the opaque texels of a tile whose top-left map pixel is (map_x0,
-    // map_z0) at the whole zoom, where a texel is one destination pixel:
-    // `texel` gets each texel's pixel, its palette index and its map pixel.
+    // Draws the opaque texels of the art rows `texel_rows` of a tile whose
+    // top-left map pixel is (map_x0, map_z0) at the whole zoom, where a texel
+    // is one destination pixel: `texel` gets each texel's pixel, its palette
+    // index and its map pixel.
     template <typename Texel>
-    void
-    masked_whole(const FogTileArt& art, int32_t map_x0, int32_t map_z0, Texel&& texel) noexcept {
+    void masked_whole(
+        const FogTileArt& art, PixelSpan texel_rows, int32_t map_x0, int32_t map_z0, Texel&& texel
+    ) noexcept {
         const int32_t first_tx = std::max({0, -map_x0, clip_x0 - map_x0});
-        const int32_t end_tx = std::min(fog_cell_pixels, clip_x1 - map_x0);
+        const int32_t end_tx = std::min(fog_art_pixels, clip_x1 - map_x0);
         if (first_tx >= end_tx)
             return;
-        for (int32_t ty = 0; ty < fog_cell_pixels; ++ty) {
+        for (int32_t ty = texel_rows.begin; ty < texel_rows.end; ++ty) {
             const auto mz = map_z0 + ty;
             if (mz < 0 || mz < clip_y0 || mz >= clip_y1)
                 continue;
-            const auto* row = &art.opaque[static_cast<std::size_t>(ty) * fog_cell_pixels];
-            const auto* index = &art.index[static_cast<std::size_t>(ty) * fog_cell_pixels];
+            const auto* row = &art.opaque[static_cast<std::size_t>(ty) * fog_art_pixels];
+            const auto* index = &art.index[static_cast<std::size_t>(ty) * fog_art_pixels];
             auto* out = pixel(map_x0 + first_tx, mz);
             for (int32_t tx = first_tx; tx < end_tx; ++tx, out += 3)
                 if (row[tx] != 0)
@@ -234,19 +236,22 @@ struct FogPainter {
         return dest_span(zoom_fp, map, map + 1, clip_begin, clip_end);
     }
 
-    // Draws the opaque texels of a tile whose top-left map pixel is (map_x0, map_z0).
+    // Draws the opaque texels of the art rows `texel_rows` of a tile whose
+    // top-left map pixel is (map_x0, map_z0).
     template <typename Texel>
-    void masked(const FogTileArt& art, int32_t map_x0, int32_t map_z0, Texel&& texel) noexcept {
-        for (int32_t ty = 0; ty < fog_cell_pixels; ++ty) {
+    void masked(
+        const FogTileArt& art, PixelSpan texel_rows, int32_t map_x0, int32_t map_z0, Texel&& texel
+    ) noexcept {
+        for (int32_t ty = texel_rows.begin; ty < texel_rows.end; ++ty) {
             const auto mz = map_z0 + ty;
             if (mz < 0)
                 continue;
             const auto ys = pixel_span(mz, clip_y0, clip_y1);
             if (ys.empty())
                 continue;
-            const auto* row = &art.opaque[static_cast<std::size_t>(ty) * fog_cell_pixels];
-            const auto* index = &art.index[static_cast<std::size_t>(ty) * fog_cell_pixels];
-            for (int32_t tx = 0; tx < fog_cell_pixels; ++tx) {
+            const auto* row = &art.opaque[static_cast<std::size_t>(ty) * fog_art_pixels];
+            const auto* index = &art.index[static_cast<std::size_t>(ty) * fog_art_pixels];
+            for (int32_t tx = 0; tx < fog_art_pixels; ++tx) {
                 if (row[tx] == 0)
                     continue;
                 const auto mx = map_x0 + tx;
@@ -270,14 +275,90 @@ struct FogRows {
     bool have_art{};  ///< the FOG.GAF tile art is loaded
 };
 
+/// Draws rows of the art of a tile hidden in part: gray, then black.
+///
+/// @param painter the view's painter
+/// @param rows the grid, its art and its shading
+/// @param column the tile's column
+/// @param row the tile's row
+/// @param texel_rows rows of the art to draw, 0 to fog_art_pixels
+void draw_partial_tile(
+    FogPainter painter, const FogRows& rows, int32_t column, int32_t row, PixelSpan texel_rows
+) noexcept {
+    const FogGrid& grid = rows.grid;
+    const auto& tile = grid.at(column, row);
+    if (!rows.have_art || tile.unmapped == fog_mask_full)
+        return;
+    const auto map_x0 = grid.offset_x + column * fog_cell_pixels;
+    const auto map_z0 = grid.offset_z + row * fog_cell_pixels;
+    const auto variant = (row + column + grid.variant_phase) & (fog_tile_variants - 1);
+    const bool dithered = rows.shading.dithered;
+    const bool whole = painter.zoom_fp == fog_zoom_one;
+    if (tile.unseen != 0 && tile.unseen != fog_mask_full) {
+        const auto& art = rows.tiles.at(FogTileSet::gray, variant, tile.unseen);
+        if (whole && dithered)
+            painter.masked_whole(
+                art, texel_rows, map_x0, map_z0, [&](uint8_t* out, uint8_t, int32_t x, int32_t y) {
+                    // At the whole zoom a map pixel is its destination pixel.
+                    painter.dither_pixel(out, x, y);
+                }
+            );
+        else if (whole)
+            painter.masked_whole(
+                art, texel_rows, map_x0, map_z0, [&](uint8_t* out, uint8_t, int32_t, int32_t) {
+                    painter.gray_pixel(out);
+                }
+            );
+        else
+            painter.masked(
+                art,
+                texel_rows,
+                map_x0,
+                map_z0,
+                [&](uint8_t, int32_t, int32_t, PixelSpan tx, PixelSpan ty) {
+                    if (dithered)
+                        painter.dither(tx, ty);
+                    else
+                        painter.gray(tx, ty);
+                }
+            );
+    }
+    if (tile.unmapped != 0) {
+        const auto& palette_rgb = rows.shading.palette_rgb;
+        const auto& art = rows.tiles.at(FogTileSet::black, variant, tile.unmapped);
+        if (whole)
+            painter.masked_whole(
+                art,
+                texel_rows,
+                map_x0,
+                map_z0,
+                [&](uint8_t* out, uint8_t index, int32_t, int32_t) {
+                    FogPainter::put(out, palette_rgb[index]);
+                }
+            );
+        else
+            painter.masked(
+                art,
+                texel_rows,
+                map_x0,
+                map_z0,
+                [&](uint8_t index, int32_t, int32_t, PixelSpan tx, PixelSpan ty) {
+                    painter.fill(tx, ty, palette_rgb[index]);
+                }
+            );
+    }
+}
+
 /// Draws one row of the fog grid: the surface rows under its map rows alone.
+///
+/// The art of the row above that reaches past its tiles' lower edge lies on
+/// these map rows, under this row's own tiles, so it is drawn here first.
 ///
 /// @param painter the view's painter; it keeps no state of its own
 /// @param rows the grid, its art and its shading
 /// @param row grid row to draw
 void draw_fog_row(FogPainter painter, const FogRows& rows, int32_t row) noexcept {
     const FogGrid& grid = rows.grid;
-    const FogShading& shading = rows.shading;
     const auto zoom_fp = painter.zoom_fp;
     const auto map_z0 = grid.offset_z + row * fog_cell_pixels;
     if (map_z0 >= rows.span_z || map_z0 + fog_cell_pixels <= 0)
@@ -286,6 +367,9 @@ void draw_fog_row(FogPainter painter, const FogRows& rows, int32_t row) noexcept
         dest_span(zoom_fp, map_z0, map_z0 + fog_cell_pixels, painter.clip_y0, painter.clip_y1);
     if (ys.empty())
         return;
+    if (row > 0)
+        for (int32_t column = 0; column < grid.width; ++column)
+            draw_partial_tile(painter, rows, column, row - 1, {fog_cell_pixels, fog_art_pixels});
     for (int32_t column = 0; column < grid.width; ++column) {
         const auto& tile = grid.at(column, row);
         if (tile.unmapped == 0 && tile.unseen == 0)
@@ -298,59 +382,12 @@ void draw_fog_row(FogPainter painter, const FogRows& rows, int32_t row) noexcept
         if (xs.empty())
             continue;
         if (tile.unmapped == fog_mask_full) {
-            painter.fill(xs, ys, shading.unmapped_rgb);
+            painter.fill(xs, ys, rows.shading.unmapped_rgb);
             continue;
         }
-        const auto variant = (row + column + grid.variant_phase) & (fog_tile_variants - 1);
-        const bool whole = zoom_fp == fog_zoom_one;
-        if (tile.unseen == fog_mask_full) {
+        if (tile.unseen == fog_mask_full)
             painter.shade(map_x0, map_x0 + fog_cell_pixels, map_z0, map_z0 + fog_cell_pixels);
-        } else if (tile.unseen != 0 && rows.have_art) {
-            const auto& art = rows.tiles.at(FogTileSet::gray, variant, tile.unseen);
-            if (whole && shading.dithered)
-                painter.masked_whole(
-                    art, map_x0, map_z0, [&](uint8_t* out, uint8_t, int32_t x, int32_t y) {
-                        // At the whole zoom a map pixel is its destination pixel.
-                        painter.dither_pixel(out, x, y);
-                    }
-                );
-            else if (whole)
-                painter.masked_whole(
-                    art, map_x0, map_z0, [&](uint8_t* out, uint8_t, int32_t, int32_t) {
-                        painter.gray_pixel(out);
-                    }
-                );
-            else
-                painter.masked(
-                    art,
-                    map_x0,
-                    map_z0,
-                    [&](uint8_t, int32_t, int32_t, PixelSpan tx, PixelSpan ty) {
-                        if (shading.dithered)
-                            painter.dither(tx, ty);
-                        else
-                            painter.gray(tx, ty);
-                    }
-                );
-        }
-        if (tile.unmapped != 0 && rows.have_art) {
-            const auto& art = rows.tiles.at(FogTileSet::black, variant, tile.unmapped);
-            if (whole)
-                painter.masked_whole(
-                    art, map_x0, map_z0, [&](uint8_t* out, uint8_t index, int32_t, int32_t) {
-                        FogPainter::put(out, shading.palette_rgb[index]);
-                    }
-                );
-            else
-                painter.masked(
-                    art,
-                    map_x0,
-                    map_z0,
-                    [&](uint8_t index, int32_t, int32_t, PixelSpan tx, PixelSpan ty) {
-                        painter.fill(tx, ty, shading.palette_rgb[index]);
-                    }
-                );
-        }
+        draw_partial_tile(painter, rows, column, row, {0, fog_cell_pixels});
     }
 }
 

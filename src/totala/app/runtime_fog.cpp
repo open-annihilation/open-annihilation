@@ -125,7 +125,8 @@ void Runtime::ensure_fog_frames() {
     static constexpr std::array<std::string_view, 4> black{"Black1", "Black2", "Black3", "Black4"};
     if (match_fog_.sequences.empty())
         append_gaf_file(match_fog_, "anims/FOG.GAF");
-    constexpr auto kTile = oa::present::world_renderer::fog_cell_pixels;
+    // A few of the gray tiles are a pixel wider or taller than a fog tile.
+    constexpr auto kShape = oa::present::world_renderer::fog_art_pixels;
     fog_tiles_.art.assign(2 * oa::present::world_renderer::FogTileSet::tiles_per_bank, {});
     for (const auto bank :
          {oa::present::world_renderer::FogTileSet::black,
@@ -149,11 +150,11 @@ void Runtime::ensure_fog_frames() {
                 auto& art = fog_tiles_.at(bank, variant, static_cast<uint8_t>(frame + 1));
                 // The sprite drawer puts a frame at (tile - origin), so tile texel
                 // (x, y) shows frame pixel (x + origin_x, y + origin_y).
-                for (int32_t ty = 0; ty < kTile; ++ty) {
+                for (int32_t ty = 0; ty < kShape; ++ty) {
                     const int32_t fy = ty + image.origin_y;
                     if (fy < 0 || fy >= image.height)
                         continue;
-                    for (int32_t tx = 0; tx < kTile; ++tx) {
+                    for (int32_t tx = 0; tx < kShape; ++tx) {
                         const int32_t fx = tx + image.origin_x;
                         if (fx < 0 || fx >= image.width)
                             continue;
@@ -163,7 +164,7 @@ void Runtime::ensure_fog_frames() {
                             offset >= image.pixels.size() ||
                             image.pixels[offset] == image.transparency_index)
                             continue;
-                        const auto texel = static_cast<std::size_t>(ty * kTile + tx);
+                        const auto texel = static_cast<std::size_t>(ty * kShape + tx);
                         art.opaque[texel] = 1;
                         art.index[texel] = image.pixels[offset];
                     }

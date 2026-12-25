@@ -350,12 +350,13 @@ ShroudCounts append_shroud(
 );
 
 /// One rectangle of a FOG.GAF tile's opaque texels of one palette index,
-/// within one quarter of the tile, so that it lies over one terrain tile.
+/// within one quarter of the tile, so that it lies over one terrain tile. The
+/// right and lower quarters take in the texels just past the tile's edge.
 struct ShapeBox {
-    uint8_t x{};      ///< the left texel within the tile, 0 to 31
+    uint8_t x{};      ///< the left texel within the shape, 0 to 32
     uint8_t y{};      ///< the top texel
-    uint8_t width{};  ///< texels across, 1 to 16
-    uint8_t height{}; ///< texels down, 1 to 16
+    uint8_t width{};  ///< texels across, 1 to 17
+    uint8_t height{}; ///< texels down, 1 to 17
     uint8_t index{};  ///< the palette index of its texels
 };
 

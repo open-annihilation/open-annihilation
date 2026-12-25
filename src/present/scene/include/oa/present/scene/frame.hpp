@@ -575,11 +575,16 @@ struct FogTile {
     uint8_t unseen{};   ///< the corners out of sight now, greyed
 };
 
+/// Map pixels along a side of a FogShape: a tile's, and one past its right
+/// and bottom edges. Some of the game's shapes hide a few pixels there,
+/// which lie on the next tile.
+inline constexpr int32_t fog_shape_pixels = fog_tile_pixels + 1;
+
 /// The shape a game cuts a partly hidden tile to, a row of its map pixels
-/// after another.
+/// after another, fog_shape_pixels to a row.
 struct FogShape {
-    std::array<uint8_t, fog_tile_pixels * fog_tile_pixels> index{};  ///< palette indices
-    std::array<uint8_t, fog_tile_pixels * fog_tile_pixels> opaque{}; ///< 0 where it hides nothing
+    std::array<uint8_t, fog_shape_pixels * fog_shape_pixels> index{};  ///< palette indices
+    std::array<uint8_t, fog_shape_pixels * fog_shape_pixels> opaque{}; ///< 0 where it hides nothing
 };
 
 /// The fog of war over a frame: a grid of tiles half a sight cell off the

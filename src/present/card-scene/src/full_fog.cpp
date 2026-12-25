@@ -29,6 +29,9 @@ constexpr float half_tile = 0.5F;
 /// Map pixels across half a fog tile: how far the fog mask's quad reaches
 /// past the grid's tiles, where the centres of its edge texels lie.
 constexpr int32_t half_tile_pixels = tile_pixels / 2;
+/// Texels a side of a shape: the tile's, and one past its right and bottom
+/// edges, which lies over the same terrain tile as the quarter beside it.
+constexpr int32_t shape_pixels = wr::fog_art_pixels;
 /// The alpha the dithered pass draws a corner out of sight at.
 constexpr float dither_alpha = 0.5F;
 /// Indices a quad adds.
@@ -1120,13 +1123,15 @@ void build_classic_shapes(std::span<const scene::FogShape> art, ClassicShapes& s
         for (int32_t quarter = 0; quarter < 4; ++quarter) {
             const int32_t x0 = (quarter % 2) * quarter_pixels;
             const int32_t y0 = (quarter / 2) * quarter_pixels;
+            const int32_t x1 = quarter % 2 == 0 ? quarter_pixels : shape_pixels;
+            const int32_t y1 = quarter / 2 == 0 ? quarter_pixels : shape_pixels;
             above.clear();
             open_above.clear();
-            for (int32_t y = y0; y < y0 + quarter_pixels; ++y) {
+            for (int32_t y = y0; y < y1; ++y) {
                 runs.clear();
                 open.clear();
-                const std::size_t row = static_cast<std::size_t>(y) * tile_pixels;
-                for (int32_t x = x0; x < x0 + quarter_pixels;) {
+                const std::size_t row = static_cast<std::size_t>(y) * shape_pixels;
+                for (int32_t x = x0; x < x1;) {
                     const std::size_t texel = row + static_cast<std::size_t>(x);
                     if (tile.opaque[texel] == 0) {
                         ++x;
@@ -1134,8 +1139,7 @@ void build_classic_shapes(std::span<const scene::FogShape> art, ClassicShapes& s
                     }
                     const uint8_t index = tile.index[texel];
                     const int32_t begin = x;
-                    while (x < x0 + quarter_pixels &&
-                           tile.opaque[row + static_cast<std::size_t>(x)] != 0 &&
+                    while (x < x1 && tile.opaque[row + static_cast<std::size_t>(x)] != 0 &&
                            tile.index[row + static_cast<std::size_t>(x)] == index)
                         ++x;
                     runs.push_back({static_cast<uint8_t>(begin), static_cast<uint8_t>(x), index});
@@ -1403,6 +1407,8 @@ Cover greyed_cover(
     const auto add_box = [&](int32_t map_x, int32_t map_z, int32_t width, int32_t height) {
         const auto [box_left, box_right] = placed_edges(placement, true, map_x, width);
         const auto [box_top, box_bottom] = placed_edges(placement, false, map_z, height);
+        if (box_right <= left || box_left >= right || box_bottom <= top || box_top >= bottom)
+            return;
         CoverPiece piece;
         piece.points[0] = {box_left, box_top, 1.0F};
         piece.points[1] = {box_right, box_top, 1.0F};
@@ -1413,9 +1419,22 @@ Cover greyed_cover(
         if (piece.count >= 3)
             pieces.push_back(piece);
     };
-    for (int32_t row = std::max(first_row, 0); row <= std::min(last_row, grid.height - 1); ++row) {
+    // The rectangles of a tile hidden in part; one never seen or wholly in
+    // sight has none.
+    const auto add_shape = [&](int32_t column, int32_t row, uint8_t mask) {
+        const int32_t tile_x = placement.camera_x + grid.offset_x + column * tile_pixels;
         const int32_t tile_z = placement.camera_z + grid.offset_z + row * tile_pixels;
-        for (int32_t column = std::max(first_column, 0);
+        for (const ShapeBox& box :
+             shapes->at(wr::FogTileSet::gray, tile_variant(grid, column, row), mask))
+            add_box(tile_x + box.x, tile_z + box.y, box.width, box.height);
+    };
+    // A shape's texels past its tile's edge lie on the next tile, so the
+    // tiles just left of the rectangle and above it are looked at too.
+    const int32_t before = shapes != nullptr ? 1 : 0;
+    for (int32_t row = std::max(first_row - before, 0); row <= std::min(last_row, grid.height - 1);
+         ++row) {
+        const int32_t tile_z = placement.camera_z + grid.offset_z + row * tile_pixels;
+        for (int32_t column = std::max(first_column - before, 0);
              column <= std::min(last_column, grid.width - 1);
              ++column) {
             const int32_t tile_x = placement.camera_x + grid.offset_x + column * tile_pixels;
@@ -1423,10 +1442,13 @@ Cover greyed_cover(
             const auto [tile_left, tile_right] = placed_edges(placement, true, tile_x, tile_pixels);
             const auto [tile_top, tile_bottom] =
                 placed_edges(placement, false, tile_z, tile_pixels);
-            if (tile_right <= left || tile_left >= right || tile_bottom <= top ||
-                tile_top >= bottom)
-                continue;
             const uint8_t mask = greyed_mask(grid.at(column, row));
+            if (tile_right <= left || tile_left >= right || tile_bottom <= top ||
+                tile_top >= bottom) {
+                if (shapes != nullptr && mask != wr::fog_mask_full)
+                    add_shape(column, row, mask);
+                continue;
+            }
             if (mask != wr::fog_mask_full)
                 whole = false;
             if (mask == 0)
@@ -1437,9 +1459,7 @@ Cover greyed_cover(
                     add_box(tile_x, tile_z, tile_pixels, tile_pixels);
                     continue;
                 }
-                for (const ShapeBox& box :
-                     shapes->at(wr::FogTileSet::gray, tile_variant(grid, column, row), mask))
-                    add_box(tile_x + box.x, tile_z + box.y, box.width, box.height);
+                add_shape(column, row, mask);
                 continue;
             }
             const auto corners = corner_alphas(mask);
@@ -1482,7 +1502,7 @@ Cover greyed_cover(
                 }
         }
     }
-    if (!any)
+    if (!any && pieces.empty())
         return Cover::none;
     if (whole) {
         pieces.clear();
