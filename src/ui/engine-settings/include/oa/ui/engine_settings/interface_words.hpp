@@ -549,6 +549,7 @@ inline constexpr std::string_view interface_words[] = {
     "Repair",
     "Repair Finish Check",
     "Repair Rate",
+    "Repair Speed",
     "Replays",
     "REPLAYS",
     "Replays you keep in the Library stay until you delete them.",

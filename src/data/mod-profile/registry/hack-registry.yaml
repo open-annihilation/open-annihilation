@@ -890,6 +890,19 @@ entries:
     scope: sim
     params:
       scaled-by-armour: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
+  repair.speed:
+    kind: hack
+    title: Repair Speed
+    implemented: true
+    area: repair
+    summary: "A builder's repair step heals this many times as much for the same energy; self-repair from HealTime keeps its own pace."
+    ownership: owner-only
+    scope: sim
+    shorthand: multiplier
+    params:
+      multiplier: {type: int, min: 1, max: 64, unit: x heal, baseline: 1, default: 3, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {multiplier: 1}
   veterancy.model:
     kind: hack
     title: Veterancy Model

@@ -10666,6 +10666,14 @@
 	it=Tasso di riparazione;
 	}
 
+[Repair Speed]
+	{
+	de=Reparaturtempo;
+	fr=Vitesse de réparation;
+	es=Velocidad de reparación;
+	it=Velocità di riparazione;
+	}
+
 [Repeat]
 	{
 	de=Wiederholung;

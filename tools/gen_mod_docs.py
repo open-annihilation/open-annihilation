@@ -171,6 +171,8 @@ SENTENCES = {
         "Self-repair skips unfinished units and takes its pace and amount from the unit's heal time.",
     "repair.heal-per-second":
         "A unit's heal time is the hit points it regenerates each second, at no cost.",
+    "repair.speed":
+        "Builders repair several times as fast for the same energy.",
     "veterancy.model":
         "Veterancy levels come from per-type kill thresholds, with adjustable bonuses, caps and accuracy.",
     "economy.deterministic-wind":

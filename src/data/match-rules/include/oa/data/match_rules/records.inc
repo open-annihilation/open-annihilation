@@ -555,11 +555,22 @@ struct RepairHealPerSecond {
     bool operator==(const RepairHealPerSecond&) const = default;
 };
 
+/// repair.speed: A builder's repair step heals this many times as much for the same energy;
+/// self-repair from HealTime keeps its own pace.
+struct RepairSpeed {
+    bool enabled{}; ///< the profile turns the hack on
+    /// multiplier (x heal); 3.1c: 1
+    int32_t multiplier{1};
+    /// Compares every field.
+    bool operator==(const RepairSpeed&) const = default;
+};
+
 /// The rules of every hack in area repair.
 struct RepairRules {
     RepairRate rate{};
     RepairHealtimeSelfHeal healtime_self_heal{};
     RepairHealPerSecond heal_per_second{};
+    RepairSpeed speed{};
     /// Compares every field.
     bool operator==(const RepairRules&) const = default;
 };

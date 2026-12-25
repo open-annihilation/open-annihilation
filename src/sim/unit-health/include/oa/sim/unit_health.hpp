@@ -435,6 +435,11 @@ struct RecoveryResult {
 ///   remainder, at least 1. A rate below 1 pays and heals nothing; a heal is
 ///   at most 0xffff. A zero or negative build time does nothing.
 ///
+/// Under repair.speed the heal of a repair is multiplied for the same energy:
+/// the clamped health of either clamp mode, or trunc(rate) of
+/// exact-remainder. A unit repairing itself, which only regeneration does,
+/// keeps its own pace.
+///
 /// The health is applied as a kind-10 event. Natural regeneration supplies its
 /// own rate (TickHost::regenerate_health); repair orders pass the repairer's
 /// worker time / 30.

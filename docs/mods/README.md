@@ -663,6 +663,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | Hack | Id | What it does | Scope | Status |
 | --- | --- | --- | --- | --- |
 | [Repair Rate](standard-hacks/repair.rate.md) | `repair.rate` | Repair heals in proportion to the builder's work time and the unit's build time instead of one hit point a step. | sim | implemented |
+| [Repair Speed](standard-hacks/repair.speed.md) | `repair.speed` | Builders repair several times as fast for the same energy. | sim | implemented |
 | [Self-Repair by Heal Time](standard-hacks/repair.healtime-self-heal.md) | `repair.healtime-self-heal` | Self-repair skips unfinished units and takes its pace and amount from the unit's heal time. | sim | implemented |
 | [Self-Repair by Hit Points](standard-hacks/repair.heal-per-second.md) | `repair.heal-per-second` | A unit's heal time is the hit points it regenerates each second, at no cost. | sim | implemented |
 
