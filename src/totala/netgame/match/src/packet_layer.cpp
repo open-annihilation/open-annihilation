@@ -454,7 +454,11 @@ void packet_layer_start(PacketLayer* layer, const NetTransport& transport) noexc
 }
 
 void packet_layer_start_cipher(
-    PacketLayer* layer, bool hosting, uint32_t own_id, bool send_key_copy, const CipherSeed& seed
+    PacketLayer* layer,
+    bool hosting,
+    uint32_t own_id,
+    const std::optional<std::array<uint8_t, 32>>& copy_key,
+    const CipherSeed& seed
 ) noexcept {
     // Under a read-ahead, whose kept datagrams are plain already; over it,
     // each would read through the other without end.
@@ -464,7 +468,7 @@ void packet_layer_start_cipher(
     if (!layer->cipher.on)
         layer->plain_transport = transport;
     layer->encrypted_sent = layer->encrypted_received = layer->encrypted_refused = 0;
-    cipher_start(&layer->cipher, hosting, own_id, send_key_copy, seed);
+    cipher_start(&layer->cipher, hosting, own_id, copy_key, seed);
     transport = NetTransport{layer, send_through_cipher, receive_through_cipher};
 }
 

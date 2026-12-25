@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace oa::netgame {
 
@@ -71,6 +72,16 @@ inline constexpr uint8_t wire_base_sides = 5;
 /// The largest map side the original games ship, in attribute cells.
 inline constexpr uint32_t wire_base_map_side = 1280;
 
+/// An X25519 public key a host's copy of the game key is encrypted to.
+using PlatformKey = std::array<uint8_t, 32>;
+
+/// The platform key every recorder of the encrypted packets' format carries.
+/// A game started from a launch file uses it unless the launch names another.
+inline constexpr PlatformKey recorder_platform_key{0xa6, 0xb2, 0x18, 0xac, 0x47, 0xf5, 0xa6, 0x59,
+                                                   0x4c, 0x16, 0x97, 0x2c, 0xd3, 0xf3, 0x67, 0xf7,
+                                                   0xd4, 0xa2, 0x1c, 0x42, 0x92, 0xfb, 0x2e, 0xec,
+                                                   0x2f, 0xf1, 0x6a, 0x5f, 0x65, 0xac, 0xe7, 0x06};
+
 /// The network rules of one game; value-initialised it is 3.1c.
 struct WireRules {
     uint8_t version_major{3}; ///< in every setup block and the session's user bytes
@@ -102,9 +113,13 @@ struct WireRules {
     /// Recorder peers agree on a game key and encrypt their packets of a
     /// running match to each player who has it.
     bool packet_encryption{};
-    /// The host also sends the copy of the game key that the holder of the key
-    /// built into every recorder can open.
+    /// The mod's recorder has its host also send a copy of the game key, which
+    /// the holder of the platform key's private half can open. It goes out only
+    /// when platform_key names the key it is encrypted to.
     bool send_game_key_copy{};
+    /// The public key that copy is encrypted to, which the launch names; none
+    /// for a game no launcher started, which sends no copy.
+    std::optional<PlatformKey> platform_key{};
     bool keep_remote_colour{}; ///< an in-game setup block never changes a remote player's colour
     bool clear_session_password{}; ///< the host publishes its session with an empty password
     bool host_stays_watching{};    ///< a defeated host watches on instead of being asked to leave

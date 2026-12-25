@@ -38,7 +38,8 @@ if(BUILD_TESTING)
   target_link_libraries(oa-netgame-match-rules-test PRIVATE oa-netgame-match)
   add_test(NAME net-match-rules COMMAND oa-netgame-match-rules-test)
   add_executable(oa-netgame-packet-cipher-test tests/packet_cipher_test.cpp)
-  target_link_libraries(oa-netgame-packet-cipher-test PRIVATE oa-netgame-match)
+  target_link_libraries(oa-netgame-packet-cipher-test PRIVATE oa-netgame-match oa-base-signing
+    oa-base-sha256)
   add_test(NAME net-packet-cipher COMMAND oa-netgame-packet-cipher-test)
 
   # The seat wrappers, the host id and the pump's narrow admission, on the

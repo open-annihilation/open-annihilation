@@ -867,10 +867,12 @@ class NetworkPlay {
     // The last text translate_text gave.
     std::string translated_text_;
     // The profile whose rules are bound (bind_profile_rules), null for
-    // 3.1c's, its sim hash, and the battle room buttons bound.
+    // 3.1c's, its sim hash, the battle room buttons and the launch's platform
+    // key bound.
     const oa::data::mod_profile::ModProfile* bound_profile_ = nullptr;
     oa::base::sha256::Digest bound_sim_hash_{};
     uint8_t bound_lobby_buttons_ = 0;
+    std::optional<std::array<uint8_t, 32>> bound_platform_key_{};
     // The presence record bound to the battle room (follow_presence), the
     // facts it was written from, whether they have been read once, and the
     // problems with them already reported (one bit each).

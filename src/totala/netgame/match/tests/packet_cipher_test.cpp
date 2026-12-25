@@ -5,12 +5,19 @@
 // (network.packet-encryption): the exchange between machines, what it refuses,
 // and the bytes of each message and packet for known random bytes.
 
+#include "oa/base/sha256.hpp"
+#include "oa/base/signing/key_exchange.hpp"
 #include "oa/netgame/match/packet_cipher.hpp"
+#include "oa/netgame/wire_rules.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace oa::netgame::match;
@@ -87,8 +94,8 @@ void three_machines_agree() {
     auto host = std::make_unique<PacketCipher>();
     auto guest = std::make_unique<PacketCipher>();
     auto third = std::make_unique<PacketCipher>();
-    cipher_start(host.get(), true, host_id, false, seed(1));
-    cipher_start(guest.get(), false, guest_id, false, seed(33));
+    cipher_start(host.get(), true, host_id, std::nullopt, seed(1));
+    cipher_start(guest.get(), false, guest_id, std::nullopt, seed(33));
     CHECK(!cipher_ready(*host, guest_id) && host->has_game_key && !guest->has_game_key);
     talk({host.get(), guest.get()}, 0, 3);
     CHECK(cipher_ready(*host, guest_id) && cipher_ready(*guest, host_id));
@@ -96,7 +103,7 @@ void three_machines_agree() {
     // One that comes later, after every first hello has stopped.
     talk({host.get(), guest.get()}, 3, 20);
     CHECK(messages(*host, 5000).empty());
-    cipher_start(third.get(), false, third_id, false, seed(65));
+    cipher_start(third.get(), false, third_id, std::nullopt, seed(65));
     talk({host.get(), guest.get(), third.get()}, 200, 4);
     for (const auto* machine : {host.get(), guest.get()})
         CHECK(cipher_ready(*machine, third_id));
@@ -131,8 +138,8 @@ void three_machines_agree() {
 void bad_messages_change_nothing() {
     auto host = std::make_unique<PacketCipher>();
     auto guest = std::make_unique<PacketCipher>();
-    cipher_start(host.get(), true, host_id, false, seed(1));
-    cipher_start(guest.get(), false, guest_id, false, seed(33));
+    cipher_start(host.get(), true, host_id, std::nullopt, seed(1));
+    cipher_start(guest.get(), false, guest_id, std::nullopt, seed(33));
     const auto guest_hello = of_kind(messages(*guest, 0), 1);
     const auto host_hello = of_kind(messages(*host, 0), 1);
     // A hello under another player's name, one cut short, one with a wrong length.
@@ -176,8 +183,8 @@ void bad_messages_change_nothing() {
 void known_bytes() {
     auto host = std::make_unique<PacketCipher>();
     auto guest = std::make_unique<PacketCipher>();
-    cipher_start(host.get(), true, host_id, true, seed(1));
-    cipher_start(guest.get(), false, guest_id, false, seed(33));
+    cipher_start(host.get(), true, host_id, oa::netgame::recorder_platform_key, seed(1));
+    cipher_start(guest.get(), false, guest_id, std::nullopt, seed(33));
     const auto first = messages(*host, 0);
     cipher_read(guest.get(), host_id, of_kind(first, 1));
     cipher_read(host.get(), guest_id, of_kind(messages(*guest, 0), 1));
@@ -213,14 +220,59 @@ void known_bytes() {
     CHECK(hex(sealed) == "84691bc12ebce6754a01000000");
 }
 
+// The host's copy of the game key goes to the key the launch names, and to no
+// one without it: only that key's private half opens it.
+void copy_goes_to_the_named_key() {
+    namespace signing = oa::base::signing;
+    const auto platform = seed(0x90).secret;
+    const auto platform_key = signing::exchange_public_key(platform);
+    auto host = std::make_unique<PacketCipher>();
+    cipher_start(host.get(), true, host_id, platform_key, seed(1));
+    CHECK(host->copy_sent);
+    const auto copy = of_kind(messages(*host, 0), 3);
+    CHECK(copy.size() == 0x59);
+    if (copy.size() != 0x59)
+        return;
+    const auto open = [&copy](const std::array<uint8_t, 32>& secret) {
+        std::array<uint8_t, 32> sender{};
+        std::copy_n(copy.begin() + 9, 32, sender.begin());
+        std::array<uint8_t, 32> shared{};
+        CHECK(signing::exchange_shared_secret(secret, sender, shared));
+        // The key: SHA-256 of the label, the secret, the host's id and the key number.
+        oa::base::sha256::Hasher hasher;
+        const std::string_view label = "TAFwire-wrapc-v1";
+        const std::array<uint8_t, 8> ids{0x44, 0x33, 0x22, 0x11, 1, 0, 0, 0};
+        oa::base::sha256::update(
+            hasher, {reinterpret_cast<const uint8_t*>(label.data()), label.size()}
+        );
+        oa::base::sha256::update(hasher, shared);
+        oa::base::sha256::update(hasher, ids);
+        const auto key = oa::base::sha256::finish(hasher);
+        std::array<uint8_t, 32> opened{};
+        std::copy_n(copy.begin() + 0x29, 32, opened.begin());
+        signing::stream_xor(key, {}, opened);
+        return opened;
+    };
+    CHECK(open(platform) == host->game_key);
+    CHECK(open(seed(0x91).secret) != host->game_key);
+
+    // Without a key there is no copy, and a player who joins never sends one.
+    cipher_start(host.get(), true, host_id, std::nullopt, seed(1));
+    CHECK(!host->copy_sent && of_kind(messages(*host, 0), 3).empty());
+    auto guest = std::make_unique<PacketCipher>();
+    cipher_start(guest.get(), false, guest_id, platform_key, seed(33));
+    talk({host.get(), guest.get()}, 0, 3);
+    CHECK(!guest->copy_sent && guest->has_game_key);
+}
+
 // A key and a count together never encrypt two packets: the count goes up by
 // one for every packet whoever it is for, and stops at its end; and no two
 // players, nor two games of one player, share a key.
 void no_nonce_repeats() {
     auto host = std::make_unique<PacketCipher>();
     auto guest = std::make_unique<PacketCipher>();
-    cipher_start(host.get(), true, host_id, false, seed(1));
-    cipher_start(guest.get(), false, guest_id, false, seed(33));
+    cipher_start(host.get(), true, host_id, std::nullopt, seed(1));
+    cipher_start(guest.get(), false, guest_id, std::nullopt, seed(33));
     talk({host.get(), guest.get()}, 0, 3);
     CHECK(host->own_packet_key != guest->own_packet_key);
     const Bytes plain{0x04, 0, 0, 0, 0, 0, 0, 0, 0};
@@ -235,16 +287,16 @@ void no_nonce_repeats() {
 
     // The next game starts its count again, under other keys.
     const auto earlier = guest->own_packet_key;
-    cipher_start(host.get(), true, host_id, false, seed(2));
-    cipher_start(guest.get(), false, guest_id, false, seed(34));
+    cipher_start(host.get(), true, host_id, std::nullopt, seed(2));
+    cipher_start(guest.get(), false, guest_id, std::nullopt, seed(34));
     talk({host.get(), guest.get()}, 0, 3);
     CHECK(guest->has_game_key && guest->own_packet_key != earlier);
     // The player's own salt alone is enough for that, whatever the host sends.
     auto same_game_key = seed(35);
     same_game_key.game_key = seed(2).game_key;
     const auto second = guest->own_packet_key;
-    cipher_start(host.get(), true, host_id, false, seed(2));
-    cipher_start(guest.get(), false, guest_id, false, same_game_key);
+    cipher_start(host.get(), true, host_id, std::nullopt, seed(2));
+    cipher_start(guest.get(), false, guest_id, std::nullopt, same_game_key);
     talk({host.get(), guest.get()}, 0, 3);
     CHECK(guest->has_game_key && guest->own_packet_key != second);
 }
@@ -255,6 +307,7 @@ int main() {
     three_machines_agree();
     bad_messages_change_nothing();
     known_bytes();
+    copy_goes_to_the_named_key();
     no_nonce_repeats();
     if (failures != 0) {
         std::fprintf(stderr, "%d failure(s)\n", failures);

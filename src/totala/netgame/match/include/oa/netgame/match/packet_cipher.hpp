@@ -32,6 +32,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 namespace oa::netgame::match {
@@ -70,7 +71,9 @@ struct CipherMessage {
 struct PacketCipher {
     bool on{};
     bool hosting{};
-    bool send_key_copy{};
+    /// The key the host's copy of the game key is encrypted to; none sends no copy.
+    std::optional<std::array<uint8_t, 32>> copy_key{};
+    bool copy_sent{}; ///< a copy of the game key was queued
     bool has_game_key{};
     bool encrypting{}; ///< the match runs: packets to ready players are encrypted
     uint32_t own_id{};
@@ -106,12 +109,16 @@ struct CipherSeed {
 /// @param[out] cipher the cipher, cleared first
 /// @param hosting this machine made the session, and makes the game key
 /// @param own_id its player id
-/// @param send_key_copy the host also sends the copy of the game key that a
-///        recorder's host sends, which the holder of the key built into every
-///        recorder can open
+/// @param copy_key the public key the host also sends a copy of the game key
+///        to, as a recorder's host does, for the holder of its private half;
+///        none sends no copy
 /// @param seed fresh random bytes
 void cipher_start(
-    PacketCipher* cipher, bool hosting, uint32_t own_id, bool send_key_copy, const CipherSeed& seed
+    PacketCipher* cipher,
+    bool hosting,
+    uint32_t own_id,
+    const std::optional<std::array<uint8_t, 32>>& copy_key,
+    const CipherSeed& seed
 ) noexcept;
 
 /// Forgets every key and turns the cipher off.

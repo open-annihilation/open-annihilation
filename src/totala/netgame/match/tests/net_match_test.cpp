@@ -33,6 +33,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1067,8 +1068,8 @@ void packet_layer_reads_ahead_of_encryption() {
         int32_t shown = 0;
         if (reads_first)
             packet_layer_read_ahead(guest.get(), &ahead, &shown, count_probes);
-        packet_layer_start_cipher(host.get(), true, host_id, false, host_seed);
-        packet_layer_start_cipher(guest.get(), false, guest_id, false, guest_seed);
+        packet_layer_start_cipher(host.get(), true, host_id, std::nullopt, host_seed);
+        packet_layer_start_cipher(guest.get(), false, guest_id, std::nullopt, guest_seed);
 
         Packet packet{};
         for (uint32_t now = 0; now < 300; now += 30) {

@@ -26,11 +26,8 @@ constexpr std::string_view copy_label = "TAFwire-wrapc-v1";
 constexpr std::string_view tag_label = "TAFwire-tag-v1";
 constexpr std::string_view send_label = "TAFwire-send-v1";
 
-// The public key every recorder of this format carries, which the host's copy
-// of the game key is encrypted to.
-constexpr Key copy_public_key{0xa6, 0xb2, 0x18, 0xac, 0x47, 0xf5, 0xa6, 0x59, 0x4c, 0x16, 0x97,
-                              0x2c, 0xd3, 0xf3, 0x67, 0xf7, 0xd4, 0xa2, 0x1c, 0x42, 0x92, 0xfb,
-                              0x2e, 0xec, 0x2f, 0xf1, 0x6a, 0x5f, 0x65, 0xac, 0xe7, 0x06};
+// The copy's one-byte key number. It is part of the format, and stays 1
+// whatever key the launch names.
 constexpr uint8_t copy_key_id = 1;
 
 enum class Kind : uint8_t { hello = 1, game_key = 2, key_copy = 3, ready = 4 };
@@ -148,11 +145,14 @@ void queue_game_key(PacketCipher& cipher, const CipherPeer& peer) noexcept {
     std::ranges::copy(tag, bytes + 0x2c);
 }
 
+/// Queues the copy of the game key, when there is a key to encrypt it to.
 void queue_key_copy(PacketCipher& cipher) noexcept {
+    if (!cipher.copy_key)
+        return;
     std::array<uint8_t, 32> encrypted{};
     Tag tag{};
     if (!wrap_game_key(
-            cipher, copy_label, copy_public_key, copy_key_id, encrypted.data(), tag.data()
+            cipher, copy_label, *cipher.copy_key, copy_key_id, encrypted.data(), tag.data()
         ))
         return;
     auto* bytes = queue_message(cipher, Kind::key_copy, key_copy_bytes);
@@ -161,6 +161,7 @@ void queue_key_copy(PacketCipher& cipher) noexcept {
     std::ranges::copy(cipher.public_key, bytes + 9);
     std::ranges::copy(encrypted, bytes + 0x29);
     std::ranges::copy(tag, bytes + 0x49);
+    cipher.copy_sent = true;
 }
 
 CipherPeer* find_peer(PacketCipher& cipher, uint32_t id) noexcept {
@@ -227,7 +228,7 @@ void read_hello(PacketCipher& cipher, std::span<const uint8_t> record) noexcept 
         std::copy_n(record.data() + 0x28, peer->salt.size(), peer->salt.begin());
         // The newcomer may have missed what was said before.
         queue_hello(cipher);
-        if (cipher.hosting && cipher.send_key_copy)
+        if (cipher.hosting)
             queue_key_copy(cipher);
     }
     settle(cipher);
@@ -248,13 +249,17 @@ signing::StreamNonce packet_nonce(uint32_t count) noexcept {
 } // namespace
 
 void cipher_start(
-    PacketCipher* cipher, bool hosting, uint32_t own_id, bool send_key_copy, const CipherSeed& seed
+    PacketCipher* cipher,
+    bool hosting,
+    uint32_t own_id,
+    const std::optional<std::array<uint8_t, 32>>& copy_key,
+    const CipherSeed& seed
 ) noexcept {
     cipher_stop(cipher);
     cipher->on = true;
     cipher->hosting = hosting;
     cipher->own_id = own_id;
-    cipher->send_key_copy = send_key_copy;
+    cipher->copy_key = copy_key;
     cipher->secret = seed.secret;
     cipher->public_key = signing::exchange_public_key(seed.secret);
     cipher->salt = seed.salt;
@@ -264,8 +269,7 @@ void cipher_start(
     cipher->game_key = seed.game_key;
     cipher->has_game_key = true;
     cipher->own_packet_key = packet_key(cipher->game_key, own_id, cipher->salt);
-    if (send_key_copy)
-        queue_key_copy(*cipher);
+    queue_key_copy(*cipher);
 }
 
 void cipher_stop(PacketCipher* cipher) noexcept {

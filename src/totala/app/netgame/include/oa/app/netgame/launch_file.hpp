@@ -114,6 +114,11 @@ struct LaunchPlan {
     std::string password{};    ///< the game's password; never written to the log
     std::optional<std::array<uint8_t, 16>> dplay_guid{}; ///< wire byte order
     std::optional<uint16_t> dplay_port{};
+    /// The launch names a platform key, or says it uses none.
+    bool platform_key_named = false;
+    /// The platform key it names; without platform_key_named, a launch from a
+    /// file uses the recorder's own (oa::netgame::recorder_platform_key).
+    std::optional<std::array<uint8_t, 32>> platform_key{};
     LaunchContentChoice content{};
     LaunchStatusChoice status{};
     bool ini = false; ///< read from the INI 3.1c's -c reads
@@ -199,13 +204,14 @@ struct LaunchIniKey {
     std::string_view key{};     ///< the key, as 3.1c names it; read in any case
     std::string_view field{};   ///< the launch field it fills; empty when none
     std::string_view meaning{}; ///< what the game does with the value
-    bool read = true;           ///< false for a key 3.1c never reads, which is logged
+    bool read = true;           ///< false for a key this game does not read, which is logged
 };
 
 /// Returns every key of the INI and the launch field each fills.
 ///
-/// The 22 keys 3.1c reads come first, in the order it reads them, then the
-/// two keys a launcher writes that 3.1c never reads.
+/// The 22 keys 3.1c reads come first, in the order it reads them, then this
+/// game's own platformkey, then the two keys a launcher writes that neither
+/// reads.
 ///
 /// @return the table, in the order the manual lists it
 [[nodiscard]] std::span<const LaunchIniKey> launch_ini_keys() noexcept;

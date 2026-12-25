@@ -518,6 +518,40 @@ void store_guid(LaunchPlan& plan, const LaunchValue& value, const LaunchPlace& p
     plan.dplay_guid = bytes;
 }
 
+/// Reads a platform key: 64 hexadecimal digits, in any case.
+///
+/// @param text the digits
+/// @return the key, or nothing when the text is not one
+std::optional<std::array<uint8_t, 32>> read_platform_key(std::string_view text) noexcept {
+    std::array<uint8_t, 32> key{};
+    if (text.size() != key.size() * 2)
+        return std::nullopt;
+    for (std::size_t at = 0; at < key.size(); ++at) {
+        const char* first = text.data() + at * 2;
+        const auto [end, error] = std::from_chars(first, first + 2, key[at], 16);
+        if (error != std::errc{} || end != first + 2)
+            return std::nullopt;
+    }
+    return key;
+}
+
+/// Stores game.platform-key: a key, or none.
+///
+/// @param[in,out] plan the plan
+/// @param value the value
+/// @param place where a refusal points
+void store_platform_key(LaunchPlan& plan, const LaunchValue& value, const LaunchPlace& place) {
+    const std::string_view text = read_text(value, place);
+    std::optional<std::array<uint8_t, 32>> key;
+    if (text != "none") {
+        key = read_platform_key(text);
+        if (!key)
+            refuse(place, "expected a key of 64 hexadecimal digits, or none");
+    }
+    plan.platform_key = key;
+    plan.platform_key_named = true;
+}
+
 /// Stores game.directplay.port.
 ///
 /// @param[in,out] plan the plan
@@ -1202,6 +1236,14 @@ constexpr LaunchField kFields[] = {
      "The DirectPlay port the game hosts on and looks for games at, from 1 through 65535.",
      Reader::direct_game,
      store_port},
+    {"game.platform-key",
+     "--platform-key KEY|none",
+     "The launcher's X25519 public key, 64 hexadecimal digits, or `none`. When the mod's recorder "
+     "has its host send a copy of the game's packet key, the copy is encrypted to this key, and "
+     "whoever holds the private key can read the game's packets. When this is left out, a game "
+     "started from a launch file uses the recorder's own key, and any other game sends no copy.",
+     Reader::network_play,
+     store_platform_key},
     {"player.name",
      "--player-name NAME",
      "The player's name, at most 16 characters.",
@@ -1608,8 +1650,8 @@ struct IniRule {
     IniStore store{};
 };
 
-// Every key of the INI 3.1c reads, in its order, and the two keys a launcher
-// writes that it never reads. A key absent from the file reads as its
+// Every key of the INI 3.1c reads, in its order, this game's own platformkey,
+// and the two keys a launcher writes that neither reads. A key absent from the file reads as its
 // default, as 3.1c reads it. A value is never refused: each row says what an
 // odd one does. The battle room applies the rule keys, from lockOptions on,
 // as it opens; 0 leaves its own choice.
@@ -1772,6 +1814,22 @@ constexpr IniRule kIniRules[] = {
      [](LaunchPlan& plan, std::optional<std::string_view> value) {
          const int32_t watching = ini_number(value, 0);
          plan.block.watching = watching == 0 ? 0 : watching == kChoiceOn ? kChoiceOn : kChoiceOff;
+     }},
+    {{"platformkey",
+      "game.platform-key",
+      "This game's own key, which 3.1c does not read: the launcher's X25519 public key, 64 "
+      "hexadecimal digits, or `none`. Absent or empty, the recorder's own key is used; any other "
+      "value counts as `none`, and the log says so."},
+     [](LaunchPlan& plan, std::optional<std::string_view> value) {
+         const std::string_view text = value ? without_quotes(*value) : std::string_view{};
+         if (text.empty())
+             return;
+         plan.platform_key_named = true;
+         plan.platform_key = read_platform_key(text);
+         if (!plan.platform_key && !same_name(text, "none"))
+             plan.notes.emplace_back(
+                 "platformkey is not a key of 64 hexadecimal digits: no platform key is used"
+             );
      }},
     {{"tournament",
       {},

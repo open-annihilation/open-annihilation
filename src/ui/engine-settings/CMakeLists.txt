@@ -76,13 +76,14 @@ if(BUILD_TESTING)
   # The test places parts through the dialog's own geometry (src/geometry.hpp).
   target_include_directories(oa-ui-engine-settings-dialog-test PRIVATE src)
   add_test(NAME ui-engine-settings-dialog COMMAND oa-ui-engine-settings-dialog-test)
-  # About half a minute on a Check build (33.9 s). The sanitizer lane with
-  # time scale 1 was killed at the old 300 s limit, and the same test
-  # finished in 488 s on the sanitizer lane whose scale is 6, so the limit
-  # is 900 s. Wine's debug lane multiplies a set TIMEOUT by 8 (two hours
-  # here), and ctest's default 1500 s, which an unset one gets, it cannot
-  # scale.
-  set_tests_properties(ui-engine-settings-dialog PROPERTIES TIMEOUT 900)
+  # About three quarters of a minute on a Check build (45 s), most of it
+  # laying out Developer Mode's list again for each move of the pointer, so
+  # it grows faster than the standard hacks do: 92 of them took 32 s, 119
+  # take 45 s. The sanitizer lane with time scale 1 took 520 to 690 s with
+  # 92 and was killed at the old 900 s limit with 119, so the limit is
+  # 2400 s. Wine's debug lane multiplies a set TIMEOUT by 8, and ctest's
+  # default 1500 s, which an unset one gets, it cannot scale.
+  set_tests_properties(ui-engine-settings-dialog PROPERTIES TIMEOUT 2400)
 
   # The modern look's promises: one kind of button, one gap round a hint, a
   # phone's touch targets, one scroll, whole-width rows and Sound in percent.

@@ -6862,7 +6862,9 @@ the session (`bind_profile_rules`), and binds them again in the first frame
 they differ from those bound (`follow_profile_rules`), so that the overrides
 Developer Mode lays over the profile reach them; the profile the rules are
 played by is one object for the whole run, which each change is copied
-into, so that what is bound to it stays valid. It binds the engine's line
+into, so that what is bound to it stays valid. The launch's platform key
+(`NetOptions::platform_key`) is bound with them, so that a launch file opened
+at the main menu brings its own. It binds the engine's line
 to the battle room (`multiplayer_bind_engine_banner`): `[Engine: OpenAnnihilation v<version>]`,
 with ` DEV MODE` before the bracket while `Runtime::developer_mode` says
 Developer Mode is on, and then ` REMOTED` while a program on this machine
