@@ -59,8 +59,8 @@ LIST = (47, 141, 150, 102)
 
 
 # The people of the Crusades' war room by name: elsin, Kirenna and the player.
-IN_A_HOUSE = (500, 150)
-IN_NO_HOUSE = (500, 167)
+IN_A_HOUSE = (500, 167)
+IN_NO_HOUSE = (500, 184)
 # Its battles and their Host button, and the choice of a side: terror, and Ok.
 BATTLES = click(530, 110)
 HOST = click(510, 368)

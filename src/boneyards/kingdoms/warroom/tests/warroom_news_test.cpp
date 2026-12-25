@@ -124,19 +124,19 @@ void check_news(Yard& yard) {
     OA_CHECK(yard.on(kNews));
     OA_CHECK(yard.rows("List") == (Rows{"The Realm", "Harvest Home", "Siege Lifted", "The Arena"}));
     OA_CHECK(yard.at("News&Info").state == 1 && yard.at("Ladders").state == 2);
-    // No row is shaded until the player chooses a headline.
-    OA_CHECK(yard.at("List").selection == -1);
-    // Words begin after the arrow, which stands at the row's corner.
+    // The headline whose page opened by itself is shaded.
+    OA_CHECK(yard.at("List").selection == 1);
+    // Words begin after the arrow, which stands at the row's edge.
     const Widget& list = yard.at("List");
     const auto arrow = std::ranges::find_if(list.children, [](const Widget& w) {
         return w.enabled != 0 && !w.frames.empty() &&
                w.frames.front().sequence.text == "Icon_Arrow_Down";
     });
-    OA_CHECK(arrow != list.children.end() && arrow->x == list.x && arrow->y == list.y);
+    OA_CHECK(arrow != list.children.end() && arrow->x == list.x && arrow->y == list.y + 2);
     const auto words = std::ranges::find_if(list.children, [](const Widget& w) {
         return !w.texts.empty() && w.texts.front().text.text == "The Realm";
     });
-    OA_CHECK(words != list.children.end() && words->x == list.x + 17);
+    OA_CHECK(words != list.children.end() && words->x == list.x + 14);
 
     const Samples harvest = yard.page();
     yard.go_row(2);

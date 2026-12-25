@@ -194,12 +194,15 @@ def check_pages(command, extra, enter):
 
 def check_slow(command, replay, enter):
     """The map opens on the land fought over, and two buttons do nothing."""
-    check(command, NAME, [*enter, *WAIT, *WAIT, *WAIT, HOUSE, None, MOVIE, None, DETAILS, *WAIT],
-          None, extra=["--boneyards-replay", str(replay)], timeout=90,
-          # Geola's Inlet: the two territories before it are held.
-          ordered=["Multiplayer screen bymetaconsole", opened("TAK_reconhistory") + "8195.",
-                   "Multiplayer screen byviewprofiledialogue"],
-          without=["Multiplayer screen ok"])
+    # Geola's Inlet: the two territories before it are held.
+    shown, details = "Multiplayer screen bymetaconsole", opened("TAK_reconhistory") + "8195."
+    report = check(
+        command, NAME, [*enter, *WAIT, *WAIT, *WAIT, HOUSE, None, MOVIE, None, DETAILS, *WAIT],
+        None, extra=["--boneyards-replay", str(replay)], timeout=90,
+        ordered=[shown, details, "Multiplayer screen byviewprofiledialogue"])
+    # The service's greeting has its box before the map.
+    if "Multiplayer screen" in report.partition(shown)[2].partition(details)[0]:
+        sys.exit(f"{NAME}: a button that does nothing opened a screen\n{report}")
 
 
 def check_host(command, extra, enter):
@@ -240,7 +243,7 @@ def main():
                "--headless-check", "--skip-intro", "--mute"]
     extra = ["--boneyards-replay", args.replay]
     paced = [part for part in command if part != "--headless-check"]
-    enter = [*OPEN, PAGE_OK, PAGE_OK, METAGAME, *WAIT, *WAIT]
+    enter = [*OPEN, NOTICE_OK, None, PAGE_OK, METAGAME, *WAIT, *WAIT]
 
     check(
         command, NAME,
@@ -250,8 +253,7 @@ def main():
         extra=extra,
         ordered=[
             "War Room: dossier loaded for oa_check (user 1).",
-            "Multiplayer screen bywarconsole",
-            "Multiplayer screen bypagemessagedialogue",
+            "Multiplayer screen ok",
             "Multiplayer screen bywarconsole",
             "Multiplayer screen bymetaconsole",
             "Multiplayer screen ok",

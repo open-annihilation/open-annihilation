@@ -38,17 +38,6 @@ void check_wrapping() {
     OA_CHECK(fitting_start("abc", 30, ten_wide) == "abc");
 }
 
-void check_entry_view() {
-    const auto view = [](std::string_view text, std::size_t caret) {
-        return entry_view(text, caret, 30, ten_wide);
-    };
-    OA_CHECK(view("ab", 1).text == "ab" && view("ab", 1).caret == 10);
-    OA_CHECK(view("abcdef", 6).text == "def" && view("abcdef", 6).caret == 30);
-    OA_CHECK(view("abcdef", 0).text == "abc" && view("abcdef", 0).caret == 0);
-    OA_CHECK(view("abcdef", 4).text == "bcd" && view("abcdef", 4).caret == 30);
-    OA_CHECK(view(std::string("ab") + kZhe, 4).text == std::string("b") + kZhe);
-}
-
 void check_typing() {
     constexpr auto keys = oa::kingdoms::ui::gui::toolkit_rules::keys();
     oa::formats::gui::Widget entry;
@@ -92,7 +81,6 @@ void check_typing() {
 
 int main() {
     check_wrapping();
-    check_entry_view();
     check_typing();
     return oa::test::check_exit_status();
 }

@@ -547,33 +547,9 @@ struct Screens::State {
         return first == controls.end() ? nullptr : &*first;
     }
 
-    /// Measures text as an entry of one line draws it; nothing without a font.
-    Measure entry_measure(const Widget& entry) const {
-        if (!session.text_width || entry.kind != Kind::single_edit || entry.font.name.text.empty())
-            return nullptr;
-        return [this, &entry](const std::string& text) {
-            return session.text_width(entry.font.name.text.c_str(), text);
-        };
-    }
-
     /// Returns the bytes before the caret, which stands at the end of a text not typed here.
     std::size_t caret_at(const std::string& text) const {
         return caret.text == text ? static_cast<std::size_t>(caret.at) : text.size();
-    }
-
-    /// Returns the part of a dialogue's entry that is in view, and its caret.
-    EntryView view_of(const Widget& entry) const {
-        const auto* shown = dialogue();
-        std::string text = entry.edit_text.text;
-        std::size_t at = caret_at(text);
-        if (shown && shown->masked(entry.name.text)) {
-            text.assign(text.size(), '*');
-            at = std::min(at, text.size());
-        }
-        constexpr int32_t caret_room = 3;
-        const auto measure = entry_measure(entry);
-        return measure ? entry_view(text, at, entry.width - caret_room, measure)
-                       : EntryView{std::move(text)};
     }
 
     /// Makes room for all of a message box's words.
@@ -1046,6 +1022,16 @@ struct Screens::State {
     /// The rows each list box has, by its name and the number they came with.
     std::map<std::string, uint32_t, std::less<>> filled;
 
+    /// Refreshes the dialogue's screens under the one in front, each with a panel of its own.
+    bool refresh_below(WarRoomDialogue& shown) {
+        bool changed = false;
+        for (std::size_t i = 0; i < parents.size() && i + 1 < layers.size(); ++i)
+            if (std::ranges::find(session_screens, parents[i], &OnlineScreen::id) !=
+                std::end(session_screens))
+                changed = shown.refresh_under(parents[i], layers[i]) || changed;
+        return changed;
+    }
+
     /// Puts the dialogue's rows in the list boxes whose rows have changed.
     bool show_lists(const WarRoomDialogue& shown) {
         bool changed = false;
@@ -1121,8 +1107,9 @@ struct Screens::State {
             return;
         if (!secondary) {
             rows.click(pressed.row);
-            // A person's row has no shade but its own.
-            if (choices(shown, rows.box) == DialogueRows::people)
+            // The row of a person or a number has no shade but its own.
+            const auto shape = choices(shown, rows.box);
+            if (shape == DialogueRows::people || shape == DialogueRows::counted)
                 rows.list.selection = -1;
             rows.display();
             focus = place;
@@ -2011,13 +1998,18 @@ bool Screens::in_war_room() const {
 }
 
 std::string Screens::shown_text(const Widget& entry) const {
-    return state_->on_dialogue() ? state_->view_of(entry).text : entry.edit_text.text;
+    const auto* shown = state_->on_dialogue() ? state_->dialogue() : nullptr;
+    const auto& text = entry.edit_text.text;
+    return shown && shown->masked(entry.name.text) ? std::string(text.size(), '*') : text;
 }
 
 std::optional<std::size_t> Screens::caret_in(const Widget& entry) const {
-    const auto& s = *state_;
+    auto& s = *state_;
     const auto shown = controls();
-    if (!is_entry(entry) || s.focus >= shown.size() || &shown[s.focus] != &entry)
+    // A dialogue's entry takes the letters while a list of it has the focus.
+    const bool typed = s.on_dialogue() ? s.typed_entry() == &entry
+                                       : s.focus < shown.size() && &shown[s.focus] == &entry;
+    if (!is_entry(entry) || !typed)
         return std::nullopt;
     return s.caret_at(entry.edit_text.text);
 }
@@ -2026,8 +2018,13 @@ bool Screens::follow_dialogue() {
     auto& s = *state_;
     auto* shown = s.dialogue();
     // A slider held keeps its panel until it is let go.
-    if (!shown || !in_war_room() || s.on_message() || s.scrolling)
+    if (!shown || !in_war_room() || s.scrolling)
         return false;
+    // Under a sentence box the dialogue's screens go on showing what happens.
+    if (s.on_message()) {
+        const bool below = s.refresh_below(*shown);
+        return s.show_lists(*shown) || below;
+    }
     if (shown->leaves()) {
         while (in_war_room())
             s.back();
@@ -2071,11 +2068,7 @@ bool Screens::follow_dialogue() {
         s.place_page_slider(shown->scroll());
         changed = true;
     }
-    // The screens under the one in front, each with a panel of its own.
-    for (std::size_t i = 0; i < s.parents.size() && i + 1 < s.layers.size(); ++i)
-        if (std::ranges::find(session_screens, s.parents[i], &OnlineScreen::id) !=
-            std::end(session_screens))
-            changed = shown->refresh_under(s.parents[i], s.layers[i]) || changed;
+    changed = s.refresh_below(*shown) || changed;
     if (s.on_dialogue() && s.show_window(shown->window()))
         changed = true;
     if (s.show_lists(*shown))
@@ -2426,11 +2419,15 @@ void Screens::hover(int x, int y) {
     if (s.on_dialogue()) {
         std::string_view help;
         std::string_view name;
-        for (const auto& w : controls())
-            if ((w.kind == Kind::button || w.kind == Kind::radio_button ||
-                 w.kind == Kind::check_box) &&
-                x >= w.x && y >= w.y && int64_t(x) - w.x < w.width && int64_t(y) - w.y < w.height)
-                help = w.help.text.text, name = w.name.text;
+        for (const auto& w : controls()) {
+            const bool pressed =
+                w.kind == Kind::button || w.kind == Kind::radio_button || w.kind == Kind::check_box;
+            if ((pressed || is_entry(w)) && x >= w.x && y >= w.y && int64_t(x) - w.x < w.width &&
+                int64_t(y) - w.y < w.height) {
+                help = w.help.text.text;
+                name = pressed ? std::string_view(w.name.text) : std::string_view{};
+            }
+        }
         if (auto* line = find(s.active(), "HelpText"))
             caption(*line, s.translated(std::string(help)), wrapped);
         if (auto* shown = s.dialogue()) {
@@ -2760,17 +2757,6 @@ void Screens::draw_pictures(const Widget& panel, present::surface::Frame& frame,
     const auto* shown = in_war_room() ? state_->dialogue() : nullptr;
     if (!shown)
         return;
-    auto& s = *state_;
-    if (const auto* entry = !under && &panel == &s.layers.back() ? s.typed_entry() : nullptr;
-        entry && s.entry_measure(*entry)) {
-        constexpr int32_t trim = 2;
-        constexpr uint16_t white = 0xffff;
-        const int32_t column = entry->x + s.view_of(*entry).caret + 1;
-        const int32_t end = std::min(frame.height(), entry->y + entry->height - trim);
-        if (column >= 0 && column < frame.width())
-            for (int32_t row = std::max(0, entry->y + trim); row < end; ++row)
-                frame.pixels()[static_cast<std::ptrdiff_t>(row) * frame.stride() + column] = white;
-    }
     for (const auto& picture : shown->pictures()) {
         if (picture.under != under)
             continue;

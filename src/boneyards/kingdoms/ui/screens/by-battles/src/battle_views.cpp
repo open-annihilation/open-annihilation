@@ -146,6 +146,23 @@ BattleRowView battle_row_view(const BattleEntry& battle, const BattlesOptions& o
     return row;
 }
 
+oa::kingdoms::ui::screens_multiplayer::DialogueRow
+battle_row(const BattleEntry& battle, const BattlesOptions& options) {
+    const BattleRowView view = battle_row_view(battle, options);
+    oa::kingdoms::ui::screens_multiplayer::DialogueRow row;
+    row.text = view.caption;
+    row.before = {"BYMetaGameForming.Gaf", "BYMetaGameForming", view.icon};
+    row.words_from = kBattleNameColumn;
+    row.picture_from = kBattlePictureRow;
+    if (view.caption_color != kListCaptionColor)
+        row.colour = {
+            static_cast<int32_t>(view.caption_color >> 16 & 0xff),
+            static_cast<int32_t>(view.caption_color >> 8 & 0xff),
+            static_cast<int32_t>(view.caption_color & 0xff)
+        };
+    return row;
+}
+
 FormingView forming_view(const BattleEntry& battle) {
     FormingView view{};
     view.name = battle.name;

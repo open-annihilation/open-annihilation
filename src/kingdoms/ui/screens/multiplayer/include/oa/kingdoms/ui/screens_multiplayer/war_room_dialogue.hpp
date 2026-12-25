@@ -60,7 +60,7 @@ enum class DialogueRows {
     lines,    ///< one line across the list each, the selected one shaded
     pictured, ///< lines with a picture before the words
     wrapped,  ///< words over as many rows as they need; the player cannot choose one
-    counted,  ///< words, and a number at the right
+    counted,  ///< words after a picture or set in, a number at the right, and the row's own shades
     people,   ///< a name between two pictures, with no shade but the row's own
     spoken,   ///< a speaker's name and words beside it, over as many rows as they need
 };
@@ -87,8 +87,13 @@ struct DialogueRow {
     std::string_view font{};                ///< a font file for these words alone
     std::optional<DialogueColour> colour{}; ///< the letters' own colour
     DialogueIcon before{}, after{};         ///< a person's pictures, or a line's first one
-    /// Shades under a person's row, the lower one first, and the one over it.
+    /// Shades under a row of a person or a number, the lower one first, and the one over a person's.
     std::optional<DialogueColour> shade{}, second_shade{}, cover{};
+    /// A line of a list of people or numbers that is neither: its words alone, from the edge.
+    bool heading{};
+    /// Columns before the words of a wrapped list's row that has a picture, and rows over the
+    /// picture. Such a row is one line.
+    int32_t words_from{17}, picture_from{3};
     std::string speaker{}; ///< who says a spoken row's words
     bool operator==(const DialogueRow&) const = default;
 };
@@ -117,6 +122,8 @@ struct DialogueList {
     bool follows{};
     /// Pixels a row of wrapped words holds; 0 for the list's own width.
     int32_t wrap{};
+    /// What each further row of a line's wrapped words begins with.
+    std::string_view hanging{};
     /// Whether the rows are the game's own words, to be read in the player's language.
     bool translated{};
     /// Whether a list of wrapped words takes the secondary button on its rows,
@@ -128,7 +135,8 @@ struct DialogueList {
     /// How a spoken row looks: the layout's own cells for the name and the words. The
     /// words start as far after the name as they do there.
     std::span<const formats::gui::Widget> example{};
-    /// Columns before the words of a line with a picture, and rows over the picture.
+    /// Columns before the words of a line with a picture, and rows over the picture, which
+    /// begins 14 columns before them.
     int32_t words_from{14}, picture_from{2};
 };
 

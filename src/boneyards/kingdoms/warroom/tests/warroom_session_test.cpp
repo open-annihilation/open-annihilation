@@ -871,6 +871,12 @@ void check_front_dialogue() {
     OA_CHECK(front.screen() == "bywarconsole");
     front.agree();
     OA_CHECK(over.agreed == 1 && under.agreed == 1);
+    // The one that asked hears the answer, though another lies over it since.
+    over.name = "byviewprofiledialogue";
+    under.sentence = "Below.";
+    OA_CHECK(front.take_notice().text == "Below.");
+    front.agree();
+    OA_CHECK(over.agreed == 1 && under.agreed == 2);
 }
 
 /// The pictures of the screens below stay drawn only where that is asked for.

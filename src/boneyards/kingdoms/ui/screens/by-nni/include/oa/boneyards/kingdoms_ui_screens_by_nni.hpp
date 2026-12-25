@@ -19,6 +19,14 @@
 
 namespace oa::boneyards::kingdoms_ui_screens_by_nni {
 
+/// Returns the arrow before a part of a list that opens and closes.
+///
+/// @param open whether what is under the part shows
+/// @return the picture
+[[nodiscard]] constexpr oa::kingdoms::ui::screens_multiplayer::DialogueIcon tree_arrow(bool open) {
+    return {"BYIconsNonPlayer.Gaf", open ? "Icon_Arrow_Down" : "Icon_Arrow_Up", 0};
+}
+
 /// The console to open.
 enum class ContentsKind : uint8_t {
     news, ///< News and Information, which opens on the news

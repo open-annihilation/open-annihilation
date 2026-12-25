@@ -234,11 +234,12 @@ struct Stage {
         return found;
     }
 
-    /// The last line of the chat, its rows joined again.
+    /// The last line of the chat, its rows joined again. A further row of a line is set in.
     [[nodiscard]] std::string chat() const {
         std::string all;
         for (const auto& row : rows("ChatResults"))
-            all += (all.empty() ? "" : " ") + row;
+            all += (all.empty() ? "" : " ") +
+                   row.substr(std::min(row.find_first_not_of(' '), row.size()));
         return all;
     }
 

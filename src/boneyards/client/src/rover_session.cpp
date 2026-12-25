@@ -1422,13 +1422,14 @@ void read_bag_text(RoverPropertyBag* bag, const char* key, char* out, std::size_
 
 // Rover's end of the locator callback: the answer's code and name, and the
 // numbers (0 when absent) and texts (empty when absent) the game reads from
-// its bag; the icon is not used.
+// its bag.
 void ROVER_CALL on_user_located(
-    int32_t loc_code, uint32_t user_id, const char* name, int32_t, RoverPropertyBag* fields
+    int32_t loc_code, uint32_t user_id, const char* name, int32_t icon, RoverPropertyBag* fields
 ) {
     LocateReport report{};
     report.status = loc_code;
     report.user_id = user_id;
+    report.user_icon = icon;
     copy_bounded(report.user_name, sizeof report.user_name, name);
     rover_call_get_field_uint(fields, kLocateAreaIdKey, &report.area_id);
     const auto status = static_cast<LocateStatus>(loc_code);

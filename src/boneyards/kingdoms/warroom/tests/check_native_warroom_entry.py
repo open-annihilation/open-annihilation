@@ -42,6 +42,8 @@ from battle_steps import check, click, key, native_offline  # noqa: E402
 
 NAME = "native-kingdoms-warroom-entry"
 WIDTH, HEIGHT = 640, 480
+# A new player is told of the Crusades in a box over the War Room's console.
+TOLD = "Multiplayer screen ok"
 ESCAPE = key(27, 41)
 PAD_B = [{"kind": kind, "button": "b"} for kind in ("pad_down", "pad_up")]
 # Middles of the consoles' ways to the news, the map, the help and out.
@@ -195,8 +197,7 @@ def check_entry(command, replay):
             "War Room: login received for oa_check.",
             "War Room: logged in (user 1).",
             "War Room: dossier loaded for oa_check (user 1).",
-            "Multiplayer screen bywarconsole",
-            "Multiplayer screen bypagemessagedialogue",
+            "Multiplayer screen ok",
             "Multiplayer screen bywarconsole",
             "Multiplayer screen bynniconsole",
             "Multiplayer screen byhelpconsole",
@@ -229,7 +230,7 @@ def check_pictures(command, accepted, refused):
                     ["War Room: logged in", "Multiplayer screen bywarconsole"]),
         "tried again": (tried + [OKAY] + [None] * 70, refused,
                         ["Multiplayer screen byloginconsole", "War Room: logged in (user 1).",
-                         "Multiplayer screen bywarconsole"], []),
+                         TOLD], []),
     }
 
     def picture(item):

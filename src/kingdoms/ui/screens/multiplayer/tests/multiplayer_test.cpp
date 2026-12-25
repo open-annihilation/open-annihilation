@@ -910,7 +910,11 @@ void war_room_lists(oa::AssetStore& store) {
     session.picture_frames = [](const mp::DialogueIcon&) { return 4; };
     Screens screens(store, session);
     OA_CHECK(click(screens, "Boneyards") == Action::online);
-    std::vector<mp::DialogueRow> rows{{"Athri Hall", "2", true}, {"Locked Keep", "11"}};
+    std::vector<mp::DialogueRow> rows{
+        {"Server"}, {"Halls"}, {"Athri Hall", "2", true}, {"Locked Keep", "11"}
+    };
+    rows[0].heading = true;
+    rows[1].before = {"BYIconsNonPlayer.Gaf", "Icon_Arrow_Down", 0};
     dialogue.name = "bywarconsole";
     dialogue.over = {"bywarconsole", "bywargatheringwindow"};
     dialogue.list = {"ChatRoomList", mp::DialogueRows::counted, rows, 1};
@@ -918,16 +922,34 @@ void war_room_lists(oa::AssetStore& store) {
     const auto cells = [&] {
         std::vector<std::string> texts;
         for (const auto& cell : screens.controls()[index_of(screens, "ChatRoomList")].children)
-            texts.push_back(cell.texts.front().text.text);
+            if (!cell.texts.empty() && !cell.texts.front().text.text.empty())
+                texts.push_back(cell.texts.front().text.text);
         return texts;
     };
-    OA_CHECK(cells() == (std::vector<std::string>{"Athri Hall", "2", "Locked Keep", "11"}));
-    const auto second = screens.controls()[index_of(screens, "ChatRoomList")].children[2];
+    OA_CHECK(
+        cells() ==
+        (std::vector<std::string>{"Server", "Halls", "Athri Hall", "2", "Locked Keep", "11"})
+    );
+    // The five cells of a row: two shades, a picture, the words and the number. The words of a
+    // line over the rows stand at the edge, and after a picture nearer than without one.
+    const auto counted = [&]() -> const auto& {
+        return screens.controls()[index_of(screens, "ChatRoomList")];
+    };
+    OA_CHECK(counted().children.size() == 4 * 5);
+    if (counted().children.size() != 4 * 5)
+        return;
+    for (const auto& [row, inset] : {std::pair{0, 3}, {1, 14}, {2, 17}, {3, 17}})
+        OA_CHECK(
+            counted().children[static_cast<std::size_t>(row) * 5 + 3].x == counted().x + inset
+        );
+    OA_CHECK(!counted().children[5 + 2].frames.empty() && counted().children[2].frames.empty());
+    const auto second = counted().children[5 + 3];
     OA_CHECK(screens.pointer(second.x + 2, second.y + 2, true) == Action::none);
     OA_CHECK(screens.pointer(second.x + 2, second.y + 2, false) == Action::none);
-    OA_CHECK(dialogue.chosen == 1);
+    // The row has no shade but its own.
+    OA_CHECK(dialogue.chosen == 1 && counted().selection == -1);
     // The rows change with the revision.
-    rows.pop_back();
+    rows = {{"Athri Hall", "2", true}};
     dialogue.list.rows = rows;
     dialogue.list.revision = 2;
     OA_CHECK(screens.update() && cells() == (std::vector<std::string>{"Athri Hall", "2"}));
@@ -1140,6 +1162,7 @@ void war_room_wrapped_list(oa::AssetStore& store) {
         return static_cast<NamedDialogue*>(context);
     };
     app::fixture::bind_chat_font(session, store);
+    app::fixture::bind_measures(session, store);
     Screens screens(store, session);
     OA_CHECK(click(screens, "Boneyards") == Action::online);
     std::string words = "Wanderer";
@@ -1159,6 +1182,19 @@ void war_room_wrapped_list(oa::AssetStore& store) {
         std::erase(text, ' ');
         return text;
     };
+    OA_CHECK(letters(shown) == letters(words));
+    // Further rows can begin with something. They keep every word and stay inside the list.
+    dialogue.list.hanging = "  ";
+    ++dialogue.list.revision;
+    OA_CHECK(screens.update());
+    const auto& box = screens.controls()[index_of(screens, "List")];
+    shown.clear();
+    for (const auto& cell : box.children) {
+        const std::string& row = cell.texts.front().text.text;
+        OA_CHECK(row.starts_with("  ") == (&cell != &box.children.front()));
+        OA_CHECK(session.text_width(cell.font.name.text.c_str(), row) <= box.width - 17 - 7);
+        shown += row;
+    }
     OA_CHECK(letters(shown) == letters(words));
     const int x = cells.front().x + 2, y = cells.front().y + 2;
     OA_CHECK(screens.pointer(x, y, true) == Action::none);

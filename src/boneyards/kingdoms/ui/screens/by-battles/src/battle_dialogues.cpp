@@ -37,7 +37,6 @@ constexpr std::string_view kPasswordScreen = "oa_by_battle_password";
 constexpr std::string_view kProgressScreen = "bybattleinprogressdialogue";
 
 constexpr std::string_view kBattleList = "BattleList";
-constexpr std::string_view kTypeList = "GameType";
 constexpr std::string_view kNameEntry = "GameName";
 constexpr std::string_view kHostPassword = "GamePassword";
 constexpr std::string_view kJoinPassword = "Password";
@@ -46,8 +45,6 @@ constexpr std::string_view kSlider = "HTMLSlider";
 
 constexpr std::string_view kFormingPage = "Boneyards/Templates/gameform.htm";
 constexpr std::string_view kMetaFormingPage = "Boneyards/Templates/MGgameform.htm";
-constexpr std::string_view kIconFile = "BYMetaGameForming.Gaf";
-constexpr std::string_view kIconSequence = "BYMetaGameForming";
 constexpr const char* kNoName = "You must enter a game name";
 
 /// A button's faces: greyed and refusing a press, and ready for one.
@@ -58,8 +55,6 @@ constexpr int32_t kChecked = 4;
 /// Red, green, blue and opacity of each list's selected row.
 constexpr int32_t kBattleSelection[] = {50, 50, 50, 150};
 constexpr int32_t kTypeSelection[] = {190, 175, 90, 100};
-/// Rows the list of types is higher than its panel makes it, so that all four show.
-constexpr int32_t kTypeListExtraRows = 5;
 
 /// Writes the caption of a control the panel may have.
 void write(Widget& panel, std::string_view name, const std::string& text) {
@@ -181,6 +176,14 @@ void add_creon_box(Widget& panel, Place place) {
 
 } // namespace
 
+void prepare_type_list(Widget& panel) {
+    // The panel makes the list a little too low for its four rows.
+    constexpr int32_t more = 5;
+    (void)select_colour(panel, kTypeRows.control, kTypeSelection);
+    if (Widget* list = panels::find(panel, kTypeRows.control))
+        list->height += more;
+}
+
 struct BattleDialogues::State {
     BoneyardsService service{};
     screens::BattleList list{};
@@ -193,7 +196,11 @@ struct BattleDialogues::State {
     std::vector<std::string> row_ids{};
     std::string selected{}; ///< id of the battle selected
     std::array<shown::DialogueList, 2> lists{
-        {{kBattleList, shown::DialogueRows::pictured}, {kTypeList, shown::DialogueRows::lines}}
+        {{.control = kBattleList,
+          .shape = shown::DialogueRows::pictured,
+          .words_from = kBattleNameColumn,
+          .picture_from = kBattlePictureRow},
+         kTypeRows}
     };
 
     GameSetupPanel setup{};
@@ -237,16 +244,7 @@ struct BattleDialogues::State {
             const BattleEntry* entry = screens::battle_list_entry(&list, row.battle);
             if (entry == nullptr)
                 continue;
-            const BattleRowView view = battle_row_view(*entry, options);
-            auto& added = now.emplace_back();
-            added.text = view.caption;
-            added.before = {kIconFile, kIconSequence, view.icon};
-            if (view.caption_color != kListCaptionColor)
-                added.colour = {
-                    static_cast<int32_t>(view.caption_color >> 16 & 0xff),
-                    static_cast<int32_t>(view.caption_color >> 8 & 0xff),
-                    static_cast<int32_t>(view.caption_color & 0xff)
-                };
+            now.push_back(battle_row(*entry, options));
             row_ids.emplace_back(entry->game_id);
         }
         const auto at = std::ranges::find(row_ids, selected);
@@ -484,6 +482,11 @@ void BattleDialogues::view(const GameLocateReport& battle, bool joins) {
         s.join_or_ask();
 }
 
+std::size_t BattleDialogues::listed() const {
+    screens::battle_list_rebuild_rows(&state_->list);
+    return state_->list.row_count;
+}
+
 void BattleDialogues::close() {
     State& s = *state_;
     screens::battle_list_release(&s.list);
@@ -573,9 +576,7 @@ void BattleDialogues::opened(Widget& panel, const oa::AssetStore& files) {
             panels::hide(panel, "PersistantUnits");
             panels::hide(panel, "StaticX");
         } else {
-            (void)select_colour(panel, kTypeList, kTypeSelection);
-            if (Widget* list = panels::find(panel, kTypeList))
-                list->height += kTypeListExtraRows;
+            prepare_type_list(panel);
             panels::hide(panel, "ThreePlus");
             panels::hide(panel, "StaticThreePlus");
         }
@@ -715,7 +716,7 @@ void BattleDialogues::choose(Widget& panel, std::string_view list, int32_t row) 
     if (list == kBattleList && row >= 0 && static_cast<std::size_t>(row) < s.row_ids.size()) {
         s.selected = s.row_ids[static_cast<std::size_t>(row)];
         s.battles().selected = row;
-    } else if (list == kTypeList) {
+    } else if (list == kTypeRows.control) {
         screens::game_setup_select_type(&s.setup, row);
         s.game_types().selected = s.setup.selected_type;
         s.show_choices(panel);

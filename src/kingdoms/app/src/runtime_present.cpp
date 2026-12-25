@@ -396,16 +396,16 @@ bool compose_menu(Runtime& runtime) {
                     fit_help_line(*runtime.store, *runtime.composed, runtime.pictures, w);
                 if (w.kind == Kind::list_box && !draw_list_rows(runtime, w))
                     return false;
-                if (w.kind == Kind::single_edit && !war_room) {
-                    const auto caret = runtime.opponents->caret_in(source.children[index]);
+                if (w.kind == Kind::single_edit) {
+                    const auto& entry = source.children[index];
+                    const auto caret = runtime.opponents->caret_in(entry);
                     w.active = caret.has_value();
                     w.caret = static_cast<int32_t>(caret.value_or(0));
+                    w.edit_text.text = runtime.opponents->shown_text(entry);
                     if (w.font.name.text.empty())
                         w.font.name.text = "lombardic (cd).gaf";
-                } else if (w.kind == Kind::single_edit || w.kind == Kind::edit_box) {
-                    // A War Room line starts at the left, where its caret is
-                    // measured from, and a box of several lines at its top left.
-                    const bool one_line = w.kind == Kind::single_edit;
+                } else if (w.kind == Kind::edit_box) {
+                    // A War Room box of several lines starts at its top left.
                     w.kind = Kind::static_widget;
                     w.text_colour = {};
                     if (w.font.name.text.empty())
@@ -415,7 +415,7 @@ bool compose_menu(Runtime& runtime) {
                         set_hover_text(w.texts.back(), runtime.opponents->shown_text(w));
                         constexpr int32_t left = 1, top = 4, wrapped = 0x10;
                         if (war_room)
-                            w.texts.back().alignment = one_line ? left : left | top | wrapped;
+                            w.texts.back().alignment = left | top | wrapped;
                     }
                 } else if (
                     w.kind == Kind::check_box || w.kind == Kind::radio_button ||

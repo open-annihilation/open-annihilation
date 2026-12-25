@@ -554,7 +554,8 @@ same_people(const std::vector<PersonRow>& got, const std::vector<PersonRow>& wan
     constexpr std::size_t rank = 2, name = 3, latency = 4, cells = 6;
     std::vector<PersonRow> found;
     const auto& all = yard.at("PeopleList").children;
-    for (std::size_t row = 0; row + cells <= all.size(); row += cells) {
+    // The battles' line stands over the people.
+    for (std::size_t row = cells; row + cells <= all.size(); row += cells) {
         const Widget& picture = all[row + rank];
         const Widget& speed = all[row + latency];
         OA_CHECK(picture.frames.size() == 1 && speed.frames.size() == 1);
@@ -603,7 +604,7 @@ void check_war_room(Yard& yard) {
     // Only the Crusades' areas are listed.
     yard.click("Gatherings");
     const auto rooms = yard.rows("ChatRoomList");
-    OA_CHECK(same_rows(rooms, {"Crusade Halls", "Altus", "The Pillars", "5"}));
+    OA_CHECK(same_rows(rooms, {"CorePrime (Alpha)", "Crusade Halls", "Altus", "The Pillars", "5"}));
 
     // The rank's picture is one of the Crusades' for each side; a player
     // without a rank has the War Room's second.
@@ -676,7 +677,7 @@ void check_war_room(Yard& yard) {
     click_on(yard, "TName", "MetaWarConsole");
     yard.step(4);
     OA_CHECK(yard.on("bymetawarconsole") && yard.at("People").state == 1);
-    OA_CHECK(yard.rows("PeopleList").empty());
+    OA_CHECK(yard.rows("PeopleList") == Rows{"No Battles"});
     OA_CHECK(yard.kept("BYMetaConsole_LastTerr") == std::to_string(altus));
 
     // S keeps the territory lit for the next visits.
@@ -733,7 +734,7 @@ void check_slow_news(Yard& yard) {
 /// A player who was never told of the Crusades is told once, by the first
 /// console, and never again.
 void check_first_visit(Yard& yard) {
-    OA_CHECK(yard.on("bypagemessagedialogue") && yard.told() == kNowReady);
+    OA_CHECK(yard.on("ok") && yard.told() == kNowReady);
     OA_CHECK(yard.kept("BYGoPlayTheMetaGame") == "1");
     yard.click("Ok");
     read_pages(yard);

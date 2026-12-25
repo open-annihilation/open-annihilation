@@ -53,6 +53,10 @@ constexpr uint32_t kBallFrameMs = 100;
 
 constexpr const char* kPageFile = "boneyards/Templates/gathering.htm";
 constexpr const char* kPlainFace = "times new roman (100).gaf";
+constexpr const char* kNameFont = "B_Times New Roman (100).gaf";
+/// Where a line about what the locator found breaks, and how its further rows begin.
+constexpr int32_t kFoundWidth = 0x94;
+constexpr std::string_view kHangingSpaces = "  ";
 constexpr const char* kBallPath = "anims/crystalballeffect.gaf";
 constexpr const char* kBallPicture = "crystalballeffect.gaf";
 constexpr const char* kBallSequence = "CrystalBallEffect";
@@ -266,6 +270,8 @@ struct Gatherings::State {
     kingdoms_ui_screens_by_profile::ProfilePage page{kPageFile};
     int32_t balls{};
 
+    /// The locator window's rows that name a person or a battle, with its picture.
+    std::vector<std::pair<int32_t, shown::DialogueRow>> named{};
     /// The menus of the locator window's rows.
     std::vector<std::pair<int32_t, QuickAccess>> found{};
     /// The battle a found person is in is looked for.
@@ -295,19 +301,21 @@ struct Gatherings::State {
     void show_lists() {
         using shown::DialogueRows;
         const auto type = std::ranges::find(kGameTypes, play.selected, &GameType::type);
+        shown::DialogueList types = kingdoms_ui_screens_by_battles::kTypeRows;
+        types.rows = type_rows.rows;
+        types.revision = type_rows.revision;
+        types.selected = static_cast<int32_t>(type - std::begin(kGameTypes));
+        types.translated = true;
         lists = {
             {.control = "List",
              .shape = DialogueRows::wrapped,
              .rows = result_rows.rows,
              .revision = result_rows.revision,
+             .wrap = kFoundWidth,
+             .hanging = kHangingSpaces,
              .translated = true,
              .menus = true},
-            {.control = "GameType",
-             .shape = DialogueRows::lines,
-             .rows = type_rows.rows,
-             .revision = type_rows.revision,
-             .selected = static_cast<int32_t>(type - std::begin(kGameTypes)),
-             .translated = true},
+            types,
             {.control = kMapList,
              .shape = DialogueRows::lines,
              .rows = map_rows.rows,
@@ -323,7 +331,10 @@ struct Gatherings::State {
     void show_results() {
         result_rows.rows.clear();
         for (int32_t i = 0; i < screens::locator_result_count(&locator); ++i)
-            result_rows.rows.push_back({screens::locator_result(&locator, i)->detail, {}, i == 0});
+            result_rows.rows.emplace_back().text = screens::locator_result(&locator, i)->detail;
+        for (const auto& [row, name] : named)
+            if (static_cast<std::size_t>(row) < result_rows.rows.size())
+                result_rows.rows[static_cast<std::size_t>(row)] = name;
         if (result_rows.rows.empty())
             result_rows.rows.push_back(
                 {"Press locator button located directly below to search for users or games.", {}}
@@ -345,6 +356,7 @@ struct Gatherings::State {
 
     /// Forgets the rows' menus with the rows they are for.
     void forget_found() {
+        named.clear();
         found.clear();
         sought = false;
     }
@@ -355,19 +367,39 @@ struct Gatherings::State {
             found.emplace_back(row, std::move(menu));
     }
 
+    /// Keeps the picture of the battle whose name a row is.
+    void picture(int32_t row, const GameLocateReport& report) {
+        if (report.game_id[0] == '\0')
+            return;
+        kingdoms_ui_screens_by_battles::BattleEntry battle{};
+        utf8::copy(battle.name, sizeof battle.name, report.name, 0);
+        battle.forming = report.forming ? 1 : 0;
+        named.emplace_back(row, kingdoms_ui_screens_by_battles::battle_row(battle, {}));
+    }
+
     static void on_person(screens::Locator* locator, const LocateReport* report) {
         auto& s = *static_cast<State*>(locator->user);
         // Another answer took the place of the last one's rows.
         s.forget_found();
         const int32_t row = screens::locator_result_count(locator);
         add_player_rows(locator, report);
+        if (static_cast<LocateStatus>(report->status) != LocateStatus::logged_out) {
+            const auto ranks = kingdoms_ui_screens_by_battles::rank_pictures(false);
+            shown::DialogueRow name;
+            name.text = report->user_name;
+            name.font = kNameFont;
+            name.before = {ranks.file, ranks.name, report->user_icon};
+            s.named.emplace_back(row, std::move(name));
+        }
         s.offer(row, {person_lines(*report), *report, {}});
     }
 
     static void on_battle(screens::Locator* locator, const GameLocateReport* report) {
         const int32_t row = screens::locator_result_count(locator);
         add_battle_rows(locator, report);
-        static_cast<State*>(locator->user)->offer(row, {battle_lines(*report), {}, *report});
+        auto& s = *static_cast<State*>(locator->user);
+        s.picture(row, *report);
+        s.offer(row, {battle_lines(*report), {}, *report});
     }
 
     /// Takes an answer to find_named(). The locator outlives the session, whose
@@ -380,6 +412,7 @@ struct Gatherings::State {
         s->sought = !report->last;
         const int32_t row = screens::locator_result_count(&locator);
         add_found_battle_row(&locator, report);
+        s->picture(row, *report);
         s->offer(row, {battle_lines(*report), {}, *report});
         s->show_results();
     }
@@ -499,6 +532,7 @@ struct Gatherings::State {
 
     /// Shows the card on the Host Battle dialogue's panel.
     void fill_card(Widget& panel) const {
+        kingdoms_ui_screens_by_battles::prepare_type_list(panel);
         set_caption(panel, "Static0", "Side");
         set_caption(panel, "Static1", "Favourite map");
         make_choice(panel, "GameName", "Side", kSideText, side_name());

@@ -445,9 +445,28 @@ void check_gatherings() {
     OA_CHECK(!name_before("GREAT", "great"));
 }
 
+/// The server's name takes rows of 22 letters, broken at its marks or in a longer word.
+void check_server_rows() {
+    using Rows = std::vector<std::string>;
+    OA_CHECK(server_rows("").empty());
+    OA_CHECK(server_rows("CorePrime (Alpha)") == Rows{"CorePrime (Alpha)"});
+    OA_CHECK(server_rows("exactly twenty-two let") == Rows{"exactly twenty-two let"});
+    OA_CHECK(
+        server_rows("The Halls of Darien and Elsewhere") ==
+        (Rows{"The Halls of Darien", "  and Elsewhere"})
+    );
+    OA_CHECK(
+        server_rows("alpha.example.org/kingdoms") == (Rows{"alpha.example.org", "  /kingdoms"})
+    );
+    OA_CHECK(
+        server_rows("abcdefghijklmnopqrstuvwxyz") == (Rows{"abcdefghijklmnopqrstu", "  vwxyz"})
+    );
+}
+
 } // namespace
 
 int main() {
+    check_server_rows();
     check_spoken_lines();
     check_first_gathering();
     check_gatherings();

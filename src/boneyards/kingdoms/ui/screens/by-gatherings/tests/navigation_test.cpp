@@ -385,6 +385,14 @@ struct Visit {
         click_at(w.x + w.width / 2, w.y + w.height / 2);
     }
 
+    /// Tells whether the box in front stands where the original's does.
+    [[nodiscard]] bool stands(int32_t x, int32_t y) const {
+        const Widget& box = screens.panels().back();
+        if (box.x != x || box.y != y)
+            std::cerr << screens.current() << " at " << box.x << ' ' << box.y << '\n';
+        return box.x == x && box.y == y;
+    }
+
     /// Presses a list's row, counted from the first one showing.
     void click_row(std::string_view list, int32_t row, bool secondary = false) {
         const Widget& box = at(list);
@@ -397,8 +405,11 @@ struct Visit {
     }
 
     /// Opens a gathering's menu and presses one of its lines.
+    ///
+    /// @param row the gathering, counted from the first under the server's name
+    /// @param line the menu's line
     void menu(int32_t row, std::string_view line) {
-        click_row("ChatRoomList", row, true);
+        click_row("ChatRoomList", row + 1, true);
         OA_CHECK(on("rc3line"));
         click(line);
     }
@@ -423,7 +434,7 @@ struct Visit {
     [[nodiscard]] std::vector<std::string> found_menu(std::string_view words) {
         const auto& shown = at("List").children;
         const auto line = std::ranges::find_if(shown, [&](const Widget& cell) {
-            return cell.texts.front().text.text == words;
+            return !cell.texts.empty() && cell.texts.front().text.text == words;
         });
         OA_CHECK(line != shown.end());
         if (line != shown.end())
@@ -461,11 +472,14 @@ struct Visit {
         return w.texts.at(static_cast<std::size_t>(w.state)).text.text;
     }
 
-    /// Returns the words of a list's rows, joined with spaces.
+    /// Returns the words of a list's rows, joined with spaces. A line's further rows are set in.
     [[nodiscard]] std::string rows(std::string_view list) const {
         std::string all;
-        for (const auto& cell : at(list).children)
-            all += (all.empty() ? "" : " ") + cell.texts.front().text.text;
+        for (const auto& cell : at(list).children) {
+            const std::string text = cell.texts.empty() ? "" : cell.texts.front().text.text;
+            if (const auto start = text.find_first_not_of(' '); start != text.npos)
+                all += (all.empty() ? "" : " ") + text.substr(start);
+        }
         return all;
     }
 
@@ -507,7 +521,7 @@ void check_windows(Visit& visit) {
     OA_CHECK(visit.on("bywarconsole"));
     visit.click("Gatherings");
     const auto controls = visit.screens.controls().size();
-    OA_CHECK(visit.rows("ChatRoomList") == "Athri Hall 2 Locked Keep 2");
+    OA_CHECK(visit.rows("ChatRoomList") == "CorePrime (Alpha) Athri Hall 2 Locked Keep 2");
     visit.click("Locator");
     OA_CHECK(
         visit.state("People") == 2 && visit.state("Gatherings") == 2 && visit.state("Locator") == 1
@@ -522,7 +536,7 @@ void check_windows(Visit& visit) {
     visit.click("Gatherings");
     OA_CHECK(visit.state("Gatherings") == 1 && visit.state("Locator") == 2);
     OA_CHECK(visit.screens.controls().size() == controls);
-    OA_CHECK(visit.rows("ChatRoomList") == "Athri Hall 2 Locked Keep 2");
+    OA_CHECK(visit.rows("ChatRoomList") == "CorePrime (Alpha) Athri Hall 2 Locked Keep 2");
 }
 
 /// Checks the accept button of the dialogue shown against the recorded cases.
@@ -596,7 +610,7 @@ void check_password(Visit& visit, const oa::AssetStore& files) {
     OA_CHECK(visit.on("bywarconsole"));
 
     // A press on the row, the menu's second line and the page's button all ask for the password.
-    visit.click_row("ChatRoomList", 1);
+    visit.click_row("ChatRoomList", 2);
     OA_CHECK(visit.on("oa_by_gathering_password"));
     visit.click("Cancel");
     visit.menu(1, "2");
@@ -622,13 +636,13 @@ void check_password(Visit& visit, const oa::AssetStore& files) {
     OA_CHECK(request.area_id == 1 && request.room_id == 102);
     OA_CHECK(request.old_area_id == 1 && request.old_room_id == 101);
     OA_CHECK(std::strcmp(request.password, "nope") == 0);
-    OA_CHECK(visit.on("bypagemessagedialogue"));
+    OA_CHECK(visit.on("ok"));
     OA_CHECK(
         visit.caption("Message") == "Failed to enter Gathering.\nReturning to Previous Gathering."
     );
     visit.click("Ok");
     OA_CHECK(visit.on("bywarconsole"));
-    OA_CHECK(visit.rows("ChatRoomList") == "Athri Hall 2 Locked Keep 2");
+    OA_CHECK(visit.rows("ChatRoomList") == "CorePrime (Alpha) Athri Hall 2 Locked Keep 2");
 
     // The gathering the player is in closes the page and sends nothing.
     visit.menu(0, "1");
@@ -640,13 +654,15 @@ void check_password(Visit& visit, const oa::AssetStore& files) {
     // The menu's last line takes a gathering off the list, but not the player's own.
     visit.menu(0, "3");
     visit.menu(1, "3");
-    OA_CHECK(visit.on("bywarconsole") && visit.rows("ChatRoomList") == "Athri Hall 2");
+    OA_CHECK(
+        visit.on("bywarconsole") && visit.rows("ChatRoomList") == "CorePrime (Alpha) Athri Hall 2"
+    );
 }
 
 void check_locator(Visit& visit) {
     visit.click("Locator");
     visit.click("ActionButton");
-    OA_CHECK(visit.on("bylocatordialogue"));
+    OA_CHECK(visit.on("bylocatordialogue") && visit.stands(188, 150));
     OA_CHECK(visit.state("Player") == 1 && visit.state("Game") == 2 && visit.state("Ok") == 0);
     visit.click("Cancel");
     OA_CHECK(visit.on("bywarconsole"));
@@ -788,7 +804,7 @@ void check_quick_play_requests(Visit& visit, const std::string& favourite) {
 
 void check_quick_play(Visit& visit, const oa::AssetStore& files) {
     visit.click("Quickplay");
-    OA_CHECK(visit.on("oa_by_quickplay"));
+    OA_CHECK(visit.on("oa_by_quickplay") && visit.stands(77, 68));
     OA_CHECK(visit.rows("GameType") == "For Fun Duel Winner Takes All Clash of Nations");
     for (const char* side :
          {"Any side", "Aramon", "Veruna", "Taros", "Zhon", "Creon", "Any side"}) {
@@ -811,13 +827,11 @@ void check_quick_play(Visit& visit, const oa::AssetStore& files) {
                 OA_CHECK(visit.state(one) == (one == chosen ? 1 : 2));
         }
 
-    // The list holds three lines at a time. A key, the bar's button and a press move it.
-    OA_CHECK(visit.at("GameType").selection == 0 && visit.at("GameType").last_row == 2);
+    // The list shows all four kinds. The keys and a press choose one.
+    OA_CHECK(visit.at("GameType").selection == 0 && visit.at("GameType").last_row == 3);
     for (int i = 0; i < 3; ++i)
         visit.key(kDown);
-    OA_CHECK(visit.at("GameType").selection == 3 && visit.at("GameType").first_row == 1);
-    visit.click("incbutton");
-    OA_CHECK(visit.at("GameType").first_row == 0);
+    OA_CHECK(visit.at("GameType").selection == 3 && visit.at("GameType").first_row == 0);
     visit.click_row("GameType", 1);
     OA_CHECK(visit.at("GameType").selection == 1);
 
@@ -851,7 +865,7 @@ void check_quick_play(Visit& visit, const oa::AssetStore& files) {
 
 void check_create(Visit& visit, const oa::AssetStore& files) {
     visit.click("GatherAction");
-    OA_CHECK(visit.on("bygatheringcreatedialogue"));
+    OA_CHECK(visit.on("bygatheringcreatedialogue") && visit.stands(77, 68));
     check_ready(visit, "Okay", create_ready_cases, create_ready_calls);
     visit.click("Cancel");
     OA_CHECK(visit.on("bywarconsole"));
@@ -887,7 +901,7 @@ void check_create(Visit& visit, const oa::AssetStore& files) {
     OA_CHECK(request.area_id == 4097 && request.room_id == 900);
     OA_CHECK(std::strcmp(request.password, "key") == 0);
     OA_CHECK(visit.on("bywarconsole"));
-    OA_CHECK(visit.rows("ChatRoomList") == "hall 1");
+    OA_CHECK(visit.rows("ChatRoomList") == "CorePrime (Alpha) hall 1");
     OA_CHECK(visit.rows("ChatResults").ends_with("<Entered Gathering: hall>"));
     OA_CHECK(visit.caption("GatheringName") == "War Room: hall");
     visit.menu(0, "1");
@@ -931,6 +945,12 @@ void check_quick_access(Visit& visit) {
     visit.click_row("List", 0);
     OA_CHECK(visit.on("bywarconsole"));
     const Lines chatting{"View Profile", "Go to", "Page Person"};
+    // The name has the person's sign before it, and the letters of the people list.
+    const auto& found = visit.at("List");
+    OA_CHECK(found.children[0].font.name.text == "B_Times New Roman (100).gaf");
+    OA_CHECK(found.children[0].x == found.x + 17 && found.children[2].x == found.x + 3);
+    OA_CHECK(found.children[1].x == found.x + 3 && found.children[1].y == found.y + 3);
+    OA_CHECK(!found.children[1].frames.empty() && found.children[3].frames.empty());
     OA_CHECK(visit.found_menu("orric") == chatting);
     visit.click("3");
     OA_CHECK(visit.on("bywarplayerpagedialogue") && visit.at("Name").edit_text.text == "orric");
@@ -974,7 +994,7 @@ void check_quick_access(Visit& visit) {
     OA_CHECK(visit.found_menu("Ford Skirmish") == forming);
     visit.click("1");
     visit.wait();
-    OA_CHECK(visit.on("bybattleformingdialogue"));
+    OA_CHECK(visit.on("bybattleformingdialogue") && visit.stands(77, 68));
     visit.key(kEscape);
     OA_CHECK(visit.on("bywarconsole") && visit.found_menu("Ford Skirmish") == forming);
     visit.click("2");
@@ -1010,7 +1030,7 @@ void check_quick_access(Visit& visit) {
     OA_CHECK(visit.found_menu("tamsin") == Lines{"Go to Server"});
     visit.click("1");
     visit.wait();
-    OA_CHECK(visit.on("bypagemessagedialogue"));
+    OA_CHECK(visit.on("ok"));
     OA_CHECK(visit.caption("Message") == "Going to another server is not in this build.");
     visit.click("Ok");
 
@@ -1039,6 +1059,9 @@ void check_quick_access(Visit& visit) {
     OA_CHECK(visit.found_menu("nobody").empty());
 
     visit.search(true, "Lake");
+    const auto& battle = visit.at("List");
+    OA_CHECK(battle.children[0].x == battle.x + 31 && battle.children[1].x == battle.x + 17);
+    OA_CHECK(!battle.children[1].frames.empty() && battle.children[1].y == battle.y + 4);
     OA_CHECK(visit.found_menu("Lake Siege") == forming);
     visit.key(kEscape);
     OA_CHECK(visit.found_menu("Lake Crusade") == Lines{"Darien Crusades"});

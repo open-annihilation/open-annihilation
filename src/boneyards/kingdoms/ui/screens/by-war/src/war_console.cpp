@@ -83,9 +83,10 @@ constexpr uint32_t kFirstArea = 1;
 /// The highest id of a house. An id over it stands for no house to invite into.
 constexpr uint32_t kLastHouse = 0xfffffff;
 
+constexpr int32_t kLeft = 1;          ///< a caption at the left, centred between top and bottom
 constexpr int32_t kChatWidth = 0x130; ///< where a chat line breaks
 
-/// The marks under and over a person's row.
+/// The marks under and over the row of a person or a gathering.
 constexpr shown::DialogueColour kChosenRow{0x50, 100, 0x5a, 100};
 constexpr shown::DialogueColour kLockedRow{0xbe, 0xaf, 0x5a, 100};
 constexpr shown::DialogueColour kSilencedRow{0x32, 0x32, 0x32, 0x96};
@@ -97,8 +98,6 @@ constexpr int32_t kRaised = 2;
 constexpr int32_t kClear = 3;
 constexpr int32_t kTicked = 4;
 
-/// Captions: at the left, centred between top and bottom.
-constexpr int32_t kLeft = 1;
 /// Captions: broken into lines, centred both ways.
 constexpr int32_t kWrapped = 0x10;
 
@@ -176,12 +175,26 @@ void fill_entry(Widget& panel, std::string_view name, const std::string& text) {
         entry->edit_text = {static_cast<int32_t>(text.size()), text};
 }
 
-/// Gives an entry the letters of the chat, at its left edge.
+/// Gives an entry the letters of the chat.
 void prepare_entry(Widget& panel, std::string_view name) {
-    if (Widget* w = panels::find(panel, name)) {
+    if (Widget* w = panels::find(panel, name))
         w->font.name.text = kTextFont;
-        panels::caption(*w, "", kLeft);
-    }
+}
+
+/// Makes a line that stands over a list's rows.
+shown::DialogueRow heading(std::string text) {
+    shown::DialogueRow row;
+    row.text = std::move(text);
+    row.font = kTextFont;
+    row.heading = true;
+    return row;
+}
+
+/// Counts the battles for the line over the people.
+std::string battles_line(std::size_t count) {
+    if (count == 0)
+        return "No Battles";
+    return std::to_string(count) + (count == 1 ? " Battle" : " Battles");
 }
 
 struct Page {
@@ -189,10 +202,10 @@ struct Page {
     bool fresh{};        ///< its panel has not been filled
 };
 
+/// A page from another player.
 struct MessageBox {
     std::string text{};
     uint32_t sender{}; ///< who can be answered, 0 for nobody
-    bool leaves{};     ///< the War Room closes with the box
     bool fresh{true};  ///< its panel has not been filled
 };
 
@@ -259,11 +272,13 @@ struct WarConsole::State {
     /// while the screen's own words stay.
     std::string title{};
     std::pair<uint32_t, uint32_t> previous{}; ///< the gathering to go back to
+    bool turned_away{};                       ///< the player goes back at the next pump
 
     std::vector<ChatLine> lines{};
     Tab tab{Tab::people};
     Order order{Order::name};
-    std::vector<uint32_t> people{}; ///< the people list's rows
+    std::vector<uint32_t> people{}; ///< the people list's rows after its first
+    std::size_t battles_shown{};    ///< the number in that first row
     Rows chat_rows{}, people_rows{}, room_rows{};
     /// The console's own lists, then those of the battles and the gathering dialogues.
     std::vector<shown::DialogueList> lists = std::vector<shown::DialogueList>(kOwnLists);
@@ -278,6 +293,8 @@ struct WarConsole::State {
     uint32_t invited{};            ///< the person the player was asked about last
     std::string invite_question{}; ///< to be asked; empty once it is
     std::deque<MessageBox> messages{};
+    std::deque<shown::DialogueNotice> notices{}; ///< one that goes on closes the War Room
+    bool last_notice{};                          ///< the one showing does
 
     panels::WayOut way_out{}; ///< turns while an answer is awaited
     Widget reply{};           ///< the message box's tick as installed
@@ -295,8 +312,8 @@ struct WarConsole::State {
         changed();
     }
 
-    void tell(std::string text, uint32_t sender = 0, bool leaves = false) {
-        messages.push_back({std::move(text), sender, leaves});
+    void tell(std::string text, bool leaves = false) {
+        notices.push_back({.text = std::move(text), .goes_on = leaves});
     }
 
     /// Runs the typed commands this console has beyond +whisper and +page.
@@ -515,9 +532,16 @@ struct WarConsole::State {
         screens::chat_enter_pending_room(&chat);
         title = kNoRoomTitle;
         if (was_default && area == kFirstArea) {
-            tell("The Boneyards is too busy right now.\nPlease try again, later.", 0, true);
+            tell("The Boneyards is too busy right now.\nPlease try again, later.", true);
             return;
         }
+        // The client is still busy with this answer, and would lose one to a request made now.
+        turned_away = true;
+        changed();
+    }
+
+    /// Asks for the gathering the player goes back to.
+    void go_back() {
         if (const Room* room =
                 previous.second != 0 ? tree.find(previous.first, previous.second) : nullptr) {
             tell("Failed to enter Gathering.\nReturning to Previous Gathering.");
@@ -529,17 +553,33 @@ struct WarConsole::State {
         ask_for_default(kFirstArea);
     }
 
+    /// Counts the battles of the gathering the player is in.
+    [[nodiscard]] std::size_t battles_here() const {
+        return session.room_id != 0 ? battles->listed() : 0;
+    }
+
+    /// Returns the lines over the gatherings: the server's name.
+    [[nodiscard]] std::vector<std::string> server_lines() const {
+        const char* name =
+            service.current_server != nullptr ? service.current_server(service.user) : nullptr;
+        return server_rows(name != nullptr ? name : "");
+    }
+
+    /// Returns what a row of the gathering list shows; nothing for a line over them.
+    [[nodiscard]] TreeRow tree_row(int32_t row) const {
+        const auto rooms = tree.rows(session.area_id, opened_area);
+        const auto at = static_cast<std::size_t>(row) - server_lines().size();
+        return at < rooms.size() ? rooms[at] : TreeRow{};
+    }
+
     [[nodiscard]] int32_t people_in(const Room& room) const {
         const bool here = room.area == session.area_id && room.id == session.room_id;
         return here ? chat.player_count : room.people;
     }
 
     void press_room(int32_t row) {
-        const auto rooms = tree.rows(session.area_id, opened_area);
-        const auto at = static_cast<std::size_t>(row);
-        if (at >= rooms.size())
-            return;
-        if (const Area* area = rooms[at].area) {
+        const auto [area, room] = tree_row(row);
+        if (area != nullptr) {
             if (area->id == session.area_id)
                 return;
             opened_area = opened_area == area->id ? 0 : area->id;
@@ -548,18 +588,18 @@ struct WarConsole::State {
             changed();
             return;
         }
-        go_to(*rooms[at].room, nullptr);
+        if (room != nullptr)
+            go_to(*room, nullptr);
     }
 
     /// Opens the menu of a gathering's row. An area has none.
     void open_room_menu(const shown::DialogueRowPress& pressed) {
-        const auto rooms = tree.rows(session.area_id, opened_area);
-        const auto at = static_cast<std::size_t>(pressed.row);
-        if (at >= rooms.size() || rooms[at].room == nullptr)
+        const Room* room = tree_row(pressed.row).room;
+        if (room == nullptr)
             return;
         menu = RowMenu{
             0,
-            {rooms[at].room->area, rooms[at].room->id},
+            {room->area, room->id},
             pressed.x,
             pressed.y,
             {"View Gathering", "Enter Gathering", "Hide Gathering"}
@@ -738,7 +778,7 @@ struct WarConsole::State {
 
     void fill_people() {
         sort_people();
-        std::vector<shown::DialogueRow> rows;
+        std::vector<shown::DialogueRow> rows{heading(battles_line(battles_shown))};
         for (const uint32_t user : people) {
             const auto* player = screens::chat_find_player(&chat, user);
             shown::DialogueRow row;
@@ -759,14 +799,24 @@ struct WarConsole::State {
 
     void fill_rooms() {
         std::vector<shown::DialogueRow> rows;
+        for (auto& line : server_lines())
+            rows.push_back(heading(std::move(line)));
         for (const auto& [area, room] : tree.rows(session.area_id, opened_area)) {
             shown::DialogueRow row;
             row.text = area != nullptr ? area->name : room->name;
             row.font = kAreaFont;
-            if (area == nullptr) {
+            if (area != nullptr) {
+                row.before = kingdoms_ui_screens_by_nni::tree_arrow(
+                    area->id == session.area_id || area->id == opened_area
+                );
+            } else {
                 const bool here = room->area == session.area_id && room->id == session.room_id;
                 row.font = here ? kTextFont : kShadowFont;
                 row.count = std::to_string(people_in(*room));
+                if (menu && menu->room == std::pair{room->area, room->id})
+                    row.shade = kChosenRow;
+                if (here)
+                    row.second_shade = kLockedRow;
             }
             rows.push_back(std::move(row));
         }
@@ -786,6 +836,9 @@ struct WarConsole::State {
     }
 
     void fill_lists() {
+        const std::size_t battles_now = battles_here();
+        if (std::exchange(battles_shown, battles_now) != battles_now)
+            dirty = true;
         if (!std::exchange(dirty, false))
             return;
         fill_chat();
@@ -806,6 +859,7 @@ struct WarConsole::State {
         };
         lists.front().follows = true;
         lists.front().wrap = kChatWidth;
+        lists.front().hanging = kHangingSpaces;
     }
 
     // ---- The installed screens ----
@@ -883,7 +937,7 @@ struct WarConsole::State {
             // The one who is answered cannot be changed.
             if (Widget* name = panels::find(panel, "Name")) {
                 name->kind = answers ? Kind::static_widget : Kind::single_edit;
-                panels::caption(*name, answers ? kReplyName : "");
+                panels::caption(*name, answers ? kReplyName : "", kLeft);
             }
         }
         const bool ready = !panels::typed(panel, "Message").empty() &&
@@ -920,11 +974,6 @@ struct WarConsole::State {
 
     // ---- What the buttons do ----
 
-    void close_message() {
-        leaving = leaving || messages.front().leaves;
-        messages.pop_front();
-    }
-
     void press_message(Widget& panel, std::string_view name) {
         if (name != "Ok" && name != "Cancel")
             return;
@@ -932,7 +981,7 @@ struct WarConsole::State {
         const uint32_t sender = messages.front().sender;
         const bool answers =
             name == "Ok" && sender != 0 && tick != nullptr && tick->state == kTicked;
-        close_message();
+        messages.pop_front();
         if (answers)
             open_page(sender);
     }
@@ -1021,8 +1070,11 @@ bool WarConsole::is_open() const noexcept {
 
 void WarConsole::pump(uint32_t clock_ms) {
     state_->clock_ms = clock_ms;
-    if (state_->open)
-        state_->gatherings->pump(clock_ms);
+    if (!state_->open)
+        return;
+    if (std::exchange(state_->turned_away, false) && state_->session.pending_room_id == 0)
+        state_->go_back();
+    state_->gatherings->pump(clock_ms);
 }
 
 void WarConsole::area_listed(uint32_t area_id, const char* name) {
@@ -1125,7 +1177,7 @@ void WarConsole::alert(const AlertReport& alert) {
         alert.kind == static_cast<int32_t>(AlertKind::page) &&
         !screens::chat_is_silenced(&s.chat, alert.sender_id)
     )
-        s.tell(alert.text, alert.sender_id);
+        s.messages.push_back({alert.text, alert.sender_id});
 }
 
 std::string_view WarConsole::screen() const {
@@ -1235,7 +1287,8 @@ void WarConsole::press_row(
             s.open_found_menu(pressed);
         return;
     }
-    const auto row = static_cast<std::size_t>(pressed.row);
+    // The battles' line stands over the people.
+    const auto row = static_cast<std::size_t>(pressed.row) - 1;
     if (list != kPeopleList || row >= s.people.size())
         return;
     if (pressed.secondary) {
@@ -1295,7 +1348,7 @@ void WarConsole::dismiss() {
         s.page.reset();
         break;
     case Front::message:
-        s.close_message();
+        s.messages.pop_front();
         break;
     case Front::none:
         break;
@@ -1303,13 +1356,24 @@ void WarConsole::dismiss() {
 }
 
 shown::DialogueNotice WarConsole::take_notice() {
-    if (state_->invite_question.empty())
+    State& s = *state_;
+    s.last_notice = false;
+    if (!s.invite_question.empty())
+        return {.text = std::exchange(s.invite_question, {}), .asks = true};
+    if (s.notices.empty())
         return {};
-    return {.text = std::exchange(state_->invite_question, {}), .asks = true};
+    shown::DialogueNotice notice = std::move(s.notices.front());
+    s.notices.pop_front();
+    s.last_notice = notice.goes_on;
+    return notice;
 }
 
 void WarConsole::agree() {
     State& s = *state_;
+    if (std::exchange(s.last_notice, false)) {
+        s.leaving = true;
+        return;
+    }
     const uint32_t user = std::exchange(s.invited, 0);
     if (s.open && user != 0 && s.standing)
         s.houses->invite(user, s.standing->house.value_or(0));

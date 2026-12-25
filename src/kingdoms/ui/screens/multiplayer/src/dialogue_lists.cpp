@@ -48,7 +48,10 @@ constexpr int32_t count_width = 22;
 /// one from the end of the name's room.
 constexpr int32_t icon_inset = 3;
 constexpr int32_t icon_back = 5;
-/// A person's shades end this far before the row does.
+/// Columns from a line's picture to its words, and rows over a counted row's picture.
+constexpr int32_t icon_room = 14;
+constexpr int32_t counted_icon_inset = 2;
+/// A row's shades end this far before the row does.
 constexpr int32_t shade_margin = 8;
 
 /// Returns a colour as the screen files write one.
@@ -117,11 +120,11 @@ struct Cells {
     }
 
     /// Makes a picture, or an empty cell in its place.
-    [[nodiscard]] Widget icon(int32_t x, const DialogueIcon& shown) const {
+    [[nodiscard]] Widget icon(int32_t x, const DialogueIcon& shown, int32_t y = icon_inset) const {
         Widget w;
         w.kind = Kind::static_widget;
         w.x = x;
-        w.y = icon_inset;
+        w.y = y;
         w.height = row_height - icon_inset;
         const int32_t count =
             !shown.file.empty() && session.picture_frames ? session.picture_frames(shown) : 0;
@@ -135,10 +138,36 @@ struct Cells {
         return w;
     }
 
-    /// Breaks words into rows of their own.
+    /// Breaks words into rows of their own. A row with a picture is not broken.
     [[nodiscard]] std::vector<std::string> broken(const DialogueRow& row, std::string text) const {
         const int32_t room = list.wrap > 0 ? list.wrap : width - words_margin;
-        return broken(face(row), room, std::move(text));
+        const std::string font = face(row);
+        if (!row.before.file.empty())
+            return {std::move(text)};
+        if (list.hanging.empty())
+            return broken(font, room, std::move(text));
+        // What a row begins with takes its share of the row, so each is broken by itself.
+        std::vector<std::string> made;
+        for (;;) {
+            auto parts = broken(font, room, text);
+            const std::size_t begins = made.empty() ? 0 : list.hanging.size();
+            if (parts.size() < 2 || parts.front().size() <= begins) {
+                std::ranges::move(parts, std::back_inserter(made));
+                return made;
+            }
+            text.erase(0, parts.front().size());
+            text.erase(0, std::min(text.find_first_not_of(" \n"), text.size()));
+            made.push_back(std::move(parts.front()));
+            if (text.empty())
+                return made;
+            text.insert(0, list.hanging);
+        }
+    }
+
+    /// Makes the words of a heading.
+    [[nodiscard]] Widget heading(const std::string& text, const DialogueRow& row) const {
+        const int32_t room = width - words_margin;
+        return words(box.x + words_inset, room, cut(text, room, row), left, row);
     }
 
     /// Breaks words into rows of a width.
@@ -200,24 +229,30 @@ struct Cells {
     [[nodiscard]] std::vector<std::vector<Widget>> rows() const {
         std::vector<std::vector<Widget>> made;
         const int32_t room = width - name_margins;
+        const bool pictures = std::ranges::any_of(list.rows, [](const DialogueRow& row) {
+            return !row.before.file.empty();
+        });
         for (const auto& row : list.rows) {
             const std::string text = list.translated ? wording(row.text) : row.text;
             switch (list.shape) {
             case DialogueRows::counted: {
+                const int32_t inset = row.before.file.empty() ? name_inset : icon_room;
                 const int32_t space = row.count.empty() ? room : width - count_place - name_inset;
                 made.push_back(
-                    {words(box.x + name_inset, room, cut(text, space, row), left, row),
+                    {shade(row.shade),
+                     shade(row.second_shade),
+                     icon(box.x, row.before, counted_icon_inset),
+                     row.heading ? heading(text, row)
+                                 : words(box.x + inset, room, cut(text, space, row), left, row),
                      words(box.x + width - count_place, count_width, row.count, right, row)}
                 );
                 break;
             }
             case DialogueRows::pictured: {
                 const int32_t space = width - list.words_from;
-                auto picture = icon(box.x, row.before);
-                picture.y = list.picture_from;
                 made.push_back(
                     {words(box.x + list.words_from, space, cut(text, space, row), left, row),
-                     std::move(picture)}
+                     icon(box.x + list.words_from - icon_room, row.before, list.picture_from)}
                 );
                 break;
             }
@@ -229,17 +264,28 @@ struct Cells {
                     {shade(row.shade),
                      shade(row.second_shade),
                      icon(box.x + icon_inset, row.before),
-                     words(box.x + name_inset, room, cut(text, room - icon_back, row), left, row),
+                     row.heading
+                         ? heading(text, row)
+                         : words(
+                               box.x + name_inset, room, cut(text, room - icon_back, row), left, row
+                           ),
                      icon(box.x + name_inset + room - icon_back, row.after),
                      shade(row.cover)}
                 );
                 break;
-            default:
-                for (const auto& part : broken(row, text))
-                    made.push_back(
-                        {words(box.x + words_inset, width - words_margin, part, left, row)}
-                    );
+            default: {
+                const bool pictured = !row.before.file.empty();
+                const int32_t inset = pictured ? row.words_from : words_inset;
+                const int32_t space = width - words_margin - (inset - words_inset);
+                const auto picture = icon(box.x + inset - icon_room, row.before, row.picture_from);
+                for (const auto& part : broken(row, pictured ? cut(text, space, row) : text)) {
+                    auto& cells = made.emplace_back();
+                    cells.push_back(words(box.x + inset, space, part, left, row));
+                    if (pictures)
+                        cells.push_back(picture);
+                }
                 break;
+            }
             }
         }
         return made;

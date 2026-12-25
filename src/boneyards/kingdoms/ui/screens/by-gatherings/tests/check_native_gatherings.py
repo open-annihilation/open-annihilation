@@ -42,9 +42,10 @@ LOCATOR = click(585, 113)
 ACTION = click(513, 369)
 QUICK_PLAY = click(565, 432)
 BACK = click(80, 54)
-SECOND_GATHERING = click(440, 166)
+# The server's name is over the gatherings.
+SECOND_GATHERING = click(440, 183)
 # The menu of the first gathering, and its first line.
-VIEW = [secondary(440, 150), click(500, 162)]
+VIEW = [secondary(440, 167), click(500, 179)]
 # The Quick Play card's four players and a Monarch's death that ends the battle.
 FOUR = click(448, 233)
 ENDS = click(365, 301)
@@ -199,10 +200,8 @@ def main():
         ordered=[
             "War Room: dossier loaded for oa_check (user 1).",
             console,
-            "Multiplayer screen bypagemessagedialogue",
-            console,
             "Multiplayer screen oa_by_gathering_password",
-            "Multiplayer screen bypagemessagedialogue",
+            "Multiplayer screen ok",
             console,
             "Multiplayer screen bylocatordialogue",
             console,

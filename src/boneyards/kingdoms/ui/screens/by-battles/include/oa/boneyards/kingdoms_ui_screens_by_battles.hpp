@@ -99,6 +99,30 @@ struct BattleRowView {
 [[nodiscard]] BattleRowView
 battle_row_view(const BattleEntry& battle, const BattlesOptions& options);
 
+/// Where a battle's row has its name and its picture.
+inline constexpr int32_t kBattleNameColumn = 31, kBattlePictureRow = 4;
+
+/// Makes a battle's row for a list: its picture and its name.
+///
+/// @param battle the battle's record
+/// @param options what the battle rows depend on
+/// @return the row
+[[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueRow
+battle_row(const BattleEntry& battle, const BattlesOptions& options);
+
+/// The host dialogue's list of game types: rows of plain words.
+inline constexpr oa::kingdoms::ui::screens_multiplayer::DialogueList kTypeRows{
+    .control = "GameType",
+    .shape = oa::kingdoms::ui::screens_multiplayer::DialogueRows::pictured,
+    .words_from = 3,
+};
+
+/// Gives the host dialogue's list of game types its height and the shade of
+/// its chosen row.
+///
+/// @param[in,out] panel the host dialogue's panel
+void prepare_type_list(oa::formats::gui::Widget& panel);
+
 /// One player the forming panel names.
 struct FormingPlayer {
     std::string name{};
@@ -226,6 +250,11 @@ class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarR
     /// @param battle the search's answer
     /// @param joins true to join it at once, or to ask for its password; false to show it
     void view(const GameLocateReport& battle, bool joins);
+
+    /// Counts the battles the window lists.
+    ///
+    /// @return how many there are in the player's area
+    [[nodiscard]] std::size_t listed() const;
 
     /// Closes every dialogue and frees the list. Sends nothing.
     void close();

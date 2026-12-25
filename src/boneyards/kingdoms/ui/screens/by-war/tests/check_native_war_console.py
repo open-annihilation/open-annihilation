@@ -78,20 +78,21 @@ def main():
     picture("page", [])
     picture("reply", [click(257, 281), click(501, 303), [{"kind": "text", "text": "I will."}]],
             "Multiplayer screen bypagemessagedialogue", "Multiplayer screen bywarplayerpagedialogue")
-    picture("menu", [ESCAPE, secondary(470, 150)], "Multiplayer screen rc3line")
+    picture("menu", [ESCAPE, secondary(470, 167)], "Multiplayer screen rc3line")
     picture("gatherings", [ESCAPE, click(447, 110)])
     entry = changed(console, picture("typed", [ESCAPE, typed]))
     if entry is None or entry[0] < 46 or entry[1] < 356 or entry[2] >= 376 or entry[3] >= 385:
         sys.exit(f"{NAME}: typing changed {entry}, not only the entry")
-    if entry[0] > 60:
-        sys.exit(f"{NAME}: the typed line starts at {entry[0]}, not at the entry's left edge")
+    # The caret left the column it has in the original, just before the letters.
+    if entry[0] != 49:
+        sys.exit(f"{NAME}: the typed line starts at {entry[0]}, not at 49")
     if console == picture("sorted", [ESCAPE, typed, ENTER]):
         sys.exit(f"{NAME}: the command left the console as it was")
     # A person's profile stands over the console and takes the input until it
     # closes, and dims it. The right button presses its Okay as the left one does.
     away = [{"kind": "pointer_move", "x": 5, "y": 475}]
     alone = picture("alone", [ESCAPE, away])
-    profile = [ESCAPE, secondary(470, 150), click(530, 162), away, None]
+    profile = [ESCAPE, secondary(470, 167), click(530, 179), away, None]
     over = picture("profile", profile, "Multiplayer screen byviewprofiledialogue")
     box = changed(dimmed(alone), over, lambda place: in_entry(place) or under_pointer(place))
     if box is None or box[0] < 77 or box[1] < 68 or box[2] >= 563 or box[3] >= 412:

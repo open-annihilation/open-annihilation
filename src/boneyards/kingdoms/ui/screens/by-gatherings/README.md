@@ -17,7 +17,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-gatherings`, header `oa/boneyards/ki
 | `oa_by_quickplay`, `oa_by_quickplay_searching` | `bybattlehostdialogue` | Quick Play, for Admin and Beta Tester accounts |
 | `oa_by_quickplay_map` | `choosemap` | Favourite map, on the Quick Play card |
 
-The rows of the locator window (`bywarfinderwindow`) are this module's list. The window itself stands on the console, which opens the menu `quick_access` gives a found person's or battle's name. `find_named` looks for the battle a found person is in.
+The rows of the locator window (`bywarfinderwindow`) are this module's list. A person's name follows their rank's picture and a battle's name its own, as in the console's lists. The window itself stands on the console, which opens the menu `quick_access` gives a found person's or battle's name. `find_named` looks for the battle a found person is in.
 
 ## State and invariants
 

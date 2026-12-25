@@ -297,13 +297,10 @@ void check_asterisks(const std::filesystem::path& folder) {
     OA_CHECK(shape(narrow, password("mwm"), entry).empty());
     const auto typed = shape(narrow, password(""), entry);
     OA_CHECK(!typed.empty());
-    // The caret covers the first column of the first mark.
-    std::set<Pixel> marks;
-    for (const auto& [x, y] : shape(
-             player("***"), player(""), place(folder, "bybattleinprogressdialogue", "PlayerName1")
-         ))
-        if (x > 0)
-            marks.emplace(x - 1, y);
+    // The caret stands before the first mark and covers none of it.
+    const auto marks = shape(
+        player("***"), player(""), place(folder, "bybattleinprogressdialogue", "PlayerName1")
+    );
     OA_CHECK(typed == marks);
     std::error_code ignored;
     std::filesystem::remove_all(home, ignored);

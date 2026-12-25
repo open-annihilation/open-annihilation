@@ -419,11 +419,11 @@ void check_member(oa::AssetStore& files, const char* install) {
 /// A member of a house invites a person of the war room who is in none.
 void check_invitation(oa::AssetStore& files, const char* install) {
     Yard yard(files, kLed, install);
-    OA_CHECK(yard.rows("PeopleList") == (Rows{"elsin", "Kirenna", "oa_check"}));
-    yard.click(yard.row("PeopleList", 0), true);
+    OA_CHECK(yard.rows("PeopleList") == (Rows{"No Battles", "elsin", "Kirenna", "oa_check"}));
+    yard.click(yard.row("PeopleList", 1), true);
     OA_CHECK(yard.on("rc3line"));
     yard.key(kEscape);
-    yard.click(yard.row("PeopleList", 1), true);
+    yard.click(yard.row("PeopleList", 2), true);
     OA_CHECK(yard.on("rc4line"));
     OA_CHECK(
         yard.menu() == (Rows{"View Profile", "Whisper Lock", "Mute User", "Invite into House"})

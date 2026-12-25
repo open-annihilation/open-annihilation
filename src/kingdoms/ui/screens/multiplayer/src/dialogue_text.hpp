@@ -39,24 +39,6 @@ wrap_text(std::string_view text, int32_t width, const Measure& measure);
 [[nodiscard]] std::string
 fitting_start(std::string_view text, int32_t width, const Measure& measure);
 
-/// What an entry shows of its text.
-struct EntryView {
-    std::string text{}; ///< the part in view
-    int32_t caret{};    ///< columns from the part's left edge to the caret
-};
-
-/// Returns the part of an entry's text around its caret that fits in the entry.
-///
-/// The text in front of the caret is cut at its start, and the rest at its end.
-///
-/// @param text UTF-8 text
-/// @param caret bytes before the caret
-/// @param width the room there is
-/// @param measure measures a row
-/// @return the part, cut between characters
-[[nodiscard]] EntryView
-entry_view(std::string_view text, std::size_t caret, int32_t width, const Measure& measure);
-
 /// Types one character in an entry.
 ///
 /// @param[in,out] entry the entry

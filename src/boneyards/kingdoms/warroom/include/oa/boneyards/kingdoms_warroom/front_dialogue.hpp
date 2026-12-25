@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace oa::boneyards::kingdoms_warroom {
@@ -72,13 +73,18 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     /// Returns what the player is to read in a message box, once.
     [[nodiscard]] oa::kingdoms::ui::screens_multiplayer::DialogueNotice take_notice() override {
         for (Dialogue* from : {&over_, &under_})
-            if (auto notice = from->take_notice(); !notice.text.empty())
+            if (auto notice = from->take_notice(); !notice.text.empty()) {
+                told_ = from;
                 return notice;
+            }
         return {};
     }
 
-    /// Goes on after the player accepts the question shown last.
-    void agree() override { front().agree(); }
+    /// Goes on after the player accepts the question shown last, in the dialogue that asked.
+    void agree() override {
+        Dialogue* asked = std::exchange(told_, nullptr);
+        (asked != nullptr ? *asked : front()).agree();
+    }
 
     /// Returns the most characters an entry holds.
     ///
@@ -244,6 +250,7 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
     Dialogue& over_;
     Dialogue& under_;
     Pictures drawn_{};
+    Dialogue* told_{}; ///< the one whose notice was taken last
     /// The pictures of both, as the last call of pictures() gave them.
     mutable std::vector<oa::kingdoms::ui::screens_multiplayer::DialoguePicture> together_{};
 };

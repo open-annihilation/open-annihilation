@@ -122,7 +122,7 @@ void private_online_entries(const fs::path& home, bool crusades) {
         OA_CHECK(host.on("bygatheringcreatedialogue"));
         host.fill("Password", "newword");
         host.select("Cancel");
-        host.click(440, 183);
+        host.click(440, 200);
         OA_CHECK(host.on("oa_by_gathering_password"));
         host.fill("Password", "lockword");
         host.press(menu_keys::escape);

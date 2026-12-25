@@ -36,7 +36,11 @@ words need more room, and takes the menus' small font when that is not enough.
 The strip at the top of a console turns through the installed `BYAdBanners`
 pictures, one every 30 seconds, since no server supplies others. A password is drawn as asterisks. A dialogue can also give the rows of
 its list boxes, name an installed window that stands on its panel, and end the
-visit. A row can have its own font, colour, pictures and shades. A press on a
+visit. A row can have its own font, colour, pictures and shades.
+A list of people or numbers can have headings, and the further rows of wrapped
+words can begin with something, such as spaces. Under a notice the dialogue's
+screens go on changing. An entry of one line is drawn as in the game's other
+forms: it slides with the caret, which stands before the letters. A press on a
 row tells the dialogue its place, the button and whether it is the second of a
 double click. A list of wrapped words that asks for `menus` takes the secondary
 button alone, and the press names the dialogue's row, not the line it broke

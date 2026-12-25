@@ -65,7 +65,8 @@ struct LocateReport {
     char area_name[kLocateTextCapacity];
     char room_name[kLocateTextCapacity];
     char server_name[kLocateTextCapacity];
-    uint32_t user_id{}; // the player's; a profile is asked for by it
+    uint32_t user_id{};  // the player's; a profile is asked for by it
+    int32_t user_icon{}; // the player's rank picture, which only Kingdoms shows
 };
 
 using LocateCallback = void (*)(void* context, const LocateReport* report);

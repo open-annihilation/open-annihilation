@@ -89,16 +89,6 @@ std::string fitting_start(std::string_view text, int32_t width, const Measure& m
     return shown;
 }
 
-EntryView
-entry_view(std::string_view text, std::size_t caret, int32_t width, const Measure& measure) {
-    caret = std::min(caret, text.size());
-    std::string before(text.substr(0, caret));
-    while (!before.empty() && measure(before) > width)
-        before.erase(0, character(before));
-    const int32_t column = measure(before);
-    return {fitting_start(before + std::string(text.substr(caret)), width, measure), column};
-}
-
 void type_character(
     formats::gui::Widget& entry,
     std::string_view character,

@@ -2534,9 +2534,14 @@ struct GatheredPeople final : multiplayer::WarRoomDialogue {
 
     /// Changes who is in the gathering.
     void gather(std::initializer_list<const char*> names) {
-        rows.clear();
+        // The line over them and the people's pictures are the War Room's alone.
+        rows = {{.text = "2 Battles", .font = "Times New Roman (100).gaf", .heading = true}};
         for (const char* name : names)
-            rows.push_back({.text = name, .font = "B_Times New Roman (100).gaf"});
+            rows.push_back(
+                {.text = name,
+                 .font = "B_Times New Roman (100).gaf",
+                 .before = {"png ranks\\BYPlayerRankIcons.tsf", "BYPlayerRankIcons", 1}}
+            );
         list.rows = rows;
         ++list.revision;
     }

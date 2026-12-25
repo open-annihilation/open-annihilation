@@ -2247,9 +2247,8 @@ void check_form_on_screens(oa::AssetStore& files) {
     fill("Email", std::string(70, 'e'));
     OA_CHECK(stage.typed("Email").size() == 63 && stage.at("Okay").state == 2);
     // The recorded console lets its password and e-mail address slide in their
-    // boxes: the end being typed stays in view.
+    // boxes. An entry gives all its letters and the caret to the drawing, which does that.
     constexpr uint32_t slides_mark = 189;
-    const auto measure = stage.settings(files).text_width;
     int sliding = 0;
     for (const auto& change : open_register_console_changes) {
         if (change.offset != slides_mark || change.value == 0)
@@ -2261,10 +2260,11 @@ void check_form_on_screens(oa::AssetStore& files) {
         const char* entry = change.buffer == open_register_console_email ? "Email" : "Password";
         const std::string kept = stage.typed(entry);
         fill(entry, std::string(70, 'w'));
-        const std::string shown = stage.shown(entry);
+        const std::size_t letters = stage.typed(entry).size();
         const Widget& box = stage.at(entry);
-        OA_CHECK(!shown.empty() && measure(box.font.name.text.c_str(), shown) <= box.width);
-        OA_CHECK(entry != std::string_view("Email") || shown.size() < stage.typed(entry).size());
+        OA_CHECK(box.kind == oa::formats::gui::Kind::single_edit);
+        OA_CHECK(letters > 0 && stage.shown(entry).size() == letters);
+        OA_CHECK(stage.screens.caret_in(box) == letters);
         fill(entry, kept);
         ++sliding;
     }

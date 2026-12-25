@@ -870,13 +870,18 @@ void check_session(const std::filesystem::path& folder) {
     const shown::DialogueIcon forming{"BYMetaGameForming.Gaf", "BYMetaGameForming", 0};
     shown::DialogueIcon running = forming;
     running.frame = 3;
+    const auto named = [](const char* name, const shown::DialogueIcon& icon) {
+        return shown::DialogueRow{
+            .text = name, .before = icon, .words_from = 31, .picture_from = 4
+        };
+    };
     const std::vector<shown::DialogueRow> expected = {
-        {.text = "Pistols At Dawn", .before = forming},
-        {.text = "Last One Standing", .before = forming},
-        {.text = "Dawn Clash", .before = forming},
-        {.text = "Unit Trial", .before = forming},
-        {.text = "Balance Trial", .before = forming},
-        {.text = "Night War", .before = running},
+        named("Pistols At Dawn", forming),
+        named("Last One Standing", forming),
+        named("Dawn Clash", forming),
+        named("Unit Trial", forming),
+        named("Balance Trial", forming),
+        named("Night War", running),
     };
     OA_CHECK(window_rows(dialogue) == expected);
 
@@ -1269,7 +1274,9 @@ void check_news(const std::filesystem::path& folder) {
             (rows[at] == shown::DialogueRow{
                              .text = caption,
                              .colour = colour,
-                             .before = {"BYMetaGameForming.Gaf", "BYMetaGameForming", icon}
+                             .before = {"BYMetaGameForming.Gaf", "BYMetaGameForming", icon},
+                             .words_from = 31,
+                             .picture_from = 4
                          })
         );
         if (!forming)

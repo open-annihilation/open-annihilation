@@ -19,11 +19,11 @@ import tempfile
 TESTS = Path(__file__).resolve().parent
 META = TESTS.parents[1] / "ui/screens/by-meta/tests"
 sys.path.insert(0, str(META))
-from check_native_crusades import FLASH_ENDS, METAGAME, OPEN, PAGE_OK, WAIT, rest  # noqa: E402
+from check_native_crusades import FLASH_ENDS, METAGAME, NOTICE_OK, OPEN, PAGE_OK, WAIT, rest  # noqa: E402
 from battle_steps import check, key, ppm_pixel  # noqa: E402
 
 NAME = "native-kingdoms-warroom-crusades-markers"
-ENTER = [*OPEN, PAGE_OK, PAGE_OK, METAGAME, *WAIT, *WAIT, rest(300, 100)]
+ENTER = [*OPEN, NOTICE_OK, None, PAGE_OK, METAGAME, *WAIT, *WAIT, rest(300, 100)]
 TILDE = key(ord("~"), 53)
 
 

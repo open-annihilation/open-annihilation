@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -57,6 +58,9 @@ constexpr const char* kPage = "bywarplayerpagedialogue";
 constexpr const char* kMessage = "bypagemessagedialogue";
 constexpr const char* kMenu = "rc3line";
 constexpr const char* kProfile = "byviewprofiledialogue";
+
+/// The server the replay logs in to, over the gatherings.
+constexpr const char* kServer = "CorePrime (Alpha)";
 
 /// The cells of a person's row.
 enum PersonCell : std::size_t { chosen, locked, rank, name, latency, silenced, person_cells };
@@ -163,6 +167,9 @@ void check_arrival(Yard& yard) {
                        "<Entered Gathering: Great Hall> Kirenna: Welcome, traveller. "
                        "elsin: <Whispered> Meet me at the docks. Kirenna: The battle starts soon."
     );
+    // The first line takes three rows. The further ones are set in.
+    const Rows rows = yard.rows("ChatResults");
+    OA_CHECK(rows.size() > 3 && rows[1].starts_with("  BETA.") && rows[2].starts_with("  corner"));
     const auto& lines = yard.at("ChatResults").children;
     const auto line = [&](std::size_t from_end) -> const Widget& {
         return lines.at(lines.size() - 1 - from_end);
@@ -174,17 +181,21 @@ void check_arrival(Yard& yard) {
     OA_CHECK(coloured(line(1), {0x99, 0xe4, 0x59, 255}));
     OA_CHECK(lines[1].x == 49 && lines[1].y == 158 && lines[1].height == 17);
 
-    OA_CHECK(yard.rows("PeopleList") == (Rows{"elsin", "Kirenna", "oa_check"}));
-    const auto& people = yard.at("PeopleList").children;
-    OA_CHECK(people.size() == 3 * person_cells);
+    OA_CHECK(yard.rows("PeopleList") == (Rows{"No Battles", "elsin", "Kirenna", "oa_check"}));
+    const auto& cells = yard.at("PeopleList").children;
+    OA_CHECK(cells.size() == 4 * person_cells);
+    // The battles' line stands at the list's edge, in the letters of the chat.
+    OA_CHECK(cells[name].x == 432 && cells[name].y == 141 && cells[rank].frames.empty());
+    OA_CHECK(cells[name].font.name.text == "Times New Roman (100).gaf");
+    const auto people = std::span(cells).subspan(person_cells);
     OA_CHECK(people[rank].frames[0].frame == 3);
-    OA_CHECK(people[rank].x == 432 && people[rank].y == 144);
-    OA_CHECK(people[name].x == 446 && people[name].y == 141);
+    OA_CHECK(people[rank].x == 432 && people[rank].y == 161);
+    OA_CHECK(people[name].x == 446 && people[name].y == 158);
     OA_CHECK(people[latency].frames[0].sequence.text == "Latency_Icons");
     OA_CHECK(people[latency].frames[0].frame == 1);
-    OA_CHECK(people[latency].x == 562 && people[latency].y == 144);
+    OA_CHECK(people[latency].x == 562 && people[latency].y == 161);
     OA_CHECK(people[person_cells + rank].frames[0].frame == 9);
-    OA_CHECK(people[person_cells + rank].y == 161);
+    OA_CHECK(people[person_cells + rank].y == 178);
 }
 
 /// Typed lines, in any language, and the commands.
@@ -211,11 +222,12 @@ void check_typing(Yard& yard) {
     );
     yard.key(kEnter);
 
-    // A long line keeps 255 characters and shows its end, which the entry holds.
+    // A long line keeps 255 characters. The caret is in the entry at its end,
+    // though the lists had the pointer last.
     const std::string many(300, 'x');
     yard.screens.type(many);
-    const auto shown = yard.screens.shown_text(yard.at("ChatEntry"));
-    OA_CHECK(!shown.empty() && shown.size() < 255 && many.starts_with(shown));
+    OA_CHECK(yard.screens.shown_text(yard.at("ChatEntry")) == many.substr(0, 255));
+    OA_CHECK(yard.screens.caret_in(yard.at("ChatEntry")) == 255U);
     yard.key(kEnter);
     check_said(1, 11, 0, many.substr(0, 255).c_str());
 
@@ -229,10 +241,9 @@ void check_typing(Yard& yard) {
     OA_CHECK(yard.rows("ChatResults").back() == "<You whispered to ELSIN> on my way");
     OA_CHECK(coloured(yard.at("ChatResults").children.back(), {0x69, 0xb3, 0xd6, 255}));
     yard.say("+whisper nobody hello");
-    OA_CHECK(yard.on(kMessage));
+    // Nobody is answered, so the box has OK alone.
+    OA_CHECK(yard.on("ok"));
     OA_CHECK(yard.text("Message") == "User 'nobody' not found in this chat room.");
-    // Nobody is answered, so there is no Reply.
-    OA_CHECK(yard.at("Reply").width == 0 && yard.text("ReplyCaption").empty());
     yard.key(kEnter);
     OA_CHECK(yard.on(kConsole));
 
@@ -243,13 +254,13 @@ void check_typing(Yard& yard) {
 
     yard.say("+sortpeoplebyrank");
     OA_CHECK(yard.rows("ChatResults").back() == "<Sorting people list by Rank>");
-    OA_CHECK(yard.rows("PeopleList") == (Rows{"Kirenna", "oa_check", "elsin"}));
+    OA_CHECK(yard.rows("PeopleList") == (Rows{"No Battles", "Kirenna", "oa_check", "elsin"}));
     yard.say("+SortPeopleByTime");
     OA_CHECK(yard.rows("ChatResults").back() == "<Sorting people list by Time on>");
-    OA_CHECK(yard.rows("PeopleList") == (Rows{"oa_check", "Kirenna", "elsin"}));
+    OA_CHECK(yard.rows("PeopleList") == (Rows{"No Battles", "oa_check", "Kirenna", "elsin"}));
     yard.say("+sortpeoplebyname");
     OA_CHECK(yard.rows("ChatResults").back() == "<Sorting people list by Name>");
-    OA_CHECK(yard.rows("PeopleList") == (Rows{"elsin", "Kirenna", "oa_check"}));
+    OA_CHECK(yard.rows("PeopleList") == (Rows{"No Battles", "elsin", "Kirenna", "oa_check"}));
 }
 
 /// The menu on a person's row: profile, whisper lock and mute, each with its way back.
@@ -261,7 +272,10 @@ void check_person_menu(Yard& yard) {
                 found.push_back(w.texts.front().text.text);
         return found;
     };
-    const Point elsin = yard.row("PeopleList", 0);
+    // The battles' line has no menu.
+    yard.click(yard.row("PeopleList", 0), true);
+    OA_CHECK(yard.on(kConsole));
+    const Point elsin = yard.row("PeopleList", 1);
     yard.click(elsin, true);
     OA_CHECK(yard.on(kMenu));
     const Widget& menu = yard.screens.panels().back();
@@ -269,7 +283,7 @@ void check_person_menu(Yard& yard) {
     OA_CHECK(captions() == (Rows{"View Profile", "Whisper Lock", "Mute User"}));
     // The chosen person's row is shaded under the menu.
     const auto shade = [&](PersonCell cell) {
-        const Widget& w = yard.at("PeopleList").children.at(cell);
+        const Widget& w = yard.at("PeopleList").children.at(person_cells + cell);
         return w.fill_client == 1 && w.colour.kind == 3 ? w.colour.component[0] : -1;
     };
     OA_CHECK(shade(chosen) == 0x50 && shade(locked) == -1 && shade(silenced) == -1);
@@ -318,8 +332,20 @@ void check_person_menu(Yard& yard) {
 void check_page_by_name(Yard& yard) {
     yard.click("PageAction");
     OA_CHECK(yard.on(kPage));
+    // The boxes stand where the original's do.
+    const auto stands = [&](int32_t x, int32_t y) {
+        const Widget& box = yard.screens.panels().back();
+        return box.x == x && box.y == y;
+    };
+    OA_CHECK(stands(77, 119));
     OA_CHECK(yard.find("PageAll") == nullptr);
     OA_CHECK(yard.find("invisostatic") == nullptr);
+    // The line at the bottom tells what each entry is for.
+    for (const auto& [entry, tells] :
+         {std::pair{"Name", "Recipient of Message"}, {"Message", "Message to Send"}}) {
+        yard.screens.hover(yard.centre(entry).x, yard.centre(entry).y);
+        OA_CHECK(yard.text("HelpText") == tells);
+    }
     yard.screens.type("A name far too long");
     OA_CHECK(yard.typed("Name") == "A name far too ");
     for (int i = 0; i < 15; ++i)
@@ -351,6 +377,7 @@ void check_gatherings(Yard& yard) {
     OA_CHECK(yard.at("Gatherings").state == 1 && yard.at("People").state == 2);
     OA_CHECK(
         yard.rows("ChatRoomList") == (Rows{
+                                         kServer,
                                          "Halls of Darien",
                                          "Anvil",
                                          "20",
@@ -364,20 +391,21 @@ void check_gatherings(Yard& yard) {
                                      })
     );
     // The gathering the player is in has a lighter font.
+    // Five cells a row: the server's, the area's, then the gatherings'.
     const auto& cells = yard.at("ChatRoomList").children;
-    OA_CHECK(cells[4].font.name.text == "Times New Roman (100).gaf");
-    OA_CHECK(cells[2].font.name.text == "B_Times New Roman (100).gaf");
-    OA_CHECK(cells[3].x == 552 && cells[3].width == 22);
+    OA_CHECK(cells[15 + 3].font.name.text == "Times New Roman (100).gaf");
+    OA_CHECK(cells[10 + 3].font.name.text == "B_Times New Roman (100).gaf");
+    OA_CHECK(cells[10 + 4].x == 552 && cells[10 + 4].width == 22);
 
-    yard.click(yard.row("ChatRoomList", 3));
+    yard.click(yard.row("ChatRoomList", 4));
     OA_CHECK(yard.on("oa_by_gathering_password"));
     yard.key(kEscape);
     OA_CHECK(yard.on(kConsole));
-    yard.click(yard.row("ChatRoomList", 2));
+    yard.click(yard.row("ChatRoomList", 3));
     OA_CHECK(sent_count(ReplayRequest::switch_room) == 0);
 
     // One that turns the player away brings them back to the last.
-    yard.click(yard.row("ChatRoomList", 4));
+    yard.click(yard.row("ChatRoomList", 5));
     yard.step();
     OA_CHECK(
         yard.text("Message") == "Failed to enter Gathering.\nReturning to Previous Gathering."
@@ -388,12 +416,12 @@ void check_gatherings(Yard& yard) {
     OA_CHECK(yard.text("Message") == "Page from Kirenna: will you join us?");
     yard.click("Ok");
     OA_CHECK(yard.on(kConsole) && yard.text("GatheringName") == "War Room: great hall");
-    OA_CHECK(yard.rows("ChatRoomList")[4] == "3");
+    OA_CHECK(yard.rows("ChatRoomList")[5] == "3");
 
-    yard.click(yard.row("ChatRoomList", 5));
-    yard.step();
-    OA_CHECK(yard.rows("ChatRoomList").size() == 12);
     yard.click(yard.row("ChatRoomList", 6));
+    yard.step();
+    OA_CHECK(yard.rows("ChatRoomList").size() == 13);
+    yard.click(yard.row("ChatRoomList", 7));
     const ReplaySent moved = last_sent(ReplayRequest::switch_room);
     OA_CHECK(moved.area_id == 2 && moved.room_id == 21);
     OA_CHECK(moved.old_area_id == 1 && moved.old_room_id == 11);
@@ -404,10 +432,10 @@ void check_gatherings(Yard& yard) {
     OA_CHECK(lines.back() == "elsin: There you are.");
     OA_CHECK(
         yard.rows("ChatRoomList") ==
-        (Rows{"Halls of Darien", "Tournament Halls", "Veruna Docks", "2"})
+        (Rows{kServer, "Halls of Darien", "Tournament Halls", "Veruna Docks", "2"})
     );
     yard.click("People");
-    OA_CHECK(yard.rows("PeopleList") == (Rows{"elsin", "oa_check"}));
+    OA_CHECK(yard.rows("PeopleList") == (Rows{"No Battles", "elsin", "oa_check"}));
     yard.say("Here I am");
     check_said(2, 21, 0, "Here I am");
 }
@@ -479,6 +507,9 @@ void check_every_control(Yard& yard) {
     OA_CHECK(yard.at("Battles").state == 1 && yard.at("People").state == 2);
     yard.click("BattleAction");
     OA_CHECK(yard.on("bybattlehostdialogue"));
+    OA_CHECK(yard.screens.panels().back().x == 77 && yard.screens.panels().back().y == 68);
+    // All four kinds of battle show at once.
+    OA_CHECK(yard.at("GameType").item_count == 4 && yard.at("GameType").last_row == 3);
     // The box for Creon has a picture for each of its states, and is ticked.
     OA_CHECK(yard.at("Creon_CB").frames.size() == 5 && yard.at("Creon_CB").state == 4);
     yard.key(kEscape);
@@ -488,14 +519,14 @@ void check_every_control(Yard& yard) {
     OA_CHECK(help("PageAction") == "Page a Player");
 
     // A double click opens a person's profile. After a click, letters still go to the chat.
-    yard.click(yard.row("PeopleList", 0));
+    yard.click(yard.row("PeopleList", 1));
     OA_CHECK(yard.on(kConsole));
-    yard.click(yard.row("PeopleList", 0));
+    yard.click(yard.row("PeopleList", 1));
     OA_CHECK(yard.on(kProfile));
     yard.key(kEscape);
-    yard.click(yard.row("PeopleList", 1));
+    yard.click(yard.row("PeopleList", 2));
     yard.screens.type("a");
-    yard.click(yard.row("PeopleList", 0));
+    yard.click(yard.row("PeopleList", 1));
     yard.key('b');
     OA_CHECK(yard.typed("ChatEntry") == "ab");
 
@@ -660,9 +691,8 @@ void check_reports(oa::AssetStore& store) {
     stage.step(1);
     OA_CHECK(stage.find("GatheringName") != nullptr && stage.text("GatheringName") == "War Room");
     stage.step(1);
-    OA_CHECK(stage.on(kMessage) && stage.text("Message") == "The yard closes at noon.");
-    // It is no page, so it has no reply.
-    OA_CHECK(stage.at("Reply").width == 0);
+    // It is no page, so the box has OK alone.
+    OA_CHECK(stage.on("ok") && stage.text("Message") == "The yard closes at noon.");
     stage.key(kEnter);
     OA_CHECK(stage.on(kConsole));
 
@@ -696,7 +726,8 @@ void check_reports(oa::AssetStore& store) {
     console.room_entered(0);
     stage.step(1);
     OA_CHECK(
-        stage.text("GatheringName") == "War Room: anvil" && stage.rows("PeopleList") == Rows{"me"}
+        stage.text("GatheringName") == "War Room: anvil" &&
+        stage.rows("PeopleList") == (Rows{"2 Battles", "me"})
     );
     stage.step(1);
     OA_CHECK(!stage.changed);
@@ -757,36 +788,43 @@ void check_reports(oa::AssetStore& store) {
     member(5, "Abel", 9);
     // Equal ranks stay in the order they came.
     stage.say("+sortpeoplebyrank");
-    OA_CHECK(stage.rows("PeopleList") == (Rows{"Kirenna", "Abel"}));
+    OA_CHECK(stage.rows("PeopleList") == (Rows{"2 Battles", "Kirenna", "Abel"}));
     stage.say("+sortpeoplebyname");
-    OA_CHECK(stage.rows("PeopleList") == (Rows{"Abel", "Kirenna"}));
+    OA_CHECK(stage.rows("PeopleList") == (Rows{"2 Battles", "Abel", "Kirenna"}));
     OA_CHECK(!front.holds(kMenu) && front.holds(kConsole));
-    stage.click(stage.row("PeopleList", 1), true);
+    stage.click(stage.row("PeopleList", 2), true);
     OA_CHECK(front.holds(kMenu));
     console.room_member(true, 5, "Abel", 1, 9, 1, "A");
     stage.step(1);
     OA_CHECK(stage.on(kMenu));
     console.room_member(true, 7, "Kirenna", 1, 9, 1, "A");
     stage.step(1);
-    OA_CHECK(stage.on(kConsole) && stage.rows("PeopleList").empty());
+    OA_CHECK(stage.on(kConsole) && stage.rows("PeopleList") == Rows{"2 Battles"});
+    // The line follows the battles.
+    battle.change = 1;
+    battles.on_listed(battle);
+    stage.step(1);
+    OA_CHECK(stage.rows("PeopleList") == Rows{"1 Battle"});
 
-    // Fifteen people are three more than the list shows: the wheel, the buttons and the thumb.
+    // Fifteen people and the battles' line are four more than the list shows: the wheel, the
+    // buttons and the thumb.
     for (uint32_t id = 10; id < 25; ++id)
         member(id, "Player " + std::to_string(id), 1);
     const auto first = [&] { return stage.rows("PeopleList").front(); };
-    OA_CHECK(first() == "Player 10" && stage.rows("PeopleList").size() == 12);
+    OA_CHECK(first() == "1 Battle" && stage.rows("PeopleList").size() == 12);
     OA_CHECK(stage.screens.wheel(480, 200, 2));
-    OA_CHECK(first() == "Player 12");
+    OA_CHECK(first() == "Player 11");
     const Point down{587, 338};
     stage.click(down);
-    OA_CHECK(first() == "Player 13");
-    stage.click({587, 151});
     OA_CHECK(first() == "Player 12");
+    stage.click({587, 151});
+    OA_CHECK(first() == "Player 11");
     // The few lines of the chat leave its own slider idle.
     OA_CHECK(stage.at("decbutton").x < 400 && stage.at("decbutton").state == 0);
     // A name wider than its room is cut.
     member(9, "A name that no row of this list has the room to show", 1);
     OA_CHECK(stage.screens.wheel(480, 200, -100));
+    OA_CHECK(stage.screens.wheel(480, 200, 1));
     OA_CHECK(first().size() > 5 && first().size() < 40 && first().starts_with("A name"));
     member(7, "Kirenna", 1);
 
@@ -815,7 +853,110 @@ void check_reports(oa::AssetStore& store) {
     OA_CHECK(stage.on("byupdateconsole") && !console.is_open());
     console.open(table, record, profiles, battles, gatherings, houses);
     stage.step(1);
-    OA_CHECK(stage.on(kConsole) && stage.rows("PeopleList").empty());
+    OA_CHECK(stage.on(kConsole) && stage.rows("PeopleList") == Rows{"No Battles"});
+}
+
+/// The rows of the gathering list: the server's name over them, the arrows of the areas, and
+/// the shades of the player's own gathering and of the one whose menu is open.
+void check_gathering_rows(oa::AssetStore& store) {
+    Service service;
+    WarConsole console;
+    ProfileDialogues profiles;
+    Gatherings gatherings;
+    BattleDialogues battles;
+    HouseDialogues houses;
+    Stage stage(store, console, [&](uint32_t now) { console.pump(now); });
+    oa::boneyards::SessionRecord record{};
+    record.user_id = 1;
+    auto table = service.table();
+    table.current_server = [](void*) { return "CorePrime (Alpha)"; };
+    const auto calls = [&] { return std::exchange(service.calls, {}); };
+    console.open(table, record, profiles, battles, gatherings, houses);
+    console.area_listed(1, "Halls");
+    console.area_listed(2, "Docks");
+    console.room_listed(false, {1, 11, "Great Hall", 2}, false);
+    console.room_listed(false, {1, 12, "Anvil", 3}, true);
+    console.room_entered(0);
+    stage.step(1);
+    stage.click("Gatherings");
+    OA_CHECK(
+        stage.rows("ChatRoomList") ==
+        (Rows{"CorePrime (Alpha)", "Halls", "Anvil", "0", "Great Hall", "2", "Docks"})
+    );
+
+    enum RoomCell : std::size_t { menu_open, own, arrow, words, people, room_cells };
+
+    const std::size_t cells = stage.at("ChatRoomList").children.size();
+    OA_CHECK(cells == 5 * room_cells);
+    if (cells != 5 * room_cells)
+        return;
+    const auto cell = [&](std::size_t row, RoomCell which) -> const Widget& {
+        return stage.at("ChatRoomList").children.at(row * room_cells + which);
+    };
+    const Widget& list = stage.at("ChatRoomList");
+    OA_CHECK(cell(0, words).x == list.x + 3 && cell(0, arrow).frames.empty());
+    OA_CHECK(cell(0, words).font.name.text == "Times New Roman (100).gaf");
+    const auto picture = [&](std::size_t row) {
+        const Widget& w = cell(row, arrow);
+        return w.frames.empty() ? std::string{} : w.frames[0].sequence.text;
+    };
+    OA_CHECK(picture(1) == "Icon_Arrow_Down" && picture(4) == "Icon_Arrow_Up");
+    OA_CHECK(picture(2).empty() && picture(3).empty());
+    OA_CHECK(cell(1, words).x == list.x + 14 && cell(2, words).x == list.x + 17);
+    const auto shade = [&](std::size_t row, RoomCell which) {
+        const Widget& w = cell(row, which);
+        return w.colour.kind == 3 ? w.colour.component[0] : -1;
+    };
+    OA_CHECK(shade(2, own) == 0xbe && shade(3, own) == -1 && shade(1, own) == -1);
+    stage.click(stage.row("ChatRoomList", 3), true);
+    OA_CHECK(stage.on(kMenu) && shade(3, menu_open) == 0x50 && shade(2, menu_open) == -1);
+    stage.key(kEscape);
+    OA_CHECK(shade(3, menu_open) == -1);
+    // A line over the gatherings has no menu and is no way in.
+    (void)calls();
+    stage.click(stage.row("ChatRoomList", 0), true);
+    stage.click(stage.row("ChatRoomList", 0));
+    OA_CHECK(stage.on(kConsole) && calls().empty());
+}
+
+/// A gathering that turns the player away: the last one is asked for a frame after the answer,
+/// because the client forgets a request made while it hands the answer over.
+void check_turned_away(oa::AssetStore& store) {
+    Service service;
+    WarConsole console;
+    ProfileDialogues profiles;
+    Gatherings gatherings;
+    BattleDialogues battles;
+    HouseDialogues houses;
+    Stage stage(store, console, [&](uint32_t now) { console.pump(now); });
+    oa::boneyards::SessionRecord record{};
+    record.user_id = 1;
+    const auto calls = [&] { return std::exchange(service.calls, {}); };
+    console.open(service.table(), record, profiles, battles, gatherings, houses);
+    console.area_listed(1, "Halls");
+    console.room_listed(false, {1, 11, "Great Hall", 2}, false);
+    console.room_listed(false, {1, 12, "Anvil", 3}, true);
+    console.room_entered(0);
+    stage.step(1);
+    stage.click("Gatherings");
+    (void)calls();
+    stage.click(stage.row("ChatRoomList", 2));
+    OA_CHECK(calls() == Rows{"switch 1 11 from 1 12 Great Hall"});
+    console.room_entered(1);
+    OA_CHECK(calls().empty());
+    stage.step(1);
+    OA_CHECK(calls() == Rows{"join 1 12 Anvil"});
+    console.room_entered(0);
+    stage.step(1);
+    OA_CHECK(
+        stage.on("ok") &&
+        stage.text("Message") == "Failed to enter Gathering.\nReturning to Previous Gathering."
+    );
+    // The console behind the box shows the gathering entered again.
+    OA_CHECK(stage.text("GatheringName") == "War Room: anvil");
+    OA_CHECK(stage.rows("ChatResults").back() == "<Entered Gathering: Anvil>");
+    stage.key(kEnter);
+    OA_CHECK(stage.on(kConsole));
 }
 
 /// The button at the bottom right leads to Quick Play in the War Room and to
@@ -1241,13 +1382,13 @@ struct Crusade {
     /// that two presses in a row are never a double click.
     void press_room(int32_t row) {
         stage.click("People");
-        stage.click(stage.row("PeopleList", 1));
+        stage.click(stage.row("PeopleList", 2));
         stage.click("Gatherings");
         stage.click(stage.row("ChatRoomList", row));
     }
 
     /// Opens the menu of Kirenna, who comes first in the list.
-    void open_menu() { stage.click(stage.row("PeopleList", 0), true); }
+    void open_menu() { stage.click(stage.row("PeopleList", 1), true); }
 };
 
 /// The menu of a person offers an invitation where the recorded cases do.
@@ -1593,6 +1734,8 @@ int main() {
     check_damaged(folder);
     check_installed_words(store);
     check_reports(store);
+    check_gathering_rows(store);
+    check_turned_away(store);
     check_houses_button(store);
     check_found_crusader(store);
     check_invitation_menus(store);

@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_war {
 
@@ -40,5 +41,16 @@ struct ChatLine {
 /// @param privileged true for a member of the staff
 /// @return the line
 [[nodiscard]] ChatLine spoken_line(std::string_view name, std::string_view text, bool privileged);
+
+/// What the further rows of a line that does not fit in one begin with.
+inline constexpr std::string_view kHangingSpaces = "  ";
+
+/// Breaks the server's name into the rows over the gatherings, of 22 letters each.
+///
+/// A row ends before a space, a slash or a full stop, or in a longer word.
+///
+/// @param name the server's name
+/// @return the rows; none for an empty name
+[[nodiscard]] std::vector<std::string> server_rows(std::string_view name);
 
 } // namespace oa::boneyards::kingdoms_ui_screens_by_war

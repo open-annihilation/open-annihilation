@@ -108,14 +108,9 @@ constexpr std::string_view kRightPage = "HTML_RIGHT";
 constexpr std::string_view kPageSlider = "HTMLSlider";
 constexpr profiles::PageView kPageView{kLeftPage, kRightPage, 301, 239};
 
-constexpr std::string_view kArrows = "BYIconsNonPlayer.Gaf";
-constexpr std::string_view kOpenArrow = "Icon_Arrow_Down";
-constexpr std::string_view kClosedArrow = "Icon_Arrow_Up";
 constexpr std::string_view kCategoryFont = "B_Times New Roman (100B).gaf";
 constexpr std::string_view kHeadlineFont = "B_Times New Roman (100).gaf";
 constexpr std::string_view kChosenFont = "Times New Roman (100).gaf";
-/// Where a row's words begin.
-constexpr int32_t kWordsColumn = 17;
 /// The shade of the headline chosen.
 constexpr oa::formats::gui::Colour kChosenShade{3, {190, 175, 90, 100}};
 
@@ -246,13 +241,10 @@ struct ContentsConsole::State {
     std::vector<screens::ContentsRow> places{};
     std::vector<shown::DialogueRow> rows{};
     int32_t chosen{-1};
-    bool shaded{}; ///< the player has chosen a headline since the console opened
     shown::DialogueList list{
         .control = kList,
         .shape = shown::DialogueRows::pictured,
         .selected = -1,
-        .words_from = kWordsColumn,
-        .picture_from = 0,
     };
     bool page_changed{}, look_changed{};
 
@@ -434,14 +426,14 @@ struct ContentsConsole::State {
             if (places[i].is_category) {
                 row.text = category.name;
                 row.font = kCategoryFont;
-                row.before = {kArrows, category.expanded ? kOpenArrow : kClosedArrow, 0};
+                row.before = tree_arrow(category.expanded);
             } else {
                 row.text = category.headlines[places[i].headline].title;
                 row.font = static_cast<int32_t>(i) == chosen ? kChosenFont : kHeadlineFont;
             }
         }
         list.rows = rows;
-        list.selected = shaded ? chosen : -1;
+        list.selected = chosen;
         ++list.revision;
     }
 
@@ -451,7 +443,6 @@ struct ContentsConsole::State {
         if (about == nullptr)
             return;
         chosen = row;
-        shaded = true;
         page_headline = about->title;
         show_rows();
         open_page(about->locator);
@@ -672,7 +663,6 @@ struct ContentsConsole::State {
         sought.clear();
         passed_over = 0;
         chosen = -1;
-        shaded = false;
         contents = std::make_unique<screens::Contents>();
         places.clear();
         show_rows();

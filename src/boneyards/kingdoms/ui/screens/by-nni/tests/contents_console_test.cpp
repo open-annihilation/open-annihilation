@@ -447,12 +447,12 @@ void test_arrivals(const fs::path& scratch) {
     const auto waiting = desk.page();
     OA_CHECK(std::ranges::count(waiting, waiting.front()) != std::ssize(waiting));
 
-    // The list opens on its first headline, which is not marked as chosen yet.
+    // The list opens on its first headline, whose row is lit from the start.
     desk.arrive(0);
     desk.draw();
     OA_CHECK(desk.console.list_shown() == base + kNewsList);
     OA_CHECK((desk.rows() == Rows{"Part 0", "Line 01", "Line 02", "Part 1"}));
-    OA_CHECK(desk.selected() == -1 && desk.asked.back() == base + "/01.htm");
+    OA_CHECK(desk.selected() == 1 && desk.asked.back() == base + "/01.htm");
 
     // The second page is chosen before the first has come.
     desk.console.choose(desk.panel, "List", 2);

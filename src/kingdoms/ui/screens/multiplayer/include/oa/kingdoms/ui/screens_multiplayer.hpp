@@ -256,9 +256,8 @@ class Screens {
     [[nodiscard]] std::string_view notice() const;
     /// Tells whether the War Room is showing, under a dialogue or not.
     [[nodiscard]] bool in_war_room() const;
-    /// Returns the text an entry shows: asterisks where the War Room's
-    /// dialogue hides what is typed, and the part around the caret when a
-    /// dialogue's text is longer than an entry of one line.
+    /// Returns the text of an entry as it shows: asterisks where the War
+    /// Room's dialogue hides what is typed.
     /// @param entry an entry of the active panel
     [[nodiscard]] std::string shown_text(const formats::gui::Widget& entry) const;
     /// Tells where the next letter goes in an entry, for its caret.

@@ -97,8 +97,13 @@ bool fill_people_list(Runtime& runtime) {
     const auto as_written = [](const std::string& text) { return text; };
     // This narrower list has room for names alone. Wrap an unusually wide name
     // instead of cutting it to make room for the War Room's two icons.
+    std::vector<multiplayer::DialogueRow> rows;
+    for (const auto& person : people->rows)
+        if (!person.heading)
+            rows.push_back({.text = person.text, .font = person.font});
     auto names = *people;
     names.shape = multiplayer::DialogueRows::wrapped;
+    names.rows = rows;
     multiplayer::fill_list(root, place, names, as_written, runtime.session);
     runtime.people_shown = people->revision;
     return true;
