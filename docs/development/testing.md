@@ -1205,15 +1205,15 @@ well. These are the pinned counts, at `640x480` and, where it differs, at
 | `land-units-shadows` | 1,613 | 135 | 10,707 / 11,704 | 59 / 64 | 0 |
 | `sea-ships-wakes` | 809 / 1,847 | 78 / 233 | 0 / 437 | 0 | 0 |
 | `fog-of-war-edge` | 927 | 89 | 3,803 / 12,331 | 0 / 62 | 0 |
-| `explosion-burning-wreck` | 1,678 | 195 | 3,556 / 9,492 | 0 / 63 | 0 |
+| `explosion-burning-wreck` | 932 | 93 | 3,556 / 9,492 | 0 / 63 | 0 |
 | `unit-under-construction` | 958 | 145 | 9,851 / 11,119 | 53 / 63 | 1 |
 | `selected-group-markers` | 1,672 | 173 | 10,915 / 12,685 | 67 / 96 | 300 |
 | `dark-map-light` | 1,146 | 103 | 114 | 0 | 0 |
 | `burning-feature` | 669 | 72 | 9,133 / 10,339 | 74 / 75 | 0 |
 
 At `640x480` the mesh pixels of `land-units-shadows` (0.76%),
-`explosion-burning-wreck` (0.79%), `selected-group-markers` (0.79%) and
-`dark-map-light` (0.54%) are over the 0.5%; the other scenes, and every
+`selected-group-markers` (0.79%) and `dark-map-light` (0.54%) are over the
+0.5%; the other scenes, and every
 scene at `1280x1024`, are within it. Every seam count above is over its
 limit of none, and so is every blended count but that of
 `sea-ships-wakes` at `640x480`. The line pixels lie within a pixel of

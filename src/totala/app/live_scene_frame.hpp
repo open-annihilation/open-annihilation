@@ -10,6 +10,7 @@
 
 #include "oa/core/world.h"
 #include "oa/present/model/model_draw.hpp"
+#include "oa/present/scene/render_profile.hpp"
 
 namespace oa::app {
 
@@ -33,6 +34,18 @@ inline void name_planned_frame(
     inputs.planned_shadows = (renderer.graphics_flags & oa::present::model::graphics_shadows) != 0;
     inputs.policy = renderer.policy;
     inputs.moving_pieces_once_built = renderer.moving_pieces_once_built;
+}
+
+/// Gives the live scene the ground and the drawing rules of the game played,
+/// so that the turned view mixes and colours pictures as the unturned one does.
+///
+/// @param[in,out] inputs the scene's inputs, which borrow the profile
+/// @param profile the game's rules
+inline void name_game_rules(
+    renderer_live_scene::Inputs& inputs, const oa::present::GameRenderProfile& profile
+) {
+    inputs.terrain = profile.terrain;
+    inputs.profile = &profile;
 }
 
 } // namespace oa::app

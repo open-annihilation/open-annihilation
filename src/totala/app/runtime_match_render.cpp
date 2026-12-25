@@ -28,7 +28,6 @@
 #include "renderer_live_frame.hpp"
 #include "renderer_live_scene.hpp"
 #include "root_prefix_model_plan.hpp"
-#include "renderer_weapon_style.hpp"
 #include "ta_render_profile.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 #include "oa/base/float_precision.hpp"
@@ -3495,27 +3494,6 @@ bool Runtime::draw_match_surface() {
     // as draw_explosions culls the record and the game places them, so an
     // odd height does not lift them a row; the layers' items are raised to
     // the nearest pixel.
-    // Resolve only the installed EMG impact art; unrelated explosions keep their presentation.
-    std::vector<const oa::formats::gaf::Sequence*> emg_impacts;
-    if (full_presentation() || live_renderer_active()) {
-        for (uint32_t index = 0; index < oa::world_weapon_def_count(&world_record); ++index) {
-            const oa::WeaponDef* definition =
-                oa::world_weapon_def(&world_record, oa::oa_ref_from_index(index));
-            if (definition == nullptr || !renderer_weapon_style::is_emg(*definition))
-                continue;
-            oa::Projectile reference{};
-            reference.def = oa::oa_ref_from_index(index);
-            const auto* weapon = match_->projectile_weapon(reference);
-            if (weapon == nullptr)
-                continue;
-            const auto* sequence = explosion_sequence(weapon->explosion_gaf, weapon->explosion_art);
-            if (sequence &&
-                std::find(emg_impacts.begin(), emg_impacts.end(), sequence) == emg_impacts.end())
-                emg_impacts.push_back(sequence);
-        }
-    }
-    const auto* light_smoke = gaf_sequence(match_fx_, "smoke 1");
-    const auto* dark_smoke = gaf_sequence(match_fx_, "smoke 2");
     auto effect_lift = HeightLift::nearest;
     bool explosion_pass = false;
     uint16_t effect_layer = 0;
@@ -3543,8 +3521,6 @@ bool Runtime::draw_match_surface() {
         if (shows_off_map(draw_list, shown_words, live_renderer_active()))
             return;
         const auto place = place_world_point(scene_view, shown_words, effect_lift);
-        oa::present::effects::EffectStyle style_row;
-        bool styled = false;
         oa::present::effects::EffectItem effect;
         effect.place = {place.x, place.y};
         effect.world = scene_position(shown_position);
@@ -3594,36 +3570,8 @@ bool Runtime::draw_match_surface() {
         // through its alpha table; an explosion's picture is copied.
         effect.half = !explosion_pass;
         effect.ends_with_map = true;
-        if (!flash && emg_impact_at(item.position) &&
-            std::find(emg_impacts.begin(), emg_impacts.end(), item.sequence) != emg_impacts.end()) {
-            constexpr float impact_scale = 0.6F;
-            constexpr float impact_opacity = 0.72F;
-            const float age =
-                float(item.frame) / std::max<std::size_t>(1, item.sequence->frames.size() - 1);
-            style_row.scale = impact_scale;
-            style_row.opacity = impact_opacity * (1.0F - 0.65F * age);
-            style_row.soft = true;
-            styled = true;
-        }
-        if ((full_presentation() || live_renderer_active()) && !flash &&
-            (item.sequence == light_smoke || item.sequence == dark_smoke)) {
-            style_row.soft = true;
-            if (emg_smoke_at(item.position)) {
-                // Sustained rapid-fire hits keep a readable target silhouette through local
-                // smoke: the puff's half mix, fainter still.
-                constexpr float smoke_opacity = 0.7F;
-                style_row.opacity = smoke_opacity;
-            }
-            styled = true;
-        }
-        if (styled)
-            effect.style = 0;
-        const oa::present::effects::EffectStyle styles[]{style_row};
         const oa::present::effects::EffectItem items[]{effect};
-        const std::span<const oa::present::effects::EffectStyle> style_span =
-            styled ? std::span<const oa::present::effects::EffectStyle>{styles}
-                   : std::span<const oa::present::effects::EffectStyle>{};
-        const oa::present::effects::EffectTables tables{match_palette_.data(), false, style_span};
+        const oa::present::effects::EffectTables tables{match_palette_.data(), false, {}};
         oa::present::effects::dispatch_effects(draw_list, items, tables);
     };
     const auto visit = [](void* context, const oa::sim::effect_particles::ParticleDraw& item) {

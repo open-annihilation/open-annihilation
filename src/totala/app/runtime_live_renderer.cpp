@@ -1277,7 +1277,7 @@ bool Runtime::render_live_match_surface() {
             inputs.palette = &palette;
             inputs.gray_table = terrain_colours.gray;
             inputs.shade_table = picture_colours(oa::present::PictureUse::unit).shade;
-            inputs.terrain = render_profile().terrain;
+            name_game_rules(inputs, render_profile());
             name_planned_frame(inputs, models.draws, models.renderer);
             inputs.policy = render_profile().model;
             inputs.detail_scale = zoom;

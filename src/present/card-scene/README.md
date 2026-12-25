@@ -38,6 +38,12 @@ stages. A caller that needs only a header links
 `oa-present-card-scene-includes`.
 
 The terrain stage (`terrain_stage.cpp`, `oa/present/card_scene/full_terrain.hpp`) draws the quads of an atlas built from a `scene::TerrainSource`. `app-full-terrain` checks it.
+A wreck, a heap or another 3D feature on dry ground is drawn from above as the
+picture its game makes of it, smoothed from one twice the size
+(`Emitter::scenery_image`), so that a heap's small faces look as they do in
+Software. Its faces are drawn under a graphics pack, in the water, in a turned
+view and with Enhanced anti-aliasing. `test_scenery_image` checks it.
+
 `MaterialsStage` answers for a face's texture name, a sprite's
 `scene::PictureName` and the terrain source's name. A game that names none
 draws its own pictures, as does a frame with no pack installed. Total

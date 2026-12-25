@@ -8,6 +8,8 @@
 #include "oa/app/runtime.hpp"
 
 #include "engine_settings_state.hpp"
+#include "match_models.hpp"
+#include "renderer_weapon_style.hpp"
 #include "oa/app/app.hpp"
 #include "oa/app/shell/live_picture.hpp"
 #include "oa/base/fnv1a.hpp"
@@ -134,6 +136,33 @@ int Runtime::check_turned_frame() {
     require(picked >= 3, "the picture's points show no ground");
     if (!options_.snapshot.empty())
         write_ppm(options_.snapshot / "turned-frame.ppm", match_world_cpu_);
+
+    // The armies fight. A machine gun's shots, their hits and the smoke are
+    // the game's own pictures at their own size, as Software shows them.
+    constexpr int fight_ticks = 600;
+    constexpr int frames_wanted = 12;
+    int frames_of_shots = 0;
+    for (int tick = 0; tick < fight_ticks && frames_of_shots < frames_wanted; ++tick) {
+        step_match_simulation();
+        require(match_->fault() == nullptr, "the battle raised a simulation fault");
+        const auto shots = match_->projectiles();
+        const auto rapid = std::find_if(shots.begin(), shots.end(), [&](const Projectile& shot) {
+            const WeaponDef* weapon = world_weapon_def(&match_->state(), shot.def);
+            return weapon != nullptr && renderer_weapon_style::is_emg(*weapon);
+        });
+        if (rapid == shots.end())
+            continue;
+        center_camera_on_unit(commander);
+        render_match_surface();
+        require(live_renderer_active() && !live_renderer_failed(), "the battle was not drawn");
+        ++frames_of_shots;
+        for (const SpriteDraw& sprite : match_models().draws.sprites)
+            require(
+                sprite.effect_scale == 1.0F && sprite.effect_opacity == 1.0F && !sprite.soft_effect,
+                "a picture of the game's was shrunk, faded or blurred"
+            );
+    }
+    require(frames_of_shots == frames_wanted, "the armies fired no machine guns");
     return 0;
 }
 

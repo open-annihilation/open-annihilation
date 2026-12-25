@@ -85,7 +85,6 @@ struct Runtime::MatchEffects {
     std::vector<WreckIdentity> wreck_identity;
     std::vector<Source> sources;
     renderer_effect_events::Log events;
-    std::vector<renderer_effect_events::Event> emg_impacts;
     /// The water's fetch and foam grids, sampled from the map the first
     /// time the Full tier draws the water (water_surface).
     renderer_water::SurfaceCache water;
@@ -177,7 +176,6 @@ void Runtime::observe_match_effect_tick() noexcept try {
         renderer_effect_sources::observe(state.timeline, tick, match_->wrecks().size());
     if (reset) {
         state.pulses.clear();
-        state.emg_impacts.clear();
         state.flights.clear();
         state.wreck_identity.clear();
     }
@@ -189,9 +187,6 @@ void Runtime::observe_match_effect_tick() noexcept try {
                                   ? impact_sprite_retention_ticks
                                   : pulse.duration;
         return renderer_effect_sources::fade(pulse.birth, tick, duration) == 0;
-    });
-    std::erase_if(state.emg_impacts, [tick](const renderer_effect_events::Event& event) {
-        return event.tick > tick || tick - event.tick >= impact_sprite_retention_ticks;
     });
     const auto shots = match_->projectiles();
     std::vector<Flight> flights;
@@ -248,10 +243,6 @@ void Runtime::observe_match_effect_tick() noexcept try {
             }
         }
         if (event.emg && event.impact) {
-            constexpr std::size_t maximum_retained_impacts = 1024;
-            if (state.emg_impacts.size() == maximum_retained_impacts)
-                state.emg_impacts.erase(state.emg_impacts.begin());
-            state.emg_impacts.push_back(event);
             // A lit EMG impact nearby takes this one into its light and
             // starts again.
             bool merged = false;
@@ -361,47 +352,6 @@ renderer_effect_events::Capture Runtime::capture_match_effect_events() noexcept 
         [](void* context, const sim::match_runtime::EventHooks* hooks) noexcept {
             const auto& runtime = *static_cast<Runtime*>(context);
             return runtime.match_ && &runtime.match_->event_hooks == hooks;
-        }
-    );
-}
-
-bool Runtime::emg_impact_at(const oa::FixedVec3& point) const noexcept {
-    if (!match_ || !match_effects_ || match_effects_->match != match_.get())
-        return false;
-    const uint32_t tick = match_->simulation().tick;
-    constexpr int64_t contact_tolerance = 6 * 65536;
-    return std::any_of(
-        match_effects_->emg_impacts.begin(),
-        match_effects_->emg_impacts.end(),
-        [&](const renderer_effect_events::Event& event) {
-            return event.tick <= tick && tick - event.tick < impact_sprite_retention_ticks &&
-                   std::abs(static_cast<int64_t>(event.position.x) - point.x) <=
-                       contact_tolerance &&
-                   std::abs(static_cast<int64_t>(event.position.y) - point.y) <=
-                       contact_tolerance &&
-                   std::abs(static_cast<int64_t>(event.position.z) - point.z) <= contact_tolerance;
-        }
-    );
-}
-
-bool Runtime::emg_smoke_at(const oa::FixedVec3& point) const noexcept {
-    if (!match_ || !match_effects_ || match_effects_->match != match_.get())
-        return false;
-    const uint32_t tick = match_->simulation().tick;
-    constexpr int64_t smoke_radius = 24 * 65536;
-    constexpr int64_t smoke_height = 64 * 65536;
-    constexpr int64_t ground_tolerance = 8 * 65536;
-    return std::any_of(
-        match_effects_->emg_impacts.begin(),
-        match_effects_->emg_impacts.end(),
-        [&](const renderer_effect_events::Event& event) {
-            const int64_t dx = int64_t{point.x} - event.position.x;
-            const int64_t dz = int64_t{point.z} - event.position.z;
-            const int64_t height = int64_t{point.y} - event.position.y;
-            return event.tick <= tick && tick - event.tick < impact_sprite_retention_ticks &&
-                   std::abs(dx) <= smoke_radius && std::abs(dz) <= smoke_radius &&
-                   dx * dx + dz * dz <= smoke_radius * smoke_radius &&
-                   height >= -ground_tolerance && height <= smoke_height;
         }
     );
 }

@@ -11760,12 +11760,6 @@ class Runtime final : public menu::Host,
     /// Gives the strengths the water effects are drawn at in this match.
     /// @return the Graphics settings' sliders; none on a lava sea
     renderer_water::Levels water_levels();
-    /// Match a visible impact sprite to a recent EMG hit, independent of merged light centres.
-    /// @param point canonical world location in fixed-point units
-    /// @return true within six world pixels of an EMG hit in the last game second
-    bool emg_impact_at(const oa::FixedVec3& point) const noexcept;
-    /// True for smoke in the short column immediately above a recent EMG hit.
-    bool emg_smoke_at(const oa::FixedVec3& point) const noexcept;
     /// Clears transient presentation history when changing or seeking a match.
     void reset_match_effect_sources();
     /// Reports whether a collected source has an enabled visual contribution.

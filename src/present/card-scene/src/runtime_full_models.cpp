@@ -208,7 +208,7 @@ constexpr uint64_t white_frame_number_mark = uint64_t{1} << 62;
 /// (game_shadow_of_model): the top bit, over a digest of its silhouette, so
 /// that no texture frame's number meets it and a silhouette many units
 /// share is one frame.
-constexpr uint64_t game_shadow_number_mark = uint64_t{1} << 63;
+constexpr uint64_t game_picture_mark = uint64_t{1} << 63;
 
 /// Returns how a model's shadow as the game casts it reads its frame at a
 /// zoom: as the sprite stage reads a feature's shadow frame
@@ -217,7 +217,7 @@ constexpr uint64_t game_shadow_number_mark = uint64_t{1} << 63;
 ///
 /// @param zoom window pixels per map pixel
 /// @return the sampling
-card::Sampling game_shadow_sampling(float zoom) noexcept {
+card::Sampling game_picture_sampling(float zoom) noexcept {
     if (std::floor(zoom) == zoom)
         return card::Sampling::nearest;
     return zoom < 1.0F ? card::Sampling::linear : card::Sampling::pixel_art;
@@ -2822,6 +2822,31 @@ class Emitter {
     /// the processor's silhouette as a frame on the texture pages, one quad
     /// at the shadows' own darkness, over what the list drew before it.
     void game_shadow_of_model(const MeshDraw& drawn);
+    /// Emits a wreck, a heap or another dry 3D feature as the picture the game
+    /// makes of it. The game smooths that picture from one twice the size, so
+    /// that faces of a pixel or two still show as pieces of the heap; drawn
+    /// from its faces such a heap comes out as thin white lines.
+    ///
+    /// @param drawn the feature's draw
+    /// @return false, with nothing emitted, for a model that is drawn from
+    ///     its faces: a unit, a pack's model, one in the sea, one whose
+    ///     picture is not up to date, or a target of more samples a pixel
+    [[nodiscard]] bool scenery_image(const MeshDraw& drawn);
+    /// Lays a picture the game made of a model on the battlefield.
+    ///
+    /// @param drawn the model's draw
+    /// @param frame the picture
+    /// @param map_left where its left edge lies, in map pixels from the camera
+    /// @param map_top where its top edge lies
+    /// @param alpha how much of it covers what is under it
+    /// @return false when the pages have no room for it
+    [[nodiscard]] bool lay_game_picture(
+        const MeshDraw& drawn,
+        const oa::formats::gaf::RenderedFrame& frame,
+        int32_t map_left,
+        int32_t map_top,
+        float alpha
+    );
     /// Emits a cached, padded silhouette at the shadows' own darkness and
     /// place, its edge softened a little more at altitude.
     bool aircraft_shadow(
@@ -6440,7 +6465,7 @@ void Emitter::draw_model(const MeshDraw& drawn) {
     if (!drawn.layered)
         mesh = &body_mesh(drawn, *mesh);
     body_lod_mesh_ = mesh != prior_mesh ? mesh : nullptr;
-    if (!drawn.layered && body_image(drawn, canvas))
+    if (!drawn.layered && (body_image(drawn, canvas) || scenery_image(drawn)))
         return;
     const BodyEmission emission{
         impl_.body_lod_counts,
@@ -7429,21 +7454,8 @@ void Emitter::game_shadow_of_model(const MeshDraw& drawn) {
         shadow.height > UINT16_MAX)
         return;
     // The silhouette as a frame of colour 0, which the pages hold in the
-    // palette's colour 0 as the processor's alpha table mixes it, numbered
-    // by a digest of its shape so that a frame is placed once for every
-    // unit that casts it.
-    uint64_t digest = shape_digest_start;
-    const auto fold = [&digest](uint64_t value) {
-        digest = (digest ^ value) * shape_digest_multiplier;
-    };
-    fold(static_cast<uint64_t>(shadow.width));
-    fold(static_cast<uint64_t>(shadow.height));
-    bool any = false;
-    for (const uint8_t covered : shadow.coverage) {
-        fold(covered);
-        any = any || covered != 0;
-    }
-    if (!any)
+    // palette's colour 0 as the processor's alpha table mixes it.
+    if (!std::ranges::any_of(shadow.coverage, [](uint8_t covered) { return covered != 0; }))
         return;
     oa::formats::gaf::RenderedFrame& frame = impl_.game_shadow_frame;
     frame.width = static_cast<uint16_t>(shadow.width);
@@ -7455,43 +7467,78 @@ void Emitter::game_shadow_of_model(const MeshDraw& drawn) {
     // The silhouette's bytes go to the frame, and the frame's last ones back
     // to the scratch the next shadow overwrites.
     frame.coverage.swap(shadow.coverage);
-    PlacedFrame placed;
-    if (!place_frame(
-            pages_,
-            impl_.slots,
-            game_shadow_number_mark | (digest >> 1),
-            drawn.colour_set,
-            frame,
-            placed
-        ))
-        return;
-    const Canvas surface = drawn.on_map ? on_map(battlefield()) : battlefield();
-    float left = 0.0F;
-    float top = 0.0F;
-    if (!whole_photo_tile_) {
-        left = surface.origin_x + static_cast<float>(shadow.left) * scale_;
-        top = surface.origin_y + static_cast<float>(shadow.top) * scale_;
-    } else {
-        left = surface.origin_x +
-               static_cast<float>(static_cast<int64_t>(shadow.left) + map_shift_x_) * scale_ -
-               anchor_x_;
-        top = surface.origin_y +
-              static_cast<float>(static_cast<int64_t>(shadow.top) + map_shift_y_) * scale_ -
-              anchor_y_;
-    }
-    const float width = static_cast<float>(shadow.width) * scale_;
-    const float height = static_cast<float>(shadow.height) * scale_;
-    const auto page = static_cast<float>(placed.page_size);
-    const float u0 = static_cast<float>(placed.rect.x) / page;
-    const float v0 = static_cast<float>(placed.rect.y) / page;
-    const float u1 = static_cast<float>(placed.rect.x + placed.rect.width) / page;
-    const float v1 = static_cast<float>(placed.rect.y + placed.rect.height) / page;
     // Under the premultiplied blend a colour and alpha of the shadows'
     // alpha mix that much of colour 0 into what is under it, as a
     // feature's translucent shadow frame is drawn.
     const float alpha = drawn.shadow.opacity
                             ? oa::present::blend_strength(*drawn.shadow.opacity, in_.blend_steps)
                             : shadow_alpha();
+    if (lay_game_picture(drawn, frame, shadow.left, shadow.top, alpha))
+        ++counts_.shadows;
+}
+
+bool Emitter::scenery_image(const MeshDraw& drawn) {
+    const auto& image = drawn.image;
+    if (!drawn.on_map || !drawn.scenery || drawn.model->from_pack || drawn.build ||
+        drawn.translucent || drawn.layered || !drawn.carried.empty() || !image.current ||
+        image.indices == nullptr || image.key != in_.policy.image_key || image.width <= 0 ||
+        image.height <= 0 || image.width > UINT16_MAX || image.height > UINT16_MAX ||
+        in_.policy.sampled_at_corner || in_.vertex_heights != nullptr ||
+        battlefield().factor != 1.0F ||
+        signed_high_word(drawn.position.y) < in_.draws->view.sea_level)
+        return false;
+    render_texture({image.indices, image.width, image.height}, image.key, impl_.rendered);
+    const int32_t left = signed_high_word(wrap_sub(drawn.position.x, camera_x_)) - image.origin_x;
+    const int32_t top = signed_high_word(wrap_sub(drawn.position.z, camera_z_)) -
+                        (signed_high_word(drawn.position.y) >> 1) - image.origin_y;
+    if (!lay_game_picture(drawn, impl_.rendered, left, top, 1.0F))
+        return false;
+    ++counts_.units;
+    return true;
+}
+
+bool Emitter::lay_game_picture(
+    const MeshDraw& drawn,
+    const oa::formats::gaf::RenderedFrame& frame,
+    int32_t map_left,
+    int32_t map_top,
+    float alpha
+) {
+    // Numbered by a digest of what it shows, so that a picture is placed
+    // once for every model that has it.
+    uint64_t digest = shape_digest_start;
+    const auto fold = [&digest](uint64_t value) {
+        digest = (digest ^ value) * shape_digest_multiplier;
+    };
+    fold(frame.width);
+    fold(frame.height);
+    for (size_t i = 0; i < frame.pixels.size(); ++i)
+        fold(frame.coverage[i] != 0 ? uint64_t{frame.pixels[i]} + 1 : 0);
+    PlacedFrame placed;
+    if (!place_frame(
+            pages_, impl_.slots, game_picture_mark | (digest >> 1), drawn.colour_set, frame, placed
+        ))
+        return false;
+    const Canvas surface = drawn.on_map ? on_map(battlefield()) : battlefield();
+    float left = 0.0F;
+    float top = 0.0F;
+    if (!whole_photo_tile_) {
+        left = surface.origin_x + static_cast<float>(map_left) * scale_;
+        top = surface.origin_y + static_cast<float>(map_top) * scale_;
+    } else {
+        left = surface.origin_x +
+               static_cast<float>(static_cast<int64_t>(map_left) + map_shift_x_) * scale_ -
+               anchor_x_;
+        top = surface.origin_y +
+              static_cast<float>(static_cast<int64_t>(map_top) + map_shift_y_) * scale_ - anchor_y_;
+    }
+    const float width = static_cast<float>(frame.width) * scale_;
+    const float height = static_cast<float>(frame.height) * scale_;
+    const auto page = static_cast<float>(placed.page_size);
+    const float u0 = static_cast<float>(placed.rect.x) / page;
+    const float v0 = static_cast<float>(placed.rect.y) / page;
+    const float u1 = static_cast<float>(placed.rect.x + placed.rect.width) / page;
+    const float v1 = static_cast<float>(placed.rect.y + placed.rect.height) / page;
     const card::Colour shade{alpha, alpha, alpha, alpha};
     vertices_.clear();
     for (const auto& [x, y, u, v] :
@@ -7514,9 +7561,9 @@ void Emitter::game_shadow_of_model(const MeshDraw& drawn) {
         card::Blend::alpha_premultiplied,
         vertices_,
         quad,
-        game_shadow_sampling(view_.zoom)
+        game_picture_sampling(view_.zoom)
     );
-    ++counts_.shadows;
+    return true;
 }
 
 void Emitter::shadows(bool& through_target) {

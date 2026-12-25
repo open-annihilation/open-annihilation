@@ -5240,6 +5240,79 @@ void test_cached_body_image() {
     OA_CHECK(actor.state.image_builds == builds);
 }
 
+/// A model of scattered bits of a pixel or two, as a heap of rubble is.
+std::shared_ptr<Model> rubble_model() {
+    constexpr int32_t bit = 3 * unit / 2;
+    constexpr int32_t apart = 3 * unit;
+    constexpr int32_t half_row = 4;
+    auto model = std::make_shared<Model>();
+    Object object;
+    for (int32_t row = -half_row; row <= half_row; ++row)
+        for (int32_t column = -half_row; column <= half_row; ++column) {
+            const int32_t x = column * apart;
+            const int32_t z = row * apart;
+            const auto first = static_cast<uint16_t>(object.vertices.size());
+            object.vertices.insert(
+                object.vertices.end(),
+                {{x, 0, z}, {x, 0, z + bit}, {x + bit, 0, z + bit}, {x + bit, 0, z}}
+            );
+            std::vector<uint16_t> corners;
+            for (uint16_t corner = 0; corner < 4; ++corner)
+                corners.push_back(static_cast<uint16_t>(first + corner));
+            object.primitives.push_back(
+                primitive(std::move(corners), column % 2 == 0 ? ink : second_ink, nullptr)
+            );
+        }
+    model->objects.push_back(std::move(object));
+    return model;
+}
+
+/// A heap or a wreck of the map shows the game's own picture of it, which the
+/// game smooths from one twice the size; a unit of the same model, and scenery
+/// without a picture, are drawn from their faces.
+void test_scenery_image() {
+    Scene scene;
+    auto& heap = scene.add_unit(rubble_model(), 1, unit_x, unit_z);
+    heap.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+    for (auto& piece : heap.instance.pieces())
+        piece.flags |= piece_cached;
+    heap.instance.rebuild_transforms();
+    // The game smooths buildings and 3D scenery alone.
+    heap.unit->flags |= OA_UNIT_FLAG_BUILDING;
+    ProcessorPicture processor;
+    const auto plan = [&](bool scenery) {
+        draw::note_piece_changes(scene.ref(heap));
+        ++scene.tick;
+        scene.begin_frame(processor, draw::graphics_anti_alias);
+        scene.plan_unit(heap);
+        if (scenery) {
+            scene.list.stand_ins.push_back(*heap.unit);
+            scene.list.models.back().stand_in = 0;
+            scene.list.models.back().on_map = true;
+            scene.list.shown_map_width = scene.width;
+            scene.list.shown_map_height = scene.height;
+        }
+    };
+    plan(true);
+    scene.raster_processor(processor);
+    Card card(scene);
+    card.stage.begin_frame();
+    const auto shown = card.raster(scene);
+    OA_CHECK(card.frame.vertices.size() == 4);
+    OA_CHECK(pixels_with_alpha(shown, 255) > 0);
+    check_exact("a heap of rubble", compare(shown, processor, scene));
+
+    scene.list.models.back().plan.model.from_image = false;
+    card.stage.begin_frame();
+    std::ignore = card.raster(scene);
+    OA_CHECK(card.frame.vertices.size() > 4);
+
+    plan(false);
+    card.stage.begin_frame();
+    std::ignore = card.raster(scene);
+    OA_CHECK(card.frame.vertices.size() > 4);
+}
+
 /// Mutable persistent headers and buffers never freeze their admitted image pixels.
 void test_cached_body_image_revisions() {
     constexpr float zoom = 0.5F;
@@ -6084,6 +6157,7 @@ int main(int argc, char** argv) {
         test_polygon_shape_animated_frames();
         test_polygon_shape_disabled_control();
         test_cached_body_image();
+        test_scenery_image();
         test_cached_body_image_revisions();
         test_cached_body_image_identity();
         test_cached_body_image_anchor();
