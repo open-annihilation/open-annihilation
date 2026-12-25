@@ -413,8 +413,9 @@ inline constexpr uint32_t kAttributeCheckbox = 0x80;
 
 /// Finds the topmost shown control under a point.
 ///
-/// Labels, panels and hot surfaces that are not hot are passed over. A bound slider is under the point on its bar and its
-/// arrows (gui_input::scroll_bar_part).
+/// Labels, panels and hot surfaces that are not hot are passed over. A bound
+/// slider is under the point on its bar and its arrows
+/// (gui_input::scroll_bar_part).
 ///
 /// @param panel Panel to search.
 /// @param x Column in panel coordinates.

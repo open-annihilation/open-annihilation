@@ -15,11 +15,12 @@
 // The notch on the computer's name opens
 // the brain menu, drawn as the room's list box, and Escape closes it. The
 // menu's built-in player gives "Built-in · Hard", its level before gives
-// Medium and drops the brain field, and the Mem cell steps the built-in
-// player to Hard, Easy and Medium. Use for every computer seat and
-// Lantern Scout set both rows, and its card names full awareness. The brain
-// picker's USE THIS, pressed while the exit confirmation covers the room,
-// gives the first row Steady Commander and leaves the second. Each
+// Medium and drops the brain field, and a press on its Mem cell, which
+// reads n/a, does nothing. Use for every computer seat and Lantern Scout
+// set both rows, and its card names full awareness. The brain picker's USE
+// THIS, pressed while the exit confirmation covers the room, gives the
+// first row Steady Commander and leaves the second, and presses on the
+// first row's Mem cell step that brain's level and come round. Each
 // size's frame is written as brain-room-host-<w>x<h>.png while Steady
 // Commander is showing, and with the menu open as
 // brain-room-menu-<w>x<h>.png.

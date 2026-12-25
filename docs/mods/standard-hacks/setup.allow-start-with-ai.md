@@ -14,9 +14,10 @@
 ## Description
 
 Retired. Open Annihilation's battle room waits for a remote player before
-the host may start, as 3.1c's does, with or without this hack. A profile that names it still loads, and keeps the
-hashes it had, but the hack changes nothing. Developer Mode no longer
-lists it, and an override of it kept in the settings is left out.
+the host may start, as 3.1c's does, with or without this hack. A profile
+that names it still loads, and keeps the hashes it had, but the hack
+changes nothing. Developer Mode no longer lists it, and an override of it
+kept in the settings is left out.
 
 ## Configuration example
 
@@ -55,7 +56,8 @@ more than one computer player.
 ### Implementation notes
 
 - `lobby_ready_to_start` in `src/totala/ui/frontend-multiplayer/src/battleroom.cpp`
-  counts the remote players and does not read `setup.allow_start_with_ai`. The profile still parses the hack.
+  counts the remote players and does not read `setup.allow_start_with_ai`.
+  The profile still parses the hack.
 - `retired: true` in the registry keeps the hack out of `standard_hacks`
   and of the overrides `read_overrides` gives and the resolver lays.
 - Tests: `ui-multiplayer-lobby-rules` (`test_start_with_computers`) checks

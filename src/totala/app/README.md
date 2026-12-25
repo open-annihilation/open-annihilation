@@ -1704,7 +1704,8 @@ room's n/a, the cell meeting no control of the room but its row's
 screen-size column, whose n/a it covers; the notch on the computer's name opens the
 brain menu, drawn as the room's list box, and Escape closes it; the
 menu's built-in player gives "Built-in · Hard", its level before gives
-Medium, and a press on its Mem cell, which reads n/a, does nothing; Use for every computer seat and Lantern Scout set both rows; and
+Medium, and a press on its Mem cell, which reads n/a, does nothing; Use for
+every computer seat and Lantern Scout set both rows; and
 the brain picker's Use this, pressed while the exit confirmation covers the
 room, sets its own row alone; and the Mem cell steps that brain's level. It
 writes `brain-room-host-<w>x<h>.png`, and with the menu open
