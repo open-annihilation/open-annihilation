@@ -133,8 +133,9 @@ you change settings.
 
 The dialog is the one Total Annihilation shows, with the same sections
 below, and it is the same from the main menu and from a battle, but that
-the rows which lead to the Library show on the main menu alone. Two
-sections under **Kingdoms** end its list:
+the rows which lead to the Library show on the main menu alone. The
+**Library** button on Kingdoms' own **Games** page is the exception: it
+shows in a battle too. Two sections under **Kingdoms** end its list:
 
 - **Games** names each game, its version and its folder, with **Open
   folder** beside it. It says whether the Iron Plague is installed, names
@@ -183,7 +184,7 @@ in Total Annihilation stays as it was, also after **Restore defaults**.
 **Updates** is the same page in both games, and does the same in both
 ([in Kingdoms](updates.md#in-kingdoms)).
 **Interface size** offers 150% in Kingdoms whatever you chose for the modern
-fonts. **Enable Developer Mode** is Kingdoms' own switch: while it is on, the
+fonts. **Enable developer mode** is Kingdoms' own switch: while it is on, the
 Library reads [a registry you are building](downloads.md#a-registry-you-are-building).
 Kingdoms has no hacks, so it lists none. **Game Content** lists Kingdoms' own files, and
 **Look** set to Classic writes in Kingdoms' own fonts. Under **Replays**, **Record my games** also decides whether Kingdoms keeps
@@ -250,7 +251,7 @@ A setting that cannot change now is faded, with a padlock and the reason:
 
 ## Controls
 
-![The top of the Controls section: the key layout card, its keyboard tile, Key layout, OA default, "Applies to every game. Ctrl+/ in a match shows the keys.", Change layout… and Edit keys…, then Show keys on buttons On and Mouse wheel zoom On.](images/settings/controls-1.png)
+![The top of the Controls section: the key layout card, its keyboard tile, Key layout, OA default, "Applies to every game. Ctrl+/ in a match shows the keys.", Change layout… and Edit keys…, then Show keys on buttons Off and Mouse wheel zoom On.](images/settings/controls-1.png)
 
 Each of these takes effect at once.
 
@@ -432,11 +433,11 @@ Each of these takes effect at once.
   press, which is what 0.8.6 did. 3.1c leaves the view where it is on a
   first press and on a second. It applies at once.
 
-![The end of the Controls section: View past the map's edge at 50%, Middle-click pans On, Window edge at Capture, and Edge stickiness greyed at 1.0, Needs Sticky.](images/settings/controls-2.png)
+![The end of the Controls section: Edge stickiness greyed at 1.0, When the window loses focus at Pause single player, and Group keys centre the view at On a double press.](images/settings/controls-2.png)
 
 ## Engine Limits
 
-![The Engine Limits section: Unit limit at 250 per player, Pathfinding cycles at 1x, Skirmish players at 10, and the heading Set by the mod.](images/settings/engine-limits.png)
+![The Engine Limits section: Unit limit at 250 per player, Pathfinding cycles at 1x, Skirmish players at 10, and the top of Enhanced Mode.](images/settings/engine-limits.png)
 
 - **Unit limit**, 50 to 1500 units per player in steps of 50 (a mod may
   allow more). By default it is the unit limit your Total Annihilation
@@ -471,21 +472,21 @@ Each of these takes effect at once.
   32,767 units and 32,767 shots. Graphics settings stay separate. Lighter
   far units, under Graphics, is off unless you turn it on. See
   [Enhanced Mode](enhanced-mode.md).
-- **Weapon types**, set by the mod. It counts how many weapon types the
+- **Weapon types at most**, set by the game or the mod. It counts how many weapon types the
   mod allows. The base game allows 256. In a match it shows how many of
   that limit the match loaded, as "312 of 4096". Every player in a game
   has the same count. The row never takes input.
-- **Sides**, set by the mod. It counts how many sides the mod allows. The
+- **Sides at most**, set by the game or the mod. It counts how many sides the mod allows. The
   base game has 5. In a match it shows how many of that limit the match
   loaded, as "7 of 10". Every player in a game has the same count. The
   row never takes input.
 
 The three sliders and Enhanced Mode are locked during a game. In a
-multiplayer game or a replay they show "Set by the host". Weapon types and Sides never take a
-focus, a key or a click. Resting on either says
-"Set by the mod. Every player in a game has the same."
+multiplayer game or a replay they show "Set by the host". Weapon types at most
+and Sides at most never take a focus, a key or a click. The heading over them
+says who sets them: "Set by the game", or "Set by the mod" while you play a mod.
 
-![The end of the Engine Limits section: the heading Set by the mod, Weapon types at 256, and Sides at 5.](images/settings/engine-limits-2.png)
+![The end of the Engine Limits section: Enhanced Mode Off, the heading Set by the game, Weapon types at most 256, and Sides at most 5.](images/settings/engine-limits-2.png)
 
 <a id="language"></a>
 
@@ -565,7 +566,7 @@ the game draws its text and how the modern fonts draw it.
 
 ## Graphics
 
-![The top of the Graphics section: Renderer at Full 3D with its status, Graphics card Automatic and Enhanced anti-aliasing Off.](images/settings/graphics-1.png)
+![The top of the Graphics section: Renderer at Full 3D with its status, Graphics card Automatic and the top of Enhanced anti-aliasing.](images/settings/graphics-1.png)
 
 The section starts with what draws the game. Five parts follow, each under
 its heading: Display, Camera, Units, Effects and Water. Another, Graphics
@@ -963,7 +964,7 @@ The sea's own effects, which Full 3D draws.
   cruise height above the ground or water under it; it keeps the place and
   the darkness it has at every other renderer.
 
-![The end of the Graphics section: the Water part, its four sliders at their defaults, 60%, 30%, 100% and 100%.](images/settings/graphics-2.png)
+![The end of the Graphics section: the last sliders of the Water part at their defaults, Coastal waves at 30%, Underwater shimmer at 100% and Naval reflections at 100%, each with its hint.](images/settings/graphics-2.png)
 
 ### Graphics packs
 
@@ -1033,7 +1034,7 @@ graphics packs, unit supersampling and the ground of larger maps apply.
 
 ## User Interface
 
-![The top of the User Interface section: Menu scaling Sharp, Window frame Hidden in play, HUD scaling On and the Interface size row.](images/settings/user-interface.png)
+![The top of the User Interface section: Menu scaling Sharp, Window frame Hidden in play, and HUD scaling On.](images/settings/user-interface.png)
 
 The User Interface section says how Open Annihilation's own screens, the
 window and the side panel are drawn, where OA's windows stand, whether
@@ -1204,9 +1205,9 @@ kept when you press OK.
 
 ## Accessibility
 
-![The top of the Accessibility section: Colour vision Off, Shape cues Off, the colour preview, Screen reader Automatic and Speak chat All.](images/settings/accessibility-1.png)
+![The top of the Accessibility section: Colour vision Off, Shape cues Off and the colour preview.](images/settings/accessibility-1.png)
 
-![The end of the Accessibility section: Edge scrolling On, then the practice pad: Try it here, "Press a key, alone or with Shift, Ctrl or Alt.", its well, "Keys pressed here never reach the game." and Turn every helper off, greyed while every helper is off.](images/settings/accessibility-2.png)
+![The end of the Accessibility section: Overlay places greyed, Needs Move overlays, then the practice pad: Try it here, "Press a key, alone or with Shift, Ctrl or Alt.", its well, "Keys pressed here never reach the game." and Turn every helper off, greyed while every helper is off.](images/settings/accessibility-2.png)
 
 The Accessibility section gathers colour, speech, the focus ring and the
 input helpers in one place.
@@ -1311,7 +1312,7 @@ off.
 
 ## Touch
 
-![The top of the Touch section: One-finger drag Automatic, Hold delay 350 ms, QUEUE and ADD Stay on and Haptics On.](images/settings/touch.png)
+![The top of the Touch section: One-finger drag Automatic, Hold delay 350 ms and QUEUE and ADD Stay on.](images/settings/touch.png)
 
 The Touch section shows while the game has touch controls: always on an
 iPhone and an iPad, on a touch screen once a finger touches it, and with
@@ -1339,7 +1340,7 @@ gestures they change.
 
 ## Controller
 
-![The top of the Controller section: Scheme Trackpads, Right trackpad Relative, Pointer speed 100% and Pointer acceleration Low.](images/settings/controller.png)
+![The top of the Controller section: Scheme Trackpads, Right trackpad Relative and Pointer speed 100%.](images/settings/controller.png)
 
 The Controller section shows once a gamepad has been used in this run.
 Each setting takes effect at once.
@@ -1457,7 +1458,7 @@ change.
 
 ## Updates
 
-![The top of the Updates section on a desktop, over the main menu: the card reading Installed 0.8.7 and Up to date with Check now, then Download automatically Off and the start of Check for updates.](images/settings/updates-1.png)
+![The top of the Updates section on a desktop, over the main menu: the card reading Installed 0.8.7 and Up to date with Check now, then Check for updates at Automatically.](images/settings/updates-1.png)
 
 ![The same card while a release is offered: 0.8.8 is out, You have 0.8.7. The update is 24.5 MB., Download update and Skip this version, and the note that saved games, settings and mods stay as they are.](images/settings/updates-2.png)
 
@@ -1643,16 +1644,16 @@ the preferences file, so they follow their defaults.
 
 ## System
 
-![The top of the System section: Your files with the folder path and SAVES, SCREENSHOTS and MODS, Welcome setup with Show again, File Type Registration, and the Mod packages and Map packs switches On.](images/settings/system-1.png)
+![The top of the System section: Your files with the folder path and Saves, Screenshots and Mods, Welcome setup with Show again, and File type registration.](images/settings/system-1.png)
 
 System is where the game sits on your computer: your own folder, and which
 of the game's file types this copy opens.
 
 - **Your files** is not a setting: it shows where your saved games,
   screenshots, films, recordings and mods go, the Open Annihilation folder
-  in your Documents folder unless you moved it. **SAVES**, **SCREENSHOTS**
-  and **MODS** open those folders in the system's file manager.
-  **SCREENSHOTS** opens the photos as well as the screenshots. Films and
+  in your Documents folder unless you moved it. **Saves**, **Screenshots**
+  and **Mods** open those folders in the system's file manager.
+  **Screenshots** opens the photos as well as the screenshots. Films and
   the recordings of network games are in its `Films` and `Recordings`
   folders, which have no button. `Saves`, `Screenshots`, `Films` and
   `Recordings` each hold a folder for each mod, named after its id, and
@@ -1669,7 +1670,7 @@ of the game's file types this copy opens.
   [the first-run setup](first-run.md). In Kingdoms it is
   [the welcome over its main menu](first-run.md#in-kingdoms), which has a mark
   of its own.
-- **File Type Registration**, on Windows, Linux and macOS. Eight switches,
+- **File type registration**, on Windows, Linux and macOS. Eight switches,
   all On at first:
   - **Mod packages (.oamod)**
   - **Map packs (.oamap)**
@@ -1682,7 +1683,7 @@ of the game's file types this copy opens.
     manager starts the game in its battle room
     ([Opening a launch file](command-line.md#opening-a-launch-file))
 
-  ![The end of the System section: File Type Registration with its line, then the Mod packages, Map packs, Language packs, Registry files, Mutator packages, Brain packages, Key layout packages and Launch files switches, each On.](images/settings/system-2.png)
+  ![The end of the System section: the Mutator packages, Brain packages, Key layout packages and Launch files switches, each On.](images/settings/system-2.png)
 
   The hint says "Open these files with the game from your file manager."
   **OK** applies a switch you moved, at once. **Cancel** leaves every
@@ -1716,7 +1717,7 @@ of the game's file types this copy opens.
   and its icon either way; only the program that opens it changes. If the
   system refuses, the log says so and the switch shows the choice the
   system kept. When macOS keeps Open Annihilation as the opener, the hint under
-  File Type Registration names each type that stayed, in one sentence:
+  File type registration names each type that stayed, in one sentence:
   "macOS kept Open Annihilation as the opener of .oamod. To choose another,
   select a .oamod file in Finder, then File › Get Info › Open with ›
   Change All." Several types are named together, and the sentence then
@@ -1730,11 +1731,11 @@ of the game's file types this copy opens.
 
 ## Developer
 
-![The Developer section: Enable Developer Mode Off, Show performance statistics Off and UI kit gallery with its SHOW button, then the first areas of the standard hacks closed (AI, Aircraft, Console, Economy), scrolling with the rows; the section list is scrolled to Developer, at its foot.](images/settings/developer.png)
+![The top of the Developer section: Enable developer mode Off, Show performance statistics Off, Performance graph at 2 s, UI kit gallery with its Show button, and the top of Update channel; the section list is scrolled to Developer, at its foot.](images/settings/developer.png)
 
 The Developer section sits at the foot of the column, under the divider.
 
-- **Enable Developer Mode**, Off by default. It lets you change the
+- **Enable developer mode**, Off by default. It lets you change the
   standard hacks of the mod being played, or of 3.1c without a mod, without
   editing the mod's `oamod.yaml`: turn a hack on or off and set its values,
   to try them before writing them into a profile. Off, the game plays the

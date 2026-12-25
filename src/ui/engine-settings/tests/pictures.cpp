@@ -184,11 +184,13 @@ void add_update_action(Dialog& dialog, std::string id, std::string caption) {
     dialog.updates.actions.push_back(std::move(action));
 }
 
-/// Sets Look from the fonts: Modern while they hold Barlow, otherwise Classic.
+/// Sets Look from the fonts, Modern while they hold Barlow, otherwise Classic,
+/// and gives the dialog the fonts, which its scroll limit is measured in.
 ///
 /// @param dialog the dialog
-/// @param fonts the fonts the picture is drawn in
+/// @param fonts the fonts the picture is drawn in; they outlive the dialog
 void apply_look(Dialog& dialog, const settings::DialogFonts& fonts) {
+    dialog.drawn_fonts = &fonts;
     dialog.chosen.look =
         oa::ui::kit::modern_look(fonts) ? settings::Look::modern : settings::Look::classic;
 }
@@ -332,12 +334,13 @@ bool draw_classes(
     }};
     bool ok = true;
     for (const auto& [size_class, word] : classes) {
+        settings::DialogFonts sized = fonts;
+        sized.size_class = size_class;
         for (const Page page :
              settings::dialog_pages(settings::DialogKind::engine, true, true, true)) {
             Dialog dialog = section_dialog(page);
             settings::set_dialog_size_class(dialog, size_class);
-            dialog.chosen.look =
-                oa::ui::kit::modern_look(fonts) ? settings::Look::modern : settings::Look::classic;
+            apply_look(dialog, sized);
             dialog.key_layout_name = "OA default";
             dialog.key_layout_changes = 4;
             dialog.chosen.sticky_modifiers = true;
@@ -437,11 +440,11 @@ int main(int argc, char** argv) {
                 ok = false;
         }
         // Controls, Engine Limits, Graphics, Downloads, System and
-        // Accessibility scrolled to their ends: Window edge and Edge
-        // stickiness, Weapon types and Sides under Set by the mod, the
-        // water sliders down to Naval reflections, the downloads' last
-        // rows, the file-type switches down to Launch files, and Edge
-        // scrolling.
+        // Accessibility scrolled to their ends: When the window loses focus
+        // and Group keys centre the view, Weapon types and Sides under Set
+        // by the game, the water sliders down to Naval reflections, the
+        // downloads' last rows, the file-type switches down to Launch
+        // files, and the practice pad.
         if (page == Page::controls || page == Page::common_tweaks || page == Page::graphics ||
             page == Page::downloads || page == Page::system || page == Page::accessibility) {
             dialog.scroll[static_cast<std::size_t>(page)] = settings::scroll_limit(dialog);

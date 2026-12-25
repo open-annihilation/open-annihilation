@@ -183,8 +183,7 @@ std::string_view folder_lock(const OpenRequest& request) {
         return "Locked during a game. Switch games from the main menu.";
     if (request.command_line_chose)
         return "This start was told which folder to play from. Start Open Annihilation from its "
-               "own "
-               "icon to choose another.";
+               "own icon to choose another.";
     return {};
 }
 
