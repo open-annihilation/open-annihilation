@@ -853,6 +853,8 @@ void Match::teardown_dead_unit(
             (void)instance->script()->call(ScriptFunction::killed, percent, true);
         }
     record_death_statistics(slot, death, killer);
+    if (speech_hooks_.withdraw != nullptr)
+        speech_hooks_.withdraw(speech_hooks_.context, slot.unit_index);
     assign_squad(slot, 0xffffffffu);
 
     scenario_unit_destroyed(slot);

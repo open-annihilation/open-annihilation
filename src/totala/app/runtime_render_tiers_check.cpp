@@ -2256,8 +2256,8 @@ int Runtime::check_render_tiers() {
         return 0;
     }
     // A reference override selects the old classic overlay loop in the
-    // same frozen match. Only Enhanced Dots may avoid position and label
-    // preparation for units whose real self-destruct count is zero.
+    // same frozen match. Only Enhanced Dots may avoid placing the units'
+    // overlays, which dots never carry.
     {
         namespace engine = oa::ui::engine_settings;
         namespace mode = oa::data::enhanced_mode;
@@ -2295,7 +2295,7 @@ int Runtime::check_render_tiers() {
                     throw;
                 }
             };
-            const auto compare_overlay = [&](bool fast, uint64_t countdowns) {
+            const auto compare_overlay = [&](bool fast) {
                 const auto before = canonical_overlay_state();
                 const auto reference = capture_overlay(true);
                 const auto optimized = capture_overlay(false);
@@ -2304,7 +2304,7 @@ int Runtime::check_render_tiers() {
                     reference.first.height == 0 || reference.first.width != optimized.first.width ||
                     reference.first.height != optimized.first.height ||
                     reference.first.rgb != optimized.first.rgb)
-                    fail("the classic countdown-only overlay changed frozen world pixels");
+                    fail("the classic overlay of a frame of dots changed frozen world pixels");
                 if (before.tick != after.tick)
                     fail("the classic overlay comparison advanced simulation");
                 for (size_t section = 0; section < oa::sim::trace::section_count; ++section)
@@ -2317,12 +2317,11 @@ int Runtime::check_render_tiers() {
                 const auto& old = reference.second;
                 const auto& next = optimized.second;
                 if (old.eligible == 0 || old.eligible != next.eligible || old.skipped != 0 ||
-                    old.projected != old.eligible || old.countdowns != countdowns ||
-                    next.countdowns != countdowns || next.skipped + next.projected != next.eligible)
+                    old.projected != old.eligible || next.skipped + next.projected != next.eligible)
                     fail("the classic overlay witness did not observe the expected real units");
                 if (fast) {
-                    if (next.projected != countdowns || next.skipped == 0)
-                        fail("Enhanced Dots did not skip only zero-countdown overlay work");
+                    if (next.projected != 0)
+                        fail("Enhanced Dots placed overlays that dots never carry");
                 } else if (next.skipped != 0 || next.projected != next.eligible)
                     fail("a classic overlay control skipped its original position path");
                 if (match_->fault() != nullptr)
@@ -2385,33 +2384,40 @@ int Runtime::check_render_tiers() {
                     fail("the classic overlay fixture's enemy is not visible");
                 render_match_surface();
                 render_match_surface();
-                const auto no_countdown = compare_overlay(enhanced, 0);
+                const auto no_countdown = compare_overlay(enhanced);
+                const auto show_dots = [&](bool dots) {
+                    overlay_settings.zoomed_out_units =
+                        dots ? engine::ZoomedOutUnits::dots : engine::ZoomedOutUnits::rendered;
+                    apply_engine_settings(overlay_settings);
+                    set_level(HardwareAcceleration::off);
+                    if (dots_frame() != dots)
+                        fail("the classic overlay fixture did not change how it draws units");
+                };
+                show_dots(false);
+                const auto models_alone = compare_overlay(false);
+                show_dots(true);
                 const std::array<uint16_t, 2> countdown_units{selected, enemy};
                 match_->toggle_self_destruct(countdown_units);
                 for (const auto unit : countdown_units)
                     if (match_->self_destruct_remaining(unit) == 0)
                         fail("an actual mixed-owner self-destruct countdown did not start");
-                const auto with_countdown = compare_overlay(enhanced, countdown_units.size());
-                if (with_countdown.rgb == no_countdown.rgb)
-                    fail("actual self-destruct countdown labels changed no world pixels");
-                overlay_settings.zoomed_out_units = engine::ZoomedOutUnits::rendered;
-                apply_engine_settings(overlay_settings);
-                set_level(HardwareAcceleration::off);
-                if (dots_frame())
-                    fail("the classic overlay non-Dots control still drew Dots");
-                std::ignore = compare_overlay(false, countdown_units.size());
-                overlay_settings.zoomed_out_units = engine::ZoomedOutUnits::dots;
-                apply_engine_settings(overlay_settings);
-                set_level(HardwareAcceleration::off);
+                // The count is heard, never drawn: neither a dot nor a model
+                // with its health bar shows a number.
+                if (compare_overlay(enhanced).rgb != no_countdown.rgb)
+                    fail("a self-destruct countdown drew over a frame of dots");
+                show_dots(false);
+                if (compare_overlay(false).rgb != models_alone.rgb)
+                    fail("a self-destruct countdown drew over the units' models");
+                show_dots(true);
                 match_->toggle_self_destruct(countdown_units);
                 for (const auto unit : countdown_units)
                     if (match_->self_destruct_remaining(unit) != 0)
                         fail("an actual mixed-owner self-destruct countdown did not cancel");
-                if (compare_overlay(enhanced, 0).rgb != no_countdown.rgb)
+                if (compare_overlay(enhanced).rgb != no_countdown.rgb)
                     fail("cancelled self-destruct countdowns left classic overlay pixels behind");
                 std::cout << "render tiers check: " << (enhanced ? "Enhanced" : "Off")
-                          << " classic Dots: selected and enemy countdown pixels match the old "
-                             "loop exactly; zero, active, cancelled and non-Dots cases retain "
+                          << " classic Dots: selected and enemy countdowns draw nothing over dots "
+                             "or models; idle, active, cancelled and non-Dots cases retain "
                              "canonical state and random streams\n";
             }
             leave_match();

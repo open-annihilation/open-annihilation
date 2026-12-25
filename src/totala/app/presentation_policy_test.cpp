@@ -34,7 +34,7 @@ bool mode_group(const app::PresentationPolicy& policy) {
     return policy.root_pose_capture && policy.compact_markers && policy.full_display_cadence &&
            policy.ground_holds && policy.geometry_shadow_metadata &&
            policy.initial_ground_queries && policy.compact_picking_coordinates &&
-           policy.checked_integer_rotation && policy.countdown_overlays &&
+           policy.checked_integer_rotation && policy.skipped_dot_overlays &&
            policy.distance_markers && policy.ground_index_before_passes;
 }
 
@@ -130,17 +130,17 @@ void test_frame_exclusions() {
     CHECK(!app::presentation_policy(inputs).compact_markers);
 }
 
-void test_countdown_and_card() {
+void test_dot_overlays_and_card() {
     auto inputs = plain();
     inputs.enhanced = true;
-    CHECK(app::presentation_policy(inputs).countdown_overlays);
+    CHECK(app::presentation_policy(inputs).skipped_dot_overlays);
     inputs.global_dots = false;
-    CHECK(!app::presentation_policy(inputs).countdown_overlays);
+    CHECK(!app::presentation_policy(inputs).skipped_dot_overlays);
     inputs.global_dots = true;
     inputs.tier = app::PresentationTier::full;
-    CHECK(app::presentation_policy(inputs).countdown_overlays);
+    CHECK(app::presentation_policy(inputs).skipped_dot_overlays);
     inputs.tier = app::PresentationTier::card;
-    CHECK(!app::presentation_policy(inputs).countdown_overlays);
+    CHECK(!app::presentation_policy(inputs).skipped_dot_overlays);
     inputs.tier = app::PresentationTier::processor;
     inputs.retained = true;
     CHECK(!app::presentation_policy(inputs).compact_markers);
@@ -156,6 +156,6 @@ int main() {
     test_mode_group_follows_enhanced_mode();
     test_option_group_needs_the_switch_and_enhanced_mode();
     test_frame_exclusions();
-    test_countdown_and_card();
+    test_dot_overlays_and_card();
     return failures == 0 ? 0 : 1;
 }

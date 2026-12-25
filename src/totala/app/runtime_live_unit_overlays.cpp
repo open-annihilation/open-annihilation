@@ -22,7 +22,6 @@ void Runtime::draw_live_unit_overlays() {
     constexpr float fixed_scale = 65536.0F;
     constexpr int label_left = 4;
     constexpr int squad_gap = 2;
-    constexpr int countdown_gap = 10;
     std::vector<bool> painted(slots.size());
     for (const auto& draw : match_models().draws.models) {
         if (draw.on_map || draw.stand_in >= 0 || draw.model.unit == nullptr)
@@ -92,30 +91,6 @@ void Runtime::draw_live_unit_overlays() {
                 std::string(1, oa::ui::hud::squad_digit(unit)),
                 squad_digit_colour()
             );
-        if (const auto count = match_->self_destruct_remaining(id); count != 0)
-            draw_match_label(
-                x - label_left, y - size.half_height - countdown_gap, std::to_string(count), 1
-            );
-    }
-    // Strategic dots keep the self-destruct countdown, as the classic view
-    // does, while health bars and squad digits leave the dots unobscured.
-    for (const auto& marker : match_models().draws.unit_markers) {
-        const auto id = static_cast<uint16_t>(marker.id);
-        if (id == 0 || id >= slots.size() || painted[id])
-            continue;
-        const auto bounds = live_unit_bounds(id);
-        if (!bounds)
-            continue;
-        const auto count = match_->self_destruct_remaining(id);
-        if (count == 0)
-            continue;
-        // The glyph can be raised above water or terrain, so its emitted
-        // bounds place the label in the same picture, at every camera angle.
-        const int x = bounds->x1 + (bounds->x2 - bounds->x1) / 2 - match_layout_.left;
-        const int y = bounds->y1 - match_layout_.top;
-        painted[id] = true;
-        const PanelText labels(*this);
-        draw_match_label(x - label_left, y - countdown_gap, std::to_string(count), 1);
     }
 }
 

@@ -76,7 +76,9 @@ callbacks, effects and map-update operations. A unit whose order speaks with
 its own caption, as a transport's "Unit is too heavy to transport" or a
 builder's "Starting construction", reaches the application through
 `SpeechHooks` (`Match::set_speech_hooks`); without them the speech plays its
-category through `command_sound` and the category's own caption.
+category through `command_sound` and the category's own caption. The same hooks
+hear of each unit that dies, so that the application drops what the unit has
+not said yet before the end of its owner's forces is announced.
 
 `OrderHooks` (`Match::order_hooks`) reports each order a seat gives a unit,
 after that order is on the unit's queue, and on and off when a seat flips

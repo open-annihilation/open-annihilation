@@ -5,6 +5,7 @@
 #include "fixtures.hpp"
 
 #include "oa/data/defs/layout.hpp"
+#include "oa/data/persist/save_sections.hpp"
 #include "oa/ui/hud/chat_panel.hpp"
 #include "oa/ui/hud/player_records.hpp"
 
@@ -192,12 +193,62 @@ void roster_seating() {
     CHECK(w.player(6).in_use == 0 && w.player(6).index == 10);
 }
 
+// A saved battle's Players section holds each player's side and no names, and
+// its players are seated before the sides are read, all on side 0. Loading it
+// names each computer after its own side and leaves the human's name.
+void saved_players_keep_their_names() {
+    constexpr SkirmishSlot seats[] = {
+        {OA_PLAYER_STATUS_LOCAL, 1, kNoRosterAlliance, 1000, 1000, 1},
+        {OA_PLAYER_STATUS_COMPUTER, 1, kNoRosterAlliance, 1000, 1000, 2},
+        {OA_PLAYER_STATUS_COMPUTER, 0, kNoRosterAlliance, 1000, 1000, 3},
+    };
+    constexpr int32_t count = 3;
+    data::persist::Bank bank;
+    data::persist::bank_init(&bank);
+    CHECK(data::persist::bank_reset(&bank));
+    {
+        hud_test::TestWorld played;
+        init_player_slots_from_roster(
+            *played.world, seats, count, oa::data::campaign::SessionKind::skirmish, kMemory64Mb
+        );
+        save_players_section(*played.world, bank);
+    }
+    // The file as the game reads it back.
+    constexpr const char* title = "Total Annihilation Saved Game";
+    data::persist::ByteImage file{};
+    CHECK(data::persist::bank_write_image(&bank, title, true, &file));
+    data::persist::bank_destroy(&bank);
+    CHECK(data::persist::bank_read_image(&bank, file.data, file.size, nullptr, nullptr, nullptr));
+    data::persist::byte_image_free(&file);
+
+    SkirmishSlot unread[count];
+    for (int32_t i = 0; i < count; ++i) {
+        unread[i] = seats[i];
+        unread[i].side = 0;
+    }
+    hud_test::TestWorld loaded;
+    init_player_slots_from_roster(
+        *loaded.world, unread, count, oa::data::campaign::SessionKind::skirmish, kMemory64Mb
+    );
+    CHECK(load_players_section(*loaded.world, bank));
+    const auto side = [&](uint8_t i) {
+        return world_player_info(loaded.world, &loaded.player(i))->side;
+    };
+    CHECK(side(0) == 1 && side(1) == 1 && side(2) == 0);
+    CHECK(std::strcmp(loaded.player(0).name, "Player") == 0);
+    CHECK(std::strcmp(loaded.player(1).name, "Core") == 0);
+    CHECK(std::strcmp(loaded.player(1).second_name, "Core") == 0);
+    CHECK(std::strcmp(loaded.player(2).name, "Arm") == 0);
+    data::persist::bank_destroy(&bank);
+}
+
 } // namespace
 
 int main() {
     slot_reset();
     roster_allies();
     roster_seating();
+    saved_players_keep_their_names();
     std::puts("player records tests passed");
     return 0;
 }

@@ -142,7 +142,8 @@ void load_player_controllers(World& world, data::persist::Bank& bank, SkirmishSl
 ///
 /// Reads the human player (who also becomes the viewpoint), the game clock
 /// blob and, for each saved player, resources, totals, storage, kills and
-/// losses, timers, colour, side and alliances. Players the bank lacks are set
+/// losses, timers, colour, side and alliances. The file holds no names: a
+/// computer player is named after the side read. Players the bank lacks are set
 /// free; an alliance blob of the wrong size is ignored, and each player stays
 /// allied with itself.
 ///

@@ -2186,7 +2186,9 @@ class Runtime final : public menu::Host,
     ///
     /// A step the extension takes is the extension's. A step it does not take
     /// runs the match's tick. A step that fails, or a fault the tick noted,
-    /// is reported and the remaining steps of this grant should stop.
+    /// is reported and the remaining steps of this grant should stop. Before
+    /// a frame's second and later steps one unit announcement is presented,
+    /// unless the step is a replay's that is not drawn.
     ///
     /// @return false when this step failed and the grant's remaining steps stop
     bool run_one_match_step();
@@ -2202,9 +2204,10 @@ class Runtime final : public menu::Host,
     /// before the match goes, so a later match at this address starts clear.
     void drop_held_play_orders();
 
-    /// Posts a computer seat's chat, retires one message line when steps were
-    /// owed, and places the map's timed units. advance_match_clock and a
-    /// granted run share this, after their steps.
+    /// Empties the panel of a fallen selection, posts a computer seat's chat,
+    /// retires one message line when steps were owed, and places the map's
+    /// timed units. advance_match_clock and a granted run share this, after
+    /// their steps.
     void finish_match_steps();
 
     /// How many ticks a granted run of the stepped clock actually ran.
@@ -11789,10 +11792,10 @@ class Runtime final : public menu::Host,
     void draw_live_selection(bool selection_only = false);
     /// Draws projected order queues and terrain debug overlays on the live battlefield.
     void draw_live_overlays();
-    /// Draws health, squad and countdown overlays at interpolated live unit positions.
+    /// Draws health bars and squad digits at interpolated live unit positions.
     void draw_live_unit_overlays();
     /// Draws health bars at interpolated live unit positions, and no squad
-    /// digit or countdown.
+    /// digit.
     void draw_live_health_bars();
     /// Handles camera gestures while ordinary input follows gameplay paths.
     /// @param event the SDL event in window coordinates
@@ -20947,8 +20950,18 @@ class Runtime final : public menu::Host,
     /// category offers. Then leaves for the main menu and does the same in a
     /// second skirmish from its start, where nothing the first one said may
     /// silence it, and selects the commander once more with "+Sing" on, which
-    /// must sing. Throws std::runtime_error on a failure.
+    /// must sing. Ends with check_last_words(). Throws std::runtime_error on a
+    /// failure.
     void check_unit_speech();
+
+    /// Has chosen units of a new skirmish destroy themselves, the whole
+    /// countdown and blast within one frame's ticks.
+    ///
+    /// First one unit alone, then the commander and two more: the side panel
+    /// must show the idle page once all are dead, and the log the commander's
+    /// last count, with its name, before the line of its forces' end, which
+    /// nothing may follow. Throws std::runtime_error on a failure.
+    void check_last_words();
 
     /// Plays skirmishes with the mutators the command line named.
     ///
@@ -23214,6 +23227,13 @@ class Runtime final : public menu::Host,
     /// Nothing while an in-game menu or the outcome is up (match_paused_): the
     /// menu keeps its panel, and resume_match_pause() shows the selection's.
     void apply_match_hud_for_selection();
+
+    /// Empties the side panel once every chosen unit is dead.
+    ///
+    /// finish_match_steps() calls this after a frame's ticks. While the unit
+    /// the panel follows lives, or any other chosen unit does, the panel stays
+    /// as it is.
+    void drop_fallen_selection();
 
     /// Tests whether a canvas point is on the radar picture.
     ///
@@ -26229,6 +26249,9 @@ class Runtime final : public menu::Host,
     uint32_t last_stream_sweep_ms_ = 0;
     oa::platform::MemoryStatusReport memory_report_{};
     bool match_paused_ = false;
+    /// The frame has run a tick already, so another one is its second or later.
+    /// finish_match_steps() clears it.
+    bool frame_ran_step_ = false;
     /// A replay tick this frame does not show: its unit sounds and effects are left out.
     /// Set only while ReplayFrameHost::run_tick runs a tick that is not drawn.
     bool replay_skip_presentation_ = false;

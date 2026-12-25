@@ -9,9 +9,11 @@
 
 #include "oa/data/persist/save_sections.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 
 namespace oa::ui::hud {
 namespace {
@@ -47,6 +49,21 @@ uint8_t host_slot(World& world) noexcept {
             return index;
     }
     return OA_PLAYER_COUNT;
+}
+
+/// Copies the player's name into its second name, the one chat lines carry.
+void copy_second_name(Player& player) noexcept {
+    const auto* end = std::find(std::begin(player.name), std::end(player.name), '\0');
+    const auto length = std::min<std::size_t>(
+        static_cast<std::size_t>(end - player.name), sizeof player.second_name - 1
+    );
+    std::memcpy(player.second_name, player.name, length);
+    player.second_name[length] = '\0';
+}
+
+/// Names a computer player after its side.
+void name_computer(Player& player, uint8_t side) noexcept {
+    std::snprintf(player.name, sizeof player.name, "%s", oa::data::defs::side_name(side));
 }
 
 } // namespace
@@ -128,20 +145,11 @@ void init_player_slot(
     if (session_kind != oa::data::campaign::SessionKind::campaign &&
         session_kind != oa::data::campaign::SessionKind::skirmish)
         return;
-    const char* name = nullptr;
     if (status == OA_PLAYER_STATUS_LOCAL)
-        name = kHumanName;
+        std::snprintf(player.name, sizeof player.name, "%s", kHumanName);
     else if (status == OA_PLAYER_STATUS_COMPUTER && info != nullptr)
-        name = oa::data::defs::side_name(info->side);
-    if (name != nullptr)
-        std::snprintf(player.name, sizeof player.name, "%s", name);
-    std::snprintf(
-        player.second_name,
-        sizeof player.second_name,
-        "%.*s",
-        static_cast<int>(sizeof player.name),
-        player.name
-    );
+        name_computer(player, info->side);
+    copy_second_name(player);
 }
 
 int32_t
@@ -256,6 +264,12 @@ bool load_players_section(World& world, data::persist::Bank& bank) {
         if (auto* info = world_player_info(&world, &player)) {
             info->color = static_cast<uint8_t>(integer("Logo"));
             info->side = static_cast<uint8_t>(integer("Side"));
+            // The file keeps no names, and the players were seated before
+            // their sides were read: a computer takes its side's name now.
+            if (player.status == OA_PLAYER_STATUS_COMPUTER) {
+                name_computer(player, info->side);
+                copy_second_name(player);
+            }
         }
         data::persist::bank_open_blob_name(&bank, "Alliances");
         if (data::persist::bank_blob_size(&bank) == static_cast<int32_t>(kAllianceBytes))

@@ -387,6 +387,16 @@ void Runtime::press_match_panel_page(oa::ui::hud::BuildPanelClick press, bool cy
     turn_match_build_page(*unit, press == hud::BuildPanelClick::page_forward, cycle);
 }
 
+void Runtime::drop_fallen_selection() {
+    if (!match_ || selected_match_unit_ == 0 || match_unit_present(selected_match_unit_))
+        return;
+    for (const auto& slot : match_->world().slots)
+        if ((slot.record.flags & OA_UNIT_FLAG_SELECTED) != 0 && match_unit_present(slot.unit_index))
+            return;
+    selected_match_unit_ = 0;
+    apply_match_hud_for_selection();
+}
+
 void Runtime::load_match_chrome() {
     match_chrome_ = {};
     match_hud_.reset();

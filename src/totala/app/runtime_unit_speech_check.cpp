@@ -3,10 +3,15 @@
 
 // Unit speech through synthetic SDL input: the commander clicked says its
 // select line and, clicked onto open ground, its order line, in a run's
-// first skirmish and in the next one; "+Sing" sings the select line.
+// first skirmish and in the next one; "+Sing" sings the select line. Then
+// chosen units destroy themselves: the commander's last count is read out
+// before its forces' end, and the side panel is empty once they are dead.
 #include "oa/app/runtime.hpp"
 #include "oa/audio/game_audio.hpp"
 #include "oa/audio/unit_announcements.hpp"
+#include "oa/data/defs/layout.hpp"
+#include "oa/data/languages/unit_texts.hpp"
+#include "oa/ui/hud/order_panel.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -35,6 +40,11 @@ constexpr int kSpeechWindowTicks = 30;
 constexpr int kFirstSkirmishTicks = 600;
 // Ticks an order given with a click has to be acknowledged in.
 constexpr int kAcknowledgeTicks = 15;
+// Ticks one frame owes in which chosen units count down and die: the count
+// takes five seconds, and the blast comes less than a second after "zero".
+constexpr uint32_t kLastWordsTicks = 240;
+// Map pixels from the commander to the units placed beside it.
+constexpr int32_t kBeside = 120;
 // Canvas pixels from the commander to the ground the order click tries.
 constexpr std::array<std::pair<float, float>, 4> kGroundOffsets{
     {{120.0F, 0.0F}, {-120.0F, 0.0F}, {0.0F, 100.0F}, {0.0F, -100.0F}}
@@ -203,6 +213,81 @@ void Runtime::check_unit_speech() {
     toggle_novelty_voice();
     std::cout << "unit speech check: the commander said its select and order lines in two "
                  "skirmishes, and sang with +Sing\n";
+
+    leave_match();
+    load(Screen::main_menu);
+    check_last_words();
+}
+
+void Runtime::check_last_words() {
+    start_benchmark_skirmish();
+    const uint16_t commander = selected_match_unit_;
+    if (!match_unit_present(commander))
+        fail("the last words' skirmish has no chosen commander");
+    const auto& at = match_->world().slots[commander].unit->position;
+    const auto middle_x = static_cast<int32_t>(at[0] >> 16U);
+    const auto middle_z = static_cast<int32_t>(at[2] >> 16U);
+    const auto beside = [&](int32_t side) {
+        return place_check_unit("ARMPW", match_local_player_, middle_x + side * kBeside, middle_z);
+    };
+    char idle_name[256];
+    oa::ui::hud::format_idle_page_name(
+        idle_name, sizeof idle_name, match_side_name_prefix().c_str()
+    );
+    const std::string idle = oa::data::defs::gui_path(idle_name);
+    // The units, alone chosen, count down and die within one frame's ticks.
+    const auto destroy = [&](const std::vector<uint16_t>& units, const std::string& what) {
+        for (auto& slot : match_->world().slots)
+            if (slot.unit != nullptr)
+                slot.unit->flags &= ~static_cast<uint32_t>(OA_UNIT_FLAG_SELECTED);
+        for (const auto unit : units)
+            match_->world().slots[unit].unit->flags |= OA_UNIT_FLAG_SELECTED;
+        adopt_selected_units();
+        if (selected_local_ids() != units || match_hud_panel_ == idle)
+            fail(what + ": the side panel does not show the chosen units");
+        match_->toggle_self_destruct(units);
+        std::ignore = run_granted_ticks(kLastWordsTicks);
+        for (const auto unit : units)
+            if (match_unit_present(unit))
+                fail(what + ": a unit outlived its countdown");
+        if (selected_match_unit_ != 0 || match_hud_panel_ != idle)
+            fail(what + ": once dead, they leave " + match_hud_panel_ + " in the side panel");
+    };
+    destroy({beside(1)}, "a unit chosen alone");
+
+    std::vector<uint16_t> last{commander, beside(1), beside(-1)};
+    const auto* definition = definition_for(commander);
+    if (definition == nullptr)
+        fail("the commander has no unit definition");
+    const std::string speaker(
+        oa::data::languages::unit_display_name(definition->unit_name, definition->display_name)
+    );
+    const auto* setup =
+        oa::world_player_info(&match_->state(), &match_->state().game.players[match_local_player_]);
+    if (setup == nullptr)
+        fail("the local player has no side");
+    const std::string forces = std::string(oa::data::defs::side_name(setup->side)) + ' ';
+    std::sort(last.begin(), last.end());
+    destroy(last, "the commander and two more");
+    // What is still queued is read out too, as the next frames would.
+    for (std::size_t pump = 0; pump < oa::audio::game_audio::AnnouncementQueue::capacity; ++pump)
+        present_unit_announcements();
+    const auto lines = match_message_lines();
+    const auto count = std::find(lines.begin(), lines.end(), speaker + ": " + translate_ui("zero"));
+    const auto end = std::find_if(lines.begin(), lines.end(), [&](const std::string& line) {
+        return line.starts_with(forces);
+    });
+    std::string log;
+    for (const auto& line : lines)
+        log += "\n  " + line;
+    if (count == lines.end() || end == lines.end())
+        fail("the log lacks the commander's last count or its forces' end:" + log);
+    if (end < count)
+        fail("the commander's last count comes after its forces' end:" + log);
+    if (end + 1 != lines.end())
+        fail("a line follows the end of the last forces:" + log);
+    std::cout << "unit speech check: \"" << *count << "\" was read out before \"" << *end
+              << "\", and the side panel emptied with the last chosen unit\n";
 }
 
 } // namespace oa::app

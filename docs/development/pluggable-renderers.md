@@ -418,8 +418,9 @@ each as thick as the build outline at the zoom and at least as many pixels as
 the window's rows are of the game's 480, so that it is not a hairline on a
 tall window or a zoomed-in view;
 queued build-site dragging follows the rotated view. Backtick toggles health
-bars at the projected unit positions; squad digits and self-destruct counts
-also follow the units. A complete building ghost remains incomplete. Returning
+bars at the projected unit positions; squad digits also follow the units. A
+unit counting down to destroy itself carries no number, as in the original:
+its owner hears the count. A complete building ghost remains incomplete. Returning
 to the menu discards the camera orientation. The saved Unlocked Camera setting
 applies when the next camera gesture begins.
 

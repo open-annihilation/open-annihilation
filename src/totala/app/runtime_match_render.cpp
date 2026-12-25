@@ -4337,22 +4337,24 @@ bool Runtime::draw_match_surface() {
     const auto bar_size = oa::ui::hud::health_bar_size(match_zoom());
     // The digits lie over every unit's bar and over each other's boxes.
     std::optional<BackedText> unit_digits(std::in_place, *this);
-    bool countdowns_only = drawing.countdown_overlays;
-    if (countdowns_only)
+    // Dots carry no health bar, squad digit or marker, so a frame of dots has
+    // no unit overlay to place.
+    bool skip_dots = drawing.skipped_dot_overlays;
+    if (skip_dots)
         for (uint8_t owner = 0; owner < OA_PLAYER_COUNT; ++owner) {
             const auto& player = world_record.game.players[owner];
             if (player.in_use != 0 && player.status == OA_PLAYER_STATUS_MIRRORED) {
                 // A mirrored pose records the playout moment even where
-                // no label paints; keep that observation in its old order.
-                countdowns_only = false;
+                // nothing paints; keep that observation in its old order.
+                skip_dots = false;
                 break;
             }
         }
     auto* overlay_check = options_.check_render_tiers && classic_overlay_observations.watching
                               ? &classic_overlay_observations
                               : nullptr;
-    const bool skip_zero_countdowns =
-        countdowns_only && !(overlay_check != nullptr && overlay_check->reference);
+    if (overlay_check != nullptr && overlay_check->reference)
+        skip_dots = false;
     for (const auto& slot : match_->world().slots) {
         if (live_renderer_active())
             break;
@@ -4368,17 +4370,12 @@ bool Runtime::draw_match_surface() {
         }
         if (overlay_check != nullptr)
             ++overlay_check->eligible;
-        uint16_t early_countdown{};
-        if (skip_zero_countdowns) {
-            // Dots paint neither health bars nor squad digits. Keep the
-            // original visibility queries, including their fault behavior,
-            // then project only the self-destruct labels that can paint.
-            early_countdown = match_->self_destruct_remaining(slot.unit_index);
-            if (early_countdown == 0) {
-                if (overlay_check != nullptr)
-                    ++overlay_check->skipped;
-                continue;
-            }
+        if (skip_dots) {
+            // The visibility queries above are kept, including their fault
+            // behavior; only the projection is left out.
+            if (overlay_check != nullptr)
+                ++overlay_check->skipped;
+            continue;
         }
         if (overlay_check != nullptr)
             ++overlay_check->projected;
@@ -4436,9 +4433,9 @@ bool Runtime::draw_match_surface() {
                 );
         }
         // The squad digit of the viewpoint player's own unit in a squad,
-        // two rows below its bar, and the self-destruct count above it. The
-        // digits under and over the bar keep the game font's size at most,
-        // so that they stay clear of the bar.
+        // two rows below its bar. The digit keeps the game font's size at
+        // most, so that it stays clear of the bar. A unit counting down to
+        // destroy itself carries no number: its owner hears the count.
         const PanelText unit_labels(*this);
         if (!dots)
             draw_unit_counters(slot.record, bar_x, bar_y);
@@ -4449,16 +4446,6 @@ bool Runtime::draw_match_surface() {
                 std::string(1, oa::ui::hud::squad_digit(slot.record)),
                 squad_digit_colour()
             );
-        const uint16_t count = skip_zero_countdowns
-                                   ? early_countdown
-                                   : match_->self_destruct_remaining(slot.unit_index);
-        if (count != 0) {
-            if (overlay_check != nullptr)
-                ++overlay_check->countdowns;
-            draw_match_label(
-                bar_x - 4, bar_y - bar_size.half_height - 10, std::to_string(count), 1
-            );
-        }
     }
     unit_digits.reset();
     // The rotated view replaces the battlefield's picture, so it is drawn

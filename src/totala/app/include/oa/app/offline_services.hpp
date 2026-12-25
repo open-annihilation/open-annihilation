@@ -205,6 +205,11 @@ class NativeOfflineServices final : public oa::sim::match_runtime::OfflineServic
         refreshed_units.push_back(slot.unit_index);
     }
 
+    /// Drops the announcements a dying unit has queued.
+    ///
+    /// @param unit_index unit that dies
+    void withdraw_speech(uint16_t unit_index) { announcement_queue_.remove_unit(unit_index); }
+
     /// Queues a unit's command speech as an announcement.
     ///
     /// The under-attack notice (category 2) of a unit the on-screen test finds

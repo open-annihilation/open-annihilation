@@ -2116,6 +2116,11 @@ void Runtime::snap_held_clock() {
 }
 
 bool Runtime::run_one_match_step() {
+    // A frame that owes several ticks reads out one notice between each two,
+    // as frames of one tick do: a unit counting down says its last number
+    // before the tick it dies in, which withdraws what it has not said.
+    if (std::exchange(frame_ran_step_, true) && !replay_skip_presentation_)
+        present_unit_announcements();
     // Each step that runs a tick is timed for the frame statistics,
     // on the real clock; a step the extension holds runs none.
     const auto step_start = std::chrono::steady_clock::now();
@@ -2184,6 +2189,8 @@ bool Runtime::run_one_match_step() {
 }
 
 void Runtime::finish_match_steps() {
+    frame_ran_step_ = false;
+    drop_fallen_selection();
     // A computer seat's chat is posted and sent here, after the ticks, so
     // the log and the network do not run inside a tick.
     flush_seat_chat();

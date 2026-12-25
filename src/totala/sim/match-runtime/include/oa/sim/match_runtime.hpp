@@ -129,7 +129,7 @@ struct OfflineServices : Effects, sim::spatial_state::Host {
 };
 
 /// What a match asks its application for when a unit speaks with its order's
-/// own caption.
+/// own caption, and when a unit that has spoken dies.
 struct SpeechHooks {
     void* context{};
     /// Queues a unit's speech of a category, captioned with the order's own
@@ -144,6 +144,15 @@ struct SpeechHooks {
     void (*speak)(
         void* context, sim::unit_spawn::Slot& slot, uint32_t category, const char* caption
     ){};
+    /// Withdraws what a unit that dies has asked to say and has not said yet;
+    /// null withdraws nothing.
+    ///
+    /// The match calls it as the unit dies, before the unit's slot is cleared
+    /// and before the end of its owner's forces is announced.
+    ///
+    /// @param context The hooks' context.
+    /// @param unit_index Unit that dies.
+    void (*withdraw)(void* context, uint16_t unit_index){};
 };
 
 struct RuntimeTypeFields {

@@ -510,6 +510,9 @@ void Runtime::bind_match_speech() {
                 slot, category, caption != nullptr ? std::string_view(caption) : std::string_view{}
             );
         };
+    hooks.withdraw = [](void* context, uint16_t unit_index) {
+        static_cast<Runtime*>(context)->offline_services_.withdraw_speech(unit_index);
+    };
     match_->set_speech_hooks(hooks);
 }
 

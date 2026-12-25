@@ -42,7 +42,9 @@ struct PresentationPolicy {
     bool initial_ground_queries{};
     bool compact_picking_coordinates{};
     bool checked_integer_rotation{};
-    bool countdown_overlays{};
+    /// A frame of dots leaves out the work of placing unit overlays, which
+    /// dots never carry.
+    bool skipped_dot_overlays{};
     /// A unit drawn 5 pixels across or less is drawn as a marker, and a
     /// view too crowded to draw every unit draws its smallest as markers.
     bool distance_markers{};
@@ -82,7 +84,7 @@ presentation_policy(const PresentationInputs& inputs) noexcept {
     policy.initial_ground_queries = inputs.enhanced && !inputs.photo;
     policy.compact_picking_coordinates = inputs.enhanced;
     policy.checked_integer_rotation = inputs.enhanced;
-    policy.countdown_overlays =
+    policy.skipped_dot_overlays =
         inputs.enhanced && inputs.global_dots && inputs.tier != PresentationTier::card;
     // A photo draws every unit as its model.
     policy.distance_markers = inputs.enhanced && !inputs.photo;

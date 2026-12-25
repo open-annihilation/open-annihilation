@@ -4795,11 +4795,15 @@ if(OA_BUILD_PLATFORM)
       # when clicked and its order line when then clicked onto open ground,
       # each with a sound its SOUND.TDF section offers; and so in a second
       # skirmish started after the first, which nothing the first one said
-      # may silence; with +Sing on, the select line sings.
+      # may silence; with +Sing on, the select line sings. Then chosen units
+      # destroy themselves in frames of many ticks: the commander's last count
+      # is in the log before its forces' end, and the side panel empties.
+      # The seed is fixed, for a unit waits a random time after its last count,
+      # and one that draws no wait at all dies before the count is read out.
       set(oa_unit_speech_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/unit-speech")
       file(MAKE_DIRECTORY "${oa_unit_speech_check_dir}")
       add_test(NAME native-unit-speech COMMAND oa-game --game-dir "${OA_GAME_DIR}"
-        --skip-intro --mute --check-unit-speech
+        --skip-intro --mute --check-unit-speech --seed 1
         --preferences-file "${oa_unit_speech_check_dir}/unit-speech.conf")
       set_tests_properties(native-unit-speech PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_unit_speech_check_dir}"
