@@ -1312,7 +1312,10 @@ bool WarConsole::battle_command(std::string_view text) {
     const bool joined = s.public_chat && s.session.room_id != 0;
     s.answering_battle_command = true;
     const bool handled = screens::chat_submit_directed(
-        &s.chat, std::string(text).c_str(), joined ? nullptr : shown::whisper_disabled
+        &s.chat,
+        std::string(text).c_str(),
+        screens::ChatSource::battle_room,
+        joined ? nullptr : shown::whisper_disabled
     );
     s.answering_battle_command = false;
     return handled;

@@ -721,7 +721,12 @@ def play_live(args):
     leaving = leave_steps(2400)
     lamp = click(366, 376)
     host_steps = {850: lamp, 900: click(*CHAT), 910: type_line("hello")}
-    for frame, command in ((950, "+w Kirenna secret"), (990, "+page Kirenna wait")):
+    for frame, command in (
+        (950, "+w Kirenna secret"),
+        (990, "+page Kirenna wait"),
+        (1030, "+whispers Kirenna secret"),
+        (1070, "+page Mor"),
+    ):
         host_steps[frame] = [{"kind": "text", "text": command}] + type_keys("\r")
     host_steps |= {frame: click(*PLAY) for frame in range(1500, 2000, 60)}
     relay = overlay_check.Relay(args.relay)

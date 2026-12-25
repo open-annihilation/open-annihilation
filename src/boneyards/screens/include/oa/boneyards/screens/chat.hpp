@@ -356,14 +356,22 @@ bool chat_toggle_silence(ChatConsole* console, uint32_t user_id);
 /// @param lock true to lock, false to clear
 void chat_set_whisper_lock(ChatConsole* console, uint32_t user_id, bool lock);
 
+enum class ChatSource { console, battle_room };
+
 /// Runs only a whisper or page, leaving other lines for the caller.
+/// @quirk In the Kingdoms battle room, +whisper matches a prefix and a page
+/// needs only a recipient.
 ///
 /// @param[in,out] console chat console
 /// @param text line starting at its first non-space character
+/// @param source where the player typed the line
 /// @param whisper_disabled local notice when whispering is unavailable, otherwise null
 /// @return true for a directed command, including one with invalid arguments
 [[nodiscard]] bool chat_submit_directed(
-    ChatConsole* console, const char* text, const char* whisper_disabled = nullptr
+    ChatConsole* console,
+    const char* text,
+    ChatSource source,
+    const char* whisper_disabled = nullptr
 );
 
 /// Runs the input line: plain chat, a '+'/'-' command, or a whisper to the locked user.

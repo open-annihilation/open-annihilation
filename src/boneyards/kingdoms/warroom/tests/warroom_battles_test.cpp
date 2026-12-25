@@ -461,6 +461,39 @@ void check_public_chat(const std::filesystem::path& folder) {
     // The greeting, two whisper echoes and the missing user's notice.
     OA_CHECK(!shape(alone, directed, {67, 294, 220, 17}).empty());
 
+    // The battle room accepts a longer whisper verb and a page with just a recipient.
+    steps = joined;
+    messages.clear();
+    send("+whispers Kirenna secret");
+    send("+page Mor");
+    steps.push_back({"", collect});
+    const Run private_lines = battles(folder, steps);
+    OA_CHECK(messages.size() == 2);
+    OA_CHECK(std::ranges::count(messages, "7 <Eg95> secret") == 1);
+    OA_CHECK(std::ranges::count(messages, "page Mor ") == 1);
+    OA_CHECK(private_lines.output.find("Kingdoms war room chat ") == std::string::npos);
+
+    // With the lamp off, read the local answers before the room takes them.
+    steps = hosted;
+    heard.clear();
+    messages.clear();
+    send("+whispers Kirenna secret");
+    steps.push_back({"", [&](WarRoomSession& session) {
+                         OA_CHECK(session.dialogue().battle_command("+WhIsPeRs Kirenna secret"));
+                         OA_CHECK(session.dialogue().battle_command("+page"));
+                         listen(session);
+                         collect(session);
+                     }});
+    const Run disabled = battles(folder, steps);
+    const std::vector<std::string> notices{
+        "<Whisper disabled while not in gathering. Click the button at the end of the chat line "
+        "to re-enter the gathering>",
+        "Usage:\n\n+page username msg ..."
+    };
+    OA_CHECK(heard == notices);
+    OA_CHECK(messages.empty());
+    OA_CHECK(disabled.output.find("Kingdoms war room chat ") == std::string::npos);
+
     // The replay normally accepts every visit. Refuse just the second,
     // leaving its late member and chat reports in flight.
     steps = hosted;

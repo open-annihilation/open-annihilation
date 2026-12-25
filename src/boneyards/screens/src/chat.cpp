@@ -3,6 +3,7 @@
 
 #include "oa/boneyards/screens/chat.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/boneyards/screens/galaxy.hpp"
 #include "oa/boneyards/screens/player_pane.hpp"
 #include "oa/platform/log_files.hpp"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 namespace oa::boneyards::screens {
 namespace {
@@ -188,10 +190,10 @@ void command_whisper(ChatConsole* c, Scanner* scan, const char* line_end) {
     set_input(c, "");
 }
 
-void command_page(ChatConsole* c, Scanner* scan, const char* line_end) {
+void command_page(ChatConsole* c, Scanner* scan, const char* line_end, bool allow_empty) {
     char* name = scan_token(scan);
     char* message = scan_token(scan);
-    if (name == nullptr || message == nullptr) {
+    if (name == nullptr || (!allow_empty && message == nullptr)) {
         show_message(c, "Usage:\n\n+page username msg ...");
         return;
     }
@@ -209,11 +211,12 @@ void command_page(ChatConsole* c, Scanner* scan, const char* line_end) {
         );
         return;
     }
-    c->service->page_user(c->service->user, name, message);
+    const char* body = message ? message : "";
+    c->service->page_user(c->service->user, name, body);
     if (quiet)
         return;
     char echo[0x200];
-    std::snprintf(echo, sizeof echo, "<You paged user %s> %s", name, message);
+    std::snprintf(echo, sizeof echo, "<You paged user %s> %s", name, body);
     chat_print_line(c, echo, kDefaultTextColor, false);
 }
 
@@ -704,21 +707,31 @@ void chat_set_whisper_lock(ChatConsole* c, std::uint32_t user_id, bool lock) {
     }
 }
 
-bool chat_submit_directed(ChatConsole* c, const char* text, const char* whisper_disabled) {
+bool chat_submit_directed(
+    ChatConsole* c, const char* text, ChatSource source, const char* whisper_disabled
+) {
     if (*text != '+')
         return false;
     char line[kChatLineCapacity];
     copy_chars(line, sizeof line, text, kChatLineCharacters);
     const char* line_end = line + std::strlen(line);
     Scanner scan{line};
-    const char* word = scan_token(&scan);
-    if (is_one_of(word, "+w", "+whisper")) {
+    constexpr std::string_view whisper_verb = "+whisper";
+    const bool battle_room = source == ChatSource::battle_room;
+    const auto prefix = std::string_view(line).substr(0, whisper_verb.size());
+    const char* word;
+    if (battle_room && oa::base::text::iequals(prefix, whisper_verb)) {
+        word = whisper_verb.data();
+        scan.next = std::strchr(line, ' ');
+    } else
+        word = scan_token(&scan);
+    if (is_one_of(word, "+w", whisper_verb.data())) {
         if (whisper_disabled)
             show_message(c, whisper_disabled);
         else
             command_whisper(c, &scan, line_end);
     } else if (is_one_of(word, "+p", "+page"))
-        command_page(c, &scan, line_end);
+        command_page(c, &scan, line_end, battle_room);
     else
         return false;
     return true;
@@ -771,7 +784,7 @@ bool chat_submit_input(ChatConsole* c) {
         cursor = line;
     }
 
-    if (chat_submit_directed(c, cursor))
+    if (chat_submit_directed(c, cursor, ChatSource::console))
         return true;
     char whole_line[kChatLineCapacity];
     copy_bounded(whole_line, sizeof whole_line, cursor);
