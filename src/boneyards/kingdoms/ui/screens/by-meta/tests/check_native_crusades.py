@@ -40,7 +40,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[7] / "src/kingdoms/app/tests"))
-from battle_steps import check, click, dimmed, key, secondary  # noqa: E402
+from battle_steps import check, click, dimmed, key, ppm_pixel, secondary  # noqa: E402
 from check_native_start import region_digest  # noqa: E402
 from kingdoms_lan import type_keys  # noqa: E402
 
@@ -246,6 +246,15 @@ def main():
     extra = ["--boneyards-replay", args.replay]
     paced = [part for part in command if part != "--headless-check"]
     enter = [*OPEN, NOTICE_OK, None, PAGE_OK, METAGAME, *WAIT, *WAIT]
+
+    # The dark ring beside the leave question is centred on the caption.
+    pictures = []
+    check(command, NAME, [*enter, WAR_ROOM, None], None, extra=extra, snapshot=True,
+          pictures=pictures, ordered=["Multiplayer screen bymetaleave"])
+    ring = [y for y in range(240, 265)
+            if any(max(ppm_pixel(pictures[0], x, y)) < 120 for x in range(212, 225))]
+    if not ring or (ring[0], ring[-1]) != (247, 259):
+        sys.exit(f"{NAME}: leave box ring at rows {ring}, expected 247 to 259")
 
     check(
         command, NAME,

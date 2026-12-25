@@ -27,6 +27,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-profile`, header `oa/boneyards/kingd
 - `boneyards-kingdoms-ui-screens-by-profile`: recorded cases for the ladder fields a page names and the rank picture it chooses, what the choice of a side does for each side and rank, and each dialogue over a recorded Rover session: what it loads, sends and tells the player.
 - `kingdoms-ui-screens-by-profile-data`: the installed page against the same page with its fields typed in, at places down its whole length, every Crusades rank picture, and the multiplayer screens over every control of the dialogues.
 - `kingdoms-warroom-profiles-data` plays them in the running game.
+- `native-kingdoms-warroom-biography` opens Edit Profile from News. Six lines fit at 17 pixels apart. A seventh scrolls the first out of view and typing keeps the caret on the last visible line.
 
 ## Known limitations
 

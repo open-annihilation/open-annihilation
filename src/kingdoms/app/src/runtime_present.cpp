@@ -8,6 +8,8 @@
 #include "runtime_calls.hpp"
 
 #include "oa/app/shell/hardware_cursor.hpp"
+#include "oa/base/text/line_break.hpp"
+#include "oa/present/drawing/caption_layout.hpp"
 #include "oa/present/output.hpp"
 
 namespace oa::kingdoms::app {
@@ -172,6 +174,86 @@ bool draw_hint(Runtime& runtime, const multiplayer::Hint& hint) {
     if (!drawn.problem.empty())
         fail(runtime, std::move(drawn.problem));
     return runtime.problem.empty();
+}
+
+/// Draws the visible rows of the profile entry around its caret. A newly
+/// received biography has the caret at its end even before it takes focus.
+bool draw_biography(Runtime& runtime, const formats::gui::Widget& box) {
+    namespace drawing = oa::present::drawing;
+    constexpr int32_t pitch = 17, left = 1, top = 4;
+    const int32_t room = box.width - 2 * box.inset;
+    if (room <= 0 || box.height <= pitch)
+        return true;
+    const auto& text = box.edit_text.text;
+    auto& frame = *runtime.composed;
+    // The editor measures each letter separately, without kerning pairs.
+    std::vector<drawing::GlyphEnd> glyphs;
+    int32_t pen = 0;
+    for (std::size_t at = 0; at < text.size();) {
+        const auto bytes = oa::base::text::break_character(std::string_view(text).substr(at)).bytes;
+        pen += runtime.pictures.text_width(
+            *runtime.store, frame, box.font.name.text, text.substr(at, bytes)
+        );
+        glyphs.push_back({at, bytes, pen});
+        at += bytes;
+    }
+    std::vector<drawing::CaptionRow> rows;
+    // Look ahead through the space after the word, but at most half a box
+    // ahead in a long word. A line that exactly fills the room breaks too.
+    std::size_t first_byte = 0;
+    int32_t start = 0;
+    for (std::size_t i = 0; i < glyphs.size(); ++i) {
+        const auto before = i == 0 ? 0 : glyphs[i - 1].end;
+        auto end = i;
+        while (end + 1 < glyphs.size() && text[glyphs[end].offset] != ' ' &&
+               glyphs[end].end - before < box.width / 2)
+            ++end;
+        if (glyphs[end].end - start >= room && glyphs[i].offset != first_byte) {
+            rows.push_back({first_byte, glyphs[i].offset - first_byte});
+            first_byte = glyphs[i].offset;
+            start = before;
+        }
+    }
+    rows.push_back({first_byte, text.size() - first_byte});
+    const auto caret = runtime.opponents->caret_in(box);
+    const auto at = caret.value_or(text.size());
+    std::size_t current = 0;
+    while (current + 1 < rows.size() && rows[current + 1].offset <= at)
+        ++current;
+    const auto count = static_cast<std::size_t>((box.height - 1) / pitch);
+    const auto first = current + 1 > count ? current + 1 - count : 0;
+    formats::gui::Widget visible;
+    for (auto i = first; i < rows.size() && i < first + count; ++i) {
+        auto& line = visible.children.emplace_back();
+        line.kind = formats::gui::Kind::static_widget;
+        line.enabled = 1;
+        line.font = box.font;
+        line.x = box.x + box.inset;
+        line.y = box.y + static_cast<int32_t>(i - first) * pitch;
+        line.width = box.width - box.inset;
+        line.height = pitch;
+        auto& caption = line.texts.emplace_back();
+        caption.alignment = left | top;
+        caption.text.text = text.substr(rows[i].offset, rows[i].bytes);
+        caption.text.length = static_cast<int32_t>(rows[i].bytes);
+    }
+    auto drawn = draw_controls(*runtime.store, visible, frame, runtime.pictures);
+    if (!drawn.problem.empty()) {
+        fail(runtime, std::move(drawn.problem));
+        return false;
+    }
+    if (caret) {
+        const auto& line = visible.children[current - first];
+        const auto& words = line.texts.front().text.text;
+        const auto width = runtime.pictures.text_width(
+            *runtime.store, frame, line.font.name.text, words.substr(0, at - rows[current].offset)
+        );
+        constexpr int32_t caret_width = 2, caret_height = 12;
+        constexpr std::array<int32_t, 4> grey{192, 192, 192, 255};
+        const auto x = line.x + std::min(width, line.width - caret_width);
+        fill_brush(frame, x, line.y, caret_width, caret_height, grey);
+    }
+    return true;
 }
 
 /// Draws the rows of a list box that are in view.
@@ -396,6 +478,13 @@ bool compose_menu(Runtime& runtime) {
                     fit_help_line(*runtime.store, *runtime.composed, runtime.pictures, w);
                 if (w.kind == Kind::list_box && !draw_list_rows(runtime, w))
                     return false;
+                // Centre the leave prompt's ring without moving its caption or hit area.
+                if (war_room && w.kind == Kind::check_box && w.name.text == "DontShow" &&
+                    w.state >= 0 && static_cast<std::size_t>(w.state) < w.frames.size()) {
+                    const auto& face = w.frames[static_cast<std::size_t>(w.state)];
+                    const auto size = picture_size(*runtime.store, runtime.pictures, face);
+                    w.y += (w.height - size.height) / 2;
+                }
                 if (w.kind == Kind::single_edit) {
                     const auto& entry = source.children[index];
                     const auto caret = runtime.opponents->caret_in(entry);
@@ -405,6 +494,8 @@ bool compose_menu(Runtime& runtime) {
                     if (w.font.name.text.empty())
                         w.font.name.text = "lombardic (cd).gaf";
                 } else if (w.kind == Kind::edit_box) {
+                    if (war_room && w.name.text == "Biography")
+                        continue;
                     // A War Room box of several lines starts at its top left.
                     w.kind = Kind::static_widget;
                     w.text_colour = {};
@@ -432,9 +523,14 @@ bool compose_menu(Runtime& runtime) {
             // The line typed in draws its own caret.
             for (std::size_t index = 0; index < source.children.size(); ++index) {
                 const auto& entry = source.children[index];
-                const auto caret = entry.kind == Kind::edit_box ? runtime.opponents->caret_in(entry)
-                                                                : std::nullopt;
-                if (caret)
+                if (entry.kind != Kind::edit_box)
+                    continue;
+                if (panel.children[index].kind == Kind::edit_box) {
+                    if (!draw_biography(runtime, entry))
+                        return false;
+                    continue;
+                }
+                if (const auto caret = runtime.opponents->caret_in(entry))
                     draw_box_caret(
                         *runtime.store,
                         *runtime.composed,

@@ -2202,7 +2202,7 @@ void check_form_on_screens(oa::AssetStore& files) {
         {"Username", 135, 136, 140, 20},
         {"Password", 135, 212, 140, 20},
         {"Email", 135, 288, 140, 20},
-        {"Status", 314, 212, 207, 94},
+        {"Status", 322, 212, 199, 94},
         {"slider", 495, 212, 26, 94},
         {"Privacy", 160, 312, 323, 74},
     };

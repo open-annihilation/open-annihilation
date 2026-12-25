@@ -32,4 +32,17 @@ if(BUILD_TESTING)
   set_tests_properties(boneyards-kingdoms-ui-screens-by-profile
     kingdoms-ui-screens-by-profile-data PROPERTIES TIMEOUT 60)
   oa_kingdoms_game_data_tests(kingdoms-ui-screens-by-profile-data)
+
+  if(TARGET oa-game)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+      oa_add_kingdoms_native_check(native-kingdoms-warroom-biography
+        ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_biography.py"
+        --game $<TARGET_FILE:oa-game>)
+      if(TEST native-kingdoms-warroom-biography)
+        set_tests_properties(native-kingdoms-warroom-biography PROPERTIES TIMEOUT 180)
+      endif()
+    endif()
+  endif()
 endif()

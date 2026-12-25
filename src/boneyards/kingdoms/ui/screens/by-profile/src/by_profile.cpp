@@ -431,6 +431,9 @@ void ProfileDialogues::opened(Widget& panel, const oa::AssetStore& files) {
         choose_radio(panel, "Honor");
     if (screen() != kEditScreen)
         return;
+    constexpr int32_t biography_inset = 5;
+    if (Widget* biography = find(panel, "Biography"))
+        biography->inset = biography_inset;
     // The filter is not offered: its box is hidden and its choice is not sent.
     hide(panel, "ObscenityFilter");
     hide(panel, "StaticObsFilter");
