@@ -336,6 +336,8 @@ void prepare_seat_search(
             continue;
         state.search_motions[index] = &state.motions[named - 1];
     }
+    // Loading can move the feature definitions after the last footprint was stamped.
+    state.passability.world = state.env.map;
     sim::movement::sim_advance_class_windows(
         *choice.footprint_class,
         *choice.class_grid,

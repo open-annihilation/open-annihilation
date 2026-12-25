@@ -120,7 +120,7 @@ def installation(folder, players, campaign_file=DARIEN, *, place=None):
     return install
 
 
-def play(game, campaign_file, mission, ticks, script=None):
+def play(game, campaign_file, mission, ticks, script=None, options=()):
     """Opens one mission, plays its first ticks and returns the report and the trace's digest."""
     door, player, ok, start = darien_steps()
     steps = [door, player, *([click(368, 236)] if campaign_file == IRON else []), ok, start]
@@ -135,7 +135,7 @@ def play(game, campaign_file, mission, ticks, script=None):
             [game, "--game", "kingdoms", "--skip-intro", "--mute", "--headless-check",
              "--resolution", "640x480", "--frames", str(len(steps) + 3), "--seed", "7",
              "--match-ticks", str(ticks), "--input-events", str(events), "--trace-digest", str(trace),
-             "--preferences-file", native_offline.ensure(folder / "preferences.conf")],
+             "--preferences-file", native_offline.ensure(folder / "preferences.conf"), *options],
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="cp1252", errors="replace",
             env=dict(os.environ, HOME=str(folder), OA_KINGDOMS_GAME_DIR=str(install),
                      SDL_VIDEO_DRIVER="dummy", SDL_AUDIO_DRIVER="dummy"),

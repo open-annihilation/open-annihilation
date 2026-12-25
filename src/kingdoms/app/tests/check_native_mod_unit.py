@@ -41,19 +41,19 @@ def archives(game_dir):
     return [str(game_dir / name) for name in chosen]
 
 
-def extract(tool, game_dir, output):
-    """Writes units/ARAKING.fbi from the installation into output."""
+def extract(tool, game_dir, asset, output):
+    """Writes one file of the installation into output."""
     root = output.parent / "empty-root"
     root.mkdir()
     result = subprocess.run(
-        [tool, "asset-extract", str(root), "units/ARAKING.fbi", str(output), *archives(game_dir)],
+        [tool, "asset-extract", str(root), asset, str(output), *archives(game_dir)],
         capture_output=True,
         text=True,
         timeout=120,
         check=False,
     )
     if result.returncode != 0 or not output.is_file() or output.stat().st_size == 0:
-        sys.exit(f"ARAKING.fbi was not extracted\n{result.stdout}\n{result.stderr}")
+        sys.exit(f"{asset} was not extracted\n{result.stdout}\n{result.stderr}")
 
 
 def main():
@@ -69,7 +69,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="oa-kingdoms-mod-unit-") as folder:
         root = Path(folder)
         stock = root / "ARAKING.fbi"
-        extract(tool, install, stock)
+        extract(tool, install, "units/ARAKING.fbi", stock)
         text = stock.read_bytes()
         changed, count = HEALTH.subn(rb"\g<1>17001;", text, count=1)
         if count != 1:
