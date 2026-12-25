@@ -124,8 +124,8 @@ void Runtime::check_match_panel_keys() {
         require(engine_settings_dialog() != nullptr, "'a' did not press OA Settings");
         close_settings();
     }
-    // The bottom bar names the feature under the pointer on the ground, and
-    // nothing while the pointer is on the menu.
+    // Over the top and bottom bars, the last unit stays on the bottom
+    // bar but a feature goes. The menu itself hides both.
     {
         auto& game = match_->state().game;
         const auto kept_unit = game.cursor_unit_id;
@@ -184,7 +184,16 @@ void Runtime::check_match_panel_keys() {
                 says(middle_x, middle_y, unit, feature),
                 "the bottom bar does not name the " + what + " under the pointer"
             );
-            // Between the menu's buttons, and on OA Settings.
+            for (const auto point :
+                 {oa::ui::display_layout::source_to_canvas(match_layout_, 320, 8),
+                  oa::ui::display_layout::source_to_canvas(match_layout_, 400, 470)}) {
+                require(
+                    says(static_cast<float>(point.x), static_cast<float>(point.y), unit, feature) ==
+                        (unit != 0),
+                    "wrong " + what + " readout over a bar with the menu open"
+                );
+            }
+            // Between the menu's buttons, and on its OA Settings button.
             require(
                 !says(static_cast<float>(beside.x), static_cast<float>(beside.y), unit, feature) &&
                     !says(

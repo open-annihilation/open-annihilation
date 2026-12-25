@@ -1007,7 +1007,9 @@ persist::SaveHooks Runtime::SaveLoadState::make_hooks(Bindings* bindings) {
     return hooks;
 }
 
-bool Runtime::save_match_game(const fs::path& path, const char* description, int32_t game_id) {
+bool Runtime::save_match_game(
+    const fs::path& path, const char* description, int32_t game_id, bool from_dialog
+) {
     if (!match_ || !selected_tnt_) {
         status_ = "There is no match to save";
         return false;
@@ -1021,7 +1023,12 @@ bool Runtime::save_match_game(const fs::path& path, const char* description, int
     const GameBinding binding(
         world.game, *selected_tnt_, camera[0], camera[1], state_.player_count
     );
-    const LocalClockBinding clock(world.game, match_local_player_, saved_match_timing());
+    // The save dialog holds play. Keep that pause in the file without
+    // setting the Pause key's bit in the live match.
+    auto timing = saved_match_timing();
+    if (from_dialog)
+        timing.flags = static_cast<uint16_t>(timing.flags | oa::ui::console::kSimRunPaused);
+    const LocalClockBinding clock(world.game, match_local_player_, timing);
     const SessionRecordBinding session(world.game, state_.mission_results, selected_mission_index_);
     SaveLoadState::stage_sight(*this, state);
     SaveLoadState::stage_rules(preferences_, state);
@@ -1056,7 +1063,7 @@ bool Runtime::save_dialog_game(std::string_view dialog_path, const char* descrip
     const auto game_id = static_cast<int32_t>(std::time(nullptr));
     try {
         if (match_)
-            return save_match_game(path, description, game_id);
+            return save_match_game(path, description, game_id, true);
         return save_between_missions(path, description, game_id);
     } catch (const std::exception& failure) {
         status_ = std::string("Save: ") + failure.what();
@@ -1373,7 +1380,7 @@ bool Runtime::start_saved_game(std::string_view dialog_path) {
             return false;
         if (offer_builtin_brain_load(path))
             return false;
-        return load_paused_game(path);
+        return load_dialog_game(path);
     } catch (const std::exception& failure) {
         status_ = std::string("Saved game start: ") + failure.what();
         std::cerr << "unsupported operation: " << status_ << '\n';
@@ -1381,10 +1388,11 @@ bool Runtime::start_saved_game(std::string_view dialog_path) {
     }
 }
 
-bool Runtime::load_paused_game(const fs::path& path) {
-    if (!load_saved_game(path))
+bool Runtime::load_dialog_game(const fs::path& path) {
+    if (!load_saved_game(path, true))
         return false;
-    hold_started_battle();
+    if (campaign_mission_)
+        hold_started_battle();
     if (match_) {
         const auto& game = match_->state().game;
         auto& economy = loaded_economy_.emplace(LoadedEconomy{});
@@ -1491,6 +1499,9 @@ bool Runtime::restore_saved_session(persist::Bank* bank) {
     match_->selection().frame_flags |= hud::kFrameRedrawBuildMenu;
     SaveLoadState::apply_plots(*this, state);
     rebuild_feature_draws();
+    // The map's shared sprite sequences start on frame zero at the saved
+    // tick. Only ticks played after loading advance them.
+    gaf_feature_anim_tick_ = world.game.tick;
     for (std::size_t i = 0; i < OA_PLAYER_COUNT; ++i) {
         skirmish_settings_.slots[i].side = world.player_info[i].side;
         skirmish_settings_.slots[i].color = world.player_info[i].color;
@@ -1683,7 +1694,7 @@ void take_campaign_seat_from_load(Runtime& runtime) {
 
 } // namespace
 
-bool Runtime::load_saved_game(const fs::path& path) {
+bool Runtime::load_saved_game(const fs::path& path, bool from_dialog) {
     // The built-in answer is for this load only. A stop before the brains are
     // checked, including a throw, must not leave it set for a later load.
     struct DropBuiltinAnswer {
@@ -1901,7 +1912,7 @@ bool Runtime::load_saved_game(const fs::path& path) {
     }
     // Mission start rebuilds the sight grids before the saved session loads.
     reset_match_sight(true);
-    finish_saved_game_start(restore_saved_session(bank));
+    finish_saved_game_start(restore_saved_session(bank), from_dialog);
     enter_match_view();
     status_ = "Loaded " + path_to_utf8(path.filename()) + " at tick " +
               std::to_string(match_timing_.tick);
@@ -1986,18 +1997,18 @@ bool Runtime::load_saved_campaign(
     return true;
 }
 
-void Runtime::finish_saved_game_start(bool restored_players) {
+void Runtime::finish_saved_game_start(bool restored_players, bool from_dialog) {
     oa::World& world = match_->state();
     if (restored_players)
         load_timing(world.game, match_timing_);
-    // The save's own pause bit never decides whether the loaded game runs;
-    // the file keeps the bit as it was written. A load the player asked for
-    // stands paused afterwards (load_paused_game()), one the command line
-    // asked for runs.
-    world.game.sim_run_flags =
-        static_cast<uint16_t>(world.game.sim_run_flags & ~oa::ui::console::kSimRunPaused);
-    match_timing_.flags =
-        static_cast<uint16_t>(match_timing_.flags & ~oa::ui::console::kSimRunPaused);
+    // A skirmish opened from the dialog keeps its saved pause. The
+    // command line runs from the saved tick even for a paused save.
+    if (!from_dialog) {
+        world.game.sim_run_flags =
+            static_cast<uint16_t>(world.game.sim_run_flags & ~oa::ui::console::kSimRunPaused);
+        match_timing_.flags =
+            static_cast<uint16_t>(match_timing_.flags & ~oa::ui::console::kSimRunPaused);
+    }
     for (std::size_t i = 0; i < OA_PLAYER_COUNT; ++i) {
         if (skirmish_settings_.slots[i].controller == entry::controller::disabled)
             continue;
@@ -2006,9 +2017,6 @@ void Runtime::finish_saved_game_start(bool restored_players) {
         match_->configure_player_alliances(static_cast<uint8_t>(i), allies);
     }
     radar_state_.release();
-    // The saved host clock belongs to the session that wrote it.
-    match_timing_.previous_clock =
-        oa::base::game_loop::scaled_clock(clock_milliseconds(), match_clock_scale());
     match_tick_blocked_ = false;
     // The saved game is loaded, alliances and all; its players' pass runs at
     // the saved tick before the first tick, so until then the world stands as
@@ -2016,6 +2024,14 @@ void Runtime::finish_saved_game_start(bool restored_players) {
     // game seats one before its own.
     seat_shadow_brains();
     match_->finish_load();
+    // A running skirmish takes its first frame's steps before drawing.
+    // The station picture kept for later frames uses that first turn.
+    if (from_dialog && restored_players &&
+        (match_timing_.flags & oa::ui::console::kSimRunPaused) == 0)
+        advance_match_clock(clock_milliseconds());
+    else
+        match_timing_.previous_clock =
+            oa::base::game_loop::scaled_clock(clock_milliseconds(), match_clock_scale());
 }
 
 uint64_t Runtime::match_world_digest() const {

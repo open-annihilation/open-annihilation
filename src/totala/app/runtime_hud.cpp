@@ -1543,12 +1543,13 @@ void Runtime::draw_unit_panel() {
         }
         return;
     }
-    // The unit and the feature are those the pointer met last on the ground
-    // or the radar. Off them the feature goes, and under an OA screen, or on
-    // the in-game menu, the unit too: neither is what the pointer is on.
+    // The last unit stays in view over the bars, even with the menu open.
+    // The menu's face and OA screens hide it. A feature needs the pointer
+    // on the ground or the radar.
     const bool on_ground =
         battlefield_contains(pointer_x_, pointer_y_) || radar_contains(pointer_x_, pointer_y_);
-    if (oa_layer().covers_pointer(pointer_x_, pointer_y_) || (pause_menu_shown() && !on_ground))
+    if (oa_layer().covers_pointer(pointer_x_, pointer_y_) ||
+        (pause_menu_shown() && !on_ground && match_panel_contains(pointer_x_, pointer_y_)))
         return;
     // The panel's words in the player's language; each is copied or drawn
     // before the next is looked up.

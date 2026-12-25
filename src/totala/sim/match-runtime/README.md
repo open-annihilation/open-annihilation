@@ -711,6 +711,14 @@ multiplayer hooks' feature entries, and the resurrect order passes the wrecks
 it raises; with those entries null every hit is applied here and nothing is
 shared.
 
+A wreck on land can give off smoke every 15 ticks for 900 ticks. A dismissed
+unit leaves no smoke column. The column shares a layer with the puffs and
+sparks of flying pieces. At the default limit of 401 emitters, each new
+arrival drops the oldest, even a column that has more puffs to give. In
+3.1c the pieces give off particles every time they are drawn, so drawing a
+paused battle can clear the smoke from a wreck. Here they give off particles
+once per tick so the match's random stream stays independent of the frame rate.
+
 `update_projectiles` flies the pool through its flight modes, tests every
 moved shot against the plot under it (intercept burst, occupants, feature,
 ground bounce, ground, water) and compacts the pool; a record still live

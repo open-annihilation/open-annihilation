@@ -6,6 +6,7 @@
 // skirmish saved paused and loaded again.
 #include "oa/app/battle_talk.hpp"
 #include "oa/app/runtime.hpp"
+#include "match_models.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/persist/save_sections.hpp"
 #include "oa/sim/match_runtime.hpp"
@@ -569,8 +570,8 @@ void Runtime::check_paused_save() {
     const auto loaded_ticks = ticks_in_one_second();
     require(loaded_ticks > 0, "the loaded game ran " + std::to_string(loaded_ticks) + " ticks");
 
-    // Loaded by the player, from the dialog, the game stands paused, also
-    // when the save was made while it ran; Pause lets it go.
+    // Saving from the menu holds the game even without the Pause key.
+    // Loading that file from the dialog keeps the pause.
     const auto held_until_pause = [&](const std::string& what) {
         require(!match_paused_, what + " opened a menu");
         require(
@@ -590,12 +591,11 @@ void Runtime::check_paused_save() {
     const fs::path running_save = game_file_path(dialog_path, ui::frontend::SavePathUse::write);
     std::error_code folder_error;
     fs::create_directories(running_save.parent_path(), folder_error);
-    if (!save_match_game(
-            running_save,
-            oa::data::persist::command_line_description,
-            oa::data::persist::command_line_game_id
-        ))
-        require(false, "could not save the running game: " + status_);
+    key(SDLK_F2, SDL_SCANCODE_F2);
+    require(match_paused_ && !pause_bit(), "the running game did not open its menu");
+    if (!save_dialog_game(dialog_path, "running"))
+        require(false, "could not save from the menu: " + status_);
+    require(!pause_bit(), "saving set the live battle's pause bit");
     if (!start_saved_game(dialog_path) || !match_)
         require(false, "could not load the save from the dialog: " + status_);
     // A save holds no storage: the resource bar shows no figures until the
@@ -720,6 +720,84 @@ void Runtime::check_paused_save() {
     require(second_settings, "Settings used the saved stores");
     std::cout << "paused save check: Restart on Canal Crossing keeps seats 0, 1 and 2; "
                  "allies 0 and 2 then 1 and 2, Settings 1500/3000 then 4500/5000\n";
+
+    const auto start_map = [&](const std::string& name) {
+        leave_match();
+        load(Screen::main_menu);
+        release_player_skirmish_settings();
+        exercise_click(menu::resource_name(menu::Button::single_player));
+        exercise_click(entry::resource_name(entry::Button::skirmish));
+        skirmish_settings_.map_name = name;
+        require(select_map(name) != 0, name + " is missing");
+        exercise_click(skirmish::resource_name(skirmish::Button::start));
+        require(screen_ == Screen::match && match_, "Start did not enter " + name);
+    };
+
+    // A save made outside the menu can have a running clock. The first
+    // frame catches up before the station's picture is kept for later draws.
+    start_map("Coast To Coast");
+    const auto sonar = place_check_unit("ARMSONAR", match_local_player_, 800, 1010);
+    center_camera_on_unit(sonar);
+    for (int tick = 0; tick < 10; ++tick)
+        step_match_simulation();
+    match_timing_.previous_clock = 0;
+    match_timing_.actual_rate = match_timing_.requested_rate = 10;
+    if (!save_match_game(
+            running_save,
+            oa::data::persist::command_line_description,
+            oa::data::persist::command_line_game_id
+        ) ||
+        !start_saved_game(dialog_path) || !match_)
+        require(false, "could not save and load Coast To Coast: " + status_);
+    const auto& station = match_models().units.at(sonar).state;
+    require(
+        !pause_bit() && match_timing_.tick == 15 && station.cache.has_image &&
+            station.pieces.at(0).rotation.xz == 5096,
+        "the running save drew ARMSONAR at tick " + std::to_string(match_timing_.tick) +
+            " instead of tick 15 at angle 5096"
+    );
+    require(ticks_in_one_second() > 0, "the running save stopped after its first frame");
+    std::cout << "paused save check: a running save at tick 10 draws ARMSONAR at tick 15 "
+                 "at angle 5096\n";
+
+    // Moving trees stand on Aqua Verdigris. A loaded battle starts them from
+    // their first frames, whatever tick it was saved at.
+    start_map("Aqua Verdigris");
+    for (int tick = 0; tick < 10; ++tick)
+        step_match_simulation();
+    if (!save_match_game(
+            save,
+            oa::data::persist::command_line_description,
+            oa::data::persist::command_line_game_id
+        ) ||
+        !load_saved_game(save) || !match_)
+        require(false, "could not save and load Aqua Verdigris: " + status_);
+    const auto check_tree = [&](uint32_t tick, uint16_t frame) {
+        render_match_surface();
+        const auto& world = match_->state();
+        for (const auto& feature : match_gaf_features_) {
+            if (feature.feature_index >= world.feature_def_count)
+                continue;
+            const auto& def = world.feature_defs[feature.feature_index];
+            if (std::strncmp(def.name, "AcidPlant01", sizeof def.name) != 0)
+                continue;
+            const auto& tree = match_gaf_anims_.at(feature.anim);
+            require(
+                match_timing_.tick == tick && tree.frame == frame && tree.remaining == 4,
+                "AcidPlant01 at tick " + std::to_string(match_timing_.tick) + " shows frame " +
+                    std::to_string(tree.frame) + " with " + std::to_string(tree.remaining) +
+                    " ticks left"
+            );
+            return;
+        }
+        require(false, "Aqua Verdigris has no AcidPlant01");
+    };
+    check_tree(10, 0);
+    for (int tick = 0; tick < 12; ++tick)
+        step_match_simulation();
+    check_tree(22, 3);
+    std::cout << "paused save check: AcidPlant01 starts on frame 0 at tick 10 and reaches "
+                 "frame 3 at tick 22\n";
 }
 
 void Runtime::check_team_panels() {

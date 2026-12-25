@@ -506,6 +506,8 @@ void Match::spawn_corpse(sim::unit_spawn::Slot& slot, uint8_t wreck_level, bool 
              static_cast<int32_t>(unit.cell_x),
              static_cast<int32_t>(unit.cell_z)}
         );
+    // Flying debris shares this layer. Its puffs and sparks can push the
+    // whole column out of the queue before the last puff is due.
     if (smoke && wreck.smokes)
         sim::effect_particles::spawn_smoke_column(
             effects(),

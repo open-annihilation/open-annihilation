@@ -43,9 +43,10 @@ in the editor.
 
 Resting the pointer on an order button shows that order's name and its key
 in the bottom panel, such as "Move · M". A build button's
-cost line ends with its cell's key when that cell has one. On the in-game
-menu the bottom panel does not go on naming the unit or the tree the pointer
-met last. While you place
+cost line ends with its cell's key when that cell has one. With the in-game
+menu open, moving the pointer to the top or bottom bar keeps the last
+unit's name, health and task in view. Moving it onto the menu clears
+the readout. While you place
 a building that can turn, the hint beside it is made from the rotate key and
 the wheel you have bound, such as "Press /, or Alt+wheel, to rotate".
 
@@ -188,9 +189,9 @@ them alone.
 and Ctrl+Pause, and they move in the editor. On a Mac, Cmd+P does the same
 during a match, without needing a Pause key.
 
-In Total Annihilation a game you load, and a skirmish you start again with
-Restart, stand paused until you press Pause or choose Resume in the menu, as
-in the original.
+In Total Annihilation a game saved from the menu loads paused. Press Pause
+or choose Resume in the menu to start it. A skirmish saved while running
+outside the menu loads running. Restart always starts a skirmish paused.
 
 **Game menu** (`game.menu`) is F2 and Ctrl+F2, and it moves in the editor.
 F2 opens the game menu; Mac keyboards may require Fn+F2. In a local match,

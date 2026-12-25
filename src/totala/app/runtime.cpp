@@ -2643,7 +2643,7 @@ void Runtime::load(Screen screen) {
     if (screen == Screen::main_menu && !pending_save_path_.empty()) {
         const fs::path pending = path_from_utf8(pending_save_path_);
         pending_save_path_.clear();
-        if (load_paused_game(pending))
+        if (load_dialog_game(pending))
             return;
     }
     // A pack map's files are mounted for the skirmish setup that chose the

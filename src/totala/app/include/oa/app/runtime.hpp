@@ -7596,8 +7596,9 @@ class Runtime final : public menu::Host,
     /// skirmish is saved there, with the pause bit in its Game.sim_run_flags.
     /// Loaded, it runs with no menu open and the pause bit clear; Pause then
     /// holds Game.tick over a second of frames and Pause again resumes it,
-    /// and F2 holds it and F2 again lets it go. Throws std::runtime_error at
-    /// the first failure.
+    /// and F2 holds it and F2 again lets it go. Checks the first turn of a
+    /// sonar station loaded running and the first frames of moving trees. Throws
+    /// std::runtime_error at the first failure.
     void check_paused_save();
 
     /// Checks the simulation hash an extension reads.
@@ -18725,6 +18726,13 @@ class Runtime final : public menu::Host,
     /// @return true when the press moved the view
     bool press_minimap_view(uint8_t button, float x, float y);
 
+    /// Tests the face of the current match panel, including gaps between buttons.
+    ///
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true inside the panel
+    [[nodiscard]] bool match_panel_contains(float x, float y) const;
+
     /// Tells whether a right press beside the open in-game menu is the battlefield's.
     ///
     /// While the in-game menu, or a page it opens, shows over a running match
@@ -22834,9 +22842,12 @@ class Runtime final : public menu::Host,
     /// @param path savegame file
     /// @param description save name
     /// @param game_id game id the Summary carries
+    /// @param from_dialog whether to save the pause of the in-game menu
     /// @return false without a match or when the save fails, which the status
     ///     line shows
-    bool save_match_game(const fs::path& path, const char* description, int32_t game_id);
+    bool save_match_game(
+        const fs::path& path, const char* description, int32_t game_id, bool from_dialog = false
+    );
 
     /// Saves between missions, as ENDMSN's save does.
     ///
@@ -22877,23 +22888,22 @@ class Runtime final : public menu::Host,
     ///
     /// A skirmish takes the Summary's map, difficulty, player count and rules,
     /// the saved controllers, a world without commanders, then the saved
-    /// session; a campaign save goes to load_saved_campaign(). The game starts
-    /// running, unpaused, whatever pause it was saved with. A file that is not
-    /// a save is shown on the status line. A load the player asked for goes
-    /// through load_paused_game().
+    /// session. A campaign save goes to load_saved_campaign(). A file
+    /// that is not a save is shown on the status line.
     ///
     /// @param path savegame file
+    /// @param from_dialog whether to keep the saved skirmish clock and pause
     /// @return false when the save cannot be started
-    bool load_saved_game(const fs::path& path);
+    bool load_saved_game(const fs::path& path, bool from_dialog = false);
 
-    /// Starts a savegame the player asked for, standing paused.
+    /// Starts a savegame the player asked for.
     ///
-    /// The battle waits, with PAUSED over it, until the player presses Pause
-    /// or chooses Resume in the menu, so there is time to look round first.
+    /// A mission or a skirmish saved from the menu stands paused until the
+    /// player presses Pause or chooses Resume in the menu.
     ///
     /// @param path savegame file
     /// @return false when the save cannot be started
-    bool load_paused_game(const fs::path& path);
+    bool load_dialog_game(const fs::path& path);
 
     /// Pauses the battle just started, as the Pause key does.
     void hold_started_battle();
@@ -23111,14 +23121,12 @@ class Runtime final : public menu::Host,
 
     /// Finishes starting a saved game once the saved session is in the match.
     ///
-    /// The saved clock, the restored alliance rows the match keeps its own copy
-    /// of, and a fresh host clock (the saved one belongs to the session that
-    /// wrote it). The game starts running: the pause bit of
-    /// Game.sim_run_flags is cleared in the match and its clock, whatever the
-    /// save holds there.
+    /// Restores the clock and alliances and seats the shadow players
+    /// before a running skirmish takes its first frame's steps.
     ///
     /// @param restored_players true when the Players section was restored
-    void finish_saved_game_start(bool restored_players);
+    /// @param from_dialog whether to resume the skirmish's saved clock
+    void finish_saved_game_start(bool restored_players, bool from_dialog = false);
 
     /// Creates the unit saved under an id.
     ///

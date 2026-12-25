@@ -4859,7 +4859,9 @@ if(OA_BUILD_PLATFORM)
       # loads running from the command line, with its pause bit clear; loaded
       # from the dialog, and started again with Restart, it stands paused
       # until Pause is pressed. Pause then holds it and lets it go again, and
-      # so does the in-game menu.
+      # so does the in-game menu. A skirmish saved running draws the sonar
+      # station after the first frame's steps. The moving trees of a loaded
+      # battle start from their first frames.
       set(oa_paused_save_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/paused-save")
       file(MAKE_DIRECTORY "${oa_paused_save_check_dir}")
       add_test(NAME native-paused-save COMMAND oa-game --game-dir "${OA_GAME_DIR}"

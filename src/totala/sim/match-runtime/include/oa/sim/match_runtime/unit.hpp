@@ -265,8 +265,10 @@ class UnitInstance {
     /// Returns the attitude of a unit carried on the piece: the piece's
     /// rotation words plus this unit's bank, heading and pitch.
     ///
-    /// @param piece COB piece index.
-    /// @return Bank, heading and pitch in 65536ths of a turn.
+    /// @param piece COB piece index or no_piece for a passenger in the hold
+    /// @return bank, heading and pitch in 65536ths of a turn
+    /// @quirk In the hold the carrier's piece count adds to the bank, and
+    ///     large models also give the passenger a small heading offset.
     sim::model_runtime::RotationWords piece_attitude(uint32_t piece) const;
 
   private:

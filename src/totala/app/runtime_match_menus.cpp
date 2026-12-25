@@ -4671,16 +4671,21 @@ bool Runtime::right_press_beside_menu(float x, float y) const {
         team_panel_open() || oa::ui::frontend_dialogs::dialog_count() != 0 || hovered_ ||
         placed_hud_covers(x, y))
         return false;
-    // A press on the panel shown, on a button or on its face, is the panel's.
+    return !match_panel_contains(x, y);
+}
+
+bool Runtime::match_panel_contains(float x, float y) const {
+    if (!match_hud_ || match_hud_->layout.gadgets.empty())
+        return false;
     if (const auto area = placed_panel_area(); area && x >= static_cast<float>(area->x) &&
                                                y >= static_cast<float>(area->y) &&
                                                x < static_cast<float>(area->x + area->width) &&
                                                y < static_cast<float>(area->y + area->height))
-        return false;
+        return true;
     const auto& root = match_hud_->layout.gadgets.front().common;
     const auto point = hud_source_point(x, y);
-    return point.x < root.x || point.y < root.y || point.x >= root.x + root.width ||
-           point.y >= root.y + root.height;
+    return point.x >= root.x && point.y >= root.y && point.x < root.x + root.width &&
+           point.y < root.y + root.height;
 }
 
 void Runtime::sync_visual_option_widgets() {

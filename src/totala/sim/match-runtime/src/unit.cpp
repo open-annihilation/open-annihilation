@@ -249,8 +249,22 @@ std::array<uint32_t, 3> UnitInstance::piece_box_center(uint32_t piece) const {
 }
 
 sim::model_runtime::RotationWords UnitInstance::piece_attitude(uint32_t piece) const {
-    const auto& rotation = model_.piece_for_script_index(piece).rotation;
-    const piece_query::Turns piece_turns{rotation.xy, rotation.xz, rotation.yz};
+    piece_query::Turns piece_turns{};
+    if (piece == no_piece) {
+        // In the hold the passenger banks by the carrier's piece count.
+        // A model too large for a small block (34 bytes plus 54 per piece,
+        // up to 1016) also turns the passenger by 117 angle units. The
+        // pitch varies between runs, so keep the carrier's pitch.
+        constexpr auto first_large_model = 19u;
+        constexpr int16_t large_model_heading = 117;
+        const auto count = model_.pieces().size();
+        piece_turns.xy = static_cast<int16_t>(count);
+        if (count >= first_large_model)
+            piece_turns.xz = large_model_heading;
+    } else {
+        const auto& rotation = model_.piece_for_script_index(piece).rotation;
+        piece_turns = {rotation.xy, rotation.xz, rotation.yz};
+    }
     const piece_query::Turns unit_turns{
         static_cast<int16_t>(slot_.record.bank),
         static_cast<int16_t>(slot_.yaw),

@@ -6,6 +6,7 @@
 #include "oa/sim/match_runtime.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
 #include "oa/sim/unit_script.hpp"
+#include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 #include "installed_units.hpp"
 #include <algorithm>
@@ -1477,6 +1478,35 @@ void installed_transports(const AssetStore& store) {
     test::InstalledUnits units(
         store, {"ARMTSHIP", "CORTSHIP", "CORVALK", "ARMTHOVR", "ARMATLAS", "ARMSTUMP", "ARMSUB"}
     );
+    // The tank turns a little as the Bear takes it off the crane into
+    // the hold. On the crane again it faces the same way as the Bear.
+    {
+        InstalledFixture f(units);
+        auto& bear = f.spawn("ARMTHOVR", 34, 10);
+        auto& tank = f.spawn("ARMSTUMP", 42, 10);
+        bear.record.heading = 16384;
+        f.match->set_carry_link(tank.unit_index, bear.unit_index, 18, 0);
+        f.run(1);
+        OA_CHECK(tank.record.heading == 16384);
+        f.match->set_carry_link(tank.unit_index, bear.unit_index, -1, 0);
+        f.run(2);
+        OA_CHECK(tank.record.heading == 16501);
+        OA_CHECK(tank.record.bank - bear.record.bank == 19);
+        f.match->set_carry_link(tank.unit_index, bear.unit_index, 18, 0);
+        f.run(1);
+        OA_CHECK(tank.record.heading == 16384);
+    }
+    // The ship changes the passenger's bank but keeps its heading.
+    {
+        InstalledFixture f(units);
+        auto& ship = f.spawn("ARMTSHIP", 34, 10);
+        auto& tank = f.spawn("ARMSTUMP", 42, 10);
+        ship.record.heading = 16384;
+        f.match->set_carry_link(tank.unit_index, ship.unit_index, -1, 0);
+        f.run(2);
+        OA_CHECK(tank.record.heading == 16384);
+        OA_CHECK(tank.record.bank - ship.record.bank == 13);
+    }
     installed_ships_load_from_the_shore(units);
     installed_ship_keeps_cargo_it_cannot_set_down(units);
     installed_ship_sets_down_the_last_unit_loaded(units);
@@ -1520,6 +1550,7 @@ int main(int argc, char** argv) {
         std::cerr << error.what() << '\n';
         return 1;
     }
-    std::cout << (installed_data ? "installed transports ok\n" : "transports ok\n");
-    return 0;
+    if (oa::test::failed_checks() == 0)
+        std::cout << (installed_data ? "installed transports ok\n" : "transports ok\n");
+    return oa::test::check_exit_status();
 }

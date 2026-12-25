@@ -471,17 +471,14 @@ void TickHost::movement_tick(oa::Unit& record) {
         // attached unit stays out of the bucket chains.
         match.place_unit(s, next[0], next[1], next[2], g.movement.flags & 3);
         g.project_slot();
-        if (piece >= 0) {
-            if (auto* inst = match.instance(parent.unit_index)) {
-                const auto index = static_cast<uint32_t>(piece);
-                if (index < inst->model().pieces().size()) {
-                    const auto attitude = inst->piece_attitude(index);
-                    s.record.bank = attitude.xy;
-                    s.yaw = static_cast<uint16_t>(attitude.xz);
-                    s.record.pitch = attitude.yz;
-                }
-            }
-        } else {
+        auto* inst = match.instance(parent.unit_index);
+        const auto index = static_cast<uint32_t>(piece);
+        if (inst && (index == UnitInstance::no_piece || index < inst->model().pieces().size())) {
+            const auto attitude = inst->piece_attitude(index);
+            s.record.bank = attitude.xy;
+            s.yaw = static_cast<uint16_t>(attitude.xz);
+            s.record.pitch = attitude.yz;
+        } else if (piece < 0) {
             s.record.bank = parent.record.bank;
             s.yaw = parent.yaw;
             s.record.pitch = parent.record.pitch;
