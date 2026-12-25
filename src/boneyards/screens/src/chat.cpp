@@ -743,7 +743,7 @@ bool chat_submit_directed(
             command_whisper(c, &scan, line_end);
     } else if (is_one_of(word, "+p", "+page")) {
         if (battle_room)
-            html::boneyards_parse_page_text(text, c, battle_room_page);
+            html::boneyards_parse_page_text(text + 1, c, battle_room_page);
         else {
             const char* name = scan_token(&scan);
             char* message = scan_token(&scan);

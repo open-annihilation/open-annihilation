@@ -439,6 +439,9 @@ void check_public_chat(const std::filesystem::path& folder) {
     send("+w Kirenna second");
     send("+page Mor meet here");
     send("+p Vex wait");
+    // The leading plus is outside the 126 bytes available before the hash.
+    const std::string full_page = std::string(116, 'x') + "z";
+    send("+page Mor " + full_page + "#");
     send("+w nobody missing");
     std::vector<std::string> messages;
     const auto collect = [&](WarRoomSession&) {
@@ -454,7 +457,11 @@ void check_public_chat(const std::filesystem::path& folder) {
     steps.push_back({"", collect});
     const Run directed = battles(folder, steps);
     const std::vector<std::string> wanted{
-        "7 <Eg95> secret", "7 <Eg95> second", "page Mor meet here", "page Vex wait"
+        "7 <Eg95> secret",
+        "7 <Eg95> second",
+        "page Mor meet here",
+        "page Vex wait",
+        "page Mor " + full_page
     };
     OA_CHECK(messages == wanted);
     OA_CHECK(directed.output.find("Kingdoms war room chat ") == std::string::npos);
