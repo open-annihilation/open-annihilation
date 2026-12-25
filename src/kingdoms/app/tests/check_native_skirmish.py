@@ -68,13 +68,14 @@ def controls(command):
 
     # The build strip covers part of the map. Follow the help box from the
     # Barracks name and cost to a stance, a spell and back to the mana total.
-    # The map alone shows 2069/5000 at this point in the opening refill.
+    # The map alone shows 1897/5000 at this point in the opening refill: the
+    # figure the frame starts with, before its own tick adds to it.
     hover = list(caption_steps)
     for label, x, y, picture in (
         ("Barracks", 352, 405, "3b07768599aa10ec41ab40ca90940dd5c929dfb3514b90b9c6016fb7d8853d25"),
         ("Offensive", 545, 362, "13bb3433c4303a792b488e14023535d139764dd18c8ea66a61bbbfe43cc74fea"),
         ("Lightning", 543, 322, "ec196866b8b80bac1c49948724ea36d7d36bb33327c8a3a1ac43c296a17097a3"),
-        ("Mana", 256, 185, "c8e7078abe5eaea219e9ed5fef33762e223cd3e3cfe3af232d9f7b5d5ed7e757"),
+        ("Mana", 256, 185, "dfa529900ac5ba78385eabcc1df1b4c8a1735e4c42777bd0c7dcc15b3572917e"),
     ):
         hover += [click(x, y)[:1], None]
         check(command, f"{label} help", hover, None, region=(526, 397, 104, 34, picture))
@@ -276,7 +277,7 @@ def construction(command):
           region=(114, 439, 126, 20, "e34829ea3a67889d2449326ac440322fa3f94f460551079bb6b40ec5e948eee1"))
     check(command, "mana after leaving the build menu", preview + [click(300, 185)[:1], None, None],
           None, "Selected slot 127", preferences=language,
-          region=(526, 397, 104, 34, "687462f4952db6d3e38d31b0b119eb16edf3a5be3555d03cad9c9b2a354a1446"))
+          region=(526, 397, 104, 34, "824423dfcdf37d0bb17451b995493db7e5324367501b34e8fab47eeffda6fc30"))
     steps = fixed_start() + [click(256, 185), None, None]
     steps += [tower, click(256, 185), click(160, 185)[:1], click(160, 185)]
     report = check(command, "place tower", steps + [None] * 100, None, "Building site refused.")

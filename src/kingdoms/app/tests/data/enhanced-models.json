@@ -179,17 +179,17 @@
     "heart-of-thesh": {
       "software": {
         "drawn_by": "software",
-        "sha256": "04c2c4cc41ea1a0892a9a7207a5d3b9baf457844933fd75b8698375276e26a00",
-        "approved": true
+        "sha256": "8a6718279d11aa952784a122a692ee6bd45e1d4466c47008c0955e404ab5ba51",
+        "approved": false
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
-        "sha256": "f7904e9e09ae79e972614c650bf7a8b52bfeb48b9932d36bd31bfca61c7716d5",
-        "approved": true
+        "sha256": "77445fe645906d3a6ca8fc88859607695aadf2fd09ef01acc8811e7fd9ef94e4",
+        "approved": false
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "8206312db9edc9bfd1b411b10f8436e1f1b928b2aa5413abe5d8ffc105a33cc2",
+        "sha256": "0055f8fca298a524a4bdecff811c90a61ca9fa1873d9b439dab6a45d6b3475a0",
         "approved": false
       }
     }
