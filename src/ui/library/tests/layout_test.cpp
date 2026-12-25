@@ -260,6 +260,7 @@ int declared_place(std::string_view name) {
     if (starts(name, "library.games.") || name == "library.action" ||
         starts(name, "library.action.") || name == "library.active.unload" ||
         name == "library.active.search" || name == "library.active.change" ||
+        name == "library.active.language.change" || name == "library.active.mod.change" ||
         name == "library.active.keys.change" || starts(name, "library.active.expansion.") ||
         starts(name, "library.active.from.") || starts(name, "library.detail.tag."))
         return 4;
@@ -418,7 +419,8 @@ bool designed_name(const std::string& name) {
         "details|back|refresh|close-x|close|status|queue|note(-[0-9]+)?|from|rules|keys\\.picture|"
         "fact\\.[a-z0-9-]+|"
         "use\\.(keep|aside|block|moves|saved|helpers|for\\.(game|mod)|helper\\.[a-z0-9.-]+)|"
-        "active\\.(mod|language|base|expansions|lock|keys\\.change|keys|unload|change|search|"
+        "active\\.(mod|language|base|expansions|lock|(keys|language|mod)\\.change|keys|unload|"
+        "change|search|"
         "map\\.[1-9][0-9]*|from\\.[1-9][0-9]*|"
         "expansion\\.[a-z0-9-]+(\\.(get|cancel|retry))?)|"
         "add-registry|registries\\.(note|notice)|"
@@ -485,6 +487,8 @@ std::vector<std::string> name_problems(const kit::DisplayList& list) {
         if (control.name != "library.active.unload" && control.name != "library.active.search" &&
             control.name != "library.active.change" &&
             control.name != "library.active.keys.change" &&
+            control.name != "library.active.language.change" &&
+            control.name != "library.active.mod.change" &&
             !starts(control.name, "library.active.from.") &&
             !starts(control.name, "library.active.expansion.") &&
             starts(control.name, "library.active.") &&
@@ -888,6 +892,7 @@ void check_frame(const fixture::NamedFrame& named) {
             stop->name == "library.close" || stop->name == "library.close-x" ||
             stop->name == "library.refresh" || stop->name == "library.active.unload" ||
             stop->name == "library.active.search" || stop->name == "library.active.change" ||
+            stop->name == "library.active.language.change" ||
             stop->name == "library.active.keys.change" || starts(stop->name, "library.active.from.")
         );
     }
@@ -1124,7 +1129,7 @@ void larger_classes_show_more() {
     const kit::Control* last_stop = kit::control_of(compact, compact.tab_order.back());
     OA_CHECK(last_stop != nullptr && last_stop->name == "library.close-x");
     const kit::Control* languages = fixture::named(compact, "library.tab.languages");
-    OA_CHECK(languages != nullptr && languages->text == "Languages (2)");
+    OA_CHECK(languages != nullptr && languages->text == "Languages (7)");
     const kit::Control* updates = fixture::named(compact, "library.tab.updates");
     OA_CHECK(
         updates != nullptr &&
@@ -1165,8 +1170,20 @@ void built_in_languages_show_on_the_list() {
         );
     bool told = false;
     for (const kit::Item& item : details.items)
-        told = told || (item.role == kit::Role::text && item.text == "Built into the game");
+        told = told || (item.role == kit::Role::text && item.text == "Menus and game text.");
     OA_CHECK(told);
+    OA_CHECK(text_item(details, "German") == nullptr);
+    lib::open_details(library);
+    lib::ScreenState page;
+    page.details_page = true;
+    const auto compact = laid_out(library, page, fixture::frames()[0].frame);
+    for (const auto* view : {&details, &compact}) {
+        OA_CHECK(std::any_of(view->items.begin(), view->items.end(), [](const kit::Item& item) {
+            const auto* chip = std::get_if<kit::ChipLook>(&item.look);
+            return chip && chip->text == "Built in" && chip->state == kit::ChipState::tag;
+        }));
+    }
+    lib::close_details(library);
     OA_CHECK(fixture::named(details, "library.action.get") == nullptr);
     OA_CHECK(fixture::named(details, "library.action.uninstall") == nullptr);
 
@@ -1215,6 +1232,11 @@ void rows_name_their_entries() {
     OA_CHECK(lib::badge_letters("TA Zero") == "TZ");
     OA_CHECK(lib::badge_letters("Star of the Sea Pack") == "SOT");
     OA_CHECK(lib::badge_letters("ab") == "AB");
+    OA_CHECK(lib::badge_letters("Português (Brasil)") == "PB");
+    OA_CHECK(lib::badge_letters("Português (Portugal)") == "PP");
+    OA_CHECK(lib::badge_letters("(TA) Desert Pack") == "TDP");
+    OA_CHECK(lib::badge_letters("(TA_F)Coma") == "TFC");
+    OA_CHECK(lib::badge_letters("(BT)Zedtop Hotsprings") == "BZH");
 }
 
 /// A mod of the player's own, which no listing describes, shows its
@@ -1713,12 +1735,39 @@ void games_are_the_first_section() {
             OA_EXPECT_NONE(fixture::texts_not_fitting(list, fonts()), frame.name);
             return list;
         };
+        // With Kingdoms running, Right on Games leads to Play even
+        // when the title bar has a wide Refresh button.
+        library.inputs.can_check = true;
+        library.text.shown = [](void*, std::string_view text) -> std::string_view {
+            return text == "Refresh" ? "Auffrischen" : text;
+        };
+        rows[0].playing = false;
+        rows[2].playing = true;
+        const auto kingdoms = lay_out();
+        OA_CHECK(lib::library_key(library, state, kingdoms, kit::Key::right).redraw);
+        OA_CHECK(state.interaction.focused == id_of(kingdoms, "library.games.totala.play"));
+        rows[0].playing = true;
+        rows[2].playing = false;
+        library.inputs.can_check = false;
+        library.text = {};
+        lib::focus_tab_search(library, state);
         auto list = lay_out();
         const auto control = [&](std::string_view name) {
             const auto* found = fixture::named(list, name);
             OA_CHECK(found != nullptr);
             return found == nullptr ? kit::Control{} : *found;
         };
+        int32_t cards_end = 0;
+        for (const kit::Item& item : list.items) {
+            const auto* face = std::get_if<kit::ButtonLook>(&item.look);
+            if (face != nullptr && face->style == kit::ButtonStyle::inset)
+                cards_end = std::max(cards_end, item.rect.y + item.rect.height);
+        }
+        const int32_t footer = control("library.close").rect.y;
+        OA_CHECK(
+            cards_end < footer &&
+            footer - cards_end < kit::metrics_of(frame.frame.size_class).control_height
+        );
         OA_CHECK(control("library.tab.games").checked);
         OA_CHECK(state.interaction.focused == id_of(list, "library.tab.games"));
         OA_CHECK(!lib::focused_field(state, list));
@@ -2408,7 +2457,7 @@ void filters_and_tags() {
         if (pane == nullptr || tags == nullptr || last_tab == nullptr)
             continue;
         for (const auto& [word, text] :
-             {std::pair<std::string_view, std::string>{"all", "All (11)"},
+             {std::pair<std::string_view, std::string>{"all", "All (12)"},
               {"new", "New (3)"},
               {"installed", lib::filter_caption(library, lib::Filter::installed)},
               {"updates", lib::filter_caption(library, lib::Filter::updates)}}) {
@@ -3054,7 +3103,7 @@ void registries_tab_lists_every_registry() {
         }
         OA_CHECK(core_key != nullptr && core_key->text.empty());
         OA_CHECK(core_refresh != nullptr && core_refresh->enabled);
-        OA_CHECK(core_when != nullptr && core_when->text == "never refreshed");
+        OA_CHECK(core_when != nullptr && core_when->text == "Never refreshed");
         OA_CHECK(fixture::named(list, "library.registry.fixture-core.address") == nullptr);
         OA_CHECK(
             core_key != nullptr && core_refresh != nullptr && core_row != nullptr &&
@@ -3126,7 +3175,7 @@ void registries_tab_lists_every_registry() {
             fixture::named(list, "library.registry.example-mods.refreshed");
         OA_CHECK(added_key != nullptr && added_key->text.empty());
         OA_CHECK(added_refresh != nullptr && added_refresh->enabled);
-        OA_CHECK(added_when != nullptr && added_when->text == "never refreshed");
+        OA_CHECK(added_when != nullptr && added_when->text == "Never refreshed");
     }
 
     const kit::Frame regular = fixture::frames()[1].frame;
@@ -3237,7 +3286,7 @@ void registries_tab_lists_every_registry() {
     const kit::Control* when = fixture::named(key_list, "library.registry.example-mods.refreshed");
     const kit::Control* icon = fixture::named(key_list, "library.registry.example-mods.key");
     OA_CHECK(address != nullptr && address->text == "http://maps.example.org/oa/registry.yaml");
-    OA_CHECK(when != nullptr && when->text == "refreshed 5 min ago");
+    OA_CHECK(when != nullptr && when->text == "Refreshed 5 min ago");
     OA_CHECK(
         icon != nullptr && icon->text.find(first_fingerprint) != std::string::npos &&
         icon->text.find(second_fingerprint) != std::string::npos
@@ -4323,7 +4372,9 @@ void the_title_bar_holds_a_close_mark() {
         if (close == nullptr || refresh == nullptr || footer == nullptr)
             continue;
         OA_CHECK(close->text == "Close");
-        OA_CHECK(close->rect.width == refresh->rect.width);
+        OA_CHECK(close->rect.width < refresh->rect.width);
+        const kit::Item* caption = text_item(list, "Refresh");
+        OA_CHECK(caption != nullptr && kit::wholly_in(caption->rect, refresh->rect));
         OA_CHECK(close->rect.height == refresh->rect.height);
         OA_CHECK(close->rect.x == refresh->rect.x + refresh->rect.width + compact.header_gap);
         OA_CHECK(close->rect.y == refresh->rect.y);
@@ -6859,7 +6910,10 @@ void header_and_search_match_settings() {
             lib::set_tab(library, tab);
             const kit::DisplayList list = laid_out(library, {}, frame);
             const kit::Control* search = fixture::named(list, "library.search");
-            OA_CHECK(search != nullptr && search->rect.height == metrics.control_height);
+            if (tab == lib::Tab::mutators)
+                OA_CHECK(search == nullptr);
+            else
+                OA_CHECK(search != nullptr && search->rect.height == metrics.control_height);
             if (search != nullptr && !compact)
                 OA_CHECK(search->rect.x + search->rect.width == right);
             const kit::HeaderLook* header = nullptr;
@@ -6974,7 +7028,7 @@ void keyboard_picture_stands_out() {
         for (const kit::Item& item : list.items) {
             if (item.role == kit::Role::keyboard)
                 keyboard = &item;
-            if (item.role == kit::Role::fill && item.colour == kit::colour::list_selected &&
+            if (item.role == kit::Role::fill && item.colour == kit::colour::control_border &&
                 picture != nullptr && item.rect.x == picture->rect.x &&
                 item.rect.y == picture->rect.y)
                 board = &item;
@@ -9294,10 +9348,11 @@ void composites_group_the_stops() {
     if (names.size() >= 8) {
         OA_CHECK(names[0] == "library.tabs");
         OA_CHECK(names[1] == "library.active.change");
-        OA_CHECK(names[2] == "library.expansions");
-        OA_CHECK(names[3] == "library.active.unload");
-        OA_CHECK(names[4] == "library.active.keys.change");
-        OA_CHECK(names[5] == "library.active.search");
+        OA_CHECK(names[2] == "library.active.language.change");
+        OA_CHECK(names[3] == "library.expansions");
+        OA_CHECK(names[4] == "library.active.unload");
+        OA_CHECK(names[5] == "library.active.keys.change");
+        OA_CHECK(names[6] == "library.active.search");
     }
     std::size_t search_at = names.size();
     std::size_t close_at = names.size();
@@ -9715,6 +9770,7 @@ void no_updates_is_one_sentence() {
     lib::set_tab(library, lib::Tab::updates);
     for (const fixture::NamedFrame& named : fixture::frames()) {
         const kit::DisplayList list = laid_out(library, {}, named.frame);
+        OA_CHECK(fixture::named(list, "library.search") == nullptr);
         OA_CHECK(text_item(list, "Everything is up to date.") != nullptr);
         OA_CHECK(!text_starts(list, "0 updates") && !text_starts(list, "No updates"));
         OA_CHECK(fixture::named(list, "library.action.update-all") == nullptr);
@@ -9781,11 +9837,88 @@ void an_unreachable_registry_offers_to_try_again() {
     OA_CHECK(text_starts(list, "Showing the list from"));
 }
 
+/// An empty catalogue has no field to focus. A query with no matches
+/// stays editable, with its result count beside the heading.
+void catalogue_search_follows_the_rows() {
+    lib::Inputs inputs = fixture::fixture_inputs();
+    for (lib::Listing& entry : inputs.listings) {
+        if (entry.key == "core-maps") {
+            entry.author = "the developer";
+            entry.required_expansions = {"core-contingency"};
+        } else if (entry.key == "desert-pack") {
+            entry.author = "A group of map makers with a name much too long for the row alongside "
+                           "the map title";
+        }
+    }
+    for (const fixture::NamedFrame& named : fixture::frames()) {
+        lib::Library library;
+        lib::refresh(library, inputs);
+        lib::ScreenState state;
+        lib::set_tab(library, lib::Tab::graphics);
+        auto list = laid_out(library, state, named.frame);
+        OA_CHECK(fixture::named(list, "library.search") == nullptr);
+        OA_CHECK(fixture::named(list, "library.filter.all") == nullptr);
+        OA_CHECK(text_starts(list, "No graphics packs"));
+        lib::focus_tab_search(library, state);
+        std::ignore = lib::library_command(library, state, list, lib::ScreenCommand::find);
+        OA_CHECK(!state.interaction.focus_shown);
+        lib::set_tab(library, lib::Tab::maps);
+        list = laid_out(library, state, named.frame);
+        const auto* desert = row_look_named(list, "library.row.example-mods.desert-pack");
+        OA_CHECK(desert != nullptr && desert->by.empty());
+        for (const std::string query : {"core", "zzz"}) {
+            lib::set_query(library, query);
+            state.search = {query, query.size()};
+            list = laid_out(library, state, named.frame);
+            OA_CHECK(fixture::named(list, "library.search") != nullptr);
+            const auto heading = query == "core" ? "MAPS (1)" : "MAPS (0)";
+            OA_CHECK(std::any_of(list.items.begin(), list.items.end(), [&](const kit::Item& item) {
+                return item.role == kit::Role::heading && item.text == heading;
+            }));
+            if (query == "core") {
+                const auto* row = row_look_named(list, "library.row.fixture-core.core-maps");
+                OA_CHECK(
+                    row != nullptr && !row->maker && !row->lines.empty() &&
+                    row->lines.front() == "Sixteen maps for two to eight players"
+                );
+            }
+        }
+        lib::set_tab(library, lib::Tab::graphics);
+        list = laid_out(library, state, named.frame);
+        OA_CHECK(fixture::named(list, "library.search") == nullptr);
+        OA_CHECK(text_starts(list, "No graphics packs"));
+    }
+}
+
+/// Change opens each catalogue on the current row with the last search cleared.
+void active_change_opens_the_current_row() {
+    for (const auto tab : {lib::Tab::mods, lib::Tab::languages}) {
+        lib::Inputs inputs = fixture::fixture_inputs();
+        inputs.installed.clear();
+        inputs.language = {};
+        lib::Library library;
+        lib::refresh(library, std::move(inputs));
+        lib::set_tab(library, lib::Tab::active);
+        lib::set_query(library, "zzz");
+        lib::ScreenState state;
+        state.search = {"zzz", 3};
+        const auto list = laid_out(library, state, fixture::frames()[2].frame);
+        std::ignore = click(
+            library,
+            state,
+            list,
+            tab == lib::Tab::mods ? "library.active.mod.change" : "library.active.language.change"
+        );
+        OA_CHECK(library.tab == tab && state.search.text.empty() && library.query.empty());
+        const lib::Entry* selected = lib::selected_entry(library);
+        OA_CHECK(selected != nullptr && selected->state == lib::State::playing);
+    }
+}
+
 /// The title is whole at every size, Compact included, and the search's hint
 /// is never cut: where the tab's own words do not fit it is one word.
 void the_title_and_the_hint_are_whole() {
-    lib::Library library = with_ridge();
-    lib::set_tab(library, lib::Tab::mutators);
+    lib::Library library = mutators_library();
     for (const fixture::NamedFrame& named : fixture::frames()) {
         const kit::DisplayList list = laid_out(library, {}, named.frame);
         bool title = false;
@@ -9794,8 +9927,7 @@ void the_title_and_the_hint_are_whole() {
             if (const auto* look = std::get_if<kit::HeaderLook>(&item.look))
                 title = look->title == "OPEN ANNIHILATION" && look->second == "LIBRARY";
             if (const auto* look = std::get_if<kit::SearchLook>(&item.look))
-                hint = look->placeholder == "Search mutators, authors, tags" ||
-                       look->placeholder == "Search";
+                hint = look->placeholder == "Search mutators" || look->placeholder == "Search";
         }
         OA_CHECK(title);
         OA_CHECK(hint);
@@ -9919,6 +10051,8 @@ int main() {
     a_heading_is_whole_beside_the_search();
     no_updates_is_one_sentence();
     an_unreachable_registry_offers_to_try_again();
+    catalogue_search_follows_the_rows();
+    active_change_opens_the_current_row();
     the_title_and_the_hint_are_whole();
     a_registry_card_has_room();
     games_are_the_first_section();

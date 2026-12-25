@@ -1387,7 +1387,7 @@ bool Runtime::load_paused_game(const fs::path& path) {
     hold_started_battle();
     if (match_) {
         const auto& game = match_->state().game;
-        auto& economy = loaded_economy_.emplace();
+        auto& economy = loaded_economy_.emplace(LoadedEconomy{});
         economy.last_tick = game.tick + kEconomyPassTicks;
         for (std::size_t slot = 0; slot < economy.next_ticks.size(); ++slot)
             economy.next_ticks[slot] = game.players[slot].next_economy_tick;

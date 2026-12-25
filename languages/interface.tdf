@@ -3885,6 +3885,14 @@
 	it=Download non riuscito;
 	}
 
+[Couldn't reach]
+	{
+	de=Nicht erreichbar;
+	fr=Injoignable;
+	es=No se pudo contactar;
+	it=Irraggiungibile;
+	}
+
 [Couldn't get {pack}: {reason}]
 	{
 	de={pack} konnte nicht geholt werden: {reason};
@@ -8845,6 +8853,14 @@
 	it=Rete;
 	}
 
+[Menus and game text.]
+	{
+	de=Menüs und Spieltexte.;
+	fr=Menus et textes du jeu.;
+	es=Menús y textos del juego.;
+	it=Menu e testi di gioco.;
+	}
+
 [Never]
 	{
 	de=Nie;
@@ -8989,6 +9005,14 @@
 	it=Nessuna mappa installata corrisponde.;
 	}
 
+[No graphics packs are installed or offered for this game.]
+	{
+	de=Für dieses Spiel sind keine Grafikpakete installiert oder verfügbar.;
+	fr=Aucun pack graphique installé ou proposé pour ce jeu.;
+	es=No hay paquetes gráficos instalados ni disponibles para este juego.;
+	it=Nessun pacchetto grafico installato o disponibile per questo gioco.;
+	}
+
 [No map matches these filters]
 	{
 	de=Keine Karte passt zu diesen Filtern;
@@ -9027,6 +9051,14 @@
 	fr=Pas encore de cerveaux ici. La Bibliothèque du menu principal les récupère.;
 	es=Aquí todavía no hay cerebros. La Biblioteca del menú principal los trae.;
 	it=Qui non ci sono ancora cervelli. La Biblioteca del menu principale li scarica.;
+	}
+
+[No mutators are installed or offered for this game.]
+	{
+	de=Für dieses Spiel sind keine Mutatoren installiert oder verfügbar.;
+	fr=Aucun mutateur installé ou proposé pour ce jeu.;
+	es=No hay mutadores instalados ni disponibles para este juego.;
+	it=Nessun mutatore installato o disponibile per questo gioco.;
 	}
 
 [No mutators here yet. The Library on the main menu gets them.]
@@ -9365,12 +9397,12 @@
 	it=Non installato · {size};
 	}
 
-[Not installed · {version}]
+[Not installed · version {version}]
 	{
-	de=Nicht installiert · {version};
-	fr=Non installé · {version};
-	es=No instalado · {version};
-	it=Non installato · {version};
+	de=Nicht installiert · Version {version};
+	fr=Non installé · version {version};
+	es=No instalado · versión {version};
+	it=Non installato · versione {version};
 	}
 
 [Not installed: switching it on downloads it]
@@ -11523,14 +11555,6 @@
 	fr=Rechercher des mutateurs;
 	es=Buscar mutadores;
 	it=Cerca mutatori;
-	}
-
-[Search mutators, authors, tags]
-	{
-	de=Mutatoren, Autoren, Stichworte suchen;
-	fr=Chercher des mutateurs, des auteurs, des mots-clés;
-	es=Buscar mutadores, autores, etiquetas;
-	it=Cerca mutatori, autori, etichette;
 	}
 
 [Search updates]
@@ -16901,12 +16925,12 @@
 	it=serve {name};
 	}
 
-[never refreshed]
+[Never refreshed]
 	{
-	de=nie aufgefrischt;
-	fr=jamais rafraîchi;
-	es=nunca recargado;
-	it=mai ricaricato;
+	de=Nie aufgefrischt;
+	fr=Jamais rafraîchi;
+	es=Nunca recargado;
+	it=Mai ricaricato;
 	}
 
 [new]
@@ -17053,12 +17077,12 @@
 	it=per giocatore;
 	}
 
-[refreshed {age}]
+[Refreshed {age}]
 	{
-	de=aufgefrischt {age};
-	fr=rafraîchi {age};
-	es=recargado {age};
-	it=ricaricato {age};
+	de=Aufgefrischt {age};
+	fr=Rafraîchi {age};
+	es=Recargado {age};
+	it=Ricaricato {age};
 	}
 
 [refused]

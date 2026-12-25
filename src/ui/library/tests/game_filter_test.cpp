@@ -226,6 +226,11 @@ void test_swap() {
 
     lib::Listing listed;
     listed.kind = lib::Kind::mod;
+    lib::Registry registry;
+    registry.id = "fixture";
+    registry.packages = 2; // The catalogue includes an installer with no package row.
+    inputs.registries.push_back(registry);
+    listed.registry = registry.id;
     listed.key = "tak-listed";
     listed.name = "Tak Listed";
     listed.supported_games = kingdoms_games;
@@ -264,8 +269,13 @@ void test_swap() {
         OA_CHECK(ridge == accepted(kingdoms_games, playing_id(kingdoms)));
         lib::set_tab(library, lib::Tab::mods);
         expect_row(library, "tak-listed", kingdoms_games, kingdoms);
-        // Two mods fit each game. A package for the other title is not counted.
-        OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 2);
+        // Two mods fit each game, alongside the No Mod row. Only one of
+        // those mods has a listing, and that listing is for Kingdoms.
+        OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 3);
+        OA_CHECK(library.inputs.registries.front().packages == (kingdoms ? 1U : 0U));
+        OA_CHECK(lib::tab_count(library, lib::Tab::brains) == 2);
+        OA_CHECK(lib::tab_count(library, lib::Tab::languages) == (kingdoms ? 5U : 6U));
+        OA_CHECK(lib::tab_count(library, lib::Tab::keys) == 2);
         OA_CHECK(lib::update_count(library) == 0);
         // The three fitting packages, plus Iron Plague while Kingdoms is playing.
         OA_CHECK(lib::added_package_count(library.inputs) == (kingdoms ? 4 : 3));
@@ -415,7 +425,10 @@ void test_empty_maps() {
     OA_CHECK(says(kingdoms, "Map packs cannot be played in Kingdoms yet."));
     OA_CHECK(!says(kingdoms, "Nothing to show."));
     lib::set_tab(library, lib::Tab::mutators);
-    OA_CHECK(says(lib::library_layout(library, {}, frame, fonts), "Nothing to show."));
+    OA_CHECK(says(
+        lib::library_layout(library, {}, frame, fonts),
+        "No mutators are installed or offered for this game."
+    ));
 
     lib::set_tab(library, lib::Tab::maps);
     show_game(library, false);

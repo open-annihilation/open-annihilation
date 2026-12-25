@@ -696,15 +696,15 @@ void test_tabs_filters_tags() {
         lib::set_tag(library, tag);
         for (const std::string_view query : {std::string_view(), std::string_view("gamma")}) {
             lib::set_query(library, query);
-            OA_CHECK(lib::filter_count(library, lib::Filter::all) == 4);
+            OA_CHECK(lib::filter_count(library, lib::Filter::all) == 5);
             OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 0);
-            OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 3);
+            OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 4);
             OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 1);
         }
     }
     lib::set_query(library, "");
     lib::set_tag(library, "");
-    OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::installed), "Installed (3)");
+    OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::installed), "Installed (4)");
     OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::newest), "New (0)");
     lib::set_tab(library, lib::Tab::updates);
     OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::all), "All (6)");
@@ -823,7 +823,7 @@ void test_new_filter() {
     };
     OA_CHECK(visible_keys(library) == newest_mods);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == lib::newest_count);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 13);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 14);
     OA_CHECK_TEXT(lib::filter_caption(library, lib::Filter::newest), "New (10)");
     // A search narrows New and leaves its count; an old one is never found there.
     lib::set_query(library, "m0");
@@ -860,6 +860,48 @@ void test_new_filter() {
     // Mods kept its own New.
     lib::set_tab(library, lib::Tab::mods);
     OA_CHECK(visible_keys(library) == newest_mods);
+}
+
+/// A single map's own dimensions take precedence over a rounded-down size.
+/// Wind, tide, version numbers and a different map's size are not dimensions
+/// of the current map.
+void test_map_sizes() {
+    lib::Inputs inputs = base_inputs();
+    lib::Listing pack = listing(core, Kind::map_pack, "lake", "Lake");
+    pack.summary = "3-28 wind, 25 tide, 10x10";
+    pack.maps = {{"Lake", 4, "9x9"}};
+    inputs.listings.push_back(pack);
+    pack.key = "islands";
+    pack.summary = "19 x 19 battle on the large coastline";
+    pack.maps = {{"Islands", 10, "18x18"}};
+    inputs.listings.push_back(pack);
+    pack.key = "ambiguous";
+    pack.summary = "10x10 or 9x9";
+    pack.maps = {{"West", 4, "9x9"}};
+    inputs.listings.push_back(pack);
+    pack.key = "other";
+    pack.summary = "10x10 and 8x12";
+    pack.maps = {{"West", 4, "9x9"}, {"East", 4, "7x11"}};
+    inputs.listings.push_back(pack);
+    inputs.map_packs.push_back(
+        {"Fixture",
+         {{"East", 4, "7x11", "Pic-Nic v2 (8 x 12 Map)"},
+          {"West", 4, "9x9", "110x100"},
+          {"Wind", 4, "16x16", "17 wind, 17 tide"}}}
+    );
+    const lib::Library library = built(std::move(inputs));
+    const auto& listings = library.inputs.listings;
+    OA_CHECK_TEXT(listings[0].maps.front().size, "10x10");
+    OA_CHECK_TEXT(listings[1].maps.front().size, "19x19");
+    OA_CHECK_TEXT(listings[2].maps.front().size, "9x9");
+    OA_CHECK_TEXT(listings[3].maps.front().size, "9x9");
+    const lib::ActiveSetup setup = lib::active_setup(library);
+    OA_CHECK(setup.maps.size() == 3);
+    if (setup.maps.size() == 3) {
+        OA_CHECK_TEXT(setup.maps[0].line, "East · 4 players · 8x12");
+        OA_CHECK_TEXT(setup.maps[1].size, "9x9");
+        OA_CHECK_TEXT(setup.maps[2].size, "16x16");
+    }
 }
 
 void test_active_setup() {
@@ -1938,31 +1980,31 @@ void test_registry_texts() {
     built.packages = 218;
     built.checked_ago = 4 * 60;
     OA_CHECK_TEXT(lib::registry_subtitle(built), "218 packages");
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "refreshed 4 min ago");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Refreshed 4 min ago");
     built.checked_ago.reset();
     OA_CHECK_TEXT(lib::registry_subtitle(built), "218 packages");
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "never refreshed");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Never refreshed");
     built.checked_ago = 2 * 3600;
     built.unreachable = true;
     OA_CHECK_TEXT(lib::registry_subtitle(built), "218 packages");
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "couldn't reach · 2 h ago");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Couldn't reach · 2 h ago");
     built.checked_ago.reset();
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "couldn't reach");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Couldn't reach");
     built.checked_ago = 2 * 86400;
-    OA_CHECK_TEXT(lib::registry_refresh_line(built), "couldn't reach · 2 days ago");
+    OA_CHECK_TEXT(lib::registry_refresh_line(built), "Couldn't reach · 2 days ago");
 
     lib::Registry added;
     added.address = "maps.example.org";
     added.packages = 31;
     OA_CHECK_TEXT(lib::registry_subtitle(added), "31 packages · not reviewed");
-    OA_CHECK_TEXT(lib::registry_refresh_line(added), "never refreshed");
+    OA_CHECK_TEXT(lib::registry_refresh_line(added), "Never refreshed");
     added.mirrors = 2;
     OA_CHECK_TEXT(lib::registry_subtitle(added), "31 packages · not reviewed · 2 mirrors");
     added.mirrors = 1;
     added.unreachable = true;
     added.checked_ago = 60;
     OA_CHECK_TEXT(lib::registry_subtitle(added), "31 packages · not reviewed · 1 mirror");
-    OA_CHECK_TEXT(lib::registry_refresh_line(added), "couldn't reach · 1 min ago");
+    OA_CHECK_TEXT(lib::registry_refresh_line(added), "Couldn't reach · 1 min ago");
     added = {};
     added.address = "192.168.1.20";
     added.packages = 1;
@@ -2102,8 +2144,8 @@ void test_base_game() {
     // No package: it is first, marked PLAYING, and offers no action.
     const lib::Library none = built({});
     OA_CHECK(visible_keys(none) == Keys({"@base-game@"}));
-    OA_CHECK(lib::filter_count(none, lib::Filter::all) == 0);
-    OA_CHECK(lib::filter_count(none, lib::Filter::installed) == 0);
+    OA_CHECK(lib::filter_count(none, lib::Filter::all) == 1);
+    OA_CHECK(lib::filter_count(none, lib::Filter::installed) == 1);
     OA_CHECK(lib::filter_count(none, lib::Filter::newest) == 0);
     OA_CHECK(lib::filter_count(none, lib::Filter::updates) == 0);
     OA_CHECK(lib::update_count(none) == 0);
@@ -2186,7 +2228,7 @@ void test_base_game() {
     OA_CHECK(clashes == 1);
 
     // First under All and Installed. Absent from New, Updates, Maps, Active and Registries.
-    // Never counted. A search of its name keeps it first, ahead of a name that also matches.
+    // A search of its name keeps it first, ahead of a name that also matches.
     inputs = base_inputs();
     lib::Listing dated = listing(core, Kind::mod, "dated", "Dated Mod");
     dated.published = "2026-10-01";
@@ -2199,8 +2241,8 @@ void test_base_game() {
     inputs.updates.push_back(update(core, Kind::mod, "dated"));
     library = built(std::move(inputs));
     OA_CHECK(visible_keys(library).front() == "@base-game@");
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 2);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 1);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 3);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 2);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 1);
     OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 1);
     OA_CHECK(lib::update_count(library) == 1);
@@ -2277,9 +2319,9 @@ void test_built_in_languages() {
     all_rows.push_back("zh-Hans@fixture-core");
     all_rows.push_back("xx@fixture-core");
     OA_CHECK(visible_keys(library) == all_rows);
-    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 2);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 2);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 7);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 7);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 6);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 0);
     OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 0);
 
@@ -2290,7 +2332,7 @@ void test_built_in_languages() {
         OA_CHECK(english->state == State::playing);
         OA_CHECK_TEXT(lib::entry_name(*english), "English");
         OA_CHECK(lib::entry_summary(*english).empty());
-        OA_CHECK_TEXT(lib::status_line(library, *english), "Built into the game");
+        OA_CHECK_TEXT(lib::status_line(library, *english), "Menus and game text.");
         OA_CHECK(lib::facts(library, *english).empty());
         OA_CHECK(actions_of(library, *english).empty());
     }
@@ -2298,7 +2340,7 @@ void test_built_in_languages() {
         OA_CHECK(german->state == State::installed);
         OA_CHECK_TEXT(lib::entry_name(*german), "Deutsch");
         OA_CHECK_TEXT(lib::entry_summary(*german), "German");
-        OA_CHECK_TEXT(lib::status_line(library, *german), "Built into the game");
+        OA_CHECK_TEXT(lib::status_line(library, *german), "Menus and game text.");
         OA_CHECK(lib::facts(library, *german).empty());
         OA_CHECK(actions_of(library, *german) == Buttons({{Action::use_now, true}}));
         OA_CHECK_TEXT(lib::entry_actions(library, *german).front().text, "Use now");
@@ -2391,7 +2433,7 @@ void test_built_in_languages() {
                 {{Action::use_now, true}, {Action::uninstall, true}, {Action::open_folder, true}}
             )
         );
-    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 2);
+    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 7);
     OA_CHECK_TEXT(lib::action_text(Action::use_now), "Use now");
 }
 
@@ -2409,14 +2451,14 @@ void test_tab_counts() {
     lib::set_tag(library, "missing");
     lib::set_query(library, "nothing-matches");
     OA_CHECK(lib::tab_count(library, lib::Tab::active) == 0);
-    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 2);
+    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 3);
     OA_CHECK(lib::tab_count(library, lib::Tab::maps) == 1);
     OA_CHECK(lib::tab_count(library, lib::Tab::mutators) == 0);
-    OA_CHECK(lib::tab_count(library, lib::Tab::brains) == 0);
-    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::brains) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 6);
     OA_CHECK(lib::tab_count(library, lib::Tab::updates) == lib::update_count(library));
     OA_CHECK(lib::tab_count(library, lib::Tab::registries) == 2);
-    // Base Game is not a mod: Mods' count leaves it out.
+    // The first row on Mods is No Mod, before the two packages.
     OA_CHECK(lib::find_entry(library, lib::base_game_id()) != nullptr);
 }
 
@@ -2532,12 +2574,12 @@ void test_tabs_list_what_their_counts_hold() {
 
     lib::set_tab(library, lib::Tab::mods);
     lib::set_filter(library, lib::Filter::installed);
-    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 2);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 3);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 2);
     OA_CHECK(visible_keys(library) == Keys({"@base-game@", "alpha-mod@fixture-core"}));
     OA_CHECK(library.tag == "translation");
     lib::set_filter(library, lib::Filter::all);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 2);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 3);
     OA_CHECK(
         visible_keys(library) ==
         Keys({"@base-game@", "alpha-mod@fixture-core", "ridge@fixture-core"})
@@ -2552,7 +2594,7 @@ void test_tabs_list_what_their_counts_hold() {
     lib::set_tag(library, "balance");
     lib::set_tab(library, lib::Tab::languages);
     OA_CHECK(library.tag == "balance");
-    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 1);
+    OA_CHECK(lib::tab_count(library, lib::Tab::languages) == 6);
     Keys language_rows = built_in_language_rows();
     language_rows.push_back("zh-hans@fixture-core");
     OA_CHECK(visible_keys(library) == language_rows);
@@ -2571,8 +2613,8 @@ void test_tabs_list_what_their_counts_hold() {
     lib::set_filter(library, lib::Filter::installed);
     lib::set_query(library, "zzz");
     OA_CHECK(library.visible.empty());
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 1);
-    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 2);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 2);
+    OA_CHECK(lib::tab_count(library, lib::Tab::mods) == 3);
     lib::set_query(library, "");
     // balance is offered by the installed mod, so the base game stays out.
     OA_CHECK(visible_keys(library) == Keys({"alpha-mod@fixture-core"}));
@@ -4856,9 +4898,9 @@ void test_brains() {
                                      "ridge-raider@fixture-core",
                                  })
     );
-    OA_CHECK(lib::tab_count(library, lib::Tab::brains) == 5);
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 5);
-    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 3);
+    OA_CHECK(lib::tab_count(library, lib::Tab::brains) == 6);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 6);
+    OA_CHECK(lib::filter_count(library, lib::Filter::installed) == 4);
     OA_CHECK(lib::filter_count(library, lib::Filter::updates) == 1);
     OA_CHECK(lib::filter_count(library, lib::Filter::newest) == 2);
     lib::set_filter(library, lib::Filter::newest);
@@ -4912,7 +4954,7 @@ void test_brains() {
             OA_CHECK(action != Action::use_by_default);
         }
     }
-    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 5);
+    OA_CHECK(lib::filter_count(library, lib::Filter::all) == 6);
     inputs.default_brain = "missing-brain";
     lib::refresh(library, inputs);
     lib::set_tab(library, lib::Tab::brains);
@@ -4969,7 +5011,7 @@ bool has_action(const std::vector<std::pair<Action, bool>>& actions, Action want
     return false;
 }
 
-/// The Keys tab: OA default first and left out of every count, the package
+/// The Keys tab: OA default first and counted with the layouts, the package
 /// states, fit as information, the use question and the Active tile.
 void test_keys() {
     using Buttons = std::vector<std::pair<Action, bool>>;
@@ -5679,6 +5721,8 @@ void test_mutator_details() {
     walls.mutator->works_with.push_back({"ridge", {}, "Ridge"});
     listed_inputs.listings.push_back(std::move(walls));
     lib::Listing bare = listing(core, Kind::mutator, "bare", "Bare");
+    bare.version = "1";
+    bare.revision = 0;
     bare.homepage.clear();
     bare.requires_engine.clear();
     bare.mutator = lib::MutatorFacts{};
@@ -5689,7 +5733,7 @@ void test_mutator_details() {
     const lib::Entry* fast = at(listed_library, core, Kind::mutator, "fast-builders");
     OA_CHECK(fast != nullptr);
     if (fast != nullptr) {
-        OA_CHECK(lib::status_line(listed_library, *fast) == "Not installed · 2.0 · rev 1");
+        OA_CHECK(lib::status_line(listed_library, *fast) == "Not installed · version 2.0 · rev 1");
         OA_CHECK(fast->not_compatible);
         OA_CHECK(fast->can_act);
         const std::vector<lib::Fact> facts = lib::facts(listed_library, *fast);
@@ -5792,6 +5836,7 @@ void test_mutator_details() {
     const lib::Entry* bare_entry = at(listed_library, core, Kind::mutator, "bare");
     OA_CHECK(bare_entry != nullptr);
     if (bare_entry != nullptr) {
+        OA_CHECK_TEXT(lib::status_line(listed_library, *bare_entry), "Not installed · version 1");
         const std::vector<std::string> labels = fact_labels(listed_library, *bare_entry);
         OA_CHECK(fact(lib::facts(listed_library, *bare_entry), "Options") == nullptr);
         OA_CHECK(fact(lib::facts(listed_library, *bare_entry), "Changes") == nullptr);
@@ -6081,7 +6126,9 @@ void test_brain_details() {
         const lib::Fact* works = fact(facts, "Works with");
         OA_CHECK(works != nullptr && works->long_value == "Any mod" && works->mark == Mark::none);
         OA_CHECK(works != nullptr && works->short_value == works->long_value);
-        OA_CHECK_TEXT(lib::status_line(sparse, *lantern_row), "Not installed · 1.0 · rev 1");
+        OA_CHECK_TEXT(
+            lib::status_line(sparse, *lantern_row), "Not installed · version 1.0 · rev 1"
+        );
         OA_CHECK(
             actions_of(sparse, *lantern_row) ==
             Buttons({{Action::get, true}, {Action::homepage, true}})
@@ -7107,6 +7154,7 @@ int main() {
     test_tabs_filters_tags();
     test_opens_on_games();
     test_new_filter();
+    test_map_sizes();
     test_active_setup();
     test_order_without_search();
     test_selection();

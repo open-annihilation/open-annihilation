@@ -82,7 +82,7 @@ struct Registry {
     /// Where the registry was read from: the address it was added from, or
     /// its catalogue's address when it was not added from one.
     std::string address{};
-    std::size_t packages{}; ///< the packages the catalogue kept for it lists
+    std::size_t packages{}; ///< the listings for this game after refresh
     /// How long ago a refresh last found a usable catalogue, in seconds.
     /// None when no refresh ever has.
     std::optional<int64_t> checked_ago{};
@@ -119,7 +119,7 @@ struct MapPicture {
 struct MapLine {
     std::string name{}; ///< the title a player sees
     int32_t players{};  ///< how many players it is for
-    std::string size{}; ///< its size as the catalogue writes it, such as "16x16"
+    std::string size{}; ///< the size shown in the Library, such as "16x16"
     /// The manifest's description; empty when the catalogue lists the map,
     /// which names none, and when the manifest leaves it unwritten.
     std::string description{};
@@ -1864,8 +1864,8 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 /// every kind; All keeps them all, New the newest_count listings with the
 /// latest published day, Installed those installed, playing or with an
 /// update, and Updates those with an update. Games and Active hold none. The
-/// base game entry, the built-in languages and the built-in computer player
-/// are never counted, on any tab or filter. OA default is, where its row shows.
+/// base game entry, built-in languages, computer player and default key
+/// layout count on their own tabs under All and Installed.
 ///
 /// @param library the Library
 /// @param filter the filter
@@ -1878,9 +1878,8 @@ inline constexpr std::string_view world_tag_prefix = "world-";
 /// layouts, OA default among them. Replays
 /// counts this month's replays (replay_filter_count). Updates counts the
 /// updates that can be installed (update_count). Games and Active count none.
-/// Registries counts the registries listed, not the packages. The
-/// base game, the built-in languages and the built-in computer player are
-/// left out, as they are from the filters' counts.
+/// Registries counts the registries listed. Built-in rows count on their
+/// own tabs as they do in the filters.
 ///
 /// @param library the Library
 /// @param tab the tab
@@ -2601,9 +2600,9 @@ struct Fact {
 /// update is "Revision 4 available" only for a revision above 0 of the
 /// version installed, "Version 4.9 available" for another version, and
 /// "Update available" when it keeps the version and names no revision. A
-/// built-in language says "Built into the game". A mutator that is not
-/// installed names its version instead of its size ("Not installed · 2.0 ·
-/// rev 1", including a revision of 1).
+/// built-in language describes what it covers. A mutator that is not
+/// installed names its version instead of its size ("Not installed ·
+/// version 2.0 · rev 1", including a revision of 1).
 ///
 /// @param library the Library
 /// @param entry one of its entries

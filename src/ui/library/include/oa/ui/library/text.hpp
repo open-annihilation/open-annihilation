@@ -189,14 +189,14 @@ inline constexpr std::string_view registry_remove = "Remove";
 inline constexpr std::string_view registry_game_lock = "Choose from the main menu.";
 inline constexpr std::string_view registry_off = "Off";
 inline constexpr std::string_view registry_on = "On";
-inline constexpr std::string_view registry_unreachable = "couldn't reach";
+inline constexpr std::string_view registry_unreachable = "Couldn't reach";
 inline constexpr std::string_view registry_not_reviewed = "not reviewed";
 /// Refresh on a registry's card, the same word as the header's icon.
 inline constexpr std::string_view registry_refresh = "Refresh";
 /// When a refresh last read the registry, with the age in its place.
-inline constexpr std::string_view registry_refreshed = "refreshed {age}";
+inline constexpr std::string_view registry_refreshed = "Refreshed {age}";
 /// A registry no refresh has read yet.
-inline constexpr std::string_view registry_never = "never refreshed";
+inline constexpr std::string_view registry_never = "Never refreshed";
 /// The key tooltip's title for one signing key, and for more than one.
 /// These are not the key bindings' "Keys".
 inline constexpr std::string_view registry_key_one = "Signing key";
@@ -471,7 +471,8 @@ inline constexpr std::string_view status_playing = "Playing";
 inline constexpr std::string_view status_without_manifest = "No oamod.yaml present";
 inline constexpr std::string_view status_not_installed = "Not installed · {size}";
 /// A mutator that is not installed. `{version}` includes a revision of 1.
-inline constexpr std::string_view status_not_installed_version = "Not installed · {version}";
+inline constexpr std::string_view status_not_installed_version =
+    "Not installed · version {version}";
 inline constexpr std::string_view status_waiting = "Waiting to download";
 inline constexpr std::string_view status_downloading = "Downloading · {progress}";
 inline constexpr std::string_view status_downloading_unsized = "Downloading";
@@ -661,7 +662,7 @@ inline constexpr std::string_view offline_mark = "offline";
 
 // The search and the filters.
 inline constexpr std::string_view search_mods = "Search mods, authors, tags";
-inline constexpr std::string_view search_mutators = "Search mutators, authors, tags";
+inline constexpr std::string_view search_mutators = "Search mutators";
 inline constexpr std::string_view search_brains = "Search brains, authors, tags";
 inline constexpr std::string_view search_keys = "Search key layouts";
 inline constexpr std::string_view search_maps = "Search maps, authors, tags";
@@ -796,7 +797,7 @@ inline constexpr std::string_view active_coverage = "Coverage {percent}%";
 /// The language the game shows with no language chosen.
 inline constexpr std::string_view language_english = "English";
 /// A built-in language's details, under its name: it is not a package.
-inline constexpr std::string_view status_built_in_language = "Built into the game";
+inline constexpr std::string_view status_built_in_language = "Menus and game text.";
 /// How many players a map is for: one, and every other count.
 inline constexpr std::string_view active_players_one = "{count} player";
 inline constexpr std::string_view active_players_many = "{count} players";
@@ -823,6 +824,10 @@ inline constexpr std::string_view empty_updates_tab = "Everything is up to date.
 inline constexpr std::string_view empty_no_registries =
     "Nothing here yet. Turn a registry on in Settings › Downloads.";
 inline constexpr std::string_view empty_tab = "Nothing to show.";
+inline constexpr std::string_view empty_graphics =
+    "No graphics packs are installed or offered for this game.";
+inline constexpr std::string_view empty_mutators =
+    "No mutators are installed or offered for this game.";
 /// The Maps tab of a game that does not play map packs.
 inline constexpr std::string_view empty_maps_unplayed =
     "Map packs cannot be played in Kingdoms yet.";
@@ -1728,8 +1733,8 @@ void apply_map_fact(
 /// @return such as "4 min ago", "2 h ago" or "3 days ago"
 [[nodiscard]] std::string registry_age_text(int64_t seconds, const TextHooks& text = {});
 
-/// Returns when a registry was last read: "refreshed 5 min ago", "never
-/// refreshed", or "couldn't reach · 2 h ago" when the last refresh found
+/// Returns when a registry was last read: "Refreshed 5 min ago", "Never
+/// refreshed", or "Couldn't reach · 2 h ago" when the last refresh found
 /// nothing usable.
 ///
 /// @param registry the registry

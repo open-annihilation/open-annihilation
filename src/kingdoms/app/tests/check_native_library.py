@@ -109,9 +109,9 @@ bindings:
   select.tag-kbot: [J]
 """
 
-# Whole lines the game prints of the seeded packages.
+# The count includes the built-in brain and layout. Only packages have keys here.
 LINES = (
-    "Library brains 1 tak-brain",
+    "Library brains 2 tak-brain",
     "Library keys 2 tak-keys",
     "Library mutators 2 ta-range tak-range",
     "Library works-with Tak Ridge",
@@ -120,7 +120,7 @@ LINES = (
 
 # The same lines while the mod is played.
 PLAYED_LINES = (
-    "Library brains 2 ridge-brain tak-brain",
+    "Library brains 3 ridge-brain tak-brain",
     "Library keys 2 tak-keys",
     "Library mutators 2 ta-range tak-range",
     "Library works-with Tak Ridge",

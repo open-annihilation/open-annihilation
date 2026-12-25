@@ -394,7 +394,8 @@ entry_row_shown(const Library& library, const kit::DisplayList& list, const Entr
 
 /// Returns the letters a badge shows when its package has no picture: a
 /// name of one word gives its first three characters, a name of more its
-/// words' first characters, at most three; letters a to z in capitals.
+/// words' first characters, at most three. Brackets and underscores also
+/// separate words. Letters a to z appear in capitals.
 ///
 /// @param name the name, in UTF-8
 /// @return the letters, such as "RID" for "Ridge" and "TZ" for "TA Zero"
@@ -402,7 +403,7 @@ entry_row_shown(const Library& library, const kit::DisplayList& list, const Entr
 
 /// Focuses the Games entry on Games and the search where present: the maps search
 /// on the Active tab, the catalogue search on a catalogue tab. The Registries
-/// tab, and the Active tab with no map installed, have no search, and the
+/// tab, an empty catalogue and Active with no installed maps have no search. The
 /// focus stays where it is. A host calls it as it
 /// opens the Library; a tab opened inside the Library does it itself.
 ///

@@ -22,6 +22,7 @@
 #include "visible.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -581,7 +582,7 @@ void settle_built_in_layout(const Library& library, Entry& entry) {
 ///
 /// An entry a package already took under the same id is kept as OA default:
 /// a package key cannot be built_in_layout_key, and the entry offers none of
-/// a package's actions. It is left out of every count.
+/// a package's actions.
 ///
 /// @param[in,out] library the Library, its other entries already settled
 void ensure_built_in_layout(Library& library) {
@@ -932,8 +933,6 @@ mutator_status_version(std::string_view version, int64_t revision, const TextHoo
     if (revision <= 0)
         return std::string(version);
     const std::string number = std::to_string(revision);
-    if (version.empty())
-        return filled(text, words::revision_short, {{"revision", number}});
     return filled(text, words::version_with_revision, {{"version", version}, {"revision", number}});
 }
 
@@ -1588,6 +1587,50 @@ PackageMaker entry_maker(const Entry& entry) noexcept {
 
 namespace {
 
+/// Uses the size the author names when the pack counts one less on both
+/// axes. A pack can round both sides down to whole terrain units. Leave its
+/// size alone for other numbers in the description, such as wind and tide.
+///
+/// @param[in,out] map one map in the Library's copy of the package
+/// @param description this map's description, or the summary of a single-map pack
+void reconcile_map_size(MapLine& map, std::string_view description) {
+    constexpr std::string_view digits = "0123456789";
+    constexpr std::string_view spaces = " \t";
+    constexpr std::string_view boundaries = " \t\r\n()[]{}:-,.;!?";
+    std::string named_size;
+    for (std::size_t cross = description.find_first_of("xX"); cross != std::string_view::npos;
+         cross = description.find_first_of("xX", cross + 1)) {
+        if (cross == 0)
+            continue;
+        const auto left = description.find_last_not_of(spaces, cross - 1);
+        const auto right = description.find_first_not_of(spaces, cross + 1);
+        if (left == std::string_view::npos || right == std::string_view::npos)
+            continue;
+        const auto before = description.find_last_not_of(digits, left);
+        const auto after = description.find_first_not_of(digits, right);
+        if ((before != std::string_view::npos &&
+             boundaries.find(description[before]) == std::string_view::npos) ||
+            (after != std::string_view::npos &&
+             boundaries.find(description[after]) == std::string_view::npos))
+            continue;
+        const auto start = before == std::string_view::npos ? 0 : before + 1;
+        const char* data = description.data();
+        uint32_t width{};
+        uint32_t height{};
+        if (std::from_chars(data + start, data + left + 1, width).ec != std::errc{} ||
+            std::from_chars(data + right, data + description.size(), height).ec != std::errc{} ||
+            width <= 1 || height <= 1)
+            continue;
+        // Multiple dimensions in one description are ambiguous.
+        if (!named_size.empty() ||
+            map.size != std::to_string(width - 1) + "x" + std::to_string(height - 1))
+            return;
+        named_size = std::to_string(width) + "x" + std::to_string(height);
+    }
+    if (!named_size.empty())
+        map.size = std::move(named_size);
+}
+
 /// Points the stored base at the game being played when the two are different titles.
 ///
 /// An empty stored base is Total Annihilation. A demo and its full game share
@@ -1616,6 +1659,13 @@ void refresh(Library& library, Inputs inputs) {
                                item.key == formats::content_needs::developer_tilesets_id))
             item.name = expansion_name(library.text, item.key);
     }
+    for (Listing& listing : inputs.listings) {
+        if (listing.kind == Kind::map_pack && listing.maps.size() == 1)
+            reconcile_map_size(listing.maps.front(), listing.summary);
+    }
+    for (InstalledMaps& pack : inputs.map_packs)
+        for (MapLine& map : pack.maps)
+            reconcile_map_size(map, map.description);
     library.inputs = std::move(inputs);
     library.entries.clear();
     const Inputs& in = library.inputs;
@@ -1682,6 +1732,17 @@ void refresh(Library& library, Inputs inputs) {
     ensure_built_in_languages(library);
     ensure_built_in_brain(library);
     ensure_built_in_layout(library);
+    // An installer or expansion in the catalogue has no package row. Count
+    // only distinct listings that can be found on this game's package tabs.
+    const std::string_view playing = library_game_id(library);
+    for (Registry& registry : library.inputs.registries) {
+        registry.packages = static_cast<std::size_t>(
+            std::count_if(library.entries.begin(), library.entries.end(), [&](const Entry& entry) {
+                return entry.listing != nullptr && entry.id.registry == registry.id &&
+                       entry_fits(entry, playing);
+            })
+        );
+    }
     recompute(library);
 }
 
@@ -1894,13 +1955,7 @@ std::vector<std::pair<std::string, std::size_t>> tags_in_tab(const Library& libr
 
 std::size_t filter_count(const Library& library, Filter filter) {
     const std::vector<bool> kept = kept_by_filter(library, filter);
-    std::size_t packages = 0;
-    for (std::size_t index = 0; index < kept.size(); ++index)
-        if (kept[index] && !is_base_game(library.entries[index].id) &&
-            !is_built_in_language(library.entries[index].id) &&
-            !is_built_in_brain(library.entries[index].id))
-            ++packages;
-    return packages;
+    return static_cast<std::size_t>(std::count(kept.begin(), kept.end(), true));
 }
 
 std::string filter_caption(const Library& library, Filter filter) {
@@ -2662,7 +2717,7 @@ std::string status_line(const Library& library, const Entry& entry) {
     case State::get:
         if ((entry.id.kind == Kind::mutator || entry.id.kind == Kind::brain ||
              entry.id.kind == Kind::key_layout) &&
-            entry.listing != nullptr) {
+            entry.listing != nullptr && !entry.listing->version.empty()) {
             return filled(
                 text,
                 words::status_not_installed_version,

@@ -26,6 +26,20 @@ inline constexpr kit::ControlId first_tab = 1;
 inline constexpr kit::ControlId tab_scroll_left = 15;
 /// The tab strip's arrow toward the later tabs. It is not a tab.
 inline constexpr kit::ControlId tab_scroll_right = 16;
+
+/// A populated tab keeps its search even when no row matches the query.
+///
+/// @param library the model
+/// @return whether the catalogue or replay page has a search field
+[[nodiscard]] inline bool has_search(const Library& library) {
+    if (library.tab == Tab::games || library.tab == Tab::registries || library.tab == Tab::active)
+        return false;
+    if (library.tab == Tab::replays)
+        return library.replays.source != ReplaySource::computer ||
+               !library.inputs.replays.rows.empty();
+    return !library.visible.empty() || tab_count(library, library.tab) > 0;
+}
+
 /// The search field.
 inline constexpr kit::ControlId search = 29;
 /// The drop-down of the tab's tags (library.tags).
@@ -56,6 +70,9 @@ inline constexpr kit::ControlId first_replay_filter = 24;
 inline constexpr kit::ControlId update_all = 30;
 /// Try again, over a list no registry could be reached for.
 inline constexpr kit::ControlId try_again = 31;
+/// Change on the language and empty mod tiles opens the matching catalogue.
+inline constexpr kit::ControlId active_language_change = 32;
+inline constexpr kit::ControlId active_mod_change = 33;
 /// The list pane.
 inline constexpr kit::ControlId list = 40;
 /// Compact's DETAILS.

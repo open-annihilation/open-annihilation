@@ -8,7 +8,7 @@
 // in use and the installed maps, and whose CLOSE goes back; with three it
 // wears its dot, says "Library · 5 packages · 4 updates" to automation and
 // opens the Library on Games again, whose Mutators tab reads "Mutators (5)"
-// and whose Brains tab reads "Brains (4)" with the built-in row first.
+// and whose Brains tab reads "Brains (5)" with the built-in row first.
 // Its Updates tab opens on its Updates filter with UPDATE ALL over the list.
 // GET and CANCEL reach the feed, OPEN FOLDER and HOMEPAGE the recorded
 // openers, ROLL BACK asks the Roll Back Mod question over the Library and
@@ -1215,6 +1215,33 @@ void Runtime::check_library() {
     }
     host.feed = packages;
     host.refreshed = false;
+    // A fresh Library has no package number on the menu, even though the
+    // built-in rows count on their own tabs.
+    if (!options_.snapshot.empty()) {
+        const auto kept = engine_settings_state().current;
+        fixture.inputs = {};
+        ++fixture.generation;
+        for (const auto scale :
+             {settings::InterfaceSize::size_100, settings::InterfaceSize::size_200}) {
+            auto sized = kept;
+            sized.interface_size = scale;
+            apply_engine_settings(sized);
+            for (const auto width : {640, 1920, 2560}) {
+                const int height = width == 640 ? 480 : 1080;
+                window_of(width, height);
+                settle();
+                require(
+                    EngineSettingsMenuHost::library_mark(*this).corner == kit::OaButtonCorner::none,
+                    "the empty Library carries a mark"
+                );
+                snapshot(
+                    "empty-" + std::to_string(width) + "x" + std::to_string(height) +
+                    (scale == settings::InterfaceSize::size_100 ? "-100" : "-200")
+                );
+            }
+        }
+        apply_engine_settings(kept);
+    }
     const std::array<std::array<int, 2>, 2> windows{{{kCanvasWidth, kCanvasHeight}, {1920, 1080}}};
     for (const auto& [width, height] : windows) {
         const std::string size = std::to_string(width) + 'x' + std::to_string(height);
@@ -1480,8 +1507,8 @@ void Runtime::check_library() {
             const library::Tab shown_tab = host.model.tab;
             host.model.tab = library::Tab::mods;
             require(
-                library::filter_count(host.model, library::Filter::all) == 4,
-                "the Mods tab's All is not the fixture's four mods" + on
+                library::filter_count(host.model, library::Filter::all) == 5,
+                "the Mods tab's All is not No Mod and the fixture's four mods" + on
             );
             host.model.tab = shown_tab;
         }
@@ -1553,9 +1580,9 @@ void Runtime::check_library() {
                                               : &host.model.entries[host.model.visible.front()];
             require(
                 host.model.tab == library::Tab::brains && brains.has_value() &&
-                    brains->text == "Brains (4)" && first != nullptr &&
+                    brains->text == "Brains (5)" && first != nullptr &&
                     library::is_built_in_brain(first->id),
-                "the Brains tab does not read Brains (4) with the built-in row first" + on
+                "the Brains tab does not read Brains (5) with the built-in row first" + on
             );
             const std::optional<AutomationControl> built_in_row = named("oa.library.row.built-in");
             require(
@@ -1587,7 +1614,7 @@ void Runtime::check_library() {
                     raider_get->enabled && reason == "Made for Ridge",
                 "Ridge Raider is not listed with Made for Ridge and GET on" + on
             );
-            std::cout << "library check: the Brains tab reads Brains (4) and the built-in row first"
+            std::cout << "library check: the Brains tab reads Brains (5) and the built-in row first"
                       << on << '\n';
         }
         show_tab("oa.library.tab.keys");

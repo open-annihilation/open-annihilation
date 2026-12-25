@@ -461,7 +461,7 @@ void Runtime::check_registries() {
             // The click asks at once. The row shows that on the next frame,
             // so a row still reading as it did before the frame does not count.
             const bool settled =
-                button->enabled && line->text.find("couldn't reach") != std::string::npos;
+                button->enabled && line->text.find("Couldn't reach") != std::string::npos;
             const bool asked = content_service().generation() != generation_before &&
                                (saw_working || frames_run > 0);
             if (asked && settled)

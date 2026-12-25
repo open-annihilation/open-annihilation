@@ -123,8 +123,8 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
     player first, then every brain the player has or a registry lists.
     The built-in entry (`@built-in`) is not a package: it shows on Brains
     under All and Installed only, including when a search matches its name
-    or "default", and on no other tab or filter, and it is left out of
-    every count. It is marked Default unless `Inputs::default_brain` names
+    or "default". Both filters count it.
+    It is marked Default unless `Inputs::default_brain` names
     an installed brain. It reads Built in where a package reads its version.
     While it is not the default it offers Use by default, and it always
     offers Open in Brain Lab (off during a game). Keys lists OA default first
@@ -207,11 +207,10 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
   every tab, so `economy` stays `economy` and `maps` stays `maps`, and a
   different case such as `Economy` stays as written. The search still
   matches a mutator's label, and a brain's. The list applies a stored tag only when that count includes it;
-  `filter_count` counts the packages a filter keeps on the tab
-  shown before the tag and the search, so no count moves with them, and
-  leaves the base game entry, the built-in languages and the built-in
-  computer player out of every count, and
-  `filter_caption` writes it as the filters show it, "Installed (4)"
+  `filter_count` counts the rows a filter keeps on the tab before the
+  tag and the search. All and Installed include No Mod, the built-in
+  languages, computer player and key layout on their respective tabs.
+  `filter_caption` writes the count as the filters show it, "Installed (4)"
   (`words::filter_with_count`); `update_count` counts the updates that can
   be installed, the number on the Updates tab and the OA button, and
   `updates_shown` the Update entries the list shows, the Updates tab's
@@ -230,7 +229,10 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
   one has been decoded, and the link "From Alpha Pack" when the pack holds
   several maps (empty when it holds one). The pack's entry
   is the map-pack entry of the same key and registry, or, when the pack
-  names no key, the entry of the pack's name.
+  names no key, the entry of the pack's name. A map pack can round down
+  both sides. If a map description or a single-map listing's summary
+  gives dimensions exactly one larger on both axes, the Library shows
+  those dimensions on Active or Maps. The package itself stays unchanged.
 - `entry_actions`, `facts`, `status_line`, `byline` and `playing_note`
   describe an entry:
   - the buttons Turn on first, when `content_lines` says one press would
@@ -315,7 +317,7 @@ and `export_tad_bytes` are the sizes, and 0 while a replay is not ready.
   - the status line says "No oamod.yaml present" for a mod folder without
     one (`Installed::without_manifest`), installed or played. A mutator that
     is not installed names its version, including a revision of 1
-    ("Not installed · 2.0 · rev 1"). A brain to Get names its version the
+    ("Not installed · version 2.0 · rev 1"). A brain to Get names its version the
     same way. An installed brain reads Installed, and Installed · Default
     while it is the default. The built-in entry reads Built in, and Built
     in · Default while it is the default. An update's line and a queue's
@@ -645,7 +647,9 @@ Core Prime there is one list, so the switch over it goes too.
     choice or while the mod is chosen in the game. The mod tile has a large badge, the name,
     the version and revision and the author, with Playing as a pill on the
     title's line at the top right, or No Mod with an em dash and "Total
-    Annihilation as it was made" and no pill.
+    Annihilation as it was made" and no pill. Change… on No Mod opens
+    Mods. Change… on Language opens Languages on the language in use.
+    Both clear the previous search and show All.
     While a mod is played, Unload mod
     (`library.active.unload`, kind `button`, text "Unload mod") sits at the
     mod tile's bottom right. It is accent while it can act and plain while
@@ -710,10 +714,11 @@ Core Prime there is one list, so the switch over it goes too.
     added). The initials stay while the picture is missing. A registry with
     `shipped_logo` draws the logo the game ships and is never fetched. Its
     heading (the title, or the short name when the title is empty), its
-    address, when it was last read (`registry_refresh_line`: "refreshed 5
-    min ago", "never refreshed", or "couldn't reach · 2 h ago"), its
+    address, when it was last read (`registry_refresh_line`: "Refreshed 5
+    min ago", "Never refreshed", or "Couldn't reach · 2 h ago"), its
     description when it has one, and its subtitle (`registry_subtitle`:
-    how many packages, "not reviewed" for one the player added, and how
+    how many distinct package listings this game shows from that registry,
+    "not reviewed" for one the player added, and how
     many mirrors). The key icon is the kit's key glyph in the icon square
     (`state_icon_side`), in a row under the heading after Built in and the
     maker's mark; resting on it
@@ -756,7 +761,7 @@ Core Prime there is one list, so the switch over it goes too.
     other has (`tab_icon`), of the kit's tag and state icons and the
     Library's own pictures, each filling the icon's square one way. A count
     after a word is drawn in the hint colour; the control's text still
-    reads the word and the count in brackets ("Mods (11)"). When the widest
+    reads the word and the count in brackets ("Mods (12)"). When the widest
     tab's full name does not fit beside its icon, the icons are left off.
     When the tabs are taller than the list, it scrolls,
     and the open tab is brought into view when that tab opens. The heading
@@ -805,16 +810,17 @@ Core Prime there is one list, so the switch over it goes too.
     the facts a space further.
   - **Compact** shows a list page: the header (the mods icon, the plates
     over drive bays, "OPEN ANNIHILATION LIBRARY", or "LIBRARY" alone where
-    the title would be cut, this build's version, and a refresh icon
+    the title would be cut, this build's version, and the Refresh button
     at the top right; "offline" in the lock colour beside it when the last
     refresh could not reach a registry),
     the section list (the twelve tabs with their full names and All counts,
-    "Active", "Mods (11)", "Maps (2)", "Languages (2)", "Graphics (1)", "Updates (15)",
+    "Active", "Mods (12)", "Maps (2)", "Languages (7)", "Graphics (1)", "Updates (15)",
     "Registries (2)";
     the list scrolls when they do not fit, and shows the open tab when that
     tab opens), the heading and, on a catalogue tab, the search at its
-    right, its hint the tab's words or "Search" where those would be cut,
-    the filters (All, New, Installed and Updates with their counts, "All (11)")
+    right when the tab has entries. A search adds the number of matches
+    to the heading. The field's hint is the tab's words or "Search" where those would be cut,
+    the filters (All, New, Installed and Updates with their counts, "All (12)")
     and the tags' drop-down, each tag "balance (3)", on the
     Updates tab "{n} updates" and Update all on a line over the list, the
     list of Kit 2's 36-point rows (`Metrics::row_height`: the name, then the version, size and an
@@ -887,7 +893,8 @@ Core Prime there is one list, so the switch over it goes too.
   line, then What moves is left out.
 
   A badge is the package's picture, or its letters (`badge_letters`: a
-  word's first three, or the first of up to three words) in the kit's ink
+  word's first three, or the first of up to three words, with brackets
+  and underscores separating words) in the kit's ink
   for the accent (`colour::on_accent`) on `colour::hint`, which reads at
   every class, at 28 points in every class's rows and 40 in the
   details. A mutator's picture is its listing's
@@ -1249,7 +1256,7 @@ getting with its note naming the mods, an unmet prerequisite that does
 not block, the eight tags ahead of any other id, and each tag's label,
 an unknown id and a different case left as written; the Brains tab's
 built-in computer player first, marked Default until Steady Commander is,
-left out of every count and off every other tab, a listing alone, a brain
+counted on All and Installed and off every other tab, a listing alone, a brain
 installed alone, one matched with an update and one without, an update
 beside a mod's, why a brain does not fit (Ridge with no mod and with
 ridge@28, Core Contingency off and on, an engine range, and one that
@@ -1296,7 +1303,7 @@ verdict state's words and mark from `verdict_of_record`, the counts'
 summary, no Checked fact and no Check with this mod when the verdict is
 unset, Ridge Walls' Works with marked while No Mod is played with Get
 still on, an incompatible verdict marked and still offered Update and
-Check with this mod, the status "Not installed · 2.0 · rev 1", and no
+Check with this mod, the status "Not installed · version 2.0 · rev 1", and no
 Roll back even with a kept copy; the Rules fact for an unchanged, changed and unknown rules
 hash in both lengths; status lines, "Update available" for an update
 that names no revision, bylines with a maker and with none, and

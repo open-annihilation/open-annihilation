@@ -625,13 +625,14 @@ void focus_maps_search(ScreenState& state) {
 }
 
 /// Tells whether the open tab has neither a search nor another control to
-/// open on: Registries, and Active with no map installed to search.
+/// open on, including a catalogue with nothing to search.
 ///
 /// @param library the model
 /// @return true for those tabs
 bool without_search(const Library& library) {
-    return library.tab == Tab::registries ||
-           (library.tab == Tab::active && active_setup(library).maps.empty());
+    if (library.tab == Tab::active)
+        return active_setup(library).maps.empty();
+    return library.tab != Tab::games && !controls::has_search(library);
 }
 
 /// Returns the first map link the pane shows, top to bottom and left to right.
@@ -970,15 +971,17 @@ registry_press(const Library& library, kit::ControlId id, std::optional<kit::Key
     return result;
 }
 
-/// Opens the Keys tab on one layout, with that row in view. The list is
+/// Opens a catalogue with the chosen row in view. The list is
 /// laid out on the next frame, so the scroll is left for reveal_row.
 ///
 /// @param[in,out] library the model
 /// @param[in,out] state the screen's state
-/// @param id the layout
+/// @param tab the destination
+/// @param id the package, or none for the one in use
 /// @return a redraw, and nothing for the host to do
-ScreenResult open_keys_on(Library& library, ScreenState& state, const EntryId& id) {
-    set_tab(library, Tab::keys);
+ScreenResult
+open_catalogue_on(Library& library, ScreenState& state, Tab tab, std::optional<EntryId> id = {}) {
+    set_tab(library, tab);
     set_filter(library, Filter::all);
     set_query(library, {});
     set_tag(library, {});
@@ -989,7 +992,18 @@ ScreenResult open_keys_on(Library& library, ScreenState& state, const EntryId& i
     state.menu = MenuKind::none;
     state.details_scroll = 0;
     state.list_scroll = 0;
-    select(library, id);
+    if (!id) {
+        for (const std::size_t index : library.visible) {
+            const Entry& entry = library.entries[index];
+            if (entry.state == State::playing ||
+                (entry.installed != nullptr && entry.installed->in_use)) {
+                id = entry.id;
+                break;
+            }
+        }
+    }
+    if (id)
+        select(library, *id);
     state.reveal_row = -1;
     if (library.selected) {
         for (std::size_t place = 0; place < library.visible.size(); ++place) {
@@ -1018,7 +1032,7 @@ ScreenResult open_key_fact(Library& library, ScreenState& state, kit::ControlId 
     const std::vector<Fact> shown = facts(library, *entry);
     if (index >= shown.size() || !shown[index].opens)
         return {};
-    return open_keys_on(library, state, *shown[index].opens);
+    return open_catalogue_on(library, state, Tab::keys, *shown[index].opens);
 }
 
 /// Opens USE's question for a layout and marks Cancel.
@@ -1111,35 +1125,11 @@ ScreenResult open_map_pack(Library& library, ScreenState& state, kit::ControlId 
     const ActiveSetup setup = active_setup(library);
     if (index >= setup.maps.size())
         return {};
-    const EntryId pack = setup.maps[index].pack_id;
-    // The filter written is the tab that is open, so Maps is open first.
-    set_tab(library, Tab::maps);
-    set_filter(library, Filter::all);
-    set_query(library, {});
-    set_tag(library, {});
-    state.search.text.clear();
-    state.search.caret = 0;
-    close_details(library);
-    state.details_page = false;
-    state.menu = MenuKind::none;
-    state.details_scroll = 0;
-    state.list_scroll = 0;
-    select(library, pack);
-    state.reveal_row = -1;
-    if (library.selected) {
-        for (std::size_t place = 0; place < library.visible.size(); ++place) {
-            if (library.entries[library.visible[place]].id == *library.selected) {
-                state.reveal_row = static_cast<int32_t>(place);
-                break;
-            }
-        }
-    }
-    // Enter hides the ring before the link is followed. The press still lands
-    // on the pack's list. A pointer press that never showed the ring, and was
-    // not already on this link, leaves the focus where it is.
-    if (state.interaction.focus_shown || state.interaction.focused == id)
+    // Enter hides the ring before following the link. Move focus from
+    // that link even when the ring is hidden.
+    if (state.interaction.focused == id)
         state.interaction.focused = controls::list;
-    return redrawn();
+    return open_catalogue_on(library, state, Tab::maps, setup.maps[index].pack_id);
 }
 
 /// Does what one of Export's controls does. The choices, the sectors box and
@@ -1498,8 +1488,12 @@ ScreenResult work_control(
     }
     if (controls::active_from_control(id))
         return open_map_pack(library, state, id);
+    if (id == controls::active_language_change || id == controls::active_mod_change)
+        return open_catalogue_on(
+            library, state, id == controls::active_language_change ? Tab::languages : Tab::mods
+        );
     if (id == controls::active_keys_change)
-        return open_keys_on(library, state, active_setup(library).keys_id);
+        return open_catalogue_on(library, state, Tab::keys, active_setup(library).keys_id);
     if (controls::fact_link_control(id))
         return open_key_fact(library, state, id);
     if (controls::expansion_control(id)) {
@@ -2356,6 +2350,13 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
         break;
     case kit::Key::left:
     case kit::Key::right:
+        // Right from Games follows Tab to the first game action. A long
+        // Refresh caption can put the title bar closer than the Play button.
+        if (pressed == kit::Key::right && library.tab == Tab::games &&
+            focus == controls::tab_control(Tab::games)) {
+            pressed = kit::Key::tab;
+            break;
+        }
         if (on_search || on_maps_search) {
             kit::TextField& field = on_search ? state.search : state.maps_search;
             if (kit::edit_text(field, pressed))
@@ -2622,7 +2623,7 @@ ScreenResult library_command(
     }
     switch (command) {
     case ScreenCommand::find:
-        if (library.tab == Tab::games)
+        if (library.tab == Tab::games || without_search(library))
             return {};
         if (page_shows(list)) {
             close_details(library);

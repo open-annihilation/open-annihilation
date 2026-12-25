@@ -590,9 +590,7 @@ std::size_t tab_count(const Library& library, Tab tab) {
     const std::string_view playing = library_game_id(library);
     std::size_t count = 0;
     for (const Entry& entry : library.entries)
-        if (tab_holds(tab, entry.id.kind) && !is_base_game(entry.id) &&
-            !is_built_in_language(entry.id) && !is_built_in_brain(entry.id) &&
-            entry_fits(entry, playing))
+        if (tab_holds(tab, entry.id.kind) && entry_fits(entry, playing))
             ++count;
     return count;
 }

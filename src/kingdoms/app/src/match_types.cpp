@@ -37,12 +37,16 @@ std::vector<std::string> MatchTypes::mend(data::defs_units::UnitTable& types) {
     for (std::size_t id = 1; id < types.units.size(); ++id) {
         auto& def = types.units[id].def;
         bool mended = false;
-        for (auto* weapon : {&def.weapon_1, &def.weapon_2, &def.weapon_3}) {
-            if (*weapon && !usable(*weapon)) {
-                *weapon = 0;
-                mended = true;
-            }
-        }
+        // The weapon fields are packed. Read them by value.
+        const auto checked_weapon = [&](oa_ref32 weapon) -> oa_ref32 {
+            if (weapon == 0 || usable(weapon))
+                return weapon;
+            mended = true;
+            return 0;
+        };
+        def.weapon_1 = checked_weapon(def.weapon_1);
+        def.weapon_2 = checked_weapon(def.weapon_2);
+        def.weapon_3 = checked_weapon(def.weapon_3);
         if (mended && !def.weapon_1)
             def.capability_flags &= ~OA_KINGDOMS_CAP_WEAPON1;
         if (mended && !def.weapon_1 && !def.weapon_2 && !def.weapon_3)
