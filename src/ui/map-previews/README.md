@@ -26,7 +26,9 @@ is not decoded. Library `oa-ui-map-previews`, header
 - `PreviewSource::pack` reads the preview picture's file. The pack is not
   mounted. `PreviewSource::online` takes picture bytes from the caller.
   Both are scaled to fit the square by nearest neighbour, and keep their
-  shape. A palette picture uses its own palette.
+  shape. A palette picture uses its own palette. A picture whose rows would
+  decode to more than `most_picture_bytes` (64 MiB) fails without being
+  decoded.
 
 ## State
 
@@ -47,7 +49,8 @@ stays waiting. A failed decode is not repeated.
 
 `ui-map-previews` decodes a row only after `pump`, skips a row not asked
 for again, decodes the two most recent when asked for two, fails a broken
-picture once, and keeps at most the given number of thumbnails.
+picture once, refuses a picture over the decoded limit and decodes one at
+it, and keeps at most the given number of thumbnails.
 `ui-map-previews-data` decodes every base map of the installed game, and
 the bytes read for one map are its header and minimap, not the whole
 terrain file.

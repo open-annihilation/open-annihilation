@@ -33,11 +33,12 @@ enum class CheckPlace : uint8_t {
     elsewhere, ///< another screen
 };
 
-/// The published stable feed. A test feed replaces it for one run. Copies
+/// The published stable feed. A test feed replaces it for one run. A system
+/// whose HTTPS cannot reach it asks the same address over http. Copies
 /// before 0.8.12 read `stable.json` in the same folder, which never names a
 /// package those copies' helper cannot install.
 inline constexpr std::string_view feed_address =
-    "http://downloads.coreprime.net/v1/engine/stable-2.json";
+    "https://downloads.coreprime.net/v1/engine/stable-2.json";
 
 /// Seconds between automatic checks of one run.
 inline constexpr int64_t check_interval_seconds = 3600;
@@ -210,7 +211,8 @@ struct FeedKey {
 /// the feed must name.
 ///
 /// An empty `keys` means the engine's pinned keys. `test` is a feed given
-/// for one run, which may be checked in an unattended or headless run.
+/// for one run, which may be checked in an unattended or headless run. A
+/// test feed at an https address is never asked for over http.
 struct Source {
     std::string feed_url{
         std::string(feed_address)

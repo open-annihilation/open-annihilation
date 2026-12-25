@@ -35,7 +35,7 @@ constexpr uint32_t longest_wait_factor = 10;
 constexpr int entries_a_step = 64;
 /// The most time a Discarder step works.
 constexpr std::chrono::milliseconds time_a_step{4};
-/// The longest folder name an uninstall takes, in bytes.
+/// The longest folder name plain_folder_name takes, in bytes.
 constexpr std::size_t most_name_bytes = 255;
 /// The first byte that is not a control character.
 constexpr unsigned char first_printable = 0x20;
@@ -224,6 +224,16 @@ void clear_target_of(const PackageKind& kind, const fs::path& discarded) noexcep
     }
 }
 
+/// Tells whether a name is one folder of a root, whatever its characters:
+/// the name of a folder the player made or renamed.
+///
+/// @param target the folder's name, UTF-8
+/// @return false when it is empty, "." or "..", or holds a separator or a root
+bool names_one_folder(std::string_view target) {
+    const fs::path name = detail::path_of(target);
+    return !name.empty() && name == name.filename() && name != "." && name != "..";
+}
+
 /// Returns a failed change's result.
 ///
 /// @param refusal why
@@ -247,6 +257,11 @@ ChangeResult commit_change(
 ) {
     try {
         detail::note_kind(kind);
+        // One folder of the root, so that the paths below can only name
+        // folders the root holds. The installer names the folder of every
+        // other change; a roll back's may have any name the player gave it.
+        if (change == Change::roll_back ? !names_one_folder(target) : !plain_folder_name(target))
+            return failed(Refusal::unsafe_name, "the name is not one plain folder of the root");
         const FolderNames names = folder_names(kind);
         const RootHold hold = hold_root(kind, root);
         if (!hold)

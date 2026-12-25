@@ -62,6 +62,10 @@ constexpr uint8_t kLetterEntry = 255;
 /// The folder a control's picture file is read from.
 constexpr std::string_view kPictureFolder = "anims/";
 
+/// Most bytes the pictures of one picture list may decode to together: as
+/// many as one JPEG picture of a menu may.
+constexpr uint64_t most_list_bytes = oa::formats::jpeg::max_pixel_bytes;
+
 /// The folder a control's font is read from.
 constexpr std::string_view kFontFolder = "fonts/";
 
@@ -300,7 +304,14 @@ void draw_picture_frame(
 }
 
 /// Reads one picture of a list. Lists name eight-bit pictures with a colour map.
-bool read_layer(AssetStore& store, const std::string& file, ListLayer& layer) {
+///
+/// @param[in,out] store the installation's files
+/// @param file the picture's path
+/// @param[in,out] room pixels the list may still hold; a picture's header alone
+///     sizes its rows, so one that needs more is refused before they are made
+/// @param[out] layer receives the pixels and their colours
+/// @return false when the picture is missing, of another kind, too large or damaged
+bool read_layer(AssetStore& store, const std::string& file, uint64_t& room, ListLayer& layer) {
     namespace png = oa::formats::png;
     const auto bytes = store.read_if_present(file);
     png::Info info{};
@@ -312,7 +323,11 @@ bool read_layer(AssetStore& store, const std::string& file, ListLayer& layer) {
         return false;
     layer.width = static_cast<int32_t>(header.width);
     layer.height = static_cast<int32_t>(header.height);
-    layer.pixels.resize(png::row_bytes(header, {}) * header.height);
+    const auto size = static_cast<uint64_t>(png::row_bytes(header, {})) * header.height;
+    if (size > room)
+        return false;
+    room -= size;
+    layer.pixels.resize(static_cast<std::size_t>(size));
     constexpr std::size_t colour_bytes = 4;
     const auto entries = std::min<std::size_t>(info.palette_entries, png::k_max_palette_entries);
     for (std::size_t i = 0; i < entries; ++i) {
@@ -342,6 +357,8 @@ const PictureList* picture_list(AssetStore& store, Cache& cache, const std::stri
     }
     const auto folder = file.substr(0, file.find_last_of("/\\") + 1);
     auto list = std::make_unique<PictureList>();
+    // Every layer keeps pixels of its own, even where several name one file.
+    uint64_t room = most_list_bytes;
     for (const auto& sequence : parsed.sequences) {
         auto& made = list->emplace_back();
         made.name = sequence.name;
@@ -352,7 +369,7 @@ const PictureList* picture_list(AssetStore& store, Cache& cache, const std::stri
                 layer.anchor_x = named.anchor_x;
                 layer.anchor_y = named.anchor_y;
                 layer.key = static_cast<uint8_t>(named.colour_key);
-                if (!read_layer(store, folder + named.filename, layer)) {
+                if (!read_layer(store, folder + named.filename, room, layer)) {
                     cache.problem =
                         "The picture " + folder + named.filename + " could not be read.";
                     return nullptr;

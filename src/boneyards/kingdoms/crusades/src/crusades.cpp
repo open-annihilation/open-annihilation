@@ -123,6 +123,10 @@ bool read_file(const std::string& path, std::vector<uint8_t>* bytes, std::string
     return true;
 }
 
+/// Most pixels one picture of the map may have. The installed map has under
+/// two million; a picture's header alone says how much memory its rows take.
+constexpr uint64_t most_picture_pixels = uint64_t{64} << 20U;
+
 /// Reads one indexed picture from a file's bytes; `path` names it in an error.
 bool read_picture(
     std::span<const uint8_t> file,
@@ -139,6 +143,10 @@ bool read_picture(
     if (header.color_type != oa::formats::png::ColorType::palette || header.bit_depth != 8 ||
         !header.width || !header.height) {
         *error = "picture is not an indexed picture: " + path;
+        return false;
+    }
+    if (header.width > most_picture_pixels / header.height) {
+        *error = "picture is too large: " + path;
         return false;
     }
     IndexedPicture loaded{};

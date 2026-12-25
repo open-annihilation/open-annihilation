@@ -136,12 +136,13 @@ std::vector<uint8_t> encode_png(
     uint32_t height,
     oa::formats::png::ColorType color,
     std::span<const uint8_t> rows,
-    std::span<const oa::formats::png::Rgb> palette
+    std::span<const oa::formats::png::Rgb> palette,
+    uint8_t bit_depth = 8
 ) {
     oa::formats::png::Image image;
     image.header.width = width;
     image.header.height = height;
-    image.header.bit_depth = 8;
+    image.header.bit_depth = bit_depth;
     image.header.color_type = color;
     image.palette = palette;
     image.rows = rows;
@@ -358,7 +359,45 @@ void expect_no_void() {
     expect(black_pixel(*thumb, kSide / 2, 0), "the square above the picture is black");
 }
 
+/// A picture is decoded up to the limit on its decoded bytes and refused past
+/// it, whichever source it comes from.
+void expect_picture_limit() {
+    using oa::ui::map_previews::most_picture_bytes;
+    // One-bit samples take a byte each once decoded, so the files stay small.
+    constexpr uint32_t kSide = 8192;
+    constexpr uint32_t kSamplesPerByte = 8;
+    static_assert(std::size_t{kSide} * kSide == most_picture_bytes);
+    const std::vector<uint8_t> rows(std::size_t{kSide / kSamplesPerByte} * (kSide + 1), 0xff);
+    const auto picture = [&](uint32_t height) {
+        return encode_png(
+            kSide,
+            height,
+            oa::formats::png::ColorType::grey,
+            std::span(rows).first(std::size_t{kSide / kSamplesPerByte} * height),
+            {},
+            1
+        );
+    };
+    StandIn stand;
+    stand.files["packs/largest.png"] = picture(kSide);
+    stand.files["packs/over.png"] = picture(kSide + 1);
+    stand.online["catalogue/over.png"] = stand.files["packs/over.png"];
+    const PreviewHost host = host_of(stand, nullptr);
+    PreviewCache cache(4, 16);
+    const auto largest = request_of("largest", PreviewSource::pack, {}, "packs/largest.png");
+    const auto over = request_of("over", PreviewSource::pack, {}, "packs/over.png");
+    const auto online = request_of("catalogue/over.png", PreviewSource::online, {}, {});
+    cache.ask(largest);
+    cache.ask(over);
+    cache.ask(online);
+    cache.pump(host, 3);
+    expect(cache.ask(largest) != nullptr, "a picture at the decoded limit decodes");
+    expect(cache.failed(over.key), "a pack picture over the decoded limit fails");
+    expect(cache.failed(online.key), "an online picture over the decoded limit fails");
+}
+
 void synthetic_tests() {
+    expect_picture_limit();
     expect_shape(18, 6, 18);
     expect_shape(6, 18, 18);
     expect_shape(16, 16, 16);

@@ -15,7 +15,7 @@ Target `oa-boneyards-kingdoms-crusades`, header `oa/boneyards/kingdoms_crusades.
 
 ## Entry points
 
-- `load_crusades_data` loads the definition, the allegiance pictures, the crest pictures, the side shields, the frame of the map window and the capture scale's mask from an installation and paints the map.
+- `load_crusades_data` loads the definition, the allegiance pictures, the crest pictures, the side shields, the frame of the map window and the capture scale's mask from an installation and paints the map. An allegiance picture or a shield of more than 67,108,864 pixels is refused before its rows are read.
 - `apply_answer` takes one answer or event of the Crusades service into the data. New owners repaint the map; the crest numbers of a recon or history answer are painted.
 - `map_markers` in `kingdoms_crusades_markers.hpp` places the fires, capture bars, strategic points, territory names and selection. The small map shows up to five active contests in descending order of activity. Ties keep map order in lists of up to sixteen. Longer lists can move tied territories across fifth place.
 - `opening_territory` chooses the territory the map opens on, and `contested_territory` the one it goes on to when a side holds that one.

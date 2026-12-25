@@ -245,8 +245,8 @@ uint32_t bank_blob_read(Bank* bank, void* out, uint32_t bytes);
 uint32_t bank_blob_write(Bank* bank, const void* data, uint32_t bytes);
 
 /// Largest bank image read or written, in bytes: the file, an account's
-/// unpacked data, the unpacked name pool, and the blob bytes one read copies
-/// in all. A save of the most units the engine plays, 65,530, stays under
+/// unpacked data, the unpacked name pool, and the blob bytes and the string
+/// bytes one read copies in all. A save of the most units the engine plays, 65,530, stays under
 /// 260 MB.
 inline constexpr uint32_t bank_image_byte_limit = 512u << 20;
 

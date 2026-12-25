@@ -1069,6 +1069,17 @@ void check_scratch_install() {
     OA_CHECK(!load_crusades_data(folder.string(), &data, &error));
     OA_CHECK(error.find("not an indexed picture") != std::string::npos);
 
+    // A picture of more than 67,108,864 pixels is refused before its rows are read.
+    {
+        IndexedPicture large{};
+        large.width = 8192;
+        large.height = 8193;
+        large.pixels.resize(static_cast<std::size_t>(large.width) * 8193U);
+        write_picture(metagame / "Borders.png", large, true);
+    }
+    OA_CHECK(!load_crusades_data(folder.string(), &data, &error));
+    OA_CHECK(error.find("too large") != std::string::npos);
+
     // Pictures that disagree in size are refused, with the reason named.
     write_picture(metagame / "Borders.png", pictures.borders, true);
     AllegiancePictures narrow = made_up_pictures();

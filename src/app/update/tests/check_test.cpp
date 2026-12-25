@@ -323,6 +323,7 @@ void channels_and_addresses() {
     // 0.8.12 and later read the second file of each channel; copies before
     // them read stable.json in the same folder.
     OA_CHECK(update::feed_address.ends_with("/v1/engine/stable-2.json"));
+    OA_CHECK(update::feed_address.starts_with("https://"));
     OA_CHECK(update::Source{}.feed_url == update::feed_address);
     OA_CHECK(update::Source{}.channel == update::Channel::stable);
     OA_CHECK(
@@ -600,6 +601,54 @@ void switching_back(fixture::Server& server) {
     OA_CHECK(!shot.asked);
 }
 
+/// An https feed whose TLS fails is read over http, with its signature still
+/// checked. The local server speaks only http and hangs up on a handshake
+/// after a moment.
+void https_falls_back() {
+    fixture::Server server;
+    server.set_idle_close_ms(500);
+    std::string listen_error;
+    OA_CHECK(server.start(&listen_error));
+    if (!listen_error.empty())
+        return;
+    const update::ThisBuild built = update::this_build({});
+    const SignedFeed signed_feed =
+        sign_text(feed_json(built.release + 1, built.package), "test-pin", 0x21);
+    serve(server, signed_feed);
+    update::Source source = test_source(server, signed_feed);
+    source.feed_url.replace(0, std::string_view("http://").size(), "https://");
+    source.test = false;
+    {
+        Scratch scratch("https-falls-back");
+        update::Checker checker(scratch.path);
+        checker.start(source, built, false);
+        OA_CHECK(wait_until(checker, is_offered, 15000));
+        OA_CHECK(checker.snapshot().checked_at.has_value());
+        OA_CHECK(read_file(scratch.path / "feed.json") == signed_feed.bytes);
+    }
+    {
+        update::Source forged = source;
+        forged.keys[0].text = sign_text("{}", "test-pin", 0x55).key_text;
+        Scratch scratch("https-forged");
+        update::Checker checker(scratch.path);
+        checker.start(forged, built, false);
+        OA_CHECK(wait_until(checker, is_failed, 15000));
+        OA_CHECK(checker.snapshot().failure_kind == update::CheckFailure::refused);
+        std::error_code error;
+        OA_CHECK(!fs::exists(scratch.path / "feed.json", error));
+    }
+    // A test feed keeps to its own address. Without TLS the client reads
+    // https as http, so there is nothing to refuse.
+    if (http::tls_available()) {
+        source.test = true;
+        Scratch scratch("https-test-feed");
+        update::Checker checker(scratch.path);
+        checker.start(source, built, false);
+        OA_CHECK(wait_until(checker, is_failed, 15000));
+        OA_CHECK(checker.snapshot().failure_kind == update::CheckFailure::connect);
+    }
+}
+
 void missing_check(fixture::Server& server) {
     server.clear_log();
     Scratch scratch("missing");
@@ -705,6 +754,7 @@ int main() {
     testing_check(server);
     wrong_channel_checks(server);
     switching_back(server);
+    https_falls_back();
     missing_check(server);
     refused_check(server);
     cancelled_check(server);

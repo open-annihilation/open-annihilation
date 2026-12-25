@@ -5,6 +5,7 @@
 #include "oa/base/text.hpp"
 #include "oa/data/save_bank/squash.hpp"
 
+#include "bank_append.hpp"
 #include "detail.hpp"
 #include "oa/platform/files.hpp"
 
@@ -15,6 +16,7 @@
 #include <cstring>
 #include <exception>
 #include <filesystem>
+#include <map>
 #include <new>
 #include <string>
 
@@ -124,12 +126,131 @@ void put_u32(uint8_t* bytes, uint32_t at, uint32_t value) {
     store_le32(bytes + at, value);
 }
 
-// A NUL-terminated string inside the pool, or nullptr.
-const char* pool_string(const ByteImage& pool, uint32_t offset) {
+// The string pool of an image being read.
+struct PoolReader {
+    const ByteImage* pool{};
+    uint64_t read_bytes{}; // strings read so far, with their terminators
+};
+
+// A NUL-terminated string inside the pool, or nullptr. A writer stores each
+// string it names once, so a read takes no more string bytes than the largest
+// pool holds; entries that name the same long strings over and over stop there.
+const char* pool_string(PoolReader& reader, uint32_t offset) {
+    const ByteImage& pool = *reader.pool;
     if (offset >= pool.size)
         return nullptr;
-    const void* end = std::memchr(pool.data + offset, '\0', pool.size - offset);
-    return end != nullptr ? reinterpret_cast<const char*>(pool.data + offset) : nullptr;
+    const uint64_t left = max_image_bytes - reader.read_bytes;
+    const uint32_t rest = pool.size - offset;
+    const auto* text = reinterpret_cast<const char*>(pool.data + offset);
+    const void* end = std::memchr(text, '\0', rest < left ? rest : static_cast<uint32_t>(left));
+    if (end == nullptr)
+        return nullptr;
+    reader.read_bytes += static_cast<uint64_t>(static_cast<const char*>(end) - text) + 1;
+    return text;
+}
+
+enum class ItemKind : int32_t { account, field, id_blob, named_blob };
+
+// What a bank finds an item by.
+struct ItemKey {
+    ItemKind kind{};
+    int32_t account{};  // index of the account that holds it; 0 for an account
+    int32_t id{};       // of an id-addressed blob, else 0
+    const char* name{}; // in the string pool; null for an id-addressed blob
+};
+
+// Orders keys so that those a bank's own lookups take for the same item, names
+// apart only in ASCII case among them, are equal.
+struct ItemOrder {
+    bool operator()(const ItemKey& a, const ItemKey& b) const {
+        if (a.kind != b.kind)
+            return a.kind < b.kind;
+        if (a.account != b.account)
+            return a.account < b.account;
+        if (a.id != b.id)
+            return a.id < b.id;
+        if (a.name == b.name)
+            return false;
+        const char* x = a.name;
+        const char* y = b.name;
+        while (*x != '\0' && detail::lower_ascii(*x) == detail::lower_ascii(*y)) {
+            ++x;
+            ++y;
+        }
+        return detail::lower_ascii(*x) < detail::lower_ascii(*y);
+    }
+};
+
+// Where each item of the bank being read is, so that finding one does not
+// search the items before it. Every item a read adds goes through here.
+using ItemIndex = std::map<ItemKey, int32_t, ItemOrder>;
+
+/// Finds an item, or notes it as the next one of its table.
+///
+/// @param[in,out] items items read so far
+/// @param key the item
+/// @param next index a new item gets
+/// @return the item's index, `next` when it is new; -1 when memory runs out
+int32_t place_item(ItemIndex& items, const ItemKey& key, int32_t next) {
+    try {
+        return items.try_emplace(key, next).first->second;
+    } catch (const std::bad_alloc&) {
+        return -1;
+    }
+}
+
+/// Opens an account of the bank being read, as bank_open_account does.
+///
+/// @param[in,out] bank bank being read
+/// @param[in,out] items items read so far
+/// @param name account name, in the string pool
+/// @return the account; null when memory runs out
+BankAccount* read_into_account(Bank* bank, ItemIndex& items, const char* name) {
+    BankAccounts* accounts = bank->accounts;
+    int32_t index = place_item(items, {ItemKind::account, 0, 0, name}, accounts->count);
+    if (index == accounts->count)
+        index = detail::append_account(accounts, name);
+    accounts->open = index;
+    if (index < 0)
+        return nullptr;
+    accounts->items[index].open_blob = -1;
+    return &accounts->items[index];
+}
+
+/// Finds or appends a field of the open account and frees the text it held.
+///
+/// @param[in,out] bank bank being read, with an open account
+/// @param[in,out] items items read so far
+/// @param name field name, in the string pool
+/// @return the field, for the caller to set; null when memory runs out
+BankField* read_into_field(Bank* bank, ItemIndex& items, const char* name) {
+    const int32_t open = bank->accounts->open;
+    BankAccount& account = bank->accounts->items[open];
+    int32_t index = place_item(items, {ItemKind::field, open, 0, name}, account.field_count);
+    if (index == account.field_count)
+        index = detail::append_field(&account, name);
+    if (index < 0)
+        return nullptr;
+    detail::release_text(&account.fields[index]);
+    return &account.fields[index];
+}
+
+/// Finds or appends a blob of the open account and opens it.
+///
+/// @param[in,out] bank bank being read, with an open account
+/// @param[in,out] items items read so far
+/// @param id blob id; 0 for a blob addressed by name
+/// @param name blob name, in the string pool; null for a blob addressed by id
+/// @return false when memory runs out
+bool read_into_blob(Bank* bank, ItemIndex& items, int32_t id, const char* name) {
+    const int32_t open = bank->accounts->open;
+    BankAccount& account = bank->accounts->items[open];
+    const ItemKind kind = name != nullptr ? ItemKind::named_blob : ItemKind::id_blob;
+    int32_t index = place_item(items, {kind, open, id, name}, account.blob_count);
+    if (index == account.blob_count)
+        index = detail::append_blob(&account, id, name);
+    account.open_blob = index;
+    return index >= 0;
 }
 
 bool appendf(ByteImage* out, const char* format, ...) {
@@ -161,21 +282,23 @@ bool appendf(ByteImage* out, const char* format, ...) {
 /// @param image file image
 /// @param size end of the account area (the pool offset)
 /// @param[in,out] position offset of the record; advanced past it on success
-/// @param pool unpacked string pool
+/// @param[in,out] pool unpacked string pool, and how much of it was read
+/// @param[in,out] items where the items read so far are
 /// @param only_account when not null, the only account read
 /// @param[in,out] blob_bytes blob bytes the read has copied so far
 /// @param[out] error receives a message on failure; may be null
 /// @param layout sizes and field positions of the records
 /// @return false when the record is truncated, out of range, fails to unpack
 ///     or has a malformed entry table, its blobs among them: together they
-///     may hold no more than the record's data, and a read's blobs no more
-///     than max_image_bytes
+///     may hold no more than the record's data, and a read's blobs and its
+///     strings each no more than max_image_bytes
 bool read_account(
     Bank* bank,
     const uint8_t* image,
     uint32_t size,
     uint32_t& position,
-    const ByteImage& pool,
+    PoolReader& pool,
+    ItemIndex& items,
     const char* only_account,
     uint64_t& blob_bytes,
     BankError* error,
@@ -235,7 +358,7 @@ bool read_account(
         payload_bytes = stored;
     }
 
-    bank_open_account(bank, name);
+    bool ok = read_into_account(bank, items, name) != nullptr;
     const auto int_count = static_cast<int32_t>(load_le32(header + layout.account_int_count_at));
     const auto real_count = static_cast<int32_t>(load_le32(header + layout.account_real_count_at));
     const auto text_count = static_cast<int32_t>(load_le32(header + layout.account_text_count_at));
@@ -245,27 +368,45 @@ bool read_account(
         static_cast<uint64_t>(real_count > 0 ? real_count : 0) * layout.real_stride +
         static_cast<uint64_t>(text_count > 0 ? text_count : 0) * layout.text_stride +
         static_cast<uint64_t>(blob_count > 0 ? blob_count : 0) * layout.blob_stride;
-    bool ok = table_bytes <= payload_bytes;
+    ok = ok && table_bytes <= payload_bytes;
     const uint8_t* entry = payload;
     for (int32_t i = 0; ok && i < int_count; ++i, entry += layout.int_stride) {
-        const char* field = pool_string(pool, load_le32(entry + layout.int_name_at));
-        ok =
-            field != nullptr &&
-            bank_set_int(bank, field, static_cast<int32_t>(load_le32(entry + layout.int_value_at)));
+        const char* field_name = pool_string(pool, load_le32(entry + layout.int_name_at));
+        BankField* field =
+            field_name != nullptr ? read_into_field(bank, items, field_name) : nullptr;
+        ok = field != nullptr;
+        if (ok) {
+            field->integer = static_cast<int32_t>(load_le32(entry + layout.int_value_at));
+            field->type = BankFieldType::integer;
+        }
     }
     for (int32_t i = 0; ok && i < real_count; ++i, entry += layout.real_stride) {
-        const char* field = pool_string(pool, load_le32(entry + layout.real_name_at));
+        const char* field_name = pool_string(pool, load_le32(entry + layout.real_name_at));
         double value = 0;
         const uint64_t bits =
             load_le32(entry + layout.real_bits_at) |
             (static_cast<uint64_t>(load_le32(entry + layout.real_bits_at + 4)) << 32);
         std::memcpy(&value, &bits, sizeof(value));
-        ok = field != nullptr && bank_set_real(bank, field, value);
+        BankField* field =
+            field_name != nullptr ? read_into_field(bank, items, field_name) : nullptr;
+        ok = field != nullptr;
+        if (ok) {
+            field->real = value;
+            field->type = BankFieldType::real;
+        }
     }
     for (int32_t i = 0; ok && i < text_count; ++i, entry += layout.text_stride) {
-        const char* field = pool_string(pool, load_le32(entry + layout.text_name_at));
+        const char* field_name = pool_string(pool, load_le32(entry + layout.text_name_at));
         const char* value = pool_string(pool, load_le32(entry + layout.text_value_at));
-        ok = field != nullptr && value != nullptr && bank_set_text(bank, field, value);
+        BankField* field = field_name != nullptr && value != nullptr
+                               ? read_into_field(bank, items, field_name)
+                               : nullptr;
+        ok = field != nullptr;
+        if (ok) {
+            field->text = detail::duplicate(value);
+            ok = field->text != nullptr;
+            field->type = ok ? BankFieldType::text : BankFieldType::unset;
+        }
     }
     // A writer stores each blob's bytes once, so an account's blobs hold no
     // more than its data; blobs named over the same bytes again stop there.
@@ -277,13 +418,13 @@ bool read_account(
         account_blob_bytes += data_bytes;
         blob_bytes += data_bytes;
         if (name_offset < 0) {
-            bank_open_blob_id(bank, static_cast<int32_t>(load_le32(entry + layout.blob_id_at)));
+            ok = read_into_blob(
+                bank, items, static_cast<int32_t>(load_le32(entry + layout.blob_id_at)), nullptr
+            );
         } else {
             // The id slot of a named blob is not a name. A reader ignores it.
             const char* blob = pool_string(pool, static_cast<uint32_t>(name_offset));
-            ok = blob != nullptr;
-            if (ok)
-                bank_open_blob_name(bank, blob);
+            ok = blob != nullptr && read_into_blob(bank, items, 0, blob);
         }
         // Blob offsets are file positions of the unpacked record.
         const uint64_t relative =
@@ -599,7 +740,8 @@ bool bank_read_image(
             return false;
         }
     }
-    const char* stored_description = pool_string(pool, load_le32(image + layout.description_at));
+    PoolReader reader{&pool};
+    const char* stored_description = pool_string(reader, load_le32(image + layout.description_at));
     if (stored_description == nullptr ||
         (description != nullptr && !base::text::iequals(stored_description, description))) {
         byte_image_free(&pool);
@@ -608,9 +750,19 @@ bool bank_read_image(
     }
     bool ok = bank_reset(bank);
     uint64_t blob_bytes = 0;
+    ItemIndex items;
     while (ok && position < pool_offset)
         ok = read_account(
-            bank, image, pool_offset, position, pool, only_account, blob_bytes, error, layout
+            bank,
+            image,
+            pool_offset,
+            position,
+            reader,
+            items,
+            only_account,
+            blob_bytes,
+            error,
+            layout
         );
     byte_image_free(&pool);
     return ok;

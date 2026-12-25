@@ -712,7 +712,7 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-controls-test tests/controls_test.cpp)
   target_include_directories(oa-kingdoms-app-controls-test PRIVATE src)
   target_link_libraries(oa-kingdoms-app-controls-test PRIVATE oa-kingdoms-app oa-formats-hpi
-    oa-formats-gui oa-kingdoms-core-ui oa-kingdoms-present-surface oa-test-support
+    oa-formats-gui oa-formats-png oa-kingdoms-core-ui oa-kingdoms-present-surface oa-test-support
     ${oa_kingdoms_app_test_pattern} oa-options)
   oa_copy_text_fonts(oa-kingdoms-app-controls-test "$<TARGET_FILE_DIR:oa-kingdoms-app-controls-test>")
   add_test(NAME kingdoms-app-controls COMMAND oa-kingdoms-app-controls-test)

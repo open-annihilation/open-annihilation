@@ -23,12 +23,13 @@ namespace oa::app {
 /// Opens an http or https address in the system's browser.
 ///
 /// Accepts an address whose scheme is http or https, in either letter case,
-/// with a body after "://", and refuses a null or empty address, any other
-/// scheme, a missing scheme and a body that holds an ASCII control or a
-/// space. A refused address is not handed on. The address handed on is the
-/// one given, unchanged. A machine that cannot open one
-/// (web_address_available is false) opens nothing. In a run nobody watches
-/// (a check, --mcp, --fark, CI, no real video) it is logged, not opened.
+/// with a host after "://", and refuses a null or empty address, any other
+/// scheme, a missing scheme, a user name or password before the host, and
+/// an ASCII control, a space or a backslash anywhere. A refused address is
+/// not handed on. The address handed on is the one given, unchanged. A
+/// machine that cannot open one (web_address_available is false) opens
+/// nothing. In a run nobody watches (a check, --mcp, --fark, CI, no real
+/// video) it is logged, not opened.
 ///
 /// It is not a hook: the engine does not call it, and no extension fills it.
 /// A call may come from any hook.

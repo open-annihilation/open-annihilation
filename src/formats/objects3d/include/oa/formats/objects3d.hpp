@@ -91,7 +91,9 @@ struct ObjectOffsets {
 /// followed without recursion, so neither a long sibling list nor a deep
 /// child chain can exhaust the stack. Every primitive copies its own vertex
 /// indices and texture name, even where records share them, so a model
-/// copies at most 1,048,576 vertex indices and 1 MiB of names in all.
+/// copies at most 1,048,576 vertex indices and 1 MiB of names in all. Every
+/// object copies its own vertices and primitives in the same way: a model
+/// copies at most as many of each as its file has room for, and 262,144 more.
 ///
 /// @param bytes the whole file
 /// @param[out] offsets when supplied, record file positions in object order and
@@ -100,9 +102,9 @@ struct ObjectOffsets {
 /// @return the objects in preorder, root first, with stored (not negated)
 ///         coordinates; or the first error at its file offset: a truncated
 ///         record, array or name, an out-of-range vertex index, a name over
-///         4,095 bytes, more than 65,536 objects, more vertex indices or
-///         name bytes than a model may copy, an object reached twice or a
-///         cycle
+///         4,095 bytes, more than 65,536 objects, more vertices,
+///         primitives, vertex indices or name bytes than a model may copy,
+///         an object reached twice or a cycle
 [[nodiscard]] base::bytes::Decoded<Model>
 load_3do(std::span<const std::byte> bytes, std::vector<ObjectOffsets>* offsets = nullptr);
 

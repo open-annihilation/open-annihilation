@@ -6,6 +6,7 @@
 #include "menu_controls.hpp"
 #include "stand_in_menu.hpp"
 
+#include "oa/formats/png.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
@@ -13,6 +14,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -453,6 +455,60 @@ void list_rows_show_colour_icons_and_other_scripts() {
     std::filesystem::remove_all(folder);
 }
 
+/// A list's pictures may decode to 64 MiB together, and a list past that is refused.
+void a_list_holds_a_bounded_number_of_pixels() {
+    using namespace oa::kingdoms::app;
+    namespace png = oa::formats::png;
+    constexpr uint32_t width = 8192, height = 4096;
+    const auto folder = oa::test::make_scratch_directory("kingdoms-list-limit");
+    std::filesystem::create_directories(folder / "anims");
+    const auto save = [&](const char* name, uint32_t wide, uint32_t high) {
+        const std::vector<uint8_t> rows(std::size_t{wide} * high);
+        const std::vector<png::Rgb> palette(png::k_max_palette_entries);
+        png::Image image{};
+        image.header.width = wide;
+        image.header.height = high;
+        image.header.bit_depth = 8;
+        image.header.color_type = png::ColorType::palette;
+        image.palette = palette;
+        image.rows = rows;
+        std::vector<uint8_t> bytes;
+        OA_CHECK(png::write(image, &bytes));
+        write_resource(folder / "anims" / name, bytes);
+    };
+    save("half.png", width, height);
+    save("dot.png", 1, 1);
+    const auto list = [&](const char* name, std::initializer_list<const char*> pictures) {
+        std::ofstream out(folder / "anims" / name);
+        out << "[Shown]\n{\n[Frame0]\n{\n";
+        int layer = 0;
+        for (const char* picture : pictures)
+            out << "[Layer" << layer++ << "]\n{\nFilename = " << picture << ";\n}\n";
+        out << "}\n}\n";
+    };
+    list("full.tsf", {"half.png", "half.png"});
+    list("over.tsf", {"half.png", "half.png", "dot.png"});
+    oa::AssetStore store(folder);
+    oa::formats::gui::Widget root;
+    auto& window = root.children.emplace_back();
+    window.kind = oa::formats::gui::Kind::window;
+    auto& picture = window.frames.emplace_back();
+    picture.sequence.text = "Shown";
+    oa::kingdoms::present::surface::Frame frame(4, 4);
+    {
+        PictureCache cache;
+        picture.gaf.text = "full.tsf";
+        OA_CHECK(draw_controls(store, root, frame, cache).problem.empty());
+    }
+    PictureCache cache;
+    picture.gaf.text = "over.tsf";
+    OA_CHECK(
+        draw_controls(store, root, frame, cache).problem ==
+        "The picture anims/dot.png could not be read."
+    );
+    std::filesystem::remove_all(folder);
+}
+
 /// The columns from the first to the last that hold a colour, or -1 and -1.
 std::pair<int32_t, int32_t>
 columns_of(const oa::kingdoms::present::surface::Frame& frame, uint16_t colour) {
@@ -576,6 +632,7 @@ int main() {
     font_limits();
     button_picture();
     list_rows_show_colour_icons_and_other_scripts();
+    a_list_holds_a_bounded_number_of_pixels();
     a_typed_line_shows_its_caret();
     a_run_draws_the_frames_it_is_given();
     names_are_compared_ignoring_case();

@@ -273,8 +273,8 @@ bool no_send_datagram(void*, const Address&, const uint8_t*, std::size_t) {
     return true;
 }
 
-// A hosting engine that has heard from one remote player, so data messages
-// from it reach the receive queue.
+// A hosting engine that knows the machine of the sampled player, so that
+// player's announcement is taken and its data reaches the receive queue.
 std::unique_ptr<Engine> hosting_engine() {
     auto engine = std::make_unique<Engine>();
     EngineConfig config{};
@@ -282,6 +282,12 @@ std::unique_ptr<Engine> hosting_engine() {
     config.datagram = {{10, 0, 0, 1}, 2350};
     engine_init(engine.get(), config, EngineIo{nullptr, no_send_stream, no_send_datagram});
     OA_CHECK(engine_host(engine.get(), sample_desc(), "Game", nullptr, 0) == result::ok);
+    const auto player = sample_player(0x101);
+    EnginePlayer& machine = engine->players[1];
+    machine.used = true;
+    machine.info = player;
+    machine.info.id = machine.info.system_id = player.system_id;
+    machine.info.flags = player_flag::system_player;
     return engine;
 }
 

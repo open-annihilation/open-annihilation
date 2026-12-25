@@ -1906,6 +1906,12 @@ void Runtime::check_library() {
                 web_links_->requests.back() == kRidgeHomepage,
             "HOMEPAGE did not record Ridge's homepage" + on
         );
+        // A listing's homepage that hides its host behind a user name opens nothing.
+        open_web_link("https://trusted.example@evil.example/");
+        require(
+            web_links_->requests.size() == links + 1,
+            "a homepage that hides its host was handed to the browser" + on
+        );
         press_action("roll-back");
         {
             const auto* asked = dynamic_cast<const QuestionScreen*>(oa_layer().top());

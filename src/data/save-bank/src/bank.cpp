@@ -4,8 +4,10 @@
 #include "oa/data/save_bank/bank.hpp"
 #include "oa/base/text.hpp"
 
+#include "bank_append.hpp"
 #include "detail.hpp"
 
+#include <bit>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -29,9 +31,14 @@ BankBlob* open_blob(const Bank* bank) {
     return &account->blobs[account->open_blob];
 }
 
+// Makes room for one more item. An array holds room for its count rounded up
+// to a power of two, so it is reallocated only when the count reaches one.
 template <class T>
 T* grow_array(T* items, int32_t count) {
-    return static_cast<T*>(std::realloc(items, static_cast<std::size_t>(count) * sizeof(T)));
+    const auto held = static_cast<std::size_t>(count);
+    if (held != 0 && !std::has_single_bit(held))
+        return items;
+    return static_cast<T*>(std::realloc(items, std::bit_ceil(held + 1) * sizeof(T)));
 }
 
 // Field slot for a setter: frees any previous string value.
@@ -43,10 +50,7 @@ BankField* prepare_field(Bank* bank, const char* name) {
     if (index < 0)
         return nullptr;
     BankField* field = &account->fields[index];
-    if (field->type == BankFieldType::text) {
-        std::free(field->text);
-        field->text = nullptr;
-    }
+    detail::release_text(field);
     return field;
 }
 
@@ -61,6 +65,61 @@ const BankField* typed_field(Bank* bank, const char* name, BankFieldType type) {
 }
 
 } // namespace
+
+int32_t detail::append_account(BankAccounts* accounts, const char* name) {
+    char* copy = duplicate(name);
+    BankAccount* items = copy != nullptr ? grow_array(accounts->items, accounts->count) : nullptr;
+    if (items == nullptr) {
+        std::free(copy);
+        return -1;
+    }
+    accounts->items = items;
+    const int32_t index = accounts->count++;
+    std::memset(static_cast<void*>(&items[index]), 0, sizeof(BankAccount));
+    items[index].name = copy;
+    items[index].open_blob = -1;
+    return index;
+}
+
+int32_t detail::append_field(BankAccount* account, const char* name) {
+    char* copy = duplicate(name);
+    BankField* fields =
+        copy != nullptr ? grow_array(account->fields, account->field_count) : nullptr;
+    if (fields == nullptr) {
+        std::free(copy);
+        return -1;
+    }
+    account->fields = fields;
+    const int32_t index = account->field_count++;
+    std::memset(static_cast<void*>(&fields[index]), 0, sizeof(BankField));
+    fields[index].name = copy;
+    return index;
+}
+
+int32_t detail::append_blob(BankAccount* account, int32_t id, const char* name) {
+    char* copy = name != nullptr ? duplicate(name) : nullptr;
+    if (name != nullptr && copy == nullptr)
+        return -1;
+    BankBlob* blobs = grow_array(account->blobs, account->blob_count);
+    if (blobs == nullptr) {
+        std::free(copy);
+        return -1;
+    }
+    account->blobs = blobs;
+    const int32_t index = account->blob_count++;
+    std::memset(static_cast<void*>(&blobs[index]), 0, sizeof(BankBlob));
+    blobs[index].id = id;
+    blobs[index].name = copy;
+    blobs[index].named = name != nullptr ? 1 : 0;
+    return index;
+}
+
+void detail::release_text(BankField* field) {
+    if (field->type != BankFieldType::text)
+        return;
+    std::free(field->text);
+    field->text = nullptr;
+}
 
 void bank_init(Bank* bank) {
     bank->accounts = nullptr;
@@ -111,20 +170,7 @@ bool bank_open_account(Bank* bank, const char* name) {
             return true;
         }
     }
-    char* copy = detail::duplicate(name);
-    BankAccount* items =
-        copy != nullptr ? grow_array(accounts->items, accounts->count + 1) : nullptr;
-    if (items == nullptr) {
-        std::free(copy);
-        accounts->open = -1;
-        return false;
-    }
-    accounts->items = items;
-    accounts->open = accounts->count++;
-    BankAccount& account = items[accounts->open];
-    std::memset(static_cast<void*>(&account), 0, sizeof(account));
-    account.name = copy;
-    account.open_blob = -1;
+    accounts->open = detail::append_account(accounts, name);
     return false;
 }
 
@@ -135,20 +181,7 @@ int32_t bank_find_field(Bank* bank, const char* name, bool create) {
     for (int32_t i = 0; i < account->field_count; ++i)
         if (base::text::iequals(account->fields[i].name, name))
             return i;
-    if (!create)
-        return -1;
-    char* copy = detail::duplicate(name);
-    BankField* fields =
-        copy != nullptr ? grow_array(account->fields, account->field_count + 1) : nullptr;
-    if (fields == nullptr) {
-        std::free(copy);
-        return -1;
-    }
-    account->fields = fields;
-    const int32_t index = account->field_count++;
-    std::memset(static_cast<void*>(&fields[index]), 0, sizeof(BankField));
-    fields[index].name = copy;
-    return index;
+    return create ? detail::append_field(account, name) : -1;
 }
 
 bool bank_has_field(Bank* bank, const char* name) {
@@ -211,16 +244,7 @@ int32_t bank_find_blob_id(Bank* bank, int32_t id, bool create) {
     for (int32_t i = 0; i < account->blob_count; ++i)
         if (account->blobs[i].named == 0 && account->blobs[i].id == id)
             return i;
-    if (!create)
-        return -1;
-    BankBlob* blobs = grow_array(account->blobs, account->blob_count + 1);
-    if (blobs == nullptr)
-        return -1;
-    account->blobs = blobs;
-    const int32_t index = account->blob_count++;
-    std::memset(static_cast<void*>(&blobs[index]), 0, sizeof(BankBlob));
-    blobs[index].id = id;
-    return index;
+    return create ? detail::append_blob(account, id, nullptr) : -1;
 }
 
 int32_t bank_find_blob_name(Bank* bank, const char* name, bool create) {
@@ -230,21 +254,7 @@ int32_t bank_find_blob_name(Bank* bank, const char* name, bool create) {
     for (int32_t i = 0; i < account->blob_count; ++i)
         if (account->blobs[i].named != 0 && base::text::iequals(account->blobs[i].name, name))
             return i;
-    if (!create)
-        return -1;
-    char* copy = detail::duplicate(name);
-    BankBlob* blobs =
-        copy != nullptr ? grow_array(account->blobs, account->blob_count + 1) : nullptr;
-    if (blobs == nullptr) {
-        std::free(copy);
-        return -1;
-    }
-    account->blobs = blobs;
-    const int32_t index = account->blob_count++;
-    std::memset(static_cast<void*>(&blobs[index]), 0, sizeof(BankBlob));
-    blobs[index].name = copy;
-    blobs[index].named = 1;
-    return index;
+    return create ? detail::append_blob(account, 0, name) : -1;
 }
 
 bool bank_open_blob_id(Bank* bank, int32_t id) {

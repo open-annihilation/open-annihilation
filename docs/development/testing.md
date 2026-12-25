@@ -1557,7 +1557,8 @@ has no browser to hand an address to; a Steam Deck in its desktop session,
 and every other machine, answers yes. Any other scheme is refused and is
 not handed to the browser. `app-web-address` calls the open through a stub
 opener: an http or https address reaches it unchanged, and every other
-scheme is refused. `platform-machine` checks the Steam Deck answer.
+scheme, a missing host, a user name before the host and a backslash are
+refused. `platform-machine` checks the Steam Deck answer.
 
 No check opens a browser. The address goes through the same web links as
 the engine's own (the demo notice's website button, a Library entry's

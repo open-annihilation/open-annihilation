@@ -25,6 +25,14 @@ inline char* duplicate(const char* text) {
     return copy;
 }
 
+/// Lowers an ASCII capital letter, leaving every other character as it is.
+///
+/// @param c the character
+/// @return the character in lower case
+inline char lower_ascii(char c) {
+    return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+}
+
 using base::bytes::load_le16;
 using base::bytes::load_le32;
 using base::bytes::store_le16;

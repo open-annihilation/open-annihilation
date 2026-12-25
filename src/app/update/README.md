@@ -121,10 +121,19 @@ updates are preference values. The runtime holds the workers for the run.
 - The feed's address is `feed_address`, or `testing-2.json` beside it on
   the testing channel. A test feed replaces it for one run. An empty key
   list means the engine's pinned keys.
+- The feed is fetched over https with the system's TLS. When that brings no
+  HTTP answer (no TLS, a refused certificate, a wrong clock, a blocked
+  port), the feed and its signature are asked for at the same address over
+  http. An answer over https, whatever its status, is final. A test feed is
+  read at its own address only.
+- An older feed that verifies replaces a newer stored one. The feed carries
+  no number or date of its own, so a feed that withdraws a release looks
+  the same as an old one sent again.
 - A check is reported only after its feed verified, to the address that
   feed names, once a check and at most once an hour. The report never
   holds up the check, and a failed one changes nothing.
-- The worker sends the game's own user agent and no other header, and no
+- The worker sends the game's own user agent, over https an
+  `Accept-Language` of `*` in place of the player's languages, and no
   query. It does not fetch the signature unless the feed came back whole.
 - `check_feed` runs only on those two responses. `choose` runs only on an
   accepted feed. The files are written only after the feed verifies, and
@@ -150,7 +159,9 @@ test. `app-update-check` covers when a check is due, including the first
 menu and the hour, the preference values, and a `Checker` against a feed
 served on 127.0.0.1: an offer, a release already running, a remembered
 stored feed, a missing feed, a refused feed, a check that runs out of
-time, and a cancel, with each failure's kind; the channel's word, the
+time, and a cancel, with each failure's kind; an https feed read over http
+when TLS fails, refused there when its signature is wrong, and a test feed
+that is not; the channel's word, the
 launch option over the setting and each channel's address; the testing
 channel's feed fetched from testing-2.json, each channel's feed refused as
 the other's, and a copy back on Stable that is offered nothing until a

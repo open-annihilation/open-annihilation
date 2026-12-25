@@ -46,7 +46,10 @@ share them. A model copies at most 1,048,576 vertex indices or as many as
 its file has bytes, whichever is more, and at most 1 MiB of names or twice
 its file's size, whichever is more. A model that writes every index and name
 out therefore always loads, and records that share them make the reader hold
-at most about three times the file.
+at most about three times the file. Each object copies its own vertices and
+primitives, even where records share an array, so a model copies at most as
+many of each as its file has room for, and 262,144 more. A model that writes
+each array once always fits.
 
 The 52-byte object, 32-byte primitive, unsigned 16-bit vertex indices, Y-up
 axis, 16.16 units and source visibility rule match the published 3DO format
@@ -56,8 +59,9 @@ descriptions.
 
 The synthetic unit test covers hierarchy, unsigned indices, exact fixed-point
 conversion, preserved primitive words, selection identity, truncation, invalid
-indices, unterminated strings, cyclic and shared object links, and sibling
-lists and child chains of 65,536 objects, the limit, and of one more.
+indices, unterminated strings, cyclic and shared object links, sibling
+lists and child chains of 65,536 objects, the limit, and of one more, and
+arrays and names shared up to a model's limits and past them.
 
 The corpus tools read all 608 3DO files of a Total Annihilation 3.1c install
 (3,014 objects, 92,086 vertices, 50,443 primitives) and agree with an
