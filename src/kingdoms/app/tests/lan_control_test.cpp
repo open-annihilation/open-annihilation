@@ -1745,6 +1745,10 @@ void test_play_that_overtakes_the_loading(
         OA_CHECK(app::LoadProbe::dispatch(host));
     OA_CHECK(game.players[1].body_tick == 0 && svc[0]->speeds.empty());
     app::LoadProbe::reach(host, app::LanStage::placed);
+    // The opening fixed step has no previous tick to receive, even with play already queued.
+    game.sim_tick = 1;
+    OA_CHECK(svc[0]->dispatch(app::LanPace::locked));
+    OA_CHECK(game.players[1].body_tick == 0 && svc[0]->speeds.empty());
     OA_CHECK(svc[0]->dispatch());
     OA_CHECK(svc[0]->speeds == (std::vector<uint8_t>{11, 12, 13}));
     OA_CHECK(game.players[1].body_tick == 300);

@@ -2392,6 +2392,10 @@ struct LanRoom::Room : MatchState {
                     return true;
             return false;
         };
+        // Dispatch precedes the unit walk. On the opening step there is no previous
+        // update to apply. A faster peer's first update belongs to the next step.
+        if (!paused() && game.sim_tick == 1 && through == 0)
+            return !failed;
         if (paused() || !behind(false))
             return receive();
         const auto entered = sock::host_now_ms(&socket);

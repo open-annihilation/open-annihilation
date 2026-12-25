@@ -5,7 +5,7 @@
 """Find and join every Kingdoms game through the installed connection screen."""
 
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
 import signal
@@ -285,16 +285,24 @@ def check_departure(player, relay, hosts, host, name, survivor):
     expect("join disabled", automation.find_control(player.client, "Join")["enabled"], False)
 
 
-def receive(listener):
-    """Read one complete reply, even when it crossed several stream segments."""
-    stream, _ = listener.accept()
+@contextmanager
+def host_replies(listener, host):
+    """Keep the host's stream open across all the replies it sends on one connection."""
+    stream, source = listener.accept()
     with stream, stream.makefile("rb") as data:
-        stream.settimeout(10)
-        header = data.read(4)
-        length = struct.unpack("<I", header)[0] & 0xfffff
-        message = header + data.read(length - 4)
-        expect("reply length", len(message), length)
-        return message
+        expect("reply from host", source[0], host)
+        stream.settimeout(5)
+        yield data
+
+
+def receive(data):
+    """Read one complete reply, even when it crossed several stream segments."""
+    header = data.read(4)
+    expect("reply header length", len(header), 4)
+    length = struct.unpack("<I", header)[0] & 0xfffff
+    message = header + data.read(length - 4)
+    expect("reply length", len(message), length)
+    return message
 
 
 def participant(cleanup, native, folder, address, target, steps=None):
@@ -343,6 +351,8 @@ class Pending:
         self.incoming.bind((address, 0))
         self.udp = struct.pack(">H", self.incoming.getsockname()[1])
 
+        self.cleanup = cleanup
+        self.replies = None
         machine = self.reserve(9)
         forward = bytearray(recorded_reply(19))
         forward[32:36] = forward[56:60] = forward[80:84] = machine
@@ -358,9 +368,12 @@ class Pending:
     def exchange(self, request, command):
         request[6:8] = self.tcp
         send_reply(self.address, self.endpoint, request)
-        # The guest also announces its players to the new machine.
+        # Only the host knows the listener at the first reservation. Keep its
+        # stream so the session change at Play cannot swallow the setup after it.
+        if self.replies is None:
+            self.replies = self.cleanup.enter_context(host_replies(self.listener, self.endpoint[0]))
         while True:
-            reply = receive(self.listener)
+            reply = receive(self.replies)
             if reply[20:25] == b"play" + bytes([command]):
                 return reply
 
@@ -379,7 +392,7 @@ class Pending:
         # resuming the guest so that this cannot slip past the loading gate.
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
-            packet = receive(self.listener)
+            packet = receive(self.replies)
             if packet[24:28] == self.valid:
                 return packet[28:]
         raise AssertionError("no directed reply to the registration during loading")
@@ -500,7 +513,8 @@ def check_late_join(native, root, late, relay, host_ip, guest_ip, shared=False):
             query[-4:] = struct.pack("<I", 0x82)
             with listen_for_reply(query) as listener:
                 relay.sendto(query, (host_ip, ENUM))
-                return receive(listener)
+                with host_replies(listener, host_ip) as replies:
+                    return receive(replies)
 
         cached = description()
         pending = Pending(cleanup, address, host_ip, cached)
