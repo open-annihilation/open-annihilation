@@ -726,7 +726,8 @@ void check_slow_news(Yard& yard) {
         yard.step(2);
         OA_CHECK(yard.on("bymetaconsole"));
     }
-    OA_CHECK(yard.at("House").help.text.text == "Houses (Coming Soon)");
+    (void)yard.screens.hover(yard.centre("House").x, yard.centre("House").y);
+    OA_CHECK(yard.text("HelpText") == "Houses (Coming Soon)");
 }
 
 /// A player who was never told of the Crusades is told once, by the first

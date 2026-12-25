@@ -1414,6 +1414,16 @@ void check_empty_territory_install() {
     pump_frames(session);
     OA_CHECK(session.enter_crusades({}) == ServiceResult::not_connected);
     pump_frames(session);
+    // The map without territories opens, and the news lead back to it.
+    oa::formats::gui::Widget panel;
+    for (const char* button : {"Metagame", "News", "Metagame"}) {
+        session.dialogue().press(panel, button);
+        pump_frames(session);
+        OA_CHECK(
+            session.dialogue().screen() ==
+            (std::string_view(button) == "News" ? "bynniconsole" : "bymetaconsole")
+        );
+    }
     OA_CHECK(crusades_records().empty());
     session.shutdown();
     std::filesystem::remove_all(folder);

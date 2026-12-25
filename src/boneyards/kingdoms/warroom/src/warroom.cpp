@@ -349,6 +349,9 @@ bool WarRoomSession::selected_contested() const {
 }
 
 void WarRoomSession::show_contested_land() {
+    // The map opens without its files too, and then has no territory to show.
+    if (territories_.map.territories.empty())
+        return;
     if (!selected_contested())
         if (const int found =
                 kingdoms_crusades::contested_territory(territories_.map, selected_territory_);
