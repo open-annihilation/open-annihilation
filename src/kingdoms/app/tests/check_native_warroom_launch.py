@@ -4,13 +4,14 @@
 
 """Plays War Room battles the launch reply starts, with two Kingdoms copies.
 
-Each copy runs under its own online replay and is played by its input script
-alone: it opens the War Room, types a name and a password on the login
+Each copy runs under its own online replay. Its input script opens the
+War Room, types a name and a password on the login
 console, and hosts the battle from the host dialogue, or opens it from the
 list of battles and gives its password. The replay answers that request with
 the launch. Each side binds an address of its own, and the pairs play at the
 same time. Both players meet in the online battle room, whose panel each
-side must name.
+side must name. In gone and hostgone the automation endpoint sends the
+winner's last click once the scores are on screen.
 
 - overlay: a scripted match to tick 300. The launch names a relay on
   127.0.0.1 and overlay addresses 10.66.1.10 (host) and 10.66.1.11
@@ -70,6 +71,7 @@ dummy drivers; the others run headless.
 
 import argparse
 import concurrent.futures
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -84,6 +86,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native_offline  # noqa: E402
 import overlay_launch_check as overlay_check  # noqa: E402
 from battle_steps import click, leave_battle  # noqa: E402
+from check_native_fark import Failure, Player, connect  # noqa: E402
 from check_native_pad_menus import pad  # noqa: E402
 from kingdoms_lan import addresses, type_keys, type_line  # noqa: E402
 
@@ -364,7 +367,8 @@ def side_command(
     """One side's command.
 
     server names a server list and then no replay is passed, even when
-    replay is also set.
+    replay is also set. With no frame limit the check drives the end of
+    the run through the automation endpoint.
     """
     online = []
     if server is not None:
@@ -375,10 +379,13 @@ def side_command(
         args.game, "--game", "kingdoms", "--game-dir", os.environ["OA_KINGDOMS_GAME_DIR"],
         *(["--headless-check"] if headless else []), "--skip-intro", "--mute",
         *online,
-        "--frames", str(frames),
         "--input-events", str(folder / "events.json"),
         "--preferences-file", str(native_offline.ensure(folder / "preferences.conf")),
     ]
+    if frames is None:
+        command += ["--fark", "--fark-file", str(folder / "automation.json")]
+    else:
+        command += ["--frames", str(frames)]
     if ticks is not None:
         command += ["--match-ticks", str(ticks)]
     if give_orders:
@@ -420,6 +427,10 @@ class Side:
             ),
             cwd=folder, stdout=self.log, stderr=subprocess.STDOUT, env=env,
         )
+
+    def endpoint(self):
+        """The endpoint of a side already showing its scores."""
+        return json.loads((self.log_path.parent / "automation.json").read_text(encoding="utf-8"))
 
     def wait(self, deadline):
         remaining = max(0.0, deadline - time.monotonic())
@@ -540,9 +551,10 @@ def report(label, role, code, text, good):
                          "Kingdoms room", "Ticks run", "Network battle")
         )
     ]
-    for line in shown[-6:]:
-        print("[%s %s] %s" % (label, role, line), flush=True)
-    for line in score_lines(text):
+    # Keep the winner's reports, Proceed and return in the order the game logged them.
+    page = SCORES.search(text) if label in ("gone", "hostgone") else None
+    summary = text[page.start():].splitlines() if page else shown[-6:] + score_lines(text)
+    for line in summary:
         print("[%s %s] %s" % (label, role, line), flush=True)
     if not good:
         for line in lines[-8:]:
@@ -1066,11 +1078,30 @@ PEER = re.compile(r"^Kingdoms local (\d+) remote (\d+)$", re.M)
 SCORE_SEAT = re.compile(r"<U:dpid=([0-9a-f]+)>.*<I:last=1>.*<I:winner=([01])>")
 
 
-# The page of scores of a battle won, and the press on its Ok. The press comes long after the
-# battle's end, so a run that opens the War Room by itself has done so before it.
+# The page of scores of a battle won, and its Ok.
 SCORES = re.compile(r"^Opened guis/Victory[A-Z]*\.gui$", re.M)
-SCORES_OK, SCORES_FRAME = (552, 432), 5100
+SCORES_OK = (552, 432)
 SCORES_CLOSED = "Opened the War Room."
+
+
+def close_scores(pair, side, deadline):
+    """Click once on the winner's page, then quit from the signed-in War Room."""
+    # The battle ends in simulation ticks. The winner can still be playing at
+    # the same frame number that showed the scores in another run.
+    if not side.wait_for("Opened guis/Victory", deadline):
+        raise Failure("the winner never opened the scores")
+    with closing(connect(side)) as client:
+        player = Player(client, side)
+        page = player.screen()
+        if not page["screen"].startswith("victory"):
+            raise Failure(f"the scores did not stay open: {page}")
+        answer = client.ask("input", expect_screen=page["screen"], events=click(*SCORES_OK))
+        print(f"[{pair} {side.role}] {page['screen']} at frame {page['frame']}, "
+              f"Ok consumed at frame {answer['consumed']['frame']}", flush=True)
+        player.until(
+            "War Room", lambda s: s["screen"] == "bywarconsole", deadline - time.monotonic()
+        )
+        client.ask("quit")
 
 
 def play_gone(args, pair="gone", leaver="join"):
@@ -1082,17 +1113,25 @@ def play_gone(args, pair="gone", leaver="join"):
     sides = []
     try:
         for role in ("host", "join"):
-            ending = leave_steps(2400) if role == leaver else {SCORES_FRAME: click(*SCORES_OK)}
+            ending = leave_steps(2400) if role == leaver else {}
             sides.append(start_side(
-                args, pair, role, frames=3600 if role == leaver else 5700,
+                args, pair, role, frames=3600 if role == leaver else None,
                 steps=starting[role] | ending, headless=False,
             ))
         deadline = time.monotonic() + args.timeout
+        reader = next(side for side in sides if side.role != leaver)
+        try:
+            close_scores(pair, reader, deadline)
+            closed = True
+        except (Failure, OSError) as error:
+            print(f"[{pair} {reader.role}] {error}", flush=True)
+            closed = False
+            reader.stop()
         results = {side.role: side.wait(deadline) for side in sides}
     finally:
         for side in sides:
             side.stop()
-    winner = "host" if leaver == "join" else "join"
+    winner = reader.role
     pressed = {"host": HOST_PLAYED, "join": GUEST_READY}
     code, text = results[leaver]
     ok = judge(pair, leaver, code, text, {
@@ -1109,6 +1148,8 @@ def play_gone(args, pair="gone", leaver="join"):
     named = sorted((int(seat[1], 16), seat[2]) for seat in seats if seat)
     page = SCORES.search(text)
     return judge(pair, winner, code, text, {
+        "Ok closed the scores": closed and page is not None
+        and in_order(text[page.start():], "Proceed", SCORES_CLOSED),
         "exit 0": code == 0,
         "played on and returned": in_order(text, pressed[winner], "Kingdoms dropped player", RETURNED),
         "both seats under the ids they played with": ids is not None
