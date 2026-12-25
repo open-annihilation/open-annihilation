@@ -467,6 +467,7 @@ inline constexpr std::string_view interface_words[] = {
     "you choose it.",
     "OA's screens in Barlow, a clear modern face.",
     "OA's screens in the game's own bitmap fonts.",
+    "Off-Map Aircraft Targets",
     "OK",
     "On",
     "On a double press",

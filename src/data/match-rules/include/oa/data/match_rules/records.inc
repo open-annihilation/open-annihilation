@@ -395,11 +395,23 @@ struct AirGunshipsHoverToStrafe {
     bool operator==(const AirGunshipsHoverToStrafe&) const = default;
 };
 
+/// air.off-map-targets: Aircraft up to this many map cells past the map's edge are seen as the
+/// nearest cell on the map is, and shots and blasts that reach them hurt them; in 3.1c nothing sees
+/// or hits an aircraft off the map.
+struct AirOffMapTargets {
+    bool enabled{}; ///< the profile turns the hack on
+    /// margin-cells (map cells); 3.1c: 0
+    int32_t margin_cells{0};
+    /// Compares every field.
+    bool operator==(const AirOffMapTargets&) const = default;
+};
+
 /// The rules of every hack in area air.
 struct AirRules {
     AirNoRepairRetreatFlag no_repair_retreat_flag{};
     AirGuardRespectsHoldPosition guard_respects_hold_position{};
     AirGunshipsHoverToStrafe gunships_hover_to_strafe{};
+    AirOffMapTargets off_map_targets{};
     /// Compares every field.
     bool operator==(const AirRules&) const = default;
 };

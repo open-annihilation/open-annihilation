@@ -1627,6 +1627,11 @@ bool Match::unit_seen(
         return true;
     if (slot.record.state_flags & 4)
         return false;
+    // air.off-map-targets: an aircraft past the edge shows as the nearest cell
+    // of the map does.
+    if (rules().air.off_map_targets.margin_cells > 0)
+        if (const auto edge = off_map_sight_point(slot.record))
+            return within_off_map_margin(slot.record) && seen(*edge);
     const formats::objects3d::UnitTypeBounds* bounds = bounds_for(unit);
     if (!bounds) {
         fault_.note("visibility query requires resolved unit bounds");

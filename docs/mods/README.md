@@ -565,6 +565,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Guard Respects Hold Position](standard-hacks/air.guard-respects-hold-position.md) | `air.guard-respects-hold-position` | Guarding aircraft engage an attacker only when their move order is not Hold Position. | sim | implemented |
 | [Gunships Hover to Strafe](standard-hacks/air.gunships-hover-to-strafe.md) | `air.gunships-hover-to-strafe` | Gunships hover in range and strafe a point on the ground, and guarding gunships attack enemies in reach. | sim | implemented |
 | [No Repair Retreat](standard-hacks/air.no-repair-retreat-flag.md) | `air.no-repair-retreat-flag` | Aircraft with a chosen unit flag never break off to find a repair pad when damaged. | sim | implemented |
+| [Off-Map Aircraft Targets](standard-hacks/air.off-map-targets.md) | `air.off-map-targets` | Aircraft a little past the map's edge can be seen and hit. | sim | implemented |
 
 ### Console
 

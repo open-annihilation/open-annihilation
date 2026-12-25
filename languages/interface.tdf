@@ -9234,6 +9234,14 @@
 	it=INATTIVI · NON APPLICATI;
 	}
 
+[Off-Map Aircraft Targets]
+	{
+	de=Flugzeugziele außerhalb der Karte;
+	fr=Cibles aériennes hors de la carte;
+	es=Blancos aéreos fuera del mapa;
+	it=Bersagli aerei fuori mappa;
+	}
+
 [OK]
 	{
 	de=OK;

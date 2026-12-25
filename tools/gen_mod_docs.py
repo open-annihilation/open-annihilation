@@ -148,6 +148,8 @@ SENTENCES = {
         "Guarding aircraft engage an attacker only when their move order is not Hold Position.",
     "air.gunships-hover-to-strafe":
         "Gunships hover in range and strafe a point on the ground, and guarding gunships attack enemies in reach.",
+    "air.off-map-targets":
+        "Aircraft a little past the map's edge can be seen and hit.",
     "weapons.retarget-out-of-range":
         "A weapon drops a target that leaves its range and acquires a new one.",
     "weapons.high-arc-ballistic":

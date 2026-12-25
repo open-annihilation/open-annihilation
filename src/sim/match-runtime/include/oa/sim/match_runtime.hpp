@@ -3703,6 +3703,45 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param shot The moved shot.
     void resolve_projectile_contact(oa::Projectile& shot);
+    /// Tells whether a unit is in the off-map bucket, as of its last cell change.
+    ///
+    /// @param unit The unit.
+    /// @return True when it is.
+    [[nodiscard]] bool off_the_map(const oa::Unit& unit) const noexcept;
+    /// Tells whether a unit's footprint is within air.off-map-targets'
+    /// margin of the map.
+    ///
+    /// @param unit The unit.
+    /// @return True within the margin, or on the map.
+    [[nodiscard]] bool within_off_map_margin(const oa::Unit& unit) const noexcept;
+    /// Returns the point whose sight an aircraft past the map's edge takes:
+    /// the nearest sight cell on the map to the one its picture stands in.
+    ///
+    /// @param unit The unit.
+    /// @return A point in that cell at height 0; none for a unit on the map,
+    ///     on the ground or dead.
+    [[nodiscard]] std::optional<std::array<uint32_t, 3>>
+    off_map_sight_point(const oa::Unit& unit) const noexcept;
+    /// Visits the live aircraft past the map's edge and within
+    /// air.off-map-targets' margin of it, the latest to leave first
+    /// (blast_targets.hpp).
+    ///
+    /// @tparam Visit Callable with a unit's slot; returns false to stop.
+    /// @param visit The callable.
+    template <class Visit>
+    void visit_off_map_aircraft(Visit&& visit);
+    /// Tests a moved shot against the aircraft past the map's edge under
+    /// air.off-map-targets, and detonates it on the first it is inside.
+    ///
+    /// A shot past the edge itself is tested only within the margin of it,
+    /// for a while after it was fired and while few shots are in flight.
+    ///
+    /// @param shot The moved shot.
+    /// @param over_map The shot is over the map.
+    /// @return True when the shot struck, or is past the edge and flies on
+    ///     because another player's aircraft is there; false leaves it to
+    ///     the contact test on the map.
+    bool strike_off_map_aircraft(oa::Projectile& shot, bool over_map);
     /// Allocates orders.patrol-reclaim-thresholds' shares, each player's at
     /// the rule's own, and adds them to the rule state as
     /// "patrol-reclaim-shares", saved but not shared.

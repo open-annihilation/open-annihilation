@@ -1,0 +1,40 @@
+// SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
+// SPDX-License-Identifier: GPL-3.0-only
+
+// How a shot's contact test and its blast reach aircraft the map's cells do
+// not hold: those past its edge (air.off-map-targets).
+#pragma once
+
+#include "oa/core/unit.h"
+#include "oa/sim/match_runtime.hpp"
+
+#include <cstddef>
+#include <cstdint>
+
+namespace oa::sim::match_runtime {
+
+/// Tells whether a unit is alive and in the air.
+///
+/// @param unit the unit
+/// @return true for a live airborne unit not about to be removed
+inline bool airborne(const oa::Unit& unit) noexcept {
+    constexpr uint32_t layer_air = 2; // OA_UNIT_FLAG_OCCUPANCY_MASK of an airborne unit
+    return unit.type_index != 0 && oa::unit_is_live_target(unit.flags) &&
+           (unit.flags & OA_UNIT_FLAG_OCCUPANCY_MASK) == layer_air;
+}
+
+template <class Visit>
+void Match::visit_off_map_aircraft(Visit&& visit) {
+    auto index = spatial_.outside_bucket.head;
+    for (std::size_t steps = 0; index != 0 && index < slots_.size() && steps < slots_.size();
+         ++steps) {
+        auto& slot = slots_[index];
+        // Read before the visit, which may take the unit out of the chain.
+        index = oa::oa_unit_slot_from_ref(slot.record.attach_next);
+        if (slot.unit != nullptr && airborne(slot.record) && within_off_map_margin(slot.record) &&
+            !visit(slot))
+            return;
+    }
+}
+
+} // namespace oa::sim::match_runtime

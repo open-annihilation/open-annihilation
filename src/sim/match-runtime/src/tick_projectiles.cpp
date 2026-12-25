@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "blast_targets.hpp"
 #include "tick_internal.hpp"
 #include "oa/sim/weapon_execution/interceptor.hpp"
 #include "oa/sim/weapon_execution/projectile_contact.hpp"
@@ -324,6 +325,40 @@ void Match::detonate_area(
     sim::weapon_execution::AreaBlastVisits visits{};
     auto enemy = 0;
     auto friendly = 0;
+    // Hurts one unit the blast found, once.
+    const auto strike = [&](uint16_t id) {
+        if (id == 0 || id >= slots_.size() || slots_[id].unit == nullptr)
+            return;
+        auto& victim = slots_[id];
+        if (&victim == source || !sim::weapon_execution::note_blast_unit(visits, victim.record))
+            return;
+        const auto* bounds = bounds_for(*victim.unit);
+        const auto& at = victim.record.position;
+        const auto reach = bounds ? sim::weapon_execution::blast_reach_to_box(
+                                        {shot.position.x, shot.position.y, shot.position.z},
+                                        {wrapping_add(at.x, bounds->bounds_min_x),
+                                         wrapping_add(at.y, bounds->bounds_min_y),
+                                         wrapping_add(at.z, bounds->bounds_min_z)},
+                                        {wrapping_add(at.x, bounds->bounds_max_x),
+                                         wrapping_add(at.y, bounds->model_height),
+                                         wrapping_add(at.z, bounds->bounds_max_z)}
+                                    )
+                                  : base::game_math::truncated_length(
+                                        wrapping_sub(shot.position.x, at.x),
+                                        wrapping_sub(shot.position.y, at.y),
+                                        wrapping_sub(shot.position.z, at.z)
+                                    ) >> 16;
+        if (reach >= radius)
+            return;
+        // Edge effectiveness falls off with the reach.
+        const auto amount = apply_projectile_damage(
+            shot, victim, sim::weapon_execution::area_damage_scale(weapon, reach, radius)
+        );
+        if (victim.record.owner_index == shot.owner_index)
+            friendly += amount;
+        else
+            enemy += amount;
+    };
     for (auto z = z0; z < z1; ++z) {
         for (auto x = x0; x < x1; ++x) {
             const auto index = static_cast<std::size_t>(z) * static_cast<std::size_t>(width) +
@@ -332,40 +367,8 @@ void Match::detonate_area(
                 continue;
             const auto& plot = spatial_.plots[index];
             const uint16_t occupants[2] = {plot.ground, plot.air};
-            for (const auto id : occupants) {
-                if (id == 0 || id >= slots_.size() || slots_[id].unit == nullptr)
-                    continue;
-                auto& victim = slots_[id];
-                if (&victim == source ||
-                    !sim::weapon_execution::note_blast_unit(visits, victim.record))
-                    continue;
-                const auto* bounds = bounds_for(*victim.unit);
-                const auto& at = victim.record.position;
-                const auto reach = bounds ? sim::weapon_execution::blast_reach_to_box(
-                                                {shot.position.x, shot.position.y, shot.position.z},
-                                                {wrapping_add(at.x, bounds->bounds_min_x),
-                                                 wrapping_add(at.y, bounds->bounds_min_y),
-                                                 wrapping_add(at.z, bounds->bounds_min_z)},
-                                                {wrapping_add(at.x, bounds->bounds_max_x),
-                                                 wrapping_add(at.y, bounds->model_height),
-                                                 wrapping_add(at.z, bounds->bounds_max_z)}
-                                            )
-                                          : base::game_math::truncated_length(
-                                                wrapping_sub(shot.position.x, at.x),
-                                                wrapping_sub(shot.position.y, at.y),
-                                                wrapping_sub(shot.position.z, at.z)
-                                            ) >> 16;
-                if (reach >= radius)
-                    continue;
-                // Edge effectiveness falls off with the reach.
-                const auto amount = apply_projectile_damage(
-                    shot, victim, sim::weapon_execution::area_damage_scale(weapon, reach, radius)
-                );
-                if (victim.record.owner_index == shot.owner_index)
-                    friendly += amount;
-                else
-                    enemy += amount;
-            }
+            for (const auto id : occupants)
+                strike(id);
             // weapon_ground_skip_flag skips features. A continuation walks back
             // to the origin. Only the origin cell of a record-bearing feature
             // measures from the record's position (PlacedFeature.model.position,
@@ -421,6 +424,11 @@ void Match::detonate_area(
             );
         }
     }
+    if (rules().air.off_map_targets.margin_cells > 0)
+        visit_off_map_aircraft([&](sim::unit_spawn::Slot& slot) {
+            strike(slot.unit_index);
+            return true;
+        });
     // An interceptor's blast detonates every other live shot inside it, and
     // shares each one it set off once it has gone off here.
     if ((definition.flags & OA_WEAPON_FLAG_INTERCEPTOR) != 0) {
@@ -461,7 +469,10 @@ void Match::resolve_projectile_contact(oa::Projectile& shot) {
     auto& world = state();
     sim::weapon_execution::ContactPlot cell;
     const sim::weapon_execution::ContactPlot* under = nullptr;
-    if (const auto* plot = plot_at(shot.position.x, shot.position.z)) {
+    const auto* plot = plot_at(shot.position.x, shot.position.z);
+    if (plot == nullptr && strike_off_map_aircraft(shot, false))
+        return;
+    if (plot != nullptr) {
         cell.ground_unit = plot->ground;
         cell.air_unit = plot->air;
         cell.high_height = plot->high_height;
@@ -481,6 +492,9 @@ void Match::resolve_projectile_contact(oa::Projectile& shot) {
     switch (contact.kind) {
     case sim::weapon_execution::ContactKind::none:
     case sim::weapon_execution::ContactKind::bounce:
+        // An aircraft that hangs over the edge is in no cell, even one it covers.
+        if ((shot.flags & OA_PROJECTILE_FLAG_RETIRED) == 0)
+            (void)strike_off_map_aircraft(shot, true);
         return;
     case sim::weapon_execution::ContactKind::off_map:
         sim::weapon_execution::retire_projectile(world, shot);

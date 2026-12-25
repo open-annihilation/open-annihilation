@@ -765,6 +765,19 @@ entries:
       guard-engagements: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {attack-ground: false, guard-engagements: false}
+  air.off-map-targets:
+    kind: hack
+    title: Off-Map Aircraft Targets
+    implemented: true
+    area: air
+    summary: "Aircraft up to this many map cells past the map's edge are seen as the nearest cell on the map is, and shots and blasts that reach them hurt them; in 3.1c nothing sees or hits an aircraft off the map."
+    ownership: all-machines
+    scope: sim
+    shorthand: margin-cells
+    params:
+      margin-cells: {type: int, min: 0, max: 256, unit: map cells, baseline: 0, default: 32, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {margin-cells: 0}
   weapons.retarget-out-of-range:
     kind: hack
     title: Retarget Out of Range

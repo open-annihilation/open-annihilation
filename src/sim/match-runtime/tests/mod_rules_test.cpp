@@ -19,6 +19,103 @@ using namespace combat_fixture;
 namespace match_rules = data::match_rules;
 namespace runtime = sim::match_runtime;
 
+constexpr uint8_t airborne = 2;
+
+constexpr int32_t fx(int32_t whole) {
+    return static_cast<int32_t>(static_cast<uint32_t>(whole) << 16);
+}
+
+/// Puts a unit in the air at a point and files it in the map's buckets.
+///
+/// @param f the fixture
+/// @param unit the unit
+/// @param x whole world units
+/// @param y whole world units
+/// @param z whole world units
+void fly_to(Fixture& f, sim::unit_spawn::Slot& unit, int32_t x, int32_t y, int32_t z) {
+    f.match->place_unit_at(unit.unit_index, fx(x), fx(y), fx(z), airborne);
+}
+
+/// Returns a shot of player 0 at a point, standing still.
+///
+/// @param f the fixture
+/// @param x whole world units
+/// @param y whole world units
+/// @param z whole world units
+/// @return the shot, in the match's pool
+oa::Projectile& shot_at(Fixture& f, int32_t x, int32_t y, int32_t z) {
+    auto& world = f.match->state();
+    auto& shot = world.projectiles[world.game.projectile_count++];
+    shot = {};
+    shot.def = oa::oa_ref_from_index(1);
+    shot.position = {fx(x), fx(y), fx(z)};
+    shot.origin = shot.position;
+    shot.owner_index = 0;
+    shot.burst_tick = world.game.tick;
+    shot.lifetime_tick = world.game.tick + 1000;
+    return shot;
+}
+
+/// Runs the match's shot pass once, with nothing else of the tick.
+///
+/// @param f the fixture
+void fly_shots(Fixture& f) {
+    f.match->update_projectiles();
+}
+
+/// An aircraft past the edge is out of sight and out of reach in 3.1c; under
+/// the rule a shot and a blast hurt it within the margin and not beyond.
+void aircraft_past_the_edge_are_hit() {
+    for (const int32_t margin : {0, 4}) {
+        Options options;
+        options.rules.air.off_map_targets.enabled = margin != 0;
+        options.rules.air.off_map_targets.margin_cells = margin;
+        Fixture f(options);
+        auto& plane = f.spawn(1, 128, 128);
+        fly_to(f, plane, -24, 60, 128);
+        plane.unit->health = 1000;
+        (void)shot_at(f, -24, 65, 128);
+        fly_shots(f);
+        CHECK(plane.unit->health == (margin != 0 ? 990 : 1000));
+        CHECK(f.match->state().game.projectile_count == 0);
+        // Beyond the margin the shot is only taken off the map.
+        fly_to(f, plane, -200, 60, 128);
+        plane.unit->health = 1000;
+        (void)shot_at(f, -200, 65, 128);
+        fly_shots(f);
+        CHECK(plane.unit->health == 1000);
+        CHECK(f.match->state().game.projectile_count == 0);
+        // Its own player's shot passes it by.
+        fly_to(f, plane, -24, 60, 128);
+        auto& own = shot_at(f, -24, 65, 128);
+        own.owner_index = 1;
+        fly_shots(f);
+        CHECK(plane.unit->health == 1000);
+        CHECK(f.match->state().game.projectile_count == 0);
+    }
+    std::cout << "aircraft past the edge are hit passed\n";
+}
+
+/// An aircraft past the edge shows while the nearest cell of the map does.
+void aircraft_past_the_edge_are_seen() {
+    for (const int32_t margin : {0, 4}) {
+        Options options;
+        options.rules.air.off_map_targets.enabled = margin != 0;
+        options.rules.air.off_map_targets.margin_cells = margin;
+        Fixture f(options);
+        f.match->state().game.visibility_flags = sim::visibility_state::update_sight_grid;
+        auto& watcher = f.spawn(0, 16, 128);
+        auto& plane = f.spawn(1, 128, 128);
+        fly_to(f, plane, -24, 0, 128);
+        f.match->reset_sight_buffers(true);
+        CHECK(f.match->unit_visible(0, plane.unit_index) == (margin != 0));
+        fly_to(f, plane, -200, 0, 128);
+        CHECK(!f.match->unit_visible(0, plane.unit_index));
+        (void)watcher;
+    }
+    std::cout << "aircraft past the edge are seen passed\n";
+}
+
 /// Every player starts at the rule's shares; one player's change is kept for
 /// that player, saved and not digested. With the rule off the shares are
 /// 3.1c's 20% and cannot be changed.
@@ -57,6 +154,8 @@ void patrol_shares_are_each_players() {
 
 int main() {
     try {
+        aircraft_past_the_edge_are_hit();
+        aircraft_past_the_edge_are_seen();
         patrol_shares_are_each_players();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
