@@ -5,6 +5,7 @@
 #include "oa/audio/music_disc.hpp"
 #include "oa/audio/music_session.hpp"
 #include "oa/platform/system.hpp"
+#include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <cstdlib>
@@ -139,9 +140,7 @@ void by_kind_follows_combat() {
     );
 }
 
-// The mood's clock runs on between matches, as in 3.1c: only the ring of
-// recent combat is emptied when a match begins.
-void a_later_match_keeps_the_warmup() {
+void each_match_has_its_own_warmup() {
     Rig rig(static_cast<uint8_t>(CdPlayMode::by_kind));
     music_session_start(rig.session);
     music_session_begin_match(rig.session);
@@ -155,21 +154,15 @@ void a_later_match_keeps_the_warmup() {
         cd_music_kind(*rig.mixer) == music_kind_calm && rig.last() == Play(9, 10),
         "second match starts calm"
     );
-    // The first match's 48 hits are gone; with them this would be battle.
-    rig.second(8);
-    rig.second(0);
-    require(cd_music_kind(*rig.mixer) == music_kind_calm, "a new match forgets old combat");
+    OA_CHECK(rig.session.mood.last_update == 0);
+    for (int i = 0; i < 10; ++i)
+        rig.second(40);
+    OA_CHECK(cd_music_kind(*rig.mixer) == music_kind_calm);
     rig.second(40);
-    rig.second(0);
-    require(
-        cd_music_kind(*rig.mixer) == music_kind_battle,
-        "battle music needs no second warmup of ten updates"
-    );
+    OA_CHECK(cd_music_kind(*rig.mixer) == music_kind_battle);
 }
 
-// The mood remembers the last kind it chose, so a match left under battle
-// music leaves the next one calm however hard it is fought, as in 3.1c.
-void a_match_left_in_battle_keeps_the_next_calm() {
+void battle_music_returns_in_the_next_match() {
     Rig rig(static_cast<uint8_t>(CdPlayMode::by_kind));
     music_session_start(rig.session);
     music_session_begin_match(rig.session);
@@ -183,9 +176,9 @@ void a_match_left_in_battle_keeps_the_next_calm() {
         cd_music_kind(*rig.mixer) == music_kind_calm && rig.last() == Play(9, 10),
         "second match starts calm"
     );
-    for (int i = 0; i < 80; ++i)
+    for (int i = 0; i < 11; ++i)
         rig.second(40);
-    require(cd_music_kind(*rig.mixer) == music_kind_calm, "and battle music does not return");
+    OA_CHECK(cd_music_kind(*rig.mixer) == music_kind_battle);
 }
 
 void small_forces_stay_calm() {
@@ -397,8 +390,8 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--mod-install")
         return numbered_disc_of_mod_install();
     by_kind_follows_combat();
-    a_later_match_keeps_the_warmup();
-    a_match_left_in_battle_keeps_the_next_calm();
+    each_match_has_its_own_warmup();
+    battle_music_returns_in_the_next_match();
     small_forces_stay_calm();
     activity_is_local();
     sequential_and_controls();
@@ -408,5 +401,5 @@ int main(int argc, char** argv) {
     disc_scan();
     numbered_disc_scan();
     folder_disc_scan();
-    return 0;
+    return oa::test::check_exit_status();
 }

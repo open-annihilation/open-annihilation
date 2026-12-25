@@ -73,21 +73,15 @@ void music_session_main_menu(MusicSession& session) noexcept;
 
 /// Prepares music for a game that is loading.
 ///
-/// Empties the mood's activity ring, sets Game.mode to 6 and the in-game flag,
+/// Resets the music mood, sets Game.mode to 6 and the in-game flag,
 /// selects calm music, and starts a track when none plays.
-///
-/// @quirk The mood's applied kind, switch timer and last update carry over from
-///        the game before, as in 3.1c. A game after one that ended in battle
-///        music therefore stays calm, since the mood holds battle music
-///        applied already.
 ///
 /// @param[in,out] session Music session; its game state is changed.
 void music_session_begin_match(MusicSession& session) noexcept;
 
 /// Leaves the in-game state at game teardown.
 ///
-/// Clears the in-game flag, stops the player and selects kind 4. The mood stays
-/// as it is for the next game.
+/// Clears the in-game flag, stops the player and selects kind 4.
 ///
 /// @param[in,out] session Music session; its game state is changed.
 void music_session_end_match(MusicSession& session) noexcept;

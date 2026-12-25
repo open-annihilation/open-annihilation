@@ -18,7 +18,8 @@ saved without a window, then loaded from the Load Game screen. As in 3.1c:
 - the menu's hum does not start on the end screen of a lost battle, where
   only the counting is heard, but as the main menu opens after it.
 
-Each of the three is judged on its own, and every one that fails is named.
+Open Annihilation also plays battle music in the next fight when the first
+ends during battle music. Load the same fight twice in one process to hear it.
 """
 import argparse
 import math
@@ -269,8 +270,8 @@ def check_hum(client, workdir, wrong):
           flush=True)
 
 
-def walk(client, workdir, mix, wrong):
-    """Loads the fight, listens to it and loses it."""
+def load_fight(client):
+    """Loads the staged fight from the main menu."""
     wait_screen(client, "main_menu")
     click(client, "SINGLE")
     wait_screen(client, "single_player")
@@ -280,10 +281,22 @@ def walk(client, workdir, mix, wrong):
     wait_screen(client, "match", wait_ms=pages.MATCH_WAIT_MS)
     # A loaded game opens paused, as in 3.1c, and the pause leaves the music on.
     require(client.body("game.status").get("paused") is True, "the loaded game is not paused")
+
+
+def walk(client, workdir, mix, wrong):
+    """Leaves the first fight during battle music and listens for it again."""
+    load_fight(client)
     check_pauses(client, mix, wrong)
     client.call("game.pause", {"paused": False})
     check_battle_tick(client, mix, wrong)
     check_hum(client, workdir, wrong)
+    load_fight(client)
+    warm_up = listen(mix, WARM_UP_SECONDS)
+    if "calm" not in warm_up or "battle" in warm_up:
+        wrong.append(f"second match started with {', '.join(warm_up)}")
+    client.call("game.pause", {"paused": False})
+    print("native-battle-music: second fight", flush=True)
+    check_battle_tick(client, mix, wrong)
     client.call("game.quit")
 
 
