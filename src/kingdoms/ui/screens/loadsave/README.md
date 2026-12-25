@@ -39,12 +39,23 @@ read the summary and radar and handle selection, deletion, validation and
 acceptance. Choosing another saved game updates the preview and fills the
 edit on Save. A press on the chosen one leaves the edit as it is, and the
 edit keeps the keys. The rows stay in place when clicked. Pressing the scroll track moves the
-list one row toward the pointer. Dragging the thumb scrolls to either end.
-The mouse wheel leaves the list alone.
+list one row toward the pointer, and holding the button goes on, row by row, until the thumb
+is under it. The owner calls `Chooser::pulse` thirty times a second for that. Dragging the
+thumb scrolls to either end. The mouse wheel leaves the list alone.
+
+On Load the list has the keys. Up, Down, Home and End choose a row, and the list moves only
+for a row out of view; Page Up and Page Down show the chosen row first. On Save the edit has
+the keys as the dialog opens, and none of these reaches the list. Tab gives the keys to the
+list and back. There Home, End, Page Up and Page Down fill the edit with the chosen name, as
+in the original. Up and Down choose a row and leave the edit alone. That differs from the
+original, which fills the edit then too, so that a step in the list never makes Enter save
+over another game.
+
 A double click on Load opens the selected bank. A file that is damaged, or
 belongs to another kind of battle, is told in the game's box: "The saved
-game file is corrupted." The battle that was showing goes on; the preview
-returns to the main menu. The preview checks skirmish map names. A live
+game file is corrupted." As in the original it ends the battle, the room or the
+campaign book it was chosen in, and the box stands over the main menu. The preview
+checks skirmish map names. A live
 campaign still needs its mission and profile services.
 
 The edit takes the letters its control has room for, measured with

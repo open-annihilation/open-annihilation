@@ -77,6 +77,12 @@ class Chooser {
     /// @param held the modifier keys held with a key press
     void input(const gui::WindowMessage& event, gui::LineModifiers held = {});
 
+    /// Goes on with a button held on the list's bar: beside the knob the list moves until the
+    /// knob is under the pointer, and on an arrow until the end of the list.
+    /// @param count the pulses due since the last call, thirty a second (see gui::panel::HeldPulses)
+    /// @return whether the list has moved
+    bool pulse(uint32_t count);
+
     /// Returns the panel with the visible rows and captions for drawing.
     [[nodiscard]] formats::gui::Widget panel() const;
 

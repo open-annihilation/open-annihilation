@@ -168,12 +168,6 @@ class ListPointer {
         int32_t y
     );
 
-    /// Paces the pulses of a held bar to the original's thirty a second. A window draws
-    /// more frames than that, and a bar that counted those would repeat too soon.
-    /// @param now_ms the frame's time, in milliseconds
-    /// @return the pulses due since the last frame: two at most, so a list never leaps after a stall
-    [[nodiscard]] uint32_t pulses_due(uint32_t now_ms);
-
     /// Activated chooser row for the menu's click and double click routing.
     std::string row{};
 
@@ -202,7 +196,6 @@ class ListPointer {
     /// The sounds of each button's three moments, counted from one. Zero is no sound.
     int32_t sounds_[3][3]{};
     gui::WindowMessage message_{};
-    uint64_t pulse_{}; ///< the thirtieth of a second the last frame was in
 };
 
 } // namespace oa::kingdoms::ui::screens_campaign

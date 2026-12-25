@@ -448,6 +448,13 @@ void main_menu(Runtime& runtime) {
     runtime.pending.emplace_back("Returned to the main menu.");
 }
 
+void leave_to_main_menu(Runtime& runtime) {
+    if (runtime.skirmish)
+        main_menu(runtime);
+    else
+        close_panel(runtime);
+}
+
 bool double_click(Runtime& runtime, const MenuEvent& event, size_t child) {
     const auto row = runtime.skirmish->list_row(child, event.x, event.y);
     if (row < 0) {

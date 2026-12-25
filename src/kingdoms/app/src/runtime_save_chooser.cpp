@@ -66,10 +66,13 @@ void finish_chooser(Runtime& runtime) {
     runtime.dragging = false;
     if (!runtime.showing_battle && runtime.menu)
         runtime.menu->uncover(runtime.menu->pointer_x(), runtime.menu->pointer_y());
-    if (action == Chooser::Action::corrupt && !runtime.battle && !runtime.story &&
-        !runtime.skirmish)
-        close_panel(runtime);
-    if (!no_saves)
+    // A file that cannot be loaded ends what it was chosen in, and its box stands over
+    // the main menu.
+    if (runtime.refused_save == damaged_save) {
+        if (runtime.showing_battle)
+            release_battle(runtime);
+        leave_to_main_menu(runtime);
+    } else if (!no_saves)
         leave_battle_menu(runtime);
     if (no_saves)
         tell_in_box(runtime, message, false);

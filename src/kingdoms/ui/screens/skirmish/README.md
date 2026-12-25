@@ -24,8 +24,9 @@ came with the game have file names that start with a space, and follow all
 other maps, as in a network game's list. A row shows the name the
 language files give a map of the archives (`map_caption`). Any other map
 shows its file's name with a capital at the start of each word. Package artwork
-stays outside the normal search. With no list or slider focused, Up,
-Down, Home, End, Page Up and Page Down move the map selection. The mouse
+stays outside the normal search. Up, Down, Home, End, Page Up and Page Down move
+the map selection, also after a press on the map list or its bar, unless the
+unit limit or another list has the keys. The mouse
 wheel also changes the selection over the map list. The host and guest
 dialogs keep their own mounted map order.
 
@@ -35,7 +36,8 @@ controls in canvas coordinates. The desktop sends pointer presses, moves,
 releases, activations and keys to that panel. The room and dialog handlers
 resolve the sender in the current panel. Each list has its own range,
 thumb, page and capture. A press focuses that list or the unit limit for
-Page Up, Page Down and the arrow keys until focus changes. Rows reaching
+Page Up, Page Down and the arrow keys until focus changes; in the map list
+they always choose a map. Rows reaching
 the lower edge stay hidden. Drawing, highlighting and clicks use the
 same row positions. The description list uses the row template's font,
 width and height.

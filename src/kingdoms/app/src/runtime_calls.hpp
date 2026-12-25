@@ -451,6 +451,10 @@ bool follow_dialog(Runtime& runtime, std::string_view button);
 /// Shows the main menu again, with a menu input of its own.
 void main_menu(Runtime& runtime);
 
+/// Leaves the skirmish room or the campaign's book, with any battle played from it
+/// already released, for the main menu.
+void leave_to_main_menu(Runtime& runtime);
+
 /// Receives an installed list's second press. Headless events have a frame
 /// clock, while a pointer in a window carries the device's click count.
 bool double_click(Runtime& runtime, const MenuEvent& event, size_t child);
@@ -614,6 +618,10 @@ oa::ui::oa_layer::BrainListHold& brain_list_hold(Runtime& runtime);
 
 /// Keeps why a chosen save is not loaded, for the box shown once the chooser closes.
 ///
+/// As in the original, a file that cannot be loaded ends the battle, the room or the book
+/// it was chosen in, and the box stands over the main menu. A refusal in this engine's own
+/// words, such as a map that is not installed, leaves the screen as it was.
+///
 /// @param[in,out] runtime the run, which also reports the message
 /// @param message the text, or its label in the game's text file
 void refuse_save(Runtime& runtime, std::string message);
@@ -622,9 +630,7 @@ void refuse_save(Runtime& runtime, std::string message);
 
 /// Load a skirmish bank and leave the match ready at its saved tick.
 ///
-/// A save that cannot be loaded is refused with refuse_save. The room or the
-/// battle it was chosen in stays, except where the fault shows only during the
-/// load: a battle has been left for the menu by then.
+/// A save that cannot be loaded is refused with refuse_save.
 void resume_skirmish(Runtime& runtime, const char* path);
 
 /// Loads the map and seats chosen in the room for Play.

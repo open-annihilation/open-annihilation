@@ -13,6 +13,7 @@
 #include "match_setup.hpp"
 #include "menu_play.hpp"
 #include "runtime.hpp"
+#include "runtime_calls.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
 
@@ -43,6 +44,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -991,6 +993,20 @@ void dismiss_refusal(MenuPlay& play, std::string_view words = refusal_text) {
     OA_CHECK(!run.requester && !run.paused);
 }
 
+/// A corrupted file ends what it was chosen in, as in the original: its box stands over the
+/// main menu, which takes the next press once the box is answered.
+void dismiss_to_main_menu(MenuPlay& play) {
+    auto& run = play.run;
+    const auto at_menu = [&] {
+        return !run.showing_battle && !run.battle && !run.skirmish && !run.in_setup && !run.story;
+    };
+    OA_CHECK(at_menu());
+    dismiss_refusal(play);
+    OA_CHECK(at_menu());
+    play.click(121, 298);
+    OA_CHECK(run.in_setup && run.skirmish);
+}
+
 /// Opens the battle menu's Load and chooses the only save in the player's folder.
 void load_in_battle(MenuPlay& play) {
     namespace app = oa::kingdoms::app;
@@ -1007,7 +1023,7 @@ void load_in_battle(MenuPlay& play) {
 }
 
 /// Load of a file that still carries Resume reports the ordinary corrupt notice
-/// and leaves the battle that is already showing in place.
+/// and ends the battle that is showing.
 void refuse_early_save() {
     const SavedLeaf leaf{saves_folder() / "early.tak"};
     OA_CHECK(write_early_save(leaf.path));
@@ -1034,20 +1050,16 @@ void refuse_early_save() {
     OA_CHECK(play.start());
     if (!play.run.showing_battle || !play.run.battle)
         return;
-    auto* live = play.run.battle.get();
     play.steps(2);
     load_in_battle(play);
     OA_CHECK(reported(play.run, "SAVED_GAME_CURRUPT"));
     OA_CHECK(!reported(play.run, "Ready for play."));
     OA_CHECK(!reported(play.run, "Choose a saved skirmish."));
-    dismiss_refusal(play);
-    OA_CHECK(play.run.showing_battle);
-    OA_CHECK(play.run.battle.get() == live);
-    play.steps(2);
+    dismiss_to_main_menu(play);
 }
 
 /// Load of a mission's saved game in a skirmish says the file is corrupted, as the original
-/// does. The battle that is showing goes on.
+/// does, over the main menu, whether the battle or its room was open.
 void refuse_mission_save(const std::filesystem::path& folder) {
     const SavedLeaf leaf{saves_folder() / "mission.tak"};
     std::error_code ec;
@@ -1057,16 +1069,77 @@ void refuse_mission_save(const std::filesystem::path& folder) {
     OA_CHECK(play.start());
     if (!play.run.showing_battle || !play.run.battle)
         return;
-    const auto* live = play.run.battle.get();
     play.steps(2);
     load_in_battle(play);
     OA_CHECK(reported(play.run, "SAVED_GAME_CURRUPT"));
-    dismiss_refusal(play);
-    OA_CHECK(play.run.showing_battle && play.run.battle.get() == live);
-    const auto tick = live->state->game.sim_tick;
-    OA_CHECK(!oa::kingdoms::app::battle_menu_open(*live));
-    play.steps(20);
-    OA_CHECK(live->state->game.sim_tick > tick);
+    dismiss_to_main_menu(play);
+    play.run.pending.clear();
+    load_in_room(play, folder / recorded_chapter);
+    OA_CHECK(reported(play.run, "SAVED_GAME_CURRUPT"));
+    dismiss_to_main_menu(play);
+    // The room opened from there plays its battle.
+    OA_CHECK(play.begin());
+    play.steps(2);
+}
+
+/// The map stands still while a box of the battle is open, for a held arrow key and for the
+/// pointer at the picture's edge. Recorded from the original, with the save box, the load box
+/// and the game information open.
+void map_stands_behind_boxes() {
+    namespace app = oa::kingdoms::app;
+    namespace menu_keys = app::menu_keys;
+    using Event = app::MenuEvent;
+    MenuPlay play;
+    OA_CHECK(play.start());
+    auto& run = play.run;
+    if (!run.showing_battle || !run.battle)
+        return;
+    play.steps(2);
+    const auto& game = run.battle->state->game;
+    const auto view = [&] { return std::pair{game.view_x, game.view_y}; };
+    const auto move = [&](int x, int y) {
+        run.cinema.input.push_back({.kind = Event::Kind::move, .x = x, .y = y, .focused = true});
+        OA_CHECK(play.hooks.receive_input(&run));
+    };
+    /// Holds one way and then the other, so that no edge of the map can stop both.
+    const auto moves = [&] {
+        bool moved = false;
+        for (const int code : {menu_keys::right, menu_keys::left}) {
+            const auto before = view();
+            play.key(code);
+            play.steps(8);
+            run.cinema.input.push_back({Event::Kind::key_up, 0, 0, code});
+            OA_CHECK(play.hooks.receive_input(&run));
+            moved = moved || view() != before;
+        }
+        for (const int x : {run.frame->width() - 1, 0}) {
+            const auto before = view();
+            move(x, 200);
+            play.steps(8);
+            moved = moved || view() != before;
+        }
+        move(300, 200);
+        return moved;
+    };
+    OA_CHECK(moves());
+    const auto boxed = [&](const char* button) {
+        app::runtime_calls::open_chooser(run, button);
+        OA_CHECK(run.chooser != nullptr);
+        play.steps(1);
+        OA_CHECK(!moves());
+        play.key(menu_keys::escape);
+        OA_CHECK(!run.chooser && run.showing_battle);
+        play.steps(1);
+        OA_CHECK(moves());
+    };
+    boxed("SaveGame");
+    const SavedLeaf leaf{saves_folder() / "behind.tak"};
+    OA_CHECK(write_early_save(leaf.path));
+    boxed("LoadGame");
+    play.key(menu_keys::f2);
+    OA_CHECK(run.information);
+    play.steps(1);
+    OA_CHECK(!moves());
 }
 
 const oa::data::save_bank::BankAccount*
@@ -1375,8 +1448,7 @@ void refuse_crowded_saves(const std::filesystem::path& root) {
     OA_CHECK(play.open_room());
     load_in_room(play, edited);
     OA_CHECK(reported(play.run, "SAVED_GAME_CURRUPT"));
-    dismiss_refusal(play);
-    OA_CHECK(play.run.in_setup && play.run.skirmish && !play.run.battle);
+    dismiss_to_main_menu(play);
     OA_CHECK(play.begin());
 }
 
@@ -1391,7 +1463,8 @@ void change_script(oa::data::save_bank::Bank& bank, int32_t from, uint32_t word)
 }
 
 /// A save the installed game cannot load, though its lists are sound, is refused
-/// with words. The room is still there, and so is a battle that is being played.
+/// with words. A corrupted one ends the room or the battle. One refused in this engine's own
+/// words leaves both as they were.
 void refuse_unloadable_saves(const std::filesystem::path& root) {
     namespace sb = oa::data::save_bank;
     const auto whole = root / "sound.tak";
@@ -1462,13 +1535,26 @@ void refuse_unloadable_saves(const std::filesystem::path& root) {
             return;
         OA_CHECK(oa::kingdoms::app::resume_file_readable(edited.string().c_str()));
         load_in_room(room, edited);
-        dismiss_refusal(room, entry.words);
+        const bool corrupted = entry.words == refusal_text;
+        if (corrupted)
+            dismiss_to_main_menu(room);
+        else
+            dismiss_refusal(room, entry.words);
         OA_CHECK(room.run.in_setup && room.run.skirmish && !room.run.battle);
         const SavedLeaf leaf{saves_folder() / "chosen.tak"};
         std::error_code error;
         std::filesystem::copy_file(edited, leaf.path, error);
         OA_CHECK(!error);
         load_in_battle(battle);
+        if (corrupted) {
+            dismiss_to_main_menu(battle);
+            OA_CHECK(battle.begin());
+            battle.steps(2);
+            live = battle.run.battle.get();
+            if (!live)
+                return;
+            continue;
+        }
         dismiss_refusal(battle, entry.words);
         OA_CHECK(battle.run.showing_battle && battle.run.battle.get() == live);
         if (battle.run.battle.get() != live)
@@ -1486,7 +1572,7 @@ void refuse_unloadable_saves(const std::filesystem::path& root) {
 }
 
 /// A fault that shows only as the units are placed stops the load with words,
-/// not the game. The room then plays a battle as before.
+/// not the game. The room opened after it plays a battle as before.
 void refuse_half_loaded_save(const std::filesystem::path& root) {
     namespace sb = oa::data::save_bank;
     const auto whole = root / "built.tak";
@@ -1517,8 +1603,7 @@ void refuse_half_loaded_save(const std::filesystem::path& root) {
     MenuPlay play;
     OA_CHECK(play.open_room());
     load_in_room(play, edited);
-    dismiss_refusal(play);
-    OA_CHECK(play.run.in_setup && play.run.skirmish && !play.run.battle);
+    dismiss_to_main_menu(play);
     OA_CHECK(play.begin());
     if (!play.run.battle)
         return;
@@ -1528,9 +1613,7 @@ void refuse_half_loaded_save(const std::filesystem::path& root) {
     std::filesystem::copy_file(edited, leaf.path, error);
     OA_CHECK(!error);
     load_in_battle(play);
-    dismiss_refusal(play);
-    OA_CHECK(!play.run.showing_battle && !play.run.battle);
-    play.steps(2);
+    dismiss_to_main_menu(play);
 }
 
 /// Plays Darien's first chapter and saves it from the battle's menu, which closes.
@@ -1815,8 +1898,8 @@ void restart_loaded_chapter(const std::filesystem::path& root) {
     }
 }
 
-/// A damaged chapter chosen while a chapter is played is refused, and the chapter
-/// that is played stays. The same file is taken once it is whole again.
+/// A damaged chapter chosen while a chapter is played is refused, and ends the chapter that
+/// is played. A whole one is taken from the same menu.
 void refuse_damaged_chapter(const std::filesystem::path& root) {
     namespace app = oa::kingdoms::app;
     namespace menu_keys = app::menu_keys;
@@ -1832,31 +1915,30 @@ void refuse_damaged_chapter(const std::filesystem::path& root) {
     OA_CHECK(write_changed(whole, leaf.path, [](oa::data::save_bank::Bank& bank) {
         change_script(bank, 0, 0xffffffff);
     }));
-    const auto* live = run.battle.get();
     play.key(menu_keys::f1);
     play.steps(1);
     play.click(340, 204);
     OA_CHECK(run.chooser != nullptr);
     run.pending.clear();
     play.key(menu_keys::enter);
-    dismiss_refusal(play);
-    OA_CHECK(run.story && run.showing_battle && run.battle.get() == live);
-    if (run.battle.get() != live)
+    OA_CHECK(reported(run, "SAVED_GAME_CURRUPT"));
+    dismiss_to_main_menu(play);
+
+    MenuPlay again;
+    auto& next = again.run;
+    SavedLeaf sound;
+    if (!save_first_chapter(again, sound))
         return;
-    std::filesystem::copy_file(
-        whole, leaf.path, std::filesystem::copy_options::overwrite_existing, error
-    );
-    OA_CHECK(!error);
-    if (!app::battle_menu_open(*run.battle))
-        play.key(menu_keys::f1);
-    play.steps(1);
-    play.click(340, 204);
-    OA_CHECK(run.chooser != nullptr);
-    run.pending.clear();
-    run.cinema.input.push_back({app::MenuEvent::Kind::key, 0, 0, menu_keys::enter});
-    play.key(menu_keys::escape);
-    OA_CHECK(reported(run, "Restored chapter at tick "));
-    OA_CHECK(run.showing_battle && run.battle);
+    if (!app::battle_menu_open(*next.battle))
+        again.key(menu_keys::f1);
+    again.steps(1);
+    again.click(340, 204);
+    OA_CHECK(next.chooser != nullptr);
+    next.pending.clear();
+    next.cinema.input.push_back({app::MenuEvent::Kind::key, 0, 0, menu_keys::enter});
+    again.key(menu_keys::escape);
+    OA_CHECK(reported(next, "Restored chapter at tick "));
+    OA_CHECK(next.showing_battle && next.battle);
 }
 
 /// Every recorded save of the original game that this folder holds is readable.
@@ -1894,6 +1976,7 @@ int main() {
     );
     refuse_early_save();
     refuse_mission_save(recorded_saves());
+    map_stands_behind_boxes();
     for (const auto& crowd : crowds)
         players_come_back(root, crowd);
     refuse_crowded_saves(root);

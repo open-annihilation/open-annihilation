@@ -131,6 +131,8 @@ struct Chooser::State {
     int32_t row_height{};
     int32_t pointer_x = -1, pointer_y = -1; ///< in the screen file's coordinates
     bool editing{};
+    /// Set while Up or Down moves the choice, which leaves the name to save under as it is.
+    bool stepping{};
     bool closing{};                    ///< set while a key closes the dialog
     std::vector<std::string> sounds{}; ///< the files the buttons name
     std::string source{};
@@ -440,7 +442,7 @@ struct Chooser::State {
                 gui::activate_button(s.desktop, box.window);
         };
         menus.selection.choose = [](void* p, KingdomsListBox& box, int32_t index) {
-            gui::gui_select_list_index(box, index, self(p).menus.selection);
+            ops::list_box_select(&box, index, self(p).access());
         };
         menus.brushes.set_highlight = [](void*, KingdomsListBox& box, gui::ListColour colour) {
             box.selected_brush = static_cast<int32_t>(
@@ -641,6 +643,8 @@ struct Chooser::State {
     void bind_edit() {
         hooks.set_name = [](void* p, KingdomsSingleEdit& line, const char* name) {
             auto& s = self(p);
+            if (s.stepping)
+                return;
             s.edit_source = s.selected_path();
             gui::set_edit_line(line, s.shortened_name(name), s.desktop.store);
         };
@@ -728,10 +732,14 @@ struct Chooser::State {
                 if (gui::edit_line_key(edit(), event, desktop.store, held, fits))
                     edit_source.clear();
             } else if (
-                event.key == keys.up || event.key == keys.down || event.key == keys.home ||
-                event.key == keys.end || event.key == keys.page_up || event.key == keys.page_down
+                // While the name has the keys, the list takes none of them.
+                !editing &&
+                (event.key == keys.up || event.key == keys.down || event.key == keys.home ||
+                 event.key == keys.end || event.key == keys.page_up || event.key == keys.page_down)
             ) {
+                stepping = event.key == keys.up || event.key == keys.down;
                 (void)gui::list_box_on_key(list(), &event, menus.selection, desktop);
+                stepping = false;
             }
             return;
         }
@@ -791,6 +799,24 @@ struct Chooser::State {
                 editing = true;
             return;
         }
+    }
+
+    /// Repeats the part of the list's bar that a held button keeps pressed.
+    ///
+    /// @return whether the list has moved
+    bool pulse() {
+        auto* held = gui::desktop_captured(desktop);
+        if (!held)
+            return false;
+        const auto first = list().first_visible;
+        if (held == &slider().window)
+            ops::slider_pulse(&slider(), access());
+        else if (
+            (held == &control("incbutton") || held == &control("decbutton")) &&
+            held->state_index == ops::face::pressed
+        )
+            ops::window_notify_parent(held, gui::toolkit_rules::activated_code, 0, access());
+        return list().first_visible != first;
     }
 
     State(const AssetStore& store, SaveSession saves, std::string_view button_name)
@@ -955,6 +981,13 @@ void Chooser::input(const gui::WindowMessage& event, gui::LineModifiers held) {
         state_->request.loading = state_->result == Action::load;
         state_->session.accept(state_->request);
     }
+}
+
+bool Chooser::pulse(uint32_t count) {
+    bool moved = false;
+    for (; count != 0 && state_->result == Action::none; --count)
+        moved = state_->pulse() || moved;
+    return moved;
 }
 
 Widget Chooser::panel() const {

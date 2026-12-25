@@ -284,6 +284,8 @@ struct Runtime {
     /// Why the chosen save was refused, until the player is told. Empty when none was.
     std::string refused_save{};
     bool dragging{};
+    /// The clock of a button held on a list's bar.
+    ui::gui::panel::HeldPulses held_pulses{};
     std::vector<std::pair<uint8_t, std::string>> playable_sides{};
     /// The maps a network game's host can choose, as its players name them.
     std::vector<std::string> room_maps{};

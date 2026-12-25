@@ -1296,8 +1296,8 @@ void live_players(const oa::AssetStore& store, Battle& battle, const Widget& pla
     OA_CHECK(shown(reopened, "PlayerList").item_count == 9);
 }
 
-// A press retains the slider focus after the mouse is released. The next
-// press in another list transfers it without scrolling the previous list.
+// A press on a rule's slider keeps the keys on it after the mouse is released. The next
+// press in another list transfers them, and the map list gives its bar none.
 void keyboard(Setup& setup, Battle& battle) {
     namespace app = oa::kingdoms::app;
     const auto key = [&](uint32_t device) {
@@ -1332,19 +1332,20 @@ void keyboard(Setup& setup, Battle& battle) {
     OA_CHECK(shown(setup, "MapList").first_row == first);
     OA_CHECK(press_at(setup, "incbutton", 320, 105) == Outcome::stay);
     OA_CHECK(shown(setup, "MapList").first_row == first - 1);
+    // The keys choose maps (Setup::navigate_maps) and never move this bar, pressed or not.
     key(0x4000004b);
-    OA_CHECK(shown(setup, "MapList").first_row == first - 2);
+    OA_CHECK(shown(setup, "MapList").first_row == first - 1);
     OA_CHECK(shown_text(setup, "TextLine") == "Charlie");
     OA_CHECK(battle.rules.unit_modulus == 152);
     OA_CHECK(press_at(setup, "MapInfo", 151, 273) == Outcome::stay);
     key(0x40000052);
     OA_CHECK(shown_text(setup, "TextLine") == "Bravo");
-    OA_CHECK(shown(setup, "MapList").first_row == first - 2);
+    OA_CHECK(shown(setup, "MapList").first_row == first - 1);
     OA_CHECK(setup.selection() == "Zzz Test");
     key(app::menu_keys::tab);
     key(app::menu_keys::page_up);
     OA_CHECK(shown_text(setup, "TextLine") == "Bravo");
-    OA_CHECK(shown(setup, "MapList").first_row == first - 2);
+    OA_CHECK(shown(setup, "MapList").first_row == first - 1);
 }
 
 void owner_references() {

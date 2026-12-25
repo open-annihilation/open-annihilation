@@ -284,6 +284,9 @@ struct Scroll {
     }
 
     void read() { list->first_row = bar.units.maximum - bar.units.value; }
+
+    /// Tells the list whose rows the keys choose, wherever in it the last press was.
+    [[nodiscard]] bool of_maps() const { return list && list->name.text == "MapList"; }
 };
 
 } // namespace
@@ -942,10 +945,11 @@ bool Setup::release() {
 
 bool Setup::navigate_maps(const std::function<bool(KingdomsListBox&)>& navigate) {
     auto& s = *state_;
-    if ((s.page != Page::room && s.page != Page::choose_map) || s.focused || s.limit_focus)
+    if ((s.page != Page::room && s.page != Page::choose_map) || s.limit_focus ||
+        (s.focused && !s.focused->of_maps()))
         return false;
     for (auto& scroll : s.scrolls) {
-        if (!scroll.list || scroll.list->name.text != "MapList")
+        if (!scroll.of_maps())
             continue;
         if (!navigate(scroll.box))
             return false;
@@ -969,7 +973,7 @@ Outcome Setup::key(int32_t code, gui::LineModifiers held) {
     constexpr auto keys = gui::toolkit_rules::keys();
     if (code == keys.tab)
         s.clear_focus();
-    if (s.focused && s.focused->bar.key(code)) {
+    if (s.focused && !s.focused->of_maps() && s.focused->bar.key(code)) {
         s.focused->read();
         s.refresh();
         return Outcome::stay;

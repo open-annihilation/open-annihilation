@@ -180,10 +180,12 @@ void room_requests(const fs::path& installed) {
     const auto game = session.folder / "Sea Fort.tak";
     std::ofstream(game) << "truncated";
     constexpr auto cancel = R"({"kind":"key_down","scancode":41,"keycode":27})";
-    // The game's box says so over the room, which goes on once it is answered.
+    // The game's box says so over the main menu, which is left once it is answered.
     const auto twice = std::string(enter) + "," + enter;
-    OA_CHECK(visit(enter, "Message box ok") != room && received.empty());
-    OA_CHECK(visit(twice, "SAVED_GAME_CURRUPT") == room && received.empty());
+    const auto told = visit(enter, "Message box ok");
+    OA_CHECK(told != room && received.empty());
+    const auto menu = visit(twice, "SAVED_GAME_CURRUPT\nReturned to the main menu.");
+    OA_CHECK(menu != room && menu != told && received.empty());
     test::write_bank(game, "Aramon", "Terrace", "Abnar's Terrace.ota", 1);
     oa::AssetStore assets(installed);
     assets.discover(oa::kingdoms_discovery_plan());

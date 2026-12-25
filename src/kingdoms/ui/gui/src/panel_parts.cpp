@@ -566,6 +566,13 @@ void ScrollBar::move(int x, int y) {
     }
 }
 
+uint32_t HeldPulses::due(uint32_t now_ms) {
+    constexpr uint32_t pulses_per_second = 30;
+    const uint64_t pulse = uint64_t{now_ms} * pulses_per_second / 1000;
+    const uint64_t passed = pulse - std::exchange(pulse_, pulse);
+    return static_cast<uint32_t>(std::min<uint64_t>(passed, 2));
+}
+
 void ScrollBar::pulse() {
     const auto a = access();
     if (auto* w = a.captured()) {

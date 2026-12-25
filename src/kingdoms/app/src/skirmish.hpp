@@ -426,7 +426,8 @@ inline constexpr const char* damaged_save = "SAVED_GAME_CURRUPT";
 
 /// Tells why the installed game cannot load a battle whose file is readable.
 ///
-/// Asked before the running battle is left, so that a refusal keeps it. The map
+/// Asked before the running battle is left. A refusal in words of its own keeps
+/// that battle, and damaged_save ends it, as the original does. The map
 /// must be installed and have a start for each player, the features must lie on
 /// it, each unit's script record must fit that unit's script, and the mod the
 /// battle was played with must be the one this run plays.

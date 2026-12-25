@@ -10,9 +10,7 @@
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/screens_campaign/briefing.hpp"
 
-#include <algorithm>
 #include <iterator>
-#include <utility>
 
 namespace oa::kingdoms::ui::screens_campaign {
 namespace {
@@ -24,7 +22,6 @@ constexpr int32_t ready = 2;
 namespace ops = gui::toolkit_ops;
 constexpr uint32_t left_held = 1;
 constexpr size_t thumb_slot = 2;
-constexpr uint32_t pulses_per_second = 30;
 
 /// All references point into the same owner, including the names of the three buttons.
 gui::ToolkitStore slider_store(ListPointer& pointer) {
@@ -149,12 +146,6 @@ void layout_list_slider(Widget& list) {
         button.state = slider->state;
         button.hittable = slider->enabled;
     }
-}
-
-uint32_t ListPointer::pulses_due(uint32_t now_ms) {
-    const uint64_t pulse = uint64_t{now_ms} * pulses_per_second / 1000;
-    const uint64_t passed = pulse - std::exchange(pulse_, pulse);
-    return static_cast<uint32_t>(std::min<uint64_t>(passed, 2));
 }
 
 bool ListPointer::handle(

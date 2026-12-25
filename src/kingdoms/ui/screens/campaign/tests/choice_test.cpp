@@ -6,6 +6,7 @@
 
 #include "oa/formats/hpi.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/screens_campaign/briefing.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
@@ -1125,14 +1126,15 @@ void held_slider(Widget root, bool arrow) {
     OA_CHECK(first() == 0 && press() == 1);
     // Recorded from the original, with the track and then the arrow held equally long:
     // the arrow moves the list at 0.6 seconds but not at 0.5, the track pages again at 1.2 but not at 1.
+    oa::kingdoms::ui::gui::panel::HeldPulses pulses;
     for (const uint32_t frames : {30U, 60U, 90U, 120U}) {
         for (const uint32_t held : {300U, 500U, 600U, 1000U, 1200U}) {
             const auto hold = [&](int at) {
-                (void)pointer.pulses_due(7000);
+                (void)pulses.due(7000);
                 event(Action::press, 302, at);
                 for (uint32_t frame = 1; frame * 1000 <= held * frames; ++frame) {
                     const uint32_t now = 7000 + frame * 1000 / frames;
-                    for (auto due = pointer.pulses_due(now); due != 0; --due)
+                    for (auto due = pulses.due(now); due != 0; --due)
                         event(Action::pulse, 302, at);
                 }
                 event(Action::release, 302, at);
@@ -1144,7 +1146,7 @@ void held_slider(Widget root, bool arrow) {
             OA_CHECK((hold(299) > paged) == (held >= 600));
         }
     }
-    OA_CHECK(pointer.pulses_due(60000) == 2);
+    OA_CHECK(pulses.due(60000) == 2);
 }
 
 /// The ordinary guide moves the entire slider, including all three repeated child names.

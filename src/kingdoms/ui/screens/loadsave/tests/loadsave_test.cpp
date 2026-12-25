@@ -1305,6 +1305,7 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         return names;
     };
     OA_CHECK(visible(shown, 0).size() == static_cast<size_t>(page));
+    const auto visible_first = [](const Widget& panel) { return label(panel, "FileName"); };
     // Two presses at the same spot keep the fourth game under the pointer.
     auto rows = open();
     const auto first_page = visible(shown, 0);
@@ -1384,19 +1385,80 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         );
         OA_CHECK(!fs::exists(accepted.at(0).path));
     }
+    // The keys choose as in the original, whose list moves only for a row out of view. Page
+    // Up and Page Down show the chosen row first.
+    constexpr int32_t home = 0x18f, end = 0x190, page_up = 0x191, page_down = 0x192;
+    constexpr int32_t up = 0x194, down = 0x196;
     auto keyboard = open();
-    keyboard.input({6, 0x192});
+    const auto name_after = [&](int32_t key) {
+        keyboard.input({6, key});
+        return label(keyboard.panel(), "GameName");
+    };
+    if (!loading) {
+        // While the name has the keys, none of them reaches the list.
+        for (const int32_t key : {down, up, end, home, page_down, page_up}) {
+            OA_CHECK(name_after(key).empty());
+            OA_CHECK(visible(keyboard.panel(), 0) == first_page);
+        }
+        press(keyboard, 90, fourth);
+        for (const int32_t key : {down, up, page_down, page_up}) {
+            OA_CHECK(name_after(key) == "Fleet 3");
+            OA_CHECK(visible(keyboard.panel(), 3) == first_page);
+        }
+        press(keyboard, 90, top + 10);
+        keyboard.input({6, 9});
+    }
+    // Up and Down never bring another save's name into the field: Enter would save over it.
+    const auto kept = [&](const char* name) { return loading ? std::string{} : name; };
+    OA_CHECK(name_after(down) == kept("Fleet 0"));
+    OA_CHECK(visible(keyboard.panel(), 1) == first_page);
+    OA_CHECK(name_after(up) == kept("Fleet 0"));
+    OA_CHECK(visible(keyboard.panel(), 0) == first_page);
+    for (int row = 1; row <= page; ++row)
+        OA_CHECK(name_after(down) == kept("Fleet 0"));
+    OA_CHECK(visible(keyboard.panel(), page - 1).front() == "Fleet 1");
+    for (int row = 1; row < page; ++row)
+        keyboard.input({6, up});
+    OA_CHECK(visible(keyboard.panel(), 0).front() == "Fleet 1");
+    OA_CHECK(name_after(end) == kept("Zulu"));
+    OA_CHECK(visible(keyboard.panel(), page - 1) == final_page);
+    OA_CHECK(name_after(up) == kept("Zulu"));
+    OA_CHECK(visible(keyboard.panel(), page - 2) == final_page);
+    OA_CHECK(name_after(home) == kept("Fleet 0"));
+    OA_CHECK(visible(keyboard.panel(), 0) == first_page);
+    keyboard.input({6, page_down});
     OA_CHECK(visible(keyboard.panel(), 0).front() == "Fleet " + std::to_string(page));
-    keyboard.input({6, 0x191});
-    OA_CHECK(visible(keyboard.panel(), 0).front() == "Fleet 0");
-    keyboard.input({6, 0x196});
-    OA_CHECK(
-        visible(keyboard.panel(), 0).front() == "Fleet 1" &&
-        label(keyboard.panel(), "GameName") == (loading ? "" : "Fleet 1")
-    );
+    OA_CHECK(name_after(page_up) == kept("Fleet 0"));
+    OA_CHECK(visible(keyboard.panel(), 0) == first_page);
+    keyboard.input({6, down});
     keyboard.input({6, 13});
     OA_CHECK(keyboard.action() == (loading ? Action::load : Action::save));
-    OA_CHECK(accepted.size() == 1 && accepted.front().path == folder / "fleet 1.tak");
+    OA_CHECK(
+        accepted.size() == 1 &&
+        accepted.front().path == folder / (loading ? "fleet 1.tak" : "fleet 0.tak")
+    );
+    // A button held beside the knob moves the list until the knob is under the pointer, and
+    // one held on an arrow goes on as well. Without a held button the pulses do nothing.
+    auto bar = open();
+    OA_CHECK(!bar.pulse(60));
+    const auto hold = [&](int32_t y) {
+        bar.input({0x201, 0, 249 + dx, y + dy, 1});
+        const auto pressed = visible_first(bar.panel());
+        bool moved = false;
+        for (int pulse = 0; pulse < 90; ++pulse)
+            moved = bar.pulse(1) || moved;
+        const auto held = visible_first(bar.panel());
+        OA_CHECK(!bar.pulse(90) && visible_first(bar.panel()) == held);
+        bar.input({0x202, 0, 249 + dx, y + dy, 0});
+        OA_CHECK(!bar.pulse(90) && visible_first(bar.panel()) == held);
+        OA_CHECK(moved == (held != pressed));
+        return std::pair{pressed, held};
+    };
+    const auto [paged, reached] = hold((top + bottom) / 2);
+    OA_CHECK(paged == "Fleet 1");
+    OA_CHECK(reached != paged && reached != final_page.front());
+    OA_CHECK(hold(bottom - 10).second == final_page.front());
+    OA_CHECK(label(bar.panel(), "GameName").empty() && bar.action() == Action::none);
     auto cancel = open();
     press(cancel, 70, 330);
     OA_CHECK(cancel.action() == Action::cancel && accepted.empty());
@@ -1469,9 +1531,9 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
             press(pair, 90, top + 10);
             // Another saved game's name comes into the field, the chosen one's does not.
             OA_CHECK(label(pair.panel(), "GameName").empty());
-            pair.input({6, 0x196});
+            press(pair, 90, top + 28);
             if (!row)
-                pair.input({6, 0x194});
+                press(pair, 90, top + 10);
             OA_CHECK(label(pair.panel(), "FileName") == "Fleet");
             OA_CHECK(label(pair.panel(), "Map") == (row ? "South" : "North"));
             OA_CHECK(label(pair.panel(), "Side") == (row ? "Aramon" : "Veruna"));
@@ -1488,7 +1550,7 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         }
         if (!loading) {
             auto typed = open();
-            typed.input({6, 0x196});
+            press(typed, 90, top + 28);
             press(typed, 120, 97);
             typed.input({6, 'x'});
             typed.input({6, 8});
@@ -1496,7 +1558,7 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
             OA_CHECK(accepted.size() == 1 && accepted.front().path == newer);
         }
         auto pair = open();
-        pair.input({6, 0x196});
+        press(pair, 90, top + 28);
         press(pair, 150, 300);
         OA_CHECK(fs::exists(newer) && !fs::exists(older) && accepted.empty());
         OA_CHECK(label(pair.panel(), "Map") == "North");

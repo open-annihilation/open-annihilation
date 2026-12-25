@@ -462,11 +462,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 }
                 if (!return_from_battle(runtime))
                     return false;
-                if (runtime.skirmish) {
-                    runtime.skirmish.reset();
-                    main_menu(runtime);
-                } else
-                    close_panel(runtime);
+                leave_to_main_menu(runtime);
                 return true;
             }
             const bool opened = battle_menu_in_front(*runtime.battle);
@@ -1142,10 +1138,13 @@ bool receive_input(void* context) {
         if (finished(runtime))
             break;
     }
+    // A script counts frames, so each of its frames is a pulse.
+    const uint32_t pulses_due = runtime.window ? runtime.held_pulses.due(runtime.now) : 1;
+    if (runtime.chooser)
+        changed = runtime.chooser->pulse(pulses_due) || changed;
     if (runtime.story && !runtime.showing_battle) {
         auto& journal = runtime.story->journal;
-        // A script counts frames, so each of its frames is a pulse.
-        uint32_t pulses = runtime.window ? journal.lists.pulses_due(runtime.now) : 1;
+        uint32_t pulses = pulses_due;
         if (journal.screen != Screen::choice && journal.screen != Screen::information)
             pulses = 0;
         for (; pulses != 0; --pulses) {

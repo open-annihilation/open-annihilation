@@ -2087,6 +2087,26 @@ void walk_map(Walk& path) {
     OA_CHECK(path.visible("MapList").first_row == 1);
     OA_CHECK(path.setup.selection() == "Abnar's Terrace");
     OA_CHECK(path.battle.rules.unit_modulus == 150);
+    // The keys go on choosing maps after a press on the list or on any part of its bar, and the
+    // list shows the chosen map again. At the first map Up moves nothing, not even the list.
+    OA_CHECK(!move(app::menu_keys::up));
+    OA_CHECK(path.setup.key(oa::kingdoms::ui::gui::toolkit_rules::keys().up) == Outcome::stay);
+    OA_CHECK(path.visible("MapList").first_row == 1);
+    OA_CHECK(move(app::menu_keys::down));
+    OA_CHECK(path.setup.selection() == "Alkhest Quadrille");
+    OA_CHECK(path.visible("MapList").first_row == 1);
+    path.click(named(rail, "decbutton"));
+    OA_CHECK(path.visible("MapList").first_row == 2);
+    OA_CHECK(move(app::menu_keys::up));
+    OA_CHECK(path.setup.selection() == "Abnar's Terrace");
+    OA_CHECK(path.visible("MapList").first_row == 0);
+    path.hit(rail, 570, 356, "slider");
+    path.hit(list, 230, 303, "MapList");
+    const std::string pressed(path.setup.selection());
+    OA_CHECK(move(app::menu_keys::up) && path.setup.selection() != pressed);
+    OA_CHECK(move(app::menu_keys::home));
+    path.hit(rail, 570, 356, "slider");
+    OA_CHECK(path.visible("MapList").first_row == 1);
     const auto& moved = path.visible("sbutton");
     OA_CHECK(press_at(path.setup, "sbutton", moved.x + 4, moved.y + 4, 380) == Outcome::stay);
     const auto& bottom = path.visible("MapList");

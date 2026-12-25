@@ -303,6 +303,21 @@ struct Records {
     [[nodiscard]] oa_ref32 button(std::string_view name);
 };
 
+/// Paces the pulses of a held bar to the original's thirty a second. A window draws
+/// more frames than that, and a bar that counted those would repeat too soon.
+class HeldPulses {
+  public:
+
+    /// Counts the pulses that have come due.
+    /// @param now_ms the frame's time, in milliseconds
+    /// @return the pulses since the last frame: two at most, so a list never leaps after a stall
+    [[nodiscard]] uint32_t due(uint32_t now_ms);
+
+  private:
+
+    uint64_t pulse_{}; ///< the thirtieth of a second the last frame was in
+};
+
 /// One slider and its three children in the installed panel's flattened order.
 /// Keep the actual desktop capture, repeat counter and press until release.
 struct ScrollBar {
