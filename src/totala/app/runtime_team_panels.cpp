@@ -295,6 +295,12 @@ bool Runtime::reopen_match_panel(const std::string& file) {
     return team_panel_open();
 }
 
+bool Runtime::team_panel_ignores_escape() const {
+    const auto panel = team_session().panel;
+    return panel == TeamPanel::removal_question ||
+           (panel == TeamPanel::share && !match_panels_keyboard_);
+}
+
 bool Runtime::enter_tab_menu() {
     if (team_session().panel != TeamPanel::tab_menu)
         return false;
@@ -375,6 +381,26 @@ std::size_t Runtime::share_list_first() const {
             match_hud_->layout.gadgets[entry.gadget].common.name == "PLYRLIST")
             return static_cast<std::size_t>(std::max<int16_t>(0, entry.list.first));
     return 0;
+}
+
+bool Runtime::step_share_list(bool forward) {
+    auto& session = team_session();
+    if (session.panel != TeamPanel::share || !match_hud_ || match_hud_focus_ <= 0)
+        return false;
+    const auto gadget = static_cast<std::size_t>(match_hud_focus_);
+    auto& layout = match_hud_->layout;
+    auto* scrolls = hud_scrolls();
+    if (scrolls == nullptr || gadget >= layout.gadgets.size() ||
+        layout.gadgets[gadget].common.name != "PLYRLIST")
+        return false;
+    auto* rows = renderer::find_layout_list(*scrolls, gadget);
+    if (rows == nullptr)
+        return false;
+    rows->list.selection = static_cast<int16_t>(session.share_row);
+    std::ignore = renderer::step_layout_list_row(*scrolls, layout, gadget, forward);
+    session.share_row = rows->list.selection;
+    render_match_surface();
+    return true;
 }
 
 void Runtime::share_bar_moved(std::size_t gadget) {
@@ -465,8 +491,7 @@ void Runtime::toggle_team_menu() {
         },
         nullptr
     };
-    // Tab over any team panel closes it, as over the tab menu itself, and so
-    // it does over the in-game menu the tab menu opened.
+    // The megamap takes its tab menu away with whatever was opened from it.
     if (team_panel_open() || (team_menu_on_bar() && !team_session().reopening)) {
         hud::play_sound(events, "SmallButton");
         resume_match_pause();
@@ -528,8 +553,12 @@ void Runtime::open_team_share_panel(bool darken_panel_below) {
     if (darken_panel_below)
         keep_panel_below_darkened();
     forget_team_panel();
+    // 3.1c gives its panels the keyboard as the in-game menu or the tab menu
+    // opens; SHARE.GUI over the running match gets none.
+    const bool keyboard = match_panels_keyboard_;
     if (!load_team_panel("SHARE.GUI", true))
         return;
+    match_panels_keyboard_ = keyboard;
     world.game.frame_flags =
         static_cast<uint16_t>(world.game.frame_flags | hud::kFrameSharePanelOpen);
     auto& session = team_session();
@@ -967,9 +996,7 @@ void Runtime::click_team_panel(std::string_view clicked) {
         // The profile's share dialog takes its own gadgets first.
         if (share_dialog_extras_click(name))
             return;
-        const auto source = oa::ui::display_layout::canvas_to_source(
-            match_layout_, static_cast<int>(match_pointer_x_), static_cast<int>(match_pointer_y_)
-        );
+        const auto source = hud_source_point(match_pointer_x_, match_pointer_y_);
         // METAL and ENERGY are never clicked: their bars and arrows take the
         // pointer (share_bar_moved).
         if (index != -1 && (name == "METAL" || name == "ENERGY"))
@@ -983,8 +1010,13 @@ void Runtime::click_team_panel(std::string_view clicked) {
                 item_height = list->item_height;
             const auto row = (source.y - gadget.common.y - 2) / std::max(item_height, 1) +
                              static_cast<int32_t>(share_list_first());
-            if (source.y >= gadget.common.y + 2 && row < session.share.recipient_count)
+            const auto& list_area = gadget.common;
+            if (source.x >= list_area.x && source.x < list_area.x + list_area.width &&
+                source.y >= list_area.y + 2 && source.y < list_area.y + list_area.height &&
+                row < session.share.recipient_count)
                 session.share_row = row;
+            // The list has the focus now: Up and Down pick its rows.
+            match_hud_focus_ = index;
             render_match_surface();
             return;
         }

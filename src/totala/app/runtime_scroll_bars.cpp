@@ -201,6 +201,15 @@ oa::ui::display_layout::Point Runtime::hud_gadget_centre(std::size_t index) cons
                             (static_cast<int64_t>(length) * 2)
                         );
     };
+    // A panel shown somewhere of its own (placed_panel_area) has it there.
+    if (const auto area = placed_panel_area();
+        area && !oa::ui::display_layout::placed_mode(match_layout_)) {
+        const auto& root = match_hud_->layout.gadgets.front().common;
+        return {
+            through(x, root.x, root.width, area->x, area->width),
+            through(y, root.y, root.height, area->y, area->height)
+        };
+    }
     const auto strips = match_hud_strips();
     const auto shows = [x, y](const HudStrip& strip) {
         return strip.w > 0 && strip.h > 0 && x >= strip.source_x &&

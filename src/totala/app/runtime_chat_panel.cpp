@@ -245,7 +245,8 @@ bool Runtime::chat_panel_pointer(const SDL_Event& event, float x, float y) {
         // A press on the panel is the panel's alone: it starts no drag box
         // and gives no order.
         chat_panel_press_.button = event.button.button;
-        if (event.button.button == SDL_BUTTON_LEFT)
+        // Either button presses its buttons, with the same sound, as in 3.1c.
+        if (event.button.button == SDL_BUTTON_LEFT || event.button.button == SDL_BUTTON_RIGHT)
             chat_panel_press_.gadget = chat_panel_button_at(*point);
         return true;
     }

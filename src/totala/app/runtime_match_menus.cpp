@@ -2243,9 +2243,10 @@ void Runtime::close_match_panel() {
         return;
     release_menu_pause();
     while (!match_panels_below_.empty()) {
-        const std::string file = std::move(match_panels_below_.back().file);
+        const auto below = std::move(match_panels_below_.back());
         match_panels_below_.pop_back();
-        if (reopen_match_panel(file))
+        match_panels_keyboard_ = below.keyboard;
+        if (reopen_match_panel(below.file))
             return;
     }
     resume_match_pause();
@@ -2600,16 +2601,42 @@ void Runtime::draw_igtitle(std::string_view name) {
     const auto* sequence = gaf_sequence(match_titles_, name);
     if (sequence == nullptr || sequence->frames.empty())
         return;
-    const auto rendered = oa::formats::gaf::render_normal(sequence->frames.front());
-    if (!rendered.ok())
-        return;
     // At ((screen_width + 0x80) / 2, screen_height / 2) with GAF
     // origin as hotspot, the battlefield centre (384, 240 at 640x480). Here
     // the live canvas and side column give the centre, and the title scales
     // with the chrome.
+    draw_battlefield_picture(
+        sequence->frames.front(),
+        (match_layout_.width + match_layout_.left) / 2,
+        match_layout_.height / 2
+    );
+}
+
+void Runtime::draw_waiting_hourglass() {
+    if (match_finished_ || (match_timing_.flags & oa::base::game_loop::TimingRules{}.lag_flag) == 0)
+        return;
+    const auto* sequence = cursor_sequence(kHourglassCursor);
+    if (sequence == nullptr || sequence->frames.empty())
+        return;
+    // 16 pixels from the screen's right edge and 80 from its bottom one, in
+    // the interface's pixels.
+    const auto scaled = [this](int value) {
+        return static_cast<int>(std::lround(static_cast<double>(value) * match_layout_.scale));
+    };
+    draw_battlefield_picture(
+        sequence->frames.front(),
+        match_layout_.width - scaled(16),
+        match_layout_.height - scaled(80)
+    );
+}
+
+void Runtime::draw_battlefield_picture(
+    const oa::formats::gaf::Frame& picture, int hot_x, int hot_y
+) {
+    const auto rendered = oa::formats::gaf::render_normal(picture);
+    if (!rendered.ok())
+        return;
     const auto& frame = *rendered.frame;
-    const int hot_x = (match_layout_.width + match_layout_.left) / 2;
-    const int hot_y = match_layout_.height / 2;
     const auto scaled = [this](int value) {
         return static_cast<int>(std::lround(static_cast<double>(value) * match_layout_.scale));
     };
@@ -2683,8 +2710,10 @@ void Runtime::draw_battlefield_panel() {
     const auto painted = [this](const oa::ui::display_layout::Rect& source) {
         if (hud_source_space_)
             return source;
-        const auto canvas = oa::ui::display_layout::source_panel_to_canvas(
-            match_layout_, source.x, source.y, source.width, source.height
+        const auto canvas = field_panel_area(source).value_or(
+            oa::ui::display_layout::source_panel_to_canvas(
+                match_layout_, source.x, source.y, source.width, source.height
+            )
         );
         const auto at = canvas_paint(canvas.x, canvas.y);
         return oa::ui::display_layout::Rect{
@@ -2730,7 +2759,7 @@ void Runtime::draw_battlefield_panel() {
             area.height
         );
     };
-    if (const auto area = placed_panel_area()) {
+    if (const auto area = match_hud_placement_ != 0 ? placed_panel_area() : std::nullopt) {
         // The panel kept under the dialog (a team panel's) shows over the
         // battlefield from its own pixels as it showed, sampled as it was
         // when it was the match HUD.
@@ -2946,8 +2975,10 @@ void Runtime::keep_panel_below_darkened() {
     auto below = capture_match_hud_panel();
     if (!below)
         return;
-    if (match_paused_)
+    if (match_paused_) {
         below->file = panel_to_reopen();
+        below->keyboard = match_panels_keyboard_;
+    }
     below->shaded = true;
     below->darkened = below->pixels;
     renderer::shade_panel_below(
@@ -3162,10 +3193,49 @@ int32_t Runtime::loaded_panel_focus() const {
     return owner != nullptr ? owner->focus : -1;
 }
 
-std::optional<oa::ui::display_layout::Rect> Runtime::placed_panel_area() const {
-    if (match_hud_placement_ == 0 || !match_paused_ || match_finished_ || !match_hud_ ||
-        match_hud_->layout.gadgets.empty() || match_layout_.scale <= 0.0)
+std::optional<oa::ui::display_layout::Rect>
+Runtime::field_panel_area(const oa::ui::display_layout::Rect& source) const {
+    namespace layout = oa::ui::display_layout;
+    if (layout::placed_mode(match_layout_) || match_layout_.scale <= 0.0 || source.width <= 0 ||
+        source.height <= 0 ||
+        (match_layout_.width <= match_layout_.hud_width &&
+         match_layout_.height <= match_layout_.hud_height))
         return std::nullopt;
+    // The side column's panels and the tab menu on the bottom bar stay.
+    if (source.x < kBattlefieldLeft || source.y + source.height > layout::kSourceBottomBarY)
+        return std::nullopt;
+    const auto scaled = [this](int value) {
+        return std::max(
+            1, static_cast<int>(std::lround(static_cast<double>(value) * match_layout_.scale))
+        );
+    };
+    const auto width = scaled(source.width);
+    const auto height = scaled(source.height);
+    int16_t x = 0;
+    int16_t y = 0;
+    oa::ui::gui_input::place_root(
+        x,
+        y,
+        width,
+        height,
+        panel_flag::beside_hud | panel_flag::first_draw,
+        match_layout_.width,
+        match_layout_.height,
+        match_layout_.left
+    );
+    return layout::Rect{x, y, width, height};
+}
+
+std::optional<oa::ui::display_layout::Rect> Runtime::placed_panel_area() const {
+    if (!match_paused_ || match_finished_ || !match_hud_ || match_hud_->layout.gadgets.empty() ||
+        match_layout_.scale <= 0.0)
+        return std::nullopt;
+    if (match_hud_placement_ == 0) {
+        if (!team_panel_open())
+            return std::nullopt;
+        const auto& shown = match_hud_->layout.gadgets.front().common;
+        return field_panel_area({shown.x, shown.y, shown.width, shown.height});
+    }
     // On the phone layout the dialog is the sheet region placed for it.
     if (oa::ui::display_layout::placed_mode(match_layout_)) {
         const std::size_t count = std::min<std::size_t>(
@@ -3679,7 +3749,7 @@ bool Runtime::return_to_match_for_close() {
 
 void Runtime::escape_match_menu() {
     // A silent player's window stands until they are back or rejected.
-    if (silent_player_shown())
+    if (silent_player_shown() || team_panel_ignores_escape())
         return;
     const auto& session = match_menu_session();
     // The surrender confirmation, asked from the menu or by closing the
@@ -3744,7 +3814,10 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
     // confirmation asked from the menu does.
     const bool keyboard =
         match_panels_keyboard_ || match_hud_panel_ == oa::data::defs::gui_path(kPreferencesLayout);
-    if (!keyboard && !confirming)
+    // SHARE.GUI opened by its own key over the running match has no keyboard
+    // either, and takes its buttons' letters.
+    const bool letters_only = !keyboard && team_panel_open();
+    if (!keyboard && !confirming && !letters_only)
         return false;
     // The menu moves are the actions the player bound. The match does not
     // search the menus' context, so the feed offers those actions. Tab itself
@@ -3764,6 +3837,10 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
     const bool cancel = down(fired_action("ui.menu-cancel"));
     const bool press = down(fired_action("ui.menu-press"));
     const bool menu_key = accept || cancel || press;
+    // There Tab opens no team menu, Enter no chat line, and Escape and Space
+    // press nothing.
+    if (letters_only && (menu_key || tab_key || key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER))
+        return true;
     const bool next = moved("ui.menu-focus-next", this);
     const bool previous = moved("ui.menu-focus-previous", this);
     const bool focus_left = moved("ui.menu-focus-left", this);
@@ -3811,11 +3888,13 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
         preferences_bar_moved(static_cast<std::size_t>(sent.focus));
     };
     // In a shared game, and in every game while the alliance menu is offered
-    // everywhere, the team menu's key opens and closes that menu over these
-    // panels, as in 3.1c. When this Tab is that key it shows the ring and goes
-    // on to the team menu, as it did before the panels walked by Tab.
+    // everywhere, the team menu's key closes that menu while it is the panel
+    // on screen. Over any other panel, those opened from the menu among them,
+    // Tab only moves the frame, as in 3.1c. When this Tab is that key it shows
+    // the ring and goes on to the team menu, as it did before the panels
+    // walked by Tab.
     bool team_menu_key = false;
-    if (tab_key && (multiplayer_session() || team_menu_every_game())) {
+    if (tab_key && match_hud_panel_ == oa::data::defs::gui_path("TABMENU.GUI")) {
         for (const bindings::ActionEvent& fed : panel_events) {
             if (fed.phase == bindings::Phase::pressed && fed.action == "game.team-menu") {
                 team_menu_key = true;
@@ -3854,6 +3933,8 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
         aimed = gui_input::key_code::up;
     else if (focus_down_key)
         aimed = gui_input::key_code::down;
+    if (keyboard && (focus_up || focus_down_key) && step_share_list(focus_down_key))
+        return true;
     const int32_t page = panel_page_key(key);
     const int32_t arrow = aimed != 0 ? aimed : page;
     if (keyboard && arrow != 0 && (ring || aimed != 0)) {

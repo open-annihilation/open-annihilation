@@ -636,8 +636,10 @@ bool Runtime::pointer_over_top_panel() {
     const auto& root = gadgets->front().common;
     CanvasRect rect{root.x, root.y, root.width, root.height};
     if (screen_ == Screen::match) {
-        const auto mapped = oa::ui::display_layout::source_rect_to_canvas(
-            match_layout_, root.x, root.y, root.width, root.height
+        const auto mapped = placed_panel_area().value_or(
+            oa::ui::display_layout::source_rect_to_canvas(
+                match_layout_, root.x, root.y, root.width, root.height
+            )
         );
         rect = {mapped.x, mapped.y, mapped.width, mapped.height};
     }

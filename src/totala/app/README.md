@@ -3444,14 +3444,26 @@ prompts, Settings › Updates and the headers name one state with one size.
   CONTROL.GUI and its removal question, laid out and answered by
   `ui/hud/team_panels.hpp` and `share_panel.hpp`; what they tell the other
   players' machines goes through the extension's `TeamPanelHost`.
+  Only over the tab menu itself does Tab close it; over the windows and the
+  in-game menu it opens, Tab moves the frame. The removal question takes no
+  Escape. SHARE.GUI opened by 'h' over the running match has no keyboard:
+  its buttons' letters and the pointer press them, and Escape, Tab, Enter
+  and Space do nothing (`match_panels_keyboard_`). A press on SHARE.GUI's
+  list gives it the frame, and Up and Down then choose a player
+  (`step_share_list`). A window larger than the interface shows these
+  windows in the middle of the battlefield's side (`field_panel_area`), as
+  it does the exit menu.
   TIMEOUT.GUI stands over them while a player's machine is silent
   (`show_silent_player`): who is awaited, the seconds left, the chat log with
   a field to type in, and Reject Now. Network play feeds it each frame with
-  `note_awaited_player` (`oa/app/battle_talk.hpp`).
+  `note_awaited_player` (`oa/app/battle_talk.hpp`). While the match clock
+  waits for a player 900 ticks behind, an hourglass stands at the
+  battlefield's lower right (`draw_waiting_hourglass`).
 - `runtime_chat_panel.cpp`: the chat line. In a multiplayer game Return
   opens TALK.GUI on the bottom bar; its Options button opens TALK2.GUI over
   it, where All, Allies, Enemies or Custom, and a button for each player,
-  choose who hears the line (`ui/hud/chat_panel.hpp`). The side column is
+  choose who hears the line (`ui/hud/chat_panel.hpp`), with either mouse
+  button. The side column is
   darkened while a line is typed, and the match goes on taking orders.
   `runtime_team_panel_check.cpp` checks the Pause key and the panels in
   `--check-navigation`.

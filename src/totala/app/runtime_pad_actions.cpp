@@ -420,9 +420,13 @@ void PadAccess::act_press(
     case pc::Action::share_panel:
         // A shared game's share panel. Alone, Shift+Tab is the previous primary unit, unless
         // the team-menu hack has taken that chord for the allies menu.
-        if (runtime.keeps_running_inactive())
+        if (runtime.keeps_running_inactive()) {
             runtime.press_match_action("game.share-panel");
-        else if (runtime.key_binding_hack("teams.alliance-menu-all-game-types"))
+            // Without the keyboard, which the panel lacks by its own key, a
+            // gamepad could neither walk it nor close it.
+            if (runtime.team_panel_open())
+                runtime.match_panels_keyboard_ = true;
+        } else if (runtime.key_binding_hack("teams.alliance-menu-all-game-types"))
             runtime.press_match_action("game.team-menu");
         else
             runtime.press_match_action("select.previous-primary");

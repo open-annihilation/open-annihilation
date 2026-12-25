@@ -4536,8 +4536,9 @@ bool Runtime::draw_match_surface() {
     draw_key_latch_chips();
     draw_hold_ring();
     draw_extension_overlay();
-    // The outcome or the paused title (a menu's hold or the pause bit), under
-    // every panel.
+    // The hourglass, and the outcome or the paused title (a menu's hold or
+    // the pause bit), under every panel.
+    draw_waiting_hourglass();
     draw_end_title();
     draw_chat_panel_over_battlefield();
     draw_risen_chat_line();

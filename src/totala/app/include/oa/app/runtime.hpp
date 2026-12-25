@@ -6494,6 +6494,7 @@ class Runtime final : public menu::Host,
         /// the panel over it closes (close_match_panel); empty for the side
         /// column's own panel.
         std::string file{};
+        bool keyboard = false; ///< it took the keyboard, as it does again once it is back
     };
 
     /// The art every page of the match's side column is drawn with, read
@@ -6797,7 +6798,8 @@ class Runtime final : public menu::Host,
     bool return_to_match_for_close();
 
     /// Answers Escape over a paused match: the surrender confirmation takes it as its Escape
-    /// default (No), the preferences as theirs (OK), any other menu resumes the match.
+    /// default (No), the preferences as theirs (OK), any other menu resumes the match. A team
+    /// panel that takes no Escape stays (team_panel_ignores_escape()).
     void escape_match_menu();
 
     /// Tells whether the surrender confirmation is over the match, asked
@@ -7000,6 +7002,18 @@ class Runtime final : public menu::Host,
     /// @param name title sequence (igvictory, igdefeat, ...)
     void draw_igtitle(std::string_view name);
 
+    /// Draws a picture over the battlefield at the interface's scale.
+    ///
+    /// @param picture the picture
+    /// @param hot_x canvas column of the picture's origin
+    /// @param hot_y canvas row of the picture's origin
+    void draw_battlefield_picture(const oa::formats::gaf::Frame& picture, int hot_x, int hot_y);
+
+    /// Draws the hourglass at the battlefield's lower right while another
+    /// player's machine lies so far behind that the match clock waits for it
+    /// (base::game_loop::Timing::flags), until it is back or its player is out.
+    void draw_waiting_hourglass();
+
     /// Draws the title over a finished or paused match.
     ///
     /// A finished match shows the victory or defeat title, none for a watcher.
@@ -7118,6 +7132,21 @@ class Runtime final : public menu::Host,
     /// @return the panel's rectangle in canvas pixels, or nothing when no such
     ///         panel shows
     [[nodiscard]] std::optional<oa::ui::display_layout::Rect> placed_panel_area() const;
+
+    /// Returns where a window larger than the interface shows a panel that
+    /// lies wholly over the battlefield at 640x480: SHARE.GUI, ALLIES.GUI,
+    /// CONTROL.GUI and TIMEOUT.GUI, each of which has a place of its own there.
+    ///
+    /// The panel stands in the middle of the battlefield's side of the window
+    /// at the interface's scale, as the exit menu and the other placed
+    /// dialogs do. On a window the interface fills, as every 4:3 one, it
+    /// keeps the place its GUI file gives.
+    ///
+    /// @param source the panel's root in the interface's 640x480 pixels
+    /// @return the panel's rectangle in canvas pixels, or nothing when it is
+    ///         shown where its own place maps to
+    [[nodiscard]] std::optional<oa::ui::display_layout::Rect>
+    field_panel_area(const oa::ui::display_layout::Rect& source) const;
 
     // ---- Scroll bars (runtime_scroll_bars.cpp) ----
 
@@ -7333,8 +7362,25 @@ class Runtime final : public menu::Host,
     /// ALLIES and SHARE show for a local player who is not a watcher; CONTROL
     /// also needs this machine to host the game (ui::hud::toggle_tab_menu).
     /// Under team_menu_every_game ALLIES also shows outside multiplayer and for
-    /// a watcher. Nothing once the match is finished.
+    /// a watcher. Nothing once the match is finished. The Tab key itself
+    /// reaches this over the running match and over the tab menu alone
+    /// (press_match_panel_key); the megamap closes the menu it opened with
+    /// whatever stands over it.
     void toggle_team_menu();
+
+    /// Tells whether the team panel on screen takes no Escape: the removal
+    /// question, which names no Escape default, and SHARE.GUI opened by its
+    /// own key, which has no keyboard.
+    ///
+    /// @return whether it does
+    [[nodiscard]] bool team_panel_ignores_escape() const;
+
+    /// Moves SHARE.GUI's chosen player one row while the list of players has
+    /// the keyboard focus, as Up and Down do.
+    ///
+    /// @param forward true for the next player
+    /// @return false when SHARE.GUI's list does not have the focus
+    bool step_share_list(bool forward);
 
     /// Opens SHARE.GUI over a multiplayer match ('h' and the tab menu's SHARE).
     ///
@@ -7342,7 +7388,9 @@ class Runtime final : public menu::Host,
     /// watchers (ui::hud::open_share_panel), listed in PLYRLIST with the first
     /// chosen; the METAL and ENERGY sliders run to the local player's stores
     /// and start at 0. A watcher gets no panel, and one with no recipient
-    /// closes at once.
+    /// closes at once. Opened from the tab menu it has that menu's keyboard;
+    /// opened over the running match it has none, and only its buttons' own
+    /// letters and the pointer press them.
     /// @param darken_panel_below whether the match HUD panel shown now stays
     ///     under it, darkened; false when the panel comes back from under
     ///     another, whose panels below are already kept
@@ -7512,7 +7560,8 @@ class Runtime final : public menu::Host,
     /// reach past an edge in the middle. A panel whose root, placed from the
     /// edges, starts off that screen or is larger than it, laid out for a
     /// larger one, is drawn at its own size (placed_panel_area). The panel
-    /// takes the keyboard until the match resumes. The in-game menu counts as
+    /// takes the keyboard until the match resumes, but for SHARE.GUI over the
+    /// running match (open_team_share_panel). The in-game menu counts as
     /// open (match_paused_), which blocks the battlefield's input; a team
     /// panel holds no match (match_clock_steps).
     ///
@@ -7605,6 +7654,18 @@ class Runtime final : public menu::Host,
     ///
     /// @param other the player taken as silent
     void check_silent_player_window(uint8_t other);
+
+    /// Checks the keys, the frame, the hourglass and the places of the team
+    /// panels in a match taken as shared, against what 3.1c does: which of
+    /// Tab, Escape, Space, Up and Down each window takes, both mouse buttons
+    /// on the chat line's choices, the hourglass of a player whose machine
+    /// fell behind, and where a large window shows the panels.
+    ///
+    /// Each fault is noted and the rest is checked all the same.
+    ///
+    /// @param other a player of the match other than the local one, whom
+    ///        CONTROL.GUI lists
+    void check_team_panel_windows(uint8_t other);
 
     /// Checks the rules of a match shared with other players' machines and
     /// the team panels, over the running skirmish taken as one.

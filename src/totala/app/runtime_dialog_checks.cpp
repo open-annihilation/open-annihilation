@@ -2997,6 +2997,7 @@ void Runtime::check_placed_dialogs(const fs::path& report_directory) {
             };
             toggle_team_menu();
             check_escape_keeps_match("the tab menu", team_window("TABMENU.GUI"));
+            toggle_team_menu();
             open_team_share_panel();
             check_escape_keeps_match("Share", team_window("SHARE.GUI"));
             open_allies_team_panel();
@@ -3005,7 +3006,13 @@ void Runtime::check_placed_dialogs(const fs::path& report_directory) {
             check_escape_keeps_match("Control", team_window("CONTROL.GUI"));
             open_control_team_panel(false);
             open_removal_question(other);
-            check_escape_keeps_match("the removal question", team_window(kConfirmLayout));
+            // The question names no Escape default, so it stays, as in 3.1c.
+            check_press_and_release(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+            require(
+                team_window(kConfirmLayout)() && !exit_requested_,
+                "Escape answered the removal question" + on
+            );
+            click_team_panel("CHOICE2");
             if (team_panel_open())
                 click_team_panel("OK");
             std::cout << "placed dialog check: the removal question at " << asked.x << ','

@@ -20,12 +20,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -1140,14 +1142,6 @@ void Runtime::check_team_panels() {
             "the chat line did not open from the tab menu with one click"
         );
         close_chat_line();
-        // Tab over the in-game menu the tab menu opened closes both.
-        key(SDLK_TAB, SDL_SCANCODE_TAB);
-        click("OPTIONS");
-        key(SDLK_TAB, SDL_SCANCODE_TAB);
-        require(
-            !team_panel_open() && !match_paused_,
-            "Tab did not close the in-game menu and the tab menu under it"
-        );
         clear_local_selection();
         apply_match_hud_for_selection();
 
@@ -1473,6 +1467,7 @@ void Runtime::check_team_panels() {
             "CONTROL.GUI told the others the wrong things"
         );
         check_chat_panel(computer);
+        check_team_panel_windows(computer);
         told.log.clear();
         check_silent_player_window(computer);
         require(
@@ -1713,6 +1708,378 @@ void Runtime::check_chat_panel(uint8_t other) {
     );
     std::cout << "chat panel check: Options lists the players over the battlefield, All and each "
                  "player choose who hears the line, and the line stands on its black field\n";
+}
+
+void Runtime::check_team_panel_windows(uint8_t other) {
+    std::string wrong;
+    const auto rule = [&wrong](bool ok, const std::string& what) {
+        if (!ok)
+            wrong += "\n  " + what;
+    };
+    auto& game = match_->state().game;
+    bool running = true;
+    const auto key = [&](SDL_Keycode code, SDL_Scancode scancode) {
+        press_and_release(code, scancode, [&](SDL_Event& event) {
+            handle_sdl_event(event, running);
+        });
+    };
+    const auto press_at = [&](float x, float y, uint8_t button) {
+        update_pointer(x, y);
+        for (const auto phase : {SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP}) {
+            SDL_Event event{};
+            event.type = phase;
+            event.button.button = button;
+            event.button.down = phase == SDL_EVENT_MOUSE_BUTTON_DOWN;
+            event.button.x = x;
+            event.button.y = y;
+            handle_sdl_event(event, running);
+        }
+    };
+    const auto shown = [this](const char* gui) {
+        return match_paused_ && match_hud_panel_ == oa::data::defs::gui_path(gui);
+    };
+    const auto record = [this](std::string_view name) {
+        const auto& gadgets = match_hud_->layout.gadgets;
+        for (std::size_t index = 1; index < gadgets.size(); ++index)
+            if (gadgets[index].common.name == name && gadgets[index].common.active != 0)
+                return index;
+        throw std::runtime_error(std::string(name) + " does not show on " + match_hud_panel_);
+    };
+    // Presses a control of the panel on screen where the pointer finds it.
+    const auto click = [&](std::string_view name) {
+        const auto at = hud_gadget_centre(record(name));
+        press_at(static_cast<float>(at.x), static_cast<float>(at.y), SDL_BUTTON_LEFT);
+    };
+    const auto focus = [this]() -> std::string {
+        if (match_hud_focus_ <= 0 ||
+            static_cast<std::size_t>(match_hud_focus_) >= match_hud_->layout.gadgets.size())
+            return {};
+        return match_hud_->layout.gadgets[static_cast<std::size_t>(match_hud_focus_)].common.name;
+    };
+    const auto tab = [&] { key(SDLK_TAB, SDL_SCANCODE_TAB); };
+    const auto escape = [&] { key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE); };
+    const auto space = [&] { key(SDLK_SPACE, SDL_SCANCODE_SPACE); };
+    // Runs one part of the check from the running match, and goes back to it.
+    const auto part = [&](const char* name, const auto& body) {
+        try {
+            body();
+        } catch (const std::exception& error) {
+            rule(false, std::string(name) + ": " + error.what());
+        }
+        if (chat_composing_)
+            close_chat_line();
+        if (match_paused_)
+            resume_match_pause();
+    };
+
+    // Opened from the tab menu, a window stays under Tab, which moves its frame.
+    for (const auto& [button, gui] :
+         {std::pair{"SHARE", "SHARE.GUI"},
+          std::pair{"ALLIES", "ALLIES.GUI"},
+          std::pair{"CONTROL", "CONTROL.GUI"},
+          std::pair{"OPTIONS", "ARMOPT.GUI"}})
+        part(gui, [&] {
+            tab();
+            click(button);
+            rule(shown(gui), std::string(button) + " did not open " + gui);
+            const auto before = focus();
+            tab();
+            rule(shown(gui), std::string("Tab closed ") + gui);
+            rule(focus() != before, std::string("Tab did not move the frame of ") + gui);
+            escape();
+            tab();
+            rule(!match_paused_, std::string("Tab did not close the tab menu after ") + gui);
+        });
+
+    // The removal question takes no Escape, Tab moves its frame, and the
+    // player asked about has the frame of CONTROL.GUI again after No.
+    part("removal question", [&] {
+        const auto row = "LIVEPLYR" + std::to_string(other);
+        tab();
+        click("CONTROL");
+        click(row);
+        rule(shown("YESORNO.GUI") && focus() == "CHOICE1", "the question's frame is not on Yes");
+        escape();
+        rule(shown("YESORNO.GUI"), "Escape closed the removal question");
+        tab();
+        rule(
+            shown("YESORNO.GUI") && focus() == "CHOICE2",
+            "Tab did not move the question's frame to No"
+        );
+        tab();
+        rule(focus() == "CHOICE1", "Tab did not move the question's frame back to Yes");
+        key(SDLK_N, SDL_SCANCODE_N);
+        rule(shown("CONTROL.GUI") && focus() == row, "the frame left the player after No");
+        space();
+        rule(shown("YESORNO.GUI"), "Space on the player did not ask again");
+        key(SDLK_N, SDL_SCANCODE_N);
+    });
+
+    // SHARE.GUI opened by 'h' has no keyboard: only its buttons' letters press.
+    part("SHARE.GUI by its key", [&] {
+        const auto open = [&](const char* name) {
+            rule(
+                shown("SHARE.GUI") && !chat_composing_,
+                std::string(name) + " did something to the SHARE.GUI 'h' opened"
+            );
+            if (chat_composing_)
+                close_chat_line();
+            if (match_paused_)
+                resume_match_pause();
+            key(SDLK_H, SDL_SCANCODE_H);
+        };
+        key(SDLK_H, SDL_SCANCODE_H);
+        open("'h'");
+        escape();
+        open("Escape");
+        tab();
+        open("Tab");
+        key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+        open("Return");
+        space();
+        open("Space");
+        // A silent player's window over it gives it back as it was.
+        show_silent_player(other, 120);
+        close_silent_player();
+        escape();
+        open("Escape after the silent player's window");
+        key(SDLK_C, SDL_SCANCODE_C);
+        rule(!match_paused_, "'c' did not close the SHARE.GUI 'h' opened");
+    });
+
+    // With more than one player to give to, Down and Up choose the next one
+    // and the one before once the list has been pressed.
+    part("SHARE.GUI's players", [&] {
+        uint8_t third = OA_PLAYER_COUNT;
+        for (uint8_t index = 0; index < OA_PLAYER_COUNT; ++index)
+            if (index != other && index != match_local_player_ &&
+                !oa::ui::hud::player_participating(game.players[index]))
+                third = index;
+        if (third == OA_PLAYER_COUNT)
+            throw std::runtime_error("no free player slot");
+        const oa::Player saved = game.players[third];
+        game.players[third].in_use = 1;
+        game.players[third].status = OA_PLAYER_STATUS_COMPUTER;
+        game.players[third].index = third;
+        game.players[third].units_created = 0;
+        if (!oa::ui::hud::player_participating(game.players[third]))
+            throw std::runtime_error("the third player does not take part");
+        tab();
+        click("SHARE");
+        game.players[third] = saved;
+        const auto chosen = [this]() -> int {
+            std::vector<renderer::ButtonPresentation> buttons;
+            std::vector<renderer::ListPresentation> lists;
+            present_team_panel(buttons, lists);
+            return !lists.empty() && lists.front().selected
+                       ? static_cast<int>(*lists.front().selected)
+                       : -1;
+        };
+        const auto& list = match_hud_->layout.gadgets[record("PLYRLIST")].common;
+        const auto at =
+            oa::ui::display_layout::source_to_canvas(match_layout_, list.x + 4, list.y + 6);
+        press_at(static_cast<float>(at.x), static_cast<float>(at.y), SDL_BUTTON_LEFT);
+        rule(shown("SHARE.GUI") && chosen() == 0, "a press did not choose the first player");
+        key(SDLK_DOWN, SDL_SCANCODE_DOWN);
+        rule(chosen() == 1, "Down did not choose the next player");
+        key(SDLK_DOWN, SDL_SCANCODE_DOWN);
+        rule(chosen() == 1, "Down went past the last player");
+        key(SDLK_UP, SDL_SCANCODE_UP);
+        rule(chosen() == 0, "Up did not choose the player before");
+    });
+
+    // Both buttons of the mouse press the chat line's choices.
+    part("chat line", [&] {
+        const auto choice = [&](const std::string& name) {
+            if (!chat_panel_.screen)
+                throw std::runtime_error("no panel shows the chat line");
+            for (const auto& gadget : chat_panel_.screen->layout.gadgets)
+                if (gadget.common.name == name && gadget.common.active != 0)
+                    return oa::ui::display_layout::source_to_canvas(
+                        match_layout_,
+                        gadget.common.x + gadget.common.width / 2,
+                        gadget.common.y + gadget.common.height / 2
+                    );
+            throw std::runtime_error(name + " does not show");
+        };
+        std::vector<std::string> heard;
+        const auto right = [&](const std::string& name) {
+            const auto at = choice(name);
+            heard.clear();
+            heard_ui_sounds_ = &heard;
+            press_at(static_cast<float>(at.x), static_cast<float>(at.y), SDL_BUTTON_RIGHT);
+            heard_ui_sounds_ = nullptr;
+            rule(!heard.empty(), "a right press on " + name + " made no sound");
+        };
+        const auto kept_mode = game.chat_mode;
+        const auto kept_target = game.chat_targets[other];
+        key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+        right("SENDTO");
+        rule(chat_panel_.faced, "a right press on Options did not open the choices");
+        if (!chat_panel_.faced) {
+            const auto at = choice("SENDTO");
+            press_at(static_cast<float>(at.x), static_cast<float>(at.y), SDL_BUTTON_LEFT);
+        }
+        right("SENDTYPE");
+        rule(game.chat_mode != kept_mode, "a right press on All did not change who hears");
+        right("LIVEPLYR" + std::to_string(other));
+        rule(
+            game.chat_mode == OA_CHAT_MODE_CHOSEN,
+            "a right press on a player did not choose the players one by one"
+        );
+        game.chat_mode = kept_mode;
+        game.chat_targets[other] = kept_target;
+    });
+
+    // A player 900 ticks behind brings the hourglass, 16 pixels from the
+    // window's right edge and 80 from its bottom one, until they are back.
+    part("hourglass", [&] {
+        const auto saved_timing = match_timing_;
+        const auto pictured = [&] {
+            render_match_surface();
+            renderer::Surface frame;
+            compose_match_frame(frame);
+            return frame;
+        };
+        const auto wait_for = [&](uint32_t behind) {
+            for (auto& peer : match_timing_.players)
+                peer = {};
+            auto& peer = match_timing_.players[other];
+            peer.present = true;
+            peer.status = OA_PLAYER_STATUS_MIRRORED;
+            peer.eligible = 1;
+            peer.tick = match_timing_.tick - behind;
+            // The clock reads the players as a frame does, and runs no tick.
+            std::ignore =
+                oa::base::game_loop::update_timing(match_timing_, match_timing_.previous_clock);
+            return pictured();
+        };
+        const auto* sequence = cursor_sequence(kHourglassCursor);
+        if (sequence == nullptr || sequence->frames.empty())
+            throw std::runtime_error("the game has no hourglass");
+        const auto glass = oa::formats::gaf::render_normal(sequence->frames.front());
+        if (!glass.ok())
+            throw std::runtime_error("the hourglass cannot be drawn");
+        const auto& picture = *glass.frame;
+        // How many of the hourglass's pixels a frame shows at its place.
+        const auto found = [&](const renderer::Surface& frame) {
+            std::size_t count = 0;
+            for (std::size_t at = 0; at < picture.pixels.size(); ++at) {
+                if (picture.coverage[at] == 0)
+                    continue;
+                const auto x = static_cast<int>(frame.width) - 16 - picture.origin_x +
+                               static_cast<int>(at % picture.width);
+                const auto y = static_cast<int>(frame.height) - 80 - picture.origin_y +
+                               static_cast<int>(at / picture.width);
+                const auto* ink =
+                    &match_palette_[static_cast<std::size_t>(picture.pixels[at]) * 4U];
+                const auto* drawn = &frame.rgb
+                                         [(static_cast<std::size_t>(y) * frame.width +
+                                           static_cast<std::size_t>(x)) *
+                                          3U];
+                count += std::equal(ink, ink + 3, drawn) ? 1U : 0U;
+            }
+            return count;
+        };
+        const auto whole = static_cast<std::size_t>(
+            std::ranges::count_if(picture.coverage, [](auto covered) { return covered != 0; })
+        );
+        if (match_layout_.width != kCanvasWidth || match_layout_.height != kCanvasHeight)
+            throw std::runtime_error("the check's window is not 640x480");
+        const auto late = wait_for(899);
+        rule(found(late) < whole, "the hourglass shows for a player 899 ticks behind");
+        const auto silent = wait_for(900);
+        rule(
+            found(silent) == whole,
+            "no hourglass for a player 900 ticks behind: " + std::to_string(found(silent)) +
+                " of its " + std::to_string(whole) + " pixels"
+        );
+        write_ppm(fs::path("local/reports") / "native-team-hourglass.ppm", silent);
+        const auto back = wait_for(0);
+        rule(found(back) < whole, "the hourglass stays once the player is back");
+        match_timing_ = saved_timing;
+    });
+
+    // On a window larger than the interface each window stands in the middle
+    // of the battlefield's side, as Exit does, and takes the pointer there.
+    const auto small = match_layout_;
+    for (const auto& [button, gui] :
+         {std::pair{"SHARE", "SHARE.GUI"},
+          std::pair{"ALLIES", "ALLIES.GUI"},
+          std::pair{"CONTROL", "CONTROL.GUI"},
+          std::pair{"", "TIMEOUT.GUI"}}) {
+        part(gui, [&] {
+            const std::string name(gui);
+            const auto open = [&] {
+                if (*button == '\0') {
+                    show_silent_player(other, 90);
+                    return;
+                }
+                tab();
+                click(button);
+            };
+            open();
+            rule(!placed_panel_area(), name + " left its place on a 640x480 window");
+            if (match_paused_)
+                resume_match_pause();
+            if (chat_composing_)
+                close_chat_line();
+            match_layout_ = lay_out_match(1920, 1080);
+            open();
+            const auto area = placed_panel_area();
+            rule(
+                shown(gui) && area &&
+                    std::abs(
+                        2 * area->x + area->width - match_layout_.left - match_layout_.width
+                    ) <= 1 &&
+                    std::abs(2 * area->y + area->height - match_layout_.height) <= 1,
+                name + " does not stand in the middle of a 1920x1080 window's battlefield"
+            );
+            render_match_surface();
+            renderer::Surface frame;
+            compose_match_frame(frame);
+            write_ppm(fs::path("local/reports") / ("native-team-wide-" + name + ".ppm"), frame);
+            if (!area)
+                return;
+            // The panel's own pixels are there.
+            const auto& root = match_hud_->layout.gadgets.front().common;
+            std::size_t same = 0;
+            std::size_t looked = 0;
+            for (int y = 0; y < area->height; y += 7)
+                for (int x = 0; x < area->width; x += 7) {
+                    const auto* drawn = &frame.rgb
+                                             [(static_cast<std::size_t>(area->y + y) * frame.width +
+                                               static_cast<std::size_t>(area->x + x)) *
+                                              3U];
+                    const auto column = root.x + x * root.width / area->width;
+                    const auto row = root.y + y * root.height / area->height;
+                    const auto* own = &match_hud_cpu_.rgb
+                                           [(static_cast<std::size_t>(row) * match_hud_cpu_.width +
+                                             static_cast<std::size_t>(column)) *
+                                            3U];
+                    ++looked;
+                    same += std::equal(own, own + 3, drawn) ? 1U : 0U;
+                }
+            rule(
+                same * 100 >= looked * 98,
+                name + " is not drawn where it stands: " + std::to_string(same) + " of " +
+                    std::to_string(looked) + " pixels"
+            );
+            if (*button != '\0') {
+                click("OK");
+                rule(!shown(gui), "a press on the OK of " + name + " did not find it");
+            }
+        });
+        match_layout_ = small;
+    }
+    render_match_surface();
+    if (!wrong.empty())
+        throw std::runtime_error("team panel windows check:" + wrong);
+    std::cout << "team panel windows check: Tab moves the frame of SHARE, ALLIES, CONTROL and the "
+                 "in-game menu, the removal question takes no Escape, SHARE opened by its key "
+                 "takes its letters alone, Up and Down choose its players, the right button "
+                 "chooses who hears the chat, a silent player brings the hourglass, and a large "
+                 "window shows the windows in its middle\n";
 }
 
 void Runtime::check_silent_player_window(uint8_t other) {
