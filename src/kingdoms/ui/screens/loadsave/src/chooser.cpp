@@ -38,7 +38,6 @@ constexpr int32_t view_width = 640;
 constexpr int32_t view_height = 480;
 constexpr size_t name_bytes = 256;
 constexpr int32_t wrapped = 0x10;
-constexpr int32_t from_left = 1;
 
 /// The mounted store holds some maps. Others stay in map packages beside that store.
 bool installed_skirmish_map(const AssetStore& assets, std::string map) {
@@ -539,7 +538,10 @@ struct Chooser::State {
         dialogs.prepare_box = [](void*, frontend::KingdomsMesgBox*, int32_t, int32_t, int32_t) {};
         dialogs.fill_box =
             [](void* p, frontend::KingdomsMesgBox*, const char* key, int32_t, void (*)(int32_t)) {
-                self(p).notice = key;
+                auto& s = self(p);
+                s.notice = key;
+                // A refused name is typed anew after the box, wherever the keys went before it.
+                s.editing = s.dialog && !s.dialog->loading;
             };
         dialogs.text_object = [](void* p) { return &self(p).lock; };
         dialogs.bind_text = [](void*, frontend::TextLock* value) { return value; };
@@ -602,8 +604,24 @@ struct Chooser::State {
         hooks.set_name = [](void* p, KingdomsSingleEdit& line, const char* name) {
             auto& s = self(p);
             s.edit_source = s.selected_path();
-            gui::set_edit_line(line, name, s.desktop.store);
+            gui::set_edit_line(line, s.shortened_name(name), s.desktop.store);
         };
+    }
+
+    /// Tells how much room a text leaves in the name's control.
+    ///
+    /// @param text the text, in the control's font
+    /// @return the pixels left between the insets, negative when it is too wide
+    int32_t name_room(const std::string& text) {
+        const auto& control = child(root, "GameName");
+        return control.width - 2 * control.inset - session.text_width(control, text);
+    }
+
+    /// Cuts a saved game's name at its end until the control shows all of it with room to spare.
+    std::string shortened_name(std::string name) {
+        while (session.text_width && !name.empty() && name_room(name) <= 0)
+            name.resize(oa::base::text::whole_characters(name, name.size() - 1));
+        return name;
     }
 
     void clear_preview() {
@@ -663,8 +681,10 @@ struct Chooser::State {
                 // Tab and Shift+Tab both go to the other one. Loading has no name.
                 editing = !editing && !dialog->loading;
             } else if (editing && gui::edits_line(event.key)) {
-                notice.clear();
-                if (gui::edit_line_key(edit(), event, desktop.store, held))
+                std::function<bool(const std::string&)> fits;
+                if (session.text_width)
+                    fits = [this](const std::string& text) { return name_room(text) >= 0; };
+                if (gui::edit_line_key(edit(), event, desktop.store, held, fits))
                     edit_source.clear();
             } else if (
                 event.key == keys.up || event.key == keys.down || event.key == keys.home ||
@@ -691,7 +711,6 @@ struct Chooser::State {
         }
         if (event.code != codes.left_down && event.code != codes.left_double)
             return;
-        notice.clear();
         auto& box = list();
         auto& bar = slider();
         const auto hit = [&](KingdomsWindow& w) {
@@ -709,14 +728,12 @@ struct Chooser::State {
             return;
         }
         if (hit(box.window) && !hit(bar.window)) {
-            editing = false;
+            // The name keeps the keys: letters typed after the press go on in it.
             const auto index = box.first_visible + (event.y - box.window.top) / row_height;
             if (index < box.first_visible || index > box.last_visible || index >= box.item_count)
                 return;
             if (box.selection != index)
                 ops::list_box_select(&box, index, access());
-            else if (event.code == codes.left_down)
-                gui::activate_button(desktop, box.window);
             if (event.code == codes.left_double)
                 access().deliver_notify(
                     &dialog->dialog.help.window, &box.window, double_click, 0, &event
@@ -863,12 +880,8 @@ struct Chooser::State {
             }
             if (item.kind == Kind::button)
                 item.state = w.state_index;
-            if (item.name.text == "HelpText") {
-                if (notice.empty())
-                    caption(item, language::wording(nullptr, help.c_str()), wrapped);
-                else
-                    caption(item, language::wording(nullptr, notice.c_str()), from_left | wrapped);
-            }
+            if (item.name.text == "HelpText")
+                caption(item, language::wording(nullptr, help.c_str()), wrapped);
             shown.children.push_back(std::move(item));
         }
         const auto& window = dialog->dialog.help.window;
@@ -891,6 +904,7 @@ Chooser::~Chooser() = default;
 void Chooser::input(const gui::WindowMessage& event, gui::LineModifiers held) {
     if (state_->result != Action::none)
         return;
+    state_->notice.clear();
     state_->input(event, held);
     if (state_->result == Action::load || state_->result == Action::save) {
         state_->request.loading = state_->result == Action::load;
@@ -906,8 +920,8 @@ Chooser::Action Chooser::action() const {
     return state_->result;
 }
 
-const std::string& Chooser::notice() const {
-    return state_->notice;
+std::string Chooser::take_notice() {
+    return std::exchange(state_->notice, {});
 }
 
 std::span<const uint16_t> Chooser::radar() const {

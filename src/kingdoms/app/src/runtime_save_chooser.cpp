@@ -12,9 +12,9 @@ namespace oa::kingdoms::app {
 
 namespace {
 
-/// Shows the game's own box for a Load that finds no saved games, or a file it
-/// refuses, over the screen or the battle it was pressed in. Over a battle the
-/// box stands in the middle of the battlefield.
+/// Shows the game's own box for a Load that finds no saved games, a file it
+/// refuses or a name that Save cannot take, over the screen or the battle it was
+/// pressed in. Over a battle the box stands in the middle of the battlefield.
 ///
 /// @param chooser_shown whether the picture behind the box holds the chooser
 void tell_in_box(Runtime& runtime, const std::string& message, bool chooser_shown) {
@@ -33,21 +33,26 @@ void tell_in_box(Runtime& runtime, const std::string& message, bool chooser_show
     (void)show_message(runtime, request);
 }
 
-/// Dismisses the chooser once it is answered, and the battle's menu it was opened
-/// from. With no saved games there was no chooser, and the menu stays.
+/// Tells what the chooser has to say, and dismisses it once it is answered, with the
+/// battle's menu it was opened from. With no saved games there was no chooser, and the
+/// menu stays.
 void finish_chooser(Runtime& runtime) {
     const auto action = runtime.chooser->action();
-    if (action == Chooser::Action::none)
+    const std::string message = runtime.chooser->take_notice();
+    if (action == Chooser::Action::none) {
+        if (message.empty())
+            return;
+        // The box covers the chooser, which goes on once it is answered.
+        runtime.pending.push_back(message);
+        runtime.dragging = false;
+        tell_in_box(runtime, message, true);
         return;
-    const std::string message = runtime.chooser->notice();
-    const bool no_saves = message == "NO_SAVED_GAMES";
-    if (!message.empty()) {
-        if (runtime.story && !runtime.battle && !no_saves) {
-            runtime.story->show_notice(message);
-            runtime.pending.push_back(runtime.story->notice);
-        } else
-            runtime.pending.push_back(message);
     }
+    const bool no_saves = message == "NO_SAVED_GAMES";
+    if (action == Chooser::Action::corrupt)
+        refuse_save(runtime, damaged_save);
+    else if (!message.empty())
+        runtime.pending.push_back(message);
     runtime.chooser.reset();
     runtime.dragging = false;
     if (!runtime.showing_battle && runtime.menu)
@@ -83,28 +88,21 @@ bool draw_chooser(Runtime& runtime, Frame& frame) {
             fail(runtime, std::move(error));
             return false;
         }
-        auto radar = runtime.chooser->radar();
-        const auto stride = runtime.chooser->radar_width();
+        const auto radar = runtime.chooser->radar();
         for (const auto& item : panel.children) {
             if (item.kind == formats::gui::Kind::group_box && item.active)
                 highlight_row(frame, item.x, item.width, item);
-            if (item.name.text != "RadarView" || radar.empty())
+            if (item.name.text != "RadarView" || radar.empty() || item.width < 2 || item.height < 2)
                 continue;
-            const auto pitch = static_cast<size_t>(stride);
-            const auto rows = radar.size() / pitch;
-            for (int y = 0; y < item.height; ++y) {
-                const auto row = static_cast<size_t>(y) * rows / static_cast<size_t>(item.height);
-                for (int x = 0; x < item.width; ++x) {
-                    const int px = x + item.x, py = y + item.y;
-                    if (px < 0 || px >= frame.width() || py < 0 || py >= frame.height())
-                        continue;
-                    auto& dest =
-                        frame.pixels()[static_cast<std::ptrdiff_t>(py) * frame.stride() + px];
-                    const auto column =
-                        static_cast<size_t>(x) * pitch / static_cast<size_t>(item.width);
-                    dest = radar[row * pitch + column];
-                }
-            }
+            // The map leaves the last column and row of its control to the box's picture.
+            const auto width = runtime.chooser->radar_width();
+            const auto height = static_cast<int32_t>(radar.size()) / width;
+            present::output::draw_picture(
+                frame,
+                scale_menu_picture({width, height, radar.data()}, item.width - 1, item.height - 1),
+                item.x,
+                item.y
+            );
         }
         auto controls =
             draw_controls(*runtime.store, panel, frame, runtime.pictures, runtime.version);
@@ -201,6 +199,10 @@ void open_chooser(Runtime& runtime, std::string_view button) {
         session.battle_width = runtime.frame->width();
         session.battle_height = runtime.frame->height();
     }
+    session.text_width = [&runtime](const auto& control, const std::string& text) {
+        present::surface::Frame frame(1, 1);
+        return runtime.pictures.text_width(*runtime.store, frame, control.font.name.text, text);
+    };
     if (!runtime.showing_battle && runtime.menu)
         runtime.menu->cover();
     runtime.chooser = std::make_unique<Chooser>(*runtime.store, std::move(session), button);

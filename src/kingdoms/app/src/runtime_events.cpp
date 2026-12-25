@@ -287,7 +287,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             leave_panel(runtime);
             return true;
         }
-        runtime.menu->uncover(pointer.x, pointer.y);
+        // An open saved games dialog still covers the menu under the message.
+        if (!runtime.chooser)
+            runtime.menu->uncover(pointer.x, pointer.y);
         return true;
     }
     // A held Escape takes back one thing, and never closes the menu it opened.

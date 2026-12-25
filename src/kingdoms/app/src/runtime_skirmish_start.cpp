@@ -192,7 +192,7 @@ void resume_skirmish(Runtime& runtime, const char* path) {
     auto battle = begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
     const auto ground = prepare_skirmish_resume(*battle, path);
     if (!ground) {
-        refuse_save(runtime, "Choose a saved skirmish.");
+        refuse_save(runtime, damaged_save);
         return;
     }
     const auto map = map_stem(*ground);

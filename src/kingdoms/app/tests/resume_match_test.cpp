@@ -1046,6 +1046,29 @@ void refuse_early_save() {
     play.steps(2);
 }
 
+/// Load of a mission's saved game in a skirmish says the file is corrupted, as the original
+/// does. The battle that is showing goes on.
+void refuse_mission_save(const std::filesystem::path& folder) {
+    const SavedLeaf leaf{saves_folder() / "mission.tak"};
+    std::error_code ec;
+    std::filesystem::copy_file(folder / recorded_chapter, leaf.path, ec);
+    OA_CHECK(!ec);
+    MenuPlay play;
+    OA_CHECK(play.start());
+    if (!play.run.showing_battle || !play.run.battle)
+        return;
+    const auto* live = play.run.battle.get();
+    play.steps(2);
+    load_in_battle(play);
+    OA_CHECK(reported(play.run, "SAVED_GAME_CURRUPT"));
+    dismiss_refusal(play);
+    OA_CHECK(play.run.showing_battle && play.run.battle.get() == live);
+    const auto tick = live->state->game.sim_tick;
+    OA_CHECK(!oa::kingdoms::app::battle_menu_open(*live));
+    play.steps(20);
+    OA_CHECK(live->state->game.sim_tick > tick);
+}
+
 const oa::data::save_bank::BankAccount*
 find_account(const oa::data::save_bank::Bank& bank, std::string_view name) {
     for (int32_t i = 0; bank.accounts != nullptr && i < bank.accounts->count; ++i)
@@ -1870,6 +1893,7 @@ int main() {
         prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
     );
     refuse_early_save();
+    refuse_mission_save(recorded_saves());
     for (const auto& crowd : crowds)
         players_come_back(root, crowd);
     refuse_crowded_saves(root);

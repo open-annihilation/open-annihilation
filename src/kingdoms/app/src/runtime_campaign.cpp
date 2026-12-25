@@ -390,7 +390,7 @@ bool start_chapter(
         if (saved) {
             const auto chapter = prepare_chapter_resume(*battle, story, *runtime.store, saved);
             if (!chapter) {
-                refuse_save(runtime, "Choose a saved battle from an installed campaign.");
+                refuse_save(runtime, damaged_save);
                 return true;
             }
             const auto& saved_book = story.books.at(static_cast<size_t>(chapter->book));

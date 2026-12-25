@@ -1134,9 +1134,9 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         auto empty = open();
         OA_CHECK(label(empty.panel(), "FileName").empty() && accepted.empty());
         if (loading)
-            OA_CHECK(empty.notice() == "NO_SAVED_GAMES" && empty.action() == Action::cancel);
+            OA_CHECK(empty.take_notice() == "NO_SAVED_GAMES" && empty.action() == Action::cancel);
         else {
-            OA_CHECK(empty.action() == Action::none && empty.notice().empty());
+            OA_CHECK(empty.action() == Action::none && empty.take_notice().empty());
             empty.input({6, 'x'});
             empty.input({6, 8});
             OA_CHECK(label(empty.panel(), "GameName").empty());
@@ -1196,6 +1196,36 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         empty.input({6, 's'});
         name_is(true, "keeps");
 
+        // The name takes the letters its control has room for. A narrow letter still fits
+        // where a wide one did not, and the room of marked text is free again.
+        auto wide = session;
+        int32_t room = 0;
+        wide.text_width = [&](const Widget& control, const std::string& text) {
+            room = control.width - 2 * control.inset;
+            constexpr int32_t narrow = 2, broad = 20;
+            int32_t width = 0;
+            for (const char c : text)
+                width += c == 'i' ? narrow : broad;
+            return width;
+        };
+        auto measured = Chooser(store, wide, root.name.text);
+        for (int i = 0; i < 30; ++i)
+            measured.input({6, 'm'});
+        const auto name = [&] { return label(measured.panel(), "GameName"); };
+        const auto broad_letters = static_cast<size_t>(room / 20);
+        OA_CHECK(broad_letters > 1 && name() == std::string(broad_letters, 'm'));
+        for (int i = 0; i < 30; ++i)
+            measured.input({6, 'i'});
+        const auto narrow_letters = static_cast<size_t>(room % 20 / 2);
+        OA_CHECK(narrow_letters > 0);
+        OA_CHECK(name() == std::string(broad_letters, 'm') + std::string(narrow_letters, 'i'));
+        measured.input({6, 0x18f});
+        measured.input({6, 0x195}, {.shift = true});
+        measured.input({6, 'w'});
+        OA_CHECK(
+            name() == "w" + std::string(broad_letters - 1, 'm') + std::string(narrow_letters, 'i')
+        );
+
         // Over a battle the box stands in the middle of the battlefield.
         struct Place {
             int32_t width, height, x, y;
@@ -1241,7 +1271,7 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         if (w.kind != Kind::static_widget)
             continue;
         press(d, w.x + w.width / 2, w.y + w.height / 2);
-        OA_CHECK(d.action() == Action::none && accepted.empty() && d.notice().empty());
+        OA_CHECK(d.action() == Action::none && accepted.empty() && d.take_notice().empty());
         OA_CHECK(label(d.panel(), "GameName").empty() && label(d.panel(), "FileName") == "Fleet 0");
         OA_CHECK(fs::exists(folder / "fleet 0.tak"));
     }
@@ -1304,6 +1334,15 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
     press(scrolled, 90, fourth);
     OA_CHECK(visible(scrolled.panel(), 3).front() == "Fleet 1");
     OA_CHECK(label(scrolled.panel(), "GameName") == (loading ? "" : "Fleet 4"));
+    if (!loading) {
+        // The name keeps the keys after a press in the list, and a press on the chosen
+        // saved game leaves it as it is.
+        scrolled.input({6, 'x'});
+        press(scrolled, 90, fourth);
+        OA_CHECK(label(scrolled.panel(), "GameName") == "Fleet 4x");
+        OA_CHECK(visible(scrolled.panel(), 3).front() == "Fleet 1");
+        scrolled.input({6, 8});
+    }
     press(scrolled, 249, top + 10);
     OA_CHECK(visible(scrolled.panel(), 4) == first_page);
     d.input({0x201, 0, 249 + dx, top + 32 + dy, 1});
@@ -1377,20 +1416,22 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         bad.input({6, 0x194});
         OA_CHECK(bad.radar().empty() && label(bad.panel(), "Map").empty());
         press(bad, 90, top + 10);
-        OA_CHECK(bad.action() == Action::none && bad.notice().empty());
+        OA_CHECK(bad.action() == Action::none && bad.take_notice().empty());
         press(bad, 430, 332);
-        OA_CHECK(bad.action() == Action::corrupt && bad.notice() == "SAVED_GAME_CURRUPT");
+        OA_CHECK(bad.action() == Action::corrupt && bad.take_notice() == "SAVED_GAME_CURRUPT");
     } else {
         auto edit = open();
+        // The box is told once, and the name takes the keys after it.
+        edit.input({6, 9});
         press(edit, 430, 332);
-        OA_CHECK(edit.action() == Action::none && edit.notice() == "YOU_MUST_ENTER_A_GAME_NAME");
-        press(edit, 90, 97);
+        OA_CHECK(edit.action() == Action::none);
+        OA_CHECK(edit.take_notice() == "YOU_MUST_ENTER_A_GAME_NAME" && edit.take_notice().empty());
         for (char c : "bad?"sv)
             edit.input({6, c});
         edit.input({6, 13});
-        OA_CHECK(edit.action() == Action::none && edit.notice() == "ENTER_VALID_FILENAME");
+        OA_CHECK(edit.action() == Action::none && edit.take_notice() == "ENTER_VALID_FILENAME");
         OA_CHECK(label(edit.panel(), "GameName") == "bad?");
-        OA_CHECK(label(edit.panel(), "HelpText") == "ENTER_VALID_FILENAME");
+        OA_CHECK(label(edit.panel(), "HelpText") != "ENTER_VALID_FILENAME");
 
         // Progress files never appear in Load Game. Keep the name editable.
         for (auto stem : {"highwater"sv, "HighWaterEXP"sv, "highwaterexpedition"sv}) {
@@ -1399,13 +1440,13 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
                 reserved.input({6, c});
             reserved.input({6, 13});
             OA_CHECK(reserved.action() == Action::none && accepted.empty());
-            OA_CHECK(reserved.notice() == "ENTER_VALID_FILENAME");
+            OA_CHECK(reserved.take_notice() == "ENTER_VALID_FILENAME");
             OA_CHECK(label(reserved.panel(), "GameName") == stem);
             if (stem == "highwater"sv) {
                 for (char c : "fall"sv)
                     reserved.input({6, c});
                 reserved.input({6, 13});
-                OA_CHECK(reserved.action() == Action::save && reserved.notice().empty());
+                OA_CHECK(reserved.action() == Action::save && reserved.take_notice().empty());
                 OA_CHECK(
                     accepted.size() == 1 && accepted.front().path == folder / "highwaterfall.tak"
                 );
@@ -1426,8 +1467,11 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         for (int row : {0, 1}) {
             auto pair = open();
             press(pair, 90, top + 10);
-            if (row)
-                pair.input({6, 0x196});
+            // Another saved game's name comes into the field, the chosen one's does not.
+            OA_CHECK(label(pair.panel(), "GameName").empty());
+            pair.input({6, 0x196});
+            if (!row)
+                pair.input({6, 0x194});
             OA_CHECK(label(pair.panel(), "FileName") == "Fleet");
             OA_CHECK(label(pair.panel(), "Map") == (row ? "South" : "North"));
             OA_CHECK(label(pair.panel(), "Side") == (row ? "Aramon" : "Veruna"));
@@ -1494,8 +1538,11 @@ void installed_input(oa::AssetStore& store, const Widget& root, bool loading) {
         std::error_code ec;
         fs::rename(newer, original, ec);
         if (!ec) {
+            const auto other = folder / "other.tak";
+            test::write_bank(other, "Aramon", "South", "Abnar's Terrace.ota", 7);
+            fs::last_write_time(other, stamp + std::chrono::seconds(60));
             auto limited = open();
-            press(limited, 90, top + 10);
+            press(limited, 90, top + 28);
             OA_CHECK(label(limited.panel(), "GameName") == "A" + std::string(239, 'a'));
             limited.input({6, 13});
             OA_CHECK(accepted.size() == 1 && accepted.front().path == original);

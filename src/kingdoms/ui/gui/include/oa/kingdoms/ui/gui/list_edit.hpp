@@ -8,8 +8,10 @@
 #include "oa/kingdoms/ui/gui/window.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <iosfwd>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace oa::kingdoms::ui::gui {
@@ -191,13 +193,17 @@ struct LineModifiers {
 /// @param message key press in the toolkit's codes
 /// @param store owner of the control and its character bytes
 /// @param held the modifier keys held with it
+/// @param fits tells whether the control has room for a longer text; without it only the
+/// length limit counts
 /// @return true if the text was edited; false for movement, a key at the limit, a letter
 /// pressed with Control or a key `edits_line` refuses
+/// @quirk A character with no room is refused by itself: a narrower one after it may still fit.
 [[nodiscard]] bool edit_line_key(
     KingdomsSingleEdit& edit,
     const WindowMessage& message,
     const ToolkitStore& store,
-    LineModifiers held = {}
+    LineModifiers held = {},
+    const std::function<bool(const std::string& text)>& fits = {}
 );
 
 /// Draws a two-pixel caret centred in the edit when the text fits.

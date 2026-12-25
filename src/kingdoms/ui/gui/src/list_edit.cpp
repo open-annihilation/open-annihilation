@@ -65,7 +65,8 @@ bool edit_line_key(
     KingdomsSingleEdit& edit,
     const WindowMessage& message,
     const ToolkitStore& store,
-    LineModifiers held
+    LineModifiers held,
+    const std::function<bool(const std::string& text)>& fits
 ) {
     // The other keys are the screen's: the line has no window to pass them to.
     if (!edits_line(message.key))
@@ -78,6 +79,7 @@ bool edit_line_key(
     struct Input {
         LineAccess access;
         LineModifiers held;
+        const std::function<bool(const std::string& text)>& fits;
         bool changed{};
 
         /// The state of one key press, from a handler's context.
@@ -98,7 +100,7 @@ bool edit_line_key(
             finish_line(*line, line->text_length - 1, index);
             changed = true;
         }
-    } input{LineAccess(store, {}), held};
+    } input{LineAccess(store, {}), held, fits};
 
     DesktopRecords records{};
     records.store = store;
@@ -114,7 +116,14 @@ bool edit_line_key(
         auto& line = *state.line(slot);
         if (line.text_length >= line.length_limit)
             return;
-        auto* target = state.access.resolve<char>(line.text.characters) + line.caret;
+        auto* text = state.access.resolve<char>(line.text.characters);
+        if (state.fits) {
+            std::string longer(text, static_cast<size_t>(line.text_length));
+            longer.insert(static_cast<size_t>(line.caret), 1, static_cast<char>(key));
+            if (!state.fits(longer))
+                return;
+        }
+        auto* target = text + line.caret;
         std::memmove(target + 1, target, static_cast<size_t>(line.text_length - line.caret) + 1);
         *target = static_cast<char>(key);
         finish_line(line, line.text_length + 1, line.caret + 1);

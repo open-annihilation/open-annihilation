@@ -93,6 +93,7 @@ bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request)
 void drop_message(Runtime& runtime) {
     if (!runtime.requester || !runtime.behind_dialog)
         return;
+    const int32_t x = runtime.menu->pointer_x(), y = runtime.menu->pointer_y();
     // The message's menu goes first: it gives the focus back as it goes.
     runtime.menu = std::move(runtime.requester);
     runtime.composed = std::move(runtime.behind_dialog);
@@ -105,6 +106,9 @@ void drop_message(Runtime& runtime) {
     if (runtime.paused && runtime.paused->menu == runtime.menu) {
         const auto paused = std::move(runtime.paused);
         paused->restore(runtime);
+        // The pointer stays where the message was answered.
+        runtime.battle_x = x;
+        runtime.battle_y = y;
     }
 }
 

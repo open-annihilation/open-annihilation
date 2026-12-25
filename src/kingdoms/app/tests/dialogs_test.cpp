@@ -3057,18 +3057,16 @@ void sentences_stand_whole(const fs::path& folder) {
         reads("The list of games", line);
         OA_CHECK(changed_rows(list, *game.composed, line.children.front()) >= two_rows);
 
-        // A name that cannot be a file's.
+        // A name that cannot be a file's is told in a box, not in the help line.
         saves::SaveSession session;
         session.folder = scratch;
         session.accept = [](const saves::SaveRequest&) {};
         saves::Chooser chooser(*game.store, session, "SaveGame");
         for (const char letter : std::string_view("bad?\r"))
             chooser.input({6, letter});
-        OA_CHECK(chooser.notice() == "ENTER_VALID_FILENAME");
+        OA_CHECK(chooser.take_notice() == "ENTER_VALID_FILENAME");
         auto saving = chooser.panel();
-        OA_CHECK(words(saving, "HelpText") == languages::translate(&table, "ENTER_VALID_FILENAME"));
-        std::erase_if(saving.children, [](const Widget& w) { return w.name.text != "HelpText"; });
-        reads("The save box", saving);
+        OA_CHECK(words(saving, "HelpText").empty());
         languages::translation_table_free(&table);
     }
     fs::remove_all(scratch);

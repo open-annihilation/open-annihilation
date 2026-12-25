@@ -19,12 +19,14 @@ namespace bank = oa::data::save_bank;
 /// @param map displayed map label
 /// @param mission mission file to validate on load
 /// @param first low byte of the first radar sample
+/// @param last high byte of the last radar sample
 inline void write_bank(
     const std::filesystem::path& path,
     const char* side,
     const char* map,
     const char* mission,
-    uint8_t first
+    uint8_t first,
+    uint8_t last = 12
 ) {
     bank::Bank account{};
     OA_CHECK(bank::bank_reset(&account));
@@ -37,7 +39,7 @@ inline void write_bank(
     OA_CHECK(bank::bank_set_int(&account, "MaxUnits", 321));
     OA_CHECK(bank::bank_set_text(&account, "Campaign", "the iron plague.tdf"));
     OA_CHECK(!bank::bank_open_blob_name(&account, "Radar Image"));
-    uint8_t radar[] = {2, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    uint8_t radar[] = {2, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, last};
     radar[8] = first;
     OA_CHECK(bank::bank_blob_write(&account, radar, 20) == 20);
     bank::ByteImage image{};

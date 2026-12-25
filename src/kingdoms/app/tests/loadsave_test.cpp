@@ -14,6 +14,7 @@
 #include <SDL3/SDL.h>
 #endif
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -179,7 +180,10 @@ void room_requests(const fs::path& installed) {
     const auto game = session.folder / "Sea Fort.tak";
     std::ofstream(game) << "truncated";
     constexpr auto cancel = R"({"kind":"key_down","scancode":41,"keycode":27})";
-    OA_CHECK(visit(enter, "SAVED_GAME_CURRUPT") == room && received.empty());
+    // The game's box says so over the room, which goes on once it is answered.
+    const auto twice = std::string(enter) + "," + enter;
+    OA_CHECK(visit(enter, "Message box ok") != room && received.empty());
+    OA_CHECK(visit(twice, "SAVED_GAME_CURRUPT") == room && received.empty());
     test::write_bank(game, "Aramon", "Terrace", "Abnar's Terrace.ota", 1);
     oa::AssetStore assets(installed);
     assets.discover(oa::kingdoms_discovery_plan());
@@ -198,6 +202,38 @@ void room_requests(const fs::path& installed) {
         received.front().max_units == 321
     );
     fs::remove_all(home);
+}
+
+/// The first and last columns and rows of a part of a picture.
+struct Part {
+    int left{}, top{}, right{}, bottom{};
+
+    bool operator==(const Part&) const = default;
+};
+
+/// Returns the smallest part that holds every pixel two snapshots of 640x480 differ in.
+Part changed_part(const std::string& before, const std::string& after) {
+    constexpr int width = 640, height = 480, samples = 3;
+    constexpr size_t bytes = size_t{width} * height * samples;
+    OA_CHECK(before.size() == after.size() && before.size() > bytes);
+    if (before.size() != after.size() || before.size() <= bytes)
+        return {};
+    const size_t start = before.size() - bytes;
+    Part part{width, height, -1, -1};
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x) {
+            const size_t at =
+                start + (static_cast<size_t>(y) * width + static_cast<size_t>(x)) * samples;
+            if (before.compare(at, samples, after, at, samples) == 0)
+                continue;
+            part = {
+                std::min(part.left, x),
+                std::min(part.top, y),
+                std::max(part.right, x),
+                std::max(part.bottom, y)
+            };
+        }
+    return part;
 }
 
 void requests(const fs::path& installed) {
@@ -258,6 +294,18 @@ void requests(const fs::path& installed) {
     );
     OA_CHECK(received.empty() && output.find("OA screen savegame") != std::string::npos);
     OA_CHECK(output.find("OA screen loadgame") == std::string::npos);
+    // Save without a name says so in the game's box, over the dialog. The name takes the
+    // letters typed after it.
+    constexpr std::string_view enter = R"({"kind":"key_down","scancode":40,"keycode":13})";
+    constexpr std::string_view letter = R"({"kind":"key_down","scancode":9,"keycode":102})";
+    const auto unnamed = play(442, "");
+    const auto told = play(442, enter);
+    OA_CHECK(output.find("YOU_MUST_ENTER_A_GAME_NAME\nMessage box ok") != std::string::npos);
+    OA_CHECK(received.empty() && told != unnamed);
+    const auto answered = std::string(enter) + "," + std::string(enter);
+    OA_CHECK(play(442, answered) == unnamed && received.empty());
+    const auto named = play(442, answered + "," + std::string(letter));
+    OA_CHECK(received.empty() && named == play(442, letter) && named != unnamed);
     const auto saved = play(
         442,
         R"({"kind":"key_down","scancode":9,"keycode":102},{"kind":"key_down","scancode":40,"keycode":13})"
@@ -277,6 +325,12 @@ void requests(const fs::path& installed) {
     test::write_bank(first, "Aramon", "Terrace", "Abnar's Terrace.ota", 255);
     const auto south = play(358, "");
     OA_CHECK(received.empty() && north != south);
+    // The map's control is 127 by 127 at 377,133. The original leaves its last column and
+    // row to the dialog's picture, and steps over the map in whole 65536ths of a sample:
+    // the second of two columns begins at the 65th pixel, the third of three rows at the 86th.
+    test::write_bank(first, "Aramon", "Terrace", "Abnar's Terrace.ota", 255, 0x7c);
+    OA_CHECK((changed_part(south, play(358, "")) == Part{441, 218, 502, 258}));
+    test::write_bank(first, "Aramon", "Terrace", "Abnar's Terrace.ota", 255);
     const auto moved = play(358, R"({"kind":"pointer_move","x":181,"y":139})");
     OA_CHECK(received.empty() && moved != south);
     // The right button presses Delete as the left one does. It chooses no row of the list.
@@ -322,9 +376,12 @@ void requests(const fs::path& installed) {
     OA_CHECK(received.empty() && corrupt != loaded && corrupt != south);
     (void)play(
         358,
-        R"({"kind":"key_down","scancode":40,"keycode":13},{"kind":"pointer_move","x":442,"y":139},{"kind":"button_down"},{"kind":"button_up"})"
+        answered +
+            R"(,{"kind":"pointer_move","x":442,"y":139},{"kind":"button_down"},{"kind":"button_up"})"
     );
-    OA_CHECK(received.empty() && output.find("SAVED_GAME_CURRUPT") != std::string::npos);
+    OA_CHECK(
+        received.empty() && output.find("SAVED_GAME_CURRUPT\nMessage box ok") != std::string::npos
+    );
     OA_CHECK(output.find("OA screen savegame") == std::string::npos);
 #ifdef __linux__
     // The Linux preview resolves its default save directory under HOME.

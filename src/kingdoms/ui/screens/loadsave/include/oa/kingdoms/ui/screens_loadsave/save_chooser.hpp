@@ -43,6 +43,10 @@ struct SaveSession {
     /// its battlefield; zero by zero opens it in the middle of the menus' screen.
     int32_t battle_width{};
     int32_t battle_height{};
+    /// Measures a text in pixels in the font of the name's control. Without it the name is
+    /// held to its length alone.
+    std::function<int32_t(const formats::gui::Widget& control, const std::string& text)>
+        text_width{};
 };
 
 /// One installed dialog. A match owner consumes the requested path on acceptance.
@@ -71,8 +75,10 @@ class Chooser {
 
     /// Returns the action, or none while the dialog is open.
     [[nodiscard]] Action action() const;
-    /// Returns the current notice, empty without one.
-    [[nodiscard]] const std::string& notice() const;
+    /// Takes what the last input or the opening has to tell the player in a message box. The
+    /// dialog may still be open: a name it refuses can be typed anew once the box is answered.
+    /// @return the text or its label in the game's text file, empty without one
+    [[nodiscard]] std::string take_notice();
     /// Returns the current 16-bit radar preview, empty between missions.
     [[nodiscard]] std::span<const uint16_t> radar() const;
     /// Returns the row length in samples for the preview.

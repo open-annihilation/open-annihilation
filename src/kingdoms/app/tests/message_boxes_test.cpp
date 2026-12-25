@@ -359,6 +359,74 @@ void network_boxes(Play& play) {
     }
 }
 
+/// Save's name: it takes the letters its line has room for, as many as the original does. Save
+/// without a name, or with one no file can have, says so in a box over the dialog, which goes
+/// on and takes letters once the box is answered.
+void save_name(Play& play) {
+    auto& run = play.run;
+    OA_CHECK(run.chooser != nullptr);
+    if (!run.chooser)
+        return;
+    const auto name = [&] {
+        auto shown = run.chooser->panel();
+        const auto* line = ui::gui::panel::find(shown, "GameName");
+        return line ? line->edit_text.text : std::string("no line");
+    };
+    const auto type = [&](std::string_view letters) {
+        for (const char letter : letters)
+            play.key(letter);
+    };
+    // What the original's line held after the same letters.
+    const std::pair<std::string, std::string> typed[]{
+        {std::string(45, 'a'), std::string(31, 'a')},
+        {std::string(80, 'i'), std::string(47, 'i')},
+        {std::string(40, 'w'), std::string(18, 'w')},
+        {"abcdefghijklmnopqrstuvwxyzabcdefghijkl", "abcdefghijklmnopqrstuvwxyzabi"},
+    };
+    for (const auto& [letters, held] : typed) {
+        type(letters);
+        if (name() != held)
+            std::cerr << letters << " became " << name() << '\n';
+        OA_CHECK(name() == held);
+        type(std::string(letters.size(), '\b'));
+        OA_CHECK(name().empty());
+    }
+    const auto refused = [&](const char* sentence, int answer) {
+        play.key(menu_keys::enter);
+        play.steps(2);
+        OA_CHECK(run.requester != nullptr && run.chooser != nullptr);
+        if (!run.requester)
+            return;
+        play.reads("The save box's refusal", run.message_box.root, play.wording(sentence));
+        play.key(answer);
+        play.steps(2);
+        OA_CHECK(!run.requester && run.showing_battle && run.chooser != nullptr);
+    };
+    refused("YOU_MUST_ENTER_A_GAME_NAME", menu_keys::enter);
+    // The pointer stays where the box's own button was pressed.
+    play.key(menu_keys::enter);
+    if (run.requester) {
+        const auto* button = ui::gui::panel::find(run.message_box.root, "Ok");
+        OA_CHECK(button != nullptr);
+        if (button) {
+            const int x = button->x + button->width / 2, y = button->y + button->height / 2;
+            play.click(x, y);
+            play.steps(2);
+            OA_CHECK(!run.requester && run.showing_battle && run.chooser != nullptr);
+            OA_CHECK(run.battle_x == x && run.battle_y == y);
+        }
+    }
+    type("fleet");
+    OA_CHECK(name() == "fleet");
+    type("?");
+    refused("ENTER_VALID_FILENAME", menu_keys::escape);
+    type("x");
+    OA_CHECK(name() == "fleet?x");
+    play.key(menu_keys::escape);
+    play.steps(2);
+    OA_CHECK(!run.chooser && run.showing_battle);
+}
+
 /// A battle's own boxes: a notice over the battlefield, the pointer's question in the battle's
 /// options, and the question before the game ends.
 void battle_boxes(Play& play) {
@@ -408,6 +476,13 @@ void battle_boxes(Play& play) {
     play.key(menu_keys::f1);
     let_go(menu_keys::f1);
     play.steps(2);
+    press(menus::Destination::pause, "SaveGame");
+    save_name(play);
+    if (!battle_menu_open(*run.battle)) {
+        play.key(menu_keys::f1);
+        let_go(menu_keys::f1);
+        play.steps(2);
+    }
     press(menus::Destination::pause, "Exit");
     press(menus::Destination::exit, "ExitToWindows");
     OA_CHECK(run.dialog == Destination::confirm_exit);

@@ -11,7 +11,9 @@ Link `oa-kingdoms-ui-screens-loadsave` and include
 `oa/kingdoms/ui/screens_loadsave/save_chooser.hpp`. Construct one `Chooser` with the mounted
 archives, a `SaveSession` and the activated button name. Pass desktop
 messages to `input`. Use `panel` and `radar` to draw the visible controls.
-Read `action` and `notice` before dropping the dialog.
+Read `action` and `take_notice` after each message. A notice is for the
+game's own message box: over the dialog while it is still open, else over
+the screen or battle behind it.
 
 The application can borrow a session via `Launch::saves` for the duration
 of `run`. Supply the resolved player directory, mission mode, player name
@@ -34,13 +36,24 @@ The chooser binds `MenuHooks::choose_save` and `MenuHooks::fill_names` to
 `save_open_saved_games_list` and `fill_saved_game_list` in
 `oa/kingdoms/ui/screens_loadsave.hpp`. The [battle menus](../../ingame-menus/README.md)
 read the summary and radar and handle selection, deletion, validation and
-acceptance. A single click updates the preview and fills the edit on Save.
-The rows stay in place when clicked. Pressing the scroll track moves the
+acceptance. Choosing another saved game updates the preview and fills the
+edit on Save. A press on the chosen one leaves the edit as it is, and the
+edit keeps the keys. The rows stay in place when clicked. Pressing the scroll track moves the
 list one row toward the pointer. Dragging the thumb scrolls to either end.
 The mouse wheel leaves the list alone.
-A double click on Load opens the selected bank. A damaged file can return
-the player to the main menu. The preview checks skirmish map names. A live
+A double click on Load opens the selected bank. A file that is damaged, or
+belongs to another kind of battle, is told in the game's box: "The saved
+game file is corrupted." The battle that was showing goes on; the preview
+returns to the main menu. The preview checks skirmish map names. A live
 campaign still needs its mission and profile services.
+
+The edit takes the letters its control has room for, measured with
+`SaveSession::text_width`, as many as the original takes. A narrow letter
+can still fit where a wide one did not. Save without a name, or with one no
+file can have, says so in a box, and the edit takes letters after it.
+
+The saved map covers its control without the last column and row, which show
+the dialog's picture, as in the original.
 
 Files appear newest first. Both screens hide campaign progress files.
 Each row uses the installed group and label, with the extension hidden.
@@ -58,7 +71,11 @@ Deleting the very last file leaves the empty list open.
 - `kingdoms-ui-screens-loadsave-data` checks the two installed trees and
   drives their controls with a temporary directory of thirty saved games.
 - `kingdoms-app-loadsave` checks desktop input, SDL click counts, activation,
-  radar drawing and the profile receiver.
+  the map's place, the box over a nameless Save and the profile receiver.
+- `kingdoms-app-message-boxes-data` types the original's recorded names into
+  the edit and reads both refusals of a name in a battle.
+- `kingdoms-app-resume-match-data` loads a mission's saved game from a
+  skirmish, whose battle goes on.
 - `native-kingdoms-loadsave` runs the Linux game headless with a separate
   home for each journey. It opens both dialogs through the F2 menu,
   compares their snapshots and checks acceptance and a corrupt load.
