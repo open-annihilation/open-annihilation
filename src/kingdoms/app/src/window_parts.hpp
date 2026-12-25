@@ -52,7 +52,7 @@ struct Window::Parts {
     std::optional<oa::ui::kit::Point> pointer_at{};
     /// SDL subsystems opened by this window, including those shared with the shell.
     SDL_InitFlags subsystems{};
-    /// True from open() until SDL_Quit() finishes the session this window started.
+    /// True from open() until quit_sdl() finishes the session this window started.
     bool sdl_started{};
     bool uploaded{};
     /// Where each frame shown is copied to; null for nowhere.

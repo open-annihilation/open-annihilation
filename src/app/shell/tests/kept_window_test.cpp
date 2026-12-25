@@ -3,8 +3,9 @@
 
 // The window kept from one part of the program to the next, on SDL's dummy
 // video driver: the same window opens again with the picture of the wait on
-// it, a press meant for the part that ended is dropped, a close is not, and a
-// window nobody asked to keep, or that cannot be used, closes.
+// it, a press meant for the part that ended is dropped, a close is not, the
+// next part is told where the pointer is, and a window nobody asked to keep, or
+// that cannot be used, closes.
 #include "oa/app/shell/game_window.hpp"
 #include "oa/app/shell/kept_window.hpp"
 
@@ -13,6 +14,8 @@
 #include <SDL3/SDL.h>
 
 #include <string>
+#include <tuple>
+#include <vector>
 
 namespace {
 
@@ -121,6 +124,53 @@ void presses_for_the_part_that_ended_are_dropped() {
     end_part(game);
 }
 
+/// Reads the events waiting for a part.
+///
+/// @param part the part's window
+/// @return its pointer events, in the order they came
+std::vector<SDL_Event> pointer_events(app::GameWindow& part) {
+    std::vector<SDL_Event> read;
+    SDL_Event event{};
+    app::InputEvent input;
+    while (part.poll(event, input, 0))
+        if (event.type >= SDL_EVENT_MOUSE_MOTION && event.type <= SDL_EVENT_MOUSE_WHEEL)
+            read.push_back(event);
+    return read;
+}
+
+void the_next_part_is_told_where_the_pointer_is() {
+    app::GameWindow setup;
+    open_part(setup, "setup");
+    // The dummy driver has the pointer over a window it shows.
+    OA_CHECK(SDL_GetMouseFocus() == setup.window());
+    SDL_WarpMouseInWindow(setup.window(), 123, 45);
+    app::keep_window({});
+    end_part(setup);
+
+    app::GameWindow game;
+    open_part(game, "game");
+    OA_CHECK(game.took_over());
+    // The hand rests, so nothing says where the pointer is until it is asked.
+    OA_CHECK(pointer_events(game).empty());
+    game.tell_pointer();
+    const auto told = pointer_events(game);
+    OA_CHECK(told.size() == 1);
+    if (!told.empty()) {
+        const SDL_Event& first = told.front();
+        OA_CHECK(first.type == SDL_EVENT_MOUSE_MOTION);
+        OA_CHECK(first.motion.windowID == SDL_GetWindowID(game.window()));
+        OA_CHECK(first.motion.x == 123 && first.motion.y == 45);
+    }
+
+    // The pointer is over no window once this one is hidden.
+    OA_CHECK(SDL_HideWindow(game.window()));
+    OA_CHECK(SDL_GetMouseFocus() == nullptr);
+    std::ignore = pointer_events(game);
+    game.tell_pointer();
+    OA_CHECK(pointer_events(game).empty());
+    end_part(game);
+}
+
 void a_window_nobody_keeps_closes() {
     app::GameWindow setup;
     open_part(setup, "setup");
@@ -157,6 +207,7 @@ void a_window_that_must_start_hidden_is_a_new_one() {
 int main() {
     the_next_part_takes_the_window_over();
     presses_for_the_part_that_ended_are_dropped();
+    the_next_part_is_told_where_the_pointer_is();
     a_window_nobody_keeps_closes();
     a_window_that_must_start_hidden_is_a_new_one();
     return oa::test::check_exit_status();

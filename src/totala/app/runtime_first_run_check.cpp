@@ -379,6 +379,21 @@ void Runtime::check_first_run() {
         return std::nullopt;
     };
 
+    // The first picture the window is given is the setup's: the menu under it
+    // does not show for a moment before.
+    {
+        renderer::Surface presented;
+        capture_frame_ = &presented;
+        const auto deadline = std::chrono::steady_clock::now() + kWait;
+        while (presented.rgb.empty()) {
+            require(!deadline_passed(deadline), "the setup did not show");
+            pump();
+        }
+        capture_frame_ = nullptr;
+        require(setup() != nullptr, "the main menu shows before the setup");
+        std::cout << "first-run check: the setup is the first picture" << std::endl;
+    }
+
     {
         const auto deadline = std::chrono::steady_clock::now() + kWait;
         content_service().refresh(content::RefreshReason::check_now, kRegistry);

@@ -115,8 +115,8 @@ picker_place(const std::filesystem::path& folder, const PickerPlaces& places);
 
 /// Writes the line the running choice check reads.
 ///
-/// Quiet skips the line. Otherwise the line is the screen, each control's id and size, a caption that is not Play, and each card's
-/// state.
+/// Quiet skips the line. Otherwise the line is the screen, each control's id
+/// and size, a caption that is not Play, and each card's state.
 ///
 /// @param out where the line is written
 /// @param screen the open picker

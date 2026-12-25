@@ -65,8 +65,10 @@ The setup, Choose a game and each game share one window on the screen
 The part that ends calls `keep_window`, if it likes with a picture for the
 wait. `GameWindow::close` then leaves the window open and the next
 `GameWindow::open` takes it over. So a game ends SDL with `quit_sdl`, never
-with `SDL_Quit`, calls `redraw_wait` while it loads, and presents its first own
-frame when its first screen is ready.
+with `SDL_Quit`. It names what it still holds of SDL: the video, or nothing when
+it gave its own subsystems back first, as Kingdoms does because another part may
+still use some. It calls `redraw_wait` while it loads, and presents its first
+own frame when its first screen is ready.
 
 A game that shows a frame it drew itself uploads it to a `TiledTexture` and
 hands it to `draw_presented_frame` (`Session::present`).

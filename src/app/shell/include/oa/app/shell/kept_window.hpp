@@ -63,6 +63,9 @@ void drop_parked_window() noexcept;
 
 /// Ends SDL as SDL_Quit does, except that a parked window's video stays up.
 /// The sound, the pads and the hints start afresh for the next part either way.
-void quit_sdl() noexcept;
+///
+/// @param held what the part that ends still holds of SDL once its sound and
+///        its pads are gone; 0 when it gave everything back itself
+void quit_sdl(SDL_InitFlags held = SDL_INIT_VIDEO) noexcept;
 
 } // namespace oa::app

@@ -104,7 +104,7 @@ void drop_parked_window() noexcept {
         SDL_Quit();
 }
 
-void quit_sdl() noexcept {
+void quit_sdl(SDL_InitFlags held) noexcept {
     if (!window_parked()) {
         SDL_Quit();
         return;
@@ -123,7 +123,8 @@ void quit_sdl() noexcept {
         while (SDL_WasInit(subsystem) != 0)
             SDL_QuitSubSystem(subsystem);
     // The hold the part that ends took as it started; the window has its own.
-    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    if (held != 0)
+        SDL_QuitSubSystem(held);
     SDL_ResetHints();
 }
 

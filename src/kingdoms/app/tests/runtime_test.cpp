@@ -28,6 +28,7 @@
 #include "oa/platform/preferences.hpp"
 #ifdef OA_KINGDOMS_TEST_WINDOW
 #include "oa/app/shell/hardware_cursor.hpp"
+#include "oa/app/shell/kept_window.hpp"
 #include "oa/app/shell/settings_folder.hpp"
 #include "oa/app/shell/user_folder.hpp"
 #endif
@@ -2864,6 +2865,65 @@ void settings_reach_the_running_game() {
     game.shutdown(&run);
     game_switch::set_switch_hooks({});
 }
+
+/// The first picture the window is given is the welcome's: the menu under it
+/// does not show for a moment before.
+void the_welcome_is_the_first_picture() {
+    namespace app = oa::kingdoms::app;
+    const TemporaryDirectory scratch("oa-kingdoms-first-picture");
+    app::Launch launch;
+    launch.first_run = true;
+    app::Runtime run;
+    run.folder = oa::test::require_kingdoms_game_directory("The welcome's first picture");
+    run.skip_intro = true;
+    run.frame_limit = 1000;
+    run.preferences_file = scratch.path() / "preferences.conf";
+    run.launch = &launch;
+    run.tour.facts = app::runtime_calls::tour_facts(launch);
+    auto game = run.game_hooks();
+    if (!game.create(&run)) {
+        OA_CHECK(false);
+        return;
+    }
+    oa::ui::frontend_renderer::Surface presented;
+    OA_CHECK(run.window->start_copying(&presented));
+    for (int frame = 0; frame < 10 && presented.rgb.empty(); ++frame) {
+        OA_CHECK(game.receive_input(&run));
+        OA_CHECK(game.step(&run));
+        game.produce_frame(&run);
+    }
+    run.window->stop_copying(&presented);
+    OA_CHECK(!presented.rgb.empty());
+    OA_CHECK(run.oa_screens->tour_step() == oa::ui::first_run::Step::language);
+    game.shutdown(&run);
+}
+
+/// The window ends SDL for the next part of the program even while it stays on
+/// the screen, but leaves alone what someone else still uses.
+void a_kept_window_leaves_sdl_fresh() {
+    constexpr const char* hint = SDL_HINT_MOUSE_DOUBLE_CLICK_TIME;
+    const auto close_kept = [] {
+        oa::kingdoms::app::Window window;
+        window.open("kept", 64, 48);
+        OA_CHECK(SDL_SetHint(hint, "321"));
+        oa::app::keep_window({});
+        window.close();
+        OA_CHECK(oa::app::window_parked());
+        OA_CHECK(SDL_WasInit(SDL_INIT_VIDEO) == SDL_INIT_VIDEO);
+    };
+    close_kept();
+    OA_CHECK(SDL_GetHint(hint) == nullptr);
+    OA_CHECK(SDL_WasInit(SDL_INIT_GAMEPAD) == 0);
+    oa::app::drop_parked_window();
+    OA_CHECK(SDL_WasInit(0) == 0);
+
+    OA_CHECK(SDL_InitSubSystem(SDL_INIT_GAMEPAD));
+    close_kept();
+    OA_CHECK(SDL_GetHint(hint) != nullptr);
+    OA_CHECK(SDL_WasInit(SDL_INIT_GAMEPAD) == SDL_INIT_GAMEPAD);
+    oa::app::drop_parked_window();
+    SDL_Quit();
+}
 #endif
 
 /// Requires `line` in the launch's standard output.
@@ -3747,12 +3807,14 @@ int main(int argc, char** argv) {
         saved_names_open_the_host_room();
 #ifdef OA_KINGDOMS_TEST_WINDOW
         settings_reach_the_running_game();
+        the_welcome_is_the_first_picture();
 #endif
         return oa::test::check_exit_status();
     }
     edition_selection();
 #ifdef OA_KINGDOMS_TEST_WINDOW
     a_watched_start_shows_the_tour();
+    a_kept_window_leaves_sdl_fresh();
 #endif
     terrain_failures();
     std::string out;

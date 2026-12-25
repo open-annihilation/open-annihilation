@@ -15,6 +15,7 @@
 #include "oa/app/shell/full_screen.hpp"
 #include "oa/app/shell/game_window.hpp"
 #include "oa/app/shell/graphics_report.hpp"
+#include "oa/app/shell/kept_window.hpp"
 #include "oa/app/shell/render_host.hpp"
 #include "oa/app/shell/render_policy.hpp"
 #include "oa/app/shell/user_folder.hpp"
@@ -1051,15 +1052,17 @@ void Window::close() noexcept {
     parts.game.close();
     parts.window = nullptr;
     // A switch may leave another owner of SDL's subsystems (for instance
-    // audio while the runtime still tears down). Release our references and
-    // finish SDL once nothing is left initialised.
+    // audio while the runtime still tears down). Release our references first.
     if (parts.subsystems) {
         SDL_QuitSubSystem(parts.subsystems);
         parts.subsystems = 0;
     }
-    if (parts.sdl_started && !SDL_WasInit(0)) {
+    // Finish SDL once nothing is left initialised but the video of a window
+    // kept for the next part, whose hold on it is its own.
+    const SDL_InitFlags kept = oa::app::window_parked() ? SDL_INIT_VIDEO | SDL_INIT_EVENTS : 0;
+    if (parts.sdl_started && (SDL_WasInit(0) & ~kept) == 0) {
         oa::audio::settle_sound_output();
-        SDL_Quit();
+        oa::app::quit_sdl(0);
         parts.sdl_started = false;
     }
 }
