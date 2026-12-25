@@ -880,6 +880,16 @@ entries:
       work-multiplier: {type: int, min: 1, max: 64, unit: x work, baseline: 1, default: 4, adjustable: fixed, scope: sim}
     presets:
       baseline: {skip-under-construction: false, cadence: every-8-ticks, work-multiplier: 1}
+  repair.heal-per-second:
+    kind: hack
+    title: Self-Repair by Hit Points
+    implemented: true
+    area: repair
+    summary: "HealTime is the hit points a unit regenerates each second, for no energy, with the fraction carried from tick to tick; units under construction do not regenerate. Takes the place of the HealTime repair step."
+    ownership: owner-only
+    scope: sim
+    params:
+      scaled-by-armour: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
   veterancy.model:
     kind: hack
     title: Veterancy Model

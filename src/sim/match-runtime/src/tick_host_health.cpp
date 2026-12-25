@@ -61,6 +61,32 @@ void Match::keep_repair_remainders() {
         fault_.note("repair remainders do not fit the rule state");
 }
 
+void Match::keep_self_heal_remainders() {
+    if (!input_.rules.repair.heal_per_second.enabled)
+        return;
+    self_heal_remainder_count_ = slots_.size();
+    self_heal_remainders_ = std::make_unique<uint32_t[]>(self_heal_remainder_count_);
+    const RuleStateTable table{
+        "self-heal-remainders",
+        this,
+        [](void* context) -> std::span<const uint8_t> {
+            const auto kept = static_cast<Match*>(context)->self_heal_remainders();
+            return {reinterpret_cast<const uint8_t*>(kept.data()), kept.size_bytes()};
+        },
+        [](void* context, std::span<const uint8_t> bytes) {
+            const auto kept = static_cast<Match*>(context)->self_heal_remainders();
+            if (bytes.size() != kept.size_bytes())
+                return false;
+            std::memcpy(kept.data(), bytes.data(), bytes.size());
+            for (auto& remainder : kept)
+                remainder %= static_cast<uint32_t>(sim::unit_health::self_heal_parts);
+            return true;
+        }
+    };
+    if (!add_rule_state(rule_state_, table))
+        fault_.note("self-heal remainders do not fit the rule state");
+}
+
 sim::unit_spawn::Slot& TickHost::HealthHost::slot(const sim::unit_health::Unit& u) {
     return match_.world().slots[u.identity];
 }
@@ -318,6 +344,23 @@ void TickHost::regenerate_health(oa::Unit& record) {
     };
     projected.type_index = s.record.type_index;
     HealthHost host(match, s.unit_index);
+    if (const auto& rule = match.rules().repair.heal_per_second; rule.enabled) {
+        constexpr uint32_t whole_scale = 1U << 16;
+        auto& remainder = match.self_heal_remainders()[s.unit_index];
+        const auto heal = sim::unit_health::self_heal_step(
+            match_unit_def(match, s.record).heal_time,
+            rule.scaled_by_armour ? definition.damage_modifier_fixed : whole_scale,
+            remainder
+        );
+        if (heal > 0)
+            (void)sim::unit_health::submit_damage(
+                &projected, projected, heal, sim::unit_health::healing_damage_kind, host
+            );
+        u.health = projected.health;
+        if (static_cast<int32_t>(u.health) >= static_cast<int32_t>(u.type->maximum_health))
+            remainder = 0;
+        return;
+    }
     const auto rate = sim::simulation_state::self_heal_rate(
         match.rules().repair.healtime_self_heal, match_unit_def(match, s.record).heal_time
     );

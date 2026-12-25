@@ -36,6 +36,43 @@ void fly_to(Fixture& f, sim::unit_spawn::Slot& unit, int32_t x, int32_t y, int32
     f.match->place_unit_at(unit.unit_index, fx(x), fx(y), fx(z), airborne);
 }
 
+/// Heal time 60 is 2 points a tick at full scale and half of one through a
+/// damage modifier of 0.25, whatever the build time, for no energy.
+void regeneration_in_hit_points_a_second() {
+    for (const bool scaled : {false, true}) {
+        Options options;
+        options.rules.repair.heal_per_second.enabled = true;
+        options.rules.repair.heal_per_second.scaled_by_armour = scaled;
+        Fixture f(options);
+        f.def.build_time = 100000;
+        f.def.build_cost_energy = 1000;
+        f.def.damage_modifier_fixed = 0x4000;
+        f.types[1].simulation.heal_time = 60;
+        f.match->reload_unit_defs();
+        auto& unit = f.spawn(0, 64, 64);
+        unit.unit->health = 500;
+        f.run(30);
+        CHECK(unit.unit->health == (scaled ? 515 : 560));
+        CHECK(unit.record.economy.energy.requested == 0.0F);
+        // Nothing while it is under construction, and never past the maximum.
+        unit.record.build_remaining = 0.5F;
+        const auto held = unit.unit->health;
+        f.run(30);
+        CHECK(unit.unit->health == held);
+        unit.record.build_remaining = 0.0F;
+        unit.unit->health = 999;
+        f.run(30);
+        CHECK(unit.unit->health == 1000);
+        CHECK(f.match->self_heal_remainders()[unit.unit_index] == 0);
+        const auto* table = runtime::find_rule_state(f.match->rule_state(), "self-heal-remainders");
+        CHECK(table != nullptr && table->digest);
+    }
+    Fixture plain;
+    CHECK(plain.match->self_heal_remainders().empty());
+    CHECK(plain.match->rule_state().count == 0);
+    std::cout << "regeneration in hit points a second passed\n";
+}
+
 /// Returns a shot of player 0 at a point, standing still.
 ///
 /// @param f the fixture
@@ -213,6 +250,7 @@ void patrol_shares_are_each_players() {
 
 int main() {
     try {
+        regeneration_in_hit_points_a_second();
         aircraft_past_the_edge_are_hit();
         aircraft_past_the_edge_are_seen();
         a_blast_reaches_stacked_aircraft();

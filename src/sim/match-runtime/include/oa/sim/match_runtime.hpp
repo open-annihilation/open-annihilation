@@ -3184,6 +3184,15 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         return {repair_remainders_.get(), repair_remainder_count_};
     }
 
+    /// Returns what each unit slot carries of a hit point it regenerates under
+    /// repair.heal-per-second, in unit_health::self_heal_parts, indexed by unit
+    /// index.
+    ///
+    /// @return the table; empty while the rule is off
+    [[nodiscard]] std::span<uint32_t> self_heal_remainders() noexcept {
+        return {self_heal_remainders_.get(), self_heal_remainder_count_};
+    }
+
     /// Returns the share of storage below which a player's patrolling builders
     /// reclaim a resource: 20% in 3.1c, or the player's own under
     /// orders.patrol-reclaim-thresholds.
@@ -4086,6 +4095,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// entry per unit slot, and adds them to the rule state as
     /// "repair-remainders"; under any other rate it allocates and adds nothing.
     void keep_repair_remainders();
+    /// Allocates what each unit slot carries of a regenerated hit point under
+    /// repair.heal-per-second and adds it to the rule state as
+    /// "self-heal-remainders"; with the rule off it allocates and adds nothing.
+    void keep_self_heal_remainders();
     /// Sizes and adds orders.build-site-kickout's table when the rule moves
     /// units (tick_missions_kickout.cpp).
     void keep_build_site_kickout();
@@ -4137,6 +4150,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // The heal remainders of repair.rate exact-remainder (repair_remainders).
     std::unique_ptr<sim::unit_health::RepairRemainders[]> repair_remainders_;
     size_t repair_remainder_count_{};
+    // The parts of a hit point of repair.heal-per-second (self_heal_remainders).
+    std::unique_ptr<uint32_t[]> self_heal_remainders_;
+    size_t self_heal_remainder_count_{};
     // weapons.stacked-aircraft-damage: the last blast that reached each unit
     // slot, the blasts so far, and the aircraft over the map this tick.
     std::unique_ptr<uint32_t[]> blast_marks_;

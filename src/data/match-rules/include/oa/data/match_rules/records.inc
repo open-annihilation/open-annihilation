@@ -544,10 +544,22 @@ struct RepairHealtimeSelfHeal {
     bool operator==(const RepairHealtimeSelfHeal&) const = default;
 };
 
+/// repair.heal-per-second: HealTime is the hit points a unit regenerates each second, for no
+/// energy, with the fraction carried from tick to tick; units under construction do not regenerate.
+/// Takes the place of the HealTime repair step.
+struct RepairHealPerSecond {
+    bool enabled{}; ///< the profile turns the hack on
+    /// scaled-by-armour; 3.1c: false
+    bool scaled_by_armour{false};
+    /// Compares every field.
+    bool operator==(const RepairHealPerSecond&) const = default;
+};
+
 /// The rules of every hack in area repair.
 struct RepairRules {
     RepairRate rate{};
     RepairHealtimeSelfHeal healtime_self_heal{};
+    RepairHealPerSecond heal_per_second{};
     /// Compares every field.
     bool operator==(const RepairRules&) const = default;
 };

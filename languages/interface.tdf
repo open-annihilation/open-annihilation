@@ -31750,6 +31750,14 @@
 	it=Brain Lab non è potuto partire: {reason};
 	}
 
+[Self-Repair by Hit Points]
+	{
+	de=Selbstreparatur nach Trefferpunkten;
+	fr=Autoréparation en points de vie;
+	es=Autorreparación por puntos de vida;
+	it=Autoriparazione a punti vita;
+	}
+
 [Stacked Aircraft Damage]
 	{
 	de=Schaden an gestapelten Flugzeugen;

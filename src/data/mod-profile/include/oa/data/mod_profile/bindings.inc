@@ -98,6 +98,8 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("repair.healtime-self-heal", "skip-under-construction", profile.rules.repair.healtime_self_heal.skip_under_construction);
     visitor.parameter("repair.healtime-self-heal", "cadence", profile.rules.repair.healtime_self_heal.cadence);
     visitor.parameter("repair.healtime-self-heal", "work-multiplier", profile.rules.repair.healtime_self_heal.work_multiplier);
+    visitor.hack("repair.heal-per-second", profile.rules.repair.heal_per_second.enabled);
+    visitor.parameter("repair.heal-per-second", "scaled-by-armour", profile.rules.repair.heal_per_second.scaled_by_armour);
     visitor.hack("veterancy.model", profile.rules.veterancy.model.enabled);
     visitor.parameter("veterancy.model", "level-source", profile.rules.veterancy.model.level_source);
     visitor.parameter("veterancy.model", "default-thresholds", profile.rules.veterancy.model.default_thresholds);

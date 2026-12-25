@@ -825,6 +825,8 @@ void Match::teardown_dead_unit(
         spawn_corpse(slot, outcome.wreck_level, death != DeathKind::dismissed);
     }
     bridge_->runtime(slot).instance.reset();
+    if (self_heal_remainders_)
+        self_heal_remainders_[slot.unit_index] = 0;
     unit.object_present = false;
     unit.script_present = false;
     unit.flags = (unit.flags & ~live_unit_flag & ~death_pending_flag) & ~death_clear_mask;

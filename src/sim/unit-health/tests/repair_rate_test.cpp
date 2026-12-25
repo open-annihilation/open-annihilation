@@ -231,6 +231,24 @@ void exact_remainder_keeps_two_targets() {
     OA_CHECK(table[7].targets[0].target == 8 && table[7].targets[0].remainder == 100);
     std::cout << "exact remainder keeps two targets passed\n";
 }
+
+/// repair.heal-per-second carries what is left of a point from tick to tick.
+void self_heal_steps_carry_the_rest() {
+    constexpr uint32_t whole = 0x10000;
+    const auto healed = [](int16_t heal_time, uint32_t scale, int ticks) {
+        uint32_t remainder = 0;
+        int32_t total = 0;
+        for (int i = 0; i < ticks; ++i)
+            total += self_heal_step(heal_time, scale, remainder);
+        OA_CHECK(remainder < self_heal_parts);
+        return total;
+    };
+    OA_CHECK(healed(1, whole, 29) == 0 && healed(1, whole, 30) == 1);
+    OA_CHECK(healed(100, whole, 30) == 100 && healed(100, whole, 1) == 3);
+    OA_CHECK(healed(106, 0x20c4, 1800) == 814); // 106 x 0.128 a second for a minute
+    OA_CHECK(healed(0, whole, 30) == 0 && healed(-5, whole, 30) == 0);
+    std::cout << "self heal steps carry the rest passed\n";
+}
 } // namespace
 
 int main() {
@@ -240,5 +258,6 @@ int main() {
     exact_remainder_edges();
     exact_remainder_without_a_table();
     exact_remainder_keeps_two_targets();
+    self_heal_steps_carry_the_rest();
     return oa::test::check_exit_status();
 }

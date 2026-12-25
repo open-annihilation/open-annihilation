@@ -373,6 +373,13 @@ bool self_heal_due(
     return (tick & base_cadence_mask) == 0;
 }
 
+bool heal_per_second_due(
+    int16_t heal_time, int16_t health, uint32_t maximum_health, float build_remaining
+) noexcept {
+    return heal_time > 0 && health > 0 && static_cast<uint32_t>(health) < maximum_health &&
+           std::bit_cast<uint32_t>(build_remaining) == 0;
+}
+
 float self_heal_rate(
     const data::match_rules::RepairHealtimeSelfHeal& rule, int16_t heal_time
 ) noexcept {
@@ -425,14 +432,19 @@ StepFault update_unit(oa::World& w, OrderQueue& q, oa::Unit& u, Host& h) {
         def = type(w, u);
         if (!def)
             return StepFault::untyped_unit;
-        if (self_heal_due(
-                h.rules.rules().repair.healtime_self_heal,
-                def->heal_time,
-                u.health,
-                def->max_damage,
-                u.build_remaining,
-                w.game.tick
-            ))
+        const auto& repair = h.rules.rules().repair;
+        const bool heals =
+            repair.heal_per_second.enabled
+                ? heal_per_second_due(def->heal_time, u.health, def->max_damage, u.build_remaining)
+                : self_heal_due(
+                      repair.healtime_self_heal,
+                      def->heal_time,
+                      u.health,
+                      def->max_damage,
+                      u.build_remaining,
+                      w.game.tick
+                  );
+        if (heals)
             h.regenerate_health(u);
         if (const auto fault = primary_orders(w, q, u, h); fault != StepFault::none)
             return fault;

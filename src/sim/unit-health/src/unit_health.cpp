@@ -327,6 +327,15 @@ int16_t healed_health(int16_t health, int16_t amount, uint32_t maximum_health) n
     return static_cast<int16_t>(static_cast<uint16_t>(sum));
 }
 
+int32_t self_heal_step(int16_t heal_time, uint32_t scale, uint32_t& remainder) noexcept {
+    constexpr int64_t heal_limit = 0x7fff;
+    if (heal_time <= 0)
+        return 0;
+    const int64_t parts = static_cast<int64_t>(heal_time) * scale + remainder;
+    remainder = static_cast<uint32_t>(parts % self_heal_parts);
+    return static_cast<int32_t>(std::min(parts / self_heal_parts, heal_limit));
+}
+
 RecoveryResult recover_health(Unit& repairer, Unit& target, float rate, RecoveryHost& host) {
     if (!target.type) {
         RecoveryResult untyped{};

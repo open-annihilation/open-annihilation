@@ -586,6 +586,7 @@ inline constexpr std::string_view interface_words[] = {
     "Selective Weapon Use",
     "Self-Repair by Heal Time",
     "Self-destruct, surrender and quitting need a long press. A ring fills as you hold.",
+    "Self-Repair by Hit Points",
     "Set by the host",
     "Set by the language",
     "Set by the mod",

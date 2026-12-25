@@ -325,7 +325,8 @@ struct Host {
     /// @param kind damage kind; 11 for environment damage below sea level
     virtual void apply_scaled_damage(oa::Unit& unit, int32_t amount, uint32_t kind) = 0;
     /// Regenerates a damaged unit's health when self_heal_due says so, at
-    /// self_heal_rate.
+    /// self_heal_rate; under repair.heal-per-second, on each tick
+    /// heal_per_second_due says so, by that rule's share of its heal time.
     ///
     /// @param unit damaged unit
     virtual void regenerate_health(oa::Unit& unit) = 0;
@@ -557,6 +558,20 @@ StepFault update_height(oa::World& world, oa::Unit& unit, Host& host);
     uint32_t maximum_health,
     float build_remaining,
     uint32_t tick
+) noexcept;
+/// Tells whether a unit regenerates health this tick under the match's
+/// repair.heal-per-second rule, which takes the place of self_heal_due.
+///
+/// It does on every tick while its type's heal time is above 0, its health is
+/// above 0 and below the maximum, and it is finished.
+///
+/// @param heal_time the type's heal time (UnitDef.heal_time), in hit points a second
+/// @param health the unit's health
+/// @param maximum_health the type's maximum health
+/// @param build_remaining the unit's build fraction left (Unit.build_remaining)
+/// @return true when it regenerates
+[[nodiscard]] bool heal_per_second_due(
+    int16_t heal_time, int16_t health, uint32_t maximum_health, float build_remaining
 ) noexcept;
 /// Returns the work one regeneration step passes to the repair step.
 ///
