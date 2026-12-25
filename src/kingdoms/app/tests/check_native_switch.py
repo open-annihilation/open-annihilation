@@ -409,9 +409,11 @@ def skirmish(game):
     up = key(1073741906, 82)
     check(command, "page through maps", [enter, page_down, up, launch, *leave_battle(), enter, end, home, launch],
           None, "Terrain: Berms Of Glyn, 320x320 cells", "Terrain: Abnar's Terrace, 288x224 cells")
-    check(command, "page to last book", [door, player, click(368, 215), page_down, ok, start, key(13, 40)],
+    # A press on a row leaves the keyboard with the name. Tab passes it to the campaigns.
+    tab = tap("key", "tab")
+    check(command, "page to last book", [door, player, click(368, 215), tab, page_down, ok, start, key(13, 40)],
           None, "The Iron Plague, chapter 1: Blood and Gold", "Terrain: takx01_dh.ota,")
-    check(command, "page to first book", [door, player, click(368, 236), page_up, ok, start, key(13, 40)],
+    check(command, "page to first book", [door, player, click(368, 236), tab, page_up, ok, start, key(13, 40)],
           None, "Terrain: takmission01_mt.ota,")
     pause = key(1073741882, 58)
     leave = click(256, 204)
