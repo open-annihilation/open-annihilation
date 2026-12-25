@@ -395,7 +395,8 @@ struct SpriteStageResult {
 /// snapping to the palette, its vertex colour one half at
 /// FlashStrength::reduced; the share of it that falls on what another flash
 /// lights already covers it with white instead, so that a stack of flashes
-/// pales as the light table's does and gains no rim of another colour. It is
+/// pales as the light table's does and gains no rim of another colour. At
+/// FlashStrength::white it covers with white by the shares its rows give. It is
 /// drawn so under any fog, which goes over it as over the ground, and its
 /// texels are sampled linear above zoom 1. Any other page's texels are sampled
 /// nearest at a whole-number zoom, linear below 1 and pixel-art above. A

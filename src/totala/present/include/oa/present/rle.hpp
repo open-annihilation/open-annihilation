@@ -132,10 +132,8 @@ using drawing::encode_rle_row;
 /// @return stream size in bytes
 int32_t encode_rle_sprite(RleEncoder& encoder, uint8_t* out, const Sprite& sprite) noexcept;
 
-// First palette index of the shade ramp: shaded draws select table row
-// (pixel - shade_ramp_base), so indices below the ramp address rows before
-// the table as in the game.
-inline constexpr int32_t shade_ramp_base = 0x4F;
+// The first index of the shade ramp is the shared drawing code's (rle.hpp).
+using drawing::shade_ramp_base;
 
 /// Decodes a rectangle of a row-RLE stream, lighting the destination through light table row
 /// (pixel - shade_ramp_base).

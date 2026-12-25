@@ -3104,13 +3104,18 @@ struct Fixture {
             ++f.screens;
             return 2;
         };
-        effects.draw_frame =
-            [](void* p, int32_t x, int32_t y, int32_t value, int32_t scaled, int32_t kind) {
-                auto& f = self(p);
-                OA_CHECK(f.screens == 1 && f.frames == 0);
-                OA_CHECK(x == 37 && y == 40 && value == -190 && scaled == -142 && kind == 196);
-                ++f.frames;
-            };
+        effects.draw_frame = [](void* p,
+                                int32_t x,
+                                int32_t y,
+                                int32_t value,
+                                int32_t scaled,
+                                int32_t kind,
+                                int32_t elevation) {
+            auto& f = self(p);
+            OA_CHECK(f.screens == 1 && f.frames == 0 && elevation == 8);
+            OA_CHECK(x == 37 && y == 40 && value == -190 && scaled == -142 && kind == 196);
+            ++f.frames;
+        };
         h.key = [](void* p, int32_t key) {
             return int32_t(self(p).take("key", {word(key)}).value);
         };

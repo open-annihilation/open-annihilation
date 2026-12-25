@@ -24,6 +24,11 @@
 
 namespace oa::present::drawing {
 
+// First palette index of the shade ramp: shaded draws select table row
+// (pixel - shade_ramp_base), so indices below the ramp address rows before
+// the table as in the game.
+inline constexpr int32_t shade_ramp_base = 0x4F;
+
 inline constexpr size_t rle_row_length_bytes = 2; // the u16 byte count before each row's commands
 
 // Scratch the row encoder carries between its calls: the pending literal

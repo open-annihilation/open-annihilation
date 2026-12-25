@@ -646,7 +646,10 @@ void bind_session(Setup& setup) {
                             int32_t y,
                             int32_t half_width,
                             int32_t half_height,
-                            int32_t alpha) {
+                            int32_t alpha,
+                            int32_t elevation) {
+        auto& software = *match(owner).software;
+        const std::size_t first = software.world.layers.size();
         auto pictures = model_picture_hooks(owner);
         pictures.query = [](void* context, int32_t selector) {
             return match(context).software->backend.query_value(selector);
@@ -672,6 +675,9 @@ void bind_session(Setup& setup) {
             match(owner).game.fx_white_texture,
             pictures
         );
+        // A card's picture is made after the walk, and draws no rectangles.
+        if (software.deferred())
+            present::scene::record_light(software.world, first, {x, y}, elevation);
     };
     visible.prepare = [](void* owner, sim::visibility::EffectOwner&) {
         auto& state = match(owner);

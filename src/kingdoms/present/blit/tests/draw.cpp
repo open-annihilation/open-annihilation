@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 using oa::kingdoms::present::surface::Frame;
@@ -74,6 +75,36 @@ static Draw base_draw() {
     draw.x_step = 0x10000;
     draw.y_step = 0x10000;
     return draw;
+}
+
+/// The shares of a weighted copy mix the picture and what was under it to the
+/// pixels recorded for that copy.
+static void check_shares(const char* name, const Picture& picture, const Draw& draw, int stride) {
+    const char* hex = recorded_pixels(name);
+    OA_CHECK(hex != nullptr);
+    if (hex == nullptr)
+        return;
+    const int height = (draw.dest_bottom > 2 ? draw.dest_bottom : 2) + 1;
+    Frame under(stride, height, stride);
+    paint_background(under);
+    std::vector<uint8_t> shares(size_t(draw.dest_right - draw.dest_x));
+    for (int y = draw.dest_y; y < draw.dest_bottom; ++y) {
+        weigh_row(draw, y, shares);
+        for (int x = draw.dest_x; x < draw.dest_right; ++x) {
+            const int share = shares[size_t(x - draw.dest_x)];
+            const uint16_t source = picture.colours
+                                        [(draw.source_y + y - draw.dest_y) * picture.width +
+                                         draw.source_x + x - draw.dest_x];
+            const uint16_t before = under.pixels()[y * stride + x];
+            const std::string text(hex + (y * stride + x) * 4, 4);
+            const unsigned recorded = unsigned(std::stoul(text, nullptr, 16));
+            for (const int shift : {0, 5, 10}) {
+                const int from = (source >> shift) & 31, onto = (before >> shift) & 31;
+                const int mixed = (from * share + onto * (weight_shares - share)) / weight_shares;
+                OA_CHECK(mixed == int((recorded >> shift) & 31));
+            }
+        }
+    }
 }
 
 int main() {
@@ -306,13 +337,21 @@ int main() {
         add("pack-odd-shade", copy_packed_rows, &pack_odd, d, 8);
     }
 
+    int weighed = 0;
     for (const Item& item : items) {
         const int height = (item.draw.dest_bottom > 2 ? item.draw.dest_bottom : 2) + 1;
         Frame frame(item.stride, height, item.stride);
         paint_background(frame);
         item.fn(frame, *item.picture, item.draw);
         check_pixels(item.name, frame.pixels(), frame.pixel_count());
+        if (item.fn == copy_picture && item.picture == &picture && !item.draw.keyed &&
+            item.draw.blend == Blend::weighted) {
+            check_shares(item.name, picture, item.draw, item.stride);
+            ++weighed;
+        }
     }
+
+    OA_CHECK(weighed == 1);
 
     Frame empty(4, 2);
     empty.pixels()[0] = 0x1234;

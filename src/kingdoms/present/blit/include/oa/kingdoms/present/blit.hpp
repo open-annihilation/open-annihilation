@@ -7,6 +7,7 @@
 #include "oa/kingdoms/present/surface.hpp"
 
 #include <cstdint>
+#include <span>
 
 namespace oa::kingdoms::present::blit {
 
@@ -59,6 +60,19 @@ struct Draw {
     Blend blend{};
     Shade shade{};
 };
+
+/// The parts a weighted blend divides a pixel into.
+inline constexpr int32_t weight_shares = 32;
+
+/// Finds how much of the source a weighted blend puts into each pixel of a
+/// row. The coverage falls from corner to corner of the destination as it is
+/// given, so one that was cut off has its corners where it was cut.
+///
+/// @param draw destination and coverage of its corners
+/// @param row a row of the destination, frame pixels
+/// @param[out] shares a share out of weight_shares for each column of the
+///     destination; one for all of them at least
+void weigh_row(const Draw& draw, int32_t row, std::span<uint8_t> shares);
 
 /// Copies a picture one source sample per destination pixel.
 ///

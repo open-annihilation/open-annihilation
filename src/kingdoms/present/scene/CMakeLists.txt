@@ -26,7 +26,8 @@ target_link_libraries(oa-kingdoms-present-scene
   PUBLIC oa-present-scene oa-present-materials oa-kingdoms-present-core oa-kingdoms-present-palette
          oa-kingdoms-core-game oa-kingdoms-core-combat oa-formats-palette-sets oa-base-geometry
          oa-formats-gaf
-  PRIVATE oa-kingdoms-present-output oa-kingdoms-core-unit oa-present-model-pipeline
+  PRIVATE oa-kingdoms-present-blit oa-present-drawing oa-kingdoms-present-output
+          oa-kingdoms-core-unit oa-present-model-pipeline
           oa-present-colour-vision oa-present-effects-shared oa-present-model-binding
           oa-base-game-math oa-base-text oa-options)
 target_compile_features(oa-kingdoms-present-scene PUBLIC cxx_std_20)

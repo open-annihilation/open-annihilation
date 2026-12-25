@@ -2976,8 +2976,9 @@ prompts, Settings › Updates and the headers name one state with one size.
   makes what is under it one more than row/30 as bright, at half that
   Reduced, and where flashes overlap covers it with white instead
   (`stacked_share`), so that they pale as the light table's do and leave no
-  rim of another colour, each sprite a quad from its
-  cell on the sprite pages (`src/present/gpu-world`, keyed by the frame
+  rim of another colour, while a flash at `FlashStrength::white`, which
+  another game's light is, covers with white by row/32 throughout, each
+  sprite a quad from its cell on the sprite pages (`src/present/gpu-world`, keyed by the frame
   the planner drew from) drawn by premultiplied alpha, at a vertex alpha
   of one half where the planner blends it through the alpha table, so the
   card blends to the true mean where the table snaps to the palette,

@@ -292,7 +292,7 @@ void draw_effects(
         const int32_t x = effect_screen_x(point, game.view_x);
         const int32_t y = effect_screen_y(point, game.view_y);
         need(hooks.draw_frame, "effect frame")(
-            hooks.context, x, y, value / 2, scaled / 2, sprite_frame_kind
+            hooks.context, x, y, value / 2, scaled / 2, sprite_frame_kind, world_short(point.y)
         );
     }
     for (const auto* node = resolve_node(owner.active, hooks); node != nullptr;

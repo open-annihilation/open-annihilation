@@ -129,9 +129,16 @@ struct EffectHooks {
         int32_t elevation
     ){};
 
-    /// Draws one animated frame. kind is sprite_frame_kind.
+    /// Draws one animated frame. kind is sprite_frame_kind. Elevation is the
+    /// effect's height in map pixels, for a camera that turns.
     void (*draw_frame)(
-        void* context, int32_t x, int32_t y, int32_t half_value, int32_t half_scaled, int32_t kind
+        void* context,
+        int32_t x,
+        int32_t y,
+        int32_t half_value,
+        int32_t half_scaled,
+        int32_t kind,
+        int32_t elevation
     ){};
 
     /// Linked draw. Called when the effect's linked dword is not 0.

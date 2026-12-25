@@ -1517,6 +1517,128 @@ void check_shimmers() {
     OA_CHECK(device.matches());
 }
 
+/// Records a light's rectangles as the match does, on a device that draws no fans.
+void record_marker(
+    Device& device, core::PicturePoint at, int32_t half_width, int32_t half_height, uint32_t alpha
+) {
+    core::PictureHooks hooks{};
+    hooks.context = &device;
+    hooks.lock = hooks.unlock = [](void*) {};
+    hooks.query = [](void*, int32_t) { return 0; };
+    hooks.mode = [](void* context, int32_t mode) {
+        static_cast<Device*>(context)->backend.set_state(mode);
+    };
+    hooks.quad = [](void* context, oa_ref32 texture, std::span<const core::MarkerVertex, 4> quad) {
+        auto& target = *static_cast<Device*>(context);
+        core::HandlerQuad corners{};
+        std::ranges::copy(quad, corners.begin());
+        scene::record_quad(
+            target.draws, scene::QuadList::layers, texture, corners, target.backend.record
+        );
+    };
+    constexpr oa_ref32 white = 1;
+    core::render_draw_alpha_marker(at.x, at.y, half_width, half_height, alpha, white, hooks);
+}
+
+/// A light is recorded once more as a flash of white, whose shares are those
+/// the device mixes its rectangles by, cut off at the view's edges or not. The
+/// device draws the rectangles alone.
+void check_lights() {
+    using oa::present::drawing::shade_ramp_base;
+    using oa::present::scene::flash_white_shares;
+    constexpr core::PicturePoint camera{100, 200};
+    constexpr int32_t elevation = 9;
+
+    struct Light {
+        core::PicturePoint at{};
+        int32_t half_width{}, half_height{};
+        uint32_t alpha{};
+        int32_t bounds[4]{};
+    };
+
+    constexpr Light lights[] = {
+        {{8, 6}, 7, 5, 196, {0, 0, columns, rows}},
+        {{8, 6}, 7, 5, 60, {0, 0, columns, rows}},
+        {{2, 9}, 11, 8, 196, {0, 0, columns, rows}},
+        {{9, 4}, 12, 9, 196, {3, 2, 13, 10}},
+    };
+    uint16_t white = 0xffff;
+    core::SoftwareTexture texture{};
+    texture.width = texture.height = 1;
+    texture.samples = 1;
+    const scene::DevicePictures pictures{
+        &texture,
+        [](void* context, oa_ref32) -> const core::SoftwareTexture& {
+            return *static_cast<const core::SoftwareTexture*>(context);
+        },
+        {}
+    };
+    std::vector<uint64_t> keys;
+    for (const Light& light : lights) {
+        Device device(light.bounds);
+        device.backend.hooks.pixels.context = &white;
+        device.backend.hooks.pixels.resolve = [](void* context, core::PictureReference) {
+            return static_cast<uint8_t*>(context);
+        };
+        auto& frame = device.draws;
+        frame.view.camera_x = camera.x;
+        frame.view.camera_y = camera.y;
+        // An earlier model's rectangle is none of the light's.
+        scene::record_quad(frame, scene::QuadList::layers, 1, {}, device.backend.record);
+        const std::size_t first = frame.layers.size();
+        record_marker(device, light.at, light.half_width, light.half_height, light.alpha);
+        scene::record_light(frame, first, light.at, elevation);
+        OA_CHECK(frame.sprites.size() == 1 && !frame.draws.empty());
+        if (frame.sprites.size() != 1)
+            continue;
+        OA_CHECK(frame.draws.back().kind == oa::present::scene::DrawKind::lit_sprite);
+        OA_CHECK(frame.flash_strength == oa::present::scene::FlashStrength::white);
+        const auto& flash = frame.sprites.front();
+        keys.push_back(flash.key);
+        OA_CHECK(flash.place.x == light.at.x && flash.place.y == light.at.y);
+        OA_CHECK(flash.world_position.has_value() && flash.frame != nullptr);
+        if (!flash.world_position || flash.frame == nullptr)
+            continue;
+        OA_CHECK(flash.world_position->x >> 16 == light.at.x + camera.x);
+        OA_CHECK(flash.world_position->y >> 16 == elevation);
+        OA_CHECK(flash.world_position->z >> 16 == light.at.y + camera.y + elevation / 2);
+        scene::replay_draws(frame, first, frame.draws.size(), device.backend, pictures);
+        const auto& picture = *flash.frame;
+        int32_t lit = 0, most = 0;
+        for (int32_t y = 0; y < rows; ++y)
+            for (int32_t x = 0; x < columns; ++x) {
+                const int32_t column = x - light.at.x + picture.origin_x;
+                const int32_t row = y - light.at.y + picture.origin_y;
+                int32_t share = 0;
+                if (column >= 0 && row >= 0 && column < picture.width && row < picture.height) {
+                    const auto at = static_cast<std::size_t>(row * picture.width + column);
+                    if (picture.coverage[at] != 0)
+                        share = picture.pixels[at] - shade_ramp_base;
+                }
+                lit += share > 0;
+                most = std::max(most, share);
+                const int32_t shown = device.frame.pixels()[y * device.frame.stride() + x];
+                for (const int32_t shift : {0, 5, 10}) {
+                    const int32_t under = (backdrop >> shift) & 31;
+                    OA_CHECK(
+                        ((shown >> shift) & 31) ==
+                        (31 * share + under * (flash_white_shares - share)) / flash_white_shares
+                    );
+                }
+            }
+        OA_CHECK(lit > 20 && most == static_cast<int32_t>(light.alpha >> 3));
+    }
+    OA_CHECK(keys.size() == std::size(lights));
+    if (keys.size() == std::size(lights))
+        OA_CHECK(keys[0] != keys[1]);
+    // One with nothing in the view is not recorded.
+    constexpr int32_t bounds[4]{0, 0, columns, rows};
+    Device beside(bounds);
+    record_marker(beside, {40, 6}, 7, 5, 196);
+    scene::record_light(beside.draws, 0, {40, 6}, 0);
+    OA_CHECK(beside.draws.sprites.empty() && beside.draws.draws.size() == 4);
+}
+
 /// Lines, points and flat pictures keep the map places handed over with them,
 /// a point only where the device draws it. Without them a line has none, and
 /// each point is counted as laid on the map's floor.
@@ -1869,6 +1991,7 @@ int main() {
     check_shroud();
     check_shadows();
     check_shimmers();
+    check_lights();
     check_places();
     check_scaled_marks();
     check_mesh_layers();

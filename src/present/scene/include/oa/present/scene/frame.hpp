@@ -186,7 +186,14 @@ struct SpriteDraw {
 enum class FlashStrength : uint8_t {
     full,    ///< about twice as bright at the centre
     reduced, ///< about one and a half times as bright at the centre
+    /// They do not brighten what is under them but mix white into it: an index
+    /// of row r of the light table, 30 at most, gives r / flash_white_shares of
+    /// white.
+    white,
 };
+
+/// What the rows of a flash are shares of at FlashStrength::white.
+inline constexpr int32_t flash_white_shares = 32;
 
 /// Frame::shadow_level at which shadows are as dark as the game draws them.
 inline constexpr uint32_t shadow_full_level = 64;

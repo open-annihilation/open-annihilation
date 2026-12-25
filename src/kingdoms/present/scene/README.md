@@ -34,6 +34,8 @@ A model is recorded twice. `record_mesh` adds a `model` entry where its body dra
 
 `record_shadow` records a model's shadow before the model, at its place among the draws. `record_shimmer` records the glow over a unit under construction as a picture in the side's construction colours; the device draws the `commit` that follows instead, so `shimmers` names those pictures. The mesh also says how strongly it covers, and that it is the silhouette of a dying unit.
 
+The light round a burst and at a lightning's end is four white rectangles, which the device mixes in by weights that fall to nothing at the edge. `record_light` records them once more as one flash, a `lit_sprite` whose picture holds the share of white each pixel gets, for a backend that draws no rectangles. The frame's `flash_strength` is then `FlashStrength::white`. The match records it only for a card's picture, and the device passes it over.
+
 A unit an installed graphics pack gives the model of (`MeshModel::from_pack`) has no rectangles: its `model` entry and its shadow's `model_shadow` entry are what the device draws, through the match's `PackDraws`. Its pose keeps its number from frame to frame until a piece moves (`MeshRequest::pose_revision`), so its picture is not drawn again while it stands still.
 
 A rectangle that the mesh can stand in for names it (`DeviceQuad::mesh`). The match leaves out a body under construction, below the sea, dug into the ground or drawn as a silhouette.

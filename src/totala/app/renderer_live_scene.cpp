@@ -1445,12 +1445,14 @@ void write_material(
                 // Flash bytes name light-table rows, not palette colours. The
                 // spatial pass approximates relighting with a translucent mask.
                 constexpr float maximum_flash_opacity = 0.55F;
+                const bool white = flash_strength == FlashStrength::white;
                 const int32_t row = pixels[source] - present::shade_ramp_base;
                 const bool valid = covered && row >= 0 && row < present::ramp_table_rows;
                 const int32_t strength = flash_strength == FlashStrength::reduced ? row / 2 : row;
                 const float alpha =
-                    valid ? maximum_flash_opacity * strength / (present::ramp_table_rows - 1)
-                          : 0.0F;
+                    !valid  ? 0.0F
+                    : white ? static_cast<float>(row) / present::scene::flash_white_shares
+                            : maximum_flash_opacity * strength / (present::ramp_table_rows - 1);
                 std::fill_n(texel, 3, 255);
                 texel[3] = static_cast<uint8_t>(std::lround(alpha * 255));
             }

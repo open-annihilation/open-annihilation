@@ -46,8 +46,13 @@ uint16_t averaged(uint16_t src, uint16_t dst) {
     return uint16_t((int32_t((src & kHalf) + (dst & kHalf)) >> 1));
 }
 
+/// The whole shares of weight_shares in a 16.16 coverage.
+int32_t shares_of(uint32_t weight) {
+    return int32_t(weight) >> 19;
+}
+
 uint16_t weighted(uint16_t src, uint16_t dst, uint32_t weight) {
-    const int32_t shifted = int32_t(weight) >> 19;
+    const int32_t shifted = shares_of(weight);
     const uint32_t src_w = uint32_t(shifted) & 0xffu;
     const uint32_t dst_w = uint8_t(int32_t(0x20) - int32_t(int8_t(shifted)));
     const uint32_t green =
@@ -105,6 +110,16 @@ void darken_span(uint16_t* row, int32_t dest_x, int32_t dest_right) {
 }
 
 } // namespace
+
+void weigh_row(const Draw& draw, int32_t row, std::span<uint8_t> shares) {
+    const ShadeLine line = shade_line(draw, row);
+    uint32_t weight = uint32_t(line.left) << 16;
+    const int32_t width = draw.dest_right - draw.dest_x;
+    for (int32_t column = 0; column < width; ++column) {
+        shares[std::size_t(column)] = uint8_t(shares_of(weight));
+        weight += uint32_t(line.step);
+    }
+}
 
 void copy_picture(surface::Frame& frame, const Picture& picture, const Draw& draw) {
     const int32_t rows = draw.dest_bottom - draw.dest_y;

@@ -30,6 +30,7 @@ CIRCLE = {
     "ruins": (2272, 769, 4, 68),
     "lightning": (2260, 300, 3, 64),
     "bolt": (2335, 638, 2, 64),
+    "burst": (2232, 359, 2, 66),
     "victory": (192, 2408, 0, 43),
     "defeat": (192, 2408, 0, 43),
     # The close victory camera sits on the king at (149, 47). The tower
@@ -50,6 +51,7 @@ TURNED = {
     "ruins": (4, 45, 3, 115, 0),
     "lightning": (2, 5, 2, 6, 0),
     "bolt": (1, 39, 1, 0, 560),
+    "burst": (2, 21, 2, 21, 0),
     "victory": (0, 4, 0, 0, 0),
     "defeat": (0, 4, 0, 0, 0),
     "victory-close": (2, 5, 2, 582, 0),
@@ -88,6 +90,15 @@ def circle_frame(scene, setup, facts):
         return (ticks, ticks, dict(moves=moves, view_unit=54),
                 "81c531ab67ed73610f903143ee4d132d8aa3951cbff5e81c71d92609d638ef05",
                 "8325de5380682647aa2bb92ab244e913435b76287ba4af5d14dbd3830e6cffe5")
+    if scene == "burst":
+        # The monarchs fight on beside the bursts of tick 3246, whose light is
+        # fading: no pixel lies in more than two of the lights, the most the
+        # blend rule covers.
+        ticks = 3264
+        moves = json.loads(Path(f"{setup}-flight.json").read_text(encoding="utf-8"))["moves"]
+        facts += ["Model slot 54 at 256,216", "Model slot 277 at 332,204"]
+        return (ticks, ticks, dict(moves=moves, view_unit=54),
+                "9923b297e96a52dd4579780a0d5de0d1aef7aefcfab1a415fe9cd0e9d66a16c4", "8c9b547196eb17104795257d444dc07f4f039229f5242dded466673a91b3f63a")
     if scene.startswith(("victory", "defeat")):
         won = not scene.startswith("defeat")
         orders, retreat = outcome_orders(f"{setup}-flight.json", won)

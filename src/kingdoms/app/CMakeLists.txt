@@ -3406,7 +3406,7 @@ Ticks run: 1470 of 1470.
       oa_kingdoms_battle_renderer(gate "2 10 2 161 0" ${oa_replay_gate})
       oa_kingdoms_battle_renderer(wreck "2 3 2 152 0" ${oa_replay_wreck})
       foreach(scene IN ITEMS aramon taros factory factory-late siege duel remains ruins
-          lightning victory defeat victory-close defeat-close alkhest
+          lightning burst victory defeat victory-close defeat-close alkhest
           darien darien-selection darien-shots darien-death darien-wreck)
         oa_add_kingdoms_battle_snapshot(native-kingdoms-${scene}-${mode} ${Python3_EXECUTABLE}
           "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_battle.py"

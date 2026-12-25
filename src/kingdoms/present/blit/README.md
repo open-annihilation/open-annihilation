@@ -25,6 +25,10 @@ weighted blend darkens it from the destination alone.
 On a packed stream the shade row is the source row being drawn. On a direct
 picture it is the destination row.
 
+`weigh_row` gives the shares of a weighted blend without drawing it: how many
+of 32 parts of each pixel of a row are the source's.
+
 The test `kingdoms-present-blit` checks each drawer, each blend, keyed and
 unkeyed samples, a scaled picture, a one-pixel-wide column, both packed
-streams and the unscaled-only packed draw.
+streams, the unscaled-only packed draw, and that the shares mix the pixels
+recorded for a weighted copy.

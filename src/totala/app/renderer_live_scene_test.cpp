@@ -4043,6 +4043,11 @@ void flash_masks_and_effect_altitude() {
     fixture.scene = {};
     OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
     OA_CHECK(alpha(2) > 0 && alpha(2) < full);
+    // A flash of white covers by its rows' shares of 32: rows 1 and 31 here.
+    fixture.draws.flash_strength = oa::app::FlashStrength::white;
+    fixture.scene = {};
+    OA_CHECK(live::build(fixture.inputs, fixture.scene, fixture.error));
+    OA_CHECK(alpha(0) == 0 && alpha(1) == 8 && alpha(2) == 247 && alpha(3) == 0);
     // The same bytes in an ordinary sprite remain palette indices, at the true effect height.
     fixture.draws.draws[0].kind = oa::app::WorldDrawKind::sprite;
     constexpr int32_t fixed = oa::formats::objects3d::kThreeDoUnitsPerWorldUnit;

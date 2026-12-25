@@ -355,6 +355,19 @@ void record_shimmer(
     uint8_t colour_set
 );
 
+/// Records the light of a burst or of a lightning's end as a flash that mixes
+/// white into what is under it (FlashStrength::white), for a backend that
+/// draws no rectangles. The device draws the light's rectangles instead, which
+/// the frame holds already. A light with nothing in the view is not recorded.
+///
+/// @param[in,out] frame the frame, whose last rectangles are the light's
+/// @param first the first of them in KingdomsFrame::layers
+/// @param at the middle of the light, frame pixels
+/// @param elevation its height above the map, map pixels
+void record_light(
+    KingdomsFrame& frame, std::size_t first, core::PicturePoint at, int32_t elevation
+);
+
 /// Records a shot's model at its place among the draws. Only the root object
 /// of a shot is drawn.
 ///

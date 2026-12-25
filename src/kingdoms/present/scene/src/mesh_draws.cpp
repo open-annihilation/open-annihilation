@@ -3,9 +3,13 @@
 
 #include "oa/kingdoms/present/scene/frame.hpp"
 
+#include "oa/base/game_math.hpp"
 #include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/core/render_core_21.hpp"
+#include "oa/present/drawing/rle.hpp"
 
+#include <algorithm>
 #include <tuple>
 #include <utility>
 
@@ -122,6 +126,79 @@ void record_shimmer(
     const auto place = static_cast<uint32_t>(frame.sprites.size());
     frame.shimmers.push_back(place);
     frame.draws.push_back({DrawKind::sprite, place});
+    frame.sprites.push_back(draw);
+}
+
+void record_light(
+    KingdomsFrame& frame, std::size_t first, core::PicturePoint at, int32_t elevation
+) {
+    using base::game_math::truncate_low32;
+    constexpr int alpha_shift = 24;
+    const auto& clip = frame.view.clip;
+    std::vector<blit::Draw> parts;
+    oa::present::scene::FrameArea bounds{clip.right, clip.bottom, clip.left, clip.top};
+    for (const DeviceQuad& quad : std::span(frame.layers).subspan(first)) {
+        const auto& corners = quad.vertices;
+        const auto weight = [&](std::size_t corner) {
+            return static_cast<uint8_t>(corners[corner].colour >> alpha_shift);
+        };
+        // The device weighs what is left of a rectangle it cuts off at the
+        // clip from corner to corner, as if it had been given so.
+        blit::Draw part{};
+        part.dest_x = std::max(truncate_low32(corners[0].x), clip.left);
+        part.dest_y = std::max(truncate_low32(corners[0].y), clip.top);
+        part.dest_right = std::min(truncate_low32(corners[2].x), clip.right);
+        part.dest_bottom = std::min(truncate_low32(corners[2].y), clip.bottom);
+        part.shade = {weight(0), weight(1), weight(2), weight(3)};
+        if (part.dest_x >= part.dest_right || part.dest_y >= part.dest_bottom)
+            continue;
+        bounds.left = std::min(bounds.left, part.dest_x);
+        bounds.top = std::min(bounds.top, part.dest_y);
+        bounds.right = std::max(bounds.right, part.dest_right);
+        bounds.bottom = std::max(bounds.bottom, part.dest_bottom);
+        parts.push_back(part);
+    }
+    if (parts.empty())
+        return;
+    static_assert(blit::weight_shares == oa::present::scene::flash_white_shares);
+    oa::formats::gaf::RenderedFrame light;
+    light.width = static_cast<uint16_t>(bounds.right - bounds.left);
+    light.height = static_cast<uint16_t>(bounds.bottom - bounds.top);
+    light.origin_x = static_cast<int16_t>(at.x - bounds.left);
+    light.origin_y = static_cast<int16_t>(at.y - bounds.top);
+    light.pixels.resize(std::size_t{light.width} * light.height);
+    light.coverage.resize(light.pixels.size());
+    std::vector<uint8_t> shares(light.width);
+    for (const blit::Draw& part : parts)
+        for (int32_t row = part.dest_y; row < part.dest_bottom; ++row) {
+            blit::weigh_row(part, row, shares);
+            const auto start = static_cast<std::size_t>(row - bounds.top) * light.width +
+                               static_cast<std::size_t>(part.dest_x - bounds.left);
+            const auto across = static_cast<std::size_t>(part.dest_right - part.dest_x);
+            for (std::size_t column = 0; column < across; ++column) {
+                if (shares[column] == 0)
+                    continue;
+                light.pixels[start + column] =
+                    static_cast<uint8_t>(oa::present::drawing::shade_ramp_base + shares[column]);
+                light.coverage[start + column] = 1;
+            }
+        }
+    const auto& picture = frame.pictures.emplace_back(std::move(light));
+    const auto fixed = [](int32_t pixels) {
+        return static_cast<int32_t>(static_cast<uint32_t>(pixels) << 16);
+    };
+    SpriteDraw draw{};
+    draw.frame = &picture;
+    draw.use = oa::present::PictureUse::effect;
+    draw.key = picture_number(picture);
+    draw.place = {at.x, at.y};
+    draw.world_position = oa::present::scene::FixedPoint{
+        fixed(at.x + frame.view.camera_x),
+        fixed(elevation),
+        fixed(at.y + frame.view.camera_y + (elevation >> 1))
+    };
+    frame.flash_strength = oa::present::scene::FlashStrength::white;
+    frame.draws.push_back({DrawKind::lit_sprite, static_cast<uint32_t>(frame.sprites.size())});
     frame.sprites.push_back(draw);
 }
 

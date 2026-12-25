@@ -178,6 +178,40 @@
         }
       }
     },
+    "zhon-burst-light-640x480": {
+      "description": "Zhon terrain, monarchs in combat beside bursts, whose light stands on the ground and the units",
+      "width": 640,
+      "height": 480,
+      "play_width": 512,
+      "play_height": 432,
+      "renderers": {
+        "hardware-2d": {
+          "differing_pixels": 0,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 0,
+          "within_two_levels_pixels": 0,
+          "above_two_levels_pixels": 0,
+          "above_two_levels_pct": 0.0,
+          "above_two_levels_outside_one_px": 0,
+          "tile_seam_pixels": 0,
+          "max_channel_delta": 0,
+          "luminance_ssim": 1.0
+        },
+        "full-3d": {
+          "differing_pixels": 86995,
+          "hud_differing_pixels": 0,
+          "battlefield_differing_pixels": 86995,
+          "within_two_levels_pixels": 7255,
+          "above_two_levels_pixels": 79740,
+          "above_two_levels_pct": 36.051432,
+          "above_two_levels_outside_one_px": 77019,
+          "tile_seam_pixels": 9599,
+          "max_channel_delta": 215,
+          "luminance_ssim": 0.986702,
+          "mesh_pixels_outside_blend_rule": 5
+        }
+      }
+    },
     "zhon-burning-tree-640x480": {
       "description": "Zhon terrain, a tree on fire between its back and front flames, commander with shadow, fog edge and HUD",
       "width": 640,

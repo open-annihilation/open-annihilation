@@ -145,6 +145,15 @@ SCENES = [
         "circle": "lightning",
     },
     {
+        "name": "zhon-burst-light-640x480",
+        "drawn": {"sprites": 1, "meshes": 2, "shadows": 1, "shroud_tiles": 1},
+        "description": "Zhon terrain, monarchs in combat beside bursts, whose light stands on the ground and the units",
+        "facts": ["zhon palette"],
+        "terrain": "Inner Circle",
+        "size": (640, 480),
+        "circle": "burst",
+    },
+    {
         "name": "zhon-burning-tree-640x480",
         "drawn": {"sprites": 4, "meshes": 1, "shadows": 1, "shroud_tiles": 1},
         "description": "Zhon terrain, a tree on fire between its back and front flames, commander with shadow, fog edge and HUD",

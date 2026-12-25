@@ -1113,6 +1113,55 @@ void test_stacked_flashes() {
                 OA_CHECK(edge.field.at(x, y) == ground);
 }
 
+/// A flash at FlashStrength::white mixes white into what is under it: an index
+/// of row r gives r of flash_white_shares, on any colour, and a second flash
+/// mixes white into what the first left.
+void test_white_flashes() {
+    const auto palette = test_palette();
+    // One column a row of the light table, from the one that gives nothing to
+    // the last whose light its cell can hold.
+    constexpr int rows = gpu::light_rows_per_doubling + 1, height = 4, left = 20, top = 30;
+    RenderedFrame flash = block_frame(rows, height, 0, 0, 0);
+    for (int y = 0; y < height; ++y)
+        for (int x = 0; x < rows; ++x)
+            flash.pixels[static_cast<std::size_t>(y * rows + x)] =
+                static_cast<uint8_t>(oa::present::shade_ramp_base + x);
+    for (const std::array<uint8_t, 3>& ground :
+         {std::array<uint8_t, 3>{52, 92, 24}, {0, 0, 0}, {200, 255, 8}}) {
+        const Picture background(field_width, field_height, ground);
+        for (const int count : {1, 2}) {
+            WorldDrawList list;
+            list.flash_strength = oa::present::scene::FlashStrength::white;
+            for (int index = 0; index < count; ++index) {
+                add_sprite(list, flash, left, top, false);
+                list.draws.back().kind = WorldDrawKind::lit_sprite;
+            }
+            CardSide card(
+                field_left + field_width + border, field_top + field_height + border, gpu::Limits{}
+            );
+            card.pages.set_palette(oa::present::palette_from_bytes(palette), plain_gamma);
+            const CardDraw drawn = draw_card(card, list, background, 1.0F);
+            OA_CHECK(drawn.result.lit == static_cast<uint32_t>(count) && drawn.outside_untouched);
+            for (int y = 0; y < static_cast<int>(field_height); ++y)
+                for (int x = 0; x < static_cast<int>(field_width); ++x) {
+                    const bool lit = x >= left && x < left + rows && y >= top && y < top + height;
+                    const float share = lit ? static_cast<float>(x - left) / 32.0F : 0.0F;
+                    const auto pixel =
+                        drawn.field.at(static_cast<uint32_t>(x), static_cast<uint32_t>(y));
+                    for (std::size_t channel = 0; channel < 3; ++channel) {
+                        float mixed = ground[channel];
+                        for (int over = 0; over < count; ++over)
+                            mixed += (255.0F - mixed) * share;
+                        const float apart = std::abs(mixed - static_cast<float>(pixel[channel]));
+                        OA_CHECK(
+                            apart <= (lit ? static_cast<float>(most_blend_difference * count) : 0)
+                        );
+                    }
+                }
+        }
+    }
+}
+
 /// A feature's shadow frames, drawn and blended, on the card as dark as the
 /// list's shadow level: the game's own at the full level, that strength of
 /// it below, within the blend tolerance of the processor's, and not drawn
@@ -2034,6 +2083,7 @@ int main(int argc, char** argv) {
         test_shadow_sprites();
         test_compact_effect_sprites();
         test_stacked_flashes();
+        test_white_flashes();
         test_features_on_the_map(1.0F);
         test_features_on_the_map(2.0F);
         test_lines(1.0F);

@@ -48,6 +48,12 @@ constexpr float reduced_flash_light = 0.5F;
 /// another flash lights it already, as much as the turned view's flashes.
 constexpr float stacked_flash_white = 0.55F;
 
+/// The vertex colour of a flash at FlashStrength::white. A lit texel holds its
+/// row's share of light_rows_per_doubling, and the flash covers what is under
+/// it with the row's share of flash_white_shares.
+constexpr float white_flash_light = static_cast<float>(gpu::light_rows_per_doubling) /
+                                    static_cast<float>(oa::present::scene::flash_white_shares);
+
 /// What tells one batch of the stage from the next.
 struct BatchKey {
     card::PageHandle page{};
@@ -794,7 +800,9 @@ struct SpriteFrame::Impl {
     /// already covers it with white instead. Light upon light would take one
     /// channel to its limit before the others, and leave a rim of another
     /// colour round a white disc; the light table goes back to the palette
-    /// after each flash, whose nearest colours are paler.
+    /// after each flash, whose nearest colours are paler. At
+    /// FlashStrength::white the whole flash covers with white by its rows'
+    /// shares, and one lies over another.
     ///
     /// @param sprite the flash
     void emit_lit(const SpriteDraw& sprite) {
@@ -830,7 +838,8 @@ struct SpriteFrame::Impl {
             zoom;
         const float light =
             inputs.list->flash_strength == FlashStrength::reduced ? reduced_flash_light : 1.0F;
-        const float stacked = stacked_share(sprite);
+        const bool white_flash = inputs.list->flash_strength == FlashStrength::white;
+        const float stacked = white_flash ? 0.0F : stacked_share(sprite);
         // A flash drawn larger than its frame is light, not squares of it.
         const card::Sampling reading = zoom > 1.0F ? card::Sampling::linear : sampling;
         const auto quad = [&](card::Blend blend, const card::Colour& colour) {
@@ -847,7 +856,10 @@ struct SpriteFrame::Impl {
                 colour
             );
         };
-        if (stacked < 1.0F) {
+        if (white_flash) {
+            constexpr float white = white_flash_light;
+            quad(card::Blend::alpha_premultiplied, {white, white, white, white});
+        } else if (stacked < 1.0F) {
             const float alone = light * (1.0F - stacked);
             quad(card::Blend::lighten, {alone, alone, alone, 0.0F});
         }

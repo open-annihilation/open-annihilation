@@ -622,6 +622,7 @@ struct Effects {
         int32_t half_value{};
         int32_t half_scaled{};
         int32_t kind{};
+        int32_t elevation{};
     };
 
     std::vector<Frame> frames;
@@ -682,10 +683,16 @@ struct Effects {
     }
 
     static void draw_frame(
-        void* context, int32_t x, int32_t y, int32_t half_value, int32_t half_scaled, int32_t kind
+        void* context,
+        int32_t x,
+        int32_t y,
+        int32_t half_value,
+        int32_t half_scaled,
+        int32_t kind,
+        int32_t elevation
     ) {
         static_cast<Effects*>(context)->frames.push_back(
-            Frame{x, y, half_value, half_scaled, kind}
+            Frame{x, y, half_value, half_scaled, kind, elevation}
         );
     }
 
@@ -4586,17 +4593,24 @@ void check_recorded_draws() {
             );
             return static_cast<int>(call.result.offset);
         };
-        hooks.draw_frame =
-            [](void* p, int32_t x, int32_t y, int32_t value, int32_t scaled, int32_t kind) {
-                const auto& call = ExpectedCalls::state(p).next(effect_list_calls_frame);
-                OA_CHECK(
-                    x == static_cast<int32_t>(call.arguments[1].offset) &&
-                    y == static_cast<int32_t>(call.arguments[2].offset)
-                );
-                OA_CHECK(value == static_cast<int32_t>(call.arguments[3].offset));
-                OA_CHECK(scaled == static_cast<int32_t>(call.arguments[4].offset));
-                OA_CHECK(kind == call.arguments[5].offset);
-            };
+        hooks.draw_frame = [](void* p,
+                              int32_t x,
+                              int32_t y,
+                              int32_t value,
+                              int32_t scaled,
+                              int32_t kind,
+                              int32_t elevation) {
+            auto& state = ExpectedCalls::state(p);
+            const auto& call = state.next(effect_list_calls_frame);
+            OA_CHECK(elevation == state.head->position.y >> 16);
+            OA_CHECK(
+                x == static_cast<int32_t>(call.arguments[1].offset) &&
+                y == static_cast<int32_t>(call.arguments[2].offset)
+            );
+            OA_CHECK(value == static_cast<int32_t>(call.arguments[3].offset));
+            OA_CHECK(scaled == static_cast<int32_t>(call.arguments[4].offset));
+            OA_CHECK(kind == call.arguments[5].offset);
+        };
         vis::draw_visible_effects(
             owner, *grid.game, grid.rules, grid.game->players[0], grid.words, nullptr, hooks
         );
