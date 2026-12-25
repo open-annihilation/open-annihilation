@@ -563,6 +563,9 @@ if(BUILD_TESTING)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-boxes-data)
   add_test(NAME kingdoms-app-battle-panel-data COMMAND oa-kingdoms-app-battle-panel-test)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-panel-data)
+  # A run without a window opens its sound only on the dummy driver.
+  set_property(TEST kingdoms-app-battle-panel-data APPEND PROPERTY ENVIRONMENT
+    "SDL_AUDIO_DRIVER=dummy")
   add_test(NAME kingdoms-app-connection-boxes-data COMMAND oa-kingdoms-app-connection-boxes-test)
   oa_kingdoms_game_data_tests(kingdoms-app-connection-boxes-data)
   add_test(NAME kingdoms-app-menu-answers-data COMMAND oa-kingdoms-app-menu-answers-test)

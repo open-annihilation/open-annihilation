@@ -1007,6 +1007,28 @@ struct MenuInput::Records {
         build_children(root, panel);
     }
 
+    /// Gives a control the sounds its layout names, one handle for each slot.
+    /// A plain button always has its fixed slots, also those without a sound.
+    void give_sounds(oa_ref32 window, const oa::formats::gui::Widget& widget, bool plain_button) {
+        const auto supplied = static_cast<uint32_t>(widget.sounds.size());
+        const auto slots = plain_button ? std::max(supplied, kPlainSoundSlots) : supplied;
+        if (slots == 0)
+            return;
+        const oa_ref32 row = allocate(slots * 4U);
+        for (uint32_t slot = 0; slot < slots; ++slot) {
+            int32_t handle = -1;
+            if (slot < supplied && !widget.sounds[slot].name.text.empty()) {
+                handle = static_cast<int32_t>(sound_table.size());
+                sound_table.push_back(widget.sounds[slot].name.text);
+            }
+            write_word(row + slot * 4U, static_cast<uint32_t>(handle));
+        }
+        auto& control = record<KingdomsWindow>(window);
+        control.sound_begin = row;
+        control.sound_end = row + slots * 4U;
+        control.sound_cap = control.sound_end;
+    }
+
     void build_children(const oa::formats::gui::Widget& root, oa_ref32 owner) {
         if (root.children.empty())
             return;
@@ -1092,25 +1114,7 @@ struct MenuInput::Records {
             }
             if (owner == panel && same_name(widget.name.text, kHelpControl))
                 help_line = index;
-            if (!widget.sounds.empty() || made.role == Role::plain_button) {
-                const auto supplied = static_cast<uint32_t>(widget.sounds.size());
-                const auto slots = made.role == Role::plain_button
-                                       ? std::max(supplied, kPlainSoundSlots)
-                                       : supplied;
-                const oa_ref32 row = allocate(slots * 4U);
-                for (uint32_t slot = 0; slot < slots; ++slot) {
-                    int32_t handle = -1;
-                    if (slot < supplied && !widget.sounds[slot].name.text.empty()) {
-                        handle = static_cast<int32_t>(sound_table.size());
-                        sound_table.push_back(widget.sounds[slot].name.text);
-                    }
-                    write_word(row + slot * 4U, static_cast<uint32_t>(handle));
-                }
-                auto& made_window = record<KingdomsWindow>(window);
-                made_window.sound_begin = row;
-                made_window.sound_end = row + slots * 4U;
-                made_window.sound_cap = made_window.sound_end;
-            }
+            give_sounds(window, widget, made.role == Role::plain_button);
             controls.push_back(std::move(made));
         }
         for (size_t i = 0; external && i < children.size(); ++i)
@@ -2841,6 +2845,7 @@ void MenuInput::Records::update_orders(
             controls.push_back({ref, Role::radio_button});
         else if (widget.kind == Kind::button)
             controls.push_back({ref, Role::plain_button});
+        give_sounds(ref, widget, widget.kind == Kind::button);
         auto& child = record<KingdomsWindow>(ref);
         if (child.state_count > 0)
             allocate_frames(child);

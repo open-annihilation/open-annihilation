@@ -6,19 +6,25 @@
 // and the pointer over the small map is that of the order a press there gives.
 // The panel and the battle's menu answer the right button as the left one, F1 leaves
 // an open menu as it is, each box of the menu goes back where the original's does, and
-// the Game Speed slider writes the speed over the battle at each step.
+// the Game Speed slider writes the speed over the battle at each step. The buttons of
+// the plain orders sound at a press on every side.
+#include "game_sound.hpp"
 #include "match_setup.hpp"
 #include "menu_play.hpp"
 #include "skirmish.hpp"
 
+#include "oa/audio/software_mixer.hpp"
+#include "oa/audio/sound_output.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/core/game.h"
 #include "oa/kingdoms/core/unit.h"
+#include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/hand_mixed_output.hpp"
 #include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
@@ -498,11 +504,125 @@ void game_speed_is_written_at_each_step() {
     OA_CHECK(match.speed.target == 12 && match.speed.live == 12);
 }
 
+/// Stop, Move, Attack, Patrol and Guard play the wave their side's layout names, once,
+/// at a press of either mouse button and of their key, while the battle runs and while it
+/// is paused. A stance beside them stays silent.
+void the_order_buttons_sound() {
+    struct Order {
+        const char* button;
+        const char* command;
+        const char* wave;
+    };
+
+    constexpr Order orders[] = {
+        {"STOP", "UnitCommand Stop", "stop.wav"},
+        {"MOVE", "UnitCommand Move", "move.wav"},
+        {"ATTACK", "UnitCommand Attack", "attack.wav"},
+        {"PATROL", "UnitCommand Patrol", "patrol.wav"},
+        {"GUARD", "UnitCommand Guard", "guard.wav"},
+    };
+    // In the order a click on the room's side goes through them.
+    constexpr const char* sides[] = {
+        "araingame", "taringame", "veringame", "zoningame", "creingame"
+    };
+    const auto scratch = oa::test::make_scratch_directory("battle-panel-sound");
+    platform::Options options;
+    options.set_flag("MusicOptions", "MusicOn", false);
+    oa::platform::preferences::save(scratch / "sound.conf", options.preference_entries());
+    oa::test::HandMixedOutput output;
+    oa::audio::set_sound_output(&output);
+
+    for (size_t side = 0; side < std::size(sides); ++side) {
+        PanelPlay play;
+        play.run.cinema.muted = false;
+        play.run.preferences_file = scratch / "sound.conf";
+        const bool room = play.open_room();
+        OA_CHECK(room);
+        if (!room)
+            break;
+        // Each press on the player's side takes the next one.
+        for (size_t i = 0; i < side; ++i)
+            play.click(234, first_seat_y);
+        const bool began = play.begin() && play.run.sound->is_open();
+        OA_CHECK(began);
+        if (!began)
+            break;
+        auto& match = play.match();
+        OA_CHECK(same_name(match.faction_screen, sides[side]));
+        play.steps(2);
+        play.command("SelectAllUnits");
+        OA_CHECK(match.panel_selection.count == 1);
+
+        // The orders' waves last less than a tenth of a second.
+        const auto heard = [&] {
+            play.run.sound->update();
+            return output.mix(oa::audio::mixer_output_rate / 4);
+        };
+        const auto silent = [](const std::vector<int16_t>& mix) {
+            return std::ranges::all_of(mix, [](int16_t value) { return value == 0; });
+        };
+        const auto quiet = [&] {
+            for (int i = 0; i < 40; ++i)
+                if (silent(heard()))
+                    return true;
+            return false;
+        };
+        const auto middle = [&](std::string_view name) {
+            for (auto& panel : match.drawn_panels)
+                if (const auto* button = ui::gui::panel::find_deep(panel, name))
+                    return std::pair(button->x + button->width / 2, button->y + button->height / 2);
+            OA_CHECK(false);
+            return std::pair(0, 0);
+        };
+        const auto press = [&](std::string_view name, bool right) {
+            const auto [x, y] = middle(name);
+            play.send(MenuEvent::Kind::press, x, y, right);
+            play.send(MenuEvent::Kind::release, x, y, right);
+        };
+        const auto same =
+            [&](const std::vector<int16_t>& wave, const Order& order, const char* how) {
+                const bool matched = heard() == wave;
+                if (!matched)
+                    std::fprintf(
+                        stderr, "%s %s by %s\n", match.faction_screen.c_str(), order.button, how
+                    );
+                OA_CHECK(matched);
+                play.steps(1);
+            };
+        for (const bool paused : {false, true}) {
+            if (paused)
+                play.command("TogglePause");
+            OA_CHECK(play.paused() == paused);
+            OA_CHECK(quiet());
+            for (const auto& order : orders) {
+                play.run.sound->button(order.wave);
+                const auto wave = heard();
+                OA_CHECK(!silent(wave));
+                press(order.button, false);
+                same(wave, order, "the left button");
+                press(order.button, true);
+                same(wave, order, "the right button");
+                const int32_t code = installed_key_for_command(*play.run.battle, order.command);
+                OA_CHECK(code != 0);
+                play.key(code);
+                same(wave, order, "its key");
+            }
+            press("Passive", false);
+            OA_CHECK(silent(heard()));
+        }
+        play.hooks.shutdown(&play.run);
+    }
+    oa::audio::set_sound_output(nullptr);
+    std::error_code ignored;
+    std::filesystem::remove_all(scratch, ignored);
+}
+
 } // namespace
 
 int main() {
     each_box_goes_back_where_it_should();
     the_right_button_presses_the_panel();
+    the_order_buttons_sound();
     game_speed_is_written_at_each_step();
     stances_light_while_paused();
     switches_light_while_paused();
