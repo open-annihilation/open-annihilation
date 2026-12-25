@@ -400,6 +400,7 @@ void check_game_files_options(Options& options) {
         {options.check_patrol_reclaim, "--check-patrol-reclaim"},
         {options.check_reclaim_cursor, "--check-reclaim-cursor"},
         {options.check_wreck_pick, "--check-wreck-pick"},
+        {options.check_map_feature_sight, "--check-map-feature-sight"},
         {options.check_underwater_features, "--check-underwater-features"},
         {options.check_click_snap, "--check-click-snap"},
         {options.check_build_past_edge, "--check-build-past-edge"},
@@ -795,6 +796,7 @@ void check_director_options(Options& options) {
         {options.check_patrol_reclaim, "--check-patrol-reclaim"},
         {options.check_reclaim_cursor, "--check-reclaim-cursor"},
         {options.check_wreck_pick, "--check-wreck-pick"},
+        {options.check_map_feature_sight, "--check-map-feature-sight"},
         {options.check_underwater_features, "--check-underwater-features"},
         {options.check_click_snap, "--check-click-snap"},
         {options.check_build_past_edge, "--check-build-past-edge"},
@@ -946,6 +948,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_patrol_reclaim, "--check-patrol-reclaim"},
             {options.check_reclaim_cursor, "--check-reclaim-cursor"},
             {options.check_wreck_pick, "--check-wreck-pick"},
+            {options.check_map_feature_sight, "--check-map-feature-sight"},
             {options.check_underwater_features, "--check-underwater-features"},
             {options.check_click_snap, "--check-click-snap"},
             {options.check_build_past_edge, "--check-build-past-edge"},
@@ -1255,6 +1258,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-patrol-reclaim", &Options::check_patrol_reclaim},
     {"--check-reclaim-cursor", &Options::check_reclaim_cursor},
     {"--check-wreck-pick", &Options::check_wreck_pick},
+    {"--check-map-feature-sight", &Options::check_map_feature_sight},
     {"--check-underwater-features", &Options::check_underwater_features},
     {"--check-click-snap", &Options::check_click_snap},
     {"--check-build-past-edge", &Options::check_build_past_edge},
@@ -2339,6 +2343,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-text-fit [--check-language TAG]...] "
                      "[--check-folder-chooser] "
                      "[--check-patrol-reclaim] [--check-reclaim-cursor] [--check-wreck-pick] "
+                     "[--check-map-feature-sight] "
                      "[--check-underwater-features] "
                      "[--check-click-snap] [--check-build-past-edge] "
                      "[--check-build-preview] [--check-dialog-backdrop] "
@@ -2955,7 +2960,7 @@ void write_startup_line(std::string_view text) {
         result.check_mod_map_settings || result.check_side_orders || result.check_skirmish_sides ||
         result.check_mod_limits || result.check_click_snap || result.check_build_past_edge ||
         result.check_selection_keys || result.check_factory_departure ||
-        result.check_build_page_fallback;
+        result.check_build_page_fallback || result.check_map_feature_sight;
     // The Library's Replays section, a replay opened into it, a replay that
     // fetches what it needs and Core Prime's replays are walked on the fixed
     // clock too.

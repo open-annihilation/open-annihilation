@@ -499,6 +499,7 @@ const std::vector<FlagCase>& flag_cases() {
         {"--check-patrol-reclaim", &Options::check_patrol_reclaim, {}},
         {"--check-reclaim-cursor", &Options::check_reclaim_cursor, {}},
         {"--check-wreck-pick", &Options::check_wreck_pick, {}},
+        {"--check-map-feature-sight", &Options::check_map_feature_sight, {}},
         {"--check-underwater-features", &Options::check_underwater_features, {}},
         {"--check-click-snap", &Options::check_click_snap, {}},
         {"--check-build-past-edge", &Options::check_build_past_edge, {}},

@@ -20588,6 +20588,17 @@ class Runtime final : public menu::Host,
     /// std::runtime_error on a failure.
     void check_wreck_pick();
 
+    /// Checks the map's fog-hidden features against ui.map-features-ignore-los
+    /// in a running match: a skirmish on Slated Fate under a profile with the
+    /// hack on at owner 11, with true line of sight and no mapping. Every
+    /// feature whose plot keeps the map's owner slot and that the fog hides
+    /// with the hack off must be drawn with it on, and a feature drawn with
+    /// it off stays drawn.
+    ///
+    /// @return 0, or 77 (skipped) when the game has no Slated Fate
+    /// @throws std::runtime_error on a failure
+    [[nodiscard]] int check_map_feature_sight();
+
     /// Checks metal patches under the water in every tier: a skirmish on
     /// Steel Jungle, a patch in open water, one on the shallows of a shore
     /// and one at the west edge of a Skeeter's sight, each drawn at zoom 1 in the Off,

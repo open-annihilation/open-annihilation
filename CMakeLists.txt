@@ -1815,6 +1815,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_reclaim_check.cpp src/app/runtime_weapon_fire_check.cpp
   src/app/runtime_patrol_check.cpp
   src/app/runtime_reclaim_cursor_check.cpp src/app/runtime_wreck_pick_check.cpp
+  src/app/runtime_map_feature_sight_check.cpp
   src/app/runtime_underwater_features_check.cpp
   src/app/runtime_click_snap_check.cpp src/app/runtime_build_past_edge_check.cpp
   src/app/runtime_build_preview_check.cpp src/app/runtime_dialog_backdrop_check.cpp
@@ -5088,6 +5089,29 @@ endforeach()
       set_tests_properties(native-wreck-pick PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_wreck_pick_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # On Slated Fate under a profile with ui.map-features-ignore-los on, a
+      # running skirmish draws the dragon's teeth the map placed out of sight,
+      # and hides them with the hack off.
+      set(oa_map_feature_sight_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/map-feature-sight")
+      file(MAKE_DIRECTORY "${oa_map_feature_sight_dir}")
+      file(WRITE "${oa_map_feature_sight_dir}/map-feature-sight.oamod.yaml"
+        "oamod: 1\n"
+        "id: map-feature-sight\n"
+        "name: Map feature sight\n"
+        "version: \"1.0\"\n"
+        "requires: {base: ta-3.1c, catalogue: 1}\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-12-25, packager: Open Annihilation}\n"
+        "hacks:\n"
+        "  ui.map-features-ignore-los: true\n")
+      add_test(NAME native-map-feature-sight COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-map-feature-sight
+        --mod "${oa_map_feature_sight_dir}/map-feature-sight.oamod.yaml"
+        --preferences-file "${oa_map_feature_sight_dir}/map-feature-sight.conf")
+      set_tests_properties(native-map-feature-sight PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_map_feature_sight_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software"
+        SKIP_RETURN_CODE 77)
       # On Steel Jungle, metal patches on the sea bed, one in open water, one
       # on the shallows of a shore and one at the west edge of a Skeeter's
       # sight, drawn at zoom 1 in the Off, Basic and Full tiers on SDL's

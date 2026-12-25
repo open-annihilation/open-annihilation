@@ -78,13 +78,17 @@ same with the hack on or off.
 
 - The engine reads `UiRules::map_features_ignore_los` (fields `enabled`,
   `feature_owner`) in `src/app/runtime_fog.cpp`, where it decides whether a
-  fog-hidden feature is drawn. A feature counts as the map's while its cell
-  holds the feature the prepared map put there.
+  fog-hidden feature is drawn. A feature counts as the map's while it is
+  the feature the map file names at its cell and its plot keeps the map's
+  owner slot.
 - The decision is `feature_drawn_without_sight` with its `FeatureOwnerRule`
   in `src/present/world-renderer/include/oa/present/world_renderer/world_fog.hpp`.
 - Test: `world-fog` (`feature_owner_rule_skips_the_sight_test` in
   `src/present/world-renderer/tests/world_fog_test.cpp`) covers 3.1c's rule,
   owner 11, owner 10 under the rule, a player slot and a replaced feature.
+- Test: `native-map-feature-sight` (`--check-map-feature-sight`) checks
+  the rule in a running skirmish on Slated Fate: the map's dragon's teeth
+  out of sight are drawn with the hack on and hidden with it off.
 
 ## Full configuration schema
 

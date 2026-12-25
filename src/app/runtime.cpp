@@ -1252,6 +1252,11 @@ int Runtime::run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_map_feature_sight) {
+            const int status = check_map_feature_sight();
+            flush_preferences();
+            return status;
+        }
         if (options_.check_underwater_features) {
             const int status = check_underwater_features();
             flush_preferences();
