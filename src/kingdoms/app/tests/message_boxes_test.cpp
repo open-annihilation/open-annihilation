@@ -480,14 +480,17 @@ void engine_notices(const Language& language, int32_t size, const Picture& pictu
         )
     );
     // A long folder, as a Steam library on another drive has.
-    const auto found = oa::platform::game_installs::found_install_notice(
-        oa::platform::kingdoms(),
-        "GOG",
-        "/media/player/Games and recordings/SteamLibrary/steamapps/common/"
-        "Total Annihilation Kingdoms with The Iron Plague"
-    );
+    const std::string folder = "/media/player/Games and recordings/SteamLibrary/steamapps/common/"
+                               "Total Annihilation Kingdoms with The Iron Plague";
+    const auto found =
+        oa::platform::game_installs::found_install_notice(oa::platform::kingdoms(), "GOG", folder);
     screens.notice("oa_box_found_install", "Game folder found", found, true);
     whole("oa_box_found_install", "Game folder found", found);
+    // The answer to a press opens a box of its own kind over the menu.
+    const std::string pages =
+        "Steam's Game Mode has no browser for these pages. They are in " + folder + ".";
+    screens.notice_now("oa_box_atlas", "Atlas of Darien", pages);
+    whole("oa_box_atlas", "Atlas of Darien", pages);
 }
 
 } // namespace
