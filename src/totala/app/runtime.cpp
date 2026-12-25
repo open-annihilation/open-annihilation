@@ -2711,6 +2711,8 @@ void Runtime::load(Screen screen) {
         }
         frontend_focus_ = frontend_panel_focus(focused);
     }
+    if (screen == Screen::campaign_end)
+        focus_end_mission_list();
     // A screen opens on its own first stop. A stop landed on the screen just
     // left must not answer the next Tab. The main menu a movie returns to
     // keeps the stop the player had on it; any other screen forgets it.

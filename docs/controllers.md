@@ -355,10 +355,10 @@ settings dialog, the Game files screen and the folder chooser.
 | Input | Does |
 |---|---|
 | Right trackpad (or the stick cursor), R2, L2 | The pointer, a left click and a right click |
-| D-pad, left stick | Move the focus between buttons and list rows; held, they repeat after 400 ms, then every 120 ms. On NEWGAME and Any Mission, Up and Down stay with the campaign and mission lists, including while the campaign's brain button has the focus |
+| D-pad, left stick | Move the focus between buttons and list rows; held, they repeat after 400 ms, then every 120 ms. On NEWGAME and Any Mission, Up and Down stay with the campaign and mission lists, including while the campaign's brain button has the focus. A mission's results open on the mission list, and Left and Right leave it for the buttons |
 | L1 and R1 | The previous and next group of buttons (Shift+Tab and Tab) |
 | A | Presses the focused button. With none focused, as when the main menu opens, the 640×480 menus focus their first button and the other screens press their default. In the battle room, on another player's row, it opens that player's card as View does, and does nothing when that row has no card. On the skirmish setup, on the notch of a computer row's Player button, it opens that seat's brain menu, and in the brain menu it chooses the selected row. On NEWGAME and Any Mission, on the campaign computer player's brain button, it opens the brain menu. In the battle room, on a computer row's Resolution cell, it opens the brain menu |
-| B | Back (Escape), as each screen has it |
+| B | Back (Escape), as each screen has it. A game's results stay up: press one of their buttons |
 | Menu | Enter: the screen's default button; on the 640×480 menus, as A |
 | View | Information about the focused item, as F1. In the battle room it opens the focused player's card. On the skirmish setup, on the notch of a computer row's Player button, it shows that seat's card. On NEWGAME and Any Mission, on the campaign computer player's brain button, it shows that seat's card. On a Mutators button it shows the mutators' card |
 | Right stick ↑ and ↓ | The wheel: steps the map and mission lists |

@@ -514,7 +514,8 @@ Before you press Tab, Enter presses the screen's default button. On the
 main menu it opens Single player. On New Campaign it opens the briefing,
 and on Skirmish it starts the battle. On a page of Options it closes that
 page and leaves Options open. Escape goes back one screen from Skirmish to
-Single player. On the main menu Escape does nothing.
+Single player. On the main menu, and on the results of a battle or a
+mission, Escape does nothing.
 
 After Tab, Enter presses the focused button and hides the ring. If you stay
 on that screen, another Enter presses the same button. Moving the pointer
@@ -562,9 +563,11 @@ On the other screens Tab reads the screen:
 - **Briefing.** Start, then Back, then No Narration. Page Up and Page Down
   turn the pages, whichever control is focused. Opened from the game menu
   during a mission, Enter and Escape press OK, which goes back to the menu.
-- **The campaign's end.** Start, then Back, then the rest of that column.
-  Page Up and Page Down move through the mission list, whichever control is
-  focused.
+- **The campaign's end.** Start, then Main Menu, then the rest of the screen.
+  The screen opens on the mission list, so Up and Down pick a mission at
+  once, and Left and Right leave the list for the buttons. Page Up and Page
+  Down move through the list, whichever control is focused. A click picks a
+  mission, a double-click starts it as Start does, and Escape does nothing.
 
 A slider changes from the keyboard the same way a drag changes it. Left and
 Right move it one step. Page Up and Page Down move it a larger step, a

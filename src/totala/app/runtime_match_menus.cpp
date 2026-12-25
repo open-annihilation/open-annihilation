@@ -2493,6 +2493,15 @@ void Runtime::open_end_panel(oa::ui::campaign::ScoreLayout* reopened) {
         }
         campaign_mission_first_visible_ = static_cast<std::size_t>(top);
     }
+    focus_end_mission_list();
+}
+
+void Runtime::focus_end_mission_list() {
+    // The list's rows say it is offered: a panel just opening switches the
+    // list itself on after this.
+    const auto* list = widget("Missions");
+    if (list != nullptr && !end_mission_rows_.empty())
+        frontend_focus_ = static_cast<int32_t>(list - resources_.layout.gadgets.data());
 }
 
 void Runtime::close_end_panel() {
@@ -2567,6 +2576,10 @@ void Runtime::page_end_mission_list(bool forward) {
             steps = rows < 1 ? 1 : rows;
         }
     }
+    step_end_mission_list(forward, steps);
+}
+
+void Runtime::step_end_mission_list(bool forward, int32_t steps) {
     for (int32_t step = 0; step < steps; ++step) {
         const auto row = step_frontend_list_row("Missions", forward);
         if (!row)
@@ -4228,7 +4241,7 @@ void Runtime::check_game_settings_sheet() {
         );
         const auto width = static_cast<int>(oa::formats::fnt::measure_text(font, text));
         const auto [first, last] = columns(*row);
-        const int left = row->common.x + (row->common.width - width) / 2;
+        const int left = row->common.x + row->common.width / 2 - width / 2;
         require(
             first > row->common.x && last < row->common.x + row->common.width - 1 &&
                 first >= left && last < left + width,

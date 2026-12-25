@@ -930,12 +930,17 @@ void blit_grayed(
     }
 }
 
+// Which way centred text leans when the width left over is odd.
+enum class CentreLean {
+    left,   // a list's row: half of what is left over, rounded down
+    halves, // a label: half its width less half the text's, each rounded down
+};
+
 [[nodiscard]] int aligned_text_x(
     const ui::gui_layout::Gadget& gadget,
     std::string_view text,
     const formats::fnt::Font& selected_font,
-    int left_inset,
-    int right_inset,
+    CentreLean lean,
     bool game_text = false,
     int32_t most_size = present::game_font_text_size
 ) {
@@ -945,12 +950,13 @@ void blit_grayed(
     constexpr uint32_t align_center = 2U;
     constexpr uint32_t align_right = 4U;
     if ((attributes & align_left) != 0)
-        return gadget.common.x + left_inset;
+        return gadget.common.x;
     if ((attributes & align_right) != 0)
-        return gadget.common.x + gadget.common.width - width - right_inset;
+        return gadget.common.x + gadget.common.width - width;
     if ((attributes & align_center) != 0)
-        return gadget.common.x + (gadget.common.width - width) / 2;
-    return gadget.common.x + left_inset;
+        return gadget.common.x + (lean == CentreLean::halves ? gadget.common.width / 2 - width / 2
+                                                             : (gadget.common.width - width) / 2);
+    return gadget.common.x;
 }
 
 [[nodiscard]] const formats::fnt::Font& label_font_of(const ScreenResources& resources) {
@@ -1042,7 +1048,9 @@ void draw_label(
         const int32_t most_size = fitted_fnt_text_size(
             selected_font, fields->text, std::max(0, static_cast<int>(gadget.common.width)), false
         );
-        const int x = aligned_text_x(gadget, fields->text, selected_font, 0, 0, false, most_size);
+        const int x = aligned_text_x(
+            gadget, fields->text, selected_font, CentreLean::halves, false, most_size
+        );
         // The single-line path limits the text by width only, so a label
         // authored with no height (MAINMENU's DebugString) still draws a line.
         Rectangle line_clip = clip;
@@ -1077,7 +1085,7 @@ void draw_label(
         surface,
         selected_font,
         fields->text,
-        aligned_text_x(gadget, fields->text, selected_font, 0, 0),
+        aligned_text_x(gadget, fields->text, selected_font, CentreLean::halves),
         gadget.common.y,
         std::max(0, static_cast<int>(gadget.common.width)),
         clip.bottom,
@@ -1126,9 +1134,14 @@ void draw_list_box(
          index < list.items.size() && remaining_height >= font_line_height;
          ++index, y += item_height, remaining_height -= item_height) {
         const auto& text = list.items[index];
-        const int x =
-            std::max(clip.left, aligned_text_x(row, text, selected_font, 0, 0, list.game_text));
+        const int x = std::max(
+            clip.left, aligned_text_x(row, text, selected_font, CentreLean::left, list.game_text)
+        );
         const Rectangle row_clip{clip.left, y, clip.right, std::min(clip.bottom, y + item_height)};
+        // Only the shade and the light keep to the row. A letter may reach
+        // over the row's top and left edges, as the marks of the results'
+        // missions do.
+        const Rectangle text_clip{0, 0, row_clip.right, row_clip.bottom};
         if (in_lines)
             draw_text_lines(
                 surface,
@@ -1138,7 +1151,7 @@ void draw_list_box(
                 y,
                 clip.right - x + 1,
                 y + item_height - font_line_height,
-                row_clip,
+                text_clip,
                 active_palette,
                 nullptr,
                 list.game_text
@@ -1150,7 +1163,7 @@ void draw_list_box(
                 text,
                 x,
                 y,
-                row_clip,
+                text_clip,
                 active_palette,
                 nullptr,
                 list.game_text

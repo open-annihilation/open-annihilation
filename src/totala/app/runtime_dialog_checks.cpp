@@ -9,6 +9,7 @@
 #include "oa/base/text/line_break.hpp"
 #include "oa/data/defs/layout.hpp"
 #include "oa/data/languages/unit_texts.hpp"
+#include "oa/formats/fnt.hpp"
 #include "oa/ui/decoded.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/gui_input.hpp"
@@ -4182,6 +4183,85 @@ void Runtime::check_end_panel_load_cancel() {
     }
     std::cout << "end panel load check: CANCEL and Escape return the load dialog to ENDMSN.GUI, "
                  "and OK the message that there is no save\n";
+}
+
+void Runtime::check_end_mission_list() {
+    const auto require = [](bool ok, const std::string& what) {
+        if (!ok)
+            throw std::runtime_error("end mission list check: " + what);
+    };
+    require(step_end_screen_to_panel().panel, "ENDMSN.GUI did not show its panel");
+    const auto* list = widget("Missions");
+    require(
+        list != nullptr && list->common.active != 0 && end_mission_rows_.size() >= 4,
+        "ENDMSN.GUI does not list four missions"
+    );
+    const auto on_results = [&](std::size_t mission, const std::string& after) {
+        require(screen_ == Screen::campaign_end, after + " left the results");
+        require(
+            selected_mission_index_ == mission,
+            after + " chose mission " + std::to_string(selected_mission_index_ + 1) + ", not " +
+                std::to_string(mission + 1)
+        );
+    };
+    const auto key = [this](SDL_Keycode code) {
+        check_press_and_release(code, SDL_GetScancodeFromKey(code, nullptr));
+    };
+    // The list has the keyboard before anything is pressed.
+    const auto opened = selected_mission_index_;
+    key(SDLK_DOWN);
+    on_results(opened + 1, "the first Down");
+    for (std::size_t up = 0; up < opened + 1; ++up)
+        key(SDLK_UP);
+    on_results(0, "Up");
+    key(SDLK_UP);
+    on_results(0, "Up on the first mission");
+    // From a button the arrows move between the buttons.
+    const auto list_index = static_cast<int32_t>(list - resources_.layout.gadgets.data());
+    key(SDLK_RIGHT);
+    require(frontend_focus() != list_index, "Right did not leave the list");
+    key(SDLK_LEFT);
+    require(frontend_focus() == list_index, "Left did not come back to the list");
+    on_results(0, "Left");
+
+    int32_t pitch = static_cast<int32_t>(oa::formats::fnt::line_height(resources_.font)) + 1;
+    if (const auto* fields = std::get_if<oa::ui::gui_layout::ListBoxFields>(&list->fields);
+        fields != nullptr && fields->item_height > 0)
+        pitch = fields->item_height;
+    const auto click = [&](int32_t row, uint8_t button, uint8_t count) {
+        const auto* shown = widget("Missions");
+        const auto at = scroll_canvas_point(
+            shown->common.x + 20, shown->common.y + 2 + row * pitch + pitch / 2
+        );
+        send_check_pointer(SDL_EVENT_MOUSE_MOTION, at, 0);
+        for (uint8_t press = 1; press <= count; ++press) {
+            send_check_pointer(SDL_EVENT_MOUSE_BUTTON_DOWN, at, button, press);
+            send_check_pointer(SDL_EVENT_MOUSE_BUTTON_UP, at, button, press);
+        }
+    };
+    click(2, SDL_BUTTON_LEFT, 1);
+    on_results(2, "one press");
+    key(SDLK_UP);
+    on_results(1, "Up after a press");
+    click(0, SDL_BUTTON_RIGHT, 2);
+    on_results(0, "a right double-click");
+    key(SDLK_ESCAPE);
+    on_results(0, "Escape");
+    click(2, SDL_BUTTON_LEFT, 2);
+    require(
+        screen_ == Screen::briefing && bound_mission_index() == 2,
+        "a double-click did not open the third mission's briefing"
+    );
+    key(SDLK_ESCAPE);
+    require(
+        screen_ == Screen::campaign_end && step_end_screen_to_panel().panel,
+        "Escape did not return from the briefing to the results"
+    );
+    on_results(opened, "Escape on the briefing");
+    key(SDLK_DOWN);
+    on_results(opened + 1, "Down after the briefing");
+    std::cout << "end mission list check: the arrows and one press pick a mission, a double-click "
+                 "opens its briefing, and Escape stays\n";
 }
 
 void Runtime::check_press_released_away(

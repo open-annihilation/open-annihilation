@@ -1793,9 +1793,10 @@ void Runtime::check_navigation() {
     };
     const auto leave_results = [&](SDL_Keycode code, std::string_view kind) {
         press(code);
-        // Escape should leave the score panel up. Report the known early
-        // exit separately so a correction to it needs no change here.
-        if (code == SDLK_ESCAPE && screen_ == Screen::campaign_end && endgame_world()) {
+        // Escape leaves the results up.
+        if (code == SDLK_ESCAPE) {
+            if (screen_ != Screen::campaign_end || endgame_world() == nullptr)
+                throw std::runtime_error(std::string(kind) + " results: Escape left Results");
             std::cout << kind << " results: Escape stayed on Results\n";
             return;
         }
@@ -1803,8 +1804,7 @@ void Runtime::check_navigation() {
             throw std::runtime_error(
                 std::string(kind) + " results: unexpected destination on " + SDL_GetKeyName(code)
             );
-        std::cout << kind << " results: " << SDL_GetKeyName(code) << " opened Main Menu"
-                  << (code == SDLK_ESCAPE ? " (expected to stay on Results)" : "") << '\n';
+        std::cout << kind << " results: " << SDL_GetKeyName(code) << " opened Main Menu\n";
     };
     // L was tried with and without a save in check_end_panel_load_cancel.
     // V leaves Results alone even when the Save Game button is available.
@@ -1834,6 +1834,7 @@ void Runtime::check_navigation() {
     win_match();
     if (!step_end_screen_to_panel().panel)
         throw std::runtime_error("mission results: no panel for Escape");
+    check_end_mission_list();
     leave_results(SDLK_ESCAPE, "mission");
 
     // The skirmish score panel has Main Menu alone. Each exit releases the

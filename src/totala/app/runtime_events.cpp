@@ -614,9 +614,12 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
                         event.button.button == SDL_BUTTON_LEFT && event.button.clicks >= 2)
                         start_campaign_setup();
                 } else if (screen_ == Screen::campaign_end && released_name == "Missions") {
-                    // ENDMSN starts the clicked mission, as Start does.
-                    select_campaign_list_row(released_name, y);
-                    activate();
+                    // A press picks the mission under it, and the results stay.
+                    // A double-click starts the mission, as Start does.
+                    const bool picked = select_campaign_list_row(released_name, y);
+                    if (picked && event.button.button == SDL_BUTTON_LEFT &&
+                        event.button.clicks >= 2)
+                        activate();
                 } else {
                     click_selected_frontend_gadget();
                 }
@@ -1391,6 +1394,8 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
         case gui::FocusKeyEffect::list_next:
             if (focused != nullptr && tdf_names_equal(focused->common.name, "GAMES")) {
                 std::ignore = step_load_game_list(effect == gui::FocusKeyEffect::list_next);
+            } else if (screen_ == Screen::campaign_end) {
+                step_end_mission_list(effect == gui::FocusKeyEffect::list_next, 1);
             } else if (focused != nullptr) {
                 std::ignore = step_frontend_list_row(
                     focused->common.name, effect == gui::FocusKeyEffect::list_next
@@ -1413,8 +1418,11 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
         default:
             break;
         }
+        // Left and Right leave the campaign end's mission list for its buttons,
+        // where Up and Down pick a mission.
         const bool from_button = focus < 0 || focused == nullptr ||
-                                 focused->common.type == oa::ui::gui_layout::GadgetType::button;
+                                 focused->common.type == oa::ui::gui_layout::GadgetType::button ||
+                                 screen_ == Screen::campaign_end;
         std::optional<gui::FocusDirection> direction;
         if (from_button && fired_action("ui.menu-focus-left") != nullptr)
             direction = gui::FocusDirection::previous;
@@ -1473,10 +1481,11 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
             return true;
     }
     if (cancel != nullptr) {
-        if (screen_ == Screen::main_menu) {
+        if (screen_ == Screen::main_menu || screen_ == Screen::campaign_end) {
             // The main menu itself does nothing with Escape, as in 3.1c: EXIT
-            // and closing the window end the program. A dialog or notice over
-            // the menu takes the key before it gets here.
+            // and closing the window end the program. A game's results stay up
+            // until one of their buttons is pressed. A dialog or notice over
+            // either takes the key before it gets here.
         } else if (screen_ == Screen::map_selection)
             close_map_modal();
         else if (screen_ == Screen::match) {
@@ -1496,8 +1505,6 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
             leave_load_dialog();
         else if (screen_ == Screen::new_campaign || screen_ == Screen::any_mission)
             load(Screen::single_player);
-        else if (screen_ == Screen::campaign_end)
-            load(Screen::main_menu);
         // The skirmish setup names Previous Menu, which goes back to Single
         // Player.
         else if (screen_ != Screen::skirmish || !press_panel_escape_default())

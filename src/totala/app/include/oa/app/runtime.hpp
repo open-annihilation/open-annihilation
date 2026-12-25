@@ -6828,6 +6828,11 @@ class Runtime final : public menu::Host,
     ///     reopens the panel; null for the first opening
     void open_end_panel(oa::ui::campaign::ScoreLayout* reopened);
 
+    /// Gives the keyboard to the end-of-game panel's mission list, as in 3.1c.
+    ///
+    /// Does nothing on a panel without missions, whose focus stays on Main Menu.
+    void focus_end_mission_list();
+
     /// Makes the end-of-game panel's closing call (the click handler with no selection) as another
     /// screen replaces it.
     void close_end_panel();
@@ -7096,6 +7101,14 @@ class Runtime final : public menu::Host,
     ///
     /// @param forward true to move toward the end of the list
     void page_end_mission_list(bool forward);
+
+    /// Moves the campaign-end mission list's selection, which stops at the ends.
+    ///
+    /// The selected mission is the one Start opens.
+    ///
+    /// @param forward true to move toward the end of the list
+    /// @param steps the rows to move by
+    void step_end_mission_list(bool forward, int32_t steps);
 
     /// Tells whether a panel's setup draws it for the first time, which binds
     /// its scroll bars: NEWGAME.GUI, which loads undrawn.
@@ -14708,6 +14721,16 @@ class Runtime final : public menu::Host,
     /// panel of a finished campaign mission that offers Load Game. Throws
     /// std::runtime_error on a failure.
     void check_end_panel_load_cancel();
+
+    /// Checks the mission list on the end-of-game panel.
+    ///
+    /// Up and Down move the choice from the moment the panel opens and stop at
+    /// the first mission, Left and Right leave the list and come back, one
+    /// press of either button picks a mission and keeps the panel, Escape
+    /// keeps it too, and a double-click opens the mission's briefing. Must
+    /// start on the panel a finished campaign mission has just opened. Throws
+    /// std::runtime_error on a failure.
+    void check_end_mission_list();
 
     /// Checks that a press on a button of the screen's panel clicks nothing
     /// until it is released over the button, as the screen's buttons are

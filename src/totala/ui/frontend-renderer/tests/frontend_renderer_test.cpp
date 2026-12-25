@@ -1543,6 +1543,10 @@ void test_list_row() {
     glyph.coverage.assign(10, 1);
     screen.font.glyphs['A'] = glyph;
     screen.font.glyphs['I'] = glyph;
+    // A mark that rises over its row's top and left edges by a pixel.
+    glyph.origin_x = 1;
+    glyph.origin_y = 1;
+    screen.font.glyphs['M'] = glyph;
     // Each entry is lit to its row's number and, from 0x80 up, 100 more.
     screen.light_table.resize(32U * 256U);
     for (std::size_t level = 0; level < 32; ++level)
@@ -1567,12 +1571,15 @@ void test_list_row() {
     list("MAPNAME", 129, 143, 1);
     list("PLAYERS", 526, 38, 2);
     list("RIGHT", 600, 12, 4);
+    list("MARKS", 300, 40, 1);
     const std::vector<std::string> rows{"A", "A"};
+    const std::vector<std::string> marks{"M", "M"};
     const std::vector<oa::ui::frontend_renderer::ListPresentation> lists{
         {"gamename", rows, 0, 1},
         {"mapname", rows, 0, 1},
         {"players", rows, 0, 1},
-        {"right", rows, 0, 1}
+        {"right", rows, 0, 1},
+        {"marks", marks, 0, 1}
     };
     const auto drawn = oa::ui::frontend_renderer::render_screen(screen, {}, lists);
     const auto at = [&](std::size_t x, std::size_t y) {
@@ -1592,7 +1599,7 @@ void test_list_row() {
     // The row's last line of pixels holds no text.
     constexpr std::size_t lit_line = 12;
     CHECK(span(30, lit_line, 0, 125) == std::pair(14, 119));
-    CHECK(span(30, lit_line, 125, 400) == std::pair(131, 272));
+    CHECK(span(30, lit_line, 125, 290) == std::pair(131, 272));
     CHECK(span(30, lit_line, 400, 590) == std::pair(528, 564));
     CHECK(span(30, lit_line, 590, 640) == std::pair(602, 612));
     // Words: at the row's left, in the middle of its columns, and ending just
@@ -1604,6 +1611,51 @@ void test_list_row() {
     // An entry from 0x80 up is lit by the row of the table before the level.
     CHECK(span(129, 9, 0, 125) == std::pair(14, 18));
     CHECK(span(130, 9, 0, 640) == std::pair(-1, -1));
+    // The marks are whole: the line above each row and the column left of it
+    // are drawn, and the light of the second row leaves both as they are.
+    CHECK(span(200, 2, 290, 350) == std::pair(301, 305));
+    CHECK(span(200, 3, 290, 350) == std::pair(301, 305));
+    CHECK(span(200, 7, 290, 350) == std::pair(301, 305));
+    CHECK(span(200, 8, 290, 350) == std::pair(301, 301));
+    CHECK(span(129, 8, 290, 350) == std::pair(302, 305));
+}
+
+// A label's centred text starts half the label's width less half its own in,
+// each half rounded down: a word five pixels wide stands three pixels into a
+// label of ten.
+void test_label_centre() {
+    oa::ui::frontend_renderer::ScreenResources screen;
+    screen.background.width = 40;
+    screen.background.height = 8;
+    screen.background.rgb.assign(40U * 8U * 3U, 99);
+    for (std::size_t index = 0; index < 256; ++index)
+        screen.gui_palette[index * 4] = static_cast<uint8_t>(index);
+    oa::formats::fnt::Glyph glyph;
+    glyph.width = 5;
+    glyph.height = 2;
+    glyph.pixels.assign(10, 200);
+    glyph.coverage.assign(10, 1);
+    screen.font.glyphs['I'] = glyph;
+    const auto label = [&](const char* name, int16_t x, int16_t width) {
+        oa::ui::gui_layout::Gadget gadget;
+        gadget.common.type = oa::ui::gui_layout::GadgetType::label;
+        gadget.common.name = name;
+        gadget.common.x = x;
+        gadget.common.y = 1;
+        gadget.common.width = width;
+        gadget.common.height = 5;
+        gadget.common.attributes = 2;
+        gadget.common.active = 1;
+        gadget.fields = oa::ui::gui_layout::LabelFields{"", "I", ""};
+        screen.layout.gadgets.push_back(gadget);
+    };
+    label("EVEN", 2, 10);
+    label("ODD", 20, 11);
+    const auto drawn = oa::ui::frontend_renderer::render_screen(screen);
+    CHECK(red_at(drawn, 4, 1) == 99 && red_at(drawn, 5, 1) == 200);
+    CHECK(red_at(drawn, 9, 1) == 200 && red_at(drawn, 10, 1) == 99);
+    CHECK(red_at(drawn, 22, 1) == 99 && red_at(drawn, 23, 1) == 200);
+    CHECK(red_at(drawn, 27, 1) == 200 && red_at(drawn, 28, 1) == 99);
 }
 
 // A picture is drawn from its second column and row, and leaves the last
@@ -2059,6 +2111,7 @@ int main() {
     test_blend_rect();
     test_shade_panel_below();
     test_list_row();
+    test_label_centre();
     test_draw_picture();
     if (failures != 0) {
         std::fprintf(stderr, "%d check(s) failed\n", failures);
