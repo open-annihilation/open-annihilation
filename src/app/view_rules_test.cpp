@@ -3,6 +3,7 @@
 
 // A profile's display rules as the records and decisions of the modules
 // that carry them out: 3.1c's without rules, and each parameter on its own.
+#include "oa/app/move_formation.hpp"
 #include "oa/app/view_rules.hpp"
 #include "oa/test/check.hpp"
 
@@ -756,7 +757,42 @@ void profile_texts_follow_the_profile() {
     OA_CHECK(vr::credits_gadget(&profile) == "Thanks");
 }
 
+// Places the same distance apart along a bent line, and the units that take them.
+void drawn_moves() {
+    namespace mf = oa::app::move_formation;
+    using Places = std::vector<mf::Place>;
+    // An L of two 100-pixel legs: five places, 50 pixels of line apart.
+    const Places bent{{0, 0}, {100, 0}, {100, 100}};
+    OA_CHECK(
+        mf::spread_along(bent, 5) == (Places{{0, 0}, {50, 0}, {100, 0}, {100, 50}, {100, 100}})
+    );
+    OA_CHECK(mf::spread_along(bent, 1) == (Places{{0, 0}}));
+    OA_CHECK(mf::spread_along(bent, 0).empty() && mf::spread_along({}, 3).empty());
+    const Places still{{7, 9}, {7, 9}};
+    OA_CHECK(mf::spread_along(still, 3) == (Places{{7, 9}, {7, 9}, {7, 9}}));
+    // Three units abreast take the three places ahead of them, whatever
+    // order the line was drawn in.
+    const Places row{{0, 0}, {100, 0}, {200, 0}};
+    const Places drawn{{200, 300}, {100, 300}, {0, 300}};
+    OA_CHECK(mf::share_places(row, drawn) == (std::vector<std::size_t>{2, 1, 0}));
+    OA_CHECK(mf::share_places(row, bent).size() == 3);
+    OA_CHECK(mf::share_places(row, Places{{0, 0}}).empty());
+    // A crowd keeps its order along the line, and every place is taken once.
+    Places crowd;
+    for (std::size_t i = 0; i < mf::matched_units_limit + 50; ++i)
+        crowd.push_back({static_cast<double>((i * 7) % 250), 0});
+    const auto places = mf::spread_along(Places{{0, 500}, {1000, 500}}, crowd.size());
+    const auto shares = mf::share_places(crowd, places);
+    std::vector<bool> taken(crowd.size());
+    for (std::size_t i = 0; i < shares.size(); ++i) {
+        OA_CHECK(!taken[shares[i]]);
+        taken[shares[i]] = true;
+        OA_CHECK(shares[i] == static_cast<std::size_t>(crowd[i].x));
+    }
+}
+
 int main() {
+    drawn_moves();
     match_display_rules_follow_the_profile();
     explosion_flash_follows_the_lower_level();
     victory_announcement_gate();

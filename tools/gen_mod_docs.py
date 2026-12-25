@@ -299,6 +299,8 @@ SENTENCES = {
         "site.",
     "ui.grid-build":
         "Holding Alt with the line key lays a whole grid of buildings.",
+    "ui.move-formations":
+        "Drawing a line with Alt held spreads the selected units along it.",
     "ui.extractor-upgrade":
         "Placing a better metal extractor over an old one reclaims the old one first.",
     "ui.click-snap":

@@ -52,7 +52,7 @@ constexpr Family k_families[]{
     {"select.tag", "selection", uint32_t{16}, Kind::press, By::letter, std::span<const std::string_view>(select_tag_source), std::string_view{}, std::string_view{}, uint32_t{0}, Words{"Select {word}", "Selects your units tagged {word}: those on screen, then the whole map on a second press."}},
 };
 
-constexpr std::string_view k_hack_ids[]{"console.key-remaps", "teams.alliance-menu-all-game-types", "ui.build-preview", "ui.build-tools", "ui.click-snap", "ui.display-modes", "ui.megamap", "ui.options-dialog", "ui.resource-panel", "ui.selection-shortcuts", "ui.whiteboard", "units.build-rotation"};
+constexpr std::string_view k_hack_ids[]{"console.key-remaps", "teams.alliance-menu-all-game-types", "ui.build-preview", "ui.build-tools", "ui.click-snap", "ui.display-modes", "ui.megamap", "ui.move-formations", "ui.options-dialog", "ui.resource-panel", "ui.selection-shortcuts", "ui.whiteboard", "units.build-rotation"};
 
 constexpr std::string_view build_add_source[]{"3.1c"};
 constexpr std::string_view build_add_defaults[]{"MouseLeft"};
@@ -104,7 +104,7 @@ constexpr std::string_view build_rotate_source[]{"units.build-rotation", "ui.bui
 constexpr std::string_view build_rotate_defaults[]{"@Slash", "Shift+@Slash"};
 constexpr std::string_view build_rotate_wheel_source[]{"units.build-rotation"};
 constexpr std::string_view build_rotate_wheel_defaults[]{"Alt+WheelUp", "Alt+WheelDown"};
-constexpr std::string_view build_snap_override_source[]{"ui.click-snap", "ui.build-tools"};
+constexpr std::string_view build_snap_override_source[]{"ui.click-snap", "ui.build-tools", "ui.move-formations"};
 constexpr std::string_view build_snap_override_defaults[]{"Alt"};
 constexpr std::string_view build_spacing_down_source[]{"ui.build-tools"};
 constexpr std::string_view build_spacing_down_defaults[]{"PageDown", "WheelDown"};

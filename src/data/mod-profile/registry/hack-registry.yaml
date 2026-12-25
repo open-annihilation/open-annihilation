@@ -1670,6 +1670,18 @@ entries:
     actions:
       - build.line
       - build.snap-override
+  ui.move-formations:
+    kind: hack
+    title: Drawn Move Formations
+    implemented: true
+    area: ui
+    visual: true
+    summary: "With two or more movable units selected, Alt and a drag of the button that gives a move draws a line; the units spread evenly along it when the button comes up."
+    ownership: local-view
+    scope: view
+    params: {}
+    actions:
+      - build.snap-override
   ui.extractor-upgrade:
     kind: hack
     title: Metal Extractor Upgrade

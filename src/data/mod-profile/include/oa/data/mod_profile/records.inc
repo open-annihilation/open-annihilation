@@ -278,6 +278,14 @@ struct UiGridBuild {
     bool operator==(const UiGridBuild&) const = default;
 };
 
+/// ui.move-formations: With two or more movable units selected, Alt and a drag of the button that
+/// gives a move draws a line; the units spread evenly along it when the button comes up.
+struct UiMoveFormations {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiMoveFormations&) const = default;
+};
+
 /// ui.extractor-upgrade: A metal extractor may be placed over the player's own one that extracts
 /// less: the builder reclaims the old one, then builds the new one there.
 struct UiExtractorUpgrade {
@@ -647,6 +655,7 @@ struct UiRules {
     UiSelectionShortcuts selection_shortcuts{};
     UiBuildTools build_tools{};
     UiGridBuild grid_build{};
+    UiMoveFormations move_formations{};
     UiExtractorUpgrade extractor_upgrade{};
     UiClickSnap click_snap{};
     UiBuildPreview build_preview{};

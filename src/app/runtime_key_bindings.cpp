@@ -1237,6 +1237,8 @@ bool Runtime::key_binding_hack(std::string_view id) const {
         return ui.build_tools.enabled;
     if (id == "ui.click-snap")
         return ui.click_snap.enabled;
+    if (id == "ui.move-formations")
+        return ui.move_formations.enabled;
     if (id == "ui.build-preview")
         return ui.build_preview.enabled;
     if (id == "ui.options-dialog")

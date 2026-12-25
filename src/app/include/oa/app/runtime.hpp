@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app.hpp"
+#include "oa/app/move_formation.hpp"
 #include "oa/app/automation_host.hpp"
 #include "oa/app/brain_lab.hpp"
 #include "director_presentation.hpp"
@@ -1113,6 +1114,59 @@ class Runtime final : public menu::Host,
     ///
     /// @return width and depth in cells, at least 1 each
     [[nodiscard]] std::array<int32_t, 2> pending_build_footprint() const;
+
+    /// A move being drawn as a line (ui.move-formations).
+    struct FormationDraw {
+        uint8_t button{}; ///< the button held; 0 while none is drawn
+        bool moved{};     ///< the pointer went far enough to draw a line
+        bool queue{};     ///< the moves join the units' queues
+        float press_x{};  ///< canvas column where the button went down
+        float press_y{};  ///< canvas row where it went down
+        std::vector<move_formation::Place> line{};
+        std::vector<uint16_t> units{};
+    };
+
+    /// Takes the pointer while a move is drawn as a line (ui.move-formations).
+    ///
+    /// With the snap override key held and two or more movable units selected,
+    /// a press of the button that would give a move starts the line, and its
+    /// release sends each unit to its own place along it. A release where the
+    /// press was gives the ordinary move, and another button gives the line up.
+    ///
+    /// @param event a pointer event
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true when the line took the event
+    bool formation_pointer(const SDL_Event& event, float x, float y);
+
+    /// Starts a drawn move, when the press may.
+    ///
+    /// @param button the button pressed
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true when it did
+    bool start_formation(uint8_t button, float x, float y);
+
+    /// Returns the places along a drawn move, one for each of its units.
+    ///
+    /// @param drawn the drawn move
+    /// @return the places
+    [[nodiscard]] std::vector<move_formation::Place>
+    formation_places(const FormationDraw& drawn) const;
+
+    /// Sends the units of a drawn move to their places.
+    ///
+    /// @param drawn the drawn move
+    void give_formation(const FormationDraw& drawn);
+
+    /// Marks the places of the move being drawn on the battlefield.
+    ///
+    /// @param destination the battlefield's picture
+    /// @param viewport the view it shows
+    void draw_move_formation(
+        oa::present::world_renderer::Surface& destination,
+        const oa::present::world_renderer::BattlefieldViewport& viewport
+    );
 
     /// Takes a press and release of the left button with the snap override
     /// key held (ui.build-tools): a press on one of the local player's own
@@ -25995,6 +26049,7 @@ class Runtime final : public menu::Host,
     ///
     /// @return true while it does
     [[nodiscard]] bool laying_grid() const;
+    FormationDraw move_formation_{};
     // The unit the left button picked up with the snap override key held,
     // to be sent where it comes up (ui.build-tools); 0 for none.
     uint16_t order_drag_unit_{};

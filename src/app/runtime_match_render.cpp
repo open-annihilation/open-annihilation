@@ -3972,6 +3972,7 @@ bool Runtime::draw_match_surface() {
             draw_build_queue_drag(world_surface, painted);
         else
             draw_build_ghost(world_surface, painted);
+        draw_move_formation(world_surface, painted);
         draw_selection_band(world_surface, painted);
     }
     mark_profile(OA_PROFILE_RENDER_FOG);

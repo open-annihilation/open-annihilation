@@ -369,6 +369,8 @@ void Runtime::teardown_match() {
 }
 
 void Runtime::leave_match() {
+    // A half-drawn formation ends with the match.
+    move_formation_ = {};
     print_shadow_reports();
     if (match_)
         call_hook_or_report<&Extension::match_event>(

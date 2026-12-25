@@ -3162,6 +3162,21 @@ void Runtime::draw_live_selection(bool selection_only) {
             draw_site(*site);
         }
     }
+    // The places of a move being drawn as a line (ui.move-formations).
+    if (move_formation_.button != 0 && move_formation_.moved)
+        for (const auto& place : formation_places(move_formation_)) {
+            constexpr int mark = 3; // pixels from a place's mark to its middle
+            const auto at = live_project_world(
+                static_cast<float>(place.x),
+                static_cast<float>(oa::sim::feature_runtime::sample_height(
+                    match_->state(),
+                    static_cast<int32_t>(std::lround(place.x * 65536.0)),
+                    static_cast<int32_t>(std::lround(place.z * 65536.0))
+                )),
+                static_cast<float>(place.z)
+            );
+            box({at.x - mark, at.y - mark, at.x + mark, at.y + mark}, selection_color);
+        }
     if (match_drag_) {
         const auto corners = match_drag_corners(live_viewport(match_camera_x_, match_camera_z_));
         box({corners[0].x, corners[0].y, corners[1].x, corners[1].y}, selection_color);

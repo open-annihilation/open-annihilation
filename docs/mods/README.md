@@ -610,6 +610,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Chat Layout](standard-hacks/ui.chat-layout.md) | `ui.chat-layout` | The chat can sit elsewhere on the screen, apart from the game's own messages. | view | implemented |
 | [Click Snap](standard-hacks/ui.click-snap.md) | `ui.click-snap` | Build and reclaim cursors snap to the nearest metal spot or feature. | view | implemented |
 | [Display Modes](standard-hacks/ui.display-modes.md) | `ui.display-modes` | Display changes: a 1024x768 minimum, the menu resolution and screenshots. | view | implemented |
+| [Drawn Move Formations](standard-hacks/ui.move-formations.md) | `ui.move-formations` | Drawing a line with Alt held spreads the selected units along it. | view | implemented |
 | [Effects Tweaks](standard-hacks/ui.effects-tweaks.md) | `ui.effects-tweaks` | Changes explosion effects: end-smoke weapons add the explosion, and the extra smoke puff can go. | view | implemented |
 | [End-of-Game Statistics](standard-hacks/ui.endgame-stats.md) | `ui.endgame-stats` | End-of-game statistics list players who dropped or were removed. | view | implemented |
 | [Explosion Flash](standard-hacks/ui.explosion-flash.md) | `ui.explosion-flash` | Draws the flash of explosions at a lower level, which the player's own setting can lower further. | view | implemented |

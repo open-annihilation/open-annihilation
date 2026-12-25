@@ -13,6 +13,7 @@
 #include "oa/ui/key_bindings/key_codes.hpp"
 #include "oa/ui/key_bindings/legacy.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <span>
@@ -451,6 +452,9 @@ void test_legacy_keys() {
     OA_CHECK(key_q.has_value());
     if (rotate == nullptr || snap == nullptr || !key_q)
         return;
+    // Each hack that reads the held key brings it, with no other hack on.
+    for (const std::string_view hack : {"ui.click-snap", "ui.build-tools", "ui.move-formations"})
+        OA_CHECK(std::ranges::find(snap->source, hack) != snap->source.end());
     const std::optional<keys::Chord> placed =
         keys::legacy_key_chord('q', *key_q, actions::By::place);
     OA_CHECK(placed.has_value());

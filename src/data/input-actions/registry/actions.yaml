@@ -1574,7 +1574,7 @@ actions:
     order: 21
     context: [play, placing]
     kind: modifier
-    source: [ui.click-snap, ui.build-tools]
+    source: [ui.click-snap, ui.build-tools, ui.move-formations]
     default: ["Alt"]
     latchable: true
     words: {name: "Snap override", description: "Held: no mex or wreck snap, and drag queued orders"}

@@ -4474,6 +4474,14 @@
 	it=Download, aggiornamenti e un numero che hai solo tu;
 	}
 
+[Drawn Move Formations]
+	{
+	de=Gezeichnete Marschformationen;
+	fr=Formations tracées;
+	es=Formaciones trazadas;
+	it=Formazioni tracciate;
+	}
+
 [EFFECTS]
 	{
 	de=EFFEKTE;

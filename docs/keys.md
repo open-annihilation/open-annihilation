@@ -375,7 +375,7 @@ at the head of Groups.
 | tdraw | the mouse gestures | `whiteboard.line`, `.dot`, `.text`, `.move`, `.wipe`, `.erase` | The whiteboard hack's defaults, on the mouse |
 | tdraw | hold X | `build.line` | The build-tools hack's default, `@KeyX`. Import reads BuildLinesRingsKey and KeyCode. The first start copies KeyCode |
 | tdraw | Page Up, Page Down, the wheel | `build.spacing-up`, `build.spacing-down` | The build-tools hack's defaults |
-| tdraw | hold Alt | `build.snap-override` | The click-snap and build-tools hacks. Import reads ClickSnapOverrideKey, and the first start copies it |
+| tdraw | hold Alt | `build.snap-override` | The click-snap, build-tools and move-formations hacks. Import reads ClickSnapOverrideKey, and the first start copies it |
 | tdraw, and the build-rotation hack | `/`, Shift+`/`, Alt+wheel | `build.rotate`, `build.rotate-wheel` | The build-preview and build-rotation hacks. Import reads RotateBuildKey, and the first start copies it |
 | tdraw | Ctrl+S, Ctrl+B, Ctrl+F, and the box holds | `select.armed-on-screen`, `select.idle-builders`, `select.idle-factories`, `select.box-combat`, `select.box-builders`, `select.box-factories` | The selection-shortcuts hack. Idle builders replaces Select builders while it is on |
 | tdraw | double-click on screen | `pointer.select-type-on-screen` | The selection-shortcuts hack. It stands in for Select type, and selects the selected types on screen while Double-click selects is On screen |

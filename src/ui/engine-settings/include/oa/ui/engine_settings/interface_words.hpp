@@ -186,6 +186,7 @@ inline constexpr std::string_view interface_words[] = {
     "Downloads",
     "Downloads, then switches to it.",
     "Drag threshold",
+    "Drawn Move Formations",
     "EFFECTS",
     "Empty",
     "ENGINE LIMITS",
