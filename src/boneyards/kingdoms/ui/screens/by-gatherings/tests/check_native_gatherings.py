@@ -44,8 +44,8 @@ QUICK_PLAY = click(565, 432)
 BACK = click(80, 54)
 # The server's name is over the gatherings.
 SECOND_GATHERING = click(440, 183)
-# The menu of the first gathering, and its first line.
-VIEW = [secondary(440, 167), click(500, 179)]
+# The new gathering sits below Birch hall as soon as entry succeeds.
+VIEW = [secondary(440, 184), click(500, 196)]
 # The Quick Play card's four players and a Monarch's death that ends the battle.
 FOUR = click(448, 233)
 ENDS = click(365, 301)

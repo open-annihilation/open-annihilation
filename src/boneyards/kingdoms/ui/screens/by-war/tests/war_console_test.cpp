@@ -967,7 +967,7 @@ void check_turned_away(oa::AssetStore& store) {
     stage.click(stage.row("ChatRoomList", 2));
     OA_CHECK(calls() == (Rows{"leave 1 12", "leave battles 12", "join 1 11 Great Hall"}));
     console.room_entered(1);
-    OA_CHECK(calls().empty());
+    OA_CHECK(calls() == Rows{"leave 1 11"});
     stage.step(1);
     OA_CHECK(calls() == Rows{"join 1 12 Anvil"});
     console.room_entered(0);

@@ -276,6 +276,7 @@ struct WarConsole::State {
     bool wants_default{};    ///< enter a gathering of wanted_area once it is listed
     uint32_t wanted_area{};  ///< the area whose list is awaited, 0 for none
     bool entering_default{}; ///< the entry under way is to a gathering nobody named
+    bool was_unlisted{};     ///< the gathering was absent when entry was requested
     /// The gathering's name; empty before the first answer to an entry,
     /// while the screen's own words stay.
     std::string title{};
@@ -435,8 +436,9 @@ struct WarConsole::State {
         utf8::copy(
             session.pending_room_name, sizeof session.pending_room_name, room.name.c_str(), 0
         );
-        service.join_room(service.user, room.area, room.id, password, room.name.c_str());
         entering_default = by_default;
+        was_unlisted = tree.find(room.area, room.id) == nullptr;
+        service.join_room(service.user, room.area, room.id, password, room.name.c_str());
         changed();
     }
 
@@ -574,11 +576,13 @@ struct WarConsole::State {
         screens::chat_enter_pending_room(&chat);
         opened_area = 0;
         tree.keep_rooms_of(area);
-        // One the player has just made is not listed yet.
-        if (tree.find(area, session.room_id) == nullptr) {
+        const bool missing = tree.find(area, session.room_id) == nullptr;
+        if (missing)
             tree.put(Room{area, session.room_id, title, 1});
+        // A new gathering can be announced before entry succeeds. That single
+        // row says nothing about the other gatherings in the area.
+        if (was_unlisted || missing)
             service.request_room_list(service.user, area);
-        }
         battles->enter_gathering(session.room_id);
         say("<Entered Gathering: " + title + ">", LineStyle::system);
     }
@@ -586,8 +590,8 @@ struct WarConsole::State {
     /// The player is in no gathering: goes back to the last one, or to one of the first area.
     void refused() {
         const uint32_t area = session.pending_area_id;
-        const bool was_default = std::exchange(entering_default, false);
-        session.pending_room_id = 0;
+        const bool was_default = entering_default;
+        leave_gathering();
         screens::chat_enter_pending_room(&chat);
         title = kNoRoomTitle;
         if (was_default && area == kFirstArea) {

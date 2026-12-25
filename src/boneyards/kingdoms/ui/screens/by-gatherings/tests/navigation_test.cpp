@@ -640,6 +640,9 @@ void check_password(Visit& visit, const oa::AssetStore& files) {
     visit.type("nope");
     OA_CHECK(visit.screens.shown_text(visit.at("Password")) == "****");
     visit.click("Ok");
+    ReplaySent left{};
+    OA_CHECK(visit.sent(ReplayRequest::leave_room, &left) == 1);
+    OA_CHECK(left.area_id == 1 && left.room_id == 101);
     visit.wait();
     // The first gathering, the locked one and, refused there, the first again.
     const auto entries = visit.entries();
@@ -647,10 +650,9 @@ void check_password(Visit& visit, const oa::AssetStore& files) {
     const ReplaySent request = entries.size() > 1 ? entries[1] : ReplaySent{};
     OA_CHECK(request.area_id == 1 && request.room_id == 102);
     OA_CHECK(entries.back().area_id == 1 && entries.back().room_id == 101);
-    // The player has left the last one first.
-    ReplaySent left{};
-    OA_CHECK(visit.sent(ReplayRequest::leave_room, &left) == 1);
-    OA_CHECK(left.area_id == 1 && left.room_id == 101);
+    // A refused entry leaves the locked gathering before going back.
+    OA_CHECK(visit.sent(ReplayRequest::leave_room, &left) == 2);
+    OA_CHECK(left.area_id == 1 && left.room_id == 102);
     OA_CHECK(std::strcmp(request.password, "nope") == 0);
     OA_CHECK(visit.on("ok"));
     OA_CHECK(
@@ -928,10 +930,10 @@ void check_create(Visit& visit, const oa::AssetStore& files) {
     OA_CHECK(request.area_id == 4097 && request.room_id == 900);
     OA_CHECK(std::strcmp(request.password, "key") == 0);
     OA_CHECK(visit.on("bywarconsole"));
-    OA_CHECK(visit.rows("ChatRoomList") == "CorePrime (Alpha) hall 1");
+    OA_CHECK(visit.rows("ChatRoomList") == "CorePrime (Alpha) Birch hall 1 hall 1");
     OA_CHECK(visit.rows("ChatResults").ends_with("<Entered Gathering: hall>"));
     OA_CHECK(visit.caption("GatheringName") == "War Room: hall");
-    visit.menu(0, "1");
+    visit.menu(1, "1");
     OA_CHECK(visit.on("byviewgatheringdialogue") && visit.caption("GatheringName") == "hall");
     visit.key(kEscape);
 
@@ -941,7 +943,7 @@ void check_create(Visit& visit, const oa::AssetStore& files) {
         words += "marsh ";
     visit.session.console().room_listed(false, {4097, 901, "Moor", 0, false, words, 3}, true);
     visit.wait();
-    visit.menu(1, "1");
+    visit.menu(2, "1");
     OA_CHECK(visit.on("byviewgatheringdialogue"));
     kingdoms_ui_screens_by_profile::PageFields fields{
         {"GATHERING_NAME", "Moor"},

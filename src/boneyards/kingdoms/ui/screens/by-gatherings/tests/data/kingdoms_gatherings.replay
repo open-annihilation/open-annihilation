@@ -18,10 +18,15 @@ member 1 101 1 1 1 0 U oa_check
 member 1 101 77 1 1 0 U vera
 entered 1 102 1
 
-# Area 4097 holds the gatherings players make.
+# The new gathering is announced before entry succeeds. Only the full
+# list includes the gathering Mara made just before it.
 created 4097 900 hall
+update 0 4097 900 1 3 1 hall|well met|oa_check
+room 4097 899 1 3 0 Birch hall||mara
 room 4097 900 1 3 1 hall|well met|oa_check
+delay 2
 entered 4097 900 0
+delay 1
 member 4097 900 1 1 1 0 U oa_check
 
 # Two gatherings of that area the list does not hold. The second asks for a password.
