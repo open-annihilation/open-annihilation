@@ -1360,8 +1360,11 @@ struct Screens::State {
                     // A slider of the dialogue's own holds its value in the panel.
                     b.display();
                     shown->slid(active(), track.name.text, track.value);
-                } else if (shown)
-                    shown->scroll_to(b.slider.maximum - b.slider.value);
+                } else if (shown) {
+                    // Read the slider in the same direction as place_slider draws it.
+                    const bool reversed = ops::slider_reversed(&b.slider.window, b.access());
+                    shown->scroll_to(reversed ? b.slider.maximum - b.slider.value : b.slider.value);
+                }
             } else if (screen == battle)
                 place_chat(b.slider.maximum - b.slider.value);
             else

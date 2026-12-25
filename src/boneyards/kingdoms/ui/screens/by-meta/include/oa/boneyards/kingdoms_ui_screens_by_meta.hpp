@@ -59,6 +59,8 @@ struct MetaActions {
     /// Opens a page about a territory, by its place in the map. Called before
     /// the page's news is asked for.
     void (*show_page)(void* user, int index, TerritoryPage page){};
+    /// Opens the current war's replay over the map. Required for History.
+    void (*show_history)(void* user){};
     /// Returns the place in the map of the territory selected.
     int (*selected)(void* user){};
     /// Tells whether the player's settings say the leave box is not to be

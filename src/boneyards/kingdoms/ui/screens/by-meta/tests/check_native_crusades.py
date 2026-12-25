@@ -22,8 +22,8 @@ Each page reads the service's answers, and the slider moves it. A battle that is
 forming in the Crusades has its name on its page.
 
 A service that is slow to tell who holds the territories is waited for: the map
-opens on the first one fought over. The buttons of the houses and of the Darien
-History do nothing.
+opens on the first one fought over. Houses stays off. Darien History opens
+the viewer even when the service has no film, and Ok returns to the map.
 
 Another run hosts a battle from the Crusades' war room: its own dialogue asks
 for a name, a password and two or four players, and the request holds those,
@@ -195,16 +195,19 @@ def check_pages(command, extra, enter):
 
 
 def check_slow(command, replay, enter):
-    """The map opens on the land fought over, and two buttons do nothing."""
+    """History opens over the contested land and leaves its details available."""
     # Geola's Inlet: the two territories before it are held.
     shown, details = "Multiplayer screen bymetaconsole", opened("TAK_reconhistory") + "8195."
+    viewer = "Multiplayer screen bymovieviewerdialogue"
     report = check(
-        command, NAME, [*enter, *WAIT, *WAIT, *WAIT, HOUSE, None, MOVIE, None, DETAILS, *WAIT],
+        command, NAME,
+        [*enter, *WAIT, *WAIT, *WAIT, HOUSE, None, MOVIE, *WAIT, click(501, 410), None,
+         DETAILS, *WAIT],
         None, extra=["--boneyards-replay", str(replay)], timeout=90,
-        ordered=[shown, details, "Multiplayer screen byviewprofiledialogue"])
+        ordered=[shown, viewer, shown, details, "Multiplayer screen byviewprofiledialogue"])
     # The service's greeting has its box before the map.
-    if "Multiplayer screen" in report.partition(shown)[2].partition(details)[0]:
-        sys.exit(f"{NAME}: a button that does nothing opened a screen\n{report}")
+    if "Multiplayer screen" in report.partition(shown)[2].partition(viewer)[0]:
+        sys.exit(f"{NAME}: Houses opened a screen\n{report}")
 
 
 def check_host(command, extra, enter):

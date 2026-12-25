@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <initializer_list>
 #include <span>
@@ -37,6 +38,7 @@
 namespace {
 
 using namespace oa::boneyards::war_room_stage;
+using oa::boneyards::ReplayRequest;
 
 constexpr const char* kReplay = OA_META_TEST_DATA "/kingdoms_meta_console.replay";
 constexpr const char* kRefusedReplay = OA_META_TEST_DATA "/kingdoms_meta_refused.replay";
@@ -87,12 +89,10 @@ struct Yard : public Replayed, public Stage {
                       keep(folder, "BYMetaConsole_LastTerr", last_territory);
               }
           ),
-          Stage(
-              files,
-              session.dialogue(),
-              [this](uint32_t now) { session.pump(now); },
-              [this] { return &session.dialogue(); }
-          ) {
+          Stage(files, session.dialogue(), [this](uint32_t now) { session.pump(now); }) {
+        oa::kingdoms::app::Extension hooks{};
+        oa::boneyards::kingdoms_warroom::fill_kingdoms_extension(&hooks);
+        live_dialogue = [this, show = hooks.online_dialogue] { return show(&session); };
         step(frames);
     }
 
@@ -103,12 +103,12 @@ struct Yard : public Replayed, public Stage {
         return found == values.end() ? std::string{} : found->second;
     }
 
-    /// The records sent to the online service since the last call.
-    [[nodiscard]] Rows sent() {
+    /// The requests of one kind sent to the online service since the last call.
+    [[nodiscard]] Rows sent(ReplayRequest kind = ReplayRequest::record) {
         Rows found;
         oa::boneyards::ReplaySent request{};
         for (; oa::boneyards::rover_replay_sent(heard, &request); ++heard)
-            if (request.request == oa::boneyards::ReplayRequest::record)
+            if (request.request == kind)
                 found.emplace_back(request.text);
         return found;
     }
@@ -341,6 +341,7 @@ void check_visits(Yard& yard, bool returning) {
         {"MetaWarConsole", "bymetawarconsole"},
         {"News", "bynniconsole"},
         {"Help", "byhelpconsole"},
+        {"Movie", "bymovieviewerdialogue"},
         {"Overview", "byviewprofiledialogue"},
         {"Details", "byviewprofiledialogue"},
         // The first of the labels pressed tells what they say.
@@ -728,15 +729,67 @@ void check_slow_news(Yard& yard) {
     for (const auto& [label, words] : labels)
         OA_CHECK(yard.text(label) == words);
 
-    // The houses are not finished, and no service has the films.
-    for (const char* button : {"House", "Movie"}) {
-        OA_CHECK(yard.at(button).state == 0);
-        yard.click(button);
-        yard.step(2);
-        OA_CHECK(yard.on("bymetaconsole"));
-    }
+    OA_CHECK(yard.at("House").state == 0);
+    yard.click("House");
+    yard.step(2);
+    OA_CHECK(yard.on("bymetaconsole"));
     (void)yard.screens.hover(yard.centre("House").x, yard.centre("House").y);
     OA_CHECK(yard.text("HelpText") == "Houses (Coming Soon)");
+}
+
+/// Plays a war in two files through the viewer's own buttons and slider.
+void check_history(Yard& yard) {
+    yard.click("Ok");
+    enter(yard);
+    yard.step(32);
+    yard.click("Movie");
+    OA_CHECK(yard.on("bymovieviewerdialogue"));
+    if (yard.screens.current() != "bymovieviewerdialogue")
+        return;
+    OA_CHECK(yard.text("Message") == "Downloading Darien0...");
+    yard.step(16);
+    OA_CHECK(yard.text("Message") == "Downloading Darien1...");
+    OA_CHECK(yard.session.movies().scroll().position > 0);
+    yard.step(16);
+    OA_CHECK(yard.text("Message").empty());
+    OA_CHECK(yard.session.movies().pictures().size() == 4);
+    OA_CHECK(yard.session.movies().scroll().last == 79);
+    const auto position = [&] { return yard.session.movies().scroll().position; };
+    yard.click("Stop");
+    OA_CHECK(position() == 0);
+    yard.click("Play");
+    yard.step(12);
+    yard.click("Pause");
+    const int paused = position();
+    yard.step(8);
+    OA_CHECK(paused > 0 && position() == paused);
+    yard.click("incbutton");
+    OA_CHECK(position() == paused + 1);
+    yard.click("decbutton");
+    OA_CHECK(position() == paused);
+    yard.click(Point{404, 384});
+    const int paged = position();
+    OA_CHECK(paged == paused + 3);
+    yard.press(yard.centre("sbutton"));
+    (void)yard.screens.hover(404, 384);
+    yard.release({404, 384});
+    OA_CHECK(position() > paged && position() < 79);
+    yard.click("Play");
+    yard.step(160);
+    OA_CHECK(position() == 79);
+    yard.click("Ok");
+    OA_CHECK(yard.on("bymetaconsole"));
+    OA_CHECK(yard.text("TName") == "Geola's Inlet");
+    OA_CHECK(yard.at("House").state == 0);
+
+    OA_CHECK((yard.sent(ReplayRequest::fetch) == Rows{"second0.frd", "second1.frd"}));
+
+    // A late arrival after closing must neither open the viewer nor ask for another file.
+    yard.click("Movie");
+    yard.click("Ok");
+    yard.step(32);
+    OA_CHECK(yard.on("bymetaconsole"));
+    OA_CHECK(yard.sent(ReplayRequest::fetch) == Rows{"second0.frd"});
 }
 
 /// A player who was never told of the Crusades is told once, by the first
@@ -805,6 +858,21 @@ int main() {
         // The land seen last has fallen to a side since: the map goes on to the next.
         Yard fallen(store, kSlowReplay, 16, folder.c_str(), "", "1", "8194");
         check_slow_news(fallen);
+    }
+    {
+        // Each film file starts with one letter for each of Darien's 313 territories.
+        const auto scratch = oa::test::make_scratch_directory("oa-darien-history");
+        const auto replay = scratch / "history.replay";
+        std::filesystem::copy_file(kSlowReplay, replay);
+        std::ofstream(replay, std::ios::app)
+            << "\ndelay 14\nhttp second0.frd first.frd\nhttp second1.frd last.frd\n";
+        std::ofstream(scratch / "first.frd")
+            << "1 " << std::string(313, 'H') << "\n28 8200 Terror 1\n";
+        std::ofstream(scratch / "last.frd")
+            << "29 " << std::string(313, 'H') << "\n50 8200 Honor 2\n0\n";
+        Yard history(store, replay.string().c_str(), 16, folder.c_str());
+        check_history(history);
+        std::filesystem::remove_all(scratch);
     }
     {
         Yard newcomer(store, kReplay, 16, folder.c_str());

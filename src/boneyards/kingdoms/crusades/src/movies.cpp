@@ -39,6 +39,7 @@ constexpr std::string_view kMovieScreen = "bymetamovie";
 constexpr std::string_view kViewerScreen = "bymovieviewerdialogue";
 constexpr int32_t kViewerMapWidth = 367;
 constexpr int32_t kViewerMapHeight = 240;
+constexpr int32_t kViewerPageFrames = 3;
 constexpr int32_t kTurnMapWidth = 492;
 constexpr int32_t kTurnMapHeight = 319;
 
@@ -1797,6 +1798,8 @@ void MovieDialogues::opened(Widget& panel, const oa::AssetStore&) {
     state.pieces = map_pieces(panel);
     state.panel_box = MovieLabel{panel.x, panel.y, panel.width, panel.height};
     if (state.mode == State::Mode::replay) {
+        if (Widget* slider = parts::find(panel, "MovieSlider"))
+            slider->step = kViewerPageFrames;
         state.replay_pictures();
         set_caption(panel, "Message", state.status);
         return;

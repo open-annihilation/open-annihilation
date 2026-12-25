@@ -525,6 +525,10 @@ void WarRoomSession::pump(uint32_t clock_ms) {
             [](void* user, int index, kingdoms_ui_screens_by_meta::TerritoryPage page) {
                 static_cast<WarRoomSession*>(user)->show_territory_page(index, page);
             };
+        actions.show_history = [](void* user) {
+            auto& session = *static_cast<WarRoomSession*>(user);
+            (void)session.movies_.open_replay(session.territories_);
+        };
         actions.selected = [](void* user) {
             return static_cast<WarRoomSession*>(user)->selected_territory();
         };

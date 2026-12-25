@@ -47,6 +47,7 @@ struct FakeActions {
     bool dont_show{};
     int selected{};
     bool offline{};
+    int histories{};
     int read{};                ///< the help boxes read
     bool lit{};                ///< the settings keep the territory lit
     std::vector<bool> kept{};  ///< what was remembered of that
@@ -91,6 +92,7 @@ struct FakeActions {
             auto* self = static_cast<FakeActions*>(user);
             self->pages.push_back({index, page, self->kinds.size()});
         };
+        a.show_history = [](void* user) { ++static_cast<FakeActions*>(user)->histories; };
         a.selected = [](void* user) { return static_cast<FakeActions*>(user)->selected; };
         a.dont_show = [](void* user) { return static_cast<FakeActions*>(user)->dont_show; };
         a.remember_dont_show = [](void* user) { ++static_cast<FakeActions*>(user)->remembered; };
@@ -240,9 +242,13 @@ void check_buttons(const oa::AssetStore& files) {
     OA_CHECK(meta.takes_contents() == ContentsKind::help && !meta.takes_contents());
     OA_CHECK(meta.screen() == "bymetaconsole");
 
-    // The houses and the Darien History are off, and stay off.
-    for (const char* button : {"House", "Movie"})
-        OA_CHECK(state_of(panel, button) == 0);
+    // History opens from the map, while Houses stays unavailable.
+    OA_CHECK(state_of(panel, "Movie") == 2);
+    OA_CHECK(state_of(panel, "House") == 0);
+    meta.press(panel, "House");
+    OA_CHECK(actions.histories == 0);
+    meta.press(panel, "Movie");
+    OA_CHECK(actions.histories == 1 && meta.screen() == "bymetaconsole");
     for (const Widget& w : panel.children)
         if (w.name.text == "House")
             OA_CHECK(w.help.text.text == "Houses (Coming Soon)");

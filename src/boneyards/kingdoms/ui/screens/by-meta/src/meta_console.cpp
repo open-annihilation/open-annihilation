@@ -9,6 +9,7 @@
 #include "oa/base/game_loop.hpp"
 #include "oa/base/rand15.hpp"
 #include "oa/formats/gui.hpp"
+#include "oa/kingdoms/ui/gui.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
@@ -171,7 +172,7 @@ struct MetaConsole::State {
     bool show_meta(Widget& panel) {
         bool enabled = false;
         for (const char* button :
-             {"Back", "WarRoom", "News", "Help", "Details", "MetaWarConsole", "Overview"})
+             {"Back", "WarRoom", "News", "Help", "Details", "MetaWarConsole", "Overview", "Movie"})
             if (Widget* w = panels::find(panel, button); w != nullptr && w->state == kDisabled) {
                 w->state = kRaised;
                 enabled = true;
@@ -483,10 +484,8 @@ struct MetaConsole::State {
         }
     }
 
-    /// Turns off the buttons that lead nowhere yet: the houses are not
-    /// finished, and no service has the films of the Darien History.
+    /// Keeps House Information unavailable on the map.
     static void prepare_buttons(Widget& panel) {
-        (void)panels::set_face(panel, "Movie", kDisabled);
         (void)panels::set_face(panel, "House", kDisabled);
         if (Widget* house = panels::find(panel, "House"); house != nullptr)
             house->help.text.text = "Houses (Coming Soon)";
@@ -662,6 +661,10 @@ void MetaConsole::press(Widget& panel, std::string_view control) {
         // side holds too.
         if (t != nullptr)
             s.show_details(s.selected(), TerritoryPage::contested, s.contested(s.selected()));
+    } else if (control == "Movie") {
+        if (s.actions.show_history == nullptr)
+            oa::kingdoms::ui::gui::not_implemented("MetaActions::show_history");
+        s.actions.show_history(s.actions.user);
     } else if (control == "News")
         s.contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::news;
     else if (control == "Help")
