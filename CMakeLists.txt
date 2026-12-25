@@ -1819,6 +1819,7 @@ set(oa_game_self_check_sources src/app/runtime_checks.cpp src/app/runtime_order_
   src/app/runtime_underwater_features_check.cpp
   src/app/runtime_click_snap_check.cpp src/app/runtime_build_past_edge_check.cpp
   src/app/runtime_build_preview_check.cpp src/app/runtime_dialog_backdrop_check.cpp
+  src/app/runtime_share_dialog_size_check.cpp
   src/app/runtime_pointer_check.cpp src/app/runtime_key_table_check.cpp
   src/app/runtime_key_latches_check.cpp
   src/app/runtime_hold_confirm_check.cpp
@@ -5230,6 +5231,21 @@ endforeach()
       set_tests_properties(native-dialog-backdrop PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_dialog_backdrop_dir}" SKIP_RETURN_CODE 77
         ENVIRONMENT "SDL_AUDIO_DRIVER=dummy")
+      # SHARE.GUI in a 1024x768 window: as the game ships it at the
+      # interface's scale, and as a mod laid out for 1024x768 has it at its
+      # own size where the game places it. The scratch mod folder starts
+      # empty; the check writes the mod's SHARE.GUI there.
+      set(oa_share_dialog_size_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/share-dialog-size")
+      file(MAKE_DIRECTORY "${oa_share_dialog_size_dir}")
+      file(MAKE_DIRECTORY "${oa_share_dialog_size_dir}/mod")
+      add_test(NAME native-share-dialog-size COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-share-dialog-size
+        --mod-dir "${oa_share_dialog_size_dir}/mod"
+        --snapshot "${oa_share_dialog_size_dir}/share-dialog-size.ppm"
+        --preferences-file "${oa_share_dialog_size_dir}/share-dialog-size.conf")
+      set_tests_properties(native-share-dialog-size PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_share_dialog_size_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # The screen's edges scrolling the camera, in full screen and in a
       # window, and both interface types' pointer buttons, through SDL input:
       # left clicks and right presses on open ground, units and the radar,

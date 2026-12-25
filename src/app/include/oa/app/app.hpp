@@ -842,6 +842,12 @@ struct Options {
     // zooms, and checks that each leaves the battlefield outside its panel
     // as the match's frame showed it.
     bool check_dialog_backdrop = false;
+    // Opens SHARE.GUI over a skirmish in a 1024x768 window as the game
+    // ships it and as a mod laid out for 1024x768 would (written under
+    // --mod-dir), and checks the first keeps the interface's scale and the
+    // second is drawn at its own size where the game places it, a press on
+    // its OK landing on OK.
+    bool check_share_dialog_size = false;
     // Drives both interface types' pointer buttons through the SDL presenter:
     // clicks and right presses, shift cancels, radar scrolls, mouse look and a
     // factory build button's right click.

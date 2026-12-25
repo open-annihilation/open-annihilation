@@ -113,11 +113,10 @@ the hacks that handle them, not by this one.
   `src/ui/frontend-multiplayer/include/oa/ui/frontend_multiplayer/lobby.hpp`).
 - Tests: `app-view-rules` (`share_sliders`) and `ui-multiplayer-lobby`
   (`test_mod_lobby_buttons`: the host's presses, a client's grayed buttons).
-- Known limit: a share dialog whose GUI file is laid out for a screen of
-  1024 by 768 is drawn enlarged as a 640 by 480 dialog is, at 1024 by 768
-  and at 1280 by 960 alike, so its left and top parts fall off the screen.
-  The original game draws such a dialog at its own size, in the middle of
-  the screen.
+- A share dialog whose GUI file is laid out for a screen larger than 640
+  by 480 is drawn at its own size where the original game places it
+  (`load_team_panel`, `placed_panel_area`); `native-share-dialog-size`
+  checks it.
 
 ## Full configuration schema
 

@@ -406,6 +406,7 @@ void check_game_files_options(Options& options) {
         {options.check_build_past_edge, "--check-build-past-edge"},
         {options.check_build_preview, "--check-build-preview"},
         {options.check_dialog_backdrop, "--check-dialog-backdrop"},
+        {options.check_share_dialog_size, "--check-share-dialog-size"},
         {options.check_pointer_interfaces, "--check-pointer-interfaces"},
         {options.check_megamap_clicks, "--check-megamap-clicks"},
         {options.check_single_player_offers, "--check-single-player-offers"},
@@ -802,6 +803,7 @@ void check_director_options(Options& options) {
         {options.check_build_past_edge, "--check-build-past-edge"},
         {options.check_build_preview, "--check-build-preview"},
         {options.check_dialog_backdrop, "--check-dialog-backdrop"},
+        {options.check_share_dialog_size, "--check-share-dialog-size"},
         {options.check_pointer_interfaces, "--check-pointer-interfaces"},
         {options.check_megamap_clicks, "--check-megamap-clicks"},
         {options.check_single_player_offers, "--check-single-player-offers"},
@@ -954,6 +956,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_build_past_edge, "--check-build-past-edge"},
             {options.check_build_preview, "--check-build-preview"},
             {options.check_dialog_backdrop, "--check-dialog-backdrop"},
+            {options.check_share_dialog_size, "--check-share-dialog-size"},
             {options.check_pointer_interfaces, "--check-pointer-interfaces"},
             {options.check_megamap_clicks, "--check-megamap-clicks"},
             {options.check_single_player_offers, "--check-single-player-offers"},
@@ -1264,6 +1267,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-build-past-edge", &Options::check_build_past_edge},
     {"--check-build-preview", &Options::check_build_preview},
     {"--check-dialog-backdrop", &Options::check_dialog_backdrop},
+    {"--check-share-dialog-size", &Options::check_share_dialog_size},
     {"--check-pointer-interfaces", &Options::check_pointer_interfaces},
     {"--check-key-timing", &Options::check_key_timing},
     {"--check-pointer-keys", &Options::check_pointer_keys},
@@ -2347,6 +2351,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-underwater-features] "
                      "[--check-click-snap] [--check-build-past-edge] "
                      "[--check-build-preview] [--check-dialog-backdrop] "
+                     "[--check-share-dialog-size] "
                      "[--check-megamap-clicks] [--check-single-player-offers] "
                      "[--check-radar-orders] "
                      "[--check-key-latches] [--check-hold-confirm] [--check-order-wheel] "
@@ -2967,6 +2972,8 @@ void write_startup_line(std::string_view text) {
     result.fixed_clock = result.fixed_clock || result.check_library_replays ||
                          !result.check_library_replay.empty() || result.check_replay_import ||
                          result.check_replays_content || result.check_replays_core_prime;
+    // So is the share dialog in a window of the size it is laid out for.
+    result.fixed_clock = result.fixed_clock || result.check_share_dialog_size;
     // A capture and a showcase need the application's own loop and window,
     // which checks and benchmarks do not run.
     const bool check_run = result.fixed_clock || result.check_navigation ||

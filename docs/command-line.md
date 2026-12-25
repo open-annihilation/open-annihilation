@@ -533,6 +533,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-build-past-edge` | Checks the build cursor refuses a geothermal plant over a vent past the map's bottom edge, which the simulation lets through, and places sites within the map, in a skirmish on a map with such vents (Kill the Middle). |
 | `--check-build-preview` | Checks the building drawn under the build cursor. |
 | `--check-dialog-backdrop` | Checks that the briefing, the save dialog and the help dialog over a paused match leave the battlefield as the match showed it, in every tier. |
+| `--check-share-dialog-size` | Checks the share dialog in a 1024x768 window, with `--mod-dir`: the game's own at the interface's scale, and one laid out for 1024x768 at its own size where the game places it, a press on its OK landing on OK. |
 | `--check-megamap-clicks` | Checks clicks on the megamap. |
 | `--check-single-player-offers` | Opens Single Player and checks New Campaign and Any Mission when a side has a campaign, and when neither side has one, and that Any Mission's bone meets no other button and draws without its backdrop. |
 | `--check-radar-orders` | Checks presses on the radar for every order. |

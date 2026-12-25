@@ -1037,6 +1037,11 @@ int Runtime::run() {
             flush_preferences();
             return status;
         }
+        if (options_.check_share_dialog_size) {
+            check_share_dialog_size();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_match_orders) {
             check_match_orders();
             flush_preferences();
