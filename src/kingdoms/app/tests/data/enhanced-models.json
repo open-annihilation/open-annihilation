@@ -180,17 +180,17 @@
       "software": {
         "drawn_by": "software",
         "sha256": "8a6718279d11aa952784a122a692ee6bd45e1d4466c47008c0955e404ab5ba51",
-        "approved": false
+        "approved": true
       },
       "full-3d": {
         "drawn_by": "SDL software card executor",
         "sha256": "77445fe645906d3a6ca8fc88859607695aadf2fd09ef01acc8811e7fd9ef94e4",
-        "approved": false
+        "approved": true
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
         "sha256": "0055f8fca298a524a4bdecff811c90a61ca9fa1873d9b439dab6a45d6b3475a0",
-        "approved": false
+        "approved": true
       }
     }
   }
