@@ -93,6 +93,10 @@ bool SpawnBridge::rebuild_instance(sim::unit_spawn::Slot& slot) {
     return assets.model_instance != 0;
 }
 
+void SpawnBridge::set_up_player(uint8_t player, const sim::unit_spawn::PlayerSetup& setup) {
+    (void)sim::unit_spawn::set_up_start_player(state_, tables_, player, setup);
+}
+
 sim::unit_spawn::StartResult SpawnBridge::start_player(
     uint8_t player,
     const sim::unit_spawn::PlayerSetup& setup,

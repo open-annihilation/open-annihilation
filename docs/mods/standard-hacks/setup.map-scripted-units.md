@@ -69,8 +69,12 @@ humans and computer players, but not watchers:
   start position + 1. When the map has neutral units, the computer player
   placed at the last counted start position takes the entries of player 11
   instead of its own.
-- When a player takes any entries, they replace its commander. A player that
-  takes none starts with its commander as usual.
+- When a player takes any entries, they replace its commander. The player
+  still starts as a commander's player does: with its side and colour, and
+  with the game's starting metal and energy in its stores and as start
+  storage, which its units' own storage adds to (1,000 of each and a lab's
+  100 make 1,100). A player that takes none starts with its commander as
+  usual.
 - An entry that names one of the sides' commanders (exactly) takes the slot
   90 + the entry's index past the player's first slot; other entries take
   any free slot.
@@ -143,9 +147,15 @@ of the profile hash, so every machine reads the same rule.
   `seat_neutral_computer` and `lobby_run_setup_command` in
   `src/ui/frontend-multiplayer/src/battleroom.cpp`, reading
   `auto_neutral_ai`.
+- A player whose map units replace its commander is set up by
+  `Match::set_up_player` (`set_up_start_player` in
+  `src/sim/unit-spawn/src/spawn.cpp`), as `spawn_player_commander` sets up a
+  commander's player.
 - Tests: `sim-mission-map-units`
   (`src/sim/mission-units/tests/map_units_test.cpp`) covers owner numbers,
-  start picks, creation, timed entries and the swap;
+  start picks, creation, timed entries and the swap; `unit-spawn`
+  (`start_player_set_up_without_commander`) covers the player's set-up
+  without a commander;
   `ui-multiplayer-lobby-rules` (`test_commands`, `test_neutral_computer`)
   covers the chat commands and the neutral computer player.
 - Known limit: `+spawnoff` only stops the battle room seating the neutral

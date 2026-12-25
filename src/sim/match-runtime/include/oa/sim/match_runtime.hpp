@@ -743,6 +743,13 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param unit The unit's slot; a slot that holds no unit reports nothing.
     void report_placed_finished(uint16_t unit);
+    /// Sets a player up for its start without placing a commander: its side,
+    /// colour and start storage (sim::unit_spawn::set_up_start_player), as
+    /// for a player whose map units take the commander's place.
+    ///
+    /// @param player Player index 0..9; another changes nothing.
+    /// @param setup The player's side, colour and starting resources.
+    void set_up_player(uint8_t player, const sim::unit_spawn::PlayerSetup& setup);
     /// Places a player's commander at a start position, centring the
     /// viewpoint player's view on it (SpawnBridge::start_player).
     ///

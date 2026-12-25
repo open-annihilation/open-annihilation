@@ -1562,10 +1562,18 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
             // A position an earlier move swapped is read from the table.
             int32_t start_index = player < start_positions.size() ? start_positions[player]
                                                                   : static_cast<int32_t>(player);
+            const oa::sim::unit_spawn::PlayerSetup setup{
+                static_cast<uint8_t>(slot.side),
+                static_cast<uint8_t>(slot.color),
+                slot.metal,
+                slot.energy
+            };
             // setup.map-scripted-units: the map's units for this start
-            // position take the commander's place; before the commander is
-            // placed the computer player moves last on a neutral map.
+            // position take the commander's place, and the player still
+            // takes its side, colour and start storage; before the commander
+            // is placed the computer player moves last on a neutral map.
             if (place_map_units(static_cast<uint8_t>(player), start_index)) {
+                match_->set_up_player(static_cast<uint8_t>(player), setup);
                 remember_brain_player_start(static_cast<uint8_t>(player), start_index, true, true);
                 ++started_players;
                 continue;
@@ -1573,6 +1581,7 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
             if (player < start_positions.size()) {
                 move_map_unit_computer_last(start_positions, start_index, fixed_positions);
                 if (place_map_units(static_cast<uint8_t>(player), start_index)) {
+                    match_->set_up_player(static_cast<uint8_t>(player), setup);
                     remember_brain_player_start(
                         static_cast<uint8_t>(player), start_index, true, true
                     );
@@ -1580,12 +1589,6 @@ void Runtime::bootstrap_match(const MatchBootstrap& bootstrap) {
                     continue;
                 }
             }
-            oa::sim::unit_spawn::PlayerSetup setup{
-                static_cast<uint8_t>(slot.side),
-                static_cast<uint8_t>(slot.color),
-                slot.metal,
-                slot.energy
-            };
             oa::sim::unit_spawn::StartResult started;
             try {
                 started = match_->start_player(
