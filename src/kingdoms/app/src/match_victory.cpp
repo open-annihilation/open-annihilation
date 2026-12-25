@@ -249,7 +249,6 @@ void bind_player_status(Setup& setup) {
     auto& services = status.hooks;
     services.context = &setup;
     services.mission_kind = setup.hooks.session_kind;
-    // Direct LAN games have neither an online launch record nor a reporting library.
     if (setup.room)
         services.send_status =
             [](void* owner, KingdomsPlayer& seat, uint32_t destination, uint8_t request) {
@@ -257,8 +256,10 @@ void bind_player_status(Setup& setup) {
             };
     else if (setup.recorded)
         services.send_status = [](void*, KingdomsPlayer&, uint32_t, uint8_t) {};
-    services.step_countdown = [](void*) {
-        netgame::match_status::core_step_countdown_timer(nullptr, false, {});
+    // Only a room can hold an online battle, whose scores have a clock.
+    services.step_countdown = [](void* owner) {
+        if (auto* room = match(owner).room)
+            room->step_score_clock();
     };
     setup.hooks.step_countdown = services.step_countdown;
     services.info = [](void* owner, oa_ref32 ref) -> const KingdomsPlayerInfo& {

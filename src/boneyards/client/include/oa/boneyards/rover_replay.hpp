@@ -207,14 +207,16 @@ std::size_t rover_replay_room_count(uint32_t area_id);
 
 // The requests of the consoles a Central Command session would carry out.
 enum class ReplayRequest : uint8_t {
-    say,         // send_chat (slot 13)
-    page,        // send_page_by_name (slot 41) or send_page_by_id (slot 42)
-    switch_room, // slot 11
-    leave_room,  // slot 12, for a room other than 0
-    create_room, // slot 69
-    fetch,       // fetch_http_file (slot 32): the URL in text, the file in path
-    record,      // a record oa-rover queued for the Boneyards: its text
-    logout,      // send_logout (slot 8): the user id in target_user_id
+    say,           // send_chat (slot 13)
+    page,          // send_page_by_name (slot 41) or send_page_by_id (slot 42)
+    enter_room,    // slot 10
+    switch_room,   // slot 11
+    leave_room,    // slot 12, for a room other than 0
+    create_room,   // slot 69
+    leave_battles, // slot 17, for the area in area_id
+    fetch,         // fetch_http_file (slot 32): the URL in text, the file in path
+    record,        // a record oa-rover queued for the Boneyards: its text
+    logout,        // send_logout (slot 8): the user id in target_user_id
 };
 
 inline constexpr std::size_t kReplaySentNameCapacity = 0x40;
@@ -222,7 +224,7 @@ inline constexpr std::size_t kReplaySentNameCapacity = 0x40;
 inline constexpr std::size_t kReplaySentTextCapacity = 0x401;
 
 // One request with its arguments; the fields a request lacks are 0 or "".
-// The area and room are the say's, the room switched to, the room left or
+// The area and room are the say's, the room entered or switched to, the room left or
 // the area of a creation; the old ones the room a switch leaves once the
 // new one is entered. The name is the user paged or the frequency created, or
 // "" for a page by id, which names its user in target_user_id;

@@ -1043,6 +1043,16 @@ void forget_room(Runtime& runtime);
 /// @return whether the line changed; false when no room is on screen
 bool type_room_line(Runtime& runtime, std::string_view text);
 
+/// Gives seats read from a launched battle as the War Room takes them.
+///
+/// @param scores the seats; the result names their game id
+WarRoomLaunchEnd launch_scores(const Runtime::WarRoomScoreHandoff& scores);
+
+/// Hands the War Room the scores of the launched battle on screen when they are due.
+///
+/// @param[in,out] runtime the run
+void report_running_scores(Runtime& runtime);
+
 /// Ends a battle the War Room launched, wherever it stands: the search for
 /// its host, its open room or the battle itself. Every way out of a launch
 /// comes through here, so none leaves a room or a route behind.

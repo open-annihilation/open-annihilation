@@ -39,6 +39,7 @@ http http://ladders.example:8080/Boneyards/TAK/Ladders/TAK_DUELk.byi ladders/due
 
 # The Crusades' answers to one entry, the overview it asks for, and more news
 # of the war for each time the map is asked again.
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}

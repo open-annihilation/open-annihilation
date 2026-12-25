@@ -83,6 +83,13 @@ std::optional<Runtime::WarRoomScoreHandoff> read_launch_scores(const Runtime& ru
     return scores;
 }
 
+void report_running_scores(Runtime& runtime) {
+    if (!runtime.lan || !runtime.battle || !runtime.lan->take_scores_due())
+        return;
+    if (const auto scores = read_launch_scores(runtime); scores && runtime.launch_plan->hosting)
+        report_war_room_scores(runtime.online_table, launch_scores(*scores));
+}
+
 void return_to_war_room(Runtime& runtime) {
     show_war_room(runtime);
     std::cout << "Kingdoms war room launch: returned to the War Room\n"

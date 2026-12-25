@@ -215,17 +215,23 @@ class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarR
     /// @param folder UTF-8 path of the folder
     void set_font_folder(std::string folder);
 
-    /// Lists an area's battles from now on.
+    /// Opens the battles window. Every gathering has battles of its own: the
+    /// service lists them, and takes a battle hosted or joined, under the
+    /// gathering's id and not its area's.
     ///
     /// @param service the open session's service, copied
-    /// @param area_id the area the login named
-    void open(const BoneyardsService& service, uint32_t area_id);
+    /// @param gathering the id of the gathering whose battles are asked for;
+    ///        0 asks for none until enter_gathering()
+    void open(const BoneyardsService& service, uint32_t gathering);
 
-    /// Goes on to another area: leaves the battles of the last one and asks
-    /// for those of the new one.
+    /// Goes on to another gathering: leaves the battles of the last one and
+    /// asks for those of the new one.
     ///
-    /// @param area_id the area the player has entered
-    void enter_area(uint32_t area_id);
+    /// @param gathering the id of the gathering the player has entered
+    void enter_gathering(uint32_t gathering);
+
+    /// Leaves the gathering's battles, and empties the window.
+    void leave_gathering();
 
     /// Finds out whether The Iron Plague, whose battles the rows mark, is installed.
     ///
@@ -253,7 +259,7 @@ class BattleDialogues final : public oa::kingdoms::ui::screens_multiplayer::WarR
 
     /// Counts the battles the window lists.
     ///
-    /// @return how many there are in the player's area
+    /// @return how many there are in the player's gathering
     [[nodiscard]] std::size_t listed() const;
 
     /// Closes every dialogue and frees the list. Sends nothing.

@@ -70,8 +70,9 @@ PASSWORD = click(318, 235)
 FOUR = click(409, 281)
 HOST_OK = click(430, 354)
 HOST_BOX = (147, 88, 345, 303)
+# The host's gathering, number 41, stands where the request has an area.
 REQUEST = re.compile(
-    r"^War Room: battle requested \{\[GameManager<I:5th_race=1><U:area_id=1><S:command=host_game>"
+    r"^War Room: battle requested \{\[GameManager<I:5th_race=1><U:area_id=29><S:command=host_game>"
     r"<S:name=dawn><S:password=oak><I:players=4><I:type=5>\]\}$", re.M
 )
 
@@ -107,10 +108,10 @@ OTHER_ICON = "member 8483 31 7 3 14 7 1 Kirenna"
 OTHER_SIDE = "member 8483 31 7 3 9 7 2 Kirenna"
 
 
-# The Crusades' requests up to a double click's last: the entry, its overview
+# The Crusades' requests up to a double click's last: status, entry, overview
 # and status, the status for each of two presses, and the four of the details. Two
 # single presses ask for a status each and stop at the sixth.
-DETAILS_ASKED = 9
+DETAILS_ASKED = 10
 
 
 def tell_news(text):

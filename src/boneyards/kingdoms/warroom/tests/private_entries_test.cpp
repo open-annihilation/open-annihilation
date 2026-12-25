@@ -60,8 +60,9 @@ void write_replies(const fs::path& file, std::string_view password) {
         if (line.starts_with("dossier ALLEGIANCE"))
             out << "dossier CRUSADES_ALLEGIANCE int 1\n"
                    "profile 1 CRUSADES_ALLEGIANCE int 1\nprofile 1 EMAIL string check@example.org\n"
-                   "area 7 3 Halls of Darien\nroom 7 11 2 1 0 Great Hall\n"
-                   "room 7 13 1 3 1 Locked Tower\nentered 7 11 0\n"
+                   "area 7 3 Halls of Darien\nroom 7 13 1 3 1 Locked Tower\n"
+                   "area 8193 1 Crusade Halls\nroom 8193 44 1 1 0 First Hall\nentered 8193 44 0\n"
+                   "crusades_reply {[Rover<S:command=terr_status>]}\n"
                    "crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0>]}\n";
     }
 }

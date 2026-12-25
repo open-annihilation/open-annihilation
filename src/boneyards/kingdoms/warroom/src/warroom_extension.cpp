@@ -20,7 +20,7 @@
 #include <utility>
 
 static_assert(
-    oa::kingdoms::app::kingdoms_extension_api_version == 7,
+    oa::kingdoms::app::kingdoms_extension_api_version == 8,
     "Kingdoms extension table version changed: update the War Room extension hooks"
 );
 static_assert(
@@ -219,7 +219,28 @@ bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaun
     return true;
 }
 
-/// Removes the ended battle's overlay route.
+/// The host sends the settings and players before everyone leaves chat at Play.
+///
+/// @param context pointer to WarRoomSession
+/// @param start the battle
+void hook_war_room_battle_started(
+    void* context, const oa::kingdoms::app::WarRoomBattleStart& start
+) {
+    if (start.hosting)
+        (void)oa::boneyards::kingdoms_report::send_war_room_battle(start);
+    static_cast<WarRoomSession*>(context)->console().battle_started();
+}
+
+/// Sends the host's scores of a battle still played.
+///
+/// @param scores the battle so far
+void hook_war_room_battle_scores(
+    void* /*context*/, const oa::kingdoms::app::WarRoomLaunchEnd& scores
+) {
+    (void)oa::boneyards::kingdoms_report::send_war_room_scores_so_far(scores);
+}
+
+/// Sends the winner's scores and removes the ended battle's overlay route.
 ///
 /// @param[out] end the battle's direct-packet count; may be null
 void hook_war_room_launch_ended(void* /*context*/, oa::kingdoms::app::WarRoomLaunchEnd* end) {
@@ -238,11 +259,15 @@ void hook_war_room_launch_ended(void* /*context*/, oa::kingdoms::app::WarRoomLau
     texts = std::move(kept);
 }
 
-/// Tells the service that the player has left the launched battle, once for each launch.
-void hook_war_room_battle_left(void* /*context*/) {
+/// Tells the service that the player has left the launched battle, once for each
+/// launch, and takes the player back to the gathering.
+///
+/// @param context pointer to WarRoomSession
+void hook_war_room_battle_left(void* context) {
     const LaunchTexts left = std::exchange(launch_texts(), LaunchTexts{});
     if (!left.game_id.empty())
         (void)oa::boneyards::rover_call_send_left_game(left.area_id, left.game_id.c_str());
+    static_cast<WarRoomSession*>(context)->battle_left();
 }
 
 /// Tells whether the command line names a server or replies for the War Room.
@@ -277,6 +302,8 @@ void fill_kingdoms_extension(oa::kingdoms::app::Extension* table) {
     table->online_leave = hook_online_leave;
     table->shutdown = hook_shutdown;
     table->take_war_room_launch = hook_take_war_room_launch;
+    table->war_room_battle_started = hook_war_room_battle_started;
+    table->war_room_battle_scores = hook_war_room_battle_scores;
     table->war_room_launch_ended = hook_war_room_launch_ended;
     table->war_room_battle_left = hook_war_room_battle_left;
     table->war_room_session_named = hook_war_room_session_named;

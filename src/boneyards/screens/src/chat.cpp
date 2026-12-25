@@ -58,12 +58,6 @@ void clear_rooms(ChatConsole* c) {
         c->ui.rooms_cleared(c->ui.user);
 }
 
-void clear_players(ChatConsole* c) {
-    c->player_total = 0;
-    if (c->ui.players_cleared != nullptr)
-        c->ui.players_cleared(c->ui.user);
-}
-
 void set_input(ChatConsole* c, const char* text) {
     copy_chars(c->input, sizeof c->input, text, kChatLineCharacters);
 }
@@ -956,7 +950,7 @@ void chat_enter_pending_room(ChatConsole* c) {
     c->enter_default_room = false;
     s->room_id = s->pending_room_id;
     c->player_count = 0;
-    clear_players(c);
+    chat_clear_players(c);
     remember_area_room(c, s->area_id, s->room_id);
     s->pending_area_id = 0;
     s->pending_room_id = 0;
@@ -1359,6 +1353,12 @@ void chat_on_room_created(
     chat_go_to_room(c, area_id, room_id, c->create_dialog.password, name);
 }
 
+void chat_clear_players(ChatConsole* c) {
+    c->player_total = 0;
+    if (c->ui.players_cleared != nullptr)
+        c->ui.players_cleared(c->ui.user);
+}
+
 void chat_reset_room_counts(ChatConsole* c) {
     c->session->room_id = 0;
     c->player_count = 0;
@@ -1372,7 +1372,7 @@ void chat_close_panes(ChatConsole* c) {
 }
 
 void chat_close(ChatConsole* c) {
-    clear_players(c);
+    chat_clear_players(c);
     clear_rooms(c);
     c->whisper_lock_user = 0;
     chat_close_panes(c);

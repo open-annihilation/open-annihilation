@@ -1,5 +1,6 @@
 # Rover replies for the Kingdoms War Room battles check. The login names area
-# 7, whose list holds a battle of each type a battle can have; one is locked.
+# 7, whose one gathering, number 44, has a battle of each type a battle can
+# have; one is locked. The service names a battle's gathering as its area.
 # Joining the locked one is refused, and hosting is accepted.
 
 delay 1
@@ -11,30 +12,34 @@ dossier USER_STATUS int 1
 dossier LOGINNAME string oa_check
 dossier ALLEGIANCE string A
 
+area 7 1 Halls of Darien
+room 7 44 1 1 0 Great Hall
+entered 7 44 0
+
 profile 71 ICON int 5
 profile 71 LOGINNAME string Vex
 profile 72 ICON int 0
 profile 72 LOGINNAME string Mor
 
-answer enter_battles {[Rover<S:command=battles_entered><U:area_id=7><I:result=0>]}
-then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=0c0ffee0d15ea507><S:name=Balance Trial><I:type=7><I:forming=1><I:players=2>]}
-then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=0c0ffee0d15ea506><S:name=Unit Trial><I:type=6><I:forming=1><I:players=2>]}
-then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=0c0ffee0d15ea504><S:name=Dawn Clash><I:type=4><I:forming=1><I:players=3>]}
-then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=0c0ffee0d15ea502><S:name=Last One Standing><I:type=2><I:forming=1><I:players=4>]}
-then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=0c0ffee0d15ea501><S:name=Pistols At Dawn><I:type=1><I:forming=1><I:players=2>]}
-then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=0c0ffee0d15ea500><S:name=Night War><I:type=0><I:players=2>]}
+answer enter_battles {[Rover<S:command=battles_entered><U:area_id=2c><I:result=0>]}
+then {[Rover<S:command=battle_info><U:area_id=2c><S:game_id=0c0ffee0d15ea507><S:name=Balance Trial><I:type=7><I:forming=1><I:players=2>]}
+then {[Rover<S:command=battle_info><U:area_id=2c><S:game_id=0c0ffee0d15ea506><S:name=Unit Trial><I:type=6><I:forming=1><I:players=2>]}
+then {[Rover<S:command=battle_info><U:area_id=2c><S:game_id=0c0ffee0d15ea504><S:name=Dawn Clash><I:type=4><I:forming=1><I:players=3>]}
+then {[Rover<S:command=battle_info><U:area_id=2c><S:game_id=0c0ffee0d15ea502><S:name=Last One Standing><I:type=2><I:forming=1><I:players=4>]}
+then {[Rover<S:command=battle_info><U:area_id=2c><S:game_id=0c0ffee0d15ea501><S:name=Pistols At Dawn><I:type=1><I:forming=1><I:players=2>]}
+then {[Rover<S:command=battle_info><U:area_id=2c><S:game_id=0c0ffee0d15ea500><S:name=Night War><I:type=0><I:players=2>]}
 
 # The locked battle's intel sets the password flag its list row left out; two
 # of its three players are there.
-answer get_battle {[Rover<S:command=battle_intel><U:area_id=7><S:game_id=0c0ffee0d15ea504><U:user_id=47><S:username=Vex><I:password=1><S:mission=Dawn><I:skill=2><I:players=3><I:on_death=2><I:result=0>]}
-then {[Rover<S:command=battle_report><U:area_id=7><S:game_id=0c0ffee0d15ea504><U:user_id=47><S:username=Vex><S:message=>]}
-then {[Rover<S:command=battle_report><U:area_id=7><S:game_id=0c0ffee0d15ea504><U:user_id=48><S:username=Mor><S:message=>]}
+answer get_battle {[Rover<S:command=battle_intel><U:area_id=2c><S:game_id=0c0ffee0d15ea504><U:user_id=47><S:username=Vex><I:password=1><S:mission=Dawn><I:skill=2><I:players=3><I:on_death=2><I:result=0>]}
+then {[Rover<S:command=battle_report><U:area_id=2c><S:game_id=0c0ffee0d15ea504><U:user_id=47><S:username=Vex><S:message=>]}
+then {[Rover<S:command=battle_report><U:area_id=2c><S:game_id=0c0ffee0d15ea504><U:user_id=48><S:username=Mor><S:message=>]}
 
-answer join_game {[Rover<S:command=launch_game><U:area_id=7><S:game_id=0c0ffee0d15ea504><S:address=127.0.0.1><S:password=joinpass><S:session=0c0ffee0d15ea504><I:result=5>]}
+answer join_game {[Rover<S:command=launch_game><U:area_id=2c><S:game_id=0c0ffee0d15ea504><S:address=127.0.0.1><S:password=joinpass><S:session=0c0ffee0d15ea504><I:result=5>]}
 
 # The battle in progress: its intel, then two players.
-answer get_battle {[Rover<S:command=battle_intel><U:area_id=7><S:game_id=0c0ffee0d15ea500><U:user_id=47><S:username=Vex><I:password=0><S:mission=Night><I:skill=1><I:players=2><I:on_death=1><I:game_time=45><I:result=0>]}
-then {[Rover<S:command=battle_report><U:area_id=7><S:game_id=0c0ffee0d15ea500><U:user_id=47><S:username=Vex><I:kills=12><I:losses=3><S:message=>]}
-then {[Rover<S:command=battle_report><U:area_id=7><S:game_id=0c0ffee0d15ea500><U:user_id=48><S:username=Mor><I:kills=3><I:losses=12><S:message=>]}
+answer get_battle {[Rover<S:command=battle_intel><U:area_id=2c><S:game_id=0c0ffee0d15ea500><U:user_id=47><S:username=Vex><I:password=0><S:mission=Night><I:skill=1><I:players=2><I:on_death=1><I:game_time=45><I:result=0>]}
+then {[Rover<S:command=battle_report><U:area_id=2c><S:game_id=0c0ffee0d15ea500><U:user_id=47><S:username=Vex><I:kills=12><I:losses=3><S:message=>]}
+then {[Rover<S:command=battle_report><U:area_id=2c><S:game_id=0c0ffee0d15ea500><U:user_id=48><S:username=Mor><I:kills=3><I:losses=12><S:message=>]}
 
-answer host_game {[Rover<S:command=launch_game><U:area_id=7><S:game_id=0c0ffee0d15ea510><S:address=127.0.0.1><S:password=joinpass><S:session=0c0ffee0d15ea510><I:creator=1><I:result=0><S:mission=Dawn>]}
+answer host_game {[Rover<S:command=launch_game><U:area_id=2c><S:game_id=0c0ffee0d15ea510><S:address=127.0.0.1><S:password=joinpass><S:session=0c0ffee0d15ea510><I:creator=1><I:result=0><S:mission=Dawn>]}

@@ -37,9 +37,6 @@
 namespace oa::boneyards::kingdoms_warroom {
 namespace {
 
-/// The area of a player whose login names none.
-constexpr uint32_t kFirstArea = 1;
-
 // The Boneyards values the Crusades remember between visits, by the game's names.
 constexpr std::string_view kLastDarienName = "BYLastDarien";
 constexpr std::string_view kLastTerritoryName = "BYMetaConsole_LastTerr";
@@ -337,9 +334,14 @@ ServiceResult WarRoomSession::enter_crusades(const CrusadesVisit& last) {
     status_.crusades_anew = false;
     selected_territory_ = kingdoms_crusades::opening_territory(territories_.map, last.terr_id);
     crusades_asked_ = true;
+    // The map asks for the numbers of the land it opens on before entering.
+    // The first owners' list can then move it to another land.
+    if (territories_.map.owners_known)
+        show_contested_land();
+    else
+        (void)select_territory(selected_territory_);
     if (!territories_.map.entered)
         return service_.enter_metagame(service_.user);
-    show_contested_land();
     return request_overview();
 }
 
@@ -445,9 +447,6 @@ void WarRoomSession::on_crusades_entry(std::string_view result) {
     // The war entered is remembered for the next visit's comparison.
     if (!darien.empty())
         (void)store_boneyards_value(kLastDarienName, darien);
-    // On the first visit the owners come after the entry, and the land is chosen then.
-    if (territories_.map.owners_known)
-        show_contested_land();
     (void)request_overview();
 }
 
@@ -481,8 +480,11 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     const bool map_pressed = pump_contents() || house_map;
     const bool crusades_pressed = status_.open && (console_.takes_crusades() || map_pressed);
     if (crusades_pressed && in_meta_) {
-        crusades_war_ = false;
         show_contested_land();
+        if (crusades_war_ && !territories_.map.territories.empty())
+            (void)request_overview();
+        leave_gathering_for_crusades();
+        crusades_war_ = false;
         meta_.show_again();
     } else if (crusades_pressed) {
         kingdoms_ui_screens_by_meta::MetaActions actions{};
@@ -537,6 +539,7 @@ void WarRoomSession::pump(uint32_t clock_ms) {
             );
         };
         meta_.open(territories_, actions);
+        leave_gathering_for_crusades();
         in_meta_ = true;
     }
     if (in_meta_ && !crusades_war_ && !contents_.is_open())
@@ -551,7 +554,20 @@ void WarRoomSession::pump(uint32_t clock_ms) {
         close_meta();
         reopen_console(false);
     }
+    if (std::exchange(battle_over_, false) && status_.open)
+        reopen_console(crusades_war_);
     movies_.pump(clock_ms);
+}
+
+void WarRoomSession::leave_gathering_for_crusades() {
+    console_.leave_gathering();
+    // The way back leads to the default gathering, not to the last one.
+    console_.forget_gathering();
+}
+
+void WarRoomSession::battle_left() noexcept {
+    if (std::exchange(in_battle_, false))
+        battle_over_ = true;
 }
 
 namespace {
@@ -592,13 +608,16 @@ void WarRoomSession::on_launch(const LaunchReport* launch) {
         return;
     battles_.on_launch(*launch);
     std::string notice;
-    if (!oa::boneyards::kingdoms_launch::note_launch(
+    if (oa::boneyards::kingdoms_launch::note_launch(
             *launch,
             oa::boneyards::current_overlay_launch(),
             {status_.record.user_name, territories_.map.entered, battles_.iron_plague()},
             &notice
-        ) &&
-        !notice.empty())
+        )) {
+        // The player is in the battle room now, and comes back when it closes.
+        console_.leave_gathering();
+        in_battle_ = true;
+    } else if (!notice.empty())
         battles_.tell(std::move(notice));
 }
 
@@ -609,6 +628,8 @@ void WarRoomSession::leave() {
         return;
     shell_.close();
     console_.close();
+    console_.forget_gathering();
+    in_battle_ = battle_over_ = false;
     if (in_meta_)
         close_meta();
     contents_.close();
@@ -654,6 +675,7 @@ void WarRoomSession::close_meta() {
 }
 
 void WarRoomSession::open_contents(kingdoms_ui_screens_by_nni::ContentsKind kind) {
+    console_.leave_gathering();
     console_.close();
     crusades_war_ = false;
     contents_list_.clear();
@@ -718,6 +740,7 @@ void WarRoomSession::on_alert(const AlertReport& alert) {
 void WarRoomSession::reopen_console(bool crusades, bool on_battles) {
     // Each way between the Crusades and the War Room builds the console
     // again, with the panels and welcome of the one entered.
+    console_.leave_gathering();
     console_.close();
     console_.set_crusades(crusades);
     SessionRecord record = status_.record;
@@ -927,11 +950,13 @@ void WarRoomSession::on_session_changed(const SessionRecord* record) {
     if (status_.open && record->level == SessionLevel::dossier_loaded) {
         profiles_.set_player(record->user_id);
         houses_.set_player(record->user_id);
+        // The console asks for the battles of the gathering it enters.
         if (!std::exchange(battles_open_, true))
-            battles_.open(service_, record->area_id != 0 ? record->area_id : kFirstArea);
+            battles_.open(service_, 0);
     }
     if (record->level == SessionLevel::logged_in && !logged_in_reported_) {
         logged_in_reported_ = true;
+        console_.request_login_areas(service_);
         shell_.login_granted();
         if (ReplayLogin asked{}; rover_replay_login(&asked))
             std::cout << "War Room: login received for " << asked.name << ".\n";

@@ -402,7 +402,8 @@ void check_gatherings(Yard& yard) {
     yard.key(kEscape);
     OA_CHECK(yard.on(kConsole));
     yard.click(yard.row("ChatRoomList", 3));
-    OA_CHECK(sent_count(ReplayRequest::switch_room) == 0);
+    OA_CHECK(sent_count(ReplayRequest::leave_room) == 0);
+    OA_CHECK(sent_count(ReplayRequest::enter_room) == 1);
 
     // One that turns the player away brings them back to the last.
     yard.click(yard.row("ChatRoomList", 5));
@@ -422,9 +423,11 @@ void check_gatherings(Yard& yard) {
     yard.step();
     OA_CHECK(yard.rows("ChatRoomList").size() == 13);
     yard.click(yard.row("ChatRoomList", 7));
-    const ReplaySent moved = last_sent(ReplayRequest::switch_room);
+    const ReplaySent moved = last_sent(ReplayRequest::enter_room);
     OA_CHECK(moved.area_id == 2 && moved.room_id == 21);
-    OA_CHECK(moved.old_area_id == 1 && moved.old_room_id == 11);
+    const ReplaySent left = last_sent(ReplayRequest::leave_room);
+    OA_CHECK(left.area_id == 1 && left.room_id == 11);
+    OA_CHECK(sent_count(ReplayRequest::switch_room) == 0);
     yard.step();
     OA_CHECK(yard.text("GatheringName") == "War Room: veruna docks");
     const Rows lines = yard.rows("ChatResults");
@@ -488,14 +491,10 @@ void check_every_control(Yard& yard) {
         yard.click(control.name);
         OA_CHECK(yard.sounds == Rows{"menubutton.wav"});
         OA_CHECK(yard.on(control.screen) && !yard.session.console().is_open());
-        // The way back enters the first gathering again, whose recording pages again.
+        // The way back enters the last gathering again.
         yard.click("WarRoom");
         yard.step(4);
-        OA_CHECK(yard.text("Message") == "Page from Kirenna: will you join us?");
-        yard.sounds.clear();
-        yard.click("Cancel");
-        OA_CHECK(yard.sounds == Rows{"cancel.wav"});
-        OA_CHECK(yard.on(kConsole));
+        OA_CHECK(yard.on(kConsole) && yard.text("GatheringName") == "War Room: veruna docks");
     }
     OA_CHECK(help("Quickplay") == "Quick Play" && help("Locator") == "Locator");
     yard.click("Gatherings");
@@ -545,9 +544,11 @@ void check_every_control(Yard& yard) {
     OA_CHECK(yard.on("bymetaleave"));
     yard.click("Ok");
     yard.step(4);
-    // The console joins its gathering again, whose recording pages again.
+    // Out of the Crusades the player enters the first gathering, whose recording pages again.
     OA_CHECK(yard.text("Message") == "Page from Kirenna: will you join us?");
-    yard.click("Ok");
+    yard.sounds.clear();
+    yard.click("Cancel");
+    OA_CHECK(yard.sounds == Rows{"cancel.wav"});
     OA_CHECK(yard.on(kConsole));
     // A button let go elsewhere does nothing.
     OA_CHECK(help("Back") == "Exit Boneyards");
@@ -602,24 +603,16 @@ struct Service {
             of(user).calls.push_back("leave battles " + std::to_string(area));
             return ServiceResult{};
         };
-        t.join_room = [](void* user, uint32_t area, uint32_t room, const char*, const char* name) {
-            of(user).calls.push_back(
-                "join " + std::to_string(area) + " " + std::to_string(room) + " " + name
-            );
-            return ServiceResult{};
-        };
-        t.switch_room = [](void* user,
-                           uint32_t area,
-                           uint32_t room,
-                           const char* password,
-                           uint32_t old_area,
-                           uint32_t old_room,
-                           const char* name) {
-            of(user).calls.push_back(
-                "switch " + std::to_string(area) + " " + std::to_string(room) + " from " +
-                std::to_string(old_area) + " " + std::to_string(old_room) + " " + name +
-                (password != nullptr ? std::string(" by ") + password : "")
-            );
+        t.join_room =
+            [](void* user, uint32_t area, uint32_t room, const char* password, const char* name) {
+                of(user).calls.push_back(
+                    "join " + std::to_string(area) + " " + std::to_string(room) + " " + name +
+                    (password != nullptr ? std::string(" by ") + password : "")
+                );
+                return ServiceResult{};
+            };
+        t.leave_room = [](void* user, uint32_t area, uint32_t room) {
+            of(user).calls.push_back("leave " + std::to_string(area) + " " + std::to_string(room));
             return ServiceResult{};
         };
         t.request_profile = [](void* user,
@@ -683,9 +676,14 @@ void check_reports(oa::AssetStore& store) {
     console.alert({1, "early", 0, ""});
     console.room_entered(0);
 
-    battles.open(table, 2);
+    battles.open(table, 0);
+    console.request_login_areas(table);
+    OA_CHECK(calls() == Rows{"areas 8192 0"});
+    // The area can arrive before the login's own profile.
+    console.area_listed(1, "Halls of Darien");
     console.open(table, record, profiles, battles, gatherings, houses);
-    OA_CHECK(calls() == (Rows{"battles 2", "areas 8192 0", "list 1"}));
+    // Neither the areas nor the profile are asked for twice.
+    OA_CHECK(calls() == Rows{"list 1"});
     // A message that is there before the console waits until the console stands.
     console.alert({1, "The yard closes at noon.", 7, ""});
     stage.step(1);
@@ -704,8 +702,8 @@ void check_reports(oa::AssetStore& store) {
     console.room_listed(false, {1, 12, "Anvil", 3}, true);
     OA_CHECK(calls() == Rows{"join 1 12 Anvil"});
     console.room_entered(0);
-    // The battles are those of the gathering's area.
-    OA_CHECK(calls() == (Rows{"leave battles 2", "battles 1"}));
+    // The battles are those of the gathering, not of its area.
+    OA_CHECK(calls() == Rows{"battles 12"});
     // A click, then the keys, choose a battle.
     oa::boneyards::BattleListing battle{};
     battle.forming = 1;
@@ -757,7 +755,7 @@ void check_reports(oa::AssetStore& store) {
     console.room_listed(false, {1, 11, "Great Hall", 2}, false);
     stage.step(1);
     stage.click(stage.row("ChatRoomList", 2));
-    OA_CHECK(calls() == Rows{"switch 1 11 from 1 12 Great Hall"});
+    OA_CHECK(calls() == (Rows{"leave 1 12", "leave battles 12", "join 1 11 Great Hall"}));
     // A second choice waits for the first one's answer.
     stage.click(stage.row("ChatRoomList", 1));
     OA_CHECK(calls().empty());
@@ -765,6 +763,12 @@ void check_reports(oa::AssetStore& store) {
     stage.step(1);
     OA_CHECK(stage.rows("ChatRoomList") == (Rows{"Halls", "Anvil", "0", "Great Hall", "0"}));
     stage.click("People");
+    // The battles of the last gathering are off the list, and the next one's come.
+    OA_CHECK(stage.rows("PeopleList").front() == "No Battles");
+    for (const char* name : {"Dusk", "Dawn"}) {
+        battle.game_id = battle.name = name;
+        battles.on_listed(battle);
+    }
 
     member(7, "Kirenna", 9);
     console.chat_message(7, "Hail");
@@ -932,6 +936,7 @@ void check_turned_away(oa::AssetStore& store) {
     oa::boneyards::SessionRecord record{};
     record.user_id = 1;
     const auto calls = [&] { return std::exchange(service.calls, {}); };
+    battles.open(service.table(), 0);
     console.open(service.table(), record, profiles, battles, gatherings, houses);
     console.area_listed(1, "Halls");
     console.room_listed(false, {1, 11, "Great Hall", 2}, false);
@@ -941,7 +946,7 @@ void check_turned_away(oa::AssetStore& store) {
     stage.click("Gatherings");
     (void)calls();
     stage.click(stage.row("ChatRoomList", 2));
-    OA_CHECK(calls() == Rows{"switch 1 11 from 1 12 Great Hall"});
+    OA_CHECK(calls() == (Rows{"leave 1 12", "leave battles 12", "join 1 11 Great Hall"}));
     console.room_entered(1);
     OA_CHECK(calls().empty());
     stage.step(1);
@@ -957,6 +962,68 @@ void check_turned_away(oa::AssetStore& store) {
     OA_CHECK(stage.rows("ChatResults").back() == "<Entered Gathering: Anvil>");
     stage.key(kEnter);
     OA_CHECK(stage.on(kConsole));
+}
+
+/// Leaving the console for a page, the Crusades or a battle leaves the gathering and its
+/// battles, once. Coming back enters the last gathering again, unless it was forgotten.
+void check_left_and_entered_again(oa::AssetStore& store) {
+    Service service;
+    WarConsole console;
+    ProfileDialogues profiles;
+    Gatherings gatherings;
+    BattleDialogues battles;
+    HouseDialogues houses;
+    Stage stage(store, console, [&](uint32_t now) { console.pump(now); });
+    oa::boneyards::SessionRecord record{};
+    record.user_id = 1;
+    const auto table = service.table();
+    const auto calls = [&] { return std::exchange(service.calls, {}); };
+    const auto open = [&] {
+        console.close();
+        console.open(table, record, profiles, battles, gatherings, houses);
+    };
+    const auto list_halls = [&](uint32_t area) {
+        (void)calls();
+        console.area_listed(area, "Halls");
+        console.room_listed(false, {area, 11, "Great Hall", 2}, false);
+        console.room_listed(false, {area, 14, "Vault", 0, true}, false);
+        console.room_listed(false, {area, 12, "Anvil", 3}, true);
+    };
+    battles.open(table, 0);
+    open();
+    list_halls(1);
+    OA_CHECK(calls() == Rows{"join 1 12 Anvil"});
+    console.room_entered(0);
+    console.room_member(false, 7, "Kirenna", 1, 9, 1, "A");
+    // A gathering the player makes is entered the same way.
+    gatherings.create();
+    console.room_created(1, 14, "Vault");
+    OA_CHECK(calls() == (Rows{"battles 12", "leave 1 12", "leave battles 12", "join 1 14 Vault"}));
+    console.room_entered(0);
+    (void)calls();
+
+    console.leave_gathering();
+    OA_CHECK(calls() == (Rows{"leave 1 14", "leave battles 14"}));
+    // Whoever is still there is no longer listed.
+    stage.step(1);
+    OA_CHECK(stage.rows("PeopleList") == Rows{"No Battles"});
+    console.leave_gathering();
+    OA_CHECK(calls().empty());
+
+    // Back in the same area, the last gathering is entered and not the default one.
+    open();
+    OA_CHECK(calls() == (Rows{"areas 8192 0", "profile 1", "list 1"}));
+    list_halls(1);
+    OA_CHECK(calls() == Rows{"join 1 14 Vault"});
+    // One the player is still entering is left too.
+    console.leave_gathering();
+    OA_CHECK(calls() == Rows{"leave 1 14"});
+
+    // Out of the Crusades, the default gathering is entered.
+    console.forget_gathering();
+    open();
+    list_halls(1);
+    OA_CHECK(calls() == Rows{"join 1 12 Anvil"});
 }
 
 /// The button at the bottom right leads to Quick Play in the War Room and to
@@ -1323,7 +1390,7 @@ struct Crusade {
         houses.bind(&table);
         houses.set_player(1);
         battles.set_crusades(crusades);
-        battles.open(table, 1);
+        battles.open(table, 0);
         open(crusades);
         console.area_listed(1, "Halls");
         console.room_listed(false, {1, 11, "Great Hall", 2}, false);
@@ -1395,7 +1462,7 @@ struct Crusade {
 void check_invitation_menus(oa::AssetStore& store) {
     for (const bool crusades : {false, true}) {
         Crusade war(store, crusades);
-        OA_CHECK(war.service.asked.empty() != crusades);
+        OA_CHECK(!war.service.asked.empty());
         for (const auto& c : person_menu_cases) {
             if ((c.console_crusades != 0) != crusades)
                 continue;
@@ -1474,7 +1541,7 @@ const SideErrand kSideErrands[] = {
     {"gathering",
      [](Crusade& war) { war.press_room(2); },
      kCrusadesConsole,
-     {"switch 1 11 from 1 12 Great Hall"}},
+     {"leave 1 12", "leave battles 12", "join 1 11 Great Hall"}},
     {"locked gathering", [](Crusade& war) { war.press_room(3); }, kPassword, {}},
     {"password typed",
      [](Crusade& war) {
@@ -1485,7 +1552,7 @@ const SideErrand kSideErrands[] = {
          war.stage.click("Ok");
      },
      kCrusadesConsole,
-     {"switch 1 13 from 1 12 Vault by oak"}},
+     {"leave 1 12", "leave battles 12", "join 1 13 Vault by oak"}},
 };
 
 /// A battle to host and a gathering to enter wait for the player's side.
@@ -1561,7 +1628,7 @@ void check_late_side(oa::AssetStore& store) {
         war.open(false);
         war.answer(honour);
         war.stage.step(2);
-        OA_CHECK(war.calls() == (Rows{"profile 1", "areas 8192 0", "list 1"}));
+        OA_CHECK(war.calls() == (Rows{"profile 1", "areas 8192 0", "profile 1", "list 1"}));
     }
     {
         Crusade war(store);
@@ -1736,6 +1803,7 @@ int main() {
     check_reports(store);
     check_gathering_rows(store);
     check_turned_away(store);
+    check_left_and_entered_again(store);
     check_houses_button(store);
     check_found_crusader(store);
     check_invitation_menus(store);

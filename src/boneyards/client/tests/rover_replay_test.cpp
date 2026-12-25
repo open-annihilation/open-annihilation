@@ -769,26 +769,27 @@ void test_chat_verbs() {
     CHECK_EVENTS({"area 7,The War Room,2,0", "area 8,Veruna,0,1"});
     CHECK(service.page_user_id(service.user, 9, "back") == ServiceResult::pending);
 
-    CHECK(rover_replay_sent_count() == 13);
-    CHECK(sent_matches(0, ReplayRequest::say, 1801, 1, "", "hello"));
+    CHECK(rover_replay_sent_count() == 14);
+    CHECK(sent_matches(0, ReplayRequest::enter_room, 1801, 1, "", ""));
+    CHECK(sent_matches(1, ReplayRequest::say, 1801, 1, "", "hello"));
     ReplaySent whisper{};
     CHECK(
-        rover_replay_sent(1, &whisper) && whisper.target_user_id == 7 &&
+        rover_replay_sent(2, &whisper) && whisper.target_user_id == 7 &&
         std::strcmp(whisper.text, "psst") == 0
     );
-    CHECK(sent_matches(2, ReplayRequest::page, 0, 0, "Rex", "yo"));
-    CHECK(sent_matches(3, ReplayRequest::say, 1801, 1, "", "before"));
-    CHECK(sent_switch(4, 1801, 2, 1801, 1, "pw"));
-    CHECK(sent_matches(5, ReplayRequest::say, 1801, 1, "", "after"));
-    CHECK(sent_matches(6, ReplayRequest::create_room, 1801, 0, "Unheard", ""));
-    CHECK(sent_matches(8, ReplayRequest::create_room, 1801, 0, "DEN", "Our den"));
+    CHECK(sent_matches(3, ReplayRequest::page, 0, 0, "Rex", "yo"));
+    CHECK(sent_matches(4, ReplayRequest::say, 1801, 1, "", "before"));
+    CHECK(sent_switch(5, 1801, 2, 1801, 1, "pw"));
+    CHECK(sent_matches(6, ReplayRequest::say, 1801, 1, "", "after"));
+    CHECK(sent_matches(7, ReplayRequest::create_room, 1801, 0, "Unheard", ""));
+    CHECK(sent_matches(9, ReplayRequest::create_room, 1801, 0, "DEN", "Our den"));
     ReplaySent created{};
-    CHECK(rover_replay_sent(8, &created) && std::strcmp(created.password, "secret") == 0);
-    CHECK(sent_matches(10, ReplayRequest::leave_room, 1801, 2, "", ""));
-    CHECK(sent_matches(11, ReplayRequest::say, 1801, 2, "", "gone"));
-    CHECK(sent_matches(12, ReplayRequest::page, 0, 0, "", "back"));
-    CHECK(rover_replay_sent(12, &created) && created.target_user_id == 9);
-    CHECK(!rover_replay_sent(13, &created));
+    CHECK(rover_replay_sent(9, &created) && std::strcmp(created.password, "secret") == 0);
+    CHECK(sent_matches(11, ReplayRequest::leave_room, 1801, 2, "", ""));
+    CHECK(sent_matches(12, ReplayRequest::say, 1801, 2, "", "gone"));
+    CHECK(sent_matches(13, ReplayRequest::page, 0, 0, "", "back"));
+    CHECK(rover_replay_sent(13, &created) && created.target_user_id == 9);
+    CHECK(!rover_replay_sent(14, &created));
     service.close(service.user);
     pump(service, 2);
     service.set_events(service.user, nullptr);
@@ -1071,8 +1072,8 @@ void test_alpha_chat() {
         rover_replay_sent(0, &sector) && sector.request == ReplayRequest::record &&
         std::strcmp(sector.text, "{[WarManager<U:area_id=0><S:command=get_sector>]}") == 0
     );
-    CHECK(sent_switch(4, 1796, 1, 1801, 1, ""));
-    CHECK(sent_matches(5, ReplayRequest::leave_room, 1796, 1, "", ""));
+    CHECK(sent_switch(6, 1796, 1, 1801, 1, ""));
+    CHECK(sent_matches(7, ReplayRequest::leave_room, 1796, 1, "", ""));
     service.close(service.user);
     pump(service, 2);
     service.set_events(service.user, nullptr);
@@ -1363,6 +1364,9 @@ void test_battles() {
 
     g_battle_events.clear();
     CHECK(service.leave_battles(service.user, 1801) == ServiceResult::pending);
+    CHECK(
+        sent_matches(rover_replay_sent_count() - 1, ReplayRequest::leave_battles, 1801, 0, "", "")
+    );
     pump(service, 1);
     CHECK((g_battle_events == std::vector<std::string>{"done 0"}));
 

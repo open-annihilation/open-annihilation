@@ -535,6 +535,69 @@ std::string sent_text(std::size_t from, int32_t index) {
     return sent.text;
 }
 
+/// Sends a battle's start, and returns the requests it made.
+std::vector<std::string> told_of(const oa::kingdoms::app::WarRoomBattleStart& start) {
+    const std::size_t from = oa::boneyards::rover_replay_sent_count();
+    const int32_t sent = oa::boneyards::kingdoms_report::send_war_room_battle(start);
+    oa::boneyards::rover_call_pump_events();
+    std::vector<std::string> texts;
+    for (int32_t index = 0; index < sent; ++index)
+        texts.push_back(sent_text(from, index));
+    OA_CHECK(oa::boneyards::rover_replay_sent_count() == from + texts.size());
+    return texts;
+}
+
+/// The settings and the players of a battle that starts. The texts are the
+/// original's own requests, recorded as its host pressed Play: once with the
+/// battle room as it opens, once with the choices changed.
+void check_battle_start() {
+    oa::kingdoms::app::WarRoomBattleStart start{};
+    start.area_id = 15;
+    start.game_id = "0c0ffee0d15eb066";
+    start.mission = " adamantine gate";
+    start.player_limit = 4;
+    start.max_units = 251;
+    start.random_start = true;
+    start.watching = true;
+    start.map_revealed = true;
+    start.player_count = 2;
+    start.players[0] = {0x13639f99, "nell", "TAROS", 1};
+    start.players[1] = {0x13639f9b, "mara", "ARAMON", 0};
+    const std::vector<std::string> changed = told_of(start);
+    OA_CHECK(
+        changed ==
+        (std::vector<std::string>{
+            "{[GameManager<U:area_id=f><S:command=game_settings><I:deathopt=2>"
+            "<S:game_id=0c0ffee0d15eb066><I:location=2><I:lockOptions=0><I:los=1>"
+            "<I:map_revealed=1><I:max_units=251><S:mission= adamantine gate><I:playercount=2>"
+            "<I:playerlimit=4><I:tournament=0><I:use_script=0><I:watching=2>]}",
+            "{[GameManager<S:allegiance=TAROS><U:area_id=f><S:command=player_info>"
+            "<U:dpid=13639f99><S:game_id=0c0ffee0d15eb066><S:name=nell><I:team=1>]}",
+            "{[GameManager<S:allegiance=ARAMON><U:area_id=f><S:command=player_info>"
+            "<U:dpid=13639f9b><S:game_id=0c0ffee0d15eb066><S:name=mara><I:team=0>]}",
+        })
+    );
+
+    start.watching = start.map_revealed = false;
+    start.monarch_death = true;
+    start.max_units = 250;
+    start.player_count = 0;
+    const std::vector<std::string> plain = told_of(start);
+    OA_CHECK(
+        plain == std::vector<std::string>{
+                     "{[GameManager<U:area_id=f><S:command=game_settings><I:deathopt=1>"
+                     "<S:game_id=0c0ffee0d15eb066><I:location=2><I:lockOptions=0><I:los=1>"
+                     "<I:map_revealed=0><I:max_units=250><S:mission= adamantine gate>"
+                     "<I:playercount=0><I:playerlimit=4><I:tournament=0><I:use_script=0>"
+                     "<I:watching=1>]}"
+                 }
+    );
+
+    // A launch that named no battle has nothing to tell.
+    start.game_id = nullptr;
+    OA_CHECK(told_of(start).empty());
+}
+
 void check_send() {
     using oa::kingdoms::app::WarRoomLaunchEnd;
     using oa::kingdoms::app::WarRoomScoreSeat;
@@ -608,6 +671,24 @@ void check_send() {
     end.game_id = "";
     end.finish_clock = 90;
     OA_CHECK(oa::boneyards::kingdoms_report::send_war_room_scores(end) == 0);
+
+    // A battle still played is reported by its host, whatever the seats' links
+    // say, and names neither a last report nor a winner.
+    end.game_id = "abc";
+    for (const uint8_t link : {uint8_t{0}, uint8_t{OA_KINGDOMS_LINK_CLEARED}}) {
+        end.link_flags = link;
+        const std::size_t so_far = oa::boneyards::rover_replay_sent_count();
+        OA_CHECK(oa::boneyards::kingdoms_report::send_war_room_scores_so_far(end) == 2);
+        oa::boneyards::rover_call_pump_events();
+        OA_CHECK(
+            sent_text(so_far, 0) ==
+            "{[GameManager<U:area_id=1><S:command=score_report><I:current_units=5><U:dpid=b>"
+            "<S:game_id=abc><I:kills=4><I:losses=-1><I:mana_wasted=-1><I:peak_units=7>"
+            "<I:score=10><I:total_mana=10><I:total_score=80><I:winner=0>]}"
+        );
+    }
+
+    check_battle_start();
 
     oa::boneyards::rover_call_detach();
     oa::boneyards::rover_module_unload();

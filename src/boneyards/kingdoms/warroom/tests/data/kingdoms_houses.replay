@@ -37,6 +37,7 @@ profile 22 BIOBOX string Bob kept the gates of Elsin through a long winter. Bob 
 profile 33 LOGINNAME string Carol
 profile 44 LOGINNAME string Dave
 
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}
 

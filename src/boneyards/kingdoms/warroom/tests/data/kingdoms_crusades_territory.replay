@@ -18,6 +18,7 @@ reply {[Rover<S:command=metagame_enter_conf><I:result=1>]}
 then {[Rover<S:command=terr_allegiance><S:allegiances=TT>]}
 
 delay 1
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
 then {[Rover<S:command=terr_allegiance><S:allegiances=HC>]}
 then {[Rover<S:command=terr_activity><S:info=Ra>]}

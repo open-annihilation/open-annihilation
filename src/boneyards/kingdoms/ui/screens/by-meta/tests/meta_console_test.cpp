@@ -294,12 +294,13 @@ void check_visits(Yard& yard, bool returning) {
     OA_CHECK(yard.on("bywarconsole"));
     (void)yard.sent();
 
-    // Entering asks the service, then for the selected territory's overview
-    // and, once the owners are known, its numbers.
+    // The map asks for the opening territory's numbers, enters, asks for the
+    // overview and, once the owners are known, the contested land's numbers.
     enter(yard);
     OA_CHECK(sent_in_order(
         yard.sent(),
-        {{"command=enter_metagame"},
+        {{"command=terr_info_req", "type=status"},
+         {"command=enter_metagame"},
          {"command=terr_info_req", "terr_id=", "type=overview"},
          {"command=terr_info_req", "terr_id=", "type=status"}}
     ));
@@ -378,6 +379,7 @@ void check_visits(Yard& yard, bool returning) {
          {"type=recon"},
          {"type=status"},
          {"type=overview"},
+         {"type=overview"},
          {"type=status"},
          {"type=status"},
          {"type=status"},
@@ -394,11 +396,13 @@ void check_visits(Yard& yard, bool returning) {
             // Leaving sends the request; the next entry asks again.
             OA_CHECK(sent_in_order(yard.sent(), {{"command=leave_metagame"}}));
             OA_CHECK(yard.on("bywarconsole"));
+            // The War Room lists the battles of the gathering it enters.
             enter(yard);
             OA_CHECK(sent_in_order(
                 yard.sent(),
-                {{"command=enter_metagame"},
+                {{"command=enter_battles", "area_id=b"},
                  {"command=terr_info_req", "type=status"},
+                 {"command=enter_metagame"},
                  {"command=terr_info_req", "type=overview"}}
             ));
             // The war entered is the one remembered: nothing begun anew.
@@ -491,11 +495,14 @@ void check_visits(Yard& yard, bool returning) {
     OA_CHECK(yard.on("selectgame") && !yard.screens.in_war_room());
     // Leaving the War Room leaves the Crusades; the request goes out with
     // the next frame. The walk looked at the map once, which asked for the
-    // territory's numbers.
+    // territory's numbers and the overview.
     yard.session.leave();
     yard.step(1);
     OA_CHECK(sent_in_order(
-        yard.sent(), {{"command=terr_info_req", "type=status"}, {"command=leave_metagame"}}
+        yard.sent(),
+        {{"command=terr_info_req", "type=status"},
+         {"command=terr_info_req", "type=overview"},
+         {"command=leave_metagame"}}
     ));
 }
 
@@ -636,8 +643,8 @@ void check_war_room(Yard& yard) {
     OA_CHECK(yard.on("rc2line"));
     yard.click("1");
     yard.step(1);
-    // The map asked for Altus' numbers when it came back.
-    const Rows details{"status", "history", "status", "mapinfo", "recon"};
+    // The map asked for Altus' numbers and overview when it came back.
+    const Rows details{"status", "overview", "history", "status", "mapinfo", "recon"};
     const auto close_page = [&] {
         OA_CHECK(yard.on("byviewprofiledialogue"));
         yard.click("Okay");
@@ -703,7 +710,8 @@ void check_slow_news(Yard& yard) {
     OA_CHECK(yard.text("TName") == "Geola's Inlet" && yard.text("PChat") == "0");
     OA_CHECK(sent_in_order(
         yard.sent(),
-        {{"command=enter_metagame"},
+        {{"command=terr_info_req", "type=status"},
+         {"command=enter_metagame"},
          {"command=terr_info_req", "type=overview"},
          {"command=terr_info_req", "terr_id=2003", "type=status"}}
     ));

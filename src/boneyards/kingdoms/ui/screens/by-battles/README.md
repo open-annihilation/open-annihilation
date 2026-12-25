@@ -9,7 +9,7 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
 
 ## What the player sees
 
-- The battles window lists every battle of the area in one list: those
+- The battles window lists every battle of the gathering in one list: those
   forming first, the latest reported foremost, then those in progress. A
   row shows the battle's name and an icon. In the Darien Crusades the icon
   also tells a battle for two from one for four, and the name takes the
@@ -36,8 +36,9 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
   on a row opens the battle: the forming dialogue, or the battle in progress.
   Okay in the forming dialogue joins, and asks for the password of a locked
   battle first. The password is shown as asterisks.
-- The battles are those of the area the player is in. Entering a gathering of
-  another area leaves the old area's battles and asks for the new one's.
+- The battles are those of the gathering the player is in. The service takes
+  the gathering's number where its requests have an area. Entering another
+  gathering leaves the old one's battles and asks for the new one's.
 - A battle the locator found can be in another area. It opens on the same
   dialogues without joining the list, and joining it sends its own area. Join
   Battle on its menu asks for the password at once.
@@ -81,6 +82,6 @@ Target `oa-boneyards-kingdoms-ui-screens-by-battles`, header
 
 - The launch itself and the battle room are in
   [their own module](../../../launch/README.md).
-- A battle hosted in the Crusades is asked for in the area the player is in,
+- A battle hosted in the Crusades is asked for in the gathering the player is in,
   not in the territory chosen on the map.
 - In the Crusades the host's rank picture comes from the battle's own record.

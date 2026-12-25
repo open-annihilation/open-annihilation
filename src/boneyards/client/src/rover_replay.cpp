@@ -2012,7 +2012,7 @@ void answer_entry(const Entering& entering) {
 bool ROVER_CALL replay_enter_room(
     int32_t room_id,
     int32_t area_id,
-    const char*,
+    const char* password,
     RoverRoomEnteredFn entered,
     RoverRoomInfoFn room_info,
     RoverRoomUpdateFn room_update,
@@ -2025,6 +2025,12 @@ bool ROVER_CALL replay_enter_room(
         room_update,
         chat_msg
     };
+    ReplaySent sent{};
+    sent.request = ReplayRequest::enter_room;
+    sent.area_id = feeds.area_id;
+    sent.room_id = feeds.room_id;
+    copy_bounded(sent.password, sizeof sent.password, password);
+    record_send(sent);
     g_room = feeds;
     answer_entry(Entering{false, entered, feeds});
     return true;
@@ -2173,7 +2179,11 @@ bool ROVER_CALL replay_enter_battles(
 
 /// Leaves an area's battle list. Rows and an entered answer still queued are dropped, and the
 /// left answer follows.
-bool ROVER_CALL replay_leave_battles(uint32_t, RoverBattlesDoneFn left) {
+bool ROVER_CALL replay_leave_battles(uint32_t area_id, RoverBattlesDoneFn left) {
+    ReplaySent sent{};
+    sent.request = ReplayRequest::leave_battles;
+    sent.area_id = area_id;
+    record_send(sent);
     drop_battle_replies();
     g_battle_info = nullptr;
     g_battles_entered = nullptr;

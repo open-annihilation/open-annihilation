@@ -255,6 +255,9 @@ struct LanRoom::Room : MatchState {
     int32_t display_width{};
     int32_t display_height{};
     netgame::match_status::ReportHooks report_hooks{};
+    /// The clock of an online battle's scores, which stands still while no battle is online.
+    netgame::match_status::ReportLaunch score_clock{};
+    bool scores_due{};
     std::unique_ptr<LiveRejectDialog> reject_dialog{};
     std::array<char, OA_KINGDOMS_MESSAGE_TEXT_BYTES> notice_buffer{};
     // The local unit directory bounds every seat's list for this installed game.
@@ -1677,7 +1680,17 @@ struct LanRoom::Room : MatchState {
         load_stamp = now;
         records::net_broadcast_load_state(delivery);
         records::net_send_ping(match);
-        netgame::match_status::core_step_countdown_timer(nullptr, false, {});
+        step_score_clock();
+    }
+
+    void step_score_clock() {
+        netgame::match_status::ReportHooks hooks{};
+        hooks.context = this;
+        hooks.submit = [](void* owner, int32_t, uint8_t) -> uint32_t {
+            static_cast<Room*>(owner)->scores_due = true;
+            return 0;
+        };
+        netgame::match_status::core_step_countdown_timer(&score_clock, false, hooks);
     }
 
     /// The first player of a machine also sends some records about the units of
@@ -3354,6 +3367,20 @@ netgame::records::Session& LanRoom::session() {
 
 MatchState& LanRoom::state() {
     return *room;
+}
+
+void LanRoom::start_score_clock() {
+    constexpr int32_t first_wait = 60;
+    room->score_clock.online = 1;
+    room->score_clock.countdown = first_wait;
+}
+
+void LanRoom::step_score_clock() {
+    room->step_score_clock();
+}
+
+bool LanRoom::take_scores_due() {
+    return std::exchange(room->scores_due, false);
 }
 
 bool LanRoom::start_host() {

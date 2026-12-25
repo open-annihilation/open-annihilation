@@ -1112,6 +1112,7 @@ bool receive_input(void* context) {
                 runtime.pending.emplace_back(runtime.opponents->notice());
         }
     }
+    report_running_scores(runtime);
     pump_war_room(runtime.online_table, runtime.now);
     if (!runtime.match && runtime.options_dialog && !runtime.oa_screens->modal())
         changed = runtime.options_dialog->pulse() || changed;

@@ -101,8 +101,10 @@ Box place(const std::filesystem::path& folder, const std::string& screen, std::s
 std::string recording(const std::filesystem::path& file, const std::string& records) {
     std::ofstream(file) << "delay 1\nprogress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 7\n"
                            "dossier USER_STATUS int 1\ndossier LOGINNAME string oa_check\n"
+                           "area 7 1 Halls of Darien\nroom 7 44 1 1 0 Great Hall\n"
+                           "entered 7 44 0\n"
                            "answer enter_battles "
-                           "{[Rover<S:command=battles_entered><U:area_id=7><I:result=0>]}\n"
+                           "{[Rover<S:command=battles_entered><U:area_id=2c><I:result=0>]}\n"
                         << records;
     return file.string();
 }
@@ -126,7 +128,7 @@ void check_requests(const Run& run, const std::vector<std::string>& expected) {
             std::fprintf(stderr, "  sent %s\n", sent.c_str());
 }
 
-const std::string kEntered = "{[GameManager<U:area_id=7><S:command=enter_battles>]}";
+const std::string kEntered = "{[GameManager<U:area_id=2c><S:command=enter_battles>]}";
 
 /// A locked battle: its page, its password, and the service's refusal.
 void check_join(const std::filesystem::path& folder) {
@@ -153,8 +155,8 @@ void check_join(const std::filesystem::path& folder) {
     check_requests(
         run,
         {kEntered,
-         "{[GameManager<U:area_id=7><S:command=get_battle><S:game_id=0c0ffee0d15ea504>]}",
-         "{[GameManager<U:area_id=7><S:command=join_game><S:game_id=0c0ffee0d15ea504>"
+         "{[GameManager<U:area_id=2c><S:command=get_battle><S:game_id=0c0ffee0d15ea504>]}",
+         "{[GameManager<U:area_id=2c><S:command=join_game><S:game_id=0c0ffee0d15ea504>"
          "<S:password=joinpass>]}"}
     );
 }
@@ -193,7 +195,7 @@ void check_host(const std::filesystem::path& folder) {
     check_requests(
         chosen,
         {kEntered,
-         "{[GameManager<I:5th_race=1><U:area_id=7><S:command=host_game><S:name=dawn>"
+         "{[GameManager<I:5th_race=1><U:area_id=2c><S:command=host_game><S:name=dawn>"
          "<I:on_death=2><S:password=oak><I:players=4><I:skill=2><I:type=2>]}"}
     );
 
@@ -211,7 +213,7 @@ void check_host(const std::filesystem::path& folder) {
     check_requests(
         plain,
         {kEntered,
-         "{[GameManager<U:area_id=7><S:command=host_game><S:name=dusk>"
+         "{[GameManager<U:area_id=2c><S:command=host_game><S:name=dusk>"
          "<I:on_death=1><I:players=2><I:skill=1><I:type=0>]}"}
     );
 
@@ -279,11 +281,11 @@ void check_asterisks(const std::filesystem::path& folder) {
     const auto player = [&](const std::string& name) {
         const std::string replay = recording(
             home / "marks.replay",
-            "then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=B-1><S:name=Night>"
+            "then {[Rover<S:command=battle_info><U:area_id=2c><S:game_id=B-1><S:name=Night>"
             "<I:type=0><I:players=2>]}\n"
-            "answer get_battle {[Rover<S:command=battle_intel><U:area_id=7><S:game_id=B-1>"
+            "answer get_battle {[Rover<S:command=battle_intel><U:area_id=2c><S:game_id=B-1>"
             "<U:user_id=47><S:username=Vex><I:password=0><I:result=0>]}\n"
-            "then {[Rover<S:command=battle_report><U:area_id=7><S:game_id=B-1><U:user_id=47>"
+            "then {[Rover<S:command=battle_report><U:area_id=2c><S:game_id=B-1><U:user_id=47>"
             "<S:username=" +
                 name + "><I:kills=1><I:losses=1><S:message=>]}\n"
         );
@@ -378,7 +380,7 @@ void check_long_list(const std::filesystem::path& folder) {
     // The latest reported stands first.
     std::string records;
     for (int i = count - 1; i >= 0; --i)
-        records += "then {[Rover<S:command=battle_info><U:area_id=7><S:game_id=B-" +
+        records += "then {[Rover<S:command=battle_info><U:area_id=2c><S:game_id=B-" +
                    std::to_string(i) + "><S:name=Battle " + std::to_string(i) +
                    "><I:type=0><I:forming=1>]}\n";
     const std::string path = recording(home / "long.replay", records);
@@ -387,7 +389,7 @@ void check_long_list(const std::filesystem::path& folder) {
     };
     const auto wanted = [](int battle) {
         return std::vector<std::string>{
-            "{[GameManager<U:area_id=7><S:command=get_battle><S:game_id=B-" +
+            "{[GameManager<U:area_id=2c><S:command=get_battle><S:game_id=B-" +
             std::to_string(battle) + ">]}"
         };
     };

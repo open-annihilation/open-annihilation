@@ -53,6 +53,7 @@ closing the client or installing the service clears the queue.
 ## War map
 
 When the dossier arrives the client asks for the current sector and returns.
+A game without sector maps (`GameProfile::has_sectors`) asks for none.
 The session stays logged in. Its idle tick, the one that already pumps
 Rover, checks the reply each pass and gives it a few seconds: three seconds
 of real time, or ninety steps of the frontend clock when the overlay has

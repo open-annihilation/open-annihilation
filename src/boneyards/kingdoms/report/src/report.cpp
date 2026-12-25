@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The score report a Kingdoms online match sends when it ends (kingdoms_report.hpp).
+// What a Kingdoms online match tells the service (kingdoms_report.hpp).
 #include "oa/boneyards/kingdoms_report.hpp"
 
 #include "oa/boneyards/rover_replay.hpp"
@@ -10,9 +10,11 @@
 #include "oa/kingdoms/netgame/match_status/reports.hpp"
 #include "oa/netgame/match_records/score_report.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 #include <iostream>
+#include <span>
 
 namespace oa::boneyards::kingdoms_report {
 namespace {
@@ -108,6 +110,7 @@ struct ScoreSend {
     const oa::kingdoms::app::WarRoomLaunchEnd* end{};
     ScoreRecord records[oa::kingdoms::app::war_room_score_seats]{};
     int32_t count{};
+    bool host{};
     bool local_winner{};
     int32_t sent{};
 };
@@ -152,7 +155,7 @@ uint32_t submit_scores(void* context, int32_t event, uint8_t routes) {
         return 0;
 
     oa::netgame::match_records::dispatch_listed_scores(
-        false, send.local_winner, event, send.count, [&](int32_t index, bool last) {
+        send.host, send.local_winner, event, send.count, [&](int32_t index, bool last) {
             const auto& end = *send.end;
             if (score_send::send_score_report(end.area_id, end.game_id, last, send.records[index]))
                 ++send.sent;
@@ -161,42 +164,90 @@ uint32_t submit_scores(void* context, int32_t event, uint8_t routes) {
     return static_cast<uint32_t>(send.sent);
 }
 
-} // namespace
-
-int32_t send_war_room_scores(const oa::kingdoms::app::WarRoomLaunchEnd& end) {
+int32_t submit(const oa::kingdoms::app::WarRoomLaunchEnd& end, int32_t event, bool host) {
     if (end.game_id == nullptr || end.game_id[0] == '\0')
         return 0;
     ScoreSend send{};
     send.end = &end;
+    send.host = host;
     oa::kingdoms::netgame::match_status::ReportTables tables{};
     tables.active = 1;
     oa::kingdoms::netgame::match_status::ReportHooks hooks{};
     hooks.context = &send;
     hooks.fill = fill_listed;
     hooks.submit = submit_scores;
-    namespace records = oa::netgame::match_records;
-    const int32_t event =
-        end.finish_clock >= 0 ? records::score_event_ended : records::score_event_closed;
     return static_cast<int32_t>(
         oa::kingdoms::netgame::match_status::net_submit_match_report(tables, event, 3, hooks)
     );
 }
 
+} // namespace
+
+int32_t send_war_room_scores(const oa::kingdoms::app::WarRoomLaunchEnd& end) {
+    namespace records = oa::netgame::match_records;
+    const int32_t event =
+        end.finish_clock >= 0 ? records::score_event_ended : records::score_event_closed;
+    return submit(end, event, false);
+}
+
+int32_t send_war_room_scores_so_far(const oa::kingdoms::app::WarRoomLaunchEnd& scores) {
+    return submit(scores, oa::netgame::match_records::score_event_interval, true);
+}
+
+int32_t send_war_room_battle(const oa::kingdoms::app::WarRoomBattleStart& start) {
+    using score_send::ScoreField;
+    const auto one_or_two = [](bool two) { return two ? 2 : 1; };
+    const int32_t players =
+        std::clamp(start.player_count, 0, oa::kingdoms::app::war_room_score_seats);
+    const ScoreField settings[] = {
+        {"lockOptions", start.lock_options},
+        {.key = "mission", .text = start.mission != nullptr ? start.mission : ""},
+        {"playerlimit", start.player_limit},
+        {"playercount", players},
+        {"max_units", start.max_units},
+        {"deathopt", one_or_two(!start.monarch_death)},
+        // Always 1: Kingdoms fills it in before the battle's own rule of sight is set.
+        {"los", 1},
+        {"location", one_or_two(start.random_start)},
+        {"watching", one_or_two(start.watching)},
+        {"tournament", start.tournament},
+        {"use_script", start.map_script ? 1 : 0},
+        {"map_revealed", start.map_revealed ? 1 : 0},
+    };
+    int32_t sent = score_send::send_settings_fields(start.area_id, start.game_id, settings) ? 1 : 0;
+    for (const auto& player : std::span(start.players, static_cast<std::size_t>(players))) {
+        const ScoreField fields[] = {
+            {.key = "allegiance", .text = player.side != nullptr ? player.side : ""},
+            {"team", player.team},
+        };
+        if (score_send::send_player_fields(
+                start.area_id,
+                start.game_id,
+                player.dpid,
+                player.name != nullptr ? player.name : "",
+                fields
+            ))
+            ++sent;
+    }
+    return sent;
+}
+
 void print_new_battle_reports() {
     static std::size_t printed = 0;
     oa::boneyards::ReplaySent sent{};
-    while (oa::boneyards::rover_replay_sent(printed, &sent)) {
-        if (sent.request == oa::boneyards::ReplayRequest::record) {
-            const char* what = nullptr;
-            if (std::strstr(sent.text, "<S:command=score_report>") != nullptr)
-                what = "score report ";
-            else if (std::strstr(sent.text, "<S:command=left_game>") != nullptr)
-                what = "battle left ";
-            if (what != nullptr)
-                std::cout << "Kingdoms war room launch: " << what << sent.text << '\n'
-                          << std::flush;
-        }
-        ++printed;
+    for (; oa::boneyards::rover_replay_sent(printed, &sent); ++printed) {
+        if (sent.request != oa::boneyards::ReplayRequest::record)
+            continue;
+        const auto holds = [&](const char* command) {
+            return std::strstr(sent.text, command) != nullptr;
+        };
+        const char* what = holds("<S:command=score_report>") ? "score report "
+                           : holds("<S:command=game_settings>") || holds("<S:command=player_info>")
+                               ? "battle start "
+                           : holds("<S:command=left_game>") ? "battle left "
+                                                            : nullptr;
+        if (what != nullptr)
+            std::cout << "Kingdoms war room launch: " << what << sent.text << '\n' << std::flush;
     }
 }
 

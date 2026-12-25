@@ -495,6 +495,16 @@ struct Visit {
         return count;
     }
 
+    /// Returns the requests to enter a gathering, in order.
+    [[nodiscard]] static std::vector<ReplaySent> entries() {
+        std::vector<ReplaySent> all;
+        ReplaySent one{};
+        for (std::size_t i = 0; rover_replay_sent(i, &one); ++i)
+            if (one.request == ReplayRequest::enter_room)
+                all.push_back(one);
+        return all;
+    }
+
     /// Returns the last record sent that holds a text.
     [[nodiscard]] static std::string last_record(const char* text) {
         std::string last;
@@ -631,10 +641,16 @@ void check_password(Visit& visit, const oa::AssetStore& files) {
     OA_CHECK(visit.screens.shown_text(visit.at("Password")) == "****");
     visit.click("Ok");
     visit.wait();
-    ReplaySent request{};
-    OA_CHECK(visit.sent(ReplayRequest::switch_room, &request) == 1);
+    // The first gathering, the locked one and, refused there, the first again.
+    const auto entries = visit.entries();
+    OA_CHECK(entries.size() == 3);
+    const ReplaySent request = entries.size() > 1 ? entries[1] : ReplaySent{};
     OA_CHECK(request.area_id == 1 && request.room_id == 102);
-    OA_CHECK(request.old_area_id == 1 && request.old_room_id == 101);
+    OA_CHECK(entries.back().area_id == 1 && entries.back().room_id == 101);
+    // The player has left the last one first.
+    ReplaySent left{};
+    OA_CHECK(visit.sent(ReplayRequest::leave_room, &left) == 1);
+    OA_CHECK(left.area_id == 1 && left.room_id == 101);
     OA_CHECK(std::strcmp(request.password, "nope") == 0);
     OA_CHECK(visit.on("ok"));
     OA_CHECK(
@@ -649,7 +665,7 @@ void check_password(Visit& visit, const oa::AssetStore& files) {
     OA_CHECK(visit.caption("GatheringName") == "Athri Hall");
     visit.click("Okay");
     OA_CHECK(visit.on("bywarconsole"));
-    OA_CHECK(visit.sent(ReplayRequest::switch_room, &request) == 1);
+    OA_CHECK(visit.entries().size() == 3);
 
     // The menu's last line takes a gathering off the list, but not the player's own.
     visit.menu(0, "3");
@@ -897,7 +913,7 @@ void check_create(Visit& visit, const oa::AssetStore& files) {
     OA_CHECK(std::strcmp(request.name, "hall") == 0);
     OA_CHECK(request.text == about);
     OA_CHECK(std::strcmp(request.password, "key") == 0);
-    OA_CHECK(visit.sent(ReplayRequest::switch_room, &request) == 2);
+    request = visit.entries().back();
     OA_CHECK(request.area_id == 4097 && request.room_id == 900);
     OA_CHECK(std::strcmp(request.password, "key") == 0);
     OA_CHECK(visit.on("bywarconsole"));
@@ -931,7 +947,7 @@ void check_create(Visit& visit, const oa::AssetStore& files) {
 void check_quick_access(Visit& visit) {
     using Lines = std::vector<std::string>;
     ReplaySent request{};
-    const int switched = visit.sent(ReplayRequest::switch_room, &request);
+    const int switched = visit.sent(ReplayRequest::enter_room, &request);
     const int joined = visit.records("command=join_game");
     visit.click("Locator");
 
@@ -961,7 +977,7 @@ void check_quick_access(Visit& visit) {
         visit.click("2");
         visit.wait();
         OA_CHECK(visit.on("bywarconsole"));
-        OA_CHECK(visit.sent(ReplayRequest::switch_room, &request) == switched + 1);
+        OA_CHECK(visit.sent(ReplayRequest::enter_room, &request) == switched + 1);
         OA_CHECK(request.area_id == 4097 && request.room_id == 905 && request.password[0] == 0);
         OA_CHECK(visit.caption("GatheringName") == "War Room: old mill");
     }
@@ -974,7 +990,7 @@ void check_quick_access(Visit& visit) {
     visit.type("key");
     visit.click("Ok");
     visit.wait();
-    OA_CHECK(visit.sent(ReplayRequest::switch_room, &request) == switched + 2);
+    OA_CHECK(visit.sent(ReplayRequest::enter_room, &request) == switched + 2);
     OA_CHECK(request.area_id == 4097 && request.room_id == 906);
     OA_CHECK(std::strcmp(request.password, "key") == 0);
     OA_CHECK(visit.caption("GatheringName") == "War Room: quiet cellar");

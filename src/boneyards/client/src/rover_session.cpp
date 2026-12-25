@@ -369,9 +369,10 @@ void ROVER_CALL on_login_progress(
 /// Takes the dossier requested after login.
 ///
 /// Without it the login is aborted (logged out, then reset). With it the
-/// dossier fields are read and, when the area name can be asked for, the
-/// sector request is begun. The session stays logged in until the idle tick
-/// settles that request. A disconnect or a reset during the wait cancels it.
+/// dossier fields are read and, when the game has sector maps and the area
+/// name can be asked for, the sector request is begun. The session stays
+/// logged in until the idle tick settles that request. A disconnect or a reset
+/// during the wait cancels it.
 /// The console's half, stopping the Main Frame's activity light and storing
 /// BetaLoginUX, runs in the status widget's session event.
 ///
@@ -383,8 +384,10 @@ void ROVER_CALL on_dossier(bool ok, RoverPropertyBag* properties) {
         show_login_status(s, kDossierFailedText);
         rover_call_send_logout(static_cast<int32_t>(s->record.user_id), reset_login);
     } else {
-        const char* area = rover_call_match_area_name();
-        const bool waiting = rover_session_begin_sector_fetch(s->record.area_id, area);
+        // A game without sector maps asks the service for none.
+        const bool waiting =
+            oa::rover::active_profile().has_sectors &&
+            rover_session_begin_sector_fetch(s->record.area_id, rover_call_match_area_name());
         if (!waiting && s->record.level == SessionLevel::logged_in)
             s->record.level = SessionLevel::dossier_loaded;
     }

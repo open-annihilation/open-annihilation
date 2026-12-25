@@ -37,7 +37,12 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     WarConsole(const WarConsole&) = delete;
     WarConsole& operator=(const WarConsole&) = delete;
 
-    /// Opens the console and asks for the chat areas and the player's first gathering.
+    /// Asks for the chat areas before login requests the player's dossier.
+    /// @param service the online client's calls, copied
+    void request_login_areas(const BoneyardsService& service);
+
+    /// Opens the console and asks for the player's first gathering. On returning
+    /// to the console it asks again for the areas and the player's profile.
     ///
     /// @param service the online client's calls, copied
     /// @param session the player's session record; its area is the one whose
@@ -66,6 +71,17 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
     /// Closes the console and forgets what it showed, the Crusades' panels
     /// too. The session stays with its owner.
     void close();
+
+    /// Leaves the gathering the player is in, and its battles, and empties the
+    /// list of people. The console stays as it is. The next open() goes back to
+    /// the gathering, unless forget_gathering() is called first.
+    void leave_gathering();
+
+    /// At Play both players tell the chat service again which gathering they left.
+    void battle_started();
+
+    /// Lets the next open() enter the area's default gathering.
+    void forget_gathering();
 
     /// Tells whether the console is open.
     /// @return true from open() to close()
@@ -250,7 +266,15 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
 
   private:
 
+    /// A gathering to go back to.
+    struct LastGathering {
+        uint32_t area{};
+        uint32_t room{};        ///< 0 for none
+        std::string password{}; ///< what the player typed to enter it
+    };
+
     struct State;
+    LastGathering last_{};
     std::unique_ptr<State> state_;
 };
 

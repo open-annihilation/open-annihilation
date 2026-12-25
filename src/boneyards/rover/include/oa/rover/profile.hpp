@@ -35,6 +35,7 @@ struct GameProfile {
     const uint8_t* baked_master_servers{}; ///< fallback server.byd bytes baked into the build
     int32_t baked_master_servers_size{};
     bool has_attach_with_settings{}; ///< true when the profile exposes the 83-slot table
+    bool has_sectors{};              ///< true when a login asks for its area's sector map
     SettingsKeys settings_keys{};
 };
 

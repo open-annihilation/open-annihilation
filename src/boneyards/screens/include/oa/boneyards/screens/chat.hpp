@@ -613,6 +613,11 @@ void chat_on_room_created(
     ChatConsole* console, uint32_t area_id, uint32_t room_id, const char* name
 );
 
+/// Empties the list of people in the room.
+///
+/// @param[in,out] console chat console
+void chat_clear_players(ChatConsole* console);
+
 /// Clears the current room id and the player population count.
 ///
 /// @param[in,out] console chat console

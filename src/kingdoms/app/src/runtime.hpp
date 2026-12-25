@@ -334,6 +334,7 @@ struct Runtime {
         std::array<uint8_t, 4> overlay_ip{};
         std::string game_id{};
         uint32_t area_id{};
+        bool reported{}; ///< the service has been told of the battle's start
     };
 
     /// Listed seats of a launched battle whose simulation already ended.

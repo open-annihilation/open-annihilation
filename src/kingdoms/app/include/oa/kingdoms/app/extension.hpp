@@ -15,7 +15,8 @@
 //   lobby_launch, take_war_room_launch, war_room_session_named
 //   and war_room_launch_notice;
 // - every extension, in list order: run_paths, online_pump, battle_handover,
-//   end_of_game_report, war_room_launch_ended and war_room_battle_left;
+//   end_of_game_report, war_room_battle_started, war_room_battle_scores,
+//   war_room_launch_ended and war_room_battle_left;
 // - every extension, in reverse list order: online_leave and shutdown.
 // An extension later in the list builds on those before it. With one
 // extension the combined table behaves as that extension's own. A hook no
@@ -47,7 +48,7 @@
 /// with static_assert. Raise it when a hook here is added, removed or
 /// renamed, or its parameters, return, null meaning, call order or error
 /// behaviour change.
-#define OA_KINGDOMS_EXTENSION_API_VERSION 7
+#define OA_KINGDOMS_EXTENSION_API_VERSION 8
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 class WarRoomDialogue;
@@ -117,6 +118,51 @@ struct WarRoomLaunch {
 
 /// How many seats a launched battle can hand to its score report.
 inline constexpr int32_t war_room_score_seats = 10;
+
+/// One player of a launched battle as it starts.
+struct WarRoomBattlePlayer {
+    uint32_t dpid{};
+    const char* name{};
+    /// The name of the player's side, as the side definitions spell it.
+    const char* side{};
+    /// The player's team from 1, or 0 for none.
+    int32_t team{};
+};
+
+/// A launched battle whose host has pressed Play
+/// (Extension::war_room_battle_started). Its texts are valid for the call.
+struct WarRoomBattleStart {
+    /// Only the host supplies the rules and the list of players.
+    bool hosting{};
+    /// The gathering the launch reply names.
+    uint32_t area_id{};
+    /// The battle's game id. Null when the launch named none.
+    const char* game_id{};
+    /// The battle's map.
+    const char* mission{};
+    /// The options the launch locks, as its reply gives them.
+    int32_t lock_options{};
+    /// The most players the launch allows.
+    int32_t player_limit{};
+    /// The most units each player can have.
+    int32_t max_units{};
+    /// The tournament the launch names, 0 for none.
+    int32_t tournament{};
+    /// The death of a monarch beats their player.
+    bool monarch_death{};
+    /// The players start at places drawn by lot.
+    bool random_start{};
+    /// The battle can be watched.
+    bool watching{};
+    /// The map is known from the start.
+    bool map_revealed{};
+    /// The map's own script runs.
+    bool map_script{};
+    /// Players in `players`.
+    int32_t player_count{};
+    /// The players in the order of their seats.
+    WarRoomBattlePlayer players[war_room_score_seats]{};
+};
 
 /// One listed seat, read before the battle is released, for its score report.
 /// A seat is listed while it is occupied or it has built units.
@@ -354,6 +400,25 @@ struct Extension {
     ///        ended, or shut down
     /// @return true when a launch was waiting and has been handed over
     bool (*take_war_room_launch)(void* context, WarRoomLaunch* launch){};
+
+    /// Tells the extension that a launched battle starts, on every machine.
+    ///
+    /// Called once, when the host has pressed Play and before the battle
+    /// loads. Every running extension is called, in list order. A null hook
+    /// does nothing.
+    ///
+    /// @param context Extension::context
+    /// @param start the battle's identity and, on the host, rules and players; valid for this call
+    void (*war_room_battle_started)(void* context, const WarRoomBattleStart& start){};
+
+    /// Hands the extension the scores of a launched battle still played.
+    ///
+    /// Called about once a minute, on the host's machine. Every running
+    /// extension is called, in list order. A null hook does nothing.
+    ///
+    /// @param context Extension::context
+    /// @param scores the battle so far, without a result; valid for this call
+    void (*war_room_battle_scores)(void* context, const WarRoomLaunchEnd& scores){};
 
     /// Tells the extension that a launched battle has ended.
     ///
@@ -612,6 +677,22 @@ void report_end_of_game(const Extension& table, const GameReport& report);
 /// @param[out] launch the launch, when one was waiting
 /// @return true when a launch was waiting and has been handed over
 [[nodiscard]] bool take_war_room_launch(const Extension& table, WarRoomLaunch* launch);
+
+/// Tells every running extension that a launched battle starts.
+///
+/// A null hook does nothing.
+///
+/// @param table the combined table
+/// @param start the battle's rules and players
+void start_war_room_battle(const Extension& table, const WarRoomBattleStart& start);
+
+/// Hands every running extension the scores of a launched battle still played.
+///
+/// A null hook does nothing.
+///
+/// @param table the combined table
+/// @param scores the battle so far
+void report_war_room_scores(const Extension& table, const WarRoomLaunchEnd& scores);
 
 /// Tells every running extension that a launched battle has ended.
 ///

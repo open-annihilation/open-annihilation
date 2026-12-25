@@ -44,7 +44,7 @@ side must name.
   names a territory's battle: 250 units a player, a tournament and nobody
   watching. Both rooms must take these rules, and the battle is played until
   one side wins, with no direct packet. Each of the winner's score requests
-  names the territory, and the loser sends none.
+  names the gathering of the territory, and the loser sends none.
 - locked: a territory's battle the players start themselves. Its launch
   locks the room and allows two of the kingdoms. The host's press on the map
   only shows it, a press on the team changes nothing, and one press on the
@@ -54,6 +54,10 @@ side must name.
 - four: a territory's battle of four. The host waits until all four have met
   in the room, and each plays to tick 300 under the launch's rules with no
   direct packet, over a relay that carries all four.
+
+In every pair the battle is asked for, launched and reported in the gathering
+the player is in, not in its area. Of a battle that starts, the host tells the
+service the settings and then each player, once, and the guests nothing.
 
 Each player tells the service once that it has left a launched battle: when it
 leaves the room or the battle, when a join fails, and after a battle played to
@@ -112,6 +116,7 @@ CANCELLED = "Kingdoms war room launch: cancelled with the War Room"
 GUEST_READY = "Kingdoms war room launch: the guest pressed Ready"
 HOST_PLAYED = "Kingdoms war room launch: the host pressed Play"
 CHAT_LINE = "Kingdoms war room chat oa_host: hello"
+START = re.compile(r"^Kingdoms war room launch: battle start (.+)$", re.M)
 ROOM = re.compile(r"^Kingdoms room (.+) players (\d+)$", re.M)
 RULES = re.compile(r"^Kingdoms room rules .+\n", re.M)
 DIRECT = re.compile(r"^Kingdoms war room launch: direct packets (\d+)$", re.M)
@@ -160,10 +165,12 @@ BATTLES_DATA = (
     / "src/boneyards/kingdoms/warroom/tests/data/kingdoms_battles.replay"
 )
 LISTED_BATTLE = "0c0ffee0d15ea504"
-# Geola's Inlet's chat area, which both players log in to: a launch is only for
-# the area its battle was asked for in.
-TERRITORY = 8195
-# What the host dialogue asked for: the area, the name, the password and the players.
+# The chat area of the territory the map opens on, whose war room both players enter.
+TERRITORY = 8193
+# The gatherings the players enter in the War Room and in the territory. The
+# service names a battle's gathering where its replies have an area.
+HALL, TERRITORY_HALL = 11, 1024
+# What the host dialogue asked for: the gathering, the name, the password and the players.
 BATTLE_REQUESTED = re.compile(
     r"^War Room: battle requested \{\[GameManager(?:<I:5th_race=[01]>)?<U:area_id=([0-9a-f]+)>"
     r"<S:command=host_game><S:name=(\w+)>(?:<I:on_death=\d>)?<S:password=(\w+)><I:players=(\d+)>", re.M
@@ -172,6 +179,21 @@ BATTLE_REQUESTED = re.compile(
 CRUSADES_RULES = "<I:game_type=4><U:max_units=fa>"
 ROOM_RULES = "Kingdoms room rules units %d tournament %d watching %d\n"
 CRUSADES_ROOM_RULES = ROOM_RULES % (250, 1, 0)
+# What the service is told of a battle whose launch names no rule of the room:
+# recorded from the original, whose launch had another limit of players and units.
+SETTINGS = (
+    "{[GameManager<U:area_id=%x><S:command=game_settings><I:deathopt=2>"
+    f"<S:game_id={GAME_ID}><I:location=2><I:lockOptions=1><I:los=1><I:map_revealed=0>"
+    "<I:max_units=%d><S:mission= adamantine gate><I:playercount=2><I:playerlimit=2>"
+    "<I:tournament=%d><I:use_script=0><I:watching=%d>]}"
+)
+PLAYER_INFO = re.compile(
+    r"\{\[GameManager<S:allegiance=ARAMON><U:area_id=([0-9a-f]+)><S:command=player_info>"
+    rf"<U:dpid=([0-9a-f]+)><S:game_id={GAME_ID}><S:name=(\w+)><I:team=0>\]\}}"
+)
+PLAYERS_TOLD = [PLAYERS[role][0] for role in ("host", "join")]
+PLAIN_SETTINGS = SETTINGS % (HALL, 200, 0, 1)
+CRUSADES_SETTINGS = SETTINGS % (TERRITORY_HALL, 250, 1, 1)
 LEAVE_FRAME = 600
 # Frame 600 comes ten seconds in at the player's pace. A search that held
 # each frame for a second would take minutes to reach it.
@@ -183,7 +205,7 @@ def launch_line(role):
 
     Kingdoms and Total Annihilation launches share the record; the
     Kingdoms check takes the recorded line and names this check's map and
-    password in it, and the area the replay logs in to.
+    password in it, and the gathering the player is in.
     """
     name = "bypacific_launch_host.replay" if role == "host" else "bypacific_launch_join.replay"
     request = "host_game" if role == "host" else "join_game"
@@ -191,7 +213,7 @@ def launch_line(role):
         if line.startswith("launch "):
             record = line.removeprefix("launch ")
             return f"answer {request} " + (
-                record.replace("<U:area_id=709>", "<U:area_id=1>")
+                record.replace("<U:area_id=709>", f"<U:area_id={HALL:x}>")
                 .replace("Coast To Coast", "adamantine gate")
                 .replace("LAUNCHCHECKPASS1", PASSWORD)
             )
@@ -243,7 +265,14 @@ def entry_steps(role, name, password, crusades=False, choices=(), wait=ANSWER):
     return steps | ask_steps(role, frame + wait, dialogue_ok, choices, wait)
 
 
-def battle_lines(area):
+def gathering_lines(area, gathering, name):
+    """An area's one gathering, which a player who enters the area lands in."""
+    return (
+        f"area {area} 1 Halls\nroom {area} {gathering} 1 1 0 {name}\nentered {area} {gathering} 0\n"
+    )
+
+
+def battle_lines(gathering):
     """The answers that list one battle and tell who opens it that it is locked.
 
     They are the locked battle's of the War Room entry check's replies, as this
@@ -254,7 +283,7 @@ def battle_lines(area):
     for line in BATTLES_DATA.read_text(encoding="utf-8").splitlines():
         for start, words in answers.items():
             if line.startswith(start) and words in line:
-                text += line.replace("<U:area_id=7>", f"<U:area_id={area:x}>") + "\n"
+                text += line.replace("<U:area_id=2c>", f"<U:area_id={gathering:x}>") + "\n"
                 del answers[start]
                 break
     if answers:
@@ -262,28 +291,38 @@ def battle_lines(area):
     return text.replace(LISTED_BATTLE, GAME_ID)
 
 
-def entry_line():
-    """The answer to entering the Crusades, from the meta console check's replies."""
+def crusades_line(start, words):
+    """The line that starts so and holds these words, from the meta console check's replies."""
     for line in CRUSADES_DATA.read_text(encoding="utf-8").splitlines():
-        if line.startswith("crusades_reply ") and "command=metagame_enter_conf>" in line:
+        if line.startswith(start) and words in line:
             return line
-    raise SystemExit(f"no entry to the Crusades in {CRUSADES_DATA.name}")
+    raise SystemExit(f"no {start.strip()} with {words} in {CRUSADES_DATA.name}")
 
 
 def crusades_text(text):
     """The same replies for a player who enters the Crusades, whose launch is a territory's."""
-    text = re.sub(r"^(progress 8 0 \d+) 0$", rf"\1 {TERRITORY}", text, count=1, flags=re.M)
+    entry = crusades_line("crusades_reply ", "command=metagame_enter_conf>")
+    status = crusades_line("crusades_reply ", "command=terr_status>")
+    # The War Room's own gathering comes first, and has no battles.
+    no_battles = crusades_line("answer enter_battles ", f"<U:area_id={HALL:x}>")
     for old, new in (
-        ("\ndelay 5\n", f"\ndelay 5\n{entry_line()}\n"),
+        ("\ndelay 5\n",
+         f"\ndelay 5\n{status}\n{entry}\n"
+         + gathering_lines(TERRITORY, TERRITORY_HALL, "First Hall")
+         + no_battles + "\n"),
         ("dossier ALLEGIANCE string A\n",
          "dossier ALLEGIANCE string A\ndossier CRUSADES_ALLEGIANCE int 1\n"),
-        ("<U:area_id=1>", f"<U:area_id={TERRITORY:x}>"),
         ("<I:tournament=0>", "<I:tournament=1>" + CRUSADES_RULES),
     ):
         if text.count(old) != 1:
             raise SystemExit(f"the replay names {old!r} {text.count(old)} times")
         text = text.replace(old, new)
     return text
+
+
+def hall(crusades):
+    """The number of the gathering a player asks for the battle in."""
+    return TERRITORY_HALL if crusades else HALL
 
 
 def replay_text(role, address, fields=None, password=None, launches=1, changes=(), crusades=False):
@@ -297,7 +336,8 @@ def replay_text(role, address, fields=None, password=None, launches=1, changes=(
         if launch.count(old) != 1:
             raise SystemExit(f"the launch names {old!r} {launch.count(old)} times")
         launch = launch.replace(old, new)
-    listed = battle_lines(TERRITORY if crusades else 1)
+    launch = launch.replace(f"<U:area_id={HALL:x}>", f"<U:area_id={hall(crusades):x}>")
+    listed = battle_lines(hall(crusades))
     text = (
         "progress 4 0 0 0\n"
         "progress 7 0 0 0\n"
@@ -309,6 +349,7 @@ def replay_text(role, address, fields=None, password=None, launches=1, changes=(
         "dossier ALLEGIANCE string A\n"
         "\n"
         "delay 5\n"
+        + gathering_lines(1, HALL, "Great Hall")
     ) + f"{listed}{launch}\n" * launches
     text = overlay_check.rewrite_launch(text, address, fields)
     if password is not None:
@@ -448,10 +489,35 @@ def score_lines(text):
     return [line for line in text.splitlines() if line.startswith(SCORE_PREFIX)]
 
 
-def left_battles(text, launches=1, area=1):
+def told_of_start(role, text, settings, launches=1):
+    """Whether the host told the service of the battle, itself first, and a guest did not."""
+    told = START.findall(text)
+    if role != "host":
+        return not told
+    each = len(PLAYERS_TOLD) + 1
+    ids = set()
+    for at in range(0, len(told), each):
+        if told[at] != settings:
+            print(f"settings {told[at]}", flush=True)
+            return False
+        for player, line in zip(PLAYERS_TOLD, told[at + 1:at + each]):
+            match = PLAYER_INFO.fullmatch(line)
+            if match is None or match[1] != settings_gathering(settings) or match[3] != player:
+                print(f"player {line}", flush=True)
+                return False
+            ids.add(match[2])
+    return len(told) == each * launches and len(ids) == each * launches - launches
+
+
+def settings_gathering(settings):
+    """The gathering a line of settings names, in base 16."""
+    return re.search(r"<U:area_id=([0-9a-f]+)>", settings)[1]
+
+
+def left_battles(text, launches=1, gathering=HALL):
     """Whether this side told the service it left each launched battle, once."""
     told = [line for line in text.splitlines() if line.startswith(LEFT_PREFIX)]
-    return told == [LEFT_PREFIX + LEFT_BATTLE % (area, GAME_ID)] * launches
+    return told == [LEFT_PREFIX + LEFT_BATTLE % (gathering, GAME_ID)] * launches
 
 
 def in_the_war_room(text):
@@ -521,7 +587,7 @@ def dialogues(role, crusades=False):
 def asked_for(role, text, crusades=False, launches=1, players=2):
     """Checks that the War Room's dialogues logged the player in and asked for the battle."""
     asked = BATTLE_REQUESTED.findall(text)
-    request = (f"{TERRITORY if crusades else 1:x}", BATTLE_NAME, PASSWORD, str(players))
+    request = (f"{hall(crusades):x}", BATTLE_NAME, PASSWORD, str(players))
     return {
         "logged in on the console": f"War Room: login received for {PLAYERS[role][0]}.\n" in text,
         "asked in the dialogues": in_order(text, *dialogues(role, crusades) * launches),
@@ -536,7 +602,9 @@ def play_ticks(args, pair, overlay, launches):
     sides = []
     try:
         for role in ("host", "join"):
-            steps = ask_steps(role, SECOND_FRAME) if launches > 1 else None
+            # The player comes back to the people of the gathering.
+            again = {SECOND_FRAME: click(*BATTLES)} | ask_steps(role, SECOND_FRAME + ANSWER)
+            steps = again if launches > 1 else None
             sides.append(start_side(
                 args, pair, role, relay, 300, SECOND_FRAMES if launches > 1 else 3000, steps,
                 launches=launches,
@@ -561,6 +629,7 @@ def play_ticks(args, pair, overlay, launches):
             "the launch's rules": text.count(rules) == launches,
             "the battles left": left_battles(text, launches),
         } | asked_for(side.role, text, launches=launches)
+        checks["the battle's start"] = told_of_start(side.role, text, PLAIN_SETTINGS, launches)
         if side.role == "join":
             checks["the host's game"] = re.search(SESSION % MAP, text, re.M) is not None
         if overlay:
@@ -840,10 +909,10 @@ def fields_match(row, spec, score):
     return True
 
 
-def result_score(text, area):
+def result_score(text, gathering):
     """(tick, request field tuples) from one side, or None when it did not win.
 
-    The tuples are None when a request has another shape or another area.
+    The tuples are None when a request has another shape or another gathering.
     """
     found = VICTORY.search(text)
     if found is None:
@@ -853,7 +922,7 @@ def result_score(text, area):
     for line in score_lines(text):
         body = line[len(SCORE_PREFIX):]
         match = SCORE_BODY.fullmatch(body)
-        if match is None or int(match[1], 16) != area:
+        if match is None or int(match[1], 16) != gathering:
             return tick, None
         rows.append(tuple(int(value) for value in match.groups()[1:]))
     return tick, rows
@@ -883,19 +952,22 @@ def play_result(args, pair="result", crusades=False):
     parsed = []
     ok = relay_forwards_ok(relay) if crusades else True
     for side, code, text in results:
-        victory = result_score(text, TERRITORY if crusades else 1)
+        victory = result_score(text, hall(crusades))
         parsed.append((side, code, text, victory))
         checks = {
             "exit 0": code == 0,
             "attack ordered": ATTACK.search(text) is not None,
             "returned": RETURNED in text and PASSED in text,
             "the launch's map": ROOM_MAP in text,
-            "the battle left": left_battles(text, area=TERRITORY if crusades else 1),
+            "the battle left": left_battles(text, gathering=hall(crusades)),
         }
         if crusades:
             checks["the launch's rules"] = text.count(CRUSADES_ROOM_RULES) == 1
             checks["no direct packets"] = no_direct_packets(text)
             checks |= entered_in_order(side.role, text)
+        checks["the battle's start"] = told_of_start(
+            side.role, text, CRUSADES_SETTINGS if crusades else PLAIN_SETTINGS
+        )
         checks |= asked_for(side.role, text, crusades)
         ok = judge(pair, side.role, code, text, checks) and ok
     winners = [item for item in parsed if item[3] is not None and item[3][1] is not None]

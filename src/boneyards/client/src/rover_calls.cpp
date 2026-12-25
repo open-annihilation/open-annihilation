@@ -368,6 +368,14 @@ bool rover_call_send_game_settings(
                                         );
 }
 
+bool rover_call_send_game_settings_fields(
+    uint32_t area_id, const char* game_id, RoverPropertyBag* fields
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->send_game_settings_fields(area_id, game_id, fields);
+}
+
 bool rover_call_send_player_info(
     uint32_t area_id,
     const char* game_id,
@@ -379,6 +387,14 @@ bool rover_call_send_player_info(
     TableCall call;
     return g_module.table != nullptr &&
            g_module.table->send_player_info(area_id, game_id, dpid, name, allegiance, team);
+}
+
+bool rover_call_send_player_info_fields(
+    uint32_t area_id, const char* game_id, uint32_t dpid, const char* name, RoverPropertyBag* fields
+) {
+    TableCall call;
+    return g_module.table != nullptr &&
+           g_module.table->send_player_info_fields(area_id, game_id, dpid, name, fields);
 }
 
 bool rover_call_send_score_report(

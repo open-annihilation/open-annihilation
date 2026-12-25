@@ -1127,6 +1127,27 @@ void a_full_launched_room_closes_its_empty_rows() {
 }
 
 /// A host changes its room before anybody has joined, and the first guest finds it so.
+/// The scores of an online battle fall due at every 61st step of its clock,
+/// and never in a room of the local network.
+void the_scores_of_an_online_battle_fall_due() {
+    std::ostringstream log;
+    LanRoom room(true, log);
+    const auto due_after = [&](int most) {
+        for (int step = 1; step <= most; ++step) {
+            room.step_score_clock();
+            if (room.take_scores_due()) {
+                OA_CHECK(!room.take_scores_due());
+                return step;
+            }
+        }
+        return 0;
+    };
+    OA_CHECK(due_after(500) == 0);
+    room.start_score_clock();
+    OA_CHECK(due_after(500) == 61);
+    OA_CHECK(due_after(500) == 61);
+}
+
 void a_lone_host_sets_up_its_room() {
     using oa::kingdoms::app::RowClick;
     using oa::kingdoms::ui::screens_skirmish::ComputerNames;
@@ -2089,6 +2110,7 @@ int main() {
     a_full_launched_room_closes_its_empty_rows();
     a_listed_game_shows_its_new_map();
     four_players_settle_the_room();
+    the_scores_of_an_online_battle_fall_due();
     a_lone_host_sets_up_its_room();
     a_host_puts_guests_out();
     two_players_seat_computers();

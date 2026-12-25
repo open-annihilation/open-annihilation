@@ -860,11 +860,11 @@ void check_session(const std::filesystem::path& folder) {
     // The update console shows until the login's dossier has come.
     OA_CHECK(dialogue.screen() == "byupdateconsole");
     log_in(session);
-    pump(session, 8);
+    pump(session, 16);
     OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
 
-    // The battles are asked for with the dossier, in the login's area.
-    check_request("{[GameManager<U:area_id=7><S:command=enter_battles>]}");
+    // The battles asked for are those of the gathering the player has entered.
+    check_request("{[GameManager<U:area_id=2c><S:command=enter_battles>]}");
     OA_CHECK(dialogue.screen() == "bywarconsole");
     show_battles(dialogue, files);
     const shown::DialogueIcon forming{"BYMetaGameForming.Gaf", "BYMetaGameForming", 0};
@@ -889,7 +889,9 @@ void check_session(const std::filesystem::path& folder) {
     open_row(dialogue, 2);
     OA_CHECK(dialogue.screen() == "bybattleformingdialogue");
     pump(session, 6);
-    check_request("{[GameManager<U:area_id=7><S:command=get_battle><S:game_id=0c0ffee0d15ea504>]}");
+    check_request(
+        "{[GameManager<U:area_id=2c><S:command=get_battle><S:game_id=0c0ffee0d15ea504>]}"
+    );
     Widget panel = panel_with({"GameName"});
     dialogue.opened(panel, files);
     OA_CHECK(caption(panel, "GameName") == "Dawn Clash");
@@ -943,20 +945,22 @@ void check_session(const std::filesystem::path& folder) {
     session.shutdown();
 }
 
-/// A login that names no area lists the first area's battles.
+/// A login that names no area lists the battles of a gathering of the first area.
 void check_first_area(const std::filesystem::path& folder) {
     const std::filesystem::path path = folder / "login.replay";
     std::ofstream(path, std::ios::binary) << "progress 4 0 0 0\nprogress 7 0 0 0\n"
                                              "progress 8 0 1 0\ndossier USER_STATUS int 1\n"
-                                             "dossier LOGINNAME string oa_check\n";
+                                             "dossier LOGINNAME string oa_check\n"
+                                             "area 1 1 Halls\nroom 1 11 1 1 0 Great Hall\n"
+                                             "entered 1 11 0\n";
     WarRoomSession session;
     SessionConfig config{};
     config.replay_file = path.string();
     OA_CHECK(session.configure(config));
     OA_CHECK(session.open());
     log_in(session);
-    pump(session, 8);
-    check_request("{[GameManager<U:area_id=1><S:command=enter_battles>]}");
+    pump(session, 16);
+    check_request("{[GameManager<U:area_id=b><S:command=enter_battles>]}");
     session.shutdown();
 }
 
@@ -1291,8 +1295,9 @@ void check_news(const std::filesystem::path& folder) {
     }
 }
 
-/// Another area's battles take the place of the last one's. The same area asks for nothing.
-void check_area(const std::filesystem::path& folder) {
+/// Another gathering's battles take the place of the last one's. The same gathering asks for
+/// nothing.
+void check_gathering(const std::filesystem::path& folder) {
     const std::filesystem::path path = folder / "area.replay";
     std::ofstream(path, std::ios::binary)
         << "delay 1\nanswer enter_battles "
@@ -1303,10 +1308,10 @@ void check_area(const std::filesystem::path& folder) {
     war.pump(8);
     Widget console;
     OA_CHECK(war.dialogues.show_window(console) && window_rows(war.dialogues).size() == 1);
-    war.dialogues.enter_area(7);
+    war.dialogues.enter_gathering(7);
     war.pump(4);
     OA_CHECK(battle_requests().size() == 1);
-    war.dialogues.enter_area(9);
+    war.dialogues.enter_gathering(9);
     war.pump(8);
     // The replay keeps no request to leave; the console's test checks it.
     OA_CHECK(battle_requests().size() == 2);
@@ -1365,7 +1370,7 @@ void check_refusal() {
     for (const bool read : {false, true}) {
         OA_CHECK(session.open());
         log_in(session);
-        pump(session, 8);
+        pump(session, 16);
         OA_CHECK(dialogue.take_notice().text.empty());
         show_battles(dialogue, files);
         OA_CHECK(window_rows(dialogue).size() == 6);
@@ -1375,7 +1380,7 @@ void check_refusal() {
         OA_CHECK(dialogue.screen() == "bywarconsole");
         pump(session, 4);
         check_request(
-            "{[GameManager<U:area_id=7><S:command=join_game><S:game_id=0c0ffee0d15ea504>"
+            "{[GameManager<U:area_id=2c><S:command=join_game><S:game_id=0c0ffee0d15ea504>"
             "<S:password=joinpass>]}"
         );
         pump(session, 8);
@@ -1397,7 +1402,7 @@ int main() {
     check_first_area(folder);
     check_requests(folder);
     check_news(folder);
-    check_area(folder);
+    check_gathering(folder);
     check_host_panel(folder);
     check_refusal();
     std::error_code ignored;

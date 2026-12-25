@@ -175,6 +175,28 @@ void install(ListState& state) {
         state.items,
         &Item::slot,
         state.combined,
+        &Extension::war_room_battle_started,
+        [](void* context, const WarRoomBattleStart& start) {
+            oa::app::call_every_extension(
+                state_of(context).items, &Item::slot, &Extension::war_room_battle_started, start
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
+        &Extension::war_room_battle_scores,
+        [](void* context, const WarRoomLaunchEnd& scores) {
+            oa::app::call_every_extension(
+                state_of(context).items, &Item::slot, &Extension::war_room_battle_scores, scores
+            );
+        }
+    );
+    oa::app::combine_extension_hook(
+        state.items,
+        &Item::slot,
+        state.combined,
         &Extension::war_room_launch_ended,
         [](void* context, WarRoomLaunchEnd* end) {
             oa::app::call_every_extension(
@@ -399,6 +421,14 @@ void report_end_of_game(const Extension& table, const GameReport& report) {
 
 bool take_war_room_launch(const Extension& table, WarRoomLaunch* launch) {
     return call_hook_or_raise<&Extension::take_war_room_launch>(table, launch);
+}
+
+void start_war_room_battle(const Extension& table, const WarRoomBattleStart& start) {
+    call_hook_or_raise<&Extension::war_room_battle_started>(table, start);
+}
+
+void report_war_room_scores(const Extension& table, const WarRoomLaunchEnd& scores) {
+    call_hook_or_raise<&Extension::war_room_battle_scores>(table, scores);
 }
 
 void end_war_room_launch(const Extension& table, WarRoomLaunchEnd* end) {

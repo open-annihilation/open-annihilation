@@ -50,6 +50,7 @@ said 2 21 9 There you are.
 # while again until the status of the territory chosen comes. A number marked U
 # is hexadecimal.
 delay 1
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
 delay 14
 crusades_reply {[Rover<S:command=metagame_overview>]}

@@ -243,6 +243,10 @@ struct Rows {
 
 struct WarConsole::State {
     WarConsole* owner{}; ///< what the service's answers find; it outlives this state
+    /// The gathering the player was in when the console last closed, id 0 for
+    /// none, and what they typed to enter it.
+    LastGathering came_from{};
+    bool awaiting_dossier{}; ///< the chat areas can arrive before the dossier
     bool open{};
     bool crusades{};        ///< the Crusades' panels stand on the console
     bool crusades_wanted{}; ///< the Crusades button was pressed
@@ -272,6 +276,7 @@ struct WarConsole::State {
     /// while the screen's own words stay.
     std::string title{};
     std::pair<uint32_t, uint32_t> previous{}; ///< the gathering to go back to
+    std::string typed{};                      ///< the password of the last entry
     bool turned_away{};                       ///< the player goes back at the next pump
 
     std::vector<ChatLine> lines{};
@@ -350,6 +355,8 @@ struct WarConsole::State {
         session.system_font = static_cast<int32_t>(LineStyle::system);
         session.self_user_id = record.user_id;
         session.area_id = record.area_id != 0 ? record.area_id : kFirstArea;
+        if (came_from.room != 0)
+            session.area_id = came_from.area;
         screens::chat_console_init(&chat, &session, &service, ui);
         rules.whisper_prefix = kWhisperMark;
         rules.whisper_color = static_cast<int32_t>(LineStyle::whisper);
@@ -366,18 +373,31 @@ struct WarConsole::State {
                       }}
         );
         say(crusades ? kCrusadesWelcome : kWelcome, LineStyle::system);
-        ask_for_default(session.area_id);
+        if (!std::exchange(awaiting_dossier, false)) {
+            request_areas();
+            ask_standing();
+        }
+        request_default(session.area_id);
     }
 
     // ---- Gatherings ----
 
-    /// Lists the areas, and enters a gathering of one of them when its list is complete.
-    void ask_for_default(uint32_t area) {
+    void request_areas() {
+        service.request_areas(service.user, kCrusadesAreas, crusades ? kCrusadesAreas : 0);
+    }
+
+    /// Lists an area's gatherings, and enters one of them when the list is complete.
+    void request_default(uint32_t area) {
         wants_default = true;
         wanted_area = area;
-        service.request_areas(service.user, kCrusadesAreas, crusades ? kCrusadesAreas : 0);
         service.request_room_list(service.user, area);
         changed();
+    }
+
+    /// Lists the areas, and enters a gathering of one of them when its list is complete.
+    void ask_for_default(uint32_t area) {
+        request_areas();
+        request_default(area);
     }
 
     [[nodiscard]] bool waiting() const { return session.pending_room_id != 0 || wanted_area != 0; }
@@ -386,20 +406,35 @@ struct WarConsole::State {
     void enter(const Room& room, bool by_default, const char* password = nullptr) {
         if (session.pending_room_id != 0)
             return;
+        if (password != nullptr && password[0] == '\0')
+            password = nullptr;
         previous = {session.area_id, session.room_id};
-        if (session.room_id != 0) {
-            if (!screens::chat_go_to_room(&chat, room.area, room.id, password, room.name.c_str()))
-                return;
-        } else {
-            session.pending_area_id = room.area;
-            session.pending_room_id = room.id;
-            utf8::copy(
-                session.pending_room_name, sizeof session.pending_room_name, room.name.c_str(), 0
-            );
-            service.join_room(service.user, room.area, room.id, password, room.name.c_str());
-        }
+        typed = password != nullptr ? password : "";
+        // The service lists the battles of one gathering at a time, so the
+        // player leaves both before the next is asked for.
+        leave_gathering();
+        session.pending_area_id = room.area;
+        session.pending_room_id = room.id;
+        utf8::copy(
+            session.pending_room_name, sizeof session.pending_room_name, room.name.c_str(), 0
+        );
+        service.join_room(service.user, room.area, room.id, password, room.name.c_str());
         entering_default = by_default;
         changed();
+    }
+
+    /// Leaves the gathering the player is in, or is entering, and its battles.
+    void leave_gathering() {
+        const bool entered = session.room_id != 0;
+        const uint32_t area = entered ? session.area_id : session.pending_area_id;
+        const uint32_t room = entered ? session.room_id : session.pending_room_id;
+        if (Room* left = entered ? tree.find(area, room) : nullptr)
+            left->people = std::max(0, chat.player_count - 1);
+        session.room_id = 0;
+        session.pending_room_id = 0;
+        if (room != 0)
+            service.leave_room(service.user, area, room);
+        battles->leave_gathering();
     }
 
     /// Goes to a gathering the player chose.
@@ -501,13 +536,14 @@ struct WarConsole::State {
         wanted_area = 0;
         if (!std::exchange(wants_default, false))
             return;
-        if (const Room* room = tree.default_room(area))
-            enter(*room, true);
+        const LastGathering back = std::exchange(came_from, {});
+        if (const Room* room = back.area == area ? tree.find(area, back.room) : nullptr)
+            enter(*room, false, back.password.c_str());
+        else if (const Room* first = tree.default_room(area))
+            enter(*first, true);
     }
 
     void entered() {
-        if (Room* old = tree.find(session.area_id, session.room_id))
-            old->people = std::max(0, chat.player_count - 1);
         const uint32_t area = session.pending_area_id;
         title = session.pending_room_name;
         member_houses.clear();
@@ -520,7 +556,7 @@ struct WarConsole::State {
             tree.put(Room{area, session.room_id, title, 1});
             service.request_room_list(service.user, area);
         }
-        battles->enter_area(area);
+        battles->enter_gathering(session.room_id);
         say("<Entered Gathering: " + title + ">", LineStyle::system);
     }
 
@@ -1030,6 +1066,13 @@ WarConsole::WarConsole() : state_(std::make_unique<State>()) {
 
 WarConsole::~WarConsole() = default;
 
+void WarConsole::request_login_areas(const BoneyardsService& service) {
+    close();
+    state_->service = service;
+    state_->awaiting_dossier = true;
+    state_->request_areas();
+}
+
 void WarConsole::open(
     const BoneyardsService& service,
     const SessionRecord& session,
@@ -1040,10 +1083,11 @@ void WarConsole::open(
     bool on_battles
 ) {
     const bool crusades = state_->crusades;
-    close();
-    state_ = std::make_unique<State>();
+    if (!state_->awaiting_dossier)
+        close();
     State& s = *state_;
     s.owner = this;
+    s.came_from = last_;
     s.crusades = crusades;
     s.tab = on_battles ? Tab::battles : Tab::people;
     s.service = service;
@@ -1054,14 +1098,33 @@ void WarConsole::open(
     s.houses = &houses;
     s.open = true;
     s.start();
-    if (crusades)
-        s.ask_standing();
 }
 
 void WarConsole::close() {
     if (state_->gatherings != nullptr)
         state_->gatherings->end();
     state_ = std::make_unique<State>();
+}
+
+void WarConsole::leave_gathering() {
+    State& s = *state_;
+    if (!s.open)
+        return;
+    if (s.session.room_id != 0)
+        last_ = {s.session.area_id, s.session.room_id, s.typed};
+    s.leave_gathering();
+    // Nobody is told of the people who come and go from here on.
+    screens::chat_clear_players(&s.chat);
+    s.changed();
+}
+
+void WarConsole::battle_started() {
+    if (state_->open && last_.room != 0)
+        state_->service.leave_room(state_->service.user, last_.area, last_.room);
+}
+
+void WarConsole::forget_gathering() {
+    last_ = {};
 }
 
 bool WarConsole::is_open() const noexcept {
@@ -1078,7 +1141,7 @@ void WarConsole::pump(uint32_t clock_ms) {
 }
 
 void WarConsole::area_listed(uint32_t area_id, const char* name) {
-    if (!state_->open)
+    if (!state_->open && !state_->awaiting_dossier)
         return;
     state_->tree.put(Area{area_id, name != nullptr ? name : ""});
     state_->changed();
@@ -1103,12 +1166,13 @@ void WarConsole::room_created(uint32_t area_id, uint32_t room_id, const char* na
     State& s = *state_;
     if (!s.open)
         return;
+    const std::string made = name != nullptr ? name : "";
     if (area_id != 0 && room_id != 0) {
         s.gatherings->created();
-        s.previous = {s.session.area_id, s.session.room_id};
-        s.entering_default = false;
-    }
-    screens::chat_on_room_created(&s.chat, area_id, room_id, name != nullptr ? name : "");
+        s.chat.create_dialog.submitting = false;
+        s.enter(Room{area_id, room_id, made}, false, s.chat.create_dialog.password);
+    } else
+        screens::chat_on_room_created(&s.chat, area_id, room_id, made.c_str());
     s.changed();
 }
 

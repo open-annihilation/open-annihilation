@@ -1,21 +1,48 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Sends one player's score report on the shared session. Kingdoms calls
-// this with its own record: the fields are that record's, in the order
-// the record lists them. Which machine sends, and which seats, is decided
+// Sends a battle's settings, its players and their score reports on the shared
+// session. Kingdoms calls this with its own records: the fields are those
+// records', in the order they list them. Which machine sends, and which seats, is decided
 // in oa/netgame/match_records/score_report.hpp, which both games call.
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 namespace oa::boneyards::score_send {
 
-/// One numbered field of a score report.
+/// One field of a report: a number, or a text.
 struct ScoreField {
     const char* key{};
     int32_t value{};
+    const char* text{}; ///< the field's text; null for a number
 };
+
+/// Sends a battle's settings.
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param fields the settings
+/// @return false when the session has no table or the settings were refused
+[[nodiscard]] bool
+send_settings_fields(uint32_t area_id, const char* game_id, std::span<const ScoreField> fields);
+
+/// Sends one player of a battle.
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param dpid player id in the game session
+/// @param name player name
+/// @param fields the player's other fields
+/// @return false when the session has no table or the player was refused
+[[nodiscard]] bool send_player_fields(
+    uint32_t area_id,
+    const char* game_id,
+    uint32_t dpid,
+    const char* name,
+    std::span<const ScoreField> fields
+);
 
 /// Sends one score report whose numbered fields come from `fields`.
 ///

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The score report a Kingdoms online match sends when it ends.
+// What a Kingdoms online match tells the service: its settings and players as
+// it starts, and the scores while it is played and when it ends.
 #pragma once
 
 #include "oa/kingdoms/app/extension.hpp"
@@ -70,7 +71,25 @@ struct ScoreRecord {
 /// @return how many reports the session accepted
 [[nodiscard]] int32_t send_war_room_scores(const oa::kingdoms::app::WarRoomLaunchEnd& end);
 
-/// Prints each new request the session has recorded that reports a score or a battle left.
+/// Sends the scores of a battle still played, from the host's machine: every
+/// listed seat, with no report marked last and no winner.
+///
+/// @param scores the battle so far
+/// @return how many reports the session accepted
+[[nodiscard]] int32_t
+send_war_room_scores_so_far(const oa::kingdoms::app::WarRoomLaunchEnd& scores);
+
+/// Sends the settings of a battle that starts, then each of its players.
+///
+/// Every choice between two goes as 1 or 2, except the revealed map and the
+/// map's script, which go as 0 or 1.
+///
+/// @param start the battle's rules and players
+/// @return how many requests the session accepted
+[[nodiscard]] int32_t send_war_room_battle(const oa::kingdoms::app::WarRoomBattleStart& start);
+
+/// Prints each new request the session has recorded that reports a battle's
+/// start, a score or a battle left.
 void print_new_battle_reports();
 
 } // namespace oa::boneyards::kingdoms_report

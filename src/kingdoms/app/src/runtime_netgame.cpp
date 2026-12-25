@@ -5,6 +5,7 @@
 // chat and recording, the launch of a battle the War Room started, and the
 // room's input.
 
+#include "oa/kingdoms/netgame/launch.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "runtime_calls.hpp"
 
@@ -204,6 +205,21 @@ void forget_room(Runtime& runtime) {
     runtime.pad_focus.reset();
 }
 
+WarRoomLaunchEnd launch_scores(const Runtime::WarRoomScoreHandoff& scores) {
+    WarRoomLaunchEnd end{};
+    end.area_id = scores.area_id;
+    end.game_id = scores.game_id.c_str();
+    end.local_seat = scores.local_seat;
+    end.link_flags = scores.link_flags;
+    end.finish_clock = scores.finish_clock;
+    const int32_t count =
+        scores.seat_count < war_room_score_seats ? scores.seat_count : war_room_score_seats;
+    end.seat_count = count;
+    for (int32_t index = 0; index < count; ++index)
+        end.seats[index] = scores.seats[index];
+    return end;
+}
+
 WarRoomLaunchEnd close_launch(Runtime& runtime, const Runtime::WarRoomScoreHandoff* scores) {
     close_room_map(runtime);
     runtime.lan.reset();
@@ -211,18 +227,8 @@ WarRoomLaunchEnd close_launch(Runtime& runtime, const Runtime::WarRoomScoreHando
     runtime.war_room_launch_active = false;
     runtime.launch_opening = false;
     WarRoomLaunchEnd end{};
-    if (scores != nullptr) {
-        end.area_id = scores->area_id;
-        end.game_id = scores->game_id.c_str();
-        end.local_seat = scores->local_seat;
-        end.link_flags = scores->link_flags;
-        end.finish_clock = scores->finish_clock;
-        const int32_t count =
-            scores->seat_count < war_room_score_seats ? scores->seat_count : war_room_score_seats;
-        end.seat_count = count;
-        for (int32_t index = 0; index < count; ++index)
-            end.seats[index] = scores->seats[index];
-    }
+    if (scores != nullptr)
+        end = launch_scores(*scores);
     runtime.launch_plan.reset();
     runtime.launch_scores.reset();
     forget_room(runtime);
@@ -257,6 +263,59 @@ void show_war_room(Runtime& runtime) {
 } // namespace runtime_calls
 
 namespace {
+
+/// Tells the War Room once when the launched battle starts on this machine.
+///
+/// @param[in,out] runtime the run, with every player's settings agreed
+void report_battle_start(Runtime& runtime) {
+    if (!runtime.war_room_launch_active || !runtime.launch_plan ||
+        std::exchange(runtime.launch_plan->reported, true))
+        return;
+    WarRoomBattleStart start{};
+    start.hosting = runtime.launch_plan->hosting;
+    start.area_id = runtime.launch_plan->area_id;
+    start.game_id = runtime.launch_plan->game_id.c_str();
+    if (!start.hosting) {
+        start_war_room_battle(runtime.online_table, start);
+        return;
+    }
+    LanRoom& room = *runtime.lan;
+    const auto& launch = *netgame::launch::net_get_online_launch_block();
+    const KingdomsMatchSettings rules = room.settings();
+    const std::string mission = room.host_info().map_name;
+    start.mission = mission.c_str();
+    start.lock_options = launch.lock_options;
+    start.player_limit = launch.player_limit > 1
+                             ? std::min<int32_t>(launch.player_limit, war_room_score_seats)
+                             : war_room_score_seats;
+    start.max_units = rules.unit_modulus;
+    start.tournament = launch.tournament;
+    start.monarch_death = rules.monarch_death != 0;
+    start.random_start = rules.random_start_locations != 0;
+    start.watching = rules.option_low != 0;
+    start.map_revealed = rules.mapping_on == 0;
+    start.map_script = rules.disable_map_script == 0;
+    std::array<std::string, war_room_score_seats> names{};
+    for (uint8_t seat = 0; seat < names.size(); ++seat) {
+        const auto& player = room.game().players[seat];
+        if (!player.occupied)
+            continue;
+        names[seat] = room.player_name(seat);
+        auto& row = start.players[start.player_count++];
+        row.dpid = player.directplay_id;
+        row.name = names[seat].c_str();
+        const auto side =
+            std::ranges::find(runtime.playable_sides, room.info(seat).side, [](const auto& each) {
+                return each.first;
+            });
+        row.side = side != runtime.playable_sides.end() ? side->second.c_str() : "";
+        // The last mark is no team, which the service is told as 0.
+        const int32_t mark = std::min<int32_t>(room.seat_team(seat), ui::multiplayer::no_team);
+        row.team = (mark + 1) % (ui::multiplayer::no_team + 1);
+    }
+    start_war_room_battle(runtime.online_table, start);
+    room.start_score_clock();
+}
 
 /// Ends a launched battle that could not be played and shows the player
 /// the reason in the War Room. A scripted run fails with it instead.
@@ -986,6 +1045,7 @@ bool poll_room(Runtime& runtime) {
                 : begin_battle(runtime.options, runtime.saves != nullptr, live_pace(runtime));
         runtime.ground.moves = runtime.script.moves;
         open_recording(runtime, lan);
+        report_battle_start(runtime);
         std::string report;
         // The host plays its own mutators; a guest plays the host's list.
         const auto room_list = lan.match_mutators();

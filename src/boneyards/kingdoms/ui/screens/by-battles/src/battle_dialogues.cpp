@@ -444,7 +444,7 @@ void BattleDialogues::set_font_folder(std::string folder) {
     state_->page.set_font_folder(std::move(folder));
 }
 
-void BattleDialogues::open(const BoneyardsService& service, uint32_t area_id) {
+void BattleDialogues::open(const BoneyardsService& service, uint32_t gathering) {
     close();
     State& s = *state_;
     s.service = service;
@@ -460,16 +460,25 @@ void BattleDialogues::open(const BoneyardsService& service, uint32_t area_id) {
     };
     screens::battle_list_init(&s.list, &s.service, ui, battle_list_rules());
     s.open = true;
-    screens::battle_list_open(&s.list, area_id);
+    if (gathering != 0)
+        screens::battle_list_open(&s.list, gathering);
 }
 
-void BattleDialogues::enter_area(uint32_t area_id) {
+void BattleDialogues::enter_gathering(uint32_t gathering) {
     State& s = *state_;
-    if (!s.open || s.list.area_id == area_id)
+    if (!s.open || s.list.area_id == gathering)
+        return;
+    leave_gathering();
+    screens::battle_list_open(&s.list, gathering);
+}
+
+void BattleDialogues::leave_gathering() {
+    State& s = *state_;
+    if (!s.open || s.list.area_id == 0)
         return;
     screens::battle_list_close(&s.list, s.list.area_id);
     const BoneyardsService service = s.service;
-    open(service, area_id);
+    open(service, 0);
 }
 
 void BattleDialogues::view(const GameLocateReport& battle, bool joins) {
@@ -507,7 +516,8 @@ void BattleDialogues::on_done() {
 }
 
 void BattleDialogues::on_listed(const BattleListing& battle) {
-    if (state_->open)
+    // A battle listed late belongs to a gathering the player has left.
+    if (state_->open && state_->list.area_id != 0)
         screens::battle_list_on_battle_listed(&state_->list, state_->list.area_id, &battle);
 }
 

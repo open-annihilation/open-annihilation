@@ -125,6 +125,11 @@ class WarRoomSession {
     /// the logout callback on subsequent pumps; otherwise releases immediately.
     void leave();
 
+    /// Takes the news that the player has left a battle the War Room launched.
+    /// The next pump builds the console again, which goes back to the gathering
+    /// the battle was hosted or joined in. Without such a battle it does nothing.
+    void battle_left() noexcept;
+
     /// Finishes any pending logout and uninstalls any installed replay.
     void shutdown();
 
@@ -172,7 +177,7 @@ class WarRoomSession {
     /// Enters the Crusades, as their console does when it opens.
     ///
     /// Selects the territory of the last visit, or the liveliest contested
-    /// one, and asks to enter. The confirmation arrives while the session
+    /// one, asks for its numbers and asks to enter. The confirmation comes as the session
     /// pumps: a refused entry tells the player so in
     /// SessionStatus::crusades_notice, and any other asks for the overview.
     /// Once entered, a further call selects the territory and asks for the
@@ -238,6 +243,9 @@ class WarRoomSession {
 
     /// Remembers the territory selected and closes the meta console.
     void close_meta();
+    /// Leaves the gathering as the map of the Crusades opens. The War Room is
+    /// entered anew after it.
+    void leave_gathering_for_crusades();
     /// Builds the War Room console again, on the Crusades' panels or the War Room's.
     ///
     /// @param crusades true for the Crusades' war room, in the chat area of
@@ -371,7 +379,9 @@ class WarRoomSession {
     FrontDialogue shell_front_{shell_, front_};
     int32_t beta_login_ux_{};   ///< BetaLoginUX of the last login, 0 or 1
     std::string login_name_{};  ///< name of the last login; empty for none
-    bool battles_open_{};       ///< the battles have been asked for this session
+    bool battles_open_{};       ///< the battles window has been opened this session
+    bool in_battle_{};          ///< the player is in a launched battle or its room
+    bool battle_over_{};        ///< the player has left a launched battle since the last pump
     std::string server_list_{}; ///< the list config_.server_list resolved to
     uint32_t clock_ms_{};       ///< the clock the last pump was given
 

@@ -27,6 +27,7 @@ GameProfile make_totala_profile() {
     profile.baked_master_servers = kRoverBakedMasterServers;
     profile.baked_master_servers_size = kRoverBakedMasterServersSize;
     profile.has_attach_with_settings = false;
+    profile.has_sectors = true;
     return profile;
 }
 

@@ -3,7 +3,7 @@
 
 // Kingdoms War Room session and extension hooks: verifies the Kingdoms Rover
 // profile (port 9120, HousesManager), replay login and dossier delivery through
-// per-frame pumping, the sector wait measured in time and not in frames, clean
+// per-frame pumping, entry without a sector map, clean
 // logout recorded by the replay on leave (at both logged_in and
 // dossier_loaded), shutdown drain, shell option peeking, the server's port, a
 // bad option refused at start, and a client that cannot start refusing the
@@ -484,7 +484,7 @@ void check_leave_at_logged_in_and_shutdown_drain() {
     OA_CHECK(oa::boneyards::rover_session()->events.user == nullptr);
 }
 
-void check_sector_clock_and_non_logout_records() {
+void check_no_sector_and_non_logout_records() {
     namespace fs = std::filesystem;
     const fs::path scratch = oa::test::make_scratch_directory("oa-kingdoms-warroom-sector-test");
     const fs::path replay = scratch / "darien_area.replay";
@@ -498,7 +498,8 @@ void check_sector_clock_and_non_logout_records() {
                "dossier USER_STATUS int 1\n"
                "dossier LOGINNAME string darien_user\n"
                "dossier ALLEGIANCE string A\n"
-               "area_name darien\n";
+               "area_name darien\n"
+               "area 1 1 Halls\nroom 1 11 1 1 0 Great Hall\nentered 1 11 0\n";
     }
 
     WarRoomSession session;
@@ -508,28 +509,17 @@ void check_sector_clock_and_non_logout_records() {
     OA_CHECK(session.open());
     login_via_console(session);
 
-    // The wait is three seconds of the game's clock, however many frames it draws.
-    // The clock starts well past zero, as a menu left open does.
-    constexpr uint32_t start_ms = 600'000;
-    // After 5 pumps, dossier arrived and sector fetch is pending (level stays logged_in,
-    // and rover_replay_sent holds a non-logout ReplayRequest::record entry).
+    // The dossier ends the login at once: Kingdoms has no sector maps, and asks the
+    // service for none.
     for (int frame = 0; frame < 5; ++frame)
-        session.pump(start_ms);
-    OA_CHECK(session.status().record.level == SessionLevel::logged_in);
-    OA_CHECK(oa::boneyards::rover_session_sector_fetch_pending());
-    OA_CHECK(oa::boneyards::rover_replay_sent_count() >= 1);
-
-    // Ninety frames inside one second do not end it, nor does the last moment before three.
-    for (uint32_t frame = 1; frame <= 90; ++frame)
-        session.pump(start_ms + frame * 11);
-    OA_CHECK(session.status().record.level == SessionLevel::logged_in);
-    session.pump(start_ms + 2'999);
-    OA_CHECK(session.status().record.level == SessionLevel::logged_in);
-    OA_CHECK(oa::boneyards::rover_session_sector_fetch_pending());
-    session.pump(start_ms + 3'000);
-    OA_CHECK(!oa::boneyards::rover_session_sector_fetch_pending());
+        session.pump(0);
     OA_CHECK(session.status().record.level == SessionLevel::dossier_loaded);
     OA_CHECK(session.status().record.user_id == 7);
+    OA_CHECK(!oa::boneyards::rover_session_sector_fetch_pending());
+    oa::boneyards::ReplaySent sent{};
+    for (std::size_t at = 0; oa::boneyards::rover_replay_sent(at, &sent); ++at)
+        OA_CHECK(std::string(sent.text).find("get_sector") == std::string::npos);
+    OA_CHECK(oa::boneyards::rover_replay_sent_count() >= 1);
 
     // Leaving sends logout for user 7 alongside the earlier non-logout record.
     session.shutdown();
@@ -1204,7 +1194,8 @@ void check_hosted_battle_is_launched() {
                "dossier LOGINNAME string oa_host\n"
                "dossier ALLEGIANCE string A\n\n"
                "delay 2\n"
-               "answer host_game {[Rover<S:command=launch_game><U:area_id=1>"
+               "area 1 1 Halls\nroom 1 11 1 1 0 Great Hall\nentered 1 11 0\n"
+               "answer host_game {[Rover<S:command=launch_game><U:area_id=b>"
                "<S:game_id=c0ffee0a11b223><S:address=10.66.1.10><S:password=secret>"
                "<S:session=c0ffee0a11b223><I:creator=1><I:result=0><S:overlay_ip=10.66.1.10>"
                "<U:max_units=fa><I:tournament=1><I:lockOptions=1>"
@@ -1270,7 +1261,7 @@ void check_hosted_battle_is_launched() {
     const auto left = battles_left();
     OA_CHECK(left.size() == 1);
     OA_CHECK(
-        !left.empty() && left[0] == "{[GameManager<U:area_id=1><S:command=left_game>"
+        !left.empty() && left[0] == "{[GameManager<U:area_id=b><S:command=left_game>"
                                     "<S:game_id=c0ffee0a11b223>]}"
     );
 
@@ -1286,6 +1277,108 @@ void check_hosted_battle_is_launched() {
     OA_CHECK(!table.war_room_session_named(table.context));
     std::error_code ignored;
     fs::remove_all(scratch, ignored);
+}
+
+/// The gatherings and battles entered and left since the last call, in order.
+std::vector<std::string> moves(std::size_t& from) {
+    using oa::boneyards::ReplayRequest;
+    std::vector<std::string> made;
+    oa::boneyards::ReplaySent sent{};
+    for (; oa::boneyards::rover_replay_sent(from, &sent); ++from) {
+        const std::string text(sent.text);
+        if (sent.request == ReplayRequest::enter_room)
+            made.push_back("enter " + std::to_string(sent.room_id));
+        else if (sent.request == ReplayRequest::leave_room)
+            made.push_back("leave " + std::to_string(sent.room_id));
+        else if (sent.request == ReplayRequest::leave_battles)
+            made.push_back("leave battles " + std::to_string(sent.area_id));
+        for (const char* command : {"enter_battles", "host_game"})
+            if (text.find(std::string("<S:command=") + command + ">") != text.npos) {
+                const auto area = text.find("<U:area_id=");
+                OA_CHECK(area != text.npos);
+                made.push_back(
+                    std::string(command) + ' ' +
+                    text.substr(area + 11, text.find('>', area) - area - 11)
+                );
+            }
+    }
+    return made;
+}
+
+/// The service hears that the player leaves the gathering and its battles for
+/// the news, the help, the map of the Crusades and a battle, and which
+/// gathering the player comes back to.
+void check_gathering_is_left() {
+    using Moves = std::vector<std::string>;
+    const std::filesystem::path install = make_territory_install();
+    const std::filesystem::path replay = install / "gatherings.replay";
+    {
+        std::ofstream out(replay, std::ios::binary | std::ios::trunc);
+        out << "progress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 0\n"
+               "dossier USER_STATUS int 1\ndossier ALLEGIANCE string A\n"
+               "area 1 1 Halls\nroom 1 11 1 1 0 Great Hall\nentered 1 11 0\n"
+               "area 8199 1 Left Land\nroom 8199 401 1 1 0 Left Hall\nentered 8199 401 0\n"
+               "crusades_reply {[Rover<S:command=terr_status>]}\n"
+               "crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0>]}\n"
+               "answer host_game {[Rover<S:command=launch_game><U:area_id=b><S:game_id=B-1>"
+               "<S:address=127.0.0.1><S:password=oak><S:session=B-1><I:creator=1><I:result=0>"
+               "<S:mission=adamantine gate><I:playerlimit=2>]}\n";
+    }
+    WarRoomSession session;
+    SessionConfig config{};
+    config.install_dir = install.string();
+    config.replay_file = oa::platform::path_to_utf8(replay);
+    OA_CHECK(session.configure(config));
+    OA_CHECK(session.open());
+    login_via_console(session);
+    std::size_t from = 0;
+    pump_frames(session);
+    const Moves entered{"enter 11", "enter_battles b"};
+    const Moves left{"leave 11", "leave battles 11"};
+    OA_CHECK(moves(from) == entered);
+
+    oa::formats::gui::Widget panel;
+    const auto press = [&](const char* control) {
+        session.dialogue().press(panel, control);
+        pump_frames(session);
+        return std::string(session.dialogue().screen());
+    };
+    for (const char* button : {"News", "Help"}) {
+        const std::string screen = press(button);
+        OA_CHECK(screen == "bynniconsole" || screen == "byhelpconsole");
+        OA_CHECK(moves(from) == left);
+        OA_CHECK(press("WarRoom") == "bywarconsole");
+        OA_CHECK(moves(from) == entered);
+    }
+
+    // Hosting names the gathering, and the launch takes the player out of it.
+    host_battle(session);
+    OA_CHECK(moves(from) == (Moves{"host_game b", "leave 11", "leave battles 11"}));
+    OA_CHECK(oa::boneyards::kingdoms_launch::take_launch().has_value());
+    pump_frames(session);
+    OA_CHECK(moves(from).empty());
+    // Play leaves chat again, but the battle list was left at launch.
+    session.console().battle_started();
+    OA_CHECK(moves(from) == Moves{"leave 11"});
+    session.battle_left();
+    session.battle_left();
+    pump_frames(session);
+    OA_CHECK(moves(from) == entered);
+    // Leaving it twice enters nothing twice.
+    session.battle_left();
+    pump_frames(session);
+    OA_CHECK(moves(from).empty());
+    oa::boneyards::kingdoms_launch::finish_launch();
+
+    OA_CHECK(press("Metagame") == "bymetaconsole");
+    OA_CHECK(moves(from) == left);
+    // The war room of a territory has a gathering of its own.
+    OA_CHECK(press("MetaWarConsole") == "bymetawarconsole");
+    OA_CHECK(moves(from) == (Moves{"enter 401", "enter_battles 191"}));
+    OA_CHECK(press("Metagame") == "bymetaconsole");
+    OA_CHECK(moves(from) == (Moves{"leave 401", "leave battles 401"}));
+    session.shutdown();
+    std::filesystem::remove_all(install);
 }
 
 /// What each result of the entry confirmation tells the player and asks for.
@@ -1308,10 +1401,12 @@ void check_crusades_entry() {
             std::ofstream out(replay, std::ios::binary | std::ios::trunc);
             out << "delay 1\nprogress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 0\n"
                    "dossier USER_STATUS int 1\n"
+                   "crusades_reply {[Rover<S:command=terr_status>]}\n"
                    "crusades_reply {[Rover<S:command=metagame_enter_conf><I:result="
                 << entry.result
                 << "><S:darien_id=d7>]}\n"
-                   "answer host_game {[Rover<S:command=launch_game><U:area_id=1>"
+                   "area 1 1 Halls\nroom 1 11 1 1 0 Great Hall\nentered 1 11 0\n"
+                   "answer host_game {[Rover<S:command=launch_game><U:area_id=b>"
                    "<S:game_id=B-1><S:address=127.0.0.1><S:password=oak><S:session=B-1>"
                    "<I:result=7>]}\n";
         }
@@ -1324,19 +1419,23 @@ void check_crusades_entry() {
         login_via_console(session);
         pump_frames(session);
         OA_CHECK(session.enter_crusades({}) == ServiceResult::pending);
-        // Until the confirmation only the entry itself is sent.
+        // The opening territory's numbers are asked for before the entry.
         session.pump(0);
-        OA_CHECK(crusades_records().size() == 1);
-        OA_CHECK(crusades_records()[0].find("command=enter_metagame") != std::string::npos);
+        const auto opening = crusades_records();
+        OA_CHECK(opening.size() == 2);
+        if (opening.size() == 2) {
+            OA_CHECK(asks_for(opening[0], "2007", "status"));
+            OA_CHECK(opening[1].find("command=enter_metagame") != std::string::npos);
+        }
         pump_frames(session);
         OA_CHECK(session.status().crusades_notice == entry.notice);
         OA_CHECK(session.status().crusades_refused == entry.refused);
         OA_CHECK(!session.status().crusades_anew); // no war is remembered
         OA_CHECK(session.territories().map.entered == !entry.refused);
         const auto records = crusades_records();
-        OA_CHECK(records.size() == (entry.refused ? 1u : 2u));
-        if (!entry.refused && records.size() == 2)
-            OA_CHECK(asks_for(records[1], "2007", "overview"));
+        OA_CHECK(records.size() == (entry.refused ? 2u : 3u));
+        if (!entry.refused && records.size() == 3)
+            OA_CHECK(asks_for(records[2], "2007", "overview"));
         // In the Crusades a refused battle has its own words.
         using oa::boneyards::kingdoms_ui_screens_by_battles::launch_refusal_text;
         OA_CHECK(refusal(session) == launch_refusal_text(7, !entry.refused));
@@ -1364,14 +1463,16 @@ void check_crusades_launch() {
     const std::filesystem::path replay = install / "launch.replay";
     {
         const std::string reply =
-            "answer host_game {[Rover<S:command=launch_game><U:area_id=1><S:game_id=B-1>"
+            "answer host_game {[Rover<S:command=launch_game><U:area_id=b><S:game_id=B-1>"
             "<S:address=127.0.0.1><S:password=oak><S:session=B-1><I:creator=1><I:result=0>"
             "<I:game_type=4><U:max_units=fa>";
         std::ofstream out(replay, std::ios::binary | std::ios::trunc);
         out << "delay 1\nprogress 4 0 0 0\nprogress 7 0 0 0\nprogress 8 0 1 0\n"
                "dossier USER_STATUS int 1\n"
+               "crusades_reply {[Rover<S:command=terr_status>]}\n"
                "crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0>"
                "<S:darien_id=d7>]}\n"
+               "area 1 1 Halls\nroom 1 11 1 1 0 Great Hall\nentered 1 11 0\n"
             << reply << "]}\n"
             << reply << "<I:5th_race=1>]}\n";
     }
@@ -1392,6 +1493,8 @@ void check_crusades_launch() {
     OA_CHECK(plan && plan->hosting && plan->setup.max_units == 250);
     OA_CHECK(plan && plan->setup.watching == 1 && plan->setup.game_kind == 1);
     launch::finish_launch();
+    session.battle_left();
+    pump_frames(session);
 
     OA_CHECK(refusal(session) == "NEED_EXPANSION_TO_PLAY");
     OA_CHECK(!launch::launch_pending());
@@ -1516,6 +1619,7 @@ int main() {
     check_session_replay_lifecycle();
     check_territory_replay();
     check_territory_page();
+    check_gathering_is_left();
     check_crusades_entry();
     check_missing_territory_install();
     check_empty_territory_install();
@@ -1525,7 +1629,7 @@ int main() {
     check_refused_login();
     check_login_preferences();
     check_leave_at_logged_in_and_shutdown_drain();
-    check_sector_clock_and_non_logout_records();
+    check_no_sector_and_non_logout_records();
     check_bad_options_refused();
     check_server_port();
     check_failed_client_refuses_entry();

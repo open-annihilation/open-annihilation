@@ -47,5 +47,6 @@ said 2 21 9 There you are.
 
 # The Crusades entry is refused, and an overview answer follows it.
 delay 1
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=1>]}
 crusades_reply {[Rover<S:command=metagame_overview><S:req_honor=2007>]}

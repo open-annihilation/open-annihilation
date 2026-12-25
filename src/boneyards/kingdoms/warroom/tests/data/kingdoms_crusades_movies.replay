@@ -12,6 +12,7 @@ dossier USER_STATUS int 1
 dossier LOGINNAME string oa_check
 dossier ALLEGIANCE string A
 
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=7>]}
 then {[Rover<S:command=meta_event><S:type=EOW_HONOR>]}
 

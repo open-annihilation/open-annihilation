@@ -26,6 +26,7 @@ profile 1 TEAM_ID uint 0
 profile 1 CRUSADES_ALLEGIANCE int 1
 profile 1 CRUSADES_RANK int 4
 
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}
 

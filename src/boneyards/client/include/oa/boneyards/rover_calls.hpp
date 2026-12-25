@@ -376,6 +376,16 @@ bool rover_call_send_game_settings(
     int32_t tournament
 );
 
+/// Sends a battle's settings as the fields of a property bag.
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param fields the settings; still the caller's
+/// @return true when Rover accepted the request
+bool rover_call_send_game_settings_fields(
+    uint32_t area_id, const char* game_id, RoverPropertyBag* fields
+);
+
 /// Sends one player's entry in a battle (slot 28).
 ///
 /// @param area_id area of the battle
@@ -392,6 +402,18 @@ bool rover_call_send_player_info(
     const char* name,
     const char* allegiance,
     int32_t team
+);
+
+/// Sends one player's entry in a battle with the fields of a property bag.
+///
+/// @param area_id area of the battle
+/// @param game_id battle id
+/// @param dpid player id in the game session
+/// @param name player name
+/// @param fields the player's other fields; still the caller's
+/// @return true when Rover accepted the request
+bool rover_call_send_player_info_fields(
+    uint32_t area_id, const char* game_id, uint32_t dpid, const char* name, RoverPropertyBag* fields
 );
 
 /// Sends one player's score report after a battle (slot 30).

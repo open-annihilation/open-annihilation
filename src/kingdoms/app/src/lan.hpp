@@ -408,6 +408,12 @@ class LanRoom {
     /// @param seat playing seat index
     /// @return the name of the player in the seat, empty for any other seat
     [[nodiscard]] std::string player_name(uint32_t seat) const;
+    /// Starts the clock of an online battle's scores: they fall due after about a minute.
+    void start_score_clock();
+    /// Steps the clock of the scores once. Without an online battle it stands still.
+    void step_score_clock();
+    /// Tells, once each time, that the scores of an online battle are due.
+    [[nodiscard]] bool take_scores_due();
     /// Requests a start once the guest has confirmed both seats.
     [[nodiscard]] bool start_host();
     /// @return the match with the room's own delivery services, which send and

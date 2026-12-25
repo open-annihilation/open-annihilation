@@ -30,7 +30,7 @@ struct LaunchPlan {
     std::string player{};    ///< the War Room login name, which names this machine's player
     bool has_overlay{};      ///< true when the reply carried a usable overlay
     OverlayLaunch overlay{}; ///< the overlay fields, when has_overlay is true
-    uint32_t area_id{};      ///< the planet the launch reply names; the score report uses it
+    uint32_t area_id{};      ///< the gathering the launch reply names; the battle's reports use it
     /// the battle's rules, as the reply names them
     oa::kingdoms::ui::frontend::FrontendMissionSetup setup{};
 };

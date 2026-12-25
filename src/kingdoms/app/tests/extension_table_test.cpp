@@ -29,6 +29,8 @@ using oa::kingdoms::app::OnlineEntry;
 using oa::kingdoms::app::RegisteredExtension;
 using oa::kingdoms::app::RunPaths;
 using oa::kingdoms::app::RunningExtensions;
+using oa::kingdoms::app::WarRoomBattleStart;
+using oa::kingdoms::app::WarRoomLaunchEnd;
 using oa::kingdoms::app::HookError;
 using oa::kingdoms::app::call_hook;
 using oa::kingdoms::app::extension_honours_option;
@@ -41,7 +43,9 @@ using oa::kingdoms::app::offer_war_room;
 using oa::kingdoms::app::pump_war_room;
 using oa::kingdoms::app::registered_extensions;
 using oa::kingdoms::app::report_end_of_game;
+using oa::kingdoms::app::report_war_room_scores;
 using oa::kingdoms::app::shutdown_extensions;
+using oa::kingdoms::app::start_war_room_battle;
 using oa::kingdoms::app::war_room_dialogue;
 using oa::kingdoms::app::war_room_network_available;
 
@@ -69,6 +73,7 @@ struct Probe {
     const char* seen_install{};
     const char* seen_player_folder{};
     uint32_t seen_clock{0};
+    uint32_t seen_area{0};
     const char* seen_address{};
     const char* seen_player{};
     const char* seen_map{};
@@ -176,6 +181,18 @@ void probe_report(void* context, const GameReport& report) {
     note(probe, "report");
 }
 
+void probe_battle_started(void* context, const WarRoomBattleStart& start) {
+    auto& probe = *static_cast<Probe*>(context);
+    probe.seen_area = start.area_id;
+    note(probe, "started");
+}
+
+void probe_battle_scores(void* context, const WarRoomLaunchEnd& scores) {
+    auto& probe = *static_cast<Probe*>(context);
+    probe.seen_area = scores.area_id;
+    note(probe, "scores");
+}
+
 void init_probe(Extension* table, Probe& probe) {
     ++probe.inits;
     table->context = &probe;
@@ -191,6 +208,8 @@ void init_probe(Extension* table, Probe& probe) {
     table->lobby_launch = probe_lobby;
     table->battle_handover = probe_battle;
     table->end_of_game_report = probe_report;
+    table->war_room_battle_started = probe_battle_started;
+    table->war_room_battle_scores = probe_battle_scores;
 }
 
 Probe early_probe;
@@ -235,6 +254,8 @@ void check_absent() {
     OA_CHECK(stayed.notice != nullptr);
     OA_CHECK(std::strcmp(stayed.notice, "The War Room is not in this build.") == 0);
     pump_war_room(empty, 42);
+    start_war_room_battle(empty, WarRoomBattleStart{});
+    report_war_room_scores(empty, WarRoomLaunchEnd{});
     OA_CHECK(war_room_dialogue(empty) == nullptr);
     leave_war_room(empty);
     leave_war_room_battle(empty);
@@ -400,6 +421,20 @@ void check_only_while_running() {
     OA_CHECK(early_probe.pumps == 1 && later_probe.pumps == 1 && kept_probe.pumps == 1);
     OA_CHECK(early_probe.seen_clock == 123);
     OA_CHECK(calls.size() == 3 && calls[0] == "early pump" && calls[2] == "kept pump");
+
+    // Every extension hears of a launched battle's start and of its running scores.
+    calls.clear();
+    WarRoomBattleStart start{};
+    start.area_id = 11;
+    start_war_room_battle(list.table(), start);
+    OA_CHECK(calls == (std::vector<std::string>{"early started", "later started", "kept started"}));
+    OA_CHECK(early_probe.seen_area == 11 && kept_probe.seen_area == 11);
+    calls.clear();
+    WarRoomLaunchEnd scores{};
+    scores.area_id = 12;
+    report_war_room_scores(list.table(), scores);
+    OA_CHECK(calls == (std::vector<std::string>{"early scores", "later scores", "kept scores"}));
+    OA_CHECK(early_probe.seen_area == 12 && kept_probe.seen_area == 12);
 
     calls.clear();
     leave_war_room_battle(list.table());
@@ -655,8 +690,8 @@ void check_this_build_starts() {
 } // namespace
 
 int main() {
-    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 7);
-    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 7);
+    OA_CHECK(oa::kingdoms::app::kingdoms_extension_api_version == 8);
+    OA_CHECK(OA_KINGDOMS_EXTENSION_API_VERSION == 8);
     check_absent();
     check_only_while_running();
     check_destructor_releases();
