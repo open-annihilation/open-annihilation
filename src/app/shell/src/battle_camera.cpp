@@ -11,6 +11,7 @@
 #include "oa/app/shell/camera_view.hpp"
 #include "oa/app/shell/camera_zoom.hpp"
 #include "oa/base/game_math/wrap.hpp"
+#include "oa/base/geometry/camera.hpp"
 #include "oa/present/live_camera/edge_scroll.hpp"
 #include "oa/present/live_camera/scene_grid.hpp"
 
@@ -684,7 +685,7 @@ bool BattleCamera::scroll_turned(double dx, double dy) {
 }
 
 int32_t CameraFrame::scroll_direction(bool negative, bool positive) noexcept {
-    return negative ? -1 : static_cast<int32_t>(positive);
+    return base::geometry::camera_scroll_direction(negative, [positive] { return positive; });
 }
 
 bool BattleCamera::scroll(const CameraFrame& frame) {

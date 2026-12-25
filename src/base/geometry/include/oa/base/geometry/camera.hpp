@@ -107,7 +107,17 @@ camera_scroll_pointer(ScrollPointer pointer, int32_t width, int32_t height, Focu
     return pointer;
 }
 
-/// Scrolls one step per axis. Left and up have priority over opposite requests.
+/// Chooses the direction to scroll along one axis.
+/// @param negative a key or edge requests left or up
+/// @param positive checks for right or down only when left or up was not requested
+/// @return -1 for left or up, 1 for right or down, or 0 at rest
+/// @quirk In both games left wins over right and up wins over down.
+template <class Positive>
+[[nodiscard]] int32_t camera_scroll_direction(bool negative, Positive positive) {
+    return negative ? -1 : positive() ? 1 : 0;
+}
+
+/// Scrolls one step per axis.
 /// @param x current horizontal origin
 /// @param y current vertical origin
 /// @param width display width
@@ -130,19 +140,20 @@ bool scroll_camera(
     Held held,
     Move move
 ) {
-    const auto axis = [&](int32_t origin,
-                          int32_t cursor,
-                          int32_t size,
-                          bool inside,
-                          Key first,
-                          Key last) {
-        auto value = static_cast<uint32_t>(origin);
-        if (held(first) || (cursor == 0 && inside))
-            value -= static_cast<uint32_t>(step);
-        else if (held(last) || static_cast<uint32_t>(cursor) == static_cast<uint32_t>(size) - 1u)
-            value += static_cast<uint32_t>(step);
-        return static_cast<int32_t>(value);
-    };
+    const auto axis =
+        [&](int32_t origin, int32_t cursor, int32_t size, bool inside, Key first, Key last) {
+            const bool negative = held(first) || (cursor == 0 && inside);
+            const auto direction = camera_scroll_direction(negative, [&] {
+                return held(last) ||
+                       static_cast<uint32_t>(cursor) == static_cast<uint32_t>(size) - 1u;
+            });
+            auto value = static_cast<uint32_t>(origin);
+            if (direction < 0)
+                value -= static_cast<uint32_t>(step);
+            else if (direction > 0)
+                value += static_cast<uint32_t>(step);
+            return static_cast<int32_t>(value);
+        };
     const auto column = axis(x, at.cursor_x, width, at.cursor_y < height, keys.left, keys.right);
     const auto row = axis(y, at.cursor_y, height, at.cursor_x < width, keys.up, keys.down);
     if (column == x && row == y)
