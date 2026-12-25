@@ -52,6 +52,15 @@ struct BuildButton {
         const gui::DesktopRecords& records
     );
 
+    /// Tells whether the build buttons show the ground through them: while a
+    /// building waits for its site, on the menu of a builder that moves.
+    /// @param selection local selection
+    /// @param desktop match and unit pool
+    /// @param dialog a dialog is in front of the battle, which keeps them solid
+    /// @return whether each button's picture is drawn at half strength
+    [[nodiscard]] static bool
+    faded(const HudSelection& selection, const Desktop& desktop, bool dialog) noexcept;
+
     /// Tests a class name with case significant.
     /// @param name class name or null
     /// @return true for BuildButton

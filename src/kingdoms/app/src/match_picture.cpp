@@ -12,6 +12,7 @@
 #include "terrain.hpp"
 #include "oa/app/shell/xrgb_conversion.hpp"
 
+#include "oa/kingdoms/present/blit.hpp"
 #include "oa/kingdoms/present/output.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/hud.hpp"
@@ -62,6 +63,48 @@ uint32_t shaded(uint32_t pixel, const CardShade& part) {
         mixed |= ((light + full / 2) / full) << shift;
     }
     return mixed;
+}
+
+/// Mixes a kept picture in equal parts with a frame.
+void lay_fade(present::surface::Frame& frame, const CardFade& part) {
+    present::blit::Draw draw{};
+    draw.source_x = std::max(0, -part.x);
+    draw.source_y = std::max(0, -part.y);
+    draw.source_right = std::min(part.width, frame.width() - part.x);
+    draw.dest_x = part.x + draw.source_x;
+    draw.dest_y = part.y + draw.source_y;
+    draw.dest_bottom = std::min(part.y + part.height, frame.height());
+    draw.keyed = true;
+    draw.blend = present::blit::Blend::average;
+    present::blit::copy_picture(frame, {part.width, part.height, part.samples.data()}, draw);
+}
+
+/// Calls `take` with the index in a kept picture and in the frame of each
+/// sample it has inside the frame.
+template <class Take>
+void each_fade_sample(const present::surface::Frame& frame, const CardFade& part, Take&& take) {
+    for (int32_t y = std::max(0, -part.y); y < std::min(part.height, frame.height() - part.y); ++y)
+        for (int32_t x = std::max(0, -part.x); x < std::min(part.width, frame.width() - part.x);
+             ++x) {
+            const auto at = static_cast<std::size_t>(y) * static_cast<std::size_t>(part.width) +
+                            static_cast<std::size_t>(x);
+            if (part.samples[at] != 0)
+                take(
+                    at,
+                    static_cast<std::size_t>(part.y + y) *
+                            static_cast<std::size_t>(frame.stride()) +
+                        static_cast<std::size_t>(part.x + x)
+                );
+        }
+}
+
+/// Leaves out of the kept pictures what the frame has drawn over since.
+void drop_hidden(std::vector<CardFade>& fades, const present::surface::Frame& frame) {
+    for (auto& part : fades)
+        each_fade_sample(frame, part, [&](std::size_t at, std::size_t pixel) {
+            if (frame.pixels()[pixel] != 0)
+                part.samples[at] = 0;
+        });
 }
 
 /// Writes the line that names the live renderer's view and what it was drawn from.
@@ -259,6 +302,7 @@ void GroundPicture::settle(present::surface::Frame& frame) {
                      static_cast<std::size_t>(x)];
                 pixel = shaded(pixel, part);
             }
+    drop_hidden(shown->fades, frame);
     for (int32_t y = 0; y < bottom; ++y) {
         auto* row = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
         const auto* from = pixels.data() + static_cast<std::ptrdiff_t>(y) * frame.width();
@@ -266,10 +310,13 @@ void GroundPicture::settle(present::surface::Frame& frame) {
             if (row[x] == 0)
                 row[x] = shown->dimmed ? dimmed(packed(from[x])) : packed(from[x]);
     }
+    for (const auto& part : shown->fades)
+        lay_fade(frame, part);
     shown->card_width = 0;
     shown->card_height = 0;
     shown->dimmed = false;
     shown->shades.clear();
+    shown->fades.clear();
 }
 
 void GroundPicture::show_ground(
@@ -366,6 +413,7 @@ void MatchSoftware::begin_picture(bool card, std::optional<CardAim> shown) {
     placed.clear();
     for_card = card;
     world_shades.clear();
+    world_fades.clear();
     aim = card ? shown : std::nullopt;
     if (card)
         std::fill_n(frame.pixels(), frame.pixel_count(), uint16_t{});
@@ -392,6 +440,26 @@ void MatchSoftware::shade(const CardShade& part) {
     fill_rectangle(frame, part.x, part.y, part.width, part.height, colour, for_card);
     if (for_card)
         world_shades.push_back(part);
+}
+
+void MatchSoftware::fade(const present::surface::Frame& picture, int32_t x, int32_t y) {
+    CardFade part{x, y, picture.width(), picture.height(), {}};
+    part.samples.assign(picture.pixels(), picture.pixels() + picture.pixel_count());
+    if (!for_card) {
+        lay_fade(frame, part);
+        return;
+    }
+    // A zero word lets the world through, so only what is drawn already mixes here.
+    auto world_part = part;
+    each_fade_sample(frame, part, [&](std::size_t at, std::size_t pixel) {
+        (frame.pixels()[pixel] == 0 ? part : world_part).samples[at] = 0;
+    });
+    constexpr uint16_t opaque = 0x8000;
+    lay_fade(frame, part);
+    each_fade_sample(frame, part, [&](std::size_t, std::size_t pixel) {
+        frame.pixels()[pixel] = static_cast<uint16_t>(frame.pixels()[pixel] | opaque);
+    });
+    world_fades.push_back(std::move(world_part));
 }
 
 void MatchSoftware::replay() {
@@ -483,7 +551,8 @@ CardResult MatchSoftware::draw_on_card(
         field.width,
         field.height,
         std::exchange(world_dims, false),
-        std::exchange(world_shades, {})
+        std::exchange(world_shades, {}),
+        std::exchange(world_fades, {})
     };
     if (report != nullptr && result.stop == CardStop::none) {
         report_shroud(*report);

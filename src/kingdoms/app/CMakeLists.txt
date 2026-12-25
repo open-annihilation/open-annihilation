@@ -1792,6 +1792,15 @@ Ticks run: 3000 of 3000.
         set_tests_properties(native-kingdoms-skirmish-queued-${part} PROPERTIES TIMEOUT 600)
       endif()
     endforeach()
+    # Shift ends the placing it kept, and the build buttons fade while it lasts.
+    foreach(part IN ITEMS shift fade)
+      oa_add_kingdoms_native_check(native-kingdoms-build-placing-${part} ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_build_placing.py" --${part}
+        $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+      if(TEST native-kingdoms-build-placing-${part})
+        set_tests_properties(native-kingdoms-build-placing-${part} PROPERTIES TIMEOUT 600)
+      endif()
+    endforeach()
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-build ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_skirmish.py" --build
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)

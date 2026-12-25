@@ -2598,7 +2598,8 @@ std::string MenuInput::draw_build_menu(
     present::surface::Frame& frame,
     const ui::hud::HudSelection& selection,
     const ui::hud::Desktop& desktop,
-    const gui::UnitLinkReader& links
+    const gui::UnitLinkReader& links,
+    const PortraitFade& fade
 ) {
     auto& r = *records_;
 
@@ -2607,8 +2608,9 @@ std::string MenuInput::draw_build_menu(
         AssetStore& files;
         PictureCache& cache;
         present::surface::Frame& frame;
+        const PortraitFade& fade;
         std::string problem{};
-    } paint{r, store, cache, frame};
+    } paint{r, store, cache, frame, fade};
 
     gui::ToolkitHooks hooks{};
     hooks.context = &paint;
@@ -2628,9 +2630,15 @@ std::string MenuInput::draw_build_menu(
         static_cast<Paint*>(p)->windows.helps.at(static_cast<size_t>(id)) = {};
     };
     // The button owns the hit rectangle. Its portrait keeps its own size.
-    hooks.draw_image = [](void* p, int32_t x, int32_t y, int32_t, int32_t, int32_t id) {
+    hooks.draw_image = [](void* p, int32_t x, int32_t y, int32_t w, int32_t h, int32_t id) {
         auto& target = *static_cast<Paint*>(p);
         const auto& image = target.windows.images.at(static_cast<size_t>(id)).frame;
+        if (target.fade.draw) {
+            present::surface::Frame portrait(w, h);
+            target.problem = draw_picture(target.files, target.cache, image, portrait, 0, 0, 0, 0);
+            target.fade.draw(target.fade.context, portrait, x, y);
+            return;
+        }
         target.problem = draw_picture(target.files, target.cache, image, target.frame, x, y, 0, 0);
     };
     hooks.draw_label =

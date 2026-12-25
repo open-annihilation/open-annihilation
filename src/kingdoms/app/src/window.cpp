@@ -45,6 +45,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <deque>
 #include <iostream>
 #include <limits>
@@ -134,6 +135,48 @@ void fill_part(
         nullptr,
         nullptr
     );
+}
+
+/// Writes a kept picture into a part of a premultiplied ARGB texture at half
+/// strength, where the frame lets the card's picture show.
+///
+/// @param frame the frame over the card's picture
+/// @param fade the kept picture
+/// @param part the part's rectangle in the texture, inside the frame
+/// @param[in,out] pixels the part's first row
+/// @param pitch bytes from one row of `pixels` to the next
+void fill_faded(
+    const oa::kingdoms::present::surface::Frame& frame,
+    const CardFade& fade,
+    const SDL_Rect& part,
+    uint8_t* pixels,
+    int pitch
+) {
+    constexpr uint32_t channel = 0xff, half_opaque = 0x80000000;
+    constexpr uint32_t red_shift = 16, green_shift = 8, blue_shift = 0;
+    const int right = std::min(part.x + part.w, fade.x + fade.width);
+    const int bottom = std::min(part.y + part.h, fade.y + fade.height);
+    for (int y = std::max(part.y, fade.y); y < bottom; ++y) {
+        const auto* under = frame.pixels() + static_cast<std::ptrdiff_t>(y) * frame.stride();
+        const auto* from =
+            fade.samples.data() + static_cast<std::ptrdiff_t>(y - fade.y) * fade.width;
+        auto* row = pixels + static_cast<std::ptrdiff_t>(y - part.y) * pitch;
+        for (int x = std::max(part.x, fade.x); x < right; ++x) {
+            const uint16_t sample = from[x - fade.x];
+            if (under[x] != 0 || sample == 0)
+                continue;
+            const uint32_t colour = output::display_colour(sample);
+            uint32_t mixed = half_opaque;
+            for (const uint32_t shift : {red_shift, green_shift, blue_shift})
+                mixed |= ((colour >> shift & channel) / 2) << shift;
+            std::memcpy(
+                row + static_cast<std::ptrdiff_t>(x - part.x) *
+                          static_cast<std::ptrdiff_t>(sizeof mixed),
+                &mixed,
+                sizeof mixed
+            );
+        }
+    }
 }
 
 /// The card's frame that fails under --fail-full-3d-check: late enough for
@@ -768,6 +811,8 @@ void Window::Parts::draw_over_card(
                 if (samples[x] == 0)
                     std::fill_n(row + (x - part.x) * pixel_bytes, pixel_bytes, uint8_t{});
         }
+        for (const auto& fade : battle.fades)
+            fill_faded(frame, fade, part, pixels, pitch);
     });
     oa::app::draw_frame(renderer, over_card, scale_mode);
 }

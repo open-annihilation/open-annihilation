@@ -318,6 +318,23 @@ void tick_battle_keys(Setup& state, uint64_t now_ms) {
         (void)run_key_commands(state, answer.text, unasked);
 }
 
+void end_released_order(Setup& state) {
+    constexpr uint8_t normal_order = 1;
+    constexpr uint32_t kept_by_shift = 0x40;
+    constexpr int32_t shift_key = 0x198;
+    const auto& game = state.game;
+    if (game.order_mode == normal_order)
+        state.overlay_queued = false;
+    if (!(game.command_flags & kept_by_shift) || state.overlay_queued ||
+        state.walk_state.keyboard->held(shift_key))
+        return;
+    const bool armed = game.order_mode != normal_order;
+    BattleGesture input(state);
+    ui::hud::reset_order(input.desktop);
+    if (armed)
+        *state.report << "Shift let go ended the order at tick " << game.sim_tick << ".\n";
+}
+
 void record_input(const Setup& state, const MenuEvent& event) {
     namespace recorder = oa::kingdoms::session::recorder;
     if (!state.room || !state.room->listening())
@@ -413,6 +430,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     }
     if (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up) {
         take_battle_key(state, event, chosen);
+        if (event.kind == MenuEvent::Kind::key_up)
+            end_released_order(state);
         return;
     }
     using Kind = MenuEvent::Kind;
@@ -572,6 +591,8 @@ void set_battle_modifiers(LiveBattle& battle, bool order_shift, bool select_shif
     // 0 and 1 are no armed command. QUEUE shifts an order; ADD shifts a selection.
     const int mode = battle.state->game.order_mode;
     const bool armed = mode != 0 && mode != 1;
+    if (armed && order_shift)
+        battle.state->overlay_queued = true;
     auto& keys = *battle.state->walk_state.keyboard;
     keys.update(menu_keys::left_shift, armed ? order_shift : select_shift);
     keys.update(menu_keys::left_ctrl, control);

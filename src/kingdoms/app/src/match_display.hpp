@@ -149,6 +149,16 @@ struct MatchSoftware {
     /// @param part the rectangle, its colour and its opacity
     void shade(const CardShade& part);
 
+    /// What was mixed with the recorded world, for the card's picture of it.
+    std::vector<CardFade> world_fades{};
+
+    /// Mixes a picture in equal parts with what the frame shows. Where that is
+    /// the card's picture, the mix is kept for it (BattleShown).
+    /// @param picture the picture; its samples of 0 are not drawn
+    /// @param x the frame's column of its left edge
+    /// @param y the frame's row of its top edge
+    void fade(const present::surface::Frame& picture, int32_t x, int32_t y);
+
     /// Called once, with the owner, when the frame's world is complete.
     void (*world_drawn)(void* owner){};
 

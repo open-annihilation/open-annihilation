@@ -41,6 +41,16 @@ struct CardShade {
     uint8_t opacity{};               ///< 0 leaves the picture, 255 hides it
 };
 
+/// A picture mixed in equal parts with the card's. The frame's samples are 0
+/// there, and one drawn later hides both.
+struct CardFade {
+    int32_t x{};                     ///< the left edge, in the frame's pixels
+    int32_t y{};                     ///< the top edge
+    int32_t width{};                 ///< pixels across
+    int32_t height{};                ///< pixels down
+    std::vector<uint16_t> samples{}; ///< `width` in a row; 0 leaves the card's picture
+};
+
 /// How the battle in a frame was drawn.
 struct BattleShown {
     oa::ui::engine_settings::Renderer drawn{}; ///< the renderer that drew it
@@ -52,6 +62,8 @@ struct BattleShown {
     bool dimmed{}; ///< the card's picture shows at half its light, behind a dialog
     /// What the panels blend over the card's picture, in the order they drew it.
     std::vector<CardShade> shades{};
+    /// The panels' pictures that show it at half strength, over the shades.
+    std::vector<CardFade> fades{};
 };
 
 } // namespace oa::kingdoms::app

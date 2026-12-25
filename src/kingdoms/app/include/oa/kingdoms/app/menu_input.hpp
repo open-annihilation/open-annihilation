@@ -435,6 +435,15 @@ class MenuInput {
     /// @return the action to take after releasing pointer capture
     BattleAction battle_menu_input(const MenuEvent& event);
 
+    /// Draws a portrait the ground shows through.
+    struct PortraitFade {
+        void* context{};
+        /// Mixes the portrait with what the desktop shows. Null draws the portraits solid.
+        void (*draw)(
+            void* context, const present::surface::Frame& portrait, int32_t x, int32_t y
+        ){};
+    };
+
     /// Paints the builder's portraits and their current queue labels.
     /// @param store mounted files
     /// @param[in,out] cache pictures and fonts used by the panel
@@ -442,6 +451,7 @@ class MenuInput {
     /// @param selection active local selection
     /// @param desktop match and local unit array
     /// @param links live order reader
+    /// @param fade draws the portraits while a site is being chosen
     /// @return empty on success or the drawing error
     [[nodiscard]] std::string draw_build_menu(
         AssetStore& store,
@@ -449,7 +459,8 @@ class MenuInput {
         present::surface::Frame& frame,
         const ui::hud::HudSelection& selection,
         const ui::hud::Desktop& desktop,
-        const ui::gui::UnitLinkReader& links
+        const ui::gui::UnitLinkReader& links,
+        const PortraitFade& fade
     );
 
     /// Sends a pointer event to the selected builder's buttons.

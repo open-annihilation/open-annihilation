@@ -288,6 +288,13 @@ void BuildButton::update_quantity(
     a.button_set_caption(&window, label.empty() ? nullptr : label.c_str(), 0);
 }
 
+bool BuildButton::faded(
+    const HudSelection& selection, const Desktop& desktop, bool dialog
+) noexcept {
+    return !dialog && desktop.game.order_mode == placement && selection.count == 1 &&
+           live_builder(desktop, selection.last_slot) && desktop.units[selection.last_slot].motion;
+}
+
 bool BuildButton::class_name_is(const char* name) noexcept {
     return name && ops::names_equal("BuildButton", name);
 }

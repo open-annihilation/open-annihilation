@@ -323,6 +323,9 @@ std::string step_battle(
         if (auto problem = open_aims(state, store); !problem.empty())
             return problem;
     }
+    // Shift may have been let go in a dialog, which had the keyboard.
+    if (!dialog_open(state))
+        end_released_order(state);
     pick_resting_cursor(state);
     constexpr uint64_t milliseconds = 1000;
     tick_battle_keys(

@@ -1091,6 +1091,8 @@ struct Setup {
     GroundPicture* picture{};
     bool focused{};
     ui::hud::HudSelection panel_selection{};
+    /// QUEUE of the touch or pad screen gave the armed order its Shift.
+    bool overlay_queued{};
     bool trace_failed{};
     tick::MatchStartArgs start{};
     records::StartRoster& roster;
@@ -2667,6 +2669,15 @@ void open_control(Setup& state);
 /// @param[in,out] state the battle
 /// @param now_ms the display's clock, in milliseconds
 void tick_battle_keys(Setup& state, uint64_t now_ms);
+
+/// Ends an order that Shift kept armed once Shift is let go: a building being
+/// placed loses its outline, and the next press orders nothing.
+///
+/// An order kept by QUEUE of the touch or pad screen, which gives Shift for the
+/// press alone, stays armed.
+///
+/// @param[in,out] state the battle
+void end_released_order(Setup& state);
 
 // Defined in runtime_match_view.cpp.
 

@@ -487,8 +487,20 @@ std::string draw_battle_panels(
                         amount = order->extra;
                         return order->next;
                     };
+                MenuInput::PortraitFade fade{};
+                if (ui::hud::BuildButton::faded(
+                        setup.panel_selection, desktop, front_battle_box(setup) != BattleBox::none
+                    )) {
+                    fade.context = &*setup.software;
+                    fade.draw = [](void* software,
+                                   const present::surface::Frame& portrait,
+                                   int32_t x,
+                                   int32_t y) {
+                        static_cast<MatchSoftware*>(software)->fade(portrait, x, y);
+                    };
+                }
                 auto problem = setup.build_buttons->draw_build_menu(
-                    store, cache, frame, setup.panel_selection, desktop, links
+                    store, cache, frame, setup.panel_selection, desktop, links, fade
                 );
                 if (!problem.empty())
                     return problem;
