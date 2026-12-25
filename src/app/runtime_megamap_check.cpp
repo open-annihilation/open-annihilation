@@ -1099,13 +1099,17 @@ void Runtime::check_megamap_clicks() {
                 "an armed building's footprint over the solar collector is not drawn in colour 4"
             );
             if (ui_rules().build_tools.enabled) {
-                const auto from = megamap_spot(0);
-                const std::pair<float, float> to{from.first + 4 * kBoxMargin, from.second};
+                const auto line_from = megamap_spot(0);
+                const std::pair<float, float> line_to{
+                    line_from.first + 4 * kBoxMargin, line_from.second
+                };
                 device_state::hold_key(SDL_SCANCODE_X, true);
-                send(SDL_EVENT_MOUSE_MOTION, 0, from.first, from.second);
-                send(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, from.first, from.second);
-                send(SDL_EVENT_MOUSE_MOTION, 0, to.first, to.second);
-                send(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, to.first, to.second);
+                send(SDL_EVENT_MOUSE_MOTION, 0, line_from.first, line_from.second);
+                send(
+                    SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, line_from.first, line_from.second
+                );
+                send(SDL_EVENT_MOUSE_MOTION, 0, line_to.first, line_to.second);
+                send(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, line_to.first, line_to.second);
                 render_match_surface();
                 std::size_t row_shown = 0;
                 const auto row = build_tool_.layout.slots;
