@@ -784,6 +784,7 @@ struct Inputs {
     std::span<const uint8_t> shade_table{}; ///< classic indexed building shade rows
     std::array<float, 3> light{};           ///< canonical model light, independent of camera
     float light_scale{};                    ///< canonical normal-to-shade-row scale
+    int32_t shade_zero_row{};               ///< shade row in place of row 0 (ui.shading-floor)
     int32_t sea_level{};
     float detail_scale{
         1

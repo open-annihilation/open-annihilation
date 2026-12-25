@@ -1763,6 +1763,20 @@ entries:
       stockpile-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
       transport-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
       group-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
+  ui.shading-floor:
+    kind: hack
+    title: Shading Floor
+    implemented: true
+    area: ui
+    visual: true
+    summary: "A corner of a lit model whose light works out at shade level 0 takes this level of the shade table instead (3.1c: level 0, the darkest, which speckles some models)."
+    ownership: local-view
+    scope: view
+    shorthand: level
+    params:
+      level: {type: int, min: 0, max: 31, unit: shade level, baseline: 0, default: 5, adjustable: fixed, scope: view}
+    presets:
+      baseline: {level: 0}
   ui.map-features-ignore-los:
     kind: hack
     title: Map Features Always Drawn

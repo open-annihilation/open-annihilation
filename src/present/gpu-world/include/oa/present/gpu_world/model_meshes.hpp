@@ -390,9 +390,15 @@ void vertex_normals(
 /// @param normal_z vertex normal
 /// @param light light direction, x, y and z
 /// @param light_scale scale of the dot product (default_light_scale)
+/// @param zero_row the row a dot product of 0 takes (ui.shading-floor); 0 in 3.1c
 /// @return the row, 0 to 31
 [[nodiscard]] int32_t shade_row(
-    float normal_x, float normal_y, float normal_z, const float light[3], float light_scale
+    float normal_x,
+    float normal_y,
+    float normal_z,
+    const float light[3],
+    float light_scale,
+    int32_t zero_row = 0
 ) noexcept;
 
 } // namespace oa::present::gpu_world

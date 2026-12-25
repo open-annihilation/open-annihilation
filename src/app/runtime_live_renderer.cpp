@@ -1679,6 +1679,7 @@ bool Runtime::render_live_match_surface() {
                 models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]
             };
             inputs.light_scale = models.renderer.light_scale;
+            inputs.shade_zero_row = models.renderer.shade_zero_row;
             inputs.sea_level = map.sea_level;
             inputs.detail_scale = zoom;
             // The sliders' strengths, which a lava sea leaves at none.

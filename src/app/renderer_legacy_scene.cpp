@@ -8234,7 +8234,12 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         if (vertex < normals.size()) {
                             const auto& normal = normals[vertex];
                             shade_rows[i] = present::gpu_world::shade_row(
-                                normal.x, normal.y, normal.z, in.light.data(), in.light_scale
+                                normal.x,
+                                normal.y,
+                                normal.z,
+                                in.light.data(),
+                                in.light_scale,
+                                in.shade_zero_row
                             );
                         }
                     }

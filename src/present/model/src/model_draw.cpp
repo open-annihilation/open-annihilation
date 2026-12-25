@@ -1640,10 +1640,10 @@ void build_shaded_model_image(
                     const double dot = (static_cast<double>(renderer.light[2]) * normal.z +
                                         static_cast<double>(renderer.light[1]) * normal.y) +
                                        static_cast<double>(renderer.light[0]) * normal.x;
-                    shade = static_cast<int32_t>(
-                        static_cast<uint32_t>(truncate_low32(dot * renderer.light_scale)) &
-                        shade_row_mask
-                    );
+                    const auto level =
+                        static_cast<uint32_t>(truncate_low32(dot * renderer.light_scale));
+                    shade = level == 0 ? renderer.shade_zero_row
+                                       : static_cast<int32_t>(level & shade_row_mask);
                 }
                 const present::DepthVertex& p = projected[index];
                 corners.push_back({p.x, p.y, p.depth, shade});

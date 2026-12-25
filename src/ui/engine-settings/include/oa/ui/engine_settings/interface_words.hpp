@@ -605,6 +605,7 @@ inline constexpr std::string_view interface_words[] = {
     "Set on the command line",
     "Settings",
     "Several Local AI Players",
+    "Shading Floor",
     "Share Dialog and Lobby Buttons",
     "Shared game - still running",
     "Sharing",

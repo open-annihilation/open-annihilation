@@ -379,6 +379,16 @@ struct UiUnitCounters {
     bool operator==(const UiUnitCounters&) const = default;
 };
 
+/// ui.shading-floor: A corner of a lit model whose light works out at shade level 0 takes this
+/// level of the shade table instead (3.1c: level 0, the darkest, which speckles some models).
+struct UiShadingFloor {
+    bool enabled{}; ///< the profile turns the hack on
+    /// level (shade level); 3.1c: 0
+    int32_t level{0};
+    /// Compares every field.
+    bool operator==(const UiShadingFloor&) const = default;
+};
+
 /// ui.map-features-ignore-los: Map-placed features are drawn regardless of LOS: the map loader
 /// stamps them with an owner slot that skips the LOS test.
 struct UiMapFeaturesIgnoreLos {
@@ -529,6 +539,7 @@ struct UiRules {
     UiVeterancyLabel veterancy_label{};
     UiHealthBarColours health_bar_colours{};
     UiUnitCounters unit_counters{};
+    UiShadingFloor shading_floor{};
     UiMapFeaturesIgnoreLos map_features_ignore_los{};
     UiUnitVoiceFixes unit_voice_fixes{};
     UiEffectsTweaks effects_tweaks{};

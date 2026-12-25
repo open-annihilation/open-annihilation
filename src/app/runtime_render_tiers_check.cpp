@@ -4694,6 +4694,7 @@ void Runtime::check_full_models(const fs::path& report_directory) {
     std::copy_n(models.renderer.team_colors, full::team_colour_players, inputs.team_colors.begin());
     inputs.light = {models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]};
     inputs.light_scale = models.renderer.light_scale;
+    inputs.shade_zero_row = models.renderer.shade_zero_row;
     inputs.projectile_shadow = shadow_sprite.width != 0 ? &shadow_sprite : nullptr;
     full::SceneView view;
     view.zoom = 1.0F;

@@ -31854,6 +31854,14 @@
 	it=Autoriparazione a punti vita;
 	}
 
+[Shading Floor]
+	{
+	de=Schattierungsgrenze;
+	fr=Plancher d'ombrage;
+	es=Límite inferior de sombreado;
+	it=Soglia minima d'ombreggiatura;
+	}
+
 [Stacked Aircraft Damage]
 	{
 	de=Schaden an gestapelten Flugzeugen;

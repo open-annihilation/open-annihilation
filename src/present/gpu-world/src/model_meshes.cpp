@@ -595,13 +595,20 @@ void vertex_normals(
 }
 
 int32_t shade_row(
-    float normal_x, float normal_y, float normal_z, const float light[3], float light_scale
+    float normal_x,
+    float normal_y,
+    float normal_z,
+    const float light[3],
+    float light_scale,
+    int32_t zero_row
 ) noexcept {
     const double dot =
         (static_cast<double>(light[2]) * normal_z + static_cast<double>(light[1]) * normal_y) +
         static_cast<double>(light[0]) * normal_x;
     const uint32_t truncated =
         static_cast<uint32_t>(base::game_math::truncate_low32(dot * light_scale));
+    if (truncated == 0)
+        return zero_row;
     return static_cast<int32_t>(truncated & static_cast<uint32_t>(shade_rows - 1));
 }
 

@@ -437,6 +437,7 @@ body_image_batch_key(const ModelFrameInputs& in, const SceneView& view) noexcept
         in.team_colors,
         in.light,
         in.light_scale,
+        in.shade_zero_row,
         in.projectile_shadow,
         in.new_unit_shadows,
         in.share_solid_materials,
@@ -3750,8 +3751,14 @@ void Emitter::add_piece_polygons(
             int32_t row = draw::unlit_shade;
             if (lit && source < s_.normals.size()) {
                 const gw::VertexNormal& normal = s_.normals[source];
-                row =
-                    gw::shade_row(normal.x, normal.y, normal.z, in_.light.data(), in_.light_scale);
+                row = gw::shade_row(
+                    normal.x,
+                    normal.y,
+                    normal.z,
+                    in_.light.data(),
+                    in_.light_scale,
+                    in_.shade_zero_row
+                );
             }
             highest_row = std::max(highest_row, row);
             lowest_row = k == 0 ? row : std::min(lowest_row, row);

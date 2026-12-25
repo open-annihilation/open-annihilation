@@ -1916,6 +1916,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
             models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]
         };
         model_inputs.light_scale = models.renderer.light_scale;
+        model_inputs.shade_zero_row = models.renderer.shade_zero_row;
         model_inputs.projectile_shadow =
             full.projectile_shadow.width != 0 ? &full.projectile_shadow : nullptr;
         model_inputs.new_unit_shadows = engine_settings().new_unit_shadows;

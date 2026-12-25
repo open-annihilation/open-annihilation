@@ -949,6 +949,10 @@ void test_square_mesh() {
     const float light[3] = {draw::default_light_x, draw::default_light_y, draw::default_light_z};
     OA_CHECK(shade_row(0.0F, -1.0F, 0.0F, light, draw::default_light_scale) == 27);
     OA_CHECK(shade_row(0.0F, 1.0F, 0.0F, light, draw::default_light_scale) == 5);
+    // ui.shading-floor stands in for level 0 alone.
+    OA_CHECK(shade_row(0.0F, 0.0F, 0.0F, light, draw::default_light_scale) == 0);
+    OA_CHECK(shade_row(0.0F, 0.0F, 0.0F, light, draw::default_light_scale, 9) == 9);
+    OA_CHECK(shade_row(0.0F, 1.0F, 0.0F, light, draw::default_light_scale, 9) == 5);
     scene.check_exact(mesh, 0);
     // A gamma of 2 doubles the channels, clamped at 255.
     ModelMesh bright;

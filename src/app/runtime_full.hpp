@@ -521,6 +521,8 @@ struct ModelFrameInputs {
         oa::present::model::default_light_z
     };
     float light_scale{oa::present::model::default_light_scale};
+    /// The shade row in place of row 0 (ui.shading-floor).
+    int32_t shade_zero_row{};
     /// FX.GAF "shadow" frame 0, rendered, for the projectiles' shadows; null
     /// casts none.
     const oa::formats::gaf::RenderedFrame* projectile_shadow{};

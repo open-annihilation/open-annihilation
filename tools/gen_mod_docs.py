@@ -311,6 +311,8 @@ SENTENCES = {
         "The health bar under a unit changes through five colours instead of three.",
     "ui.unit-counters":
         "Shows a unit's stockpiled shots and a transport's load above its health bar.",
+    "ui.shading-floor":
+        "Model corners that would be drawn at the darkest shade get a lighter one.",
     "ui.veterancy-label":
         "The info panel shows a unit's veterancy level as a number.",
     "ui.map-features-ignore-los":

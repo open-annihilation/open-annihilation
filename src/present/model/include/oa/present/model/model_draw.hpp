@@ -211,6 +211,7 @@ struct ModelRenderer {
         default_light_x, default_light_y, default_light_z
     }; // shaded-builder light direction
     float light_scale{default_light_scale}; // vertex shade scale
+    int32_t shade_zero_row{}; // the shade level in place of level 0 (ui.shading-floor)
     void* user{};
     // Terrain height (pixels) under a world point.
     int32_t (*ground_height)(void* user, const FixedVec3& position){};

@@ -2798,6 +2798,7 @@ bool Runtime::draw_match_surface() {
             fixes.enabled &&
             fixes.fixes.contains(oa::data::mod_profile::UiInterfaceFixesFixes::nanoframe_raster);
     }
+    renderer.shade_zero_row = ui_rules().shading_floor.enabled ? ui_rules().shading_floor.level : 0;
     renderer.tick = match_->simulation().tick;
     // The nanoframes pulse by the match's ticks, at 3.1c's rate at zoom 1
     // and in, and slower zoomed out.
