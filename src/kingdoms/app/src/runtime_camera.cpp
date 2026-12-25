@@ -791,9 +791,9 @@ void MatchCamera::step() {
             frame.edge_point =
                 std::array<float, 2>{static_cast<float>(sample.x), static_cast<float>(sample.y)};
     }
-    // The map stands still behind the battle's menu and every box that covers it.
-    const bool covered =
-        state_.pause_menu || state_.pause_covered || state_.aims || state_.watch.question;
+    // The view stands still behind every box over the battle, the typed line too: it has the
+    // arrow keys.
+    const bool covered = state_.pause_covered || front_battle_box(state_) != BattleBox::none;
     if (covered)
         camera_.end_middle_pan();
     camera_.ease_zoom(frame);

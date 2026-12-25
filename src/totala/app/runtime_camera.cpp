@@ -628,13 +628,16 @@ void Runtime::pan_match_camera() {
     // While Area is the picture, the arrows grow the mark. The same keys
     // are still held as pan, so this frame skips that pan.
     const bool arrows_grow_the_mark = photo_mode() && photo_poster_takes_drag();
-    if (!arrows_grow_the_mark && action_key_held("camera.pan-left", arrows_move_the_ring))
+    // An open chat line keeps the keys for its text. The screen's edges still
+    // scroll, as in 3.1c.
+    const bool keys_taken = arrows_grow_the_mark || input_contexts().text_entry;
+    if (!keys_taken && action_key_held("camera.pan-left", arrows_move_the_ring))
         --dx;
-    if (!arrows_grow_the_mark && action_key_held("camera.pan-right", arrows_move_the_ring))
+    if (!keys_taken && action_key_held("camera.pan-right", arrows_move_the_ring))
         ++dx;
-    if (!arrows_grow_the_mark && action_key_held("camera.pan-up", arrows_move_the_ring))
+    if (!keys_taken && action_key_held("camera.pan-up", arrows_move_the_ring))
         --dz;
-    if (!arrows_grow_the_mark && action_key_held("camera.pan-down", arrows_move_the_ring))
+    if (!keys_taken && action_key_held("camera.pan-down", arrows_move_the_ring))
         ++dz;
     CameraFrame frame;
     frame.time_ns = frame_time_ns_;

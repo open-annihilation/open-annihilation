@@ -27,6 +27,7 @@
 #include "oa/present/surface.hpp"
 #include "oa/sim/messages.hpp"
 #include "oa/sim/speed.hpp"
+#include "device_state.hpp"
 #include "match_fault.hpp"
 #include "oa_layer.hpp"
 #include "panel_first_draw.hpp"
@@ -1067,6 +1068,26 @@ void Runtime::check_match_dialogs() {
             send(chat_key(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE, true)) && chat_buffer_ == "a",
         "a held Backspace did not take a character from the chat line with each repeat"
     );
+    // An arrow held in the open line moves its caret and leaves the view alone.
+    const auto held_arrow_scrolls = [this] {
+        constexpr int32_t corner = 200;
+        constexpr uint64_t second = 1'000'000'000;
+        const auto kept_x = match_camera_x_;
+        const auto kept_z = match_camera_z_;
+        const auto kept_clock = std::exchange(scroll_clock_, second);
+        const auto kept_frame = std::exchange(frame_time_ns_, 2 * second);
+        set_camera_position(corner, corner, 0);
+        const auto from = match_camera_x_;
+        device_state::hold_key(SDL_SCANCODE_RIGHT, true);
+        pan_match_camera();
+        device_state::hold_key(SDL_SCANCODE_RIGHT, false);
+        const bool moved = match_camera_x_ != from;
+        scroll_clock_ = kept_clock;
+        frame_time_ns_ = kept_frame;
+        set_camera_position(kept_x, kept_z, 0);
+        return moved;
+    };
+    require(!held_arrow_scrolls(), "a held arrow scrolled the match under the chat line");
     // The line's field takes 3.1c's editing keys: Home and End, the arrows
     // with their repeats, Delete and Backspace, and typing goes in at the caret.
     const auto press = [&](SDL_Keycode code, SDL_Scancode scancode, int times = 1) {
@@ -1098,6 +1119,7 @@ void Runtime::check_match_dialogs() {
     );
 #endif
     close_chat_line();
+    require(held_arrow_scrolls(), "a held arrow did not scroll the match without a chat line");
     // The keypad's Enter is Return: it opens the chat line, sends the line
     // typed into it, and answers HELP.GUI over the in-game menu with the
     // dialog's Enter default.

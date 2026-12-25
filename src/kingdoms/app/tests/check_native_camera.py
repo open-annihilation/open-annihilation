@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Drag a skirmish's view with the middle button and zoom it with the wheel.
+"""Drag a skirmish's view with the middle button, zoom it with the wheel and scroll it by keys.
 
 A windowed run posts each step to SDL's own event queue under the dummy video
 driver, so a button or a wheel turn takes the path a player's mouse takes. A
@@ -23,6 +23,11 @@ PAN = "open-annihilation.middle-click-pan"
 WHEEL = "open-annihilation.wheel-zoom"
 INVERT = "open-annihilation.invert-mouse-zoom"
 LAYOUT = "open-annihilation.keys.layout"
+EDGE = "open-annihilation.access.edge-scroll"
+
+RIGHT, LEFT = key(1073741903, 79), key(1073741904, 80)
+DOWN, UP = key(1073741905, 81), key(1073741906, 82)
+ENTER, ESCAPE = key(13, 40), key(27, 41)
 
 ANCHOR = (256, 190)
 KING = (256, 185)
@@ -169,6 +174,48 @@ def moved_layout(run, name):
             f"{name}: the layout's zoom chord did not zoom", held)
 
 
+def scrolls(run, name):
+    """Arrow keys and the screen's edges scroll the battle, but not under an open typed line."""
+    rest = [move(300, 185)]
+    # A display frame is a tick here, so ten frames are ten steps of a scroll.
+    wait = [None] * 10
+    right_edge = [move(639, 230)]
+
+    def held(*keys, first=()):
+        return [[*first, *(each[0] for each in keys)], *wait, [*(each[1] for each in keys), *rest], None]
+
+    def played(what, steps, **preferences):
+        return check(run, f"{name} {what}", fixed_start() + [rest, None] + steps, None, **preferences)
+
+    def steps_of(report):
+        return [(int(x), int(y)) for x, y in
+                re.findall(r"^Scrolled view to (-?\d+),(-?\d+) at tick", report, re.M)]
+
+    # The same presses before the line opens and after Escape prove that each one scrolls.
+    presses = [step for each in (RIGHT, LEFT, DOWN, UP) for step in held(each)]
+    presses += [right_edge, *wait, rest, None]
+    report = played("typed line", presses + [ENTER, None] + presses + [ESCAPE, None] + presses)
+    parts = re.split(r"^Console line (?:at|closed at tick) .*$", report, flags=re.M)
+    require(len(parts) == 3, f"{name}: the typed line did not open and close once", report)
+    before, typing, after = map(steps_of, parts)
+    print(f"{name}: scroll steps before, under and after the typed line: "
+          f"{len(before)}, {len(typing)}, {len(after)}")
+    require(len(before) >= 40 and len(after) >= 40, f"{name}: a held key or an edge scrolled nothing", report)
+    require(not typing, f"{name}: the view scrolled under the typed line: {typing}", report)
+
+    # Opposite directions cancel, two keys or a key and an edge.
+    for what, steps in {"left and right": held(LEFT, RIGHT), "up and down": held(UP, DOWN),
+                        "left against the right edge": held(LEFT, first=right_edge)}.items():
+        report = played(what, steps)
+        require(not steps_of(report), f"{name}: {what} moved the view", report)
+
+    # Edge scroll off leaves the keys.
+    report = played("edge scroll off", [right_edge, *wait, rest, None], preferences={EDGE: 0})
+    require(not steps_of(report), f"{name}: an edge scrolled with Edge scroll off", report)
+    report = played("keys with edge scroll off", held(RIGHT), preferences={EDGE: 0})
+    require(steps_of(report), f"{name}: Edge scroll off stopped the arrow keys", report)
+
+
 def distances(run, name):
     """The pan's speed grows with the distance past its 12-pixel dead zone, up to 128 pixels more."""
     went = {}
@@ -313,7 +360,7 @@ def main(renderer, command):
     window = [word for word in without_seed(run) if word != "--headless-check"]
     cases = [(case, window, f"{renderer} window") for case in
              (drags, zooms, switched_off, inverted, moved_layout)]
-    cases += [(case, run, renderer) for case in (distances, picked, boxed, drawn)]
+    cases += [(case, run, renderer) for case in (scrolls, distances, picked, boxed, drawn)]
     if renderer == "full-3d":
         cases += [(case, run, renderer) for case in (zooms, turned, straightened)]
     with ThreadPoolExecutor(max_workers=4) as pool:
