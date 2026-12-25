@@ -933,8 +933,11 @@ def post_mcp(host, port, token, body, session_id, timeout):
     return status, session, message_of(content_type, payload)
 
 
-def wait_endpoint(path, timeout):
-    """Returns mcp.json once it names an address, a token and a process."""
+def wait_endpoint(path, process, timeout):
+    """Returns mcp.json once it names an address, a token and a process.
+
+    A game that has ended writes none, so its exit ends the wait.
+    """
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if path.is_file():
@@ -945,6 +948,8 @@ def wait_endpoint(path, timeout):
                 continue
             if isinstance(data, dict) and {"address", "token", "pid"} <= data.keys():
                 return data
+        if process.poll() is not None:
+            raise RuntimeError(f"the game exited {process.returncode} before mcp.json appeared")
         time.sleep(0.05)
     raise RuntimeError("mcp.json did not appear")
 
@@ -952,8 +957,8 @@ def wait_endpoint(path, timeout):
 class Player:
     """One MCP session on the game's loopback endpoint."""
 
-    def __init__(self, work):
-        endpoint = wait_endpoint(work / "mcp.json", 120)
+    def __init__(self, work, process):
+        endpoint = wait_endpoint(work / "mcp.json", process, 120)
         parsed = urlparse(endpoint["address"])
         if parsed.hostname not in ("127.0.0.1", "::1") or parsed.path != "/mcp":
             raise RuntimeError("the MCP endpoint is not loopback /mcp")
@@ -1127,7 +1132,7 @@ def stop_player(process, work, log_path, player=None):
             sent = False
     if not sent:
         try:
-            Player(work).call("game.quit", {}, 30)
+            Player(work, process).call("game.quit", {}, 30)
         except (RuntimeError, OSError, http.client.HTTPException, json.JSONDecodeError):
             pass
     try:
@@ -1207,7 +1212,7 @@ def run_facing(arguments, game_tree, run_dir, user, data, tmp, prefs, extra, ans
     output = ""
     player = None
     try:
-        player = Player(run_dir)
+        player = Player(run_dir, process)
         player.call("ui.wait", {"screen": "main_menu", "timeout_ms": 120000}, 150)
         player.call("ui.key", {"chord": "B", "phase": "tap"}, 30)
         try:
@@ -1280,7 +1285,7 @@ def run_files(arguments, game_tree, run_dir, user, data, tmp, prefs, extra):
     output = ""
     player = None
     try:
-        player = Player(run_dir)
+        player = Player(run_dir, process)
         player.call("ui.wait", {"screen": "main_menu", "timeout_ms": 120000}, 150)
         player.call("ui.key", {"chord": "B", "phase": "tap"}, 30)
         try:
@@ -1412,7 +1417,7 @@ def run_checks_then_id(arguments, game_tree, run_dir, user, data, tmp, prefs, ex
     output = ""
     player = None
     try:
-        player = Player(run_dir)
+        player = Player(run_dir, process)
         player.call("ui.wait", {"screen": "main_menu", "timeout_ms": 120000}, 150)
         player.call("ui.key", {"chord": "B", "phase": "tap"}, 30)
         try:
