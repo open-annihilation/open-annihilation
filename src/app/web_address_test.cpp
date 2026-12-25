@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // open_web_address through a stub opener: an http or https address reaches
-// the opener unchanged, and every other scheme is refused without a call.
+// the opener unchanged, and every other scheme, and an address that can lead
+// to another host than it seems to name, is refused without a call.
 // web_address_available follows the machine: no on a Steam Deck in Game Mode.
 // An extension's address goes to the opener the runtime installed, nowhere
 // without one, and the recorded web links keep it and write it to standard
@@ -60,7 +61,10 @@ void http_and_https_reach_the_opener() {
         "http://example.com",
         "HTTPS://Example.COM/Register",
         "hTTp://127.0.0.1:80/",
-        "https://user:pass@example.com/a",
+        "https://example.com/@author/page?mail=a@b.example#@top",
+        "https://example.com?to=a@b.example",
+        "https://example.com/a%20b%5Cc%40d",
+        "https://example.com/\xe5\x9c\xb0\xe5\x9b\xbe",
     };
     for (const char* address : addresses) {
         Opened opened{};
@@ -100,6 +104,28 @@ void other_schemes_are_refused() {
         OA_CHECK(!oa::app::open_web_address_with(address, stub_opener(opened)));
         OA_CHECK(opened.calls == 0);
         OA_CHECK(opened.address.empty());
+    }
+}
+
+/// An address that can lead to another host than it seems to name, or names none, is refused.
+void misleading_addresses_are_refused() {
+    const char* refused[] = {
+        "https://trusted.example@evil.example/",
+        "https://user:pass@example.com/a",
+        "https://@example.com",
+        "https://evil.example\\@trusted.example/",
+        "https://example.com/a\\b",
+        "https://example.com/?q=a\\b",
+        "https:///example.com",
+        "https://?q=1",
+        "https://#top",
+        "https://:443/",
+    };
+    for (const char* address : refused) {
+        Opened opened{};
+        OA_CHECK(!oa::app::acceptable_web_address(address));
+        OA_CHECK(!oa::app::open_web_address_with(address, stub_opener(opened)));
+        OA_CHECK(opened.calls == 0);
     }
 }
 
@@ -184,6 +210,7 @@ void recorded_links_keep_and_tell_the_address() {
 int main() {
     http_and_https_reach_the_opener();
     other_schemes_are_refused();
+    misleading_addresses_are_refused();
     an_opener_that_cannot_open_is_still_told();
     a_null_opener_opens_nothing();
     availability_follows_the_machine();

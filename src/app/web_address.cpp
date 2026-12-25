@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Opening a web address for an extension: only http and https are handed to
-// the opener the runtime installed, and a Steam Deck in Game Mode has no
-// browser to hand one to.
+// Opening a web address: only an http or https address that names its host
+// plainly is handed to an opener. An extension's goes to the opener the
+// runtime installed, and a Steam Deck in Game Mode has no browser to hand
+// one to.
 #include "web_address.hpp"
 
 #include "oa/app/extension.hpp"
@@ -41,13 +42,12 @@ bool starts_with_scheme(std::string_view text, std::string_view scheme) noexcept
     return true;
 }
 
-/// Tells whether `address` is an http or https address the opener may see.
-///
-/// The scheme's letters may be either case. The body after "://" must be
-/// non-empty and hold no ASCII control and no space.
-///
-/// @param address the address; null is refused
-/// @return true when it may be handed to the opener
+/// The opener open_web_address(const char*) uses: the runtime's web link
+/// hooks while a game runs, else empty.
+WebAddressOpener installed_opener{};
+
+} // namespace
+
 bool acceptable_web_address(const char* address) noexcept {
     if (address == nullptr)
         return false;
@@ -59,21 +59,24 @@ bool acceptable_web_address(const char* address) noexcept {
         body = text.substr(http_scheme.size());
     else
         return false;
-    if (body.empty())
+    // The host and port end at the path, the query or the fragment.
+    const std::string_view authority = body.substr(0, body.find_first_of("/?#"));
+    if (authority.empty() || authority.front() == ':')
+        return false;
+    // What precedes an '@' here is a user name, however much it looks like a
+    // host. In a path or a query an '@' is an ordinary character.
+    if (authority.find('@') != std::string_view::npos)
         return false;
     for (const char byte : body) {
         const auto value = static_cast<unsigned char>(byte);
         if (value < first_printable || value == delete_control || value == ' ')
             return false;
+        // Browsers read a backslash as a slash, so it can end the host early.
+        if (value == '\\')
+            return false;
     }
     return true;
 }
-
-/// The opener open_web_address(const char*) uses: the runtime's web link
-/// hooks while a game runs, else empty.
-WebAddressOpener installed_opener{};
-
-} // namespace
 
 bool web_address_available() noexcept {
     return oa::platform::web_address_available();

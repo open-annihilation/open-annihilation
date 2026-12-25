@@ -234,6 +234,11 @@ void Runtime::open_web_link(std::string_view address) {
         return;
     const auto& hooks = web_links_->hooks;
     const std::string text(address);
+    // A package listing or a registry may have given the address.
+    if (!acceptable_web_address(text.c_str())) {
+        status_ = "cannot open " + text + ": not a plain http or https address";
+        return;
+    }
     if (!hooks.open(hooks.context, text.c_str()))
         status_ = "cannot open " + text + ": " + SDL_GetError();
 }

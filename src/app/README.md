@@ -6243,9 +6243,12 @@ open a web address in the system's browser. The answer is no on a Steam
 Deck in Game Mode, which has no browser to hand an address to; a Steam Deck
 in its desktop session, and every other machine, answers yes.
 `open_web_address` opens an http or https address there. Any other scheme,
-a missing scheme, and an address whose body holds a space or an ASCII
-control, is refused and is not handed to the browser. `app-web-address`
-checks that through a stub opener
+a missing scheme or host, a user name before the host
+(`https://name@example.com/`), and an address that holds a space, an ASCII
+control or a backslash, is refused and is not handed to the browser.
+`open_web_link`, which opens the engine's own links and those a package
+listing names, follows the same rule. `app-web-address` checks it through a
+stub opener
 ([testing.md](../../docs/development/testing.md#opening-a-web-address)).
 The download check asks `web_address_available` before it offers OPEN THE
 CHECK, and opens the page with `open_web_link` only when that button is

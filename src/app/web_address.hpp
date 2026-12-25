@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The engine's own way to open one web address: the scheme rules, then an
-// opener the caller gives. An extension does not see this. It calls
+// The engine's own way to open one web address: the rules an address must
+// meet, then an opener the caller gives. An extension does not see this. It calls
 // web_address_available and open_web_address(const char*) in extension.hpp,
 // and those hand an accepted address to the opener the runtime installed:
 // the system's browser in a run someone watches, else a record of the
@@ -20,15 +20,25 @@ struct WebAddressOpener {
     bool (*open)(void* context, const char* address){};
 };
 
+/// Tells whether `address` is an http or https address an opener may see.
+///
+/// The scheme's letters may be either case, and a host must follow "://".
+/// Refused are a user name or password before the host (an '@' before the
+/// first '/', '?' or '#'), and an ASCII control, a space or a backslash
+/// anywhere: with them an address can lead to another host than the one it
+/// seems to name. An '@' or a percent-escape in the path, the query or the
+/// fragment is accepted.
+///
+/// @param address the address; null is refused
+/// @return true when it may be handed to an opener
+[[nodiscard]] bool acceptable_web_address(const char* address) noexcept;
+
 /// Opens an http or https address through `opener`.
 ///
-/// Accepts an address whose scheme is http or https, in either letter case,
-/// with a body after "://", and refuses a null or empty address, any other
-/// scheme, a missing scheme and a body that holds an ASCII control or a
-/// space. A refused address is not handed to the opener. The address that
-/// is handed over is the one given, unchanged. This does not ask whether
-/// the machine can open one: a test passes a stub opener, and
-/// open_web_address(const char*) calls it after web_address_available.
+/// An address acceptable_web_address refuses is not handed to the opener.
+/// The address that is handed over is the one given, unchanged. This does
+/// not ask whether the machine can open one: a test passes a stub opener,
+/// and open_web_address(const char*) calls it after web_address_available.
 ///
 /// @param address the address, read for this call only; null is refused
 /// @param opener the opener; a null open function refuses the address
