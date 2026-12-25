@@ -1967,14 +1967,17 @@ struct NetworkPlay::NetHost {
             // A position an earlier move swapped is read from the table.
             int32_t start = start_positions[slot];
             runtime.move_map_unit_computer_last(start_positions, start, fixed_positions);
-            if (runtime.place_map_units(slot, start)) {
-                runtime.remember_brain_player_start(slot, start, true, true);
-                continue;
-            }
             const auto& info = world.player_info[slot];
             const oa::sim::unit_spawn::PlayerSetup setup{
                 info.side, info.color, host->metal_hundreds * 100, host->energy_hundreds * 100
             };
+            // The map's units take the commander's place; the player still
+            // takes its side, colour and start storage.
+            if (runtime.place_map_units(slot, start)) {
+                runtime.match_->set_up_player(slot, setup);
+                runtime.remember_brain_player_start(slot, start, true, true);
+                continue;
+            }
             const auto started = runtime.match_->start_player(
                 slot, setup, map_markers, start, kBattlefieldWidth, kBattlefieldHeight, runtime
             );

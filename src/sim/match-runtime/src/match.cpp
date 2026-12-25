@@ -913,6 +913,10 @@ sim::unit_spawn::Slot* Match::create(const sim::unit_spawn::Request& request, ui
     return slot;
 }
 
+void Match::set_up_player(uint8_t player, const sim::unit_spawn::PlayerSetup& setup) {
+    bridge_->set_up_player(player, setup);
+}
+
 sim::unit_spawn::StartResult Match::start_player(
     uint8_t player,
     const sim::unit_spawn::PlayerSetup& setup,
