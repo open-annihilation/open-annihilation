@@ -18,7 +18,7 @@ Target `oa-boneyards-kingdoms-crusades`, header `oa/boneyards/kingdoms_crusades.
 - `load_crusades_data` loads the definition, the allegiance pictures, the crest pictures, the side shields, the frame of the map window and the capture scale's mask from an installation and paints the map.
 - `apply_answer` takes one answer or event of the Crusades service into the data. New owners repaint the map; the crest numbers of a recon or history answer are painted.
 - `map_markers` in `kingdoms_crusades_markers.hpp` places the fires, capture bars, strategic points, territory names and selection. The small map shows up to five active contests in descending order of activity. Ties keep map order in lists of up to sixteen. Longer lists can move tied territories across fifth place.
-- `opening_territory` chooses the territory the map opens on.
+- `opening_territory` chooses the territory the map opens on, and `contested_territory` the one it goes on to when a side holds that one.
 - `load_darien_definition` reads the definition through the shared record reader; `find_territory` and `territory_id_less` locate and order territories.
 - `paint_territory_map` and `fill_territory` paint the map; `picture_colour16` converts a palette colour to its 16-bit colour. `joined_runs` finds the pixels joined to a point, for the fill and for the console's tint.
 - `crest_from_number`, `draw_crest_layer` and `paint_crest` read and paint a crest.

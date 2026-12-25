@@ -4907,6 +4907,122 @@ inline constexpr WarEventCall war_event_calls[] = {
 };
 // End of reference cases rgzjgmnkxr.
 
+// Reference cases, generated: set wnvsxjgxzv, 36 cases. Do not edit by hand.
+enum ContestedLandBuffer : int8_t { contested_land_console_bytes, contested_land_lands, contested_land_list };
+/// A reference: a buffer of the case and an offset into it; buffer -1 is a plain number,
+/// -2 the caller's stack, -3 the game's own data.
+struct ContestedLandRef {
+    int8_t buffer{};
+    int64_t offset{};
+};
+struct ContestedLandCase {
+    const char* name{};
+    ContestedLandRef console{};
+    uint32_t from{};
+    uint32_t lands_owner0{};
+    uint8_t lands_battles0{};
+    uint32_t lands_owner1{};
+    uint8_t lands_battles1{};
+    uint32_t lands_owner2{};
+    uint8_t lands_battles2{};
+    uint32_t lands_owner3{};
+    uint8_t lands_battles3{};
+    uint32_t lands_owner4{};
+    uint8_t lands_battles4{};
+    uint32_t lands_owner5{};
+    uint8_t lands_battles5{};
+    ContestedLandRef list_rows[6]{};
+    ContestedLandRef first{};
+    ContestedLandRef last{};
+    /// Index into contested_land_calls.
+    uint32_t first_call{};
+    uint32_t call_count{};
+};
+inline constexpr ContestedLandCase contested_land_cases[] = {
+    {"nothing known", {contested_land_console_bytes, 0}, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 0, 1},
+    {"first contested", {contested_land_console_bytes, 0}, 0u, 1u, 0u, 2u, 0u, 0u, 0u, 0u, 0u, 1u, 0u, 0u, 0u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 1, 1},
+    {"round to the start", {contested_land_console_bytes, 0}, 4u, 1u, 0u, 0u, 0u, 2u, 0u, 0u, 0u, 1u, 0u, 2u, 0u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 2, 1},
+    {"none contested", {contested_land_console_bytes, 0}, 3u, 1u, 5u, 2u, 5u, 1u, 5u, 2u, 5u, 1u, 5u, 2u, 5u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 3, 0},
+    {"none contested from the first", {contested_land_console_bytes, 0}, 0u, 1u, 5u, 2u, 5u, 1u, 5u, 2u, 5u, 1u, 5u, 2u, 5u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 3, 0},
+    {"lively before nearer", {contested_land_console_bytes, 0}, 0u, 1u, 9u, 0u, 1u, 0u, 2u, 0u, 3u, 0u, 7u, 1u, 9u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 3, 1},
+    {"two before one", {contested_land_console_bytes, 0}, 0u, 0u, 0u, 0u, 1u, 0u, 2u, 1u, 9u, 2u, 9u, 0u, 2u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 4, 1},
+    {"one is as none", {contested_land_console_bytes, 0}, 0u, 1u, 0u, 0u, 0u, 0u, 1u, 0u, 1u, 2u, 9u, 0u, 1u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 5, 1},
+    {"lively behind", {contested_land_console_bytes, 0}, 3u, 1u, 9u, 0u, 4u, 0u, 0u, 1u, 9u, 0u, 2u, 0u, 2u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 6, 1},
+    {"two behind", {contested_land_console_bytes, 0}, 3u, 1u, 9u, 0u, 1u, 0u, 2u, 1u, 9u, 0u, 1u, 0u, 1u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 7, 1},
+    {"its own place", {contested_land_console_bytes, 0}, 2u, 0u, 3u, 0u, 3u, 0u, 3u, 0u, 3u, 0u, 3u, 0u, 3u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 8, 1},
+    {"last place", {contested_land_console_bytes, 0}, 5u, 2u, 0u, 2u, 0u, 0u, 0u, 2u, 0u, 2u, 0u, 1u, 0u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 9, 1},
+    {"mixed 1", {contested_land_console_bytes, 0}, 0u, 1u, 14u, 0u, 14u, 1u, 0u, 1u, 1u, 2u, 1u, 0u, 2u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 10, 1},
+    {"mixed 2", {contested_land_console_bytes, 0}, 3u, 0u, 14u, 0u, 14u, 1u, 1u, 2u, 2u, 0u, 1u, 1u, 0u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 11, 1},
+    {"mixed 3", {contested_land_console_bytes, 0}, 5u, 1u, 1u, 2u, 14u, 2u, 1u, 1u, 3u, 1u, 3u, 0u, 14u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 12, 1},
+    {"mixed 4", {contested_land_console_bytes, 0}, 0u, 0u, 14u, 1u, 3u, 0u, 3u, 0u, 0u, 2u, 1u, 0u, 3u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 13, 1},
+    {"mixed 5", {contested_land_console_bytes, 0}, 1u, 0u, 14u, 2u, 3u, 2u, 14u, 1u, 14u, 0u, 0u, 1u, 3u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 14, 1},
+    {"mixed 6", {contested_land_console_bytes, 0}, 1u, 2u, 3u, 1u, 0u, 0u, 14u, 1u, 1u, 0u, 1u, 2u, 2u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 15, 1},
+    {"mixed 7", {contested_land_console_bytes, 0}, 5u, 0u, 0u, 1u, 3u, 1u, 1u, 0u, 0u, 2u, 3u, 0u, 2u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 16, 1},
+    {"mixed 8", {contested_land_console_bytes, 0}, 0u, 0u, 2u, 0u, 3u, 2u, 14u, 1u, 1u, 2u, 2u, 1u, 0u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 17, 1},
+    {"mixed 9", {contested_land_console_bytes, 0}, 3u, 2u, 14u, 2u, 1u, 0u, 2u, 0u, 1u, 0u, 0u, 0u, 3u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 18, 1},
+    {"mixed 10", {contested_land_console_bytes, 0}, 3u, 0u, 3u, 0u, 14u, 2u, 0u, 0u, 0u, 0u, 3u, 0u, 1u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 19, 1},
+    {"mixed 11", {contested_land_console_bytes, 0}, 2u, 0u, 3u, 0u, 14u, 2u, 1u, 0u, 0u, 2u, 3u, 0u, 1u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 20, 1},
+    {"mixed 12", {contested_land_console_bytes, 0}, 5u, 2u, 0u, 1u, 0u, 0u, 1u, 2u, 0u, 2u, 1u, 1u, 2u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 21, 1},
+    {"mixed 13", {contested_land_console_bytes, 0}, 2u, 0u, 14u, 0u, 3u, 0u, 1u, 0u, 2u, 2u, 0u, 0u, 2u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 22, 1},
+    {"mixed 14", {contested_land_console_bytes, 0}, 4u, 0u, 2u, 2u, 3u, 0u, 14u, 1u, 0u, 0u, 1u, 1u, 3u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 23, 1},
+    {"mixed 15", {contested_land_console_bytes, 0}, 0u, 0u, 2u, 0u, 1u, 0u, 0u, 2u, 1u, 2u, 14u, 0u, 0u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 24, 1},
+    {"mixed 16", {contested_land_console_bytes, 0}, 4u, 2u, 1u, 0u, 1u, 2u, 0u, 0u, 2u, 2u, 3u, 0u, 14u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 25, 1},
+    {"mixed 17", {contested_land_console_bytes, 0}, 5u, 1u, 2u, 0u, 0u, 1u, 2u, 0u, 14u, 1u, 3u, 1u, 3u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 26, 1},
+    {"mixed 18", {contested_land_console_bytes, 0}, 3u, 1u, 1u, 2u, 0u, 1u, 2u, 0u, 14u, 0u, 1u, 0u, 1u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 27, 1},
+    {"mixed 19", {contested_land_console_bytes, 0}, 1u, 0u, 2u, 0u, 2u, 0u, 2u, 2u, 2u, 1u, 1u, 0u, 1u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 28, 1},
+    {"mixed 20", {contested_land_console_bytes, 0}, 5u, 0u, 14u, 1u, 0u, 1u, 14u, 1u, 0u, 0u, 1u, 1u, 0u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 29, 1},
+    {"mixed 21", {contested_land_console_bytes, 0}, 1u, 0u, 2u, 0u, 2u, 0u, 3u, 2u, 3u, 0u, 1u, 0u, 0u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 30, 1},
+    {"mixed 22", {contested_land_console_bytes, 0}, 0u, 1u, 3u, 1u, 3u, 2u, 1u, 0u, 3u, 1u, 14u, 0u, 2u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 31, 1},
+    {"mixed 23", {contested_land_console_bytes, 0}, 1u, 1u, 3u, 2u, 2u, 1u, 1u, 0u, 3u, 0u, 2u, 2u, 14u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 32, 1},
+    {"mixed 24", {contested_land_console_bytes, 0}, 5u, 2u, 2u, 1u, 1u, 0u, 14u, 0u, 3u, 1u, 3u, 0u, 1u, {{contested_land_lands, 0}, {contested_land_lands, 96}, {contested_land_lands, 192}, {contested_land_lands, 288}, {contested_land_lands, 384}, {contested_land_lands, 480}}, {contested_land_list, 0}, {contested_land_list, 24}, 33, 1},
+};
+enum ContestedLandCalled : uint8_t { contested_land_calls_choose };
+/// Every call a case made to another routine, in order: which one, its arguments as it
+/// received them (the object first where it has one) and the value it was made to return.
+struct ContestedLandCall {
+    ContestedLandCalled called{};
+    uint8_t argument_count{};
+    ContestedLandRef arguments[1]{};
+    ContestedLandRef result{};
+};
+inline constexpr ContestedLandCall contested_land_calls[] = {
+    {contested_land_calls_choose, 1, {{-1, 0}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 1}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 3}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 1}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 1}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 1}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 0}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 5}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 0}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 0}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 5}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 1}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 5}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 4}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 0}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 0}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 0}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 5}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 3}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 3}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 1}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 0}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 3}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 3}}, {-1, 1}},
+    {contested_land_calls_choose, 1, {{-1, 2}}, {-1, 1}},
+};
+// End of reference cases wnvsxjgxzv.
+
 /// What each contest_line case set its last label to: the text was on the caller's stack.
 inline constexpr const char* contest_line_texts[] = {
     "0d 0h 1m Contested",

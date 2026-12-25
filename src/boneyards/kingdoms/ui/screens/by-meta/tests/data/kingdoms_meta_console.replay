@@ -67,11 +67,12 @@ answer enter_battles {[Rover<S:command=battles_entered><U:area_id=2123><I:result
 then {[Rover<S:command=battle_info><U:area_id=2123><S:game_id=0c0ffee0d15ea511><S:name=Siege of Altus><I:type=5><I:forming=1><I:players=2>]}
 
 # The Crusades service answers each request in turn: the entry, the
-# overview it asks for, Overview, Details (history, status, map and
+# overview and the status it asks for, Overview, Details (history, status, map and
 # reconnaissance), two territories chosen on the map, every control once (Details and Overview
-# again, and a territory chosen by five of the map's panels), the
-# leave, a second entry and its overview, the leave, a third entry and its
-# overview, and the last leave. Each entry names the war "second". The first
+# again, a territory chosen by five of the map's panels, and a status for each
+# way back to the map), the leave, a second entry with its status and overview, the
+# leave, a third entry with the same and one way back to the map, and the last
+# leave. Each entry names the war "second". The first
 # gives Estoril to Honor: one letter for each territory, X for no news.
 # The first answer of each kind has made-up fields about Altus for the pages of
 # the war and of a territory. A page takes them for any territory it is open on.
@@ -79,6 +80,7 @@ delay 1
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
 then {[Rover<S:command=terr_allegiance><S:allegiances=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXH>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_overview><S:crusadebox=The war for Darien.><I:req_honor_pct=60><I:req_terror_pct=55><S:req_honor=2123>]}
 crusades_reply {[Rover<S:command=terr_hist><U:terr_id=2123><I:house1_alleg=1><S:house1_name=House Lern><U:conq_cnt=4>]}
 crusades_reply {[Rover<S:command=terr_status><U:terr_id=2123><U:games_form=1><U:players_chat=3><U:time_cont=5dd><S:map_name=Sutek><S:map_type=Coastal>]}
@@ -87,10 +89,13 @@ crusades_reply {[Rover<S:command=terr_recon><U:terr_id=2123><S:hhouse1_name=Hous
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_status>]}
+crusades_reply {[Rover<S:command=terr_status>]}
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_hist>]}
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_mapinfo>]}
 crusades_reply {[Rover<S:command=terr_recon>]}
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_status>]}
@@ -98,8 +103,11 @@ crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_leave_conf><I:result=0>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}
 crusades_reply {[Rover<S:command=metagame_leave_conf><I:result=0>]}
 crusades_reply {[Rover<S:command=metagame_enter_conf><I:result=0><S:darien_id=second>]}
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_overview>]}
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_leave_conf><I:result=0>]}

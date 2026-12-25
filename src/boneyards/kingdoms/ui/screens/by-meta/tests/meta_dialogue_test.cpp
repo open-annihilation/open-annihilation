@@ -177,6 +177,7 @@ CrusadesData direct_data() {
     t.contest_line = "1d Contested";
     data.map.territories.push_back(t);
     data.map.entered = true;
+    data.map.owners_known = true;
     data.painted.width = 2;
     data.painted.height = 2;
     data.painted.pixels = {1, 2, 3, 4};
@@ -239,15 +240,12 @@ void check_buttons(const oa::AssetStore& files) {
     OA_CHECK(meta.takes_contents() == ContentsKind::help && !meta.takes_contents());
     OA_CHECK(meta.screen() == "bymetaconsole");
 
-    // House and the Darien History say they are not here.
-    const std::pair<const char*, const char*> absent[] = {
-        {"House", "House information is not in this build."},
-        {"Movie", "The Darien History download is not in this build."},
-    };
-    for (const auto& [button, told] : absent) {
-        meta.press(panel, button);
-        OA_CHECK(meta.take_notice().text == told);
-    }
+    // The houses and the Darien History are off, and stay off.
+    for (const char* button : {"House", "Movie"})
+        OA_CHECK(state_of(panel, button) == 0);
+    for (const Widget& w : panel.children)
+        if (w.name.text == "House")
+            OA_CHECK(w.help.text.text == "Houses (Coming Soon)");
 
     // Crusades Room asks the owner for the war room of the territory selected, once.
     meta.press(panel, "MetaWarConsole");
@@ -336,6 +334,24 @@ void check_labels(const oa::AssetStore& files) {
                                        "visit. Click this button to see what you missed."
         );
         OA_CHECK(meta.take_notice().text.empty());
+    }
+
+    // Entered, but not told yet who holds what: no land is shown, by name or
+    // on the map, until the owners come.
+    {
+        CrusadesData early = direct_data();
+        early.map.owners_known = false;
+        MetaConsole meta;
+        meta.open(early, acts);
+        Widget panel = meta_panel();
+        (void)meta.refresh(panel, files);
+        for (const char* label : {"TName", "PChat", "GForm", "GProgress", "MapN", "MapT", "TimeC"})
+            OA_CHECK(caption_of(panel, label).empty());
+        OA_CHECK(meta.pictures().empty());
+        early.map.owners_known = true;
+        OA_CHECK(meta.refresh(panel, files));
+        OA_CHECK(caption_of(panel, "TName") == "Veruna" && caption_of(panel, "PChat") == "3");
+        OA_CHECK(!meta.pictures().empty());
     }
 
     // A service that is not there says so.

@@ -40,6 +40,7 @@ using namespace oa::boneyards::war_room_stage;
 
 constexpr const char* kReplay = OA_META_TEST_DATA "/kingdoms_meta_console.replay";
 constexpr const char* kRefusedReplay = OA_META_TEST_DATA "/kingdoms_meta_refused.replay";
+constexpr const char* kSlowReplay = OA_META_TEST_DATA "/kingdoms_meta_slow.replay";
 
 // The game's own words.
 constexpr std::string_view kContestedHelp =
@@ -65,13 +66,15 @@ struct Yard : public Replayed, public Stage {
 
     /// @param last_darien the war the player's settings remember; empty for a new player
     /// @param told_of_crusades 1 when the player has been told of the Crusades
+    /// @param last_territory the territory the player saw last; empty for none
     Yard(
         oa::AssetStore& files,
         const char* replay,
         int frames,
         const char* install,
         std::string_view last_darien = {},
-        std::string_view told_of_crusades = "1"
+        std::string_view told_of_crusades = "1",
+        std::string_view last_territory = {}
     )
         : Replayed(
               replay,
@@ -80,6 +83,8 @@ struct Yard : public Replayed, public Stage {
                   keep(folder, kToldOfCrusades, told_of_crusades);
                   if (!last_darien.empty())
                       keep(folder, "BYLastDarien", last_darien);
+                  if (!last_territory.empty())
+                      keep(folder, "BYMetaConsole_LastTerr", last_territory);
               }
           ),
           Stage(
@@ -289,11 +294,14 @@ void check_visits(Yard& yard, bool returning) {
     OA_CHECK(yard.on("bywarconsole"));
     (void)yard.sent();
 
-    // Entering asks the service and then the selected territory's overview.
+    // Entering asks the service, then for the selected territory's overview
+    // and, once the owners are known, its numbers.
     enter(yard);
     OA_CHECK(sent_in_order(
         yard.sent(),
-        {{"command=enter_metagame"}, {"command=terr_info_req", "terr_id=", "type=overview"}}
+        {{"command=enter_metagame"},
+         {"command=terr_info_req", "terr_id=", "type=overview"},
+         {"command=terr_info_req", "terr_id=", "type=status"}}
     ));
     // The war has begun anew only for a player who remembers another one.
     if (returning) {
@@ -332,8 +340,6 @@ void check_visits(Yard& yard, bool returning) {
         {"MetaWarConsole", "bymetawarconsole"},
         {"News", "bynniconsole"},
         {"Help", "byhelpconsole"},
-        {"House", "ok", "House information is not in this build."},
-        {"Movie", "ok", "The Darien History download is not in this build."},
         {"Overview", "byviewprofiledialogue"},
         {"Details", "byviewprofiledialogue"},
         // The first of the labels pressed tells what they say.
@@ -358,15 +364,19 @@ void check_visits(Yard& yard, bool returning) {
             yard.step(2);
         }
     );
-    // A press on the map, Details, Overview, and four more presses on the map:
-    // the replay answers each in turn.
+    // The ways back from the news and the help, a press on the map, Details,
+    // the way back from the war room, Overview, and four more presses on the
+    // map: the replay answers each in turn.
     OA_CHECK(sent_in_order(
         yard.sent(),
         {{"type=status"},
+         {"type=status"},
+         {"type=status"},
          {"type=history"},
          {"type=status"},
          {"type=mapinfo"},
          {"type=recon"},
+         {"type=status"},
          {"type=overview"},
          {"type=status"},
          {"type=status"},
@@ -387,7 +397,9 @@ void check_visits(Yard& yard, bool returning) {
             enter(yard);
             OA_CHECK(sent_in_order(
                 yard.sent(),
-                {{"command=enter_metagame"}, {"command=terr_info_req", "type=overview"}}
+                {{"command=enter_metagame"},
+                 {"command=terr_info_req", "type=status"},
+                 {"command=terr_info_req", "type=overview"}}
             ));
             // The war entered is the one remembered: nothing begun anew.
             OA_CHECK(yard.on("bymetaconsole"));
@@ -478,10 +490,13 @@ void check_visits(Yard& yard, bool returning) {
     yard.step(2);
     OA_CHECK(yard.on("selectgame") && !yard.screens.in_war_room());
     // Leaving the War Room leaves the Crusades; the request goes out with
-    // the next frame.
+    // the next frame. The walk looked at the map once, which asked for the
+    // territory's numbers.
     yard.session.leave();
     yard.step(1);
-    OA_CHECK(sent_in_order(yard.sent(), {{"command=leave_metagame"}}));
+    OA_CHECK(sent_in_order(
+        yard.sent(), {{"command=terr_info_req", "type=status"}, {"command=leave_metagame"}}
+    ));
 }
 
 /// The records asked of a territory, without their other fields.
@@ -620,7 +635,8 @@ void check_war_room(Yard& yard) {
     OA_CHECK(yard.on("rc2line"));
     yard.click("1");
     yard.step(1);
-    const Rows details{"history", "status", "mapinfo", "recon"};
+    // The map asked for Altus' numbers when it came back.
+    const Rows details{"status", "history", "status", "mapinfo", "recon"};
     const auto close_page = [&] {
         OA_CHECK(yard.on("byviewprofiledialogue"));
         yard.click("Okay");
@@ -670,6 +686,47 @@ void check_war_room(Yard& yard) {
     OA_CHECK(yard.kept("BYMetaConsole_Purpleize") == "1");
     yard.key('S');
     OA_CHECK(yard.kept("BYMetaConsole_Purpleize") == "0");
+}
+
+/// A new player's map opens on the first land fought over, Geola's Inlet, with
+/// its numbers, though the service is slow to tell who holds what and slower
+/// with the numbers. No other land is shown before it.
+void check_slow_news(Yard& yard) {
+    OA_CHECK(yard.on("bypagemessagedialogue"));
+    yard.click("Ok");
+    (void)yard.sent();
+    enter(yard);
+    OA_CHECK(yard.on("bymetaconsole") && yard.text("TName").empty());
+    OA_CHECK(yard.text("PChat").empty());
+    yard.step(12);
+    OA_CHECK(yard.text("TName") == "Geola's Inlet" && yard.text("PChat") == "0");
+    OA_CHECK(sent_in_order(
+        yard.sent(),
+        {{"command=enter_metagame"},
+         {"command=terr_info_req", "type=overview"},
+         {"command=terr_info_req", "terr_id=2003", "type=status"}}
+    ));
+    yard.step(16);
+    const std::pair<const char*, const char*> labels[] = {
+        {"TName", "Geola's Inlet"},
+        {"PChat", "3"},
+        {"GForm", "1"},
+        {"GProgress", "0"},
+        {"MapN", "Geola"},
+        {"MapT", "Coastal"},
+        {"TimeC", "1d 1h 1m Contested"},
+    };
+    for (const auto& [label, words] : labels)
+        OA_CHECK(yard.text(label) == words);
+
+    // The houses are not finished, and no service has the films.
+    for (const char* button : {"House", "Movie"}) {
+        OA_CHECK(yard.at(button).state == 0);
+        yard.click(button);
+        yard.step(2);
+        OA_CHECK(yard.on("bymetaconsole"));
+    }
+    OA_CHECK(yard.at("House").help.text.text == "Houses (Coming Soon)");
 }
 
 /// A player who was never told of the Crusades is told once, by the first
@@ -729,6 +786,15 @@ int main() {
             "Could not login to the Darien Crusades. Please try back later"
         );
         OA_CHECK(refused.kept("BYLastDarien").empty());
+    }
+    {
+        Yard slow(store, kSlowReplay, 16, folder.c_str());
+        check_slow_news(slow);
+    }
+    {
+        // The land seen last has fallen to a side since: the map goes on to the next.
+        Yard fallen(store, kSlowReplay, 16, folder.c_str(), "", "1", "8194");
+        check_slow_news(fallen);
     }
     {
         Yard newcomer(store, kReplay, 16, folder.c_str());

@@ -1018,6 +1018,7 @@ void check_layers() {
 void check_keys() {
     CrusadesData data;
     data.map.entered = true;
+    data.map.owners_known = true;
     data.painted.width = 412;
     data.painted.height = 262;
     data.painted.pixels.assign(412 * 262, 0xffff);

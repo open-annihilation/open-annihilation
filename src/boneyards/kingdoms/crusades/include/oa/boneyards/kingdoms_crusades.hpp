@@ -153,6 +153,7 @@ struct DarienMap {
     int32_t border_count{};                ///< borders named by the definition
     std::vector<Territory> territories{};  ///< territories, ascending by terr_id
     bool entered{};                        ///< true while the player is in the Crusades
+    bool owners_known{};                   ///< true once the service has told who holds what
     std::string darien_id{};               ///< which war this is, from the entry confirmation
     bool war_over{};                       ///< true once an event ended the war
     bool honor_won{};                      ///< true when Honor won the war that ended
@@ -204,11 +205,19 @@ struct DarienParse {
 /// @return true when first's id is below second's
 [[nodiscard]] bool territory_id_less(const Territory& first, const Territory& second) noexcept;
 
+/// Finds a contested territory, going on from a place in the map and round to
+/// it again: the first with a lively activity (a count above 2, else above 1),
+/// else the first of any.
+///
+/// @param map map searched
+/// @param from index the search begins at, below the number of territories
+/// @return index of the territory, or -1 when no territory is contested
+[[nodiscard]] int contested_territory(const DarienMap& map, int from) noexcept;
+
 /// Chooses the territory the map opens on.
 ///
 /// That is the one the player saw last. When the map holds no such territory
-/// it is the first contested one with a lively activity (a count above 2,
-/// else above 1), else the first contested one, else the first.
+/// it is the contested one found from the first on, else the first.
 ///
 /// @param map map searched
 /// @param last_terr_id territory id the player saw last, or 0

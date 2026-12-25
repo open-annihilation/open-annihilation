@@ -4,9 +4,10 @@
 
 """Cycle the Darien map's markers and watch the selected territory flash.
 
-The view opens on Torcairn. The recorded war gives it to Honor and leaves
-Geola's Inlet contested, active and needed by both sides. The two maps show
-the fires again after the third press, with no trace of the strategic points.
+The view opens on Torcairn, the first contested territory. The recorded war
+gives it to Honor, so the check takes it away again. Geola's Inlet is contested,
+active and needed by both sides. The two maps show the fires again after the
+third press, with no trace of the strategic points.
 """
 
 import argparse
@@ -33,11 +34,15 @@ def war_replay():
     war = (TESTS / "data/territory_answers.replay").read_bytes().split(b"\n")
     rows = console.split(b"\n")
     first = next(i for i, row in enumerate(rows) if b"command=terr_allegiance>" in row)
-    rows[first:first + 2] = [
+    owners, activity, overview = (
         next(row for row in war if command in row)
         for command in (b"command=terr_allegiance>", b"command=terr_activity>",
                         b"command=metagame_overview>")
-    ]
+    )
+    # Torcairn is the first territory. It is contested, and no battle was fought there.
+    owners = owners.replace(b"<S:allegiances=H", b"<S:allegiances=C")
+    activity = activity.replace(b"<S:info=", b"<S:info=\x01A")
+    rows[first:first + 2] = [owners, activity, overview]
     return b"\n".join(rows)
 
 
@@ -122,9 +127,9 @@ def main():
         expect(names, "Ensor Copse caption", 148, 264, 0x8842, 0xFFF6, 0xFFF6)
         check_small_fires(names, 0)
 
-        # HonorMap.png at 252,387 is four columns beyond the selection box.
-        expect(opened, "lit Torcairn", 280, 281, 0xC292, 0xC2B2)
-        expect(look(0, paced=True), "unlit Torcairn", 280, 281, 0xC24C, 0xC26C)
+        # ContestedMap.png at 252,387 is four columns beyond the selection box.
+        expect(opened, "lit Torcairn", 280, 281, 0xC4A7, 0xC4A7)
+        expect(look(0, paced=True), "unlit Torcairn", 280, 281, 0xC461, 0xC461)
     print(f"{NAME}: fires, scales, strategic points and names, fires again, selection and flash")
 
 

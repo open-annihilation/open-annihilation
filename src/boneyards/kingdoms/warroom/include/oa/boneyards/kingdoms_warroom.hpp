@@ -307,10 +307,15 @@ class WarRoomSession {
     /// @param status fetch status
     void on_file_arrived(const char* url, const char* path, int32_t status);
     /// Takes the entry confirmation: tells the player, then asks for the
-    /// overview unless the entry was refused.
+    /// overview and the selected territory's numbers unless the entry was refused.
     ///
     /// @param result what the confirmation says: "1" refuses, "2" warns
     void on_crusades_entry(std::string_view result);
+    /// Tells whether no side holds the selected territory.
+    [[nodiscard]] bool selected_contested() const;
+    /// Asks for the numbers of the territory the map shows. When a side holds
+    /// it, the next contested one is selected first and the map goes there.
+    void show_contested_land();
     /// Asks for the overview of the selected territory.
     ///
     /// @return service result

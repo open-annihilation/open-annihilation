@@ -160,7 +160,8 @@ int main() {
     OA_CHECK(session.selected_territory() == 2);
     pump();
     OA_CHECK(session.status().crusades_anew);
-    for (const char* kind : {"status", "recon", "mapinfo"}) {
+    // The map asked for the territory's status itself when it opened.
+    for (const char* kind : {"recon", "mapinfo"}) {
         OA_CHECK(session.request_territory(8195, kind) == ServiceResult::pending);
         pump();
     }

@@ -43,6 +43,9 @@ constexpr int32_t kScaleBelow = 22;
 /// The menus a territory's press opens, by the number of their lines.
 constexpr std::string_view kMenuScreens[] = {"rc1line", "rc2line", "rc3line"};
 constexpr int32_t kTicked = 4;
+/// The states of a button that is off, and of one that can be pressed.
+constexpr int32_t kDisabled = 0;
+constexpr int32_t kRaised = 2;
 /// The leave box's tick, which has words in its own faces.
 constexpr std::string_view kLeaveTick = "DontShow";
 /// The map's clock: ticks in a second, and the most one frame makes up for.
@@ -168,24 +171,21 @@ struct MetaConsole::State {
     bool show_meta(Widget& panel) {
         bool enabled = false;
         for (const char* button :
-             {"Back",
-              "WarRoom",
-              "News",
-              "Help",
-              "House",
-              "Details",
-              "MetaWarConsole",
-              "Overview",
-              "Movie"})
-            if (Widget* w = panels::find(panel, button); w != nullptr && w->state == 0) {
-                w->state = 2;
+             {"Back", "WarRoom", "News", "Help", "Details", "MetaWarConsole", "Overview"})
+            if (Widget* w = panels::find(panel, button); w != nullptr && w->state == kDisabled) {
+                w->state = kRaised;
                 enabled = true;
             }
         if (enabled)
             return true;
         const auto* t = territory();
         bool differs = false;
-        if (t != nullptr) {
+        // Until it is known who holds what, no land is chosen and the labels are empty.
+        if (t != nullptr && !data->map.owners_known) {
+            for (const char* label :
+                 {"TName", "PChat", "GForm", "GProgress", "MapN", "MapT", "TimeC"})
+                differs |= panels::recaption(panel, label, "");
+        } else if (t != nullptr) {
             differs |= panels::recaption(panel, "TName", t->name);
             differs |= panels::recaption(panel, "PChat", std::to_string(t->players_chatting));
             differs |= panels::recaption(panel, "GForm", std::to_string(t->games_forming));
@@ -216,11 +216,11 @@ struct MetaConsole::State {
 
     /// Makes the map's pictures again when what they show has changed, and
     /// puts the window's frame on the small map; true when it did. The map
-    /// is shown once the Crusades are entered.
+    /// is shown once the Crusades are entered and its owners are known.
     bool show_map(Widget& panel) {
         const auto* t = territory();
-        if (t == nullptr || !data->map.entered || data->painted.pixels.empty() ||
-            data->painted.width <= 0) {
+        if (t == nullptr || !data->map.entered || !data->map.owners_known ||
+            data->painted.pixels.empty() || data->painted.width <= 0) {
             pictures.clear();
             return std::exchange(made, std::nullopt).has_value();
         }
@@ -483,6 +483,15 @@ struct MetaConsole::State {
         }
     }
 
+    /// Turns off the buttons that lead nowhere yet: the houses are not
+    /// finished, and no service has the films of the Darien History.
+    static void prepare_buttons(Widget& panel) {
+        (void)panels::set_face(panel, "Movie", kDisabled);
+        (void)panels::set_face(panel, "House", kDisabled);
+        if (Widget* house = panels::find(panel, "House"); house != nullptr)
+            house->help.text.text = "Houses (Coming Soon)";
+    }
+
     /// Shows the words of the leave box's tick.
     static void prepare_leave(Widget& panel) {
         const Widget* found = panels::find(panel, kLeaveTick);
@@ -585,8 +594,10 @@ void MetaConsole::opened(Widget& panel, const oa::AssetStore& /*files*/) {
         s.prepare_menu(panel);
     else if (s.open && s.view == View::leave)
         State::prepare_leave(panel);
-    else if (s.open && s.view == View::meta)
+    else if (s.open && s.view == View::meta) {
+        State::prepare_buttons(panel);
         (void)s.show_meta(panel);
+    }
 }
 
 bool MetaConsole::refresh(Widget& panel, const oa::AssetStore& /*files*/) {
@@ -649,14 +660,10 @@ void MetaConsole::press(Widget& panel, std::string_view control) {
         // side holds too.
         if (t != nullptr)
             s.show_details(s.selected(), TerritoryPage::contested, s.contested(s.selected()));
-    } else if (control == "Movie")
-        s.tell("The Darien History download is not in this build.");
-    else if (control == "News")
+    } else if (control == "News")
         s.contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::news;
     else if (control == "Help")
         s.contents_wanted = kingdoms_ui_screens_by_nni::ContentsKind::help;
-    else if (control == "House")
-        s.tell("House information is not in this build.");
 }
 
 void MetaConsole::pressed_away(Widget& panel, int32_t x, int32_t y, bool secondary) {

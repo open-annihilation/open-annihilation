@@ -21,6 +21,10 @@ Overview, Details and a held territory's menu each open their page over the map.
 Each page reads the service's answers, and the slider moves it. A battle that is
 forming in the Crusades has its name on its page.
 
+A service that is slow to tell who holds the territories is waited for: the map
+opens on the first one fought over. The buttons of the houses and of the Darien
+History do nothing.
+
 Another run hosts a battle from the Crusades' war room: its own dialogue asks
 for a name, a password and two or four players, and the request holds those,
 the battle's type and the fifth race, whose box The Iron Plague adds ticked.
@@ -74,6 +78,8 @@ REQUEST = re.compile(
 LABEL = click(500, 300)
 OVERVIEW = click(343, 417)
 DETAILS = click(297, 417)
+HOUSE = click(563, 432)
+MOVIE = click(389, 417)
 # A page's Okay, and its slider's lower button.
 OKAY = click(503, 376)
 SCROLL = click(465, 300)
@@ -101,10 +107,10 @@ OTHER_ICON = "member 8483 31 7 3 14 7 1 Kirenna"
 OTHER_SIDE = "member 8483 31 7 3 9 7 2 Kirenna"
 
 
-# The Crusades' requests up to a double click's last: the entry, its overview,
-# the status for each of two presses, and the four of the details. Two single
-# presses ask for a status each and stop at the fifth.
-DETAILS_ASKED = 8
+# The Crusades' requests up to a double click's last: the entry, its overview
+# and status, the status for each of two presses, and the four of the details. Two
+# single presses ask for a status each and stop at the sixth.
+DETAILS_ASKED = 9
 
 
 def tell_news(text):
@@ -184,6 +190,16 @@ def check_pages(command, extra, enter):
           ordered=["Multiplayer screen bymetawarconsole",
                    "Multiplayer screen bybattleformingdialogue",
                    "Multiplayer screen bymetawarconsole"])
+
+
+def check_slow(command, replay, enter):
+    """The map opens on the land fought over, and two buttons do nothing."""
+    check(command, NAME, [*enter, *WAIT, *WAIT, *WAIT, HOUSE, None, MOVIE, None, DETAILS, *WAIT],
+          None, extra=["--boneyards-replay", str(replay)], timeout=90,
+          # Geola's Inlet: the two territories before it are held.
+          ordered=["Multiplayer screen bymetaconsole", opened("TAK_reconhistory") + "8195.",
+                   "Multiplayer screen byviewprofiledialogue"],
+          without=["Multiplayer screen ok"])
 
 
 def check_host(command, extra, enter):
@@ -375,6 +391,7 @@ def main():
         sys.exit(f"{NAME}: the page is drawn over the map beside it")
     if seen["details"][7] == seen["passage"][7]:
         sys.exit(f"{NAME}: the page does not draw the territory's map")
+    check_slow(command, Path(args.replay).with_name("kingdoms_meta_slow.replay"), enter)
     check_pages(command, extra, enter)
     check_host(command, extra, enter)
     print(f"{NAME}: ok")

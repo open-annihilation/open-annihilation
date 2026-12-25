@@ -337,9 +337,26 @@ ServiceResult WarRoomSession::enter_crusades(const CrusadesVisit& last) {
     status_.crusades_anew = false;
     selected_territory_ = kingdoms_crusades::opening_territory(territories_.map, last.terr_id);
     crusades_asked_ = true;
-    if (territories_.map.entered)
-        return request_overview();
-    return service_.enter_metagame(service_.user);
+    if (!territories_.map.entered)
+        return service_.enter_metagame(service_.user);
+    show_contested_land();
+    return request_overview();
+}
+
+bool WarRoomSession::selected_contested() const {
+    return territories_.map.territories[static_cast<std::size_t>(selected_territory_)].owner ==
+           kingdoms_crusades::Owner::contested;
+}
+
+void WarRoomSession::show_contested_land() {
+    if (!selected_contested())
+        if (const int found =
+                kingdoms_crusades::contested_territory(territories_.map, selected_territory_);
+            found >= 0) {
+            selected_territory_ = found;
+            meta_.show_again();
+        }
+    (void)select_territory(selected_territory_);
 }
 
 ServiceResult WarRoomSession::leave_crusades() {
@@ -373,6 +390,7 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
     if (answer == nullptr || !status_.territories_loaded)
         return;
     const bool war_was_over = territories_.map.war_over;
+    const bool owners_were_known = territories_.map.owners_known;
     kingdoms_crusades::apply_answer(&territories_, *answer);
     profiles_.add_page_fields(kingdoms_ui_screens_by_misc::answer_fields(territories_, *answer));
     if (!war_was_over)
@@ -384,6 +402,11 @@ void WarRoomSession::on_territory_answer(const oa::boneyards::TerritoryAnswer* a
             result = field.value;
     if (answer->command == "metagame_enter_conf" && !territories_.map.territories.empty())
         on_crusades_entry(result);
+    else if (
+        answer->command == "terr_allegiance" && crusades_asked_ && !crusades_war_ &&
+        territories_.map.entered && (!owners_were_known || !selected_contested())
+    )
+        show_contested_land();
     else if (answer->command == "metagame_leave_conf" && result == "1")
         status_.crusades_notice = "Could not logout of metagame. Please try again later";
     if (in_meta_ && answer->command == "metagame_enter_conf")
@@ -419,6 +442,9 @@ void WarRoomSession::on_crusades_entry(std::string_view result) {
     // The war entered is remembered for the next visit's comparison.
     if (!darien.empty())
         (void)store_boneyards_value(kLastDarienName, darien);
+    // On the first visit the owners come after the entry, and the land is chosen then.
+    if (territories_.map.owners_known)
+        show_contested_land();
     (void)request_overview();
 }
 
@@ -453,6 +479,7 @@ void WarRoomSession::pump(uint32_t clock_ms) {
     const bool crusades_pressed = status_.open && (console_.takes_crusades() || map_pressed);
     if (crusades_pressed && in_meta_) {
         crusades_war_ = false;
+        show_contested_land();
         meta_.show_again();
     } else if (crusades_pressed) {
         kingdoms_ui_screens_by_meta::MetaActions actions{};

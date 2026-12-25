@@ -1020,6 +1020,11 @@ void check_territory_replay() {
         OA_CHECK(painted.pixels[3 * 6 + 5] == 0xfc00); // Right Land still contested red
     }
 
+    // The territory the map opens on has its numbers without a press.
+    OA_CHECK(session.selected_territory() == 1);
+    OA_CHECK(asks_for(crusades_records().back(), "2008", "status"));
+    OA_CHECK(territories[1].games_forming == 2 && territories[1].players_chatting == 7);
+
     // Selecting a territory asks for its status; a long text arrives whole.
     OA_CHECK(session.select_territory(2) == ServiceResult::failed);
     OA_CHECK(session.select_territory(-1) == ServiceResult::failed);
@@ -1049,10 +1054,12 @@ void check_territory_replay() {
     OA_CHECK(territories[0].honor_races == "Aramon" && territories[0].terror_races == "Zhon");
     OA_CHECK(territories[0].description == "Left briefing.");
 
-    // Already entered: a further visit asks for the overview at once.
+    // Already entered: a further visit asks for the overview at once. The land
+    // seen last is Honor's now, so the map opens on the one fought over.
     OA_CHECK(session.enter_crusades({8199, "second"}) == ServiceResult::pending);
     pump_frames(session);
-    OA_CHECK(asks_for(crusades_records().back(), "2007", "overview"));
+    OA_CHECK(session.selected_territory() == 1);
+    OA_CHECK(asks_for(crusades_records().back(), "2008", "overview"));
 
     // The first confirmation says the leave did not succeed, the second that
     // it did.
@@ -1135,8 +1142,8 @@ void check_territory_page() {
     };
     const auto before = page();
     pump_frames(session);
-    // A held territory has no reconnaissance to ask for.
-    OA_CHECK(crusades_records().size() == asked + 3);
+    // A contested territory's reconnaissance is asked for too.
+    OA_CHECK(crusades_records().size() == asked + 4);
     OA_CHECK(session.dialogue().refresh(panel, files));
     OA_CHECK(page() != before);
     session.dialogue().press(panel, "Okay");

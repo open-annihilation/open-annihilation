@@ -24,11 +24,14 @@ then {[Rover<S:command=terr_activity><S:info=Ra>]}
 then {[Rover<S:command=terr_crests><U:start_id=0><S:crests=0123456712345670>]}
 then {[Rover<S:command=meta_event><S:type=TC><U:terr_id=2008><S:top_name=Sir Robin><I:top_alleg=2>]}
 crusades_reply {[Rover<S:command=metagame_overview><S:req_honor=2008><S:req_terror=2007 2008>]}
+crusades_reply {[Rover<S:command=terr_status><U:terr_id=2008><U:games_form=2><U:players_chat=7>]}
 crusades_reply {[Rover<S:command=terr_status><U:terr_id=2007><U:games_form=1><U:players_chat=3><U:time_cont=5dd><S:map_name=MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM><S:map_type=Coastal>]}
 crusades_reply {[Rover<S:command=terr_recon><U:terr_id=2007><S:hhouse1_name=House Lern><U:influence=9><S:momentum=HHT>]}
 crusades_reply {[Rover<S:command=terr_hist><U:terr_id=2007><I:house1_alleg=1><S:house1_name=House Lern><U:house1_crest=4d><U:conq_cnt=4>]}
 crusades_reply {[Rover<S:command=metagame_mapinfo><U:terr_id=2007><U:map_revealed=1><S:map_name=Geola><S:map_races_allowed=HATZ>]}
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_overview><S:req_honor=2007>]}
 crusades_reply {[Rover<S:command=metagame_leave_conf><I:result=1>]}
+crusades_reply {[Rover<S:command=terr_status>]}
 crusades_reply {[Rover<S:command=metagame_overview><S:req_honor=2007>]}
 crusades_reply {[Rover<S:command=metagame_leave_conf><I:result=0>]}

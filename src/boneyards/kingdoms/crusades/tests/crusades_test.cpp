@@ -916,6 +916,35 @@ void check_answers() {
     OA_CHECK(!apply_answer(&data, {"no_such_command", {}}));
 }
 
+/// The contested territory the search finds, on six territories; the recorded
+/// routine chooses none where the search finds none.
+void check_contested_territory() {
+    OA_CHECK(contested_territory(DarienMap{}, 0) == -1);
+    for (const ContestedLandCase& recorded : contested_land_cases) {
+        const std::pair<uint32_t, uint8_t> lands[] = {
+            {recorded.lands_owner0, recorded.lands_battles0},
+            {recorded.lands_owner1, recorded.lands_battles1},
+            {recorded.lands_owner2, recorded.lands_battles2},
+            {recorded.lands_owner3, recorded.lands_battles3},
+            {recorded.lands_owner4, recorded.lands_battles4},
+            {recorded.lands_owner5, recorded.lands_battles5},
+        };
+        DarienMap map{};
+        for (const auto& [owner, battles] : lands) {
+            Territory& territory = map.territories.emplace_back();
+            territory.owner = static_cast<Owner>(owner);
+            territory.activity_count = battles;
+        }
+        const int64_t chosen = recorded.call_count == 0
+                                   ? -1
+                                   : contested_land_calls[recorded.first_call].arguments[0].offset;
+        const int found = contested_territory(map, static_cast<int>(recorded.from));
+        if (found != chosen)
+            std::fprintf(stderr, "%s: %d\n", recorded.name, found);
+        OA_CHECK(found == chosen);
+    }
+}
+
 void check_opening_territory() {
     DarienMap map{};
     OA_CHECK(opening_territory(map, 7) == 0);
@@ -1098,6 +1127,7 @@ int main() {
     check_crest_layer();
     check_painted_crests();
     check_answers();
+    check_contested_territory();
     check_opening_territory();
     check_scratch_install();
     return oa::test::check_exit_status();

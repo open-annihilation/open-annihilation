@@ -683,7 +683,10 @@ bool apply_owner_letters(DarienMap* map, std::string_view letters) {
 /// The owner letters: new owners repaint the map.
 bool apply_allegiance(CrusadesData* data, const TerritoryAnswer& answer) {
     const std::string* letters = answer_text(answer, "allegiances");
-    if (letters != nullptr && apply_owner_letters(&data->map, *letters))
+    if (letters == nullptr)
+        return true;
+    data->map.owners_known = true;
+    if (apply_owner_letters(&data->map, *letters))
         data->painted = paint_territory_map(data->map, data->pictures);
     return true;
 }
@@ -764,18 +767,22 @@ bool territory_id_less(const Territory& first, const Territory& second) noexcept
     return static_cast<uint32_t>(first.terr_id) < static_cast<uint32_t>(second.terr_id);
 }
 
+int contested_territory(const DarienMap& map, int from) noexcept {
+    const int count = static_cast<int>(map.territories.size());
+    for (const int32_t above : {2, 1, -1})
+        for (int step = 0; step < count; ++step) {
+            const int index = (from + step) % count;
+            const Territory& territory = map.territories[static_cast<std::size_t>(index)];
+            if (territory.owner == Owner::contested && territory.activity_count > above)
+                return index;
+        }
+    return -1;
+}
+
 int opening_territory(const DarienMap& map, int32_t last_terr_id) noexcept {
     if (const int last = find_territory(map, last_terr_id); last >= 0)
         return last;
-    for (const int32_t above : {2, 1, -1}) {
-        int index = 0;
-        for (const Territory& territory : map.territories) {
-            if (territory.owner == Owner::contested && territory.activity_count > above)
-                return index;
-            ++index;
-        }
-    }
-    return 0;
+    return std::max(contested_territory(map, 0), 0);
 }
 
 uint16_t picture_colour16(uint8_t red, uint8_t green, uint8_t blue) noexcept {
