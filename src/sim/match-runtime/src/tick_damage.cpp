@@ -444,6 +444,16 @@ void Match::spawn_corpse(sim::unit_spawn::Slot& slot, uint8_t wreck_level, bool 
         }
         smoke = false;
     }
+    // units.airborne-wrecks-fall: a wreck model at rest above dry ground
+    // starts down, and gravity takes it from there.
+    if (rules().units.airborne_wrecks_fall.enabled && placed != nullptr) {
+        auto& model = placed->model;
+        const bool resting =
+            model.velocity.x == 0 && model.velocity.y == 0 && model.velocity.z == 0;
+        if (resting && ground > static_cast<int32_t>(static_cast<uint8_t>(world.game.sea_level)) &&
+            int64_t{ground} * 0x10000 < model.position.y)
+            model.velocity.y = -1;
+    }
     // unit_died has already fired, and the dead unit's record still holds
     // its position. A placement that returns no feature leaves no wreck.
     if (placed != nullptr)

@@ -162,6 +162,14 @@
 	it=Un rilascio;
 	}
 
+[Airborne Wrecks Fall]
+	{
+	de=Wracks in der Luft fallen;
+	fr=Les épaves en l'air tombent;
+	es=Los restos en el aire caen;
+	it=I relitti in volo cadono;
+	}
+
 [Alliance]
 	{
 	de=Bündnis;

@@ -687,6 +687,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 
 | Hack | Id | What it does | Scope | Status |
 | --- | --- | --- | --- | --- |
+| [Airborne Wrecks Fall](standard-hacks/units.airborne-wrecks-fall.md) | `units.airborne-wrecks-fall` | The wreck of a unit that dies in the air falls to the ground. | sim | implemented |
 | [Build Rotation](standard-hacks/units.build-rotation.md) | `units.build-rotation` | Buildings may be placed facing any of four directions when their definition allows it. | sim | implemented |
 | [Cloak After Build](standard-hacks/units.init-cloaked-after-build.md) | `units.init-cloaked-after-build` | An unfinished unit neither cloaks nor pays for its cloak. | sim | implemented |
 | [Ignore Unit 0 Deaths](standard-hacks/units.ignore-null-death-record.md) | `units.ignore-null-death-record` | A unit death record for unit 0 is ignored. | sim | implemented |

@@ -230,6 +230,8 @@ SENTENCES = {
         "Buildings may be placed facing any of four directions when their definition allows it.",
     "units.init-cloaked-after-build":
         "An unfinished unit neither cloaks nor pays for its cloak.",
+    "units.airborne-wrecks-fall":
+        "The wreck of a unit that dies in the air falls to the ground.",
     "console.ai-control-cheat-group":
         "The +AI and +Control commands join the cheat commands, so they work in multiplayer games with cheats on.",
     "console.lostype-cheat-group":

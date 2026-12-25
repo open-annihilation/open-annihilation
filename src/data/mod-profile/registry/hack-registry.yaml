@@ -1236,6 +1236,15 @@ entries:
     ownership: owner-only
     scope: sim
     params: {}
+  units.airborne-wrecks-fall:
+    kind: hack
+    title: Airborne Wrecks Fall
+    implemented: true
+    area: units
+    summary: "The wreck model of a unit that dies above ground higher than the sea falls to it; in 3.1c it stays in the air where the unit died."
+    ownership: all-machines
+    scope: sim
+    params: {}
   console.ai-control-cheat-group:
     kind: hack
     title: AI and Control Cheats

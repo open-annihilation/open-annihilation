@@ -62,6 +62,7 @@ inline constexpr std::string_view interface_words[] = {
     "Active",
     "After restoring this {device} from a backup, add the game files again.",
     "After zoom",
+    "Airborne Wrecks Fall",
     "Aircraft",
     "Alliance Menu Everywhere",
     "Allied Line of Sight",

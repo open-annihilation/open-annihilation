@@ -1021,6 +1021,14 @@ struct UnitsInitCloakedAfterBuild {
     bool operator==(const UnitsInitCloakedAfterBuild&) const = default;
 };
 
+/// units.airborne-wrecks-fall: The wreck model of a unit that dies above ground higher than the sea
+/// falls to it; in 3.1c it stays in the air where the unit died.
+struct UnitsAirborneWrecksFall {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UnitsAirborneWrecksFall&) const = default;
+};
+
 /// The rules of every hack in area units.
 struct UnitsRules {
     UnitsIdReuseDelay id_reuse_delay{};
@@ -1031,6 +1039,7 @@ struct UnitsRules {
     UnitsMobileUnitYardmap mobile_unit_yardmap{};
     UnitsBuildRotation build_rotation{};
     UnitsInitCloakedAfterBuild init_cloaked_after_build{};
+    UnitsAirborneWrecksFall airborne_wrecks_fall{};
     /// Compares every field.
     bool operator==(const UnitsRules&) const = default;
 };

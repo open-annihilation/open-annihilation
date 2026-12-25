@@ -303,6 +303,38 @@ void patrol_shares_are_each_players() {
     std::cout << "patrol shares are each player's passed\n";
 }
 
+/// The wreck model of a unit that dies in the air over land stays there in
+/// 3.1c and comes down under the rule.
+void airborne_wrecks_fall() {
+    for (const bool rule : {false, true}) {
+        FeatureDef corpse{};
+        corpse.footprint_x = corpse.footprint_z = 1;
+        corpse.dead_feature = 0xffff;
+        Options options;
+        options.high_ground_from = 0;
+        options.features = {corpse};
+        options.rules.units.airborne_wrecks_fall.enabled = rule;
+        Fixture f(options);
+        auto& unit = f.spawn(0, 64, 64);
+        f.run(1);
+        auto& world = f.match->state();
+        oa::world_unit_def_of(&world, &unit.record)->corpse = 0;
+        fly_to(f, unit, 64, 200, 64);
+        f.match->teardown_dead_unit(unit, {runtime::DeathKind::weapon, 0, 1});
+        const auto* wreck = sim::feature_runtime::feature_record(
+            world, oa::world_plot(&world, unit.record.cell_x, unit.record.cell_z)->feature_record
+        );
+        CHECK(wreck != nullptr);
+        if (wreck == nullptr)
+            continue;
+        CHECK(wreck->model.position.y == fx(200));
+        CHECK(wreck->model.velocity.y == (rule ? -1 : 0));
+        f.run(30);
+        CHECK((wreck->model.position.y < fx(200)) == rule);
+    }
+    std::cout << "airborne wrecks fall passed\n";
+}
+
 } // namespace
 
 int main() {
@@ -314,6 +346,7 @@ int main() {
         a_blast_reaches_stacked_aircraft();
         the_shot_pool_takes_the_rules_size();
         patrol_shares_are_each_players();
+        airborne_wrecks_fall();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;
