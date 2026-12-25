@@ -149,30 +149,6 @@ constexpr std::array<std::string_view, core_prime_filter_total> core_filter_word
     "latest", "longest", "downloads", "planet", "mine"
 };
 
-/// Returns the tags a row or the details show.
-///
-/// A mutator's come from its facts. Any other kind uses its listing's tags.
-///
-/// @param entry the entry
-/// @return the tags, or null when it has none
-const std::vector<std::string>* shown_tags(const Entry& entry) {
-    if (entry.id.kind == Kind::mutator)
-        return mutator_tag_list(entry);
-    if (entry.id.kind == Kind::brain) {
-        if (const BrainFacts* facts = brain_facts(entry))
-            return &facts->tags;
-        return nullptr;
-    }
-    if (entry.id.kind == Kind::key_layout) {
-        if (const KeyLayoutFacts* facts = key_facts(entry))
-            return &facts->tags;
-        return nullptr;
-    }
-    if (entry.listing != nullptr)
-        return &entry.listing->tags;
-    return nullptr;
-}
-
 /// Returns the words a tag shows in one place.
 ///
 /// A mutator's chips and detail pills, and the Mutators tab's filter pills,
@@ -676,21 +652,9 @@ void add_label(
     group.push_back(std::move(label));
 }
 
-/// Adds a control to Tab's order when it takes the focus. One clipped
-/// wholly out of its scroll area does not: the arrows cannot reach it,
-/// and it joins the order once a scroll brings it into view.
-///
-/// @param[in,out] building the layout
-/// @param[in,out] control the control; its focus is cleared when none shows
-void tab_stop(Building& building, kit::Control& control) {
-    // A tab scrolled off the strip stays in Tab's order. Its clip hides the
-    // press; the arrows still move to it, and the strip follows.
-    if (control.kind != kit::ControlKind::tab && control.clip.width > 0 &&
-        control.clip.height > 0) {
-        const kit::Rect shown = kit::intersect(control.rect, control.clip);
-        if (shown.width <= 0 || shown.height <= 0)
-            control.focusable = false;
-    }
+/// Keeps scrolled controls in the order. Their clip limits pointer hits,
+/// and the pane follows when the keyboard reaches them.
+void tab_stop(Building& building, const kit::Control& control) {
     if (control.enabled && control.focusable)
         building.order.push_back(control.id);
 }
@@ -1642,7 +1606,7 @@ kit::ListRowLook row_look(
             const std::string own =
                 own_changes_line(facts != nullptr ? facts->own_changes : 0, library.text);
             std::vector<std::string> tag_words;
-            if (const std::vector<std::string>* tags = shown_tags(entry)) {
+            if (const std::vector<std::string>* tags = tags_of(entry)) {
                 tag_words.reserve(tags->size());
                 for (const std::string& tag : *tags)
                     tag_words.emplace_back(tag_caption(library, tag, true));
@@ -1752,7 +1716,7 @@ kit::ListRowLook row_look(
         if (!own.empty())
             kept.push_back(state_chip(std::move(own)));
         std::vector<kit::ChipLook> labels;
-        if (const std::vector<std::string>* tags = shown_tags(entry)) {
+        if (const std::vector<std::string>* tags = tags_of(entry)) {
             labels.reserve(tags->size());
             for (const std::string& tag : *tags)
                 labels.push_back(tag_chip(std::string(tag_caption(library, tag, true))));
@@ -1761,7 +1725,7 @@ kit::ListRowLook row_look(
         look.tags = std::move(kept);
     } else if (form == RowForm::large) {
         std::vector<kit::ChipLook> labels;
-        if (const std::vector<std::string>* tags = shown_tags(entry)) {
+        if (const std::vector<std::string>* tags = tags_of(entry)) {
             for (const std::string& tag : *tags)
                 labels.push_back(
                     tag_chip(std::string(tag_caption(library, tag, entry.id.kind == Kind::mutator)))
@@ -4270,7 +4234,7 @@ int32_t add_detail_tags(
     const kit::Rect& clip,
     int32_t scroll_group
 ) {
-    const std::vector<std::string>* tags = shown_tags(entry);
+    const std::vector<std::string>* tags = tags_of(entry);
     if (tags == nullptr || tags->empty() || width <= 0)
         return top;
     const kit::Metrics& metrics = *building.metrics;
@@ -6352,8 +6316,20 @@ void add_visible_map_rows(
     }
     const bool pane_is_clip = clip.x == pane.x && clip.y == pane.y && clip.width == pane.width &&
                               clip.height == pane.height;
+    kit::ScrollArea scroll;
+    scroll.view = clip;
+    scroll.offset = offset;
+    scroll.limit = kit::ScrollArea::limit_for(pane.y - clip.y + grid.height, clip.height);
     for (const MapRowGeom& row : grid.rows) {
         const int32_t placed = content_top + row.top;
+        const int32_t reveal = scroll.offset_showing(pane.y + row.top, row.height, false);
+        for (std::size_t place = 0; place < row.count; ++place) {
+            const auto index = shown[row.begin + place];
+            if (index < controls::most_active_maps)
+                building.state->map_stops.push_back(
+                    {controls::first_active_from + static_cast<kit::ControlId>(index), reveal}
+                );
+        }
         if (placed >= clip.y + clip.height || placed + row.height <= clip.y)
             continue;
         // On the scrolling page a row is drawn whole or not at all, so a line
@@ -6872,6 +6848,7 @@ void add_active(Building& building, const kit::Rect& area) {
     const Library& library = *building.library;
     const kit::Metrics& metrics = *building.metrics;
     const ActiveSetup setup = active_setup(library);
+    building.state->map_stops.clear();
     const std::string query = maps_query_folded(*building.state);
     std::vector<std::size_t> matching;
     matching.reserve(setup.maps.size());
@@ -6904,6 +6881,7 @@ void add_active(Building& building, const kit::Rect& area) {
         const int32_t limit = kit::ScrollArea::limit_for(content_height, area.height);
         const int32_t offset = std::clamp(building.state->maps_scroll, int32_t{0}, limit);
         const kit::Rect placed{area.x, area.y - offset, content_width, area.height};
+        const auto first_tile = building.detail.size();
         static_cast<void>(place_fixed_identity(building, setup, placed, area));
         const int32_t heading_top = identity_bottom - offset;
         add_maps_heading_row(
@@ -6916,6 +6894,8 @@ void add_active(Building& building, const kit::Rect& area) {
             matching.size(),
             setup.maps.size()
         );
+        for (auto index = first_tile; index < building.detail.size(); ++index)
+            building.detail[index].group = controls::maps_group;
         const int32_t rows_top = heading_top + heading_span;
         if (matching.empty()) {
             const std::string_view note =
@@ -6929,9 +6909,9 @@ void add_active(Building& building, const kit::Rect& area) {
             );
         } else {
             const kit::Rect rows{
-                area.x, rows_top, content_width, std::max(grid.height, int32_t{0})
+                area.x, rows_top + offset, content_width, std::max(grid.height, int32_t{0})
             };
-            add_visible_map_rows(building, setup, matching, grid, rows, 0, area);
+            add_visible_map_rows(building, setup, matching, grid, rows, offset, area);
         }
         if (limit > 0) {
             add_extent_edge(building.list, area, area.y - offset);
@@ -10289,15 +10269,22 @@ void add_base_chooser(Building& building, const Window& window) {
                         : static_cast<int32_t>(problem.size()) * metrics.small_line + window.gap;
     const int32_t row_gap = window.gap;
     int32_t rows_height = 0;
+    constexpr int32_t inset = 8;
+    constexpr int32_t radio_size = 12;
+    constexpr int32_t badge = 36;
+    constexpr int32_t text_inset = 3 * inset + radio_size + badge;
+    const int32_t text_w = std::max(inner_width - text_inset - inset, int32_t{1});
+    std::vector<std::vector<std::string>> details;
     std::vector<int32_t> row_heights;
-    row_heights.reserve(chooser.rows.size());
     for (const BaseGameRow& row : chooser.rows) {
-        int32_t height = metrics.regular_line + metrics.small_line + window.gap;
+        auto& lines = details.emplace_back();
         if (!row.detail.empty())
-            height += metrics.small_line;
+            lines = wrapped(building, kit::FontRole::small, row.detail, text_w, 0);
+        int32_t height = 2 * inset + metrics.regular_line +
+                         static_cast<int32_t>(lines.size()) * metrics.small_line;
         if (!row.expansions.empty())
             height += kit::pill_height() + window.gap;
-        height = std::max(height, int32_t{52});
+        height = std::max(height, badge + 2 * inset);
         row_heights.push_back(height);
         rows_height += height;
     }
@@ -10340,7 +10327,6 @@ void add_base_chooser(Building& building, const Window& window) {
         cursor += metrics.small_line;
     }
     cursor += row_gap;
-    const int32_t badge = 36;
     for (std::size_t index = 0; index < chooser.rows.size() && index < row_heights.size();
          ++index) {
         const BaseGameRow& row = chooser.rows[index];
@@ -10360,6 +10346,10 @@ void add_base_chooser(Building& building, const Window& window) {
             kit::Control& control = building.overlay.back();
             control.focusable = true;
             control.enabled = true;
+            control.kind = kit::ControlKind::list_item;
+            control.text = row.name;
+            control.description = row.detail;
+            control.checked = row.marked;
             building.chooser_order.push_back(control.id);
         }
         if (row.marked)
@@ -10367,14 +10357,14 @@ void add_base_chooser(Building& building, const Window& window) {
         else
             add_item(building.list, kit::Role::outline, rect, {}).colour =
                 kit::colour::control_border;
-        const kit::Rect radio{rect.x + 8, rect.y + 10, 12, 12};
+        const kit::Rect radio{rect.x + inset, rect.y + 10, radio_size, radio_size};
         add_item(building.list, kit::Role::outline, radio, {}).colour =
             row.marked ? kit::colour::accent : kit::colour::switch_idle;
         if (row.marked) {
             const kit::Rect dot{radio.x + 3, radio.y + 3, 6, 6};
             add_item(building.list, kit::Role::fill, dot, {}).colour = kit::colour::accent;
         }
-        const kit::Rect badge_rect{radio.x + radio.width + 8, rect.y + 8, badge, badge};
+        const kit::Rect badge_rect{radio.x + radio.width + inset, rect.y + inset, badge, badge};
         oa::ui::frontend_renderer::RgbaPicture picture = picture_of(row.badge);
         if (base_picture(*building.library, picture))
             picture = fitted_base_picture(building, picture, badge_rect);
@@ -10396,8 +10386,7 @@ void add_base_chooser(Building& building, const Window& window) {
                 {}
             );
         }
-        const int32_t text_x = badge_rect.x + badge + 8;
-        const int32_t text_w = std::max(rect.x + rect.width - text_x - 8, int32_t{1});
+        const int32_t text_x = rect.x + text_inset;
         add_text(
             building,
             kit::FontRole::regular,
@@ -10436,11 +10425,11 @@ void add_base_chooser(Building& building, const Window& window) {
             {}
         );
         int32_t line_y = rect.y + 6 + metrics.regular_line;
-        if (!row.detail.empty()) {
+        for (const std::string& line : details[index]) {
             add_text(
                 building,
                 kit::FontRole::small,
-                row.detail,
+                line,
                 {text_x, line_y, text_w, metrics.small_line},
                 kit::Align::left,
                 kit::colour::hint,
@@ -12836,7 +12825,8 @@ void add_share(Building& building, const Window& window) {
 kit::DisplayList finish(Building& building, const Window& window) {
     add_item(building.list, kit::Role::bevel, {0, 0, window.width, window.height}, {}).colour =
         kit::colour::edge_light;
-    const bool question_open = building.library->key_use.open || building.library->sign_in.open ||
+    const bool question_open = building.library->chooser.open || building.library->key_use.open ||
+                               building.library->sign_in.open ||
                                building.library->share_question.open;
     if (!question_open)
         add_focus_ring(building);
@@ -12875,6 +12865,8 @@ kit::DisplayList finish(Building& building, const Window& window) {
         question = &building.share_order;
     else if (building.library->key_use.open)
         question = &building.question_order;
+    else if (building.library->chooser.open)
+        question = &building.chooser_order;
     if (question != nullptr) {
         list.tab_order = std::move(*question);
         // The question is modal. Tab and the arrows stay inside it, so a
@@ -12885,11 +12877,20 @@ kit::DisplayList finish(Building& building, const Window& window) {
         for (kit::Control& control : list.controls)
             if (in_dialog.count(control.id) == 0)
                 control.focusable = false;
-    } else if (building.library->chooser.open)
-        list.tab_order = std::move(building.chooser_order);
-    else
+    } else
         group_library_stops(building, list);
     return list;
+}
+
+/// Reserves the extra rows of a wrapped footer before measuring its scrolling card.
+void fit_footer(Window& window, const kit::Metrics& metrics, int32_t height) {
+    if (height <= window.button_height)
+        return;
+    const int32_t extra = height - window.button_height;
+    window.footer_height += extra;
+    window.footer_rule -= extra;
+    window.footer_top = window.footer_rule + 1;
+    window.button_top = window.footer_top + metrics.space;
 }
 
 /// Lays out Compact's page of the selected replay: its map in the header;
@@ -12920,13 +12921,8 @@ kit::DisplayList replay_page_layout(
     const int32_t buttons_width = std::max(back_left - metrics.label_gap - window.left, int32_t{0});
     const ActionPlan actions =
         plan_actions(building, fitted_replay_actions(building, buttons_width), buttons_width);
-    if (frame.size_class == kit::SizeClass::compact && actions.height > window.button_height) {
-        const int32_t extra = actions.height - window.button_height;
-        window.footer_height += extra;
-        window.footer_rule -= extra;
-        window.footer_top = window.footer_rule + 1;
-        window.button_top = window.footer_top + metrics.space;
-    }
+    if (frame.size_class == kit::SizeClass::compact)
+        fit_footer(window, metrics, actions.height);
     const int32_t buttons_height = std::max(actions.height, window.button_height);
     add_library_header(building, window, replay_title(row), {}, replay_time_text(row.minute));
     const int32_t body_top = window.body_top + window.gap;
@@ -13321,7 +13317,7 @@ kit::DisplayList details_page_layout(
     const kit::Fonts& fonts
 ) {
     Building building = start(library, state, frame, fonts);
-    const Window window = window_of(frame);
+    Window window = window_of(frame);
     const kit::Metrics& metrics = *building.metrics;
     const Entry* entry = selected_entry(library);
     if (entry == nullptr) {
@@ -13347,6 +13343,35 @@ kit::DisplayList details_page_layout(
             building, window, entry_name(*entry), {}, entry_version(library, *entry)
         );
     }
+
+    // Keep Back clear even when More needs the width of a long menu item.
+    const auto back_caption = action_text(Action::back, library.text);
+    const int32_t back_width = button_width(building, back_caption);
+    const int32_t gap = button_spacing(metrics);
+    const int32_t room = std::max(window.right - back_width - gap - window.left, int32_t{0});
+    auto actions = entry_actions(library, *entry);
+    const auto caption = shown(library.text, words::more_menu);
+    std::vector<controls::MenuItem> items;
+    if (actions.size() > compact_action_buttons) {
+        actions.resize(compact_action_buttons);
+        items = controls::menu_items(library, MenuKind::more);
+    }
+    const ActionPlan plan = plan_actions(building, actions, room);
+    kit::Rect more{};
+    if (!items.empty()) {
+        const auto& last = plan.buttons.back();
+        more = {
+            last.x + last.width + gap,
+            last.y,
+            std::min(room, drop_down_width(building, caption, items)),
+            window.button_height
+        };
+        if (more.x + more.width > room) {
+            more.x = 0;
+            more.y = plan.height + metrics.space;
+        }
+    }
+    fit_footer(window, metrics, std::max(plan.height, more.y + more.height));
 
     // The body scrolls in a card between the header and the footer. The
     // footer's actions stay outside the card.
@@ -13480,15 +13505,13 @@ kit::DisplayList details_page_layout(
     // The footer: the first three actions, MORE ▾ with the rest, and BACK.
     // BACK does what the old breadcrumb did: the list, with its place kept.
     add_footer_band(building, window);
-    const std::vector<ActionButton> actions = entry_actions(library, *entry);
-    int32_t left = window.left;
-    for (std::size_t index = 0; index < actions.size() && index < compact_action_buttons; ++index) {
+    for (std::size_t index = 0; index < actions.size(); ++index) {
         const ActionButton& action = actions[index];
-        const int32_t width_points = button_width(building, action.text);
+        const auto& rect = plan.buttons[index];
         add_button(
             building,
             building.footer,
-            {left, window.button_top, width_points, window.button_height},
+            {window.left + rect.x, window.button_top + rect.y, rect.width, rect.height},
             action.text,
             index == 0 && action.action != Action::uninstall,
             action.enabled,
@@ -13497,16 +13520,14 @@ kit::DisplayList details_page_layout(
             {},
             -1
         );
-        left += width_points + button_spacing(metrics);
     }
-    if (actions.size() > compact_action_buttons) {
-        std::vector<controls::MenuItem> items = controls::menu_items(library, MenuKind::more);
-        const std::string_view caption = shown(library.text, words::more_menu);
-        const int32_t width_points = drop_down_width(building, caption, items);
+    if (!items.empty()) {
+        more.x += window.left;
+        more.y += window.button_top;
         add_drop_down(
             building,
             building.footer,
-            {left, window.button_top, width_points, window.button_height},
+            more,
             MenuKind::more,
             caption,
             std::move(items),
@@ -13514,8 +13535,6 @@ kit::DisplayList details_page_layout(
             named("action")
         );
     }
-    const std::string_view back_caption = action_text(Action::back, library.text);
-    const int32_t back_width = button_width(building, back_caption);
     add_button(
         building,
         building.footer,

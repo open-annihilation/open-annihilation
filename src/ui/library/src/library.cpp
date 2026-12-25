@@ -1885,16 +1885,6 @@ std::string_view entry_summary(const Entry& entry) {
     return {};
 }
 
-namespace {
-
-/// Returns the tags an entry shows.
-///
-/// A mutator's come from its facts, the listing's before the installed
-/// copy's, and never from the listing's own tag list as well. Any other
-/// kind uses the listing's tags.
-///
-/// @param entry the entry
-/// @return the tags, or null when it has none to show
 const std::vector<std::string>* tags_of(const Entry& entry) {
     if (entry.id.kind == Kind::mutator)
         return mutator_tag_list(entry);
@@ -1912,8 +1902,6 @@ const std::vector<std::string>* tags_of(const Entry& entry) {
         return &entry.listing->tags;
     return nullptr;
 }
-
-} // namespace
 
 namespace {
 

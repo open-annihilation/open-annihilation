@@ -1156,6 +1156,11 @@ class OaLayer {
     /// @return true when a screen took it
     bool take_pad_action(oa::ui::pad_controls::Action action);
 
+    /// Resolves the player's section shortcuts to the same actions as the shoulders.
+    ///
+    /// @return focus_next, focus_previous or none
+    [[nodiscard]] oa::ui::pad_controls::Action section_action() const;
+
     /// Offers the right stick's motion in a menu, in notches of the wheel,
     /// before it becomes a turn of the wheel, to the screens that show as
     /// take_pad_action offers an action.

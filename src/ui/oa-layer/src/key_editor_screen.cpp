@@ -1194,6 +1194,9 @@ class KeyEditorScreen final : public LayerScreen {
         }
         if (state_.prompt != editor::Prompt::none)
             return LayerAnswer::pass;
+        const auto action = layer().section_action();
+        if (action != pad::Action::none)
+            return pad_action(action);
         // Primary+V on the list reads the clipboard, and Primary+Z takes the
         // last change back. A focused search keeps the layer's own keys.
         if (layer_paste(sdl_key, modifiers)) {
@@ -1208,7 +1211,7 @@ class KeyEditorScreen final : public LayerScreen {
         return LayerAnswer::pass;
     }
 
-    /// Y finds, B goes back, Menu saves, X adds a key, and the shoulders are Tab.
+    /// Y finds, B goes back, Menu saves, X adds a key, and the shoulders change views.
     ///
     /// @param action the gamepad action
     /// @return what the editor did; pass for every other action
@@ -1227,9 +1230,19 @@ class KeyEditorScreen final : public LayerScreen {
                 editor::editor_command(editor_, state_, list_, editor::EditorCommand::save)
             );
         case pad::Action::focus_previous:
-            return take(editor::editor_key(editor_, state_, list_, kit::Key::back_tab));
-        case pad::Action::focus_next:
-            return take(editor::editor_key(editor_, state_, list_, kit::Key::tab));
+        case pad::Action::focus_next: {
+            const bool next = action == pad::Action::focus_next;
+            if (state_.prompt != editor::Prompt::none || state_.menu != editor::Menu::none)
+                return key(next ? kit::Key::tab : kit::Key::back_tab, 0);
+            return take(
+                editor::editor_command(
+                    editor_,
+                    state_,
+                    list_,
+                    next ? editor::EditorCommand::next_view : editor::EditorCommand::previous_view
+                )
+            );
+        }
         case pad::Action::library_action:
             return take(
                 editor::editor_command(editor_, state_, list_, editor::EditorCommand::add_key)

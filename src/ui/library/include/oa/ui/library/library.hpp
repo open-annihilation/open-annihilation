@@ -1842,6 +1842,12 @@ inline constexpr std::string_view world_tag_prefix = "world-";
     return world_tag(tag) ? tag.substr(world_tag_prefix.size()) : tag;
 }
 
+/// Returns the tags used for a package's chips, details and filters.
+///
+/// @param entry the package
+/// @return its manifest or listing tags, or null when neither supplies them
+[[nodiscard]] const std::vector<std::string>* tags_of(const Entry& entry);
+
 /// Lists the tags of the entries a tab shows under its filter, with how many have each.
 ///
 /// The tag and the search are not applied. A mutator's tags are its listing's

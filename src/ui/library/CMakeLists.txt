@@ -85,7 +85,9 @@ if(BUILD_TESTING)
   # fact whole, and what the keys, the controller and the pointer change.
   add_executable(oa-ui-library-layout-test tests/layout_test.cpp)
   target_link_libraries(oa-ui-library-layout-test PRIVATE oa-ui-library oa-formats-content-needs oa-ui-kit oa-test-support
-    oa-platform-text-font oa-options)
+    oa-platform-text-font oa-data-languages oa-options)
+  target_compile_definitions(oa-ui-library-layout-test PRIVATE
+    OA_INTERFACE_TDF="${PROJECT_SOURCE_DIR}/languages/interface.tdf")
   # The draw test shares the folder, and so the rule that stages the fonts.
   set(oa_ui_library_font_dir "$<TARGET_FILE_DIR:oa-ui-library-layout-test>")
   oa_copy_text_fonts(oa-ui-library-layout-test "${oa_ui_library_font_dir}")

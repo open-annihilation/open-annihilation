@@ -115,6 +115,15 @@ struct ScreenState {
     /// How far the Active tab is scrolled, in points: its maps pane, or the
     /// whole page when the tiles leave the maps fewer than four rows.
     int32_t maps_scroll{};
+
+    /// Tab can reach a map whose row is not drawn yet. The layout keeps
+    /// each matching link and the nearest offset showing its whole row.
+    struct MapStop {
+        kit::ControlId link{};
+        int32_t offset{};
+    };
+
+    mutable std::vector<MapStop> map_stops{};
     kit::WheelCarry maps_wheel{}; ///< the wheel's turn that scroll has not taken yet
     /// The pane whose scroll bar the pointer holds; none while it holds none.
     /// The Registries tab's bar and the Compact details page's are the

@@ -610,6 +610,18 @@ def free_port():
         return probe.getsockname()[1]
 
 
+def check_sections(client, current, following):
+    """The section shortcuts select a neighbour and return with the ring on the open tab."""
+    for chord, tab_name in (("Ctrl+Tab", following), ("Ctrl+Shift+Tab", current)):
+        press(client, chord)
+        screen = screen_of(client)
+        focus = screen.get("focused")
+        require(screen.get("focus_shown") and norm(focus) == tab_name,
+                f"{chord} expected {tab_name}, focused {focus!r}")
+        require(any(norm(leaf.get("name")) == tab_name and leaf.get("checked")
+                    for leaf in leaves(tree_of(client))), f"{tab_name} is not selected")
+
+
 def drive_menus(client):
     """The menus from the main menu through Settings, the editors and the Library."""
     wait_screen(client, "main_menu")
@@ -668,9 +680,11 @@ def drive_menus(client):
     click_first(client, ["oa.settings-button", "settings-button"])
     wait_control(client, "oa.settings.ok")
     expect_settings(walk(client, "settings"))
+    check_sections(client, "settings.nav.controls", "settings.nav.accessibility")
     click_first(client, ["oa.settings.key-layout.edit"])
     wait_control(client, "oa.key-editor.close")
     expect_key_editor(walk(client, "key editor"))
+    check_sections(client, "key-editor.view.list", "key-editor.view.keyboard")
     click_first(client, ["oa.key-editor.close"])
     wait_control(client, "oa.settings.ok")
     click_first(client, ["oa.settings.close-x"])
@@ -683,6 +697,7 @@ def drive_menus(client):
         f"the library at open names {opened.get('focused')!r}, ring {opened.get('focus_shown')}",
     )
     expect_library(walk(client, "library", check_ring=False))
+    check_sections(client, "library.tab.games", "library.tab.active")
     click_first(client, ["oa.library.close-x"])
     wait_screen(client, "main_menu")
     client.call("game.quit")

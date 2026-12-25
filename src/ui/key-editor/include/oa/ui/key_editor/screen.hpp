@@ -340,14 +340,16 @@ enum class PointerKind : uint8_t {
 /// The editor's own keys and controller buttons, beyond the kit's keys. A
 /// host maps the platform's keys and buttons to these. The controller's
 /// D-pad and left stick are the kit's arrows, its A is Space, and its right
-/// stick is editor_stick. Tab stays a key: the host turns the pad's L1 and
-/// R1 into it.
+/// stick is editor_stick. The shoulders step between views on the main
+/// screen and between controls inside a prompt.
 enum class EditorCommand : uint8_t {
     find,    ///< the controller's Y: the search takes the focus
     back,    ///< the controller's B: leave the details page, else ask before leaving
     save,    ///< the controller's Menu: save, when SAVE is enabled
     add_key, ///< the controller's X: + ADD KEY on the chosen row
     undo,    ///< Primary+Z: take back the last change
+    next_view,
+    previous_view,
 };
 
 /// Which prompt covers the editor. The list is not laid out while one is open.

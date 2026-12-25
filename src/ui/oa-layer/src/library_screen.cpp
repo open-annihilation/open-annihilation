@@ -319,14 +319,8 @@ LayerAnswer LibraryScreen::shortcut(uint32_t /*sdl_key*/, uint16_t /*modifiers*/
         if (!(typed_slash && library::focused_field(host_->state, list_)))
             command = library::ScreenCommand::find;
     }
-    if (!command) {
-        if (bindings::fired_action(events, "ui.screen-next-tab") != nullptr)
-            command = library::ScreenCommand::next_tab;
-        else if (bindings::fired_action(events, "ui.screen-previous-tab") != nullptr)
-            command = library::ScreenCommand::previous_tab;
-    }
     if (!command)
-        return LayerAnswer::pass;
+        return pad_action(host_->layer->section_action());
     return apply(library::library_command(host_->model, host_->state, list_, *command));
 }
 

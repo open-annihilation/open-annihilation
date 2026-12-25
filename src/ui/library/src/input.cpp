@@ -869,13 +869,10 @@ ScreenResult toggle_menu(const Library& library, ScreenState& state, MenuKind me
 /// @param[in,out] state the screen's state
 /// @param list the display list
 /// @param tab the tab
-/// @param by_key a key opened it, rather than the pointer, a finger or a command
+/// @param by_key a key or controller command opened it
 /// @return what the host is to do
 ScreenResult
 show_tab(Library& library, ScreenState& state, const kit::DisplayList& list, Tab tab, bool by_key) {
-    const bool tab_focused = by_key && state.interaction.focus_shown &&
-                             state.interaction.focused >= controls::first_tab &&
-                             state.interaction.focused < controls::first_tab + tab_controls;
     if (state.details_page) {
         close_details(library);
         state.details_page = false;
@@ -883,15 +880,15 @@ show_tab(Library& library, ScreenState& state, const kit::DisplayList& list, Tab
     state.replay_page = false;
     set_tab(library, tab);
     after_browsing(library, state, list);
-    // The keys walking the tab strip stay on it. Otherwise the text focus
-    // goes to the tab's search, so the player can type at once; on a tab
-    // that has none, no focus shows until a key asks.
-    if (tab_focused)
+    // Section shortcuts and the shoulders stay on the selected tab.
+    // A click can go straight to a search, ready to type.
+    if (by_key || without_search(library)) {
         state.interaction.focused = controls::tab_control(tab);
-    else if (without_search(library))
-        state.interaction.focus_shown = false;
-    else
+        state.interaction.focus_shown = by_key;
+        state.interaction.pointer_hid_ring = false;
+    } else {
         focus_tab_search(library, state);
+    }
     return redrawn();
 }
 
@@ -1447,14 +1444,14 @@ ScreenResult work_control(
     }
     if (controls::detail_tag_control(id)) {
         const Entry* entry = selected_entry(library);
-        if (entry == nullptr || entry->listing == nullptr)
-            return {};
+        const auto* tags = entry != nullptr ? tags_of(*entry) : nullptr;
         const auto index = static_cast<std::size_t>(id - controls::first_detail_tag);
-        const std::vector<std::string>& package_tags = entry->listing->tags;
-        if (index < package_tags.size())
-            set_tag(
-                library, library.tag == package_tags[index] ? std::string() : package_tags[index]
-            );
+        if (tags == nullptr || index >= tags->size())
+            return {};
+        const std::string& tag = (*tags)[index];
+        set_tag(library, library.tag == tag ? std::string{} : tag);
+        if (state.details_page)
+            close_page(library, state);
         after_browsing(library, state, list);
         return redrawn();
     }
@@ -1554,9 +1551,12 @@ ScreenResult work_control(
         return result;
     case controls::base_cancel:
         close_base_chooser(library);
+        state.interaction.focused = controls::active_change;
         return result;
     case controls::base_use: {
         const BaseUse used = use_marked_base_game(library);
+        if (!library.chooser.open)
+            state.interaction.focused = controls::active_change;
         if (used.kind == BaseUseKind::needs_source) {
             result.action = Action::copy_base_game;
             result.base_game = used.id;
@@ -2231,10 +2231,8 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
         return {};
     }
     if (library.chooser.open) {
-        if (pressed == kit::Key::escape) {
-            close_base_chooser(library);
-            return redrawn();
-        }
+        if (pressed == kit::Key::escape)
+            return work_control(library, state, list, controls::base_cancel, std::nullopt);
         const kit::KeyOutcome outcome = kit::key(interaction, list, pressed);
         switch (outcome.result) {
         case kit::KeyResult::none:
@@ -2475,6 +2473,31 @@ library_key(Library& library, ScreenState& state, const kit::DisplayList& list, 
         return {};
     case kit::Key::tab:
     case kit::Key::back_tab:
+        // Rows outside the map pane have no hit target yet. Step through
+        // the measured matches, then let the kit handle either end.
+        if (active_shows(list) && !state.map_stops.empty()) {
+            const bool forward = pressed == kit::Key::tab;
+            const auto& stops = state.map_stops;
+            auto target = stops.end();
+            if (forward && on_maps_search)
+                target = stops.begin();
+            else if (!forward && focus == controls::close)
+                target = stops.end() - 1;
+            else if (controls::active_from_control(focus)) {
+                const auto here = std::find_if(stops.begin(), stops.end(), [&](const auto& stop) {
+                    return stop.link == focus;
+                });
+                if (here != stops.end() && (forward || here != stops.begin()))
+                    target = forward ? here + 1 : here - 1;
+            }
+            if (target != stops.end()) {
+                interaction.focused = target->link;
+                interaction.focus_shown = true;
+                interaction.pointer_hid_ring = false;
+                state.maps_scroll = target->offset;
+                return redrawn();
+            }
+        }
         break;
     }
 
@@ -2615,10 +2638,8 @@ ScreenResult library_command(
         return {};
     }
     if (library.chooser.open) {
-        if (command == ScreenCommand::back) {
-            close_base_chooser(library);
-            return redrawn();
-        }
+        if (command == ScreenCommand::back)
+            return work_control(library, state, list, controls::base_cancel, std::nullopt);
         return {};
     }
     switch (command) {
@@ -2632,8 +2653,10 @@ ScreenResult library_command(
         }
         if (!active_shows(list))
             focus_search(state);
-        else if (kit::control_of(list, controls::active_search) != nullptr)
+        else if (kit::control_of(list, controls::active_search) != nullptr) {
             focus_maps_search(state);
+            show_in_maps(state, list, controls::active_search);
+        }
         return redrawn();
     case ScreenCommand::next_tab:
     case ScreenCommand::previous_tab: {
@@ -2642,7 +2665,7 @@ ScreenResult library_command(
         const int32_t step = command == ScreenCommand::next_tab ? 1 : tab_controls - 1;
         const auto tab =
             static_cast<Tab>((static_cast<int32_t>(library.tab) + step) % tab_controls);
-        ScreenResult result = show_tab(library, state, list, tab, false);
+        ScreenResult result = show_tab(library, state, list, tab, true);
         result.clicked = true;
         return result;
     }

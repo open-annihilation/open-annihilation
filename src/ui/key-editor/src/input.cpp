@@ -2661,21 +2661,12 @@ editor_key(Editor& editor, ScreenState& state, const kit::DisplayList& list, kit
     if (on_pill && (pressed == kit::Key::left || pressed == kit::Key::right))
         return step_filter(state, list, pressed == kit::Key::right);
     if (on_view && (pressed == kit::Key::left || pressed == kit::Key::right)) {
-        View shown = View::list;
-        if (state.view == View::keyboard)
-            shown = View::mouse;
-        else if (state.view == View::mouse)
-            shown = pressed == kit::Key::right ? View::list : View::keyboard;
-        else
-            shown = pressed == kit::Key::right ? View::keyboard : View::mouse;
-        if (state.view == View::list && pressed == kit::Key::left)
-            shown = View::mouse;
-        if (state.view == View::keyboard && pressed == kit::Key::left)
-            shown = View::list;
-        if (state.view == View::keyboard && pressed == kit::Key::right)
-            shown = View::mouse;
-        show_view(editor, state, shown);
-        return redrawn();
+        return editor_command(
+            editor,
+            state,
+            list,
+            pressed == kit::Key::right ? EditorCommand::next_view : EditorCommand::previous_view
+        );
     }
     if (on_layer && (pressed == kit::Key::left || pressed == kit::Key::right)) {
         const uint8_t layer =
@@ -2910,6 +2901,20 @@ EditorResult editor_command(
         if (command == EditorCommand::save && state.prompt == Prompt::leave)
             return activate(editor, state, list, controls::leave_save);
         return {};
+    }
+    if (command == EditorCommand::next_view || command == EditorCommand::previous_view) {
+        const bool next = command == EditorCommand::next_view;
+        const View view = state.view == View::list       ? (next ? View::keyboard : View::mouse)
+                          : state.view == View::keyboard ? (next ? View::mouse : View::list)
+                                                         : (next ? View::list : View::keyboard);
+        show_view(editor, state, view);
+        focus_on(
+            state,
+            view == View::list       ? controls::view_list
+            : view == View::keyboard ? controls::view_keyboard
+                                     : controls::view_mouse
+        );
+        return redrawn();
     }
     if (command == EditorCommand::add_key) {
         if (state.selected.empty())

@@ -22,6 +22,8 @@
 //
 // The synthetic font's glyph for byte b is 2 + b % 4 columns by 8 rows.
 
+#include "oa/data/languages.hpp"
+#include "oa/data/languages/interface_text.hpp"
 #include "oa/formats/fnt.hpp"
 #include "oa/formats/content_needs.hpp"
 #include "oa/platform/text_font.hpp"
@@ -47,7 +49,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <fstream>
 #include <initializer_list>
+#include <iterator>
 #include <iostream>
 #include <map>
 #include <optional>
@@ -2636,8 +2640,10 @@ void the_base_chooser_names_its_rows() {
     lib::mark_base_game(library, "totala-demo");
     const kit::DisplayList marked = laid_out(library, state, regular);
     OA_CHECK(text_starts(marked, "Choosing another base game"));
+    state.interaction.focused = id_of(marked, "library.base.totala-demo");
     static_cast<void>(lib::library_key(library, state, marked, kit::Key::escape));
     OA_CHECK(!library.chooser.open);
+    OA_CHECK(state.interaction.focused == id_of(list, "library.active.change"));
 }
 
 /// UNLOAD MOD asks for SWITCH OFF of the mod being played, which is the
@@ -9735,6 +9741,153 @@ void a_heading_is_all_capitals() {
     OA_CHECK(found);
 }
 
+/// Checks the installed brain's actions, tags and base game cards in the bundled fonts.
+void package_controls_fit() {
+    namespace languages = oa::data::languages;
+    const auto modern =
+        oa::platform::text_font::FontStack::open(oa::platform::text_font::bundled_font_directory());
+    OA_CHECK(modern != nullptr);
+    if (!modern)
+        return;
+    std::ifstream file(OA_INTERFACE_TDF, std::ios::binary);
+    languages::InterfaceText catalogue;
+    const std::string source{
+        std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()
+    };
+    OA_CHECK(catalogue.add(source, nullptr));
+    for (const char* tag : {"en", "fr", "de", "it", "es"}) {
+        const auto* language = languages::find_by_tag(tag);
+        OA_CHECK(language != nullptr);
+        if (!language)
+            continue;
+        languages::set_interface_language(&catalogue, *language);
+        const lib::TextHooks words{nullptr, [](void*, std::string_view word) {
+                                       return languages::interface_text(word);
+                                   }};
+        for (const auto& named : fixture::frames()) {
+            if (named.name != "640x480" && named.name != "1920x1080")
+                continue;
+            kit::Fonts face = fonts();
+            face.modern = modern.get();
+            face.size_class = named.frame.size_class;
+            const bool compact = face.size_class == kit::SizeClass::compact;
+            for (const bool kingdoms : {false, true}) {
+                const std::string where = named.name + " " + tag + (kingdoms ? " Kingdoms" : " TA");
+                auto library = steady_commander_library();
+                auto inputs = library.inputs;
+                inputs.listings.clear();
+                inputs.updates.clear();
+                inputs.games
+                    .rows[static_cast<std::size_t>(
+                        kingdoms ? lib::GameSlot::kingdoms : lib::GameSlot::totala
+                    )]
+                    .playing = true;
+                if (kingdoms)
+                    inputs.installed.front().brain->verdict.reset();
+                library.text = words;
+                lib::refresh(library, std::move(inputs));
+                lib::select(
+                    library, {std::string(fixture::core), lib::Kind::brain, "steady-commander"}
+                );
+                lib::open_details(library);
+                lib::ScreenState state;
+                state.details_page = compact;
+                const auto layout = [&]() {
+                    return lib::library_layout(library, state, named.frame, face);
+                };
+                const auto page = layout();
+                OA_EXPECT_NONE(meeting_controls(page), where);
+                OA_EXPECT_NONE(fixture::outside_window(page, lib::window_size(named.frame)), where);
+                OA_EXPECT_NONE(fixture::texts_not_fitting(page, face), where);
+                if (compact) {
+                    OA_CHECK(click(library, state, page, "library.action").redraw);
+                    const auto menu = layout();
+                    OA_CHECK(fixture::named(menu, "library.action.open-folder") != nullptr);
+                    static_cast<void>(lib::library_key(library, state, menu, kit::Key::escape));
+                }
+                const auto* chip = fixture::named(page, "library.detail.tag.classic");
+                OA_CHECK(chip != nullptr);
+                if (chip) {
+                    if (kingdoms) {
+                        state.interaction.focused = chip->id;
+                        state.interaction.focus_shown = true;
+                        static_cast<void>(lib::library_key(library, state, page, kit::Key::space));
+                    } else {
+                        static_cast<void>(click(library, state, page, chip->name));
+                    }
+                    OA_CHECK(library.tag == "classic" && !state.details_page);
+                    OA_CHECK(place_of(library, "steady-commander") >= 0);
+                }
+            }
+            auto library = fixture::fixture_library();
+            library.text = words;
+            lib::set_tab(library, lib::Tab::active);
+            OA_CHECK(lib::open_base_chooser(library).opened);
+            lib::mark_base_game(library, "totala-demo");
+            const auto dialog = lib::library_layout(library, {}, named.frame, face);
+            const auto* row = fixture::named(dialog, "library.base.totala-demo");
+            OA_CHECK(row != nullptr);
+            if (!row)
+                continue;
+            OA_CHECK(row->checked);
+            const auto* cancel = fixture::named(dialog, "library.base.cancel");
+            OA_CHECK(cancel && row->rect.y + row->rect.height <= cancel->rect.y);
+            std::string detail;
+            for (const auto& item : dialog.items) {
+                if (item.role != kit::Role::text || !kit::wholly_in(item.rect, row->rect) ||
+                    item.font != kit::FontRole::small || item.rect.y <= row->rect.y + 10)
+                    continue;
+                OA_CHECK(kit::text_width(face, item.font, item.text) <= item.rect.width);
+                if (!detail.empty())
+                    detail += ' ';
+                detail += item.text;
+            }
+            OA_CHECK(
+                detail == languages::interface_text(
+                              "Choosing it asks for the demo installer, then copies it. It takes "
+                              "no expansions."
+                          )
+            );
+        }
+    }
+    languages::set_interface_language(nullptr, languages::english());
+}
+
+/// Keeps section commands inside the Library and tabs through the scrolled Active page.
+void section_focus_and_scroll() {
+    for (const auto& named : fixture::frames()) {
+        lib::Library empty;
+        lib::refresh(empty, {});
+        lib::set_tab(empty, lib::Tab::games);
+        lib::ScreenState state;
+        lib::focus_tab_search(empty, state);
+        auto list = laid_out(empty, state, named.frame);
+        OA_CHECK(lib::library_command(empty, state, list, lib::ScreenCommand::next_tab).redraw);
+        list = laid_out(empty, state, named.frame);
+        OA_CHECK(
+            state.interaction.focus_shown &&
+            state.interaction.focused == id_of(list, "library.tab.active")
+        );
+        auto library = with_ridge();
+        lib::set_tab(library, lib::Tab::active);
+        list = laid_out(library, state, named.frame);
+        bool reached = false;
+        for (std::size_t step = 0; step < list.tab_order.size(); ++step) {
+            static_cast<void>(lib::library_key(library, state, list, kit::Key::tab));
+            list = laid_out(library, state, named.frame);
+            const auto* stop = kit::control_of(list, state.interaction.focused);
+            OA_CHECK(stop != nullptr);
+            if (!stop || stop->name == "library.close")
+                break;
+            if (stop->clip.height > 0)
+                OA_CHECK(kit::wholly_in(stop->rect, stop->clip));
+            if (stop->name == "library.active.from.3")
+                reached = true;
+        }
+        OA_CHECK(reached);
+    }
+}
+
 /// In the modern fonts, whose capitals are narrower than the small font's
 /// letters, a heading is whole beside the search and the tags' drop-down.
 void a_heading_is_whole_beside_the_search() {
@@ -10078,6 +10231,8 @@ void a_phones_window_fills_its_room_with_controls_a_finger_can_touch() {
 }
 
 int main() {
+    package_controls_fit();
+    section_focus_and_scroll();
     a_phones_window_fills_its_room_with_controls_a_finger_can_touch();
     every_tab_has_an_icon_of_its_own();
     a_list_fills_its_pane();

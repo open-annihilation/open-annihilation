@@ -467,17 +467,7 @@ std::vector<bool> kept_by_filter(const Library& library, Filter filter) {
 bool has_shown_tag(const Library& library, const Entry& entry) {
     if (library.tag.empty())
         return true;
-    const std::vector<std::string>* tags = nullptr;
-    if (entry.id.kind == Kind::mutator)
-        tags = mutator_tag_list(entry);
-    else if (entry.id.kind == Kind::brain) {
-        if (const BrainFacts* facts = brain_facts(entry))
-            tags = &facts->tags;
-    } else if (entry.id.kind == Kind::key_layout) {
-        if (const KeyLayoutFacts* facts = key_facts(entry))
-            tags = &facts->tags;
-    } else if (entry.listing != nullptr)
-        tags = &entry.listing->tags;
+    const auto* tags = tags_of(entry);
     if (tags == nullptr)
         return false;
     return std::find(tags->begin(), tags->end(), library.tag) != tags->end();

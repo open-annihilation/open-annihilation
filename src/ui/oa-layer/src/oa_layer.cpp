@@ -1259,7 +1259,37 @@ struct OaLayer::SettingsScreen final : LayerScreen {
     /// @return redraw when the pad shows something else, none when it took
     ///     the key and shows the same; pass for a key it does not take
     LayerAnswer shortcut(uint32_t sdl_key, uint16_t /*modifiers*/) override {
+        const auto action = layer_.section_action();
+        if (action != pad_controls::Action::none)
+            return pad_action(action);
         return practice(sdl_key, true);
+    }
+
+    /// Steps through the sections in their displayed order, including registered pages.
+    LayerAnswer pad_action(pad_controls::Action action) override {
+        const bool next = action == pad_controls::Action::focus_next;
+        if (!next && action != pad_controls::Action::focus_previous)
+            return LayerAnswer::pass;
+        auto* dialog = layer_.settings_dialog();
+        if (!dialog || dialog->open_list != settings::no_control)
+            return LayerAnswer::pass;
+        const auto list = display_list();
+        for (const auto& section : list.composites) {
+            if (section.id != settings::section_list_control || section.parts.size() < 2)
+                continue;
+            const auto& parts = section.parts;
+            for (std::size_t index = 0; index < parts.size(); ++index) {
+                const auto* tab = kit::control_of(list, parts[index]);
+                if (!tab || !tab->checked)
+                    continue;
+                const auto step = next ? 1 : parts.size() - 1;
+                dialog->focused = parts[(index + step) % parts.size()];
+                dialog->focus_shown = true;
+                dialog->pointer_hid_ring = false;
+                return take_action(settings::dialog_key(*dialog, kit::Key::space));
+            }
+        }
+        return LayerAnswer::pass;
     }
 
     /// Takes a key's release: the practice pad's keys on Accessibility, as
@@ -2679,6 +2709,15 @@ std::span<const oa::ui::key_bindings::ActionEvent> OaLayer::action_events() cons
     if (engine_.action_events == nullptr)
         return {};
     return engine_.action_events(engine_.context);
+}
+
+pad_controls::Action OaLayer::section_action() const {
+    const auto events = action_events();
+    if (key_bindings::fired_action(events, "ui.screen-next-tab") != nullptr)
+        return pad_controls::Action::focus_next;
+    if (key_bindings::fired_action(events, "ui.screen-previous-tab") != nullptr)
+        return pad_controls::Action::focus_previous;
+    return pad_controls::Action::none;
 }
 
 void OaLayer::play_sound(LayerSound sound) const {

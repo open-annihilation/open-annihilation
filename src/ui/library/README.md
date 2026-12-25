@@ -843,7 +843,9 @@ Core Prime there is one list, so the switch over it goes too.
     line, the byline, the summary in at most three lines, the package's tags
     as tag pills under it, the short facts in label and value columns,
     the playing note, and in the footer the first three actions, More
-    holding the rest, and BACK. BACK returns to the list and keeps its tab,
+    holding the rest, and BACK. The actions wrap clear of BACK. A tag pill
+    returns to the list filtered by that tag, including for local packages.
+    BACK returns to the list and keeps its tab,
     filter, search, scroll and row. The list page's button stays CLOSE;
   - **Regular** shows "OPEN ANNIHILATION LIBRARY" and "v0.8.0", the same
     refresh icon, the same section list, the heading and a search up to
@@ -941,8 +943,9 @@ Core Prime there is one list, so the switch over it goes too.
   entry it is for, and whether to draw again):
   - **Keys** (`kit::Key`): Tab and Shift+Tab follow the declared order: the
     tabs, the search, the filters, Update all and the list, the details'
-    tag pills and actions, the footer's buttons (on Active, the tabs and the footer's
-    buttons alone; on Registries, the tabs, each registry's REFRESH,
+    tag pills and actions, the footer's buttons (on Active, the tabs, the tiles, the
+    map search and matched map links when present, and the footer's
+    buttons; on Registries, the tabs, each registry's REFRESH,
     switch, key icon, REMOVE and ADD MIRROR…, ADD REGISTRY…, and the
     footer's buttons); on a catalogue tab the filters and the tags'
     drop-down come after the search; on Compact's details page, the tag pills, the
@@ -1066,8 +1069,8 @@ Core Prime there is one list, so the switch over it goes too.
   catalogue search or the Active tab's maps search. Registries has none,
   and neither has Active while no map is installed: no control is focused
   there. A host calls it as it opens the Library; a tab opened inside it,
-  by the pointer, a finger, Ctrl+Tab or the controller, does the same,
-  while a key on a tab keeps the focus there.
+  by the pointer or a finger goes to the search if present. Keys and
+  controller shoulders keep the visible focus on the selected tab.
 
 ## State
 
