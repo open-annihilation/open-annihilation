@@ -214,6 +214,12 @@ struct UiMegamap {
     std::array<int32_t, 5> ring_minimums{0, 0, 0, 0, 512};
     /// icon-categories (categories); 3.1c: 0
     int32_t icon_categories{0};
+    /// dot-colours (palette index); 3.1c: [227, 212, 80, 235, 108, 219, 208, 93, 130, 67]
+    std::array<int32_t, 10> dot_colours{227, 212, 80, 235, 108, 219, 208, 93, 130, 67};
+    /// under-attack-flash; 3.1c: false
+    bool under_attack_flash{false};
+    /// shots; 3.1c: false
+    bool shots{false};
     /// Compares every field.
     bool operator==(const UiMegamap&) const = default;
 };

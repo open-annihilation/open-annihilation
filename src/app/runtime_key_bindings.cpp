@@ -1976,7 +1976,10 @@ keys::Contexts Runtime::input_contexts() {
             contexts.active |= context_bit("whiteboard");
         if (match_command_ == MatchCommand::build || pending_build_type_ != 0)
             contexts.active |= context_bit("placing");
-        if (match_drag_.has_value())
+        // A box being dragged on the battlefield or on the open megamap takes
+        // its filters' keys.
+        if (match_drag_.has_value() ||
+            (megamap_shown() && megamap_.pressed && !megamap_.ordered_on_press))
             contexts.active |= context_bit("box");
     } else if (!on_match) {
         contexts.active |= context_bit("menus");

@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // ui.camera-sharing's minimap rectangles: which slots draw one, where, how
-// large and in which colour; and which reported cameras share a position
-// with this machine.
+// large and in which colour; which reported cameras share a position with
+// this machine; and the colours a profile gives the players' dots
+// (ui.megamap dot-colours), which a recording leaves at 3.1c's.
 #include "oa/ui/hud/shared_views.hpp"
 
 #include "oa/present/colour_vision/colour_vision.hpp"
@@ -101,12 +102,49 @@ void colour_numbers_pick_the_dot() {
     (void)restore;
 }
 
+// A profile's dot colours draw each colour number in its own index while no
+// mode is on; the stock index a recording keeps stays 3.1c's, and a stored
+// stock dot is drawn in the profile's colour. A mode keeps its anchors.
+void profile_dot_colours() {
+    namespace vision = oa::present::colour_vision;
+
+    struct Restore {
+        ~Restore() {
+            vision::set_active(vision::Mode::off, false);
+            set_player_dot_colors(kPlayerDotColors);
+        }
+    } restore;
+
+    hud_test::TestWorld w;
+    w.add_player(0, 1);
+    w.world->player_info[0].color = 2;
+    vision::set_active(vision::Mode::off, false);
+    CHECK(player_dot_colors() == kPlayerDotColors);
+    CHECK(drawn_dot_color(kPlayerDotColors[2]) == kPlayerDotColors[2]);
+    constexpr std::array<uint8_t, OA_PLAYER_COUNT> profile{
+        252, 249, 17, 250, 36, 218, 208, 67, 100, 210
+    };
+    set_player_dot_colors(profile);
+    CHECK(colour_dot_index(0) == 252 && colour_dot_index(2) == 17);
+    CHECK(player_dot_color(*w.world, 0) == 17);
+    CHECK(stock_dot_color(*w.world, 0) == kPlayerDotColors[2]);
+    CHECK(drawn_dot_color(kPlayerDotColors[2]) == 17);
+    CHECK(drawn_dot_color(5) == 5);
+    vision::set_active(vision::Mode::achromatopsia, true);
+    CHECK(colour_dot_index(2) == vision::stock_anchor_index(vision::Mode::achromatopsia, 2));
+    set_player_dot_colors(kPlayerDotColors);
+    vision::set_active(vision::Mode::off, false);
+    CHECK(colour_dot_index(0) == kPlayerDotColors[0]);
+    (void)restore;
+}
+
 } // namespace
 
 int main() {
     rectangles();
     reported_cameras();
     colour_numbers_pick_the_dot();
+    profile_dot_colours();
     std::puts("ui-hud-shared-views-test: ok");
     return 0;
 }

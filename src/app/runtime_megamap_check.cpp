@@ -2,9 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The megamap's picture (ui.megamap), then its clicks against the
-// battlefield's, in both interface types, the clicks of the panels over it,
-// and the touch controls' fingers on it, through synthetic SDL input on a
-// skirmish.
+// battlefield's, in both interface types, what it draws and does as the
+// original megamap does (the pointer's cursor, colours, lifted icons, rings,
+// blinking, shots, the orders with the order-queue modifier, a box's colour
+// and filters, orders on the press, the team menu beside it), the clicks of
+// the panels over it, and the touch controls' fingers on it, through
+// synthetic SDL input on a skirmish.
+#include "device_state.hpp"
 #include "engine_settings_state.hpp"
 #include "oa/app/runtime.hpp"
 #include "touch_state.hpp"
@@ -12,6 +16,7 @@
 #include "oa/sim/match_runtime/attack_orders.hpp"
 #include "oa/sim/match_runtime/construction_orders.hpp"
 #include "oa/ui/hud/megamap.hpp"
+#include "oa/ui/hud/shared_views.hpp"
 #include "oa/ui/touch_hud.hpp"
 
 #include <SDL3/SDL.h>
@@ -332,9 +337,23 @@ void Runtime::check_megamap_clicks() {
             static_cast<float>(match_layout_.top + pixel[1])
         };
     };
-    // A unit's icon on the megamap, or the open ground's pixel.
+    // A unit's icon on the megamap, on its footprint's centre lifted by half
+    // its height, or the open ground's pixel.
     const auto megamap_spot = [&](uint16_t id) {
-        return megamap_pixel(id != 0 ? std::array<int32_t, 2>{map_x(id), map_z(id)} : open_ground);
+        if (id == 0)
+            return megamap_pixel(open_ground);
+        const oa::Unit& unit = world.units[id];
+        const auto* def = oa::world_unit_def_of(&world, &unit);
+        const auto pixel = hud::megamap_lifted_point(
+            megamap_.layout,
+            (unit.position.x >> 16) - (def != nullptr ? def->footprint_x / 2 : 0),
+            unit.position.y >> 16,
+            (unit.position.z >> 16) - (def != nullptr ? def->footprint_z / 2 : 0)
+        );
+        return std::pair<float, float>{
+            static_cast<float>(match_layout_.left + pixel[0]),
+            static_cast<float>(match_layout_.top + pixel[1])
+        };
     };
     // The point clicked on the megamap: a unit's icon, or the open ground's
     // pixel.
@@ -564,12 +583,7 @@ void Runtime::check_megamap_clicks() {
         const auto at = megamap_at(one.on);
         std::optional<oa::sim::ground_orders::Point> megamap_ground;
         if (one.on == 0)
-            if (const auto point = hud::megamap_map_point(
-                    megamap_.layout,
-                    static_cast<int32_t>(at.first) - match_layout_.left,
-                    static_cast<int32_t>(at.second) - match_layout_.top
-                ))
-                megamap_ground = map_world_point((*point)[0], (*point)[1]);
+            megamap_ground = this->megamap_ground(at.first, at.second);
         snapshot(index + 1, "megamap", false);
         click(one.button, at);
         snapshot(index + 1, "megamap", true);
@@ -597,6 +611,345 @@ void Runtime::check_megamap_clicks() {
         if (!megamap.same_as(battlefield) || !one.expected(megamap) || !megamap_point)
             failures.push_back(std::string(one.name) + " (megamap: " + describe(megamap) + ")");
     }
+
+    // What the original megamap draws and does, each checked on its own.
+    std::vector<std::string> rule_failures;
+    const auto rule = [&](bool ok, const std::string& what) {
+        if (!ok)
+            rule_failures.push_back(what);
+    };
+    const auto picture_at = [&](std::pair<float, float> at) {
+        const auto& layout = megamap_.layout;
+        const int32_t x = static_cast<int32_t>(at.first) - match_layout_.left - layout.left;
+        const int32_t y = static_cast<int32_t>(at.second) - match_layout_.top - layout.top;
+        if (x < 0 || y < 0 || x >= layout.width || y >= layout.height ||
+            megamap_.picture.size() !=
+                static_cast<std::size_t>(layout.width) * static_cast<std::size_t>(layout.height))
+            return -1;
+        return static_cast<int>(
+            megamap_.picture
+                [static_cast<std::size_t>(y) * static_cast<std::size_t>(layout.width) +
+                 static_cast<std::size_t>(x)]
+        );
+    };
+    {
+        Case start{};
+        start.interface_type = input::interface_left_click;
+        start.mover_selected = true;
+        prepare(start);
+        set_megamap_open(true);
+        render_match_surface();
+        // The pointer's cursor is the one the icon or ground under it calls
+        // for: attack over the enemy, select over the player's unit, move on
+        // open ground; the arrow on the bars beside the picture.
+        const auto cursor_over = [&](uint16_t id) {
+            std::ignore = megamap_at(id);
+            return shown_match_cursor().value_or(0xff);
+        };
+        rule(
+            cursor_over(enemy) == static_cast<uint8_t>(input::OrderCursor::attack),
+            "the cursor over the enemy's icon is not Attack"
+        );
+        rule(
+            cursor_over(friend_unit) == static_cast<uint8_t>(input::OrderCursor::select),
+            "the cursor over the player's unit's icon is not Select"
+        );
+        rule(
+            cursor_over(0) == static_cast<uint8_t>(input::OrderCursor::move),
+            "the cursor on open ground is not Move"
+        );
+        const auto& layout = megamap_.layout;
+        const auto area = overlay_area();
+        if (layout.left > area.x - match_layout_.battlefield_x()) {
+            const float bar_x = static_cast<float>(match_layout_.left + layout.left - 2);
+            const float bar_y =
+                static_cast<float>(match_layout_.top + layout.top + layout.height / 2);
+            send(SDL_EVENT_MOUSE_MOTION, 0, bar_x, bar_y);
+            render_match_surface();
+            rule(
+                shown_match_cursor().value_or(0xff) ==
+                    static_cast<uint8_t>(input::OrderCursor::normal),
+                "the cursor on the bars beside the picture is not the arrow"
+            );
+        }
+        // The player's colours are the profile's (dot-colours): 3.1c's data
+        // has no icon set, so the mover is a square of its owner's colour.
+        const uint8_t dot = hud::player_dot_color(world, local);
+        rule(
+            dot == ui_rules().megamap.dot_colours[static_cast<std::size_t>(
+                       oa::world_player_info(&world, &world.game.players[local])->color % 10
+                   )],
+            "the player's colour is not the profile's dot colour"
+        );
+        render_match_surface();
+        rule(
+            picture_at(megamap_spot(mover)) == dot, "the mover's square is not the player's colour"
+        );
+        // A unit hit lately blinks: drawn on the radar blink's odd phases only.
+        auto& blink = world.game.radar_blink_flags;
+        const auto kept_blink = blink;
+        const auto kept_countdown = world.units[mover].damage_countdown;
+        world.units[mover].damage_countdown = 0xf0;
+        blink = static_cast<uint16_t>(blink & ~1u);
+        render_match_surface();
+        const int hidden_phase = picture_at(megamap_spot(mover));
+        blink = static_cast<uint16_t>(blink | 1u);
+        render_match_surface();
+        const int shown_phase = picture_at(megamap_spot(mover));
+        rule(
+            (hidden_phase != dot) == ui_rules().megamap.under_attack_flash && shown_phase == dot,
+            "a unit hit lately does not blink with the radar's phase as under-attack-flash says"
+        );
+        world.units[mover].damage_countdown = kept_countdown;
+        blink = kept_blink;
+        // A shot in flight is a dot in UI colour 14 at its lifted point.
+        if (world.projectiles != nullptr &&
+            world.game.projectile_count <
+                static_cast<int32_t>(oa::world_projectile_capacity(&world))) {
+            const auto weapon = world.units[mover].weapons[0].def;
+            auto& shot = world.projectiles[world.game.projectile_count];
+            const oa::Projectile kept_shot = shot;
+            shot = {};
+            shot.def = weapon;
+            shot.owner_index = local;
+            shot.source = oa::oa_ref_from_index(mover);
+            shot.position = {(open_ground[0] + 64) << 16, 0, open_ground[1] << 16};
+            ++world.game.projectile_count;
+            render_match_surface();
+            const auto shot_pixel = megamap_pixel({open_ground[0] + 64, open_ground[1]});
+            rule(
+                picture_at(shot_pixel) == world.game.ui_colors[14],
+                "a shot in flight is not drawn as a dot in UI colour 14"
+            );
+            --world.game.projectile_count;
+            shot = kept_shot;
+            render_match_surface();
+        }
+        // A box being drawn is in UI colour 15.
+        const auto from = megamap_spot(mover);
+        const std::pair<float, float> to{from.first + 3 * kBoxMargin, from.second + 3 * kBoxMargin};
+        send(SDL_EVENT_MOUSE_MOTION, 0, from.first - kBoxMargin, from.second - kBoxMargin);
+        send(
+            SDL_EVENT_MOUSE_BUTTON_DOWN,
+            SDL_BUTTON_LEFT,
+            from.first - kBoxMargin,
+            from.second - kBoxMargin
+        );
+        send(SDL_EVENT_MOUSE_MOTION, 0, to.first, to.second);
+        render_match_surface();
+        rule(
+            picture_at({to.first, from.second}) == world.game.ui_colors[15],
+            "the box being drawn is not in UI colour 15"
+        );
+        send(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, to.first, to.second);
+        // B held as a box is let go keeps only builders: a box round a
+        // construction kbot and the mover keeps the kbot.
+        const auto builder = spawn("ARMCK", local, map_x(mover) - way_x * kApart / 4, map_z(mover));
+        render_match_surface();
+        const auto commander_at = megamap_spot(builder);
+        const auto mover_at = megamap_spot(mover);
+        const auto box_round = [&](bool builders) {
+            clear_local_selection();
+            const float left = std::min(commander_at.first, mover_at.first) - kBoxMargin;
+            const float top = std::min(commander_at.second, mover_at.second) - kBoxMargin;
+            const float right = std::max(commander_at.first, mover_at.first) + kBoxMargin;
+            const float bottom = std::max(commander_at.second, mover_at.second) + kBoxMargin;
+            send(SDL_EVENT_MOUSE_MOTION, 0, left, top);
+            send(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, left, top);
+            send(SDL_EVENT_MOUSE_MOTION, 0, right, bottom);
+            device_state::hold_key(SDL_SCANCODE_B, builders);
+            send(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, right, bottom);
+            device_state::hold_key(SDL_SCANCODE_B, false);
+            return std::pair{
+                (slots[builder].unit->flags & OA_UNIT_FLAG_SELECTED) != 0,
+                (slots[mover].unit->flags & OA_UNIT_FLAG_SELECTED) != 0
+            };
+        };
+        const auto plain_box = box_round(false);
+        const auto builders_box = box_round(true);
+        rule(
+            plain_box.first && plain_box.second,
+            "a box round the commander and the mover did not take both"
+        );
+        rule(
+            !ui_rules().selection_shortcuts.enabled || (builders_box.first && !builders_box.second),
+            "a box let go with B held kept more than the builders"
+        );
+        match_->kill_unit(builder, static_cast<uint8_t>(orders::DeathKind::dismissed));
+        // With a command armed the press gives the order, and the release
+        // nothing more.
+        prepare(start);
+        match_command_ = MatchCommand::move;
+        render_match_surface();
+        const auto ground_at = megamap_at(0);
+        send(SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT, ground_at.first, ground_at.second);
+        const auto pressed = result();
+        send(SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT, ground_at.first, ground_at.second);
+        const auto released = result();
+        rule(
+            pressed.kinds.size() == 1 &&
+                pressed.kinds.front() == oa::sim::ground_orders::move_ground_kind,
+            "the press with MOVE armed gave no move: " + describe(pressed)
+        );
+        rule(released.kinds == pressed.kinds, "the release after the press gave another order");
+        // A press on a hill lands on the hill: the ground under the mover's
+        // lifted icon is the mover's own place, within a pixel's map pixels.
+        const auto under_mover = megamap_ground(mover_at.first, mover_at.second);
+        const int32_t reach = layout.map_width / std::max(1, layout.width) + 2 + cell_pixels;
+        rule(
+            under_mover && std::abs(((*under_mover)[0] >> 16) - map_x(mover)) <= reach &&
+                std::abs(((*under_mover)[2] >> 16) - map_z(mover)) <= reach,
+            "the ground under the mover's icon is not where the mover stands: the mover at (" +
+                std::to_string(map_x(mover)) + ", " +
+                std::to_string(world.units[mover].position.y >> 16) + ", " +
+                std::to_string(map_z(mover)) + "), the ground " +
+                (under_mover ? "(" + std::to_string((*under_mover)[0] >> 16) + ", " +
+                                   std::to_string((*under_mover)[1] >> 16) + ", " +
+                                   std::to_string((*under_mover)[2] >> 16) + ")"
+                             : std::string("none"))
+        );
+        // With the order-queue modifier held the selected mover's queued move
+        // shows its target, and under the pointer its path dots.
+        render_match_surface();
+        const auto without_modifier = megamap_.picture;
+        device_state::hold_key(SDL_SCANCODE_LSHIFT, true);
+        send(SDL_EVENT_MOUSE_MOTION, 0, mover_at.first, mover_at.second);
+        render_match_surface();
+        const auto with_modifier = megamap_.picture;
+        device_state::hold_key(SDL_SCANCODE_LSHIFT, false);
+        std::size_t changed = 0;
+        for (std::size_t at = 0; at < std::min(with_modifier.size(), without_modifier.size()); ++at)
+            changed += with_modifier[at] != without_modifier[at] ? 1U : 0U;
+        rule(changed > 0, "the order-queue modifier shows none of the mover's orders");
+        render_match_surface();
+        rule(
+            megamap_.picture == without_modifier,
+            "the orders stay drawn once the modifier is let go"
+        );
+        match_->stop_orders(mover);
+        // A selected anti-nuke draws its interceptor ring at its coverage, 512
+        // map pixels inside it for one that stockpiles its missiles, dotted
+        // while it holds a missile, every ring cut to the picture so that the
+        // bars stay the dark grey.
+        const auto defence = spawn("ARMAMD", local, kEdgeMargin, kEdgeMargin);
+        const auto* defence_def = oa::world_unit_def_of(&world, &world.units[defence]);
+        const oa::WeaponDef* interceptor = nullptr;
+        std::size_t interceptor_slot = 0;
+        for (std::size_t slot = 0; slot < 3; ++slot)
+            if (const auto* weapon =
+                    oa::world_weapon_def(&world, world.units[defence].weapons[slot].def);
+                weapon != nullptr && (weapon->flags & OA_WEAPON_FLAG_INTERCEPTOR) != 0) {
+                interceptor = weapon;
+                interceptor_slot = slot;
+            }
+        if (interceptor != nullptr && defence_def != nullptr &&
+            (defence_def->flags & OA_UNIT_DEF_FLAG_ANTI_WEAPONS) != 0) {
+            clear_local_selection();
+            adopt_selection(defence);
+            const uint8_t ring = world.game.ui_colors[15];
+            const auto ring_pixels = [&] {
+                render_match_surface();
+                return std::count(megamap_.picture.begin(), megamap_.picture.end(), ring);
+            };
+            world.units[defence].weapons[interceptor_slot].stockpile = 0;
+            const auto solid = ring_pixels();
+            const int32_t inset = (interceptor->flags & OA_WEAPON_FLAG_STOCKPILE) != 0
+                                      ? hud::kInterceptorRingInset
+                                      : 0;
+            const int32_t radius = static_cast<int32_t>(
+                static_cast<int64_t>(interceptor->coverage - inset) * layout.width /
+                layout.map_width
+            );
+            const auto centre = megamap_spot(defence);
+            const auto on_ring = [&](int32_t dx, int32_t dy) {
+                for (int32_t step = -1; step <= 1; ++step) {
+                    const std::pair<float, float> at{
+                        centre.first + static_cast<float>(dx * (radius + step)),
+                        centre.second + static_cast<float>(dy * (radius + step))
+                    };
+                    if (picture_at(at) == ring)
+                        return true;
+                }
+                return false;
+            };
+            rule(
+                solid > 0 && (on_ring(1, 0) || on_ring(0, 1)),
+                "the anti-nuke's ring is not drawn at its coverage, 512 map pixels inside it for "
+                "one that stockpiles"
+            );
+            world.units[defence].weapons[interceptor_slot].stockpile = 1;
+            const auto dotted = ring_pixels();
+            rule(
+                dotted > 0 && dotted < solid,
+                "the anti-nuke's ring is not dotted while it holds a missile"
+            );
+            world.units[defence].weapons[interceptor_slot].stockpile = 0;
+            render_match_surface();
+            const auto pal = static_cast<std::size_t>(megamap_bar_color) * 4U;
+            const std::array<uint8_t, 3> grey{
+                match_palette_[pal], match_palette_[pal + 1], match_palette_[pal + 2]
+            };
+            const auto& layer = match_world_cpu_;
+            std::size_t painted_bars = 0;
+            const int32_t area_left = area.x - match_layout_.battlefield_x();
+            const int32_t area_top = area.y - match_layout_.battlefield_y();
+            for (int32_t y = std::max(0, area_top);
+                 y < std::min(area_top + area.height, static_cast<int32_t>(layer.height));
+                 ++y)
+                for (int32_t x = std::max(0, area_left);
+                     x < std::min(area_left + area.width, static_cast<int32_t>(layer.width));
+                     ++x) {
+                    if (x >= layout.left && x < layout.left + layout.width && y >= layout.top &&
+                        y < layout.top + layout.height)
+                        continue;
+                    const auto at =
+                        (static_cast<std::size_t>(y) * layer.width + static_cast<std::size_t>(x)) *
+                        3U;
+                    if (at + 2 < layer.rgb.size() &&
+                        std::array<uint8_t, 3>{
+                            layer.rgb[at], layer.rgb[at + 1], layer.rgb[at + 2]
+                        } != grey)
+                        ++painted_bars;
+                }
+            rule(
+                painted_bars == 0,
+                std::to_string(painted_bars) + " pixels of the bars beside the picture are painted"
+            );
+        } else {
+            std::cout << "megamap click check: the skirmish's ARMAMD has no interceptor, so its "
+                         "rings were not checked\n";
+        }
+        match_->kill_unit(defence, static_cast<uint8_t>(orders::DeathKind::dismissed));
+        clear_local_selection();
+        set_megamap_open(false);
+        // Where the game has the team menu (a multiplayer game), opening the
+        // megamap shows it on the bottom bar, the megamap still takes its
+        // clicks beside it, and closing the megamap takes it away.
+        const Extension saved_extension = extension_;
+        extension_.state = [](void*, const Runtime&) -> uint32_t {
+            return extension_state::multiplayer | extension_state::shared_match;
+        };
+        prepare(start);
+        set_megamap_open(true);
+        render_match_surface();
+        const bool menu_shown = team_panel_open();
+        click(SDL_BUTTON_LEFT, megamap_at(friend_unit));
+        const bool selected_beside = (slots[friend_unit].unit->flags & OA_UNIT_FLAG_SELECTED) != 0;
+        set_megamap_open(false);
+        const bool menu_gone = !team_panel_open();
+        if (team_panel_open())
+            resume_match_pause();
+        extension_ = saved_extension;
+        rule(menu_shown, "opening the megamap in a multiplayer game did not show the team menu");
+        rule(selected_beside, "a click on the megamap beside the team menu did not select");
+        rule(menu_gone, "closing the megamap did not take the team menu away");
+        clear_local_selection();
+    }
+    for (const auto& failure : rule_failures)
+        failures.push_back(failure);
+    std::cout << "megamap click check: the cursor, colours, blink, shots, box, filters, orders on "
+                 "the press, lifted ground, orders with the order-queue modifier, anti-nuke rings "
+                 "and the team menu beside it are checked\n";
 
     // The panels over the open megamap take their own clicks, as they do over
     // the battlefield at every zoom, in both interface types, from the mouse
@@ -1045,12 +1398,7 @@ void Runtime::check_megamap_clicks() {
     // The ground under the open ground's pixel, where a move there goes.
     const auto touch_ground = [&]() -> std::optional<oa::sim::ground_orders::Point> {
         const auto at = megamap_spot(0);
-        const auto point = hud::megamap_map_point(
-            megamap_.layout,
-            static_cast<int32_t>(at.first) - match_layout_.left,
-            static_cast<int32_t>(at.second) - match_layout_.top
-        );
-        return point ? map_world_point((*point)[0], (*point)[1]) : std::nullopt;
+        return megamap_ground(at.first, at.second);
     }();
     require(touch_ground.has_value(), "found no ground under the open ground's pixel");
     const auto moved_there = [&](const ClickResult& r) {

@@ -81,9 +81,24 @@ inline constexpr std::array<uint8_t, OA_PLAYER_COUNT> kPlayerDotColors{
     227, 212, 80, 235, 108, 219, 208, 93, 130, 67
 };
 
+/// Sets the palette indices the colour numbers are drawn in while colour
+/// vision is off (ui.megamap dot-colours); kPlayerDotColors gives 3.1c's.
+///
+/// A recording and a byte sent to another machine keep 3.1c's table
+/// (stock_dot_color) whatever is set here.
+///
+/// @param colors each colour number's palette index, by number
+void set_player_dot_colors(const std::array<uint8_t, OA_PLAYER_COUNT>& colors) noexcept;
+
+/// Returns the palette indices set_player_dot_colors set, 3.1c's until it is called.
+///
+/// @return each colour number's palette index, by number
+[[nodiscard]] const std::array<uint8_t, OA_PLAYER_COUNT>& player_dot_colors() noexcept;
+
 /// Returns the palette index a colour number is drawn in on this machine.
 ///
-/// No mode uses kPlayerDotColors. A mode uses that colour's dot, the anchor
+/// No mode uses the table set_player_dot_colors set (kPlayerDotColors
+/// unless a profile sets its own). A mode uses that colour's dot, the anchor
 /// colour_vision::player_dot names. A number past the last colour is the first.
 ///
 /// @param colour the colour number, 0 to 9
@@ -108,8 +123,10 @@ inline constexpr std::array<uint8_t, OA_PLAYER_COUNT> kPlayerDotColors{
 
 /// The index a stored dot is drawn in on this machine.
 ///
-/// Off leaves the index unchanged. A mode maps a stored game dot onto that
-/// colour's anchor and leaves every other index as it is.
+/// A stored game dot (kPlayerDotColors) is drawn as its colour number is
+/// (colour_dot_index): unchanged while no mode is on and the table is 3.1c's,
+/// else that colour's index in the table set or its mode's anchor. Every
+/// other index is left as it is.
 ///
 /// @param stored the index a record holds
 /// @return the index to draw

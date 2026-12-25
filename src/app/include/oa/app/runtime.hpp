@@ -18979,23 +18979,47 @@ class Runtime final : public menu::Host,
     bool megamap_wheel(float amount, float x, float y);
 
     /// Draws the open megamap over the battlefield: the bars across it in
-    /// a dark grey, the map in the overlays' area (overlay_area) shaded by
-    /// what the viewer has mapped and sees, the units' icons, the selected
-    /// units' rings and a drag box being drawn. It draws no rectangle for the
-    /// main view.
+    /// a dark grey, then the map in the overlays' area (overlay_area), every
+    /// layer cut to the map's picture: the terrain shaded by what the viewer
+    /// has mapped and sees; the shots in flight the viewer sees (ui.megamap
+    /// shots); the units' icons, lifted by half their height, the one under
+    /// the pointer in its hover colour, a unit hit lately blinking
+    /// (under-attack-flash); the selected units' sensor and anti-nuke rings;
+    /// while the order-queue modifier is held, the weapon rings of the unit
+    /// under the pointer or shown in the order panel and the orders
+    /// (draw_megamap_orders); and a drag box being drawn, in UI colour 15. It
+    /// draws no rectangle for the main view.
     ///
     /// @return true when it drew, the bars and the map covering every pixel
     ///         of the battlefield; false when the megamap is closed or has
     ///         no picture
     bool draw_megamap();
 
-    /// Draws a ring on the megamap.
+    /// Draws the local player's orders on the megamap's picture while the
+    /// order-queue modifier is held, as the battlefield shows them: each
+    /// selected unit's queued buildings as their footprints (UI colour 10, or
+    /// 1 for a unit not selected) and its order targets as the order's own
+    /// animated cursor, each target once; for the unit under the pointer,
+    /// followed or shown in the order panel, the animated path dots from the
+    /// unit through its orders and, while it is cloaked, its decloak
+    /// distance. A builder of the player's or an ally's under the pointer,
+    /// followed or shown adds the other units' queued buildings and allies'.
+    /// A target out of sight keeps the place it was last seen.
     ///
-    /// @param x centre column on the battlefield layer
-    /// @param y centre row
-    /// @param radius radius in pixels
-    /// @param color palette index
-    void draw_megamap_ring(int32_t x, int32_t y, int32_t radius, uint8_t color);
+    /// @param[in,out] picture the megamap's picture
+    /// @param layout where the picture shows the map
+    void draw_megamap_orders(oa::Surface& picture, const oa::ui::hud::MegamapLayout& layout);
+
+    /// Tells whether the team menu opening the megamap showed is still up,
+    /// beside which the megamap takes its clicks.
+    ///
+    /// @return true while it is
+    [[nodiscard]] bool megamap_beside_team_menu() const;
+
+    /// Sets the palette indices the players' colours are drawn in: the
+    /// profile's ui.megamap dot-colours while the hack acts in a match, else
+    /// 3.1c's (oa::ui::hud::set_player_dot_colors).
+    void apply_megamap_dot_colors();
 
     /// Takes a pointer event on the open megamap. Its clicks act as the
     /// battlefield's do in the chosen interface type, at the map point under

@@ -11,6 +11,7 @@
 #include "oa/core/world.h"
 #include "oa/data/defs/categories.hpp"
 #include "oa/platform/job_pool.hpp"
+#include "oa/present/surface.h"
 
 #include <array>
 #include <cstddef>
@@ -59,6 +60,54 @@ megamap_point(const MegamapLayout& layout, int32_t map_x, int32_t map_z) noexcep
 /// Returns the map point a megamap pixel stands for, or none off the picture.
 [[nodiscard]] std::optional<std::array<int32_t, 2>>
 megamap_map_point(const MegamapLayout& layout, int32_t x, int32_t y) noexcept;
+
+/// Places a point standing above the map on the megamap, lifted as the
+/// battlefield lifts it: half its height up the map, so that a unit on a
+/// hill is drawn where the battlefield shows it.
+///
+/// @param layout the megamap's layout
+/// @param map_x the point's map column, in map pixels
+/// @param height its height above the map's zero, in map pixels
+/// @param map_z its map row, in map pixels
+/// @return the megamap pixel
+[[nodiscard]] std::array<int32_t, 2> megamap_lifted_point(
+    const MegamapLayout& layout, int32_t map_x, int32_t height, int32_t map_z
+) noexcept;
+
+/// Reads the height of the ground under a map point, in map pixels.
+struct GroundHeights {
+    void* user{};
+    /// The ground's height at a map point; null reads every point as 0.
+    int32_t (*height)(void* user, int32_t map_x, int32_t map_z){};
+};
+
+/// A point of the ground, in map pixels.
+struct MegamapGround {
+    int32_t x{};      ///< map column
+    int32_t z{};      ///< map row
+    int32_t height{}; ///< the ground's height there
+};
+
+/// Returns the point of the ground a megamap pixel shows: the ground point
+/// whose lifted place (megamap_lifted_point) is the pixel, so that a click
+/// on a hill lands on the hill rather than behind it.
+///
+/// The row is found by stepping: the pixel's own row, then that row moved
+/// down the map by half the ground's height there, up to eight times or
+/// until it stays put, held within the map. Where the steps go back and
+/// forth across a sharp change of height, every row between the furthest
+/// two, widened by a pixel's worth of rows and two more each way, is tried,
+/// and the one drawn nearest the pixel's row wins, the one whose lifted row
+/// is nearest the pixel's own map row breaking a tie.
+///
+/// @param layout the megamap's layout
+/// @param x megamap column
+/// @param y megamap row
+/// @param ground the ground's heights
+/// @return the ground point, or none off the picture
+[[nodiscard]] std::optional<MegamapGround> megamap_ground_point(
+    const MegamapLayout& layout, int32_t x, int32_t y, const GroundHeights& ground
+) noexcept;
 
 /// Reads one map pixel's palette index.
 struct TerrainSource {
@@ -340,11 +389,27 @@ enum class IconChoice : uint8_t {
 struct MegamapRing {
     int32_t radius{}; ///< map pixels
     uint8_t color{};
+    /// Drawn as every other chord, the chords moving with the radar's blink:
+    /// an interceptor's ring while its weapon holds a stockpiled missile.
+    bool dotted{};
 };
 
-/// The sensor and anti-nuke rings a unit shows: radar, sonar, radar jammer,
-/// sonar jammer and interceptor coverage, each when its range reaches the
-/// ring's minimum (ui.megamap ring-minimums, in that order) and is above 0.
+/// The most rings one unit shows: four sensor rings and one interceptor
+/// ring for each of its three weapons.
+inline constexpr std::size_t kMegamapRingLimit = 7;
+
+/// Map pixels inside its coverage the megamap draws the ring of an
+/// interceptor that stockpiles its missiles.
+inline constexpr int32_t kInterceptorRingInset = 0x200;
+
+/// The sensor and anti-nuke rings a unit shows: radar, sonar, radar jammer
+/// and sonar jammer, each when its range reaches the ring's minimum
+/// (ui.megamap ring-minimums, in that order) and is above 0; then, for a
+/// type with anti-weapons, one ring for each of its weapons that intercepts
+/// shots, in slot order, at the weapon's coverage, or kInterceptorRingInset
+/// inside it for a weapon that stockpiles its missiles, when that radius is
+/// above the fifth minimum and above 0, and dotted while the weapon holds a
+/// stockpiled missile.
 ///
 /// @param world the unit's weapons and the UI colours
 /// @param unit the unit
@@ -357,7 +422,174 @@ uint32_t megamap_rings(
     const Unit& unit,
     const UnitDef& def,
     const std::array<int32_t, 5>& minimums,
-    std::array<MegamapRing, 5>& out
+    std::array<MegamapRing, kMegamapRingLimit>& out
+) noexcept;
+
+/// The reach of a unit's weapon drawn on the megamap: its range, or for a
+/// ballistic weapon the shorter of its range and the farthest its shell
+/// flies on flat ground, velocity squared over gravity.
+///
+/// @param weapon the weapon
+/// @param gravity the map's gravity, 16.16 map pixels a tick each tick
+/// @return the reach in map pixels
+[[nodiscard]] int32_t megamap_weapon_reach(const WeaponDef& weapon, oa_fixed gravity) noexcept;
+
+/// One weapon ring of a unit whose ranges the megamap shows.
+struct MegamapWeaponRing {
+    int32_t radius{}; ///< map pixels (megamap_weapon_reach)
+    uint8_t color{};
+};
+
+/// The weapon rings the megamap draws for a unit while the order-queue
+/// modifier is held: its third, second and first weapon, in that order,
+/// each while its slot is enabled and its range is not 0. The first takes
+/// UI colour 6, the second and third palette index 1.
+///
+/// @param world the weapons, the gravity and the UI colours
+/// @param unit the unit
+/// @param[out] out the rings
+/// @return how many were written
+uint32_t megamap_weapon_rings(
+    const World& world, const Unit& unit, std::array<MegamapWeaponRing, 3>& out
+) noexcept;
+
+/// Draws a ring on the megamap's picture as the minimap draws its rings: a
+/// circle of 32 chords, or dotted, every other one of 32 chords from the
+/// blink's phase; every chord cut to the picture.
+///
+/// @param[in,out] picture the megamap's picture, its clip the whole picture
+/// @param x the centre's column
+/// @param y the centre's row
+/// @param radius radius in pixels; 0 or less draws nothing
+/// @param color palette index
+/// @param dotted every other chord
+/// @param phase the radar's blink (Game.radar_blink_flags); its lowest bit picks the chords
+void draw_megamap_ring(
+    oa::Surface& picture,
+    int32_t x,
+    int32_t y,
+    int32_t radius,
+    uint8_t color,
+    bool dotted,
+    int32_t phase
+) noexcept;
+
+/// Tells whether a unit's icon shows this frame: always, unless
+/// `under_attack_flash` is on and the unit was hit lately
+/// (Unit.damage_countdown above 0), when it shows only on the blink phases
+/// that draw a dotted ring's first chord.
+///
+/// @param unit the unit
+/// @param under_attack_flash ui.megamap under-attack-flash
+/// @param phase the radar's blink (Game.radar_blink_flags)
+/// @return true when the icon is drawn
+[[nodiscard]] bool
+megamap_icon_shown(const Unit& unit, bool under_attack_flash, int32_t phase) noexcept;
+
+/// The smallest box round a picture's drawn pixels.
+struct OpaqueBounds {
+    int32_t left{};
+    int32_t top{};
+    int32_t right{}; ///< last drawn column
+    int32_t bottom{};
+    bool any{}; ///< some pixel is drawn
+};
+
+/// Returns the box round an icon's pixels that are not transparent.
+///
+/// @param pixels the icon's palette indices, rows `width` apart
+/// @param width its width
+/// @param height its height
+/// @param transparent the index not drawn
+/// @return the box
+[[nodiscard]] OpaqueBounds opaque_bounds(
+    std::span<const uint8_t> pixels, int32_t width, int32_t height, uint8_t transparent
+) noexcept;
+
+/// How a shot in flight shows on the megamap.
+enum class ShotMark : uint8_t {
+    none, ///< not drawn
+    dot,  ///< a 2 by 2 dot in UI colour 14
+    icon, ///< the icon file's NukeIcon in its owner's colour
+};
+
+/// Tells how the megamap shows a shot: not at all for a weapon whose shots
+/// raise no alarm (weapons.no-map-alert); the NukeIcon for a cruise
+/// missile that can be shot down, or an interceptor's missile; a dot for
+/// the rest.
+///
+/// @param weapon the shot's weapon
+/// @param hidden the shot raises no alarm on the map
+/// @return the mark
+[[nodiscard]] ShotMark megamap_shot_mark(const WeaponDef& weapon, bool hidden) noexcept;
+
+/// The animated path dots the megamap draws from one point to the next of
+/// a unit's orders, in megamap pixels relative to the picture.
+struct PathDot {
+    int32_t x{};
+    int32_t y{};
+    uint16_t frame{}; ///< frame of the path sequence
+};
+
+/// Places the path dots between two lifted map points: one every
+/// `spacing` map pixels along the line from `from` to `to`, starting a
+/// share of the spacing in that moves with the order's age (its ticks
+/// modulo 20, out of 20), each the path sequence's next frame from the one
+/// the age picks. Both ends are held within the map; a line no longer than
+/// the spacing has no dots.
+///
+/// @param layout the megamap's layout
+/// @param from_x the first point's map column
+/// @param from_z its lifted map row (the row less half the height)
+/// @param to_x the second point's map column
+/// @param to_z its lifted map row
+/// @param age ticks since the order was given
+/// @param frames the path sequence's frames, at least 1
+/// @param rate its ticks a frame, at least 1
+/// @param[out] out the dots
+void megamap_path_dots(
+    const MegamapLayout& layout,
+    int32_t from_x,
+    int32_t from_z,
+    int32_t to_x,
+    int32_t to_z,
+    int32_t age,
+    uint16_t frames,
+    uint16_t rate,
+    std::vector<PathDot>& out
+);
+
+/// The outline of a building's footprint on the megamap, in megamap pixels
+/// relative to the picture, both edges drawn.
+struct FootprintBox {
+    int32_t left{};
+    int32_t top{};
+    int32_t right{};
+    int32_t bottom{};
+};
+
+/// Places a building's footprint on the megamap: centred on the site's
+/// lifted point, its cells across and down turned with the building
+/// (`facing` odd turns it a quarter), at least a pixel each way; moved in
+/// from the picture's left and top edges and back from its right and bottom
+/// ones.
+///
+/// @param layout the megamap's layout
+/// @param x the site's map column
+/// @param height its height
+/// @param z its map row
+/// @param footprint_x the building's footprint in cells across
+/// @param footprint_z its footprint in cells down
+/// @param facing the quarter turns the building is placed with
+/// @return the outline
+[[nodiscard]] FootprintBox megamap_footprint(
+    const MegamapLayout& layout,
+    int32_t x,
+    int32_t height,
+    int32_t z,
+    int32_t footprint_x,
+    int32_t footprint_z,
+    int32_t facing
 ) noexcept;
 
 } // namespace oa::ui::hud

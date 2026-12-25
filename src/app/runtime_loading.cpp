@@ -12,6 +12,7 @@
 #include "oa/sim/selection.hpp"
 #include "oa/data/defs/palette.hpp"
 #include "oa/ui/frontend_renderer/gadget_draw.hpp"
+#include "oa/ui/hud/shared_views.hpp"
 #include "oa/present/blit.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
 #include "oa/present/palette_tables.hpp"
@@ -308,6 +309,7 @@ void Runtime::teardown_match() {
     whiteboard_input_ = {};
     megamap_open_ = false;
     megamap_ = {};
+    oa::ui::hud::set_player_dot_colors(oa::ui::hud::kPlayerDotColors);
     offline_effects_.unbind();
     offline_services_.clear_match();
     offline_services_.set_on_screen_test(nullptr, nullptr);
@@ -448,6 +450,7 @@ void Runtime::enter_match_view() {
     apply_output_mode();
     // With --trace-input, the window and the pointer as the match begins.
     trace_window("match");
+    apply_megamap_dot_colors();
     select_local_commander();
     apply_match_hud_for_selection();
     render_match_surface();
