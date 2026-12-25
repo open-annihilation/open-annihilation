@@ -328,16 +328,17 @@ def play(renderer, backend, *args):
                path, "Selected slot 127", "MOVE slot 127 final XYZ 42555000,4063232,199304480 arrived at tick 46")
     if walk.count("Renderer: ") != 1 or walk.count("Card scene: 640x480, ") != card:
         sys.exit(f"Unexpected presentation during the walk\n{walk}")
-    # The menu dims the battle and empties the unit card. The Settings icon is at (52, 254).
+    # The menu dims the battle and empties the unit card. Settings fits between Options and HelpText.
     run("pause over selection", king + [key(1073741882, 58), None, None],
-        "40f1d6844dd297b2f3e281069bac6f403161e561b62377b7d22363891d53b770",
+        "05e5bcf4b782e1c183d3a0bd26b7715d1a1496f8edc22f4321aa6741dd3bf2f4",
         path, "F2Menu at 13,116 opened at tick 5.")
     if renderer in ("software", "full-3d"):
         # Keep the king selected while changing Graphics, then issue the move without restarting.
         # The battle menu uses the shared settings pages. Save and Load sit in that
         # menu, so the renderer row is pressed directly rather than reached by Tab.
         def switch(button):
-            graphics = [key(1073741882, 58), click(76, 278), click(135, 166), click(button, 205)]
+            # Press the top half of Settings just below Options.
+            graphics = [key(1073741882, 58), click(76, 245), click(135, 166), click(button, 205)]
             return king + graphics + [click(518, 377), key(27, 41), click(320, 185)] + [None] * 100
 
         to_software = switch(279), "full-3d"
