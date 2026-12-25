@@ -634,7 +634,8 @@ if(BUILD_TESTING)
     target_include_directories(oa-kingdoms-app-menu-sounds-test PRIVATE src
       $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
     target_link_libraries(oa-kingdoms-app-menu-sounds-test PRIVATE
-      ${oa_kingdoms_menu_play_libraries} ${oa_kingdoms_app_test_pattern}
+      ${oa_kingdoms_menu_play_libraries} oa-kingdoms-app-multiplayer-fixture
+      ${oa_kingdoms_app_test_pattern}
       oa-kingdoms-ui-screens-skirmish oa-kingdoms-audio-sound)
     add_test(NAME kingdoms-app-menu-sounds-data COMMAND oa-kingdoms-app-menu-sounds-test)
     oa_kingdoms_game_data_tests(kingdoms-app-menu-sounds-data)

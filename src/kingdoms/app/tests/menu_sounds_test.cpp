@@ -14,9 +14,12 @@
 #include "runtime_calls.hpp"
 #include "skirmish.hpp"
 #include "sound_requests.hpp"
+#include "unit_ceiling.hpp"
 
 #include "oa/base/text.hpp"
+#include "oa/kingdoms/app/multiplayer_fixture.hpp"
 #include "oa/kingdoms/app/start.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/scratch_directory.hpp"
@@ -205,14 +208,32 @@ void keys_in_the_room_messages() {
     OA_CHECK(!play.run.requester);
 }
 
+/// The list of names is heard at its arrows.
+void the_arrows_of_the_names() {
+    Heard play;
+    constexpr int more_than_fit = 14;
+    const auto players = runtime_calls::campaign_players_folder(play.run);
+    for (int player = 0; player < more_than_fit; ++player)
+        std::filesystem::create_directories(
+            players / ("Player" + std::string(1, static_cast<char>('a' + player)))
+        );
+    play.click(320, 300);
+    using oa::kingdoms::ui::screens_campaign::Screen;
+    OA_CHECK(play.run.story && play.run.story->journal.screen == Screen::choice);
+    if (!play.run.story)
+        return;
+    play.press_at(297, 311, scroll_down);
+    play.press_at(297, 214, scroll_up);
+}
+
 /// The book's Change User is silent until it was pressed once, and the name box over it
-/// is heard at Escape, at its arrows and at its buttons.
+/// is heard at Enter, at Escape and at its buttons.
 void change_user_and_its_box() {
     Heard play;
     play.click(320, 300);
     OA_CHECK(play.run.story != nullptr);
     play.type("ann");
-    play.key(menu_keys::enter);
+    play.press_key(menu_keys::enter, ok);
     if (!play.run.story)
         return;
     using oa::kingdoms::ui::screens_campaign::Screen;
@@ -236,10 +257,38 @@ void change_user_and_its_box() {
     play.press("ChangeUser", silence);
 }
 
-/// The host's box of maps is heard at its arrows and at Escape, which the room's Previous
-/// names too.
-void the_box_of_maps() {
+/// Presses the two arrows of a bar of the network room and checks what is heard.
+/// @param play the game, in a room it hosts
+/// @param track the bar's place among the room's controls
+void press_room_arrows(Heard& play, std::size_t track) {
+    namespace panel = oa::kingdoms::ui::gui::panel;
+    for (const auto& [name, file] :
+         {std::pair{"incbutton", scroll_up}, std::pair{"decbutton", scroll_down}}) {
+        const auto parts = panel::slider_at(play.run.panel_root, track);
+        const auto arrow =
+            std::ranges::find_if(parts, [&](const auto& part) { return part.name.text == name; });
+        OA_CHECK(arrow != parts.end());
+        if (arrow == parts.end())
+            return;
+        const int x = arrow->x + arrow->width / 2, y = arrow->y + arrow->height / 2;
+        play.waves.requests.clear();
+        for (const auto kind : {MenuEvent::Kind::move, MenuEvent::Kind::press})
+            play.run.cinema.input.push_back({kind, x, y});
+        OA_CHECK(play.hooks.receive_input(&play.run));
+        // This room has no socket to poll, so it is open for the release alone.
+        LoadProbe::reach(*play.run.lan, LanStage::seated);
+        OA_CHECK(take_room_slider(play.run, {MenuEvent::Kind::release, x, y}) == true);
+        LoadProbe::reach(*play.run.lan, LanStage::idle);
+        play.expect("the room's " + std::string(name), file);
+    }
+}
+
+/// The host's room is heard at the arrows of its unit limit and its chat, and its box of
+/// maps at its arrows and at Escape, which the room's Previous names too.
+void the_room_and_its_box_of_maps() {
     Heard play(true);
+    fixture::bind_chat_font(play.run.session, *play.run.store);
+    fixture::bind_measures(play.run.session, *play.run.store);
     play.click(518, 300);
     play.run.room_maps =
         oa::kingdoms::ui::screens_skirmish::map_names(*play.run.store, false, nullptr);
@@ -249,9 +298,21 @@ void the_box_of_maps() {
         auto& info = LoadProbe::info(*play.run.lan, seat);
         info.host = seat == 0;
         info.side = info.colour = seat;
+        info.unit_modulus_low = 150;
         oa::base::text::copy_terminated(info.map_name, "Abnar's Terrace");
     }
+    constexpr int more_than_fit = 30;
+    for (int said = 0; said < more_than_fit; ++said)
+        play.run.room_lines.emplace_back().text = "line " + std::to_string(said);
     OA_CHECK(runtime_calls::open_room(play.run));
+    const auto place = [&](std::string_view name) {
+        auto& root = play.run.panel_root;
+        const auto* control = oa::kingdoms::ui::gui::panel::find(root, name);
+        OA_CHECK(control != nullptr);
+        return control ? static_cast<std::size_t>(control - root.children.data()) : 0;
+    };
+    press_room_arrows(play, place(units_slider_name));
+    press_room_arrows(play, place("UserChat") + 1);
     play.press("Map", menu_button);
     play.press_at(321, 105, scroll_up);
     play.press_at(321, 213, scroll_down);
@@ -422,8 +483,9 @@ int main() {
     (void)oa::test::require_kingdoms_game_directory("Kingdoms menu sounds");
     keys_in_the_options_box();
     keys_in_the_room_messages();
+    the_arrows_of_the_names();
     change_user_and_its_box();
-    the_box_of_maps();
+    the_room_and_its_box_of_maps();
     keys_in_the_battle_boxes();
     the_box_of_saved_games();
     the_network_boxes();
