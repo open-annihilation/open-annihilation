@@ -10,6 +10,16 @@ Iron Plague. When only Darien is installed, the second row shows that
 The Iron Plague is unavailable. Added books remain playable without the
 expansion data. The PretendNoExpansion option limits play to Darien.
 
+OK is dark only with nothing typed and no players; with an empty field it
+opens the selected player's book. A press on another player writes the name
+into the field, with the caret at its end. A press on the player already
+selected leaves the field alone, so the field also opens empty when the player
+remembered is the list's first. A press on the field leaves the caret where it
+was. A letter with no room left is refused, and a narrower one after it may
+still fit. A player's name too long for the field loses the letters at its end
+there. OK then opens a book for a new player of the shorter name in the
+original; here it opens the selected player's.
+
 Click a row to select it. The keyboard stays where it was, so typing
 still goes to the name. Pressing a list below its last row or on its scroll
 bar, even a grey one, gives that list the keyboard. Tab passes it from the

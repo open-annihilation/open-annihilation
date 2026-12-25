@@ -430,6 +430,7 @@ void Adventure::open(const std::filesystem::path& folder, const BookOptions& opt
     }
     ui_open_book_of_darien(s.panel, book, !s.player.empty(), pictures(s.store, book), help);
     choice.profiles = players::names(s.folders);
+    choice.text_width = options.name_width;
     update_pages(options);
 }
 
@@ -476,7 +477,7 @@ void Adventure::update_pages(const BookOptions& options) {
     };
     hooks.apply_page = [](void* context, const char* player, const char* title) {
         auto& p = Page::get(context);
-        p.owner.choice.player = player;
+        p.owner.choice.accepted = player;
         p.owner.choice.file = p.state.file;
         p.owner.dispatch(title ? "PlayerCampaignDialogue" : "PlayerDialogue");
     };
@@ -595,7 +596,7 @@ bool Adventure::playable() const {
 void Adventure::resume_page(std::string_view file, uint32_t chapter) {
     auto& s = *state_;
     if (!oa::same_archive_file_name(s.file, file)) {
-        choice.player = s.player;
+        choice.accepted = s.player;
         const auto index = choice.campaign_index(file);
         if (index < 0 || (!s.available && oa::same_archive_file_name(file, plague))) {
             problem = "The saved chapter is not installed.";
@@ -744,7 +745,7 @@ void Adventure::dispatch(std::string_view name) {
         auto& j = Journal::get(context);
         if (slot == player_slot)
             return j.sender == "ChangeUser" ? j.state.player.c_str()
-                                            : j.owner.choice.player.c_str();
+                                            : j.owner.choice.accepted.c_str();
         if (slot == campaign_slot)
             return j.sender == "PlayerCampaignDialogue" ? j.owner.choice.file.c_str()
                                                         : j.state.file.c_str();
@@ -817,18 +818,20 @@ void Adventure::dispatch(std::string_view name) {
             return;
         }
         auto& cursor = state.shelf.node.book;
-        if (state.deleted || state.player != player || state.file != book_file || !cursor.current ||
-            cursor.current > static_cast<uint32_t>(loaded.table.count)) {
+        // The list shows a name with a capital, however it was typed.
+        const auto same_player = [player](const std::string& other) {
+            return oa::base::text::iequals(other.c_str(), player);
+        };
+        if (state.deleted || !same_player(state.player) || state.file != book_file ||
+            !cursor.current || cursor.current > static_cast<uint32_t>(loaded.table.count)) {
             cursor.current = 1;
             state.shelf.mission_total = 0;
             state.line = {};
             state.deleted = false;
         }
-        if (state.progress) {
-            const auto mark = state.progress->find({player, book_file});
-            if (mark != state.progress->end()) {
-                const auto earned =
-                    std::clamp(mark->second, 1u, static_cast<uint32_t>(loaded.table.count));
+        for (const auto& [owned, mark] : state.progress ? *state.progress : Progress{}) {
+            if (same_player(owned.first) && owned.second == book_file) {
+                const auto earned = std::clamp(mark, 1u, static_cast<uint32_t>(loaded.table.count));
                 if (static_cast<int32_t>(earned - 1) > state.shelf.mission_total) {
                     state.shelf.mission_total = static_cast<int32_t>(earned - 1);
                     cursor.current = earned;
@@ -961,12 +964,12 @@ void Adventure::dispatch(std::string_view name) {
         Journal::get(context).state.game.match_phase = phase;
     };
     if (name == "PlayerDialogue" || name == "PlayerCampaignDialogue") {
-        if (!players::valid_name(choice.player))
+        if (!players::valid_name(choice.accepted))
             return;
         // The progress reader builds this path in a fixed-size buffer.
         constexpr auto overhead =
             saved_games.size() + 2 + std::string_view("highwaterEXP.tak").size();
-        if (choice.player.size() + choice.file.size() + overhead >=
+        if (choice.accepted.size() + choice.file.size() + overhead >=
             campaign::campaign_text_capacity) {
             problem = "Campaign progress path too long.";
             return;

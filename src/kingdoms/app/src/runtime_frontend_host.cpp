@@ -113,8 +113,11 @@ bool open_main_menu(Runtime& runtime, bool earlier) {
     );
     runtime.controls = std::move(drawn.lines);
     runtime.composed = *runtime.frame;
+    // The intro plays once in a run, before the first adventure and not after a battle.
+    const auto played = runtime.panels ? runtime.panels->played : 0;
     runtime.panels =
         std::make_unique<MenuPanels>(*runtime.store, runtime.options, runtime.sound.get());
+    runtime.panels->played = played;
     runtime.sound->prepare_menu();
     runtime.menu = std::make_unique<MenuInput>(
         runtime.root,

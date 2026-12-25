@@ -1077,6 +1077,8 @@ struct MenuInput::Records {
                     limit = address_limit;
                 else if (console_line || same_name(widget.name.text, "Chat"))
                     limit = chat_limit;
+                else if (adventure)
+                    limit = ui::screens_campaign::campaign_name_limit;
                 auto& edit = record<KingdomsSingleEdit>(window);
                 edit.text.characters = allocate(limit + 1);
                 edit.text.capacity = limit;
@@ -1140,7 +1142,8 @@ struct MenuInput::Records {
         }
         for (size_t i = 0; external && i < children.size(); ++i)
             build_children(root.children[i], controls[first + i].window);
-        if (line_edit && accept && !entering_address)
+        // The campaign's chooser lights OK for a player in the list too, and set it already.
+        if (line_edit && accept && !entering_address && !adventure)
             record<KingdomsWindow>(accept).state_index =
                 record<KingdomsSingleEdit>(line_edit).text.length ? 2 : 0;
     }

@@ -19,6 +19,7 @@
 #include "oa/kingdoms/netgame/lobby/battle_room.hpp"
 #include "oa/platform/preferences.hpp"
 #include "runtime.hpp"
+#include "runtime_calls.hpp"
 #include "stand_in_menu.hpp"
 
 #include "campaign.hpp"
@@ -2091,6 +2092,94 @@ void installed_campaign_favorites(const std::filesystem::path& folder) {
     std::filesystem::remove_all(scratch);
 }
 
+/// The name box of Play the Adventure over the players there are, worked with the mouse and the
+/// keyboard. The names, the presses and what the field shows are the original's, recorded.
+void installed_name_box(const std::filesystem::path& folder) {
+    namespace app = oa::kingdoms::app;
+    using Kind = app::MenuEvent::Kind;
+
+    struct Step {
+        int32_t row;            ///< the row to press, or -1
+        std::string_view typed; ///< the letters to type after it
+        std::string_view field; ///< what the field shows then
+    };
+
+    struct Box {
+        std::vector<std::string> players;
+        std::vector<Step> steps;
+        std::string_view opened; ///< the player whose book OK opens, or none while it is dark
+        std::string_view back;   ///< the field after Change User: the list's first leaves it empty
+    };
+
+    const std::string wide = "Walabcdefghijklmnopqrstu", just = "Walabcdefghijklmnopr";
+    const std::string narrow(32, 'i');
+    const Box boxes[] = {
+        {{}, {}, "", ""},
+        {{}, {{-1, "x", "x"}}, "x", ""},
+        // A narrow letter finds room where a wide one did not, and no count ends the name.
+        {{}, {{-1, "Walabcdefghijklmnoprs", just}}, just, ""},
+        {{}, {{-1, narrow, narrow}}, narrow, ""},
+        {{"Walk"}, {}, "Walk", ""},
+        {{"Walk"}, {{0, "", ""}, {-1, "Zed", "Zed"}, {0, "", "Zed"}}, "Zed", "Zed"},
+        {{"Aaron", "Berta", "Walk"}, {}, "Aaron", ""},
+        {{"Aaron", "Berta", "Walk"},
+         {{1, "", "Berta"}, {-1, "x", "Bertax"}, {1, "", "Bertax"}, {2, "", "Walk"}},
+         "Walk",
+         "Walk"},
+        {{"Ada", wide, just},
+         {{2, "", "Walabcdefghijklmnopr"}, {0, "", "Ada"}, {1, "", "Walabcdefghijklmnop"}},
+         wide,
+         "Walabcdefghijklmnop"},
+    };
+    for (const auto& box : boxes) {
+        const auto scratch = oa::test::make_scratch_directory("name-box");
+        for (const auto& name : box.players)
+            std::filesystem::create_directories(scratch / "SavedGames" / name);
+        app::Runtime run;
+        run.folder = folder;
+        run.preferences_file = scratch / "preferences";
+        run.profiles = scratch;
+        run.headless = true;
+        run.skip_intro = true;
+        run.cinema.muted = true;
+        run.frame_limit = 3;
+        const auto hooks = run.game_hooks();
+        OA_CHECK(hooks.create(&run));
+        const auto press = [&](int32_t x, int32_t y) {
+            for (const auto kind : {Kind::move, Kind::press, Kind::release})
+                run.cinema.input.push_back({kind, x, y});
+            OA_CHECK(hooks.receive_input(&run));
+        };
+        press(320, 300);
+        if (run.cinema.input.empty() && run.menu && run.story) {
+            OA_CHECK(run.menu->edit_text().empty());
+            for (const auto& step : box.steps) {
+                constexpr int32_t first_row = 215, row_height = 22;
+                // The presses are too far apart for a double click.
+                run.last_row.clear();
+                if (step.row >= 0)
+                    press(199, first_row + row_height * step.row);
+                for (const char letter : step.typed)
+                    run.cinema.input.push_back({Kind::key, 0, 0, letter});
+                OA_CHECK(hooks.receive_input(&run));
+                OA_CHECK(run.menu->edit_text() == step.field);
+            }
+            press(501, 374);
+            const bool open = !box.opened.empty();
+            OA_CHECK(run.oa_screens->screen_id() == (open ? "bod" : "playerdialogue"));
+            OA_CHECK(run.story->journal.player() == box.opened);
+            if (open) {
+                press(143, 431);
+                OA_CHECK(run.oa_screens->screen_id() == "playerdialogue");
+                OA_CHECK(run.menu->edit_text() == box.back);
+            }
+        } else
+            OA_CHECK(false);
+        hooks.shutdown(&run);
+        std::filesystem::remove_all(scratch);
+    }
+}
+
 /// Replay a returning player's chapter through the menu and battle. The initial
 /// page is a fixture. Only the battle result may advance it during the run.
 void replay_chapter(const std::filesystem::path& folder, char** args) {
@@ -2349,6 +2438,10 @@ int main(int argc, char** argv) {
         replay_chapter(oa::test::require_kingdoms_game_directory("chapter replay"), argv + 2);
         return oa::test::check_exit_status();
     }
+    if (argc == 2 && std::string_view(argv[1]) == "--name-box") {
+        installed_name_box(oa::test::require_kingdoms_game_directory("the campaign's name box"));
+        return oa::test::check_exit_status();
+    }
     const auto installed = oa::test::kingdoms_game_directory();
     std::mt19937 generator{std::random_device{}()};
     std::uniform_int_distribution<unsigned> values;
@@ -2464,7 +2557,10 @@ int main(int argc, char** argv) {
         OA_CHECK(runtime.cinema.player.result == 2);
         OA_CHECK(runtime.cinema.film == "Movies\\logo.bik");
         if (runtime.menu) {
-            for (int visit = 0; visit < 2; ++visit) {
+            for (int visit = 0; visit < 3; ++visit) {
+                // The last visit is after a battle, which opens the main menu afresh.
+                if (visit == 2)
+                    OA_CHECK(app::runtime_calls::open_main_menu(runtime, false));
                 runtime.cinema.film.clear();
                 runtime.cinema.input.push_back({app::MenuEvent::Kind::press, 320, 300});
                 if (!visit)

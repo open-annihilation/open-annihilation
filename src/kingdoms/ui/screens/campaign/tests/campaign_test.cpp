@@ -1536,7 +1536,7 @@ void profiles_on_disk(const oa::AssetStore& store) {
     game.open(temp);
     OA_CHECK(game.choice.profiles == std::vector<std::string>{"Zara"});
     game.click("PlayerName0", true);
-    OA_CHECK(game.screen == Screen::book && game.choice.player == "Zara");
+    OA_CHECK(game.screen == Screen::book && game.player() == "Zara");
     game.click("ChangeUser");
     game.click("PlayerEditName");
     for (const char letter : std::string_view("mia "))
@@ -2265,7 +2265,7 @@ void catalogue(const std::filesystem::path& home, const oa::AssetStore& store) {
         "Les portes de l'enfer s'entrouvrent (Crusades Balance)"
     );
     hidden.click("ChangeUser");
-    OA_CHECK(hidden.screen == Screen::choice && hidden.choice.player == "a");
+    OA_CHECK(hidden.screen == Screen::choice && hidden.choice.selected() == "A");
     hidden.click("Cancel");
     OA_CHECK(hidden.screen == Screen::book);
     oa::AssetStore base(home);

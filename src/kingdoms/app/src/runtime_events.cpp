@@ -738,7 +738,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             options.text("GameOptions", "FavoriteUser").value_or(""),
             options.text("GameOptions", "FavoriteCampaign").value_or(""),
             &runtime.progress,
-            campaign_players_folder(runtime)
+            campaign_players_folder(runtime),
+            control_text_width(runtime)
         };
         // A launch that isolates its players reads none of the installed game's.
         const auto& installed = runtime.profiles.empty() ? runtime.folder : runtime.profiles;
@@ -753,26 +754,8 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             runtime.pending.push_back("Opened " + std::string(selection.panel));
         if (!play_menu_film(runtime, selection))
             return false;
-        if (runtime.story->journal.screen == Screen::choice) {
-            // A saved account keeps the spelling in the progress table when the
-            // favourite was stored in another case and has no save directory yet.
-            const auto& favorite = settings.favorite_user;
-            auto& picked = runtime.story->journal.choice;
-            if (!favorite.empty() && !same_name(picked.player, favorite)) {
-                const auto saved = std::find_if(
-                    runtime.progress.begin(), runtime.progress.end(), [&](const auto& entry) {
-                        return same_name(entry.first.first, favorite);
-                    }
-                );
-                if (saved != runtime.progress.end()) {
-                    // The dialog is already open. A non-character redraws the edit
-                    // from this spelling and leaves the typed text alone.
-                    picked.player = saved->first.first;
-                    runtime.story->journal.key(0);
-                }
-            }
+        if (runtime.story->journal.screen == Screen::choice)
             runtime.pending.push_back(std::string("Requested ") + campaign_chooser(runtime));
-        }
         runtime.covered_menu = std::move(runtime.menu);
         bind_adventure(runtime);
         // The release belongs to the button that opened the book, not the chooser.

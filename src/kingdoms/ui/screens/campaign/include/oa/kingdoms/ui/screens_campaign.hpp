@@ -37,6 +37,8 @@ struct BookOptions {
     Progress* progress{}; ///< Session marks, or null for an independent visit.
     /// The engine's own folder of players. Empty keeps them in SavedGames of the opened folder.
     std::filesystem::path saves{};
+    /// Measures the chooser's name, which takes only the letters its field has room for.
+    gui::panel::TextMeasure name_width{};
 };
 
 /// Checks the two expansion tables and the first playable map.

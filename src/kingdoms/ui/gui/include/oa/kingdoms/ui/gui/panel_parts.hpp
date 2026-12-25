@@ -531,6 +531,28 @@ void place_slider(
     bool enabled = true
 );
 
+/// Measures a text in pixels in the font of a control.
+using TextMeasure =
+    std::function<int32_t(const formats::gui::Widget& control, const std::string& text)>;
+
+/// Tells how much room a text leaves in a single-line edit.
+///
+/// @param control the edit, with its width and inset
+/// @param text the text, in the control's font
+/// @param measure measures the text
+/// @return the pixels left between the insets, negative when it is too wide
+[[nodiscard]] int32_t
+line_room(const formats::gui::Widget& control, const std::string& text, const TextMeasure& measure);
+
+/// Cuts a text at its end until a single-line edit shows all of it with room to spare.
+///
+/// @param control the edit, with its width and inset
+/// @param text the text, in the control's font
+/// @param measure measures the text; without it nothing is cut
+/// @return the start of the text that fits, whole characters only
+[[nodiscard]] std::string
+shortened_line(const formats::gui::Widget& control, std::string text, const TextMeasure& measure);
+
 /// The colour a progress bar is filled with, as its screen gives it.
 struct Brush {
     uint8_t red{}, green{}, blue{};

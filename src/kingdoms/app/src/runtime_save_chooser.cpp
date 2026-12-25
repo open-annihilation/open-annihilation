@@ -141,6 +141,13 @@ bool chooser_event(Runtime& runtime, const MenuEvent& event) {
     return true;
 }
 
+ui::gui::panel::TextMeasure control_text_width(Runtime& runtime) {
+    return [&runtime](const formats::gui::Widget& control, const std::string& text) {
+        present::surface::Frame frame(1, 1);
+        return runtime.pictures.text_width(*runtime.store, frame, control.font.name.text, text);
+    };
+}
+
 void open_chooser(Runtime& runtime, std::string_view button) {
     SaveSession session;
     if (runtime.saves) {
@@ -217,10 +224,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
         session.battle_width = runtime.frame->width();
         session.battle_height = runtime.frame->height();
     }
-    session.text_width = [&runtime](const auto& control, const std::string& text) {
-        present::surface::Frame frame(1, 1);
-        return runtime.pictures.text_width(*runtime.store, frame, control.font.name.text, text);
-    };
+    session.text_width = control_text_width(runtime);
     session.sound = box_sound(runtime);
     if (!runtime.showing_battle && runtime.menu)
         runtime.menu->cover();

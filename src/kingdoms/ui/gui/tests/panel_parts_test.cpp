@@ -838,6 +838,25 @@ void check_help() {
 
 } // namespace
 
+/// A line gives up the letters at its end until some room is left.
+void check_shortened_line() {
+    auto edit = control(Kind::single_edit, "Name", 0, 20);
+    edit.width = 50;
+    edit.inset = 5;
+    const panel::TextMeasure ten = [](const Widget&, const std::string& text) {
+        return static_cast<int32_t>(text.size()) * 10;
+    };
+    OA_CHECK(panel::line_room(edit, "abc", ten) == 10);
+    OA_CHECK(panel::shortened_line(edit, "abc", ten) == "abc");
+    // Four letters fill the forty pixels between the insets, which leaves none.
+    OA_CHECK(panel::shortened_line(edit, "abcd", ten) == "abc");
+    OA_CHECK(panel::shortened_line(edit, "abcdefgh", ten) == "abc");
+    OA_CHECK(panel::shortened_line(edit, "", ten).empty());
+    OA_CHECK(panel::shortened_line(edit, "abcdefgh", {}) == "abcdefgh");
+    // A letter of two bytes goes whole.
+    OA_CHECK(panel::shortened_line(edit, "ab\xc3\xa9", ten) == "ab");
+}
+
 int main() {
     check_captions();
     check_words();
@@ -861,5 +880,6 @@ int main() {
     check_crest_arrows();
     check_slider_ends();
     check_list();
+    check_shortened_line();
     return oa::test::check_exit_status();
 }

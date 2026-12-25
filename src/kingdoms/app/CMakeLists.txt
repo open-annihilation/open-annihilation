@@ -826,7 +826,8 @@ if(BUILD_TESTING)
     "SDL_VIDEO_DRIVER=dummy" "SDL_AUDIO_DRIVER=dummy" "SDL_RENDER_DRIVER=software")
 
   add_executable(oa-kingdoms-app-data-test tests/install_test.cpp)
-  target_include_directories(oa-kingdoms-app-data-test PRIVATE src)
+  target_include_directories(oa-kingdoms-app-data-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
   target_link_libraries(oa-kingdoms-app-data-test PRIVATE oa-kingdoms-app oa-ui-first-run oa-kingdoms-ui-gui oa-formats-hpi
     oa-kingdoms-ui-screens-skirmish oa-formats-ota oa-formats-tnt
     oa-kingdoms-ui-screens-options
@@ -842,6 +843,9 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-data COMMAND oa-kingdoms-app-data-test)
   oa_kingdoms_game_data_tests(kingdoms-app-data)
   set_tests_properties(kingdoms-app-data PROPERTIES TIMEOUT 180)
+  add_test(NAME kingdoms-app-name-box-data COMMAND oa-kingdoms-app-data-test --name-box)
+  oa_kingdoms_game_data_tests(kingdoms-app-name-box-data)
+  set_tests_properties(kingdoms-app-name-box-data PROPERTIES TIMEOUT 180)
 
   # The campaigns' films before and after their chapters, each part on its own.
   add_executable(oa-kingdoms-app-campaign-films-test tests/campaign_films_test.cpp)

@@ -576,24 +576,28 @@ void check_names(Widget root) {
     OA_CHECK(!choice.iron);
     choice.click(root, "PlayerEditName", false);
     choice.key(root, 0x4000004d);
-    for (char c : std::string_view("bcdefghijklmnopqrstu"))
+    const std::string letters = "Abcdefghijklmnopqrstuvwxyz";
+    for (char c : letters.substr(1))
         choice.key(root, c);
-    OA_CHECK(choice.player == "Abcdefghijklmnopqrst");
-    OA_CHECK(find(root, "PlayerEditName").edit_text.text == "Abcdefghijklmnopqrst");
+    OA_CHECK(choice.player == letters);
+    OA_CHECK(find(root, "PlayerEditName").edit_text.text == letters);
     OA_CHECK(find(root, "OK").state == 2);
     OA_CHECK(choice.click(root, "CampaignList", true) == ChoiceResult::accept);
-    OA_CHECK(choice.profiles == std::vector<std::string>{"Abcdefghijklmnopqrst"});
+    OA_CHECK(choice.profiles == std::vector<std::string>{letters});
 }
 
 void check_selection(Widget root) {
     Choice choice;
     choice.profiles = {"Ada", "Kim"};
     choice.open(root, true, "Kim", false);
-    choice.key(root, 8);
-    OA_CHECK(choice.player.empty());
+    // Only the list's first player leaves the field empty.
+    OA_CHECK(choice.player == "Kim" && find(root, "PlayerEditName").caret == 3);
+    for (int i = 0; i < 3; ++i)
+        choice.key(root, 8);
+    OA_CHECK(choice.player.empty() && find(root, "PlayerList").selection == 1);
     OA_CHECK(find(root, "OK").state == 2);
     OA_CHECK(choice.click(root, "OK", false) == ChoiceResult::accept);
-    OA_CHECK(choice.player == "Kim");
+    OA_CHECK(choice.accepted == "Kim" && choice.player.empty());
     OA_CHECK(find(root, "PlayerName1").name.length == 11);
     OA_CHECK(find(root, "PlayerName1").texts.at(1).text.length == 3);
     OA_CHECK(choice.profiles.size() == 2);
@@ -607,6 +611,8 @@ void name_keys(const Widget& page) {
     Choice choice;
     choice.profiles = {"Ada", "Kim"};
     choice.open(root, true, "Ada", false);
+    for (const char letter : std::string_view("Ada"))
+        choice.key(root, letter);
     const auto line = [&]() -> const Widget& { return find(root, "PlayerEditName"); };
     choice.key(root, home);
     OA_CHECK(line().caret == 0 && line().selection_start == line().selection_end);
@@ -638,8 +644,14 @@ void name_keys(const Widget& page) {
         pressed.push_back(0x40000000 + place);
     // The original game's own box held these twenty letters and took no more.
     constexpr std::string_view longest = "Walabcdefghijklmnopr";
+    const oa::kingdoms::ui::gui::panel::TextMeasure even = [&](const Widget& field,
+                                                               const std::string& text) {
+        return static_cast<int32_t>(text.size()) * (field.width - 2 * field.inset) /
+               static_cast<int32_t>(longest.size());
+    };
     Widget entry = page;
     Choice full;
+    full.text_width = even;
     full.open(entry, true, "", false);
     for (const char letter : longest)
         full.key(entry, letter);
@@ -655,8 +667,11 @@ void name_keys(const Widget& page) {
             for (const auto code : pressed) {
                 Widget dialog = page;
                 Choice typed;
-                // An open dialog marks the whole name.
-                typed.open(dialog, true, name, false);
+                typed.text_width = even;
+                typed.open(dialog, true, {}, false);
+                typed.player = name;
+                typed.key(dialog, home);
+                typed.key(dialog, end, {.shift = true});
                 typed.key(dialog, code, held);
                 OA_CHECK(typed.player.size() <= longest.size());
                 typed.key(dialog, home);
@@ -674,6 +689,7 @@ void short_rows(Widget root) {
             item.children.clear();
     }
     Choice choice;
+    choice.profiles = {"Aaron"};
     choice.open(root, true, "Ada", false);
     OA_CHECK(caption(root, "PlayerEditName") == "Ada");
     OA_CHECK(find(root, "PlayerEditName").edit_text.length == 3);
@@ -761,7 +777,10 @@ void check_delete(
     OA_CHECK(choice.player == "Eva");
     OA_CHECK(choice.click(root, "PlayerEditName", false) == ChoiceResult::stay);
     choice.key(root, 'J');
-    OA_CHECK(choice.player == "J");
+    OA_CHECK(choice.player == "EvaJ");
+    // The player already selected does not write over what was typed.
+    OA_CHECK(choice.click(root, "PlayerName1", false) == ChoiceResult::stay);
+    OA_CHECK(choice.player == "EvaJ");
     OA_CHECK(choice.click(root, "PlayerName0", false) == ChoiceResult::stay);
     OA_CHECK(choice.player == "Ada");
     OA_CHECK(choice.click(root, "Delete", false) == ChoiceResult::stay);
@@ -786,9 +805,10 @@ void check_delete(
     OA_CHECK(choice.profiles.size() == 5);
     OA_CHECK(caption(root, "PlayerName0") == "Eva");
     OA_CHECK(choice.click(root, "PlayerName0", true) == ChoiceResult::accept);
-    OA_CHECK(choice.player == "Eva");
+    OA_CHECK(choice.accepted == "Eva");
     // A name typed in small letters goes to its place in the alphabet, as the list shows names.
     choice.click(root, "PlayerEditName", false);
+    choice.key(root, 0x4000004a, {.shift = true});
     for (const char letter : std::string_view("kai"))
         choice.key(root, letter);
     OA_CHECK(choice.click(root, "OK", false) == ChoiceResult::accept);
@@ -830,7 +850,7 @@ void missing_label(Widget root) {
                 });
     Choice choice;
     choice.open(root, true, "Ada", false);
-    OA_CHECK(caption(root, "PlayerEditName") == "Ada");
+    OA_CHECK(caption(root, "PlayerEditName").empty());
     OA_CHECK(std::none_of(root.children.begin(), root.children.end(), [](const Widget& item) {
         return item.name.text == "PlayerName0";
     }));
@@ -957,7 +977,9 @@ void list_controls(Widget root) {
     OA_CHECK(find(root, "PlayerEditName").edit_text.text == "Pat");
     OA_CHECK(choice.iron);
     OA_CHECK(choice.click(root, "PlayerEditName", false) == ChoiceResult::stay);
-    OA_CHECK(find(root, "PlayerEditName").selection_end == 3);
+    OA_CHECK(choice.player == "Pat" && find(root, "PlayerEditName").selection_end == 3);
+    OA_CHECK(find(root, "PlayerEditName").selection_start == 3);
+    choice.key(root, 0x4000004a, {.shift = true});
     choice.key(root, 'A');
     choice.key(root, 'b');
     choice.key(root, 0x40000050);
@@ -967,10 +989,8 @@ void list_controls(Widget root) {
     choice.key(root, 8);
     OA_CHECK(choice.player == "Ax" && find(root, "PlayerEditName").caret == 2);
     OA_CHECK(choice.click(root, "PlayerEditName", false) == ChoiceResult::stay);
-    OA_CHECK(find(root, "PlayerEditName").selection_start == 0);
-    OA_CHECK(find(root, "PlayerEditName").selection_end == 2);
     choice.key(root, 'T');
-    OA_CHECK(choice.player == "T");
+    OA_CHECK(choice.player == "AxT");
     OA_CHECK(choice.click(root, "Cancel", false) == ChoiceResult::cancel);
     OA_CHECK(!choice.to_menu);
 }
@@ -1247,7 +1267,7 @@ void base_only(Widget root) {
         OA_CHECK(choice.player != before && choice.player == (back ? "Ada" : "Bob"));
         choice.key(root, 9, {.shift = back});
         choice.key(root, 'c');
-        OA_CHECK(choice.player == "c");
+        OA_CHECK(choice.player == (back ? "Adac" : "Bobc"));
     }
     OA_CHECK(choice.click(root, "Cancel", false) == ChoiceResult::cancel);
     OA_CHECK(choice.to_menu);

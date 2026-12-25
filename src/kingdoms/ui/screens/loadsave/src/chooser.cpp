@@ -655,15 +655,14 @@ struct Chooser::State {
     /// @param text the text, in the control's font
     /// @return the pixels left between the insets, negative when it is too wide
     int32_t name_room(const std::string& text) {
-        const auto& control = child(root, "GameName");
-        return control.width - 2 * control.inset - session.text_width(control, text);
+        return gui::panel::line_room(child(root, "GameName"), text, session.text_width);
     }
 
     /// Cuts a saved game's name at its end until the control shows all of it with room to spare.
     std::string shortened_name(std::string name) {
-        while (session.text_width && !name.empty() && name_room(name) <= 0)
-            name.resize(oa::base::text::whole_characters(name, name.size() - 1));
-        return name;
+        return gui::panel::shortened_line(
+            child(root, "GameName"), std::move(name), session.text_width
+        );
     }
 
     void clear_preview() {

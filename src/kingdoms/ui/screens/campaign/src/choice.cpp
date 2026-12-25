@@ -13,6 +13,7 @@
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <limits>
 #include <utility>
 
@@ -26,7 +27,6 @@ constexpr int32_t normal = 1;
 
 enum Label : oa_ref32 { no_text, player_text, campaign_text, edit_slot };
 
-constexpr int32_t name_limit = 20;
 constexpr int32_t home = 0x4000004a;
 constexpr int32_t end = 0x4000004d;
 constexpr int32_t page_up = 0x4000004b;
@@ -206,8 +206,7 @@ profiles_ui::PlayerHooks Choice::services() {
         return self.campaigns[static_cast<size_t>(self.books_.selection)].title;
     };
     h.set_text = [](void* context, KingdomsSingleEdit&, const char* name) {
-        owner(context).player = name;
-        owner(context).select_name();
+        owner(context).write_name(name);
     };
     h.set_state = [](void*, KingdomsButton& w, int32_t state) { w.state_index = state; };
     if (words_)
@@ -220,12 +219,14 @@ profiles_ui::PlayerHooks Choice::services() {
     h.submit = [](void* context, KingdomsWindow&, const char* name, const char*) -> uint8_t {
         auto& self = owner(context);
         // A folder's name does not end in spaces or full stops.
-        std::string accepted(name);
+        // A row's name too wide for the field is still that player's.
+        const bool whole = self.sender_ == "PlayerList" || self.written_.empty();
+        std::string accepted(whole ? name : self.written_);
         accepted.resize(accepted.find_last_not_of(" .") + 1);
         if (!frontend::players::valid_name(accepted) || self.file.empty())
             return 0;
-        self.player = std::move(accepted);
-        frontend::players::add_name(self.profiles, self.player);
+        self.accepted = std::move(accepted);
+        frontend::players::add_name(self.profiles, self.accepted);
         return 1;
     };
     return h;
@@ -243,9 +244,10 @@ void Choice::open(
         split_names(root);
     fixed_control_count_ = root.children.size();
     installed_ = installed;
-    player = current;
+    if (const auto* edit = find_control(root, "PlayerEditName"))
+        field_ = *edit;
+    write_name({});
     confirmation.clear();
-    select_name();
     focus_ = Focus::edit;
     player_bar_ticks_ = campaign_bar_ticks_ = 0;
     to_menu = false;
@@ -254,13 +256,15 @@ void Choice::open(
     players_ = {};
     books_ = {};
     player_label_.text_begin = player_text;
-    if (!player.empty()) {
-        frontend::players::add_name(profiles, player);
+    if (!current.empty()) {
+        frontend::players::add_name(profiles, current);
         const auto found = std::find_if(profiles.begin(), profiles.end(), [&](const auto& name) {
-            return oa::base::text::iequals(name, player);
+            return oa::base::text::iequals(std::string_view(name), current);
         });
         players_.selection = static_cast<int32_t>(found - profiles.begin());
         players_.first_visible = players_.selection;
+        if (players_.selection != 0)
+            write_name(selected());
     }
     for (auto* name : {"ListNameTemplate", "ListCampaignTemplate"}) {
         if (auto* group = find_control(root, name)) {
@@ -385,11 +389,15 @@ ChoiceResult Choice::click(Widget& root, std::string_view name, bool twice) {
         });
         if (found == profiles.end())
             return ChoiceResult::stay;
-        players_.selection = static_cast<int32_t>(found - profiles.begin());
+        const auto index = static_cast<int32_t>(found - profiles.begin());
+        // Only a change of the selection writes a name over what was typed.
+        if (index == players_.selection && !twice)
+            return ChoiceResult::stay;
+        players_.selection = index;
         name = "PlayerList";
     } else if (name == "PlayerEditName") {
+        // The caret stays where it was, as in the original.
         focus_ = Focus::edit;
-        select_name();
         refresh(root);
         return ChoiceResult::stay;
     }
@@ -415,16 +423,16 @@ void Choice::answer(Widget& root, bool remove) {
     if (remove && !selected().empty()) {
         profiles.erase(profiles.begin() + players_.selection);
         players_.selection = 0;
-        player.clear();
-        select_name();
+        write_name({});
     }
     confirmation.clear();
     refresh(root);
 }
 
-void Choice::select_name() {
-    edit_.selection_start = 0;
-    edit_.selection_end = edit_.caret = static_cast<int32_t>(player.size());
+void Choice::write_name(std::string_view name) {
+    player = gui::panel::shortened_line(field_, std::string(name), text_width);
+    written_ = name;
+    edit_.selection_start = edit_.selection_end = edit_.caret = static_cast<int32_t>(player.size());
 }
 
 void Choice::edit_key(int32_t code, gui::LineModifiers held) {
@@ -450,11 +458,17 @@ void Choice::edit_key(int32_t code, gui::LineModifiers held) {
     store.reference_of = [](void* context, const void* pointer) -> oa_ref32 {
         return pointer == &owner(context).edit_ ? edit_slot : player_text;
     };
-    edit_.length_limit = name_limit;
+    edit_.length_limit = campaign_name_limit;
     edit_.text.characters = player_text;
     edit_.text_length = edit_.visible_end = static_cast<int32_t>(player.size());
-    player.resize(std::max(player.size(), static_cast<size_t>(name_limit)) + 1);
-    (void)gui::edit_line_key(edit_, message, store, held);
+    player.resize(std::max(player.size(), static_cast<size_t>(campaign_name_limit)) + 1);
+    std::function<bool(const std::string&)> fits;
+    if (text_width)
+        fits = [this](const std::string& text) {
+            return gui::panel::line_room(field_, text, text_width) >= 0;
+        };
+    if (gui::edit_line_key(edit_, message, store, held, fits))
+        written_.clear();
     player.resize(static_cast<size_t>(edit_.text_length));
 }
 
@@ -523,8 +537,7 @@ void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
         if (!gui::list_box_on_key(box, &message, hooks, {}) || !page.changed)
             return;
         if (focus_ == Focus::players) {
-            player = profiles[static_cast<size_t>(box.selection)];
-            select_name();
+            write_name(profiles[static_cast<size_t>(box.selection)]);
         }
     } else if (focus_ == Focus::edit) {
         edit_key(code, held);

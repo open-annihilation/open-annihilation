@@ -863,6 +863,11 @@ bool chooser_event(Runtime& runtime, const MenuEvent& event);
 /// Opens the saved games for setup, a campaign book, a paused battle or a menu preview.
 void open_chooser(Runtime& runtime, std::string_view button);
 
+/// Measures texts for a name's field, in the font of its control.
+/// @param runtime the installed pictures, which outlive the result
+/// @return the width of a text in pixels
+[[nodiscard]] ui::gui::panel::TextMeasure control_text_width(Runtime& runtime);
+
 // Defined in runtime_notices.cpp.
 
 /// Shows the installation's notices: where a discovered folder was found, or

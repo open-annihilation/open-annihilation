@@ -3,6 +3,7 @@
 
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 
+#include "oa/base/text.hpp"
 #include "oa/kingdoms/present/palette.hpp"
 #include "oa/kingdoms/ui/gui.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
@@ -903,6 +904,16 @@ progress_fill(const Widget& bar, int32_t value, int32_t range, Brush brush, uint
     gui_set_brush(records, record.window, brush.red, brush.green, brush.blue, brush.opacity);
     (void)ops::progress_draw(&record, ToolkitAccess(records.store, records.hooks, records.desktop));
     return std::move(picture.samples);
+}
+
+int32_t line_room(const Widget& control, const std::string& text, const TextMeasure& measure) {
+    return control.width - 2 * control.inset - measure(control, text);
+}
+
+std::string shortened_line(const Widget& control, std::string text, const TextMeasure& measure) {
+    while (measure && !text.empty() && line_room(control, text, measure) <= 0)
+        text.resize(oa::base::text::whole_characters(text, text.size() - 1));
+    return text;
 }
 
 } // namespace oa::kingdoms::ui::gui::panel

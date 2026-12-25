@@ -33,6 +33,8 @@ Opening the campaign book or starting a battle closes every clip
 them again from the same files.
 
 The menu session keeps the campaign mark and the played flag across visits.
+The app hands the flag on when a battle opens the main menu afresh, so the
+intro plays once in a run.
 It reserves a panel before dispatching its constructor. The app binds the
 book at mode zero and keeps the record while the book is open. Opponent
 selection, the single-player battle menu, Options and Exit use the frontend

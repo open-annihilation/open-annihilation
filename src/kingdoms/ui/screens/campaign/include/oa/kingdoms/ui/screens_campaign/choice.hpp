@@ -7,6 +7,7 @@
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
+#include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
 
 #include <string>
@@ -25,6 +26,10 @@ namespace oa::kingdoms::ui::screens_campaign {
 
 enum class ChoiceResult { stay, cancel, accept };
 
+/// The longest name in bytes. The original's box counts none and stops at the width of its
+/// field, which is full long before this.
+inline constexpr int32_t campaign_name_limit = 64;
+
 /// A campaign's identity stays with its caption as the list is sorted and scrolled.
 struct CampaignRow {
     std::string file{};
@@ -36,7 +41,9 @@ struct CampaignRow {
 class Choice {
   public:
 
-    /// Opens the two lists with the active name and book selected when available.
+    /// Opens the two lists with the active name and book selected when available. The name's
+    /// field is empty, or holds the active name when that is not the list's first: only a
+    /// change of the selection writes there.
     ///
     /// @param[in,out] root campaign dialog from the installation
     /// @param installed whether the expansion can be played
@@ -82,7 +89,10 @@ class Choice {
     [[nodiscard]] std::string selected() const;
 
     std::vector<std::string> profiles{}; ///< Names in the order of the alphabet.
-    std::string player{};
+    std::string player{};                ///< The text in the name's field.
+    std::string accepted{};              ///< The player whose book OK opened.
+    /// Measures the name in its control's font. Without it only the length limit holds it.
+    gui::panel::TextMeasure text_width{};
     std::string confirmation{}; ///< The open question, which holds every other input back.
     std::vector<CampaignRow> campaigns{
         {"book of darien.tdf", "Book of Darien", "BookOfDarien"},
@@ -114,11 +124,14 @@ class Choice {
     /// @param back true with Shift held, which goes round the other way
     void next_focus(bool back);
 
-    /// Selects all characters when a saved player name enters the edit.
-    void select_name();
+    /// Writes a name from the list into the field, with the caret at its end.
+    /// @param name the whole name, of which the field shows what fits
+    void write_name(std::string_view name);
     /// Handles text entry, selection and the caret using the single-line edit.
     void edit_key(int32_t code, gui::LineModifiers held);
 
+    formats::gui::Widget field_{}; ///< The name's control, for its width and font.
+    std::string written_{};        ///< The whole name in the field since a row wrote it there.
     KingdomsDialog dialog_{};
     KingdomsSingleEdit edit_{};
     KingdomsButton ok_{};

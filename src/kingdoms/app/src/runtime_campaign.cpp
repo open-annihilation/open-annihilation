@@ -655,7 +655,7 @@ namespace {
 void arm_final_chapter(Runtime& runtime) {
     if (!runtime.campaign_final || !runtime.story)
         return;
-    const auto& player = runtime.story->journal.choice.player;
+    const auto player = runtime.story->journal.choice.selected();
     if (player.empty())
         return;
     for (const auto& book : runtime.story->books) {
@@ -735,7 +735,7 @@ bool open_selected_book(Runtime& runtime, bool iron) {
             runtime.pending.emplace_back("Campaign profile " + name);
         journal.click(iron ? "IronPlague" : "BookOfDarien");
         bind_adventure(runtime);
-        // OK submits the name already in the edit, which is the favorite user.
+        // OK submits the player selected, which is the favorite user.
         if (iron)
             arm_final_chapter(runtime);
         journal.click("OK");
