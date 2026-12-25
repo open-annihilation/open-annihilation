@@ -2375,6 +2375,18 @@ struct NetworkPlay::NetHost {
         return facts;
     }
 
+    /// Says how many of the game's packets went and came encrypted (network.packet-encryption).
+    ///
+    /// @param state network play's state, its connection still open
+    static void report_encryption(const NetState& state) {
+        const auto* packets = state.connection.packets;
+        if (packets == nullptr || !packets->cipher.on)
+            return;
+        std::cout << "multiplayer: encrypted packets: " << packets->encrypted_sent << " sent, "
+                  << packets->encrypted_received << " received, " << packets->encrypted_refused
+                  << " refused\n";
+    }
+
     /// Says how the last game's recording went, once the finish has run.
     ///
     /// The frame calls this, so that the log names the file soon after the game is left, not at
@@ -4861,6 +4873,7 @@ void NetworkPlay::net_leave() {
         return;
     NetHost::finish_recording(*this);
     auto& state = *net_;
+    NetHost::report_encryption(state);
     // What the match's route batches did here, for whoever reads the run's output.
     if (state.net->rules.route_batches)
         std::cout << "network play: " << nm::net_match_route_batch_line(state.net.get()) << "\n";

@@ -64,6 +64,9 @@ struct PacketLayer {
     // `plain_transport` the session's under it.
     PacketCipher cipher{};
     NetTransport plain_transport{};
+    uint32_t encrypted_sent{};     // packets sent encrypted
+    uint32_t encrypted_received{}; // packets that came encrypted and were read
+    uint32_t encrypted_refused{};  // packets that came encrypted and no key here opens
     uint8_t cipher_tx[condenser_header_bytes + condenser_decoded_bytes + cipher_trailer_bytes]{};
 };
 

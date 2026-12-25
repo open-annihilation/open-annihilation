@@ -36,6 +36,9 @@ constexpr uint32_t kDisabledByDefaultLimit = 0;
 constexpr int32_t kUnlimited = -1;
 constexpr int32_t kChecksumsPerTick = 4;
 constexpr uint32_t kUnknownChecksum = 0;
+/// The unit a recorder marks itself with: it reports this one with a new checksum in every
+/// game, so that no game has it. It stays unavailable, and is no difference to tell of.
+constexpr uint32_t kRecorderMarkerUnit = 0x92549357;
 
 const UnitSyncRecord* find(const UnitSync& sync, uint32_t key) noexcept {
     for (int32_t index = 0; index < sync.record_count; ++index)
@@ -964,6 +967,8 @@ netgame::PresenceUnitSync unit_sync_differences(Lobby& lobby) {
         return found;
     std::vector<Compared> compared;
     const auto compare = [&](uint32_t key, const LobbyUnit* mine) {
+        if (key == kRecorderMarkerUnit)
+            return;
         std::vector<uint64_t> tags;
         tags.reserve(machines.size());
         for (const Machine& machine : machines) {

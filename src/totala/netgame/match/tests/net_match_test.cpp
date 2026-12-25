@@ -1092,6 +1092,17 @@ void packet_layer_reads_ahead_of_encryption() {
         );
         CHECK(!packet_layer_receive(guest.get(), 300, &packet) && ahead.kept.empty());
         CHECK(shown == 1 && guest->dropped_frames == 0);
+        CHECK(host->encrypted_sent == 1 && host->encrypted_received == 0);
+        CHECK(guest->encrypted_sent == 0 && guest->encrypted_received == 1);
+
+        // One from a player whose key is not known is refused, and counted apart.
+        CHECK(packet_layer_send(host.get(), host_id, guest_id, &probe, 1, 330) == WireError::ok);
+        packet_layer_flush(host.get(), 330, true);
+        CHECK(guest_link.queue.size() == 1);
+        guest_link.queue.front().from = 303;
+        CHECK(!packet_layer_receive(guest.get(), 330, &packet));
+        CHECK(host->encrypted_sent == 2 && guest->encrypted_received == 1);
+        CHECK(guest->encrypted_refused == 1 && host->encrypted_refused == 0);
     }
 }
 

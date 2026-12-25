@@ -533,6 +533,10 @@ update the page's Description, Configuration example and Details. A limit
 is the same, and its page heading is the tool's, since the registry gives
 a limit no title.
 
+Then give the hack a scene, which plays it off and on in the running game
+and says whether it does what its page says
+([checking a hack in the running game](hack-checks.md)).
+
 A screenshot goes in `standard-hacks/images/`, named after the hack, as a
 small PNG cropped to the feature, with alt text and a one-line caption on
 the page.

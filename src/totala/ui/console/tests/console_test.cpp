@@ -1521,6 +1521,9 @@ void test_remote_command_lines() {
         f.game(), console::game_offset::cursor_position, oa::FixedVec3{80 << 16, 0, 90 << 16}
     );
     g_rec.calls.clear();
+    // A bare unit name is the sender's: no unit appears at this machine's pointer.
+    console::console_apply_remote_line(&f.con, "<Alpha> +CORCOM", 1);
+    CHECK(g_rec.calls.empty());
     console::console_apply_remote_line(&f.con, "<Alpha> +CORCOM 1");
     CHECK((g_rec.calls == std::vector<std::string>{"create 1 2 80,90"}));
     g_rec.calls.clear();
