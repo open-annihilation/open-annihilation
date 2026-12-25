@@ -638,6 +638,18 @@ void assign_quick_key(std::span<ui::gui_layout::Gadget> gadgets, std::size_t ind
 /// @param first the first record given a key; the earlier ones' keys are taken
 void assign_quick_keys(std::span<ui::gui_layout::Gadget> gadgets, std::size_t first);
 
+/// Gives every button and linked label of a panel another was merged into its
+/// quick key afresh, from the first record on, as the in-match Options do.
+///
+/// The records merged in still hold the letters their file names, so a button
+/// of the panel below gives its letter up to one of them: OK takes the K where
+/// a later button's file names the O. A button with stages holds its file's
+/// letter too, until its own turn takes it away. The rest is as for
+/// assign_quick_keys().
+///
+/// @param[in,out] gadgets the merged layout's records, root first
+void assign_merged_quick_keys(std::span<ui::gui_layout::Gadget> gadgets);
+
 /// Stores a caption in the named record (strncpy) and assigns its quick key.
 ///
 /// @param[in,out] panel GUI context; ignored without a panel.

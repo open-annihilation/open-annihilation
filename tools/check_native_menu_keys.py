@@ -86,7 +86,7 @@ SCREENS = {
          "l": "load_game/msgbox", "s": "skirmish", "p": "main_menu", "o": "options"}),
     "Load Game with no saves": (
         [*SINGLE, ("LoadGame", "load_game/msgbox")],
-        {"Enter": "single_player", "Escape": "single_player"}),
+        {"Enter": "single_player", "Escape": "single_player", "o": "single_player"}),
     "New Campaign": (
         CAMPAIGN,
         # A and C choose a side (native-frontend-controls).

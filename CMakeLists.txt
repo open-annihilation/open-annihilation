@@ -1587,7 +1587,8 @@ set(oa_game_self_check_sources src/totala/app/runtime_checks.cpp src/totala/app/
   src/totala/app/runtime_dgun_check.cpp
   src/totala/app/runtime_attack_command_check.cpp src/totala/app/runtime_tracking_zoom_check.cpp
   src/totala/app/runtime_zoom_memory_check.cpp
-  src/totala/app/runtime_match_panel_keys_check.cpp src/totala/app/runtime_turret_draw_check.cpp
+  src/totala/app/runtime_match_panel_keys_check.cpp
+  src/totala/app/runtime_match_menu_presses_check.cpp src/totala/app/runtime_turret_draw_check.cpp
   src/totala/app/runtime_megamap_check.cpp src/totala/app/runtime_radar_orders_check.cpp
   src/totala/app/runtime_single_player_offers_check.cpp
   src/totala/app/runtime_inactive_loop_check.cpp src/totala/app/runtime_factory_check.cpp
@@ -2237,6 +2238,17 @@ if(OA_BUILD_PLATFORM)
         --preferences-file "${oa_loadsave_check_dir}/loadsave.conf")
       set_tests_properties(native-loadsave-screens PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_loadsave_check_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # The in-game menus of a skirmish under Tab, the arrows, their letters,
+      # both mouse buttons and the wheel, and the lists of saved games under a
+      # press and an arrow, a right press and a double press.
+      set(oa_menu_presses_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/match-menu-presses")
+      file(MAKE_DIRECTORY "${oa_menu_presses_dir}")
+      add_test(NAME native-match-menu-presses COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-match-menu-presses
+        --preferences-file "${oa_menu_presses_dir}/match-menu-presses.conf")
+      set_tests_properties(native-match-menu-presses PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_menu_presses_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # A 4K monitor's modes as SDL lists them on Windows, at two refresh
       # rates, with the television sizes, which the checks below hand the

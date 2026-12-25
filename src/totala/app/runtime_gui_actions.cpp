@@ -368,6 +368,13 @@ std::string Runtime::shown_hud_stem() const {
     return stem_of_resource(match_hud_panel_);
 }
 
+bool Runtime::gui_file_letter(std::string_view action, int letter) const {
+    return letter != 0 &&
+           std::any_of(gui_quick_keys_.begin(), gui_quick_keys_.end(), [&](const GuiQuickKey& key) {
+               return key.action == action && std::tolower(static_cast<int>(key.letter)) == letter;
+           });
+}
+
 bool Runtime::key_table_letter(std::string_view gadget, int letter) const {
     return std::any_of(gui_quick_keys_.begin(), gui_quick_keys_.end(), [&](const GuiQuickKey& key) {
         return std::tolower(static_cast<int>(key.letter)) == letter &&

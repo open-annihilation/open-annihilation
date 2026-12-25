@@ -632,7 +632,7 @@ keep the way their names say.
 | Select commander | `Ctrl+C` | `select.commander` |
 | Add commander | `Ctrl+Shift+C` | `select.commander-add` |
 | Select same type | `Ctrl+Z` | `select.same-type` |
-| Next primary | `Tab` | `select.next-primary` |
+| Next primary | — | `select.next-primary` |
 | Previous primary | `Shift+Tab` | `select.previous-primary` |
 | Clear selection | — | `select.clear` |
 

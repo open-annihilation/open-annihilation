@@ -21,6 +21,12 @@ namespace {
 
 constexpr int16_t kOverlayZ = 30000; // above every screen widget
 
+// The arrows as ScreenInput::key gives them.
+constexpr uint32_t kRightArrow = 0x4000004f;
+constexpr uint32_t kLeftArrow = 0x40000050;
+constexpr uint32_t kDownArrow = 0x40000051;
+constexpr uint32_t kUpArrow = 0x40000052;
+
 // Active button under the pointer; labels are not activation targets. The
 // pointer path tests root-relative record rectangles.
 int32_t hit_button(const Dialog& dialog, float x, float y) {
@@ -71,8 +77,41 @@ void activate(app::ScreenContext* ctx, Dialog& dialog, int32_t index) {
     }
 }
 
+/// The gadget engine's code of a key that moves a dialog's focus or presses it.
+///
+/// @param key ScreenInput::key
+/// @return Tab, Space or an arrow, or 0 for any other key
+int32_t focus_key_code(uint32_t key) {
+    namespace codes = ui::gui_input::key_code;
+    switch (key) {
+    case codes::tab:
+    case codes::space:
+        return static_cast<int32_t>(key);
+    case kLeftArrow:
+        return codes::left;
+    case kRightArrow:
+        return codes::right;
+    case kUpArrow:
+        return codes::up;
+    case kDownArrow:
+        return codes::down;
+    default:
+        return 0;
+    }
+}
+
+/// Tells whether a pointer button presses a dialog's buttons, as left and right do.
+///
+/// @param button ScreenInput::button
+/// @return true for either
+bool presses(uint8_t button) {
+    return button == app::kPointerLeftButton || button == app::kPointerRightButton;
+}
+
 // Rebuild the input records from the current layout, retaining the dialog's focus.
-void focus_key(app::ScreenContext* ctx, Dialog& dialog, const app::ScreenInput& input) {
+void focus_key(
+    app::ScreenContext* ctx, Dialog& dialog, const app::ScreenInput& input, int32_t code
+) {
     auto panel = std::make_unique<ui::gui_input::GadgetPanel>();
     ui::gui_input::init_gadget_panel(*panel);
     auto* owner = ui::gui_input::load_panel(
@@ -88,7 +127,7 @@ void focus_key(app::ScreenContext* ctx, Dialog& dialog, const app::ScreenInput& 
         return key == ui::gui_input::key_code::shift &&
                (*static_cast<const uint16_t*>(context) & 0x0003) != 0;
     };
-    ui::gui_input::dispatch_key(*panel, static_cast<int32_t>(input.key));
+    ui::gui_input::dispatch_key(*panel, code);
     dialog.focus = owner->focus;
     dialog.focus_initialized = true;
     if (panel->activated != kNoGadget)
@@ -107,19 +146,18 @@ std::string default_button(const Dialog& dialog, uint32_t key) {
     return {};
 }
 
-/// Finds the button of a yes-or-no prompt whose quick key a key is, in either case.
+/// Finds the button of a dialog whose quick key a key is, in either case.
 ///
-/// Only the YESORNO prompts take quick keys: Y and N in English, or the
-/// letters their translated captions give them. A key with Ctrl, Alt or the
-/// system key down types no character and finds none; a grayed-out or
-/// inactive button takes no key.
+/// The key is the letter the button underlines: O for OK, Y and N for Yes and
+/// No in English, or the letters their translated captions give them. A key
+/// with Ctrl, Alt or the system key down types no character and finds none; a
+/// grayed-out or inactive button takes no key.
 ///
 /// @param dialog the top dialog
 /// @param input the key press
 /// @return the button's record, or kNoGadget
 int32_t quick_key_button(const Dialog& dialog, const app::ScreenInput& input) {
-    if (dialog.kind != DialogKind::continue_watching ||
-        (input.modifiers &
+    if ((input.modifiers &
          (app::kInputModifierCtrl | app::kInputModifierAlt | app::kInputModifierSystem)) != 0 ||
         input.key == 0 || input.key >= 0x80)
         return kNoGadget;
@@ -170,11 +208,11 @@ int dialog_event(app::ScreenContext* ctx, void*) {
         dialog->hovered = hit_button(*dialog, input.x, input.y);
         return 1;
     case app::ScreenInputKind::pointer_down:
-        if (input.button == ui::gui_input::kLeftButton)
+        if (presses(input.button))
             dialog->pressed = hit_button(*dialog, input.x, input.y);
         return 1;
     case app::ScreenInputKind::pointer_up: {
-        if (input.button != ui::gui_input::kLeftButton)
+        if (!presses(input.button))
             return 1;
         const auto released = hit_button(*dialog, input.x, input.y);
         const auto pressed = dialog->pressed;
@@ -184,9 +222,8 @@ int dialog_event(app::ScreenContext* ctx, void*) {
         return 1;
     }
     case app::ScreenInputKind::key_down: {
-        if (input.key == ui::gui_input::key_code::tab ||
-            input.key == ui::gui_input::key_code::space) {
-            focus_key(ctx, *dialog, input);
+        if (const auto code = focus_key_code(input.key); code != 0) {
+            focus_key(ctx, *dialog, input, code);
             return 1;
         }
         const auto name = default_button(*dialog, input.key);

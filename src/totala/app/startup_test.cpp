@@ -397,6 +397,7 @@ const std::vector<FlagCase>& flag_cases() {
          {"--headless-check", "--match-ticks", "60", "--brain-record", "records.txt"}},
         {"--mute", &Options::mute, {}},
         {"--check-match-dialogs", &Options::check_match_dialogs, {}},
+        {"--check-match-menu-presses", &Options::check_match_menu_presses, {}},
         {"--check-load-save", &Options::check_load_save, {}},
         {"--check-frontend-controls", &Options::check_frontend_controls, {}},
         {"--check-scroll-bars", &Options::check_scroll_bars, {}},

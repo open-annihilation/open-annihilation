@@ -551,6 +551,76 @@ void first_draw_quick_keys() {
     require(own.quick_key == 'k', "a button with a GAF file of its own keeps its key");
 }
 
+// The in-match Options with a page merged into them, as the GUI files name
+// their keys, and the letters 3.1c underlines on each page.
+void merged_quick_keys() {
+    struct Named {
+        const char* caption;
+        char file_key;
+        char shown;
+        int8_t stages = 0;
+    };
+
+    const auto check = [](const char* page, char ok, char cancel, const std::vector<Named>& added) {
+        std::vector<Named> buttons{
+            {"SOUND", 'S', 'S'},
+            {"INTERFACE", 'I', 'I'},
+            {"VISUALS", 'V', 'V'},
+            {"OK", 'O', ok},
+            {"Cancel", 'C', cancel},
+            {"MUSIC", 'M', 'M'},
+        };
+        buttons.insert(buttons.end(), added.begin(), added.end());
+        std::vector<gui::Gadget> gadgets(1);
+        gadgets.front().common.type = gui::GadgetType::panel;
+        for (const auto& named : buttons) {
+            gui::Gadget gadget;
+            gadget.common.type = gui::GadgetType::button;
+            gui::ButtonFields fields;
+            fields.text = named.caption;
+            fields.quick_key = static_cast<int8_t>(named.file_key);
+            fields.stages = named.stages;
+            gadget.fields = std::move(fields);
+            gadgets.push_back(std::move(gadget));
+        }
+        input::assign_merged_quick_keys(gadgets);
+        for (std::size_t index = 0; index < buttons.size(); ++index)
+            require(
+                std::get<gui::ButtonFields>(gadgets[index + 1].fields).quick_key ==
+                    static_cast<int8_t>(buttons[index].shown),
+                (std::string(page) + ": the key of '" + buttons[index].caption + "'").c_str()
+            );
+    };
+    check(
+        "Sound",
+        'O',
+        'a',
+        {{"Off|Medium|Full", '\0', '\0', 3},
+         {"Off|Mono|3D", 'e', '\0', 3},
+         {"Restore Defaults", 'c', 'R'},
+         {"Undo Changes", 'c', 'U'},
+         {"TEST", '\0', 'T'}}
+    );
+    check(
+        "Interface",
+        'K',
+        'C',
+        {{"Left Click|Right Click", 'L', '\0', 2},
+         {"Restore Defaults", 'R', 'R'},
+         {"Undo Changes", 'U', 'U'},
+         {"Off|Medium|Full", 'O', '\0', 3}}
+    );
+    check(
+        "Visuals",
+        'O',
+        'a',
+        {{"Off|On", '0', '\0', 2},
+         {"Restore Defaults", 'c', 'R'},
+         {"Undo Changes", 'c', 'U'},
+         {"Off|On", 'e', '\0', 2}}
+    );
+}
+
 void state_setters() {
     Fixture f;
     input::set_gadget_text_by_name(f.panel, "OK", "Accept", 0);
@@ -869,6 +939,7 @@ int main() {
         keyboard_tab_and_slider();
         update_loop_activation();
         first_draw_quick_keys();
+        merged_quick_keys();
         state_setters();
         wrapping_and_blink_words();
         root_placement();

@@ -126,11 +126,15 @@ void Runtime::activate_match_hud(std::size_t index, bool left_button) {
     if (!match_hud_ || index >= match_hud_->layout.gadgets.size())
         return;
     if (match_paused_) {
-        // A grayed-out button of the paused menus takes no press.
+        // A grayed-out button of the paused menus takes no press. Any other
+        // takes the frame, which stays there while the panel does.
         const auto& gadget = match_hud_->layout.gadgets[index];
-        if (const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
-            button == nullptr || !button->grayed_out)
-            activate_pause_gadget(gadget.common.name);
+        const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
+        if (button != nullptr && button->grayed_out)
+            return;
+        if (button != nullptr)
+            match_hud_focus_ = static_cast<int32_t>(index);
+        activate_pause_gadget(gadget.common.name);
         return;
     }
     if (selected_match_unit_ == 0)

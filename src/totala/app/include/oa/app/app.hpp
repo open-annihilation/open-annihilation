@@ -580,6 +580,8 @@ struct Options {
     NavigationGroup navigation_group = NavigationGroup::all;
     // Opens HELP.GUI over a live match through the SDL presenter.
     bool check_match_dialogs = false;
+    // Plays the in-game menus of a skirmish with keys, both mouse buttons and the wheel.
+    bool check_match_menu_presses = false;
     // Opens LOADGAME.GUI from Single Player and, through the SDL presenter,
     // as the save and load dialogs over a paused match, checking where each
     // panel sits, its backdrop against the bitmap in the palette below and

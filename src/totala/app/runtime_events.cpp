@@ -223,6 +223,10 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
     if (event.type == SDL_EVENT_MOUSE_WHEEL && middle_pan_take(event))
         return;
     if (event.type == SDL_EVENT_MOUSE_WHEEL && screen_ == Screen::match) {
+        // The menus have nothing a turn moves, and the battle behind one
+        // stays as it is.
+        if (match_paused_)
+            return;
         // A turn the bindings give another action is that action's.
         if (take_wheel_actions())
             return;
@@ -402,19 +406,20 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
             (event.button.button == select_button || event.button.button == command_button)
         )
             match_hud_held_ = hovered_;
-        // A left press on self-destruct, or on the surrender question's Yes,
-        // starts a hold. The release then activates nothing. Stopping a
-        // countdown stays the release's toggle.
+        // A left press on self-destruct, or either button's on the surrender
+        // question's Yes, starts a hold. The release then activates nothing.
+        // Stopping a countdown stays the release's toggle.
         if (screen_ == Screen::match && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-            event.button.button == select_button && hovered_ && match_hud_ &&
-            *hovered_ < match_hud_->layout.gadgets.size()) {
+            (event.button.button == select_button || event.button.button == command_button) &&
+            hovered_ && match_hud_ && *hovered_ < match_hud_->layout.gadgets.size()) {
             const auto& pressed_gadget = match_hud_->layout.gadgets[*hovered_];
             const std::string_view pressed_name = pressed_gadget.common.name;
             const std::string_view pressed_action = match_hud_action(pressed_name);
-            if (!match_paused_ && (pressed_action == "SELFD" || pressed_action == "DESTRUCT"))
+            if (!match_paused_ && event.button.button == select_button &&
+                (pressed_action == "SELFD" || pressed_action == "DESTRUCT"))
                 (void)start_self_destruct_hold(0, true, select_button, *hovered_);
             else if (match_question_open() && pressed_name == "CHOICE1")
-                (void)start_yes_hold(0, true, select_button, *hovered_);
+                (void)start_yes_hold(0, true, event.button.button, *hovered_);
         }
         // A press on a scroll bar or its arrow, and the release of a held
         // one, belong to the bar alone.
@@ -528,8 +533,14 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
         }
         if (screen_ == Screen::match && event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
             event.button.button == command_button) {
-            if (match_paused_ || match_finished_)
+            if (match_finished_)
                 return;
+            // On a menu's button it presses as the left one does.
+            if (match_paused_) {
+                if (hovered_ && released_hud == hovered_ && !held_release)
+                    activate_match_hud(*hovered_);
+                return;
+            }
             // The right button on a unit or weapon build button is the same
             // click with the last message 2: it takes one off
             // the queue.

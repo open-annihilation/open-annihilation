@@ -221,7 +221,8 @@ void Runtime::check_pause_key() {
     key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     require(!match_paused_, "Escape did not close ARMOPT.GUI");
 
-    // 'h' moves nothing and Tab opens no team menu outside a multiplayer game.
+    // Outside a multiplayer game 'h' moves nothing, and Tab opens the game
+    // menu, not the team menu.
     std::vector<float> stores;
     for (const auto& player : game.players) {
         const float metal = player.metal;
@@ -242,11 +243,17 @@ void Runtime::check_pause_key() {
         !match_paused_ && !team_panel_open() && match_hud_panel_ == panel, "'h' opened a panel"
     );
     key(SDLK_TAB, SDL_SCANCODE_TAB);
-    require(!match_paused_ && !team_panel_open(), "Tab opened the team menu in a skirmish");
+    require(!team_panel_open(), "Tab opened the team menu in a skirmish");
+    require(
+        match_paused_ && match_hud_panel_ == oa::data::defs::gui_path("ARMOPT.GUI"),
+        "Tab did not open ARMOPT.GUI in a skirmish"
+    );
+    key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+    require(!match_paused_, "Escape did not close the ARMOPT.GUI that Tab opened");
     std::cout << "pause key check: " << resumed_ticks
               << " ticks a second, none while paused, paused title " << title_changed
               << " pixels, ARMOPT holds the skirmish and a save there keeps the Pause key's "
-                 "bit, 'h' and Tab open nothing\n";
+                 "bit, 'h' opens nothing and Tab ARMOPT\n";
 }
 
 void Runtime::check_paused_save() {
@@ -1088,6 +1095,10 @@ void Runtime::check_team_panels() {
         key(SDLK_TAB, SDL_SCANCODE_TAB);
         require(shows("CONTROL"), "CONTROL does not show for the host");
         const auto control_tab_root = hud_root();
+        // The press puts the tab menu's frame on CONTROL.
+        for (std::size_t i = 1; i < match_hud_->layout.gadgets.size(); ++i)
+            if (match_hud_->layout.gadgets[i].common.name == "CONTROL")
+                match_hud_focus_ = static_cast<int32_t>(i);
         const auto control_tab_menu = hud_now();
         click("CONTROL");
         require(

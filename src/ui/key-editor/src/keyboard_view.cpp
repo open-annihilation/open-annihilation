@@ -324,6 +324,7 @@ std::string key_caption(const Editor& editor, const keys::Bound& bound, const Te
         {"select.box-factories", words::cap_box_fact},
         {"select.box-builders", words::cap_box_bld},
         {"select.next-primary", "Next"},
+        {"game.team-menu", "Menu"},
         {"order.self-destruct", words::cap_destruct},
         {"order.on-off", words::cap_on_off},
         {"order.fire-state", words::cap_fire},

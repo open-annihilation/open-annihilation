@@ -213,7 +213,7 @@ void labels_and_layers() {
     OA_CHECK(page != nullptr && page->cap.sub == "Page 1");
     OA_CHECK(escape != nullptr && escape->cap.sub == "Back");
     OA_CHECK(escape->cap.mark != kit::KeyMark::fixed);
-    OA_CHECK(tab != nullptr && tab->cap.sub == "Next");
+    OA_CHECK(tab != nullptr && tab->cap.sub == "Menu");
 
     const std::vector<editor::CardLine> escape_card = editor::key_card(plain, "Escape", 0);
     bool saw_back = false;
@@ -235,15 +235,15 @@ void labels_and_layers() {
     OA_CHECK(saw_back && saw_chat && saw_screens);
 
     const std::vector<editor::CardLine> tab_card = editor::key_card(plain, "Tab", 0);
-    bool next_primary = false;
+    bool team_menu = false;
     bool next_control = false;
     for (const editor::CardLine& line : tab_card) {
-        if (line.id == "select.next-primary" && line.context == "While playing")
-            next_primary = true;
+        if (line.id == "game.team-menu" && !line.context.empty())
+            team_menu = true;
         if (line.id == "ui.screen-focus-next" && !line.context.empty())
             next_control = true;
     }
-    OA_CHECK(next_primary && next_control);
+    OA_CHECK(team_menu && next_control);
 
     const kit::KeyboardLook ctrl = picture_of(plain, kit::KeyboardShape::ansi, keys::ctrl);
     const kit::KeyboardKey* builders = key_of(ctrl, "KeyB");

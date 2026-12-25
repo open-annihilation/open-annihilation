@@ -809,6 +809,11 @@ std::optional<int> Runtime::begin_run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_match_menu_presses) {
+            check_match_menu_presses();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_load_save) {
             check_load_save();
             flush_preferences();

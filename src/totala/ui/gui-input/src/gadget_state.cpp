@@ -460,7 +460,22 @@ char free_quick_key(std::string_view caption, std::span<const int8_t> taken) noe
     return '\0';
 }
 
-void assign_quick_key(std::span<ui::gui_layout::Gadget> gadgets, std::size_t index) {
+namespace {
+
+/// Whether a button with stages still counts as holding the key its file names.
+enum class StagedKeys : uint8_t {
+    none, ///< it holds none
+    held, ///< it holds the file's until its own turn takes it away
+};
+
+/// Picks a quick key for a button or linked label from its caption.
+///
+/// @param[in,out] gadgets the layout's records, root first
+/// @param index the record
+/// @param staged what the buttons with stages hold
+void assign_quick_key(
+    std::span<ui::gui_layout::Gadget> gadgets, std::size_t index, StagedKeys staged
+) {
     auto& gadget = gadgets[index];
     auto* button = std::get_if<ui::gui_layout::ButtonFields>(&gadget.fields);
     auto* label = std::get_if<ui::gui_layout::LabelFields>(&gadget.fields);
@@ -482,7 +497,7 @@ void assign_quick_key(std::span<ui::gui_layout::Gadget> gadgets, std::size_t ind
     std::vector<int8_t> taken;
     for (const auto& other : gadgets) {
         if (const auto* held = std::get_if<ui::gui_layout::ButtonFields>(&other.fields)) {
-            if (held->stages == 0)
+            if (held->stages == 0 || staged == StagedKeys::held)
                 taken.push_back(held->quick_key);
         } else if (const auto* named = std::get_if<ui::gui_layout::LabelFields>(&other.fields)) {
             taken.push_back(named->quick_key);
@@ -491,7 +506,14 @@ void assign_quick_key(std::span<ui::gui_layout::Gadget> gadgets, std::size_t ind
     key = static_cast<int8_t>(free_quick_key(caption, taken));
 }
 
-void assign_quick_keys(std::span<ui::gui_layout::Gadget> gadgets, std::size_t first) {
+/// Gives the records from one on their quick keys, in order.
+///
+/// @param[in,out] gadgets the layout's records, root first
+/// @param first the first record given a key
+/// @param staged what the buttons with stages hold
+void assign_quick_keys(
+    std::span<ui::gui_layout::Gadget> gadgets, std::size_t first, StagedKeys staged
+) {
     for (auto index = first; index < gadgets.size(); ++index) {
         const auto& common = gadgets[index].common;
         const auto attributes = static_cast<uint32_t>(common.attributes);
@@ -500,10 +522,24 @@ void assign_quick_keys(std::span<ui::gui_layout::Gadget> gadgets, std::size_t fi
         if (button != nullptr && own_art)
             continue;
         const auto named = button != nullptr ? button->quick_key : int8_t{0};
-        assign_quick_key(gadgets, index);
+        assign_quick_key(gadgets, index, staged);
         if (button != nullptr && button->stages == 0 && free_quick_key(button->text, {}) == '\0')
             button->quick_key = named;
     }
+}
+
+} // namespace
+
+void assign_quick_key(std::span<ui::gui_layout::Gadget> gadgets, std::size_t index) {
+    assign_quick_key(gadgets, index, StagedKeys::none);
+}
+
+void assign_quick_keys(std::span<ui::gui_layout::Gadget> gadgets, std::size_t first) {
+    assign_quick_keys(gadgets, first, StagedKeys::none);
+}
+
+void assign_merged_quick_keys(std::span<ui::gui_layout::Gadget> gadgets) {
+    assign_quick_keys(gadgets, 0, StagedKeys::held);
 }
 
 void set_text_assign_quick_key(GadgetPanel& panel, std::string_view name, std::string_view text) {

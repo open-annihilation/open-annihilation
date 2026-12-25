@@ -33,6 +33,7 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -1614,14 +1615,28 @@ void Runtime::check_match_dialogs() {
             "MUSIC's CDPLAY is not hit where its frame is drawn"
         );
     }
-    // The buttons' quick keys press them: 's' is SOUND, 'c' Cancel. Leaving
-    // the MUSIC tab leaves the music's panel.
+    // The buttons' quick keys press them: 's' is SOUND, and there Cancel has
+    // the letter its caption shows, an A in English, or its file's C where a
+    // translated caption has none. Leaving the MUSIC tab leaves the music's
+    // panel.
     require(send(key(SDLK_S, SDL_SCANCODE_S)), "'s' ended the run");
     require(hud_gadget("FXVOL") != nullptr, "'s' did not open SOUND");
     require(!match_music_panel_open(), "SOUND left the MUSIC tab counted as the music's panel");
-    require(send(key(SDLK_C, SDL_SCANCODE_C)), "'c' ended the run");
+    const auto* cancel = hud_gadget("CANCEL");
+    const auto* cancel_button = cancel != nullptr
+                                    ? std::get_if<oa::ui::gui_layout::ButtonFields>(&cancel->fields)
+                                    : nullptr;
+    require(cancel_button != nullptr, "the preferences have no Cancel");
+    const std::string letter(
+        1, static_cast<char>(std::tolower(static_cast<unsigned char>(cancel_button->quick_key)))
+    );
+    const auto code = static_cast<SDL_Keycode>(letter.front());
     require(
-        showing(oa::data::defs::gui_path(kInGameMenuLayout)), "'c' did not cancel the preferences"
+        send(key(code, SDL_GetScancodeFromKey(code, nullptr))), "'" + letter + "' ended the run"
+    );
+    require(
+        showing(oa::data::defs::gui_path(kInGameMenuLayout)),
+        "'" + letter + "' did not cancel the preferences"
     );
     // Escape answers as OK.
     activate_pause_gadget("PREFS");
@@ -2635,6 +2650,9 @@ void Runtime::check_placed_dialogs(const fs::path& report_directory) {
         );
         update_pointer(static_cast<float>(width - 1), static_cast<float>(height - 1));
 
+        // Back from the window Exit opened, the menu has its frame on Exit.
+        check_focus(std::string(oa::data::defs::gui_path(kInGameMenuLayout)) + on, "EXIT");
+        paused = composed();
         activate_pause_gadget("EXIT");
         activate_pause_gadget("MAINMENU");
         auto main_menu = composed();

@@ -474,6 +474,7 @@ Network play's own checks, the last rows, are in every build.
 | `--force-capable` | Counts the renderer as one the graphics card can scale frames on, for `--check-render-tiers`, `--check-build-preview`, `--check-dialog-backdrop`, `--check-render-corpus`, `--check-engine-settings`, `--check-kill-board`, `--check-photo`, `--check-underwater-features` and `--check-largest-map`, and for a Kingdoms run with `--input-events`, only. |
 | `--check-navigation [GROUP]` | Walks the menus and a skirmish through their keys and buttons: every group, or one of `screens`, `orders`, `outcomes`, `zoom`, `zoom-1366x768`, `zoom-1920x1080`, `zoom-2560x1440` and `campaign`. |
 | `--check-match-dialogs` | Opens the help dialog over a live match, then the briefing and the in-game dialogs, in the language the preferences file names, such as an installed pack's. |
+| `--check-match-menu-presses` | Plays the in-game menus of a skirmish with Tab, the arrows, their letters, both mouse buttons and the wheel, and the lists of saved games with a press and an arrow, a right press, a double press and Space, and lists every press that differs from 3.1c. |
 | `--check-match-layers` | Checks the presented match frame against the processor's composition. |
 | `--check-render-tiers` | Checks the accelerated drawing of the main menu and a skirmish against the processor's. |
 | `--check-match-orders` | Clicks the order page's buttons and checks what the units do, and that Shift draws a queued building's box as bands of the width the zoom asks for. |

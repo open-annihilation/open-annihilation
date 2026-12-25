@@ -193,13 +193,30 @@ including a pause set with Pause or Cmd+P. In a shared match, closing the
 menu leaves the synchronized pause unchanged; use Pause or Cmd+P to toggle
 it.
 
+In a game you play alone, Tab (`game.team-menu`) opens the game menu too,
+whatever is selected. In a shared game Tab is the allies menu's key.
+
+A white frame marks one button of the game menu, Resume as it opens. The
+arrow keys move the frame at once, and Space presses the button it is on.
+A press moves the frame to the button pressed, and when the window that
+button opened closes, the frame is still there. Return presses the menu's
+own default, Resume, wherever the frame is.
+
+Each button answers the letter it underlines, and no other. On the pages of
+Options the letters differ: Cancel is A on Sound and Visuals and C on
+Interface, where OK is K. The right mouse button presses a button as the
+left one does. The wheel does nothing in these menus, and the battle behind
+them keeps its view.
+
 Tab and Shift+Tab move through the game menu and the options it opens, and
 show the focus ring. The first item is already focused, with no ring, and
-the first Tab moves on to the next. Once the ring shows, the arrow keys
-move it, and Left and Right step a slider. Return presses the focused
-control and hides the ring. Until you press Tab, Return still presses the
-menu's own default, and the arrow keys do what they did before. Escape
-resumes.
+the first Tab moves on to the next. The arrow keys then move the ring, and
+Left and Right step a slider. While the ring shows, Return presses the
+focused control and hides the ring. Escape resumes.
+
+In the lists of Load Game and Save Game a press picks a game, with either
+mouse button, and Up and Down go on from there. A double press loads that
+game or saves over it, as OK does. In Load Game, Space loads it too.
 
 **Focus the panel's buttons** (`ui.hud-focus`) is unbound. During a match
 F6 is Go to bookmark 2, and there is no free chord, so bind this in the

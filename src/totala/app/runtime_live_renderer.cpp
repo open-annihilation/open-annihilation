@@ -1073,6 +1073,9 @@ bool Runtime::live_renderer_take_event(SDL_Event& event) {
     if (event.type == SDL_EVENT_MOUSE_WHEEL) {
         if (!live_renderer_active() || !battlefield_contains(pointer.x, pointer.y))
             return false;
+        // The battle behind a menu stays as it is.
+        if (match_paused_)
+            return true;
         // Build rotation and spacing keep their modified-wheel gestures.
         if (handle_build_tool_key(event))
             return true;

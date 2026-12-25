@@ -787,10 +787,20 @@ struct AutomationHostAccess {
                 // already set.
                 const std::string shown = game->shown_hud_stem();
                 std::string chord;
-                if (!shown.empty())
-                    chord = game->active_key_chord(gui_action_id(shown, control.name));
+                bool file_letter = false;
+                if (!shown.empty()) {
+                    const std::string action = gui_action_id(shown, control.name);
+                    chord = game->active_key_chord(action);
+                    // The letter the file gave a button that shows another
+                    // now presses nothing; the one shown does.
+                    file_letter =
+                        chord.size() == 1 &&
+                        game->gui_file_letter(
+                            action, std::tolower(static_cast<unsigned char>(chord.front()))
+                        );
+                }
                 const int here = static_cast<int>(index);
-                if (chord.empty() || chord_is_file_key(chord, reading.quick_key)) {
+                if (chord.empty() || file_letter || chord_is_file_key(chord, reading.quick_key)) {
                     const std::string letter = shortcut_letter(reading.quick_key);
                     if (letter.size() == 1 && letter_is_this_button(letter, letters, here))
                         reading.shortcut = letter;

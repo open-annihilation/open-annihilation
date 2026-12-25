@@ -1504,6 +1504,13 @@ the release is held off, the check counts no frames and does not release.
 A build without self-checks has nothing to hold off, and the call does
 nothing.
 
+### The menus of a battle
+
+`native-match-menu-presses` runs `--check-match-menu-presses` on a skirmish.
+It sends the window's own key, pointer and wheel events to the game menu, the
+pages of Options, Help, a message box and the lists of saved games, and lists
+every press that does something else than in 3.1c.
+
 ### A game played alone while the window is away
 
 A campaign mission or a skirmish against computer players pauses while the

@@ -1346,7 +1346,7 @@ translated_stage_caption(const ui::gui_layout::ButtonFields& button, std::size_t
     return data::languages::translation_of(staged_caption(button.text, stage));
 }
 
-void bind_screen_buttons(ScreenResources& resources, std::size_t first) {
+void bind_screen_buttons(ScreenResources& resources, std::size_t first, QuickKeyScope quick_keys) {
     for (auto index = first; index < resources.layout.gadgets.size(); ++index) {
         auto& gadget = resources.layout.gadgets[index];
         // The first panel draw clears a type-1 gadget's authored colorf and
@@ -1371,7 +1371,10 @@ void bind_screen_buttons(ScreenResources& resources, std::size_t first) {
                 );
         }
     }
-    ui::gui_input::assign_quick_keys(resources.layout.gadgets, first);
+    if (quick_keys == QuickKeyScope::whole_panel)
+        ui::gui_input::assign_merged_quick_keys(resources.layout.gadgets);
+    else
+        ui::gui_input::assign_quick_keys(resources.layout.gadgets, first);
     fit_buttons_to_frames(resources, first);
 }
 

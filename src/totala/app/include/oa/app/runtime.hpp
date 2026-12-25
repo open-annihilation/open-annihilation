@@ -1378,6 +1378,12 @@ class Runtime final : public menu::Host,
     /// @return the row, or nothing for a list that is not bound
     [[nodiscard]] std::optional<std::size_t> frontend_list_first(std::string_view name);
 
+    /// Selects a row of a frontend list and brings it into view, moving its bar's knob.
+    ///
+    /// @param name list gadget
+    /// @param row row selected
+    void select_frontend_list_row(std::string_view name, std::size_t row);
+
     /// Returns the row a press on a list of the frontend screen picks, as
     /// 3.1c picks it: the row under the pointer, kept on the list's page.
     ///
@@ -2294,6 +2300,17 @@ class Runtime final : public menu::Host,
     /// pointer's picture as it is; and the system's quit, whose CHOICE1
     /// surrenders and ends the run. Throws std::runtime_error on a failure.
     void check_match_dialogs();
+
+    /// Checks what the keys, both mouse buttons and the wheel do in the
+    /// in-game menus of a skirmish: Tab opens the game menu, the arrows move
+    /// the frame at once, each page answers the letters it underlines, a
+    /// right press acts as a left one, the frame stays on the button pressed,
+    /// the wheel leaves the battle behind a menu alone, and the lists of
+    /// saved games step from the row pressed and take a double press as OK.
+    ///
+    /// Prints every press that differs and throws std::runtime_error when one
+    /// does. [runtime_match_menu_presses_check.cpp]
+    void check_match_menu_presses();
 
     /// Checks BRIEFING.GUI opened by MISSION on the pause menu of a campaign mission.
     ///
@@ -7022,12 +7039,6 @@ class Runtime final : public menu::Host,
     /// @param name list gadget
     /// @param count rows
     void fill_frontend_list(std::string_view name, std::size_t count);
-
-    /// Selects a row of a frontend list and brings it into view, moving its bar's knob.
-    ///
-    /// @param name list gadget
-    /// @param row row selected
-    void select_frontend_list_row(std::string_view name, std::size_t row);
 
     /// Moves a frontend list's selection one row, as the Up and Down keys do,
     /// and brings it into view.
@@ -17380,6 +17391,15 @@ class Runtime final : public menu::Host,
     /// @return true when the key pressed a button
     bool press_frontend_shown_letter(const SDL_KeyboardEvent& key);
 
+    /// Tells whether a letter is the one a GUI file gives a button.
+    ///
+    /// [runtime_gui_actions.cpp]
+    ///
+    /// @param action the button's `gui.` action
+    /// @param letter the letter, in lower case; 0 is none
+    /// @return true when the action's file gives its button that letter
+    [[nodiscard]] bool gui_file_letter(std::string_view action, int letter) const;
+
     /// Tells whether the key table gives a gadget of the menu on screen a letter.
     ///
     /// @param gadget the gadget's name
@@ -22175,7 +22195,8 @@ class Runtime final : public menu::Host,
     /// [runtime_console.cpp]
     ///
     /// @param code the console hotkey code
-    void run_console_hotkey(uint32_t code);
+    /// @param shift Shift came with the key press; a held Shift counts without it
+    void run_console_hotkey(uint32_t code, bool shift = false);
 
     /// Gives resources from one player to another, as "Give" does.
     ///
@@ -27523,6 +27544,8 @@ class Runtime final : public menu::Host,
     // devices hold no key.
     bool shift_held_by_check_ = false;
     bool space_held_by_check_ = false;
+    // Shift of the key press run_console_hotkey is running.
+    bool console_key_shift_ = false;
     int match_build_page_ = 0;
     uint16_t match_build_page_unit_ = 0; // unit whose page match_build_page_ is
     // Lowest row the loaded unit's page reaches, source pixels; 0 for another panel.

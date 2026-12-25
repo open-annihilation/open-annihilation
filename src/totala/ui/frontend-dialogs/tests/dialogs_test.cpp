@@ -33,6 +33,10 @@ using oa::ui::gui_layout::Gadget;
 
 namespace {
 
+// The arrow keys as SDL numbers them.
+constexpr uint32_t kRightArrow = 0x4000004f;
+constexpr uint32_t kLeftArrow = 0x40000050;
+
 int failures = 0;
 
 void expect(bool condition, const char* what) {
@@ -216,7 +220,11 @@ bool text_event(oa::app::ScreenRegistry& registry, oa::app::ScreenContext& ctx, 
 }
 
 void pointer_click(
-    oa::app::ScreenRegistry& registry, oa::app::ScreenContext& ctx, float x, float y
+    oa::app::ScreenRegistry& registry,
+    oa::app::ScreenContext& ctx,
+    float x,
+    float y,
+    uint8_t button = oa::app::kPointerLeftButton
 ) {
     for (const auto kind :
          {oa::app::ScreenInputKind::pointer_move,
@@ -224,7 +232,7 @@ void pointer_click(
           oa::app::ScreenInputKind::pointer_up}) {
         oa::app::ScreenInput input{};
         input.kind = kind;
-        input.button = 1;
+        input.button = button;
         input.x = x;
         input.y = y;
         ctx.input = &input;
@@ -335,6 +343,45 @@ void test_keyboard_focus(oa::app::ScreenRegistry& registry, oa::app::ScreenConte
     key_event(registry, ctx, 9, 0x0002);
     key_event(registry, ctx, 0x20);
     expect(dialogs::dialog_count() == 0, "right Shift Tab wraps to OK and Space closes help");
+    ctx.surface = previous;
+}
+
+/// The letter under OK, the arrows and the right button, in Help and in the message box.
+void test_presses(oa::app::ScreenRegistry& registry, oa::app::ScreenContext& ctx) {
+    auto frame = blank_frame();
+    auto* previous = ctx.surface;
+    ctx.surface = &frame;
+    expect(dialogs::open_help(&ctx), "help opens for the letters");
+    dialogs::dialog_draw(&ctx);
+    key_event(registry, ctx, 'x');
+    expect(dialogs::dialog_count() == 1, "a letter no button shows leaves Help open");
+    const auto focus = dialogs::dialog_keyboard_focus();
+    key_event(registry, ctx, kRightArrow);
+    expect(dialogs::dialog_keyboard_focus() != focus, "Right moves Help's frame");
+    key_event(registry, ctx, kLeftArrow);
+    expect(dialogs::dialog_keyboard_focus() == focus, "Left moves Help's frame back");
+    for (std::size_t index = 1; index < record_count(); ++index) {
+        const auto common = record(index).common;
+        if (common.name == "Page") {
+            pointer_click(
+                registry,
+                ctx,
+                static_cast<float>(root().common.x + common.x + common.width / 2),
+                static_cast<float>(root().common.y + common.y + common.height / 2),
+                oa::app::kPointerRightButton
+            );
+            break;
+        }
+    }
+    expect(dialogs::help_page() == 1, "a right press turns Help's page");
+    key_event(registry, ctx, 'o');
+    expect(dialogs::dialog_count() == 0, "O closes Help");
+
+    expect(dialogs::open_message_box(&ctx, "Saved", 200, 1, 1), "a message box opens");
+    dialogs::dialog_draw(&ctx);
+    key_event(registry, ctx, 'o');
+    expect(dialogs::dialog_count() == 0, "O closes the message box");
+    dialogs::reset_dialogs();
     ctx.surface = previous;
 }
 
@@ -1087,6 +1134,7 @@ int main(int argc, char** argv) {
         );
         test_message_box(registry, ctx);
         test_keyboard_focus(registry, ctx);
+        test_presses(registry, ctx);
         test_cd_check(ctx, host);
         test_help(ctx, host);
         test_help_page_caption(ctx, host);

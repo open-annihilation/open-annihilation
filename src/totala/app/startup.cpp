@@ -300,6 +300,7 @@ void check_game_files_options(Options& options) {
         {!options.bench_file.empty(), "--bench"},
         {options.check_navigation, "--check-navigation"},
         {options.check_match_dialogs, "--check-match-dialogs"},
+        {options.check_match_menu_presses, "--check-match-menu-presses"},
         {options.check_load_save, "--check-load-save"},
         {options.check_frontend_controls, "--check-frontend-controls"},
         {options.check_scroll_bars, "--check-scroll-bars"},
@@ -749,6 +750,7 @@ void check_director_options(Options& options) {
         {options.give_orders, "--give-orders"},
         {options.check_navigation, "--check-navigation"},
         {options.check_match_dialogs, "--check-match-dialogs"},
+        {options.check_match_menu_presses, "--check-match-menu-presses"},
         {options.check_load_save, "--check-load-save"},
         {options.check_frontend_controls, "--check-frontend-controls"},
         {options.check_scroll_bars, "--check-scroll-bars"},
@@ -896,6 +898,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {!options.weapon_fire_check.empty(), "--weapon-fire-check"},
             {options.check_navigation, "--check-navigation"},
             {options.check_match_dialogs, "--check-match-dialogs"},
+            {options.check_match_menu_presses, "--check-match-menu-presses"},
             {options.check_load_save, "--check-load-save"},
             {options.check_frontend_controls, "--check-frontend-controls"},
             {options.check_scroll_bars, "--check-scroll-bars"},
@@ -1183,6 +1186,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--brain-turn-times", &Options::brain_turn_times},
     {"--mute", &Options::mute},
     {"--check-match-dialogs", &Options::check_match_dialogs},
+    {"--check-match-menu-presses", &Options::check_match_menu_presses},
     {"--check-load-save", &Options::check_load_save},
     {"--check-frontend-controls", &Options::check_frontend_controls},
     {"--check-scroll-bars", &Options::check_scroll_bars},
@@ -2378,7 +2382,7 @@ void write_startup_line(std::string_view text) {
                      "[--mute] "
                      "[--check-navigation [screens|orders|outcomes|zoom|zoom-1366x768|"
                      "zoom-1920x1080|zoom-2560x1440|campaign]] "
-                     "[--check-match-dialogs] [--check-match-layers] "
+                     "[--check-match-dialogs] [--check-match-menu-presses] [--check-match-layers] "
                      "[--check-render-tiers [--force-capable]] "
                      "[--check-match-orders] [--check-side-orders] [--check-skirmish-sides] "
                      "[--check-mod-limits] "
@@ -3004,12 +3008,13 @@ void write_startup_line(std::string_view text) {
     check_game_files_options(result);
     result.fixed_clock =
         result.headless_check || result.check_match_layers || result.check_render_tiers ||
-        result.check_match_dialogs || result.check_load_save || result.check_frontend_controls ||
-        result.check_scroll_bars || result.check_engine_settings || result.check_registered_kit ||
-        result.check_brain_lab || result.check_kit_gallery || result.check_user_folder ||
-        result.check_mod_switch || result.check_mod_warning || result.check_mod_install ||
-        result.check_language_install || result.check_challenge || result.check_registries ||
-        result.check_library || result.check_library_install || result.check_library_map_previews ||
+        result.check_match_dialogs || result.check_match_menu_presses || result.check_load_save ||
+        result.check_frontend_controls || result.check_scroll_bars ||
+        result.check_engine_settings || result.check_registered_kit || result.check_brain_lab ||
+        result.check_kit_gallery || result.check_user_folder || result.check_mod_switch ||
+        result.check_mod_warning || result.check_mod_install || result.check_language_install ||
+        result.check_challenge || result.check_registries || result.check_library ||
+        result.check_library_install || result.check_library_map_previews ||
         result.check_library_content || result.check_library_update_question ||
         result.check_renderer_ladder || result.check_match_orders || result.check_factory_orders ||
         result.check_unit_speech || result.check_mutator_layer || result.check_mutator_verdicts ||

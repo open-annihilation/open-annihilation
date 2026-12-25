@@ -5083,6 +5083,19 @@ window is away (`keeps_playing_away`), as a multiplayer game does, except
 while the system has the application in the background.
 `--check-away-pause` (`runtime_away_pause_check.cpp`) checks it.
 
+## The menus of a battle
+
+The game menu, its Options and its questions keep one frame, on
+`match_hud_focus_`. The arrows move it at once, a press with either mouse
+button takes it, and the menu that comes back when a window closes has it on
+the button that opened that window. The Options give every button its letter
+afresh on each page, so a letter of the GUI file that a button no longer shows
+presses nothing (`gui_file_letter`). The wheel does nothing in a menu, nor to
+the battle behind it. In a game played alone `game.team-menu`, Tab, opens the
+game menu. `--check-match-menu-presses`
+(`runtime_match_menu_presses_check.cpp`) checks all of it, and the lists of
+saved games.
+
 ## Gamepads
 
 The gamepad controls (described in docs/controllers.md) are

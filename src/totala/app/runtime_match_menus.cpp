@@ -101,6 +101,9 @@ struct MatchMenuSession {
     // answers Yes, and CHOICE2 goes back to what was on screen before it.
     bool close_confirm = false;
     bool close_confirm_from_menu = false; // the in-game menu was open then
+    // The button of the in-game menu pressed last. The menu shows its frame
+    // there when it comes back from the window that button opened.
+    std::string menu_button;
     // The lightbar steps once a frame: on the first draw after the options
     // open, then on the first draw after each frame's tick.
     bool lightbar_due = false;
@@ -500,6 +503,7 @@ struct LoadGameOverlay {
     std::vector<std::string> side_names;      // shown for a save's "Side" index
     std::vector<std::string_view> side_views; // saves.side_names, over side_names
     ScreenContext* context = nullptr;         // valid during a hook
+    int32_t pressed_row = -1;                 // the GAMES row the left button went down on
     // The input method's composition shown at the end of GAMENAME, as much
     // of it as fits; it is no part of the name a save is written under.
     std::string composition;
@@ -711,9 +715,10 @@ int save_overlay_press(ScreenContext* ctx, LoadGameOverlay& overlay, int32_t hit
     return save_overlay_result(ctx, overlay, result);
 }
 
-// Return at the end of the name activates GAMENAME, which saves under it.
-int save_overlay_enter(ScreenContext* ctx, LoadGameOverlay& overlay, int32_t name) {
-    overlay.panel.selected = name;
+// Return at the end of the name activates GAMENAME, and a double press on a
+// saved game activates GAMES. Either saves under the name.
+int save_overlay_enter(ScreenContext* ctx, LoadGameOverlay& overlay, int32_t control) {
+    overlay.panel.selected = control;
     overlay.context = ctx;
     const auto result = ui::savegame_on_save_click(overlay.panel, overlay.saves);
     overlay.context = nullptr;
@@ -807,15 +812,19 @@ void load_overlay_click(ScreenContext* ctx, LoadGameOverlay& overlay, int32_t co
 
 // The load dialog's keys, as LOADGAME.GUI's defaults give them: Return is OK
 // (LOAD), which starts the selected save, and Escape is CANCEL, which leaves
-// the dialog as the button does. While the ring shows on CANCEL, Return is
-// CANCEL too. A message open over the dialog takes the keys first.
+// the dialog as the button does. Space presses the list, which has the
+// keyboard as the dialog opens, and so starts the save too. While the ring
+// shows on CANCEL, Return and Space are CANCEL. A message open over the
+// dialog takes the keys first.
 int load_overlay_key(ScreenContext* ctx, LoadGameOverlay& overlay, const ScreenInput& input) {
     if (input.kind != ScreenInputKind::key_down || oa::ui::frontend_dialogs::dialog_count() != 0)
         return 0;
+    constexpr auto chords = kInputModifierCtrl | kInputModifierAlt | kInputModifierSystem;
+    const bool accepts =
+        input.key == SDLK_RETURN || (input.key == SDLK_SPACE && (input.modifiers & chords) == 0);
     const bool return_cancels =
-        input.key == SDLK_RETURN &&
-        static_cast<const Runtime*>(ctx->host)->load_dialog_ringed_button() == "CANCEL";
-    if (input.key == SDLK_RETURN && !return_cancels) {
+        accepts && static_cast<const Runtime*>(ctx->host)->load_dialog_ringed_button() == "CANCEL";
+    if (accepts && !return_cancels) {
         if (const auto load = ui::panel_find(overlay.panel, "LOAD"); load >= 0)
             std::ignore = load_overlay_activate(ctx, overlay, load);
         return 1;
@@ -829,6 +838,22 @@ int load_overlay_key(ScreenContext* ctx, LoadGameOverlay& overlay, const ScreenI
     return 1;
 }
 
+/// Finds the saved game under a point of the load or save dialog's list.
+///
+/// @param runtime the runtime, whose list's scroll bar gives the first row shown
+/// @param overlay the bound dialog
+/// @param y the point's row, from the panel's top
+/// @return the save's place in the list, or -1 for none
+int32_t load_overlay_row_at(Runtime& runtime, const LoadGameOverlay& overlay, int32_t y) {
+    const auto rect = load_overlay_rect(overlay, "GAMES");
+    if (!rect)
+        return -1;
+    // Rows count from the first row the list's scroll bar shows.
+    const auto row = (y - rect->top - kListRowInset) / load_overlay_row_height(overlay) +
+                     static_cast<int32_t>(runtime.frontend_list_first("GAMES").value_or(0));
+    return row >= 0 && static_cast<std::size_t>(row) < overlay.saves.list.entries.size() ? row : -1;
+}
+
 int load_overlay_event(ScreenContext* ctx, void*) {
     auto& overlay = load_overlay();
     const auto* input = ctx->input;
@@ -838,9 +863,12 @@ int load_overlay_event(ScreenContext* ctx, void*) {
     if (overlay.bound && !overlay.save_role && input != nullptr &&
         input->kind == ScreenInputKind::key_down)
         return load_overlay_key(ctx, overlay, *input);
-    if (!overlay.bound || input == nullptr || input->kind != ScreenInputKind::pointer_down ||
-        input->button != 1)
+    const bool released = input != nullptr && input->kind == ScreenInputKind::pointer_up;
+    if (!overlay.bound || input == nullptr ||
+        (!released && input->kind != ScreenInputKind::pointer_down) ||
+        (input->button != kPointerLeftButton && input->button != kPointerRightButton))
         return 0;
+    const auto pressed_row = std::exchange(overlay.pressed_row, -1);
     const auto origin = static_cast<const Runtime*>(ctx->host)->panel_origin();
     const auto x = static_cast<int32_t>(input->x) - origin.x;
     const auto y = static_cast<int32_t>(input->y) - origin.y;
@@ -858,30 +886,45 @@ int load_overlay_event(ScreenContext* ctx, void*) {
     if (hit < 0 ||
         overlay.panel.controls[static_cast<std::size_t>(hit)].type == ui::ControlType::slider)
         return 0;
-    overlay.context = ctx;
     auto& panel = overlay.panel;
-    if (ui::control_name(panel.controls[static_cast<std::size_t>(hit)]) == "GAMES") {
-        const auto rect = load_overlay_rect(overlay, "GAMES");
-        // Rows count from the first row the list's scroll bar shows.
-        const auto first = static_cast<Runtime*>(ctx->host)->frontend_list_first("GAMES");
-        const auto row = (y - rect->top - kListRowInset) / load_overlay_row_height(overlay) +
-                         static_cast<int32_t>(first.value_or(0));
-        if (row >= 0 && static_cast<std::size_t>(row) < overlay.saves.list.entries.size()) {
-            panel.controls[static_cast<std::size_t>(hit)].list_selection =
-                static_cast<int16_t>(row);
-            ui::savegame_on_games_selected(panel, overlay.saves);
-        }
-        overlay.context = nullptr;
+    const bool on_games =
+        ui::control_name(panel.controls[static_cast<std::size_t>(hit)]) == "GAMES";
+    auto& runtime = *static_cast<Runtime*>(ctx->host);
+    if (released) {
+        // The second release of a double press on a saved game clicks the
+        // list, which is OK: it loads the game, or saves over it.
+        if (!on_games || pressed_row < 0 || input->button != kPointerLeftButton ||
+            input->clicks < 2 || load_overlay_row_at(runtime, overlay, y) != pressed_row)
+            return 0;
+        if (overlay.save_role)
+            std::ignore = save_overlay_enter(ctx, overlay, hit);
+        else
+            load_overlay_click(ctx, overlay, hit);
         return 1;
     }
-    overlay.context = nullptr;
+    if (on_games) {
+        if (const auto row = load_overlay_row_at(runtime, overlay, y); row >= 0) {
+            panel.controls[static_cast<std::size_t>(hit)].list_selection =
+                static_cast<int16_t>(row);
+            overlay.context = ctx;
+            ui::savegame_on_games_selected(panel, overlay.saves);
+            overlay.context = nullptr;
+            // The list steps from the row pressed when an arrow moves it.
+            runtime.select_frontend_list_row("GAMES", static_cast<std::size_t>(row));
+            if (input->button == kPointerLeftButton)
+                overlay.pressed_row = row;
+        }
+        return 1;
+    }
     // The dialog's buttons are pressed and released as the screen's own are:
     // the press holds the button, and only a release over it clicks it
     // (Runtime::activate_load_game_gadget).
     if (panel.controls[static_cast<std::size_t>(hit)].type == ui::ControlType::button)
         return 0;
     // A press on the save dialog's name field only gives it the keys.
-    return overlay.save_role ? save_overlay_press(ctx, overlay, hit) : 0;
+    return overlay.save_role && input->button == kPointerLeftButton
+               ? save_overlay_press(ctx, overlay, hit)
+               : 0;
 }
 
 /// Draws the save dialog's name in the dialog's font.
@@ -2186,9 +2229,12 @@ void Runtime::show_match_pause_menu() {
     if (match_finished_)
         return;
     // Opened over the running game or from the tab menu, the menu darkens
-    // the panel below it; back from its own pages it opens over none.
-    if (!match_paused_ || team_panel_open())
+    // the panel below it; back from its own pages it opens over none, with
+    // its frame on the button that opened them.
+    if (!match_paused_ || team_panel_open()) {
         keep_panel_below_darkened();
+        match_menu_session().menu_button.clear();
+    }
     match_menu_session().close_confirm = false;
     forget_team_panel();
     match_paused_ = true;
@@ -2215,6 +2261,9 @@ void Runtime::show_match_pause_menu() {
         panel_to_widgets(
             session.panel, match_hud_->layout, widget_gaf_frames_, widget_text_stages_
         );
+        if (!session.menu_button.empty())
+            if (const auto button = ui::panel_find(session.panel, session.menu_button); button > 0)
+                match_hud_focus_ = button;
         // The menu of a shared match holds nothing.
         status_ = (current_extension_state() & extension_state::shared_match) != 0 ? "Options"
                                                                                    : "Game paused";
@@ -3275,7 +3324,14 @@ void Runtime::open_match_options_page(ui::OptionsPanel which) {
     // SOUNDSRT, MUSICRT and VISUALRT) and draw plain, not lit, and its
     // buttons take the size of the frames they draw, so each is hit where
     // it is drawn.
-    renderer::bind_screen_buttons(*match_hud_, first);
+    // The merged panel gives every button its letter afresh, the tabs, OK and
+    // Cancel too, so the letters differ from page to page.
+    renderer::bind_screen_buttons(*match_hud_, first, renderer::QuickKeyScope::whole_panel);
+    for (std::size_t index = 1; index < layout.gadgets.size() && index < ui::kPanelControls;
+         ++index)
+        if (const auto* button =
+                std::get_if<oa::ui::gui_layout::ButtonFields>(&layout.gadgets[index].fields))
+            panel.controls[index].quick_key = button->quick_key;
     // The sub-panel's picture is its image record, looked up in
     // PREFS.GAF (the merged panel's own) and then the shared GAF.
     oa::formats::gaf::Archive panel_art;
@@ -3443,6 +3499,8 @@ void Runtime::activate_pause_gadget(std::string_view name) {
         render_match_surface();
         return;
     }
+    if (session.ingame_panel == IngamePanel::options)
+        session.menu_button = std::string(name);
     panel_from_widgets(panel, match_hud_->layout, widget_text_stages_);
     panel.selected = ui::panel_find(panel, name);
     // A click steps a multi-stage button before the panel handler runs.
@@ -3810,9 +3868,10 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
         ));
         return true;
     }
-    // Once the ring shows, the focus actions move it, and Left and Right step
-    // a slider. Page, Home and End step a slider from the key. While the ring
-    // is hidden those keys do what they did before.
+    // The focus actions move the frame at once, with the ring shown or not,
+    // and Left and Right step a slider the frame is on. Page, Home and End
+    // step a slider from the key once the ring shows; until then those keys
+    // do what they did before.
     int32_t aimed = 0;
     if (focus_left)
         aimed = gui_input::key_code::left;
@@ -3824,7 +3883,7 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
         aimed = gui_input::key_code::down;
     const int32_t page = panel_page_key(key);
     const int32_t arrow = aimed != 0 ? aimed : page;
-    if (keyboard && arrow != 0 && ring) {
+    if (keyboard && arrow != 0 && (ring || aimed != 0)) {
         const OpenPanelKey sent = dispatch_open_panel_key(
             match_hud_->layout, match_hud_panel_, match_hud_focus_, arrow, shift_held
         );
@@ -3888,7 +3947,16 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
     // whose gui action this key started. A grayed button takes no key and
     // passes it on. The typed character is kept so it reaches no chat line
     // and no marker.
+    //
+    // A panel can show another letter than its file's: Options gives Cancel
+    // an A on the pages where another button has the C. The file's letter
+    // then presses nothing there, and the letter shown presses the button.
     const std::string shown = shown_hud_stem();
+    const int typed =
+        !modified && key.key > 0 && key.key < 0x7F ? std::tolower(static_cast<int>(key.key)) : 0;
+    const auto shows_typed = [typed](const oa::ui::gui_layout::ButtonFields& button) {
+        return typed != 0 && std::tolower(static_cast<unsigned char>(button.quick_key)) == typed;
+    };
     if (!shown.empty()) {
         for (const oa::ui::key_bindings::ActionEvent& fed : panel_events) {
             if (fed.phase != oa::ui::key_bindings::Phase::pressed ||
@@ -3900,6 +3968,8 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
                 if (gadget.common.active == 0 || button == nullptr || button->grayed_out)
                     continue;
                 if (gui_action_id(shown, gadget.common.name) != fed.action)
+                    continue;
+                if (gui_file_letter(fed.action, typed) && !shows_typed(*button))
                     continue;
                 if (key.key > 0 && key.key < 0x7F)
                     answered_key_ = static_cast<int32_t>(std::tolower(static_cast<int>(key.key)));
@@ -3915,34 +3985,23 @@ bool Runtime::press_match_panel_key(const SDL_KeyboardEvent& key) {
     }
     // A caption's own letter is not a chord. It presses nothing while Ctrl,
     // Alt or the system key is down.
-    if (modified || shown.empty() || key.key <= 0 || key.key >= 0x7F)
+    if (shown.empty() || typed == 0)
         return false;
     // A caption set while the panel is open gives its button a letter the
     // file never stored, so no binding owns it. While a line is being typed
     // the dispatcher searches only that line's keys, so a button's own letter
     // is not among them either. That letter still presses the button. A
-    // binding that already owns the button keeps its key once typing ends.
-    const auto typed = std::tolower(static_cast<int>(key.key));
+    // binding that owns the letter keeps it once typing ends, so a button the
+    // player moved to another key does not answer its old one.
     const bool typing = input_contexts().text_entry;
     for (std::size_t index = 1; index < gadgets.size(); ++index) {
         const auto& gadget = gadgets[index];
         const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
         if (gadget.common.active == 0 || button == nullptr || button->grayed_out ||
-            button->quick_key == 0 ||
-            std::tolower(static_cast<unsigned char>(button->quick_key)) != typed)
+            !shows_typed(*button))
             continue;
-        if (!typing) {
-            const std::string action_id = gui_action_id(shown, gadget.common.name);
-            bool owned = false;
-            for (const GuiQuickKey& quick : gui_quick_keys_) {
-                if (quick.action == action_id) {
-                    owned = true;
-                    break;
-                }
-            }
-            if (owned)
-                continue;
-        }
+        if (!typing && gui_file_letter(gui_action_id(shown, gadget.common.name), typed))
+            continue;
         answered_key_ = typed;
         activate_match_hud(index);
         return true;

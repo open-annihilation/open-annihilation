@@ -203,6 +203,12 @@ read_screen_layout(AssetStore& assets, const std::string& layout);
 /// @return The path read.
 [[nodiscard]] std::string screen_background_path(AssetStore& assets, const std::string& background);
 
+/// Which records bind_screen_buttons() gives their quick keys.
+enum class QuickKeyScope : uint8_t {
+    bound,       ///< the records it binds (ui::gui_input::assign_quick_keys)
+    whole_panel, ///< all of them, afresh (ui::gui_input::assign_merged_quick_keys)
+};
+
 /// Binds a screen's buttons and labels as the first draw of their panel does.
 ///
 /// Each button from `first` on loses its authored foreground and background
@@ -217,7 +223,10 @@ read_screen_layout(AssetStore& assets, const std::string& layout);
 ///
 /// @param[in,out] resources The screen's resources; its layout's buttons and labels change.
 /// @param first First gadget bound.
-void bind_screen_buttons(ScreenResources& resources, std::size_t first);
+/// @param quick_keys Which records take their quick keys.
+void bind_screen_buttons(
+    ScreenResources& resources, std::size_t first, QuickKeyScope quick_keys = QuickKeyScope::bound
+);
 
 /// Gives a screen's buttons the size of their GAF frames, keeping their colours.
 ///

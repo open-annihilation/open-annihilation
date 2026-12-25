@@ -410,8 +410,8 @@ void PadAccess::act_press(
         runtime.press_match_action("game.clear-messages");
         return;
     case pc::Action::team_menu: {
-        // Tab is the allies menu in a shared game and while the team-menu hack is on; alone it
-        // is the next primary unit.
+        // The allies menu in a shared game and while the team-menu hack is on, as Tab is; alone
+        // the button is the next primary unit.
         const bool allies = runtime.keeps_running_inactive() ||
                             runtime.key_binding_hack("teams.alliance-menu-all-game-types");
         runtime.press_match_action(allies ? "game.team-menu" : "select.next-primary");

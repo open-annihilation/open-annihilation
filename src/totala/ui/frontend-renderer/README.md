@@ -164,7 +164,10 @@ step with its bar, and draws them over the screen (`draw_layout_scrolls`).
 `bind_screen_buttons` binds a panel's buttons and labels as the first draw
 does, for a loaded panel and one merged into it: a button with stages takes
 its caption to its left, and a plain button and a label linked to a control the
-quick key its caption gives it, which it underlines, whatever key the file names. `scroll_bars_test.cpp` (`frontend-scroll-bars`)
+quick key its caption gives it, which it underlines, whatever key the file names.
+The Options of a running battle take their letters over the whole merged panel
+(`QuickKeyScope::whole_panel`), so the same button can show another letter on
+another page. `scroll_bars_test.cpp` (`frontend-scroll-bars`)
 pins the art, the drawing and a layout's bars and lists.
 
 A list's row reaches from two pixels inside the list's left edge to the column

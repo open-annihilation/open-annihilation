@@ -859,7 +859,7 @@ void Runtime::recall_camera_bookmark(int32_t slot) {
     game.camera_target_y = static_cast<int32_t>(game.camera_y);
 }
 
-void Runtime::run_console_hotkey(uint32_t code) {
+void Runtime::run_console_hotkey(uint32_t code, bool shift) {
     console::Console* con = match_console();
     if (con == nullptr)
         return;
@@ -875,7 +875,9 @@ void Runtime::run_console_hotkey(uint32_t code) {
     console::HotkeyHost host{};
     host.context = this;
     host.shift_down = [](void* context) {
-        return runtime_of(context)->control_key_down(oa::ui::gui_input::ControlKey::shift);
+        const Runtime& runtime = *runtime_of(context);
+        return runtime.console_key_shift_ ||
+               runtime.control_key_down(oa::ui::gui_input::ControlKey::shift);
     };
     host.alt_down = [](void* context) {
         return runtime_of(context)->control_key_down(oa::ui::gui_input::ControlKey::alt);
@@ -925,7 +927,9 @@ void Runtime::run_console_hotkey(uint32_t code) {
     host.recall_camera = [](void* context, int32_t slot) {
         runtime_of(context)->recall_camera_bookmark(slot);
     };
+    console_key_shift_ = shift;
     console::hotkey_dispatch(con, &host, presented);
+    console_key_shift_ = false;
     sync_effects_toggle(match_.get(), *con);
     keep_console_carry();
     if (presented == console::hotkey::f11 || code == console::hotkey::f11)

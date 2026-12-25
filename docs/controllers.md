@@ -159,7 +159,7 @@ adds.
 | Y | Health bars | `` ` ``, the key below Esc on any layout |
 | D-pad ↑ and ↓ | Faster and slower (not for a watcher) | `+` and `−` |
 | D-pad ← | Clears the messages | F12 |
-| D-pad → | The team menu (multiplayer), the next primary unit (single player) | Tab |
+| D-pad → | The team menu (multiplayer), the next primary unit (single player) | Tab (multiplayer) |
 | L1 | The share panel (multiplayer), the previous primary unit (single player) | h, Shift+Tab |
 | R1 | The keys overlay | Cmd+/ or Ctrl+/ |
 | R2 | A screenshot | Ctrl+F9 |
