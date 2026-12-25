@@ -13420,7 +13420,9 @@ class Runtime final : public menu::Host,
 
     /// Returns the terrain point the pointer picks at a battlefield screen
     /// point, as the build ghost tests it: the ground under it
-    /// (ground_point_under).
+    /// (ground_point_under), or over the open megamap the ground it shows
+    /// there (megamap_ground), where the line and ring build tools then lay
+    /// their buildings.
     ///
     /// @param x canvas column
     /// @param y canvas row
@@ -19063,6 +19065,16 @@ class Runtime final : public menu::Host,
     /// @param layout where the picture shows the map
     void draw_megamap_orders(oa::Surface& picture, const oa::ui::hud::MegamapLayout& layout);
 
+    /// Draws, with a building armed, its footprint on the megamap where a
+    /// press under the pointer would place it, turned as it would stand: in
+    /// UI colour 10 where it may be built there, else 4; nothing with the
+    /// pointer off the map's picture. While the line or ring build tool
+    /// (ui.build-tools) lays buildings, each of them is drawn so instead.
+    ///
+    /// @param[in,out] picture the megamap's picture
+    /// @param layout where the picture shows the map
+    void draw_megamap_build_site(oa::Surface& picture, const oa::ui::hud::MegamapLayout& layout);
+
     /// Tells whether the team menu opening the megamap showed is still up,
     /// beside which the megamap takes its clicks.
     ///
@@ -19084,8 +19096,11 @@ class Runtime final : public menu::Host,
     /// megamap.jump, on ground or another player's unit, closes the megamap
     /// and centres the view there; one on the viewer's own unit still selects
     /// every unit of its type. A press acts on the icon
-    /// last drawn under it (MegamapState::unit_at), as a finger's tap does
-    /// with no frame drawn since it landed.
+    /// first drawn under it, which the later icons there cover
+    /// (MegamapState::unit_at), as a finger's tap does with no frame drawn
+    /// since it landed. With a building armed and the line build tool's key
+    /// held (ui.build-tools), the press lays the tool's buildings as the
+    /// battlefield's click does (build_tool_click).
     /// Presses are taken in the overlays' area where the battlefield would
     /// take them: not where placed_hud_covers claims or on a HUD button under
     /// the pointer, such as a button of the exit menu over the megamap, and
@@ -19140,7 +19155,7 @@ class Runtime final : public menu::Host,
     /// @param x canvas column
     /// @param y canvas row
     /// @return the point on the terrain, or none
-    std::optional<oa::sim::ground_orders::Point> megamap_ground(float x, float y);
+    std::optional<oa::sim::ground_orders::Point> megamap_ground(float x, float y) const;
 
     /// Returns the unit whose icon the open megamap drew under a canvas
     /// point, or 0, as a press there takes it (MegamapState::unit_at).

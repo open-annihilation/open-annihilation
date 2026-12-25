@@ -86,18 +86,18 @@ struct MegamapState {
     /// The icons drawn in the last frame, in the order drawn.
     std::vector<MegamapMark> marks;
 
-    /// Returns the unit whose icon was drawn last under a point, as the
-    /// drawing finds the hovered one, or 0.
+    /// Returns the unit whose icon was drawn first under a point, the one
+    /// the icons drawn after it cover, as the drawing finds the hovered one,
+    /// or 0.
     ///
     /// @param x battlefield column
     /// @param y battlefield row
     /// @return the unit, or 0
     [[nodiscard]] uint16_t unit_at(int32_t x, int32_t y) const {
-        uint16_t found = 0;
         for (const auto& mark : marks)
             if (x >= mark.left && x < mark.right && y >= mark.top && y < mark.bottom)
-                found = mark.unit;
-        return found;
+                return mark.unit;
+        return 0;
     }
 };
 

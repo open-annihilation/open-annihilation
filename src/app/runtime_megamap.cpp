@@ -20,6 +20,7 @@
 #include "oa/present/world_renderer.hpp"
 #include "oa/present/world_renderer/world_radar.hpp"
 #include "oa/sim/selection/shortcuts.hpp"
+#include "oa/sim/spatial_state/spatial.hpp"
 #include "oa/sim/weapon_execution/weapon_keys.hpp"
 #include "oa/ui/hud/order_overlays.hpp"
 #include "oa/ui/hud/megamap.hpp"
@@ -763,8 +764,9 @@ bool Runtime::draw_megamap() {
         }
     }
     // The units the minimap shows, by their icons: first where each stands
-    // and which one is under the pointer (the one drawn last there), then
-    // each drawn with its rings.
+    // and which one is under the pointer, then each drawn with its rings.
+    // Where icons overlap, the pointer takes the unit listed first there,
+    // whose icon the later ones cover.
     const bool full_radar = (game.console_flags & wr::console_flag_full_radar) != 0;
     const bool limited = (game.visibility_flags & wr::visibility_flags_radar_limited) != 0;
     const bool allied_display = ui_rules().allied_unit_display.enabled;
@@ -834,8 +836,8 @@ bool Runtime::draw_megamap() {
             };
         }
         state.marks.push_back(mark);
-        if (pointer_x >= mark.left && pointer_x < mark.right && pointer_y >= mark.top &&
-            pointer_y < mark.bottom)
+        if (state.hovered == 0 && pointer_x >= mark.left && pointer_x < mark.right &&
+            pointer_y >= mark.top && pointer_y < mark.bottom)
             state.hovered = unit.id;
         shown.push_back({static_cast<uint16_t>(slot), &icon, at[0], at[1]});
     }
@@ -938,6 +940,8 @@ bool Runtime::draw_megamap() {
     // is held, as the battlefield shows them.
     if (order_modifier)
         draw_megamap_orders(picture, layout);
+    // A building armed shows where a press would place it.
+    draw_megamap_build_site(picture, layout);
     // A drag box being drawn, in the radar's colour 15.
     const uint8_t box = game.ui_colors[kMegamapBoxColor];
     if (state.pressed && !state.ordered_on_press &&
@@ -1279,6 +1283,49 @@ void Runtime::draw_megamap_orders(oa::Surface& picture, const oa::ui::hud::Megam
     }
 }
 
+void Runtime::draw_megamap_build_site(
+    oa::Surface& picture, const oa::ui::hud::MegamapLayout& layout
+) {
+    if (!match_ || match_command_ != MatchCommand::build || pending_build_type_ == 0)
+        return;
+    const auto& game = match_->state().game;
+    const auto outline = [&](const PendingBuildSite& site) {
+        // The site's sides are already turned with the building.
+        const auto box = hud::megamap_footprint(
+            layout,
+            site.world[0] >> 16,
+            site.world[1] >> 16,
+            site.world[2] >> 16,
+            site.footprint_x,
+            site.footprint_z,
+            0
+        );
+        const uint8_t color =
+            game.ui_colors[site.legal ? kBuildSiteClearColor : kBuildSiteRefusedColor];
+        oa::present::draw_clipped_line(&picture, box.left, box.top, box.right, box.top, color);
+        oa::present::draw_clipped_line(
+            &picture, box.left, box.bottom, box.right, box.bottom, color
+        );
+        oa::present::draw_clipped_line(&picture, box.left, box.top, box.left, box.bottom, color);
+        oa::present::draw_clipped_line(&picture, box.right, box.top, box.right, box.bottom, color);
+    };
+    if ((build_tool_.drawing_line || build_tool_.ring) && !build_tool_.layout.slots.empty()) {
+        for (const auto& slot : build_tool_.layout.slots)
+            if (const auto placed =
+                    pending_build_site({int32_t{slot.x} << 16, 0, int32_t{slot.z} << 16}))
+                outline(*placed);
+        return;
+    }
+    const auto ground = megamap_ground(
+        static_cast<float>(match_layout_.left + megamap_.pointer_x),
+        static_cast<float>(match_layout_.top + megamap_.pointer_y)
+    );
+    if (!ground)
+        return;
+    if (const auto site = pending_build_site(*ground))
+        outline(*site);
+}
+
 bool Runtime::megamap_pointer(const SDL_Event& event, float x, float y) {
     // A page opened over the match, such as the save page, takes the pointer
     // in its own pixels.
@@ -1339,7 +1386,10 @@ bool Runtime::megamap_pointer(const SDL_Event& event, float x, float y) {
         state.ordered_on_press = false;
         const bool doubled = event.button.clicks >= 2 && event.button.clicks % 2 == 0;
         if (match_command_ != MatchCommand::none && has_local_selection()) {
-            if (!(doubled && shift))
+            // The line and ring build tools take a building's press first, as
+            // on the battlefield.
+            const bool laid = match_command_ == MatchCommand::build && build_tool_click(x, y);
+            if (!laid && !(doubled && shift))
                 megamap_click(state.hovered, ground());
             state.pressed = true;
             state.ordered_on_press = true;
@@ -1447,7 +1497,7 @@ bool Runtime::megamap_pointer(const SDL_Event& event, float x, float y) {
     return true;
 }
 
-std::optional<oa::sim::ground_orders::Point> Runtime::megamap_ground(float x, float y) {
+std::optional<oa::sim::ground_orders::Point> Runtime::megamap_ground(float x, float y) const {
     if (!match_)
         return std::nullopt;
     // The ground point whose lifted place is under the pointer, so that a
@@ -1479,7 +1529,12 @@ uint16_t Runtime::megamap_unit_at(float x, float y) const {
 }
 
 uint8_t Runtime::megamap_cursor_at(float x, float y) {
-    return pick_map_cursor(megamap_unit_at(x, y), megamap_ground(x, y));
+    const auto cursor = pick_map_cursor(megamap_unit_at(x, y), megamap_ground(x, y));
+    // No feature is under the pointer on the megamap, so the unit panel
+    // names none there (pick_cursor_unit).
+    if (match_)
+        match_->state().game.cursor_feature = oa::sim::spatial_state::no_feature;
+    return cursor;
 }
 
 void Runtime::megamap_click(

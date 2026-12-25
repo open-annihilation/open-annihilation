@@ -5511,9 +5511,12 @@ endforeach()
       # building placement on it acting as the mouse's clicks there, never on
       # the battlefield under it; what it draws and does as the original
       # megamap does (the cursor, the profile's dot colours, a unit hit lately
-      # blinking, shots, a box's colour and its B filter, an armed order given
-      # on the press, the ground under a lifted icon, the orders with the
-      # order-queue modifier, interceptor rings cut to the picture and the
+      # blinking, shots, a box's colour and its B filter, also with B let go
+      # in the same batch of events as the button, the unit panel's unit, the
+      # unit taken where icons overlap and its weapon reach, an armed
+      # building's footprint and the line build tool's row, an armed order
+      # given on the press, the ground under a lifted icon, the orders with
+      # the order-queue modifier, interceptor rings cut to the picture and the
       # team menu beside it); under a profile that turns the megamap on.
       set(oa_megamap_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/megamap-clicks")
       file(MAKE_DIRECTORY "${oa_megamap_check_dir}")
@@ -5529,7 +5532,8 @@ endforeach()
         "  ui.megamap:\n"
         "    dot-colours: [252, 249, 17, 250, 36, 218, 208, 67, 100, 210]\n"
         "    under-attack-flash: true\n"
-        "  ui.selection-shortcuts: true\n")
+        "  ui.selection-shortcuts: true\n"
+        "  ui.build-tools: true\n")
       add_test(NAME native-megamap-clicks COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute --check-megamap-clicks
         --mod "${oa_megamap_check_dir}/megamap-clicks.oamod.yaml"

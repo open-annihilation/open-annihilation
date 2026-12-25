@@ -328,11 +328,17 @@ void Runtime::build_tool_motion(float x, float y) {
         return;
     }
     tool.ring = false;
-    if (!action_held("build.line") || on_screen_units_.size() != match_->state().unit_slot_count)
+    if (!action_held("build.line"))
         return;
-    const auto unit = oa::sim::selection::unit_under_pointer(
-        match_->state(), on_screen_lists(), selection_hooks()
-    );
+    // Over the open megamap the ring goes round the unit whose icon is
+    // under the pointer.
+    const bool megamap = megamap_shown();
+    if (!megamap && on_screen_units_.size() != match_->state().unit_slot_count)
+        return;
+    const auto unit = megamap ? megamap_unit_at(x, y)
+                              : oa::sim::selection::unit_under_pointer(
+                                    match_->state(), on_screen_lists(), selection_hooks()
+                                );
     if (unit == 0)
         return;
     tool.ring = true;
