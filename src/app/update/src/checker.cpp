@@ -23,6 +23,8 @@
 namespace oa::app::update {
 namespace {
 
+constexpr std::string_view https_scheme = "https://";
+
 namespace http = oa::netgame::http;
 namespace feed = oa::data::engine_feed;
 
@@ -40,7 +42,9 @@ struct Fetched {
     return std::chrono::duration_cast<std::chrono::seconds>(now).count();
 }
 
-/// Fetches one address. The client sends its own user agent and no other header.
+/// Fetches one address. The client sends its own user agent, and an https
+/// fetch names no language, because the system's own HTTPS may otherwise send
+/// the player's.
 ///
 /// @param client the worker's client
 /// @param url the address
@@ -55,6 +59,8 @@ fetch_url(http::Client& client, const std::string& url, const std::atomic<bool>&
     request.timeouts.total_ms = 30000;
     request.limits.max_body_bytes = feed::max_feed_bytes;
     request.cancel = &cancel;
+    if (url.starts_with(https_scheme))
+        request.headers.push_back({"Accept-Language", "*"});
     Fetched fetched;
     fetched.response = client.fetch(request, fetched.body);
     return fetched;
@@ -66,6 +72,25 @@ fetch_url(http::Client& client, const std::string& url, const std::atomic<bool>&
 /// @return true when the body is the resource
 [[nodiscard]] bool accepted_response(const http::Response& response) noexcept {
     return response.failure == http::Failure::none && response.status == 200;
+}
+
+/// The http address to ask when an https one brought no answer.
+///
+/// An old system may have TLS the server no longer speaks, certificates that
+/// have run out, or a wrong clock, and still has to be offered updates. The
+/// feed's signature is what makes it genuine on either address. A test feed
+/// is read at its own address only.
+///
+/// @param source the feed
+/// @param response the outcome of the https fetch
+/// @return the same address as http, or empty when it should not be asked
+[[nodiscard]] std::string plain_address(const Source& source, const http::Response& response) {
+    if (source.test || response.status != 0 || response.failure == http::Failure::cancelled)
+        return {};
+    // Without TLS the client has already asked over http.
+    if (!source.feed_url.starts_with(https_scheme) || !http::tls_available())
+        return {};
+    return "http://" + source.feed_url.substr(https_scheme.size());
 }
 
 /// The line for a fetch that was not a 200.
@@ -255,7 +280,13 @@ void Checker::run_job(http::Client& client, const Job& job) {
         publish_cancelled();
         return;
     }
-    const Fetched feed_bytes = fetch_url(client, job.source.feed_url, cancel_);
+    std::string address = job.source.feed_url;
+    Fetched feed_bytes = fetch_url(client, address, cancel_);
+    if (std::string plain = plain_address(job.source, feed_bytes.response);
+        !plain.empty() && !cancel_.load()) {
+        address = std::move(plain);
+        feed_bytes = fetch_url(client, address, cancel_);
+    }
     std::optional<int64_t> reached;
     if (server_answered(feed_bytes.response))
         reached = wall_seconds();
@@ -270,7 +301,7 @@ void Checker::run_job(http::Client& client, const Job& job) {
         return;
     }
 
-    const Fetched signature = fetch_url(client, job.source.feed_url + ".sig", cancel_);
+    const Fetched signature = fetch_url(client, address + ".sig", cancel_);
     if (server_answered(signature.response))
         reached = wall_seconds();
     if (cancel_.load() || signature.response.failure == http::Failure::cancelled) {

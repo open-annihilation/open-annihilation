@@ -13,6 +13,13 @@ that does not verify is discarded, and so is one that names another channel
 than the one asked for. Unless you choose otherwise the channel is the
 stable one ([The testing channel](#the-testing-channel)).
 
+The feed is read over HTTPS. A computer whose HTTPS cannot reach the
+server, such as Windows XP, one with old certificates or one whose clock is
+wrong, reads it over plain HTTP instead. The signature is checked in the
+same way, so a feed read over HTTP cannot be forged; but someone who
+controls the network can hold back the newest list by sending an older one,
+or by blocking HTTPS first.
+
 The version you are running, and the kind of package it is (this computer's
 platform, a Windows 95 build, or a Steam Deck package when that folder sits
 beside a Linux build), decide whether a release in the list is newer and
@@ -126,7 +133,8 @@ the menu, the pill sits under them.
 
 Two requests ask for the feed and for its signature. Each uses the game's
 own user agent, `OpenAnnihilation/` and the version. There is no query
-string, no cookie, no install ID and no other header.
+string, no cookie and no install ID, and no header says anything about you:
+over HTTPS the language asked for is always `*`.
 
 When the signed feed names an address for reports, the game then reports
 the check there, once a check and at most once an hour, in one more

@@ -146,6 +146,15 @@ passes its own. A key id they do not hold is refused, including a key a
 player added. The signature is verified over the exact bytes before a
 single member is read.
 
+The game reads the feed over https and, where a system's HTTPS cannot
+reach the server, over http, so both addresses have to keep serving it. A
+package may come from an `http` mirror: its size and SHA-256 are in the
+signed feed, and a download that differs is deleted and never installed.
+
+Nothing signed says which of two feeds was published last. Withdrawing a
+release publishes a feed whose newest release is lower, so the game takes
+any feed that verifies, an older one included.
+
 ## Publishing a release
 
 After the packages are built, from the folder they were written to,
@@ -219,9 +228,9 @@ Upload the packages to `v1/engine/<version>/` on
 served with `Cache-Control: public, max-age=60`. Afterwards:
 
 ```
-oa-tool engine-feed check --url http://downloads.coreprime.net/v1/engine/stable-2.json
+oa-tool engine-feed check --url https://downloads.coreprime.net/v1/engine/stable-2.json
 oa-tool engine-feed check --channel testing \
-  --url http://downloads.coreprime.net/v1/engine/testing-2.json
+  --url https://downloads.coreprime.net/v1/engine/testing-2.json
 ```
 
 That fetches the feed and the feed's address plus `.sig`, and runs the

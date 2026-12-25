@@ -62,7 +62,9 @@ struct CheckSnapshot {
 /// Fetches one feed on a worker thread and keeps the latest snapshot.
 ///
 /// `start` does nothing while a check is already running. The worker uses
-/// the game's own user agent and sends nothing else. The verified bytes are
+/// the game's own user agent and sends nothing about the player. An https
+/// address that brings no answer is asked over http, unless it is a test
+/// feed's. The verified bytes are
 /// written under the updates folder only after they verify.
 class Checker {
   public:
