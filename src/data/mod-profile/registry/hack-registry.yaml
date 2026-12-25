@@ -1245,6 +1245,15 @@ entries:
     ownership: all-machines
     scope: sim
     params: {}
+  units.lower-index-keeps-cell:
+    kind: hack
+    title: Lower Unit Keeps Its Cell
+    implemented: true
+    area: units
+    summary: "When two units claim one map cell, the unit with the lower number has it on every machine; in 3.1c the first keeps it unless a remote player owns it, so machines may disagree."
+    ownership: all-machines
+    scope: sim
+    params: {}
   console.ai-control-cheat-group:
     kind: hack
     title: AI and Control Cheats

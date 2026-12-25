@@ -1029,6 +1029,15 @@ struct UnitsAirborneWrecksFall {
     bool operator==(const UnitsAirborneWrecksFall&) const = default;
 };
 
+/// units.lower-index-keeps-cell: When two units claim one map cell, the unit with the lower number
+/// has it on every machine; in 3.1c the first keeps it unless a remote player owns it, so machines
+/// may disagree.
+struct UnitsLowerIndexKeepsCell {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UnitsLowerIndexKeepsCell&) const = default;
+};
+
 /// The rules of every hack in area units.
 struct UnitsRules {
     UnitsIdReuseDelay id_reuse_delay{};
@@ -1040,6 +1049,7 @@ struct UnitsRules {
     UnitsBuildRotation build_rotation{};
     UnitsInitCloakedAfterBuild init_cloaked_after_build{};
     UnitsAirborneWrecksFall airborne_wrecks_fall{};
+    UnitsLowerIndexKeepsCell lower_index_keeps_cell{};
     /// Compares every field.
     bool operator==(const UnitsRules&) const = default;
 };

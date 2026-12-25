@@ -228,6 +228,34 @@ void bucket_chain() {
     );
 }
 
+// Two units claiming a cell: 3.1c keeps the first unless a remote player owns
+// it; under lower_index_keeps_cell the lower id has it either way.
+void lower_index_keeps_a_cell() {
+    for (const bool rule : {false, true})
+        for (const bool remote : {false, true})
+            for (const bool lower_first : {false, true}) {
+                std::vector<spatial::Unit> units(4);
+                for (std::size_t i = 1; i < units.size(); ++i)
+                    units[i].id = static_cast<spatial::UnitId>(i);
+                auto w = world(units);
+                w.lower_index_keeps_cell = rule;
+                const spatial::UnitId first = lower_first ? 1 : 2;
+                const spatial::UnitId second = lower_first ? 2 : 1;
+                units[first].owner_object_present = true;
+                units[first].owner_status = remote ? 3 : 1;
+                auto& plot = w.plots[3 * 8 + 2];
+                plot.ground = first;
+                check(
+                    spatial::occupy(plot, false, units[second], w) == spatial::Error::none,
+                    "occupy a held cell"
+                );
+                const bool replaced = rule ? !lower_first : remote;
+                check(plot.ground == (replaced ? second : first), "who has the cell");
+                auto& loser = units[replaced ? first : second];
+                check((loser.flags & spatial::collision_self) != 0, "the other waits for the cell");
+            }
+}
+
 // With a fill hook set, an occupant is filled once per round, before occupy
 // reads its owner state, and each round lists the entries it filled.
 void fill_rounds() {
@@ -301,6 +329,7 @@ int main() {
         bucket_grid();
         bucket_chain();
         fill_rounds();
+        lower_index_keeps_a_cell();
         std::vector<spatial::Unit> units(6);
         for (std::size_t i = 1; i < units.size(); ++i)
             units[i].id = static_cast<spatial::UnitId>(i);

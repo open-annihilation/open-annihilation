@@ -710,6 +710,7 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     spatial_.plots.resize(cells);
     spatial_.units = spatial_units_;
     spatial_.sea_level = state().game.sea_level;
+    spatial_.lower_index_keeps_cell = rules().units.lower_index_keeps_cell.enabled;
     collision_terrain_ = !input.collision_plots.empty();
     // The plots are copied here; input_ keeps no reference to them.
     input_.collision_plots = {};

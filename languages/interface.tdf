@@ -7722,6 +7722,14 @@
 	it=Abbassalo per risparmiare energia.;
 	}
 
+[Lower Unit Keeps Its Cell]
+	{
+	de=Niedrigere Einheit behält ihr Feld;
+	fr=L'unité de plus petit numéro garde sa case;
+	es=La unidad de menor número conserva su celda;
+	it=L'unità di numero più basso tiene la cella;
+	}
+
 [Lutris]
 	{
 	de=Lutris;

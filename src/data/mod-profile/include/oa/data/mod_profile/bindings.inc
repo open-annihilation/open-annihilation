@@ -161,6 +161,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.hack("units.build-rotation", profile.rules.units.build_rotation.enabled);
     visitor.hack("units.init-cloaked-after-build", profile.rules.units.init_cloaked_after_build.enabled);
     visitor.hack("units.airborne-wrecks-fall", profile.rules.units.airborne_wrecks_fall.enabled);
+    visitor.hack("units.lower-index-keeps-cell", profile.rules.units.lower_index_keeps_cell.enabled);
     visitor.hack("console.ai-control-cheat-group", profile.rules.console.ai_control_cheat_group.enabled);
     visitor.hack("console.lostype-cheat-group", profile.rules.console.lostype_cheat_group.enabled);
     visitor.hack("console.atm-amount", profile.rules.console.atm_amount.enabled);

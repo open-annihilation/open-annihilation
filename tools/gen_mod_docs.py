@@ -232,6 +232,8 @@ SENTENCES = {
         "An unfinished unit neither cloaks nor pays for its cloak.",
     "units.airborne-wrecks-fall":
         "The wreck of a unit that dies in the air falls to the ground.",
+    "units.lower-index-keeps-cell":
+        "Two units claiming one map cell are settled the same way on every machine.",
     "console.ai-control-cheat-group":
         "The +AI and +Control commands join the cheat commands, so they work in multiplayer games with cheats on.",
     "console.lostype-cheat-group":

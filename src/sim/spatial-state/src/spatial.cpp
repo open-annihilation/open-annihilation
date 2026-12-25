@@ -74,7 +74,10 @@ Error occupy(Plot& plot, bool air_layer, Unit& unit, World& world) {
         if (slot >= world.units.size())
             return Error::invalid_unit_id;
         auto& previous = unit_entry(world, slot);
-        if (!previous.owner_object_present || previous.owner_status != 3) {
+        const bool keeps = world.lower_index_keeps_cell
+                               ? previous.id <= unit.id
+                               : !previous.owner_object_present || previous.owner_status != 3;
+        if (keeps) {
             previous.flags |= collision_other;
             unit.flags |= collision_self;
             return Error::none;

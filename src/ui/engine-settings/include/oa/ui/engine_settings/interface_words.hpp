@@ -399,6 +399,7 @@ inline constexpr std::string_view interface_words[] = {
     "Look",
     "Low",
     "Lower it to save power.",
+    "Lower Unit Keeps Its Cell",
     "Manage…",
     "MB",
     "MOD KEYS",

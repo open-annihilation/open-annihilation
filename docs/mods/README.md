@@ -691,6 +691,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Build Rotation](standard-hacks/units.build-rotation.md) | `units.build-rotation` | Buildings may be placed facing any of four directions when their definition allows it. | sim | implemented |
 | [Cloak After Build](standard-hacks/units.init-cloaked-after-build.md) | `units.init-cloaked-after-build` | An unfinished unit neither cloaks nor pays for its cloak. | sim | implemented |
 | [Ignore Unit 0 Deaths](standard-hacks/units.ignore-null-death-record.md) | `units.ignore-null-death-record` | A unit death record for unit 0 is ignored. | sim | implemented |
+| [Lower Unit Keeps Its Cell](standard-hacks/units.lower-index-keeps-cell.md) | `units.lower-index-keeps-cell` | Two units claiming one map cell are settled the same way on every machine. | sim | implemented |
 | [Mobile Unit Yard Maps](standard-hacks/units.mobile-unit-yardmap.md) | `units.mobile-unit-yardmap` | Mobile units read their yard map too, not only buildings. | sim | implemented |
 | [Placement by Builder](standard-hacks/units.placement-by-builder.md) | `units.placement-by-builder` | The selected builder decides whether a build-menu click places on the map or queues in a factory. | sim | implemented |
 | [Skip Empty Yard Maps](standard-hacks/units.skip-empty-yardmap.md) | `units.skip-empty-yardmap` | A unit with an empty yard map or no footprint builds no yard map. | sim | implemented |
