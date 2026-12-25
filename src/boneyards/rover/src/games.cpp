@@ -829,8 +829,10 @@ bool ROVER_CALL rover_send_game_settings(
         set_option(*entry, kRoverKeyMetal, metal, omitted.metal);
         set_option(*entry, kKeyLocation, location, omitted.location);
         set_option(*entry, kKeyLineOfSight, los, omitted.los);
-        set_option(*entry, kKeyMapping, mapping, omitted.mapping);
-        set_option(*entry, kKeyMaxUnits, maxunits, omitted.maxunits);
+        // A launch can leave these to the host. Report what the room chose
+        // even when it chose the usual values.
+        rover_entry_set_int(*entry, kKeyMapping, mapping);
+        rover_entry_set_int(*entry, kKeyMaxUnits, maxunits);
         set_option(*entry, kKeyWatching, watching, omitted.watching);
         set_option(*entry, kKeyCheats, cheats, omitted.cheats);
         set_option(*entry, kKeyTournament, tournament, omitted.tournament);

@@ -1921,7 +1921,11 @@ void check_report_wire() {
     );
     memset(settings + at, 'G', 36);
     at += 36;
-    at += snprintf(settings + at, sizeof settings - static_cast<size_t>(at), "><S:mission=");
+    at += snprintf(
+        settings + at,
+        sizeof settings - static_cast<size_t>(at),
+        "><I:mapping=1><I:maxunits=250><S:mission="
+    );
     memset(settings + at, 'M', 127);
     memcpy(settings + at + 127, ">]}", 4);
     check_sent(settings, "a mission cuts at 127 bytes and a game id at 36");

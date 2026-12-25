@@ -10,6 +10,7 @@
 
 #include "oa/core/world.h"
 
+#include <chrono>
 #include <cstdint>
 
 namespace oa::data::campaign {
@@ -25,8 +26,8 @@ inline constexpr uint32_t setting_text_bytes = 0x40;
 inline constexpr uint32_t mission_bytes = 0x80;
 inline constexpr uint32_t session_name_bytes = 0x11;
 inline constexpr int32_t setting_unset = -1;
-// Frames between two score uploads while a game runs.
-inline constexpr int32_t upload_interval = 0x3c;
+// Whole seconds on the countdown. The next second at zero sends the scores.
+inline constexpr int32_t upload_interval = 60;
 inline constexpr int32_t upload_off = -1;
 
 // Results of init_game_reporter and report_event.
@@ -246,6 +247,7 @@ struct Reporter {
     Library library{};
     uint32_t upload_sends{}; // all bits after an opening event; bits 0-1 scores, bit 3 chat
     int32_t upload_countdown{upload_off};
+    std::chrono::steady_clock::time_point upload_stamp{};
     int32_t setting_total{}; // setting_count while the tables exist
     ReportPlayer players[OA_PLAYER_COUNT]{};
     ScoreBoard boards[OA_PLAYER_COUNT]{};
@@ -361,7 +363,13 @@ report_chat(Reporter& reporter, World& world, const char* line, const Hooks& hoo
 /// @param[in,out] reporter Reporter whose upload countdown advances.
 /// @param[in,out] world World passed to report_event for the interval upload.
 /// @param hooks Platform hooks.
-void step_reporter(Reporter& reporter, World& world, const Hooks& hooks) noexcept;
+/// @param now reading of the steady clock for this frame
+void step_reporter(
+    Reporter& reporter,
+    World& world,
+    const Hooks& hooks,
+    std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()
+) noexcept;
 
 /// Tells whether the reporting library is loaded.
 ///

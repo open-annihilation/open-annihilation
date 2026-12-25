@@ -22,6 +22,7 @@
 #include "oa/boneyards/message_box.hpp"
 #include "oa/boneyards/rover_replay.hpp"
 #include "oa/boneyards/rover_session.hpp"
+#include "oa/boneyards/screens/contents.hpp"
 #include "oa/boneyards/screens/matchmaking.hpp"
 #include "oa/boneyards/service.hpp"
 #include "oa/boneyards_test/installs.hpp"
@@ -1246,6 +1247,44 @@ int main(int argc, char** argv) {
     CHECK(!window_is_shown(dialog) && !matchmaking_dialog_queued(dialog));
     tick(450);
     CHECK(g_log.calls.empty());
+
+    // Leave the expanded Battle panel's settings open and go straight to Quick Play.
+    if (panel == nullptr)
+        return 1;
+    click_window(panel->settings);
+    CHECK(window_is_shown(dialog));
+    click_window(frame->quickplay_button);
+    finish_slide(frame);
+    tick(2);
+    CHECK(frame->console_screen == console_screen::quickplay);
+    for (int i = 0; i < 6; ++i) {
+        boneyards_status_widget_event(g_widget, tab);
+        tick(1);
+        CHECK(!window_is_shown(dialog));
+    }
+
+    // The consoles keep their fonts when hidden. The ladder box still needs
+    // the game's large gold face for both the message and its answer.
+    click_window(button_of(frame, ConsoleButton::ladders));
+    finish_slide(frame);
+    char message[128]{};
+    screens::ladder_not_listed_message("Rex", message, sizeof message);
+    boneyards_status_widget_show_notice(g_widget, message);
+    {
+        ScopedServices scope(g_widget);
+        MessageBox* box = message_box_find_open(&g_widget->desktop);
+        CHECK(box != nullptr);
+        const Handle face = font_load("anims\\Hattfont12.gaf");
+        CHECK(face >= 0 && font_line_height(face) == 12);
+        if (box != nullptr) {
+            for (const char* name : {message_box_name::text, message_box_name::ok}) {
+                Window* child = named(&box->base, name);
+                CHECK(child != nullptr && child->font >= 0 && child->font == face);
+            }
+        }
+        font_release(face);
+    }
+    dismiss_ok();
 
     GuiLoadError error{};
     GuiScreen* screen = nullptr;

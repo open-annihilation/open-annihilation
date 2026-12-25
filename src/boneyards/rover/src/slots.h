@@ -355,11 +355,10 @@ bool ROVER_CALL rover_send_game_settings_fields(
     uint32_t area_id, const char* game_id, RoverPropertyBag* extra_fields
 ); /* 25 */
 
-/// Sends a game's settings; each option holding its usual value is left out.
+/// Sends a game's settings, always including mapping and maxunits.
 ///
-/// The usual values are lockOptions 0, playerlimit 2, deathopt 2, energy and metal 1000, location
-/// 2, los 1, mapping 1, maxunits 250, watching 1, cheats 1 and tournament 0; an empty mission is
-/// left out too.
+/// Leaves out lockOptions 0, playerlimit 2, deathopt 2, energy and metal 1000,
+/// location 2, los 1, watching 1, cheats 1, tournament 0 and an empty mission.
 ///
 /// @param area_id area of the game
 /// @param game_id game whose settings these are

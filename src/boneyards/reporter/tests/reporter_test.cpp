@@ -408,6 +408,42 @@ void test_score_report() {
     world_destroy(w);
 }
 
+/// Checks the two-player battle at different drawing rates and after a long frame.
+void test_score_clock() {
+    using namespace std::chrono_literals;
+    World* w = world_create();
+    build_world(*w);
+    w->game.players[2] = {};
+    w->game.players[3] = {};
+    w->game.players[1].status = OA_PLAYER_STATUS_MIRRORED;
+    w->game.outcome_flags = 0x10;
+    for (const auto frame : {8ms, 100ms, 1500ms, 50000ms}) {
+        Recorder rec;
+        const Hooks h = hooks_for(rec);
+        Reporter r{};
+        int32_t status = 0;
+        init_game_reporter(r, w->game, score_options(), &status, h);
+        report_event(r, *w, event::game_launched, route_all, h);
+        const auto start = r.upload_stamp;
+        for (auto elapsed = frame; elapsed < 90s; elapsed += frame)
+            step_reporter(r, *w, h, start + elapsed);
+        step_reporter(r, *w, h, start + 90s);
+        CHECK(rec.scores == 2 && !rec.score_uploads[0].final_report);
+        for (auto elapsed = 90s + frame; elapsed < 181s; elapsed += frame)
+            step_reporter(r, *w, h, start + elapsed);
+        step_reporter(r, *w, h, start + 181s);
+        CHECK(rec.scores == 4 && !rec.score_uploads[2].final_report);
+        report_event(r, *w, event::game_ended, route_all, h);
+        step_reporter(r, *w, h, start + 300s);
+        CHECK(
+            rec.scores == 6 && rec.score_uploads[4].final_report &&
+            rec.score_uploads[5].final_report
+        );
+        shutdown_reporter(r, h);
+    }
+    world_destroy(w);
+}
+
 void test_events() {
     World* w = world_create();
     build_world(*w);
@@ -455,12 +491,18 @@ void test_events() {
     CHECK(same(rec.player_uploads[0].side, "Arm") && rec.player_uploads[0].team == 1);
     CHECK(rec.player_uploads[2].team == 0 && rec.player_uploads[3].team == 1);
 
-    // The interval upload comes when the countdown has run out.
-    for (int frame = 0; frame < upload_interval; ++frame)
-        step_reporter(r, *w, h);
+    // Drawing more pictures at the same time sends no scores.
+    using namespace std::chrono_literals;
+    const auto start = r.upload_stamp;
+    for (int frame = 0; frame < 120; ++frame)
+        step_reporter(r, *w, h, start);
+    CHECK(rec.scores == 0);
+
+    step_reporter(r, *w, h, start + 59s + 900ms);
+    step_reporter(r, *w, h, start + 60s);
     CHECK(rec.scores == 0 && r.upload_countdown == 0);
-    step_reporter(r, *w, h);
-    CHECK(rec.scores == 4 && r.upload_countdown == upload_interval);
+    step_reporter(r, *w, h, start + 61s);
+    CHECK(rec.scores == 4 && r.upload_countdown == 60);
     const ScoreUpload& up = rec.score_uploads[0];
     CHECK(up.net_id == 0x101 && up.lines[0] == 3 && up.lines[1] == 2 && up.lines[2] == 1234);
     CHECK(up.score == 126 && !up.winner && !up.final_report);
@@ -563,6 +605,7 @@ int main() {
     test_tables();
     test_init();
     test_score_report();
+    test_score_clock();
     test_events();
     test_refused_simulation();
     if (failures != 0) {

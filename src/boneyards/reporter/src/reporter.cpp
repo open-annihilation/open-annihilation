@@ -462,7 +462,10 @@ void upload_event(
                         }
                     );
             },
-            [&] { reporter.upload_countdown = upload_interval; }
+            [&] {
+                reporter.upload_stamp = std::chrono::steady_clock::now();
+                reporter.upload_countdown = upload_interval;
+            }
         );
     }
     const bool winner = reporter.boards[local].lines[score_line::winner].value != 0;
@@ -514,6 +517,7 @@ int32_t alloc_report_tables(Reporter& reporter) noexcept {
 
 void shutdown_reporter(Reporter& reporter, const Hooks& hooks) noexcept {
     reporter.active = 0;
+    reporter.upload_countdown = upload_off;
     if (reporter.library_loaded) {
         if (hooks.close_session != nullptr)
             hooks.close_session(hooks.context);
@@ -674,9 +678,17 @@ report_chat(Reporter& reporter, World& world, const char* line, const Hooks& hoo
     return reporter.library.report_chat(reporter.library.context, reporter.players[local], line);
 }
 
-void step_reporter(Reporter& reporter, World& world, const Hooks& hooks) noexcept {
+void step_reporter(
+    Reporter& reporter, World& world, const Hooks& hooks, std::chrono::steady_clock::time_point now
+) noexcept {
     if (!simulation_permitted(hooks))
         return;
+    using Seconds = std::chrono::seconds;
+    Seconds elapsed{};
+    if (reporter.upload_countdown >= 0 && now > reporter.upload_stamp) {
+        elapsed = std::chrono::duration_cast<Seconds>(now - reporter.upload_stamp);
+        reporter.upload_stamp += elapsed;
+    }
     oa::netgame::match_records::step_report_timer(
         upload_interval,
         [&] {
@@ -686,7 +698,8 @@ void step_reporter(Reporter& reporter, World& world, const Hooks& hooks) noexcep
         [&] { return uploads_online(hooks); },
         [&] { return reporter.upload_countdown; },
         [&](int32_t value) { reporter.upload_countdown = value; },
-        [&] { report_event(reporter, world, event::interval, route_all, hooks); }
+        [&] { report_event(reporter, world, event::interval, route_all, hooks); },
+        elapsed.count()
     );
 }
 

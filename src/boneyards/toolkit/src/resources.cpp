@@ -2476,6 +2476,16 @@ Handle toolkit_font_tint(Toolkit* toolkit, Handle base, uint8_t color) {
         return k_no_handle;
     }
     const Font& source = toolkit->fonts[base];
+    // Kept consoles use the same colour on several labels. Share the
+    // glyphs so a message box can still load its own face.
+    for (int32_t index = 0; index < k_font_slots; ++index) {
+        Font& f = toolkit->fonts[index];
+        if (f.refs != 0 && f.face_key[0] != '\0' && f.body == color &&
+            equal_nocase(f.face_key, source.name)) {
+            ++f.refs;
+            return index;
+        }
+    }
     for (int32_t index = 0; index < k_font_slots; ++index) {
         Font& f = toolkit->fonts[index];
         if (f.refs != 0) {
@@ -2515,7 +2525,10 @@ Handle toolkit_font_tint(Toolkit* toolkit, Handle base, uint8_t color) {
         if (key != nullptr) {
             std::snprintf(f.face_key, sizeof f.face_key, "%s", key);
         }
-        f.ink_known = 0;
+        f.body = color;
+        f.edge = color;
+        f.shaded = 0;
+        f.ink_known = 1;
         ++f.refs;
         return index;
     }

@@ -25,6 +25,7 @@
 #include "oa/boneyards/screens/registration.hpp"
 #include "oa/core/game_state.h"
 #include "oa/app/netgame/extension_api.hpp"
+#include "oa/netgame/overlay_route.hpp"
 #include "oa/sim/match_runtime.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
@@ -82,7 +83,10 @@ constexpr uint32_t kNameClearKeys = 0x20;
 // Frames the battle runs before the chat line, and the joiner's commander
 // self-destructs after the chat line has gone.
 constexpr uint32_t kChatAfterFrames = 90;
-constexpr uint32_t kDestructAfterFrames = 60;
+// Play through a score interval on the direct connection. The relay
+// battle ends shortly after chat, before the first interval.
+constexpr uint64_t kLongBattleMs = 90'000;
+constexpr uint64_t kShortBattleMs = 2'000;
 // The centre of the end-of-game screen's MainMenu button (ENDMSN.GUI, 120 by
 // 20 at x 460) on the 640x480 canvas, where a battle that cannot go on puts
 // it: 416 down.
@@ -154,6 +158,10 @@ struct LaunchCheck {
     uint32_t stage_limit{kStageLimitFrames};
     uint32_t stage_frames{};
     uint32_t battle_frames{};
+    uint64_t battle_start_ms{};
+    bool relayed{};
+    bool sampled_scores{};
+    bool commander_selected{};
     uint32_t login_frames{};
     bool said{};
     bool destructed{};
@@ -313,16 +321,6 @@ bool chat_reported(const LaunchCheck& check) {
            ) != 0;
 }
 
-/// Tells whether a score report went out while the battle ran: one with no message
-/// that is not the last.
-bool interval_reported() {
-    for (const std::string& record : sent_records())
-        if (has(record, "<S:command=score_report>") && !has(record, "<S:message=") &&
-            !has(record, "<I:last=1>"))
-            return true;
-    return false;
-}
-
 /// Checks what the records must hold once the side is back in the Boneyards.
 void check_records(const LaunchCheck& check) {
     const std::vector<std::string> records = sent_records();
@@ -366,7 +364,15 @@ void check_records(const LaunchCheck& check) {
                 ) == 1,
             "a player_info for each player, with its side"
         );
-        expect(interval_reported(), "a score_report while the battle ran");
+        expect(
+            count_records(records, "game_settings", {"<I:mapping=2>", "<I:maxunits=250>"}) == 1,
+            "the map and unit limit from the battle room"
+        );
+        expect(check.sampled_scores, "the host sampled the running battle");
+        expect(
+            count_records(records, "score_report", {area, game, "<I:last=1>"}) == 2,
+            "a final score for each player"
+        );
         expect(
             count_records(records, "score_report", {area, game, "<I:last=1>", "<I:victory=1>"}) ==
                 1,
@@ -753,6 +759,8 @@ void tick_battle_room(ScreenContext* ctx) {
 void tick_start(ScreenContext* ctx) {
     if (ctx->screen == kMatchScreen && ctx->world != nullptr) {
         g_check.battle_frames = 0;
+        g_check.battle_start_ms = SDL_GetTicks();
+        g_check.relayed = oa::netgame::sock::overlay_route() != nullptr;
         enter(Stage::battle);
         return;
     }
@@ -783,11 +791,27 @@ void tick_battle(ScreenContext* ctx) {
         report(std::string("said \"") + kChatLine[side(g_check)] + "\"");
         return;
     }
-    if (g_check.role != LaunchCheckRole::join || !g_check.said || g_check.destructed ||
-        g_check.battle_frames < kChatAfterFrames + kDestructAfterFrames)
+    const uint64_t duration = g_check.relayed ? kShortBattleMs : kLongBattleMs;
+    if (SDL_GetTicks() - g_check.battle_start_ms < duration)
+        return;
+    if (g_check.role == LaunchCheckRole::host) {
+        // Sample now. The host may wait for the peer for another interval
+        // before the final scores go out. Chat records do not carry kills.
+        if (!g_check.sampled_scores) {
+            g_check.sampled_scores = true;
+            const auto scores = count_records(
+                sent_records(), "score_report", {kAreaField, game_field(), "<I:kills="}
+            );
+            report(std::to_string(scores) + " scores at " + std::to_string(duration / 1000) + " s");
+            expect(scores == (g_check.relayed ? 0u : 2u), "scores at the battle time limit");
+        }
+        return;
+    }
+    if (!g_check.said || g_check.destructed)
         return;
     // Ctrl+C selects the commander; Ctrl+D a tick later sets it to destruct.
-    if (g_check.battle_frames == kChatAfterFrames + kDestructAfterFrames) {
+    if (!g_check.commander_selected) {
+        g_check.commander_selected = true;
         press_key(SDLK_C, SDL_KMOD_LCTRL);
         return;
     }

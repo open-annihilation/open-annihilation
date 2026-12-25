@@ -2456,17 +2456,16 @@ void toolkit_select_font(Toolkit* toolkit, Handle font);
 ///
 /// @param[in,out] toolkit toolkit whose image table is trimmed
 void toolkit_release_images_held_once(Toolkit* toolkit);
-/// Creates a font whose glyphs are another font's recoloured to one palette
-/// index.
+/// Acquires a reference to a font recoloured to one palette index.
 ///
 /// Every pixel of `base`'s glyphs other than index 9 becomes `color`; the
-/// advances, heights, line height and kerning are copied. The new font has no
-/// name and one reference.
+/// advances, heights, line height and kerning are copied. Labels using the
+/// same face and colour share a slot.
 ///
 /// @param[in,out] toolkit toolkit holding the fonts
 /// @param base FontService handle of a loaded font
 /// @param color palette index for the glyph pixels
-/// @return the new font's handle, or k_no_handle when `base` is not loaded or
+/// @return the tinted font's handle, or k_no_handle when `base` is not loaded or
 ///     no font slot is free
 Handle toolkit_font_tint(Toolkit* toolkit, Handle base, uint8_t color);
 struct FontAtlas;
