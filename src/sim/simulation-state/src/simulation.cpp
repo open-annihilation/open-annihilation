@@ -126,8 +126,20 @@ bool locally_simulated(const oa::World& w, const oa::Unit& u) noexcept {
     return owner && owner->in_use && (owner->status == 1 || owner->status == 2);
 }
 
-bool unit_selectable(const oa::World& w, const oa::Unit& u) {
+bool unfinished_factory(const oa::World& w, const oa::Unit& u) noexcept {
+    constexpr uint32_t states =
+        OA_UNIT_FLAG_LIVE | OA_UNIT_FLAG_BUILDING | OA_UNIT_FLAG_DEATH_PENDING;
+    const auto* def = oa::world_unit_def_of(&w, &u);
+    return def != nullptr && (def->flags & OA_UNIT_DEF_FLAG_BUILDER) != 0 && u.movement == 0 &&
+           u.health > 0 && u.build_remaining > 0 &&
+           (u.flags & states) == (OA_UNIT_FLAG_LIVE | OA_UNIT_FLAG_BUILDING);
+}
+
+bool unit_selectable(const oa::World& w, const oa::Unit& u, bool unfinished_factories) {
     const auto unfinished = u.build_remaining;
+    if (unfinished_factories && u.capture_cooldown == 0 && u.attach_parent == 0 &&
+        unfinished_factory(w, u))
+        return true;
     // The float compare accepts unordered as well as equal.
     if (!(u.flags & OA_UNIT_FLAG_SELECTABLE) || (unfinished != 0 && !std::isnan(unfinished)) ||
         u.capture_cooldown)
@@ -404,7 +416,8 @@ StepFault update_unit(oa::World& w, OrderQueue& q, oa::Unit& u, Host& h) {
         --u.damage_countdown;
     if (u.capture_cooldown)
         --u.capture_cooldown;
-    if ((u.flags & OA_UNIT_FLAG_SELECTED) && !unit_selectable(w, u))
+    if ((u.flags & OA_UNIT_FLAG_SELECTED) &&
+        !unit_selectable(w, u, h.rules.rules().orders.factory_prequeue.enabled))
         u.flags &= ~OA_UNIT_FLAG_SELECTED;
     const auto* def = type(w, u);
     if (w.game.tick % 30 == 0) {

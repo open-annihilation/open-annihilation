@@ -71,6 +71,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("orders.con-patrol-guard-options", "guard-roam", profile.rules.orders.con_patrol_guard_options.guard_roam);
     visitor.parameter("orders.con-patrol-guard-options", "guard-hook", profile.rules.orders.con_patrol_guard_options.guard_hook);
     visitor.hack("orders.ground-guards-aircraft", profile.rules.orders.ground_guards_aircraft.enabled);
+    visitor.hack("orders.factory-prequeue", profile.rules.orders.factory_prequeue.enabled);
     visitor.hack("orders.patrol-reclaim-thresholds", profile.rules.orders.patrol_reclaim_thresholds.enabled);
     visitor.parameter("orders.patrol-reclaim-thresholds", "metal-percent", profile.rules.orders.patrol_reclaim_thresholds.metal_percent);
     visitor.parameter("orders.patrol-reclaim-thresholds", "energy-percent", profile.rules.orders.patrol_reclaim_thresholds.energy_percent);

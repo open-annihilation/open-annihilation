@@ -249,7 +249,8 @@ bool Runtime::open_match_build_page(int page) {
         status_ = "Select a builder to open the build menu";
         return true;
     }
-    if (unit->build_remaining != 0.0F) {
+    // Under orders.factory-prequeue a factory still being built takes builds.
+    if (unit->build_remaining != 0.0F && !match_->rules().orders.factory_prequeue.enabled) {
         show_match_orders_page();
         return true;
     }

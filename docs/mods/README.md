@@ -644,6 +644,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | --- | --- | --- | --- | --- |
 | [Build Site Kickout](standard-hacks/orders.build-site-kickout.md) | `orders.build-site-kickout` | Players may place buildings over their own units, which then clear the site, and blocked builders retry longer. | sim | implemented |
 | [Builder Patrol and Guard Options](standard-hacks/orders.con-patrol-guard-options.md) | `orders.con-patrol-guard-options` | Each player chooses what patrolling and guarding builders do, for each standing move order. | sim | implemented |
+| [Factory Prequeue](standard-hacks/orders.factory-prequeue.md) | `orders.factory-prequeue` | Factories take builds and move orders while they are still being built. | sim | implemented |
 | [Fire While Building](standard-hacks/orders.weapons-free-while-busy.md) | `orders.weapons-free-while-busy` | A builder's weapons stay free to fire while it builds, repairs, reclaims or captures. | sim | implemented |
 | [Ground Units Guard Aircraft](standard-hacks/orders.ground-guards-aircraft.md) | `orders.ground-guards-aircraft` | Ground units can be told to guard an aircraft, and help it build and repair. | sim | implemented |
 | [Patrol Reclaim Thresholds](standard-hacks/orders.patrol-reclaim-thresholds.md) | `orders.patrol-reclaim-thresholds` | Each player sets how low metal and energy must run before patrolling builders reclaim. | sim | implemented |

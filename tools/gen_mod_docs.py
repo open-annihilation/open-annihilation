@@ -142,6 +142,8 @@ SENTENCES = {
         "Each player chooses what patrolling and guarding builders do, for each standing move order.",
     "orders.ground-guards-aircraft":
         "Ground units can be told to guard an aircraft, and help it build and repair.",
+    "orders.factory-prequeue":
+        "Factories take builds and move orders while they are still being built.",
     "orders.patrol-reclaim-thresholds":
         "Each player sets how low metal and energy must run before patrolling builders reclaim.",
     "air.no-repair-retreat-flag":

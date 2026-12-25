@@ -774,6 +774,15 @@ entries:
     ownership: all-machines
     scope: sim
     params: {}
+  orders.factory-prequeue:
+    kind: hack
+    title: Factory Prequeue
+    implemented: true
+    area: orders
+    summary: "A click selects the player's own factory while it is still being built, and it takes builds and move orders, which it carries out once it is finished (3.1c: an unfinished unit cannot be selected)."
+    ownership: all-machines
+    scope: sim
+    params: {}
   orders.patrol-reclaim-thresholds:
     kind: hack
     title: Patrol Reclaim Thresholds

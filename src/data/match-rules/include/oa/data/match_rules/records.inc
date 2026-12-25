@@ -337,6 +337,15 @@ struct OrdersGroundGuardsAircraft {
     bool operator==(const OrdersGroundGuardsAircraft&) const = default;
 };
 
+/// orders.factory-prequeue: A click selects the player's own factory while it is still being built,
+/// and it takes builds and move orders, which it carries out once it is finished (3.1c: an
+/// unfinished unit cannot be selected).
+struct OrdersFactoryPrequeue {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const OrdersFactoryPrequeue&) const = default;
+};
+
 /// orders.patrol-reclaim-thresholds: Patrolling builders reclaim while a resource is below a share
 /// of storage that each player may set, with +setreclaimmetal and +setreclaimenergy, instead of
 /// 3.1c's fixed 20%; energy's share also decides when they stop repairing.
@@ -360,6 +369,7 @@ struct OrdersRules {
     OrdersBuildSiteKickout build_site_kickout{};
     OrdersConPatrolGuardOptions con_patrol_guard_options{};
     OrdersGroundGuardsAircraft ground_guards_aircraft{};
+    OrdersFactoryPrequeue factory_prequeue{};
     OrdersPatrolReclaimThresholds patrol_reclaim_thresholds{};
     /// Compares every field.
     bool operator==(const OrdersRules&) const = default;

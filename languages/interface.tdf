@@ -4746,6 +4746,14 @@
 	it=FABBRICHE;
 	}
 
+[Factory Prequeue]
+	{
+	de=Fabrikaufträge vorab;
+	fr=File d'usine anticipée;
+	es=Cola de fábrica anticipada;
+	it=Coda di fabbrica anticipata;
+	}
+
 [FASTER]
 	{
 	de=SCHNELLER;

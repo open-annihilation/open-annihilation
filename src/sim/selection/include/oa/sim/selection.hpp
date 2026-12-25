@@ -72,6 +72,8 @@ struct Hooks {
     void (*stop_follow)(void* context){};
     // Moves the unit into the member list of `squad`.
     void (*set_squad)(void* context, Unit& unit, int32_t squad){};
+    // A click takes a factory still being built (orders.factory-prequeue).
+    bool unfinished_factories{};
 };
 
 // Caller-owned id buffers that Game.hot_units / hot_radar_units refer to,

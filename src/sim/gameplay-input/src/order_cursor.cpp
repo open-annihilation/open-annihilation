@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/sim/simulation_state.hpp"
 #include "oa/sim/gameplay_input/order_cursor.hpp"
 
 #include "oa/sim/feature_runtime.hpp"
@@ -77,6 +78,14 @@ bool reclaimable_feature_mapped(
         return false;
     const FeatureDef* feature = hooks.feature_at(hooks.context, world, position);
     return feature != nullptr && (feature->flags & OA_FEATURE_FLAG_RECLAIMABLE) != 0;
+}
+
+/// Tells whether a click selects a unit: one that takes orders, or under
+/// orders.factory-prequeue a factory still being built.
+bool clickable(const World& world, const Unit& unit, const OrderCursorHooks& hooks) noexcept {
+    return unit_accepts_order(world, unit) ||
+           (hooks.rules.rules().orders.factory_prequeue.enabled && unit.capture_cooldown == 0 &&
+            unit.attach_parent == 0 && simulation_state::unfinished_factory(world, unit));
 }
 
 /// Tells whether a Move command or a click on an aircraft moves a ground unit
@@ -307,7 +316,7 @@ OrderCursor order_cursor(
             enemy = true;
     }
     const auto selectable_local = [&] {
-        return target != nullptr && is_local(world, *target) && unit_accepts_order(world, *target);
+        return target != nullptr && is_local(world, *target) && clickable(world, *target, hooks);
     };
     // The default order re-enters as ATTACK or RECLAIM; at most two passes.
     for (;;) {
@@ -504,7 +513,7 @@ OrderCursor selection_order_cursor(
     if (any)
         return best;
     if (command == OrderCommand::default_order && cursor_unit != nullptr &&
-        is_local(world, *cursor_unit) && unit_accepts_order(world, *cursor_unit))
+        is_local(world, *cursor_unit) && clickable(world, *cursor_unit, hooks))
         return OrderCursor::select;
     return OrderCursor::normal;
 }
@@ -601,7 +610,7 @@ UnitOrder unit_order(
                         command = OrderCommand::repair;
                         continue;
                     }
-                    if (is_local(world, *target) && unit_accepts_order(world, *target))
+                    if (is_local(world, *target) && clickable(world, *target, hooks))
                         return UnitOrder::none;
                 }
             }

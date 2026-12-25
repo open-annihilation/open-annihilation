@@ -559,7 +559,7 @@ void load_build_page(
     const PanelControls& controls,
     const PanelLoader& loader
 ) {
-    if (unit.build_remaining != 0.0F)
+    if (unit.build_remaining != 0.0F && !loader.unfinished_factories)
         return;
     char panel[256];
     if (loader.exists != nullptr && !loader.exists(loader.user, name))

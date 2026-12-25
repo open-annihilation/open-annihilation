@@ -449,10 +449,19 @@ enum class StepFault : uint8_t {
 ///
 /// @param world world the unit lives in
 /// @param unit unit to test
+/// @param unfinished_factories a factory still being built can too (orders.factory-prequeue)
 /// @return true with OA_UNIT_FLAG_SELECTABLE set, Unit.build_remaining zero or
 ///         unordered, Unit.capture_cooldown zero, and no attach parent or one flagged
 ///         OA_UNIT_FLAG_AIR_BASE
-[[nodiscard]] bool unit_selectable(const oa::World& world, const oa::Unit& unit);
+[[nodiscard]] bool
+unit_selectable(const oa::World& world, const oa::Unit& unit, bool unfinished_factories = false);
+/// Tells whether a unit is a factory still being built: a live building that
+/// builds and has no movement.
+///
+/// @param world world the unit lives in
+/// @param unit unit to test
+/// @return true for one
+[[nodiscard]] bool unfinished_factory(const oa::World& world, const oa::Unit& unit) noexcept;
 /// Unlinks an order from its queue and hands it to the host to destroy.
 ///
 /// An order that was not the primary head is marked detached first; an order not in

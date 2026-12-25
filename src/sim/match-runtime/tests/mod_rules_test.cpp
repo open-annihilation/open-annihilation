@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Rules a mod turns on in a running match, each beside 3.1c's.
+// Rules a mod turns on in a running match, each beside 3.1c's: regeneration in
+// hit points a second, nanoframes that give no sight, aircraft past the map's
+// edge, aircraft stacked over a cell, the shot pool, weapons held over land or
+// water, the blast of a unit killed while carried and the patrol reclaim
+// shares.
 #include "combat_fixture.hpp"
 
 #include "oa/sim/match_runtime/rule_state.hpp"
@@ -391,6 +395,44 @@ void ground_units_guard_aircraft() {
     std::cout << "ground units guard aircraft passed\n";
 }
 
+/// Under the rule a factory still being built can be selected and keeps the
+/// orders it is given behind its own construction; 3.1c drops the selection.
+void factories_take_orders_early() {
+    for (const bool rule : {false, true}) {
+        Options options;
+        options.rules.orders.factory_prequeue.enabled = rule;
+        Fixture f(options);
+        auto& factory = f.spawn(0, 64, 64);
+        f.match->stop_orders(factory.unit_index);
+        auto& world = f.match->state();
+        auto* def = oa::world_unit_def_of(&world, &factory.record);
+        def->flags |= OA_UNIT_DEF_FLAG_BUILDER;
+        factory.record.movement = 0;
+        factory.record.build_remaining = 0.5F;
+        factory.record.flags |=
+            OA_UNIT_FLAG_BUILDING | OA_UNIT_FLAG_SELECTED | OA_UNIT_FLAG_SELECTABLE;
+        CHECK(sim::simulation_state::unfinished_factory(world, factory.record));
+        CHECK(!sim::simulation_state::unit_selectable(world, factory.record));
+        CHECK(sim::simulation_state::unit_selectable(world, factory.record, true));
+        // Its construction is an order that a new one does not clear.
+        (void)f.match->issue_order(
+            factory.unit_index, runtime::get_built_kind, true, factory.unit_index, nullptr, 0, 0
+        );
+        (void)f.match->issue_queued_command(
+            factory.unit_index, runtime::qmove_kind, {fx(200), 0, fx(200)}, false, 0x402
+        );
+        const auto* head = factory.unit->primary;
+        CHECK(head != nullptr && head->kind == runtime::get_built_kind);
+        CHECK(head != nullptr && head->next != nullptr && head->next->kind == runtime::qmove_kind);
+        f.run(1);
+        CHECK(((factory.record.flags & OA_UNIT_FLAG_SELECTED) != 0) == rule);
+        // A unit that builds nothing is no factory.
+        def->flags &= ~static_cast<uint32_t>(OA_UNIT_DEF_FLAG_BUILDER);
+        CHECK(!sim::simulation_state::unit_selectable(world, factory.record, true));
+    }
+    std::cout << "factories take orders early passed\n";
+}
+
 /// The wreck model of a unit that dies in the air over land stays there in
 /// 3.1c and comes down under the rule.
 void airborne_wrecks_fall() {
@@ -437,6 +479,7 @@ int main() {
         carried_units_explode_as_their_key_says();
         patrol_shares_are_each_players();
         ground_units_guard_aircraft();
+        factories_take_orders_early();
         airborne_wrecks_fall();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

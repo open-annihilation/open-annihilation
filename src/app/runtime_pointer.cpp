@@ -337,6 +337,7 @@ oa::sim::selection::VisibleLists Runtime::on_screen_lists() {
 oa::sim::selection::Hooks Runtime::selection_hooks() {
     oa::sim::selection::Hooks hooks{};
     hooks.context = this;
+    hooks.unfinished_factories = match_ && match_->rules().orders.factory_prequeue.enabled;
     hooks.player_sees_unit =
         [](void* context, const World&, const Player& player, const Unit& unit) {
             auto& self = *static_cast<Runtime*>(context);

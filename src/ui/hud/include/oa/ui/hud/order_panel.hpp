@@ -280,6 +280,8 @@ struct PanelLoader {
     /// Greys the loaded page's unit buttons whose types are gone
     /// (update_build_button_validity over the loaded page).
     void (*check_validity)(void* user){};
+    /// A factory still being built has its build pages too (orders.factory-prequeue).
+    bool unfinished_factories{};
 };
 
 /// Links the download buttons of builder `def` whose MENU is `page` + 1 into the loaded build page.
@@ -381,7 +383,7 @@ void update_build_button_validity(
 /// pages other than 0, runs the validity pass. The unit becomes the panel unit.
 ///
 /// @param[in,out] state Order panel words; unit_id and unit_type are set on success.
-/// @param unit Panel unit (must have build_remaining 0).
+/// @param unit Panel unit (must have build_remaining 0, unless the loader takes unfinished factories).
 /// @param def The unit's type.
 /// @param name Build page layout name ("<unit_name><page>.GUI").
 /// @param page Build page index.
