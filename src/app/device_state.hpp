@@ -18,7 +18,10 @@
 namespace oa::app::device_state {
 
 /// Tells whether a key is held down: on the keyboard, or by the automation
-/// endpoint.
+/// endpoint, as of the event being handled. A key pressed or let go by an
+/// event still queued behind it reads as it was before that event, so a
+/// key let go in the same batch as a button still counts as held at the
+/// button's release.
 ///
 /// @param scancode the key
 /// @return true while either holds it; false for a scancode SDL does not count

@@ -1396,7 +1396,8 @@ const char* Runtime::hovered_gadget_name() const {
 void Runtime::draw_unit_panel() {
     unit_panel_hover_name_.clear();
     unit_panel_hover_description_.clear();
-    if (!match_)
+    // The team menu takes the bottom bar in place of the panel's lines.
+    if (!match_ || team_panel_open())
         return;
     auto& world = match_->state();
     const bool debug_keys =

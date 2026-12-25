@@ -157,6 +157,11 @@ Over the picture it draws, in this order:
 - while the order-queue modifier is held (Shift by default), the weapon
   ranges of the player's or an ally's unit under the pointer or shown in the
   order panel, and the orders (below);
+- with a building armed and the pointer on the map's picture, the
+  building's footprint where a press would place it, turned as it would
+  stand, in the radar's colour 10 where it may be built there and colour 4
+  where it may not; while the line or ring tool of
+  [ui.build-tools](ui.build-tools.md) lays buildings, each of them so;
 - a drag box while one is being drawn, in the radar's colour 15.
 
 Icons, shots, orders and the point a click stands for are lifted by half
@@ -168,7 +173,15 @@ no rectangle for the main view; the minimap shows where the view is.
 Over the megamap the pointer shows the cursor of the icon or ground under
 it, the one a click there acts by (Attack over an enemy, Select over the
 player's own unit, Move on open ground), and the arrow on the bars beside
-the picture.
+the picture. With a building armed it keeps the cursor it brought, as over
+the battlefield, and the footprint shows the site.
+
+The unit panel on the bottom bar names the unit whose icon is under the
+pointer and what it is doing (`Skeeter`, `Moving`), as it names the unit
+under the pointer on the battlefield; on open ground and on the bars it
+names none, and no feature is under the pointer on the megamap. While the
+team menu is on the bottom bar, the menu shows there in place of the
+panel's lines.
 
 #### Orders while the order-queue modifier is held
 
@@ -207,8 +220,10 @@ when none does. Each side's commanders come before every line, under the
 picture named after the side (`ARM.PCX`, `CORE.PCX`). An icon is at most 22
 by 22 pixels; a missing picture draws a 5-pixel square of the owner's colour,
 which shows no selection or hover. The pointer is on an icon within a pixel
-of its drawn pixels; where icons overlap, the one drawn on top is the one
-under the pointer. Without the file, the built-in set is
+of its drawn pixels; where icons overlap, the pointer takes the unit
+listed first there, whose icon the later ones cover, and a click acts on
+it, the weapon reach shows its weapons and the unit panel names it. Without
+the file, the built-in set is
 used: pictures of fixed names (`COMMANDER.PCX`, `AIRCRAFTCOMBAT.PCX`,
 `AIRCONS.PCX`, `CONS.PCX`, `MOBILECOMBAT.PCX`, `FACTORY.PCX`,
 `BUILDING.PCX`, `NONE.PCX`, `UNKNOWN.PCX`, `NUKEICON.PCX`) read from the same
@@ -266,14 +281,20 @@ In both interface types:
 - with a command armed and units selected, the left press gives it, and a
   building armed is placed by the press; the release gives nothing more and
   no box is drawn. The second press of a double-click gives it again, but
-  not with Shift held, where it would take back the order the first queued;
+  not with Shift held, where it would take back the order the first queued.
+  With the line tool's key of [ui.build-tools](ui.build-tools.md) held, the
+  press starts the tool's line or gives the buildings laid, as a click on
+  the battlefield does; the line follows the pointer over the megamap, and
+  with the key held over a unit's icon the tool lays its ring round that
+  unit;
 - left drag (more than 3 pixels) with no command armed: box-select the
   viewer's selectable units, added to the selection while Shift is held. The
   box is held within the map's picture, one a pixel thin is widened by a
   pixel, and it takes the units whose lifted points it holds. The W, B and Y
   filters of [ui.selection-shortcuts](ui.selection-shortcuts.md), held as
   the box is let go, keep only weapon units, builders or factories, as on
-  the battlefield;
+  the battlefield; a filter key let go at the same moment as the button
+  still counts;
 - left double-click on a unit of the viewer's: select every unit of its type.
 
 A click that drops the selection closes the unit info panel too, as on the
@@ -342,6 +363,11 @@ machine's simulation stay as they are.
   `Runtime::shown_match_cursor` (`src/app/runtime_gaf.cpp`) takes the
   pointer's cursor from them while it is open; `draw_megamap_orders` draws
   the orders while the order-queue modifier is held;
+  `draw_megamap_build_site` draws an armed building's footprint;
+  `Runtime::pick_cursor_unit` (`src/app/runtime_pointer.cpp`) takes the
+  unit panel's unit from the icon under the pointer, and
+  `Runtime::build_cursor_point` (`src/app/runtime_world_draw.cpp`) the
+  build tools' ground from the megamap, while it is open;
   `apply_megamap_dot_colors` hands `dot-colours` to
   `oa::ui::hud::set_player_dot_colors` (`shared_views.hpp`);
   `src/app/include/oa/app/megamap_state.hpp` holds what a match keeps for it.
@@ -382,7 +408,7 @@ machine's simulation stay as they are.
   rectangle for the view; and the bars beside the map are the dark grey.
   It plays the megamap with Mouse wheel zoom on, as it is by default, under
   a profile that sets `dot-colours` and `under-attack-flash` and turns on
-  ui.selection-shortcuts. It
+  ui.selection-shortcuts and ui.build-tools. It
   rolls the wheel away over a point of the megamap and checks that the
   battlefield then shows that map point under the pointer.
   Then it makes the same clicks on the battlefield and on the megamap in both
@@ -393,7 +419,16 @@ machine's simulation stay as they are.
   profile's colour on the mover's square; the square blinking with the
   radar's phase while the mover was hit lately; a shot drawn as a dot of the
   marks colour; a box in colour 15, and with B held keeping only the
-  commander; MOVE given on the press and nothing more on the release; the
+  builder, also when B's release is queued behind the button's in the same
+  batch of events; the unit panel's unit, the friend over its icon and none
+  on open ground; where a Peewee's and a Rocko's icons overlap, the pointer
+  taking the unit listed first and Shift showing that unit's weapon reach,
+  not the other's; an armed solar collector's footprint in colour 10 on
+  open ground and colour 4 over the solar collector, with the cursor the
+  pointer brought, and with the line tool's key held a press and a move
+  laying a row of footprints and giving no order yet (under
+  ui.build-tools, which the profile turns on too); MOVE given on the press
+  and nothing more on the release; the
   ground under a lifted icon; the orders shown only while Shift is held; an
   anti-nuke's ring at its coverage (512 inside it, as it stockpiles), dotted
   while it holds a missile,
