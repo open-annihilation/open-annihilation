@@ -652,6 +652,13 @@ void draw_final_image() {
     OA_CHECK(screen[13 * 126 + 50] == mapped_fill); // first picture row
     OA_CHECK(screen[15 * 126 + 2] == ui_marks && screen[20 * 126 + 11] == ui_marks);
     OA_CHECK(screen[17 * 126 + 5] == mapped_fill); // inside the rectangle
+    // A turned view is outlined in place of the rectangle.
+    const oa::present::drawing::RadarOutline turned{{{{20, 15}, {30, 25}, {20, 35}, {10, 25}}}, 4};
+    game.radar_blink_flags |= wr::radar_flag_redraw;
+    wr::radar_draw(game, scene.surfaces, target, TestMap{game}.minimap(), &turned);
+    OA_CHECK(screen[15 * 126 + 2] == mapped_fill && screen[20 * 126 + 11] == mapped_fill);
+    OA_CHECK(screen[15 * 126 + 20] == ui_marks && screen[25 * 126 + 30] == ui_marks);
+    OA_CHECK(screen[20 * 126 + 25] == ui_marks && screen[30 * 126 + 15] == ui_marks);
     // Nothing is drawn again until the redraw bit is set.
     screen[13 * 126 + 50] = 0;
     wr::radar_draw(game, scene.surfaces, target, TestMap{game}.minimap());

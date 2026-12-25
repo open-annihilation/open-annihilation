@@ -432,7 +432,8 @@ void radar_draw(
     Game& game,
     const RadarSurfaces& surfaces,
     ::oa::Surface& target,
-    const scene::MinimapSource& minimap_source
+    const scene::MinimapSource& minimap_source,
+    const drawing::RadarOutline* turned
 ) noexcept {
     if ((game.radar_blink_flags & radar_flag_redraw) == 0)
         return;
@@ -442,6 +443,16 @@ void radar_draw(
     ::oa::present::blit_surface(
         &target, surfaces.final_image, game.radar_offset_x, game.radar_offset_y
     );
+    if (turned != nullptr) {
+        for (std::size_t i = 0; i < turned->count; ++i) {
+            const auto& from = turned->points[i];
+            const auto& to = turned->points[(i + 1) % turned->count];
+            ::oa::present::draw_clipped_line(
+                &target, from.x, from.y, to.x, to.y, minimap_source.shot
+            );
+        }
+        return;
+    }
     // A view past the map's edges, or wider than the map, is marked as far
     // as the radar's picture reaches.
     Rect32 marked = game.radar_view_rect;

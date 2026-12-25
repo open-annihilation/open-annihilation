@@ -325,4 +325,30 @@ bool visible_terrain_bounds(
     return true;
 }
 
+bool ground_corners(
+    const Matrix& matrix,
+    float viewport_width,
+    float viewport_height,
+    float ground_height,
+    std::array<std::array<float, 2>, 4>& corners
+) noexcept {
+    if (!std::isfinite(viewport_width) || !std::isfinite(viewport_height) || viewport_width <= 0 ||
+        viewport_height <= 0)
+        return false;
+    const std::array<std::array<float, 2>, 4> screen{
+        {{0, 0}, {viewport_width, 0}, {viewport_width, viewport_height}, {0, viewport_height}}
+    };
+    std::array<std::array<float, 2>, 4> result{};
+    for (std::size_t i = 0; i < screen.size(); ++i) {
+        float world_x{}, world_z{};
+        if (!world_at_height(matrix, screen[i][0], screen[i][1], ground_height, world_x, world_z))
+            return false;
+        result[i] = {world_x, world_z - height_projection * ground_height};
+        if (!std::isfinite(result[i][0]) || !std::isfinite(result[i][1]))
+            return false;
+    }
+    corners = result;
+    return true;
+}
+
 } // namespace oa::app::renderer_live_camera

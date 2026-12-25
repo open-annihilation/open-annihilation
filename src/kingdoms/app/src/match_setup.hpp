@@ -2276,6 +2276,19 @@ bool turned_place(Setup& state, const sim::map::CellPoint& point, present::core:
 ///     view
 void aim_turned_view(Setup& state, bool drawing);
 
+/// Finds the ground this frame shows, as the radar marks it, cut at the edges
+/// of the small map.
+///
+/// A turned view's is the level ground at the height the view turns about,
+/// under the battlefield's corners. A view from above that is only zoomed has
+/// the panel's camera box.
+///
+/// @param state the match, whose turned view aim_turned_view has worked out
+/// @return the outline in screen pixels, or nothing while the view is neither
+///     turned nor zoomed
+[[nodiscard]] std::optional<oa::present::drawing::RadarOutline>
+shown_radar_outline(const Setup& state);
+
 /// Draws the walked battlefield as the turned view shows it, for the card to
 /// lay down (MatchSoftware::draw_on_card). While the view is not turned it
 /// draws the view from above, in the same places, where a graphics pack's

@@ -18606,6 +18606,12 @@ class Runtime final : public menu::Host,
     /// @param shooter slot of a unit of the view player's, which the shot comes from
     void check_radar_mark_colours(uint16_t shooter);
 
+    /// Checks the outline the radar draws of the view, at eight turns and three tilts.
+    ///
+    /// Each corner of a turned battlefield is picked, and the ground found there must lie on
+    /// the outline the radar shows. The unturned view must be marked by Game.radar_view_rect.
+    void check_radar_view_outline();
+
     /// Checks what the open megamap draws, on the match check_megamap_clicks
     /// plays: its terrain takes only colours the map's tiles use; only the
     /// indestructible features that cannot be reclaimed change the terrain
@@ -24925,6 +24931,9 @@ class Runtime final : public menu::Host,
         /// The map's tiles at twice the radar's size, where the map file
         /// carries no minimap to draw it from (minimap_picture).
         std::vector<uint8_t> mosaic{};
+        /// The ground a turned view showed when the radar was last drawn;
+        /// nothing while the view was not turned.
+        std::optional<oa::present::drawing::RadarOutline> turned_view{};
 
         /// Frees the radar surfaces and well.
         void release();
@@ -24934,6 +24943,15 @@ class Runtime final : public menu::Host,
     };
 
     RadarState radar_state_{};
+
+    /// Finds the ground the turned view shows, as the radar marks it.
+    ///
+    /// It is the level ground at the height the view turns about, under the
+    /// battlefield's corners, cut at the edges of the radar's picture.
+    ///
+    /// @return the outline on the game's screen, or nothing while the battlefield is not
+    ///     drawn turned
+    [[nodiscard]] std::optional<oa::present::drawing::RadarOutline> turned_radar_outline();
 
     /// Binds the runtime's view into the Game block, where the match passes read it.
     ///

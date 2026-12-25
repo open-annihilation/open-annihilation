@@ -983,6 +983,34 @@ void check_radar_compositor() {
     const auto box = drawing::radar_view_box(32, 16, 2, 1, 16, 6, 3, 96, 48, 10, 20, 1, 2);
     OA_CHECK(box.x == 13 && box.y == 23 && box.width == 2 && box.height == 1);
 
+    // A turned view's ground is projected corner by corner, onto a picture
+    // of 60 by 30 at 10,20 over a map of 600 by 300.
+    using Corners = std::array<std::array<float, 2>, 4>;
+    const auto outline = [](const Corners& corners) {
+        return drawing::radar_view_outline(corners, 60, 30, 600, 300, 10, 20);
+    };
+    const auto diamond = outline({{{300, 50}, {400, 150}, {300, 250}, {200, 150}}});
+    OA_CHECK(diamond.count == 4);
+    OA_CHECK((diamond.points[0] == drawing::RadarPoint{40, 25}));
+    OA_CHECK((diamond.points[1] == drawing::RadarPoint{50, 35}));
+    OA_CHECK((diamond.points[2] == drawing::RadarPoint{40, 45}));
+    OA_CHECK((diamond.points[3] == drawing::RadarPoint{30, 35}));
+    // What lies past the map is cut off along the picture's edges.
+    const auto cut = outline({{{0, -100}, {100, 0}, {0, 100}, {-100, 0}}});
+    OA_CHECK(cut.count >= 3);
+    for (std::size_t i = 0; i < cut.count; ++i) {
+        const auto& at = cut.points[i];
+        OA_CHECK(at.x >= 10 && at.y >= 20 && (at.x - 10) + (at.y - 20) <= 10);
+    }
+    // A view of more than the map is marked along the last pixels inside.
+    const auto whole = outline({{{300, -900}, {1500, 150}, {300, 1200}, {-900, 150}}});
+    OA_CHECK(whole.count >= 4);
+    for (std::size_t i = 0; i < whole.count; ++i) {
+        const auto& at = whole.points[i];
+        OA_CHECK((at.x == 10 || at.x == 69) && (at.y == 20 || at.y == 49));
+    }
+    OA_CHECK(outline({{{700, 0}, {800, 0}, {800, 100}, {700, 100}}}).count == 0);
+
     // Composing over a mapped picture copies it, plots the visible contact
     // and then draws shots in the source's shot index; composing apart
     // from it fills with the source's empty index.

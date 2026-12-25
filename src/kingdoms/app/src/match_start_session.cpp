@@ -14,7 +14,6 @@
 #include "seat_picture.hpp"
 #include "skirmish.hpp"
 
-#include "oa/base/geometry/camera.hpp"
 #include "oa/base/text.hpp"
 #include "oa/data/mission_bind.hpp"
 #include "oa/formats/gaf.hpp"
@@ -80,13 +79,11 @@
 #include "oa/kingdoms/ui/hud/radar_setup.hpp"
 #include "oa/kingdoms/ui/hud/readout.hpp"
 #include "oa/kingdoms/ui/hud/selection.hpp"
-#include "oa/present/live_camera.hpp"
 
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -354,54 +351,13 @@ void bind_session(Setup& setup) {
             }
             present::view::render_set_view_or_target(state.game, x, y, glide, state.view_radar);
         };
-    setup.view_radar = {
-        &setup, [](void* context, const KingdomsGame& current) {
-            auto* widget = ui::hud::render_effect_singleton(match(context).battle_map);
-            if (!widget)
-                records::not_implemented("battle map");
-            ui::hud::render_project_view_to_widget(current, *widget);
-            auto& state = match(context);
-            auto& panel = widget->blink.panel;
-            if (!state.camera || !state.camera->turned())
-                return;
-            const auto matrix = state.camera->projection();
-            if (!matrix)
-                return;
-            const auto& radar_area = state.play_area;
-            const int32_t width = radar_area.x2 - radar_area.x1 + 1;
-            const int32_t height = radar_area.y2 - radar_area.y1 + 1;
-            oa::app::renderer_live_camera::TerrainBounds bounds{};
-            if (!oa::app::renderer_live_camera::visible_terrain_bounds(
-                    *matrix, static_cast<float>(width), static_cast<float>(height), 0.0F, bounds
-                ))
-                return;
-            using oa::base::geometry::project_view_axis;
-            const auto min_x = static_cast<int32_t>(std::lround(bounds.min_x));
-            const auto min_y = static_cast<int32_t>(std::lround(bounds.min_y));
-            const auto span_x = static_cast<int32_t>(std::lround(bounds.max_x - bounds.min_x));
-            const auto span_y = static_cast<int32_t>(std::lround(bounds.max_y - bounds.min_y));
-            panel.camera_x = project_view_axis(
-                min_x,
-                panel.map_width,
-                static_cast<int32_t>(current.screen_div_x),
-                panel.x,
-                panel.inset_x
-            );
-            panel.camera_y = project_view_axis(
-                min_y,
-                panel.map_height,
-                static_cast<int32_t>(current.screen_div_y),
-                panel.y,
-                panel.inset_y
-            );
-            panel.camera_width = project_view_axis(
-                span_x, panel.map_width, static_cast<int32_t>(current.screen_div_x), 0
-            );
-            panel.camera_height = project_view_axis(
-                span_y, panel.map_height, static_cast<int32_t>(current.screen_div_y), 0
-            );
-        }
-    };
+    setup.view_radar = {&setup, [](void* context, const KingdomsGame& current) {
+                            auto* widget =
+                                ui::hud::render_effect_singleton(match(context).battle_map);
+                            if (!widget)
+                                records::not_implemented("battle map");
+                            ui::hud::render_project_view_to_widget(current, *widget);
+                        }};
     setup.hooks.chase_focus = [](void* owner) {
         auto& state = match(owner);
         const int32_t x = state.game.view_x;
@@ -1016,6 +972,7 @@ void bind_session(Setup& setup) {
             );
         }
         active.software->bind_radar(view, *active.battle_map);
+        active.software->radar_outline = shown_radar_outline(active);
         bind_order_marks(active);
         view.hooks.screen = nullptr;
         if (active.camera && active.camera->places_points())

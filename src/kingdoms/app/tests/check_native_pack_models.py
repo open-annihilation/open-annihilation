@@ -372,9 +372,9 @@ OWNER_SHADES = {0: ((165, 195, 255), (57, 81, 132)), 1: ((255, 73, 0), (148, 0, 
 # second battle the computer's own hall stands there.
 TURNED_VIEWS = {
     "finished": ([HALL_NOTE, LODESTONE_NOTE],
-                 "8fefe18c26b1e665058da8b6a6953288b2789a867454258488713f60f757b8c7"),
+                 "78f73a50cb1e7b60e1ea823c70888d742defb4b46426a2165273fb6f40f91c0a"),
     "other owner": ([HALL_NOTE, LODESTONE_NOTE],
-                    "8d8b89678ffe6508eeb4f02161b71dee50fa37ba9a6c38fdf92f663a01cef8ba"),
+                    "1b25e675b5715b2c83be88a058741ee43900fbe76166cecd48ffaebfa442ac08"),
 }
 
 # Each view's frame in Software without the pack, recorded as the ones above.

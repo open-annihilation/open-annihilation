@@ -10,17 +10,24 @@
 #include "oa/base/fnv1a.hpp"
 #include "oa/kingdoms/data/defs_units/categories.hpp"
 #include "oa/kingdoms/present/live.hpp"
+#include "oa/kingdoms/ui/hud/plates.hpp"
+#include "oa/kingdoms/ui/hud/radar.hpp"
+#include "oa/present/drawing/radar.hpp"
+#include "oa/present/live_camera.hpp"
 #include "oa/present/shader_packs/unit_shading.hpp"
 #include "oa/sim/sight.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <optional>
 #include <ostream>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace oa::kingdoms::app {
@@ -204,6 +211,57 @@ void aim_turned_view(Setup& state, bool drawing) {
         state.camera->prepare_turned(*live, *profile->terrain);
 }
 
+namespace {
+
+/// Holds the panel's camera box to the pixels of its small map.
+oa::present::drawing::RadarOutline cut_camera_box(const ui::hud::RadarPanel& panel) {
+    const int32_t left = panel.x + panel.inset_x;
+    const int32_t top = panel.y + panel.inset_y;
+    const auto column = [&](int32_t x) { return std::clamp(x, left, left + panel.map_width - 1); };
+    const auto row = [&](int32_t y) { return std::clamp(y, top, top + panel.map_height - 1); };
+    const int32_t x1 = column(panel.camera_x);
+    const int32_t y1 = row(panel.camera_y);
+    const int32_t x2 = column(panel.camera_x + panel.camera_width);
+    const int32_t y2 = row(panel.camera_y + panel.camera_height);
+    return {.points = {{{x1, y1}, {x2, y1}, {x2, y2}, {x1, y2}}}, .count = 4};
+}
+
+} // namespace
+
+std::optional<oa::present::drawing::RadarOutline> shown_radar_outline(const Setup& state) {
+    if (!state.camera || !state.battle_map)
+        return std::nullopt;
+    const auto& panel = state.battle_map->blink.panel;
+    const auto* camera = state.camera->turned_camera();
+    if (camera == nullptr) {
+        if (!state.camera->zoomed() || panel.map_width <= 0 || panel.map_height <= 0)
+            return std::nullopt;
+        return cut_camera_box(panel);
+    }
+    const auto& area = state.camera->screen_area();
+    const auto map_columns = static_cast<int32_t>(state.game.screen_div_x);
+    const auto map_rows = static_cast<int32_t>(state.game.screen_div_y);
+    std::array<std::array<float, 2>, 4> corners{};
+    if (panel.map_width <= 0 || panel.map_height <= 0 || map_columns <= 0 || map_rows <= 0 ||
+        !oa::app::renderer_live_camera::ground_corners(
+            camera->projection,
+            static_cast<float>(area.x2 - area.x1 + 1),
+            static_cast<float>(area.y2 - area.y1 + 1),
+            camera->view.focus_y,
+            corners
+        ))
+        return std::nullopt;
+    return oa::present::drawing::radar_view_outline(
+        corners,
+        panel.map_width,
+        panel.map_height,
+        map_columns,
+        map_rows,
+        panel.x + panel.inset_x,
+        panel.y + panel.inset_y
+    );
+}
+
 bool draw_turned_view(Setup& state, GroundPicture& picture) {
     std::string reason;
     const auto stop = draw_walked(state, picture, reason);
@@ -277,6 +335,83 @@ std::size_t place_every_type(Setup& state) {
 
 } // namespace
 
+namespace {
+
+/// Tells whether the small map marks what the drawn battlefield shows.
+///
+/// A turned battlefield's corners are picked, and the ground found there lies on
+/// the yellow frame. A zoomed view from above has the corners of the camera's
+/// box. None of either frame is drawn beside or below the small map. The view
+/// that lies pixel on pixel has the panel's own camera box.
+///
+/// @param state the match, whose battlefield is drawn
+/// @param[in,out] corners counts the picked corners found on the frame
+bool radar_marks_view(const Setup& state, std::size_t& corners) {
+    const auto& game = state.game;
+    const auto& panel = state.battle_map->blink.panel;
+    const auto& camera = *state.camera;
+    const auto box = ui::hud::radar_camera_box(game, panel);
+    if (!camera.turned() && !camera.zoomed()) {
+        return !state.software->radar_outline && panel.camera_x == box.x &&
+               panel.camera_y == box.y && panel.camera_width == box.width &&
+               panel.camera_height == box.height;
+    }
+    const auto& frame = state.software->frame;
+    const auto yellow_at = [&](int32_t x, int32_t y) {
+        constexpr uint16_t colours = 0x7fff;
+        constexpr uint16_t yellow = 0x7fe0;
+        return x >= 0 && y >= 0 && x < frame.width() && y < frame.height() &&
+               (frame.pixels()[y * frame.stride() + x] & colours) == yellow;
+    };
+    const int32_t left = panel.x + panel.inset_x;
+    const int32_t top = panel.y + panel.inset_y;
+    constexpr int32_t beside = 40;
+    constexpr int32_t below = 6;
+    for (int32_t y = top; y < top + panel.map_height + below; ++y)
+        for (int32_t x = left - beside; x <= left + panel.map_width; ++x)
+            if ((x < left || x == left + panel.map_width || y >= top + panel.map_height) &&
+                yellow_at(x, y))
+                return false;
+    if (!camera.turned()) {
+        const auto column = [&](int32_t x) { return std::min(x, left + panel.map_width - 1); };
+        const auto row = [&](int32_t y) { return std::min(y, top + panel.map_height - 1); };
+        const int32_t right = column(box.x + box.width);
+        const int32_t bottom = row(box.y + box.height);
+        return yellow_at(box.x, box.y) && yellow_at(right, box.y) && yellow_at(right, bottom) &&
+               yellow_at(box.x, bottom);
+    }
+    const auto& area = camera.screen_area();
+    const auto* drawn = camera.turned_camera();
+    if (drawn == nullptr)
+        return false;
+    for (const int32_t y : {area.y1, area.y2})
+        for (const int32_t x : {area.x1, area.x2}) {
+            const auto ground = camera.pick(static_cast<float>(x), static_cast<float>(y));
+            // The frame lies on level ground at the height the view turns about.
+            constexpr int32_t level = 8;
+            if (!ground ||
+                std::abs((ground->y >> 16) - static_cast<int32_t>(drawn->view.focus_y)) > level)
+                continue;
+            const auto at =
+                ui::hud::ui_hud_project_radar_point(panel, game, {ground->x, ground->y, ground->z});
+            // Ground past the map's edge is cut off the frame.
+            if (at.x < left || at.x >= left + panel.map_width || at.y < top ||
+                at.y >= top + panel.map_height)
+                continue;
+            constexpr int32_t near = 2;
+            bool marked = false;
+            for (int32_t row = at.y - near; row <= at.y + near; ++row)
+                for (int32_t column = at.x - near; column <= at.x + near; ++column)
+                    marked = marked || yellow_at(column, row);
+            if (!marked)
+                return false;
+            ++corners;
+        }
+    return true;
+}
+
+} // namespace
+
 std::string draw_full_turn(Setup& state, GroundPicture& picture, float zoom, std::ostream& out) {
     constexpr std::array pitches{0.0F, -38.0F, 17.0F};
     constexpr int step = 15;
@@ -284,6 +419,8 @@ std::string draw_full_turn(Setup& state, GroundPicture& picture, float zoom, std
     const auto units = place_every_type(state);
     std::size_t frames = 0;
     std::size_t still = 0;
+    std::size_t unmarked = 0;
+    std::size_t corners = 0;
     const auto draw_at = [&](float yaw, float pitch) {
         if (!state.camera->turn_for_check(yaw, pitch, zoom))
             return false;
@@ -300,6 +437,8 @@ std::string draw_full_turn(Setup& state, GroundPicture& picture, float zoom, std
             !oa::app::renderer_live_camera::projection({yaw, pitch, true}, drawn->view, asked) ||
             drawn->projection != asked)
             ++still;
+        if (!radar_marks_view(state, corners))
+            ++unmarked;
         return true;
     };
     if (picture.camera_stops > 0) {
@@ -337,6 +476,34 @@ std::string draw_full_turn(Setup& state, GroundPicture& picture, float zoom, std
         }
     out << "Full turn: zoom " << state.camera->zoom() << ", " << units << " units, " << frames
         << " frames, " << still << " not as asked.\n";
+    // At the map's far corner from the furthest zoom in, a step a frame, turned
+    // and then from above, and last pixel on pixel.
+    constexpr std::array steps{0.01F, 0.3F, 0.5F, 0.7F, 1.4F, 1.0F};
+    const auto to_far_corner = [&] {
+        state.camera->set_position(
+            static_cast<int32_t>(state.game.screen_div_x),
+            static_cast<int32_t>(state.game.screen_div_y)
+        );
+    };
+    to_far_corner();
+    for (const float step_zoom : steps) {
+        zoom = step_zoom;
+        constexpr float yaw = 30.0F;
+        if (!draw_at(yaw, pitches[1]))
+            return "The view did not turn.";
+    }
+    // The check would turn a view that is not turned.
+    picture.from_above = true;
+    for (const float step_zoom : steps) {
+        std::ignore = state.camera->turn_for_check(0, 0, step_zoom);
+        to_far_corner();
+        state.hooks.refresh_desktop(&state, 1, 1);
+        ++frames;
+        if (!radar_marks_view(state, corners))
+            ++unmarked;
+    }
+    out << "Small map: " << frames << " frames, " << unmarked
+        << " that mark other ground than the view shows, " << corners << " corners compared.\n";
     return {};
 }
 

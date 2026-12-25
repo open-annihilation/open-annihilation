@@ -196,10 +196,24 @@ void ui_hud_draw_rect_frame(const Radar& radar, const RadarDraw& render) {
         0,
         0
     );
-    const std::array<HandlerVertex, 5> strip = {box[0], box[1], box[2], box[3], box[0]};
-    require_hook(hooks.primitive, "primitive", not_implemented)(
-        hooks.context, backend, line_strip, strip
-    );
+    if (const auto* outline = render.outline) {
+        std::array<HandlerVertex, std::tuple_size_v<decltype(outline->points)> + 1> strip{};
+        for (std::size_t i = 0; i <= outline->count; ++i) {
+            const auto& at = outline->points[i == outline->count ? 0 : i];
+            strip[i] = box[0];
+            strip[i].x = static_cast<float>(at.x);
+            strip[i].y = static_cast<float>(at.y);
+        }
+        if (outline->count != 0)
+            require_hook(hooks.primitive, "primitive", not_implemented)(
+                hooks.context, backend, line_strip, std::span(strip).first(outline->count + 1)
+            );
+    } else {
+        const std::array<HandlerVertex, 5> strip = {box[0], box[1], box[2], box[3], box[0]};
+        require_hook(hooks.primitive, "primitive", not_implemented)(
+            hooks.context, backend, line_strip, strip
+        );
+    }
     if (uses_surface())
         require_hook(draw.release_surface, "release_surface", not_implemented)(
             draw.context, backend, surface

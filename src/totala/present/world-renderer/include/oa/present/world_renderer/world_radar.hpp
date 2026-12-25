@@ -10,6 +10,7 @@
 
 #include "oa/core/world.h"
 #include "oa/present/display.hpp"
+#include "oa/present/drawing/radar.hpp"
 #include "oa/present/gaf_sprites.hpp"
 #include "oa/present/scene/minimap_source.hpp"
 #include "oa/present/surface.h"
@@ -268,7 +269,7 @@ uint32_t radar_compose_final(
     const scene::MinimapSource& minimap
 ) noexcept;
 
-/// Blits the final image and outlines the camera rectangle while the redraw bit is set, then clears the bit.
+/// Blits the final image and outlines the camera's view while the redraw bit is set, then clears the bit.
 ///
 /// The rectangle is outlined within the radar's picture: a view past the
 /// map's edges, or wider than the map, is marked along the picture's edges.
@@ -276,12 +277,15 @@ uint32_t radar_compose_final(
 /// @param[in,out] game game block holding the redraw bit, picture offset and view rectangle
 /// @param surfaces radar surfaces
 /// @param[in,out] target surface to draw on
-/// @param minimap the game's minimap source; the rectangle takes its shot index
+/// @param minimap the game's minimap source; the outline takes its shot index
+/// @param turned the ground a turned view shows, outlined in place of the
+///     view rectangle; null while the view is not turned
 void radar_draw(
     Game& game,
     const RadarSurfaces& surfaces,
     ::oa::Surface& target,
-    const scene::MinimapSource& minimap
+    const scene::MinimapSource& minimap,
+    const drawing::RadarOutline* turned = nullptr
 ) noexcept;
 
 /// Advances the radar blink clock one step.

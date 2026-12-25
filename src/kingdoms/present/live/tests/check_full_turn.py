@@ -9,7 +9,10 @@ Given "stops", move the view a little and let it rest instead, ten times.
 Each run places one of every unit type about the middle of the view and draws
 72 frames, one each 15 degrees at three tilts, by the processor, so the check
 never skips. The report says how many frames did not show the angle and the
-zoom asked for.
+zoom asked for, and how many had a frame on the small map that marks other
+ground than the view shows: those 72, then twelve at the map's far corner, six
+zooms turned and the same six from above, the last pixel on pixel. A corner of
+the view that shows a hill or ground past the map is not compared.
 
 ulasem arena is the biggest map and has the most features, and Grimm Farms is
 the densest.
@@ -60,9 +63,11 @@ def turn(game, name, percent):
     """Turn the view over one map, and return what is wrong, or nothing, with the game's line."""
     code, report = play(game, name, percent)
     found = re.search(r"^Full turn: zoom \S+, [1-9]\d+ units, 72 frames, 0 not as asked\.$", report, re.M)
-    if code or not found:
+    marked = re.search(r"^Small map: 84 frames, 0 that mark other ground than the view shows, "
+                       r"[1-9]\d* corners compared\.$", report, re.M)
+    if code or not found or not marked:
         return f"{name} at {percent}%: the game exited {code}\n{report[-4000:]}", ""
-    return "", f"{name}: {found[0]}"
+    return "", f"{name}: {found[0]} {marked[0]}"
 
 
 def stop(game, name, percent):

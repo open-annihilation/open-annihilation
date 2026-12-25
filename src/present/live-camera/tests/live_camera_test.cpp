@@ -707,6 +707,39 @@ void terrain_bounds() {
     OA_CHECK(bounds.max_x == saved.max_x && bounds.max_y == saved.max_y);
 }
 
+/// Find the ground under the corners: the classic view's own rectangle, and the
+/// same rectangle a quarter round about the focus.
+void corners_on_ground() {
+    constexpr float width = 960;
+    constexpr float height = 640;
+    constexpr float ground = 40;
+    Matrix matrix{};
+    std::array<std::array<float, 2>, 4> corners{};
+    const auto at = [&](std::size_t corner, float x, float y) {
+        OA_CHECK(close(corners[corner][0], x) && close(corners[corner][1], y));
+    };
+    // The focus is painted at 1000,800, under the middle of the viewport.
+    const View view{1000, ground, 820, width / 2, height / 2, 2};
+    OA_CHECK(projection({}, view, matrix));
+    OA_CHECK(ground_corners(matrix, width, height, ground, corners));
+    at(0, 760, 640);
+    at(1, 1240, 640);
+    at(2, 1240, 960);
+    at(3, 760, 960);
+    OA_CHECK(projection({90, 0, true}, view, matrix));
+    OA_CHECK(ground_corners(matrix, width, height, ground, corners));
+    at(0, 840, 1040);
+    at(1, 840, 560);
+    at(2, 1160, 560);
+    at(3, 1160, 1040);
+    const auto saved = corners;
+    OA_CHECK(!ground_corners({}, width, height, ground, corners));
+    OA_CHECK(!ground_corners(matrix, 0, height, ground, corners));
+    OA_CHECK(!ground_corners(matrix, width, invalid, ground, corners));
+    OA_CHECK(!ground_corners(matrix, width, height, invalid, corners));
+    OA_CHECK(corners == saved);
+}
+
 /// Refuse invalid transforms without overwriting the caller's last usable result.
 void invalid_input() {
     Matrix matrix{};
@@ -759,6 +792,7 @@ int main() {
     weighed_points();
     prepared_narrowing();
     terrain_bounds();
+    corners_on_ground();
     unaligned_word();
     return oa::test::check_exit_status();
 }

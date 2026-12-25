@@ -541,6 +541,7 @@ void MatchSoftware::bind_radar(ui::hud::BattleView& view, const ui::hud::Radar& 
             display.backend.track_bytes(display.texture(surface));
         };
         render.tile = active.radar_tile;
+        render.outline = active.radar_outline ? &*active.radar_outline : nullptr;
         ui::hud::ui_hud_draw_rect_frame(current, render);
     };
 }

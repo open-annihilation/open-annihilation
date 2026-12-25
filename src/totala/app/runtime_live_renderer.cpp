@@ -774,6 +774,43 @@ void Runtime::restore_live_ground(std::size_t terrain_vertices) {
     live.aimed_kept = false;
 }
 
+std::optional<oa::present::drawing::RadarOutline> Runtime::turned_radar_outline() {
+    if (!match_ || !live_renderer_active() || live_renderer_->failed)
+        return std::nullopt;
+    // The frame's own camera, which the battlefield is drawn through after
+    // the interface.
+    const auto& live = *live_renderer_;
+    const auto width = static_cast<float>(match_layout_.battlefield_width());
+    const auto height = static_cast<float>(match_layout_.battlefield_height());
+    const auto prepared = renderer_live_frame::prepare(
+        *render_profile().terrain,
+        live.camera,
+        match_view_place(),
+        match_zoom(),
+        width,
+        height,
+        true,
+        live.pivot_held,
+        live.view.focus_y
+    );
+    std::array<std::array<float, 2>, 4> corners{};
+    const auto& game = match_->state().game;
+    if (!prepared.projected || game.map_pixel_width <= 0 || game.map_pixel_height <= 0 ||
+        !renderer_live_camera::ground_corners(
+            prepared.projection, width, height, prepared.view.focus_y, corners
+        ))
+        return std::nullopt;
+    return oa::present::drawing::radar_view_outline(
+        corners,
+        game.radar_width,
+        game.radar_height,
+        game.map_pixel_width,
+        game.map_pixel_height,
+        game.radar_offset_x,
+        game.radar_offset_y
+    );
+}
+
 bool Runtime::turn_live_camera(float yaw_degrees, float pitch_degrees) {
     // A held picture is not turned.
     if (photo_camera_locked())

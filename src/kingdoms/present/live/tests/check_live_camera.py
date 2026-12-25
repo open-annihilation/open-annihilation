@@ -276,7 +276,7 @@ def require_pick(sample, acted):
         )
 
 
-def radar_rectangle(snapshot):
+def radar_bounds(snapshot):
     """The yellow radar outline's bounds in the right panel of a snapshot."""
     data = snapshot.read_bytes()
     header, _, pixels = data.partition(b"255\n")
@@ -290,7 +290,7 @@ def radar_rectangle(snapshot):
             if x >= 512:
                 points.append((x, y))
     if not points:
-        sys.exit("no radar rectangle in the snapshot")
+        sys.exit("no radar outline in the snapshot")
     xs = [point[0] for point in points]
     ys = [point[1] for point in points]
     return min(xs), max(xs), min(ys), max(ys)
@@ -320,17 +320,17 @@ def main(mode, game):
             skip_without_device(result)
             require_pose(result.stdout)
             print("turned, zoomed, reset and unlocked the battle camera")
-            # The turned radar rectangle, recorded from the build before the
-            # shared camera: at zoom 1 its yellow outline spans x 519-543,
-            # y 100-121 of the 640x480 snapshot.
+            # The turned view's outline on the small map has the shape of the
+            # ground in view, laid at the height the view turns about: at zoom
+            # 1 it spans x 519-543, y 101-122 of the 640x480 snapshot.
             radar_home = home / "radar"
             radar_home.mkdir()
             turned_result = launch(game, radar_home, turn_steps(), 20, "full-3d", False)
             skip_without_device(turned_result)
-            rectangle = radar_rectangle(radar_home / "frame.ppm")
-            if rectangle != (519, 543, 100, 121):
-                sys.exit(f"turned radar rectangle {rectangle}, expected (519, 543, 100, 121)")
-            print("turned radar rectangle at 519-543,100-121")
+            bounds = radar_bounds(radar_home / "frame.ppm")
+            if bounds != (519, 543, 101, 122):
+                sys.exit(f"turned radar outline spans {bounds}, expected (519, 543, 101, 122)")
+            print("turned radar outline at 519-543,101-122")
             return
         if mode == "pick":
             sample = launch(game, home, turn_steps(), 12, "full-3d", False)

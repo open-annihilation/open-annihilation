@@ -9,6 +9,9 @@
 #include "oa/present/drawing/display.hpp"
 #include "oa/present/scene/minimap_source.hpp"
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <utility>
@@ -220,6 +223,90 @@ struct RadarViewBox {
         span(view_cells_x, fitted_width, map_width),
         span(view_cells_y, fitted_height, map_height)
     };
+}
+
+/// A pixel of the radar, in screen coordinates.
+struct RadarPoint {
+    int32_t x{};
+    int32_t y{};
+
+    bool operator==(const RadarPoint&) const = default;
+};
+
+/// The closed outline of the ground a turned view shows, on the fitted
+/// picture. Four corners cut at the picture's four edges leave at most eight.
+struct RadarOutline {
+    std::array<RadarPoint, 8> points{};
+    std::size_t count{}; ///< zero while none of the map is in view
+
+    bool operator==(const RadarOutline&) const = default;
+};
+
+/// Projects the ground a turned view shows onto the fitted picture and cuts
+/// it at the picture's edges, whose last column and row it can lie on. A view
+/// that is not turned is a radar_view_box.
+///
+/// @param corners painted map pixels under the view's corners, finite and in order round it
+/// @param fitted_width columns of the fitted picture, positive
+/// @param fitted_height rows of the fitted picture, positive
+/// @param map_width map span in pixels, positive
+/// @param map_height map span in pixels, positive
+/// @param left the fitted picture's first column in screen pixels
+/// @param top the fitted picture's first row in screen pixels
+/// @return the outline in screen pixels
+[[nodiscard]] inline RadarOutline radar_view_outline(
+    const std::array<std::array<float, 2>, 4>& corners,
+    int32_t fitted_width,
+    int32_t fitted_height,
+    int32_t map_width,
+    int32_t map_height,
+    int32_t left,
+    int32_t top
+) noexcept {
+    using Corner = std::array<double, 2>;
+    constexpr std::size_t most = std::tuple_size_v<decltype(RadarOutline::points)>;
+    std::array<Corner, most> shape{};
+    std::size_t count = corners.size();
+    for (std::size_t i = 0; i < count; ++i)
+        shape[i] = {corners[i][0], corners[i][1]};
+    // Keeps the part of the shape on one side of a line across an axis.
+    const auto cut = [&](std::size_t axis, double line, double side) {
+        std::array<Corner, most> kept{};
+        std::size_t held = 0;
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto& from = shape[i];
+            const auto& to = shape[(i + 1) % count];
+            const double before = (from[axis] - line) * side;
+            const double after = (to[axis] - line) * side;
+            if (before >= 0 && held < most)
+                kept[held++] = from;
+            if ((before < 0) != (after < 0) && held < most) {
+                const double share = before / (before - after);
+                Corner crossing{};
+                crossing[1 - axis] = from[1 - axis] + (to[1 - axis] - from[1 - axis]) * share;
+                crossing[axis] = line;
+                kept[held++] = crossing;
+            }
+        }
+        shape = kept;
+        count = held;
+    };
+    cut(0, 0, 1);
+    cut(0, map_width, -1);
+    cut(1, 0, 1);
+    cut(1, map_height, -1);
+    const auto pixel = [](double place, int32_t extent, int32_t map_size, int32_t first) {
+        const auto found = static_cast<int32_t>(place * extent / map_size);
+        return first + std::clamp(found, 0, extent - 1);
+    };
+    RadarOutline outline;
+    outline.count = count;
+    for (std::size_t i = 0; i < count; ++i)
+        outline.points[i] = {
+            pixel(shape[i][0], fitted_width, map_width, left),
+            pixel(shape[i][1], fitted_height, map_height, top)
+        };
+    return outline;
 }
 
 /// Visits live contacts in slot order, drawing before adding each pick position.

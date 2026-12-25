@@ -1616,8 +1616,18 @@ void Runtime::blit_match_minimap() {
     if (pic_w <= 0 || pic_h <= 0)
         return;
     run_radar_ticks();
+    if (const auto turned = turned_radar_outline(); turned != radar.turned_view) {
+        radar.turned_view = turned;
+        game.radar_blink_flags = static_cast<uint16_t>(
+            game.radar_blink_flags | oa::present::world_renderer::radar_flag_redraw
+        );
+    }
     oa::present::world_renderer::radar_draw(
-        game, radar.surfaces, *radar.well, *render_profile().minimap
+        game,
+        radar.surfaces,
+        *radar.well,
+        *render_profile().minimap,
+        radar.turned_view ? &*radar.turned_view : nullptr
     );
     const int off_x = game.radar_offset_x;
     const int off_y = game.radar_offset_y;

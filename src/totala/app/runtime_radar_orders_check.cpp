@@ -8,12 +8,14 @@
 // over open ground, the dots of own, allied and enemy units and features on
 // mapped and unmapped ground, through synthetic SDL input on a skirmish.
 // First the colour of the radar's own marks, as a colour-vision mode turned on
-// in the match changes it.
+// in the match changes it, and the outline of the view, turned and tilted.
 #include "oa/app/runtime.hpp"
 #include "ta_render_profile.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/data/mission_types.hpp"
 #include "oa/present/colour_vision/colour_vision.hpp"
+#include "oa/present/drawing/radar.hpp"
+#include "oa/present/world_renderer/world_camera.hpp"
 #include "oa/sim/feature_runtime.hpp"
 #include "oa/sim/map_runtime/feature_defs.hpp"
 
@@ -23,12 +25,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -213,6 +217,101 @@ void Runtime::check_radar_mark_colours(uint16_t shooter) {
               << " colour-vision modes\n";
 }
 
+void Runtime::check_radar_view_outline() {
+    namespace wr = oa::present::world_renderer;
+    auto& radar = radar_state_;
+    auto& game = match_->state().game;
+    const auto kept_settings = engine_settings();
+    const auto kept_place = match_view_place();
+    // The turned view is drawn off the screen where no card draws it.
+    const bool kept_headless = std::exchange(options_.headless_check, true);
+    const bool kept_check = std::exchange(turned_frame_check_, true);
+    auto settings = kept_settings;
+    settings.allow_full_3d = true;
+    settings.unlocked_camera = true;
+    settings.set_renderer(oa::ui::engine_settings::Renderer::full_3d);
+    apply_engine_settings(settings);
+    const auto left = static_cast<float>(match_layout_.battlefield_x());
+    const auto top = static_cast<float>(match_layout_.battlefield_y());
+    const auto width = static_cast<float>(match_layout_.battlefield_width());
+    const auto height = static_cast<float>(match_layout_.battlefield_height());
+    const auto marked = [&](int32_t column, int32_t row) {
+        const int32_t x = column - game.radar_offset_x;
+        const int32_t y = row - game.radar_offset_y;
+        return x >= 0 && y >= 0 && x < game.radar_width && y < game.radar_height &&
+               radar.well->pixels[row * radar.well->pitch + column] ==
+                   game.ui_colors[wr::ui_color_radar_marks];
+    };
+    place_match_view(
+        (game.map_pixel_width - visible_map_width()) / 2.0,
+        (game.map_pixel_height - visible_map_height()) / 2.0
+    );
+    int corners = 0;
+    for (const float pitch : {0.0F, -35.0F, 17.0F})
+        for (const float yaw : {0.0F, 45.0F, 90.0F, 135.0F, 180.0F, -135.0F, -90.0F, -45.0F}) {
+            const std::string view = "with the view turned " + std::to_string(int(yaw)) +
+                                     " and tilted " + std::to_string(int(pitch));
+            const bool turned = turn_live_camera(yaw, pitch);
+            render_match_surface();
+            require(
+                live_renderer_active() == turned && !live_renderer_failed(),
+                view + " the battlefield was not drawn so"
+            );
+            if (!turned) {
+                const auto& box = game.radar_view_rect;
+                require(!radar.turned_view, view + " the radar marks a turned view");
+                for (int32_t x = box.x1; x <= box.x2; ++x)
+                    require(marked(x, box.y1) && marked(x, box.y2), view + " the box is broken");
+                for (int32_t y = box.y1; y <= box.y2; ++y)
+                    require(marked(box.x1, y) && marked(box.x2, y), view + " the box is broken");
+                continue;
+            }
+            const auto level_height = static_cast<int32_t>(camera_->state().view.focus_y);
+            for (const float down : {0.5F, height - 0.5F})
+                for (const float across : {0.5F, width - 0.5F}) {
+                    const auto ground = live_ground_hit(left + across, top + down);
+                    // The outline lies on level ground at the height the view
+                    // turns about, so higher and lower ground is left out.
+                    constexpr int32_t level = 8;
+                    if (!ground || std::abs(((*ground)[1] >> 16) - level_height) > level)
+                        continue;
+                    const oa::present::drawing::RadarProjection onto{
+                        game.radar_width,
+                        game.radar_height,
+                        game.map_pixel_width,
+                        game.map_pixel_height,
+                        game.radar_offset_x,
+                        game.radar_offset_y,
+                        0,
+                        0
+                    };
+                    const auto [x, y] = onto.project((*ground)[0], (*ground)[1], (*ground)[2]);
+                    constexpr int32_t near = 1;
+                    bool found = false;
+                    for (int32_t row = y - near; row <= y + near; ++row)
+                        for (int32_t column = x - near; column <= x + near; ++column)
+                            found = found || marked(column, row);
+                    require(
+                        found,
+                        view + " the radar's outline misses the ground in the corner at " +
+                            std::to_string(x) + "," + std::to_string(y)
+                    );
+                    ++corners;
+                }
+        }
+    // Every turn has a corner on level ground.
+    require(corners >= 23, "only " + std::to_string(corners) + " corners were compared");
+    std::ignore = turn_live_camera(0.0F, 0.0F);
+    turned_frame_check_ = kept_check;
+    options_.headless_check = kept_headless;
+    apply_engine_settings(kept_settings);
+    place_match_view(kept_place[0], kept_place[1]);
+    render_match_surface();
+    std::cout << "radar order check: ok, the radar outlines the view at eight turns and three "
+                 "tilts, "
+              << corners << " corners compared\n";
+}
+
 void Runtime::check_radar_orders() {
     namespace orders = oa::sim::match_runtime;
     if (sdl_.renderer == nullptr || sdl_.window == nullptr)
@@ -269,6 +368,7 @@ void Runtime::check_radar_orders() {
     // middle, far enough apart that each has its own dot on the radar.
     render_match_surface();
     check_radar_mark_colours(commander);
+    check_radar_view_outline();
     const auto radar_source_left = game_screen_point(
         static_cast<float>(radar_picture_.x), static_cast<float>(radar_picture_.y)
     );

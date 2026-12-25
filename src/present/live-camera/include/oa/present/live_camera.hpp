@@ -377,6 +377,22 @@ struct TerrainBounds {
     TerrainBounds& bounds
 ) noexcept;
 
+/// Find the level ground under the viewport's four corners.
+/// @param matrix camera transform, with viewport coordinates starting at zero
+/// @param viewport_width positive viewport width in screen pixels
+/// @param viewport_height positive viewport height in screen pixels
+/// @param ground_height height of the ground in world pixels
+/// @param[out] corners painted map pixels, column then row, from the top left
+///     clockwise round the viewport; unchanged on failure
+/// @return false for nonfinite input or result, invalid dimensions or a singular projection
+[[nodiscard]] bool ground_corners(
+    const Matrix& matrix,
+    float viewport_width,
+    float viewport_height,
+    float ground_height,
+    std::array<std::array<float, 2>, 4>& corners
+) noexcept;
+
 /// Convert a screen displacement to a displacement along the world ground plane.
 /// @param matrix camera transform
 /// @param screen_dx horizontal screen displacement in pixels

@@ -542,7 +542,7 @@ Network play's own checks, the last rows, are in every build.
 | `--check-render-corpus FILE` | Draws eight scenes of Total Annihilation's default view at `640x480` and `1280x1024`, zoom 1, in Software and in Full 3D (Full tier), and checks them against the digests and the counts of differing pixels pinned in `FILE`, and against the limits on how far Full 3D may differ from Software ([testing.md](development/testing.md)). |
 | `--check-megamap-clicks` | Checks clicks on the megamap. |
 | `--check-single-player-offers` | Opens Single Player and checks New Campaign and Any Mission when a side has a campaign, and when neither side has one, and that Any Mission's bone meets no other button and draws without its backdrop. |
-| `--check-radar-orders` | Checks presses on the radar for every order. |
+| `--check-radar-orders` | Checks presses on the radar for every order, and the view it outlines when turned and tilted. |
 | `--check-pointer-interfaces` | Drives the pointer's buttons in both interface types. |
 | `--check-hardware-cursor` | Checks the Hardware cursor setting in a window: the system's pointer shows the game's cursor on the main menu and in a skirmish, and the game draws it when the setting is off. |
 | `--check-key-latches` | Checks a latched Shift and Space, then sticky Ctrl and Alt, on a skirmish, and that a click on a latch's chip gives no order and selects nothing. |

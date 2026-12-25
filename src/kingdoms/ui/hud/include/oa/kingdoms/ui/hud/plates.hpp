@@ -10,6 +10,7 @@
 #include "oa/kingdoms/sim/map/cells.hpp"
 #include "oa/kingdoms/ui/hud/playfield.hpp"
 #include "oa/kingdoms/ui/text/startup.hpp"
+#include "oa/present/drawing/radar.hpp"
 
 #include <array>
 #include <cstdint>
@@ -47,6 +48,9 @@ struct RadarDraw {
     oa_ref32 expanded_surface{};
     oa_ref32 frame_texture{};
     bool single_texel{};
+    /// The ground a turned or zoomed view shows, outlined in place of the
+    /// panel's camera box; null while the view lies pixel on pixel.
+    const oa::present::drawing::RadarOutline* outline{};
 };
 
 /// Draws a radar picture directly or uploads and draws its tiles in row order.

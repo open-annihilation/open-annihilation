@@ -21,6 +21,7 @@
 #include "oa/kingdoms/ui/hud/readout.hpp"
 
 #include "oa/kingdoms/ui/hud/unit_card.hpp"
+#include "oa/present/drawing/radar.hpp"
 
 #include <map>
 #include <mutex>
@@ -54,6 +55,9 @@ struct MatchSoftware {
     void* owner{};
     const ui::hud::Radar* radar{};
     std::vector<uint8_t> radar_tile{};
+    /// The ground this frame shows, as the radar marks it; nothing while the
+    /// view lies pixel on pixel, which the panel's camera box marks.
+    std::optional<oa::present::drawing::RadarOutline> radar_outline{};
     ui::hud::HudDrag drag{};
     /// Match holding this device's two solid textures. It outlives the display.
     KingdomsGame* effect_owner{};

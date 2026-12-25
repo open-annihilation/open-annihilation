@@ -19,7 +19,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "607bc63177faf03e2fa13ab4dbf4426e8160d6158f2988228501a21de17c9efe",
+        "sha256": "67a03451117d354f6dc989719dcc13646a846264a6944ae08eace013ad1d1861",
         "approved": false
       }
     },
@@ -36,7 +36,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "d3a32dde661bc2b0046194ec1142b78064b644dbf77901fd712a245e469fe633",
+        "sha256": "ce04f13c3d1b0a0d55bee66116763337c6772a9c60b1b95dd5a4e43f7cb9aad1",
         "approved": false
       }
     },
@@ -53,7 +53,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "d50ba608d634290614e3af1805673ecbbeb5d95ce76cbb23d47c38eacbc1caa4",
+        "sha256": "700f49d4efbfba49f8967259903f33499b579a46c4063a40844ca3caf990cc05",
         "approved": false
       }
     },
@@ -70,7 +70,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "47cf520d21f86a8bf4099650b9fff88a2ab4d8d567060576d1a589ff67623cb0",
+        "sha256": "0b8f89eb469e4cdf3f279b052022dcd98151f236c4a4b56a9be9507c33e06f23",
         "approved": false
       }
     },
@@ -87,7 +87,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "51fcff1ae69a9c85df42a6d554c87c662603325a6ccfcb7411732da4c32fee7f",
+        "sha256": "4e01c1253873b1ba8a8dd904f620f5a1d82170d1b7c9424b52140c76622721bb",
         "approved": false
       }
     },
@@ -104,7 +104,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "9c16fa8dddb84d7a80c91fdc1dfbad2d49db4861f5a65b8fdbfbba1b4ba59707",
+        "sha256": "e827bf959c6020831fde04981d2401251b19ecfc2d7e2a50c30e2b9247ba4272",
         "approved": false
       }
     },
@@ -121,7 +121,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "7fd9663a4113dc78d8414a8b1b1f21cc1c1927962b97dfb17f4a014b4c489e09",
+        "sha256": "afe3fb51c40793f51e3a97f9c4582863a110bde6b3ec4088d7c8127de98656c5",
         "approved": false
       }
     },
@@ -138,7 +138,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "503aa0bfcda2c9b1aea16dc7c176d2f934e626c8620943a6bf5d7ed3376106e3",
+        "sha256": "eab6c65f4cd7d85c3cd91ea12f0cd959d1b9e2ad1fd022162cf1c382f0e39010",
         "approved": false
       }
     },
@@ -155,7 +155,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "a0126de955888a7abb7cfd2af91c60cd191632df99c10a10433027527146cbe4",
+        "sha256": "48fbf58d26bbe1349d78863abc29c0619929f2ab2ba2c6bf450b6718df8f313f",
         "approved": false
       }
     },
@@ -172,7 +172,7 @@
       },
       "turned": {
         "drawn_by": "CPU depth fallback",
-        "sha256": "53c7beab1e32cfb20e0be8059783b0b55273fcff494ce1508d6951cbefeacc51",
+        "sha256": "a778647c3f85c72197009ab7486c57bf28f73e19b3b80d8a0ec0a83e96cb4bf5",
         "approved": false
       }
     },
