@@ -22,7 +22,7 @@ A library registers with [`oa_add_extension`](../../../../cmake/OaExtensions.cma
 | `lobby_launch` | when a lobby is launched |
 | `battle_handover` | when a battle is handed over |
 | `end_of_game_report` | when a game ends |
-| `war_room_battle_started` | on every machine before a launched battle loads, with its settings and players on the host |
+| `war_room_battle_started` | on every machine before a launched battle loads, with its settings and players. Only the host starts the score clock |
 | `war_room_battle_scores` | on the host's machine, about once a minute while that battle is played, with the scores so far |
 | `war_room_launch_ended` | when a battle the War Room launched is over or its room is left, with the scores it reports |
 | `war_room_battle_left` | once after that, when the player has left the battle: at once, or when the page of scores is closed |

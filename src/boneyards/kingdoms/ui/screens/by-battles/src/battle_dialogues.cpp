@@ -270,7 +270,6 @@ struct BattleDialogues::State {
         screens::game_setup_use_rules(
             &setup, options.crusades ? &meta_host_rules() : &host_rules()
         );
-        setup.area_id = list.area_id;
         screens::radio_select_by_name(&setup.skill, "Seasoned");
         screens::radio_select_by_name(&setup.commander_death, "Ends");
         screens::game_setup_select_type(&setup, 0);
@@ -296,6 +295,11 @@ struct BattleDialogues::State {
             notices.emplace_back(kNoName);
             return;
         }
+        // The gathering can be confirmed while the player fills in this dialogue.
+        // Keep the choices open for another press if the answer is still due.
+        if (list.area_id == 0)
+            return;
+        setup.area_id = list.area_id;
         copy_text(setup.game_name, name);
         copy_text(setup.password, panels::typed(panel, kHostPassword));
         const Widget* creon = panels::find(panel, kCreonBox);

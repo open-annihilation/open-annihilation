@@ -552,6 +552,10 @@ std::vector<std::string> told_of(const oa::kingdoms::app::WarRoomBattleStart& st
 /// battle room as it opens, once with the choices changed.
 void check_battle_start() {
     oa::kingdoms::app::WarRoomBattleStart start{};
+    int starts = 0;
+    start.clock_context = &starts;
+    start.start_score_clock = [](void* context) { ++*static_cast<int*>(context); };
+    start.hosting = true;
     start.area_id = 15;
     start.game_id = "0c0ffee0d15eb066";
     start.mission = " adamantine gate";
@@ -564,6 +568,7 @@ void check_battle_start() {
     start.players[0] = {0x13639f99, "nell", "TAROS", 1};
     start.players[1] = {0x13639f9b, "mara", "ARAMON", 0};
     const std::vector<std::string> changed = told_of(start);
+    OA_CHECK(starts == 1);
     OA_CHECK(
         changed ==
         (std::vector<std::string>{
@@ -578,24 +583,38 @@ void check_battle_start() {
         })
     );
 
+    start.area_id = 11;
+    start.game_id = "0c0ffee0d15eb074";
     start.watching = start.map_revealed = false;
     start.monarch_death = true;
     start.max_units = 250;
-    start.player_count = 0;
+    start.players[0] = {0x12e230e9, "mara", "ARAMON", 0};
+    start.players[1] = {0x12e230eb, "nell", "ARAMON", 0};
     const std::vector<std::string> plain = told_of(start);
+    OA_CHECK(starts == 2);
     OA_CHECK(
-        plain == std::vector<std::string>{
-                     "{[GameManager<U:area_id=f><S:command=game_settings><I:deathopt=1>"
-                     "<S:game_id=0c0ffee0d15eb066><I:location=2><I:lockOptions=0><I:los=1>"
-                     "<I:map_revealed=0><I:max_units=250><S:mission= adamantine gate>"
-                     "<I:playercount=0><I:playerlimit=4><I:tournament=0><I:use_script=0>"
-                     "<I:watching=1>]}"
-                 }
+        plain ==
+        (std::vector<std::string>{
+            "{[GameManager<U:area_id=b><S:command=game_settings><I:deathopt=1>"
+            "<S:game_id=0c0ffee0d15eb074><I:location=2><I:lockOptions=0><I:los=1>"
+            "<I:map_revealed=0><I:max_units=250><S:mission= adamantine gate><I:playercount=2>"
+            "<I:playerlimit=4><I:tournament=0><I:use_script=0><I:watching=1>]}",
+            "{[GameManager<S:allegiance=ARAMON><U:area_id=b><S:command=player_info>"
+            "<U:dpid=12e230e9><S:game_id=0c0ffee0d15eb074><S:name=mara><I:team=0>]}",
+            "{[GameManager<S:allegiance=ARAMON><U:area_id=b><S:command=player_info>"
+            "<U:dpid=12e230eb><S:game_id=0c0ffee0d15eb074><S:name=nell><I:team=0>]}",
+        })
     );
 
+    // The same launch on a guest sends nothing and leaves the clock stopped.
+    start.hosting = false;
+    OA_CHECK(told_of(start).empty());
+    OA_CHECK(starts == 2);
+    start.hosting = true;
     // A launch that named no battle has nothing to tell.
     start.game_id = nullptr;
     OA_CHECK(told_of(start).empty());
+    OA_CHECK(starts == 2);
 }
 
 void check_send() {

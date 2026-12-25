@@ -79,7 +79,8 @@ struct ScoreRecord {
 [[nodiscard]] int32_t
 send_war_room_scores_so_far(const oa::kingdoms::app::WarRoomLaunchEnd& scores);
 
-/// Sends the settings of a battle that starts, then each of its players.
+/// On the host, sends the settings and each listed player, then starts the score clock.
+/// On a guest, sends nothing and leaves the clock stopped.
 ///
 /// Every choice between two goes as 1 or 2, except the revealed map and the
 /// map's script, which go as 0 or 1.

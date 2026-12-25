@@ -47,6 +47,7 @@ struct Recorder {
     int settings = 0;
     SettingsUpload last_settings{};
     int players = 0;
+    int settings_before_first_player = 0;
     PlayerUpload player_uploads[OA_PLAYER_COUNT]{};
     int scores = 0;
     ScoreUpload score_uploads[OA_PLAYER_COUNT]{};
@@ -78,6 +79,8 @@ Hooks hooks_for(Recorder& r) {
     };
     h.upload_player = [](void* c, const PlayerUpload& u) {
         auto& r = *static_cast<Recorder*>(c);
+        if (r.players == 0)
+            r.settings_before_first_player = r.settings;
         if (r.players < OA_PLAYER_COUNT)
             r.player_uploads[r.players] = u;
         ++r.players;
@@ -429,9 +432,16 @@ void test_events() {
     CHECK(same(r.session_name, " "));
     CHECK(rec.settings == 0 && rec.scores == 0);
 
+    // A guest at launch sends nothing and leaves the countdown stopped.
+    w->player_info[0].role = 0;
+    CHECK(report_event(r, *w, event::game_launched, route_all, h) == result::ok);
+    CHECK(rec.settings == 0 && rec.players == 0 && r.upload_countdown == upload_off);
+    w->player_info[0].role = 1;
+
     // Launch: the host uploads the settings and every counted row.
     CHECK(report_event(r, *w, event::game_launched, route_all, h) == result::ok);
     CHECK(rec.settings == 1 && rec.players == 4 && r.upload_countdown == upload_interval);
+    CHECK(rec.settings_before_first_player == 1);
     const SettingsUpload& s = rec.last_settings;
     CHECK(s.lock_options == 1 && same(s.mission, "Coast To Coast") && s.player_limit == 10);
     CHECK(

@@ -1019,7 +1019,30 @@ void check_left_and_entered_again(oa::AssetStore& store) {
     console.leave_gathering();
     OA_CHECK(calls() == Rows{"leave 1 14"});
 
+    // A confirmation after leaving cannot open the old list.
+    console.room_entered(0);
+    OA_CHECK(calls().empty());
+
+    // The public list finishes behind the map. Neither chat nor battles reopens.
+    console.forget_gathering();
+    open();
+    (void)calls();
+    console.leave_gathering();
+    console.forget_gathering();
+    console.room_listed(false, {1, 11, "Great Hall", 2}, true);
+    console.room_entered(0);
+    OA_CHECK(calls().empty());
+    console.set_crusades(true);
+    record.area_id = 8193;
+    console.open(table, record, profiles, battles, gatherings, houses);
+    OA_CHECK(calls() == (Rows{"areas 8192 8192", "profile 1", "list 8193"}));
+    console.room_listed(false, {8193, 1024, "First Hall", 2}, true);
+    console.room_entered(0);
+    OA_CHECK(calls() == (Rows{"join 8193 1024 First Hall", "battles 1024"}));
+    console.leave_gathering();
+
     // Out of the Crusades, the default gathering is entered.
+    record.area_id = 1;
     console.forget_gathering();
     open();
     list_halls(1);

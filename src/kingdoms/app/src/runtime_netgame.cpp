@@ -285,10 +285,6 @@ void report_battle_start(Runtime& runtime) {
     start.hosting = runtime.launch_plan->hosting;
     start.area_id = runtime.launch_plan->area_id;
     start.game_id = runtime.launch_plan->game_id.c_str();
-    if (!start.hosting) {
-        start_war_room_battle(runtime.online_table, start);
-        return;
-    }
     LanRoom& room = *runtime.lan;
     const auto& launch = *netgame::launch::net_get_online_launch_block();
     const KingdomsMatchSettings rules = room.settings();
@@ -323,8 +319,11 @@ void report_battle_start(Runtime& runtime) {
         const int32_t mark = std::min<int32_t>(room.seat_team(seat), ui::multiplayer::no_team);
         row.team = (mark + 1) % (ui::multiplayer::no_team + 1);
     }
+    start.clock_context = &room;
+    start.start_score_clock = [](void* context) {
+        static_cast<LanRoom*>(context)->start_score_clock();
+    };
     start_war_room_battle(runtime.online_table, start);
-    room.start_score_clock();
 }
 
 /// Ends a launched battle that could not be played and shows the player

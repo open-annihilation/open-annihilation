@@ -57,6 +57,8 @@ targets. This target adds wire encoding and record admission.
 
 `oa/netgame/match_records/score_report.hpp`:
 
+- `dispatch_listed_launch` sends the host's settings, then each listed player
+  in order, and starts the score countdown. Guests do none of these.
 - `score_seat_listed` is true when the seat is occupied or it has built units.
 - `score_dispatch` sends an interval from the host and the final report from
   the local winner. A closed session sends nothing. The final report is the

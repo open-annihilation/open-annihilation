@@ -48,7 +48,7 @@
 /// with static_assert. Raise it when a hook here is added, removed or
 /// renamed, or its parameters, return, null meaning, call order or error
 /// behaviour change.
-#define OA_KINGDOMS_EXTENSION_API_VERSION 8
+#define OA_KINGDOMS_EXTENSION_API_VERSION 9
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 class WarRoomDialogue;
@@ -138,7 +138,7 @@ struct WarRoomBattlePlayer {
 /// A launched battle whose host has pressed Play
 /// (Extension::war_room_battle_started). Its texts are valid for the call.
 struct WarRoomBattleStart {
-    /// Only the host supplies the rules and the list of players.
+    /// Only the host reports the rules and players and starts the score clock.
     bool hosting{};
     /// The gathering the launch reply names.
     uint32_t area_id{};
@@ -168,6 +168,10 @@ struct WarRoomBattleStart {
     int32_t player_count{};
     /// The players in the order of their seats.
     WarRoomBattlePlayer players[war_room_score_seats]{};
+    /// The room's clock, valid only for this call. The reporter starts it on
+    /// the host after announcing the players. Null when no clock is supplied.
+    void* clock_context{};
+    void (*start_score_clock)(void* context){};
 };
 
 /// One listed seat, read before the battle is released, for its score report.
@@ -414,7 +418,7 @@ struct Extension {
     /// does nothing.
     ///
     /// @param context Extension::context
-    /// @param start the battle's identity and, on the host, rules and players; valid for this call
+    /// @param start the battle's identity, rules and players, valid for this call
     void (*war_room_battle_started)(void* context, const WarRoomBattleStart& start){};
 
     /// Hands the extension the scores of a launched battle still played.

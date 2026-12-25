@@ -8,7 +8,8 @@ each listed seat on the shared session. A seat is listed while it is
 occupied or it has built units. A loser, a match with no result and an
 abandoned battle send nothing. The sender is `send_score_report` in
 `src/boneyards/reporter/shared`: the record is this module's `ScoreRecord`.
-Which machine sends is `dispatch_listed_scores` in
+Both games use `dispatch_listed_launch` to send the host's settings and players
+and start its clock. They use `dispatch_listed_scores` for scores. Both are in
 `oa/netgame/match_records/score_report.hpp`. The match report entry raises
 the event; this module supplies the fill and the send.
 

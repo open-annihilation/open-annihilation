@@ -14,7 +14,6 @@
 #include <cstddef>
 #include <cstring>
 #include <iostream>
-#include <span>
 
 namespace oa::boneyards::kingdoms_report {
 namespace {
@@ -195,6 +194,8 @@ int32_t send_war_room_scores_so_far(const oa::kingdoms::app::WarRoomLaunchEnd& s
 }
 
 int32_t send_war_room_battle(const oa::kingdoms::app::WarRoomBattleStart& start) {
+    if (start.game_id == nullptr || start.game_id[0] == '\0')
+        return 0;
     using score_send::ScoreField;
     const auto one_or_two = [](bool two) { return two ? 2 : 1; };
     const int32_t players =
@@ -206,7 +207,7 @@ int32_t send_war_room_battle(const oa::kingdoms::app::WarRoomBattleStart& start)
         {"playercount", players},
         {"max_units", start.max_units},
         {"deathopt", one_or_two(!start.monarch_death)},
-        // Always 1: Kingdoms fills it in before the battle's own rule of sight is set.
+        // At Play the fog flag is still clear. The report sends its inverse.
         {"los", 1},
         {"location", one_or_two(start.random_start)},
         {"watching", one_or_two(start.watching)},
@@ -214,21 +215,34 @@ int32_t send_war_room_battle(const oa::kingdoms::app::WarRoomBattleStart& start)
         {"use_script", start.map_script ? 1 : 0},
         {"map_revealed", start.map_revealed ? 1 : 0},
     };
-    int32_t sent = score_send::send_settings_fields(start.area_id, start.game_id, settings) ? 1 : 0;
-    for (const auto& player : std::span(start.players, static_cast<std::size_t>(players))) {
-        const ScoreField fields[] = {
-            {.key = "allegiance", .text = player.side != nullptr ? player.side : ""},
-            {"team", player.team},
-        };
-        if (score_send::send_player_fields(
-                start.area_id,
-                start.game_id,
-                player.dpid,
-                player.name != nullptr ? player.name : "",
-                fields
-            ))
-            ++sent;
-    }
+    int32_t sent = 0;
+    oa::netgame::match_records::dispatch_listed_launch(
+        start.hosting,
+        players,
+        [&] {
+            if (score_send::send_settings_fields(start.area_id, start.game_id, settings))
+                ++sent;
+        },
+        [&](int32_t index) {
+            const auto& player = start.players[index];
+            const ScoreField fields[] = {
+                {.key = "allegiance", .text = player.side != nullptr ? player.side : ""},
+                {"team", player.team},
+            };
+            if (score_send::send_player_fields(
+                    start.area_id,
+                    start.game_id,
+                    player.dpid,
+                    player.name != nullptr ? player.name : "",
+                    fields
+                ))
+                ++sent;
+        },
+        [&] {
+            if (start.start_score_clock != nullptr)
+                start.start_score_clock(start.clock_context);
+        }
+    );
     return sent;
 }
 

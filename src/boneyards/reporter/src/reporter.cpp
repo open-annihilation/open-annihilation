@@ -444,18 +444,26 @@ void upload_event(
     const uint8_t local =
         world.game.local_player_index < OA_PLAYER_COUNT ? world.game.local_player_index : 0;
     const bool host = (reporter.players[local].flags & player_flag::host) != 0;
-    if (event == event::game_launched && host) {
-        if (hooks.upload_settings != nullptr)
-            hooks.upload_settings(hooks.context, settings_upload(reporter));
-        for (int32_t index = 0; index < count; ++index) {
-            const ReportPlayer& player = reporter.players[index];
-            if (hooks.upload_player != nullptr)
-                hooks.upload_player(
-                    hooks.context,
-                    PlayerUpload{player.net_id, player.name, player.side, team_code(player.team)}
-                );
-        }
-        reporter.upload_countdown = upload_interval;
+    if (event == event::game_launched) {
+        oa::netgame::match_records::dispatch_listed_launch(
+            host,
+            count,
+            [&] {
+                if (hooks.upload_settings != nullptr)
+                    hooks.upload_settings(hooks.context, settings_upload(reporter));
+            },
+            [&](int32_t index) {
+                const ReportPlayer& player = reporter.players[index];
+                if (hooks.upload_player != nullptr)
+                    hooks.upload_player(
+                        hooks.context,
+                        PlayerUpload{
+                            player.net_id, player.name, player.side, team_code(player.team)
+                        }
+                    );
+            },
+            [&] { reporter.upload_countdown = upload_interval; }
+        );
     }
     const bool winner = reporter.boards[local].lines[score_line::winner].value != 0;
     oa::netgame::match_records::dispatch_listed_scores(

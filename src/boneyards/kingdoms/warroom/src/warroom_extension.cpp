@@ -20,7 +20,7 @@
 #include <utility>
 
 static_assert(
-    oa::kingdoms::app::kingdoms_extension_api_version == 8,
+    oa::kingdoms::app::kingdoms_extension_api_version == 9,
     "Kingdoms extension table version changed: update the War Room extension hooks"
 );
 static_assert(
@@ -226,8 +226,7 @@ bool hook_take_war_room_launch(void* /*context*/, oa::kingdoms::app::WarRoomLaun
 void hook_war_room_battle_started(
     void* context, const oa::kingdoms::app::WarRoomBattleStart& start
 ) {
-    if (start.hosting)
-        (void)oa::boneyards::kingdoms_report::send_war_room_battle(start);
+    (void)oa::boneyards::kingdoms_report::send_war_room_battle(start);
     static_cast<WarRoomSession*>(context)->console().battle_started();
 }
 

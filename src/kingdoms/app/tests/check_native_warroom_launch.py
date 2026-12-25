@@ -743,6 +743,48 @@ def play_live(args):
     return ok
 
 
+def play_gathering(args):
+    """Open Host while the gathering or the last public room is still on its way."""
+    bind = addresses(PAIRS.index("gathering"))[0]
+    ok = True
+    for label, delay, crusades, retry in (
+        ("entered", 48, False, False), ("waiting", 120, False, False),
+        ("retry", 120, False, True), ("territory", 48, True, False),
+    ):
+        folder = Path(args.work) / "gathering" / label
+        folder.mkdir(parents=True, exist_ok=True)
+        replay = folder / "host.replay"
+        replies = replay_text("host", bind, crusades=crusades).partition("answer host_game ")[0]
+        row = "room 1 11 1 1 0 Great Hall" if crusades else "entered 1 11 0"
+        if replies.count(row) != 1:
+            raise SystemExit(f"expected one {row} in the host's replies")
+        replay.write_text(replies.replace(row, f"delay {delay}\n{row}\ndelay 5"), encoding="utf-8")
+        steps = entry_steps("host", PLAYERS["host"][0], PASSWORD, crusades)
+        if crusades:
+            steps = {
+                frame + (96 if frame >= 112 else 0) + (72 if frame >= 136 else 0): events
+                for frame, events in steps.items()
+            }
+        if retry:
+            steps[300] = click(*OKAY)
+        frames = 180 if label == "waiting" else 400
+        side = Side(args, "host", folder, replay, bind, None, frames, steps, False, False, None)
+        try:
+            code, text = side.wait(time.monotonic() + args.timeout)
+        finally:
+            side.stop()
+        expected = [] if label == "waiting" else [
+            (f"{hall(crusades):x}", BATTLE_NAME, PASSWORD, "2")
+        ]
+        ok = judge(label, "host", code, text, {
+            "exit 0": code == 0,
+            "host dialogue": in_order(text, *dialogues("host", crusades)),
+            "confirmed gathering": BATTLE_REQUESTED.findall(text) == expected,
+            "request count": text.count("War Room: battle requested ") == len(expected),
+        }) and ok
+    return ok
+
+
 def play_rehost(args):
     """Only the new room's greeting may be said, even with a draft in the old one."""
     steps = {
@@ -1133,6 +1175,7 @@ PLAYS = {
     "idle": play_idle, "leave": play_leave, "wrong": play_wrong, "result": play_result,
     "gone": play_gone, "emptied": play_emptied, "rehost": play_rehost,
     "crusades": play_crusades, "locked": play_locked, "hostgone": play_hostgone,
+    "gathering": play_gathering,
     "four": play_four,  # last, because it also takes the addresses of the pair after it
 }  # fmt: skip
 PAIRS = list(PLAYS)

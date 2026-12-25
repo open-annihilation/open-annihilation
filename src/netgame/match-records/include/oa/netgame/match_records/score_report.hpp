@@ -95,6 +95,23 @@ void dispatch_score_seats(
             send(record, index, decision.last);
 }
 
+/// Only the host announces the launch. Start its interval clock after the last player.
+///
+/// @param host whether the local player hosts the battle
+/// @param count how many players the game listed
+/// @param settings sends the rules once
+/// @param player sends the listed player at the given index
+/// @param arm starts the game's score countdown
+template <class Settings, class Player, class Arm>
+void dispatch_listed_launch(bool host, int32_t count, Settings settings, Player player, Arm arm) {
+    if (!host)
+        return;
+    settings();
+    for (int32_t index = 0; index < count; ++index)
+        player(index);
+    arm();
+}
+
 /// Sends every seat in order when this machine sends.
 /// `seat_count` is already how many seats were listed.
 ///

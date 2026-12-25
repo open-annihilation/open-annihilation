@@ -425,12 +425,18 @@ struct WarConsole::State {
 
     /// Leaves the gathering the player is in, or is entering, and its battles.
     void leave_gathering() {
+        // A list or a refusal may arrive after the player has left for the map.
+        wants_default = false;
+        wanted_area = 0;
+        turned_away = false;
+        entering_default = false;
         const bool entered = session.room_id != 0;
         const uint32_t area = entered ? session.area_id : session.pending_area_id;
         const uint32_t room = entered ? session.room_id : session.pending_room_id;
         if (Room* left = entered ? tree.find(area, room) : nullptr)
             left->people = std::max(0, chat.player_count - 1);
         session.room_id = 0;
+        session.pending_area_id = 0;
         session.pending_room_id = 0;
         if (room != 0)
             service.leave_room(service.user, area, room);
