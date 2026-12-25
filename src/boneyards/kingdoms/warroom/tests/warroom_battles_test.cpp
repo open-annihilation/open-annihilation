@@ -473,6 +473,28 @@ void check_public_chat(const std::filesystem::path& folder) {
     OA_CHECK(std::ranges::count(messages, "page Mor ") == 1);
     OA_CHECK(private_lines.output.find("Kingdoms war room chat ") == std::string::npos);
 
+    // A hash ends a page even inside the recipient's name.
+    steps = joined;
+    heard.clear();
+    messages.clear();
+    send("+page #");
+    steps.push_back({"", [&](WarRoomSession& session) {
+                         collect(session);
+                         OA_CHECK(messages.empty());
+                         messages.clear();
+                         // Read the same notice before the room takes it for display.
+                         OA_CHECK(session.dialogue().battle_command("+page #"));
+                         listen(session);
+                     }});
+    send("+page Mor#note");
+    steps.push_back({"", collect});
+    const Run pages = battles(folder, steps);
+    OA_CHECK(heard == std::vector<std::string>{"Usage:\n\n+page username msg ..."});
+    OA_CHECK(messages == std::vector<std::string>{"page Mor "});
+    OA_CHECK(pages.output.find("Kingdoms war room chat ") == std::string::npos);
+    // The usage notice includes a blank line between its heading and the syntax.
+    OA_CHECK(!shape(alone, pages, above).empty());
+
     // With the lamp off, read the local answers before the room takes them.
     steps = hosted;
     heard.clear();

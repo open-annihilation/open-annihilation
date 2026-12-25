@@ -4,6 +4,7 @@
 #include "oa/boneyards/screens/chat.hpp"
 
 #include "oa/base/text.hpp"
+#include "oa/boneyards/html.hpp"
 #include "oa/boneyards/screens/galaxy.hpp"
 #include "oa/boneyards/screens/player_pane.hpp"
 #include "oa/platform/log_files.hpp"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <string_view>
 
 namespace oa::boneyards::screens {
@@ -190,14 +192,12 @@ void command_whisper(ChatConsole* c, Scanner* scan, const char* line_end) {
     set_input(c, "");
 }
 
-void command_page(ChatConsole* c, Scanner* scan, const char* line_end, bool allow_empty) {
-    char* name = scan_token(scan);
-    char* message = scan_token(scan);
-    if (name == nullptr || (!allow_empty && message == nullptr)) {
+/// Validates and sends a page. A null body means the command lacks a required message.
+void command_page(ChatConsole* c, const char* name, const char* body) {
+    if (name == nullptr || body == nullptr) {
         show_message(c, "Usage:\n\n+page username msg ...");
         return;
     }
-    rejoin_rest(message, line_end);
     if (over_limit(name, kUserNameCharacters)) {
         show_message(c, "Usage:\n\nUser name too long");
         return;
@@ -211,13 +211,24 @@ void command_page(ChatConsole* c, Scanner* scan, const char* line_end, bool allo
         );
         return;
     }
-    const char* body = message ? message : "";
     c->service->page_user(c->service->user, name, body);
     if (quiet)
         return;
     char echo[0x200];
     std::snprintf(echo, sizeof echo, "<You paged user %s> %s", name, body);
     chat_print_line(c, echo, kDefaultTextColor, false);
+}
+
+/// Joins the words after the recipient, allowing an empty page in a Kingdoms battle room.
+void battle_room_page(void* user, const html::PageCommandTokens& tokens) {
+    const char* name = tokens.count > 1 ? tokens.words[1] : nullptr;
+    std::string body;
+    for (int32_t i = 2; i < tokens.count; ++i) {
+        if (!body.empty())
+            body += ' ';
+        body += tokens.words[i];
+    }
+    command_page(static_cast<ChatConsole*>(user), name, body.c_str());
 }
 
 void command_create(ChatConsole* c, Scanner* scan, const char* line_end, bool with_password) {
@@ -730,9 +741,16 @@ bool chat_submit_directed(
             show_message(c, whisper_disabled);
         else
             command_whisper(c, &scan, line_end);
-    } else if (is_one_of(word, "+p", "+page"))
-        command_page(c, &scan, line_end, battle_room);
-    else
+    } else if (is_one_of(word, "+p", "+page")) {
+        if (battle_room)
+            html::boneyards_parse_page_text(text, c, battle_room_page);
+        else {
+            const char* name = scan_token(&scan);
+            char* message = scan_token(&scan);
+            rejoin_rest(message, line_end);
+            command_page(c, name, message);
+        }
+    } else
         return false;
     return true;
 }
