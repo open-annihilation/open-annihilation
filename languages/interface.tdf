@@ -32237,3 +32237,11 @@
 	es=transportada;
 	it=trasportata;
 	}
+
+[will be rejected in %d seconds]
+	{
+	de=wird in %d Sekunden abgelehnt;
+	fr=sera rejeté dans %d secondes;
+	es=será rechazado en %d segundos;
+	it=sarà rifiutato tra %d secondi;
+	}
