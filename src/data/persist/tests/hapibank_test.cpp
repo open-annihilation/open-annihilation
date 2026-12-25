@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <initializer_list>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -18,6 +19,7 @@
 
 using namespace oa::data::persist;
 using oa::base::bytes::load_le32;
+using oa::base::bytes::store_le32;
 
 namespace {
 
@@ -295,6 +297,173 @@ void overlapping_blobs_are_refused() {
     CHECK(std::strstr(error.message, "malformed entry table") != nullptr);
 }
 
+void append_u32(std::vector<uint8_t>& out, uint32_t value) {
+    uint8_t bytes[4];
+    store_le32(bytes, value);
+    out.insert(out.end(), bytes, bytes + sizeof(bytes));
+}
+
+// An unpacked bank image written entry by entry, so that it can name one item
+// twice. Its description is the empty string at pool offset 0.
+struct ForgedImage {
+    std::vector<uint8_t> records{};
+    std::string pool = std::string(1, '\0');
+
+    uint32_t text(std::string_view value) {
+        const auto offset = static_cast<uint32_t>(pool.size());
+        pool.append(value);
+        pool.push_back('\0');
+        return offset;
+    }
+
+    // Adds an account record; `counts` are its integer, double, string and
+    // blob entries.
+    void account(
+        uint32_t name, std::initializer_list<uint32_t> counts, const std::vector<uint8_t>& payload
+    ) {
+        append_u32(records, account_header_bytes + static_cast<uint32_t>(payload.size()));
+        append_u32(records, name);
+        for (const uint32_t count : counts)
+            append_u32(records, count);
+        append_u32(records, 0); // not packed
+        append_u32(records, 0);
+        records.insert(records.end(), payload.begin(), payload.end());
+    }
+
+    std::vector<uint8_t> bytes() const {
+        std::vector<uint8_t> out(bank_header_bytes);
+        std::memcpy(out.data(), bank_magic, sizeof(bank_magic));
+        store_le32(out.data() + bank_header::version, bank_format_version);
+        store_le32(out.data() + bank_header::first_account, bank_header_bytes);
+        store_le32(
+            out.data() + bank_header::pool_offset,
+            bank_header_bytes + static_cast<uint32_t>(records.size())
+        );
+        out.insert(out.end(), records.begin(), records.end());
+        out.insert(out.end(), pool.begin(), pool.end());
+        return out;
+    }
+};
+
+bool read_forged(Bank* bank, const ForgedImage& forged) {
+    const auto bytes = forged.bytes();
+    return bank_read_image(
+        bank, bytes.data(), static_cast<uint32_t>(bytes.size()), nullptr, nullptr, nullptr
+    );
+}
+
+// A read of many fields leaves the bank the setters would: a name met again,
+// in another case, with another type or in a second record of its account,
+// replaces the value of the first and keeps its place and spelling.
+void many_fields_and_repeated_names() {
+    constexpr int32_t field_count = 5000;
+    constexpr uint32_t blob_count = 4;
+    constexpr double repeated_real = 2.5;
+    ForgedImage forged;
+    ScopedBank expected;
+    bank_open_account(expected.get(), "Many");
+    std::vector<uint8_t> payload;
+    const auto add_int = [&](const std::string& name, int32_t value) {
+        append_u32(payload, forged.text(name));
+        append_u32(payload, static_cast<uint32_t>(value));
+        bank_set_int(expected.get(), name.c_str(), value);
+    };
+    const auto add_text = [&](const char* name, const char* value) {
+        append_u32(payload, forged.text(name));
+        append_u32(payload, forged.text(value));
+        bank_set_text(expected.get(), name, value);
+    };
+    for (int32_t i = 0; i < field_count; ++i)
+        add_int("Field " + std::to_string(i), i);
+    add_int("FIELD 7", -7);
+    uint64_t bits = 0;
+    std::memcpy(&bits, &repeated_real, sizeof(bits));
+    append_u32(payload, forged.text("field 8"));
+    append_u32(payload, static_cast<uint32_t>(bits));
+    append_u32(payload, static_cast<uint32_t>(bits >> 32));
+    bank_set_real(expected.get(), "field 8", repeated_real);
+    add_text("fIELD 9", "first");
+    add_text("Field 9", "second");
+    // Blob 0 twice and a named blob twice, each longer the first time.
+    const uint32_t data = bank_header_bytes + account_header_bytes +
+                          static_cast<uint32_t>(payload.size()) + blob_count * blob_entry_bytes;
+    const std::string_view blob_bytes = "abcdefghij";
+    const auto add_blob = [&](const char* name, uint32_t at, uint32_t size) {
+        append_u32(payload, name != nullptr ? forged.text(name) : 0xffffffffu);
+        append_u32(payload, 0);
+        append_u32(payload, data + at);
+        append_u32(payload, size);
+        if (name != nullptr)
+            bank_open_blob_name(expected.get(), name);
+        else
+            bank_open_blob_id(expected.get(), 0);
+        bank_blob_write(expected.get(), blob_bytes.data() + at, size);
+        bank_blob_seek(expected.get(), 0);
+    };
+    add_blob(nullptr, 0, 3);
+    add_blob("Map", 3, 4);
+    add_blob(nullptr, 7, 1);
+    add_blob("MAP", 8, 2);
+    payload.insert(payload.end(), blob_bytes.begin(), blob_bytes.end());
+    forged.account(forged.text("Many"), {field_count + 1, 1, 2, blob_count}, payload);
+    // The account again after another one.
+    payload.clear();
+    bank_open_account(expected.get(), "Other");
+    add_int("Field 7", 70);
+    forged.account(forged.text("Other"), {1, 0, 0, 0}, payload);
+    payload.clear();
+    bank_open_account(expected.get(), "MANY");
+    add_int("Field 9", 90);
+    add_int("Last", 1);
+    forged.account(forged.text("MANY"), {2, 0, 0, 0}, payload);
+
+    ScopedBank read;
+    CHECK(read_forged(read.get(), forged));
+    CHECK(read->accounts->count == 2);
+    CHECK(same_banks(expected.get(), read.get()));
+    const BankAccount& many = read->accounts->items[0];
+    CHECK(many.field_count == field_count + 1);
+    CHECK(many.blob_count == 2);
+    CHECK(std::strcmp(many.fields[7].name, "Field 7") == 0 && many.fields[7].integer == -7);
+    CHECK(std::strcmp(many.fields[8].name, "Field 8") == 0);
+    CHECK(many.fields[8].type == BankFieldType::real && many.fields[8].real == repeated_real);
+    CHECK(many.fields[9].type == BankFieldType::integer && many.fields[9].integer == 90);
+    CHECK(std::strcmp(many.fields[field_count].name, "Last") == 0);
+    // Both banks write the same file, before and after gaining a field.
+    for (const char* added : {"Field 7", "Added"}) {
+        bank_open_account(expected.get(), "Many");
+        bank_open_account(read.get(), "Many");
+        CHECK(bank_set_int(expected.get(), added, 11));
+        CHECK(bank_set_int(read.get(), added, 11));
+        ScopedImage first;
+        ScopedImage second;
+        CHECK(bank_write_image(expected.get(), "d", false, &first.image));
+        CHECK(bank_write_image(read.get(), "d", false, &second.image));
+        CHECK(first.bytes() == second.bytes());
+    }
+}
+
+// Fields that all name one long string read as one field, until together they
+// name more string bytes than any pool holds.
+void long_names_named_over_and_over() {
+    constexpr uint32_t name_bytes = 16u << 20; // with the terminator
+    constexpr uint32_t refused_count = bank_image_byte_limit / name_bytes;
+    for (const uint32_t count : {refused_count - 1, refused_count}) {
+        ForgedImage forged;
+        const uint32_t name = forged.text("A");
+        const uint32_t field = forged.text(std::string(name_bytes - 1, 'f'));
+        std::vector<uint8_t> payload;
+        for (uint32_t i = 0; i < count; ++i) {
+            append_u32(payload, field);
+            append_u32(payload, i);
+        }
+        forged.account(name, {count, 0, 0, 0}, payload);
+        ScopedBank read;
+        CHECK(read_forged(read.get(), forged) == (count < refused_count));
+        CHECK(read->accounts->items[0].field_count == 1);
+    }
+}
+
 void read_filters_and_errors() {
     ScopedBank b;
     fill_rich(b.get());
@@ -418,6 +587,8 @@ int main() {
     round_trip(true);
     read_filters_and_errors();
     overlapping_blobs_are_refused();
+    many_fields_and_repeated_names();
+    long_names_named_over_and_over();
     audit_text();
     file_round_trip();
     return oa::data::persist::test::finish("persist-hapibank");
