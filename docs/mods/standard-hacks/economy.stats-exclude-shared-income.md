@@ -15,6 +15,8 @@
 
 Resources a player receives from allies no longer count as "produced" in that player's statistics. Income and storage are unchanged: the shared resources still arrive and can be spent.
 
+![Diagram: an ally sends metal; off, it arrives and the statistics count it as produced; on, it still arrives but is not counted as produced](images/economy.stats-exclude-shared-income.png)
+
 ## Configuration example
 
 ```yaml

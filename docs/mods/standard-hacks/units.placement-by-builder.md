@@ -15,6 +15,12 @@
 
 A click on a build-menu item places it on the map or adds it to the queue according to the selected builder, not the item. A mobile builder places everything it can build, mobile units included, as frames on the map; a factory queues everything it can build.
 
+![Diagram: what a click on a build-menu item does; off, a building item arms placement and a mobile-unit item is queued, whatever the builder; on, a mobile builder places every item on the map and a factory queues every item](images/units.placement-by-builder.png)
+
+The base game has no mobile builder whose menu lists a mobile unit, nor a
+factory whose menu lists a building, so the hack changes nothing with its
+data; it is for a mod's data.
+
 ## Configuration example
 
 ```yaml

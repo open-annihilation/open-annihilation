@@ -19,6 +19,12 @@ is five sides, `SIDE0` to `SIDE4`. The default when the limit is on is 10,
 so `true` loads `SIDE0` to `SIDE9` when those sections exist. A section
 past the limit is left unread: its keys and rectangles are not taken.
 
+![Diagram of a side data file with seven sides, SIDE0 to SIDE6: 3.1c itself stops at start-up; off, five load and SIDE5 and SIDE6 are left out; on, with sides: 7, all seven load and the skirmish offers ARM5 and ARM6](images/limits.sides.png)
+
+Given seven sides, 3.1c itself stops at start-up rather than leaving the
+extra sections out. Given five it starts, and its skirmish still offers
+only ARM and CORE.
+
 ## Configuration example
 
 Written under `limits`. The `limits.` prefix of the registry id is dropped.

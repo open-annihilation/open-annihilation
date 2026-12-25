@@ -15,6 +15,8 @@
 
 Changes how the engine works out a unit's water state, the code it passes to the unit script's `SetSFXoccupy`. Every unit at or below its waterline gets a state, where 3.1c leaves some deep units with a stale one, and a unit created fully under water can start in the submerged state.
 
+![Diagram of codes measured in a base-game skirmish: a Skimmer hovercraft on land gets 4 either way; on the water it gets 2, waterline, with the hack off and 1, surface, with it on](images/units.water-state-rules.png)
+
 ## Configuration example
 
 ```yaml

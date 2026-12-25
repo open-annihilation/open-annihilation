@@ -24,6 +24,12 @@ With enhanced anti-aliasing a model is drawn finer into a buffer as many
 times larger, so a model that fits is drawn whole at every level. The
 default is 1,280 by 1,280 with clamping on.
 
+![A Big Bertha, enlarged: off, drawn whole with its barrel and shadow; on, with a buffer of 64 by 64, it keeps only its top left part](images/limits.model-composite.png)
+
+At the default size the units in the picture fit, and are drawn as they
+are off. The picture uses a buffer of 64 by 64, the smallest allowed, to
+show where a larger model is cut.
+
 ## Configuration example
 
 Written under `limits`. The `limits.` prefix of the registry id is dropped.

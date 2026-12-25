@@ -18,6 +18,13 @@ battle room and in the game: the host can hold the start until everyone
 is ready, players can vote to start or watch while seated, and the host
 can pick a random map. Without the hack, recorders ignore these commands.
 
+![Two engines over TCP/IP, the host having said .autopause in the battle room: off, it is an ordinary line and the game starts at once; on, the host's recorder announces "Autopause enabled - At the start only the host can unpause", the game starts paused, and the guest's Pause key is refused with "Autopause: only the host can unpause"](images/network.recorder-session-commands.png)
+
+In the original game, 3.1c shows the line as ordinary chat. The original
+game as patched by a mod announces the same text:
+
+![Original games' battle rooms: 3.1c shows "<Alpha> .autopause" and nothing more; the original game as patched by a mod shows the host's .autopause followed by "Autopause enabled - At the start only the host can unpause"](images/network.recorder-session-commands-original.png)
+
 ## Configuration example
 
 ```yaml
@@ -41,7 +48,7 @@ without regard to case. The hack makes these commands available:
 
 | Command | Who | Effect |
 | --- | --- | --- |
-| `.autopause` | host | The game starts paused, and only the host's unpause starts it. An unpause from anyone else is undone, and the notice `<name> tried to unpause.` is shown. The host's recorder announces `Autopause enabled - At the start only the host can unpause`. |
+| `.autopause` | host | The game starts paused, and only the host's unpause starts it. Another player's Pause key is refused on that player's own machine, which shows `Autopause: only the host can unpause` and sends nothing. An unpause that arrives from another player's machine is undone, and the notice `<name> tried to unpause.` is shown. The host's recorder announces `Autopause enabled - At the start only the host can unpause`. |
 | `.ready`, `.voteready` | anyone | Marks the sender as ready. Once every player still playing is ready and the game is paused, every machine unpauses it, which also ends the autopause hold. |
 | `.votego`, `.forcego` | anyone | In the battle room, watchers count as ready, so the game can start. |
 | `.fakewatch` | the local player | Five seconds later, the local player watches while keeping their seat. In place of each record except chat and resource shares, their machine sends a load report, and it sends empty unit states. |

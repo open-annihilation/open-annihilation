@@ -15,6 +15,8 @@
 
 A weapon with both `vlaunch=1` and `turret=1` fires as a vertical launcher, straight up, instead of as a turret along its aim. It is still aimed as a turret.
 
+![Diagram, timed in a skirmish on a mod's data: a Defiler, whose weapon has vlaunch=1 and turret=1, fires at a target 220 away; off, the shot leaves along its aim and first hits at tick 7; on, it leaves straight up, turns, and first hits at tick 10](images/weapons.vlaunch-before-turret.png)
+
 ## Configuration example
 
 ```yaml

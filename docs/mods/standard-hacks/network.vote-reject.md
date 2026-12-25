@@ -18,6 +18,12 @@ machine. A player who stops answering, or one somebody asks to remove, is
 removed when enough players vote yes. When the player has allies, one of
 them must agree.
 
+![A guest's machine stops answering. The original 3.1c host shows its own dialog, "Bravo will be rejected in 120 seconds" with Reject Now; the original game as patched by a mod asks "has timed out - vote to reject?" with YES and NO; this engine with the hack on writes "Vote Yes or Vote No in the console answers the vote" and "Timeout: reject Bravo (0 yes/0 no/1, 90s)"](images/network.vote-reject.png)
+
+The vote opened about 30 seconds into the silence, as the original game
+patched by a mod opens its own. The guest answered again 55 seconds into the silence,
+before the vote passed, and stayed in the game.
+
 ## Configuration example
 
 ```yaml
@@ -82,8 +88,9 @@ The rest of the payload is zero.
 ### Baseline (3.1c)
 
 When a player stops answering, the host gets a dialog and alone decides
-whether to drop them. A player whose silence runs past the timeout is
-dropped. Removing a player from the team panel removes them at once.
+whether to drop them: about 30 seconds into the silence it names the
+player, counts down from 120 seconds and offers Reject Now. A player whose
+silence runs past the countdown is dropped. Removing a player from the team panel removes them at once.
 
 ### Network games
 

@@ -18,6 +18,13 @@ display mode starts at 1024 by 768, and Ctrl+F9 or Print Screen saves a
 screenshot named after the date, the map and the players. 3.1c offers modes
 from 640 by 480 and starts there.
 
+![The Visuals options page with Screen Size at its first stop, on a display that offers sizes from 640 by 480 to 1920 by 1080: off, 640 x 480; on, 1024 x 768](images/ui.display-modes.png)
+
+The original game as patched by a mod offers no size below 1024 by 768
+either:
+
+![The original game's Visuals page with Screen Size at its first stop: plain 3.1c shows 640x480, the patched game 1024 X 768](images/ui.display-modes-original.png)
+
 ## Configuration example
 
 ```yaml

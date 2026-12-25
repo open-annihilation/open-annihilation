@@ -14,16 +14,25 @@
 ## Description
 
 How many entries a builder keeps from its build list, the `[CANBUILD]`
-lists in the side data, which both the build menus and the computer
-players read. `copy` is how many entries a list keeps when `overflow` is
-`truncate`: the rest are dropped, and the ones kept are the first, in
-order. `dynamic` keeps every entry, up to 1,024, whatever `copy` says.
+lists in the side data. The computer players choose what to build from
+these lists. The build menu a player sees is made from the build pages and
+the download menus, and this limit leaves it as it is. `copy` is how many
+entries a list keeps when `overflow` is `truncate`: the rest are dropped,
+and the ones kept are the first, in order. `dynamic` keeps every entry, up
+to 1,024, whatever `copy` says.
 
 In 3.1c a list keeps 30 entries and drops the rest. The download menus may
 add one entry more than the list keeps. They add only while a truncated
 list holds fewer than 31 entries, so a list that already holds 31 or more
 takes none of theirs. Under `dynamic` they add until the list holds one
 more than the 1,024 it keeps.
+
+![Chart, measured in a match on a mod's data: the Core advanced construction aircraft's computer-player list holds 31 entries off and leaves out the Moho Metal Maker, 32 with the limit on, and 34 under dynamic](images/limits.build-list-entries.png)
+
+No list in the base game is longer than 30 entries, so turning the limit
+on changes no list there. A `copy` below 30 shortens them: with `copy: 12`
+the Core construction hovercraft's list holds 12 entries, and its build
+menu still shows 29.
 
 ## Configuration example
 

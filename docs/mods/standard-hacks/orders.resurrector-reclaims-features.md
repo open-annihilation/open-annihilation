@@ -15,6 +15,12 @@
 
 A unit that can resurrect reclaims a wreck when the player uses the Reclaim command on it (its button or the E key). In 3.1c the Reclaim command resurrects such a wreck instead. The default order, a right-click, still resurrects.
 
+![A Necro given the Reclaim command on a Bulldog wreck, 20 seconds later: off, it is still resurrecting the wreck; on, the wreck has been reclaimed and is gone](images/orders.resurrector-reclaims-features.png)
+
+**In the original game.** The original 3.1c game resurrects: the same command on the same wreck brings the Bulldog back.
+
+![The original 3.1c game: a Necro with the Reclaim command armed over a Bulldog wreck, and 20 seconds later the Bulldog rising from the wreck](images/orders.resurrector-reclaims-features-original.png)
+
 ## Configuration example
 
 ```yaml

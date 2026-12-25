@@ -15,6 +15,8 @@
 
 A ballistic weapon that cannot reach its target on a flat arc lobs its shot on a high arc (above 45°) instead. In 3.1c such a target is out of reach and the weapon does not fire.
 
+![A mod's data: a Bastion (minimum barrel angle 44°) and an enemy Bulldog 450 away: off, the Bastion does not fire; on, its shells come down on the high arc](images/weapons.high-arc-ballistic.png)
+
 ## Configuration example
 
 ```yaml

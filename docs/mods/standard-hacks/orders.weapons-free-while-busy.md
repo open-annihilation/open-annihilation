@@ -15,6 +15,12 @@
 
 A builder's weapons keep choosing their own targets while it builds or does other busy work, where 3.1c holds them idle until the work ends. The profile names which kinds of work leave the weapons free.
 
+![A Commander building a Vehicle Plant while an enemy A.K. walks up beside it: off, the A.K. stands unharmed; on, the Commander shoots it without stopping the build](images/orders.weapons-free-while-busy.png)
+
+**In the original game.** The original 3.1c game holds the weapons the same way: its Commander goes on building with an enemy A.K. beside it and does not fire until the work ends.
+
+![The original 3.1c game: a Commander building a Vehicle Plant with an enemy A.K. standing beside it, not fired on](images/orders.weapons-free-while-busy-original.png)
+
 ## Configuration example
 
 ```yaml

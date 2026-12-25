@@ -13,7 +13,11 @@
 
 ## Description
 
-A unit file with no `YardMap` key, or with a footprint 0 cells wide or deep, gets no yard block when it loads. Play does not change: such a building is still treated as having a yard of empty cells.
+A unit file with no `YardMap` key, or with a footprint 0 cells wide or deep, gets no yard block when it loads. For a building, play does not change: it is still treated as having a yard of empty cells.
+
+![Diagram: a unit file with no YardMap key; off, a building and a mobile unit get yards of empty cells; on, the building is still treated as empty cells, and a mobile unit given yards by units.mobile-unit-yardmap has no yard, so the default o cell applies](images/units.skip-empty-yardmap.png)
+
+The one change in play comes with [`units.mobile-unit-yardmap`](units.mobile-unit-yardmap.md): a mobile unit without the key then has no yard, so its frame's site is tested with the default cell (level ground, no units or features in the way) instead of the empty cells it would otherwise have.
 
 ## Configuration example
 

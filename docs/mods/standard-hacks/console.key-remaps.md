@@ -15,6 +15,12 @@
 
 The backslash key no longer repeats the last console line, leaving it free for the whiteboard. Insert repeats the last line instead, and F10 becomes a second key for toggling the debug keys.
 
+![Metal in a base-game skirmish after +ATM was typed once and a key pressed: off, backslash repeats +ATM and Insert does nothing; on, backslash does nothing and Insert repeats +ATM](images/console.key-remaps.png)
+
+In the original game, 3.1c, backslash repeats the last line only after the developer passphrase, and Insert does nothing:
+
+![The 3.1c resource bar before and after each key: backslash without the passphrase adds nothing, backslash after it repeats +ATM, and Insert adds nothing](images/console.key-remaps-original.png)
+
 ## Configuration example
 
 ```yaml
@@ -37,6 +43,8 @@ F10 still needs the developer passphrase, as F11 does. Without it, F10 does noth
 ### 3.1c behaviour
 
 In 3.1c, after the developer passphrase, backslash re-runs the last console line and F11 toggles the debug keys. Insert and F10 alone do nothing.
+
+With the hack off, Open Annihilation's backslash needs no passphrase: it repeats the last line under the same rule as typing it again ([cheat codes](../../cheats.md)).
 
 ### Network games
 

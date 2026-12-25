@@ -15,6 +15,8 @@
 
 A computer player's commander keeps building until the player owns N build-capable units (default 10). In 3.1c it stops taking build jobs once the player owns five, and leaves building to the other builders.
 
+![Chart, measured in a match: off, the Arm computer player's commander takes its last build job at 7:09, soon after the player owns 5 builders, 14 jobs in all; on, it goes on to 21 jobs, the last at 11:42, after the player owns 10](images/ai.builder-withhold-threshold.png)
+
 ## Configuration example
 
 ```yaml

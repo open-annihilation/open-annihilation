@@ -19,6 +19,8 @@ loaded needs, and never fewer than 3.1c's 256, so a mod that stays at 256
 plays exactly as 3.1c. In 3.1c the ids are 0 to 255. The default when the
 limit is on is 4,096.
 
+![Chart, measured in a skirmish of the base game with the Peewee's weapon numbered 300: off, the weapon is left out and 24 Peewees fire no shot; on, with weapon-types 1024, they fire 71](images/limits.weapon-types.png)
+
 ## Configuration example
 
 Written under `limits`. The `limits.` prefix of the registry id is dropped.

@@ -23,6 +23,8 @@ nothing.
 In 3.1c each layer evicts past 400 emitters, and the pool holds 1,000.
 When nothing sets `reserve`, it is ten times `queue`.
 
+![The same 240 badly damaged Peewees after eight seconds: off, few of them smoke and the game holds 426 effects; on, every one smokes and it holds 718](images/limits.effects.png)
+
 ## Configuration example
 
 Written under `limits`. The `limits.` prefix of the registry id is dropped.

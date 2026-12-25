@@ -18,6 +18,8 @@ after renaming the game or changing the map in the battle room, the
 description carries no password. The password is never sent a second
 time.
 
+![Diagram: the host opens a game with the password secret, then renames it or changes the map; off, the second description carries the password again and still asks for it; on, it carries none and asks for none](images/network.session-desc-clear.png)
+
 ## Configuration example
 
 ```yaml

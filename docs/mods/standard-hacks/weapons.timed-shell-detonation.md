@@ -15,6 +15,8 @@
 
 A ballistic shell whose `weapontimer` runs out explodes, unless its weapon has `noautorange=1`. In 3.1c it explodes only when the weapon has `burnblow=1` and otherwise goes out in a small puff without damage.
 
+![Diagram: a ballistic shell whose weapontimer runs out in flight; off, it goes out in a puff without damage; on, it explodes with its weapon's damage](images/weapons.timed-shell-detonation.png)
+
 ## Configuration example
 
 ```yaml

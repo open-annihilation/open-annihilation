@@ -15,6 +15,12 @@
 
 Sets how much metal and energy the `+ATM` cheat gives. The default fills any storage at once; 3.1c gives 1000 of each.
 
+![The resource bar of a base-game skirmish with storage for 3000 metal and 7000 energy: before +ATM, 1005 and 1103; off, +ATM adds 1000 of each; on, it fills both storages](images/console.atm-amount.png)
+
+The original game, 3.1c, adds 1000 of each, as Open Annihilation does with the hack off:
+
+![The 3.1c resource bar before and a moment after +ATM: metal 10287 to 11292 and energy 10936 to 12074, 1000 of each plus a few seconds' income](images/console.atm-amount-original.png)
+
 ## Configuration example
 
 ```yaml

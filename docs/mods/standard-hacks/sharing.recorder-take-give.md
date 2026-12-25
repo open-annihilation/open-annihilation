@@ -18,6 +18,8 @@ grants it and `.stopgive <names>` withdraws it, and allying with a player grants
 granted player who types `.take` or `.takecmd` takes over the units of a granting player whose
 machine has sent nothing for more than 30 seconds. 3.1c has no such commands.
 
+![Alpha's view of Bravo's base in a three-player game, after Bravo typed .give Alpha, Bravo's machine fell silent for 34 seconds and Alpha typed .take: off, the line is only chat and the buildings stay red; on, "Alpha taking Bravos units" and "Bravo has been shown the door" show, the buildings are Alpha's blue and Bravo's commander is gone](images/sharing.recorder-take-give.png)
+
 ## Configuration example
 
 ```yaml

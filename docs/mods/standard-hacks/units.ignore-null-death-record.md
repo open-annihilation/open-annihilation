@@ -15,6 +15,10 @@
 
 A unit-death record that names unit index 0 is ignored entirely, so no unit dies and nothing else changes. 3.1c runs its whole death processing for such a record.
 
+![Diagram: a unit-death record naming unit index 0; 3.1c runs its whole death processing; the engine drops the record with the hack off and on alike](images/units.ignore-null-death-record.png)
+
+The engine's unit index 0 names no unit, so it already drops such a record with the hack off; see the known limit below.
+
 ## Configuration example
 
 ```yaml

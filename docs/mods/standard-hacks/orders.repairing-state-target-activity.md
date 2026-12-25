@@ -15,6 +15,8 @@
 
 A unit that goes to a repair pad is repaired when the pad is switched on, whatever the unit's own on/off state. In 3.1c the check reads the unit being repaired instead of the pad, so a unit that is switched off is turned away by an active pad.
 
+![Diagram: off, the start of a repair tests the repaired unit's on/off state; on, it tests the pad's](images/orders.repairing-state-target-activity.png)
+
 ## Configuration example
 
 ```yaml

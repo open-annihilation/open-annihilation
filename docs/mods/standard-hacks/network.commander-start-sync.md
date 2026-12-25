@@ -15,6 +15,10 @@
 
 Early in a network game each machine sends the start positions of its players' first units, and the other machines move their copy of each player's commander there. This keeps the commander from appearing in different places on different machines at the start.
 
+![Diagram: off, Bravo's commander stands in different places on Alpha's and Bravo's machines; on, at tick 90 Bravo's machine sends a unit state record for unit 0 holding the commander's position, and Alpha's machine moves its copy there](images/network.commander-start-sync.png)
+
+The original game as patched by a mod sends the same record at tick 90: one unit state record for unit 0 with a two-point ground move and no full record. 3.1c sends none.
+
 ## Configuration example
 
 ```yaml

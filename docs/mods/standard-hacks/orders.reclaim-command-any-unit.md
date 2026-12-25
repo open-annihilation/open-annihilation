@@ -15,6 +15,12 @@
 
 With the Reclaim command armed, the pointer shows the reclaim cursor over every unit. In 3.1c the cursor changes back to normal over a unit that cannot be reclaimed, such as a commander, so hovering tells the player which units those are.
 
+![A Construction Kbot with the Reclaim command armed and the pointer over an enemy Commander: off, the normal cursor; on, the reclaim cursor](images/orders.reclaim-command-any-unit.png)
+
+**In the original game.** 3.1c shows the same split: with the Reclaim command armed, the reclaim cursor over a unit that can be reclaimed and the normal cursor over a Commander.
+
+![The original 3.1c game with a Construction Kbot's Reclaim command armed: the reclaim cursor over a Necro, the normal arrow over a Commander](images/orders.reclaim-command-any-unit-original.png)
+
 ## Configuration example
 
 ```yaml

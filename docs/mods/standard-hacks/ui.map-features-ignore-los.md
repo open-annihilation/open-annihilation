@@ -13,7 +13,11 @@
 
 ## Description
 
-Draws the features a map places, such as rocks and trees, even where the viewer has no line of sight, instead of hiding them under the fog as 3.1c does for features that hide under the gray fog.
+Draws the features a map places that hide under the gray fog, such as dragon's teeth and walls, even where the viewer has no line of sight. 3.1c hides them there; rocks, trees and the other features are drawn under the fog either way.
+
+In the original game, 3.1c, a map's dragon's teeth vanish under the gray fog:
+
+![Slated Fate in 3.1c with the map mapped and true line of sight: under the gray fog a line of the map's dragon's teeth is hidden; after the +LOS cheat the same view shows them](images/ui.map-features-ignore-los-original.png)
 
 ## Configuration example
 
@@ -50,7 +54,11 @@ there. A feature that replaced it, such as a wreck or a new tree, keeps its
 own owner slot and the usual sight test. Features that do not hide under
 the gray fog are drawn as in 3.1c whatever this hack says.
 
-3.1c hides fog-hidden map features outside line of sight.
+3.1c hides fog-hidden map features outside line of sight. The dragon's
+teeth and fortification walls (`DragonsTeeth`, `DragonsTeeth_Core`,
+`Fortification`, `Fortification_Core`) hide under the gray fog whatever
+their feature files say; any other feature hides only when its file sets
+`nodrawundergray=1`.
 
 ### In a network game
 
