@@ -77,6 +77,15 @@ struct NetworkCommanderStartSync {
     bool operator==(const NetworkCommanderStartSync&) const = default;
 };
 
+/// network.commander-start-state: From tick 1 each machine broadcasts, once per local player, its
+/// commander's whole state on the chat extension channel (sub-id 0x43); receivers create or correct
+/// their copy while tick < the per-player limit.
+struct NetworkCommanderStartState {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const NetworkCommanderStartState&) const = default;
+};
+
 /// network.preserve-remote-player-colour: While a game runs, a remote player's colour and position
 /// slot is saved before and restored after a player-info packet.
 struct NetworkPreserveRemotePlayerColour {
@@ -119,6 +128,7 @@ struct NetworkRules {
     NetworkVoteReject vote_reject{};
     NetworkLagGuard lag_guard{};
     NetworkCommanderStartSync commander_start_sync{};
+    NetworkCommanderStartState commander_start_state{};
     NetworkPreserveRemotePlayerColour preserve_remote_player_colour{};
     NetworkSessionDescClear session_desc_clear{};
     NetworkHostStaysAsWatcher host_stays_as_watcher{};

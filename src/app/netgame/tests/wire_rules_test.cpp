@@ -74,6 +74,7 @@ hacks:
   network.vote-reject: {vote-timeout-s: 45, timeout-vote-s: 80}
   network.lag-guard: 250
   network.commander-start-sync: true
+  network.commander-start-state: true
   network.preserve-remote-player-colour: true
   network.session-desc-clear: true
   network.host-stays-as-watcher: true
@@ -96,7 +97,7 @@ void every_rule_maps() {
     CHECK(rules.private_channel == ng::PrivateChannel::sub_id_dispatch);
     CHECK(rules.integrity_check == ng::IntegrityCheck::periodic_challenge);
     CHECK(rules.vote_reject && rules.vote_seconds == 45 && rules.timeout_vote_seconds == 80);
-    CHECK(rules.lag_guard_ms == 250 && rules.commander_sync_tick == 90);
+    CHECK(rules.lag_guard_ms == 250 && rules.commander_sync_tick == 90 && rules.commander_state);
     CHECK(rules.take_settle_ticks == 30);
     CHECK(rules.keep_remote_colour && rules.clear_session_password && rules.host_stays_watching);
     CHECK(rules.recorder_session_commands);

@@ -4,6 +4,7 @@
 #include "oa/netgame/private_channel.hpp"
 #include "oa/netgame/recorder_messages.hpp"
 
+#include <bit>
 #include <cstring>
 
 namespace oa::netgame {
@@ -13,6 +14,27 @@ namespace {
 constexpr std::size_t sub_id_offset = 2;
 constexpr std::size_t length_word_offset = 3;
 constexpr std::size_t op_offset = 5;
+
+// Offsets of a commander state message's fields.
+constexpr std::size_t state_tag_offset = 3;
+constexpr std::size_t state_version_offset = 4;
+constexpr std::size_t state_slot_offset = 5;
+constexpr std::size_t state_unit_offset = 6;
+constexpr std::size_t state_type_offset = 8;
+constexpr std::size_t state_health_offset = 10;
+constexpr std::size_t state_build_offset = 12;
+constexpr std::size_t state_flags_offset = 16;
+constexpr std::size_t state_occupancy_offset = 17;
+constexpr std::size_t state_options_offset = 18;
+constexpr std::size_t state_position_offset = 20;
+constexpr std::size_t state_bank_offset = 32;
+constexpr std::size_t state_heading_offset = 34;
+constexpr std::size_t state_pitch_offset = 36;
+constexpr std::size_t state_speed_offset = 38;
+constexpr std::size_t state_tick_offset = 42;
+constexpr uint8_t state_option_warped = 1;
+constexpr uint8_t state_option_speed = 2;
+constexpr uint8_t state_player_slots = 10;
 
 // A 0xfd recorded state is its 0x2c's length less the four tick bytes.
 constexpr uint16_t recorded_state_tick_bytes = 4;
@@ -48,6 +70,74 @@ WireError encode_private_message(
     std::memcpy(out + private_header_bytes, message.payload, private_payload_bytes);
     *written = private_record_bytes;
     return WireError::ok;
+}
+
+bool is_commander_state(const uint8_t* record, std::size_t size) noexcept {
+    return is_private_chat(record, size) && size > state_version_offset &&
+           record[sub_id_offset] == private_sub_commander_state &&
+           record[state_tag_offset] == commander_state_tag &&
+           record[state_version_offset] == commander_state_version;
+}
+
+WireError
+decode_commander_state(const uint8_t* record, std::size_t size, CommanderState* out) noexcept {
+    if (out == nullptr || !is_commander_state(record, size))
+        return WireError::bad_argument;
+    if (size < private_record_bytes)
+        return WireError::truncated;
+    CommanderState state{};
+    state.player_slot = record[state_slot_offset];
+    state.unit_index = load_u16(record + state_unit_offset);
+    state.type_index = load_u16(record + state_type_offset);
+    state.health = static_cast<int16_t>(load_u16(record + state_health_offset));
+    state.build_remaining = std::bit_cast<float>(load_u32(record + state_build_offset));
+    state.state_flags = record[state_flags_offset];
+    state.occupancy = record[state_occupancy_offset] & 3;
+    state.warped = (record[state_options_offset] & state_option_warped) != 0;
+    state.has_speed = (record[state_options_offset] & state_option_speed) != 0;
+    for (std::size_t axis = 0; axis < 3; ++axis)
+        state.position[axis] =
+            static_cast<int32_t>(load_u32(record + state_position_offset + axis * 4));
+    state.bank = static_cast<int16_t>(load_u16(record + state_bank_offset));
+    state.heading = load_u16(record + state_heading_offset);
+    state.pitch = static_cast<int16_t>(load_u16(record + state_pitch_offset));
+    state.speed = load_u32(record + state_speed_offset);
+    state.tick = static_cast<int32_t>(load_u32(record + state_tick_offset));
+    // Written so that a build fraction that is not a number fails too.
+    const bool fraction = state.build_remaining >= 0.0F && state.build_remaining <= 1.0F;
+    if (state.player_slot >= state_player_slots || state.unit_index == 0 || state.type_index == 0 ||
+        !fraction || state.tick < 0)
+        return WireError::bad_argument;
+    *out = state;
+    return WireError::ok;
+}
+
+void encode_commander_state(const CommanderState& state, uint8_t* out) noexcept {
+    std::memset(out, 0, private_record_bytes);
+    out[0] = static_cast<uint8_t>(RecordType::chat);
+    out[sub_id_offset] = private_sub_commander_state;
+    out[state_tag_offset] = commander_state_tag;
+    out[state_version_offset] = commander_state_version;
+    out[state_slot_offset] = state.player_slot;
+    store_u16(out + state_unit_offset, state.unit_index);
+    store_u16(out + state_type_offset, state.type_index);
+    store_u16(out + state_health_offset, static_cast<uint16_t>(state.health));
+    store_u32(out + state_build_offset, std::bit_cast<uint32_t>(state.build_remaining));
+    out[state_flags_offset] = state.state_flags;
+    out[state_occupancy_offset] = state.occupancy & 3;
+    out[state_options_offset] = static_cast<uint8_t>(
+        (state.warped ? state_option_warped : 0) | (state.has_speed ? state_option_speed : 0)
+    );
+    for (std::size_t axis = 0; axis < 3; ++axis)
+        store_u32(
+            out + state_position_offset + axis * 4, static_cast<uint32_t>(state.position[axis])
+        );
+    store_u16(out + state_bank_offset, static_cast<uint16_t>(state.bank));
+    store_u16(out + state_heading_offset, state.heading);
+    store_u16(out + state_pitch_offset, static_cast<uint16_t>(state.pitch));
+    if (state.has_speed)
+        store_u32(out + state_speed_offset, state.speed);
+    store_u32(out + state_tick_offset, static_cast<uint32_t>(state.tick));
 }
 
 bool private_message_accepted(PrivateChannel channel, const PrivateMessage& message) noexcept {

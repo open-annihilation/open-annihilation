@@ -2415,6 +2415,91 @@ void apply_commander_sync(NetMatch* m, Player& from, const uint8_t* data, std::s
     ++m->commander_syncs_applied;
 }
 
+// ---- commander start state
+
+/// Tells whether the game is young enough for commander states.
+bool commander_states_open(const NetMatch* m) {
+    const auto& game = m->world->game;
+    return m->rules.commander_state && game.units_per_player != 0 &&
+           game.tick < game.units_per_player;
+}
+
+/// Sends a local player's commander state, once, from the first tick of the game.
+///
+/// It waits until the commander stands and is carried by nothing.
+///
+/// @param[in,out] m Running match.
+/// @param player Local player.
+void send_commander_state(NetMatch* m, Player& player) {
+    auto* world = m->world;
+    const auto bit = static_cast<uint16_t>(1u << player.index);
+    if (!commander_states_open(m) || world->game.tick == 0 ||
+        (m->commander_state_slots & bit) != 0 || watcher(world, player) ||
+        player.reject_reason != 0)
+        return;
+    uint32_t count = 0;
+    Unit* unit = world_player_units(world, &player, &count);
+    if (unit == nullptr || count == 0 || (unit->flags & OA_UNIT_FLAG_LIVE) == 0 ||
+        !commander_type(world, unit->type_index) || unit->attach_parent != 0)
+        return;
+    CommanderState state{};
+    state.player_slot = player.index;
+    state.unit_index = unit->id;
+    state.type_index = unit->type_index;
+    state.health = unit->health;
+    state.build_remaining = unit->build_remaining;
+    state.state_flags = unit->state_flags;
+    state.occupancy = static_cast<uint8_t>(unit->flags & OA_UNIT_FLAG_OCCUPANCY_MASK);
+    state.warped = m->recorder.options.commander_warp != 0;
+    state.position[0] = unit->position.x;
+    state.position[1] = unit->position.y;
+    state.position[2] = unit->position.z;
+    state.bank = unit->bank;
+    state.heading = unit->heading;
+    state.pitch = unit->pitch;
+    if (unit->movement != 0 && m->sim.movement != nullptr) {
+        if (const auto* movement = m->sim.movement(m->sim.context, world, unit)) {
+            state.has_speed = true;
+            state.speed = movement->speed;
+        }
+    }
+    state.tick = static_cast<int32_t>(world->game.tick);
+    uint8_t record[private_record_bytes];
+    encode_commander_state(state, record);
+    if (net_match_send(m, player.player_id, broadcast_destination_id, record, sizeof record)) {
+        m->commander_state_slots = static_cast<uint16_t>(m->commander_state_slots | bit);
+        ++m->commander_states_sent;
+    }
+}
+
+/// Takes the state a remote player sent of its commander.
+///
+/// @param[in,out] m Running match.
+/// @param from The sender.
+/// @param data The record.
+/// @param size Its length.
+void apply_commander_state(NetMatch* m, Player& from, const uint8_t* data, std::size_t size) {
+    CommanderState state{};
+    if (!commander_states_open(m) || !is_remote(from) || watcher(m->world, from) ||
+        decode_commander_state(data, size, &state) != WireError::ok)
+        return;
+    if (replication_apply_commander_state(m->world, &m->sim, from.index, state))
+        ++m->commander_states_applied;
+}
+
+/// Tells whether a remote player's create record names the finished commander
+/// its state already stood here, which the record would replace.
+bool repeats_commander(const NetMatch* m, Player& from, const uint8_t* data, std::size_t size) {
+    UnitCreatedRecord created{};
+    if (!commander_states_open(m) || decode_record(data, size, &created) != WireError::ok)
+        return false;
+    uint32_t count = 0;
+    const Unit* unit = world_player_units(m->world, &from, &count);
+    return unit != nullptr && count != 0 && created.unit_index == unit->id &&
+           created.unit_def_index == unit->type_index && (unit->flags & OA_UNIT_FLAG_LIVE) != 0 &&
+           unit->build_remaining == 0.0F && commander_type(m->world, unit->type_index);
+}
+
 // ---- complete route batches
 
 /// Returns the slots of the players that must acknowledge this machine's
@@ -2663,6 +2748,10 @@ void route_batches_after_tick(NetMatch* m) {
 /// @param size Its length.
 void handle_private(NetMatch* m, Player& from, const uint8_t* data, std::size_t size) {
     ++m->private_records;
+    if (is_commander_state(data, size)) {
+        apply_commander_state(m, from, data, size);
+        return;
+    }
     PrivateMessage message{};
     if (decode_private_message(data, size, &message) != WireError::ok)
         return;
@@ -2777,6 +2866,8 @@ bool dispatch_record(NetMatch* m, Player& from, Player& to, const Packet& packet
             if (decode_record(data, size, &created) == WireError::ok)
                 recorder_note_create(m, from, created);
         }
+        if (type == RecordType::unit_created && repeats_commander(m, from, data, size))
+            break;
         bool handled = false;
         const auto error =
             replication_apply_record(world, &m->sim, from.index, data, size, &handled);
@@ -3753,6 +3844,8 @@ void net_match_send_player_state(NetMatch* m, Player* player) noexcept {
         return;
     if (m->rules.commander_sync_tick != 0 && world->game.tick == m->rules.commander_sync_tick)
         send_commander_sync(m, *player);
+    if (m->rules.commander_state)
+        send_commander_state(m, *player);
     if (m->rules.route_batches) {
         send_route_batch(m, *player);
         return;

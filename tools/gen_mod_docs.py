@@ -265,6 +265,9 @@ SENTENCES = {
         "blocked.",
     "network.commander-start-sync":
         "At a set tick each machine sends where its commanders stand, and the others place them there.",
+    "network.commander-start-state":
+        "As a game begins each machine sends its commanders' whole state, and the others bring their copies "
+        "to it.",
     "network.preserve-remote-player-colour":
         "A remote player's colour and position slot survive player updates during a game.",
     "network.session-desc-clear":

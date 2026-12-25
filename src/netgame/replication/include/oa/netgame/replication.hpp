@@ -11,6 +11,7 @@
 // ReplicationSim; nothing here allocates.
 
 #include "oa/core/world.h"
+#include "oa/netgame/private_channel.hpp"
 #include "oa/netgame/replication/deltas.hpp"
 #include "oa/netgame/records.hpp"
 
@@ -408,6 +409,33 @@ void movement_apply_delta(
 [[nodiscard]] WireError replication_apply_full_record(
     World* world, const ReplicationSim* sim, Unit* unit, BitReader* reader
 ) noexcept;
+
+/// Applies the state a player's commander has on its owner's machine to the copy here.
+///
+/// The commander is the sender's first unit. An empty slot first gets the
+/// commander through create_unit. The build fraction and state flags follow,
+/// and health, position, angles and speed too, unless the sender's unit
+/// states here are already newer than the state and its owner did not place
+/// the commander by hand; a build fraction then only drops to finished.
+///
+/// @param world Receiving world.
+/// @param sim Receiver hooks, or null.
+/// @param sender_index Player slot of the sender.
+/// @param state The commander's state.
+/// @return True when it applied; false, changing nothing, for a state that names another player,
+///         unit or type than the sender's first unit, a type that is no commander, a position off
+///         the map or a carried commander.
+[[nodiscard]] bool replication_apply_commander_state(
+    World* world, const ReplicationSim* sim, uint8_t sender_index, const CommanderState& state
+) noexcept;
+
+/// Tells whether a type is a commander: a side's own, or one that shows its player's name and hides
+/// its damage.
+///
+/// @param world World holding the unit types and sides.
+/// @param type_index Unit type index.
+/// @return True for a commander; false past the type table.
+[[nodiscard]] bool commander_type(World* world, uint16_t type_index) noexcept;
 
 /// Applies a 0x2c record from a sender.
 ///

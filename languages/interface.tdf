@@ -3674,6 +3674,14 @@
 	it=Il comandante gestisce le fabbriche;
 	}
 
+[Commander Start State]
+	{
+	de=Startzustand des Kommandanten;
+	fr=État de départ du commandant;
+	es=Estado inicial del comandante;
+	it=Stato iniziale del comandante;
+	}
+
 [Commander Start Sync]
 	{
 	de=Startabgleich des Kommandanten;

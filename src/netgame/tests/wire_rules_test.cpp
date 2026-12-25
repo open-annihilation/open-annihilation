@@ -165,6 +165,52 @@ void recorder_record_lengths() {
     CHECK(is_recorder_record_type(0xf6) && !is_recorder_record_type(0xf7));
 }
 
+// A commander state, every field at its place in the 65 bytes, and the
+// records it refuses.
+void commander_state_record() {
+    start_case("commander_state_record");
+    const Bytes record = private_record({
+        0x05, 0x00, 0x43, 0x41, 0x01, 0x02,       // chat, NUL, sub-id, tag, version, player slot
+        0xe9, 0x03, 0x36, 0x00, 0xb8, 0x0b,       // unit 1001, type 54, health 3000
+        0x00, 0x00, 0x00, 0x3f, 0x05, 0x01, 0x03, // build 0.5, state flags, ground, warped + speed
+        0x00, 0x00, 0x80, 0x84, 0x03, 0x00, 0x00, 0x20, 0x00, 0x00, 0x40, 0xbc, 0x02, // x, y, z
+        0xff, 0xff, 0x00, 0x40, 0x02, 0x00,            // bank -1, heading, pitch
+        0x78, 0x56, 0x34, 0x12, 0x07, 0x00, 0x00, 0x00 // speed word, tick 7
+    });
+    CHECK(record.size() == private_record_bytes);
+    CHECK(is_commander_state(record.data(), record.size()));
+    CommanderState state{};
+    CHECK(decode_commander_state(record.data(), record.size(), &state) == WireError::ok);
+    CHECK(state.player_slot == 2 && state.unit_index == 1001 && state.type_index == 54);
+    CHECK(state.health == 3000 && state.build_remaining == 0.5F && state.state_flags == 5);
+    CHECK(state.occupancy == 1 && state.warped && state.has_speed);
+    CHECK(state.position[0] == ((900 << 16) | 0x8000) && state.position[1] == 32 << 16);
+    CHECK(state.position[2] == ((700 << 16) | 0x4000));
+    CHECK(state.bank == -1 && state.heading == 0x4000 && state.pitch == 2);
+    CHECK(state.speed == 0x12345678 && state.tick == 7);
+    Bytes again(private_record_bytes, 0xcc);
+    encode_commander_state(state, again.data());
+    CHECK(again == record);
+
+    CHECK(decode_commander_state(record.data(), 64, &state) == WireError::truncated);
+    const auto refused = [&](std::size_t at, uint8_t value) {
+        Bytes bad = record;
+        bad[at] = value;
+        return decode_commander_state(bad.data(), bad.size(), &state) == WireError::bad_argument;
+    };
+    CHECK(refused(4, 2));     // another version
+    CHECK(refused(5, 10));    // no such player
+    CHECK(refused(8, 0));     // no type
+    CHECK(refused(15, 0x7f)); // a build fraction past 1
+    CHECK(refused(45, 0x80)); // a tick below 0
+    // The other private messages are not one, and it is not one of them.
+    CHECK(!is_commander_state(private_record({0x05, 0x00, 0x2b, 0x41, 0x00, 0x01}).data(), 65));
+    PrivateMessage message{};
+    CHECK(
+        decode_private_message(record.data(), record.size(), &message) == WireError::length_mismatch
+    );
+}
+
 // The host's options a recorder sent a joiner before any lock was set, and
 // a warp-done message, both as their records carry them.
 void captured_recorder_messages() {
@@ -451,6 +497,7 @@ int main() {
     captured_vote_decodes();
     malformed_private_records();
     recorder_record_lengths();
+    commander_state_record();
     captured_recorder_messages();
     recorder_commands_parse();
     recorder_take_and_base_commands_parse();

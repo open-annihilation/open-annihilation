@@ -144,6 +144,7 @@ inline constexpr std::string_view interface_words[] = {
     "Commander Builder Limit",
     "Commander Keeps Orders When Hit",
     "Commander Runs Factories",
+    "Commander Start State",
     "Commander Start Sync",
     "Commander Warp",
     "Compact",

@@ -630,6 +630,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | --- | --- | --- | --- | --- |
 | [Chat Extension Channel](standard-hacks/network.chat-extension-channel.md) | `network.chat-extension-channel` | Chat packets carry private add-on messages to the handlers that take them. | sim | implemented |
 | [Clear Session Description](standard-hacks/network.session-desc-clear.md) | `network.session-desc-clear` | The host clears one field of the session description before publishing it. | sim | implemented |
+| [Commander Start State](standard-hacks/network.commander-start-state.md) | `network.commander-start-state` | As a game begins each machine sends its commanders' whole state, and the others bring their copies to it. | sim | implemented |
 | [Commander Start Sync](standard-hacks/network.commander-start-sync.md) | `network.commander-start-sync` | At a set tick each machine sends where its commanders stand, and the others place them there. | sim | implemented |
 | [Host Stays as Watcher](standard-hacks/network.host-stays-as-watcher.md) | `network.host-stays-as-watcher` | A defeated host stays in the game as a watcher, so the session goes on. | sim | implemented |
 | [Keep Remote Player Colours](standard-hacks/network.preserve-remote-player-colour.md) | `network.preserve-remote-player-colour` | A remote player's colour and position slot survive player updates during a game. | sim | implemented |

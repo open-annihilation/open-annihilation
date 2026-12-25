@@ -4562,6 +4562,129 @@ void commander_start_sync_places_the_commander() {
     }
 }
 
+// Units a player may have in the commander state's worlds.
+constexpr uint16_t commander_block = 20;
+
+// A world whose type 1 is a commander, with blocks of units for the first two seats.
+void seat_commanders(SeatedMachine& m) {
+    auto& game = m.world->game;
+    game.units_per_player = commander_block;
+    game.unit_def_id_bits = 10;
+    game.map_pixel_width = 4096;
+    game.map_pixel_height = 4096;
+    for (uint8_t slot = 0; slot < 2; ++slot) {
+        const auto first = static_cast<uint16_t>(1 + slot * commander_block);
+        m.player(slot).first_unit = oa_unit_ref_from_slot(first);
+        m.player(slot).last_unit =
+            oa_unit_ref_from_slot(static_cast<uint16_t>(first + commander_block - 1));
+        for (uint16_t unit = first; unit < first + commander_block; ++unit) {
+            m.world->units[unit].id = unit;
+            m.world->units[unit].owner_index = slot;
+        }
+    }
+    auto& def = m.world->unit_defs[1];
+    def.abilities |= OA_UNIT_DEF_ABILITY_SHOW_PLAYER_NAME;
+    def.flags |= OA_UNIT_DEF_FLAG_HIDE_DAMAGE;
+}
+
+void stand_commander(Unit& unit, int32_t x, int32_t z) {
+    unit.type_index = 1;
+    unit.flags |= OA_UNIT_FLAG_LIVE;
+    unit.health = 3000;
+    unit.position.x = x << 16;
+    unit.position.z = z << 16;
+}
+
+// Each owner sends its commander's whole state once the game runs, and the
+// others stand their copy where it says, finished and at its health. A state
+// the sender's unit states have passed leaves the place alone, unless the
+// owner placed the commander by hand.
+void commander_start_state_places_the_commander() {
+    start_case("commander_start_state_places_the_commander");
+    constexpr uint32_t kA = 7, kB = 9;
+    const Seat a_view[4] = {{kA, OA_PLAYER_STATUS_LOCAL, 1}, {kB, OA_PLAYER_STATUS_MIRRORED, 2}};
+    const Seat b_view[4] = {{kA, OA_PLAYER_STATUS_MIRRORED, 1}, {kB, OA_PLAYER_STATUS_LOCAL, 2}};
+    for (const bool rule : {true, false}) {
+        WireRules rules{};
+        rules.private_channel = PrivateChannel::sub_id_dispatch;
+        rules.commander_state = rule;
+        constexpr uint32_t unit_slots = commander_block * OA_PLAYER_COUNT + 1;
+        SeatedMachine a(a_view, 0, rules, unit_slots);
+        SeatedMachine b(b_view, 1, rules, unit_slots);
+        join(a, b);
+        seat_commanders(a);
+        seat_commanders(b);
+        auto& own = a.world->units[1];
+        stand_commander(own, 900, 700);
+        own.position.x |= 0x8000;
+        own.heading = 0x4000;
+        auto& copy = b.world->units[1];
+        stand_commander(copy, 100, 200);
+        copy.build_remaining = 1.0F;
+        copy.health = 1;
+
+        a.world->game.tick = 0;
+        net_match_send_player_state(a.match.get(), &a.player(0));
+        CHECK(a.match->commander_states_sent == 0);
+        a.world->game.tick = 1;
+        net_match_send_player_state(a.match.get(), &a.player(0));
+        a.world->game.tick = 2;
+        net_match_send_player_state(a.match.get(), &a.player(0));
+        CHECK(a.match->commander_states_sent == (rule ? 1u : 0u));
+        packet_layer_flush(a.connection.packets, 0, true);
+        // A frame's records are spread over the ticks after it comes.
+        for (b.world->game.tick = 1; b.world->game.tick < 10; ++b.world->game.tick)
+            (void)net_match_pump(b.match.get());
+        CHECK(b.match->commander_states_applied == (rule ? 1u : 0u));
+        if (!rule)
+            continue;
+        CHECK(copy.position.x == own.position.x && copy.position.z == own.position.z);
+        CHECK(copy.heading == 0x4000 && copy.health == 3000 && copy.build_remaining == 0.0F);
+
+        CommanderState state{};
+        state.player_slot = 0;
+        state.unit_index = 1;
+        state.type_index = 1;
+        state.health = 2000;
+        state.position[0] = 50 << 16;
+        state.position[2] = 60 << 16;
+        state.tick = 1;
+        const auto deliver_state = [&](const CommanderState& sent) {
+            const auto before = b.match->commander_states_applied;
+            Bytes record(private_record_bytes);
+            encode_commander_state(sent, record.data());
+            deliver_bytes(a, b, kA, record);
+            return b.match->commander_states_applied != before;
+        };
+        // Older than the sender's unit states here: it applies, but the
+        // commander stays where the newer states have it.
+        b.player(0).last_sim_tick = 10;
+        CHECK(deliver_state(state));
+        CHECK(copy.position.x == own.position.x && copy.health == 3000);
+        state.warped = true;
+        CHECK(deliver_state(state));
+        CHECK(copy.position.x == 50 << 16 && copy.health == 2000);
+        // Another player's commander, another unit, another type, a place off
+        // the map, and a game past its first moments.
+        auto wrong = state;
+        wrong.player_slot = 1;
+        CHECK(!deliver_state(wrong));
+        wrong = state;
+        wrong.unit_index = 2;
+        CHECK(!deliver_state(wrong));
+        wrong = state;
+        wrong.type_index = 9;
+        CHECK(!deliver_state(wrong));
+        wrong = state;
+        wrong.position[0] = 5000 << 16;
+        CHECK(!deliver_state(wrong));
+        b.world->game.tick = commander_block;
+        CHECK(!deliver_state(state));
+        // A wrong record is never shown as chat.
+        CHECK(b.chats.empty());
+    }
+}
+
 // A unit state record of one entry, as a start sync writes it.
 Bytes moving_record() {
     uint8_t storage[unit_state_writer_words * bit_stream_word_bytes];
@@ -5724,6 +5847,7 @@ int main() {
     speed_lock_and_speed_zero();
     hosts_speed_lock_narrows_the_range();
     commander_start_sync_places_the_commander();
+    commander_start_state_places_the_commander();
     recorder_session_commands_in_the_match();
     recorder_take_hands_a_silent_players_units_over();
     the_earliest_claim_takes_a_silent_players_units();

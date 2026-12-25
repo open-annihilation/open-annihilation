@@ -73,6 +73,9 @@ ng::WireRules wire_rules_of(const mp::ModProfile* profile) noexcept {
     }
     rules.lag_guard_ms = seconds_of(network.lag_guard.gap_ms);
     rules.commander_sync_tick = seconds_of(network.commander_start_sync.tick);
+    // The commander's state rides on the private channel.
+    rules.commander_state = network.commander_start_state.enabled &&
+                            rules.private_channel == ng::PrivateChannel::sub_id_dispatch;
     // So do the claims of a take.
     if (profile->rules.sharing.take_election.enabled &&
         profile->rules.sharing.recorder_take_give.enabled &&

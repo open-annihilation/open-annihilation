@@ -73,6 +73,9 @@ struct WireRules {
     /// The tick at which each machine sends its players' first units'
     /// positions, which receivers take for the commander; 0 is off.
     uint16_t commander_sync_tick{};
+    /// Each machine sends its players' commanders' whole state once the game
+    /// runs, and receivers bring their copies to it.
+    bool commander_state{};
     /// A .take waits this many ticks for the other players' claims, and the
     /// earliest claim takes the units; 0 takes them at once.
     uint16_t take_settle_ticks{};

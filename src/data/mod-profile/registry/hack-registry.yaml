@@ -1460,6 +1460,15 @@ entries:
       tick: {type: int, min: 0, max: 30000, unit: ticks, baseline: 0, default: 90, adjustable: fixed, scope: sim}
     presets:
       baseline: {tick: 0}
+  network.commander-start-state:
+    kind: hack
+    title: Commander Start State
+    implemented: true
+    area: network
+    summary: "From tick 1 each machine broadcasts, once per local player, its commander's whole state on the chat extension channel (sub-id 0x43); receivers create or correct their copy while tick < the per-player limit."
+    ownership: all-machines
+    scope: sim
+    params: {}
   network.preserve-remote-player-colour:
     kind: hack
     title: Keep Remote Player Colours
