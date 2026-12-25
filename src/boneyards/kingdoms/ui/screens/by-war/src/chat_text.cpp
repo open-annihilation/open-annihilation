@@ -12,7 +12,6 @@ namespace {
 
 constexpr std::string_view kWhisperSaid = ": <Eg95>";
 constexpr std::string_view kWhisperShown = ": <Whispered>";
-constexpr std::string_view kIntelMark = "<Eg91>";
 
 } // namespace
 

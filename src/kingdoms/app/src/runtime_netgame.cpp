@@ -63,10 +63,10 @@ void fill_room_list(Runtime& runtime) {
     list.control = room_list;
     list.rows = runtime.room_lines;
     list.follows = true;
+    box->rows_at_bottom = 1;
     if (runtime.talk_row.size() == multiplayer::DialogueList::spoken_cells) {
         list.shape = multiplayer::DialogueRows::spoken;
         list.example = runtime.talk_row;
-        box->rows_at_bottom = 1;
     } else {
         list.shape = multiplayer::DialogueRows::wrapped;
         list.wrap = bar.front().x - box->x - before_bar;
@@ -86,28 +86,37 @@ bool fill_people_list(Runtime& runtime) {
     const auto* war_room = war_room_dialogue(runtime.online_table);
     if (war_room == nullptr)
         return false;
-    const auto lists = war_room->lists();
-    const auto people = std::ranges::find_if(lists, [](const multiplayer::DialogueList& list) {
-        return list.control == people_list && list.shape == multiplayer::DialogueRows::people;
-    });
+    multiplayer::DialogueList list{people_list, multiplayer::DialogueRows::people};
+    if (runtime.public_chat) {
+        const auto lists = war_room->lists();
+        const auto people = std::ranges::find_if(lists, [](const auto& item) {
+            return item.control == people_list && item.shape == multiplayer::DialogueRows::people;
+        });
+        if (people != lists.end()) {
+            list = *people;
+            // The number of battles heads the console's list alone.
+            if (!list.rows.empty() && list.rows.front().heading)
+                list.rows = list.rows.subspan(1);
+        }
+    }
     auto& root = runtime.panel_root;
     const auto* box = ui::gui::panel::find(root, people_list);
-    if (people == lists.end() || box == nullptr || runtime.people_shown == people->revision)
+    if (box == nullptr || runtime.people_shown == list.revision)
         return false;
     const auto place = static_cast<std::size_t>(box - root.children.data());
     const auto as_written = [](const std::string& text) { return text; };
-    // This narrower list has room for names alone. Wrap an unusually wide name
-    // instead of cutting it to make room for the War Room's two icons.
-    std::vector<multiplayer::DialogueRow> rows;
-    for (const auto& person : people->rows)
-        if (!person.heading)
-            rows.push_back({.text = person.text, .font = person.font});
-    auto names = *people;
-    names.shape = multiplayer::DialogueRows::wrapped;
-    names.rows = rows;
-    multiplayer::fill_list(root, place, names, as_written, runtime.session);
-    runtime.people_shown = people->revision;
+    multiplayer::fill_list(root, place, list, as_written, runtime.session);
+    runtime.people_shown = list.revision;
     return true;
+}
+
+/// Keeps the most recent lines from the room and its gathering.
+void append_room_line(Runtime& runtime, multiplayer::DialogueRow line) {
+    constexpr auto most_lines = static_cast<std::size_t>(ui::gui::panel::RowList::usual_limit);
+    auto& lines = runtime.room_lines;
+    if (lines.size() == most_lines)
+        lines.erase(lines.begin());
+    lines.push_back(std::move(line));
 }
 
 /// Adds one line to the room's chat.
@@ -118,7 +127,6 @@ bool fill_people_list(Runtime& runtime) {
 void show_room_line(Runtime& runtime, std::optional<uint32_t> seat, std::string_view text) {
     constexpr multiplayer::DialogueColour warning{255, 0, 0};
     constexpr multiplayer::DialogueColour player_line{0xe6, 0xe6, 0xaa};
-    constexpr auto most_lines = static_cast<std::size_t>(ui::gui::panel::RowList::usual_limit);
     const auto name = seat ? runtime.lan->player_name(*seat) : std::string{};
     multiplayer::DialogueRow line;
     const auto said = name.empty() ? std::string(text) : name + ": " + std::string(text);
@@ -133,10 +141,7 @@ void show_room_line(Runtime& runtime, std::optional<uint32_t> seat, std::string_
                                                  : "Kingdoms room chat ")
               << said << '\n'
               << std::flush;
-    auto& lines = runtime.room_lines;
-    if (lines.size() == most_lines)
-        lines.erase(lines.begin());
-    lines.push_back(std::move(line));
+    append_room_line(runtime, std::move(line));
     fill_room_list(runtime);
 }
 
@@ -195,6 +200,7 @@ void close_room_map(Runtime& runtime) {
 }
 
 void forget_room(Runtime& runtime) {
+    runtime.public_chat = false;
     runtime.room_lines.clear();
     runtime.room_typed.clear();
     // The War Room can cover the old editor until the next battle opens. A panel
@@ -452,8 +458,12 @@ bool take_room_line(Runtime& runtime) {
         // A player alone in the room reads what they say too.
         const bool alone = runtime.lan->stage() == LanStage::waiting;
         notice = alone ? std::string{} : runtime.lan->send_chat(line);
-        if (notice.empty())
+        if (notice.empty()) {
             show_room_line(runtime, runtime.lan->game().local_seat, line);
+            if (runtime.public_chat)
+                if (auto* console = war_room_dialogue(runtime.online_table))
+                    console->say_in_gathering(line);
+        }
     }
     runtime.menu->set_chat({}, std::move(notice));
     return true;
@@ -1209,6 +1219,17 @@ bool take_room_chat(Runtime& runtime) {
     uint32_t seat{};
     std::string text;
     bool arrived = fill_people_list(runtime);
+    if (runtime.public_chat) {
+        if (auto* console = war_room_dialogue(runtime.online_table)) {
+            auto heard = console->take_gathering_chat();
+            if (!heard.empty()) {
+                for (auto& line : heard)
+                    append_room_line(runtime, std::move(line));
+                fill_room_list(runtime);
+                arrived = true;
+            }
+        }
+    }
     while (runtime.lan->take_chat(seat, text)) {
         show_room_line(runtime, seat, text);
         arrived = true;

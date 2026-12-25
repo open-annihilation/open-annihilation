@@ -365,6 +365,7 @@ struct Runtime {
     std::vector<ui::screens_multiplayer::DialogueRow> room_lines{};
     /// The change of the War Room's list of people that the open battle room shows.
     std::optional<uint32_t> people_shown{};
+    bool public_chat{}; ///< the battle room includes the gathering's talk
     /// How the open room writes a line of talk: the layout's name and words. Empty in the
     /// War Room's battle room, whose layout has no such example.
     std::vector<formats::gui::Widget> talk_row{};

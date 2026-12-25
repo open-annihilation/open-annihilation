@@ -267,6 +267,9 @@ struct WarConsole::State {
     screens::ChatConsole chat{};
     screens::ChatRules rules{};
 
+    bool public_chat{};
+    std::vector<shown::DialogueRow> heard{};
+
     RoomTree tree{};
     uint32_t opened_area{};
     bool wants_default{};    ///< enter a gathering of wanted_area once it is listed
@@ -308,9 +311,9 @@ struct WarConsole::State {
 
     void changed() { dirty = true; }
 
+    static constexpr std::size_t kept_lines = 500;
+
     void say(std::string_view text, LineStyle style) {
-        // A list keeps no more rows than this.
-        constexpr std::size_t kept_lines = 500;
         if (lines.size() == kept_lines)
             lines.erase(lines.begin());
         lines.push_back({std::string(text), style});
@@ -1129,6 +1132,8 @@ void WarConsole::leave_gathering() {
         return;
     if (s.session.room_id != 0)
         last_ = {s.session.area_id, s.session.room_id, s.typed};
+    s.public_chat = false;
+    s.heard.clear();
     s.leave_gathering();
     // Nobody is told of the people who come and go from here on.
     screens::chat_clear_players(&s.chat);
@@ -1136,7 +1141,9 @@ void WarConsole::leave_gathering() {
 }
 
 void WarConsole::battle_started() {
-    if (state_->open && last_.room != 0)
+    if (state_->public_chat)
+        leave_gathering();
+    else if (state_->open && last_.room != 0)
         state_->service.leave_room(state_->service.user, last_.area, last_.room);
 }
 
@@ -1200,6 +1207,15 @@ uint32_t WarConsole::area() const noexcept {
 void WarConsole::room_entered(int32_t result) {
     if (!state_->open || state_->session.pending_room_id == 0)
         return;
+    if (state_->public_chat) {
+        // Only the talk and people come into the battle room, not the list of battles.
+        state_->member_houses.clear();
+        if (result != 0)
+            state_->session.pending_room_id = 0;
+        screens::chat_enter_pending_room(&state_->chat);
+        state_->changed();
+        return;
+    }
     if (result == 0) {
         state_->entering_default = false;
         state_->entered();
@@ -1245,7 +1261,43 @@ void WarConsole::chat_message(uint32_t user_id, const char* text) {
     const auto* player = screens::chat_find_player(&s.chat, user_id);
     const ChatLine line =
         spoken_line(player ? player->name : kUnknownName, text, s.privileged(player));
-    s.say(line.text, line.style);
+    if (!s.public_chat) {
+        s.say(line.text, line.style);
+    } else if (s.session.room_id != 0 && user_id != s.session.self_user_id) {
+        // The player already read their own line in the battle room.
+        if (s.heard.size() == State::kept_lines)
+            s.heard.erase(s.heard.begin());
+        s.heard.push_back({.text = line.text, .colour = line_colour(line.style)});
+    }
+}
+
+void WarConsole::game_message(const char* text) {
+    if (state_->open && text && *text)
+        state_->say(std::string("<Game: ") + text + ">", LineStyle::system);
+}
+
+void WarConsole::set_public_chat(bool enabled) {
+    State& s = *state_;
+    if (!s.open || !last_.room || enabled == s.public_chat)
+        return;
+    if (!enabled) {
+        leave_gathering();
+        return;
+    }
+    s.public_chat = true;
+    s.enter(Room{last_.area, last_.room, s.title}, false, last_.password.c_str());
+}
+
+void WarConsole::say_in_gathering(std::string_view text) {
+    State& s = *state_;
+    if (!s.public_chat || !s.session.room_id)
+        return;
+    const std::string marked = std::string(kIntelMark) + std::string(text);
+    s.service.send_chat(s.service.user, s.session.room_id, s.session.area_id, 0, marked.c_str());
+}
+
+std::vector<shown::DialogueRow> WarConsole::take_gathering_chat() {
+    return std::exchange(state_->heard, {});
 }
 
 void WarConsole::alert(const AlertReport& alert) {

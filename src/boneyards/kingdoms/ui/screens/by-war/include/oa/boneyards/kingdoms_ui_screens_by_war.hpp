@@ -20,6 +20,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <vector>
 
 namespace oa::boneyards::kingdoms_ui_screens_by_war {
 
@@ -144,6 +145,19 @@ class WarConsole final : public oa::kingdoms::ui::screens_multiplayer::WarRoomDi
 
     /// Takes a line said in the gathering, or whispered to the player.
     void chat_message(uint32_t user_id, const char* text);
+
+    /// Shows a battle report in the console's talk.
+    void game_message(const char* text);
+
+    /// Joins or leaves the gathering from the battle room.
+    void set_public_chat(bool enabled) override;
+
+    /// Sends the player's words with the battle room's mark.
+    void say_in_gathering(std::string_view text) override;
+
+    /// Takes the lines heard since the lamp was lit or the last call.
+    [[nodiscard]] std::vector<oa::kingdoms::ui::screens_multiplayer::DialogueRow>
+    take_gathering_chat() override;
 
     /// Takes a message for a box of its own, or a page from another player.
     void alert(const AlertReport& alert);

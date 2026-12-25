@@ -2519,13 +2519,14 @@ struct GatheredPeople final : multiplayer::WarRoomDialogue {
 
     /// Changes who is in the gathering.
     void gather(std::initializer_list<const char*> names) {
-        // The line over them and the people's pictures are the War Room's alone.
+        // Only the War Room shows the heading.
         rows = {{.text = "2 Battles", .font = "Times New Roman (100).gaf", .heading = true}};
         for (const char* name : names)
             rows.push_back(
                 {.text = name,
                  .font = "B_Times New Roman (100).gaf",
-                 .before = {"png ranks\\BYPlayerRankIcons.tsf", "BYPlayerRankIcons", 1}}
+                 .before = {"png ranks\\BYPlayerRankIcons.tsf", "BYPlayerRankIcons", 1},
+                 .after = {"BYIconsLatency.Gaf", "Latency_Icons", 2}}
             );
         list.rows = rows;
         ++list.revision;
@@ -2620,8 +2621,7 @@ void connection_letters() {
     OA_CHECK(value("GameName").empty());
 }
 
-/// The War Room's battle room lists the people of the gathering its players came from, those
-/// with the longest names too, and follows them while it is open.
+/// The lamp brings in the gathering's people and follows their changes.
 void people_gather_in_the_room(Runtime& game) {
     GatheredPeople gathered;
     game.online_table.context = &gathered;
@@ -2647,22 +2647,52 @@ void people_gather_in_the_room(Runtime& game) {
         );
     };
     using Names = std::vector<std::string>;
-    gathered.gather({"oa_guest", "Ghost_Commander"});
+    gathered.gather({"oa_guest", "Vex"});
     OA_CHECK(runtime_calls::open_room(game));
-    OA_CHECK(shown() == (Names{"oa_guest", "Ghost_Commander"}));
+    OA_CHECK(shown().empty());
+    const auto press_lamp = [&] {
+        auto hooks = game.game_hooks();
+        for (const auto kind : {Kind::move, Kind::press, Kind::release}) {
+            game.cinema.input.push_back({kind, 366, 376});
+            OA_CHECK(hooks.receive_input(hooks.context));
+        }
+    };
+    press_lamp();
+    OA_CHECK(game.menu->help_text() == "Public Chat");
+    OA_CHECK(shown() == (Names{"oa_guest", "Vex"}));
     const auto both = picture();
     OA_CHECK(!runtime_calls::take_room_chat(game));
-    gathered.gather({"Ghost_Commander"});
-    OA_CHECK(runtime_calls::take_room_chat(game) && shown() == Names{"Ghost_Commander"});
+    gathered.gather({"Vex"});
+    OA_CHECK(runtime_calls::take_room_chat(game) && shown() == Names{"Vex"});
     OA_CHECK(picture() != both);
     // The panel is made anew for a change in the room, with the people in it.
-    OA_CHECK(runtime_calls::open_room(game) && shown() == Names{"Ghost_Commander"});
-    gathered.gather({"WWWWWWWWWWWWWWW"});
+    OA_CHECK(runtime_calls::open_room(game) && shown() == Names{"Vex"});
+    const auto* people = oa::kingdoms::ui::gui::panel::find(game.panel_root, "PeopleList");
+    if (people) {
+        const auto shows = [&](std::string_view sequence) {
+            return std::ranges::any_of(people->children, [&](const auto& cell) {
+                return !cell.frames.empty() && cell.frames.front().sequence.text == sequence;
+            });
+        };
+        OA_CHECK(shows("BYPlayerRankIcons"));
+        OA_CHECK(shows("Latency_Icons"));
+    }
+    // A wide name leaves room for the speed sign on the same row.
+    constexpr auto wide = "WWWWWWWWWWWWWWW";
+    gathered.gather({wide});
     OA_CHECK(runtime_calls::take_room_chat(game));
-    std::string whole;
-    for (const auto& line : shown())
-        whole += line;
-    OA_CHECK(whole == "WWWWWWWWWWWWWWW");
+    const auto clipped = shown();
+    OA_CHECK(
+        clipped.size() == 1 && std::string_view(wide).starts_with(clipped.front()) &&
+        clipped.front() != wide
+    );
+    press_lamp();
+    OA_CHECK(shown().empty());
+    gathered.gather({"Kirenna"});
+    (void)runtime_calls::take_room_chat(game);
+    OA_CHECK(shown().empty());
+    press_lamp();
+    OA_CHECK(shown() == Names{"Kirenna"});
     gathered.gather({});
     OA_CHECK(runtime_calls::take_room_chat(game) && shown().empty());
     // A change of the panel in the same room keeps an unsent draft.
@@ -2708,8 +2738,7 @@ void map_box_and_war_room_match(const fs::path& folder) {
     game.cinema.input.push_back({Kind::key, 0, 0, menu_keys::escape});
     OA_CHECK(hooks.receive_input(hooks.context));
 
-    // The service the original's War Room needs is gone, so there is no picture of its room to
-    // compare. This digest is of our own picture, which was looked at, and holds it as it is.
+    // Our room without a connected gathering. The next check attaches one.
     constexpr uint64_t own_war_room = 0x5889eebf3c43994b;
     game.lan = std::make_unique<LanRoom>(true, log);
     seat_players(*game.lan, true, 3, " adamantine gate");
@@ -2719,11 +2748,12 @@ void map_box_and_war_room_match(const fs::path& folder) {
     OA_CHECK(game.oa_screens->screen_id() == "bybattlemenumulti");
     game.cinema.input.push_back({Kind::move, 300, 408});
     OA_CHECK(hooks.receive_input(hooks.context));
-    // The installed layout's lamp for the talk of the area outside does nothing here.
-    OA_CHECK(std::ranges::none_of(game.panel_root.children, [](const auto& control) {
-        return control.name.text == "PrivateChat";
-    }));
     part_matches(game, "The War Room's room", {0, 0, 640, 448}, own_war_room);
+    game.cinema.input.push_back({Kind::move, 480, 72});
+    OA_CHECK(hooks.receive_input(hooks.context));
+    OA_CHECK(game.menu->help_text() == "Monarch Expendable");
+    const auto* talk = oa::kingdoms::ui::gui::panel::find(game.panel_root, "UserChat");
+    OA_CHECK(talk && talk->rows_at_bottom);
     people_gather_in_the_room(game);
 }
 

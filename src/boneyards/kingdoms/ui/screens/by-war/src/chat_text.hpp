@@ -25,6 +25,9 @@ enum class LineStyle : int32_t {
 /// Marks a whisper's text for its target.
 inline constexpr const char* kWhisperMark = "<Eg95> ";
 
+/// Marks a line sent from a battle room to a gathering.
+inline constexpr std::string_view kIntelMark = "<Eg91>";
+
 /// One line as it is shown.
 struct ChatLine {
     std::string text{};

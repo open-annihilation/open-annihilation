@@ -387,11 +387,12 @@ void prepare_room(Runtime& runtime, const LanRoom& room, const data::defs_sides:
         const auto& name = control.name.text;
         if (same_name(name, room.may_choose_map() ? "ViewMap" : "Map"))
             continue;
-        // The War Room's room can also show the talk of the area its players came from, and
-        // this lamp turns that on. The room has only its players' own talk, so the lamp
-        // would do nothing.
-        if (same_name(name, "PrivateChat"))
-            continue;
+        if (same_name(name, "PrivateChat")) {
+            if (!runtime.online_table.online_dialogue)
+                continue;
+            control.hittable = true;
+            control.state = runtime.public_chat ? face::checked_up : face::unchecked_up;
+        }
         if (same_name(name, "MapName"))
             panel::caption_existing(
                 control, setup::titled_map_name(setup::shown_map_name(room.host_info().map_name))

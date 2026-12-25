@@ -898,6 +898,15 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     if (runtime.in_multiplayer && !runtime.in_room && same_name(choice, "EnterTCPIPAddress") &&
         (!runtime.lan || runtime.lan->stage() < LanStage::waiting))
         return open_panel(runtime, "entertcpipaddress") || changed;
+    if (runtime.room_open() && runtime.war_room_launch_active && same_name(choice, "PrivateChat")) {
+        if (auto* console = war_room_dialogue(runtime.online_table)) {
+            runtime.public_chat = !runtime.public_chat;
+            console->set_public_chat(runtime.public_chat);
+            runtime.people_shown.reset();
+            (void)take_room_chat(runtime);
+        }
+        return true;
+    }
     if (runtime.in_room && same_name(choice, runtime.lan->may_choose_map() ? "Map" : "ViewMap"))
         return open_room_map(runtime) || changed;
     if (covering && !runtime.binding && !runtime.showing_battle && !runtime.story &&

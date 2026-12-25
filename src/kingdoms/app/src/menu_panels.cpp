@@ -202,11 +202,15 @@ struct Panel {
                     child.name = {
                         static_cast<int32_t>(option.rule.size()), std::string(option.rule)
                     };
-                else if (menu::same_name(child.name.text, option.label))
+                else if (menu::same_name(child.name.text, option.label)) {
                     for (auto& line : child.texts)
                         line.text = {
                             static_cast<int32_t>(option.caption.size()), std::string(option.caption)
                         };
+                    // The first label's installed help still describes a custom scenario.
+                    if (option.rule == "MonarchDeath" && !child.texts.empty())
+                        child.help.text = child.texts.front().text;
+                }
             }
         });
     }

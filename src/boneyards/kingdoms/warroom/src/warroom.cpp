@@ -837,6 +837,9 @@ void WarRoomSession::bind_battles() {
     events_.battle_listed = [](void* user, const BattleListing* battle) {
         static_cast<WarRoomSession*>(user)->battles_.on_listed(*battle);
     };
+    events_.intel = [](void* user, const char*, const char* text) {
+        static_cast<WarRoomSession*>(user)->console_.game_message(text);
+    };
     events_.battle_intel = [](void* user, const BattleIntel* intel) {
         static_cast<WarRoomSession*>(user)->battles_.on_intel(*intel);
     };

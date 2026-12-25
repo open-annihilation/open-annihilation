@@ -723,6 +723,10 @@ struct MenuInput::Records {
             action = MenuAction::toggle_ready;
             return;
         }
+        if (room_rules && same_name(name, "PrivateChat")) {
+            choice = name;
+            return;
+        }
         if (room_rules && ui::screens_skirmish::rule_ticked({}, name)) {
             action = MenuAction::room_rule;
             choice = name;
@@ -1120,7 +1124,10 @@ struct MenuInput::Records {
                 adventure && (widget.kind == Kind::button || widget.kind == Kind::scroll_button)
             )
                 made.role = Role::plain_button;
-            else if (widget.hittable && same_name(widget.name.text, "PlayerReady"))
+            else if (
+                widget.hittable && (same_name(widget.name.text, "PlayerReady") ||
+                                    same_name(widget.name.text, "PrivateChat"))
+            )
                 made.role = Role::ready_box;
             else if (
                 widget.hittable && (same_name(widget.name.text, "PlayerTeam") ||

@@ -132,6 +132,18 @@ class FrontDialogue final : public oa::kingdoms::ui::screens_multiplayer::WarRoo
         front().slid(panel, slider, value);
     }
 
+    /// The console under the dialogues owns the gathering throughout a battle.
+    void set_public_chat(bool enabled) override { under_.set_public_chat(enabled); }
+
+    /// Sends a public line from the battle room.
+    void say_in_gathering(std::string_view text) override { under_.say_in_gathering(text); }
+
+    /// Takes the gathering's lines for the battle room.
+    [[nodiscard]] std::vector<oa::kingdoms::ui::screens_multiplayer::DialogueRow>
+    take_gathering_chat() override {
+        return under_.take_gathering_chat();
+    }
+
     /// Returns the lists showing: those of the screens, or the front
     /// dialogue's while the screens show none.
     [[nodiscard]] std::span<const oa::kingdoms::ui::screens_multiplayer::DialogueList>

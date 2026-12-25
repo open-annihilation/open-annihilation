@@ -16,6 +16,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::ui::screens_multiplayer {
 
@@ -223,6 +224,15 @@ class WarRoomDialogue {
         [[maybe_unused]] std::string_view slider,
         [[maybe_unused]] int32_t value
     ) {}
+
+    /// Leaves the gathering for a private battle room or joins it again.
+    virtual void set_public_chat([[maybe_unused]] bool enabled) {}
+
+    /// Sends a battle room line to the gathering.
+    virtual void say_in_gathering([[maybe_unused]] std::string_view text) {}
+
+    /// Takes the gathering's new lines for the battle room, oldest first.
+    [[nodiscard]] virtual std::vector<DialogueRow> take_gathering_chat() { return {}; }
 
     /// Returns the lists of the dialogues showing.
     [[nodiscard]] virtual std::span<const DialogueList> lists() const { return {}; }

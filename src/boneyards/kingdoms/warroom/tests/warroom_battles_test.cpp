@@ -351,6 +351,62 @@ std::set<Pixel> shape(const Run& a, const Run& b, const Box& box) {
     return moved;
 }
 
+/// The lamp joins and leaves the gathering. Its first line stands at the foot of the list.
+void check_public_chat(const std::filesystem::path& folder) {
+    auto steps = on_battles(folder);
+    add(steps, kHost);
+    add(steps, letters("dawn"));
+    add(steps, kOkay, 10);
+    const auto lamp = click(366, 376);
+    const auto away = R"({"kind":"pointer_move","x":300,"y":408})";
+    add(steps, away);
+    const Run alone = battles(folder, steps);
+    OA_CHECK(alone.output.find("Multiplayer screen bybattlemenumulti") != std::string::npos);
+    add(steps, lamp, 8);
+    add(steps, away);
+    const Run together = battles(folder, steps);
+    constexpr Box people{408, 273, 145, 114}, first{67, 345, 220, 17}, above{67, 190, 220, 155};
+    OA_CHECK(!shape(alone, together, {360, 370, 12, 12}).empty());
+    OA_CHECK(!shape(alone, together, people).empty());
+    OA_CHECK(!shape(alone, together, first).empty());
+    OA_CHECK(shape(alone, together, above).empty());
+    add(steps, letters("hello"));
+    add(steps, kEnter, 5);
+    add(steps, lamp, 5);
+    add(steps, away);
+    add(steps, letters("private"));
+    add(steps, kEnter);
+    using Request = oa::boneyards::ReplayRequest;
+    std::vector<Request> requests;
+    steps.push_back({"", [&](WarRoomSession&) {
+                         oa::boneyards::ReplaySent sent{};
+                         for (std::size_t i = 0; oa::boneyards::rover_replay_sent(i, &sent); ++i) {
+                             if (sent.request == Request::say)
+                                 OA_CHECK(std::string_view(sent.text) == "<Eg91>hello");
+                             else if (
+                                 sent.request != Request::enter_room &&
+                                 sent.request != Request::leave_room
+                             )
+                                 continue;
+                             OA_CHECK(sent.area_id == 7 && sent.room_id == 44);
+                             requests.push_back(sent.request);
+                         }
+                     }});
+    const Run left = battles(folder, steps);
+    const std::vector<Request> expected{
+        Request::enter_room,
+        Request::leave_room,
+        Request::enter_room,
+        Request::say,
+        Request::leave_room
+    };
+    OA_CHECK(requests == expected);
+    OA_CHECK(shape(alone, left, {360, 370, 12, 12}).empty());
+    OA_CHECK(shape(alone, left, people).empty());
+    OA_CHECK(!shape(alone, left, {67, 311, 220, 17}).empty());
+    OA_CHECK(shape(alone, left, {67, 190, 220, 121}).empty());
+}
+
 /// The password dialogue draws as many asterisks as letters typed: the marks
 /// the battle in progress draws for a player with that name.
 void check_asterisks(const std::filesystem::path& folder) {
@@ -458,6 +514,14 @@ void check_progress(const std::filesystem::path& folder) {
     }
     // Okay closes it, and nothing is sent.
     add(steps, kOkay);
+    steps.push_back({"", [](WarRoomSession& session) {
+                         bool reported = false;
+                         for (const auto& list : session.dialogue().lists())
+                             if (list.control == "ChatResults")
+                                 for (const auto& row : list.rows)
+                                     reported |= row.text == "<Game: Fog on the northern ridge>";
+                         OA_CHECK(reported);
+                     }});
     const Run closed = battles(folder, steps);
     OA_CHECK(closed.requests == run.requests);
     const auto last = closed.output.rfind("Multiplayer screen ");
@@ -534,6 +598,7 @@ int main(int argc, char** argv) {
         check_disconnect(folder, steps, "bymetaconsole");
         check_join(folder);
         check_host(folder);
+        check_public_chat(folder);
     }
     if (part.empty() || part == "marks")
         check_asterisks(folder);
