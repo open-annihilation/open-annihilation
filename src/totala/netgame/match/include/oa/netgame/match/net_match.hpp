@@ -520,6 +520,15 @@ void net_match_read_building_progress(
     BuildingProgress& progress
 ) noexcept;
 
+/// Gives the match the progress noted while its world was built, so that the loading screen's
+/// bars go on from there.
+///
+/// A later load progress record, or this machine's own next one, replaces it.
+///
+/// @param[in,out] match Match that has begun and is still loading.
+/// @param progress Each player's progress (net_match_read_building_progress).
+void net_match_take_building_progress(NetMatch* match, const BuildingProgress& progress) noexcept;
+
 /// Sends each local and computer player's load progress, the mean of the rows, as 0x2a to all.
 ///
 /// The mean is also stored as the player's own load progress (Player.load_progress).

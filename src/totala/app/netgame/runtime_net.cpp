@@ -1860,6 +1860,7 @@ struct NetworkPlay::NetHost {
             runtime.match_->configure_player_alliances(slot, allies);
         }
         runtime.match_local_player_ = local_slot;
+        nm::net_match_take_building_progress(state.net.get(), state.building_progress);
         nm::net_match_loader_waiting(state.net.get());
         state.local_slot = local_slot;
         state.loading = true;
@@ -5525,8 +5526,24 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
     };
     const auto probes_before_build = joiner_received(oa::netgame::RecordType::probe);
     std::vector<uint8_t> build_progress;
+    // The loading screen's bar of this machine's player, just after the world
+    // is built and before the match has sent or read a record: as full as the rows.
+    const auto own_bar_is_full = [](const NetState& state) {
+        nm::LoadingScreenStatus status{};
+        nm::net_match_loading_screen_status(state.net.get(), &status);
+        const auto& players = state.net->world->game.players;
+        return std::any_of(status.bars, status.bars + status.bar_count, [&](const auto& bar) {
+            return bar.player == &players[state.local_slot] && bar.filled == bar.right;
+        });
+    };
+    // Both battles open in a window larger than the game's own screen.
+    constexpr int kOpeningWidth = 1920;
+    constexpr int kOpeningHeight = 1080;
+    for (Runtime* side : {&runtime_, &joiner})
+        side->lay_out_check_match(kOpeningWidth, kOpeningHeight);
     NetHost::launch(*this, *host.lobby);
     require(net_->active && net_->loading, "host launch");
+    require(own_bar_is_full(*net_), "the host's bar starts again once its world is built");
     wait_until(
         [&] {
             mp::LobbyEvent event{};
@@ -5551,6 +5568,9 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
         mp::lobby_update_ally_matrix(*client.lobby);
     NetHost::launch(joiner_play, *client.lobby);
     require(joiner_play.net_->active && joiner_play.net_->loading, "client launch");
+    require(
+        own_bar_is_full(*joiner_play.net_), "the joiner's bar starts again once its world is built"
+    );
     // The load barrier and the match entry run through the per-frame path.
     wait_until(
         [&] {
@@ -5565,6 +5585,12 @@ int NetworkPlay::run_net_loopback_check(std::size_t ticks) {
             on_screen(joiner, Screen::match),
         "match entry"
     );
+    // A watcher has no start: its view opens on the map's corner.
+    runtime_.check_opening_view();
+    if (!watching)
+        joiner.check_opening_view();
+    for (Runtime* side : {&runtime_, &joiner})
+        side->lay_out_check_match(kCanvasWidth, kCanvasHeight);
     // Joining waits for no match report: each machine's report starts as
     // its match launches.
     require(

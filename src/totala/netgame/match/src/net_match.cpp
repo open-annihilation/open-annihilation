@@ -3239,6 +3239,12 @@ void net_match_read_building_progress(
     );
 }
 
+void net_match_take_building_progress(NetMatch* m, const BuildingProgress& progress) noexcept {
+    for (std::size_t slot = 0; slot < progress.size(); ++slot)
+        if (auto& p = m->world->game.players[slot]; slot_active(p))
+            load_progress(p) = progress[slot];
+}
+
 void net_match_loader_waiting(NetMatch* m) noexcept {
     auto& game = m->world->game;
     game.load_flags = static_cast<uint16_t>(game.load_flags | load_flag_barrier);

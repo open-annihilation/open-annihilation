@@ -774,6 +774,11 @@ names, these run the game headless:
   again, so a mutator that rewrites or adds a unit is in the match. It
   creates no battle-room list. A run that chooses none syncs the installed
   unit table.
+  Both battles open laid out for a 1920x1080 window: once its world is
+  built, each machine's own bar on the loading screen is still full, and
+  each view opens with the player's commander in the middle, or as near it
+  as the map's edge allows. A watcher has no commander, so its view is not
+  checked.
   On the way the host's player turns its commander's build page, which
   stays on the host: the joiner's copy of the commander keeps its page and
   the worlds still agree. Then it gives every unit it has through

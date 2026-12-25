@@ -849,6 +849,21 @@ class Runtime final : public menu::Host,
     /// saved game keeps the view it was saved with and does not ask.
     void center_opening_view() noexcept { opening_view_waits_ = true; }
 
+    /// Checks a new match's opening view against the battlefield laid out: the
+    /// place the local player starts at is in its middle, or as near it as a
+    /// view that shows nothing past the map lets it be.
+    ///
+    /// Throws std::runtime_error naming both views.
+    void check_opening_view();
+
+    /// Lays the match out for a canvas of a size, in place of the window's, for a check.
+    ///
+    /// @param width canvas width in pixels
+    /// @param height canvas height in pixels
+    void lay_out_check_match(int width, int height) {
+        match_layout_ = lay_out_match(width, height);
+    }
+
     /// Publishes the recorded match's start list for a replay seat
     /// (runtime_campaign.cpp).
     ///
@@ -2533,13 +2548,6 @@ class Runtime final : public menu::Host,
     ///
     /// @param context label of the check, printed with a failure
     void check_opening_selection(std::string_view context);
-
-    /// Checks a new match's opening view against the battlefield laid out: the
-    /// place the local player starts at is in its middle, or as near it as a
-    /// view that shows nothing past the map lets it be.
-    ///
-    /// Throws std::runtime_error naming both views.
-    void check_opening_view();
 
     /// Checks a mission's briefing as it opens: the button its GUI file names
     /// has the keyboard focus, and the space behind the wind and gravity lines

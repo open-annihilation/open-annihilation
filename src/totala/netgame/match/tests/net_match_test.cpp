@@ -907,6 +907,13 @@ void loading_screen_progress() {
         CHECK(progress(receiver_world, 0) == 0 && kept != 0);
         net_match_read_building_progress(&receiver_connection, receiver_world->game, own, building);
         CHECK(receiver_connection.ahead.kept.size() == kept);
+        // The match's own bars go on from there, before it has read a record.
+        net_match_take_building_progress(receiver.get(), building);
+        LoadingScreenStatus begun{};
+        net_match_loading_screen_status(receiver.get(), &begun);
+        CHECK(begun.bars[0].filled == 11 + 119 && begun.bars[2].filled == 321 + 30);
+        for (int slot = 0; slot < 4; ++slot)
+            progress(receiver_world, slot) = 0;
         receiver_connection.in_session = false;
     }
 
