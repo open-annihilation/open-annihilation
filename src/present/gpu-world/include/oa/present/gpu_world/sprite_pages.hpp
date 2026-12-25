@@ -365,6 +365,18 @@ class SpritePages {
     /// @return true when find would answer ok
     [[nodiscard]] bool holds(uint64_t frame_id, DrawMode mode, ColourSet set = 0) const noexcept;
 
+    /// Returns a held frame in a mode as find does, without counting a use:
+    /// the frame is neither held for the frame being drawn nor moved in the
+    /// eviction order, and nothing of the pages changes, so that several
+    /// threads may look at once while none changes the pages.
+    ///
+    /// @param frame_id the caller's number for the frame
+    /// @param mode how the frame is drawn
+    /// @param set the colour set it was decoded through
+    /// @return the record find would answer, or not_held
+    [[nodiscard]] FrameResult
+    peek(uint64_t frame_id, DrawMode mode, ColourSet set = 0) const noexcept;
+
     /// Drops every frame decoded through one colour set.
     ///
     /// @param set the colour set

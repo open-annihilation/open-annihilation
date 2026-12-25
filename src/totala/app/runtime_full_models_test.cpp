@@ -1284,8 +1284,10 @@ struct Card {
         set_colours(stage, scene, scene.gamma);
         if (prepare_images)
             stage.prepare_body_images(inputs, view, executor);
-        if (pool != nullptr)
+        if (pool != nullptr) {
             stage.prepare_draws(inputs, view, executor, pool);
+            stage.emit_ahead(inputs, view, executor, pool);
+        }
         // The draws before the list's ground pass, the shadows, then the
         // rest, as the Full tier emits them.
         const std::span<const WorldDraw> draws(scene.list.draws);
@@ -1295,6 +1297,7 @@ struct Card {
         stage.emit_shadows(inputs, view, executor, frame);
         for (const auto& entry : draws.subspan(ground_pass))
             stage.emit_draw(inputs, view, entry, executor, frame);
+        stage.drop_emitted_ahead();
         OA_CHECK(stage.upload(executor));
         OA_CHECK(card::check_frame(frame).empty());
         const bool executed = executor.execute(frame, canvas.target);
@@ -2595,12 +2598,15 @@ bool same_frames(const card::CardFrame& a, const card::CardFrame& b) {
 }
 
 // A list of model draws gathered on drawing threads ahead of the emission
-// (ModelStage::prepare_draws) emits the frame the list emits without them,
+// (ModelStage::prepare_draws), and emitted there ahead of their places
+// (ModelStage::emit_ahead), emits the frame the list emits without them,
 // bit for bit: units with a depth plane, whose polygons are ordered and cut,
 // repeated shapes, nanoframes, polygons that clear and plain squares, each
-// planned several times over, once with the threads and once without, and
-// again in a later frame with the orders the first kept; and a list too
-// short to gather emits as before.
+// planned several times over, once with the threads and once without; the
+// first frame's draws, whose textures are not yet on the pages, are emitted
+// at their places; a later frame's, with the frames and orders the first
+// kept, are emitted ahead and taken; and a list too short to gather emits
+// as before.
 void test_prepared_draws() {
     Scene scene;
     constexpr uint16_t unit_count = 15;
@@ -2640,7 +2646,9 @@ void test_prepared_draws() {
         OA_CHECK(serial.stage.counts().cleared_regions == threaded.stage.counts().cleared_regions);
         OA_CHECK(serial.stage.error().empty() && threaded.stage.error().empty());
         OA_CHECK(!serial.frame.indices.empty());
+        OA_CHECK(serial.stage.counts().emitted_ahead == 0);
     }
+    OA_CHECK(threaded.stage.counts().emitted_ahead > 0);
 }
 
 // Units with a depth plane whose polygons no order shows: a panel through a

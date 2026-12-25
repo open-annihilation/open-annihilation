@@ -590,6 +590,9 @@ struct ModelStageCounts {
     /// a multiplier, as before the rows were read, because a row's frame
     /// found no room on the pages or a row was not one of the table's.
     uint64_t shade_fallbacks{};
+    /// Model draws emitted on the drawing threads ahead of their place in
+    /// the list and taken there (emit_ahead).
+    uint64_t emitted_ahead{};
 };
 
 /// The model stage: the meshes, the texture pages and the shadow target
@@ -682,6 +685,36 @@ class ModelStage {
         card::Executor& executor,
         oa::platform::job_pool::Pool* pool
     );
+
+    /// Emits the list's model draws on the drawing threads ahead of their
+    /// places in the list, each into batches of its own, which emit_draw
+    /// then takes at each draw's place, so that the frame's batches are the
+    /// same with it and without. A draw is emitted ahead only once
+    /// prepare_draws has gathered it and only from what the stage already
+    /// holds: its textures numbered and on pages the card holds, its mesh
+    /// built. A draw that needs anything new, one that casts the game's
+    /// shadow with its draw, a layered draw, a frame of distance bodies or
+    /// of shared solid materials, a photo tile and a draw whose vertices'
+    /// heights are wanted are emitted at their places as before; so is a
+    /// draw whose frames another draw before it moved, and every draw past
+    /// the frame's budget for texture strips. Call it after prepare_draws,
+    /// with the inputs and view the frame's emit_draw calls take, and
+    /// drop_emitted_ahead once the frame's draws are emitted.
+    ///
+    /// @param inputs the frame's inputs, as emit_draw takes them
+    /// @param view the view emit_draw takes
+    /// @param executor the executor
+    /// @param pool the drawing threads; null, or one thread, emits nothing ahead
+    void emit_ahead(
+        const ModelFrameInputs& inputs,
+        const SceneView& view,
+        card::Executor& executor,
+        oa::platform::job_pool::Pool* pool
+    );
+
+    /// Forgets the draws emit_ahead emitted that emit_draw did not take, so
+    /// that no later call takes them.
+    void drop_emitted_ahead() noexcept;
 
     /// Emits the frame's shadows: every drawn unit's and 3D feature's
     /// silhouette and every projectile's shadow sprite into the shadow
@@ -797,6 +830,24 @@ class ModelStage {
     [[nodiscard]] bool shadows_through_target() const noexcept { return shadows_through_target_; }
 
   private:
+
+    /// Takes a draw emit_ahead emitted into the frame at its place, when
+    /// every frame it read is still where it was and its batches keep the
+    /// frame within the budget for texture strips: its batches, the frames
+    /// it found counted as used in the order it found them, the orders its
+    /// gathering found and its counts.
+    ///
+    /// @param inputs the frame's inputs
+    /// @param entry the draw
+    /// @param executor the executor
+    /// @param[in,out] frame the command list the batches are appended to
+    /// @return false where the draw is to be emitted here
+    [[nodiscard]] bool take_emitted_ahead(
+        const ModelFrameInputs& inputs,
+        const WorldDraw& entry,
+        card::Executor& executor,
+        card::CardFrame& frame
+    );
 
     std::unique_ptr<Impl> impl_;
     oa::present::gpu_world::SpritePages pages_;

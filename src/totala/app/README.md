@@ -3054,6 +3054,17 @@ prompts, Settings › Updates and the headers name one state with one size.
   carries others, one that floats, and every unit of a frame that keeps
   its vertices' heights for Naval reflections or has the distance bodies on
   gather as they are emitted;
+  the draws so gathered are then emitted on the drawing threads too, each
+  into batches of its own, from what the stage already holds alone
+  (`emit_ahead`): a draw that would number or read a texture for the first
+  time, place a frame on the pages, make a page, build a mesh or cast the
+  game's shadow is emitted at its place instead. At its place a draw
+  emitted ahead is taken when every frame it found is still where it
+  was and its batches keep the frame within the strip budget: the frames
+  are counted as used in the order it found them, its batches joined to
+  the frame as its own emission would have joined them
+  (`take_emitted_ahead`), so the frame is again the same on any number of
+  threads;
   texture frames go on
   sprite pages on first sight in two variants, the image key transparent
   as in a cached image or a colour as in a flat draw; shadows go into a

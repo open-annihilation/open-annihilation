@@ -2020,6 +2020,41 @@ struct PreparedModelDraw {
     KeptPlaneOrder order{};
 };
 
+/// Thrown where a draw emitted ahead on a drawing thread (ModelStage::emit_ahead)
+/// meets something only the stage's own emission may change: a frame not
+/// yet on the pages, a page the card does not hold yet, a texture not yet
+/// numbered or read, a mesh not yet built, a target or a shadow the stage
+/// keeps. The draw is then emitted at its place in the list's order.
+struct EmittedAheadRefused {};
+
+/// A frame a draw emitted ahead found on the pages without counting a use,
+/// which its place in the list's order finds again, counting it, before it
+/// takes the draw's batches.
+struct FoundFrameUse {
+    uint8_t set{}; ///< 0 the pages, 1 the bright pages, 2 the shade rows' pages
+    uint64_t frame_id{};
+    uint8_t colour_set{};
+    gw::FrameRecord record{};  ///< where the frame was
+    card::PageHandle handle{}; ///< the card's page the draw read it from
+    uint32_t page_size{};      ///< that page's side
+};
+
+/// One model draw emitted on a drawing thread ahead of its place in the
+/// list (ModelStage::emit_ahead): its batches in a frame of their own, the
+/// vertices and indices counted from 0, which emit_draw takes at the draw's
+/// place when every frame the draw read is still where it was.
+struct EmittedAhead {
+    uint64_t pass{};           ///< ModelStage::Impl::ahead_pass it was emitted in
+    const MeshDraw* draw{};    ///< the draw
+    bool ready{};              ///< the thread emitted it whole
+    card::CardFrame batches{}; ///< what it emitted
+    ModelStageCounts counts{}; ///< what it counted
+    BodyLodCounts body_counts{};
+    std::vector<FoundFrameUse> found; ///< the frames it found, in the order it found them
+    /// The gathering it took (take_prepared), whose orders its place keeps.
+    PreparedModelDraw* prepared{};
+};
+
 /// What the models of one colour set are drawn in.
 struct StageColours {
     Palette palette{};
@@ -2201,8 +2236,18 @@ struct ModelStage::Impl {
     /// The orders prepare_draws's threads found for shapes the kept orders
     /// lacked.
     FoundPlaneOrders found_plane_orders;
-    /// Each drawing thread's scratch for prepare_draws.
+    /// Each drawing thread's scratch for prepare_draws and emit_ahead.
     std::vector<ModelDrawScratch> thread_scratch;
+    /// Each drawing thread's emission buffers for emit_ahead.
+    std::vector<ModelEmissionBuffers> thread_emission;
+    /// The draws emit_ahead emitted, by their place in the list's models.
+    std::vector<EmittedAhead> emitted_ahead;
+    /// The places in the list's draws of the draws emit_ahead emits.
+    std::vector<uint32_t> ahead_jobs;
+    /// Counts emit_ahead's passes; a draw emitted in another is not taken.
+    uint64_t ahead_pass{};
+    /// emit_ahead's draws may be taken: from emit_ahead to drop_emitted_ahead.
+    bool ahead_open{};
     /// The places in the list's models of the draws prepare_draws gathers.
     std::vector<uint32_t> prepared_jobs;
     std::vector<FixedVector3> points;
@@ -2330,6 +2375,26 @@ void free_pages(card::Executor& executor, std::vector<PageSlot>& slots) noexcept
 
 /// The emission of one frame: the inputs, the view and the frame the
 /// batches go to, with the stage's state.
+/// Keeps the orders a draw's gathering found (PreparedModelDraw::found and
+/// order_found) for later draws and frames, unless another draw's did.
+///
+/// @param[in,out] impl the stage
+/// @param[in,out] prepared the gathering its draw took
+void keep_orders(ModelStage::Impl& impl, PreparedModelDraw& prepared) {
+    if (prepared.found != nullptr) {
+        FoundPlaneOrder& found = *prepared.found;
+        if (!found.kept) {
+            impl.kept_plane_orders.adopt(found.digest, found.shape, found.order);
+            found.kept = true;
+        }
+        prepared.found = nullptr;
+    }
+    if (prepared.order_found) {
+        impl.kept_plane_orders.adopt(prepared.order_digest, prepared.order_shape, prepared.order);
+        prepared.order_found = false;
+    }
+}
+
 class Emitter {
   public:
 
@@ -2344,9 +2409,13 @@ class Emitter {
         card::Executor& executor,
         card::CardFrame& frame,
         PreparedModelDraw* prepared = nullptr,
-        ModelDrawScratch* scratch = nullptr
+        ModelDrawScratch* scratch = nullptr,
+        ModelEmissionBuffers* emission = nullptr,
+        EmittedAhead* ahead = nullptr
     )
         : impl_(impl), s_(scratch != nullptr ? *scratch : impl.scratch), prepared_(prepared),
+          ahead_(ahead), emission_(emission != nullptr ? *emission : impl.emission),
+          body_lod_counts_(ahead != nullptr ? ahead->body_counts : impl.body_lod_counts),
           pages_(pages), bright_pages_(bright_pages), counts_(counts), error_(error), in_(inputs),
           view_(view), executor_(executor), frame_(frame), scale_(pixels_per_map_pixel(view)),
           whole_scale_(std::floor(scale_) == scale_),
@@ -2356,7 +2425,7 @@ class Emitter {
         // A drawing thread's emitter gathers one draw into its own scratch
         // and leaves the stage's own state alone.
         if (prepared_ == nullptr)
-            impl_.emission.clear();
+            emission_.clear();
         // A photo tile projects in the whole photo's map pixels, then
         // subtracts the tile's draw origin. A frame leaves both at zero.
         whole_photo_tile_ = view.strip_anchor_x != 0.0F || view.strip_anchor_y != 0.0F ||
@@ -2405,9 +2474,9 @@ class Emitter {
 
     /// Keeps ordinary draw buffers and releases an unusually large draw's storage.
     ~Emitter() {
-        if (prepared_ != nullptr)
+        if (prepared_ != nullptr || ahead_ != nullptr)
             return;
-        impl_.emission.trim();
+        emission_.trim();
         impl_.kept_plane_orders.trim_scratch();
     }
 
@@ -2503,6 +2572,24 @@ class Emitter {
         uint64_t frame_id,
         uint8_t colour_set,
         const oa::formats::gaf::RenderedFrame& rendered,
+        PlacedFrame& out
+    );
+    /// Gives the page and rectangle of a frame the pages already hold on a
+    /// page the card holds, for a draw emitted ahead, without counting a
+    /// use; the draw's place finds it again (FoundFrameUse). Refuses the
+    /// draw (EmittedAheadRefused) where either is not so.
+    ///
+    /// @param pages the pages
+    /// @param slots their slots on the card
+    /// @param frame_id the frame's number
+    /// @param colour_set the colour set it is decoded through
+    /// @param[out] out the frame's page and rectangle
+    /// @return true
+    [[nodiscard]] bool found_ahead(
+        gw::SpritePages& pages,
+        const std::vector<PageSlot>& slots,
+        uint64_t frame_id,
+        uint8_t colour_set,
         PlacedFrame& out
     );
     /// Gives the page and rectangle of a frame the pages hold.
@@ -2928,6 +3015,23 @@ class Emitter {
     ModelDrawScratch& s_;
     /// The draw a drawing thread gathers for; null on the stage's own emitter.
     PreparedModelDraw* prepared_{};
+    /// The draw a drawing thread emits ahead (ModelStage::emit_ahead); null
+    /// on the stage's own emitter.
+    EmittedAhead* ahead_{};
+    /// The buffers the draw's batches are made in: the stage's own, or a
+    /// drawing thread's.
+    ModelEmissionBuffers& emission_;
+    /// The body counts the draw's geometry adds to: the stage's own, or
+    /// those of the draw emitted ahead.
+    BodyLodCounts& body_lod_counts_;
+
+    /// Hands the draw back to its place in the list's order, where the
+    /// stage's own emission may change what a drawing thread may not.
+    void refuse_ahead() const {
+        if (ahead_ != nullptr)
+            throw EmittedAheadRefused{};
+    }
+
     gw::SpritePages& pages_;
     gw::SpritePages& bright_pages_;
     ModelStageCounts& counts_;
@@ -3001,41 +3105,42 @@ class Emitter {
     /// page where its brightest corner is a bright row.
     bool shade_fallback_{};
     bool fallback_bright_{};
-    std::vector<card::Vertex>& vertices_{impl_.emission.vertices};
-    std::vector<float>& vertex_shades_{impl_.emission.vertex_shades};
-    std::vector<ShadedVertex>& shaded_vertices_{impl_.emission.shaded_vertices};
-    std::vector<card::Index>& shaded_indices_{impl_.emission.shaded_indices};
-    std::vector<card::Index>& indices_{impl_.emission.indices};
-    std::vector<card::Vertex>& wet_vertices_{impl_.emission.wet_vertices};
-    std::vector<card::Index>& wet_indices_{impl_.emission.wet_indices};
+    std::vector<card::Vertex>& vertices_{emission_.vertices};
+    std::vector<float>& vertex_shades_{emission_.vertex_shades};
+    std::vector<ShadedVertex>& shaded_vertices_{emission_.shaded_vertices};
+    std::vector<card::Index>& shaded_indices_{emission_.shaded_indices};
+    std::vector<card::Index>& indices_{emission_.indices};
+    std::vector<card::Vertex>& wet_vertices_{emission_.wet_vertices};
+    std::vector<card::Index>& wet_indices_{emission_.wet_indices};
     /// A textured quad's strips, built beside its corners and triangles.
-    std::vector<card::Vertex>& strip_vertices_{impl_.emission.strip_vertices};
-    std::vector<float>& strip_shades_{impl_.emission.strip_shades};
-    std::vector<card::Index>& strip_indices_{impl_.emission.strip_indices};
+    std::vector<card::Vertex>& strip_vertices_{emission_.strip_vertices};
+    std::vector<float>& strip_shades_{emission_.strip_shades};
+    std::vector<card::Index>& strip_indices_{emission_.strip_indices};
     /// A polygon's shade bands before they are drawn, page by page.
-    std::vector<card::Vertex>& band_corners_{impl_.emission.band_corners};
-    std::vector<BandSpan>& band_spans_{impl_.emission.band_spans};
-    std::vector<uint64_t>& band_shared_{impl_.emission.band_shared};
-    std::vector<ShadedVertex>& band_scratch_{impl_.emission.band_scratch};
+    std::vector<card::Vertex>& band_corners_{emission_.band_corners};
+    std::vector<BandSpan>& band_spans_{emission_.band_spans};
+    std::vector<uint64_t>& band_shared_{emission_.band_shared};
+    std::vector<ShadedVertex>& band_scratch_{emission_.band_scratch};
     /// A polygon's triangles with its holes left out, and the scratch the
     /// cutting works in (leave_out_holes).
-    std::vector<card::Vertex>& hole_vertices_{impl_.emission.hole_vertices};
-    std::vector<card::Index>& hole_indices_{impl_.emission.hole_indices};
-    std::vector<card::Vertex>& hole_points_{impl_.emission.hole_points};
-    std::vector<uint32_t>& hole_ends_{impl_.emission.hole_ends};
-    std::vector<card::Vertex>& hole_next_points_{impl_.emission.hole_next_points};
-    std::vector<uint32_t>& hole_next_ends_{impl_.emission.hole_next_ends};
-    std::vector<card::Vertex>& hole_rest_{impl_.emission.hole_rest};
-    std::vector<card::Vertex>& hole_inner_{impl_.emission.hole_inner};
-    std::vector<double>& hole_sides_{impl_.emission.hole_sides};
-    std::vector<HoleEdge>& hole_edges_{impl_.emission.hole_edges};
-    std::vector<HoleBox>& hole_boxes_{impl_.emission.hole_boxes};
+    std::vector<card::Vertex>& hole_vertices_{emission_.hole_vertices};
+    std::vector<card::Index>& hole_indices_{emission_.hole_indices};
+    std::vector<card::Vertex>& hole_points_{emission_.hole_points};
+    std::vector<uint32_t>& hole_ends_{emission_.hole_ends};
+    std::vector<card::Vertex>& hole_next_points_{emission_.hole_next_points};
+    std::vector<uint32_t>& hole_next_ends_{emission_.hole_next_ends};
+    std::vector<card::Vertex>& hole_rest_{emission_.hole_rest};
+    std::vector<card::Vertex>& hole_inner_{emission_.hole_inner};
+    std::vector<double>& hole_sides_{emission_.hole_sides};
+    std::vector<HoleEdge>& hole_edges_{emission_.hole_edges};
+    std::vector<HoleBox>& hole_boxes_{emission_.hole_boxes};
 };
 
 uint64_t Emitter::frame_number(const TextureName& name) {
     const auto found = impl_.numbers.find(name);
     if (found != impl_.numbers.end())
         return found->second;
+    refuse_ahead();
     const uint64_t number = impl_.next_number++;
     impl_.numbers.emplace(name, number);
     return number;
@@ -3049,6 +3154,8 @@ bool Emitter::place_frame(
     const oa::formats::gaf::RenderedFrame& rendered,
     PlacedFrame& out
 ) {
+    if (ahead_ != nullptr)
+        return found_ahead(pages, slots, frame_id, colour_set, out);
     gw::FrameResult result = pages.find(frame_id, gw::DrawMode::opaque, colour_set);
     if (result.status == gw::FrameStatus::not_held) {
         result = pages.frame(frame_id, gw::DrawMode::opaque, rendered, colour_set);
@@ -3056,6 +3163,29 @@ bool Emitter::place_frame(
             ++counts_.frames_placed;
     }
     return placed_frame(pages, slots, result, out);
+}
+
+bool Emitter::found_ahead(
+    gw::SpritePages& pages,
+    const std::vector<PageSlot>& slots,
+    uint64_t frame_id,
+    uint8_t colour_set,
+    PlacedFrame& out
+) {
+    const gw::FrameResult result = pages.peek(frame_id, gw::DrawMode::opaque, colour_set);
+    if (result.status != gw::FrameStatus::ok)
+        throw EmittedAheadRefused{};
+    const auto all = pages.pages();
+    const uint32_t page = result.record.page;
+    if (page >= all.size() || page >= slots.size() || slots[page].handle == card::PageHandle{} ||
+        slots[page].size != all[page].size || !executor_.page_alive(slots[page].handle))
+        throw EmittedAheadRefused{};
+    out = {slots[page].handle, slots[page].size, result.record.rect};
+    const uint8_t set = &pages == &pages_ ? 0 : &pages == &bright_pages_ ? 1 : 2;
+    ahead_->found.push_back(
+        {set, frame_id, colour_set, result.record, slots[page].handle, slots[page].size}
+    );
+    return true;
 }
 
 bool Emitter::placed_frame(
@@ -3085,6 +3215,7 @@ bool Emitter::place_texture(const Polygon& polygon, bool bright, PlacedFrame& ou
                 return false;
             const uint64_t under = frame_number({&colours, every_texel}) * variants + blue_variants;
             if (!pages.holds(under, gw::DrawMode::opaque, polygon.colour_set)) {
+                refuse_ahead();
                 const StageColours& set = impl_.colours_of(polygon.colour_set);
                 index_colours(colours, set.palette, in_.policy, impl_.rendered);
                 recolour_texture(polygon, set, impl_.rendered);
@@ -3099,6 +3230,10 @@ bool Emitter::place_texture(const Polygon& polygon, bool bright, PlacedFrame& ou
             );
         }
         const uint64_t frame_id = frame_number({&colours, every_texel}) * variants;
+        if (ahead_ != nullptr)
+            return found_ahead(
+                pages, bright ? impl_.bright_slots : impl_.slots, frame_id, polygon.colour_set, out
+            );
         gw::FrameResult result = pages.find(frame_id, gw::DrawMode::opaque, polygon.colour_set);
         if (result.status == gw::FrameStatus::not_held) {
             result = pages.colour_frame(
@@ -3115,6 +3250,7 @@ bool Emitter::place_texture(const Polygon& polygon, bool bright, PlacedFrame& ou
     const uint64_t frame_id =
         frame_number({&picture, polygon.texel_key}) * variants + look_variant(polygon);
     if (!pages.holds(frame_id, gw::DrawMode::opaque, polygon.colour_set)) {
+        refuse_ahead();
         render_texture(picture, polygon.texel_key, impl_.rendered);
         recolour_texture(polygon, impl_.colours_of(polygon.colour_set), impl_.rendered);
     }
@@ -3135,6 +3271,7 @@ bool Emitter::place_shaded_texture(const Polygon& polygon, uint8_t row, PlacedFr
                               (polygon.recolour == Recolour::solid ? 0 : first_shade_variant + row);
     auto& pages = impl_.shade_pages;
     if (!pages.holds(frame_id, gw::DrawMode::opaque, polygon.colour_set)) {
+        refuse_ahead();
         render_texture(picture, polygon.texel_key, impl_.rendered);
         const StageColours& colours = impl_.colours_of(polygon.colour_set);
         const auto offset = static_cast<size_t>(row) * OA_PALETTE_COLORS;
@@ -3231,6 +3368,7 @@ bool Emitter::place_body_white(PlacedFrame& out) {
         out = body_white_;
         return out.page != card::PageHandle{};
     }
+    refuse_ahead();
     body_white_checked_ = true;
     auto& pages = page_set(body_page_->set);
     auto& slots = slot_set(body_page_->set);
@@ -3248,6 +3386,7 @@ bool Emitter::place_body_white(PlacedFrame& out) {
 bool Emitter::ensure_solid_page() {
     if (impl_.solid_page != card::PageHandle{} && executor_.page_alive(impl_.solid_page))
         return true;
+    refuse_ahead();
     impl_.solid_page = executor_.create_page({solid_page_edge, solid_page_edge, 1});
     if (impl_.solid_page == card::PageHandle{}) {
         error_ = "model stage: cannot make the solid page: " + executor_.error();
@@ -3270,6 +3409,12 @@ const gw::ModelMesh* Emitter::mesh_of(const MeshDraw& drawn) {
     if (drawn.model == nullptr)
         return nullptr;
     const Model& source = *drawn.model->model;
+    if (ahead_ != nullptr) {
+        const auto known = impl_.meshes.find(&source);
+        if (known == impl_.meshes.end() || known->second.owner.lock().get() != &source)
+            throw EmittedAheadRefused{};
+        return known->second.refused ? nullptr : &known->second.mesh;
+    }
     MeshEntry& entry = impl_.meshes[&source];
     const auto held = entry.owner.lock();
     if (held == nullptr || held.get() != &source) {
@@ -3560,6 +3705,7 @@ const gw::ModelMesh& Emitter::body_mesh(const MeshDraw& drawn, const gw::ModelMe
     if (!impl_.body_lod_enabled || !stands_for_body(in_, drawn) || !std::isfinite(view_.zoom) ||
         !(view_.zoom > 0))
         return mesh;
+    refuse_ahead();
     if (impl_.body_choices.empty())
         impl_.body_choices.resize(body_choice_count);
     auto& choice = impl_.body_choices[drawn.id];
@@ -3685,6 +3831,7 @@ void Emitter::prepare_body_images() {
 }
 
 bool Emitter::body_image_page(uint32_t index) {
+    refuse_ahead();
     const auto pages = impl_.body_images.pages();
     if (index >= pages.size() || pages[index].size == 0)
         return false;
@@ -3720,6 +3867,7 @@ bool Emitter::body_image(const MeshDraw& drawn, const Canvas& surface) try {
     if (!impl_.body_lod_enabled || impl_.body_choices.empty() || !drawn.image.current ||
         !(scale_ > 0) || !std::isfinite(scale_))
         return false;
+    refuse_ahead();
     const auto* batch = impl_.body_image_batch && impl_.body_image_batch->frame == impl_.body_frame
                             ? &*impl_.body_image_batch
                             : nullptr;
@@ -3891,7 +4039,7 @@ bool Emitter::body_image(const MeshDraw& drawn, const Canvas& surface) try {
     reserve(frame_.indices, indices.size(), card::most_frame_indices);
     reserve(frame_.batches, 1, card::most_frame_batches);
     impl_.body_image_records.at(drawn.id).used_frame = impl_.body_frame;
-    const BodyEmission emission{impl_.body_lod_counts, frame_, frame_.indices.size(), true, false};
+    const BodyEmission emission{body_lod_counts_, frame_, frame_.indices.size(), true, false};
     append(
         surface,
         impl_.body_image_slots[placed.record.page].handle,
@@ -4750,6 +4898,12 @@ void Emitter::append_batch(
 bool Emitter::has_keyed_texels(const FacePicture& picture, int16_t key) {
     if (key == every_texel)
         return false;
+    if (ahead_ != nullptr) {
+        const auto known = impl_.keyed_texels.find(TextureName{&picture, key});
+        if (known == impl_.keyed_texels.end())
+            throw EmittedAheadRefused{};
+        return known->second;
+    }
     const auto [found, added] = impl_.keyed_texels.try_emplace(TextureName{&picture, key}, false);
     if (added && picture.indices != nullptr) {
         const uint8_t* pixels = picture.indices;
@@ -5471,7 +5625,7 @@ void Emitter::append_body(const Canvas& surface, const Polygon& polygon, card::P
     // The picture in its own colours, then what its light adds to them, which
     // stops at white. The bright page would not do: it holds the picture
     // doubled and stopped at white already, so that halving greys it.
-    auto& light = impl_.emission.light;
+    auto& light = emission_.light;
     light.clear();
     for (const card::Vertex& vertex : vertices_)
         light.push_back(vertex.colour.red);
@@ -5860,7 +6014,7 @@ void Emitter::emit_texture_rows(
     }
     if (top >= bottom)
         return;
-    auto& rows = impl_.emission.texture_rows;
+    auto& rows = emission_.texture_rows;
     rows.assign(static_cast<size_t>(bottom) - static_cast<size_t>(top), {});
 
     const PictureWalk walk{polygon.own_coordinates};
@@ -5929,7 +6083,7 @@ void Emitter::emit_texture_rows(
         }
         // The runs of the row's pixels no nearer face shows over.
         const auto stride = static_cast<size_t>(bounds.max_x - bounds.min_x);
-        const uint8_t* const covered = impl_.emission.nearer_shows.data() + at * stride +
+        const uint8_t* const covered = emission_.nearer_shows.data() + at * stride +
                                        static_cast<size_t>(row.left - bounds.min_x);
         for (int32_t begin = 0; begin < width;) {
             const int32_t end =
@@ -5969,9 +6123,9 @@ void Emitter::mark_nearer_rows(
     const Polygon& polygon, int32_t top, const oa::present::drawing::PolygonBounds& bounds
 ) {
     namespace drawing = oa::present::drawing;
-    const std::span<const drawing::PolygonSpanRow> rows(impl_.emission.texture_rows);
+    const std::span<const drawing::PolygonSpanRow> rows(emission_.texture_rows);
     const auto stride = static_cast<size_t>(bounds.max_x - bounds.min_x);
-    auto& shows = impl_.emission.nearer_shows;
+    auto& shows = emission_.nearer_shows;
     shows.assign(rows.size() * stride, 0);
     const int32_t bottom = top + static_cast<int32_t>(rows.size());
     // The depth of a row's pixels, stepped as its face's texels are.
@@ -5999,7 +6153,7 @@ void Emitter::mark_nearer_rows(
         const int32_t end = std::min(bottom, extent.max_y);
         if (first >= end)
             continue;
-        auto& nearer_rows = impl_.emission.nearer_rows;
+        auto& nearer_rows = emission_.nearer_rows;
         nearer_rows.assign(static_cast<size_t>(end - first), {});
         const FacePicture* const texture = hole.texture;
         const bool leaves_out =
@@ -6276,6 +6430,8 @@ void Emitter::emit_polygons(const Canvas& surface, size_t first, size_t end) {
     body_page_.reset();
     body_white_ = {};
     body_white_checked_ = false;
+    if (in_.share_solid_materials)
+        refuse_ahead();
     if (in_.share_solid_materials && !frame_.batches.empty())
         prefer_body_page(frame_.batches.back().page);
     if (in_.share_solid_materials && !body_page_)
@@ -6469,7 +6625,7 @@ void Emitter::draw_model(const MeshDraw& drawn) {
     if (!drawn.layered && (body_image(drawn, canvas) || scenery_image(drawn)))
         return;
     const BodyEmission emission{
-        impl_.body_lod_counts,
+        body_lod_counts_,
         frame_,
         frame_.indices.size(),
         mesh != prior_mesh,
@@ -6494,6 +6650,7 @@ void Emitter::draw_model(const MeshDraw& drawn) {
 }
 
 void Emitter::gather_model(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
+    refuse_ahead();
     s_.corners.clear();
     s_.polygons.clear();
     s_.cut_pieces.clear();
@@ -6827,6 +6984,7 @@ int32_t Emitter::face_row(
 }
 
 bool Emitter::ensure_layer_target() {
+    refuse_ahead();
     const auto width = static_cast<uint32_t>(std::max(scissor_.width, 1));
     const auto height = static_cast<uint32_t>(std::max(scissor_.height, 1));
     const uint32_t asked = std::max(view_.target_factor, 1U);
@@ -6867,6 +7025,7 @@ bool Emitter::ensure_layer_target() {
 }
 
 void Emitter::blend_layers(const Canvas& surface, float share) {
+    refuse_ahead();
     if (!ensure_layer_target())
         return;
     const Canvas layer{
@@ -6988,18 +7147,11 @@ bool Emitter::take_prepared(const MeshDraw& drawn, const gw::ModelMesh& mesh) {
     counts_.units += prepared.units;
     counts_.carried += prepared.carried;
     counts_.cleared_regions += prepared.cleared_regions;
-    if (prepared.found != nullptr) {
-        FoundPlaneOrder& found = *prepared.found;
-        if (!found.kept) {
-            impl_.kept_plane_orders.adopt(found.digest, found.shape, found.order);
-            found.kept = true;
-        }
-        prepared.found = nullptr;
+    if (ahead_ != nullptr) {
+        ahead_->prepared = &prepared;
+        return true;
     }
-    if (prepared.order_found) {
-        impl_.kept_plane_orders.adopt(prepared.order_digest, prepared.order_shape, prepared.order);
-        prepared.order_found = false;
-    }
+    keep_orders(impl_, prepared);
     return true;
 }
 
@@ -7168,6 +7320,7 @@ void Emitter::draw_fragment(const FragmentDraw& fragment) {
 bool Emitter::aircraft_shadow(
     const MeshDraw& drawn, const Canvas& surface, int32_t x, int32_t y, float altitude
 ) {
+    refuse_ahead();
     const auto& image = drawn.image;
     constexpr uint32_t edge = 256;
     constexpr std::size_t capacity = 256;
@@ -7281,7 +7434,7 @@ void Emitter::shadow_of_model(
         return;
     mesh = &body_mesh(drawn, *mesh);
     const BodyEmission emission{
-        impl_.body_lod_counts,
+        body_lod_counts_,
         frame_,
         frame_.indices.size(),
         false,
@@ -7447,6 +7600,7 @@ void Emitter::shadow_of_projectile(const ProjectileDraw& shot, const Canvas& sur
 }
 
 void Emitter::game_shadow_of_model(const MeshDraw& drawn) {
+    refuse_ahead();
     if (in_.draws == nullptr || !shadows_drawn(*in_.draws) || !drawn.drawn ||
         (drawn.on_map && !map_shown()))
         return;
@@ -7488,6 +7642,7 @@ bool Emitter::scenery_image(const MeshDraw& drawn) {
         battlefield().factor != 1.0F ||
         signed_high_word(drawn.position.y) < in_.draws->view.sea_level)
         return false;
+    refuse_ahead();
     render_texture({image.indices, image.width, image.height}, image.key, impl_.rendered);
     const int32_t left = signed_high_word(wrap_sub(drawn.position.x, camera_x_)) - image.origin_x;
     const int32_t top = signed_high_word(wrap_sub(drawn.position.z, camera_z_)) -
@@ -7505,6 +7660,7 @@ bool Emitter::lay_game_picture(
     int32_t map_top,
     float alpha
 ) {
+    refuse_ahead();
     // Numbered by a digest of what it shows, so that a picture is placed
     // once for every model that has it.
     uint64_t digest = shape_digest_start;
@@ -7568,6 +7724,7 @@ bool Emitter::lay_game_picture(
 }
 
 void Emitter::shadows(bool& through_target) {
+    refuse_ahead();
     through_target = false;
     // A frame drawn too far out for shadows draws none, and neither clears
     // nor composes the shadow target.
@@ -7936,6 +8093,219 @@ void ModelStage::emit_shadows(
     emitter.shadows(shadows_through_target_);
 }
 
+void ModelStage::emit_ahead(
+    const ModelFrameInputs& inputs,
+    const SceneView& view,
+    card::Executor& executor,
+    oa::platform::job_pool::Pool* pool
+) {
+    namespace job_pool = oa::platform::job_pool;
+    auto& impl = *impl_;
+    impl.ahead_open = false;
+    if (++impl.ahead_pass == 0)
+        impl.ahead_pass = 1;
+    if (pool == nullptr || pool->threads() < 2 || inputs.draws == nullptr ||
+        impl.body_lod_enabled || inputs.share_solid_materials || inputs.vertex_heights != nullptr ||
+        view.strip_anchor_x != 0.0F || view.strip_anchor_y != 0.0F || view.tile_map_x != 0 ||
+        view.tile_map_y != 0)
+        return;
+    const oa::present::scene::Frame& list = *inputs.draws;
+    if (impl.emitted_ahead.size() < list.meshes.size())
+        impl.emitted_ahead.resize(list.meshes.size());
+    auto& jobs = impl.ahead_jobs;
+    jobs.clear();
+    for (size_t at = 0; at < list.draws.size(); ++at) {
+        const WorldDraw& entry = list.draws[at];
+        if (entry.kind != WorldDrawKind::model || entry.index >= list.meshes.size() ||
+            entry.index >= impl.prepared.size())
+            continue;
+        const MeshDraw& drawn = list.meshes[entry.index];
+        const PreparedModelDraw& prepared = impl.prepared[entry.index];
+        if (!prepared.gathered || prepared.frame != impl.frame || prepared.draw != &drawn ||
+            drawn.layered ||
+            ((!inputs.new_unit_shadows || before_ground_pass(list, entry)) && !drawn.shadow.placed))
+            continue;
+        // A draw the list names twice is emitted ahead once, at its first place.
+        EmittedAhead& ahead = impl.emitted_ahead[entry.index];
+        if (ahead.pass == impl.ahead_pass && ahead.draw == &drawn)
+            continue;
+        ahead.pass = impl.ahead_pass;
+        ahead.draw = &drawn;
+        ahead.ready = false;
+        jobs.push_back(static_cast<uint32_t>(at));
+    }
+    if (jobs.size() < least_prepared_draws)
+        return;
+    const uint32_t threads = std::min(pool->threads(), job_pool::max_threads);
+    if (impl.thread_scratch.size() < threads)
+        impl.thread_scratch.resize(threads);
+    if (impl.thread_emission.size() < threads)
+        impl.thread_emission.resize(threads);
+    // Each thread rounds as this one does, takes the draws a run at a time
+    // and leaves the stage as it is: what a draw counts, finds and keeps
+    // goes with its batches to its place.
+    const auto control = oa::base::float_precision::save_float_control();
+    std::atomic<size_t> next{0};
+    job_pool::run_bands(pool, threads, [&](uint32_t band) noexcept {
+        const oa::base::float_precision::FloatControl kept =
+            oa::base::float_precision::save_float_control();
+        oa::base::float_precision::restore_float_control(control);
+        std::string error;
+        for (size_t first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed);
+             first < jobs.size();
+             first = next.fetch_add(prepared_draws_a_run, std::memory_order_relaxed)) {
+            const size_t end = std::min(jobs.size(), first + prepared_draws_a_run);
+            for (size_t at = first; at < end; ++at) {
+                const WorldDraw& entry = list.draws[jobs[at]];
+                EmittedAhead& ahead = impl.emitted_ahead[entry.index];
+                ahead.batches.reset();
+                ahead.counts = {};
+                ahead.body_counts = {};
+                ahead.found.clear();
+                ahead.prepared = nullptr;
+                error.clear();
+                try {
+                    Emitter thread(
+                        impl,
+                        pages_,
+                        bright_pages_,
+                        ahead.counts,
+                        error,
+                        inputs,
+                        view,
+                        executor,
+                        ahead.batches,
+                        nullptr,
+                        &impl.thread_scratch[band],
+                        &impl.thread_emission[band],
+                        &ahead
+                    );
+                    thread.emit(entry);
+                    ahead.ready = error.empty();
+                } catch (...) {
+                    // Refused, or failed as it would at its place: emitted there.
+                    ahead.ready = false;
+                }
+            }
+        }
+        oa::base::float_precision::restore_float_control(kept);
+    });
+    impl.ahead_open = true;
+}
+
+void ModelStage::drop_emitted_ahead() noexcept {
+    impl_->ahead_open = false;
+}
+
+bool ModelStage::take_emitted_ahead(
+    const ModelFrameInputs& inputs,
+    const WorldDraw& entry,
+    card::Executor& executor,
+    card::CardFrame& frame
+) {
+    auto& impl = *impl_;
+    if (!impl.ahead_open || entry.kind != WorldDrawKind::model || inputs.draws == nullptr ||
+        entry.index >= impl.emitted_ahead.size() || entry.index >= inputs.draws->meshes.size())
+        return false;
+    EmittedAhead& ahead = impl.emitted_ahead[entry.index];
+    const oa::present::scene::Frame& list = *inputs.draws;
+    if (!ahead.ready || ahead.pass != impl.ahead_pass || ahead.draw != &list.meshes[entry.index])
+        return false;
+    // Taken once; a second place of the same draw is emitted there.
+    ahead.ready = false;
+    if (inputs.vertex_heights != nullptr ||
+        ((!inputs.new_unit_shadows || before_ground_pass(list, entry)) &&
+         !ahead.draw->shadow.placed))
+        return false;
+    // Every check of the strip budget the draw made would have been made
+    // with the frame's batches before it and gone the same way.
+    if (frame.vertices.size() + ahead.batches.vertices.size() >= most_strip_frame_vertices ||
+        frame.indices.size() + ahead.batches.indices.size() >= most_strip_frame_indices)
+        return false;
+    const auto pages_of = [&](uint8_t set) -> gw::SpritePages& {
+        return set == 0 ? pages_ : set == 1 ? bright_pages_ : impl.shade_pages;
+    };
+    const auto slots_of = [&](uint8_t set) -> const std::vector<PageSlot>& {
+        return set == 0 ? impl.slots : set == 1 ? impl.bright_slots : impl.shade_slots;
+    };
+    // Every frame it found is where it found it, on the card's same page.
+    for (const FoundFrameUse& use : ahead.found) {
+        const gw::FrameResult now =
+            pages_of(use.set).peek(use.frame_id, gw::DrawMode::opaque, use.colour_set);
+        const gw::FrameRecord& was = use.record;
+        const auto& slots = slots_of(use.set);
+        if (now.status != gw::FrameStatus::ok || now.record.page != was.page ||
+            now.record.rect.x != was.rect.x || now.record.rect.y != was.rect.y ||
+            now.record.rect.width != was.rect.width || now.record.rect.height != was.rect.height ||
+            now.record.page >= slots.size() || slots[now.record.page].handle != use.handle ||
+            slots[now.record.page].size != use.page_size || !executor.page_alive(use.handle))
+            return false;
+    }
+    for (const FoundFrameUse& use : ahead.found)
+        (void)pages_of(use.set).find(use.frame_id, gw::DrawMode::opaque, use.colour_set);
+    if (ahead.prepared != nullptr)
+        keep_orders(impl, *ahead.prepared);
+    const auto base = static_cast<card::Index>(frame.vertices.size());
+    const auto first = static_cast<card::Index>(frame.indices.size());
+    frame.vertices.insert(
+        frame.vertices.end(), ahead.batches.vertices.begin(), ahead.batches.vertices.end()
+    );
+    frame.indices.reserve(frame.indices.size() + ahead.batches.indices.size());
+    for (const card::Index index : ahead.batches.indices)
+        frame.indices.push_back(base + index);
+    size_t from = 0;
+    if (!ahead.batches.batches.empty() && !frame.batches.empty()) {
+        // As the draw's first batch would have joined the frame's last
+        // (Emitter::append_batch).
+        card::Batch& last = frame.batches.back();
+        const card::Batch& next = ahead.batches.batches.front();
+        if (last.operation == card::Operation::draw && next.operation == card::Operation::draw &&
+            last.target == next.target && last.page == next.page && last.level == 0 &&
+            next.level == 0 && last.blend == next.blend && last.sampling == next.sampling &&
+            last.scissored == next.scissored && last.keeps_fractions == next.keeps_fractions &&
+            last.scissor.x == next.scissor.x && last.scissor.y == next.scissor.y &&
+            last.scissor.width == next.scissor.width &&
+            last.scissor.height == next.scissor.height &&
+            last.first_index + last.index_count == first + next.first_index) {
+            last.index_count += next.index_count;
+            from = 1;
+        }
+    }
+    for (size_t at = from; at < ahead.batches.batches.size(); ++at) {
+        card::Batch batch = ahead.batches.batches[at];
+        batch.first_index += first;
+        frame.batches.push_back(batch);
+    }
+    const ModelStageCounts& added = ahead.counts;
+    counts_.units += added.units;
+    counts_.carried += added.carried;
+    counts_.projectiles += added.projectiles;
+    counts_.debris += added.debris;
+    counts_.fragments += added.fragments;
+    counts_.polygons += added.polygons;
+    counts_.culled += added.culled;
+    counts_.strip_quads += added.strip_quads;
+    counts_.widest_twist = std::max(counts_.widest_twist, added.widest_twist);
+    counts_.shadows += added.shadows;
+    counts_.meshes_built += added.meshes_built;
+    counts_.frames_placed += added.frames_placed;
+    counts_.page_uploads += added.page_uploads;
+    counts_.target_creations += added.target_creations;
+    counts_.blended_layers += added.blended_layers;
+    counts_.cleared_regions += added.cleared_regions;
+    counts_.shade_fallbacks += added.shade_fallbacks;
+    ++counts_.emitted_ahead;
+    BodyLodCounts& body = impl.body_lod_counts;
+    body.full_mesh_models += ahead.body_counts.full_mesh_models;
+    body.body_lod_models += ahead.body_counts.body_lod_models;
+    body.distance_markers += ahead.body_counts.distance_markers;
+    body.budget_markers += ahead.body_counts.budget_markers;
+    body.full_mesh_vertices += ahead.body_counts.full_mesh_vertices;
+    body.body_lod_vertices += ahead.body_counts.body_lod_vertices;
+    body.shadow_vertices += ahead.body_counts.shadow_vertices;
+    return true;
+}
+
 void ModelStage::emit_draw(
     const ModelFrameInputs& inputs,
     const SceneView& view,
@@ -7943,6 +8313,8 @@ void ModelStage::emit_draw(
     card::Executor& executor,
     card::CardFrame& frame
 ) {
+    if (take_emitted_ahead(inputs, entry, executor, frame))
+        return;
     Emitter emitter(*impl_, pages_, bright_pages_, counts_, error_, inputs, view, executor, frame);
     emitter.emit(entry);
 }

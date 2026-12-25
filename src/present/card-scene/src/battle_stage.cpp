@@ -361,9 +361,11 @@ void BattleStage::emit(StageInputs& inputs, card::CardFrame& frame) {
     const full::SceneView& view = inputs.sprites.view;
     const SceneHook& hook = inputs.hook;
     models_.prepare_body_images(inputs.models, view, executor_);
-    // Every model draw's polygons gathered on the drawing threads, which
-    // the emission below then takes in the list's order.
+    // Every model draw's polygons gathered on the drawing threads, and
+    // then emitted there into batches of their own, which the emission
+    // below takes in the list's order.
     models_.prepare_draws(inputs.models, view, executor_, inputs.pool);
+    models_.emit_ahead(inputs.models, view, executor_, inputs.pool);
     const full::SpritePageHooks hooks{
         this,
         [](void* context, uint32_t page) {
@@ -428,6 +430,7 @@ void BattleStage::emit(StageInputs& inputs, card::CardFrame& frame) {
                 emit_draw(draw);
         sprites_ = sprites.finish();
     }
+    models_.drop_emitted_ahead();
     if (sprites_.pages_overflowed && !overflow_logged_) {
         overflow_logged_ = true;
         std::cout << graphics_log_prefix
