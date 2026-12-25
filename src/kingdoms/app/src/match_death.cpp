@@ -529,6 +529,8 @@ void bind_death(Setup& setup) {
     carry.refresh = [](void* owner, KingdomsUnit& actor) {
         auto& active = match(owner);
         ui::hud::Desktop desktop{active.game, active.walk.world.ground.carry.units};
+        desktop.hooks.context = owner;
+        desktop.hooks.refresh_selection = refresh_unit_panel;
         ui::hud::recheck_unit_selection(desktop, actor);
     };
     carry.queue_becarried = [](void* owner, KingdomsUnit& actor) {

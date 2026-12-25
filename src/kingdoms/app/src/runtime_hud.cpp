@@ -39,6 +39,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -273,9 +274,11 @@ void refresh_unit_panel(void* owner) {
     auto& setup = match(owner);
     auto& selection = setup.panel_selection;
     selection = {};
+    setup.panel_units.clear();
     visit_selected(setup, [&](const KingdomsUnit& unit) {
         ++selection.count;
         selection.last_slot = unit.slot_index;
+        setup.panel_units.push_back(unit);
     });
     if (setup.picture && setup.picture->select_visible)
         *setup.report << "Selected local units: " << selection.count << ".\n";
@@ -291,6 +294,35 @@ bool help_covered(const Setup& setup) {
 }
 
 } // namespace
+
+/// Brings the units the panel shows up to date. One that died, or was put out of the
+/// selection without the player, keeps the orders it last had there. Only the spell is
+/// the one the player has since given the others, as its button is lit by the press.
+void follow_panel_units(Setup& setup) {
+    std::optional<uint32_t> spell;
+    for (auto& shown : setup.panel_units) {
+        const auto& unit = setup.slots.at(shown.slot_index);
+        if (!unit_chosen(unit))
+            continue;
+        const uint32_t armed = unit.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT;
+        if (armed != (shown.flags & OA_KINGDOMS_UNIT_WEAPON_SELECT))
+            spell = armed;
+        shown = unit;
+    }
+    if (!spell)
+        return;
+    for (auto& shown : setup.panel_units)
+        if (!unit_chosen(setup.slots.at(shown.slot_index)))
+            shown.flags = (shown.flags & ~OA_KINGDOMS_UNIT_WEAPON_SELECT) | *spell;
+}
+
+/// Tells whether the panel shows orders and the last unit they were for is gone.
+bool panel_units_gone(const Setup& setup) {
+    return setup.panel_selection.count != 0 &&
+           std::ranges::none_of(setup.panel_units, [&](const KingdomsUnit& shown) {
+               return unit_chosen(setup.slots.at(shown.slot_index));
+           });
+}
 
 bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     const auto& game = setup.game;
@@ -343,20 +375,23 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     const bool bar = setup.pointer_received && !playfield && game.mouse_y >= area.y2;
     if (bar && setup.battle_map)
         pick_battle_point(setup);
-    std::vector<const KingdomsUnit*> selected;
-    if (selection.count) {
-        visit_selected(setup, [&](const KingdomsUnit& unit) { selected.push_back(&unit); });
-        if (selected.size() != selection.count ||
-            selected.back()->slot_index != selection.last_slot) {
-            setup.pressed_lamps = {};
-            refresh_unit_panel(&setup);
-        }
+    if (panel_units_gone(setup)) {
+        setup.pressed_lamps = {};
+        refresh_unit_panel(&setup);
+    }
+    follow_panel_units(setup);
+    std::vector<const KingdomsUnit*> shown;
+    std::vector<const KingdomsUnit*> chosen;
+    for (const auto& unit : setup.panel_units) {
+        shown.push_back(&unit);
+        if (const auto& live = setup.slots.at(unit.slot_index); unit_chosen(live))
+            chosen.push_back(&live);
     }
     // The card holds no unit under a dialog: the typed line is drawn over it.
     const bool covered = help_covered(setup) || dialog_open(setup);
     const auto* inspected = covered                        ? nullptr
                             : playfield && game.hover_unit ? &setup.slots.at(game.hover_unit)
-                            : selected.size() == 1         ? selected.front()
+                            : chosen.size() == 1           ? chosen.front()
                                                            : nullptr;
     MenuInput::update_unit_menu(
         setup.battle_controls,
@@ -367,7 +402,7 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
         info,
         {selection,
          setup.slots,
-         selected,
+         shown,
          setup.types.weapons,
          setup.battle.hooks,
          setup.artwork,
@@ -477,6 +512,29 @@ ui::ingame_menus::LeaderBoardHooks leader_board_hooks(Setup& setup) {
     return hooks;
 }
 
+/// Takes the orders off the side panel when the frame's steps removed their last unit.
+/// The figures of the bar and the mana stay those of the start of the frame.
+void drop_gone_orders(Setup& setup, formats::gui::Widget& root) {
+    // A still view counts the chosen units again after its last step.
+    if (setup.panel_selection.count != 0 && !panel_units_gone(setup))
+        return;
+    constexpr std::string_view kept[] = {"CrystalBall", "HelpText", "PositiveM", "NegativeM"};
+    for (auto& panel : root.children) {
+        if (panel.state == 0 || !same_name(panel.name.text, "UnitMenu"))
+            continue;
+        setup.pressed_lamps = {};
+        refresh_unit_panel(&setup);
+        setup.build_buttons.reset();
+        setup.build_owner = 0;
+        panel.state = 0;
+        for (auto& control : panel.children)
+            if (std::ranges::none_of(kept, [&](std::string_view name) {
+                    return same_name(control.name.text, name);
+                }))
+                control.enabled = false;
+    }
+}
+
 std::string draw_battle_panels(
     Setup& setup, AssetStore& store, const GroundPicture* picture, formats::gui::Widget& root
 ) {
@@ -486,6 +544,7 @@ std::string draw_battle_panels(
         if (auto problem = prepare_battle_panels(setup, store, root); !problem.empty())
             return problem;
     }
+    drop_gone_orders(setup, root);
     const auto& game = setup.game;
     auto& frame = setup.software->frame;
     auto& cache = setup.panel_pictures;

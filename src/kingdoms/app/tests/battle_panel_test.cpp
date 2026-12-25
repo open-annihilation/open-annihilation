@@ -10,7 +10,9 @@
 // the plain orders sound at a press on every side. A page or a box over the battle
 // blanks the help box and leaves no second pointer behind it, the word "Paused" keeps
 // the pointer that comes over it, Pause holds "Victory", the card follows the pointer
-// under it, and a unit without a portrait leaves its place on the bar bare.
+// under it, and a unit without a portrait leaves its place on the bar bare. A chosen
+// unit that dies leaves the panel as it was until the player chooses again or none of
+// the units is left.
 #include "game_sound.hpp"
 #include "match_setup.hpp"
 #include "menu_play.hpp"
@@ -24,6 +26,8 @@
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/platform/options.hpp"
 #include "oa/kingdoms/present/surface.hpp"
+#include "oa/kingdoms/sim/combat/announcements.hpp"
+#include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
 #include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
@@ -35,7 +39,9 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <initializer_list>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -862,9 +868,152 @@ void the_order_buttons_sound() {
     std::filesystem::remove_all(scratch, ignored);
 }
 
+/// A battle in which the test adds units beside the monarch and kills them.
+struct Mortals : PanelPlay {
+    /// Places a finished unit of the player's this many pixels right of the monarch.
+    KingdomsUnit& place(std::string_view name, int32_t right) {
+        constexpr int32_t pixel = 1 << 16;
+        auto& state = match();
+        const auto type = std::ranges::find_if(state.definitions, [&](const auto& each) {
+            return same_name(static_cast<const char*>(each.unitname), name);
+        });
+        OA_CHECK(type != state.definitions.end());
+        const auto monarch = *std::ranges::find_if(state.slots, [&](const auto& unit) {
+            return (unit.flags & OA_KINGDOMS_UNIT_ALIVE) != 0 &&
+                   unit.seat_byte == state.game.local_seat;
+        });
+        auto* placed = sim::core::units::sim_place_unit(
+            state.env,
+            state.game.local_seat,
+            static_cast<uint32_t>(type - state.definitions.begin()),
+            monarch.pos_x + right * pixel,
+            monarch.pos_y,
+            monarch.pos_z,
+            1,
+            1,
+            0,
+            0,
+            0
+        );
+        OA_CHECK(placed != nullptr);
+        return *placed;
+    }
+
+    void kill(KingdomsUnit& unit) {
+        sim::combat::net_send_unit_death(match().announcements, unit, 0);
+    }
+
+    /// Orders a unit to destroy itself, which it does some steps later.
+    void destroy(KingdomsUnit& unit) {
+        std::ostringstream said;
+        OA_CHECK(
+            match_calls::issue_ground_order(match(), unit.slot_index, {}, said, {}, "SelfDestruct")
+        );
+    }
+
+    /// Chooses these units and no others.
+    void choose(std::initializer_list<KingdomsUnit*> units) {
+        for (auto& unit : match().slots)
+            unit.flags &= ~sim::orders::k_order_selected;
+        for (auto* unit : units)
+            unit->flags |= sim::orders::k_order_selected;
+        match_calls::refresh_unit_panel(&match());
+        steps(1);
+    }
+
+    /// The side panel's buttons and lamps, without the small map and the mana.
+    std::vector<uint16_t> orders() const { return part(512, 140, 128, 240); }
+};
+
+/// The orders of a dead unit stay on the panel while another chosen unit lives, a spell
+/// pressed meanwhile is lit, and choosing again shows only the orders of the living.
+void a_dead_units_orders_stay() {
+    Mortals play;
+    if (!play.open())
+        return;
+    auto& soldier = play.place("ARASWORD", 60);
+    auto& builder = play.place("ARABUILD", 120);
+    play.steps(2);
+    play.choose({&soldier});
+    const auto of_soldier = play.orders();
+    play.choose({&soldier, &builder});
+    const auto of_both = play.orders();
+    OA_CHECK(of_both != of_soldier);
+
+    play.kill(builder);
+    for (int i = 0; i < 60; ++i) {
+        play.steps(1);
+        OA_CHECK(play.orders() == of_both);
+    }
+    OA_CHECK(!match_calls::unit_chosen(builder) && match_calls::unit_chosen(soldier));
+    play.choose({&soldier});
+    OA_CHECK(play.orders() == of_soldier);
+
+    auto& priest = play.place("ARAPRIES", 120);
+    auto& other = play.place("ARAPRIES", 180);
+    play.steps(2);
+    play.choose({&priest, &other});
+    OA_CHECK(play.lit("PrimaryWeapon"));
+    play.kill(other);
+    play.steps(2);
+    OA_CHECK(play.lit("PrimaryWeapon"));
+    play.command("UnitCommand SecondaryWeapon");
+    OA_CHECK(!play.lit("PrimaryWeapon") && play.lit("SecondaryWeapon"));
+}
+
+/// The panel empties in the picture of the very step that takes its last unit.
+void the_panel_empties_with_its_last_unit() {
+    Mortals play;
+    if (!play.open())
+        return;
+    auto& first = play.place("ARASWORD", 60);
+    auto& second = play.place("ARABUILD", 120);
+    play.steps(2);
+    play.choose({});
+    const auto empty = play.orders();
+    play.choose({&first, &second});
+    const auto of_both = play.orders();
+    OA_CHECK(of_both != empty);
+    play.kill(first);
+    play.steps(2);
+    OA_CHECK(play.orders() == of_both);
+    // The order's count runs out in a step, so the unit goes between a frame's start and
+    // its picture.
+    play.destroy(second);
+    for (int i = 0; i < 600 && match_calls::unit_chosen(second); ++i) {
+        OA_CHECK(play.match().panel_selection.count == 2);
+        play.steps(1);
+    }
+    OA_CHECK(!match_calls::unit_chosen(second));
+    OA_CHECK(play.orders() == empty);
+    OA_CHECK(play.match().panel_selection.count == 0);
+}
+
+/// A chosen unit that boards another leaves the selection, and the panel shows the rest.
+void boarding_takes_a_units_orders() {
+    Mortals play;
+    if (!play.open())
+        return;
+    auto& soldier = play.place("ARASWORD", 60);
+    auto& builder = play.place("ARABUILD", 120);
+    play.steps(2);
+    play.choose({&soldier});
+    const auto of_soldier = play.orders();
+    play.choose({&soldier, &builder});
+    OA_CHECK(play.orders() != of_soldier);
+    auto& ground = play.match().walk.world.ground;
+    ground.send_carry_link(ground.carry, builder, &soldier, 0, 0, 0);
+    OA_CHECK(builder.carrier != 0 && !match_calls::unit_chosen(builder));
+    play.steps(1);
+    OA_CHECK(play.orders() == of_soldier);
+}
+
 } // namespace
 
 int main() {
+    a_dead_units_orders_stay();
+    the_panel_empties_with_its_last_unit();
+    boarding_takes_a_units_orders();
     each_box_goes_back_where_it_should();
     the_right_button_presses_the_panel();
     the_order_buttons_sound();

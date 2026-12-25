@@ -1092,6 +1092,8 @@ struct Setup {
     GroundPicture* picture{};
     bool focused{};
     ui::hud::HudSelection panel_selection{};
+    /// The units whose orders the panel shows, each as it last was while it was chosen.
+    std::vector<KingdomsUnit> panel_units{};
     ui::hud::PressedLamps pressed_lamps{};
     /// QUEUE of the touch or pad screen gave the armed order its Shift.
     bool overlay_queued{};
@@ -2484,7 +2486,8 @@ std::string load_battle_panels(Setup& setup);
 /// Poses the unit and its attachments once before submitting the scene.
 void display_unit(Setup& active, const KingdomsUnit& unit);
 
-/// Updates the panel with the number of selected units and the last selected slot.
+/// Shows the orders of the units chosen now. The panel keeps them until the player
+/// chooses again, a box of the battle closes or none of the units is left.
 void refresh_unit_panel(void* owner);
 
 /// Updates the interactive command panel from the latest selection and spell costs.
@@ -3013,17 +3016,21 @@ oa_ref32 shadow_animation(Setup& state, const auto& assets) {
     return state.animations.find(archive, assets.shadow_art.c_str());
 }
 
+/// Tells whether a unit is alive and among those the player chose.
+inline bool unit_chosen(const KingdomsUnit& unit) {
+    constexpr auto mask = OA_KINGDOMS_UNIT_ALIVE | sim::orders::k_order_selected;
+    return (unit.flags & (mask | sim::orders::k_order_held)) == mask;
+}
+
 /// Visits the live selection in local slot order for the desktop and the command picker.
 template <class Visit>
 void visit_selected(Setup& setup, Visit visit) {
     const auto& local = setup.game.players[setup.game.local_seat];
     const auto units =
         std::span(setup.slots).subspan(local.units_begin, local.units_end - local.units_begin + 1);
-    for (auto& unit : units) {
-        constexpr auto mask = OA_KINGDOMS_UNIT_ALIVE | sim::orders::k_order_selected;
-        if ((unit.flags & (mask | sim::orders::k_order_held)) == mask)
+    for (auto& unit : units)
+        if (unit_chosen(unit))
             visit(unit);
-    }
 }
 
 /// Reads one count of a formation slot for the seat's ground steering.
@@ -3252,6 +3259,7 @@ struct BattleGesture {
             active.build_buttons.reset();
             active.build_owner = 0;
             active.panel_selection = {};
+            active.panel_units.clear();
             active.pressed_lamps = {};
         };
         desktop.order_object = state.selection.machine;
