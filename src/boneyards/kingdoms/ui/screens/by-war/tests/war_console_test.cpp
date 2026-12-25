@@ -1501,7 +1501,7 @@ void check_refused(oa::AssetStore& store) {
 }
 
 /// Every installed panel of the War Room and the Crusades says all of its own words.
-/// Three need their console for it, whose own tests read them once it has opened them.
+/// Two need their console for it, whose own tests read them once it has opened them.
 void check_installed_words(oa::AssetStore& files) {
     constexpr std::string_view panels[] = {
         "byloginconsole",
@@ -1554,7 +1554,6 @@ void check_installed_words(oa::AssetStore& files) {
     constexpr Worded worded_by_console[] = {
         {"bypagemessagedialogue", "Message"},
         {"bymetaleave", "DontShow"},
-        {"byhousenonmember", "Message"},
     };
     oa::kingdoms::app::fixture::CutWords reader(files);
     namespace languages = oa::kingdoms::data::languages;
