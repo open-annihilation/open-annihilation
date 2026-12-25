@@ -485,6 +485,16 @@ void Runtime::set_megamap_open(bool open) {
     // The icons drawn while it was last open have moved since.
     megamap_.marks.clear();
     play_match_interface_sound(open ? kOpenSound : kCloseSound);
+    // Opening and closing it drop the unit whose ranges are shown, and the
+    // order panel shows the selection again, naming that unit when one is
+    // selected alone: as it opens, before the team menu beside it holds the
+    // panel, and as it closes, once that menu is gone.
+    const auto show_selection = [this] {
+        drop_shown_unit();
+        apply_match_hud_for_selection();
+    };
+    if (open && match_)
+        show_selection();
     // Where the game has the team menu on the bottom bar (a multiplayer game,
     // or teams.alliance-menu-all-game-types), the open megamap shows it and
     // closing the megamap takes it away again, unless the player closed it
@@ -499,6 +509,8 @@ void Runtime::set_megamap_open(bool open) {
     } else if (std::exchange(megamap_.opened_team_menu, false) && team_panel_open()) {
         toggle_team_menu();
     }
+    if (!open && match_)
+        show_selection();
 }
 
 bool Runtime::megamap_beside_team_menu() const {
@@ -903,8 +915,9 @@ bool Runtime::draw_megamap() {
         const bool allied =
             unit.owner_index == viewer ||
             (owner != nullptr && viewer < sizeof owner->alliance && owner->alliance[viewer] != 0);
-        // The weapon ranges of the unit under the pointer, or the one whose
-        // ranges the order panel shows, while the order-queue modifier is held.
+        // The weapon ranges of the unit under the pointer and of the unit
+        // whose ranges are shown (Game.panel_unit_id), each when allied to the
+        // viewer, while the order-queue modifier is held; no other unit's.
         if (order_modifier && allied && (hovered || unit.id == show_range)) {
             std::array<hud::MegamapWeaponRing, 3> weapon_rings{};
             const auto count = hud::megamap_weapon_rings(world, unit, weapon_rings);
@@ -1085,8 +1098,9 @@ void Runtime::draw_megamap_orders(oa::Surface& picture, const oa::ui::hud::Megam
             ? oa::world_unit_at(&world, oa::oa_unit_slot_from_ref(game.follow_unit))
             : nullptr;
     const oa::Unit* show_range = unit_of(game.panel_unit_id);
-    // An allied builder under the pointer, followed or shown in the order
-    // panel shows the build queues of the player's other units and allies'.
+    // An allied builder under the pointer, followed or whose ranges are shown
+    // (Game.panel_unit_id) shows the build queues of the player's other units
+    // and allies'.
     bool other_builders = false;
     for (const oa::Unit* unit : {camera, show_range, hovered})
         if (allied_to_local(unit) && builder(unit))
@@ -1402,6 +1416,7 @@ bool Runtime::megamap_pointer(const SDL_Event& event, float x, float y) {
             const auto* unit = oa::world_unit_at(&world, state.hovered);
             if (unit != nullptr && unit->owner_index == match_local_player_) {
                 const auto type = unit->type_index;
+                drop_shown_unit();
                 select_units_matching([&](const oa::sim::unit_spawn::Slot& slot) {
                     return slot.unit && slot.unit->type_index == type;
                 });
@@ -1460,6 +1475,9 @@ bool Runtime::megamap_pointer(const SDL_Event& event, float x, float y) {
     // megamap draws it.
     if (!shift)
         clear_local_selection();
+    // A box drops the unit whose ranges are shown, even one that changes
+    // nothing.
+    drop_shown_unit();
     const auto& layout = state.layout;
     const auto clamp_x = [&](int32_t x) {
         return std::clamp(x, layout.left, layout.left + layout.width - 1) - layout.left;
@@ -1578,6 +1596,7 @@ void Runtime::megamap_click(
         const bool toggle = (input_modifiers(ModifierUse::selection) & SDL_KMOD_SHIFT) != 0;
         if (!toggle)
             clear_local_selection();
+        drop_shown_unit();
         auto& slot = match_->world().slots[target];
         if (target != 0 && slot.unit != nullptr && slot.owner_index == match_local_player_ &&
             match_->selectable(target)) {
@@ -1592,6 +1611,7 @@ void Runtime::megamap_click(
         // The unit info panel closes with the selection, as on the
         // battlefield.
         clear_local_selection();
+        drop_shown_unit();
         close_unit_info();
         apply_match_hud_for_selection();
         return;
@@ -1628,6 +1648,7 @@ void Runtime::megamap_right_press(
         // menu the menu closes and the match it held runs again, as on the
         // battlefield.
         clear_local_selection();
+        drop_shown_unit();
         close_unit_info();
         if (match_paused_)
             resume_match_pause();

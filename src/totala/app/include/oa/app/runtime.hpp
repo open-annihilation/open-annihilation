@@ -15227,7 +15227,8 @@ class Runtime final : public menu::Host,
     /// Mission start sets the session's cheat flag; the menu music stops, the
     /// match palette, textures, FX and fog art, side HUD and chrome load. A new
     /// match starts with nothing selected and the side's idle page; a loaded one
-    /// with the units its save marks.
+    /// with the units its save marks, none included, as 3.1c does, and the order
+    /// panel shows them.
     void enter_match_view();
 
     /// Puts the middle of a new match's opening view where the start placed it.
@@ -18895,10 +18896,14 @@ class Runtime final : public menu::Host,
     /// on an own unit guards it. Before the clicks it checks the megamap's picture
     /// (check_megamap_picture), and that the wheel rolled away over a point of
     /// the megamap closes it with that map point under the pointer on the
-    /// battlefield. Prints a line and checks nothing with
-    /// ui.megamap off. With --snapshot, writes each surface's frame just
-    /// before and just after each click beside the snapshot. Throws
-    /// std::runtime_error on a failure.
+    /// battlefield. With the order-queue modifier held, only the hovered
+    /// unit's and the shown unit's (Game.panel_unit_id) weapon rings must be
+    /// drawn: a unit selected alone is the shown unit, two selected by a box
+    /// leave none, and a click beside the team menu that selects another unit
+    /// drops the shown unit though the menu holds the panel. Prints a line
+    /// and checks nothing with ui.megamap off. With --snapshot, writes each
+    /// surface's frame just before and just after each click beside the
+    /// snapshot. Throws std::runtime_error on a failure.
     void check_megamap_clicks();
 
     /// Checks presses on the minimap (the radar) through SDL input on a
@@ -19339,6 +19344,13 @@ class Runtime final : public menu::Host,
 
     /// Drops every unit's selection and select-next marks; callers rebuild the order panel.
     void clear_local_selection();
+
+    /// Drops the unit whose ranges are shown, Game.panel_unit_id: with the
+    /// order-queue modifier held, its weapon rings and order path are drawn
+    /// beside the hovered unit's. Every change the megamap makes to the
+    /// selection drops it, and so do the megamap's opening and closing; the
+    /// order panel names a unit again when it next shows one unit's page.
+    void drop_shown_unit();
 
     /// Adds a unit to the local selection and makes it the primary unit when there is none.
     ///
@@ -21356,7 +21368,9 @@ class Runtime final : public menu::Host,
     /// nextbuildmenu with each repeat, once round the commander's pages and
     /// its order page each way. Each step must leave that page in the unit's
     /// flags. A save and a load keep the commander's build page and the lab's
-    /// order page. The PeeWee, whose type has no build pages, keeps its
+    /// order page, and the selection: the lab, selected alone as the game is
+    /// saved, is selected alone after the load with its page shown, and the
+    /// commander is not selected. The PeeWee, whose type has no build pages, keeps its
     /// general page after '.', which turns the page in its flags, and after
     /// its reselection. With the commander and the lab selected the panel
     /// shows the general page with BUILD and ORDERS greyed, and neither '.'

@@ -4840,7 +4840,8 @@ if(OA_BUILD_PLATFORM)
       # Through SDL input on dummy devices, ORDERS, BUILD and the page buttons
       # and keys change the page the commander keeps: selecting a lab and the
       # commander again reopens it, the keys turn through the order page, a
-      # page with each repeat of a held one, a save and a load keep it, a unit
+      # page with each repeat of a held one, a save and a load keep it and
+      # the selection (the lab alone, not the commander), a unit
       # with no build pages keeps its general page, and with two selected the
       # panel shows the general page and turns no unit's page.
       set(oa_unit_page_memory_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/unit-page-memory")
@@ -5682,8 +5683,11 @@ endforeach()
       # unit taken where icons overlap and its weapon reach, an armed
       # building's footprint and the line build tool's row, an armed order
       # given on the press, the ground under a lifted icon, the orders with
-      # the order-queue modifier, interceptor rings cut to the picture and the
-      # team menu beside it); under a profile that turns the megamap on.
+      # the order-queue modifier, interceptor rings cut to the picture, the
+      # team menu beside it, and with the modifier the weapon rings of only
+      # the hovered unit and the unit whose ranges are shown, which every
+      # selection change on the megamap drops, even beside the team menu);
+      # under a profile that turns the megamap on.
       set(oa_megamap_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/megamap-clicks")
       file(MAKE_DIRECTORY "${oa_megamap_check_dir}")
       file(WRITE "${oa_megamap_check_dir}/megamap-clicks.oamod.yaml"

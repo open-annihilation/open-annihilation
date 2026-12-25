@@ -505,6 +505,11 @@ void Runtime::clear_local_selection() {
     oa::sim::selection::clear_selection(match_->state(), hooks);
 }
 
+void Runtime::drop_shown_unit() {
+    if (match_)
+        match_->state().game.panel_unit_id = 0;
+}
+
 void Runtime::adopt_selection(uint16_t id) {
     if (!match_ || id == 0)
         return;

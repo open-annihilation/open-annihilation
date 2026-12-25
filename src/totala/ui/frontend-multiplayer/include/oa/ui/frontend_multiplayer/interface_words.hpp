@@ -100,7 +100,6 @@ inline constexpr std::string_view interface_words[] = {
     "not written",
     "refused",
     "unreachable",
-    "will be rejected in %d seconds",
     "wrong file",
     "wrong size",
     "{item} ✓",
@@ -129,6 +128,7 @@ inline constexpr std::string_view interface_words[] = {
     "{list} and {last}",
     "a player who left",
     "*** Press START again to start anyway. Those units stay unavailable in this battle.",
+    "will be rejected in %d seconds",
 };
 
 } // namespace oa::ui::frontend_multiplayer

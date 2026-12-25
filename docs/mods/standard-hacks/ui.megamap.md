@@ -37,7 +37,7 @@ and loaded in both games, shows the same megamap: the same terrain and
 features pixel for pixel, the same fog, icons of the same shapes in the same
 places, and the same sensor rings around the selected radar tower.
 
-![One saved game on Dire Straits, megamap open in both games: the original game patched by a mod on the left and Open Annihilation on the right show the same terrain, the same grey fog outside sight, the base's icons at the top left in pure blue, the allied base at the top right in pink, the lake outpost in the middle and red radar contacts at the bottom right. The original keeps the radar tower it saved selected, with its large radar ring; Open Annihilation shows the commander's ring.](images/ui.megamap-original.png)
+![One saved game on Dire Straits, megamap open in both games: the original game patched by a mod on the left and Open Annihilation on the right show the same terrain, the same grey fog outside sight, the base's icons at the top left in pure blue, the allied base at the top right in pink, the lake outpost in the middle and red radar contacts at the bottom right. Both keep the radar tower the game was saved with selected, and draw its large radar ring.](images/ui.megamap-original.png)
 
 *The same saved game in the original game patched by a mod (left) and in Open Annihilation with the mod's `dot-colours` (right).*
 
