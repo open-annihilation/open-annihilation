@@ -507,6 +507,7 @@ inline constexpr std::string_view interface_words[] = {
     "Pathfinding cycles",
     "Patrol Edge Fallback",
     "Patrol Group Size",
+    "Patrol Reclaim Thresholds",
     "Patrolling",
     "Pause single player",
     "Paused during the game",

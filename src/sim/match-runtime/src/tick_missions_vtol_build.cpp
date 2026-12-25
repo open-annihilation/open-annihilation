@@ -41,7 +41,6 @@ constexpr uint32_t decloak_hold_ticks = 300;
 constexpr uint32_t patrol_step_ticks = 0x2d;
 constexpr oa_fixed feature_scan_radius = 0xf00000;
 constexpr oa_fixed feature_scan_step = 0x300000;
-constexpr double reserve_fraction = 0.2;
 // Command flags bits.
 constexpr uint8_t patrol_clone_flag = 0x80; // the patrol loop already has its return leg
 constexpr uint8_t has_target_flag = 0x02;
@@ -1003,8 +1002,10 @@ class TickHost::VtolBuildMissions {
         // orders.con-patrol-guard-options: reclaim only skips the repair and
         // assist search, assist only stops before the reclaim search.
         const auto choice = ground::patrol_choice(host.match.rules(), unit);
+        const double metal_share = ground::reserve_fraction(host.match, owner->index, true);
+        const double energy_share = ground::reserve_fraction(host.match, owner->index, false);
         if (choice != ground::patrol_reclaim_only &&
-            static_cast<double>(owner->energy_storage) * reserve_fraction <=
+            static_cast<double>(owner->energy_storage) * energy_share <=
                 static_cast<double>(owner->energy)) {
             const auto candidates = repair_candidates(
                 static_cast<oa_fixed>(static_cast<int32_t>(d.sight_distance) << 16)
@@ -1026,8 +1027,8 @@ class TickHost::VtolBuildMissions {
         FeatureChoice energy, metal;
         if (!select_reclaim_features(unit.position, feature_scan_radius, energy, metal))
             return 2;
-        const auto low = [](float stored, float capacity) {
-            return static_cast<double>(capacity) * reserve_fraction > static_cast<double>(stored);
+        const auto low = [](float stored, float capacity, double share) {
+            return static_cast<double>(capacity) * share > static_cast<double>(stored);
         };
         const auto fits = [](float amount, float stored, float capacity) {
             return !(
@@ -1036,9 +1037,9 @@ class TickHost::VtolBuildMissions {
             );
         };
         const FeatureChoice* chosen = nullptr;
-        if (low(owner->metal, owner->metal_storage) && metal.found)
+        if (low(owner->metal, owner->metal_storage, metal_share) && metal.found)
             chosen = &metal;
-        else if (low(owner->energy, owner->energy_storage) && energy.found)
+        else if (low(owner->energy, owner->energy_storage, energy_share) && energy.found)
             chosen = &energy;
         else if (metal.found && fits(metal.amount, owner->metal, owner->metal_storage))
             chosen = &metal;

@@ -1624,7 +1624,37 @@ void test_team_menu_every_game() {
 
 } // namespace
 
+// The local player's patrol reclaim shares, metal then energy.
+int32_t g_patrol_shares[2] = {20, 20};
+
+void test_patrol_reclaim_commands() {
+    namespace rules = oa::data::match_rules;
+    Fixture f;
+    f.host.patrol_reclaim = [](void*, bool metal) { return g_patrol_shares[metal ? 0 : 1]; };
+    f.host.set_patrol_reclaim = [](void*, bool metal, int32_t percent) {
+        g_patrol_shares[metal ? 0 : 1] = percent;
+        return true;
+    };
+    console::console_apply_rules(&f.con, rules::MatchRules{});
+    f.run("SetReclaimMetal 40", console::command_class::option);
+    CHECK(g_patrol_shares[0] == 20);
+    rules::MatchRules mod{};
+    mod.orders.patrol_reclaim_thresholds.enabled = true;
+    console::console_apply_rules(&f.con, mod);
+    f.run("SetReclaimMetal 40");
+    CHECK(g_patrol_shares[0] == 40 && g_patrol_shares[1] == 20);
+    CHECK(
+        g_rec.messages.back() == "2:Patrols reclaim: metal below 40% of storage, energy below 20%."
+    );
+    f.run("SetReclaimEnergy 0%");
+    CHECK(g_patrol_shares[1] == 0);
+    f.run("SetReclaimEnergy 101");
+    CHECK(g_patrol_shares[1] == 0);
+    CHECK(g_rec.messages.back() == "2:Usage: +setreclaimenergy <0-100> (now 0%)");
+}
+
 int main() {
+    test_patrol_reclaim_commands();
     test_console_flag_toggles();
     test_graphics_toggles();
     test_visibility_and_values();

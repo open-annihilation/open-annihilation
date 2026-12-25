@@ -185,6 +185,19 @@ console::Console* Runtime::match_console() {
         host.transfer_metal = [](void* context, uint8_t from, uint8_t to, float amount) {
             runtime_of(context)->console_give(from, to, amount, true);
         };
+        host.patrol_reclaim = [](void* context, bool metal) -> int32_t {
+            const auto* runtime = runtime_of(context);
+            return runtime->match_ ? runtime->match_->patrol_reclaim_percent(
+                                         runtime->match_local_player_, metal
+                                     )
+                                   : 0;
+        };
+        host.set_patrol_reclaim = [](void* context, bool metal, int32_t percent) {
+            auto* runtime = runtime_of(context);
+            return runtime->match_ && runtime->match_->set_patrol_reclaim_percent(
+                                          runtime->match_local_player_, metal, percent
+                                      );
+        };
         host.transfer_energy = [](void* context, uint8_t from, uint8_t to, float amount) {
             runtime_of(context)->console_give(from, to, amount, false);
         };

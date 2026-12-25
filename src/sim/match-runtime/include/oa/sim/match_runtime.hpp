@@ -3184,6 +3184,24 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         return {repair_remainders_.get(), repair_remainder_count_};
     }
 
+    /// Returns the share of storage below which a player's patrolling builders
+    /// reclaim a resource: 20% in 3.1c, or the player's own under
+    /// orders.patrol-reclaim-thresholds.
+    ///
+    /// @param player player slot
+    /// @param metal true for metal, false for energy
+    /// @return the share in percent
+    [[nodiscard]] int32_t patrol_reclaim_percent(uint8_t player, bool metal) const noexcept;
+
+    /// Sets the share patrol_reclaim_percent returns.
+    ///
+    /// @param player player slot
+    /// @param metal true for metal, false for energy
+    /// @param percent the share, 0 to 100
+    /// @return false, changing nothing, while the rule is off or for a slot or
+    ///     share out of range
+    bool set_patrol_reclaim_percent(uint8_t player, bool metal, int32_t percent) noexcept;
+
     /// Returns what orders.build-site-kickout keeps per unit slot: whether it
     /// sent the unit off a build site, then the whole x, z and y of the spot;
     /// empty unless the rule moves units.
@@ -3685,6 +3703,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param shot The moved shot.
     void resolve_projectile_contact(oa::Projectile& shot);
+    /// Allocates orders.patrol-reclaim-thresholds' shares, each player's at
+    /// the rule's own, and adds them to the rule state as
+    /// "patrol-reclaim-shares", saved but not shared.
+    void keep_patrol_reclaim_shares();
     /// Returns the slot of the unit that fired a projectile.
     ///
     /// @param shot Projectile record.
@@ -4051,6 +4073,9 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // The heal remainders of repair.rate exact-remainder (repair_remainders).
     std::unique_ptr<sim::unit_health::RepairRemainders[]> repair_remainders_;
     size_t repair_remainder_count_{};
+    // orders.patrol-reclaim-thresholds: each player's metal and energy share
+    // of storage, in percent.
+    std::array<std::array<uint8_t, 2>, OA_PLAYER_COUNT> patrol_reclaim_shares_{};
     RuleState rule_state_{};
     // orders.build-site-kickout's table (build_site_kickout_spots).
     std::unique_ptr<std::array<uint16_t, 4>[]> build_site_kickout_spots_;

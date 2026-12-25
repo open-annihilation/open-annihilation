@@ -292,6 +292,77 @@ void give_resource(TokenLine* line) {
     }
 }
 
+/// Reads a share from 0 to 100, with or without a percent sign.
+///
+/// @param text The token, or null.
+/// @param[out] percent The share.
+/// @param[out] marked Whether it ended with a percent sign.
+/// @return False for anything else.
+bool read_percent(const char* text, int32_t& percent, bool& marked) noexcept {
+    if (text == nullptr || *text < '0' || *text > '9')
+        return false;
+    int32_t total = 0;
+    for (; *text >= '0' && *text <= '9'; ++text) {
+        total = total * 10 + (*text - '0');
+        if (total > 100)
+            return false;
+    }
+    marked = *text == '%';
+    if (marked)
+        ++text;
+    percent = total;
+    return *text == '\0';
+}
+
+/// Sets the share of storage below which the local player's patrolling
+/// builders reclaim one resource, under orders.patrol-reclaim-thresholds.
+///
+/// @param line Command tokens; token 1 is the share, 0 to 100, with or without
+///             a percent sign.
+/// @param metal True for metal, false for energy.
+void set_patrol_reclaim(const TokenLine* line, bool metal) {
+    if (host().set_patrol_reclaim == nullptr || host().patrol_reclaim == nullptr)
+        return;
+    char text[kChatLineBytes];
+    int32_t percent = 0;
+    bool marked = false;
+    if (line->count != 2 || !read_percent(token(line, 1), percent, marked)) {
+        std::snprintf(
+            text,
+            sizeof text,
+            "Usage: +setreclaim%s <0-100> (now %d%%)",
+            metal ? "metal" : "energy",
+            host().patrol_reclaim(host().context, metal)
+        );
+        post(text, kMessageNotice);
+        return;
+    }
+    if (!host().set_patrol_reclaim(host().context, metal, percent))
+        return;
+    std::snprintf(
+        text,
+        sizeof text,
+        "Patrols reclaim: metal below %d%% of storage, energy below %d%%.",
+        host().patrol_reclaim(host().context, true),
+        host().patrol_reclaim(host().context, false)
+    );
+    post(text, kMessageNotice);
+}
+
+/// Sets the metal share patrols reclaim below ("SetReclaimMetal <percent>").
+///
+/// @param line Command tokens; see set_patrol_reclaim.
+void set_metal_patrol_reclaim(TokenLine* line) {
+    set_patrol_reclaim(line, true);
+}
+
+/// Sets the energy share patrols reclaim below ("SetReclaimEnergy <percent>").
+///
+/// @param line Command tokens; see set_patrol_reclaim.
+void set_energy_patrol_reclaim(TokenLine* line) {
+    set_patrol_reclaim(line, false);
+}
+
 /// Plays a CD audio track through the host ("CDPlay <track>"); the action is the music session's.
 ///
 /// @param line Command tokens; token 1 (default 0) is the track number.
@@ -1723,6 +1794,14 @@ void console_apply_rules(Console* console, const data::match_rules::MatchRules& 
     const uint32_t los_class =
         rules.console.lostype_cheat_group.enabled ? command_class::cheat : kOptionList;
     std::ignore = services::command_table_set(table, "LOSType", toggle_los_type, los_class);
+    if (rules.orders.patrol_reclaim_thresholds.enabled) {
+        std::ignore = services::command_table_set(
+            table, "SetReclaimMetal", set_metal_patrol_reclaim, kOptionList
+        );
+        std::ignore = services::command_table_set(
+            table, "SetReclaimEnergy", set_energy_patrol_reclaim, kOptionList
+        );
+    }
     console->atm_amount = console_atm_amount(rules);
     console->key_remaps = rules.console.key_remaps.enabled;
     console->team_menu_every_game = rules.teams.alliance_menu_all_game_types.enabled;

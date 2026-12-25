@@ -70,6 +70,9 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("orders.con-patrol-guard-options", "guard-maneuver", profile.rules.orders.con_patrol_guard_options.guard_maneuver);
     visitor.parameter("orders.con-patrol-guard-options", "guard-roam", profile.rules.orders.con_patrol_guard_options.guard_roam);
     visitor.parameter("orders.con-patrol-guard-options", "guard-hook", profile.rules.orders.con_patrol_guard_options.guard_hook);
+    visitor.hack("orders.patrol-reclaim-thresholds", profile.rules.orders.patrol_reclaim_thresholds.enabled);
+    visitor.parameter("orders.patrol-reclaim-thresholds", "metal-percent", profile.rules.orders.patrol_reclaim_thresholds.metal_percent);
+    visitor.parameter("orders.patrol-reclaim-thresholds", "energy-percent", profile.rules.orders.patrol_reclaim_thresholds.energy_percent);
     visitor.hack("air.no-repair-retreat-flag", profile.rules.air.no_repair_retreat_flag.enabled);
     visitor.parameter("air.no-repair-retreat-flag", "flag", profile.rules.air.no_repair_retreat_flag.flag);
     visitor.hack("air.guard-respects-hold-position", profile.rules.air.guard_respects_hold_position.enabled);

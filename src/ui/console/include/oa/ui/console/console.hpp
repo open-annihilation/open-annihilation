@@ -133,6 +133,12 @@ struct ConsoleHost {
     const char* (*output_directory)(void* context){};
     uint32_t (*now_ms)(void* context){};
     void (*crash_test)(void* context, CrashTest test){};
+    /// Returns the share of storage, in percent, below which the local
+    /// player's patrolling builders reclaim metal, or energy
+    /// (orders.patrol-reclaim-thresholds).
+    int32_t (*patrol_reclaim)(void* context, bool metal){};
+    /// Sets that share, 0 to 100; false when it cannot be set.
+    bool (*set_patrol_reclaim)(void* context, bool metal, int32_t percent){};
     // Adds an extension's commands to console->commands; called once at the
     // end of console_init.
     void* extension_context{};
@@ -197,7 +203,9 @@ bool console_init(Console* console, World* world, const ConsoleHost* host) noexc
 /// "LOSType" to the cheat class under console.lostype-cheat-group and the
 /// option class otherwise, Console::atm_amount from console.atm-amount,
 /// Console::key_remaps from console.key-remaps and
-/// Console::team_menu_every_game from teams.alliance-menu-all-game-types.
+/// Console::team_menu_every_game from teams.alliance-menu-all-game-types. Under
+/// orders.patrol-reclaim-thresholds "SetReclaimMetal" and "SetReclaimEnergy"
+/// are added.
 ///
 /// @param[in,out] console Console set up by console_init.
 /// @param rules The match's rules.

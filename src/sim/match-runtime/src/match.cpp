@@ -402,6 +402,7 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     }
     keep_rules(input);
     keep_repair_remainders();
+    keep_patrol_reclaim_shares();
     keep_unit_rules();
     if (!enhanced_features_.empty())
         enhanced_ = std::make_unique<EnhancedState>();

@@ -9850,6 +9850,14 @@
 	it=PATTUGLIA;
 	}
 
+[Patrol Reclaim Thresholds]
+	{
+	de=Rückgewinnungsschwellen auf Patrouille;
+	fr=Seuils de récupération en patrouille;
+	es=Umbrales de reciclaje en patrulla;
+	it=Soglie di recupero in pattuglia;
+	}
+
 [PATROL: tap to arm it, then tap the points to patrol between.]
 	{
 	de=PATROUILLIEREN: tippe, um ihn zu wählen, dann tippe die Punkte, zwischen denen patrouilliert wird.;

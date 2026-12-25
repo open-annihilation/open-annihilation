@@ -4,7 +4,8 @@
 // The unit rules a mod sets that keep state of their own: the reuse delay of
 // unit slots (units.id-reuse-delay), the sea occupy code units are created
 // with (units.water-state-rules) and the facing buildings are placed in
-// (units.build-rotation).
+// (units.build-rotation) and each player's patrol reclaim shares
+// (orders.patrol-reclaim-thresholds).
 #include "oa/sim/match_runtime.hpp"
 
 #include <cstdint>
@@ -72,6 +73,52 @@ void turn_yard(
 }
 
 } // namespace
+
+void Match::keep_patrol_reclaim_shares() {
+    const auto& rule = rules().orders.patrol_reclaim_thresholds;
+    for (auto& shares : patrol_reclaim_shares_)
+        shares = {
+            static_cast<uint8_t>(rule.metal_percent), static_cast<uint8_t>(rule.energy_percent)
+        };
+    if (!rule.enabled)
+        return;
+    // Each machine holds the shares its own players chose.
+    const RuleStateTable table{
+        "patrol-reclaim-shares",
+        this,
+        [](void* context) -> std::span<const uint8_t> {
+            const auto& shares = static_cast<Match*>(context)->patrol_reclaim_shares_;
+            return {shares.front().data(), shares.size() * shares.front().size()};
+        },
+        [](void* context, std::span<const uint8_t> bytes) {
+            auto& shares = static_cast<Match*>(context)->patrol_reclaim_shares_;
+            if (bytes.size() != shares.size() * shares.front().size())
+                return false;
+            for (const uint8_t share : bytes)
+                if (share > 100)
+                    return false;
+            std::memcpy(shares.front().data(), bytes.data(), bytes.size());
+            return true;
+        },
+        false
+    };
+    if (!add_rule_state(rule_state_, table))
+        fault_.note("the patrol reclaim shares cannot be kept");
+}
+
+int32_t Match::patrol_reclaim_percent(uint8_t player, bool metal) const noexcept {
+    constexpr int32_t base_percent = 20;
+    return player < patrol_reclaim_shares_.size() ? patrol_reclaim_shares_[player][metal ? 0 : 1]
+                                                  : base_percent;
+}
+
+bool Match::set_patrol_reclaim_percent(uint8_t player, bool metal, int32_t percent) noexcept {
+    if (!rules().orders.patrol_reclaim_thresholds.enabled ||
+        player >= patrol_reclaim_shares_.size() || percent < 0 || percent > 100)
+        return false;
+    patrol_reclaim_shares_[player][metal ? 0 : 1] = static_cast<uint8_t>(percent);
+    return true;
+}
 
 void Match::keep_unit_rules() {
     const auto& units = rules().units;

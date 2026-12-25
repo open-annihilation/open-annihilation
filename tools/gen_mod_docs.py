@@ -140,6 +140,8 @@ SENTENCES = {
         "retry longer.",
     "orders.con-patrol-guard-options":
         "Each player chooses what patrolling and guarding builders do, for each standing move order.",
+    "orders.patrol-reclaim-thresholds":
+        "Each player sets how low metal and energy must run before patrolling builders reclaim.",
     "air.no-repair-retreat-flag":
         "Aircraft with a chosen unit flag never break off to find a repair pad when damaged.",
     "air.guard-respects-hold-position":

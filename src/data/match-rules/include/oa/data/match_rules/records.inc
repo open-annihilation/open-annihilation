@@ -328,6 +328,19 @@ struct OrdersConPatrolGuardOptions {
     bool operator==(const OrdersConPatrolGuardOptions&) const = default;
 };
 
+/// orders.patrol-reclaim-thresholds: Patrolling builders reclaim while a resource is below a share
+/// of storage that each player may set, with +setreclaimmetal and +setreclaimenergy, instead of
+/// 3.1c's fixed 20%; energy's share also decides when they stop repairing.
+struct OrdersPatrolReclaimThresholds {
+    bool enabled{}; ///< the profile turns the hack on
+    /// metal-percent (percent); 3.1c: 20
+    int32_t metal_percent{20};
+    /// energy-percent (percent); 3.1c: 20
+    int32_t energy_percent{20};
+    /// Compares every field.
+    bool operator==(const OrdersPatrolReclaimThresholds&) const = default;
+};
+
 /// The rules of every hack in area orders.
 struct OrdersRules {
     OrdersSelectiveWeaponOccupy selective_weapon_occupy{};
@@ -337,6 +350,7 @@ struct OrdersRules {
     OrdersResurrectorReclaimsFeatures resurrector_reclaims_features{};
     OrdersBuildSiteKickout build_site_kickout{};
     OrdersConPatrolGuardOptions con_patrol_guard_options{};
+    OrdersPatrolReclaimThresholds patrol_reclaim_thresholds{};
     /// Compares every field.
     bool operator==(const OrdersRules&) const = default;
 };
