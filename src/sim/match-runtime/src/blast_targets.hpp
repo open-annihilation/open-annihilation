@@ -26,7 +26,7 @@ inline bool airborne(const oa::Unit& unit) noexcept {
 
 template <class Visit>
 void Match::visit_off_map_aircraft(Visit&& visit) {
-    auto index = spatial_.outside_bucket.head;
+    uint32_t index = spatial_.outside_bucket.head;
     for (std::size_t steps = 0; index != 0 && index < slots_.size() && steps < slots_.size();
          ++steps) {
         auto& slot = slots_[index];
