@@ -338,20 +338,21 @@ void Runtime::step_music() {
             audio::music_note_kill(static_cast<MusicHost*>(context)->session, killer);
         };
     }
-    // The ARMOPT menu (and screens opened from it) holds the game and pauses
-    // the music until it closes.
-    const bool menu_open = match_paused_ && !match_finished_;
+    // The in-game menu, and the screens opened from it, pause the music until
+    // it closes, in a shared match too, which runs on under it. The team menu
+    // and its panels leave the music playing.
+    const bool menu_open = match_paused_ && !match_finished_ && !team_panel_open();
     if (menu_open != host.menu_paused) {
         audio::music_set_paused(session, menu_open);
         host.menu_paused = menu_open;
     }
-    if (match_paused_)
-        return;
     game.local_player_index = match_view_player();
     if (match_view_player() < match.world().players.size())
         game.players[match_view_player()].unit_count =
             match.world().players[match_view_player()].current_count;
-    audio::music_session_tick(session, match_timing_.tick);
+    // The mood follows real time, not the match's: neither a pause, a menu nor
+    // the game speed holds or hurries it.
+    audio::music_session_tick(session, oa::ui::services::clock_now(&host.clock));
 }
 
 void Runtime::hold_music_while_inactive() {

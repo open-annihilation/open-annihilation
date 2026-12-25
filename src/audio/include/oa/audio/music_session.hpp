@@ -73,17 +73,21 @@ void music_session_main_menu(MusicSession& session) noexcept;
 
 /// Prepares music for a game that is loading.
 ///
-/// Resets the whole mood (activity ring, applied kind, switch timer and last
-/// update tick), sets Game.mode to 6 and the in-game flag, selects calm
-/// music, and starts a track when none plays. 3.1c resets only the activity
-/// ring, so there the other three carry over from the previous game.
+/// Empties the mood's activity ring, sets Game.mode to 6 and the in-game flag,
+/// selects calm music, and starts a track when none plays.
+///
+/// @quirk The mood's applied kind, switch timer and last update carry over from
+///        the game before, as in 3.1c. A game after one that ended in battle
+///        music therefore stays calm, since the mood holds battle music
+///        applied already.
 ///
 /// @param[in,out] session Music session; its game state is changed.
 void music_session_begin_match(MusicSession& session) noexcept;
 
 /// Leaves the in-game state at game teardown.
 ///
-/// Clears the in-game flag, resets the mood, stops the player and selects kind 4.
+/// Clears the in-game flag, stops the player and selects kind 4. The mood stays
+/// as it is for the next game.
 ///
 /// @param[in,out] session Music session; its game state is changed.
 void music_session_end_match(MusicSession& session) noexcept;
@@ -91,9 +95,10 @@ void music_session_end_match(MusicSession& session) noexcept;
 /// Runs the mood update from the per-frame idle tick during a game.
 ///
 /// @param[in,out] session Music session.
-/// @param game_tick Current game tick.
+/// @param now Engine clock, in ticks of 30 a second of real time; it runs on
+///        while the game is paused, and never restarts between games.
 /// @return True when the mood update ran (see music_mood_update()).
-bool music_session_tick(MusicSession& session, uint32_t game_tick) noexcept;
+bool music_session_tick(MusicSession& session, uint32_t now) noexcept;
 
 /// Records a non-healing hit with an attacker, reported by the damage handler.
 ///

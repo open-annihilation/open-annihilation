@@ -3,7 +3,9 @@
 
 #include "oa/audio/music_session.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <iterator>
 
 namespace oa::audio {
 namespace {
@@ -56,7 +58,8 @@ void music_session_main_menu(MusicSession& session) noexcept {
 }
 
 void music_session_begin_match(MusicSession& session) noexcept {
-    session.mood = MusicMood{};
+    session.mood.ring_index = 0;
+    std::fill(std::begin(session.mood.activity), std::end(session.mood.activity), 0);
     session.game->mode = game_mode_loading;
     session.game->session_flags =
         static_cast<uint8_t>(session.game->session_flags | game_session_flag_in_game);
@@ -68,13 +71,12 @@ void music_session_begin_match(MusicSession& session) noexcept {
 void music_session_end_match(MusicSession& session) noexcept {
     session.game->session_flags =
         static_cast<uint8_t>(session.game->session_flags & ~game_session_flag_in_game);
-    session.mood = MusicMood{};
     cd_stop(*session.mixer);
     cd_set_music_kind(*session.mixer, music_kind_stop);
 }
 
-bool music_session_tick(MusicSession& session, uint32_t game_tick) noexcept {
-    return music_mood_update(session.mood, *session.mixer, *session.game, game_tick);
+bool music_session_tick(MusicSession& session, uint32_t now) noexcept {
+    return music_mood_update(session.mood, *session.mixer, *session.game, now);
 }
 
 void music_note_hit(

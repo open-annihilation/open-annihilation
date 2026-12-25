@@ -139,7 +139,37 @@ void by_kind_follows_combat() {
     );
 }
 
-void consecutive_matches_are_independent() {
+// The mood's clock runs on between matches, as in 3.1c: only the ring of
+// recent combat is emptied when a match begins.
+void a_later_match_keeps_the_warmup() {
+    Rig rig(static_cast<uint8_t>(CdPlayMode::by_kind));
+    music_session_start(rig.session);
+    music_session_begin_match(rig.session);
+    for (int i = 0; i < 12; ++i)
+        rig.second(4);
+    require(cd_music_kind(*rig.mixer) == music_kind_calm, "first match stays calm");
+    music_session_end_match(rig.session);
+
+    music_session_begin_match(rig.session);
+    require(
+        cd_music_kind(*rig.mixer) == music_kind_calm && rig.last() == Play(9, 10),
+        "second match starts calm"
+    );
+    // The first match's 48 hits are gone; with them this would be battle.
+    rig.second(8);
+    rig.second(0);
+    require(cd_music_kind(*rig.mixer) == music_kind_calm, "a new match forgets old combat");
+    rig.second(40);
+    rig.second(0);
+    require(
+        cd_music_kind(*rig.mixer) == music_kind_battle,
+        "battle music needs no second warmup of ten updates"
+    );
+}
+
+// The mood remembers the last kind it chose, so a match left under battle
+// music leaves the next one calm however hard it is fought, as in 3.1c.
+void a_match_left_in_battle_keeps_the_next_calm() {
     Rig rig(static_cast<uint8_t>(CdPlayMode::by_kind));
     music_session_start(rig.session);
     music_session_begin_match(rig.session);
@@ -147,21 +177,15 @@ void consecutive_matches_are_independent() {
         rig.second(40);
     require(cd_music_kind(*rig.mixer) == music_kind_battle, "first match ends in battle");
     music_session_end_match(rig.session);
-    require(
-        rig.session.mood.applied_kind == -1 && rig.session.mood.last_update == 0,
-        "leaving a match resets the mood"
-    );
 
-    // The second match's clock restarts below the first match's last update.
-    rig.tick = 0;
     music_session_begin_match(rig.session);
     require(
         cd_music_kind(*rig.mixer) == music_kind_calm && rig.last() == Play(9, 10),
         "second match starts calm"
     );
-    for (int i = 0; i < 12; ++i)
+    for (int i = 0; i < 80; ++i)
         rig.second(40);
-    require(cd_music_kind(*rig.mixer) == music_kind_battle, "second match reaches battle");
+    require(cd_music_kind(*rig.mixer) == music_kind_calm, "and battle music does not return");
 }
 
 void small_forces_stay_calm() {
@@ -373,7 +397,8 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string_view(argv[1]) == "--mod-install")
         return numbered_disc_of_mod_install();
     by_kind_follows_combat();
-    consecutive_matches_are_independent();
+    a_later_match_keeps_the_warmup();
+    a_match_left_in_battle_keeps_the_next_calm();
     small_forces_stay_calm();
     activity_is_local();
     sequential_and_controls();

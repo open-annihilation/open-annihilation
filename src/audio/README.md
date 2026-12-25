@@ -151,10 +151,11 @@ inactive, and it plays on from there when the application is active again; in
 music events: startup, main menu (kind 4), game loading (calm), teardown, the
 per-frame mood update fed by local hits (+1) and kills (+5), ARMOPT pause, the
 CDPlay/CDStop/MusicMode console commands and the MUSIC.GUI transport. The
-whole mood (activity ring, applied kind, switch timer and last update tick)
-resets at match start and end, so each game's music is independent of the
-last; in 3.1c the applied kind, switch timer and last update tick carry over
-from one game to the next.
+mood counts real time, 30 ticks a second, through pauses and menus. A match
+starts with an empty activity ring; the applied kind, the switch timer and the
+last update carry over from the match before, as in 3.1c, so battle music can
+begin sooner in a later match, and does not begin at all in one that follows a
+match left during battle music.
 
 ## Music decoder
 

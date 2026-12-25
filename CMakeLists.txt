@@ -6536,6 +6536,16 @@ endforeach()
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-options-undo PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
           PROCESSORS 4)
+        # A battle's CD music as it is heard: it plays on behind the Tab bar,
+        # stops only under the in-game menu, turns to battle music by real
+        # time, and the menu's hum waits for the main menu after the end
+        # screen. Its disc is made of two tones.
+        add_test(NAME native-battle-music COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_battle_music.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-battle-music PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          PROCESSORS 2)
         # A host and a joiner, each a program of its own on the dummy drivers,
         # reach one TCP/IP room. By the keyboard alone the joiner gets ready,
         # picks a side and a colour, and the host starts. Each run writes its

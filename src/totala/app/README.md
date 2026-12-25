@@ -208,17 +208,18 @@ main menu once the movies are over, never while one plays:
   the menu settles, so its movies never come: its hum starts once the walk
   is first finished.
 
-The hum stops as a match starts (`Runtime::stop_menu_music`) and starts
-again as the game returns to the menus; a movie the menus play holds it
-while it plays (`Runtime::play_movie_resource`). `--mute` and headless runs
-play none of it, but the log says what it does in every run: `menu hum:
-waits for the setup and the movies after it` when it waits, and `menu hum:
-starts`, with `(muted)` or `(headless)`, each time it starts, after the
-movies' `intro 1.ZRB: decoded …` lines. `native-menu-hum-start` and
+The hum stops as a match starts (`Runtime::stop_menu_music`) and starts again
+as the main menu opens, not before: under the end screen's counting, a restart
+and a game loaded from a match it is silent, as in 3.1c. A movie the menus
+play holds it while it plays (`Runtime::play_movie_resource`). `--mute` and
+headless runs play none of it, but the log says what it does in every run:
+`menu hum: waits for the setup and the movies after it` when it waits, and
+`menu hum: starts`, with `(muted)` or `(headless)`, each time it starts, after
+the movies' `intro 1.ZRB: decoded …` lines. `native-menu-hum-start` and
 `native-menu-hum-start-skip-intro` check that order on a start without the
-setup, with the movies and with `--skip-intro`; `native-menu-hum-setup`
-that the hum still waits once the setup window has copied the game and the
-archives are mounted; and `native-menu-hum-first-run` and
+setup, with the movies and with `--skip-intro`; `native-menu-hum-setup` that
+the hum still waits once the setup window has copied the game and the archives
+are mounted; and `native-menu-hum-first-run` and
 `native-menu-hum-first-run-skip-intro` that, when the setup's walk over the
 menu ends, the movies play first and the hum starts after them, or at once
 when they are skipped.

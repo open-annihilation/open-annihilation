@@ -436,24 +436,28 @@ def drive(client, pictures):
     client.call("game.quit")
 
 
-def launch(native, game_dir, workdir, walk, choices="", sound=False):
+def launch(native, game_dir, workdir, walk, choices="", sound=False, mix=None, arguments=()):
     """Starts the game from a fresh preferences file and gives its client to walk.
 
-    choices is added to the preferences. With sound the game is not muted, and
-    plays on the dummy audio driver: the CD music runs only then.
+    choices is added to the preferences and arguments to the command line. With
+    sound the game is not muted, and plays on the dummy audio driver: the CD
+    music runs only then. With sound and mix, the disk driver writes what is
+    heard to that file instead, 16-bit stereo at 44,100 Hz, as it is played.
     """
     preferences = workdir / "options.PREFERENCES"
     preferences.write_text(native_offline.preferences_text() + choices, encoding="utf-8")
     log_dir = workdir / "logs"
     user_folder = workdir / "user"
     log_dir.mkdir()
-    user_folder.mkdir()
+    user_folder.mkdir(exist_ok=True)
     environment = dict(
         os.environ,
         SDL_VIDEO_DRIVER="dummy",
-        SDL_AUDIO_DRIVER="dummy",
+        SDL_AUDIO_DRIVER="dummy" if mix is None else "disk",
         SDL_RENDER_DRIVER="software",
     )
+    if mix is not None:
+        environment["SDL_AUDIO_DISK_OUTPUT_FILE"] = str(mix)
     process = subprocess.Popen(
         [
             *RUNNER,
@@ -471,6 +475,7 @@ def launch(native, game_dir, workdir, walk, choices="", sound=False):
             str(log_dir),
             "--user-folder",
             str(user_folder),
+            *arguments,
         ],
         cwd=workdir,
         env=environment,

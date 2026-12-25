@@ -447,7 +447,9 @@ void Runtime::leave_match() {
     destroy_match_layer_textures();
     free_accelerated_match_textures();
     teardown_match();
-    start_menu_music();
+    // The disc's music ends with the match. The hum waits for the main menu:
+    // the end screen, a restart and a loaded game follow without it.
+    music_main_menu();
     // The match that used a pack map's files is over: they are unmounted.
     release_pack_map();
 }
