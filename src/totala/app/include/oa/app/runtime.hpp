@@ -26527,8 +26527,7 @@ class Runtime final : public menu::Host,
     /// while the frames draw the view between map pixels). Nothing while a
     /// menu holds the match, when nothing is tracked or when the director
     /// draws. The camera is this player's view, not the simulation's state.
-    /// In photo mode the place is where the unit is drawn, half its height
-    /// above the ground. Play centres the ground point.
+    /// The place is where the unit is drawn, its row less half its height.
     void place_tracking_camera();
 
     /// Chooses the fraction of a tick the frame about to be drawn shows.

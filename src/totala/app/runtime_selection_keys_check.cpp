@@ -553,7 +553,10 @@ void Runtime::check_selection_keys() {
         };
         const auto& flier = match_->world().slots[fighter].record;
         const int32_t group_x = static_cast<int16_t>(static_cast<uint32_t>(flier.position.x) >> 16);
-        const int32_t group_z = static_cast<int16_t>(static_cast<uint32_t>(flier.position.z) >> 16);
+        // The row the unit is drawn at: its ground row less half its height.
+        const auto drawn_row =
+            static_cast<uint32_t>(flier.position.z) - static_cast<uint32_t>(flier.position.y / 2);
+        const int32_t group_z = static_cast<int16_t>(drawn_row >> 16);
         // A frame follows the commander while the game says so, which pulls a
         // camera put at the map's edge back beside the group. Following is
         // stopped so a parked view stays where it was put.

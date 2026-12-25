@@ -77,10 +77,6 @@ constexpr std::size_t kDebugInfoPlayers = 3;
 // being drawn, and the display can show one at the screen's refresh.
 constexpr int kDebugInfoFlipping = 0;
 constexpr int kDebugInfoCanFlip = 1;
-// Where a unit's standing move and fire orders lie in its flags.
-constexpr uint32_t kMoveOrderShift = 18;
-constexpr uint32_t kFireOrderShift = 20;
-constexpr uint32_t kStandingOrderMask = 3;
 // The debug grid's font, smlfont, which the grid reads on its first draw
 // (start-up keeps its own smlfont, with COMIX, in place of Game.common_fonts).
 constexpr const char* kSmallFontPath = "fonts\\smlfont.FNT";
@@ -365,8 +361,12 @@ bool Runtime::draw_debug_information() {
             text,
             sizeof text,
             "MOVEORD: %d FIREORD: %d",
-            static_cast<int>((flags >> kMoveOrderShift) & kStandingOrderMask),
-            static_cast<int>((flags >> kFireOrderShift) & kStandingOrderMask)
+            static_cast<int>(
+                (flags & OA_UNIT_FLAG_MOVE_ORDER_MASK) >> OA_UNIT_FLAG_MOVE_ORDER_SHIFT
+            ),
+            static_cast<int>(
+                (flags & OA_UNIT_FLAG_FIRE_ORDER_MASK) >> OA_UNIT_FLAG_FIRE_ORDER_SHIFT
+            )
         );
         part(1, lower);
     }
