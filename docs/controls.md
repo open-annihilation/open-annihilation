@@ -43,7 +43,9 @@ in the editor.
 
 Resting the pointer on an order button shows that order's name and its key
 in the bottom panel, such as "Move · M". A build button's
-cost line ends with its cell's key when that cell has one. While you place
+cost line ends with its cell's key when that cell has one. On the in-game
+menu the bottom panel does not go on naming the unit or the tree the pointer
+met last. While you place
 a building that can turn, the hint beside it is made from the rotate key and
 the wheel you have bound, such as "Press /, or Alt+wheel, to rotate".
 

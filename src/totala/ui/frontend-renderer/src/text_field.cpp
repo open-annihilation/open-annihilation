@@ -27,8 +27,6 @@ constexpr std::size_t kLightLevels = 32;
 constexpr std::size_t kPaletteEntries = 256;
 /// The rows a text field's text stands below its top.
 constexpr int32_t kTextDrop = 3;
-/// The light level the focused field's text is drawn at.
-constexpr uint8_t kFocusedTextLight = 0x1e;
 
 /// Returns the palette a screen is drawn in.
 const PaletteBytes& drawn_palette(const ScreenResources& screen) {
@@ -264,7 +262,7 @@ void draw_box_text(
 void draw_text_field(Surface& surface, const ScreenResources& screen, const TextFieldState& field) {
     const auto& font = screen.font;
     const auto& palette = drawn_palette(screen);
-    const uint8_t light = field.focused ? kFocusedTextLight : 0;
+    const uint8_t light = field.focused ? field.light : 0;
     const SourceRect box{
         field.rect.x, field.rect.y + kTextDrop, field.rect.width - 1, field.rect.height - kTextDrop
     };

@@ -73,10 +73,11 @@ enum class IngamePanel : uint8_t {
     preferences, // PREFS.GUI in the side column, its open tab's sub-panel beside it
 };
 
-// The preferences a match opens: PREFS.GUI, and each tab's sub-panel merged
-// into it.
 // The grey of a saved game's picture before any game is chosen, in the palette.
 constexpr std::size_t kNoRadarPictureColour = 85;
+
+// The preferences a match opens: PREFS.GUI, and each tab's sub-panel merged
+// into it.
 constexpr const char* kPreferencesLayout = "PREFS.GUI";
 
 /// Returns the question a profile asks before the player leaves the game.

@@ -446,6 +446,8 @@ void Runtime::draw_typed_field(
     }
     const std::string after = typed_game_text(chat_after_caret());
     const auto* cursor = &match_palette_[renderer::text_cursor_entry * 4U];
+    // The chat line and the silent player's window light what is typed less
+    // than a dialog's field does, as 3.1c does.
     renderer::draw_text_field(
         surface,
         screen,
@@ -454,6 +456,7 @@ void Runtime::draw_typed_field(
          .composition = composition,
          .after = after,
          .focused = true,
+         .light = renderer::battle_field_light,
          .cursor = {cursor[0], cursor[1], cursor[2]}}
     );
 }

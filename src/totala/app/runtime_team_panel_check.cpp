@@ -1125,10 +1125,17 @@ void Runtime::check_team_panels() {
             differing_from(tab_menu, tab_root, false) == 0,
             "the tab menu came back changed from under ARMOPT.GUI"
         );
+        std::vector<std::string> heard;
+        heard_interface_sounds_ = &heard;
         key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+        heard_interface_sounds_ = nullptr;
         require(
             !team_panel_open() && !match_paused_ && chat_composing_,
             "Enter on the tab menu did not close it and open the chat line"
+        );
+        require(
+            heard == std::vector<std::string>{"SmallButton"},
+            "the chat line did not open from the tab menu with one click"
         );
         close_chat_line();
         // Tab over the in-game menu the tab menu opened closes both.
@@ -1592,6 +1599,13 @@ void Runtime::check_chat_panel(uint8_t other) {
         return pixels;
     };
     const auto at_end = field();
+    // The letters are cream, as in 3.1c; lit as a dialog's field they are
+    // white, and unlit they are a dull yellow.
+    require(
+        std::ranges::count(at_end, std::array<uint8_t, 3>{255, 251, 240}) > 0 &&
+            std::ranges::count(at_end, std::array<uint8_t, 3>{255, 255, 255}) == 0,
+        "the letters of the chat line are not lit as the original's are"
+    );
     key(SDLK_HOME, SDL_SCANCODE_HOME);
     render_match_surface();
     const auto at_start = field();

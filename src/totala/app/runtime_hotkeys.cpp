@@ -949,12 +949,8 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
         );
         return true;
     }
-    // The key that opens the line sounds as a button does.
     if (id == "chat.open") {
-        const bool composing = chat_composing_;
-        open_chat_line();
-        if (chat_composing_ && !composing)
-            play_match_interface_sound("SmallButton");
+        open_chat_line_by_key();
         return true;
     }
     if (id == "camera.classic-view" || id == "camera.unlocked")

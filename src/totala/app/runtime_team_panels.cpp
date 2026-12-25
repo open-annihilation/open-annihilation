@@ -273,7 +273,7 @@ bool Runtime::enter_tab_menu() {
         return false;
     close_match_panel();
     if (!match_paused_)
-        open_chat_line();
+        open_chat_line_by_key();
     return true;
 }
 

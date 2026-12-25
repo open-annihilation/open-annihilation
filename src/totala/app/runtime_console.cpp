@@ -726,6 +726,13 @@ void Runtime::open_chat_line() {
     start_text_input(layout::Rect{area.x, top, area.width, bottom - top});
 }
 
+void Runtime::open_chat_line_by_key() {
+    const bool composing = chat_composing_;
+    open_chat_line();
+    if (chat_composing_ && !composing)
+        play_match_interface_sound("SmallButton");
+}
+
 void Runtime::open_allies_chat_line() {
     if (local_player_watches())
         return;

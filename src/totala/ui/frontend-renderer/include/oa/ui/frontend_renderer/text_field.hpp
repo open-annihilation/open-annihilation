@@ -108,6 +108,13 @@ void draw_box_text(
     uint8_t light_level = 0
 );
 
+/// The light level the focused field of a menu, a dialog or a room draws its text at.
+inline constexpr uint8_t menu_field_light = 30;
+
+/// The light level a line typed over a battle is drawn at. In the game's own
+/// fonts and light table levels 15 to 17 look the same, as 3.1c's does.
+inline constexpr uint8_t battle_field_light = 16;
+
 /// A text field as it stands: what it holds and whether it has the keyboard.
 struct TextFieldState {
     SourceRect rect{};               ///< where it lies on the image
@@ -115,6 +122,7 @@ struct TextFieldState {
     std::string_view composition{};  ///< the input method's, after the text; focused field only
     std::string_view after{};        ///< the text after the cursor; focused field only
     bool focused{};                  ///< its text is lit and its cursor shows
+    uint8_t light{menu_field_light}; ///< the light level of its text while it is focused
     std::array<uint8_t, 3> cursor{}; ///< the cursor's colour
 };
 

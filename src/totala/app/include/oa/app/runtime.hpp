@@ -21678,6 +21678,10 @@ class Runtime final : public menu::Host,
     /// viewer included.
     void open_chat_line();
 
+    /// Opens the chat line as the key that opens it does, with a button's click when a line that
+    /// was closed opens.
+    void open_chat_line_by_key();
+
     /// Opens the chat line with the allies prefix already typed.
     ///
     /// The line begins `a,`, which a sent line reads as allies only. Nothing
