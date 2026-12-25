@@ -27,9 +27,10 @@ to the previous. The ring is drawn on the stop it lands on. Tab and
 Shift+Tab stay inside the region that has the keyboard.
 
 Opening a console with a click leaves the keyboard on the frame's button.
-F6 then enters the console. QuickPlay is the exception: the keyboard goes
-to FIND BATTLE as it opens. Just after login nothing has the keyboard, so
-the first F6 lands on the frame and the next on a planet.
+F6 then enters the console. Three consoles take the keyboard as they open:
+Chat on its entry line, the Locator on the name, and QuickPlay on FIND
+BATTLE. Just after login nothing has the keyboard, so the first F6 lands on
+the frame and the next on a planet.
 
 A dialog, the side prompt, matchmaking and the registration page confine
 Tab, the arrows and F6 from the moment they open. The first Tab, Shift+Tab
