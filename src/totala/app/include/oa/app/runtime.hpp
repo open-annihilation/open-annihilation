@@ -21519,6 +21519,18 @@ class Runtime final : public menu::Host,
     /// there give nothing. Throws std::runtime_error on a failure.
     void check_click_snap();
 
+    /// Checks the .mute and .unmute lines (ui.player-mute) typed in a
+    /// skirmish taken as a match shared with other machines, under a profile
+    /// that turns the hack on.
+    ///
+    /// Typed in the chat line, ".mute NAME" is answered in the message log
+    /// and neither sent nor shown as chat, and the player's next chat line is
+    /// left out of the log while the local player's own still goes out. Typed
+    /// in the silent player's window, ".unmute NAME" is answered and not said
+    /// there, and the player's chat shows again. Throws std::runtime_error at
+    /// the first failure.
+    void check_player_mute();
+
     /// Checks the local player's build cursor at the bottom edge of the map
     /// the view shows, in a skirmish on a map with geothermal vents in the
     /// rows past that edge, everything mapped. Every geothermal plant's

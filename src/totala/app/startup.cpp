@@ -410,6 +410,7 @@ void check_game_files_options(Options& options) {
         {options.check_wreck_pick, "--check-wreck-pick"},
         {options.check_underwater_features, "--check-underwater-features"},
         {options.check_click_snap, "--check-click-snap"},
+        {options.check_player_mute, "--check-player-mute"},
         {options.check_build_past_edge, "--check-build-past-edge"},
         {options.check_build_preview, "--check-build-preview"},
         {options.check_dialog_backdrop, "--check-dialog-backdrop"},
@@ -810,6 +811,7 @@ void check_director_options(Options& options) {
         {options.check_wreck_pick, "--check-wreck-pick"},
         {options.check_underwater_features, "--check-underwater-features"},
         {options.check_click_snap, "--check-click-snap"},
+        {options.check_player_mute, "--check-player-mute"},
         {options.check_build_past_edge, "--check-build-past-edge"},
         {options.check_build_preview, "--check-build-preview"},
         {options.check_dialog_backdrop, "--check-dialog-backdrop"},
@@ -969,6 +971,7 @@ void refuse_left_out_self_checks([[maybe_unused]] const Options& options) {
             {options.check_wreck_pick, "--check-wreck-pick"},
             {options.check_underwater_features, "--check-underwater-features"},
             {options.check_click_snap, "--check-click-snap"},
+            {options.check_player_mute, "--check-player-mute"},
             {options.check_build_past_edge, "--check-build-past-edge"},
             {options.check_build_preview, "--check-build-preview"},
             {options.check_dialog_backdrop, "--check-dialog-backdrop"},
@@ -1297,6 +1300,7 @@ constexpr FlagOption kFlagOptions[] = {
     {"--check-wreck-pick", &Options::check_wreck_pick},
     {"--check-underwater-features", &Options::check_underwater_features},
     {"--check-click-snap", &Options::check_click_snap},
+    {"--check-player-mute", &Options::check_player_mute},
     {"--check-build-past-edge", &Options::check_build_past_edge},
     {"--check-build-preview", &Options::check_build_preview},
     {"--check-dialog-backdrop", &Options::check_dialog_backdrop},
@@ -2417,7 +2421,7 @@ void write_startup_line(std::string_view text) {
                      "[--check-folder-chooser] "
                      "[--check-patrol-reclaim] [--check-reclaim-cursor] [--check-wreck-pick] "
                      "[--check-underwater-features] "
-                     "[--check-click-snap] [--check-build-past-edge] "
+                     "[--check-click-snap] [--check-player-mute] [--check-build-past-edge] "
                      "[--check-build-preview] [--check-dialog-backdrop] "
                      "[--check-render-corpus FILE] "
                      "[--check-megamap-clicks] [--check-single-player-offers] "
@@ -3051,7 +3055,7 @@ void write_startup_line(std::string_view text) {
         result.check_side_orders || result.check_skirmish_sides || result.check_mod_limits ||
         result.check_click_snap || result.check_build_past_edge || result.check_selection_keys ||
         result.check_factory_departure || result.check_build_page_fallback ||
-        result.check_shader_install;
+        result.check_shader_install || result.check_player_mute;
     if (!result.check_render_corpus.empty())
         result.fixed_clock = true;
     // The Library's Replays section, a replay opened into it, a replay that

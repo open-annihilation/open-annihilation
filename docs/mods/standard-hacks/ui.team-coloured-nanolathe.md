@@ -54,7 +54,7 @@ This changes only what this machine shows. Players of one game may differ in it.
 
 - `EffectWorld::nano_colours` (`src/totala/sim/effect-particles`) colours the streams. The emitters and their random draws are the same with the hack on or off.
 - `team_pulse_colours` in `src/totala/present/model/src/model_draw.cpp` moves the pulse to a team's ramp.
-- Test: `particles` (`nano_stream_in_team_colours`).
+- Tests: `effect-particles` (`nano_stream_in_team_colours`) and `model-render-model-draw` (`test_build_effect_in_team_colours`).
 
 ## Full configuration schema
 

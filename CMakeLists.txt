@@ -1575,6 +1575,7 @@ set(oa_game_self_check_sources src/totala/app/runtime_checks.cpp src/totala/app/
   src/totala/app/runtime_reclaim_cursor_check.cpp src/totala/app/runtime_wreck_pick_check.cpp
   src/totala/app/runtime_underwater_features_check.cpp
   src/totala/app/runtime_click_snap_check.cpp src/totala/app/runtime_build_past_edge_check.cpp
+  src/totala/app/runtime_player_mute_check.cpp
   src/totala/app/runtime_build_preview_check.cpp src/totala/app/runtime_dialog_backdrop_check.cpp
   src/totala/app/runtime_render_corpus_check.cpp src/totala/app/render_corpus_rules.cpp
   src/totala/app/runtime_check_support.cpp
@@ -5267,6 +5268,28 @@ endforeach()
         --preferences-file "${oa_click_snap_off_dir}/click-snap-off.conf")
       set_tests_properties(native-click-snap-off PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_click_snap_off_dir}"
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+      # Under a profile with ui.player-mute, ".mute NAME" typed in the chat
+      # line is not sent and hides that player's next chat line, and
+      # ".unmute NAME" typed in the silent player's window is not said there.
+      set(oa_player_mute_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/player-mute")
+      file(MAKE_DIRECTORY "${oa_player_mute_dir}")
+      file(WRITE "${oa_player_mute_dir}/player-mute.oamod.yaml"
+        "oamod: 1\n"
+        "id: player-mute\n"
+        "name: Player mute\n"
+        "version: \"1.0\"\n"
+        "requires: {base: ta-3.1c, catalogue: 1}\n"
+        "author: {name: unknown}\n"
+        "packaging: {revision: 1, date: 2026-12-25, packager: Open Annihilation}\n"
+        "hacks:\n"
+        "  ui.player-mute: true\n")
+      add_test(NAME native-player-mute COMMAND oa-game --game-dir "${OA_GAME_DIR}"
+        --skip-intro --mute --check-player-mute
+        --mod "${oa_player_mute_dir}/player-mute.oamod.yaml"
+        --preferences-file "${oa_player_mute_dir}/player-mute.conf")
+      set_tests_properties(native-player-mute PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+        WORKING_DIRECTORY "${oa_player_mute_dir}"
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
       # A skirmish on Kill the Middle, whose map holds geothermal vents in
       # the rows past its bottom edge: the build cursor refuses every

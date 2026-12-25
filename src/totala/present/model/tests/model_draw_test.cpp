@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -667,6 +668,76 @@ void test_build_effect_lag() {
     CHECK(lagging == drawn_at(380, 0));
     // The pulse moves the colours: the frame 9 ticks on differs.
     CHECK(lagging != drawn_at(389, 0));
+}
+
+// An unfinished unit's bands and outline take its owner's team's ramp, step
+// for step, in its picture and in the draw described for the other renderers,
+// and the game's greens without the ramps.
+void test_build_effect_in_team_colours() {
+    constexpr uint8_t owner = 2;
+    constexpr uint8_t team = 3;
+    // Each team's ramp has sixteen colours of its own, none of them green.
+    NanoframeRamps ramps{};
+    for (std::size_t of = 0; of < ramps.size(); ++of)
+        for (std::size_t step = 0; step < ramps[of].size(); ++step)
+            ramps[of][step] = static_cast<uint8_t>(of * 16 + step);
+
+    struct Shown {
+        std::vector<uint8_t> pixels;
+        std::optional<BuildEffectBands> described;
+    };
+
+    const auto drawn = [&](const NanoframeRamps* with) {
+        Scene scene;
+        scene.unit->flags2 |= OA_UNIT_FLAG2_Z_BUFFER;
+        scene.unit->id = 0;
+        scene.unit->owner_index = owner;
+        scene.unit->build_remaining = 0.5F;
+        scene.renderer.tick = 0;
+        scene.renderer.team_colors[owner] = team;
+        scene.renderer.nanoframe_ramps = with;
+        CHECK(prepare_model_image(scene.renderer, scene.ref(), false, pass_all_pieces));
+        // One pixel at every depth, so that every band shows.
+        Shown shown;
+        shown.pixels.assign(256, 9);
+        std::vector<uint8_t> depth(256);
+        for (std::size_t at = 0; at < depth.size(); ++at)
+            depth[at] = static_cast<uint8_t>(at);
+        Sprite image{};
+        image.width = 256;
+        image.height = 1;
+        image.key = image_key;
+        image.data = shown.pixels.data();
+        image.aux = depth.data();
+        CHECK(apply_build_effect(scene.renderer, image, scene.ref()));
+        ModelDrawPlan plan;
+        oa::present::scene::MeshDraw mesh;
+        std::vector<oa::present::scene::MeshPiece> pieces;
+        describe_mesh(scene.renderer, scene.ref(), {true, false}, plan, mesh, pieces);
+        shown.described = mesh.build;
+        return shown;
+    };
+    const Shown green = drawn(nullptr);
+    const Shown coloured = drawn(&ramps);
+
+    // Half built at tick 0: steps 5 and 9 of the ramp (test_build_pulse_colours).
+    const auto count = [](const Shown& shown, uint8_t colour) {
+        return std::count(shown.pixels.begin(), shown.pixels.end(), colour);
+    };
+    CHECK(count(green, 0xa5) > 0 && count(green, 0xa9) > 0);
+    for (std::size_t at = 0; at < green.pixels.size(); ++at) {
+        const uint8_t was = green.pixels[at];
+        const uint8_t expected = was == 0xa5 ? 0x35 : was == 0xa9 ? 0x39 : was;
+        CHECK(coloured.pixels[at] == expected);
+    }
+
+    CHECK(green.described && coloured.described);
+    if (!green.described || !coloured.described)
+        return;
+    CHECK(green.described->below == 0xa5 && green.described->band == 0xa9);
+    CHECK(green.described->above == remap_clear && green.described->outline == 0xa9);
+    CHECK(coloured.described->below == 0x35 && coloured.described->band == 0x39);
+    CHECK(coloured.described->above == remap_clear && coloured.described->outline == 0x39);
 }
 
 void test_shift_threshold() {
@@ -1450,6 +1521,7 @@ int main(int argc, char** argv) {
     test_build_pulse_frame_rate();
     test_build_pulse_rate();
     test_build_effect_lag();
+    test_build_effect_in_team_colours();
     test_shift_threshold();
     test_piece_changes();
     test_finished_turret_draws_as_fresh();

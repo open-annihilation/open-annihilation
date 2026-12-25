@@ -837,6 +837,10 @@ struct Options {
     // deposit through the SDL presenter, with ui.click-snap on or off, and
     // checks the cursor RECLAIM shows and where each click lands.
     bool check_click_snap = false;
+    // Types .mute and .unmute lines in a skirmish's chat line and in the
+    // silent player's window, with ui.player-mute on, and checks that they
+    // are not sent and what they hide.
+    bool check_player_mute = false;
     // Builds geothermal plants over vents past the bottom edge of the map
     // the view shows, and over one within it, and a metal extractor on
     // raised ground at the edge, and checks which sites the build cursor

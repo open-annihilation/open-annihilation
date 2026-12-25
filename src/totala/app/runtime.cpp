@@ -1334,6 +1334,11 @@ std::optional<int> Runtime::begin_run() {
             flush_preferences();
             return 0;
         }
+        if (options_.check_player_mute) {
+            check_player_mute();
+            flush_preferences();
+            return 0;
+        }
         if (options_.check_build_past_edge) {
             check_build_past_edge();
             flush_preferences();

@@ -432,6 +432,38 @@ int main() {
         CHECK(step(match, *builder, plain, 0) == 7);
     }
 
+    // An aircraft repairing a unit its player cannot pay for sprays all the
+    // same, and holds the spray back under the display rule that shows it only
+    // for a repair that went through. A repair paid for sprays either way.
+    for (const bool only_when_repairing : {false, true}) {
+        input.display = {};
+        input.display.repair_spray_when_repairing = only_when_repairing;
+        Services repair_services;
+        sim::match_runtime::Match repairs(input, repair_services);
+        repairs.reload_unit_defs();
+        repairs.simulation().players[0].present = true;
+        repairs.simulation().players[0].status = 1;
+        repairs.simulation().tick = 1;
+        auto* flier = repairs.create({0, aircraft_type, {64u << 16, 0, 64u << 16}, true, 1, 0});
+        auto* patient = repairs.create({0, structure_type, {72u << 16, 0, 64u << 16}, true, 1, 0});
+        CHECK(flier && patient);
+        patient->record.health = 40;
+        patient->record.flags = (patient->record.flags & ~3u) | 1u;
+        auto& order = repairs.issue_repair(flier->unit_index, patient->unit_index, false);
+        CHECK(step(repairs, *flier, order, 0) == 1);
+        CHECK(step(repairs, *flier, order, 0) == 1 && order.phase == 2);
+        const auto& sprays = repairs.effects().layers[sim::effect_particles::layer_nano];
+        const auto before = sprays.count;
+        // Energy still owed from the last settlement: the step is refused.
+        flier->record.economy.energy.gate = 1.0F;
+        CHECK(step(repairs, *flier, order, 0) == 2 && patient->record.health == 40);
+        CHECK(sprays.count == before + (only_when_repairing ? 0 : 1));
+        const auto unpaid = sprays.count;
+        flier->record.economy.energy.gate = 0.0F;
+        CHECK(step(repairs, *flier, order, 0) == 2 && patient->record.health > 40);
+        CHECK(sprays.count == unpaid + 1);
+    }
+
     std::cout << "match-missions-vtol-build: ok\n";
     return 0;
 }
