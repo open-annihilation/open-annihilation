@@ -484,7 +484,7 @@ add_library(oa::app::game_files ALIAS oa-app-game-files)
 target_link_libraries(oa-app-game-files PUBLIC oa-app-headers oa-app-game-directory oa-app-mod-profile
   oa-base-threads oa-data-content-bundles PRIVATE oa-formats-zip oa-formats-inno-setup oa-formats-udif
   oa-formats-hfsplus oa-formats-xar oa-formats-cpio oa-formats-hpi oa-base-sha256 oa-platform-preferences
-  oa-platform-shims oa-platform-game-installs oa-options)
+  oa-platform-shims oa-platform-game-installs oa-app-shell-user-folder oa-options)
 # Deciding which folder to play, the screen it opens and its native check
 # use the same game files and model as the app, without a window.
 add_library(oa-app-kingdoms-files src/totala/app/kingdoms_start.cpp src/totala/app/kingdoms_screen.cpp

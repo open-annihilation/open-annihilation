@@ -9,12 +9,14 @@
 #include "oa/base/sha256.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/ui/frontend/player_folders.hpp"
 #include "oa/platform/files.hpp"
 #include "oa/platform/game_installs.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
 #include "oa/test/scratch_directory.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -764,6 +766,50 @@ void setup_copy(const fs::path& root) {
     Reports again;
     OA_CHECK(copy_place(source, player, again, copied).status == oa::app::CopyStatus::failed);
     OA_CHECK(again.parts.empty() && text_of(game / "Maps" / "Own Map.kmp") == "a mop");
+
+    // Both players have folders without progress under the names the campaign shows.
+    namespace players = oa::kingdoms::ui::frontend::players;
+    const auto incoming = root / "incoming";
+    write_bytes(incoming / "data.hpi", version_two);
+    write_text(incoming / "SavedGames" / "rex" / "highwater.tak", "installed");
+    write_text(incoming / "Saves" / "sam" / "highwater.tak", "local");
+    write_text(incoming / "Saves" / "sam" / "mission.sav", "another");
+    const auto user = root / "overlay";
+    const auto staged = kingdoms_copy_folder(user);
+    const auto added = root / "added";
+    for (const auto& target : {added, staged}) {
+        fs::create_directories(target / "SavedGames" / "Rex");
+        write_text(target / "Saves" / "Sam" / "MISSION.SAV", "my own");
+    }
+    OA_CHECK(copy_kingdoms_folder(incoming, added, {}, &error));
+    Reports overlay;
+    OA_CHECK(copy_place(incoming, user, overlay, copied).status == oa::app::CopyStatus::finished);
+    for (const auto& target : {added, staged}) {
+        const players::Folders roots{target / "Saves", target / "SavedGames"};
+        OA_CHECK(players::names(roots) == std::vector<std::string>({"Rex", "Sam"}));
+        for (const std::string name : {"Rex", "Sam"}) {
+            const auto& saves = name == "Rex" ? roots.installed : roots.own;
+            OA_CHECK(std::distance(fs::directory_iterator(saves), fs::directory_iterator{}) == 1);
+            const auto files = players::files_of(roots, name, "highwater.tak");
+            OA_CHECK(files.size() == 1);
+            if (!files.empty()) {
+                OA_CHECK(files.front() == saves / name / "highwater.tak");
+                OA_CHECK(text_of(files.front()) == (name == "Rex" ? "installed" : "local"));
+            }
+        }
+    }
+    // A save the player has under other capitals stays the only one of its name.
+    for (const auto& target : {added, staged}) {
+        const auto sam = target / "Saves" / "Sam";
+        OA_CHECK(std::distance(fs::directory_iterator(sam), fs::directory_iterator{}) == 2);
+        const auto kept = players::files_of({target / "Saves", {}}, "Sam", "mission.sav");
+        OA_CHECK(kept.size() == 1 && text_of(kept.front()) == "my own");
+    }
+    OA_CHECK(copied.size() == 3);
+    for (const auto* path : {"SavedGames/Rex/highwater.tak", "Saves/Sam/highwater.tak"})
+        OA_CHECK(std::count_if(copied.begin(), copied.end(), [&](const auto& file) {
+                     return file.path == path;
+                 }) == 1);
 }
 
 /// The setup's copy of a disk with no room says so and writes nothing.

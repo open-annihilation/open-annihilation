@@ -13,6 +13,7 @@
 #include "oa/app/game_files_import.hpp"
 
 #include "oa/app/mod_profile_loader.hpp"
+#include "oa/app/shell/user_folder.hpp"
 #include "oa/data/content_bundles.hpp"
 #include "oa/formats/hpi.hpp"
 #include "oa/platform/preferences.hpp"
@@ -1153,6 +1154,27 @@ constexpr std::string_view kingdoms_holds_link = "the folder holds a link";
            fs::exists(fs::symlink_status(target, failure));
 }
 
+/// Finds where a copy puts a file. A saved game goes under the names already there, whatever
+/// their case: a second spelling of a player or a file would hide one of the two.
+///
+/// @param destination the folder the copy goes into
+/// @param relative the file's path below the game folder
+/// @return its path, not yet checked for links
+[[nodiscard]] fs::path
+kingdoms_copy_target(const fs::path& destination, std::string_view relative) {
+    if (!kingdoms_save_root(kingdoms_first(relative)))
+        return destination / path_from_utf8(relative);
+    fs::path target = destination;
+    for (const auto part : components_of(relative)) {
+        fs::path next = target / path_from_utf8(part);
+        std::error_code failure;
+        if (!fs::exists(fs::symlink_status(next, failure)))
+            next = oa::app::entry_without_case(target, part).value_or(next);
+        target = std::move(next);
+    }
+    return target;
+}
+
 /// Keeps players who have yet to save. A second spelling of a player can hide
 /// the folder that holds their progress, so reserve those names first.
 ///
@@ -1180,22 +1202,7 @@ constexpr std::string_view kingdoms_holds_link = "the folder holds a link";
         if (!list_source({}, source / saves, 0, &players, error))
             return false;
 
-        const auto target_root = destination / saves;
-        if (passes_through_link(destination.parent_path(), target_root)) {
-            if (error)
-                *error = root.path + ": " + std::string(kingdoms_holds_link);
-            return false;
-        }
         std::unordered_set<std::string> names;
-        std::error_code failure;
-        if (fs::is_directory(target_root, failure)) {
-            std::vector<SourceEntry> existing;
-            if (!list_source({}, target_root, 0, &existing, error))
-                return false;
-            for (const auto& entry : existing)
-                if (entry.folder && !entry.link)
-                    names.insert(folded(entry.path));
-        }
         for (const auto& file : pending) {
             if (!same_folded(kingdoms_first(file.path), root.path))
                 continue;
@@ -1207,13 +1214,14 @@ constexpr std::string_view kingdoms_holds_link = "the folder holds a link";
             if (!player.folder || player.link || is_clutter_component(player.path) ||
                 !oa::formats::zip::name_is_safe(player.path))
                 continue;
-            const auto target = target_root / path_from_utf8(player.path);
+            const auto target = kingdoms_copy_target(destination, root.path + "/" + player.path);
             if (passes_through_link(destination.parent_path(), target)) {
                 if (error)
                     *error = player.path + ": " + std::string(kingdoms_holds_link);
                 return false;
             }
-            if (!names.insert(folded(player.path)).second)
+            std::error_code failure;
+            if (names.contains(folded(player.path)) || fs::is_directory(target, failure))
                 continue;
             fs::create_directories(target, failure);
             if (failure) {
@@ -1388,7 +1396,7 @@ bool copy_kingdoms_files(
                 detail = "the folder is far larger than an installation";
                 return false;
             }
-            const fs::path target = destination / path_from_utf8(relative);
+            const fs::path target = kingdoms_copy_target(destination, relative);
             if (passes_through_link(destination.parent_path(), target)) {
                 detail = std::string(relative) + ": " + std::string(kingdoms_holds_link);
                 return false;
@@ -1529,7 +1537,7 @@ drop_other_files(const fs::path& staging, std::span<const KingdomsCopiedFile> co
 ///
 /// @param staging where the files are gathered
 /// @param destination the game folder
-/// @param[in,out] copied the files, left with those that were moved
+/// @param[in,out] copied the files, left with those that were moved, as they are named there
 /// @param[out] error why a file could not be moved
 /// @return true when every file is in place
 [[nodiscard]] bool move_into_place(
@@ -1539,19 +1547,20 @@ drop_other_files(const fs::path& staging, std::span<const KingdomsCopiedFile> co
     std::string& error
 ) {
     std::error_code failure;
-    std::erase_if(copied, [&](const auto& file) {
-        return kingdoms_player_has(file.path, destination / path_from_utf8(file.path));
-    });
     for (const bool base : {false, true}) {
-        for (const auto& file : copied) {
+        for (auto& file : copied) {
             if ((file.part == KingdomsPart::base) != base)
                 continue;
-            const fs::path relative = path_from_utf8(file.path);
-            const fs::path target = destination / relative;
+            const fs::path target = kingdoms_copy_target(destination, file.path);
+            if (kingdoms_player_has(file.path, target)) {
+                file.path.clear(); // the player's own stays
+                continue;
+            }
             if (passes_through_link(destination.parent_path(), target)) {
                 error = file.path + ": " + std::string(kingdoms_holds_link);
                 return false;
             }
+            const fs::path relative = path_from_utf8(file.path);
             fs::create_directories(target.parent_path(), failure);
             if (!failure)
                 fs::rename(staging / relative, target, failure);
@@ -1559,8 +1568,10 @@ drop_other_files(const fs::path& staging, std::span<const KingdomsCopiedFile> co
                 error = file.path + ": " + failure.message();
                 return false;
             }
+            file.path = path_to_generic_utf8(target.lexically_relative(destination));
         }
     }
+    std::erase_if(copied, [](const auto& file) { return file.path.empty(); });
     fs::remove_all(staging, failure);
     return true;
 }
