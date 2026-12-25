@@ -1149,6 +1149,13 @@ bool take_war_room_input(Runtime& runtime, const MenuEvent& event);
 /// Gives the battle the menu pointer's place.
 void take_menu_pointer(Runtime& runtime);
 
+/// Takes what the player did while a battle loaded. The keys go to the battle once it has made its
+/// first step. A press of a mouse button, a finger or a gamepad button other than Start is lost
+/// with the loading screen.
+///
+/// @param[in,out] runtime the run, whose battle has loaded; without a window nothing waits
+void take_loading_input(Runtime& runtime);
+
 /// Keep the loaded match and its input coordinates until the player leaves the field.
 void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle);
 

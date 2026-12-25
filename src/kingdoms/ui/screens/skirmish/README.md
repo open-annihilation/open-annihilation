@@ -15,7 +15,9 @@ restarts from a `Battle` of its own, which `seat_players` fills with the saved p
 A battle returns to the room it was started from. `Setup::start_battle` notes the
 list's first visible map as the battle starts, and the next room opened over the
 same `Battle` keeps its seats, rules and list position instead of seating one
-human and one computer.
+human and one computer. The computers have other names in every room that opens.
+`Battle::seed` starts their shuffle, and the application sets it from the clock
+when someone plays in a window.
 
 The local list combines maps from the installation and separate packages
 by internal name. It lists each name once, in case-insensitive order,

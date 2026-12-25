@@ -9,6 +9,8 @@
 
 #include "oa/app/shell/render_policy.hpp"
 
+#include <ctime>
+
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
@@ -185,6 +187,10 @@ bool create_game(void* context) {
         return false;
     if (!runtime.headless) {
         runtime.window = std::make_unique<Window>();
+        // The computers have other names each time the game starts. A scripted run keeps the first
+        // ones, so that its pictures repeat.
+        if (runtime.script.steps.empty() && runtime.snapshot.empty())
+            runtime.setup_battle->seed = static_cast<uint32_t>(std::time(nullptr));
         const auto choice = oa::app::shell::window_choice();
         runtime.window->open(
             runtime.title.data(),

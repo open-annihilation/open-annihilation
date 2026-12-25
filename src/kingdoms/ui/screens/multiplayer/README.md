@@ -11,6 +11,10 @@ The box for hosting a game opens with the caret in Game Name, the entry its
 file marks as active. Tab goes on to Password, Player Name and round again. A
 held Tab moves one entry, where the original's keeps moving: this difference is
 deliberate.
+Host Game, Join and Main Menu save the player's name, and the Host box's OK also
+saves the game's name and password. `Session::save_texts` gives them to the
+application, whose next visit starts from them. A player who comes from a room or
+its battle gives the name again, as in the original.
 The frontend filters sessions, fills the selected game's details and checks
 the player's name, version, expansion and password before joining. The scroll
 buttons move the view. A track press uses the installed step. Holding the

@@ -250,7 +250,8 @@ def host_leaves(command, scratch, pair, players=2):
 
 
 def back(command, scratch, pair):
-    guest = at(300, BACK) | at(600, JOIN)
+    # The list asks for the name again after a room.
+    guest = at(300, BACK) | at(540, type_keys("\tguest"), JOIN)
     room = ("^Kingdoms game .* match ", "^OA screen battlemenumulti")
     playing = "^Tick 300: "
     return scene(command, scratch, pair, None, guest,

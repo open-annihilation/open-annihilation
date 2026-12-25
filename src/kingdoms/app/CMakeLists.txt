@@ -630,6 +630,15 @@ if(BUILD_TESTING)
     oa_kingdoms_game_data_tests(kingdoms-app-keyboard-change-data)
     set_tests_properties(kingdoms-app-keyboard-change-data PROPERTIES
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+    add_executable(oa-kingdoms-app-live-play-test tests/live_play_test.cpp)
+    target_include_directories(oa-kingdoms-app-live-play-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    target_link_libraries(oa-kingdoms-app-live-play-test PRIVATE
+      ${oa_kingdoms_menu_play_libraries} ${oa_kingdoms_app_test_pattern} oa-app-automation-input SDL3::SDL3)
+    add_test(NAME kingdoms-app-live-play-data COMMAND oa-kingdoms-app-live-play-test)
+    oa_kingdoms_game_data_tests(kingdoms-app-live-play-data)
+    set_tests_properties(kingdoms-app-live-play-data PROPERTIES
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
     add_executable(oa-kingdoms-app-menu-sounds-test tests/menu_sounds_test.cpp)
     target_include_directories(oa-kingdoms-app-menu-sounds-test PRIVATE src
       $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)

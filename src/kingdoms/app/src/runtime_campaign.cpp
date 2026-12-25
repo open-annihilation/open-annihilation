@@ -466,8 +466,10 @@ bool start_chapter(
     if (!error.empty() || !runtime.match_completed)
         runtime.battle.reset();
     // The battle opens by itself, under its aims.
-    if (runtime.battle)
+    if (runtime.battle) {
+        take_loading_input(runtime);
         runtime.showing_battle = true;
+    }
     if (error.empty() && !runtime.showing_battle)
         story.loading_picture = runtime.frame;
     if (!error.empty())

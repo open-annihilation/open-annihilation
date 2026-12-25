@@ -16,7 +16,22 @@ void take_menu_pointer(Runtime& runtime) {
     runtime.battle_y = runtime.menu->pointer_y();
 }
 
+void take_loading_input(Runtime& runtime) {
+    if (!runtime.window)
+        return;
+    auto& waiting = runtime.loading_input;
+    // A closed window ends the run once the battle has opened.
+    if (!runtime.window->pump(0, waiting))
+        runtime.cinema.quit = true;
+    std::erase_if(waiting, [](const MenuEvent& event) {
+        constexpr auto start = static_cast<int32_t>(oa::app::automation::PadButton::start);
+        const bool pad = event.kind == MenuEvent::Kind::pad && !event.released;
+        return event.kind == MenuEvent::Kind::press || (pad && event.key != start);
+    });
+}
+
 void enter_battle(Runtime& runtime, std::shared_ptr<LiveBattle> battle) {
+    take_loading_input(runtime);
     runtime.battle = std::move(battle);
     take_menu_pointer(runtime);
     // Show help at the inherited position, but wait for a focused pointer

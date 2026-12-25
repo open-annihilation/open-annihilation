@@ -1290,6 +1290,26 @@ struct Screens::State {
         }
         selected_control = name;
         messages::ui_handle_game_list_clicks(list, {twice ? 2u : 1u, 0});
+        keep_texts();
+    }
+
+    /// Reads a text the forms have saved.
+    std::string saved_text(std::string_view key) const {
+        for (const auto& spec : platform::text_rules)
+            if (spec.name == key)
+                return platform::text_value(options, spec, "");
+        return {};
+    }
+
+    /// Gives the owner the names and the password as the forms last saved them.
+    void keep_texts() const {
+        if (session.save_texts)
+            session.save_texts(
+                session.context,
+                saved_text("PlayerName"),
+                saved_text("GameName"),
+                saved_text("GamePassword")
+            );
     }
 
     /// The owner's seat controls the rules even if the host changed after joining.
@@ -1478,15 +1498,12 @@ void Screens::State::form_click(std::string_view name, bool load) {
     // launch the caller already filled stays as it is.
     if (load && screen == host &&
         (session.command.player_set || session.command.game_set || session.command.password_set)) {
-        const auto saved = [this](std::string_view key) {
-            for (const auto& spec : platform::text_rules)
-                if (spec.name == key)
-                    return platform::text_value(options, spec, "");
-            return std::string{};
-        };
         session.launch = {};
         multiplayer::keep_saved_host_texts(
-            session.command, saved("PlayerName"), saved("GameName"), saved("GamePassword")
+            session.command,
+            saved_text("PlayerName"),
+            saved_text("GameName"),
+            saved_text("GamePassword")
         );
         multiplayer::bind_host_command(session.launch, session.command);
     }
@@ -1632,6 +1649,7 @@ void Screens::State::form_click(std::string_view name, bool load) {
         if (form.window.close && next.empty())
             next = connection;
     }
+    keep_texts();
 }
 
 void Screens::State::dialog_click(std::string_view name) {

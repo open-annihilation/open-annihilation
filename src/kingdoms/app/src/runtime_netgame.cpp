@@ -414,10 +414,10 @@ bool connect_room(
         runtime.lan.reset();
         runtime.lan = std::make_unique<LanRoom>(hosting, std::cout);
         const auto& command = runtime.session.command;
-        const std::string_view player =
-            hosted && !hosted->player.empty() ? std::string_view(hosted->player)
-            : command.player_set              ? std::string_view(command.player)
-                                              : std::string_view(runtime.typed_player);
+        const std::string_view player = hosted && !hosted->player.empty()
+                                            ? std::string_view(hosted->player)
+                                        : command.player_set ? std::string_view(command.player)
+                                                             : std::string_view{};
         const std::string_view title = hosted && !hosted->title.empty()
                                            ? std::string_view(hosted->title)
                                        : command.game_set ? std::string_view(command.game)
@@ -427,7 +427,6 @@ bool connect_room(
                                                              : std::string_view{};
         if (!runtime.lan->name(player, title))
             return connection_error(runtime, long_name);
-        runtime.typed_player = player;
         if (hosting && !pass.empty() && !runtime.lan->password(pass))
             return connection_error(runtime, "The game password is longer than 15 characters.");
         runtime.lan->set_loadout(runtime.profile.get(), runtime.mutators, runtime.mutators_folder);
@@ -490,6 +489,13 @@ void bind_lan(Runtime& runtime) {
     runtime.session.sound = [](void* p, std::string_view name) {
         play_menu_sound(*static_cast<Runtime*>(p), std::string(name));
     };
+    runtime.session.save_texts =
+        [](void* p, std::string player, std::string game, std::string password) {
+            auto& session = static_cast<Runtime*>(p)->session;
+            session.saved_player = std::move(player);
+            session.saved_game = std::move(game);
+            session.saved_password = std::move(password);
+        };
     runtime.session.connected = [](void* p) {
         return war_room_network_available(static_cast<Runtime*>(p)->online_table);
     };
@@ -509,10 +515,8 @@ void bind_lan(Runtime& runtime) {
         if (!owner.lan || !owner.lan->select_game(room))
             return false;
         // The games were searched for before the player had a name.
-        if (owner.lan->name_player(player)) {
-            owner.typed_player = player;
+        if (owner.lan->name_player(player))
             return true;
-        }
         if (owner.opponents)
             owner.opponents->refuse(long_name);
         return false;
@@ -1135,9 +1139,6 @@ void open_connection_screens(Runtime& runtime) {
             runtime.session.command, saved("PlayerName"), saved("GameName"), saved("GamePassword")
         );
     }
-    // The name a player gave for the last room stands in the field again.
-    if (!runtime.typed_player.empty())
-        runtime.session.saved_player = runtime.typed_player;
     runtime.session.unit_ceiling = settings_unit_ceiling();
     runtime.opponents = std::make_unique<multiplayer::Screens>(*runtime.store, runtime.session);
     if (runtime.opponents->current().empty()) {
@@ -1160,6 +1161,9 @@ void open_connection_screens(Runtime& runtime) {
 bool open_game_list(Runtime& runtime) {
     if (!open_panel(runtime, "selectgame"))
         return false;
+    // The original asks for the player's name again after a room. Its Host box keeps the
+    // game's name and password.
+    runtime.session.saved_player.clear();
     open_connection_screens(runtime);
     return true;
 }

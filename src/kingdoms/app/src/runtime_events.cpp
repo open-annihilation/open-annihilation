@@ -970,7 +970,7 @@ bool receive_input(void* context) {
             return false;
         }
     }
-    std::vector<MenuEvent> events;
+    std::vector<MenuEvent> events = std::exchange(runtime.loading_input, {});
     // Start text input before polling the first frame of a new field.
     // A covered field cannot ask for the keyboard.
     if (runtime.window) {

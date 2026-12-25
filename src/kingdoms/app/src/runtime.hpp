@@ -208,6 +208,8 @@ struct Runtime {
     CursorGround under_cursor{};
     int32_t battle_x{};
     int32_t battle_y{};
+    /// What the player did while the battle loaded, for the battle's next frame.
+    std::vector<MenuEvent> loading_input{};
     std::optional<std::size_t> frame_limit{};
     /// The steps of the input file, and the next one to give.
     InputScript script{};
@@ -366,8 +368,6 @@ struct Runtime {
     std::vector<formats::gui::Widget> talk_row{};
     /// The chat line being typed, kept while a dialog covers the battle room.
     std::string room_typed{};
-    /// The name the player last gave for a network game, for the next one.
-    std::string typed_player{};
 
     /// Returns whether a network battle room is the panel on screen: not a
     /// map dialog over it, the War Room or the battle.

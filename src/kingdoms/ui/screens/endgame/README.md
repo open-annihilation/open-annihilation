@@ -62,9 +62,10 @@ per second. Once it passes the deadline the frame pump opens the score panel.
 At frame 94 a click at (88,432) opens MainMenu1 and one at (552,432) gives
 the skirmish room the desktop. It is the same room that Play the Machine
 opens. After a battle it has the seats, map, rules and list position the
-battle was started with, whether the player comes back with Proceed or
-leaves the battle by its menu and presses Play the Machine again. Previous
-or Escape returns to MainMenu1, and the next room starts anew.
+battle was started with, and other names for the computers, whether the
+player comes back with Proceed or leaves the battle by its menu and presses
+Play the Machine again. Previous or Escape returns to MainMenu1, and the next
+room starts anew.
 
 `kingdoms-ui-screens-endgame` checks the score columns, time boundaries,
 progress files and button effects. `kingdoms-ui-screens-endgame-data` reads

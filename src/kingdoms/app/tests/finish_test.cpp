@@ -180,6 +180,41 @@ void play_again(Play& play) {
     OA_CHECK(play.saw("Seat 0 (local, " + side + ")"));
 }
 
+/// Tells whether a room opened again shows what it did before, but for the names of its
+/// computers, which are all others.
+bool renamed_room(
+    const std::vector<uint16_t>& before,
+    const std::vector<uint16_t>& again,
+    int first_computer,
+    int computers
+) {
+    constexpr int width = 640, left = 64, right = 190;
+    const int top = kFirstRowY + first_computer * kRowHeight - kRowHeight / 2;
+    std::vector<bool> renamed(static_cast<std::size_t>(computers));
+    if (before.size() != again.size())
+        return false;
+    for (int y = 0; y < static_cast<int>(before.size()) / width; ++y)
+        for (int x = 0; x < width; ++x) {
+            const auto at = static_cast<std::size_t>(y * width + x);
+            if (before[at] == again[at])
+                continue;
+            if (x < left || x >= right || y < top || y >= top + computers * kRowHeight)
+                return false;
+            renamed[static_cast<std::size_t>((y - top) / kRowHeight)] = true;
+        }
+    return std::ranges::all_of(renamed, [](bool row) { return row; });
+}
+
+/// The computers' names in the room.
+std::vector<std::string> computer_names(const Play& play) {
+    constexpr uint8_t computer = 2;
+    std::vector<std::string> names;
+    for (const auto& seat : play.run.setup_battle->game.players)
+        if (seat.occupied && seat.status == computer)
+            names.emplace_back(seat.name);
+    return names;
+}
+
 /// Plays a battle of the room to its end, with the decisive tick left to the live frame pump.
 void finish_battle(bool win) {
     Play play("the skirmish outcome");
@@ -263,36 +298,8 @@ void finish_battle(bool win) {
         OA_CHECK(false);
         return;
     }
-    OA_CHECK(play.room_picture() == before);
+    OA_CHECK(renamed_room(before, play.room_picture(), 1, 1));
     play_again(play);
-}
-
-/// Tells whether a room opened again shows what it did before. The names clicked in it were let
-/// up, and stand pressed again, with their words one dot further right and down.
-bool same_room(
-    const std::vector<uint16_t>& before, const std::vector<uint16_t>& again, int first_row, int rows
-) {
-    constexpr int width = 640, left = 64, right = 190;
-    constexpr uint16_t white = 0x7fff;
-    const int top = kFirstRowY + first_row * kRowHeight - kRowHeight / 2;
-    const int bottom = top + rows * kRowHeight;
-    const auto written = [&](const std::vector<uint16_t>& picture, int x, int y) {
-        return (picture[static_cast<std::size_t>(y * width + x)] & white) == white;
-    };
-    bool words = false;
-    for (int y = 0; y < static_cast<int>(before.size()) / width; ++y)
-        for (int x = 0; x < width; ++x) {
-            const auto at = static_cast<std::size_t>(y * width + x);
-            if (x < left || x >= right || y < top || y >= bottom) {
-                if (before[at] != again[at])
-                    return false;
-                continue;
-            }
-            words |= written(before, x, y);
-            if (written(before, x, y) != written(again, x + 1, y + 1))
-                return false;
-        }
-    return words && before.size() == again.size();
 }
 
 /// A battle with more players, left by its menu, returns to every one of its seats.
@@ -318,6 +325,8 @@ void leave_battle() {
         play.click(570, 374);
     const auto before = play.room_picture();
     OA_CHECK(before != fresh);
+    const auto first_names = computer_names(play);
+    OA_CHECK(first_names.size() == 3);
     play.click(kPlayX, kPlayY);
     OA_CHECK(run.showing_battle && run.battle);
     if (!run.battle)
@@ -327,14 +336,19 @@ void leave_battle() {
     if (!play.in_room())
         return;
     const auto returned = play.room_picture();
-    OA_CHECK(same_room(before, returned, 2, 2));
+    OA_CHECK(renamed_room(before, returned, 1, 3));
+    // The three new names are three different ones.
+    auto names = computer_names(play);
+    names.insert(names.end(), first_names.begin(), first_names.end());
+    std::ranges::sort(names);
+    OA_CHECK(names.size() == 6 && std::ranges::adjacent_find(names) == names.end());
     // So does a second battle from the same room.
     play.click(kPlayX, kPlayY);
     OA_CHECK(run.battle && run.showing_battle);
     if (!run.battle)
         return;
     play.leave_by_menu();
-    OA_CHECK(play.open_room() && play.room_picture() == returned);
+    OA_CHECK(play.open_room() && renamed_room(returned, play.room_picture(), 1, 3));
     // Previous leaves the room, and the next one starts with two seats again.
     play.click(78, 432);
     OA_CHECK(!run.in_setup && !run.covered_menu);

@@ -383,12 +383,20 @@ struct Room::State {
     }
 
     /// Takes back the seats a battle was started with. The game files can have changed
-    /// since, so a side that is gone gives way to the first one.
+    /// since, so a side that is gone gives way to the first one. The computers get other
+    /// names, as in every room that opens.
     void keep_seats() {
+        // A new room draws a name for the player's own seat first, and leaves it unused.
+        (void)names.next();
         for (size_t i = 0; i < OA_KINGDOMS_PLAYER_COUNT; ++i) {
             auto& player = seat_info(i);
             if (player.side >= game.side_count || !game.sides[player.side].commander[0])
                 player.side = 0;
+            auto& seat = game.players[i];
+            if (!seat.occupied || seat.status != computer)
+                continue;
+            if (const char* name = names.next(); name && name[0])
+                std::snprintf(seat.name, sizeof(seat.name), "%s", name);
         }
         set_ready(false);
     }

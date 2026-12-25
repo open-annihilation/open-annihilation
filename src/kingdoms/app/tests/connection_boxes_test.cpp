@@ -4,6 +4,7 @@
 // How the list of games looks: the hint beside the Boneyards button, once; the
 // olive band of the chosen game with its values beside their headings; and the
 // boxes over it, which dim it once and hide nothing.
+#include "loopback_address.hpp"
 #include "menu_controls.hpp"
 #include "menu_play.hpp"
 #include "runtime_calls.hpp"
@@ -117,6 +118,16 @@ void the_hint_shows_once() {
     OA_CHECK(play.run.opponents && play.run.opponents->hint() == nullptr);
 }
 
+/// What one of the open box's entries holds.
+std::string entry_text(const MenuPlay& play, std::string_view name) {
+    const auto controls = play.run.opponents->controls();
+    const auto entry = std::ranges::find_if(controls, [&](const auto& control) {
+        return control.name.text == name;
+    });
+    OA_CHECK(entry != controls.end());
+    return entry == controls.end() ? std::string{} : entry->edit_text.text;
+}
+
 /// Tab goes down the box for hosting a game one entry at a time, however long
 /// it is held.
 void a_held_tab_goes_one_entry_on() {
@@ -136,17 +147,70 @@ void a_held_tab_goes_one_entry_on() {
         }
         OA_CHECK(play.hooks.receive_input(&play.run));
     }
-    const auto controls = play.run.opponents->controls();
-    const auto typed = [&](std::string_view name) {
-        const auto entry = std::ranges::find_if(controls, [&](const auto& control) {
-            return control.name.text == name;
-        });
-        return entry == controls.end() ? std::string{} : entry->edit_text.text;
-    };
-    OA_CHECK(typed("GameName") == "a");
-    OA_CHECK(typed("GamePassword") == "b");
-    OA_CHECK(typed("PlayerName") == "c");
+    OA_CHECK(entry_text(play, "GameName") == "a");
+    OA_CHECK(entry_text(play, "GamePassword") == "b");
+    OA_CHECK(entry_text(play, "PlayerName") == "c");
 }
+
+#if defined(__linux__)
+/// A host who leaves the room finds no name in the list of games. The box for hosting
+/// another has the last game's name and password, now and after a visit to the main menu.
+/// All of it as the original showed it.
+void a_left_room_leaves_the_games_name() {
+    ::setenv("OA_KINGDOMS_BIND_ADDRESS", tests::loopback_address(98).c_str(), 1);
+    MenuPlay play;
+    auto& run = play.run;
+    OA_CHECK(open_connection(play));
+    if (!run.opponents)
+        return;
+    bind_lan(run);
+    // Escape closes the hint first, then the list, which opens again with the run's own services.
+    play.key(menu_keys::escape);
+    play.key(menu_keys::escape);
+    OA_CHECK(!run.opponents);
+    play.click(518, 300);
+    // Tab goes from the game's name to its password and on to the player's name.
+    const auto host_box = [&] {
+        play.click(495, 435);
+        OA_CHECK(run.opponents->current() == "hostgame");
+    };
+    OA_CHECK(run.opponents && run.opponents->current() == "selectgame");
+    host_box();
+    for (const char letter : std::string_view("isles\tpw\tada\r"))
+        play.key(letter);
+    for (int frame = 0; frame < 100 && !run.room_open(); ++frame)
+        OA_CHECK(play.hooks.receive_input(&run));
+    OA_CHECK(run.room_open());
+    if (!run.room_open())
+        return;
+    // Previous.
+    play.click(77, 435);
+    OA_CHECK(!run.in_room && run.opponents && run.opponents->current() == "selectgame");
+    for (int visit = 0; visit < 2 && run.opponents; ++visit) {
+        OA_CHECK(entry_text(play, "Name").empty());
+        host_box();
+        OA_CHECK(entry_text(play, "PlayerName").empty());
+        OA_CHECK(entry_text(play, "GameName") == "isles");
+        OA_CHECK(entry_text(play, "GamePassword") == "pw");
+        play.key(menu_keys::escape);
+        play.key(menu_keys::escape);
+        OA_CHECK(!run.opponents);
+        play.click(518, 300);
+    }
+    // A name given in the list is there again after the main menu, and in the Host box.
+    if (run.opponents) {
+        for (const char letter : std::string_view("eve"))
+            play.key(letter);
+        play.key(menu_keys::escape);
+        OA_CHECK(!run.opponents);
+        play.click(518, 300);
+        OA_CHECK(run.opponents && entry_text(play, "Name") == "eve");
+        host_box();
+        OA_CHECK(entry_text(play, "PlayerName") == "eve");
+    }
+    ::unsetenv("OA_KINGDOMS_BIND_ADDRESS");
+}
+#endif
 
 /// Typed text begins at its box's left edge and stays there as it grows.
 void typed_text_begins_at_the_left() {
@@ -281,6 +345,9 @@ int main() {
     the_hint_shows_once();
     a_held_tab_goes_one_entry_on();
     typed_text_begins_at_the_left();
+#if defined(__linux__)
+    a_left_room_leaves_the_games_name();
+#endif
     boxes_dim_the_list_once();
     the_chosen_game_has_an_olive_band();
     return oa::test::check_exit_status();

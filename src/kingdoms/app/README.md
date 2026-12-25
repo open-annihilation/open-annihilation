@@ -118,7 +118,7 @@ between the monarchs. At 3141 the impact lights the target and its health falls
 from 13617 to 12671. Both checks compare the trace, picture, model
 positions and all four renderer outputs.
 
-While this check loads the map and definitions, `LoadDialog` opens the installed loading screen and updates its captions, main bar and animation. The report names the first and last loading percentages and the final movie picture, counting from one. After loading, a zero-tick check reports placement. A positive tick count advances the match. Play in the setup dialog hands the loaded match to the same frame loop as a campaign chapter.
+While this check loads the map and definitions, `LoadDialog` opens the installed loading screen and updates its captions, main bar and animation. The report names the first and last loading percentages and the final movie picture, counting from one. After loading, a zero-tick check reports placement. A positive tick count advances the match. Play in the setup dialog hands the loaded match to the same frame loop as a campaign chapter. The battle takes the keys pressed while it loaded, and a press of a mouse button, a finger or a gamepad button other than Start is lost.
 
 ```sh
 open-annihilation --game kingdoms --skip-intro --mute --headless-check --terrain "Abnar's Terrace" --match-ticks 200

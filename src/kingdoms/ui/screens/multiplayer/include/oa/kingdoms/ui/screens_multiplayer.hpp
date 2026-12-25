@@ -188,6 +188,9 @@ struct Session {
     std::string saved_player{};
     std::string saved_game{};
     std::string saved_password{};
+    /// Receives the player's name, the game's name and its password, in the order above,
+    /// whenever the screens save them. The owner gives them to the next visit.
+    void (*save_texts)(void*, std::string player, std::string game, std::string password){};
 };
 
 /// Returns the player's wording of an English text.
