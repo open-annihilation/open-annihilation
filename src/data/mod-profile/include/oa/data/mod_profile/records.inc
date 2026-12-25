@@ -352,6 +352,14 @@ struct UiVeterancyLabel {
     bool operator==(const UiVeterancyLabel&) const = default;
 };
 
+/// ui.health-bar-colours: The health bar under a unit has five colours, changing at 80, 60, 40 and
+/// 20 percent of full health (3.1c: three, at two thirds and one third).
+struct UiHealthBarColours {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiHealthBarColours&) const = default;
+};
+
 /// ui.map-features-ignore-los: Map-placed features are drawn regardless of LOS: the map loader
 /// stamps them with an owner slot that skips the LOS test.
 struct UiMapFeaturesIgnoreLos {
@@ -500,6 +508,7 @@ struct UiRules {
     UiShareDialogAndLobbyButtons share_dialog_and_lobby_buttons{};
     UiTextRendering text_rendering{};
     UiVeterancyLabel veterancy_label{};
+    UiHealthBarColours health_bar_colours{};
     UiMapFeaturesIgnoreLos map_features_ignore_los{};
     UiUnitVoiceFixes unit_voice_fixes{};
     UiEffectsTweaks effects_tweaks{};

@@ -3182,8 +3182,16 @@ void Runtime::draw_live_health_bars() {
         if (oa::ui::hud::draws_health_bar(world, unit)) {
             const auto* definition = oa::world_unit_def_of(&world, &unit);
             oa::ui::hud::HealthBar bar{};
-            if (definition != nullptr &&
-                oa::ui::hud::unit_health_bar(world.game, unit, *definition, x, y, bar, size)) {
+            if (definition != nullptr && oa::ui::hud::unit_health_bar(
+                                             world.game,
+                                             unit,
+                                             *definition,
+                                             x,
+                                             y,
+                                             bar,
+                                             size,
+                                             ui_rules().health_bar_colours.enabled
+                                         )) {
                 const auto fill = [this](const oa::Rect32& rect, uint8_t color) {
                     fill_hud_rect(
                         rect.x1, rect.y1, rect.x2 - rect.x1 + 1, rect.y2 - rect.y1 + 1, color

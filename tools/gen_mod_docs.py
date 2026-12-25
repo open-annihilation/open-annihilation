@@ -307,6 +307,8 @@ SENTENCES = {
         "Expands the share dialog and adds buttons to the battle room.",
     "ui.text-rendering":
         "Sends and reads chat as UTF-8, for every language, and can force the message log's backdrop on.",
+    "ui.health-bar-colours":
+        "The health bar under a unit changes through five colours instead of three.",
     "ui.veterancy-label":
         "The info panel shows a unit's veterancy level as a number.",
     "ui.map-features-ignore-los":

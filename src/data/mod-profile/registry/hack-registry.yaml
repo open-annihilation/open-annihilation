@@ -1738,6 +1738,16 @@ entries:
     ownership: local-view
     scope: view
     params: {}
+  ui.health-bar-colours:
+    kind: hack
+    title: Five-Colour Health Bars
+    implemented: true
+    area: ui
+    visual: true
+    summary: "The health bar under a unit has five colours, changing at 80, 60, 40 and 20 percent of full health (3.1c: three, at two thirds and one third)."
+    ownership: local-view
+    scope: view
+    params: {}
   ui.map-features-ignore-los:
     kind: hack
     title: Map Features Always Drawn

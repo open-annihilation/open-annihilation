@@ -4970,6 +4970,14 @@
 	it=Adatto a {game} ✓;
 	}
 
+[Five-Colour Health Bars]
+	{
+	de=Fünffarbige Zustandsbalken;
+	fr=Barres de vie à cinq couleurs;
+	es=Barras de vida de cinco colores;
+	it=Barre vita a cinque colori;
+	}
+
 [Fog of War]
 	{
 	de=Kriegsnebel;

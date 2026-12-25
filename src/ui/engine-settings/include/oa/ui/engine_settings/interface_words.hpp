@@ -193,6 +193,7 @@ inline constexpr std::string_view interface_words[] = {
     "Edge scrolling",
     "Even Automatic Sharing",
     "Factory Prequeue",
+    "Five-Colour Health Bars",
     "Full 3D",
     "Full 3D in use: the card draws the view.",
     "Full 3D takes effect from the next game.",

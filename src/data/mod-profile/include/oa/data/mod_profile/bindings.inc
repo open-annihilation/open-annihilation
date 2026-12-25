@@ -234,6 +234,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.parameter("ui.text-rendering", "unicode", profile.ui.text_rendering.unicode);
     visitor.parameter("ui.text-rendering", "chat-backdrop", profile.ui.text_rendering.chat_backdrop);
     visitor.hack("ui.veterancy-label", profile.ui.veterancy_label.enabled);
+    visitor.hack("ui.health-bar-colours", profile.ui.health_bar_colours.enabled);
     visitor.hack("ui.map-features-ignore-los", profile.ui.map_features_ignore_los.enabled);
     visitor.parameter("ui.map-features-ignore-los", "feature-owner", profile.ui.map_features_ignore_los.feature_owner);
     visitor.hack("ui.unit-voice-fixes", profile.ui.unit_voice_fixes.enabled);

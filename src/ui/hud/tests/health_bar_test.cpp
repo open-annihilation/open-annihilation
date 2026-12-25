@@ -45,6 +45,26 @@ void trough_and_fill() {
     CHECK(bar.fill.x2 == 84 + 64);
 }
 
+// ui.health-bar-colours: five colours, changing at 80, 60, 40 and 20 percent.
+void five_colours() {
+    const auto game = coloured_game();
+    Unit unit{};
+    UnitDef def{};
+    def.max_damage = 1000;
+    HealthBar bar{};
+    const auto colour_at = [&](int16_t health) {
+        unit.health = health;
+        CHECK(unit_health_bar(*game, unit, def, 100, 50, bar, {}, true));
+        return bar.fill_color;
+    };
+    CHECK(colour_at(1000) == 0x80 + 10 && colour_at(800) == 0x80 + 10);
+    CHECK(colour_at(799) == static_cast<uint8_t>(0x80 + 0x5a));
+    CHECK(colour_at(600) == static_cast<uint8_t>(0x80 + 0x5a));
+    CHECK(colour_at(599) == 0x80 + 14 && colour_at(400) == 0x80 + 14);
+    CHECK(colour_at(399) == 0x80 + 0x3b && colour_at(200) == 0x80 + 0x3b);
+    CHECK(colour_at(199) == 0x80 + 0x20 && colour_at(1) == 0x80 + 0x20);
+}
+
 // At the game's view and zoomed in the bars keep the game's size; zoomed
 // out they shrink by the same share at each step of the zoom, to a third at
 // six times as far out, and stay a third past it.
@@ -255,6 +275,7 @@ int main() {
     size_by_zoom();
     trough_and_fill_scaled();
     colour_by_thirds();
+    five_colours();
     no_bar_without_health();
     health_bars_follow_ownership();
     squad_digits_follow_ownership();

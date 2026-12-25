@@ -4001,10 +4001,16 @@ bool Runtime::draw_match_surface() {
                     !dots && oa::ui::hud::draws_health_bar(world, photo_slot.record)) {
                     const auto* definition = oa::world_unit_def_of(&world, &photo_slot.record);
                     oa::ui::hud::HealthBar bar{};
-                    if (definition != nullptr &&
-                        oa::ui::hud::unit_health_bar(
-                            world.game, photo_slot.record, *definition, column, row, bar, photo_bars
-                        )) {
+                    if (definition != nullptr && oa::ui::hud::unit_health_bar(
+                                                     world.game,
+                                                     photo_slot.record,
+                                                     *definition,
+                                                     column,
+                                                     row,
+                                                     bar,
+                                                     photo_bars,
+                                                     ui_rules().health_bar_colours.enabled
+                                                 )) {
                         const auto fill = [this](const oa::Rect32& rect, uint8_t color) {
                             fill_hud_rect(
                                 rect.x1,
@@ -4127,7 +4133,14 @@ bool Runtime::draw_match_surface() {
             const auto* def = oa::world_unit_def_of(&world, &slot.record);
             oa::ui::hud::HealthBar bar{};
             if (def != nullptr && oa::ui::hud::unit_health_bar(
-                                      world.game, slot.record, *def, bar_x, bar_y, bar, bar_size
+                                      world.game,
+                                      slot.record,
+                                      *def,
+                                      bar_x,
+                                      bar_y,
+                                      bar,
+                                      bar_size,
+                                      ui_rules().health_bar_colours.enabled
                                   )) {
                 const auto fill = [this](const oa::Rect32& rect, uint8_t color) {
                     fill_hud_rect(
