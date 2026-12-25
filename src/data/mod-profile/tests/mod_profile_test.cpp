@@ -22,6 +22,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -340,6 +341,156 @@ void test_single_profile() {
     absent.match = {*parse_match_option("repair.rate.mode=exact-remainder")};
     OA_CHECK(refused_with(single, "the parameter is fixed, not match", absent));
     OA_CHECK(!parse_match_option("no-equals").has_value());
+}
+
+/// The ten INI keys a profile binds ui.megamap's dot-colours to, one per
+/// player colour, as a YAML flow list.
+std::string dot_colour_keys(size_t count) {
+    std::string keys = "[";
+    for (size_t key = 1; key <= count; ++key)
+        keys += (key == 1 ? "" : ", ") + std::string{"Preferences/Player"} + std::to_string(key) +
+                "DotColors";
+    return keys + "]";
+}
+
+/// The text of a profile whose ui.megamap writes its own dot-colours and
+/// binds them to the player's INI keys.
+///
+/// @param keys the binding's keys, a YAML flow list
+/// @return the text
+std::string dot_colour_profile(std::string_view keys) {
+    return profile_text(
+        "dots",
+        "hacks:\n"
+        "  ui.megamap:\n"
+        "    dot-colours: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]\n"
+        "settings:\n"
+        "  ui.megamap.dot-colours: {ini: " +
+            std::string{keys} + "}\n"
+    );
+}
+
+/// Tells whether a result carries a warning containing a needle.
+bool warned_with(const ResolveResult& result, std::string_view needle) {
+    return std::any_of(result.warnings.begin(), result.warnings.end(), [&](const auto& warning) {
+        return format_diagnostic(warning).find(needle) != std::string::npos;
+    });
+}
+
+void test_list_bindings() {
+    const std::string bound = dot_colour_profile(dot_colour_keys(10));
+    const ResolveResult plain = resolve(bound);
+    OA_CHECK(plain.errors.empty() && plain.resolution.has_value());
+    if (!plain.resolution)
+        return;
+    // Without the player's settings the profile's own colours stand, and the
+    // binding is kept as written, one key per item.
+    OA_CHECK(
+        text_of(at(*plain.resolution, {"hacks", "ui.megamap", "dot-colours"})) ==
+        "[1,2,3,4,5,6,7,8,9,10]"
+    );
+    OA_CHECK(
+        text_of(at(*plain.resolution, {"settings", "bindings", "ui.megamap.dot-colours", "ini"})) ==
+        "[\"Preferences/Player1DotColors\",\"Preferences/Player2DotColors\","
+        "\"Preferences/Player3DotColors\",\"Preferences/Player4DotColors\","
+        "\"Preferences/Player5DotColors\",\"Preferences/Player6DotColors\","
+        "\"Preferences/Player7DotColors\",\"Preferences/Player8DotColors\","
+        "\"Preferences/Player9DotColors\",\"Preferences/Player10DotColors\"]"
+    );
+    OA_CHECK(source_of(*plain.resolution, "hacks.ui.megamap.dot-colours") == "dots");
+
+    // Every key set: the player's colours replace the profile's, keys matched
+    // without case, and only the full hash moves (the parameter is view).
+    ResolveOptions all{};
+    const std::array<std::string_view, 10> colours{
+        "252", "249", "17", "250", "36", "218", "208", "67", "100", "210"
+    };
+    for (size_t key = 0; key < colours.size(); ++key)
+        all.settings.ini.push_back(
+            {"PREFERENCES/player" + std::to_string(key + 1) + "dotcolors",
+             std::string{colours[key]}}
+        );
+    const ResolveResult every = resolve(bound, all);
+    OA_CHECK(every.resolution.has_value() && every.warnings.empty());
+    if (every.resolution) {
+        OA_CHECK(
+            text_of(at(*every.resolution, {"hacks", "ui.megamap", "dot-colours"})) ==
+            "[252,249,17,250,36,218,208,67,100,210]"
+        );
+        OA_CHECK(
+            every.resolution->profile.ui.megamap.dot_colours ==
+            (std::array<int32_t, 10>{252, 249, 17, 250, 36, 218, 208, 67, 100, 210})
+        );
+        OA_CHECK(source_of(*every.resolution, "hacks.ui.megamap.dot-colours")
+                     .starts_with(
+                         "settings ini:Preferences/Player1DotColors,Preferences/Player2DotColors,"
+                     ));
+        OA_CHECK(every.resolution->profile.sim_hash == plain.resolution->profile.sim_hash);
+        OA_CHECK(every.resolution->profile.full_hash != plain.resolution->profile.full_hash);
+    }
+
+    // Some keys missing: each missing item keeps the profile's value.
+    ResolveOptions some{};
+    some.settings.ini = {
+        {"Preferences/Player1DotColors", "252"}, {"Preferences/Player10DotColors", " 210 "}
+    };
+    const ResolveResult partial = resolve(bound, some);
+    OA_CHECK(partial.resolution.has_value() && partial.warnings.empty());
+    if (partial.resolution) {
+        OA_CHECK(
+            text_of(at(*partial.resolution, {"hacks", "ui.megamap", "dot-colours"})) ==
+            "[252,2,3,4,5,6,7,8,9,210]"
+        );
+        OA_CHECK(
+            source_of(*partial.resolution, "hacks.ui.megamap.dot-colours") ==
+            "settings ini:Preferences/Player1DotColors,Preferences/Player10DotColors"
+        );
+    }
+
+    // A value that is not a number keeps its item, with a warning; one past
+    // the bounds is clamped into them, with a warning.
+    ResolveOptions bad{};
+    bad.settings.ini = {
+        {"Preferences/Player2DotColors", "red"}, {"Preferences/Player3DotColors", "300"}
+    };
+    const ResolveResult junk = resolve(bound, bad);
+    OA_CHECK(junk.resolution.has_value());
+    if (junk.resolution)
+        OA_CHECK(
+            text_of(at(*junk.resolution, {"hacks", "ui.megamap", "dot-colours"})) ==
+            "[1,2,255,4,5,6,7,8,9,10]"
+        );
+    OA_CHECK(warned_with(junk, "Preferences/Player2DotColors): 'red' is not a decimal number"));
+    OA_CHECK(warned_with(junk, "300 clamped to 255"));
+
+    // A binding names as many keys as the list holds items.
+    OA_CHECK(refused_with(dot_colour_profile(dot_colour_keys(9)), "names 9 keys"));
+    OA_CHECK(refused_with(dot_colour_profile("[]"), "names 0 keys"));
+    OA_CHECK(refused_with(dot_colour_profile("[Preferences/A, 7]"), "one key per item"));
+    OA_CHECK(refused_with(dot_colour_profile("[Preferences/A, B]"), "Section/Key"));
+    // Only a list parameter takes a list of keys.
+    OA_CHECK(refused_with(
+        profile_text(
+            "flash",
+            "hacks:\n"
+            "  ui.megamap: true\n"
+            "settings:\n"
+            "  ui.megamap.under-attack-flash: {ini: [Preferences/A]}\n"
+        ),
+        "only a list parameter"
+    ));
+    // One key for a whole list binds nothing, with a warning, whether the
+    // player has that setting or not.
+    OA_CHECK(warned_with(resolve(dot_colour_profile("Preferences/DotColors")), "one key per item"));
+    ResolveOptions one{};
+    one.settings.ini = {{"Preferences/DotColors", "5"}};
+    const ResolveResult single = resolve(dot_colour_profile("Preferences/DotColors"), one);
+    OA_CHECK(single.resolution.has_value() && warned_with(single, "one key per item"));
+    if (single.resolution)
+        OA_CHECK(
+            text_of(at(*single.resolution, {"hacks", "ui.megamap", "dot-colours"})) ==
+            "[1,2,3,4,5,6,7,8,9,10]"
+        );
 }
 
 void test_mutator_match() {
@@ -2688,6 +2839,7 @@ int main(int argc, char** argv) {
     test_canonical_form();
     test_baseline_profile();
     test_single_profile();
+    test_list_bindings();
     test_mutator_match();
     test_base_profile();
     test_blocks();

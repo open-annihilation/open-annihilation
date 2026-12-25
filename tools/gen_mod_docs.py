@@ -745,9 +745,15 @@ def schema(eid, e, entries):
         notes = []
         for p, s in params.items():
             if s.get("setting"):
-                where = ", ".join(f"the {('settings-file value' if k == 'ini' else 'registry value')} "
-                                  f"{code(v)}" for k, v in s["setting"].items())
-                notes.append(f"`{p}` reads {where} when the profile binds it under `settings`.")
+                (k, v), = s["setting"].items()
+                kind = "settings-file value" if k == "ini" else "registry value"
+                if isinstance(v, list):
+                    names = ", ".join(code(name) for name in v)
+                    notes.append(f"`{p}` reads one {kind} per item, in order, when the profile binds it "
+                                 f"under `settings`: {names}.")
+                else:
+                    notes.append(f"`{p}` reads the {kind} {code(v)} when the profile binds it under "
+                                 f"`settings`.")
             if s.get("setting-transform"):
                 notes.append(f"`{p}` turns a bound value into the parameter by the rule "
                              f"`{s['setting-transform']}`.")

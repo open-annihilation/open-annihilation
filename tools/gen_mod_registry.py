@@ -211,6 +211,33 @@ def list_action_ids():
     return {line.strip() for line in run.stdout.splitlines() if line.strip()}
 
 
+def setting_problems(spec, where):
+    """What is wrong with a parameter's `setting`; returns a list of problems.
+
+    A setting is `{ini: Section/Key}` or `{registry: Name}`. A list parameter
+    of fixed length reads one setting per item instead: `{ini: [Section/Key,
+    ...]}` or `{registry: [Name, ...]}`, as many as the list holds.
+    """
+    setting = spec["setting"]
+    if not isinstance(setting, dict) or len(setting) != 1 or next(iter(setting)) not in ("ini", "registry"):
+        return [f"{where}: setting must be {{ini: ...}} or {{registry: ...}}"]
+    (source, name), = setting.items()
+    names = name if isinstance(name, list) else [name]
+    if not names or not all(isinstance(item, str) and item for item in names):
+        return [f"{where}: setting names must be text"]
+    problems = []
+    if source == "ini" and not all("/" in item for item in names):
+        problems.append(f"{where}: an ini setting must be Section/Key")
+    if spec["type"].startswith(("list<", "set<")):
+        if not isinstance(name, list):
+            problems.append(f"{where}: a list parameter reads one setting per item, written as a list")
+        elif spec.get("length") != len(names):
+            problems.append(f"{where}: the setting names {len(names)} keys for a list of {spec.get('length')} items")
+    elif isinstance(name, list):
+        problems.append(f"{where}: only a list parameter reads a list of settings")
+    return problems
+
+
 def check_registry(reg, known_actions=None):
     """The registry's own consistency; returns a list of problems.
 
@@ -386,6 +413,8 @@ def check_registry(reg, known_actions=None):
                 problems.append(f"{w}: the engine has no setting-transform {spec['setting-transform']}")
             if spec.get("setting") and spec["adjustable"] == "fixed":
                 problems.append(f"{w}: a setting on a fixed parameter")
+            if spec.get("setting"):
+                problems += setting_problems(spec, w)
             for k in ("per-unit", "per-weapon"):
                 ref = spec.get(k)
                 if ref and entries.get(ref, {}).get("overrides") != f"{eid}.{p}":
@@ -604,7 +633,8 @@ class Table:
                     if setting:
                         (source, name), = setting.items()
                         pf.append(f".setting_source = SettingSource::{source}")
-                        pf.append(f".setting_name = {cxx_string(name)}")
+                        names = ",".join(name) if isinstance(name, list) else name
+                        pf.append(f".setting_name = {cxx_string(names)}")
                     if spec.get("setting-transform"):
                         pf.append(f".transform = SettingTransform::{TRANSFORMS[spec['setting-transform']]}")
                     df = spec.get("default-from")
@@ -1062,6 +1092,23 @@ def self_test():
             failures.append(f"the registry check misses {needle!r}: {problems}")
     if check_registry({"entries": {"units.example": good}, "setting-transforms": {}, "area-titles": named}):
         failures.append("the registry check refuses a good entry")
+    listed_spec = {"type": "list<int>", "min": 0, "max": 9, "length": 2, "baseline": [0, 0], "default": [1, 1],
+                   "adjustable": "install", "scope": "view", "setting": {"ini": ["Prefs/A", "Prefs/B"]}}
+    for change, needle in (
+            ({}, None),
+            ({"setting": {"ini": ["Prefs/A"]}}, "2 items"),
+            ({"setting": {"ini": "Prefs/A"}}, "one setting per item"),
+            ({"setting": {"ini": ["Prefs/A", "B"]}}, "Section/Key"),
+            ({"type": "int", "baseline": 0, "default": 1, "length": None}, "only a list parameter"),
+    ):
+        spec = {key: value for key, value in dict(listed_spec, **change).items() if value is not None}
+        entry = dict(good, params={"ticks": spec}, presets={"baseline": {"ticks": spec["baseline"]}})
+        problems = check_registry({"entries": {"units.example": entry}, "setting-transforms": {},
+                                   "area-titles": named})
+        if needle is None and problems:
+            failures.append(f"the registry check refuses a list setting: {problems}")
+        elif needle is not None and not any(needle in problem for problem in problems):
+            failures.append(f"the registry check misses {needle!r}: {problems}")
     known = {"order.attack"}
     listed = dict(good, actions=["order.attack"])
     if check_registry({"entries": {"units.example": listed}, "setting-transforms": {},

@@ -5677,7 +5677,8 @@ endforeach()
       # panel; and the touch controls' taps, double tap, order wheel, box and
       # building placement on it acting as the mouse's clicks there, never on
       # the battlefield under it; what it draws and does as the original
-      # megamap does (the cursor, the profile's dot colours, a unit hit lately
+      # megamap does (the cursor, the dot colours the profile binds to the
+      # player's settings file, read from it, a unit hit lately
       # blinking, shots, a box's colour and its B filter, also with B let go
       # in the same batch of events as the button, the unit panel's unit, the
       # unit taken where icons overlap and its weapon reach, an armed
@@ -5687,10 +5688,12 @@ endforeach()
       # team menu beside it, and with the modifier the weapon rings of only
       # the hovered unit and the unit whose ranges are shown, which every
       # selection change on the megamap drops, even beside the team menu);
-      # under a profile that turns the megamap on.
+      # a selection made on the battlefield or the megamap while the game is
+      # paused showing its rings on the minimap at once; under a mod folder
+      # whose profile turns the megamap on.
       set(oa_megamap_check_dir "${CMAKE_CURRENT_BINARY_DIR}/native-checks/megamap-clicks")
-      file(MAKE_DIRECTORY "${oa_megamap_check_dir}")
-      file(WRITE "${oa_megamap_check_dir}/megamap-clicks.oamod.yaml"
+      file(MAKE_DIRECTORY "${oa_megamap_check_dir}/mod")
+      file(WRITE "${oa_megamap_check_dir}/mod/oamod.yaml"
         "oamod: 1\n"
         "id: megamap-clicks\n"
         "name: Megamap clicks\n"
@@ -5698,15 +5701,43 @@ endforeach()
         "requires: {base: ta-3.1c, catalogue: 1}\n"
         "author: {name: unknown}\n"
         "packaging: {revision: 1, date: 2026-10-06, packager: Open Annihilation}\n"
+        "identity:\n"
+        "  settings-file: megamap-clicks.ini\n"
         "hacks:\n"
         "  ui.megamap:\n"
-        "    dot-colours: [252, 249, 17, 250, 36, 218, 208, 67, 100, 210]\n"
         "    under-attack-flash: true\n"
         "  ui.selection-shortcuts: true\n"
-        "  ui.build-tools: true\n")
+        "  ui.build-tools: true\n"
+        "settings:\n"
+        "  ui.megamap.dot-colours:\n"
+        "    ini:\n"
+        "      - Preferences/Player1DotColors\n"
+        "      - Preferences/Player2DotColors\n"
+        "      - Preferences/Player3DotColors\n"
+        "      - Preferences/Player4DotColors\n"
+        "      - Preferences/Player5DotColors\n"
+        "      - Preferences/Player6DotColors\n"
+        "      - Preferences/Player7DotColors\n"
+        "      - Preferences/Player8DotColors\n"
+        "      - Preferences/Player9DotColors\n"
+        "      - Preferences/Player10DotColors\n")
+      # The player's own colours, every one but the seventh other than
+      # 3.1c's.
+      file(WRITE "${oa_megamap_check_dir}/mod/megamap-clicks.ini"
+        "[Preferences]\n"
+        "Player1DotColors=252\n"
+        "Player2DotColors=249\n"
+        "Player3DotColors=17\n"
+        "Player4DotColors=250\n"
+        "Player5DotColors=36\n"
+        "Player6DotColors=218\n"
+        "Player7DotColors=208\n"
+        "Player8DotColors=67\n"
+        "Player9DotColors=100\n"
+        "Player10DotColors=210\n")
       add_test(NAME native-megamap-clicks COMMAND oa-game --game-dir "${OA_GAME_DIR}"
         --skip-intro --mute --check-megamap-clicks
-        --mod "${oa_megamap_check_dir}/megamap-clicks.oamod.yaml"
+        --mod-dir "${oa_megamap_check_dir}/mod"
         --preferences-file "${oa_megamap_check_dir}/megamap-clicks.conf")
       set_tests_properties(native-megamap-clicks PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
         WORKING_DIRECTORY "${oa_megamap_check_dir}"

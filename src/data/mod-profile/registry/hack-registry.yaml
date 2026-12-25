@@ -1575,7 +1575,7 @@ entries:
       feature-blobs: {type: bool, baseline: false, default: true, adjustable: fixed, scope: view}
       ring-minimums: {type: list<int>, min: 0, max: 65535, length: 5, unit: pixels, baseline: [0, 0, 0, 0, 512], default: [128, 128, 64, 64, 512], adjustable: fixed, scope: view}
       icon-categories: {type: int, min: 0, max: 128, unit: categories, baseline: 0, default: 9, adjustable: fixed, scope: view}
-      dot-colours: {type: list<int>, min: 0, max: 255, length: 10, unit: palette index, baseline: [227, 212, 80, 235, 108, 219, 208, 93, 130, 67], default: [227, 212, 80, 235, 108, 219, 208, 93, 130, 67], adjustable: fixed, scope: view}
+      dot-colours: {type: list<int>, min: 0, max: 255, length: 10, unit: palette index, baseline: [227, 212, 80, 235, 108, 219, 208, 93, 130, 67], default: [227, 212, 80, 235, 108, 219, 208, 93, 130, 67], adjustable: install, scope: view, setting: {ini: [Preferences/Player1DotColors, Preferences/Player2DotColors, Preferences/Player3DotColors, Preferences/Player4DotColors, Preferences/Player5DotColors, Preferences/Player6DotColors, Preferences/Player7DotColors, Preferences/Player8DotColors, Preferences/Player9DotColors, Preferences/Player10DotColors]}}
       under-attack-flash: {type: bool, baseline: false, default: false, adjustable: install, scope: view, setting: {ini: Preferences/UnderAttackFlash}}
       shots: {type: bool, baseline: false, default: true, adjustable: fixed, scope: view}
     actions:

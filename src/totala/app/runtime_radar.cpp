@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The radar over the match's Game block: surfaces, blips, the per-tick
-// compose and mapped refresh.
+// compose, a compose when the selection changes between ticks, and mapped
+// refresh.
 #include "oa/app/runtime.hpp"
 #include "ta_render_profile.hpp"
 
@@ -45,6 +46,46 @@ void radar_host_free(void*, oa::Surface* surface) {
         return;
     delete[] surface->pixels;
     delete surface;
+}
+
+/// What the minimap's rings follow of one selected unit: its id, and whether
+/// it is switched on, which decides its sensor rings.
+///
+/// @param unit the unit
+/// @return the id shifted up by one, with the on state in the lowest bit
+uint32_t ringed_mark(const oa::Unit& unit) noexcept {
+    return (static_cast<uint32_t>(unit.id) << 1) | (unit.state_flags & OA_UNIT_STATE_ACTIVE);
+}
+
+/// Lists the units the minimap draws rings for, in slot order.
+///
+/// @param world the match
+/// @param[out] marks each selected unit's ringed_mark
+void list_ringed_selection(const oa::World& world, std::vector<uint32_t>& marks) {
+    marks.clear();
+    for (uint32_t slot = 0; slot < world.unit_slot_count; ++slot) {
+        const oa::Unit& unit = world.units[slot];
+        if (unit.type_index != 0 && (unit.flags & OA_UNIT_FLAG_SELECTED) != 0)
+            marks.push_back(ringed_mark(unit));
+    }
+}
+
+/// Tells whether the units the minimap draws rings for are still the listed ones.
+///
+/// @param world the match
+/// @param marks the list list_ringed_selection made
+/// @return true when the same units are selected, each switched on or off as listed
+bool same_ringed_selection(const oa::World& world, const std::vector<uint32_t>& marks) noexcept {
+    std::size_t listed = 0;
+    for (uint32_t slot = 0; slot < world.unit_slot_count; ++slot) {
+        const oa::Unit& unit = world.units[slot];
+        if (unit.type_index == 0 || (unit.flags & OA_UNIT_FLAG_SELECTED) == 0)
+            continue;
+        if (listed == marks.size() || marks[listed] != ringed_mark(unit))
+            return false;
+        ++listed;
+    }
+    return listed == marks.size();
 }
 
 oa::present::world_renderer::RadarSurfaceHost radar_host() {
@@ -238,6 +279,7 @@ void Runtime::compose_radar_final() {
                );
     };
     host.allied_units_shown = ui_rules().allied_unit_display.enabled;
+    list_ringed_selection(match_->state(), radar.composed_selection);
     radar.hot_unit_count = oa::present::world_renderer::radar_compose_final(
         match_->state(),
         radar.surfaces,
@@ -263,6 +305,10 @@ void Runtime::run_radar_ticks() {
     const uint32_t now = match_->simulation().tick;
     if (now <= radar.tick) {
         radar.tick = now;
+        // A selection changed while no tick runs, as while the game is
+        // paused, shows its rings on the next frame.
+        if (!same_ringed_selection(world, radar.composed_selection))
+            compose_radar_final();
         return;
     }
     const auto ticks = now - radar.tick;

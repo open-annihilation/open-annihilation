@@ -78,7 +78,24 @@ hacks:
     under-attack-flash: true         # icons of units being hit blink
 settings:
   ui.megamap.under-attack-flash: {ini: Preferences/UnderAttackFlash}
+  ui.megamap.dot-colours:            # one key per colour, in order
+    ini:
+      - Preferences/Player1DotColors
+      - Preferences/Player2DotColors
+      - Preferences/Player3DotColors
+      - Preferences/Player4DotColors
+      - Preferences/Player5DotColors
+      - Preferences/Player6DotColors
+      - Preferences/Player7DotColors
+      - Preferences/Player8DotColors
+      - Preferences/Player9DotColors
+      - Preferences/Player10DotColors
 ```
+
+With that binding, a player whose settings file holds
+`Player1DotColors=252` sees the first colour as palette index 252 whatever
+the profile writes; a key the file leaves out keeps the profile's colour for
+that entry.
 
 ## Details
 
@@ -239,7 +256,8 @@ folder. File names are matched without case. 3.1c's
 own folder holds neither, so with its data every unit is a square.
 
 The owner's colour is the entry of `dot-colours` for the colour the player
-chose, 3.1c's own minimap table unless the profile gives its own. The same
+chose, 3.1c's own minimap table unless the profile gives its own, and the
+player's own settings for each entry the profile binds to them. The same
 colours draw the players on the minimap, the far view, camera rectangles and
 whiteboard marks while the hack is on; a recording and what is sent to other
 machines keep 3.1c's table. A colour vision mode keeps its own colours.
@@ -406,7 +424,10 @@ machine's simulation stay as they are.
   blink of a unit hit lately, the box round an icon's drawn pixels, the
   shots' marks, the path dots' places and frames, and the footprints. Test
   `ui-hud-shared-views` covers `dot-colours` drawn while the recording's
-  stock colour stays 3.1c's.
+  stock colour stays 3.1c's. Tests `data-mod-profile` and
+  `app-mod-profile` cover `dot-colours` bound one key per entry: every key
+  set, some missing, a value that is not a number, one past the bounds, and
+  a binding naming the wrong number of keys.
 - Test: `native-megamap-clicks` (`src/totala/app/runtime_megamap_check.cpp`)
   first checks what the open megamap draws on the 3.1c skirmish's map: the
   terrain keeps to the colours of the map's tiles; only the indestructible
@@ -415,16 +436,21 @@ machine's simulation stay as they are.
   it as it is; moving the main view leaves the megamap as it was, with no
   rectangle for the view; and the bars beside the map are the dark grey.
   It plays the megamap with Mouse wheel zoom on, as it is by default, under
-  a profile that sets `dot-colours` and `under-attack-flash` and turns on
-  ui.selection-shortcuts and ui.build-tools. It
+  a mod folder whose profile binds `dot-colours` to the ten keys of its
+  settings file, which hold colours other than 3.1c's, sets
+  `under-attack-flash` and turns on ui.selection-shortcuts and
+  ui.build-tools. It
   rolls the wheel away over a point of the megamap and checks that the
   battlefield then shows that map point under the pointer.
   Then it makes the same clicks on the battlefield and on the megamap in both
   interface types and checks that each leaves the same selection, armed
   command and orders: moves, an attack, a guard, selecting, deselecting,
-  and an armed command given and dropped. It checks the cursor over an
+  and an armed command given and dropped. With the game paused, it checks
+  that a radar tower selected by a click on the battlefield and by a box on
+  the megamap draws its ring on the minimap at once, and that a cleared
+  selection takes it away, with no tick run. It checks the cursor over an
   enemy's icon, the player's unit and open ground, and on the bars; the
-  profile's colour on the mover's square; the square blinking with the
+  colour from the settings file on the mover's square; the square blinking with the
   radar's phase while the mover was hit lately; a shot drawn as a dot of the
   marks colour; a box in colour 15, and with B held keeping only the
   builder, also when B's release is queued behind the button's in the same
@@ -491,12 +517,13 @@ Hack id `ui.megamap`, written under the profile's `hacks` block.
 | `feature-blobs` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
 | `ring-minimums` | `list<int>` | pixels | `0` to `65535` | 5 | `[0, 0, 0, 0, 512]` | `[128, 128, 64, 64, 512]` | `fixed` | `view` | - |
 | `icon-categories` | `int` | categories | `0` to `128` | - | `0` | `9` | `fixed` | `view` | - |
-| `dot-colours` | `list<int>` | palette index | `0` to `255` | 10 | `[227, 212, 80, 235, 108, 219, 208, 93, 130, 67]` | `[227, 212, 80, 235, 108, 219, 208, 93, 130, 67]` | `fixed` | `view` | - |
+| `dot-colours` | `list<int>` | palette index | `0` to `255` | 10 | `[227, 212, 80, 235, 108, 219, 208, 93, 130, 67]` | `[227, 212, 80, 235, 108, 219, 208, 93, 130, 67]` | `install` | `view` | - |
 | `under-attack-flash` | `bool` | - | `true`, `false` | - | `false` | `false` | `install` | `view` | - |
 | `shots` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
 
 Adjustable: `fixed`: only the profile sets it; `install`: the player's settings may set it when the profile binds it under `settings`.
 
+- `dot-colours` reads one settings-file value per item, in order, when the profile binds it under `settings`: `Preferences/Player1DotColors`, `Preferences/Player2DotColors`, `Preferences/Player3DotColors`, `Preferences/Player4DotColors`, `Preferences/Player5DotColors`, `Preferences/Player6DotColors`, `Preferences/Player7DotColors`, `Preferences/Player8DotColors`, `Preferences/Player9DotColors`, `Preferences/Player10DotColors`.
 - `under-attack-flash` reads the settings-file value `Preferences/UnderAttackFlash` when the profile binds it under `settings`.
 
 ### Presets

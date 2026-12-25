@@ -18900,7 +18900,10 @@ class Runtime final : public menu::Host,
     /// unit's and the shown unit's (Game.panel_unit_id) weapon rings must be
     /// drawn: a unit selected alone is the shown unit, two selected by a box
     /// leave none, and a click beside the team menu that selects another unit
-    /// drops the shown unit though the menu holds the panel. Prints a line
+    /// drops the shown unit though the menu holds the panel. While the game
+    /// is paused, a radar tower selected by a click on the battlefield or a
+    /// box on the megamap must draw its ring on the minimap at once, and a
+    /// cleared selection take it away, with no tick run. Prints a line
     /// and checks nothing with ui.megamap off. With --snapshot, writes each
     /// surface's frame just before and just after each click beside the
     /// snapshot. Throws std::runtime_error on a failure.
@@ -25523,6 +25526,10 @@ class Runtime final : public menu::Host,
         oa::present::GafSprites fx{}; // anims/FX.GAF, kept across matches
         oa::present::world_renderer::RadarSprites sprites{}; // sequences of fx
         uint32_t tick = 0;                                   // simulation tick last composed
+        /// The selected units the last composed picture draws rings for,
+        /// each unit's id shifted up by one with its on state in the lowest
+        /// bit, in slot order.
+        std::vector<uint32_t> composed_selection{};
         uint32_t viewer_deadline = 0; // viewpoint Player.next_economy_tick then
         bool reset_sight = false;     // sight reset pending
         /// The terrain picture as the game draws it, rows `pitch` apart,
@@ -25635,7 +25642,10 @@ class Runtime final : public menu::Host,
     /// image after composing when the slot's deadline comes due, and the frame
     /// loop steps the blink clock last. The ticks between two frames are not
     /// kept, so one compose over the newest state stands for them, and a deadline
-    /// passed before the newest tick is refreshed ahead of it.
+    /// passed before the newest tick is refreshed ahead of it. A frame with no
+    /// tick, as every frame while the game is paused, composes again when the
+    /// selection or a selected unit's on or off state has changed since the
+    /// last compose, so the minimap shows the selection's rings at once.
     void run_radar_ticks();
     uint32_t status_panel_next_step_ms_ = 0; // the strip's step timer
     /// How the console clock shows while the strip comes and goes.
