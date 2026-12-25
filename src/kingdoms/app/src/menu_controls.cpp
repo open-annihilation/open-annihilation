@@ -1443,6 +1443,29 @@ std::string draw_cursor(
     return {};
 }
 
+void CursorGround::keep(const Frame& frame, int32_t x, int32_t y) {
+    constexpr int32_t reach = 64;
+    rows_.clear();
+    left_ = std::clamp(x - reach, 0, frame.width());
+    top_ = std::clamp(y - reach, 0, frame.height());
+    width_ = std::clamp(x + reach, 0, frame.width()) - left_;
+    const int32_t bottom = std::clamp(y + reach, 0, frame.height());
+    for (int32_t row = top_; row < bottom; ++row) {
+        const auto* from =
+            frame.pixels() + static_cast<std::ptrdiff_t>(row) * frame.stride() + left_;
+        rows_.insert(rows_.end(), from, from + width_);
+    }
+}
+
+void CursorGround::put_back(Frame& frame) {
+    auto* to = frame.pixels() + static_cast<std::ptrdiff_t>(top_) * frame.stride() + left_;
+    for (std::size_t at = 0; at < rows_.size(); at += static_cast<std::size_t>(width_)) {
+        std::copy_n(rows_.data() + at, width_, to);
+        to += frame.stride();
+    }
+    rows_.clear();
+}
+
 DrawnControls draw_controls(
     oa::AssetStore& store,
     const gui::Widget& root,

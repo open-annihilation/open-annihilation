@@ -470,4 +470,31 @@ cursor_name(oa::AssetStore& store, PictureCache& cache, int32_t number);
     int32_t index = 0
 );
 
+/// The part of a frame that a cursor is about to cover.
+class CursorGround {
+  public:
+
+    /// Keeps what lies around a point, wider than any cursor.
+    ///
+    /// @param frame the frame, before the cursor is drawn into it
+    /// @param x the pointer's column
+    /// @param y the pointer's row
+    void keep(const oa::kingdoms::present::surface::Frame& frame, int32_t x, int32_t y);
+
+    /// Takes the cursor out of the frame again. Without a kept part nothing changes.
+    ///
+    /// @param[in,out] frame the frame the cursor was drawn into
+    void put_back(oa::kingdoms::present::surface::Frame& frame);
+
+    /// Forgets the kept part, as when the frame is drawn anew.
+    void clear() noexcept { rows_.clear(); }
+
+  private:
+
+    int32_t left_{};
+    int32_t top_{};
+    int32_t width_{};
+    std::vector<uint16_t> rows_{};
+};
+
 } // namespace oa::kingdoms::app

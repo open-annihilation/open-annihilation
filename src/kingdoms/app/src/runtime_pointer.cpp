@@ -122,6 +122,13 @@ void pick_field_cursor(Setup& state, BattleGesture& input) {
     input.pick();
 }
 
+bool on_paused_word(const Setup& state) {
+    const auto& word = state.paused_word;
+    const auto& game = state.game;
+    return state.pointer_on_field && word && game.mouse_x >= word->x1 && game.mouse_x <= word->x2 &&
+           game.mouse_y >= word->y1 && game.mouse_y <= word->y2;
+}
+
 void pick_resting_cursor(Setup& state) {
     if (!state.pointer_on_field || state.pause_menu || state.exit_menu || state.watch.question)
         return;
@@ -132,6 +139,8 @@ void pick_resting_cursor(Setup& state) {
         const MapPointer mapped(state);
         pick_field_cursor(state, input);
     }
+    if (on_paused_word(state))
+        state.active_cursor = shown;
     if (state.pointer_cursor_report && state.active_cursor != shown)
         *state.report << "Pointer cursor " << shown_cursor(state) << " at " << state.game.mouse_x
                       << ',' << state.game.mouse_y << '\n';

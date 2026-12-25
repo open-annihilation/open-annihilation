@@ -159,6 +159,17 @@ inline present::surface::Frame& whole_battle(Runtime& runtime) {
     return *runtime.frame;
 }
 
+/// Returns the battle's frame as whole_battle() does, without the cursor: a menu or a
+/// box over the battle draws its own.
+///
+/// @param[in,out] runtime the running session, which shows the frame
+/// @return its frame
+inline present::surface::Frame& battle_without_cursor(Runtime& runtime) {
+    if (runtime.showing_battle)
+        runtime.under_cursor.put_back(*runtime.frame);
+    return whole_battle(runtime);
+}
+
 /// The setup or book under the match, and the last battle frame under F2.
 struct PausedBattle {
     std::shared_ptr<MenuInput> menu;
@@ -172,8 +183,9 @@ struct PausedBattle {
     /// stops showing the battle.
     explicit PausedBattle(Runtime& runtime)
         : menu(std::move(runtime.menu)), panel(std::move(runtime.panel_root)),
-          story(std::move(runtime.story)), background(whole_battle(runtime)), room(runtime.in_room),
-          setup(runtime.in_setup), dimmed(runtime.battle && battle_dimmed(*runtime.battle)) {
+          story(std::move(runtime.story)), background(battle_without_cursor(runtime)),
+          room(runtime.in_room), setup(runtime.in_setup),
+          dimmed(runtime.battle && battle_dimmed(*runtime.battle)) {
         runtime.showing_battle = false;
     }
 

@@ -594,6 +594,16 @@ void set_battle_screenshots(LiveBattle& battle, const std::filesystem::path& fol
     int32_t* finish_clock
 );
 
+/// Draws the battle as it stands for the back of a message box: no unit's card, and
+/// nothing in the help box.
+/// @param[in,out] battle running match, drawn before
+/// @param store mounted game files
+/// @param[out] frame shell picture
+/// @return error text, empty on success
+[[nodiscard]] std::string draw_behind_message(
+    LiveBattle& battle, AssetStore& store, oa::kingdoms::present::surface::Frame& frame
+);
+
 /// Runs the live match and draws its next frame.
 /// @param[in,out] battle running match
 /// @param[out] victory local result once the match ends

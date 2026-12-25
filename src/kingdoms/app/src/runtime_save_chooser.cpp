@@ -22,6 +22,15 @@ void tell_in_box(Runtime& runtime, const std::string& message, bool chooser_show
     ui::screens_dialogs::Request request{"ok", message, runtime.options.language()};
     if (runtime.showing_battle) {
         request.phase = in_battle;
+        // Behind a chooser or the battle's menu the panel is blank already.
+        if (!chooser_shown && !battle_menu_open(*runtime.battle)) {
+            auto problem = draw_behind_message(*runtime.battle, *runtime.store, *runtime.frame);
+            if (!problem.empty()) {
+                fail(runtime, std::move(problem));
+                return;
+            }
+            runtime.under_cursor.clear();
+        }
         runtime.paused = std::make_unique<PausedBattle>(runtime);
         // The box dims a chooser it covers, and the battle only once.
         runtime.paused->dimmed = runtime.paused->dimmed && !chooser_shown;

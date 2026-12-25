@@ -238,8 +238,16 @@ void cover_battle(LiveBattle& battle, bool covered) {
 }
 
 void hide_battle_menu(LiveBattle& battle, bool hidden, std::string help) {
-    battle.state->pause_covered = hidden;
-    battle.state->pause_help = std::move(help);
+    auto& state = *battle.state;
+    // A page opened straight from the battle clears the side panel, as the menu does.
+    if (hidden != state.pause_covered && !state.pause_menu) {
+        if (hidden)
+            ui::hud::ui_hud_query_desktop_root(BattleGesture(state).desktop.hooks);
+        else
+            match_calls::refresh_unit_panel(&state);
+    }
+    state.pause_covered = hidden;
+    state.pause_help = std::move(help);
 }
 
 std::optional<int32_t> match_weapon_range(const LiveBattle& battle, const char* unitname) {

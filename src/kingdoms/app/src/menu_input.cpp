@@ -3209,6 +3209,10 @@ void MenuInput::update_unit_menu(
             auto& child = menu.children[j];
             if (unit_card && !window.close)
                 host_records.apply_images(child, window, access);
+            // A unit without a portrait leaves the stone bare, not the picture its file names.
+            if (unit_card && same_name(child.name.text, "UnitImage") &&
+                access.image_at(window, window.state_index) < 0)
+                child.enabled = 0;
             if (!unit_card && same_name(child.name.text, kHelpControl))
                 host_records.help_line = j;
         }

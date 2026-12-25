@@ -832,6 +832,7 @@ bool step_game(void* context) {
     auto problem = step_battle(
         *runtime.battle, result, *runtime.store, *runtime.frame, runtime.headless, runtime.pending
     );
+    runtime.under_cursor.clear();
     note_stats_draw(runtime.frame_stats, step_began);
     if (!problem.empty() && runtime.in_room &&
         (runtime.war_room_launch_active || !runtime.headless)) {
@@ -894,7 +895,8 @@ bool step_game(void* context) {
             // The system pointer takes the cursor on every one of these
             // frames, those with the window's layer included.
             const bool drawn = present_pointer_cursor(runtime, sequence, index);
-            if (drawn && !over)
+            if (drawn && !over) {
+                runtime.under_cursor.keep(*runtime.frame, runtime.battle_x, runtime.battle_y);
                 problem = draw_cursor(
                     *runtime.store,
                     *runtime.frame,
@@ -904,6 +906,7 @@ bool step_game(void* context) {
                     sequence,
                     index
                 );
+            }
         }
         // The window draws the cursor over its layer.
         if (over && cursor_picture(runtime) == nullptr) {

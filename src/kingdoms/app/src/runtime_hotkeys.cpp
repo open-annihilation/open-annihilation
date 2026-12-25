@@ -286,6 +286,18 @@ void take_battle_key(Setup& state, const MenuEvent& event, BattleAction& chosen)
     }
 }
 
+/// Pauses a battle under "Victory" or "Defeat", or lets it go on. The statistics wait
+/// for a paused battle. No other key answers there, and none in a network battle, whose
+/// result every player waits for.
+void take_result_key(Setup& state, const MenuEvent& event) {
+    constexpr std::string_view pause = "TogglePause";
+    if (state.room || event.kind != MenuEvent::Kind::key || event.repeat)
+        return;
+    BattleAction unasked = BattleAction::none;
+    if (same_name(battle_key_answer(state, event).text, pause))
+        (void)run_key_commands(state, pause, unasked);
+}
+
 /// Tells whether a key takes a character out of the open typed line or moves its caret.
 ///
 /// The characters themselves arrive as text events.
@@ -459,17 +471,20 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     if (event.kind != Kind::move && event.kind != Kind::press && event.kind != Kind::release)
         return;
 
-    // Names the cursor the event leaves on the battle, on every return below.
+    // Settles and names the cursor the event leaves on the battle, on every return below.
     struct PointerCursorReport {
         Setup& state;
         const MenuEvent& event;
+        oa_ref32 before;
 
         ~PointerCursorReport() {
+            if (on_paused_word(state))
+                state.active_cursor = before;
             if (state.pointer_cursor_report)
                 *state.report << "Pointer cursor " << shown_cursor(state) << " at " << event.x
                               << ',' << event.y << '\n';
         }
-    } pointer_cursor{state, event};
+    } pointer_cursor{state, event, state.active_cursor};
 
     sample_battle_pointer(state, event.x, event.y, event.focused);
     state.pointer_on_field = false;
@@ -676,11 +691,15 @@ void close_battle_menu(LiveBattle& battle, std::vector<std::string>& messages) {
 
 BattleAction
 battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages) {
-    if (!battle.state->presenting || result_shown(*battle.state))
-        return BattleAction::none;
     auto& state = *battle.state;
-    record_input(state, event);
+    if (!state.presenting)
+        return BattleAction::none;
     auto action = BattleAction::none;
+    if (result_shown(state)) {
+        take_result_key(state, event);
+        return action;
+    }
+    record_input(state, event);
     if (state.pause_menu) {
         // A box the menu opened takes every event until it closes.
         if (take_network_box_release(state, event)) {

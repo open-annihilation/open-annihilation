@@ -7,7 +7,10 @@
 // The panel and the battle's menu answer the right button as the left one, F1 leaves
 // an open menu as it is, each box of the menu goes back where the original's does, and
 // the Game Speed slider writes the speed over the battle at each step. The buttons of
-// the plain orders sound at a press on every side.
+// the plain orders sound at a press on every side. A page or a box over the battle
+// blanks the help box and leaves no second pointer behind it, the word "Paused" keeps
+// the pointer that comes over it, Pause holds "Victory", and a unit without a portrait
+// leaves its place on the bar bare.
 #include "game_sound.hpp"
 #include "match_setup.hpp"
 #include "menu_play.hpp"
@@ -32,6 +35,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -458,6 +462,218 @@ void the_right_button_presses_the_panel() {
     OA_CHECK(play.lit("Passive") && !play.lit("Defensive"));
 }
 
+/// A battle of its own folder for saved games, paused, with none saved.
+struct PagePlay : MenuButtons {
+    std::filesystem::path root = oa::test::make_scratch_directory("battle-pages");
+
+    PagePlay() : MenuButtons(false) {
+        namespace prefs = oa::platform::preferences;
+        prefs::use_location_roots(
+            prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
+        );
+    }
+
+    ~PagePlay() {
+        oa::platform::preferences::use_location_roots(
+            oa::platform::preferences::LocationLayout::host
+        );
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+    }
+
+    /// Draws one frame with the pointer in it, as only a game with a window does.
+    void show_pointer() {
+        run.window = std::make_unique<Window>();
+        steps(1);
+        run.window.reset();
+    }
+
+    /// Everything right of the pages, from under the small map to the bottom bar's end.
+    std::vector<uint16_t> side() const { return part(512, 130, 128, 350); }
+
+    /// The bottom bar, with the unit's card.
+    std::vector<uint16_t> bar() const { return part(0, 432, 500, 48); }
+};
+
+/// Game information and the save box leave the panel as the battle's menu does: nothing
+/// selected, and nothing in the help box. The box that finds no saved games takes the card
+/// and the hint and leaves the buttons. All is back once they close.
+void pages_blank_the_help_box() {
+    PagePlay play;
+    if (!play.open())
+        return;
+    play.command("TogglePause");
+    play.point(100, 60);
+    OA_CHECK(play.two_lines_of_help());
+    const auto side = play.side(), bar = play.bar();
+    const auto back = [&] {
+        play.tap(menu_keys::escape);
+        play.point(100, 60);
+        OA_CHECK(play.two_lines_of_help());
+        OA_CHECK(play.match().panel_selection.count == 1);
+        OA_CHECK(play.side() == side && play.bar() == bar);
+    };
+
+    play.tap(menu_keys::f1);
+    OA_CHECK(play.menu_open() && !play.two_lines_of_help());
+    const auto menu_side = play.side(), menu_bar = play.bar();
+    OA_CHECK(menu_side != side && menu_bar != bar);
+    back();
+
+    play.command("Briefing");
+    OA_CHECK(play.run.information && !play.two_lines_of_help());
+    OA_CHECK(play.side() == menu_side && play.bar() == menu_bar);
+    back();
+    play.command("SaveGame");
+    OA_CHECK(play.run.chooser != nullptr && !play.two_lines_of_help());
+    OA_CHECK(play.side() == menu_side && play.bar() == menu_bar);
+    back();
+
+    play.command("LoadGame");
+    OA_CHECK(play.run.requester != nullptr && !play.two_lines_of_help());
+    OA_CHECK(play.side() != menu_side);
+    OA_CHECK(play.bar() != menu_bar || play.match().build_buttons != nullptr);
+    back();
+}
+
+/// A message box shows the battle behind it without the pointer that stood there, over
+/// the battle itself and over the save box.
+void boxes_leave_no_second_pointer() {
+    PagePlay play;
+    if (!play.open())
+        return;
+    play.command("TogglePause");
+    const auto behind = [&](int32_t from, auto&& open) {
+        play.point(from, 20);
+        const auto bare = play.part(0, 0, 420, 55);
+        play.show_pointer();
+        OA_CHECK(play.part(0, 0, 420, 55) != bare);
+        open();
+        OA_CHECK(play.run.requester != nullptr);
+        play.point(480, 400);
+        const auto field = play.part(0, 0, 420, 55);
+        play.tap(menu_keys::escape);
+        play.tap(menu_keys::escape);
+        play.tap(menu_keys::escape);
+        OA_CHECK(!play.run.requester && !play.run.chooser);
+        if (play.menu_open())
+            play.tap(menu_keys::escape);
+        return field;
+    };
+    const auto same = [&](auto&& open) { OA_CHECK(behind(100, open) == behind(300, open)); };
+    same([&] { play.command("LoadGame"); });
+    same([&] {
+        play.command("SaveGame");
+        play.point(play.run.battle_x + 1, 20);
+        play.show_pointer();
+        play.tap(menu_keys::enter);
+    });
+}
+
+/// The word "Paused" stands in a box as wide as the field. The pointer that comes over it
+/// keeps its look, while a press there still picks and orders.
+void the_word_paused_keeps_the_pointer() {
+    PanelPlay play;
+    if (!play.open())
+        return;
+    constexpr int32_t top = 180, bottom = 251;
+    const auto shown = [&] { return std::string(battle_cursor(*play.run.battle)); };
+    play.point(581, 301);
+    const auto plain = shown();
+    play.point(330, 215);
+    const auto move = shown();
+    OA_CHECK(move != plain);
+
+    play.command("TogglePause");
+    play.point(581, 301);
+    OA_CHECK(shown() == plain);
+    for (const int32_t y : {bottom, 215, top}) {
+        play.point(330, y);
+        OA_CHECK(shown() == plain);
+    }
+    play.point(330, top - 1);
+    OA_CHECK(shown() == move);
+    play.point(330, top);
+    OA_CHECK(shown() == move);
+    play.point(581, 301);
+    play.point(330, bottom + 1);
+    OA_CHECK(shown() == move);
+
+    // The monarch stands under the box: a press beside them clears, one on them selects.
+    play.send(MenuEvent::Kind::press, 100, 60, true);
+    play.send(MenuEvent::Kind::release, 100, 60, true);
+    play.steps(2);
+    OA_CHECK(play.match().panel_selection.count == 0);
+    play.select();
+
+    play.point(581, 301);
+    play.command("TogglePause");
+    play.point(330, 215);
+    OA_CHECK(shown() == move);
+}
+
+/// Pause stops a battle under "Victory", and the statistics wait until it goes on.
+void pause_holds_the_result() {
+    PanelPlay play;
+    if (!play.open())
+        return;
+    // A result whose time is already up: the next tick opens the statistics.
+    OA_CHECK(arm_campaign_result(*play.run.battle, true));
+    play.match().game.finish_clock = 1;
+    play.command("TogglePause");
+    OA_CHECK(play.run.showing_battle && play.paused());
+    if (!play.run.showing_battle)
+        return;
+    const auto tick = play.match().game.sim_tick;
+    play.steps(60);
+    OA_CHECK(play.run.showing_battle);
+    if (!play.run.showing_battle)
+        return;
+    OA_CHECK(play.paused() && play.match().game.sim_tick == tick);
+    play.key(installed_key_for_command(*play.run.battle, "TogglePause"));
+    for (int i = 0; i < 60 && play.run.showing_battle; ++i)
+        play.steps(1);
+    OA_CHECK(!play.run.showing_battle);
+}
+
+/// The Trapdoor Spider has no portrait in the installed files. Its place on the bottom bar
+/// shows the bar's own stone, as with nothing selected.
+void a_unit_without_a_portrait_leaves_the_stone() {
+    PanelPlay play;
+    if (!play.open())
+        return;
+    auto& match = play.match();
+    oa::formats::gui::Widget place;
+    for (auto& panel : match.drawn_panels)
+        if (const auto* picture = ui::gui::panel::find_deep(panel, "UnitImage"))
+            place = *picture;
+    OA_CHECK(place.enabled && place.width > 8 && place.height > 8);
+    const auto middle = [&] {
+        return play.part(place.x + 4, place.y + 4, place.width - 8, place.height - 8);
+    };
+    const auto portrait = middle();
+    auto& unit = match.slots.at(match.panel_selection.last_slot);
+    const auto spider = std::ranges::find_if(match.definitions, [](const auto& type) {
+        return same_name(static_cast<const char*>(type.unitname), "zonspide");
+    });
+    OA_CHECK(spider != match.definitions.end());
+    if (spider == match.definitions.end())
+        return;
+    play.command("TogglePause");
+    const auto own_type = unit.type_index;
+    unit.type_index = static_cast<uint16_t>(spider - match.definitions.begin());
+    play.steps(2);
+    const auto without = middle();
+    unit.type_index = own_type;
+    play.steps(2);
+    OA_CHECK(middle() == portrait);
+    play.send(MenuEvent::Kind::press, 100, 60, true);
+    play.send(MenuEvent::Kind::release, 100, 60, true);
+    play.steps(2);
+    OA_CHECK(match.panel_selection.count == 0);
+    OA_CHECK(without != portrait && without == middle());
+}
+
 /// Each step of Game Speed writes the speed at once, over a battle that keeps its own
 /// until the player presses OK. The slider opens where the battle's speed stands.
 void game_speed_is_written_at_each_step() {
@@ -628,5 +844,10 @@ int main() {
     switches_light_while_paused();
     help_box_follows_the_pointer();
     pointer_over_the_maps_is_the_orders();
+    pages_blank_the_help_box();
+    boxes_leave_no_second_pointer();
+    the_word_paused_keeps_the_pointer();
+    pause_holds_the_result();
+    a_unit_without_a_portrait_leaves_the_stone();
     return oa::test::check_exit_status();
 }

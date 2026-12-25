@@ -204,6 +204,8 @@ struct Runtime {
     /// The map side check's one line. Empty when that check did not run.
     std::string map_side_report{};
     std::unique_ptr<PausedBattle> paused{};
+    /// What the cursor covers in the battle's frame: a box over the battle leaves it out.
+    CursorGround under_cursor{};
     int32_t battle_x{};
     int32_t battle_y{};
     std::optional<std::size_t> frame_limit{};

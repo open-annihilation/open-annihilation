@@ -258,6 +258,66 @@ int32_t read_war_room_scores(
     return copy_score_seats(*battle.state, seats, capacity, local_seat, link_flags, finish_clock);
 }
 
+namespace {
+
+/// Gives the drawn battle to the shell's frame, with its card's picture where a card
+/// draws the battlefield.
+/// @param[in,out] battle running match, its panels drawn
+/// @param drawn the renderer that draws it
+/// @param told whether to name the renderer in the report
+/// @param[out] frame shell picture
+/// @return false when the card failed: the frame before stays, and Software draws the next
+bool show_battle_picture(
+    LiveBattle& battle,
+    oa::ui::engine_settings::Renderer drawn,
+    bool told,
+    present::surface::Frame& frame
+) {
+    auto& state = *battle.state;
+    auto* const ground = battle.ground;
+    battle.shown = BattleShown{.drawn = drawn};
+    if (state.picture) {
+        if (!draw_turned_view(state, *ground)) {
+            battle.drawn.reset();
+            return false;
+        }
+        const auto result =
+            state.software->draw_on_card(*ground, state.game, told ? &battle.report : nullptr);
+        battle.shown = ground->shown;
+        if (result.stop != CardStop::none) {
+            battle.drawn.reset();
+            return false;
+        }
+    } else if (told) {
+        battle.report << "Renderer: " << oa::ui::engine_settings::renderer_text(drawn)
+                      << " (packed desktop)\n";
+    }
+    if (ground)
+        ground->shown = battle.shown;
+    frame = state.software->frame;
+    return true;
+}
+
+} // namespace
+
+std::string
+draw_behind_message(LiveBattle& battle, AssetStore& store, present::surface::Frame& frame) {
+    using oa::ui::engine_settings::Renderer;
+    auto& state = *battle.state;
+    formats::gui::Widget panels{};
+    state.behind_message = true;
+    auto problem = prepare_battle_panels(state, store, panels);
+    if (problem.empty()) {
+        state.hooks.list_units(&state);
+        state.hooks.refresh_desktop(&state, 1, 1);
+        problem = draw_battle_panels(state, store, state.picture, panels);
+    }
+    state.behind_message = false;
+    if (problem.empty())
+        (void)show_battle_picture(battle, battle.drawn.value_or(Renderer::software), false, frame);
+    return problem;
+}
+
 std::string step_battle(
     LiveBattle& battle,
     std::optional<bool>& victory,
@@ -397,27 +457,8 @@ std::string step_battle(
     // A zoom or a turn is named with its picture once it has come to rest.
     const bool moved = state.picture && state.camera && state.camera->came_to_rest();
     const bool report_picture = asked && (changed || finished || moved);
-    battle.shown = BattleShown{.drawn = drawn};
-    if (state.picture) {
-        if (!draw_turned_view(state, *ground)) {
-            battle.drawn.reset();
-            return {};
-        }
-        const auto result =
-            state.software->draw_on_card(*ground, game, report_picture ? &battle.report : nullptr);
-        battle.shown = ground->shown;
-        if (result.stop != CardStop::none) {
-            // The frame before stays on the screen, and Software draws the next.
-            battle.drawn.reset();
-            return {};
-        }
-    } else if (report_picture) {
-        battle.report << "Renderer: " << oa::ui::engine_settings::renderer_text(drawn)
-                      << " (packed desktop)\n";
-    }
-    if (ground)
-        ground->shown = battle.shown;
-    frame = state.software->frame;
+    if (!show_battle_picture(battle, drawn, report_picture, frame))
+        return {};
     // The panels name what the last picture shows, the result over it too.
     if (report_picture || finished)
         messages.push_back(battle.report.str());

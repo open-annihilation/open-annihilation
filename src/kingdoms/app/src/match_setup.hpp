@@ -1203,11 +1203,15 @@ struct Setup {
     bool pointer_focused{};
     /// The last pointer event reached the field's command picker, not a panel.
     bool pointer_on_field{};
+    /// Where the box of the word "Paused" stands over the field, while it shows.
+    std::optional<present::core::PictureRect> paused_word{};
     std::unique_ptr<MenuInput> battle_controls{};
     bool external_saves{};
     std::unique_ptr<MenuInput> pause_menu{};
-    /// Another box lies over the menu, which is then not drawn.
+    /// A page or another box lies over the battle and its menu, which is then not drawn.
     bool pause_covered{};
+    /// The picture being drawn goes behind a message box of the game's own.
+    bool behind_message{};
     /// Help from the settings button in the battle menu.
     std::string pause_help{};
     formats::gui::Widget pause_root{};
@@ -2664,6 +2668,13 @@ void pick_field_cursor(Setup& state, BattleGesture& input);
 /// the pointer, not only the pointer's own motion. Buttons stay with the
 /// pointer events.
 void pick_resting_cursor(Setup& state);
+
+/// Tells whether the pointer is over the box of the word "Paused".
+///
+/// The box spans the field. Orders pass through it, but the pointer keeps the
+/// cursor it came with.
+/// @param state the battle
+[[nodiscard]] bool on_paused_word(const Setup& state);
 
 // Defined in runtime_hotkeys.cpp.
 

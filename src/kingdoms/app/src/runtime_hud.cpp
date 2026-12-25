@@ -281,6 +281,17 @@ void refresh_unit_panel(void* owner) {
         *setup.report << "Selected local units: " << selection.count << ".\n";
 }
 
+namespace {
+
+/// Tells whether a page, a menu or a box over the battle blanks its help box. The
+/// typed line leaves the hint as it is.
+bool help_covered(const Setup& setup) {
+    return setup.pause_covered || setup.behind_message ||
+           (dialog_open(setup) && front_battle_box(setup) != BattleBox::typed_line);
+}
+
+} // namespace
+
 bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
     const auto& game = setup.game;
     ui::hud::InfoHooks info{};
@@ -342,7 +353,7 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
         }
     }
     // The card holds no unit under a dialog: the typed line is drawn over it.
-    const bool covered = dialog_open(setup);
+    const bool covered = help_covered(setup) || dialog_open(setup);
     const auto* inspected = covered                        ? nullptr
                             : playfield && game.hover_unit ? &setup.slots.at(game.hover_unit)
                             : selected.size() == 1         ? selected.front()
@@ -364,9 +375,8 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
          setup.pressed_lamps},
         setup.sound_device
     );
-    // The typed line leaves the hint as it is; a menu or a dialog blanks it.
     // The small map keeps the field's hint without picking a feature.
-    if ((covered && front_battle_box(setup) != BattleBox::typed_line) || !setup.pointer_received)
+    if (help_covered(setup) || !setup.pointer_received)
         return false;
     // The leader board stands over the field and has no hint of its own.
     if (setup.leader_board.covers(game.mouse_x, game.mouse_y))
@@ -413,7 +423,7 @@ std::string prepare_battle_panels(Setup& setup, AssetStore& store, formats::gui:
     // precedence over the resource readout for the terrain underneath.
     const auto& game = setup.game;
     std::string help;
-    if (setup.pointer_received) {
+    if (setup.pointer_received && !help_covered(setup)) {
         if (setup.build_buttons)
             help = setup.build_buttons->battle_help(game.mouse_x, game.mouse_y);
         if (help.empty()) {
@@ -584,12 +594,14 @@ std::string draw_battle_panels(
         return problem;
     // Every dialog of the battle lies over the performance statistics.
     draw_frame_stats(setup, top_readout_rows(setup));
+    present::core::PictureRect word{};
     const auto draw_centred = [&](const std::string& file) {
         root.children.clear();
         auto& panel = root.children.emplace_back();
         if (auto problem = read_panel(store, file.c_str(), panel); !problem.empty())
             return problem;
         MenuInput::center_result(root, frame);
+        word = {panel.x, panel.y, panel.x + panel.width - 1, panel.y + panel.height - 1};
         auto drawn = draw_controls(store, root, frame, cache);
         for (const auto& line : drawn.lines)
             *setup.report << line << '\n';
@@ -602,13 +614,23 @@ std::string draw_battle_panels(
         if (box == front)
             setup.software->dim(setup.picture != nullptr);
     };
+    setup.paused_word.reset();
+    const auto draw_paused = [&] {
+        auto problem = draw_centred("pausedtext");
+        if (problem.empty())
+            setup.paused_word = word;
+        return problem;
+    };
+    // Time stands still under a pause, so the pause came after a result that shows.
+    const bool paused = !setup.aims && (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) != 0;
+    const bool over_result = paused && result_shown(setup);
     // The aims say that the battle is paused in words of their own.
     if (setup.aims) {
         dim_under(BattleBox::aims);
         if (auto problem = draw_aims(setup, store); !problem.empty())
             return problem;
-    } else if (game.pause_bit & OA_KINGDOMS_PAUSE_BIT) {
-        if (auto problem = draw_centred("pausedtext"); !problem.empty())
+    } else if (paused && !over_result) {
+        if (auto problem = draw_paused(); !problem.empty())
             return problem;
     }
     if (setup.diplomacy && !setup.pause_menu) {
@@ -626,6 +648,10 @@ std::string draw_battle_panels(
         const std::string_view file = cleared ? ui::hud::victory_file : ui::hud::defeat_file;
         if (auto problem = draw_centred(std::string(file.substr(0, file.rfind('.'))));
             !problem.empty())
+            return problem;
+    }
+    if (over_result) {
+        if (auto problem = draw_paused(); !problem.empty())
             return problem;
     }
     if (setup.pause_menu && !setup.pause_covered) {
