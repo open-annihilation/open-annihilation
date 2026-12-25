@@ -514,6 +514,8 @@ struct ModelFrameInputs {
     bool moving_pieces_once_built{};
     /// Each player's colour, by player index (ModelRenderer::team_colors).
     std::array<uint8_t, team_colour_players> team_colors{};
+    /// The unfinished units' ramps by team colour (ModelRenderer::nanoframe_ramps).
+    const oa::present::model::NanoframeRamps* nanoframe_ramps{};
     /// The shaded builder's light direction and the scale of its dot product.
     std::array<float, 3> light{
         oa::present::model::default_light_x,

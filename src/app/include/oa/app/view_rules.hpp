@@ -33,6 +33,16 @@ namespace oa::app::view_rules {
 [[nodiscard]] sim::match_runtime::DisplayRules
 match_display_rules(const data::mod_profile::UiRules& ui) noexcept;
 
+/// Fills the colours unfinished units are drawn in under a profile's display
+/// rules (ui.team-coloured-nanolathe).
+///
+/// @param ui the profile's display rules
+/// @param[out] ramps each team colour's ramp; left as it was without the hack
+/// @return true when the hack is on
+[[nodiscard]] bool nanoframe_ramps(
+    const data::mod_profile::UiRules& ui, std::array<std::array<uint8_t, 16>, 10>& ramps
+) noexcept;
+
 /// Returns how strongly explosions' flashes are drawn: the lower of the
 /// player's Explosion flash setting and the level a profile's display rules
 /// design them at (ui.explosion-flash), so that a player can always reduce

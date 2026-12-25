@@ -5280,12 +5280,18 @@ void nanoframe(
     Pass& pass,
     std::span<const Vertex> corners,
     float remaining,
-    std::optional<AtlasRect>& cached
+    std::optional<AtlasRect>& cached,
+    std::optional<GlowTint> team = std::nullopt
 ) {
     auto palette = *in.palette;
-    palette[0] = 48;
-    palette[1] = 224;
-    palette[2] = 80;
+    if (team) {
+        for (std::size_t channel = 0; channel < team->size(); ++channel)
+            palette[channel] = static_cast<uint8_t>((*team)[channel] * 224.0F);
+    } else {
+        palette[0] = 48;
+        palette[1] = 224;
+        palette[2] = 80;
+    }
     constexpr std::array<uint8_t, 1> pixel{0};
     if (!cached)
         cached = material(pass, palette, 1, 1, pixel, {}, -1, Fog::seen);
@@ -7912,7 +7918,8 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
             return renderer_model_shading::valid_shade_row(static_cast<float>(row));
         });
     };
-    std::optional<AtlasRect> frame_material;
+    // By owner: under ui.team-coloured-nanolathe each has a colour of its own.
+    std::array<std::optional<AtlasRect>, OA_PLAYER_COUNT> frame_materials;
     const auto& projection = in.clip_projection;
     const bool screen_bounds = in.clip_width > 0 && in.clip_height > 0 &&
                                std::all_of(projection.begin(), projection.end(), [](float value) {
@@ -7923,7 +7930,9 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
     // the same for every vertex, in map pixels.
     constexpr std::size_t light_samples = 16;
     constexpr float light_radius = 32.0F;
+    constexpr GlowTint green{0.12F, 1.0F, 0.25F};
     std::vector<std::array<float, 3>> nanolathe_lights;
+    std::vector<GlowTint> nanolathe_tints;
     if (in.nanolathe_lighting) {
         const auto& particles = in.draws->spatial_particles;
         const auto stride = std::max<std::size_t>(1, particles.size() / light_samples);
@@ -7944,6 +7953,7 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                  particle.position.y / fixed_scale,
                  particle.position.z / fixed_scale}
             );
+            nanolathe_tints.push_back(in.team_glow != nullptr ? glow_tint(particle.color) : green);
         }
     }
     for (std::size_t draw_index = first; draw_index < last; ++draw_index) {
@@ -8385,7 +8395,9 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                                      ? 0.65F * remaining *
                                            renderer_effect_sources::construction_pulse(in.tick)
                                      : 0.0F;
-                    for (const auto& light : nanolathe_lights) {
+                    GlowTint tint = player_glow(in.team_glow, unit->owner_index, green);
+                    for (std::size_t at = 0; at < nanolathe_lights.size(); ++at) {
+                        const auto& light = nanolathe_lights[at];
                         const float dx = vertex.x - light[0];
                         const float dy = vertex.height - light[1];
                         const float dz = vertex.z - light[2];
@@ -8394,13 +8406,17 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         if (distance_squared >= light_radius * light_radius)
                             continue;
                         const float distance = std::sqrt(distance_squared);
-                        glow = std::max(glow, 0.5F * std::max(0.0F, 1 - distance / light_radius));
+                        const float near = 0.5F * std::max(0.0F, 1 - distance / light_radius);
+                        if (near > glow) {
+                            glow = near;
+                            tint = nanolathe_tints[at];
+                        }
                     }
                     const float visible_glow =
                         glow * vertex.brightness * std::clamp(in.nanolathe_intensity, 0.0F, 2.0F);
-                    vertex.emission_r = std::min(1.0F, visible_glow * 0.12F);
-                    vertex.emission_g = std::min(1.0F, visible_glow);
-                    vertex.emission_b = std::min(1.0F, visible_glow * 0.25F);
+                    vertex.emission_r = std::min(1.0F, visible_glow * tint[0]);
+                    vertex.emission_g = std::min(1.0F, visible_glow * tint[1]);
+                    vertex.emission_b = std::min(1.0F, visible_glow * tint[2]);
                     vertex.opacity = built * built * (3 - 2 * built);
                     if (translucent)
                         vertex.opacity *= translucent_opacity;
@@ -8419,7 +8435,17 @@ void models(const Inputs& in, Pass& pass, std::size_t first, std::size_t last) {
                         polygon(pass, corners);
                 }
                 if (remaining > 0)
-                    nanoframe(in, pass, corners, remaining, frame_material);
+                    nanoframe(
+                        in,
+                        pass,
+                        corners,
+                        remaining,
+                        frame_materials
+                            [in.team_glow != nullptr ? unit->owner_index % OA_PLAYER_COUNT : 0],
+                        in.team_glow != nullptr
+                            ? std::optional(player_glow(in.team_glow, unit->owner_index, green))
+                            : std::nullopt
+                    );
             }
         }
         ++list.drawn;

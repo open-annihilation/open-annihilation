@@ -389,6 +389,64 @@ struct UiShadingFloor {
     bool operator==(const UiShadingFloor&) const = default;
 };
 
+/// ui.team-coloured-nanolathe: Nanolathe streams and unfinished units take their owner's colour: a
+/// list of stream colours and a 16-step frame ramp for each of the ten player colours.
+struct UiTeamColouredNanolathe {
+    bool enabled{}; ///< the profile turns the hack on
+    /// stream-1; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_1{161, 162, 163, 164, 165, 166, 167};
+    /// stream-2; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_2{161, 162, 163, 164, 165, 166, 167};
+    /// stream-3; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_3{161, 162, 163, 164, 165, 166, 167};
+    /// stream-4; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_4{161, 162, 163, 164, 165, 166, 167};
+    /// stream-5; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_5{161, 162, 163, 164, 165, 166, 167};
+    /// stream-6; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_6{161, 162, 163, 164, 165, 166, 167};
+    /// stream-7; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_7{161, 162, 163, 164, 165, 166, 167};
+    /// stream-8; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_8{161, 162, 163, 164, 165, 166, 167};
+    /// stream-9; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_9{161, 162, 163, 164, 165, 166, 167};
+    /// stream-10; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_10{161, 162, 163, 164, 165, 166, 167};
+    /// frame-1; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_1{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-2; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_2{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-3; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_3{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-4; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_4{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-5; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_5{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-6; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_6{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-7; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_7{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-8; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_8{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-9; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_9{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-10; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_10{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// Compares every field.
+    bool operator==(const UiTeamColouredNanolathe&) const = default;
+};
+
 /// ui.map-features-ignore-los: Map-placed features are drawn regardless of LOS: the map loader
 /// stamps them with an owner slot that skips the LOS test.
 struct UiMapFeaturesIgnoreLos {
@@ -540,6 +598,7 @@ struct UiRules {
     UiHealthBarColours health_bar_colours{};
     UiUnitCounters unit_counters{};
     UiShadingFloor shading_floor{};
+    UiTeamColouredNanolathe team_coloured_nanolathe{};
     UiMapFeaturesIgnoreLos map_features_ignore_los{};
     UiUnitVoiceFixes unit_voice_fixes{};
     UiEffectsTweaks effects_tweaks{};

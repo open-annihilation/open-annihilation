@@ -1009,6 +1009,18 @@ BuildPulseColours build_pulse_colours(uint32_t pulse_tick, uint32_t unit_id) noe
     return {ramp(first), ramp(second)};
 }
 
+BuildPulseColours
+team_pulse_colours(BuildPulseColours colours, const NanoframeRamps* ramps, uint8_t team) noexcept {
+    if (ramps == nullptr || team >= ramps->size())
+        return colours;
+    const auto& ramp = (*ramps)[team];
+    const auto moved = [&ramp](uint8_t colour) {
+        const auto step = static_cast<uint32_t>(colour) - nano_ramp_low;
+        return step < ramp.size() ? ramp[step] : colour;
+    };
+    return {moved(colours.first), moved(colours.second)};
+}
+
 float build_pulse_rate(float zoom) noexcept {
     if (!(zoom < build_pulse_full_rate_zoom))
         return 1.0F;
@@ -1100,8 +1112,14 @@ bool apply_build_effect(const ModelRenderer& renderer, Sprite& image, const Mode
         outline_at(image, model, bands.outline, renderer.samples);
         return true;
     }
-    const BuildPulseColours colours =
-        build_pulse_colours(renderer.tick - renderer.build_pulse_lag, unit.id);
+    const uint8_t team = unit.owner_index < std::size(renderer.team_colors)
+                             ? renderer.team_colors[unit.owner_index]
+                             : uint8_t{0xff};
+    const BuildPulseColours colours = team_pulse_colours(
+        build_pulse_colours(renderer.tick - renderer.build_pulse_lag, unit.id),
+        renderer.nanoframe_ramps,
+        team
+    );
     const int32_t color_a = colours.first;
     const int32_t color_b = colours.second;
     const int32_t progress =

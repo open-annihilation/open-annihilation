@@ -313,6 +313,8 @@ SENTENCES = {
         "Shows a unit's stockpiled shots and a transport's load above its health bar.",
     "ui.shading-floor":
         "Model corners that would be drawn at the darkest shade get a lighter one.",
+    "ui.team-coloured-nanolathe":
+        "Nanolathe streams and unfinished units take their owner's colour.",
     "ui.veterancy-label":
         "The info panel shows a unit's veterancy level as a number.",
     "ui.map-features-ignore-los":

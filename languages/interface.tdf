@@ -31878,6 +31878,14 @@
 	it=Elezione della presa in carico;
 	}
 
+[Team-Coloured Nanolathe]
+	{
+	de=Nanolathe in Teamfarbe;
+	fr=Nanolathe aux couleurs de l'équipe;
+	es=Nanolathe del color del equipo;
+	it=Nanolathe nei colori della squadra;
+	}
+
 [{file} cannot be read]
 	{
 	de={file} kann nicht gelesen werden;

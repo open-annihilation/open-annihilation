@@ -1912,6 +1912,7 @@ bool Runtime::present_full_match_layers(bool dialogs) {
         std::copy_n(
             models.renderer.team_colors, full::team_colour_players, model_inputs.team_colors.begin()
         );
+        model_inputs.nanoframe_ramps = models.renderer.nanoframe_ramps;
         model_inputs.light = {
             models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]
         };

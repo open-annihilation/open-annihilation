@@ -194,10 +194,18 @@ Match::nano_nozzle(sim::unit_spawn::Slot& worker, const sim::simulation_state::U
     return fixed_point(worker.unit ? worker.unit->position : fallback.position);
 }
 
+int32_t Match::nano_team(uint8_t player) const noexcept {
+    if (player >= OA_PLAYER_COUNT)
+        return -1;
+    const auto* info = world_player_info(&state(), &state().game.players[player]);
+    return info != nullptr ? static_cast<int32_t>(info->color) : -1;
+}
+
 void Match::spray_nano(
     sim::unit_spawn::Slot& worker, sim::simulation_state::Unit& target, NanoSpray kind
 ) {
     const auto nozzle = nano_nozzle(worker, target);
+    const int32_t team = nano_team(worker.owner_index);
     auto low = fixed_point(target.position);
     auto high = low;
     if (const auto* bounds = bounds_for(target)) {
@@ -216,7 +224,8 @@ void Match::spray_nano(
             effect_host(),
             {low, high},
             nozzle,
-            sim::effect_particles::layer_nano
+            sim::effect_particles::layer_nano,
+            team
         );
     else
         sim::effect_particles::spawn_nano_outward(
@@ -225,7 +234,8 @@ void Match::spray_nano(
             effect_host(),
             nozzle,
             {low, high},
-            sim::effect_particles::layer_nano
+            sim::effect_particles::layer_nano,
+            team
         );
 }
 
@@ -239,6 +249,7 @@ void Match::spray_nano_feature(
     if (!worker.unit)
         return;
     const auto nozzle = nano_nozzle(worker, *worker.unit);
+    const int32_t team = nano_team(worker.owner_index);
     sim::effect_particles::Box box{};
     box.low.x = static_cast<int32_t>(cell_x) << cell_shift;
     box.low.z = static_cast<int32_t>(cell_z) << cell_shift;
@@ -249,11 +260,23 @@ void Match::spray_nano_feature(
     box.high.z = box.low.z + (static_cast<int32_t>(feature.footprint_z) << cell_shift);
     if (inward)
         sim::effect_particles::spawn_nano_inward(
-            effects(), state().game, effect_host(), box, nozzle, sim::effect_particles::layer_nano
+            effects(),
+            state().game,
+            effect_host(),
+            box,
+            nozzle,
+            sim::effect_particles::layer_nano,
+            team
         );
     else
         sim::effect_particles::spawn_nano_outward(
-            effects(), state().game, effect_host(), nozzle, box, sim::effect_particles::layer_nano
+            effects(),
+            state().game,
+            effect_host(),
+            nozzle,
+            box,
+            sim::effect_particles::layer_nano,
+            team
         );
 }
 

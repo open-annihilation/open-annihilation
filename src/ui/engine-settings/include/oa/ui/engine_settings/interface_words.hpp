@@ -666,6 +666,7 @@ inline constexpr std::string_view interface_words[] = {
     "Tap Shift, then press A.",
     "Team Number Alliances",
     "Team Start Positions",
+    "Team-Coloured Nanolathe",
     "Teams",
     "Ten-Player Replay",
     "Testing",

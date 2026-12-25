@@ -107,7 +107,7 @@ struct NanoParticle {
     FixedVec3 position{};
     FixedVec3 target{};
     FixedVec3 delta{};
-    int32_t unread_word{}; // set to 0x100 at spawn; nothing reads it
+    int32_t unread_word{}; // set to 0x100 at spawn, 0x101 for a team's particle, whose colour stays
     int32_t color{};       // palette index; each step cycles the low nibble 1..7
     int32_t expire_tick{};
 };
@@ -173,7 +173,7 @@ struct Emitter {
     FixedVec3 target_extent{}; // nano: size of the target area
     int32_t hold{};            // smoke ticks per frame
     int32_t frame_cap{};       // smoke frames a puff may show
-    int32_t variant{};         // smoke: 1 selects smoke 2; wake: 1 lit
+    int32_t variant{}; // smoke: 1 selects smoke 2; wake: 1 lit; nano: a team colour plus 1, or 0
 };
 
 // One of the ten lists, oldest first, as a ring of EffectWorld::layer_slots
@@ -353,6 +353,17 @@ struct ShatterPiece {
     uint32_t object{};
 };
 
+/// The team colours nanolathe streams are drawn in (ui.team-coloured-nanolathe).
+struct NanoStreamColours {
+    static constexpr std::size_t team_count = 10;
+    static constexpr std::size_t colour_limit = 15;
+    /// Palette indexes by team colour; a team with none keeps 3.1c's.
+    std::array<std::array<uint8_t, colour_limit>, team_count> colours{};
+    std::array<uint8_t, team_count> counts{};
+    /// Compares every field.
+    bool operator==(const NanoStreamColours&) const = default;
+};
+
 struct EffectWorld {
     Layer layers[layer_count]{};
     // The rings of the ten layers, layer_slots each, in layer order.
@@ -379,6 +390,8 @@ struct EffectWorld {
     // Each explosion log_explosion records above sea level raises a short
     // smoke column, as in 3.1c; a mod's display rules may turn it off.
     bool explosion_smoke_column{true};
+    NanoStreamColours nano_colours{};
+    std::array<uint32_t, NanoStreamColours::team_count> nano_drawn{}; // particles coloured, by team
     uint32_t pooled_emitters{}; // emitter pool slots handed out
     bool emitters_refused{};    // the "SFX" console toggle
 };
@@ -518,13 +531,15 @@ struct Box {
 /// @param nozzle spray origin, 16.16 world coordinates
 /// @param target box the spray lands in
 /// @param layer layer index 0..9
+/// @param team the sprayer's team colour, for EffectWorld::nano_colours; -1 for 3.1c's colours
 void spawn_nano_outward(
     EffectWorld& world,
     const oa::Game& game,
     const EffectHost& host,
     const FixedVec3& nozzle,
     const Box& target,
-    uint16_t layer
+    uint16_t layer,
+    int32_t team = -1
 );
 
 /// Starts reclaim or capture spray from the middle of a target box to a nozzle.
@@ -535,13 +550,15 @@ void spawn_nano_outward(
 /// @param target box the spray starts in
 /// @param nozzle point the spray flies to, 16.16 world coordinates
 /// @param layer layer index 0..9
+/// @param team the sprayer's team colour, for EffectWorld::nano_colours; -1 for 3.1c's colours
 void spawn_nano_inward(
     EffectWorld& world,
     const oa::Game& game,
     const EffectHost& host,
     const Box& target,
     const FixedVec3& nozzle,
-    uint16_t layer
+    uint16_t layer,
+    int32_t team = -1
 );
 
 /// Starts flame sprites stepping from a teleported unit's old position to its new one.

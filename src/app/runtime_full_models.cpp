@@ -435,6 +435,7 @@ body_image_batch_key(const ModelFrameInputs& in, const SceneView& view) noexcept
         in.build_pulse_tick,
         in.moving_pieces_once_built,
         in.team_colors,
+        in.nanoframe_ramps,
         in.light,
         in.light_scale,
         in.shade_zero_row,
@@ -596,11 +597,15 @@ uint32_t first_primitive(const draw::PreparedObject& prepared) noexcept {
 
 /// The build effect's bands of a unit for a tick of its pulse, as
 /// apply_build_effect sets them; inactive for a finished unit.
-NanoBands nano_bands(uint32_t pulse_tick, const Unit& unit) {
+NanoBands nano_bands(const ModelFrameInputs& in, const Unit& unit) {
     NanoBands bands;
     if (unit.build_remaining == 0.0F)
         return bands;
-    const draw::BuildPulseColours colours = draw::build_pulse_colours(pulse_tick, unit.id);
+    const uint8_t team =
+        unit.owner_index < in.team_colors.size() ? in.team_colors[unit.owner_index] : uint8_t{0xff};
+    const draw::BuildPulseColours colours = draw::team_pulse_colours(
+        draw::build_pulse_colours(in.build_pulse_tick, unit.id), in.nanoframe_ramps, team
+    );
     const int32_t color_a = colours.first;
     const int32_t color_b = colours.second;
     const int32_t progress = oa::base::game_math::truncate_low32(
@@ -650,10 +655,10 @@ NanoBands nano_bands(uint32_t pulse_tick, const Unit& unit) {
 
 /// The bands of a model drawn with build bands of its own
 /// (ModelState::build_bands), else its unit's (nano_bands).
-NanoBands bands_of(uint32_t pulse_tick, const draw::ModelRef& model) {
+NanoBands bands_of(const ModelFrameInputs& in, const draw::ModelRef& model) {
     if (model.state == nullptr || !model.state->build_bands || model.unit == nullptr ||
         model.unit->build_remaining == 0.0F)
-        return model.unit != nullptr ? nano_bands(pulse_tick, *model.unit) : NanoBands{};
+        return model.unit != nullptr ? nano_bands(in, *model.unit) : NanoBands{};
     const draw::BuildEffectBands& own = *model.state->build_bands;
     NanoBands bands;
     bands.active = true;
@@ -5784,7 +5789,7 @@ void Emitter::gather_model(
             false
         );
         if (framed)
-            apply_nanoframe(bands_of(in_.build_pulse_tick, model), 0, model, image_placement);
+            apply_nanoframe(bands_of(in_, model), 0, model, image_placement);
     } else {
         add_unit_pieces(
             model, *mesh, image_placement, true, false, true, team, image_shading, body_alpha, false
@@ -5841,9 +5846,7 @@ void Emitter::gather_model(
             body_alpha,
             false
         );
-        apply_nanoframe(
-            bands_of(in_.build_pulse_tick, carried.model), first_polygon, carried.model, composed
-        );
+        apply_nanoframe(bands_of(in_, carried.model), first_polygon, carried.model, composed);
     }
     const int32_t lift = static_cast<int32_t>(game.sea_level) - hi(unit.position.y);
     const bool own = (unit.flags & OA_UNIT_FLAG_VIEWPOINT_OWNED) != 0 ||

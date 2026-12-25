@@ -4692,6 +4692,7 @@ void Runtime::check_full_models(const fs::path& report_directory) {
     inputs.graphics_flags = models.renderer.graphics_flags;
     inputs.build_pulse_tick = models.renderer.tick - models.renderer.build_pulse_lag;
     std::copy_n(models.renderer.team_colors, full::team_colour_players, inputs.team_colors.begin());
+    inputs.nanoframe_ramps = models.renderer.nanoframe_ramps;
     inputs.light = {models.renderer.light[0], models.renderer.light[1], models.renderer.light[2]};
     inputs.light_scale = models.renderer.light_scale;
     inputs.shade_zero_row = models.renderer.shade_zero_row;

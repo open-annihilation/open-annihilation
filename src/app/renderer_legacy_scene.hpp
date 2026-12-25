@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "team_glow.hpp"
 #include "renderer_legacy_gpu.hpp"
 #include "renderer_legacy_ground_index_build.hpp"
 #include "renderer_legacy_models.hpp"
@@ -786,6 +787,8 @@ struct Inputs {
     std::array<float, 3> light{};           ///< canonical model light, independent of camera
     float light_scale{};                    ///< canonical normal-to-shade-row scale
     int32_t shade_zero_row{};               ///< shade row in place of row 0 (ui.shading-floor)
+    /// Each player's construction light (ui.team-coloured-nanolathe); null for the game's green.
+    const TeamGlow* team_glow{};
     int32_t sea_level{};
     float detail_scale{
         1

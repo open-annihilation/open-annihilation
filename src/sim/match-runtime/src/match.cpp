@@ -802,6 +802,7 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
         );
     effects_->lava_world = lava_world_ != 0;
     effects_->explosion_smoke_column = input.display.explosion_smoke_column;
+    effects_->nano_colours = input.display.nano_colours;
     effects_->no_sea_level_trigger =
         input.scenario_definitions->integer("nosealeveltrigger", 0) != 0;
     allocate_flash_tiers();

@@ -2799,6 +2799,9 @@ bool Runtime::draw_match_surface() {
             fixes.fixes.contains(oa::data::mod_profile::UiInterfaceFixesFixes::nanoframe_raster);
     }
     renderer.shade_zero_row = ui_rules().shading_floor.enabled ? ui_rules().shading_floor.level : 0;
+    renderer.nanoframe_ramps = view_rules::nanoframe_ramps(ui_rules(), models.nanoframe_ramps)
+                                   ? &models.nanoframe_ramps
+                                   : nullptr;
     renderer.tick = match_->simulation().tick;
     // The nanoframes pulse by the match's ticks, at 3.1c's rate at zoom 1
     // and in, and slower zoomed out.
@@ -2813,6 +2816,18 @@ bool Runtime::draw_match_surface() {
         const auto* owner = oa::world_player(&world_record, static_cast<uint32_t>(player));
         const auto* info = owner != nullptr ? oa::world_player_info(&world_record, owner) : nullptr;
         renderer.team_colors[player] = info != nullptr ? info->color : 0;
+    }
+    models.team_glow.reset();
+    if (renderer.nanoframe_ramps != nullptr) {
+        // A step of each player's ramp in its full colour, past the pale first ones.
+        constexpr std::size_t full_step = 5;
+        auto& glow = models.team_glow.emplace();
+        for (std::size_t slot = 0; slot < glow.size(); ++slot) {
+            const std::size_t team = renderer.team_colors[slot];
+            glow[slot] = glow_tint(palette_rgb(
+                models.nanoframe_ramps[std::min(team, models.nanoframe_ramps.size() - 1)][full_step]
+            ));
+        }
     }
     if (!models.animation_started || renderer.tick < models.animation_tick) {
         models.animation_started = true;

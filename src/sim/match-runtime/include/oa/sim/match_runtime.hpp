@@ -176,6 +176,9 @@ struct DisplayRules {
     /// Every explosion above sea level raises a short smoke column, as in
     /// 3.1c; off, it raises none.
     bool explosion_smoke_column{true};
+    /// The colours of each team's nanolathe streams; none, as in 3.1c, whose
+    /// streams are all green.
+    sim::effect_particles::NanoStreamColours nano_colours{};
     /// Compares every field.
     bool operator==(const DisplayRules&) const = default;
 };
@@ -4489,6 +4492,11 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @return Signed 16.16 point.
     FixedVec3
     nano_nozzle(sim::unit_spawn::Slot& worker, const sim::simulation_state::Unit& fallback);
+    /// Returns the team colour a player's nanolathe streams take.
+    ///
+    /// @param player Player slot.
+    /// @return PlayerSetupInfo.color, or -1 for a player without one.
+    int32_t nano_team(uint8_t player) const noexcept;
     /// Spawns a white smoke puff.
     ///
     /// @param position Signed 16.16 point.
