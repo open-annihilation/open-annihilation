@@ -7,13 +7,17 @@
 | Area | Interface (`ui`) |
 | Scope | view: local display only; each player may differ |
 | Runs on | Each machine, for its own view. |
-| Parameters | 5 |
+| Parameters | 8 |
 | Status | implemented |
 <!-- END GENERATED: facts -->
 
 ## Description
 
 Adds a full-screen strategic map: Tab or the mouse wheel replaces the battlefield with the whole map, drawn with its indestructible features, unit category icons and sensor rings, and the player can select units and give orders on it. It can also redraw the minimap at a finer quality. 3.1c has only the minimap. Tab opens and closes the megamap whatever the player's Mouse wheel zoom setting is. The wheel opens it only while that setting is off: with the setting on, as it is by default, the wheel zooms the battlefield instead.
+
+![The same saved base on Dire Straits with 3.1c's own data, Tab pressed: off, the battlefield stays as it was, forest, buildings and the PAUSED picture; on, the whole map replaces it, the base drawn as small blue squares inside the commander's green radar ring and two enemy units as red squares to its east.](images/ui.megamap-off-on.png)
+
+*Tab on a saved base with 3.1c's own data: off, the battlefield stays; on, the megamap replaces it. 3.1c's folder holds no icon set, so every unit is a square of its owner's colour.*
 
 ![Megamap open on Painted Desert, showing the whole map: blue Arm and red Core unit icons meeting on the central plateau, small dark pictures of the map's indestructible features scattered over the sand, and a faint green radar ring around the selected radar tower.](images/ui.megamap-battle.png)
 
@@ -27,6 +31,29 @@ Adds a full-screen strategic map: Tab or the mouse wheel replaces the battlefiel
 
 *Close-up of the minimap on Fox Holes, enlarged 3x: left, 3.1c halves the map file's minimap through its palette pair-mix table and leaves stray reddish pixels along the craters' dark edges; right, ui.megamap's enhanced minimap averages each 2x2 block in full colour before picking the nearest palette colour, so the crater shading stays clean and the sand keeps its lighter tone.*
 
+3.1c has no megamap: in the original game the megamap comes from a mod's
+patch. One saved game, made in the original game as patched by such a mod
+and loaded in both games, shows the same megamap: the same terrain and
+features pixel for pixel, the same fog, icons of the same shapes in the same
+places, and the same sensor rings around the selected radar tower.
+
+![One saved game on Dire Straits, megamap open in both games: the original game patched by a mod on the left and Open Annihilation on the right show the same terrain, the same grey fog outside sight, the base's icons at the top left, the allied base at the top right, the lake outpost in the middle and red radar contacts at the bottom right, with the same green radar ring around the selected tower; the player's icons are pure blue on the left and a lighter blue on the right, and the ally's are pink on the left and white on the right.](images/ui.megamap-original.png)
+
+*The same saved game in the original game patched by a mod (left) and in Open Annihilation (right). Only the players' colours differ: Open Annihilation was drawn here with 3.1c's colour table, where the mod's patch reads its own colour list; `dot-colours` set to that list draws them alike.*
+
+![The base of that saved game box-selected, enlarged 3x, in both games: the same squares, circles and factory crosses with a white frame on each selected icon and the same green radar and sonar and red jammer rings.](images/ui.megamap-icons.png)
+
+*The same box over the base in both games selects the same units and draws the same frames and rings.*
+
+The megamap keeps the same rules whatever data the game plays. A mod with
+many more unit types only lengthens the icon file's lines; units of a type no
+line names take its `Unknow` icon. Without an icon set every unit is a square
+of its owner's colour, and selection shows only by the rings:
+
+![The same base box-selected under three sets of data: with 3.1c's data and with a mod that ships no icon set, every unit is a plain blue square and nothing marks the selection but the green and red rings; with a mod's icon set, each icon has its shape and a white frame.](images/ui.megamap-mods.png)
+
+*The same box over the same base: 3.1c's data, a mod without an icon set, and a mod with one.*
+
 ## Configuration example
 
 ```yaml
@@ -39,6 +66,10 @@ hacks:
   ui.megamap:
     enhanced-minimap: false          # keep the game's own minimap picture
     ring-minimums: [0, 0, 0, 0, 0]   # draw every sensor ring, however small
+    dot-colours: [252, 249, 17, 250, 36, 218, 208, 67, 100, 210]
+    under-attack-flash: true         # icons of units being hit blink
+settings:
+  ui.megamap.under-attack-flash: {ini: Preferences/UnderAttackFlash}
 ```
 
 ## Details
@@ -58,6 +89,13 @@ in at the pointer: the map point under the
 pointer on the megamap stays under it on the battlefield, unless the view's
 limits at the map's edges hold the view back, as they hold any jump. Off
 the map's picture the view stays where it was.
+
+Where the game has the team menu on the bottom bar (`Options Menu`,
+`Allies`: in a multiplayer game, or under
+[teams.alliance-menu-all-game-types](teams.alliance-menu-all-game-types.md)),
+opening the megamap shows that menu and closing it takes the menu away, unless
+the player closed it first. The megamap goes on taking its clicks beside the
+menu. Opening it from the in-game menu shows no team menu.
 
 #### With Mouse wheel zoom on
 
@@ -101,14 +139,54 @@ features worth metal, a second for a feature described as a spire and a
 third for the rest. Features that can be reclaimed or destroyed, such as
 trees and wrecks, are not drawn.
 
-Over the picture it draws:
+Over the picture it draws, in this order:
 
-- an icon for each unit the minimap shows, by category;
+- with `shots`, the shots in flight: those of the viewer and allies
+  anywhere, others where the picture is in full colour (mapped and in
+  sight), each a 2 by 2 dot in the minimap's marks colour, or for a cruise
+  missile that can be shot down and an interceptor's missile, the icon
+  file's `NukeIcon` in its owner's colour (the minimap's missile picture
+  without an icon set); an ownerless shot that does no damage, of a weapon
+  that raises no alert on the map (the `weapons.no-map-alert` data key), is
+  left out;
+- an icon for each unit the minimap shows, by category. With
+  `under-attack-flash`, a unit hit lately blinks: its icon is drawn on
+  every other phase of the radar's blink, the phase a dotted ring's first
+  chord shows on;
 - the sensor and anti-nuke rings of the selected units;
-- a drag box while one is being drawn.
+- while the order-queue modifier is held (Shift by default), the weapon
+  ranges of the player's or an ally's unit under the pointer or shown in the
+  order panel, and the orders (below);
+- a drag box while one is being drawn, in the radar's colour 15.
 
-It draws no rectangle for the main view; the minimap shows where the view
-is.
+Icons, shots, orders and the point a click stands for are lifted by half
+their height, as the battlefield draws them, so a unit on a hill shows on
+the hill; an icon stands on its footprint's centre. Every ring, icon and
+mark is cut to the map's picture: nothing is drawn over the bars. It draws
+no rectangle for the main view; the minimap shows where the view is.
+
+Over the megamap the pointer shows the cursor of the icon or ground under
+it, the one a click there acts by (Attack over an enemy, Select over the
+player's own unit, Move on open ground), and the arrow on the bars beside
+the picture.
+
+#### Orders while the order-queue modifier is held
+
+While the order-queue modifier is held, whichever key the key editor gives
+it, the megamap shows the local player's orders as the battlefield does:
+
+- each selected unit's queued buildings, as their footprints with the
+  building's turn, in the radar's colour 10, and its order targets as the
+  order's own animated cursor, each target once;
+- for the unit under the pointer, the unit the camera follows and the one
+  shown in the order panel, the path from the unit through its orders as
+  the moving path dots, about 28 pixels apart along the line, and while
+  such a unit is cloaked, its decloak distance as a ring in colour 15;
+- with a builder of the player's or an ally's under the pointer, followed or
+  shown, the queued buildings of the player's other units too (in colour 1)
+  and those of allies, each site once.
+
+A target out of sight keeps the place it was last seen.
 
 #### Icons
 
@@ -125,15 +203,43 @@ The icons come from the game folder's `Icon/iconcfg.ini`:
 
 A unit out of the viewer's sight takes the `Nothing` icon. A seen unit takes
 the first category line whose category holds its type, or the `Unknow` icon
-when none does. An icon is at most 22 by 22 pixels; a missing picture draws
-a square of the owner's colour. Without the file, the built-in set is used.
+when none does. Each side's commanders come before every line, under the
+picture named after the side (`ARM.PCX`, `CORE.PCX`). An icon is at most 22
+by 22 pixels; a missing picture draws a 5-pixel square of the owner's colour,
+which shows no selection or hover. The pointer is on an icon within a pixel
+of its drawn pixels; where icons overlap, the one drawn on top is the one
+under the pointer. Without the file, the built-in set is
+used: pictures of fixed names (`COMMANDER.PCX`, `AIRCRAFTCOMBAT.PCX`,
+`AIRCONS.PCX`, `CONS.PCX`, `MOBILECOMBAT.PCX`, `FACTORY.PCX`,
+`BUILDING.PCX`, `NONE.PCX`, `UNKNOWN.PCX`, `NUKEICON.PCX`) read from the same
+folder. File names are matched without case. 3.1c's
+own folder holds neither, so with its data every unit is a square.
+
+The owner's colour is the entry of `dot-colours` for the colour the player
+chose, 3.1c's own minimap table unless the profile gives its own. The same
+colours draw the players on the minimap, the far view, camera rectangles and
+whiteboard marks while the hack is on; a recording and what is sent to other
+machines keep 3.1c's table. A colour vision mode keeps its own colours.
 
 #### Rings
 
-For each selected unit the megamap draws up to five rings, in this order:
-radar, sonar, radar jammer, sonar jammer and interceptor coverage.
-`ring-minimums` gives each kind's least radius in pixels, in the same order;
-a ring is drawn when its range is above 0 and reaches its minimum.
+For each selected unit of the viewer's or an ally's the megamap draws, in
+this order: its radar, sonar, radar jammer and sonar jammer rings, each when
+its range is above 0 and reaches its minimum in `ring-minimums` (map pixels,
+in the same order); then, for a type with anti-weapons, one ring for each
+weapon that intercepts shots, at the weapon's coverage, or 512 map pixels
+inside it for a weapon that stockpiles its missiles, when that is above the
+fifth minimum. An interceptor's ring is dotted, its
+chords moving with the radar's blink, while the weapon holds a stockpiled
+missile, and solid while it holds none. Rings are drawn as the minimap draws
+them, 32 chords round.
+
+While the order-queue modifier is held, the unit under the pointer or shown
+in the order panel, if it is the viewer's or an ally's, also shows its
+weapons' reach: the third, second and first weapon, the first in the radar's
+colour 6 and the others in palette colour 1, each its range, or for a
+ballistic weapon the shorter of its range and the farthest its shell flies
+on flat ground under the map's gravity.
 
 #### Clicks
 
@@ -157,8 +263,17 @@ The orders they give are ordinary orders, queued while Shift is held:
 
 In both interface types:
 
-- left drag (more than 3 pixels): box-select the viewer's selectable units,
-  added to the selection while Shift is held;
+- with a command armed and units selected, the left press gives it, and a
+  building armed is placed by the press; the release gives nothing more and
+  no box is drawn. The second press of a double-click gives it again, but
+  not with Shift held, where it would take back the order the first queued;
+- left drag (more than 3 pixels) with no command armed: box-select the
+  viewer's selectable units, added to the selection while Shift is held. The
+  box is held within the map's picture, one a pixel thin is widened by a
+  pixel, and it takes the units whose lifted points it holds. The W, B and Y
+  filters of [ui.selection-shortcuts](ui.selection-shortcuts.md), held as
+  the box is let go, keep only weapon units, builders or factories, as on
+  the battlefield;
 - left double-click on a unit of the viewer's: select every unit of its type.
 
 A click that drops the selection closes the unit info panel too, as on the
@@ -193,7 +308,7 @@ applies to it too.
 3.1c has no megamap and draws the minimap from the map file's picture as it
 is. Turning the hack on with every parameter at its baseline gives a
 megamap without icons, features or the redrawn minimap, and only
-interceptor rings of 512 pixels or more.
+interceptor rings above 512 map pixels.
 
 ### In a network game
 
@@ -219,18 +334,25 @@ machine's simulation stay as they are.
 
 - The engine reads `UiRules::megamap` (fields `enabled`,
   `enhanced_minimap`, `dither`, `feature_blobs`, `ring_minimums`,
-  `icon_categories`).
+  `icon_categories`, `dot_colours`, `under_attack_flash`, `shots`).
 - `src/app/runtime_megamap.cpp` opens, draws and clicks the megamap and
   redraws the enhanced minimap (`enhance_radar_picture`); its clicks go
   through the battlefield's cursor and order resolution
-  (`megamap_click`, `megamap_right_press`, `pick_map_cursor`);
+  (`megamap_click`, `megamap_right_press`, `pick_map_cursor`), and
+  `Runtime::shown_match_cursor` (`src/app/runtime_gaf.cpp`) takes the
+  pointer's cursor from them while it is open; `draw_megamap_orders` draws
+  the orders while the order-queue modifier is held;
+  `apply_megamap_dot_colors` hands `dot-colours` to
+  `oa::ui::hud::set_player_dot_colors` (`shared_views.hpp`);
   `src/app/include/oa/app/megamap_state.hpp` holds what a match keeps for it.
 - `src/ui/hud/include/oa/ui/hud/megamap.hpp` and `src/ui/hud/src/megamap.cpp`
   hold the layout and its two-way mapping, the terrain downscale and its
   choice of colours by how they look, the features drawn, their pictures
   shrunk, placed and laid over the terrain, the marks of those without a
-  picture, the icon file reader, the icon choice and recolouring, and the
-  rings.
+  picture, the icon file reader, the icon choice and recolouring, the
+  lifted points and the ground point under a pixel, the rings and their
+  drawing, the weapon reach, the blink, the shots' marks, the path dots and
+  the queued buildings' footprints.
 - `Runtime::megamap_on` is the hack acting in a match, whatever the Mouse
   wheel zoom setting; `megamap_takes_wheel` gives the battlefield's wheel
   to the megamap and the minimap the enhanced picture only while the
@@ -242,7 +364,15 @@ machine's simulation stay as they are.
   finds it, on the drawing threads or not and read by rows or by pixels,
   the features drawn and the marks' colours, a
   picture shrunk, placed and laid over the terrain, the icon file, the
-  icon choice and the ring minimums.
+  icon choice, the ring minimums and the interceptor rings (one a weapon,
+  512 inside the coverage for one that stockpiles, dotted while holding a
+  missile), the lifted points
+  and the ground point a pixel shows on a plateau, the weapon rings and the
+  ballistic reach, rings cut to the picture and dotted with the blink, the
+  blink of a unit hit lately, the box round an icon's drawn pixels, the
+  shots' marks, the path dots' places and frames, and the footprints. Test
+  `ui-hud-shared-views` covers `dot-colours` drawn while the recording's
+  stock colour stays 3.1c's.
 - Test: `native-megamap-clicks` (`src/app/runtime_megamap_check.cpp`)
   first checks what the open megamap draws on the 3.1c skirmish's map: the
   terrain keeps to the colours of the map's tiles; only the indestructible
@@ -250,13 +380,26 @@ machine's simulation stay as they are.
   rather than a flat mark, while the reclaimable and destructible ones leave
   it as it is; moving the main view leaves the megamap as it was, with no
   rectangle for the view; and the bars beside the map are the dark grey.
-  It plays the megamap with Mouse wheel zoom on, as it is by default. It
+  It plays the megamap with Mouse wheel zoom on, as it is by default, under
+  a profile that sets `dot-colours` and `under-attack-flash` and turns on
+  ui.selection-shortcuts. It
   rolls the wheel away over a point of the megamap and checks that the
   battlefield then shows that map point under the pointer.
   Then it makes the same clicks on the battlefield and on the megamap in both
   interface types and checks that each leaves the same selection, armed
   command and orders: moves, an attack, a guard, selecting, deselecting,
-  and an armed command given and dropped. With `--snapshot` it writes each
+  and an armed command given and dropped. It checks the cursor over an
+  enemy's icon, the player's unit and open ground, and on the bars; the
+  profile's colour on the mover's square; the square blinking with the
+  radar's phase while the mover was hit lately; a shot drawn as a dot of the
+  marks colour; a box in colour 15, and with B held keeping only the
+  commander; MOVE given on the press and nothing more on the release; the
+  ground under a lifted icon; the orders shown only while Shift is held; an
+  anti-nuke's ring at its coverage (512 inside it, as it stockpiles), dotted
+  while it holds a missile,
+  with the bars left unpainted; and in a multiplayer game the team menu
+  shown while the megamap is open and the megamap's clicks beside it. With
+  `--snapshot` it writes each
   surface's frame just before and just after each of those clicks beside the
   snapshot. Over the open megamap it then presses the exit menu's CANCEL,
   EXITGAME and MAINMENU and their questions' CHOICE2, by mouse and by the
@@ -305,8 +448,13 @@ Hack id `ui.megamap`, written under the profile's `hacks` block.
 | `feature-blobs` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
 | `ring-minimums` | `list<int>` | pixels | `0` to `65535` | 5 | `[0, 0, 0, 0, 512]` | `[128, 128, 64, 64, 512]` | `fixed` | `view` | - |
 | `icon-categories` | `int` | categories | `0` to `128` | - | `0` | `9` | `fixed` | `view` | - |
+| `dot-colours` | `list<int>` | palette index | `0` to `255` | 10 | `[227, 212, 80, 235, 108, 219, 208, 93, 130, 67]` | `[227, 212, 80, 235, 108, 219, 208, 93, 130, 67]` | `fixed` | `view` | - |
+| `under-attack-flash` | `bool` | - | `true`, `false` | - | `false` | `false` | `install` | `view` | - |
+| `shots` | `bool` | - | `true`, `false` | - | `false` | `true` | `fixed` | `view` | - |
 
-Adjustable: `fixed`: only the profile sets it.
+Adjustable: `fixed`: only the profile sets it; `install`: the player's settings may set it when the profile binds it under `settings`.
+
+- `under-attack-flash` reads the settings-file value `Preferences/UnderAttackFlash` when the profile binds it under `settings`.
 
 ### Presets
 
@@ -326,6 +474,9 @@ hacks:
     feature-blobs: true
     ring-minimums: [128, 128, 64, 64, 512]
     icon-categories: 9
+    dot-colours: [227, 212, 80, 235, 108, 219, 208, 93, 130, 67]
+    under-attack-flash: false
+    shots: true
 ```
 <!-- END GENERATED: schema -->
 

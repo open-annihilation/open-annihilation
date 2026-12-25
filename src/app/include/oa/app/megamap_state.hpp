@@ -23,6 +23,9 @@ struct MegamapIcon {
     int32_t width{};
     int32_t height{};
     std::vector<uint8_t> pixels;
+    /// The box round the pixels the icon file's transparent colour leaves
+    /// drawn, in which (a pixel wider each way) the pointer is on the icon.
+    oa::ui::hud::OpaqueBounds drawn{};
 };
 
 /// One icon entry and the unit types it stands for.
@@ -56,6 +59,7 @@ struct MegamapState {
     std::vector<MegamapIconEntry> entries; ///< side commanders' icons, then the lines'
     MegamapIcon unknown;
     MegamapIcon nothing;
+    MegamapIcon nuke; ///< the icon file's NukeIcon: a missile that can be shot down, in flight
     /// Unit sets made here (side commanders, the built-in icons' sets).
     std::vector<oa::data::defs::CategoryMaskStorage> own_words;
     std::vector<oa::data::defs::CategoryMask> own_masks;
@@ -64,8 +68,16 @@ struct MegamapState {
     /// made for.
     oa::ui::hud::MegamapLayout layout{};
     std::vector<uint8_t> terrain;
+    /// The map's layers drawn in palette indices, the layout's size: the
+    /// shaded terrain, shots, icons and rings, and the orders.
+    std::vector<uint8_t> picture;
     /// The left button's press, in battlefield pixels, while it is held.
     bool pressed{};
+    /// The press gave the armed command, so its release does nothing.
+    bool ordered_on_press{};
+    /// Opening the megamap opened the team menu (TABMENU.GUI) on the bottom
+    /// bar, which closing it closes.
+    bool opened_team_menu{};
     int32_t press_x{};
     int32_t press_y{};
     int32_t pointer_x{};

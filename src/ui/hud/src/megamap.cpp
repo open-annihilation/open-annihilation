@@ -3,6 +3,8 @@
 
 #include "oa/ui/hud/megamap.hpp"
 
+#include "oa/present/polygon.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -23,6 +25,26 @@ constexpr uint32_t kTerrainBandRows = 16;
 constexpr std::size_t kSensorRingColor = 10;
 constexpr std::size_t kJammerRingColor = 12;
 constexpr std::size_t kInterceptorRingColor = 15;
+/// UI colour of the first weapon's ring and palette index of the second's
+/// and third's, while the order-queue modifier is held.
+constexpr std::size_t kFirstWeaponRingColor = 6;
+constexpr uint8_t kOtherWeaponRingColor = 1;
+/// Chords of a dotted ring.
+constexpr int32_t kDottedRingChords = 0x20;
+/// Steps the ground point under a megamap pixel takes at most.
+constexpr int kGroundSteps = 8;
+/// Rows tried past the steps' furthest rows each way, beyond a pixel's worth.
+constexpr int32_t kGroundSearchPad = 2;
+/// Megamap pixels between path dots, across and down; the dots lie this far
+/// apart along the diagonal.
+constexpr int32_t kPathDotSpacing = 20;
+/// Map pixels across and down one footprint cell.
+constexpr int32_t kFootprintCellPixels = 16;
+/// Ticks a second, squared: a gravity a tick each tick times this is the
+/// gravity a second each second.
+constexpr int64_t kTicksSquared = 30 * 30;
+/// One in 16.16 fixed point.
+constexpr int64_t kFixedOne = 65536;
 
 std::string lower(std::string_view text) {
     std::string out(text);
@@ -357,6 +379,85 @@ megamap_map_point(const MegamapLayout& layout, int32_t x, int32_t y) noexcept {
             static_cast<int64_t>(y - layout.top) * layout.map_height / layout.height
         ),
     };
+}
+
+std::array<int32_t, 2> megamap_lifted_point(
+    const MegamapLayout& layout, int32_t map_x, int32_t height, int32_t map_z
+) noexcept {
+    return megamap_point(layout, map_x, map_z - height / 2);
+}
+
+namespace {
+
+/// The map coordinate whose megamap pixel is `pixel`, taken from the middle
+/// of the pixel and moved until it lies in that pixel.
+int32_t middle_of_pixel(int32_t pixel, int32_t size, int32_t map_size) noexcept {
+    const auto drawn = [&](int32_t map) {
+        return static_cast<int32_t>(static_cast<int64_t>(map) * size / map_size);
+    };
+    auto map = static_cast<int32_t>((2 * static_cast<int64_t>(pixel) + 1) * map_size / (2 * size));
+    while (drawn(map) < pixel)
+        ++map;
+    while (map > 0 && drawn(map) > pixel)
+        --map;
+    return map;
+}
+
+} // namespace
+
+std::optional<MegamapGround> megamap_ground_point(
+    const MegamapLayout& layout, int32_t x, int32_t y, const GroundHeights& ground
+) noexcept {
+    if (!megamap_map_point(layout, x, y))
+        return std::nullopt;
+    const auto height_at = [&](int32_t map_x, int32_t map_z) {
+        return ground.height != nullptr ? ground.height(ground.user, map_x, map_z) : 0;
+    };
+    MegamapGround out{};
+    out.x = middle_of_pixel(x - layout.left, layout.width, layout.map_width);
+    const int32_t projected = middle_of_pixel(y - layout.top, layout.height, layout.map_height);
+    const int32_t last_row = std::max(0, layout.map_height - 1);
+    out.z = projected;
+    int32_t lowest = out.z;
+    int32_t highest = out.z;
+    for (int step = 0; step < kGroundSteps; ++step) {
+        const int32_t row = std::clamp(projected + height_at(out.x, out.z) / 2, 0, last_row);
+        lowest = std::min(lowest, row);
+        highest = std::max(highest, row);
+        if (row == out.z)
+            break;
+        out.z = row;
+    }
+    out.height = height_at(out.x, out.z);
+    const auto drawn_row = [&](int32_t row, int32_t height) {
+        return megamap_lifted_point(layout, out.x, height, row)[1];
+    };
+    if (drawn_row(out.z, out.height) == y)
+        return out;
+    // Across a sharp change of height the steps go back and forth: every row
+    // between the furthest two is tried, and the one drawn nearest the pixel
+    // wins.
+    const int32_t pad = (layout.map_height + layout.height - 1) / layout.height + kGroundSearchPad;
+    const int32_t first = std::max(0, lowest - pad);
+    const int32_t last = std::min(last_row, highest + pad);
+    int32_t best_row = out.z;
+    int32_t best_height = out.height;
+    int32_t best_screen = std::abs(drawn_row(out.z, out.height) - y);
+    int32_t best_world = std::abs(out.z - out.height / 2 - projected);
+    for (int32_t row = first; row <= last; ++row) {
+        const int32_t height = height_at(out.x, row);
+        const int32_t screen = std::abs(drawn_row(row, height) - y);
+        const int32_t world = std::abs(row - height / 2 - projected);
+        if (screen < best_screen || (screen == best_screen && world < best_world)) {
+            best_row = row;
+            best_height = height;
+            best_screen = screen;
+            best_world = world;
+        }
+    }
+    out.z = best_row;
+    out.height = best_height;
+    return out;
 }
 
 std::vector<uint8_t> downscale_terrain(
@@ -728,28 +829,205 @@ uint32_t megamap_rings(
     const Unit& unit,
     const UnitDef& def,
     const std::array<int32_t, 5>& minimums,
-    std::array<MegamapRing, 5>& out
+    std::array<MegamapRing, kMegamapRingLimit>& out
 ) noexcept {
     const auto& colors = world.game.ui_colors;
     uint32_t count = 0;
     const auto add = [&](int32_t radius, int32_t minimum, std::size_t color) {
         if (radius > 0 && radius >= minimum)
-            out[count++] = {radius, colors[color]};
+            out[count++] = {radius, colors[color], false};
     };
     add(def.radar_distance, minimums[0], kSensorRingColor);
     add(def.sonar_distance, minimums[1], kSensorRingColor);
     add(def.radar_distance_jam, minimums[2], kJammerRingColor);
     add(def.sonar_distance_jam, minimums[3], kJammerRingColor);
-    int32_t coverage = 0;
+    if ((def.flags & OA_UNIT_DEF_FLAG_ANTI_WEAPONS) == 0)
+        return count;
     for (const UnitWeapon& slot : unit.weapons) {
         const WeaponDef* weapon = world_weapon_def(&world, slot.def);
-        if (weapon != nullptr && (weapon->flags & OA_WEAPON_FLAG_INTERCEPTOR) != 0) {
-            const int32_t weapon_coverage = weapon->coverage;
-            coverage = std::max(coverage, weapon_coverage);
-        }
+        if (weapon == nullptr || (weapon->flags & OA_WEAPON_FLAG_INTERCEPTOR) == 0)
+            continue;
+        const int32_t radius =
+            weapon->coverage -
+            ((weapon->flags & OA_WEAPON_FLAG_STOCKPILE) != 0 ? kInterceptorRingInset : 0);
+        if (radius > 0 && radius > minimums[4])
+            out[count++] = {radius, colors[kInterceptorRingColor], slot.stockpile != 0};
     }
-    add(coverage, minimums[4], kInterceptorRingColor);
     return count;
+}
+
+int32_t megamap_weapon_reach(const WeaponDef& weapon, oa_fixed gravity) noexcept {
+    int32_t reach = weapon.range;
+    if ((weapon.flags & OA_WEAPON_FLAG_BALLISTIC) == 0 || weapon.weapon_velocity <= 0 ||
+        gravity <= 0)
+        return reach;
+    // The map's gravity in map pixels a second each second, rounded, as the
+    // map file gives it; the velocity is 16.16 map pixels a tick.
+    const int64_t map_gravity =
+        (static_cast<int64_t>(gravity) * kTicksSquared + kFixedOne / 2) / kFixedOne;
+    if (map_gravity <= 0)
+        return reach;
+    const int64_t velocity = weapon.weapon_velocity;
+    const int64_t flat =
+        velocity * velocity * kTicksSquared / (kFixedOne * kFixedOne * map_gravity);
+    if (flat < reach)
+        reach = static_cast<int32_t>(flat);
+    return reach;
+}
+
+uint32_t megamap_weapon_rings(
+    const World& world, const Unit& unit, std::array<MegamapWeaponRing, 3>& out
+) noexcept {
+    uint32_t count = 0;
+    for (std::size_t index = 3; index-- > 0;) {
+        const UnitWeapon& slot = unit.weapons[index];
+        const WeaponDef* weapon = world_weapon_def(&world, slot.def);
+        if ((slot.flags & OA_UNIT_WEAPON_ENABLED) == 0 || weapon == nullptr || weapon->range == 0)
+            continue;
+        const uint8_t color =
+            index == 0 ? world.game.ui_colors[kFirstWeaponRingColor] : kOtherWeaponRingColor;
+        out[count++] = {megamap_weapon_reach(*weapon, world.game.gravity), color};
+    }
+    return count;
+}
+
+void draw_megamap_ring(
+    oa::Surface& picture,
+    int32_t x,
+    int32_t y,
+    int32_t radius,
+    uint8_t color,
+    bool dotted,
+    int32_t phase
+) noexcept {
+    if (radius <= 0)
+        return;
+    if (dotted)
+        oa::present::draw_dashed_range_ring(
+            &picture, x, y, radius, color, kDottedRingChords, phase
+        );
+    else
+        oa::present::draw_range_ring(&picture, x, y, radius, color);
+}
+
+bool megamap_icon_shown(const Unit& unit, bool under_attack_flash, int32_t phase) noexcept {
+    return !under_attack_flash || unit.damage_countdown == 0 || (phase & 1) != 0;
+}
+
+OpaqueBounds opaque_bounds(
+    std::span<const uint8_t> pixels, int32_t width, int32_t height, uint8_t transparent
+) noexcept {
+    OpaqueBounds bounds{width, height, -1, -1, false};
+    if (width <= 0 || height <= 0 ||
+        pixels.size() < static_cast<std::size_t>(width) * static_cast<std::size_t>(height))
+        return {};
+    for (int32_t y = 0; y < height; ++y)
+        for (int32_t x = 0; x < width; ++x) {
+            if (pixels[static_cast<std::size_t>(y * width + x)] == transparent)
+                continue;
+            bounds.left = std::min(bounds.left, x);
+            bounds.right = std::max(bounds.right, x);
+            bounds.top = std::min(bounds.top, y);
+            bounds.bottom = std::max(bounds.bottom, y);
+            bounds.any = true;
+        }
+    return bounds.any ? bounds : OpaqueBounds{};
+}
+
+ShotMark megamap_shot_mark(const WeaponDef& weapon, bool hidden) noexcept {
+    if (hidden)
+        return ShotMark::none;
+    constexpr uint32_t missile = OA_WEAPON_FLAG_CRUISE | OA_WEAPON_FLAG_TARGETABLE;
+    if ((weapon.flags & missile) == missile || (weapon.flags & OA_WEAPON_FLAG_INTERCEPTOR) != 0)
+        return ShotMark::icon;
+    return ShotMark::dot;
+}
+
+void megamap_path_dots(
+    const MegamapLayout& layout,
+    int32_t from_x,
+    int32_t from_z,
+    int32_t to_x,
+    int32_t to_z,
+    int32_t age,
+    uint16_t frames,
+    uint16_t rate,
+    std::vector<PathDot>& out
+) {
+    if (layout.width <= 0 || layout.height <= 0 || layout.map_width <= 0 || layout.map_height <= 0)
+        return;
+    const int32_t right = layout.map_width;
+    const int32_t bottom = layout.map_height;
+    from_x = std::clamp(from_x, 0, right);
+    to_x = std::clamp(to_x, 0, right);
+    from_z = std::clamp(from_z, 0, bottom);
+    to_z = std::clamp(to_z, 0, bottom);
+    const double across = static_cast<double>(to_x) - static_cast<double>(from_x);
+    const double down = static_cast<double>(to_z) - static_cast<double>(from_z);
+    const double length = std::sqrt(across * across + down * down);
+    // The spacing is the megamap's 20 pixels across and down, in map pixels,
+    // measured along the diagonal.
+    const auto spacing_x = static_cast<int32_t>(
+        static_cast<float>(kPathDotSpacing) /
+        (static_cast<float>(layout.width) / static_cast<float>(layout.map_width))
+    );
+    const auto spacing_z = static_cast<int32_t>(
+        static_cast<float>(kPathDotSpacing) /
+        (static_cast<float>(layout.height) / static_cast<float>(layout.map_height))
+    );
+    const double spacing = std::sqrt(
+        static_cast<double>(spacing_x) * spacing_x + static_cast<double>(spacing_z) * spacing_z
+    );
+    if (!(spacing < length))
+        return;
+    age = std::max(0, age);
+    const uint16_t count = std::max<uint16_t>(1, frames);
+    auto frame = static_cast<uint16_t>((age / std::max<uint16_t>(1, rate)) % count);
+    double along = spacing * static_cast<double>(age % kPathDotSpacing) / kPathDotSpacing;
+    while (along < length) {
+        const double share = along / length;
+        const auto at = megamap_point(
+            layout,
+            from_x + static_cast<int32_t>(across * share),
+            from_z + static_cast<int32_t>(down * share)
+        );
+        out.push_back({at[0] - layout.left, at[1] - layout.top, frame});
+        along += spacing;
+        frame = static_cast<uint16_t>((frame + 1) % count);
+    }
+}
+
+FootprintBox megamap_footprint(
+    const MegamapLayout& layout,
+    int32_t x,
+    int32_t height,
+    int32_t z,
+    int32_t footprint_x,
+    int32_t footprint_z,
+    int32_t facing
+) noexcept {
+    if ((facing & 1) != 0)
+        std::swap(footprint_x, footprint_z);
+    const auto centre = megamap_lifted_point(layout, x, height, z);
+    const auto size = megamap_point(
+        layout, footprint_x * kFootprintCellPixels, footprint_z * kFootprintCellPixels
+    );
+    const int32_t across = std::max(1, size[0] - layout.left);
+    const int32_t down = std::max(1, size[1] - layout.top);
+    FootprintBox box{};
+    box.left = std::max(0, centre[0] - layout.left - across / 2);
+    box.top = std::max(0, centre[1] - layout.top - down / 2);
+    box.right = box.left + across;
+    box.bottom = box.top + down;
+    if (box.right > layout.width) {
+        box.right = layout.width;
+        box.left = box.right - across;
+    }
+    if (box.bottom > layout.height) {
+        box.bottom = layout.height;
+        box.top = box.bottom - down;
+    }
+    return box;
 }
 
 } // namespace oa::ui::hud
