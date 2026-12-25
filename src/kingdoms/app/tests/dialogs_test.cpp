@@ -2136,21 +2136,6 @@ constexpr RoomPicture room_pictures[]{
      Turn::password},
 };
 
-/// Digests one part of a picture: FNV-1a over its 5-5-5 samples, row by row.
-uint64_t part_digest(
-    const oa::kingdoms::present::surface::Frame& frame, const std::array<int32_t, 4>& part
-) {
-    uint64_t digest = 0xcbf29ce484222325;
-    const auto [left, top, right, bottom] = part;
-    for (int32_t y = top; y < bottom; ++y)
-        for (int32_t x = left; x < right; ++x) {
-            const uint32_t sample = frame.pixels()[y * frame.stride() + x] & 0x7fffU;
-            for (const uint32_t byte : {sample & 0xffU, sample >> 8U})
-                digest = (digest ^ byte) * 0x100000001b3;
-        }
-    return digest;
-}
-
 /// Tells whether the empty line of talk in a network room's picture shows its caret.
 bool caret_shown(const oa::kingdoms::present::surface::Frame& frame) {
     constexpr int32_t caret_x = 69;

@@ -125,11 +125,15 @@ void word_captions(Widget& root, const std::function<const char*(const char*)>& 
         word_captions(child, wording);
 }
 
+bool stands_at(const Widget& item, int32_t x, int32_t y) {
+    return x >= item.x && y >= item.y && int64_t{x} - item.x < item.width &&
+           int64_t{y} - item.y < item.height;
+}
+
 std::string_view help_at(std::span<const Widget> controls, int32_t x, int32_t y) {
     std::string_view help;
     for (const auto& w : controls)
-        if (w.enabled && !w.help.text.text.empty() && x >= w.x && y >= w.y &&
-            int64_t{x} - w.x < w.width && int64_t{y} - w.y < w.height)
+        if (w.enabled && !w.help.text.text.empty() && stands_at(w, x, y))
             help = w.help.text.text;
     return help;
 }

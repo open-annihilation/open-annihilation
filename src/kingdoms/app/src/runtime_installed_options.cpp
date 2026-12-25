@@ -321,9 +321,12 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
         } else
             runtime.pending.emplace_back(screen.accepted() ? "Options saved" : "Options cancelled");
         runtime.information = false;
+        const bool uncovers = !runtime.showing_battle && runtime.menu;
+        const bool on_box =
+            uncovers && screen.covers(runtime.menu->pointer_x(), runtime.menu->pointer_y());
         runtime.options_dialog.reset();
-        if (!runtime.showing_battle && runtime.menu)
-            runtime.menu->uncover(runtime.menu->pointer_x(), runtime.menu->pointer_y());
+        if (uncovers)
+            runtime.menu->uncover(runtime.menu->pointer_x(), runtime.menu->pointer_y(), on_box);
     } else if (before != screen.page())
         runtime.pending.push_back("Options page " + std::string(screen.page()));
     return true;

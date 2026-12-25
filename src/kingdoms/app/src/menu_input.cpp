@@ -279,6 +279,7 @@ struct MenuInput::Records {
         Role role{Role::other};
         formats::gui::Kind kind{};
         HitBox box{};
+        HitBox bar{}; ///< a list's scroll bar, which has no help
     };
 
     data::languages::TranslationTable wording{};
@@ -303,6 +304,8 @@ struct MenuInput::Records {
     int32_t pointer_y{0};
     /// Where the pointer stood when a box covered the panel; nothing while no box does.
     std::optional<std::array<int32_t, 2>> covered{};
+    /// Whether the pointer has moved onto the panel since it came to the screen.
+    bool reached{};
     uint32_t held{0};
     menu::Selection selection{};
     menu::MenuSession local{};
@@ -1098,6 +1101,10 @@ struct MenuInput::Records {
             Control made;
             made.window = window;
             made.kind = widget.kind;
+            if (widget.kind == formats::gui::Kind::list_box)
+                for (const auto& bar : widget.children)
+                    if (bar.kind == formats::gui::Kind::slider)
+                        made.bar = {bar.x, bar.y, bar.width, bar.height};
             using Kind = oa::formats::gui::Kind;
             if (setup) {
                 if (widget.name.text == "incbutton" || widget.name.text == "decbutton" ||
@@ -1396,6 +1403,14 @@ struct MenuInput::Records {
 
     // --- The help line --------------------------------------------------------
 
+    /// Whether the pointer is on the scroll bar of a list.
+    bool on_scroll_bar(oa_ref32 list) {
+        const Control* found = control(list);
+        return found != nullptr && pointer_x >= found->bar.x && pointer_y >= found->bar.y &&
+               pointer_x - found->bar.x < found->bar.width &&
+               pointer_y - found->bar.y < found->bar.height;
+    }
+
     /// The help caption of the window under the pointer, when it is the
     /// menu's panel or inside it; empty otherwise.
     std::string hover_help(const KingdomsWindow* hover) {
@@ -1406,7 +1421,7 @@ struct MenuInput::Records {
             inside = record<KingdomsWindow>(inside).parent;
         // A window without a help caption holds -1, beyond the list too.
         const auto help = static_cast<std::size_t>(static_cast<uint32_t>(hover->help_text));
-        if (inside == 0 || help >= helps.size())
+        if (inside == 0 || help >= helps.size() || on_scroll_bar(reference_of(hover)))
             return {};
         // Looked up as it is shown, so an open menu follows a change of language.
         const char* shown = ui::language::wording(&wording, helps[help].text.text.c_str());
@@ -3349,6 +3364,7 @@ bool MenuInput::handle(const MenuEvent& event) {
         (void)r.panel_key_down(&message);
     // A button let go or a key under a resting pointer leaves the help line as it is.
     const auto* hover = gui::desktop_hover(r.desk());
+    r.reached = r.reached || hover != nullptr;
     if (event.kind != MenuEvent::Kind::move && hover == before && r.notice.empty())
         return r.changed;
     std::string help = r.notice.empty() ? r.hover_help(hover) : r.notice;
@@ -3405,10 +3421,10 @@ void MenuInput::cover() {
         r.covered = {r.pointer_x, r.pointer_y};
 }
 
-void MenuInput::uncover(int32_t x, int32_t y) {
+void MenuInput::uncover(int32_t x, int32_t y, bool on_box) {
     auto& r = *records_;
     const auto covered = std::exchange(r.covered, std::nullopt);
-    if (covered == std::array{x, y})
+    if (covered && (!on_box || covered == std::array{x, y}))
         (void)handle({MenuEvent::Kind::move, x, y});
     else if (covered)
         arrive(x, y);
@@ -3417,6 +3433,11 @@ void MenuInput::uncover(int32_t x, int32_t y) {
 void MenuInput::arrive(int32_t x, int32_t y) {
     point(x, y);
     records_->help_text.clear();
+    records_->reached = false;
+}
+
+bool MenuInput::reached() const noexcept {
+    return records_->reached;
 }
 
 void MenuInput::exchange_address(KingdomsGame& game, platform::Options& options, bool load) {

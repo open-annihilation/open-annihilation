@@ -11,6 +11,7 @@
 #include "oa/test/game_data.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -20,6 +21,20 @@ namespace oa::kingdoms::app {
 constexpr int first_seat_x = 86;
 constexpr int first_seat_y = 72;
 constexpr int seat_row = 22;
+
+/// Digests one part of a picture: FNV-1a over its 5-5-5 samples, row by row.
+inline uint64_t
+part_digest(const present::surface::Frame& frame, const std::array<int32_t, 4>& part) {
+    uint64_t digest = 0xcbf29ce484222325;
+    const auto [left, top, right, bottom] = part;
+    for (int32_t y = top; y < bottom; ++y)
+        for (int32_t x = left; x < right; ++x) {
+            const uint32_t sample = frame.pixels()[y * frame.stride() + x] & 0x7fffU;
+            for (const uint32_t byte : {sample & 0xffU, sample >> 8U})
+                digest = (digest ^ byte) * 0x100000001b3;
+        }
+    return digest;
+}
 
 /// A game started without its films, played by clicks and keys.
 struct MenuPlay {

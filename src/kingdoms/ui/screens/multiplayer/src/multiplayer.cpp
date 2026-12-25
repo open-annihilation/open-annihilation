@@ -325,6 +325,10 @@ struct Screens::State {
         if (screen == address)
             lookup.reset();
         const bool leaving_war_room = screen == online;
+        const bool searched = screen == search;
+        const bool on_form = screen == host || screen == address || screen == password;
+        const bool on_box =
+            pointer_at && gui::panel::stands_at(active(), (*pointer_at)[0], (*pointer_at)[1]);
         if (on_info()) {
             battle_panels->close_info();
             layers.pop_back();
@@ -349,10 +353,14 @@ struct Screens::State {
             focus_first();
         message.clear();
         if (screen == connection) {
-            hint_press.reset();
+            // The original game takes no moves while it searches, so the line says what it said
+            // before. Under a form it follows a pointer that has left the form.
+            const bool hint_closed = std::exchange(hint_press, std::nullopt) == pointer_at;
             const auto place = std::exchange(covered_at, std::nullopt);
-            if (place && place == pointer_at)
-                show_help((*place)[0], (*place)[1]);
+            const bool beside = on_form && !on_box && !hint_closed;
+            if (const auto& shown = beside ? pointer_at : place;
+                shown && (searched || shown == pointer_at))
+                show_help((*shown)[0], (*shown)[1]);
         }
     }
 
@@ -2454,15 +2462,8 @@ void Screens::hover(int x, int y) {
         }
         return;
     }
-    // The forms over the game list have a help line of their own. It keeps its words while the
-    // pointer is on the list beside the form.
+    // The forms over the game list have a help line of their own, empty beside the form.
     if (current() == host || current() == address || current() == password) {
-        const auto on = [&](const Widget& w) {
-            return x >= w.x && y >= w.y && int64_t(x) - w.x < w.width &&
-                   int64_t(y) - w.y < w.height;
-        };
-        if (!on(s.active()) && on(s.layers.front()))
-            return;
         const auto help = gui::panel::help_at(controls(), x, y);
         if (auto* line = find(s.active(), "HelpText"))
             caption(*line, s.translated(std::string(help)), wrapped);

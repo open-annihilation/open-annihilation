@@ -5,18 +5,16 @@
 // a list of maps, with Delete and Control in a line of text, and what the help line
 // says of the list of maps.
 #include "lan.hpp"
-#include "menu_play.hpp"
+#include "own_names_play.hpp"
 #include "runtime_calls.hpp"
 
 #include "oa/base/text.hpp"
 #include "oa/kingdoms/app/start.hpp"
 #include "oa/kingdoms/ui/screens_multiplayer.hpp"
 #include "oa/test/check.hpp"
-#include "oa/test/scratch_directory.hpp"
 
 #include <algorithm>
 #include <cstdint>
-#include <filesystem>
 #include <functional>
 #include <initializer_list>
 #include <iostream>
@@ -39,32 +37,11 @@ const Widget* named(const Widget& root, std::string_view name) {
     return nullptr;
 }
 
-/// The menus with players' names of their own, so a run leaves none in the game's folder.
-struct Menus : MenuPlay {
-    std::filesystem::path players{oa::test::make_scratch_directory("oa-menu-answers")};
+/// The menus with the right button, typed letters and the controls shown.
+struct Menus : OwnNamesPlay {
     std::ostringstream log{};
 
-    /// @param room whether the test puts a network room together, as a scripted match has it
-    explicit Menus(bool room = false) {
-        run.profiles = players;
-        if (room)
-            run.match_ticks = 1;
-        OA_CHECK(hooks.create(&run));
-        bind_lan(run);
-    }
-
-    Menus(const Menus&) = delete;
-    Menus& operator=(const Menus&) = delete;
-
-    ~Menus() {
-        std::error_code ignored;
-        std::filesystem::remove_all(players, ignored);
-    }
-
-    void send(const MenuEvent& event) {
-        run.cinema.input.push_back(event);
-        OA_CHECK(hooks.receive_input(&run));
-    }
+    explicit Menus(bool room = false) : OwnNamesPlay("oa-menu-answers", room) {}
 
     void press(int x, int y, bool right) {
         for (const auto kind :

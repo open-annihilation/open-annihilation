@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <iostream>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -4980,6 +4982,56 @@ void information_help(AssetStore& store) {
     OA_CHECK(label(s, "HelpText") == list.help.text.text);
 }
 
+/// Moves over every part of a screen and checks that its help line never shows the names of
+/// the keys, which the installed layouts keep as the help text of a screen itself.
+/// @return how many different words the line showed
+size_t no_key_names(Screen& s) {
+    std::set<std::string> shown;
+    constexpr int step = 6;
+    for (int y = 2; y < 480; y += step)
+        for (int x = 2; x < 640; x += step) {
+            s.move(x, y);
+            shown.insert(label(s, "HelpText"));
+        }
+    for (const auto& words : shown)
+        if (words.find('#') != std::string::npos)
+            std::cerr << s.page() << " shows " << words << '\n';
+    OA_CHECK(std::ranges::none_of(shown, [](const std::string& words) {
+        return words.find('#') != std::string::npos;
+    }));
+    return shown.size();
+}
+
+/// The bare ground of Options and of Game Information has no help.
+void ground_has_no_help(AssetStore& store) {
+    Options prefs;
+    Screen s(store, prefs, {});
+    for (const auto& [name, page] :
+         {std::pair{"Interface", "interfaceoptions"},
+          {"Sound", "soundoptions"},
+          {"Music", "musicoptions"},
+          {"Visual", "visualoptions"}}) {
+        click(s, name, Kind::radio_button);
+        OA_CHECK(s.page() == page);
+        // OK, Cancel, the four pages, Default Settings and an empty line.
+        OA_CHECK(no_key_names(s) >= 8);
+        const auto ok = control(s, "Ok", Kind::button);
+        s.move(ok.x + ok.width / 2, ok.y + ok.height / 2);
+        OA_CHECK(label(s, "HelpText") == "OK");
+        s.move(320, 80);
+        OA_CHECK(label(s, "HelpText").empty());
+    }
+    const auto ok = control(s, "Ok", Kind::button);
+    s.move(ok.x + ok.width / 2, ok.y + ok.height / 2);
+    OA_CHECK(s.covers(320, 80) && label(s, "HelpText") == "OK");
+    s.move(2, 2);
+    OA_CHECK(!s.covers(2, 2) && label(s, "HelpText").empty());
+
+    const std::array<opt::Row, 2> rows{{{"Line of Sight:", "On"}, {"Map:", "Forest"}}};
+    Screen information(store, rows, "english", "Take the keep.");
+    OA_CHECK(no_key_names(information) > 1);
+}
+
 void lists(AssetStore& store, bool keys) {
     std::array<opt::Row, 12> rows;
     for (size_t i = 0; i < rows.size(); ++i)
@@ -5189,6 +5241,7 @@ int main(int argc, char** argv) {
         game_settings(store);
         briefing(store);
         information_help(store);
+        ground_has_no_help(store);
         binding_route(store);
     } else {
         defaults();

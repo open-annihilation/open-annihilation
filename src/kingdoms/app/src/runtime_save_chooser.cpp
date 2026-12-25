@@ -62,10 +62,13 @@ void finish_chooser(Runtime& runtime) {
         refuse_save(runtime, damaged_save);
     else if (!message.empty())
         runtime.pending.push_back(message);
+    const int32_t x = runtime.menu ? runtime.menu->pointer_x() : 0;
+    const int32_t y = runtime.menu ? runtime.menu->pointer_y() : 0;
+    const bool on_box = runtime.chooser->covers(x, y);
     runtime.chooser.reset();
     runtime.dragging = false;
     if (!runtime.showing_battle && runtime.menu)
-        runtime.menu->uncover(runtime.menu->pointer_x(), runtime.menu->pointer_y());
+        runtime.menu->uncover(x, y, on_box);
     // A file that cannot be loaded ends what it was chosen in, and its box stands over
     // the main menu.
     if (runtime.refused_save == damaged_save) {

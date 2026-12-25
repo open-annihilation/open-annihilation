@@ -112,7 +112,13 @@ class Screen {
     /// The installed controls in drawing order, including the dialog picture.
     [[nodiscard]] oa::formats::gui::Widget drawing() const;
     /// Highlights help and drags a captured thumb.
+    /// @param x the pointer's column
+    /// @param y its row
     void move(int32_t x, int32_t y);
+    /// Tells whether the screen stands at a place.
+    /// @param x the place's column
+    /// @param y its row
+    [[nodiscard]] bool covers(int32_t x, int32_t y) const;
     /// Captures a control under the pointer.
     void press(int32_t x, int32_t y);
     /// Activates the pressed control if still over it, or ends a drag.

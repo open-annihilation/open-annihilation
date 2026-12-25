@@ -211,7 +211,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (const auto taken = oa_screens.take_first(event)) {
             follow_pointer(runtime, event);
             if (!runtime.showing_battle && runtime.menu && !oa_screens.modal())
-                runtime.menu->uncover(runtime.menu->pointer_x(), runtime.menu->pointer_y());
+                runtime.menu->uncover(runtime.menu->pointer_x(), runtime.menu->pointer_y(), true);
             return *taken;
         }
     }
@@ -278,19 +278,26 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()
         };
         const auto asked = std::exchange(runtime.asked_player, std::nullopt);
+        const bool on_box =
+            ui::gui::panel::stands_at(runtime.message_box.root, pointer.x, pointer.y);
         drop_message(runtime);
         if (runtime.showing_battle)
             return true;
         if (asked && runtime.lan) {
-            runtime.menu->uncover(pointer.x, pointer.y);
+            runtime.menu->uncover(pointer.x, pointer.y, on_box);
             (void)answer_rejection(runtime, *asked, runtime.message_box.choice);
             return true;
         }
         if (runtime.story && !runtime.story->journal.choice.confirmation.empty()) {
             constexpr int32_t yes = 4;
             runtime.story->journal.answer_delete(runtime.message_box.choice == yes);
+            const bool moved =
+                pointer.x != runtime.menu->pointer_x() || pointer.y != runtime.menu->pointer_y();
             bind_adventure(runtime);
-            (void)runtime.menu->handle(pointer);
+            if (moved)
+                runtime.menu->arrive(pointer.x, pointer.y);
+            if (!moved || !on_box)
+                (void)runtime.menu->handle(pointer);
             return true;
         }
         if (runtime.lan && (runtime.lan->creator_left() || runtime.lan->rejected()) &&
@@ -300,7 +307,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         // An open saved games dialog still covers the menu under the message.
         if (!runtime.chooser)
-            runtime.menu->uncover(pointer.x, pointer.y);
+            runtime.menu->uncover(pointer.x, pointer.y, on_box);
         return true;
     }
     // A held Escape takes back one thing, and never closes the menu it opened.

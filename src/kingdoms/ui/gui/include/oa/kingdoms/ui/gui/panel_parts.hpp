@@ -100,6 +100,14 @@ void word_captions(
     formats::gui::Widget& root, const std::function<const char*(const char*)>& wording
 );
 
+/// Tells whether a control or a panel stands at a point.
+///
+/// @param item the control
+/// @param x the point's column, measured as the control is
+/// @param y the point's row
+/// @return whether the point is inside its rectangle
+[[nodiscard]] bool stands_at(const formats::gui::Widget& item, int32_t x, int32_t y);
+
 /// The help text of the last control under a point.
 ///
 /// @param controls a panel's own controls

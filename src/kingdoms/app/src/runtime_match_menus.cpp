@@ -78,6 +78,7 @@ bool open_panel(
     // where the last live panel left it. A paused battle has neither menu.
     const auto* previous = runtime.menu ? runtime.menu.get() : runtime.covered_menu.get();
     MenuEvent pointer{MenuEvent::Kind::move};
+    const bool reached = previous && previous->reached();
     if (previous) {
         pointer.x = previous->pointer_x();
         pointer.y = previous->pointer_y();
@@ -109,8 +110,9 @@ bool open_panel(
     if (!runtime.in_multiplayer && runtime.options_installed && !runtime.binding)
         runtime.menu->enable_options();
     if (runtime.in_multiplayer) {
-        // A panel made anew where it stood keeps the help under the pointer.
-        if (same_name(left, runtime.panel_root.name.text))
+        // A panel made anew where it stood keeps the help under the pointer. A pointer that has
+        // not moved since the panel came still has none.
+        if (reached && same_name(left, runtime.panel_root.name.text))
             (void)runtime.menu->handle(pointer);
         else
             runtime.menu->arrive(pointer.x, pointer.y);

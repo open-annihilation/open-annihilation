@@ -77,6 +77,11 @@ class Chooser {
     /// @param held the modifier keys held with a key press
     void input(const gui::WindowMessage& event, gui::LineModifiers held = {});
 
+    /// Tells whether the dialog stands at a place.
+    /// @param x the place's column on the screen
+    /// @param y its row
+    [[nodiscard]] bool covers(int32_t x, int32_t y) const;
+
     /// Goes on with a button held on the list's bar: beside the knob the list moves until the
     /// knob is under the pointer, and on an arrow until the end of the list.
     /// @param count the pulses due since the last call, thirty a second (see gui::panel::HeldPulses)

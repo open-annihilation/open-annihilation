@@ -150,6 +150,10 @@ NetworkBox::draw_box(AssetStore& store, present::surface::Frame& frame, PictureC
     Widget shown = root_;
     shown.children.clear();
     WidgetDesk::flatten(shown, root_);
+    for (auto& line : shown.children)
+        if (same_name(line.name.text, "HelpText") && line.state >= 0 &&
+            static_cast<size_t>(line.state) < line.texts.size())
+            set_hover_text(line.texts[static_cast<size_t>(line.state)], help_);
     return draw_controls(store, shown, frame, cache).problem;
 }
 
@@ -159,6 +163,7 @@ void NetworkBox::show_message(const char* text, int32_t kind, bool asks) {
     std::unique_ptr<Message> message(new Message{
         .box{*store_, text, kind, width_, height_, sound_, std::move(beneath)}, .asks = asks
     });
+    help_.clear();
     (void)message->box.take({MenuEvent::Kind::move, pointer_x_, pointer_y_});
     messages_.push_back(std::move(message));
 }
@@ -200,6 +205,8 @@ std::string NetworkBox::take(const MenuEvent& event) {
         return answer(event);
     if (event.kind == MenuEvent::Kind::press)
         return press(event.x, event.y);
+    if (event.kind == MenuEvent::Kind::move)
+        help_ = help_here();
     if (event.kind == MenuEvent::Kind::key && !event.repeat) {
         if (event.key == menu_keys::escape)
             return press_named(root_.escape_key);
@@ -207,6 +214,15 @@ std::string NetworkBox::take(const MenuEvent& event) {
             return press_named(root_.enter_key);
     }
     return {};
+}
+
+std::string NetworkBox::help_here() {
+    const auto ref = desk_->control_at(pointer_x_, pointer_y_);
+    // The screen's own help text names the buttons for Enter and Escape.
+    if (!ref || ref == desk_->root())
+        return {};
+    const char* words = ui::language::wording(nullptr, desk_->widget(ref)->help.text.text.c_str());
+    return words ? cross_platform_caption(words) : std::string{};
 }
 
 std::string NetworkBox::press(int32_t x, int32_t y) {
@@ -275,6 +291,8 @@ std::string NetworkBox::describe() const {
         }
         line << ']';
     }
+    if (!help_.empty())
+        line << " help \"" << help_ << '"';
     if (messages_.empty())
         return line.str();
     const auto& front = *messages_.back();

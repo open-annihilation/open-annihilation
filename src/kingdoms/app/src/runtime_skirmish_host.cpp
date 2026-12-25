@@ -552,6 +552,8 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
                 runtime.network_map = screen.selection();
         }
         const auto map = screen.selection();
+        const std::array pointer{runtime.menu->pointer_x(), runtime.menu->pointer_y()};
+        const bool on_box = ui::gui::panel::stands_at(screen.panel(), pointer[0], pointer[1]);
         runtime.skirmish.reset();
         runtime.behind_dialog.reset();
         if (runtime.in_room) {
@@ -560,9 +562,10 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
                     return connection_error(runtime, std::move(error));
             if (!open_room(runtime))
                 return false;
-            const std::array pointer{runtime.menu->pointer_x(), runtime.menu->pointer_y()};
-            if (pointer != runtime.map_box_pointer)
+            if (on_box && pointer != runtime.map_box_pointer)
                 runtime.menu->arrive(pointer[0], pointer[1]);
+            else
+                (void)runtime.menu->handle({MenuEvent::Kind::move, pointer[0], pointer[1]});
             return true;
         }
         if (runtime.caller && result != setup::Outcome::back) {

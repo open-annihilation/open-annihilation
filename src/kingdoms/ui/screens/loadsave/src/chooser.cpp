@@ -982,6 +982,18 @@ void Chooser::input(const gui::WindowMessage& event, gui::LineModifiers held) {
     }
 }
 
+bool Chooser::covers(int32_t x, int32_t y) const {
+    if (!state_->dialog)
+        return false;
+    const auto& window = state_->dialog->dialog.help.window;
+    Widget shown;
+    shown.x = window.left;
+    shown.y = window.top;
+    shown.width = window.width;
+    shown.height = window.height;
+    return gui::panel::stands_at(shown, x, y);
+}
+
 bool Chooser::pulse(uint32_t count) {
     bool moved = false;
     for (; count != 0 && state_->result == Action::none; --count)

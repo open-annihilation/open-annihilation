@@ -1927,10 +1927,12 @@ struct Screen::Impl {
     }
 
     /// Finds the help of what is under a point. On a line of the game information it
-    /// is the help of the line's column.
+    /// is the help of the line's column. The bare ground of a screen has none: the
+    /// help text there names the buttons for Enter and Escape.
     std::string help_at(int x, int y) {
         const Ref id = hit(x, y);
-        std::string help = id ? widget(id).help.text.text : std::string{};
+        const bool ground = id == question || id == dialog.current || id == pool.ref(&shell());
+        std::string help = id && !ground ? widget(id).help.text.text : std::string{};
         if (!information || keys_host || !list_slider || question || id != win(list_slider).parent)
             return help;
         auto& list = pool.get<KingdomsListBox>(id);
@@ -2150,6 +2152,11 @@ void Screen::release(int x, int y) {
 
 void Screen::move(int x, int y) {
     impl_->move(x, y);
+}
+
+bool Screen::covers(int x, int y) const {
+    auto& s = *impl_;
+    return contains(s.question ? s.win(s.question) : s.shell(), x, y);
 }
 
 bool Screen::pulse() {

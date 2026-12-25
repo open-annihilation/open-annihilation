@@ -81,8 +81,9 @@ class NetworkBox {
 
     /// Takes one event of the pointer or the keyboard. A press acts on the
     /// control under it: a check box changes, a button runs. Enter and Escape press
-    /// the buttons the screen's help text names for them. An open message has all of
-    /// them until it is answered.
+    /// the buttons the screen's help text names for them. A move puts the help of the
+    /// control under it in the help line. An open message has all of them until it is
+    /// answered.
     /// @param event the event, in the frame's coordinates
     /// @return the control's name, "OK", "Yes" or "No" for an answer, or empty when
     /// the event pressed none
@@ -103,7 +104,7 @@ class NetworkBox {
     [[nodiscard]] std::string_view title() const noexcept { return title_; }
 
     /// One line naming the box's place, its buttons and each shown row's boxes,
-    /// with the words and buttons of the message in front.
+    /// with what the help line says and the words and buttons of the message in front.
     [[nodiscard]] std::string describe() const;
 
   protected:
@@ -181,6 +182,9 @@ class NetworkBox {
     /// @param button the button's name, or empty for a key the screen does not use
     /// @return the button's name, or empty when the screen has no such button in reach
     std::string press_named(const std::string& button);
+    /// Finds the help of the control under the pointer.
+    /// @return the words, or empty over the bare screen and outside it
+    [[nodiscard]] std::string help_here();
 
     const AssetStore* store_{};
     GameSound* sound_{};
@@ -189,6 +193,7 @@ class NetworkBox {
     int32_t height_{};
     int32_t pointer_x_{};
     int32_t pointer_y_{};
+    std::string help_{}; ///< what the help line says
     std::vector<std::unique_ptr<Message>> messages_;
 };
 

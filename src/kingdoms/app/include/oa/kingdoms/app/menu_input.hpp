@@ -546,11 +546,12 @@ class MenuInput {
     void cover();
 
     /// Gives a covered panel the pointer back once its box is gone. The help line returns at once
-    /// under a pointer that has not moved, and otherwise when it moves next. A panel no box
-    /// covered stays as it is.
+    /// under a pointer that has not moved or has left the box, and otherwise when it moves next.
+    /// A panel no box covered stays as it is.
     /// @param x the pointer's place across the panel's screen
     /// @param y its place down the screen
-    void uncover(int32_t x, int32_t y);
+    /// @param on_box whether the box that has gone stood under the pointer
+    void uncover(int32_t x, int32_t y, bool on_box);
 
     /// Tells a panel that has just come to the screen where the pointer stands. The control there
     /// takes a press; its help and its film wait until the pointer moves.
@@ -597,6 +598,9 @@ class MenuInput {
 
     /// The name of the window the desktop has marked as hovered, empty for none.
     [[nodiscard]] std::string hover_name() const;
+
+    /// Tells whether the pointer has moved onto this panel since it came to the screen.
+    [[nodiscard]] bool reached() const noexcept;
 
     /// Finds the window under the pointer without starting its help or movie.
     /// @return the window's name, empty for none
