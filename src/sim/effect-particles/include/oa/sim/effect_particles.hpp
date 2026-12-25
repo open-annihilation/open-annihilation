@@ -239,7 +239,10 @@ inline constexpr uint16_t flame_pool_capacity = 8192;
 inline constexpr uint16_t wake_pool_capacity = 4096;
 inline constexpr uint16_t smoke_pool_capacity = 8192;
 
+/// Explosion records 3.1c keeps; EffectWorld::explosion_limit starts at it.
 inline constexpr int32_t explosion_capacity = 300;
+/// The most explosion records a world may keep (weapons.projectile-pool).
+inline constexpr int32_t highest_explosion_capacity = 3000;
 inline constexpr int32_t debris_capacity = 100;
 inline constexpr int32_t flash_tier_count = 3;
 inline constexpr int32_t fragment_capacity = 300;
@@ -364,8 +367,9 @@ struct EffectWorld {
     ParticlePool<FlameParticle, flame_pool_capacity> flame{};
     ParticlePool<WakeParticle, wake_pool_capacity> wake{};
     ParticlePool<SmokeParticle, smoke_pool_capacity> smoke{};
-    ExplosionRecord explosions[explosion_capacity]{};
+    ExplosionRecord explosions[highest_explosion_capacity]{};
     int32_t explosion_count{};
+    int32_t explosion_limit{explosion_capacity}; // records kept before new ones are dropped
     DebrisPiece debris[debris_capacity]{};
     ShatterFragment fragments[fragment_capacity]{};
     const formats::gaf::Sequence* fx[fx_count]{};

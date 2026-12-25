@@ -160,6 +160,8 @@ SENTENCES = {
         "A weapon that is both vertical-launch and turreted fires as a vertical-launch weapon.",
     "weapons.stacked-aircraft-damage":
         "A blast hits aircraft stacked over one spot, not only one of them.",
+    "weapons.projectile-pool":
+        "Raises the number of shots that may be in flight at once.",
     "repair.rate":
         "Repair heals in proportion to the builder's work time and the unit's build time instead of one hit "
         "point a step.",

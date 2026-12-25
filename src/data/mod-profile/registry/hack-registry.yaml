@@ -831,6 +831,19 @@ entries:
       extra-per-cell: {type: int, min: 0, max: 64, unit: aircraft, baseline: 0, default: 6, adjustable: fixed, scope: sim}
     presets:
       baseline: {extra-per-cell: 0}
+  weapons.projectile-pool:
+    kind: hack
+    title: Projectile Pool
+    implemented: true
+    area: weapons
+    summary: "Shots that may be in flight at once, all players together: 3.1c's 300, up to 32,767. A weapon that finds no room does not fire. Explosion pictures shown at once rise from 300 too."
+    ownership: all-machines
+    scope: sim
+    params:
+      shots: {type: int, min: 300, max: 32767, unit: shots, baseline: 300, default: 3000, adjustable: fixed, scope: sim}
+      explosions: {type: int, min: 300, max: 3000, unit: explosions, baseline: 300, default: 3000, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {shots: 300, explosions: 300}
   repair.rate:
     kind: hack
     title: Repair Rate

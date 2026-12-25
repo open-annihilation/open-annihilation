@@ -712,6 +712,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | Hack | Id | What it does | Scope | Status |
 | --- | --- | --- | --- | --- |
 | [High-Arc Ballistics](standard-hacks/weapons.high-arc-ballistic.md) | `weapons.high-arc-ballistic` | Ballistic weapons fire on the high arc when the flat arc is below the barrel's minimum angle. | sim | implemented |
+| [Projectile Pool](standard-hacks/weapons.projectile-pool.md) | `weapons.projectile-pool` | Raises the number of shots that may be in flight at once. | sim | implemented |
 | [Retarget Out of Range](standard-hacks/weapons.retarget-out-of-range.md) | `weapons.retarget-out-of-range` | A weapon drops a target that leaves its range and acquires a new one. | sim | implemented |
 | [Stacked Aircraft Damage](standard-hacks/weapons.stacked-aircraft-damage.md) | `weapons.stacked-aircraft-damage` | A blast hits aircraft stacked over one spot, not only one of them. | sim | implemented |
 | [Timed Shell Detonation](standard-hacks/weapons.timed-shell-detonation.md) | `weapons.timed-shell-detonation` | A ballistic shell whose timer runs out explodes, unless its weapon opts out, instead of fizzling. | sim | implemented |

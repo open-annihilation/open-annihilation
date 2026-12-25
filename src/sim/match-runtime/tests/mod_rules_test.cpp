@@ -154,6 +154,27 @@ void a_blast_reaches_stacked_aircraft() {
     std::cout << "a blast reaches stacked aircraft passed\n";
 }
 
+/// The pool holds 300 shots in 3.1c and the rule's count under it.
+void the_shot_pool_takes_the_rules_size() {
+    Fixture plain;
+    CHECK(oa::world_projectile_capacity(&plain.match->state()) == 300);
+    Options options;
+    options.rules.weapons.projectile_pool.enabled = true;
+    options.rules.weapons.projectile_pool.shots = 3000;
+    Fixture raised(options);
+    auto& world = raised.match->state();
+    CHECK(oa::world_projectile_capacity(&world) == 3000);
+    // Shots past the 300th fly and are taken out like any other.
+    for (int i = 0; i < 900; ++i)
+        (void)shot_at(raised, 128, 60, 128);
+    CHECK(world.game.projectile_count == 900);
+    for (int i = 0; i < 900; ++i)
+        world.projectiles[i].lifetime_tick = world.game.tick;
+    raised.run(3);
+    CHECK(world.game.projectile_count == 0);
+    std::cout << "the shot pool takes the rule's size passed\n";
+}
+
 /// Every player starts at the rule's shares; one player's change is kept for
 /// that player, saved and not digested. With the rule off the shares are
 /// 3.1c's 20% and cannot be changed.
@@ -195,6 +216,7 @@ int main() {
         aircraft_past_the_edge_are_hit();
         aircraft_past_the_edge_are_seen();
         a_blast_reaches_stacked_aircraft();
+        the_shot_pool_takes_the_rules_size();
         patrol_shares_are_each_players();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

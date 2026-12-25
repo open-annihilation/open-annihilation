@@ -468,6 +468,19 @@ struct WeaponsStackedAircraftDamage {
     bool operator==(const WeaponsStackedAircraftDamage&) const = default;
 };
 
+/// weapons.projectile-pool: Shots that may be in flight at once, all players together: 3.1c's 300,
+/// up to 32,767. A weapon that finds no room does not fire. Explosion pictures shown at once rise
+/// from 300 too.
+struct WeaponsProjectilePool {
+    bool enabled{}; ///< the profile turns the hack on
+    /// shots (shots); 3.1c: 300
+    int32_t shots{300};
+    /// explosions (explosions); 3.1c: 300
+    int32_t explosions{300};
+    /// Compares every field.
+    bool operator==(const WeaponsProjectilePool&) const = default;
+};
+
 /// The rules of every hack in area weapons.
 struct WeaponsRules {
     WeaponsRetargetOutOfRange retarget_out_of_range{};
@@ -475,6 +488,7 @@ struct WeaponsRules {
     WeaponsTimedShellDetonation timed_shell_detonation{};
     WeaponsVlaunchBeforeTurret vlaunch_before_turret{};
     WeaponsStackedAircraftDamage stacked_aircraft_damage{};
+    WeaponsProjectilePool projectile_pool{};
     /// Compares every field.
     bool operator==(const WeaponsRules&) const = default;
 };

@@ -525,6 +525,7 @@ inline constexpr std::string_view interface_words[] = {
     "Press a key twice, quickly.",
     "Press a key, alone or with Shift, Ctrl or Alt.",
     "Previous version · {version}",
+    "Projectile Pool",
     "Puts every window you moved back in the middle.",
     "QUEUE and ADD",
     "Queue and the status strip latch: tap on, tap off. A chip shows each one on.",

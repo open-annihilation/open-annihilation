@@ -10194,6 +10194,14 @@
 	it=Program Files;
 	}
 
+[Projectile Pool]
+	{
+	de=Geschossvorrat;
+	fr=Réserve de projectiles;
+	es=Reserva de proyectiles;
+	it=Riserva di proiettili;
+	}
+
 [Putting the files in place...]
 	{
 	de=Die Dateien werden abgelegt...;

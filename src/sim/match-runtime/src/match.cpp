@@ -30,10 +30,17 @@ namespace {
 std::size_t projectile_pool_size(
     const OfflineInputs& input, data::enhanced_mode::FeatureSet features
 ) noexcept {
-    if (!features.has(Feature::capacity) || input.projectile_capacity < OA_PROJECTILE_CAPACITY ||
-        input.projectile_capacity > sim::weapon_execution::maximum_projectile_capacity)
-        return OA_PROJECTILE_CAPACITY;
-    return input.projectile_capacity;
+    std::size_t shots = OA_PROJECTILE_CAPACITY;
+    if (const auto& pool = input.rules.weapons.projectile_pool; pool.enabled)
+        shots = static_cast<std::size_t>(std::clamp(
+            pool.shots,
+            int32_t{OA_PROJECTILE_CAPACITY},
+            static_cast<int32_t>(sim::weapon_execution::maximum_projectile_capacity)
+        ));
+    if (features.has(Feature::capacity) && input.projectile_capacity > shots &&
+        input.projectile_capacity <= sim::weapon_execution::maximum_projectile_capacity)
+        shots = input.projectile_capacity;
+    return shots;
 }
 
 /// Empties the match's shot pool (the "WEAPON ARRAY" block): every record
@@ -784,6 +791,12 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     if (!sim::effect_particles::size_effect_world(*effects_, input.limits.effects))
         fault_.note("the effect layers cannot be allocated");
     search_.jobs.tick_credit = input.limits.path_search.nodes;
+    if (const auto& pool = input.rules.weapons.projectile_pool; pool.enabled)
+        effects_->explosion_limit = std::clamp(
+            pool.explosions,
+            sim::effect_particles::explosion_capacity,
+            sim::effect_particles::highest_explosion_capacity
+        );
     effects_->lava_world = lava_world_ != 0;
     effects_->explosion_smoke_column = input.display.explosion_smoke_column;
     effects_->no_sea_level_trigger =
