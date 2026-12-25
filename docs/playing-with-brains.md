@@ -137,18 +137,29 @@ players are the built-in player.
 
 The player who adds a computer seat chooses its brain, and only that
 machine runs it. In the battle room a computer row keeps 3.1c's name,
-"AI:{owner}". Its empty Resolution cell shows the OA stamp and the seat's
-brain, or the built-in player, and its Mem cell the brain's level. On the
-machine that added the seat, the name has a notch; the notch, the
-Resolution cell and a right-click on the name open the brain menu, which
-has no Get more brains... there, since leaving would leave the game. A
-click on the Mem cell steps the level, and for the built-in player steps
-its difficulty as 3.1c's own Mem cell does. The other players see the
-brain and its level in the same cells, need nothing installed, and do not
-run the script. Full awareness is flagged on the seat. The `ai.*` hacks
-still apply to the match.
+"AI:{owner}".
 
-With nothing to show, the battle room's cells are 3.1c's own.
+With no brain installed, the row is 3.1c's own: its Resolution and Mem
+cells both read "n/a", and a click on either does nothing.
+
+When a brain is installed, the two cells of a computer you added change:
+
+- **Resolution** shows the OA stamp and the seat's brain, or the built-in
+  player.
+- **Mem** shows the brain's level, and a click on it steps to the next
+  level. For the built-in player it still reads "n/a", and a click does
+  nothing: its level is set in the brain menu.
+
+The name of such a computer has a notch. The notch, the Resolution cell
+and a right-click on the name open the brain menu, which has no Get more
+brains... there, since leaving would leave the game. The other players see
+the brain and its level in the same cells, need nothing installed, and do
+not run the script. Full awareness is flagged on the seat. The `ai.*`
+hacks still apply to the match.
+
+As in 3.1c, a computer player does not take another player's place: Start
+Game opens once another player is in the room and everyone is ready. To
+play against computer players alone, set up a skirmish.
 
 ## When a brain stops
 

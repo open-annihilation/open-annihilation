@@ -3910,7 +3910,7 @@ bool local_colour_square(const Lobby& lobby, const Control& control) noexcept {
 
 /// Tells whether Tab may stop on a control as it is now.
 ///
-/// A grayed, inactive, display-only or cold control is left out, as is a
+/// A grayed, inactive or cold control is left out, as is a
 /// label, an image, a panel, a vertical scroll bar and a control with no
 /// area. The gadget file's own gray is not what decides: the battle room
 /// grays a host's controls on a client's machine after the file is loaded.
@@ -3918,7 +3918,7 @@ bool local_colour_square(const Lobby& lobby, const Control& control) noexcept {
 /// @param control the control
 /// @return true when Tab stops on it
 bool tab_stop(const Control& control) noexcept {
-    if (control.active == 0 || control.grayed || control.display_only)
+    if (control.active == 0 || control.grayed)
         return false;
     if ((control.attributes & ui::gui_layout::attribute::no_focus) != 0)
         return false;

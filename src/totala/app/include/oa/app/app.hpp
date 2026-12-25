@@ -1041,7 +1041,7 @@ struct Options {
     // disabled while the room's options are locked.
     bool check_mutator_room = false;
     // Hosts a battle room alone and requires each computer row's brain
-    // button, the greyed difficulty, the picker, the card and the record
+    // button, the Mem cell, the picker, the card and the record
     // this machine sends, at 640x480 and 1280x720.
     bool check_brain_room = false;
     // Hosts a battle room alone and requires the Enhanced Mode switch right

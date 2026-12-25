@@ -358,18 +358,6 @@ int32_t remote_count(Lobby& lobby) noexcept {
     return count;
 }
 
-/// Counts the occupied computer slots this machine runs.
-///
-/// @param lobby Lobby state.
-/// @return The count.
-int32_t computer_count(Lobby& lobby) noexcept {
-    int32_t count = 0;
-    for (int32_t slot = 0; slot < kSlotCount; ++slot)
-        if (occupied_by(slot_player(lobby, slot), kSlotComputer))
-            ++count;
-    return count;
-}
-
 /// The setup rules of the lobby's profile; 3.1c's without one.
 ///
 /// @param lobby Lobby state.
@@ -992,14 +980,12 @@ void presence_ask_pack(Lobby& lobby) noexcept {
         presence_take_pack(records, std::move(pack));
 }
 
-/// Difficulty a computer player shows, matching the game's easy, medium and hard.
-constexpr uint8_t kDifficultyEasy = 0;
-constexpr uint8_t kDifficultyMedium = 1;
+/// Difficulty of a computer player, matching the game's easy, medium and hard.
 constexpr uint8_t kDifficultyHard = 2;
 constexpr uint8_t kDifficultyCount = 3;
 /// Kinds of a host's request to change another machine's computer player.
-/// This game asks for a colour or a difficulty alone: the side and the team
-/// are its owner's, as in 3.1c, but a host on an earlier release may ask.
+/// This game asks for a colour alone: the rest is its owner's, as in 3.1c, but
+/// a host on an earlier release may ask.
 constexpr uint8_t kComputerEditSide = 1;
 constexpr uint8_t kComputerEditColor = 2;
 constexpr uint8_t kComputerEditTeam = 3;
@@ -1023,33 +1009,6 @@ void store_u32_le(uint8_t* out, uint32_t value) noexcept {
 uint32_t load_u32_le(const uint8_t* in) noexcept {
     return static_cast<uint32_t>(in[0]) | (static_cast<uint32_t>(in[1]) << 8) |
            (static_cast<uint32_t>(in[2]) << 16) | (static_cast<uint32_t>(in[3]) << 24);
-}
-
-/// Returns the English word a difficulty shows.
-///
-/// @param difficulty 0 easy, 1 medium, anything else hard
-/// @return the word
-const char* difficulty_word(uint8_t difficulty) noexcept {
-    switch (difficulty) {
-    case kDifficultyEasy:
-        return "Easy";
-    case kDifficultyMedium:
-        return "Medium";
-    default:
-        return "Hard";
-    }
-}
-
-/// Returns the difficulty a slot shows. Unset, or out of range, shows hard.
-///
-/// @param lobby Lobby state.
-/// @param slot Player slot.
-/// @return 0, 1 or 2.
-uint8_t shown_difficulty(const Lobby& lobby, int32_t slot) noexcept {
-    if (slot < 0 || slot >= kSlotCount || !lobby.computer_difficulty_set[slot])
-        return kDifficultyHard;
-    const auto noted = lobby.computer_difficulty[slot];
-    return noted < kDifficultyCount ? noted : kDifficultyHard;
 }
 
 /// Notes a computer player's difficulty.
@@ -1093,17 +1052,6 @@ bool remote_computer(Lobby& lobby, int32_t slot) noexcept {
         return false;
     const auto* info = slot_info(lobby, slot);
     return info != nullptr && info->state == kInfoStateDefeated;
-}
-
-/// Tells whether a row is a computer player.
-///
-/// @param lobby Lobby state.
-/// @param slot Player slot.
-/// @return True for this machine's computer player, or a remote one before the start.
-bool computer_row(Lobby& lobby, int32_t slot) noexcept {
-    if (slot < 0 || slot >= kSlotCount)
-        return false;
-    return occupied_by(slot_player(lobby, slot), kSlotComputer) || remote_computer(lobby, slot);
 }
 
 /// Returns the human who runs a computer player.
@@ -1152,7 +1100,7 @@ bool owner_runs_oa(Lobby& lobby, int32_t owner) noexcept {
            netgame::sent_by_open_annihilation(reinterpret_cast<const uint8_t*>(info));
 }
 
-/// Tells whether the local host may change a remote computer player's colour and difficulty.
+/// Tells whether the local host may change a remote computer player's colour.
 ///
 /// A computer player whose human is on 3.1c can be removed, not restyled. The
 /// side and team stay its owner's to change, as in 3.1c.
@@ -1168,27 +1116,6 @@ bool host_edits_remote_computer(Lobby& lobby, int32_t slot) noexcept {
     return owner_runs_oa(lobby, computer_owner_slot(lobby, slot));
 }
 
-/// Tells whether the viewer may change a computer player's row.
-///
-/// The local human may change this machine's. The host may change a remote
-/// one whose human runs OA. Neither may while the launch is locked or the
-/// local player is ready.
-///
-/// @param lobby Lobby state.
-/// @param slot The computer player's slot.
-/// @return True when a click on the row should change it.
-bool edits_computer(Lobby& lobby, int32_t slot) noexcept {
-    if (slot < 0 || slot >= kSlotCount || lobby.computer_brain[slot])
-        return false;
-    if (lobby_launch_locked(lobby))
-        return false;
-    if ((info_of(lobby, local_player(lobby)).options & option::ready) != 0)
-        return false;
-    if (occupied_by(slot_player(lobby, slot), kSlotComputer))
-        return true;
-    return host_edits_remote_computer(lobby, slot);
-}
-
 /// Asks the owner of a remote computer player to change it.
 ///
 /// The command stays until that player's block or difficulty list echoes the
@@ -1196,7 +1123,7 @@ bool edits_computer(Lobby& lobby, int32_t slot) noexcept {
 ///
 /// @param[in,out] lobby Lobby state.
 /// @param player_id The computer player's session id.
-/// @param kind Colour or difficulty.
+/// @param kind Colour.
 /// @param value The new value.
 void queue_computer_edit(Lobby& lobby, uint32_t player_id, uint8_t kind, uint8_t value) noexcept {
     lobby.computer_command_player = player_id;
@@ -2749,9 +2676,8 @@ void lobby_build_rows(Lobby& lobby, Panel& panel) noexcept {
                 row.active = 0;
                 break;
             case row_res:
-                // The local player's RES keeps 3.1c's button but takes no
-                // click: the settings' Screen size chooses the size it shows.
-                row.display_only = true;
+                // The local player's RES keeps 3.1c's button. A click on it
+                // only sounds: the settings' Screen size chooses its size.
                 if (slot != local)
                     control_make_label(row);
                 if (occupied_by(player, kSlotComputer))
@@ -3093,27 +3019,12 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
             ping->active = 1;
         }
         if (auto* mem = row_control(panel, "MEM%d", slot)) {
-            if (computer_row(lobby, slot)) {
-                set_control_text(
-                    *mem, lobby_translated(lobby, difficulty_word(shown_difficulty(lobby, slot)))
-                );
-                mem->color = 0;
-                mem->active = 1;
-                // The cell is a label in the room's layout; as a button it
-                // takes a press where it stands.
-                const bool edits = edits_computer(lobby, slot);
-                mem->type = edits ? ControlType::button : ControlType::label;
-                mem->grayed = !edits;
-            } else {
-                mem->type = ControlType::label;
-                char text[64] = "n/a";
-                if (present)
-                    format(text, "%d", info.memory_mb);
-                set_control_text(*mem, text);
-                mem->color = info.memory_mb < map_memory(lobby) ? kWarningColor : 0;
-                mem->active = 1;
-                mem->grayed = false;
-            }
+            char text[64] = "n/a";
+            if (present)
+                format(text, "%d", info.memory_mb);
+            set_control_text(*mem, text);
+            mem->color = info.memory_mb < map_memory(lobby) ? kWarningColor : 0;
+            mem->active = 1;
         }
         if (auto* ready = row_control(panel, "READY%d", slot)) {
             ready->active = 1;
@@ -3131,13 +3042,9 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept {
 }
 
 bool lobby_ready_to_start(Lobby& lobby) noexcept {
-    // A computer player counts as an opponent, so one human may start
-    // against computer players. A launch that locks the options has
-    // arranged its players, and its room keeps 3.1c's rule: the start
-    // waits for a remote player.
-    const int32_t opponents =
-        remote_count(lobby) + (lobby_options_locked(lobby) ? 0 : computer_count(lobby));
-    if (opponents == 0)
+    // As in 3.1c, a computer player of this machine is no opponent here: the
+    // start waits for a remote player.
+    if (remote_count(lobby) == 0)
         return false;
     bool everyone_watching = true;
     for (int32_t slot = 0; slot < kSlotCount; ++slot) {
@@ -3659,16 +3566,9 @@ LobbyAction handle_panel_event(Lobby& lobby, Panel& panel) noexcept {
             }
         }
 
-        format(name, "MEM%d", slot);
-        if (panel_selected_is(panel, name) && edits_computer(lobby, slot)) {
+        format(name, "RES%d", slot);
+        if (panel_selected_is(panel, name) && occupied_by(player, kSlotLocal))
             play(lobby, "Multi");
-            const auto next =
-                static_cast<uint8_t>((shown_difficulty(lobby, slot) + 1U) % kDifficultyCount);
-            note_computer_difficulty(lobby, slot, next);
-            if (!local_or_computer(player))
-                queue_computer_edit(lobby, player.player_id, kComputerEditDifficulty, next);
-            game.gui_flags |= 1U;
-        }
 
         format(name, "READY%d", slot);
         if (panel_selected_is(panel, name) && occupied_by(player, kSlotLocal)) {

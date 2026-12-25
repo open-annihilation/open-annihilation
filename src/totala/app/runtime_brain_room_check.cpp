@@ -7,7 +7,7 @@
 // sends carries no brain field. Steady Commander and Lantern Scout are then
 // written, and the remembered multiplayer seats name Steady Commander at
 // firm. A new computer's Resolution cell reads "Steady Commander 1.2 ·
-// Firm", its Mem cell shows Firm over the room's greyed Hard, and the
+// Firm", its Mem cell shows Firm over the room's n/a, and the
 // record carries that brain. 120 frames with that computer seated must not
 // read the game folder; the mean CPU time of those frames is printed. The
 // cell meets no control of the room but its row's screen-size column, whose
@@ -149,6 +149,7 @@ void write_png(const fs::path& file, const renderer::Surface& frame) {
 /// @param level_name the level's name
 /// @param difficulty the level's income
 /// @param full_awareness true when the brain sees every unit
+/// @param easier_level a level before it, its id and its name; empty for none
 void write_brain(
     const fs::path& folder,
     std::string_view id,
@@ -159,7 +160,8 @@ void write_brain(
     std::string_view level_id,
     std::string_view level_name,
     oabrain::Difficulty difficulty,
-    bool full_awareness
+    bool full_awareness,
+    std::string_view easier_level = {}
 ) {
     oabrain::Manifest manifest;
     manifest.format = oabrain::format_version;
@@ -173,6 +175,13 @@ void write_brain(
     manifest.tags = {"teaching"};
     manifest.works_with.push_back(oamut::Condition{"*", {}, {}});
     manifest.full_awareness = full_awareness;
+    if (!easier_level.empty()) {
+        oabrain::Level easier;
+        easier.id = std::string(easier_level);
+        easier.name = std::string(easier_level);
+        easier.difficulty = oabrain::Difficulty::easy;
+        manifest.levels.push_back(std::move(easier));
+    }
     oabrain::Level level;
     level.id = std::string(level_id);
     level.name = std::string(level_name);
@@ -515,7 +524,8 @@ void Runtime::check_brain_room() {
         "firm",
         "Firm",
         oabrain::Difficulty::hard,
-        false
+        false,
+        "calm"
     );
     write_brain(
         brains_root / "lantern-scout",
@@ -554,9 +564,8 @@ void Runtime::check_brain_room() {
     const mp::Control* steady_mem = mem_of(steady_slot);
     require(steady_mem != nullptr, "the row has no MEM");
     require(
-        steady_mem->type == mp::ControlType::label && steady_mem->grayed &&
-            shown_text(*steady_mem) == "Hard",
-        "MEM is not a greyed Hard (" + shown_text(*steady_mem) + ")"
+        steady_mem->type == mp::ControlType::label && shown_text(*steady_mem) == "n/a",
+        "MEM is not the room's n/a (" + shown_text(*steady_mem) + ")"
     );
     const std::optional<std::vector<net::PresenceBrain>> steady_brains = brain_field();
     require(
@@ -573,7 +582,7 @@ void Runtime::check_brain_room() {
         steady_level.text == "Firm", "the Mem cell does not read Firm (" + steady_level.text + ")"
     );
     std::cout << "brain room check: the row reads " << steady.text
-              << ", its Mem cell Firm over the room's greyed Hard, and the record carries that "
+              << ", its Mem cell Firm over the room's n/a, and the record carries that "
                  "brain\n";
 
     frames(2);
@@ -690,19 +699,19 @@ void Runtime::check_brain_room() {
     );
     const mp::Control* built_mem = mem_of(steady_slot);
     require(
-        built_mem != nullptr && shown_text(*built_mem) == "Medium",
-        "MEM does not read Medium (" +
+        built_mem != nullptr && shown_text(*built_mem) == "n/a",
+        "the built-in player's MEM does not read n/a (" +
             (built_mem != nullptr ? shown_text(*built_mem) : std::string{}) + ")"
     );
     require(
         !brain_field().has_value(), "the record still carries a brain field for the built-in player"
     );
     std::cout << "brain room check: the menu's built-in player and its level before read "
-              << built.text << ", MEM reads Medium, and the record has no brain field\n";
+              << built.text << ", MEM reads n/a, and the record has no brain field\n";
 
-    // The Mem cell steps the built-in player's level as 3.1c steps a
-    // computer's difficulty: Medium, Hard, Easy and Medium again.
-    {
+    // A press on a computer's Mem cell: nothing on the built-in player's, as
+    // in 3.1c, and the level after on a brain's.
+    const auto press_mem = [&] {
         const std::string mem_name = row_name("MEM", steady_slot);
         const mp::BattleRoomControl* mem = nullptr;
         const std::vector<mp::BattleRoomControl> room = mp::multiplayer_battle_room_controls();
@@ -719,22 +728,18 @@ void Runtime::check_brain_room() {
         const layout::Point at{
             mem_window.x + mem_window.width / 2, mem_window.y + mem_window.height / 2
         };
-        for (const char* level : {"Hard", "Easy", "Medium"}) {
-            pointer_at(at, SDL_EVENT_MOUSE_MOTION, 0);
-            pointer_at(at, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT);
-            pointer_at(at, SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT);
-            frames(2);
-            const std::string stepped = labelled("Built-in", {}, level);
-            const AutomationControl now =
-                require_named(steady_name, steady_name + " left after the Mem cell");
-            require(
-                now.text == stepped,
-                "the Mem cell did not step to " + stepped + " (" + now.text + ")"
-            );
-        }
-    }
-    std::cout << "brain room check: the Mem cell steps the built-in player to Hard, Easy and "
-                 "Medium\n";
+        pointer_at(at, SDL_EVENT_MOUSE_MOTION, 0);
+        pointer_at(at, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_BUTTON_LEFT);
+        pointer_at(at, SDL_EVENT_MOUSE_BUTTON_UP, SDL_BUTTON_LEFT);
+        frames(2);
+        return require_named(steady_name, steady_name + " left after the Mem cell").text;
+    };
+    require(!named(steady_level_name).has_value(), "the built-in player's Mem cell shows a level");
+    const std::string unmoved = press_mem();
+    require(
+        unmoved == built_label, "a press on the built-in player's Mem changed it (" + unmoved + ")"
+    );
+    std::cout << "brain room check: a press on the built-in player's Mem cell does nothing\n";
 
     const int32_t second_slot = seat_computer();
     const std::string second_name = "oa.brain-seat." + std::to_string(second_slot);
@@ -780,6 +785,7 @@ void Runtime::check_brain_room() {
     {
         BrainPickerRequest request;
         request.setup = brain::Setup::multiplayer;
+        request.setup_difficulty = brain::Difficulty::hard;
         request.current.brain = "lantern-scout";
         request.current.level = "wide";
         request.offer_every_seat = true;
@@ -810,6 +816,12 @@ void Runtime::check_brain_room() {
             other.text + ")"
     );
     std::cout << "brain room check: USE THIS under a room dialog sets that computer's row\n";
+
+    for (const std::string& level : {labelled("Steady Commander", "1.2", "calm"), steady_label}) {
+        const std::string stepped = press_mem();
+        require(stepped == level, "the Mem cell did not step to " + level + " (" + stepped + ")");
+    }
+    std::cout << "brain room check: the Mem cell steps the brain's level and comes round\n";
 }
 
 } // namespace oa::app

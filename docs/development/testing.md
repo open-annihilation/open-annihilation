@@ -2457,10 +2457,10 @@ the room's button art, Tab reaching it, the brain menu with no Use for
 every computer seat, the brain the first mission seats and the seat a
 loaded campaign save leaves. `native-brain-room` (`--check-brain-room`)
 hosts a battle room alone: a computer row's Resolution cell names its
-brain and its Mem cell shows the level over the room's greyed difficulty,
-the notch on its name opens the brain menu, the menu's built-in player
-and its level change the record the room sends, and the Mem cell steps the
-built-in player's difficulty. `native-mutator-button`
+brain and its Mem cell shows the level over the room's n/a, the notch on
+its name opens the brain menu, the menu's built-in player and its level
+change the record the room sends, and a press on the Mem cell does nothing
+for the built-in player and steps a brain's level. `native-mutator-button`
 (`--check-mutator-button`) and `native-mutator-room`
 (`--check-mutator-room`) check Mutators as one of the room's own on and
 off buttons on the skirmish setup, NEWGAME and the battle room: as large

@@ -721,8 +721,8 @@ The window, its frames and how they reach the display.
   draws the control under the shadows. It shows Custom for a window sized
   by hand, and applies the size chosen when the options close with OK.
   Their Restore Default sets it back to its default. The battle room's RES
-  column shows the size you play at, as the other players see it; it only
-  shows it, and the size is changed here or in the options.
+  column shows the size you play at, as the other players see it. A press
+  on it only clicks: the size is changed here or in the options.
   Desktop is a stop on this setting only. Choose a size for the period
   look, for an old monitor, or so that a slow computer has fewer pixels to
   draw.

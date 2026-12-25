@@ -1700,14 +1700,13 @@ and 1280x720 ([Brain seats](#brain-seats)): with no brain installed no
 seat shows and the frame matches one taken with the screen closed; with
 Steady Commander remembered at firm a new computer's Resolution cell
 reads "Steady Commander 1.2 · Firm" and its Mem cell shows Firm over the
-room's greyed Hard, the cell meeting no control of the room but its row's
+room's n/a, the cell meeting no control of the room but its row's
 screen-size column, whose n/a it covers; the notch on the computer's name opens the
 brain menu, drawn as the room's list box, and Escape closes it; the
 menu's built-in player gives "Built-in · Hard", its level before gives
-Medium, and the Mem cell steps the built-in player to Hard, Easy and
-Medium; Use for every computer seat and Lantern Scout set both rows; and
+Medium, and a press on its Mem cell, which reads n/a, does nothing; Use for every computer seat and Lantern Scout set both rows; and
 the brain picker's Use this, pressed while the exit confirmation covers the
-room, sets its own row alone. It
+room, sets its own row alone; and the Mem cell steps that brain's level. It
 writes `brain-room-host-<w>x<h>.png`, and with the menu open
 `brain-room-menu-<w>x<h>.png`. A FIXTURES_SETUP test (`brain-room-clean`)
 clears its folders before each run. `native-net-loopback-brain`
@@ -4811,13 +4810,13 @@ row keeps 3.1c's "AI:<owner>" name. Its Resolution cell, n/a in 3.1c
 (`oa.brain-seat.<slot>`), shows the OA stamp and the seat's brain with its
 version and level, or "Built-in", and its Mem cell
 (`oa.brain-seat-level.<slot>`) shows the brain's level over the room's
-greyed word. On a computer this machine runs the name has a notch
+n/a. On a computer this machine runs the name has a notch
 (`oa.brain-seat-menu.<slot>`); the notch, the Resolution cell and the
 right button on the name open the brain menu, without Get more brains...,
 since leaving would leave the game; a row writes that computer, or every
 computer this machine runs with Use for every computer seat ticked. The
-Mem cell steps the brain's level, or the built-in player's difficulty as
-3.1c steps a computer's (Easy, Medium, Hard). Another machine's brain is
+Mem cell steps the brain's level; the built-in player's reads n/a, as in
+3.1c, and its level is set in the menu. Another machine's brain is
 shown in the same place and read alone, and its card names a brain that
 sees every unit. Tab, the arrows and the controller reach the Resolution
 cells, and resting the pointer on one, or the information key, shows the

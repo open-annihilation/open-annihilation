@@ -585,7 +585,7 @@ struct Lobby {
     /// The player's own rules, which a host's room starts with.
     RoomRules room_rules{};
     /// Difficulty of a computer player in this slot, 0 easy, 1 medium, 2 hard.
-    /// Shown before the start. Zero, and computer_difficulty_set false, until
+    /// The row does not show it. Zero, and computer_difficulty_set false, until
     /// this machine seats the player or a presence record names it.
     uint8_t computer_difficulty[kSlotCount]{};
     bool computer_difficulty_set[kSlotCount]{};
@@ -1116,13 +1116,11 @@ void lobby_update_status(Lobby& lobby, Panel& panel) noexcept;
 
 /// Tells whether every seated slot is READY and not everyone is watching.
 ///
-/// One human may start against computer players. While a launch locks the
-/// options (lobby_options_locked) the room keeps 3.1c's rule instead: the
-/// start waits for a remote player.
+/// The start waits for a remote player, as in 3.1c: computer players of this
+/// machine alone do not open it.
 ///
 /// @param lobby Lobby state.
-/// @return False with no remote or computer player (no remote player while
-///     the options are locked), or with only one seated player.
+/// @return False without a remote player or with only one seated player.
 [[nodiscard]] bool lobby_ready_to_start(Lobby& lobby) noexcept;
 
 /// Sets up LOUNGE2.GUI for the local slot: options, sliders, unit sync, rows and the player info broadcast.

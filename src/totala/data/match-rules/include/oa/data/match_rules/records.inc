@@ -701,8 +701,8 @@ struct SetupMapScriptedUnits {
     bool operator==(const SetupMapScriptedUnits&) const = default;
 };
 
-/// setup.allow-start-with-ai: Retired: the battle room lets one human start a multiplayer game
-/// against computer players without it.
+/// setup.allow-start-with-ai: Retired: the battle room waits for a remote player with or without
+/// it, as in 3.1c.
 struct SetupAllowStartWithAi {
     bool enabled{}; ///< the profile turns the hack on
     /// Compares every field.

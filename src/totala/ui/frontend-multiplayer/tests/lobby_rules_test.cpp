@@ -155,13 +155,14 @@ void test_start_with_computers() {
         auto& computer = mp::slot_player(f.lobby, 1);
         computer.in_use = 1;
         mp::lobby_player_count(*f.game) = 3;
-        expect(!mp::lobby_ready_to_start(f.lobby), "the computer player is not ready yet");
         mp::slot_info(f.lobby, 1)->options |= mp::option::ready;
-        expect(mp::lobby_ready_to_start(f.lobby), "one human and a computer player may start");
-        // Options a launch locked keep 3.1c's wait for a remote player.
+        expect(
+            !mp::lobby_ready_to_start(f.lobby), "a computer player does not stand for a remote one"
+        );
+        // Options a launch locked change nothing here.
         mp::lobby_option_word(*f.game) = static_cast<uint16_t>(mp::lobby_option_word(*f.game) | 1U);
         expect(mp::lobby_options_locked(f.lobby), "the options are locked");
-        expect(!mp::lobby_ready_to_start(f.lobby), "locked options wait for a remote player");
+        expect(!mp::lobby_ready_to_start(f.lobby), "a locked room waits for a remote player too");
         f.join(0x200, "Guest");
         mp::PlayerSetupInfo* guest = nullptr;
         for (int32_t slot = 0; slot < mp::kSlotCount; ++slot)
@@ -171,6 +172,9 @@ void test_start_with_computers() {
         if (guest != nullptr)
             guest->options |= mp::option::ready;
         mp::lobby_player_count(*f.game) = 4;
+        mp::slot_info(f.lobby, 1)->options &= static_cast<uint16_t>(~mp::option::ready);
+        expect(!mp::lobby_ready_to_start(f.lobby), "the computer player must be ready");
+        mp::slot_info(f.lobby, 1)->options |= mp::option::ready;
         expect(mp::lobby_ready_to_start(f.lobby), "a ready remote player starts a locked room");
     }
     Fixture base(false);
@@ -179,7 +183,7 @@ void test_start_with_computers() {
     mp::slot_player(base.lobby, 1).in_use = 1;
     mp::slot_info(base.lobby, 1)->options |= mp::option::ready;
     mp::lobby_player_count(*base.game) = 3;
-    expect(mp::lobby_ready_to_start(base.lobby), "without a profile one human may start too");
+    expect(!mp::lobby_ready_to_start(base.lobby), "without a profile it waits too");
 }
 
 void test_computer_names() {

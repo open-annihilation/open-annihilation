@@ -7,9 +7,9 @@
 // the built-in player, and its Mem cell the brain's level. On a computer
 // this machine runs, the name has a notch; the notch, the Resolution cell
 // and the right button on the name open the brain menu as the room's list
-// box, and the Mem cell steps the brain's level, or the built-in player's
-// as 3.1c steps a computer's difficulty. Another machine's brain is read
-// alone. Tab, the arrows and the controller reach the Resolution
+// box, and the Mem cell steps the brain's level. The built-in player's Mem
+// is the room's n/a, as in 3.1c; the menu sets its level. Another machine's
+// brain is read alone. Tab, the arrows and the controller reach the Resolution
 // cells and, on a computer this machine runs, the notch at the name's
 // right end. Return or Space on either opens the brain menu. Resting the
 // pointer on a cell, or the information key, shows the seat's card. With
@@ -1335,9 +1335,7 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
         kit::ControlId id{};    ///< its control id
         std::string name{};     ///< its automation name, without oa.
         room::SourceRect res{}; ///< the Resolution cell, in frame pixels
-        /// The Mem cell, in frame pixels: while it shows a brain's level, and
-        /// on the built-in player's row this machine runs, where it steps the level.
-        room::SourceRect mem{};
+        room::SourceRect mem{}; ///< the Mem cell, in frame pixels, while it shows a brain's level
         room::SourceRect player{}; ///< the name, in frame pixels
         room::SourceRect notch{};  ///< the notch at the name's right end, in frame pixels
         std::string label{};       ///< the whole label, uncut
@@ -1533,16 +1531,9 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
                                 bundle_choice
                 )
                                 .shown;
-                if (row.shown.name.empty()) {
-                    // The built-in player's level steps as 3.1c steps its difficulty.
-                    row.steps = true;
-                    row.mem = control_rect("MEM" + std::to_string(slot));
-                } else if (
-                    const brain::InstalledBrain* brain_installed =
-                        brain::find(listing, choice->brain)
-                ) {
-                    row.steps = brain_installed->manifest.levels.size() > 1;
-                }
+                const brain::InstalledBrain* brain_installed = brain::find(listing, choice->brain);
+                row.steps =
+                    brain_installed != nullptr && brain_installed->manifest.levels.size() > 1;
                 if (row.player.width > notch_width * 2)
                     row.notch = room::room_notch_rect(row.player, notch_width);
             } else {
@@ -2079,28 +2070,13 @@ struct Runtime::BrainRoomScreen final : LayerScreen {
     }
 
     /// Steps a computer's brain to its level after, or before, round its
-    /// levels; the built-in player's round Easy, Medium and Hard, as 3.1c
-    /// steps a computer's difficulty.
+    /// levels.
     ///
     /// @param row the row
     /// @param forward true for the level after
     void step_level(const SeatRow& row, bool forward) {
         if (!row.steps)
             return;
-        if (row.choice.brain.empty()) {
-            constexpr std::array<std::string_view, 3> built_in{"easy", "medium", "hard"};
-            std::size_t at = built_in.size() - 1;
-            for (std::size_t index = 0; index < built_in.size(); ++index)
-                if (built_in[index] == row.choice.level)
-                    at = index;
-            at =
-                forward ? (at + 1) % built_in.size() : (at + built_in.size() - 1) % built_in.size();
-            picker::Choice choice = row.choice;
-            choice.level = std::string(built_in[at]);
-            BrainRoomAccess::write(runtime_, mp::multiplayer_lobby(), row.player_id, choice, false);
-            ++revision_;
-            return;
-        }
         const brain::InstalledBrain* installed =
             brain::find(runtime_.installed_brains(), row.choice.brain);
         if (installed == nullptr || installed->manifest.levels.size() < 2)

@@ -962,7 +962,7 @@ mp::DisplayMode screen_size_bound(void*) {
 
 /// The local player's RES shows the size the game plays at each time the
 /// battle room opens, so a size the settings chose between two rooms shows
-/// in the second, and a click on RES0 changes nothing.
+/// in the second, and a click on RES0 only sounds.
 void check_screen_size_shown(Driver& d) {
     bound_screen_size = {1920, 1080, 8};
     mp::multiplayer_bind_display_modes({nullptr, screen_size_bound});
@@ -982,9 +982,9 @@ void check_screen_size_shown(Driver& d) {
     if (res != nullptr)
         d.pointer_click(res->x + res->width / 2, res->y + res->height / 2);
     expect(
-        res != nullptr && !d.played("Multi") && info.screen_width == 1920 &&
+        res != nullptr && d.played("Multi") && info.screen_width == 1920 &&
             mp::panel_text(mp::multiplayer_panel(), "RES0") == "1920x1080",
-        "a click on RES0 changes nothing"
+        "a click on RES0 sounds and changes nothing"
     );
     bound_screen_size = {1280, 720, 8};
     if (host_battleroom(d, "Sizes again", "Host")) {
@@ -3370,7 +3370,7 @@ bool arrow_until_slot(Driver& d, int32_t slot) {
 
 /// Tells whether Tab may stop on a control, by the same rules as the screens.
 bool control_is_tab_stop(const mp::Control& control) {
-    if (control.active == 0 || control.grayed || control.display_only)
+    if (control.active == 0 || control.grayed)
         return false;
     if ((control.attributes & oa::ui::gui_layout::attribute::no_focus) != 0)
         return false;

@@ -1659,6 +1659,28 @@ void test_start_doors(const oa::ui::gui_layout::Layout& lounge) {
         !doors->hot && doors->stage == 8 && hit_centre(panel, "START") == start,
         "the doors stay open and out of the way"
     );
+
+    // One player and a computer, as in 3.1c: the doors stay shut while both
+    // are ready, and after Ready is taken off.
+    Fixture alone(lounge);
+    mp::lobby_add_computer(alone.lobby, 1);
+    mp::slot_player(alone.lobby, 1).in_use = 1;
+    mp::lobby_player_count(*alone.game) = 2;
+    const auto* shut = mp::panel_control(alone.panel, "battlestart");
+    for (const bool ready : {true, false}) {
+        expect(alone.press("READY0"), "READY0 clickable beside a computer player");
+        expect(
+            ((mp::local_info(alone.lobby).options & mp::option::ready) != 0) == ready &&
+                ((mp::slot_info(alone.lobby, 1)->options & mp::option::ready) != 0) == ready,
+            "the computer player is ready with its human"
+        );
+        alone.game->gui_flags |= 1;
+        (void)mp::lobby_tick(alone.lobby, alone.panel);
+        expect(
+            shut->hot && shut->stage == 0 && mp::panel_control(alone.panel, "START")->grayed,
+            "a computer player alone does not open the doors over START"
+        );
+    }
 }
 
 /// Checks each seated row's Go? light, colour square and CD icon.
@@ -2074,9 +2096,9 @@ void join_remote(mp::Lobby& lobby, uint32_t id) {
 }
 
 // The local player's RES shows its screen size on 3.1c's button, grayed
-// only while the player is ready, and takes no click, left or right: the
-// settings' Screen size chooses the size, and the room changes nothing and
-// sends nothing for it.
+// only while the player is ready, and a click, left or right, sounds as in
+// 3.1c and does no more: the settings' Screen size chooses the size, and the
+// room changes nothing and sends nothing for it.
 void test_resolution_shown(const oa::ui::gui_layout::Layout& lounge) {
     Fixture f(lounge);
     auto& info = mp::local_info(f.lobby);
@@ -2093,12 +2115,15 @@ void test_resolution_shown(const oa::ui::gui_layout::Layout& lounge) {
         "RES0 keeps 3.1c's button, not grayed while the player is not ready"
     );
     expect(
-        hit_centre(f.panel, "RES0") != mp::panel_find(f.panel, "RES0"),
-        "the pointer does not find RES0"
+        hit_centre(f.panel, "RES0") == mp::panel_find(f.panel, "RES0"), "the pointer finds RES0"
     );
     const auto sent = f.sent_of(oa::netgame::RecordType::player_info);
     const int32_t game_width = mp::lobby_screen_width(*f.game);
-    expect(!f.press("RES0") && !f.press("RES0", 2), "RES0 takes no click, left or right");
+    for (const uint8_t button : {1, 2}) {
+        sounds.clear();
+        expect(f.press("RES0", button), "RES0 takes a click, left or right");
+        expect(sounds.size() == 1 && sounds[0] == "Multi", "a click on RES0 plays the click");
+    }
     expect(info.screen_width == 1920 && info.screen_height == 1080, "the size stays");
     expect(
         static_cast<int32_t>(mp::lobby_screen_width(*f.game)) == game_width,
@@ -2108,7 +2133,8 @@ void test_resolution_shown(const oa::ui::gui_layout::Layout& lounge) {
     info.options |= mp::option::ready;
     mp::lobby_update_status(f.lobby, f.panel);
     expect(res->grayed, "a ready player's RES0 is grayed, as in 3.1c");
-    expect(!f.press("RES0"), "and still takes no click");
+    sounds.clear();
+    expect(!f.press("RES0") && sounds.empty(), "and takes no click then");
 }
 
 int alliance_notices = 0;
@@ -5297,9 +5323,9 @@ uint32_t arrive_computer(Fixture& room) {
     return arrival.player_id;
 }
 
-/// Battle-room rows for computer players: several per human, difficulty on
-/// the row, a host change of another OA machine's, and a 3.1c machine's
-/// left as a label the host can still remove.
+/// Battle-room rows for computer players: several per human, Mem n/a on
+/// each, a host's change of another OA machine's colour, and a 3.1c
+/// machine's, which the host can still remove.
 void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
     Fixture host(lounge);
     host.loopback.next_player_id = 0x101;
@@ -5313,16 +5339,16 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
     );
     const auto* mem = mp::panel_control(host.panel, "MEM1");
     expect(
-        mem != nullptr && mem->type == mp::ControlType::button && !mem->grayed &&
-            mp::panel_text(host.panel, "MEM1") == "Hard" && host.lobby.computer_difficulty[1] == 2,
-        "a computer player's row shows its difficulty"
+        mem != nullptr && mem->type == mp::ControlType::label &&
+            mp::panel_text(host.panel, "MEM1") == "n/a" &&
+            hit_centre(host.panel, "MEM1") != mp::panel_find(host.panel, "MEM1"),
+        "a computer player's Mem reads n/a and is not under the pointer, as in 3.1c"
     );
-    expect(host.press("MEM1"), "the difficulty can be changed");
+    (void)host.press("MEM1");
     mp::lobby_update_status(host.lobby, host.panel);
     expect(
-        mp::panel_text(host.panel, "MEM1") == "Easy" && host.lobby.computer_difficulty[1] == 0 &&
-            host.lobby.computer_difficulty_set[1],
-        "the difficulty cycles to easy"
+        mp::panel_text(host.panel, "MEM1") == "n/a" && host.lobby.computer_difficulty[1] == 2,
+        "a press on it changes nothing"
     );
     const auto side_before = mp::slot_info(host.lobby, 1)->side;
     const auto team_before = mp::lobby_player_team(seated);
@@ -5369,6 +5395,7 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
     const auto computer = mp::slot_for_player_id(remote.lobby, 0x402);
     expect(computer >= 0, "the remote computer player is seated");
     mp::slot_info(remote.lobby, computer)->state = mp::kInfoStateDefeated;
+    mp::slot_info(remote.lobby, computer)->color = 3;
     mp::slot_player(remote.lobby, 1).machine_group = 4;
     mp::slot_player(remote.lobby, computer).machine_group = 4;
     mp::lobby_update_status(remote.lobby, remote.panel);
@@ -5376,9 +5403,11 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
     std::snprintf(mem_name, sizeof mem_name, "MEM%d", static_cast<int>(computer));
     const auto* remote_mem = mp::panel_control(remote.panel, mem_name);
     expect(
-        remote_mem != nullptr && remote_mem->type == mp::ControlType::button && !remote_mem->grayed,
-        "the host can change another OA machine's computer player"
+        remote_mem != nullptr && remote_mem->type == mp::ControlType::label &&
+            mp::panel_text(remote.panel, mem_name) == "n/a",
+        "another OA machine's computer player reads n/a too"
     );
+    (void)remote.press(mem_name);
     // Its side and team are its owner's to change, as in 3.1c.
     for (const char* pattern : {"SIDE%d", "TEAMICONS%d"}) {
         char owned_name[16];
@@ -5390,10 +5419,13 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
         );
     }
     expect(remote.lobby.computer_command_kind == 0, "nothing is asked of its owner for them");
-    expect(remote.press(mem_name), "the host sets that computer player's difficulty");
+    char logo_name[16];
+    std::snprintf(logo_name, sizeof logo_name, "LOGO%d", static_cast<int>(computer));
+    expect(remote.press(logo_name), "the host sets that computer player's colour");
+    const auto asked_color = remote.lobby.computer_command_value;
     expect(
-        remote.lobby.computer_command_kind == 4 && remote.lobby.computer_command_player == 0x402 &&
-            remote.lobby.computer_command_value == 0,
+        remote.lobby.computer_command_kind == 2 && remote.lobby.computer_command_player == 0x402 &&
+            asked_color == mp::slot_info(remote.lobby, computer)->color,
         "the change waits for the machine that runs it"
     );
     const auto source = small_presence("0.8.0");
@@ -5407,7 +5439,7 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
             oa::netgame::PresenceTag::computer_edit,
             &command
         ) && command.size() >= 6 &&
-            command[4] == 4 && command[5] == 0,
+            command[4] == 2 && command[5] == asked_color,
         "the host's presence record carries the change"
     );
 
@@ -5463,8 +5495,8 @@ void test_computer_rows(const oa::ui::gui_layout::Layout& lounge) {
     const auto* plain_control = mp::panel_control(plain.panel, plain_mem);
     expect(
         plain_control != nullptr && plain_control->type == mp::ControlType::label &&
-            plain_control->grayed && !plain.press(plain_mem),
-        "a 3.1c machine's computer player is not restyled"
+            mp::panel_text(plain.panel, plain_mem) == "n/a",
+        "a 3.1c machine's computer player reads n/a"
     );
     char plain_row[16];
     std::snprintf(plain_row, sizeof plain_row, "PLAYER%d", static_cast<int>(plain_computer));
@@ -5582,9 +5614,9 @@ void test_computer_brains(const oa::ui::gui_layout::Layout& lounge) {
     mp::lobby_update_status(host.lobby, host.panel);
     const auto* own_mem = mp::panel_control(host.panel, "MEM1");
     expect(
-        own_mem != nullptr && own_mem->type == mp::ControlType::label && own_mem->grayed &&
-            mp::panel_text(host.panel, "MEM1") == "Hard",
-        "a brain seat's difficulty is a greyed label"
+        own_mem != nullptr && own_mem->type == mp::ControlType::label &&
+            mp::panel_text(host.panel, "MEM1") == "n/a",
+        "a brain seat's own cell stays n/a under the level drawn over it"
     );
     mp::presence_refresh(host.lobby);
     expect(
@@ -5689,9 +5721,9 @@ void test_computer_brains(const oa::ui::gui_layout::Layout& lounge) {
     std::snprintf(mem_name, sizeof mem_name, "MEM%d", static_cast<int>(computer));
     const auto* remote_mem = mp::panel_control(remote.panel, mem_name);
     expect(
-        remote_mem != nullptr && remote_mem->type == mp::ControlType::label && remote_mem->grayed &&
-            mp::panel_text(remote.panel, mem_name) == "Hard" && !remote.press(mem_name),
-        "the host sees a greyed difficulty and cannot cycle it"
+        remote_mem != nullptr && remote_mem->type == mp::ControlType::label &&
+            mp::panel_text(remote.panel, mem_name) == "n/a",
+        "a peer's brain seat stays n/a under the level drawn over it"
     );
     expect(
         mp::lobby_apply_event(remote.lobby, presence_event(0x401, small_presence("0.8.0"))),
@@ -7684,9 +7716,9 @@ void test_launch_seats(const oa::ui::gui_layout::Layout& lounge) {
             "the second computer player is Arm on no team, in a free colour, hard"
         );
         expect(
-            mp::panel_text(host.panel, "MEM1") == "Medium" &&
-                mp::panel_text(host.panel, "MEM2") == "Hard",
-            "the rows show the computer players' difficulty"
+            mp::panel_text(host.panel, "MEM1") == "n/a" &&
+                mp::panel_text(host.panel, "MEM2") == "n/a",
+            "the rows show n/a, as 3.1c's do"
         );
         expect(
             host.sent_of(oa::netgame::RecordType::player_team) >= 2,
