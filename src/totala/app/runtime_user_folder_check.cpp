@@ -650,7 +650,20 @@ void Runtime::check_user_folder() {
     // Settings darkened under it with the menu.
     {
         send_check_pointer(SDL_EVENT_MOUSE_MOTION, kRestingPointer, 0);
-        const auto closed = frame();
+        // The two buttons leave the menu while Settings is open. They stand
+        // at the top under an extension's overlay and at the bottom without
+        // one: the frame with them at the other place shows the bare menu
+        // where they are now.
+        const bool overlay = main_menu_overlay_;
+        main_menu_overlay_ = !overlay;
+        const auto buttons_elsewhere = frame();
+        main_menu_overlay_ = overlay;
+        const auto closed = menu_without_buttons(
+            frame(),
+            buttons_elsewhere,
+            EngineSettingsMenuHost::button_rect(*this),
+            EngineSettingsMenuHost::settings_button_rect(*this)
+        );
         open_engine_settings_from_menu();
         const auto* dialog = engine_settings_dialog();
         require(

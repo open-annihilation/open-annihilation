@@ -132,6 +132,23 @@ struct LayerPointer {
     uint32_t darkenings = 1
 );
 
+/// Returns the main menu as it is under the Library or Settings, which the
+/// two front buttons leave while one of them is open.
+///
+/// @param closed the menu with its buttons in their places
+/// @param elsewhere the same menu with its buttons in other places, so that
+///     it is bare where they stand in `closed`
+/// @param library the Library button's place in `closed`
+/// @param settings the Settings button's place in `closed`
+/// @return the menu without the buttons; `closed` as it is when the frames'
+///     sizes differ or a place is not on them
+[[nodiscard]] oa::ui::frontend_renderer::Surface menu_without_buttons(
+    const oa::ui::frontend_renderer::Surface& closed,
+    const oa::ui::frontend_renderer::Surface& elsewhere,
+    const oa::ui::kit::artless::SourceRect& library,
+    const oa::ui::kit::artless::SourceRect& settings
+);
+
 /// Rounds the corners of a screen a check drew straight into an expected
 /// frame, as the layer shows them (round_layer_corners): outside each
 /// quarter circle the frame shows what it held before the screen was drawn,

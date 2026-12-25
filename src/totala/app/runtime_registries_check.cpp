@@ -231,7 +231,11 @@ void Runtime::check_registries() {
     const std::filesystem::path list_file =
         user_folder() / std::string(registry::player_registries_file);
 
+    // The window says where the player's pointer is as the game opens. The
+    // first frame takes that move, so that it does not follow the check's own.
     bool running = true;
+    run_frame(running);
+    require(running, "the first frame ended the run");
     const auto tap = [this, &running](SDL_Keycode code, SDL_Keymod modifiers = SDL_KMOD_NONE) {
         for (const bool down : {true, false}) {
             SDL_Event event{};

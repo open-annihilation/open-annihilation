@@ -784,9 +784,10 @@ void Runtime::check_engine_settings_in_menu() {
     );
 
     // The darkened menu and the dialog, drawn from the same sparks as the
-    // menu without it.
+    // menu without it. The two buttons leave the menu while the dialog is
+    // open.
     point(SDL_EVENT_MOUSE_MOTION, kRestingPointer);
-    const auto closed = frame();
+    const auto closed = menu_without_buttons(frame(), button_at_top, bottom, settings_bottom);
     shortcut();
     auto* dialog = engine_settings_dialog();
     const auto* settings_screen = oa_layer().find("settings");

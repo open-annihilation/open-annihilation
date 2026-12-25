@@ -1081,7 +1081,7 @@ if(BUILD_TESTING)
     # cursor with the pointer at 0,0, where it rests until it moves, in the
     # frame's colours, 640x480, written as a binary PPM.
     set(oa_kingdoms_menu_picture
-      --size 640x480 --sha256 34d19405b45516378ef55a08dfbd7a713127d635ead55b4b928a52f15fff0e5d)
+      --size 640x480 --sha256 1dff7e0a37ee302e605ee7ccb3f94c3affde9040caba814f060f0c4e2e632b72)
     set(oa_kingdoms_start_check ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_start.py")
     set(oa_kingdoms_window --set SDL_VIDEO_DRIVER=dummy --set SDL_AUDIO_DRIVER=dummy

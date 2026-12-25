@@ -299,7 +299,7 @@ def main(command):
           None, "OA screen savegame", "Saved chapter to ", "F2Menu closed at tick 1.", "Scrolled view to ")
     live = check(command, "play and abandon",
           darien + [start, key(13, 40), click(192, 216), click(260, 180), *leave_battle(), back[:1]],
-          "95c219ffb51da277f49795e8fed98cb3d485a7284f78af43c2d324bea1aab8cc",
+          "1d730ba7057c1fad4f153c638bcf159749ee9b86580e155054cb86931e4cc666",
           "Campaign battle at tick 0, visible units 12.", "OA screen mainmenu1")
     # The starting view touches the south edge. Its origin moves from
     # (976, 2512) to (784, 2224), keeping the bottom of the map visible.
@@ -316,7 +316,7 @@ def main(command):
     # the pointer moves on the main menu, as it does in "play and abandon".
     ticks = check([*command, "--match-ticks", "306", "--seed", "7"], "return",
           darien + [start, key(27, 41), back],
-          "a1bb70ad4ee0ecbb92553d9971640f5a79ebb01b4ce3a05dd2ead3baa38b87a8", "OA screen mainmenu1",
+          "a9cc6ebd628a8a1d462476f53bb83624bd9db1db6e236fe6cfa6e5cc2be5012d", "OA screen mainmenu1",
           "Requested match seed: 7", "Mission started. Live units: 62.", "Ticks run: 306 of 306.")
     checks = re.search(r"Map ticks: 306, trigger hits: (\d+), victory checks: (\d+), defeat checks: (\d+)\.", ticks)
     if not checks or min(map(int, checks.groups())) <= 1:

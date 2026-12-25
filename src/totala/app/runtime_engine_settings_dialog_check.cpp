@@ -2540,9 +2540,18 @@ void Runtime::check_engine_settings_window_sizes() {
                 std::to_string(differing) + " pixels differ"
         );
         snapshot("menu-" + size);
-        // The window's frame with no OA screen open, which the dialog's
-        // backdrop darkens.
-        const renderer::Surface closed = presented;
+        // The window's frame under the dialog, which its backdrop darkens. The
+        // two buttons leave the menu while the dialog is open, so the menu
+        // where they stand is taken from a frame with them at the top.
+        main_menu_overlay_ = true;
+        const renderer::Surface buttons_at_top = presented_frame();
+        main_menu_overlay_ = false;
+        const auto place_of = [](const layout::Rect& window) {
+            return artless::SourceRect{window.x, window.y, window.width, window.height};
+        };
+        const renderer::Surface closed = menu_without_buttons(
+            presented, buttons_at_top, place_of(windows.library), place_of(windows.settings)
+        );
 
         // A click on the button where the window shows it opens the Library,
         // which Escape closes; the shortcut opens the dialog, laid out at the
@@ -2642,39 +2651,8 @@ void Runtime::check_engine_settings_window_sizes() {
                 );
             }
             apply_gamma_rgb(drawing.rgb.data(), drawing.rgb.size() / 3U, 3);
-            auto expected = expected_layer_frame(closed, drawing, at);
+            const auto expected = expected_layer_frame(closed, drawing, at);
             const auto shown = presented_frame();
-            // The closed frame holds the larger icons. Darkening that frame
-            // is not what the window draws when the dialog is open: the icon
-            // is darkened and blended on its own, over its window rectangle.
-            // Those pixels are left as the window shows them. The dialog
-            // covers its own place, which stays in the compare.
-            const auto windows_now = oa_layer().menu_button_windows();
-            const auto keep_icon = [&](const layout::Rect& window, int32_t source_side) {
-                if (window.width == source_side && window.height == source_side)
-                    return;
-                for (int row = window.y; row < window.y + window.height; ++row) {
-                    for (int column = window.x; column < window.x + window.width; ++column) {
-                        if (column >= at.shown.x && row >= at.shown.y &&
-                            column < at.shown.x + at.shown.width &&
-                            row < at.shown.y + at.shown.height)
-                            continue;
-                        if (column < 0 || row < 0 ||
-                            static_cast<uint32_t>(column) >= expected.width ||
-                            static_cast<uint32_t>(row) >= expected.height)
-                            continue;
-                        const std::size_t at_pixel =
-                            (static_cast<std::size_t>(row) * expected.width +
-                             static_cast<std::size_t>(column)) *
-                            3U;
-                        expected.rgb[at_pixel] = shown.rgb[at_pixel];
-                        expected.rgb[at_pixel + 1] = shown.rgb[at_pixel + 1];
-                        expected.rgb[at_pixel + 2] = shown.rgb[at_pixel + 2];
-                    }
-                }
-            };
-            keep_icon(windows_now.library, button.width);
-            keep_icon(windows_now.settings, settings_button.width);
             const auto differing_pixels =
                 layer_differences(shown, expected, window_pointer(seen, kRestingPointer));
             if (differing_pixels != 0 && !options_.snapshot.empty()) {

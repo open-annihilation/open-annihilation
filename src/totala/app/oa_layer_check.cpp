@@ -200,6 +200,35 @@ artless::Surface expected_layer_frame(
     return expected;
 }
 
+artless::Surface menu_without_buttons(
+    const artless::Surface& closed,
+    const artless::Surface& elsewhere,
+    const artless::SourceRect& library,
+    const artless::SourceRect& settings
+) {
+    artless::Surface bare = closed;
+    if (elsewhere.width != closed.width || elsewhere.height != closed.height ||
+        elsewhere.rgb.size() != closed.rgb.size())
+        return bare;
+    for (const artless::SourceRect& button : {library, settings}) {
+        if (button.x < 0 || button.y < 0 || button.width <= 0 ||
+            button.x + button.width > static_cast<int32_t>(closed.width) ||
+            button.y + button.height > static_cast<int32_t>(closed.height))
+            return closed;
+        for (int32_t row = button.y; row < button.y + button.height; ++row) {
+            const std::size_t first = (static_cast<std::size_t>(row) * closed.width +
+                                       static_cast<std::size_t>(button.x)) *
+                                      3U;
+            std::copy_n(
+                elsewhere.rgb.data() + first,
+                static_cast<std::size_t>(button.width) * 3U,
+                bare.rgb.data() + first
+            );
+        }
+    }
+    return bare;
+}
+
 void round_drawn_screen(
     artless::Surface& frame, const artless::Surface& before, const LayerPlacement& placement
 ) {
