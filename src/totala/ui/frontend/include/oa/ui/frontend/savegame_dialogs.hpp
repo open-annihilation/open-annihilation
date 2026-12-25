@@ -214,7 +214,7 @@ SaveDialogResult savegame_on_load_click(Panel& panel, SaveDialogContext& context
 /// Handles the activation of a control of the save dialog.
 ///
 /// Closing releases the lists. CANCEL plays "Previous". DELETE removes the
-/// selected save, relists, keeps the selection in range and refreshes the
+/// selected save, relists, selects the first save and refreshes the
 /// preview. LOAD (OK), GAMES or GAMENAME plays "smlbutton" and returns the
 /// path "<directory>\<GAMENAME>.SAV" (any extension replaced); a name
 /// savegame_title_allowed refuses, the empty name among them, does nothing.

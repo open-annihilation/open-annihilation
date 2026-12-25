@@ -203,11 +203,11 @@ bool render_panel(
         ui::gadget_render::draw_panel(stack.renderer, *panel, flags | panel_flag::first_draw);
     if (shown == 0)
         return fail(error, "the panel does not fit the frame");
-    // A panel's first draw takes the light level from the labels its file
-    // names. The lines a dialog adds come after that draw and keep theirs.
-    if (dialog.authored_gadgets < records.size()) {
+    // A panel's first draw takes the light level from its labels, a message
+    // box's lines too. Rows added after that draw keep theirs.
+    if (dialog.added_rows < records.size()) {
         const auto& gadgets = dialog.resources.layout.gadgets;
-        for (std::size_t index = dialog.authored_gadgets;
+        for (std::size_t index = dialog.added_rows;
              index < records.size() && index < gadgets.size();
              ++index)
             ui::gui_layout::set_record_u32(
@@ -338,8 +338,7 @@ Dialog* dialog_push(
         return nullptr;
     dialog.kind = kind;
     dialog.flags = flags;
-    dialog.authored_gadgets = dialog.resources.layout.gadgets.size();
-    dialog.stages.assign(dialog.authored_gadgets, 0);
+    dialog.stages.assign(dialog.resources.layout.gadgets.size(), 0);
     dialog.authored_x = dialog.resources.layout.gadgets.front().common.x;
     dialog.authored_y = dialog.resources.layout.gadgets.front().common.y;
     dialog.name = oa::data::defs::file_stem(layout);

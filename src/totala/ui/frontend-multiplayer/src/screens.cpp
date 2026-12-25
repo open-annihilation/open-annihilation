@@ -3391,6 +3391,17 @@ void tell_rejected(ScreenContext* ctx, uint8_t reason) {
         ui().message.clear();
 }
 
+/// Puts the notice a press just gave in the game's own box, with OK. The plain
+/// notice stays when that box cannot open.
+///
+/// @param ctx Screen context of the running frontend.
+void box_notice(ScreenContext* ctx) {
+    constexpr int32_t width = 320;
+    auto& notice = ui().message;
+    if (!notice.empty() && frontend_dialogs::open_message_box(ctx, notice, width, 1, 1))
+        notice.clear();
+}
+
 /// Carries out what the game list asked for.
 ///
 /// @param ctx Screen context of the running frontend.
@@ -3579,6 +3590,7 @@ void dispatch(ScreenContext* ctx) {
     }
     case kScreenGameList:
         apply_game_list_action(ctx, game_list_handle_event(lobby, connect, panel));
+        box_notice(ctx);
         break;
     case kScreenNewGame: {
         const auto action = new_game_handle_event(lobby, connect, panel);
@@ -3586,6 +3598,7 @@ void dispatch(ScreenContext* ctx) {
             app::screen_request(ctx, kScreenGameList);
         else if (action == ConnectAction::host)
             host_new_game(ctx);
+        box_notice(ctx);
         break;
     }
     case kScreenBattleroom:

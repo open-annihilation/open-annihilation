@@ -2013,6 +2013,20 @@ bool check_room_round_boxes(Driver& d) {
     return true;
 }
 
+/// Returns the words of the game's own message box.
+///
+/// @return its lines in one, or nothing when no message box is in front
+std::string box_text() {
+    namespace dialogs = oa::ui::frontend_dialogs;
+    std::string words;
+    if (dialogs::dialog_kind() != dialogs::DialogKind::message_box)
+        return words;
+    for (const auto& gadget : dialogs::dialog_resources()->layout.gadgets)
+        if (const auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields))
+            words += label->text;
+    return words;
+}
+
 /// Checks what the game list tells in the game's own message box: "Updating..."
 /// after Update, and why the host turned a guest away. Then the letters the
 /// name and password boxes take, as counted in 3.1c.
@@ -2021,15 +2035,6 @@ bool check_room_round_boxes(Driver& d) {
 /// @return false when the game list cannot be opened
 bool check_game_list_boxes(Driver& d) {
     namespace dialogs = oa::ui::frontend_dialogs;
-    const auto box_text = [] {
-        std::string words;
-        if (dialogs::dialog_kind() != dialogs::DialogKind::message_box)
-            return words;
-        for (const auto& gadget : dialogs::dialog_resources()->layout.gadgets)
-            if (const auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields))
-                words += label->text;
-        return words;
-    };
     dialogs::reset_dialogs();
     mp::multiplayer_reset();
     if (!host_battleroom(d, "Refusal", "Host"))
@@ -5123,6 +5128,18 @@ void check_restriction_lists(Driver& d) {
             ) == 1,
         "an empty name saves nothing and closes"
     );
+    expect(d.click("Save"), "Save List pressed to delete the last list");
+    expect(d.click("DELETE"), "Delete pressed on the last list");
+    expect(
+        !std::filesystem::exists(saved("navy 1.LST")) &&
+            mp::control_text(*control("GAMENAME")) == "navy 1",
+        "the last list's name stays in the box once the list is gone"
+    );
+    expect(d.click("LOAD"), "OK pressed on the name that stayed");
+    expect(
+        kind() == mp::ModalKind::restrict && std::filesystem::exists(saved("navy 1.LST")),
+        "OK saves that list again"
+    );
 
     // The question of leaving comes over a list window and goes back to it.
     expect(d.click("Load"), "Load List pressed once more");
@@ -5280,12 +5297,22 @@ int main() {
     // NEWMULTI
     mp::panel_set_text(mp::multiplayer_panel(), "GAMENAME", "");
     expect(d.click("OK"), "OK without a name");
-    expect(mp::multiplayer_message() == "You must enter a game name", "game name required");
+    expect(
+        box_text() == "You must enter a game name" && mp::multiplayer_message().empty(),
+        "the game's own box asks for a game name"
+    );
     d.frame();
     expect(d.drawn(), "NEWMULTI drawn with message");
     d.snapshot("newmulti");
-    expect(d.click("OK"), "click dismisses the message box");
-    expect(mp::multiplayer_message().empty(), "message box closed");
+    oa::ui::frontend_dialogs::reset_dialogs();
+    mp::panel_set_text(mp::multiplayer_panel(), "GAMENAME", "Friday");
+    mp::panel_set_text(mp::multiplayer_panel(), "NICKNAME", "");
+    expect(d.click("OK"), "OK without a player name");
+    expect(
+        box_text() == "You must enter your name", "the game's own box asks for the player's name"
+    );
+    oa::ui::frontend_dialogs::reset_dialogs();
+    mp::panel_set_text(mp::multiplayer_panel(), "GAMENAME", "");
     mp::multiplayer_panel().focus = mp::panel_find(mp::multiplayer_panel(), "GAMENAME");
     mp::multiplayer_type(&d.ctx, "Friday");
     mp::panel_set_text(mp::multiplayer_panel(), "NICKNAME", "Host");
@@ -6358,6 +6385,16 @@ int main() {
     auto* games = mp::panel_control(mp::multiplayer_panel(), "GAMENAME");
     expect(games != nullptr && games->items.size() == 1, "hosted game listed");
     mp::panel_set_text(mp::multiplayer_panel(), "NICKNAME", "Guest");
+    const auto joins = std::exchange(lobby.net.join, [](void*, const mp::JoinRequest*, uint32_t*) {
+        return mp::LobbyResult::wrong_password;
+    });
+    expect(d.click("JOINGAME"), "JOINGAME clicked with a wrong password");
+    expect(
+        box_text() == "You did not have the correct password" && mp::multiplayer_message().empty(),
+        "the game's own box tells of the wrong password"
+    );
+    oa::ui::frontend_dialogs::reset_dialogs();
+    lobby.net.join = joins;
     expect(d.click("JOINGAME"), "JOINGAME clicked");
     if (!d.follow(mp::kScreenBattleroom, "join opens the battleroom"))
         return 1;
@@ -6855,11 +6892,11 @@ int main() {
         );
         d.pointer_click(200, 122 + 2 + 15 * 3 + 5);
         expect(
-            mp::multiplayer_message() == "You must enter your name" &&
+            box_text() == "You must enter your name" && mp::multiplayer_message().empty() &&
                 game_panel.focus == mp::panel_find(game_panel, "NICKNAME"),
             "a second click on the row joins game 5, which needs a name"
         );
-        expect(d.click("OK"), "the message box is dismissed");
+        oa::ui::frontend_dialogs::reset_dialogs();
     }
     for (const char letter : {'j', 'w'}) {
         d.go(mp::kScreenGameList);

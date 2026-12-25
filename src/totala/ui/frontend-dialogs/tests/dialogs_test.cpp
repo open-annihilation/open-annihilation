@@ -318,7 +318,7 @@ void test_message_box(oa::app::ScreenRegistry& registry, oa::app::ScreenContext&
         "OK is drawn from the 80x20 BUTTONS0 frame"
     );
     ctx.surface = previous;
-    expect(line_lit(frame, 2), "the message's lines are lit");
+    expect(!line_lit(frame, 2), "the message's lines are pale, as the original's");
 
     pointer_click(
         registry,

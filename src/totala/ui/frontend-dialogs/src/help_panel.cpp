@@ -133,6 +133,7 @@ bool open_help(app::ScreenContext* ctx) {
         return false;
     dialog->help_loaded_count = static_cast<int32_t>(dialog->resources.layout.gadgets.size()) - 1;
     dialog->help_page = 0;
+    dialog->added_rows = dialog->resources.layout.gadgets.size();
     help_fill_lines(ctx, *dialog, dialog->help_page, kLinesPerPage);
     dialog_place(*dialog, dialog_screen_width(ctx), dialog_screen_height(ctx));
     return true;

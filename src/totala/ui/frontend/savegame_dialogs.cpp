@@ -491,8 +491,8 @@ SaveDialogResult savegame_on_save_click(Panel& panel, SaveDialogContext& context
             context.files.remove(context.files.context, path);
         }
         const auto count = savegame_build_list(context);
-        if (index >= static_cast<int32_t>(count))
-            set_games_selection(panel, static_cast<int16_t>(count) - 1);
+        // The list is filled again, which picks its first save.
+        set_games_selection(panel, count == 0 ? int16_t{-1} : int16_t{0});
         panel_clear_selection(panel);
         savegame_fill_preview(panel, context);
         result.action = SaveDialogAction::refreshed;

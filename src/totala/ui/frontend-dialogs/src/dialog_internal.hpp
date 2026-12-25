@@ -16,6 +16,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -51,6 +52,7 @@ inline constexpr int32_t kLabelWidthToRootEdge = -1;
 // Root position resolved when the panel is placed.
 inline constexpr int16_t kCentreMarker = ui::gui_input::root_centred;
 inline constexpr std::size_t kPaletteColors = 256;
+inline constexpr std::size_t kNoAddedRows = std::numeric_limits<std::size_t>::max();
 
 struct Dialog {
     DialogKind kind = DialogKind::none;
@@ -59,8 +61,10 @@ struct Dialog {
     // The layout root carries the canvas position and size; records 1.. are
     // root-relative, as in the gadget record table.
     renderer::ScreenResources resources;
-    std::size_t authored_gadgets = 0; // records the panel's file gives; the lines added follow
-    present::SurfaceBuffer backdrop;  // drawn instead of the skin with modal_backdrop
+    // First of the records added once the panel has had its first draw, as
+    // Help's rows are; kNoAddedRows when every record stands before it.
+    std::size_t added_rows = kNoAddedRows;
+    present::SurfaceBuffer backdrop; // drawn instead of the skin with modal_backdrop
     bool has_backdrop = false;
     std::vector<uint8_t> stages; // button stage per record, as its button_stage byte holds it
     // Root position before placement, and the frame size it was placed for:

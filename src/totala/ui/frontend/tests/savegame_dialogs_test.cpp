@@ -302,6 +302,35 @@ OA_GAME_DATA_TEST(save_dialog_delete_and_write) {
     OA_CHECK(std::string(result.path.data()) == "SAVEGAME\\My Battle.SAV");
 }
 
+// DELETE fills the list again with its first save picked, whichever save went.
+OA_GAME_DATA_TEST(save_dialog_delete_picks_the_first_save) {
+    Panel panel;
+    if (!loadgame_panel(panel))
+        return;
+    auto fixture = saves_fixture();
+    fixture.files.push_back("third.SAV");
+    fixture.saves["third.SAV"] = fixture.saves["second.SAV"];
+    fixture.saves["third.SAV"].strings["Description"] = "Third";
+    auto context = make_context(fixture);
+    savegame_enter_save(panel, context);
+    OA_CHECK(context.list.entries.size() == 3);
+    auto* games = panel_control(panel, "GAMES");
+    games->list_selection = 1;
+    savegame_on_games_selected(panel, context);
+    OA_CHECK(text_of(panel, "GAMENAME") == "Skirmish on Coast");
+
+    select(panel, "DELETE");
+    OA_CHECK(savegame_on_save_click(panel, context).action == SaveDialogAction::refreshed);
+    OA_CHECK(fixture.removed.size() == 1 && fixture.removed[0] == "SAVEGAME\\second.SAV");
+    OA_CHECK(games->list_selection == 0);
+    OA_CHECK(text_of(panel, "GAMENAME") == "Core mission 3");
+    for (int left = 2; left > 0; --left) {
+        select(panel, "DELETE");
+        (void)savegame_on_save_click(panel, context);
+    }
+    OA_CHECK(context.list.entries.empty() && games->list_selection == -1);
+}
+
 // The save dialog saves only through OK and Return. It opens with the first
 // listed save's name; a press on the name field only gives it the keys, and
 // a press on the list, a label or the radar picture does nothing. OK saves

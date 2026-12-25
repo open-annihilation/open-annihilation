@@ -82,17 +82,17 @@ std::vector<frontend::RestrictRow> limit_rows(const RestrictPanel& restrict) {
 
 void restrict_sync_name(Panel& panel, const SaveDialogContext& context) {
     const std::size_t index = picked_list(panel, context);
-    std::string_view name;
     if (index < context.list.entries.size())
-        name = view(context.list.entries[index].description);
-    panel_set_text(panel, "GAMENAME", name);
+        panel_set_text(panel, "GAMENAME", view(context.list.entries[index].description));
 }
 
 void restrict_enter_save(Panel& panel, SaveDialogContext& context) {
     if (context.files.make_directory != nullptr)
         context.files.make_directory(context.files.context, std::string(context.directory).c_str());
-    if (show_lists(panel, context) == 0)
+    if (show_lists(panel, context) == 0) {
         panel_set_active(panel, "DELETE", false);
+        panel_set_text(panel, "GAMENAME", "");
+    }
     if (const auto name = panel_find(panel, "GAMENAME"); name != kNoControl) {
         // On a text box this bit limits what is typed to a file name's characters.
         panel.controls[static_cast<std::size_t>(name)].attributes |=

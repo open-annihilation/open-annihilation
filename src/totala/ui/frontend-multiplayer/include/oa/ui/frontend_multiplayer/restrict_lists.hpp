@@ -10,7 +10,7 @@
 
 namespace oa::ui::frontend_multiplayer {
 
-/// Sets GAMENAME from the selected GAMES entry, empty when none.
+/// Sets GAMENAME from the selected GAMES entry; with none it keeps its text, as in 3.1c.
 ///
 /// @param[in,out] panel The loaded list dialog.
 /// @param context The listed files.
@@ -39,7 +39,8 @@ bool restrict_enter_load(Panel& panel, frontend::SaveDialogContext& context);
 /// Handles a click on SAVELIST.GUI.
 ///
 /// CANCEL plays "Previous". DELETE plays "SMLBUTTON", removes the picked
-/// list at once and lists the others again with the first one picked. GAMES
+/// list at once and lists the others again with the first one picked; after
+/// the last list GAMENAME keeps its name. GAMES
 /// (pressed twice), LOAD or GAMENAME (Return) plays "Options" and gives the
 /// path of the list named in GAMENAME. The window closes unless the panel's
 /// selection is cleared, as DELETE clears it.
