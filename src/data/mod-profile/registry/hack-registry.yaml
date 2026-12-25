@@ -765,6 +765,15 @@ entries:
       guard-hook: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {patrol-hold-position: both, patrol-maneuver: both, patrol-roam: both, guard-hold-position: base, guard-maneuver: base, guard-roam: base, guard-hook: false}
+  orders.ground-guards-aircraft:
+    kind: hack
+    title: Ground Units Guard Aircraft
+    implemented: true
+    area: orders
+    summary: "The Guard command lets a ground unit guard an aircraft, following it and helping with what it builds or repairs (3.1c drops the order); a Move command or a right click on an aircraft moves there instead of guarding it."
+    ownership: all-machines
+    scope: sim
+    params: {}
   orders.patrol-reclaim-thresholds:
     kind: hack
     title: Patrol Reclaim Thresholds

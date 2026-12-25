@@ -5538,6 +5538,14 @@
 	it=Griglia;
 	}
 
+[Ground Units Guard Aircraft]
+	{
+	de=Bodeneinheiten bewachen Flugzeuge;
+	fr=Les unités au sol gardent les avions;
+	es=Las unidades terrestres protegen aeronaves;
+	it=Le unità di terra scortano gli aerei;
+	}
+
 [Group keys centre the view]
 	{
 	de=Gruppentasten zentrieren die Ansicht;

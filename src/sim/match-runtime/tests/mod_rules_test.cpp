@@ -369,6 +369,28 @@ void patrol_shares_are_each_players() {
     std::cout << "patrol shares are each player's passed\n";
 }
 
+/// A ground unit's guard of an aircraft ends at once in 3.1c and holds under
+/// the rule.
+void ground_units_guard_aircraft() {
+    for (const bool rule : {false, true}) {
+        Options options;
+        options.rules.orders.ground_guards_aircraft.enabled = rule;
+        Fixture f(options);
+        auto& guard = f.spawn(0, 64, 64);
+        auto& guarded = f.spawn(0, 96, 96);
+        f.match->stop_orders(guard.unit_index);
+        (void)f.match->issue_guard(guard.unit_index, guarded.unit_index, false);
+        // The fixture has one type: from here on it flies.
+        auto& world = f.match->state();
+        oa::world_unit_def_of(&world, &guarded.record)->flags |= OA_UNIT_DEF_FLAG_CAN_FLY;
+        f.run(5);
+        const auto* order = guard.unit->primary;
+        const bool guarding = order != nullptr && order->kind == runtime::follow_ground_kind;
+        CHECK(guarding == rule);
+    }
+    std::cout << "ground units guard aircraft passed\n";
+}
+
 /// The wreck model of a unit that dies in the air over land stays there in
 /// 3.1c and comes down under the rule.
 void airborne_wrecks_fall() {
@@ -414,6 +436,7 @@ int main() {
         surface_keys_hold_a_weapon();
         carried_units_explode_as_their_key_says();
         patrol_shares_are_each_players();
+        ground_units_guard_aircraft();
         airborne_wrecks_fall();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

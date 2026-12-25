@@ -328,6 +328,15 @@ struct OrdersConPatrolGuardOptions {
     bool operator==(const OrdersConPatrolGuardOptions&) const = default;
 };
 
+/// orders.ground-guards-aircraft: The Guard command lets a ground unit guard an aircraft, following
+/// it and helping with what it builds or repairs (3.1c drops the order); a Move command or a right
+/// click on an aircraft moves there instead of guarding it.
+struct OrdersGroundGuardsAircraft {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const OrdersGroundGuardsAircraft&) const = default;
+};
+
 /// orders.patrol-reclaim-thresholds: Patrolling builders reclaim while a resource is below a share
 /// of storage that each player may set, with +setreclaimmetal and +setreclaimenergy, instead of
 /// 3.1c's fixed 20%; energy's share also decides when they stop repairing.
@@ -350,6 +359,7 @@ struct OrdersRules {
     OrdersResurrectorReclaimsFeatures resurrector_reclaims_features{};
     OrdersBuildSiteKickout build_site_kickout{};
     OrdersConPatrolGuardOptions con_patrol_guard_options{};
+    OrdersGroundGuardsAircraft ground_guards_aircraft{};
     OrdersPatrolReclaimThresholds patrol_reclaim_thresholds{};
     /// Compares every field.
     bool operator==(const OrdersRules&) const = default;

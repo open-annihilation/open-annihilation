@@ -79,6 +79,16 @@ bool reclaimable_feature_mapped(
     return feature != nullptr && (feature->flags & OA_FEATURE_FLAG_RECLAIMABLE) != 0;
 }
 
+/// Tells whether a Move command or a click on an aircraft moves a ground unit
+/// to it instead of guarding it (orders.ground-guards-aircraft).
+bool moves_to_aircraft(
+    const UnitDef& actor, const UnitDef* target, const OrderCursorHooks& hooks
+) noexcept {
+    return hooks.rules.rules().orders.ground_guards_aircraft.enabled && target != nullptr &&
+           (target->flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0 &&
+           (actor.flags & OA_UNIT_DEF_FLAG_CAN_FLY) == 0;
+}
+
 // Whether the rules keep an aircraft of this type off repair pads
 // (air.no-repair-retreat-flag): the Move command over a pad then neither
 // shows the pad cursor nor lands on it, nor does a right press on it in the
@@ -363,7 +373,8 @@ OrderCursor order_cursor(
                     return hooks.pad_load_cursor ? OrderCursor::load : OrderCursor::unload;
                 if (can_load_unit(world, actor, *target))
                     return load_cursor(*def);
-                if ((abilities & OA_UNIT_DEF_ABILITY_CAN_GUARD) != 0 && allied)
+                if ((abilities & OA_UNIT_DEF_ABILITY_CAN_GUARD) != 0 && allied &&
+                    !moves_to_aircraft(*def, target_def, hooks))
                     return OrderCursor::guard;
             }
             return OrderCursor::move;
@@ -412,7 +423,10 @@ OrderCursor order_cursor(
             const bool actor_flies = (def->flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
             const bool target_flies =
                 target_def != nullptr && (target_def->flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
-            return actor_flies || !target_flies ? OrderCursor::guard : OrderCursor::normal;
+            return actor_flies || !target_flies ||
+                           hooks.rules.rules().orders.ground_guards_aircraft.enabled
+                       ? OrderCursor::guard
+                       : OrderCursor::normal;
         }
         case OrderCommand::repair:
             return target != nullptr && can_repair_unit(world, actor, *target)
@@ -574,7 +588,8 @@ UnitOrder unit_order(
                     return UnitOrder::vtol_landing;
                 if (target != nullptr && can_load_unit(world, actor, *target))
                     return by_air(UnitOrder::ground_pickup, UnitOrder::vtol_pickup);
-                if ((abilities & OA_UNIT_DEF_ABILITY_CAN_GUARD) != 0 && allied)
+                if ((abilities & OA_UNIT_DEF_ABILITY_CAN_GUARD) != 0 && allied &&
+                    !moves_to_aircraft(*def, target_def, hooks))
                     return by_air(UnitOrder::follow_ground, UnitOrder::vtol_follow);
             } else {
                 if ((abilities & OA_UNIT_DEF_ABILITY_CAN_RECLAMATE) != 0 && enemy) {
@@ -620,7 +635,8 @@ UnitOrder unit_order(
                     return UnitOrder::vtol_landing;
                 if (can_load_unit(world, actor, *target))
                     return by_air(UnitOrder::ground_pickup, UnitOrder::vtol_pickup);
-                if ((abilities & OA_UNIT_DEF_ABILITY_CAN_GUARD) != 0 && allied)
+                if ((abilities & OA_UNIT_DEF_ABILITY_CAN_GUARD) != 0 && allied &&
+                    !moves_to_aircraft(*def, target_def, hooks))
                     return by_air(UnitOrder::follow_ground, UnitOrder::vtol_follow);
             }
             return by_air(UnitOrder::move_ground, UnitOrder::vtol_move);
