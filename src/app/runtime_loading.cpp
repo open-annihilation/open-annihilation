@@ -26,6 +26,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 
 namespace oa::app {
 namespace {
@@ -292,6 +293,8 @@ void Runtime::teardown_match() {
     );
     // The minimap movie's listener goes with the match; its frames stay.
     forget_minimap_movie_match();
+    // A selection a load restored belongs to the match it was restored into.
+    match_selection_restored_ = false;
     // A team panel open as the match ended goes with it, and so do the
     // preferences its in-game menu opened.
     forget_team_panel();
@@ -451,8 +454,15 @@ void Runtime::enter_match_view() {
     // With --trace-input, the window and the pointer as the match begins.
     trace_window("match");
     apply_megamap_dot_colors();
-    select_local_commander();
-    apply_match_hud_for_selection();
+    // A loaded game keeps the selection its save holds, none included, as
+    // 3.1c does; a new one starts with the commander selected.
+    if (std::exchange(match_selection_restored_, false)) {
+        selected_match_unit_ = 0;
+        adopt_selected_units();
+    } else {
+        select_local_commander();
+        apply_match_hud_for_selection();
+    }
     render_match_surface();
     touch_match_started();
     // The megamap's picture is made with the match, so that its first open
