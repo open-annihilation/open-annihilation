@@ -384,11 +384,14 @@ inline constexpr uint32_t seat_chat_interval_ticks = 30;
 ///
 /// The line is "<name->target> text", as post_chat writes it: no target for
 /// everyone, "Allies", "Enemies", or the first chosen player's chat name.
-/// It is cut as post_chat cuts. It is shared through share_seat_chat unless
-/// the mode is local-only, and recorded through record_chat only for a
-/// multiplayer line to everyone. The log shows it, through
-/// format_shown_chat_line, as a player chat line from the seat, only when
-/// the local player hears it. A command is neither shared nor shown.
+/// It is cut as post_chat cuts. A line longer than a log line holds
+/// (text_bytes - 1) is broken between words into several, each with the
+/// "<name->target> " head, and what follows is done for each; only the first
+/// sounds. It is shared through share_seat_chat unless the mode is
+/// local-only, and recorded through record_chat only for a multiplayer line
+/// to everyone. The log shows it, through format_shown_chat_line, as a player
+/// chat line from the seat, only when the local player hears it. A command is
+/// neither shared nor shown.
 ///
 /// @param[in,out] world message log
 /// @param seat the computer seat speaking

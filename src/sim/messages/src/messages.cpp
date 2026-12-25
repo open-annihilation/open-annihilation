@@ -519,16 +519,51 @@ void post_seat_chat(
     const size_t line_bytes = chat_line_limit(hooks);
     char line[most_chat_line_bytes];
     write_chat_line(line, line_bytes, name, target, text);
-    if (mode != chat_mode_local_only && hooks.share_seat_chat != nullptr)
-        hooks.share_seat_chat(hooks.context, seat.index, line, mode, targets);
-    if (hooks.game_kind != nullptr && hooks.game_kind(hooks.context) == game_kind_multiplayer &&
-        mode == OA_CHAT_MODE_EVERYONE && hooks.record_chat != nullptr)
-        hooks.record_chat(hooks.context, line);
-    if (!seat_hears(world.game, seat.index, world.game.local_player_index, mode, targets))
-        return;
-    char shown[most_chat_line_bytes];
-    format_shown_chat_line(shown, sizeof shown, line, hooks.translate, hooks.context);
-    post_message(world, shown, kind_player_chat, 0, seat.index, hooks);
+    char head[most_chat_line_bytes];
+    write_chat_line(head, line_bytes, name, target, "");
+    const std::string_view whole(line);
+    const std::string_view named(head);
+    const bool record = hooks.game_kind != nullptr &&
+                        hooks.game_kind(hooks.context) == game_kind_multiplayer &&
+                        mode == OA_CHAT_MODE_EVERYONE && hooks.record_chat != nullptr;
+    const bool heard =
+        seat_hears(world.game, seat.index, world.game.local_player_index, mode, targets);
+    // The log's lines and 3.1c's chat records hold no more than this, so a
+    // longer line goes out as several, each with the "<Name>" head. Names
+    // that leave the words no room keep the one line, cut where it is shown.
+    constexpr size_t most = text_bytes - 1;
+    constexpr size_t least_room = 16;
+    const bool split = whole.size() > most && named.size() + least_room <= most;
+    const size_t room = most - (split ? named.size() : 0);
+    std::string_view rest = whole.substr(named.size());
+    // Only the first part sounds.
+    Hooks part_hooks = hooks;
+    do {
+        size_t bytes = rest.size();
+        size_t next = rest.size();
+        if (split) {
+            const auto row = oa::base::text::first_row(rest, [room](std::string_view start) {
+                return start.size() <= room;
+            });
+            bytes = row.bytes;
+            next = row.next;
+        }
+        char part[most_chat_line_bytes];
+        std::memcpy(part, named.data(), named.size());
+        std::memcpy(part + named.size(), rest.data(), bytes);
+        part[named.size() + bytes] = '\0';
+        rest.remove_prefix(next);
+        if (mode != chat_mode_local_only && hooks.share_seat_chat != nullptr)
+            hooks.share_seat_chat(hooks.context, seat.index, part, mode, targets);
+        if (record)
+            hooks.record_chat(hooks.context, part);
+        if (!heard)
+            continue;
+        char shown[most_chat_line_bytes];
+        format_shown_chat_line(shown, sizeof shown, part, hooks.translate, hooks.context);
+        post_message(world, shown, kind_player_chat, 0, seat.index, part_hooks);
+        part_hooks.play_sound = nullptr;
+    } while (!rest.empty());
 }
 
 } // namespace oa::sim::messages

@@ -1477,6 +1477,12 @@ It does not pace itself. The match does, at 30 ticks between lines a
 computer seat says. With no say hook, or outside a match, the answer is
 `no_chat`. The charge is 16.
 
+A line in the message log holds 63 bytes, the `<name->Enemies> ` before
+the words included. Longer words are broken between words into as many
+lines as they need, and players of the original game get the same lines.
+The words are cut at 256 bytes, and the whole line, the name with them, at
+199.
+
 ### 8.3 Sites
 
 `brain.site(type, cx, cz [, facing [, check]])` charges 16. `facing` is 0

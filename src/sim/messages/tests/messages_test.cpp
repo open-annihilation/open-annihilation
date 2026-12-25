@@ -3,10 +3,13 @@
 
 #include "oa/sim/messages.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
+#include <vector>
 
 using namespace oa;
 using namespace oa::sim::messages;
@@ -67,6 +70,7 @@ struct SeatCtx {
     uint8_t targets[OA_PLAYER_COUNT]{};
     bool saw_targets = false;
     char line[most_chat_line_bytes]{};
+    std::vector<std::string> lines; ///< every line shared, in order
     std::size_t limit = 0;
     bool limit_hook = false;
 };
@@ -95,6 +99,7 @@ Hooks seat_hooks(SeatCtx& ctx) {
             share.line[0] = '\0';
             if (line != nullptr)
                 std::snprintf(share.line, sizeof share.line, "%s", line);
+            share.lines.emplace_back(share.line);
         };
     hooks.shared_chat_line_bytes = [](void* c) -> std::size_t {
         const auto& held = *static_cast<SeatCtx*>(c);
@@ -256,15 +261,77 @@ void seat_chat_checks() {
     CHECK(ctx.rec.recorded == 0 && ctx.seat_shares == 1);
     ctx.rec.kind = 3;
 
-    const std::string long_words(191, 'a');
-    ctx.seat_shares = 0;
+    // The words a run of shared lines carries, each line headed "<Steve> " and
+    // short enough for a log line.
+    const auto carried = [&ctx] {
+        std::string words;
+        for (const std::string& line : ctx.lines) {
+            CHECK(line.starts_with("<Steve> ") && line.size() < text_bytes);
+            words += line.substr(std::min<std::size_t>(line.size(), 8));
+        }
+        return words;
+    };
+    // The whole line is cut at 199 bytes, and a word wider than a log line
+    // breaks inside.
+    const std::string long_words(195, 'a');
+    ctx.lines.clear();
     post_seat_chat(*world, steve, long_words, OA_CHAT_MODE_EVERYONE, nullptr, hooks);
-    CHECK(std::strlen(ctx.line) == 199);
-    CHECK(std::strncmp(ctx.line, "<Steve> ", 8) == 0);
+    CHECK(ctx.lines.size() == 4 && carried() == std::string(191, 'a'));
     std::string hanzi(190, 'a');
     hanzi += "\xe4\xbd\xa0";
+    ctx.lines.clear();
     post_seat_chat(*world, steve, hanzi, OA_CHAT_MODE_EVERYONE, nullptr, hooks);
-    CHECK(std::strlen(ctx.line) == 198);
+    CHECK(ctx.lines.size() == 4 && carried() == std::string(190, 'a'));
+    // A character of several bytes is never split between two lines.
+    std::string wide;
+    for (int count = 0; count < 30; ++count)
+        wide += "\xe4\xbd\xa0";
+    ctx.lines.clear();
+    post_seat_chat(*world, steve, wide, OA_CHAT_MODE_EVERYONE, nullptr, hooks);
+    CHECK(ctx.lines.size() == 2 && carried() == wide);
+    for (const std::string& line : ctx.lines)
+        CHECK((line.size() - 8) % 3 == 0);
+
+    // A line that fills a log line stays one; a byte more breaks it between
+    // words, and the log shows what was shared. Only the first part sounds.
+    clear_messages(game);
+    ctx.lines.clear();
+    ctx.rec.arrived = 0;
+    ctx.rec.recorded = 0;
+    const std::string filled = std::string(50, 'b') + " cccc";
+    post_seat_chat(*world, steve, filled, OA_CHAT_MODE_EVERYONE, nullptr, hooks);
+    CHECK(ctx.lines.size() == 1 && ctx.lines[0].size() == text_bytes - 1);
+    CHECK(game.chat_head == 1 && message_line(game, 0)->text == ctx.lines[0]);
+    clear_messages(game);
+    ctx.lines.clear();
+    ctx.rec.arrived = 0;
+    ctx.rec.recorded = 0;
+    const std::string_view taunt = "Small creature, you were never meant to stand against us.";
+    post_seat_chat(*world, steve, taunt, OA_CHAT_MODE_ENEMIES, nullptr, hooks);
+    CHECK(ctx.lines.size() == 2);
+    CHECK(ctx.lines[0] == "<Steve->Enemies> Small creature, you were never meant to stand");
+    CHECK(ctx.lines[1] == "<Steve->Enemies> against us.");
+    CHECK(game.chat_head == 2 && ctx.rec.arrived == 1 && ctx.rec.recorded == 0);
+    for (int32_t at = 0; at < 2; ++at) {
+        const MessageLine* part = message_line(game, at);
+        CHECK(part->text == ctx.lines[static_cast<std::size_t>(at)] && part->sender == 1);
+        CHECK((part->kind & kind_mask) == kind_player_chat);
+    }
+    clear_messages(game);
+    ctx.lines.clear();
+    ctx.rec.recorded = 0;
+    post_seat_chat(*world, steve, taunt, OA_CHAT_MODE_EVERYONE, nullptr, hooks);
+    CHECK(ctx.lines.size() == 2 && ctx.rec.recorded == 2 && game.chat_head == 2);
+
+    // Names that leave the words too little room keep the one line.
+    const std::string long_name(sizeof(Player::second_name) - 1, 'n');
+    name_player(game.players[3], 3, long_name.c_str());
+    name_player(game.players[5], 5, long_name.c_str());
+    uint8_t far_target[OA_PLAYER_COUNT]{};
+    far_target[5] = 1;
+    ctx.lines.clear();
+    post_seat_chat(*world, game.players[3], taunt, OA_CHAT_MODE_CHOSEN, far_target, hooks);
+    CHECK(ctx.lines.size() == 1 && ctx.lines[0].ends_with(taunt));
 
     ctx.limit_hook = true;
     ctx.limit = 20;
