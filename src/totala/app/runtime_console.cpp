@@ -688,6 +688,7 @@ void Runtime::open_chat_line() {
         std::ignore = open_chat_panel();
     chat_composing_ = true;
     chat_buffer_.clear();
+    chat_after_caret_ = 0;
     chat_composition_.clear();
     status_ = "Message";
     // The chat line's place: the band at the foot of the overlays' area
@@ -727,6 +728,7 @@ void Runtime::close_chat_line() {
     chat_composing_ = false;
     close_chat_panel();
     chat_buffer_.clear();
+    chat_after_caret_ = 0;
     chat_composition_.clear();
     stop_text_input();
 }

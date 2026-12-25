@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // How a battle looks under its boxes: the leader board's rows, the dimmed
-// battle behind a menu, where the boxes stand, and the unit card under a typed
-// line. On a wide screen the bottom bar reaches the side panel, with the unit's
+// battle behind a menu, where the boxes stand, and the unit card and the mana
+// under a typed line. On a wide screen the bottom bar reaches the side panel, with the unit's
 // card in its middle, and every box stands in the middle of the battlefield.
 // Escape in a box of a chapter closes the box and never leaves the chapter.
 #include "leader_board.hpp"
@@ -695,12 +695,42 @@ void boxes_dim_the_room_and_its_buttons() {
     prefs::use_location_roots(prefs::LocationLayout::host);
 }
 
+/// The mana stays in the side panel while a line is typed, dimmed with the
+/// panel. The battle's menu blanks it.
+void a_typed_line_keeps_the_mana() {
+    MenuPlay play;
+    OA_CHECK(play.start());
+    if (!play.run.showing_battle || !play.run.frame)
+        return;
+    constexpr Area mana{534, 400, 88, 28};
+    play.steps(2);
+    play.run.cinema.input.push_back({MenuEvent::Kind::move, 100, 200});
+    OA_CHECK(play.hooks.receive_input(&play.run));
+    play.steps(2);
+    const auto before = brightness(part_of(*play.run.frame, mana));
+    OA_CHECK(before > 0);
+
+    play.key(menu_keys::enter);
+    play.steps(2);
+    // Half as bright, but for the figures: mana goes on being earned.
+    const auto typing = brightness(part_of(*play.run.frame, mana));
+    OA_CHECK(typing > before * 2 / 5 && typing < before * 3 / 5);
+    play.key(menu_keys::escape);
+    play.steps(2);
+    OA_CHECK(brightness(part_of(*play.run.frame, mana)) > before * 4 / 5);
+
+    play.key(menu_keys::f1);
+    play.steps(2);
+    OA_CHECK(brightness(part_of(*play.run.frame, mana)) == 0);
+}
+
 } // namespace
 
 int main() {
     leader_board_rows();
     boxes_stand_beside_the_panel_over_a_dimmed_battle();
     a_typed_line_empties_the_unit_card();
+    a_typed_line_keeps_the_mana();
     bottom_bar_reaches_the_side_panel();
     card_and_presses_follow_the_bar();
     menu_opens_after_every_box();

@@ -359,8 +359,9 @@ bool refresh_battle_controls(Setup& setup, formats::gui::Widget& root) {
          setup.panel_pictures},
         setup.sound_device
     );
+    // The typed line leaves the hint as it is; a menu or a dialog blanks it.
     // The small map keeps the field's hint without picking a feature.
-    if (covered || !setup.pointer_received)
+    if ((covered && front_battle_box(setup) != BattleBox::typed_line) || !setup.pointer_received)
         return false;
     if (playfield || !setup.battle_map)
         return playfield;

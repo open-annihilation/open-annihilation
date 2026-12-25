@@ -1275,6 +1275,30 @@ void Runtime::check_chat_panel(uint8_t other) {
         pixel(match_hud_cpu_, 144, 460) != std::array{cursor[0], cursor[1], cursor[2]},
         "the cursor stayed at the start of the typed line"
     );
+    // Home takes the cursor back to the start with the whole line after it,
+    // and End to the end again.
+    const auto field = [&] {
+        std::vector<std::array<uint8_t, 3>> pixels;
+        for (int x = 144; x < 400; ++x)
+            for (int y = 455; y < 470; ++y)
+                pixels.push_back(pixel(match_hud_cpu_, x, y));
+        return pixels;
+    };
+    const auto at_end = field();
+    key(SDLK_HOME, SDL_SCANCODE_HOME);
+    render_match_surface();
+    const auto at_start = field();
+    const auto lit = [&](const auto& pixels) {
+        return static_cast<std::ptrdiff_t>(pixels.size()) - std::ranges::count(pixels, black);
+    };
+    require(
+        pixel(match_hud_cpu_, 144, 460) == std::array{cursor[0], cursor[1], cursor[2]} &&
+            lit(at_start) > lit(at_end) / 2,
+        "Home did not take the cursor to the start of the line it still shows"
+    );
+    key(SDLK_END, SDL_SCANCODE_END);
+    render_match_surface();
+    require(field() == at_end, "End did not take the cursor to the end of the line");
 
     click("SENDTO");
     require(chat_panel_.faced && record(row).active != 0, "Options did not list the players");

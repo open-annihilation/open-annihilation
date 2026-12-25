@@ -281,6 +281,9 @@ void draw_text_field(Surface& surface, const ScreenResources& screen, const Text
             {box.x, box.y, box.x + box.width - 1, box.y + box.height - 1}
         );
     }
+    draw_box_text(
+        surface, screen, font, field.after, {pen, box.y, box.x + box.width - pen, box.height}, light
+    );
     const int32_t column = std::min(pen, box.x + box.width);
     const int32_t rows = formats::fnt::line_height(font) + 1;
     if (column < 0 || column >= static_cast<int32_t>(surface.width))

@@ -111,8 +111,9 @@ void draw_box_text(
 /// A text field as it stands: what it holds and whether it has the keyboard.
 struct TextFieldState {
     SourceRect rect{};               ///< where it lies on the image
-    std::string_view text{};         ///< the text typed
+    std::string_view text{};         ///< the text typed, up to the cursor
     std::string_view composition{};  ///< the input method's, after the text; focused field only
+    std::string_view after{};        ///< the text after the cursor; focused field only
     bool focused{};                  ///< its text is lit and its cursor shows
     std::array<uint8_t, 3> cursor{}; ///< the cursor's colour
 };
@@ -121,8 +122,8 @@ struct TextFieldState {
 ///
 /// The text starts at the field's left edge, three rows below its top. The
 /// focused field's is lit, and a bar one pixel wide and a row taller than the
-/// font stands after it. The bar does not blink, and stays inside the field
-/// when the text is longer than the field.
+/// font stands after it, before the text that follows the cursor. The bar does
+/// not blink, and stays inside the field when the text is longer than the field.
 ///
 /// @param[in,out] surface image drawn on
 /// @param screen the screen's resources

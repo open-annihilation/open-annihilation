@@ -5985,11 +5985,13 @@ into the records and decisions of the modules that carry them out, and
   its text, a logo counted a line height wide, from the row above to the
   row below (`chat_backdrop_rect`), whatever the Game text background
   setting says; the line is drawn as all game text is. The chat line shows
-  the input method's composition after its text, underlined
+  the input method's composition at its caret, underlined
   (`oa::present::modern_text_underline`, `underline_typed_composition`),
   until it is committed, and
-  Backspace in the chat line and on the whiteboard takes the whole last
-  character.
+  Backspace in the chat line and on the whiteboard takes a whole
+  character. In the chat line Home, End, Left and Right move the caret, and
+  Delete takes the character after it, as in 3.1c's text field
+  (`edit_chat_line`).
 - **Game text** (the Language settings, `text_style`): the match's
   text, what players type and send and their names are drawn as
   `oa/present/game_text.hpp` lays them out (`runtime_game_text.cpp`): with
@@ -6011,7 +6013,7 @@ into the records and decisions of the modules that carry them out, and
   oldest lines go while its rows do not fit above the clock or the
   battlefield's bottom (`message_log_most_rows`); the clock rises with its
   height (`console_clock_pen_row`); the chat line is drawn at the size in
-  the TALK field, showing its end as it grows wider, and rises over the
+  the TALK field, showing the text up to its caret as it grows wider, and rises over the
   battlefield in a black box across it when it is taller than the field and
   two rows above and below it (`chat_line_layers`, `draw_risen_chat_line`). The fixed panels paint
   their text within a `PanelText`, which holds it to the game fonts' size

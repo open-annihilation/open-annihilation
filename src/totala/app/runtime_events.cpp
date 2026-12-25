@@ -175,13 +175,14 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
     if (whiteboard_text(event))
         return;
     if (event.type == SDL_EVENT_TEXT_INPUT && chat_composing_) {
-        chat_buffer_ +=
-            oa::present::typed_characters(event.text.text, oa::present::TypedCharacters::text);
+        type_chat_text(
+            oa::present::typed_characters(event.text.text, oa::present::TypedCharacters::text)
+        );
         chat_composition_.clear();
         return;
     }
-    // The input method's composition shows after the chat line until it is
-    // committed, as the line will be sent.
+    // The input method's composition shows at the chat line's caret until
+    // it is committed, as the line will be sent.
     if (event.type == SDL_EVENT_TEXT_EDITING && chat_composing_) {
         chat_composition_ = text_composition_;
         return;

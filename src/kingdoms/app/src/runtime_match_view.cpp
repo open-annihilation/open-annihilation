@@ -331,9 +331,10 @@ std::string step_battle(
               : static_cast<uint64_t>(elapsed(nullptr) * milliseconds)
     );
     // The bar and resource figures describe the start of the frame. The
-    // battlefield underneath them is drawn after its simulation steps.
+    // battlefield underneath them is drawn after its simulation steps. The
+    // typed line leaves the resource figures in sight.
     formats::gui::Widget panels{};
-    if (!dialog_open(state)) {
+    if (!dialog_open(state) || console_line_open(state)) {
         if (auto problem = prepare_battle_panels(state, store, panels); !problem.empty())
             return problem;
     }

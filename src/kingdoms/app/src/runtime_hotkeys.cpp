@@ -267,6 +267,16 @@ void take_battle_key(Setup& state, const MenuEvent& event, BattleAction& chosen)
     }
 }
 
+/// Tells whether a key takes a character out of the open typed line or moves its caret.
+///
+/// The characters themselves arrive as text events.
+bool edits_console_line(const Setup& state, const MenuEvent& event) {
+    return console_line_open(state) && event.kind == MenuEvent::Kind::key &&
+           (event.key == '\b' || event.key == menu_keys::del || event.key == menu_keys::left ||
+            event.key == menu_keys::right || event.key == menu_keys::home ||
+            event.key == menu_keys::end);
+}
+
 } // namespace
 
 namespace match_calls {
@@ -367,6 +377,11 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
         type_console_line(state, event.text);
         return;
     }
+    // The line comes before a camera action the player gave the same key.
+    if (edits_console_line(state, event)) {
+        state.console_line.menu->handle(event);
+        return;
+    }
     if (take_camera_input(state, event))
         return;
     if (take_network_box_release(state, event))
@@ -388,15 +403,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     }
     if (console_line_open(state) &&
         (event.kind == MenuEvent::Kind::key || event.kind == MenuEvent::Kind::key_up)) {
-        const bool down = event.kind == MenuEvent::Kind::key;
-        if (down && !event.repeat && event.key == menu_keys::enter)
+        if (event.kind == MenuEvent::Kind::key && !event.repeat && event.key == menu_keys::enter)
             submit_console_line(state);
-        else if (
-            down && (event.key == '\b' || event.key == menu_keys::del ||
-                     event.key == menu_keys::left || event.key == menu_keys::right ||
-                     event.key == menu_keys::home || event.key == menu_keys::end)
-        )
-            state.console_line.menu->handle(event);
         return;
     }
     if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::enter && !event.repeat) {

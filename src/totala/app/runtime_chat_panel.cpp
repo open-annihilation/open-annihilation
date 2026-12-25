@@ -18,6 +18,7 @@
 #include "oa/ui/gui_layout/gui_gadget.hpp"
 #include "oa/ui/hud/chat_panel.hpp"
 #include "oa/ui/hud/team_panels.hpp"
+#include "oa/ui/kit/input.hpp"
 
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -383,13 +384,54 @@ void say_in_battle(Runtime& runtime, std::string_view words, bool to_allies) {
     runtime.submit_chat_line();
 }
 
+std::string_view Runtime::chat_before_caret() const {
+    const std::string_view line = chat_buffer_;
+    return line.substr(0, line.size() - std::min(chat_after_caret_, line.size()));
+}
+
+std::string_view Runtime::chat_after_caret() const {
+    return std::string_view(chat_buffer_).substr(chat_before_caret().size());
+}
+
+void Runtime::type_chat_text(std::string_view text) {
+    chat_buffer_.insert(chat_before_caret().size(), text);
+}
+
+std::optional<oa::ui::kit::Key> Runtime::chat_edit_key(SDL_Keycode key) {
+    using oa::ui::kit::Key;
+    switch (key) {
+    case SDLK_BACKSPACE:
+        return Key::backspace;
+    case SDLK_DELETE:
+        return Key::delete_forward;
+    case SDLK_LEFT:
+        return Key::left;
+    case SDLK_RIGHT:
+        return Key::right;
+    case SDLK_HOME:
+        return Key::home;
+    case SDLK_END:
+        return Key::end;
+    default:
+        return std::nullopt;
+    }
+}
+
+void Runtime::edit_chat_line(oa::ui::kit::Key key) {
+    oa::ui::kit::TextField line{chat_buffer_, chat_before_caret().size()};
+    std::ignore = oa::ui::kit::edit_text(line, key);
+    chat_after_caret_ = line.text.size() - line.caret;
+    chat_buffer_ = std::move(line.text);
+}
+
 void Runtime::draw_typed_field(
     renderer::Surface& surface,
     const renderer::ScreenResources& screen,
     const renderer::SourceRect& rect
 ) {
-    // A line longer than the field shows its end, where the player types.
-    std::string_view line = chat_buffer_;
+    // A line longer than the field shows the text up to its caret, where the
+    // player types.
+    std::string_view line = chat_before_caret();
     std::string typed = typed_game_text(line);
     const std::string composition = typed_game_text(chat_composition_);
     const auto width = [&screen](std::string_view text) {
@@ -402,6 +444,7 @@ void Runtime::draw_typed_field(
         );
         typed = typed_game_text(line);
     }
+    const std::string after = typed_game_text(chat_after_caret());
     const auto* cursor = &match_palette_[renderer::text_cursor_entry * 4U];
     renderer::draw_text_field(
         surface,
@@ -409,6 +452,7 @@ void Runtime::draw_typed_field(
         {.rect = rect,
          .text = typed,
          .composition = composition,
+         .after = after,
          .focused = true,
          .cursor = {cursor[0], cursor[1], cursor[2]}}
     );
@@ -443,10 +487,9 @@ void Runtime::draw_chat_entry() {
     // taller line rises over the battlefield (draw_risen_chat_line). The
     // input method's composition is underlined.
     const auto box = chat_text_box();
-    std::optional<oa::present::TextUnderline> composition;
-    std::optional<oa::present::TextLayers> layers;
+    std::optional<ChatLineLayers> layers;
     if (box)
-        layers = chat_line_layers(1, box->width - 2 * kChatTextInset, &composition);
+        layers = chat_line_layers(1, box->width - 2 * kChatTextInset);
     compose_chat_panel(!layers.has_value());
     const auto& root = chat_panel_.root;
     const int top = std::max(root.y, layout::kSourceBottomBarY);
@@ -463,13 +506,13 @@ void Runtime::draw_chat_entry() {
         root.width,
         rows
     );
-    if (!layers || layers->height > box->height + 2 * kChatTextInset)
+    if (!layers || layers->text.height > box->height + 2 * kChatTextInset)
         return;
     const int pen = box->x + kChatTextInset;
-    const int baseline = box->y + (box->height - layers->height) / 2 + layers->baseline;
-    std::ignore = paint_modern_text(*layers, pen, baseline, palette_rgb(kChatTextColor));
+    const int baseline = box->y + (box->height - layers->text.height) / 2 + layers->text.baseline;
+    std::ignore = paint_modern_text(layers->text, pen, baseline, palette_rgb(kChatTextColor));
     draw_chat_cursor(*layers, pen, baseline, 1);
-    if (composition)
+    if (const auto& composition = layers->composition)
         fill_hud_rect(
             pen + composition->left,
             baseline + composition->row,
@@ -479,14 +522,12 @@ void Runtime::draw_chat_entry() {
         );
 }
 
-void Runtime::draw_chat_cursor(
-    const oa::present::TextLayers& line, int pen, int baseline, int scale
-) {
+void Runtime::draw_chat_cursor(const ChatLineLayers& line, int pen, int baseline, int scale) {
     fill_hud_rect(
-        pen + line.advance,
-        baseline - line.baseline,
+        pen + line.cursor,
+        baseline - line.text.baseline,
         scale,
-        line.height,
+        line.text.height,
         static_cast<uint8_t>(renderer::text_cursor_entry)
     );
 }
@@ -511,39 +552,52 @@ void Runtime::draw_chat_panel_over_battlefield() {
     );
 }
 
-std::optional<oa::present::TextLayers> Runtime::chat_line_layers(
-    int scale, int width, std::optional<oa::present::TextUnderline>* composition
-) {
-    if (composition != nullptr)
-        composition->reset();
+std::optional<Runtime::ChatLineLayers> Runtime::chat_line_layers(int scale, int width) {
     const oa::formats::fnt::Font* font = match_label_font();
     if (font == nullptr)
         return std::nullopt;
-    const std::string line = typed_game_text(chat_buffer_ + chat_composition_);
+    const std::string typed = typed_game_text(chat_before_caret());
+    const std::string before = typed + typed_game_text(chat_composition_);
+    const std::string line = before + typed_game_text(chat_after_caret());
     const auto runs = renderer::split_game_text(line, renderer::fnt_font_characters(*font), true);
     if (runs.size() != 1 || !runs.front().modern)
         return std::nullopt;
-    // The line being typed shows its end, with room for the cursor after it,
-    // when it is wider than its box; its box is its background.
+    // A line wider than its box shows the text up to its caret, with room for
+    // the cursor, and what still fits after it; its box is its background.
     const auto& run = runs.front();
     const auto face = renderer::fnt_font_face(*font);
     const int32_t room = width - 2 * oa::present::text_border(scale, run.size) - scale;
-    const std::size_t from = oa::present::modern_text_tail(run.text, face, scale, run.size, room);
-    const std::string_view shown = std::string_view(run.text).substr(from);
-    // The composition follows the typed text in the line, as much of it as
-    // the line shows.
-    if (composition != nullptr && !chat_composition_.empty()) {
-        const bool utf8 = game_text_utf8();
-        const std::size_t typed =
-            oa::present::decode_game_text(typed_game_text(chat_buffer_), utf8).size();
-        const std::size_t composed =
-            typed + oa::present::decode_game_text(typed_game_text(chat_composition_), utf8).size();
-        if (composed > from)
-            *composition = oa::present::modern_text_underline(
-                shown, face, scale, run.size, std::max(typed, from) - from, composed - from
-            );
+    const bool utf8 = game_text_utf8();
+    const std::string_view text = run.text;
+    const std::size_t caret =
+        std::min(oa::present::decode_game_text(before, utf8).size(), text.size());
+    const std::size_t from =
+        oa::present::modern_text_tail(text.substr(0, caret), face, scale, run.size, room);
+    std::string_view shown = text.substr(from);
+    if (caret < text.size())
+        shown = shown.substr(
+            0,
+            std::max(caret - from, oa::present::modern_text_fit(shown, face, scale, run.size, room))
+        );
+    auto drawn = oa::present::modern_text(shown, face, scale, run.size, false);
+    if (!drawn)
+        return std::nullopt;
+    ChatLineLayers layers;
+    layers.cursor =
+        caret == text.size()
+            ? drawn->advance
+            : oa::present::modern_text_advance(shown.substr(0, caret - from), face, scale, run.size)
+                  .value_or(0);
+    layers.text = std::move(*drawn);
+    // The composition follows the typed text before the caret, as much of it
+    // as the line shows.
+    if (!chat_composition_.empty() && caret > from) {
+        const std::size_t begins = oa::present::decode_game_text(typed, utf8).size();
+        layers.composition = oa::present::modern_text_underline(
+            shown, face, scale, run.size, std::max(begins, from) - from, caret - from
+        );
     }
-    return oa::present::modern_text(shown, face, scale, run.size, false);
+    return layers;
 }
 
 void Runtime::underline_typed_composition(
@@ -581,7 +635,7 @@ void Runtime::draw_risen_chat_line() {
         if (!box)
             return;
         const auto in_box = chat_line_layers(1, box->width - 2 * kChatTextInset);
-        if (!in_box || in_box->height <= box->height + 2 * kChatTextInset)
+        if (!in_box || in_box->text.height <= box->height + 2 * kChatTextInset)
             return;
     }
     // Across the overlays' area (the battlefield, or with the touch controls
@@ -601,8 +655,7 @@ void Runtime::draw_risen_chat_line() {
         );
         pen = std::clamp(field.x, left + inset, right);
     }
-    std::optional<oa::present::TextUnderline> composition;
-    const auto layers = chat_line_layers(scale, right - pen - inset, &composition);
+    const auto layers = chat_line_layers(scale, right - pen - inset);
     if (right <= left)
         return;
     // The targets TALK2.GUI shows lie over the battlefield too: the line
@@ -619,15 +672,16 @@ void Runtime::draw_risen_chat_line() {
         return canvas_paint(shown.x, shown.y);
     };
     if (layers) {
-        const int top = std::max(bottom - layers->height - 2 * inset, area.y);
+        const int top = std::max(bottom - layers->text.height - 2 * inset, area.y);
         const auto at = placed_at(top);
         fill_hud_rect(at.x, at.y, right - left, bottom - top, view_rules::chat_backdrop_color);
-        const int baseline = at.y + inset + layers->baseline;
-        std::ignore =
-            paint_modern_text(*layers, at.x + pen - left, baseline, palette_rgb(kChatTextColor));
+        const int baseline = at.y + inset + layers->text.baseline;
+        std::ignore = paint_modern_text(
+            layers->text, at.x + pen - left, baseline, palette_rgb(kChatTextColor)
+        );
         draw_chat_cursor(*layers, at.x + pen - left, baseline, scale);
         // The input method's composition is underlined.
-        if (composition)
+        if (const auto& composition = layers->composition)
             fill_hud_rect(
                 at.x + pen - left + composition->left,
                 baseline + composition->row,
@@ -638,12 +692,12 @@ void Runtime::draw_risen_chat_line() {
         return;
     }
     // The game's fonts draw the line: with the touch controls on it stands
-    // in the overlays' area all the same, as much of its end as fits, the
-    // cursor after it, on the same box.
+    // in the overlays' area all the same, as much of it before the caret as
+    // fits, the cursor, and what still fits after it, on the same box.
     const oa::formats::fnt::Font* font = touch ? match_label_font() : nullptr;
     if (font == nullptr)
         return;
-    const std::string typed = chat_buffer_ + chat_composition_;
+    const std::string typed = std::string(chat_before_caret()) + chat_composition_;
     const int room = right - pen - inset;
     std::size_t from = 0;
     std::string line = typed_game_text(typed);
@@ -652,13 +706,27 @@ void Runtime::draw_risen_chat_line() {
         from += std::max<std::size_t>(character.bytes, 1);
         line = typed_game_text(std::string_view(typed).substr(from));
     }
+    const int cursor = match_text_width(*font, line, scale);
+    std::string after(chat_after_caret());
+    while (!after.empty() &&
+           match_text_width(*font, typed_game_text(after), scale) > room - scale - cursor)
+        after.erase(oa::present::last_character_start(after));
     const int text_height = static_cast<int>(oa::formats::fnt::line_height(*font)) * scale;
     const int top = std::max(bottom - text_height - 2 * inset, area.y);
     const auto at = placed_at(top);
     fill_hud_rect(at.x, at.y, right - left, bottom - top, view_rules::chat_backdrop_color);
     draw_match_text(font, at.x + pen - left, at.y + inset, line, kChatTextColor, scale);
+    if (!after.empty())
+        draw_match_text(
+            font,
+            at.x + pen - left + cursor,
+            at.y + inset,
+            typed_game_text(after),
+            kChatTextColor,
+            scale
+        );
     fill_hud_rect(
-        at.x + pen - left + match_text_width(*font, line, scale),
+        at.x + pen - left + cursor,
         at.y + inset,
         scale,
         text_height,
@@ -666,7 +734,7 @@ void Runtime::draw_risen_chat_line() {
     );
     // The input method's composition, as much of it as the line shows, is
     // underlined.
-    const std::size_t composed = std::max(chat_buffer_.size(), from);
+    const std::size_t composed = std::max(chat_before_caret().size(), from);
     if (!chat_composition_.empty() && composed < typed.size())
         underline_typed_composition(
             *font,

@@ -1065,6 +1065,29 @@ void Runtime::check_match_dialogs() {
             send(chat_key(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE, true)) && chat_buffer_ == "a",
         "a held Backspace did not take a character from the chat line with each repeat"
     );
+    // The line's field takes 3.1c's editing keys: Home and End, the arrows
+    // with their repeats, Delete and Backspace, and typing goes in at the caret.
+    const auto press = [&](SDL_Keycode code, SDL_Scancode scancode, int times = 1) {
+        for (int each = 0; each < times; ++each)
+            require(send(chat_key(code, scancode, each != 0)), "the chat line closed the game");
+    };
+    const auto type = [&](const char* text) {
+        typed.text.text = text;
+        require(send(typed), "typing closed the game");
+    };
+    type("bcxd");
+    press(SDLK_LEFT, SDL_SCANCODE_LEFT);
+    press(SDLK_BACKSPACE, SDL_SCANCODE_BACKSPACE);
+    require(chat_buffer_ == "abcd", "Left and Backspace left \"" + chat_buffer_ + "\"");
+    press(SDLK_HOME, SDL_SCANCODE_HOME);
+    type("<");
+    press(SDLK_END, SDL_SCANCODE_END);
+    type(">");
+    require(chat_buffer_ == "<abcd>", "Home and End left \"" + chat_buffer_ + "\"");
+    press(SDLK_LEFT, SDL_SCANCODE_LEFT, 5);
+    press(SDLK_RIGHT, SDL_SCANCODE_RIGHT, 2);
+    press(SDLK_DELETE, SDL_SCANCODE_DELETE, 2);
+    require(chat_buffer_ == "<ab>", "the arrows and Delete left \"" + chat_buffer_ + "\"");
 #if defined(SDL_PLATFORM_MACOS) && SDL_VERSION_ATLEAST(3, 4, 0)
     // On macOS a held letter repeats too, rather than opening the accents menu.
     require(

@@ -19975,7 +19975,8 @@ class Runtime final : public menu::Host,
     void compose_chat_panel(bool typed_shown);
 
     /// Draws the line being typed, with the input method's text and the
-    /// cursor after it, in a text field; a line longer than the field shows its end.
+    /// cursor at its caret, in a text field; a line longer than the field
+    /// shows as much before its caret as fits.
     ///
     /// @param[in,out] surface the 640x480 picture drawn on
     /// @param screen the panel's resources
@@ -19986,13 +19987,48 @@ class Runtime final : public menu::Host,
         const renderer::SourceRect& rect
     );
 
-    /// Draws the cursor after a chat line in the modern fonts: a bar as tall as the line.
+    /// The part of the chat line a field shows in the modern fonts.
+    struct ChatLineLayers {
+        oa::present::TextLayers text{}; ///< the part, drawn
+        int32_t cursor{};               ///< the cursor's column, from the line's pen
+        /// Where the input method's composition, as much of it as the line
+        /// shows, is underlined, from the line's pen and baseline.
+        std::optional<oa::present::TextUnderline> composition{};
+    };
+
+    /// Draws the cursor of a chat line in the modern fonts: a bar as tall as the line.
     ///
     /// @param line the line
     /// @param pen the line's pen column
     /// @param baseline the line's baseline row
     /// @param scale screen pixels to a game pixel, the bar's width
-    void draw_chat_cursor(const oa::present::TextLayers& line, int pen, int baseline, int scale);
+    void draw_chat_cursor(const ChatLineLayers& line, int pen, int baseline, int scale);
+
+    /// Returns the line being typed before its caret.
+    [[nodiscard]] std::string_view chat_before_caret() const;
+
+    /// Returns the line being typed after its caret.
+    [[nodiscard]] std::string_view chat_after_caret() const;
+
+    /// Puts typed text into the chat line at its caret.
+    ///
+    /// @param text the text, UTF-8
+    void type_chat_text(std::string_view text);
+
+    /// Returns what a key does to the line being typed in the chat line.
+    ///
+    /// @param key the key
+    /// @return the editing key; none for a key that does not edit a line
+    [[nodiscard]] static std::optional<oa::ui::kit::Key> chat_edit_key(SDL_Keycode key);
+
+    /// Applies an editing key to the chat line, as 3.1c's text field takes it.
+    ///
+    /// Backspace and Delete take the character before and after the caret,
+    /// Left and Right move it by a character, and Home and End to the
+    /// line's ends.
+    ///
+    /// @param key the editing key
+    void edit_chat_line(oa::ui::kit::Key key);
 
     /// Draws the part of the chat panel that lies over the battlefield.
     void draw_chat_panel_over_battlefield();
@@ -20021,19 +20057,14 @@ class Runtime final : public menu::Host,
     ///         text box in it
     [[nodiscard]] std::optional<HudRect> chat_text_box() const;
 
-    /// Draws the typed chat line, its cursor after it, in the modern fonts
-    /// at the text size, with no background: as much of its end as fits a
-    /// width (oa::present::modern_text_tail).
+    /// Draws the typed chat line in the modern fonts at the text size, with
+    /// no background: as much of it before its caret as fits a width
+    /// (oa::present::modern_text_tail), then as much after it as still fits.
     ///
     /// @param scale screen pixels to a game pixel
     /// @param width the room, in screen pixels
-    /// @param[out] composition where the input method's composition, as much
-    ///     of it as the line shows, is underlined, from the line's pen and
-    ///     baseline; none without one; null asks for none
     /// @return the line; none while the game's fonts draw it
-    [[nodiscard]] std::optional<oa::present::TextLayers> chat_line_layers(
-        int scale, int width, std::optional<oa::present::TextUnderline>* composition = nullptr
-    );
+    [[nodiscard]] std::optional<ChatLineLayers> chat_line_layers(int scale, int width);
 
     /// Underlines the input method's composition in a chat line the game's
     /// fonts draw: under its characters, on the line's last row, in the
@@ -25977,7 +26008,10 @@ class Runtime final : public menu::Host,
     // marker's text.
     int32_t answered_key_ = 0;
     std::string chat_buffer_{};
-    // The input method's composition, shown after the chat line until the
+    // The bytes of the line after its caret, a whole number of characters:
+    // zero while the player types at its end, as a new line starts.
+    std::size_t chat_after_caret_ = 0;
+    // The input method's composition, shown at the chat line's caret until the
     // player commits it; empty otherwise. The line and the composition are
     // the typed text, UTF-8, sent as typed_game_text gives it.
     std::string chat_composition_{};

@@ -1001,10 +1001,13 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
     // and a nextbuildmenu with each repeat, as in 3.1c, taking the order page
     // into its turn as a press does; held zoom-in or zoom-out takes another
     // wheel step about the battlefield's centre. Held Backspace goes on
-    // deleting from the chat line or a marker's text being typed, as held
-    // keys go on typing in 3.1c; held letters arrive as repeated text.
-    const bool deletes_typed_text =
-        !question && key.key == SDLK_BACKSPACE && (chat_composing_ || whiteboard_input_.editing);
+    // deleting from the chat line or a marker's text being typed, and the
+    // chat line's other editing keys go on too, as held keys go on typing in
+    // 3.1c; held letters arrive as repeated text.
+    const auto line_key = chat_composing_ ? chat_edit_key(key.key) : std::nullopt;
+    const bool edits_typed_text =
+        !question &&
+        (line_key.has_value() || (key.key == SDLK_BACKSPACE && whiteboard_input_.editing));
     const auto events = match_action_events();
     // Another key's press ends a run of presses of one group's key. A
     // modifier's own key does not: Alt may go down again between the two.
@@ -1034,7 +1037,7 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
         }
         return true;
     }
-    if (key.repeat && !deletes_typed_text && !repeats_speed_or_page(events))
+    if (key.repeat && !edits_typed_text && !repeats_speed_or_page(events))
         return false;
     if ((!question && take_whiteboard_chord(key)) || take_megamap_toggle(key))
         return true;
@@ -1063,11 +1066,8 @@ bool Runtime::handle_match_hotkey(const SDL_KeyboardEvent& key) {
                 close_chat_line();
             return true;
         }
-        if (key.key == SDLK_BACKSPACE && !chat_buffer_.empty()) {
-            // The line is typed text: the key takes the whole last character.
-            chat_buffer_.erase(oa::present::last_character_start(chat_buffer_));
-            return true;
-        }
+        if (line_key)
+            edit_chat_line(*line_key);
         return true;
     }
     // The surrender confirmation answers its accept action: Yes when a close

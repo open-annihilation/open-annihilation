@@ -389,6 +389,7 @@ void Runtime::leave_match() {
     chat_panel_ = {};
     chat_panel_press_ = {};
     chat_buffer_.clear();
+    chat_after_caret_ = 0;
     chat_composition_.clear();
     seat_chat_.reset();
     camera_->start_battle();

@@ -172,6 +172,15 @@ def chosen_layout(command):
     if report.count("Camera yaw ") != 1:
         sys.exit(f"{name}: J did not reach the camera once\n{report}")
 
+    # The typed line has Home before the camera, and gives it back when it closes.
+    name = "zoom on Home, Home in a typed line"
+    home = key(0x4000004A, 74)
+    report = installed(command, name, {"camera.zoom-in-key": "Home"}, [
+        ENTER, [{"kind": "text", "text": "ello"}], home, [{"kind": "text", "text": "h"}], ENTER,
+        home])
+    if "Chat Player: hello" not in report or report.count("Camera yaw ") != 1:
+        sys.exit(f"{name}: Home did not go to the line first, then to the camera\n{report}")
+
     # The special order arms the special weapon, on the layout's key.
     name = "special weapon on J"
     report = installed(command, name, {"order.dgun": "J"}, [letter("j")])
