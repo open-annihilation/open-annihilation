@@ -154,7 +154,18 @@ def listed(player, count):
     return sum(line.startswith("Kingdoms game ") for line in player.game.lines) >= count
 
 
+def type_name(player):
+    """Give the guest's name in the list of games."""
+    player.key(43)
+    for letter in "guest":
+        player.key(ord(letter) - 93)
+
+
 def join(player, chosen, count):
+    # The list asks for the name again after each room.
+    if not value(player, "Name"):
+        type_name(player)
+    expect("guest's name", value(player, "Name"), "guest")
     expect("selected host", value(player, "Host"), chosen)
     player.click(*JOIN_BUTTONS[2])
     player.reach("battlemenumulti")
@@ -624,9 +635,7 @@ def main(native, root):
         relay.settimeout(15)
         player = open_browser(cleanup, native, root / "guest", guest)
         try:
-            player.key(43)
-            for letter in "guest":
-                player.key(ord(letter) - 93)
+            type_name(player)
             reply = recorded_reply() if os.environ.get("OA_KINGDOMS_CORPUS_DIR") else None
             if os.environ.get("OA_KINGDOMS_CORPUS_DIR"):
                 check_late_join(native, root, player, relay, *sources[-2:], shared=True)
