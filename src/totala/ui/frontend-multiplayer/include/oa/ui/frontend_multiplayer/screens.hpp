@@ -584,12 +584,13 @@ void multiplayer_bind_layer_presence_badges(void* context, bool (*draws)(void*))
 /// The pointer 3.1c shows on its multiplayer screens.
 enum class ScreenPointer : uint8_t {
     normal,    ///< the arrow
-    hourglass, ///< while the box that asks for a TCP/IP address is open
+    hourglass, ///< over a box with no picture of its own, and while the game list is updated
 };
 
 /// Tells the multiplayer screens what sets the pointer's picture.
 ///
-/// `show` is called as each screen opens. A null binding, the one the screens
+/// `show` is called as each screen opens, and as a box over it changes the
+/// pointer. A null binding, the one the screens
 /// start with, leaves the pointer as it is. The binding survives
 /// multiplayer_reset.
 ///

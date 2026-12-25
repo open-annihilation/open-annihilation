@@ -157,7 +157,7 @@ inline constexpr int32_t kMapPictureMaxSide = 2048;
 /// @param[in,out] panel The dialog's panel.
 void map_summary_update(Lobby& lobby, Panel& panel) noexcept;
 
-/// Fills VIEWMAP.GUI with the selected map's summary.
+/// Fills VIEWMAP.GUI with the selected map's summary and gives its picture the focus.
 ///
 /// @param lobby Lobby state whose map services describe the map.
 /// @param[in,out] panel The dialog's panel.

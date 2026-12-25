@@ -3137,7 +3137,8 @@ void test_game_list(const oa::AssetStore& assets) {
     mp::panel_control(panel, "GAMENAME")->list_selection = 1;
     (void)mp::panel_press(panel, "UPDATE");
     expect(
-        mp::game_list_handle_event(lobby, state, panel) == mp::ConnectAction::none,
+        mp::game_list_handle_event(lobby, state, panel) == mp::ConnectAction::update &&
+            mp::game_list_update(lobby, state, panel),
         "UPDATE lists the games again"
     );
     expect(

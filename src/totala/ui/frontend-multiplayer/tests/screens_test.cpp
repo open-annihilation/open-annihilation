@@ -54,7 +54,9 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace mp = oa::ui::frontend_multiplayer;
@@ -337,6 +339,14 @@ struct Driver {
         return lit > surface.rgb.size() / 30;
     }
 };
+
+/// Lets Update's search run, which begins a tenth of a second after its box opens.
+///
+/// @param d the driver
+void await_search(Driver& d) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(110));
+    d.frame();
+}
 
 /// Counts the installed units without norestrict, from their unit headers.
 ///
@@ -1786,6 +1796,304 @@ void hear_from(uint32_t player_id) {
     event.size = 1;
     event.data[0] = static_cast<uint8_t>(oa::netgame::RecordType::probe);
     expect(mp::loopback_inject(mp::multiplayer_loopback(), event), "a probe is queued");
+}
+
+/// Tells whether two drawn screens are the same outside a rectangle.
+///
+/// @param one the first screen's pixels, 640x480
+/// @param other the second screen's
+/// @param x the rectangle's left column
+/// @param y its top row
+/// @param width its width
+/// @param height its height
+/// @return true when every pixel outside it is the same
+bool same_round_box(
+    const std::vector<uint8_t>& one,
+    const std::vector<uint8_t>& other,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height
+) {
+    if (one.size() != 640U * 480U * 3U || other.size() != one.size())
+        return false;
+    for (int32_t row = 0; row < 480; ++row)
+        for (int32_t column = 0; column < 640; ++column) {
+            if (row >= y && row < y + height && column >= x && column < x + width)
+                continue;
+            const auto at = (static_cast<std::size_t>(row) * 640 + column) * 3;
+            if (!std::equal(&one[at], &one[at] + 3, &other[at]))
+                return false;
+        }
+    return true;
+}
+
+/// Checks the battle room round the boxes that open over it.
+///
+/// The places are 3.1c's: Reject Join is centred on the screen and leaves the
+/// room as it was, the question about leaving is centred right of the
+/// battle's side strip, and TIMEOUT.GUI darkens the whole room and types its
+/// line on black. The pointer is an hourglass over each and the arrow after.
+///
+/// @param d the driver
+/// @return false when the battle room cannot be hosted
+bool check_room_round_boxes(Driver& d) {
+    constexpr uint32_t kGuest = 0x5432;
+    mp::multiplayer_reset();
+    if (!host_battleroom(d, "Boxes", "Host"))
+        return false;
+    std::vector<mp::ScreenPointer> pointers;
+    mp::multiplayer_bind_pointer(&pointers, [](void* shown, mp::ScreenPointer pointer) {
+        static_cast<std::vector<mp::ScreenPointer>*>(shown)->push_back(pointer);
+    });
+    const auto pointer_is = [&](mp::ScreenPointer pointer) {
+        return !pointers.empty() && pointers.back() == pointer;
+    };
+    auto& lobby = mp::multiplayer_lobby();
+    lobby.services.tick = stepped_clock;
+    stepped_tick = 100000;
+    lobby.next_stats_tick = stepped_tick + 1'000'000; // no periodic block
+    expect(mp::lobby_add_player(lobby, kGuest, "Join"), "a guest joins");
+    hear_from(kGuest);
+    d.frame();
+
+    // The row pressed keeps the focus, so the room is taken once it has it.
+    const auto row = "PLAYER" + std::to_string(mp::slot_for_player_id(lobby, kGuest));
+    expect(d.click(row.c_str()), "the guest's row clicked");
+    d.key(kKeyN);
+    hear_from(kGuest);
+    d.frame();
+    const auto room = d.surface.rgb;
+    expect(d.click(row.c_str()), "the guest's row clicked again");
+    d.frame();
+    d.snapshot("battleroom-reject");
+    expect(mp::multiplayer_modal_kind() == mp::ModalKind::confirm, "Reject Join opens");
+    expect(
+        same_round_box(d.surface.rgb, room, 120, 190, 400, 100),
+        "the room stays whole and bright round Reject Join, centred on the screen"
+    );
+    expect(pointer_is(mp::ScreenPointer::hourglass), "Reject Join shows the hourglass");
+    // Yes has the focus, and the light round it.
+    {
+        auto* question = mp::multiplayer_modal();
+        const auto lit = d.surface.rgb;
+        const auto focus = std::exchange(question->focus, mp::kNoControl);
+        d.frame();
+        expect(
+            focus == mp::panel_find(*question, "CHOICE1") && lit != d.surface.rgb,
+            "Yes is lit round its edge"
+        );
+        question->focus = focus;
+    }
+    d.pointer_click(392, 254);
+    expect(
+        mp::multiplayer_modal_kind() == mp::ModalKind::none &&
+            mp::slot_for_player_id(lobby, kGuest) >= 0,
+        "a press where 3.1c draws No answers it"
+    );
+    expect(pointer_is(mp::ScreenPointer::normal), "the arrow is back after Reject Join");
+
+    expect(mp::multiplayer_request_exit_confirm(), "the window is asked to close");
+    hear_from(kGuest);
+    d.frame();
+    d.frame();
+    d.snapshot("battleroom-exit");
+    expect(mp::multiplayer_modal_kind() == mp::ModalKind::exit_confirm, "the question opens");
+    expect(
+        same_round_box(d.surface.rgb, room, 184, 190, 400, 100),
+        "the room stays whole and bright round the question about leaving"
+    );
+    d.key(kKeyN);
+    expect(mp::multiplayer_modal_kind() == mp::ModalKind::none, "No closes it");
+
+    // A guest silent past the timeout, first over the room and then over
+    // Reject Join, whose rectangle alone it darkens.
+    const Art art = load_art(d.assets);
+    const auto darken = [&](
+                            std::vector<uint8_t> pixels, int32_t x, int32_t y, int32_t w, int32_t h
+                        ) {
+        oa::ui::frontend_renderer::Surface dark = d.surface;
+        dark.rgb = std::move(pixels);
+        renderer::shade_panel_below(dark, x, y, w, h, art.palette, art.screen.shade_table.data());
+        return dark.rgb;
+    };
+    expect(!art.screen.shade_table.empty(), "the shade table loads");
+    pointers.clear();
+    stepped_tick += 30 * 30 + 1;
+    d.frame();
+    d.frame();
+    d.snapshot("battleroom-silent");
+    const auto* dialog = mp::multiplayer_modal();
+    expect(
+        mp::multiplayer_modal_kind() == mp::ModalKind::timeout && dialog != nullptr,
+        "the silent guest's box opens"
+    );
+    if (dialog == nullptr)
+        return false;
+    const auto& root = dialog->controls[0];
+    expect(
+        same_round_box(
+            d.surface.rgb, darken(room, 0, 0, 640, 480), root.x, root.y, root.width, root.height
+        ),
+        "the room stays whole and goes dark round the silent guest's box"
+    );
+    expect(pointer_is(mp::ScreenPointer::hourglass), "the silent guest's box shows the hourglass");
+    const auto* line = mp::panel_control(*dialog, "TALK");
+    bool black = line != nullptr;
+    // The cursor stands at the left end of the empty line.
+    for (int32_t y = 0; black && y < line->height; ++y)
+        for (int32_t x = 8; x < line->width; ++x)
+            for (int32_t channel = 0; channel < 3; ++channel)
+                black = black && d.surface.rgb
+                                         [static_cast<std::size_t>(
+                                              (root.y + line->y + y) * 640 + root.x + line->x + x
+                                          ) * 3 +
+                                          static_cast<std::size_t>(channel)] == 0;
+    expect(black, "the line one types stands on black");
+    hear_from(kGuest);
+    d.frame();
+    expect(
+        mp::multiplayer_modal_kind() == mp::ModalKind::none &&
+            pointer_is(mp::ScreenPointer::normal),
+        "the box goes, and the arrow is back"
+    );
+    d.frame();
+    expect(d.surface.rgb == room, "and the room is as it was");
+    expect(d.click(row.c_str()), "the guest's row clicked before it falls silent");
+    d.frame();
+    const auto asked = d.surface.rgb;
+    stepped_tick += 30 * 30 + 1;
+    d.frame();
+    d.frame();
+    expect(
+        mp::multiplayer_modal_kind() == mp::ModalKind::timeout &&
+            same_round_box(
+                d.surface.rgb,
+                darken(asked, 120, 190, 400, 100),
+                root.x,
+                root.y,
+                root.width,
+                root.height
+            ),
+        "over Reject Join it darkens that box alone"
+    );
+    mp::multiplayer_bind_pointer(nullptr, nullptr);
+    return true;
+}
+
+/// Checks what the game list tells in the game's own message box: "Updating..."
+/// after Update, and why the host turned a guest away. Then the letters the
+/// name and password boxes take, as counted in 3.1c.
+///
+/// @param d the driver
+/// @return false when the game list cannot be opened
+bool check_game_list_boxes(Driver& d) {
+    namespace dialogs = oa::ui::frontend_dialogs;
+    const auto box_text = [] {
+        std::string words;
+        if (dialogs::dialog_kind() != dialogs::DialogKind::message_box)
+            return words;
+        for (const auto& gadget : dialogs::dialog_resources()->layout.gadgets)
+            if (const auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields))
+                words += label->text;
+        return words;
+    };
+    dialogs::reset_dialogs();
+    mp::multiplayer_reset();
+    if (!host_battleroom(d, "Refusal", "Host"))
+        return false;
+
+    // Reason 1: the host turned the guest away. Reason 2: it left by itself.
+    mp::local_player(mp::multiplayer_lobby()).reject_reason = 1;
+    d.go(mp::kScreenGameList);
+    expect(
+        box_text() == "You were rejected from the game" && mp::multiplayer_message().empty(),
+        "the game's own box tells a guest it was rejected"
+    );
+    dialogs::reset_dialogs();
+    mp::local_player(mp::multiplayer_lobby()).reject_reason = 2;
+    d.go(mp::kScreenGameList);
+    expect(dialogs::dialog_count() == 0, "a guest who left is told nothing");
+
+    static uint32_t held;
+    held = 5000;
+    const auto kept = mp::multiplayer_clock();
+    mp::multiplayer_bind_clock({&held, [](void* now) { return *static_cast<uint32_t*>(now); }});
+    std::vector<mp::ScreenPointer> pointers;
+    mp::multiplayer_bind_pointer(&pointers, [](void* shown, mp::ScreenPointer pointer) {
+        static_cast<std::vector<mp::ScreenPointer>*>(shown)->push_back(pointer);
+    });
+    expect(d.click("UPDATE"), "UPDATE clicked");
+    d.frame();
+    expect(
+        box_text() == "Updating..." && !pointers.empty() &&
+            pointers.back() == mp::ScreenPointer::hourglass,
+        "Update shows Updating... and the hourglass"
+    );
+    const auto listed = control("GAMENAME")->items.size();
+    mp::SessionEntry late{};
+    late.instance_guid[0] = 0x77;
+    std::snprintf(late.name, sizeof(late.name), "%-16.16s%-15.15s", "Late", "Seven Islands");
+    late.max_players = 10;
+    expect(mp::loopback_add_session(mp::multiplayer_loopback(), late), "a game answers late");
+    held += 99;
+    d.frame();
+    expect(
+        box_text() == "Updating..." && control("GAMENAME")->items.size() == listed,
+        "the box is seen before the search begins"
+    );
+    // The search takes 700 ms here, and the box stands for all of it.
+    static int32_t searches;
+    static bool covered;
+    static mp::LobbyNet stock;
+    searches = 0;
+    covered = false;
+    auto& net = mp::multiplayer_lobby().net;
+    stock = net;
+    net.enumerate = [](void* context, mp::SessionEntry* out, int32_t capacity) {
+        ++searches;
+        covered = dialogs::dialog_kind() == dialogs::DialogKind::message_box;
+        held += 700;
+        return stock.enumerate(context, out, capacity);
+    };
+    held += 1;
+    d.frame();
+    d.frame();
+    net = stock;
+    expect(searches == 1 && covered, "Update searches once, under the box");
+    expect(
+        dialogs::dialog_count() == 0 && !pointers.empty() &&
+            pointers.back() == mp::ScreenPointer::normal &&
+            control("GAMENAME")->items.size() == listed + 1,
+        "then the box goes, and the game that answered is listed"
+    );
+    expect(d.click("UPDATE"), "UPDATE clicked again");
+    d.go(mp::kScreenProviders);
+    expect(dialogs::dialog_count() == 0, "the box goes with the game list");
+    mp::multiplayer_bind_pointer(nullptr, nullptr);
+    mp::multiplayer_bind_clock(kept);
+
+    const auto typed = [&d](const char* box, char letter) {
+        auto& panel = mp::multiplayer_panel();
+        mp::panel_set_text(panel, box, "");
+        panel.focus = mp::panel_find(panel, box);
+        mp::multiplayer_type(&d.ctx, std::string(20, letter).c_str());
+        return mp::panel_text(panel, box).size();
+    };
+    d.go(mp::kScreenGameList);
+    mp::panel_set_active(mp::multiplayer_panel(), "PASSWORD", true);
+    expect(
+        typed("NICKNAME", 'i') == 10 && typed("PASSWORD", 'i') == 10,
+        "Your Name and the password take 10 letters on the game list"
+    );
+    d.go(mp::kScreenNewGame);
+    expect(typed("PASSWORD", 'i') == 10, "a new game's password takes 10 letters");
+    expect(
+        typed("NICKNAME", 'i') == 16 && typed("NICKNAME", 'w') == 9,
+        "Your Name on a new game takes 16 narrow letters, and 9 wide ones fill its box"
+    );
+    expect(typed("GAMENAME", 'i') == 16, "the game's name takes 16 letters");
+    return true;
 }
 
 /// Checks TIMEOUT.GUI over the host's battle room, on a clock the test steps.
@@ -4234,6 +4542,7 @@ void check_connection_keys(Driver& d) {
         expect(mp::loopback_add_session(listed, entry), "a game is listed for the keys");
     }
     d.key('u');
+    await_search(d);
     expect(tab_until_name(d, "GAMENAME"), "Tab returns to the game list");
     const auto* games = control("GAMENAME");
     expect(games != nullptr && games->items.size() >= 2, "two games are listed");
@@ -6075,6 +6384,29 @@ int main() {
         const std::string shown = lobby.maps.name(lobby.maps.context);
         d.frame();
         d.snapshot("viewmap");
+        // 3.1c gives the picture the focus, so the frame round it is lit.
+        {
+            expect(
+                modal->focus == mp::panel_find(*modal, "MAPPIC"), "View Map's picture has the focus"
+            );
+            const auto lit = d.surface.rgb;
+            const auto focus = std::exchange(modal->focus, mp::kNoControl);
+            d.frame();
+            const auto sum = [&](const std::vector<uint8_t>& pixels) {
+                int64_t total = 0;
+                for (int32_t x = 0; x < picture->width; ++x)
+                    for (int32_t channel = 0; channel < 3; ++channel)
+                        total += pixels
+                            [static_cast<std::size_t>(
+                                 (vy + picture->y - 2) * 640 + vx + picture->x + x
+                             ) * 3 +
+                             static_cast<std::size_t>(channel)];
+                return total;
+            };
+            expect(sum(lit) > sum(d.surface.rgb), "the frame over the map is brighter for it");
+            modal->focus = focus;
+            d.frame();
+        }
         expect(
             shows_preview(
                 d,
@@ -6357,6 +6689,8 @@ int main() {
         "the battle room still counted as showing once the match started"
     );
 
+    if (!check_room_round_boxes(d) || !check_game_list_boxes(d))
+        return 1;
     if (!check_player_timeout(d))
         return 1;
 
@@ -6391,6 +6725,7 @@ int main() {
         expect(mp::loopback_add_session(listed_sessions, entry), "a game is listed");
     }
     expect(d.click("UPDATE"), "UPDATE clicked");
+    await_search(d);
     {
         auto& game_panel = mp::multiplayer_panel();
         const auto* game_names = control("GAMENAME");

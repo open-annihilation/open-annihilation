@@ -95,6 +95,7 @@ enum class ConnectAction : uint8_t {
     provider,   // a provider was chosen
     providers,  // back to the provider list
     game_list,  // address accepted / back from a new game
+    update,     // UPDATE: the caller searches with game_list_update
     new_game,   // STARTNEW
     host,       // NEWMULTI accepted: create the session
     join,       // JOINGAME accepted

@@ -213,6 +213,10 @@ struct Ui {
     /// The line this machine's recorder answers .report with.
     std::string program_line;
     std::string message;
+    /// The "Updating..." box stands over the game list. The search for games
+    /// begins when the clock reaches updating_from_ms, and ends the box.
+    bool updating = false;
+    uint32_t updating_from_ms = 0;
     std::vector<MapInfo> maps;
     int32_t map = -1;
     bool maps_loaded = false;
@@ -343,6 +347,16 @@ void* g_layer_badge_context = nullptr;
 bool (*g_layer_draws_badges)(void*) = nullptr;
 void* g_pointer_context = nullptr;
 void (*g_show_pointer)(void*, ScreenPointer) = nullptr;
+// The pointer shown last; a screen being entered shows its own again.
+ScreenPointer g_pointer = ScreenPointer::normal;
+
+/// Shows a pointer, when it is not the one shown already.
+///
+/// @param pointer the pointer
+void show_pointer(ScreenPointer pointer) {
+    if (std::exchange(g_pointer, pointer) != pointer && g_show_pointer != nullptr)
+        g_show_pointer(g_pointer_context, pointer);
+}
 
 /// Tells whether the bound source lists a map by this exact name.
 ///
@@ -1243,6 +1257,9 @@ bool covers_screen(const Resources& res) noexcept {
     return root.width >= kCanvasWidth && root.height >= kCanvasHeight;
 }
 
+// The columns the battle's side strip takes at the left of the screen.
+constexpr int32_t kSideStripWidth = 128;
+
 // Places a stacked panel. One with its own picture is centred over the screen
 // below, except Save List, which 3.1c leaves at its authored place. One that
 // names no picture lays the common panel tiles in its
@@ -1279,12 +1296,24 @@ bool load_modal(
         if (kind == ModalKind::tcp)
             std::fill(image.rgb.begin(), image.rgb.end(), uint8_t{0});
         state.modal.plain_panel = true;
+        // The question about a player is centred on the screen, and the one
+        // about leaving on what the battle's side strip leaves of it.
+        if (kind == ModalKind::confirm || kind == ModalKind::exit_confirm) {
+            const int32_t strip = kind == ModalKind::exit_confirm ? kSideStripWidth : 0;
+            state.modal.offset_x = static_cast<int16_t>(strip + (kCanvasWidth - strip - width) / 2);
+            state.modal.offset_y = static_cast<int16_t>((kCanvasHeight - height) / 2);
+            // The light round the focused button is cut at the panel's own place.
+            panel.controls[0].x = state.modal.offset_x;
+            panel.controls[0].y = state.modal.offset_y;
+        }
         if (!paint_plain_panel(state.modal, image)) {
-            for (int32_t y = std::max(0, static_cast<int32_t>(root.y));
-                 y < root.y + height && y < static_cast<int32_t>(image.height);
+            const int32_t left = state.modal.offset_x;
+            const int32_t top = state.modal.offset_y;
+            for (int32_t y = std::max(0, top);
+                 y < top + height && y < static_cast<int32_t>(image.height);
                  ++y)
-                for (int32_t x = std::max(0, static_cast<int32_t>(root.x));
-                     x < root.x + width && x < static_cast<int32_t>(image.width);
+                for (int32_t x = std::max(0, left);
+                     x < left + width && x < static_cast<int32_t>(image.width);
                      ++x) {
                     auto* pixel = &image.rgb
                                        [(static_cast<std::size_t>(y) * image.width +
@@ -1295,6 +1324,7 @@ bool load_modal(
                 }
         }
         paint_plain_list_frames(state.modal, image);
+        show_pointer(ScreenPointer::hourglass);
         return true;
     }
     // Own art: the panel occupies the top-left root-sized corner of the
@@ -1325,12 +1355,22 @@ bool load_modal(
     return true;
 }
 
+/// Shows the pointer that goes with what is in front: the hourglass over a
+/// dialog that names no picture of its own and while the game list is being
+/// updated, the arrow over everything else.
+void show_front_pointer() {
+    const auto& state = ui();
+    const bool plain = state.modal_kind != ModalKind::none && state.modal.plain_panel;
+    show_pointer(plain || state.updating ? ScreenPointer::hourglass : ScreenPointer::normal);
+}
+
 /// Closes the dialog in front, and those behind it.
 void close_modal() {
     auto& state = ui();
     state.modal = Resources{};
     state.modal_kind = ModalKind::none;
     state.covered.clear();
+    show_front_pointer();
 }
 
 /// Puts the dialog in front behind the next one to open; nothing when none is open.
@@ -1347,11 +1387,14 @@ void uncover_modal() {
     auto& state = ui();
     state.modal = Resources{};
     state.modal_kind = ModalKind::none;
-    if (state.covered.empty())
+    if (state.covered.empty()) {
+        show_front_pointer();
         return;
+    }
     state.modal = std::move(state.covered.back().resources);
     state.modal_kind = state.covered.back().kind;
     state.covered.pop_back();
+    show_front_pointer();
 }
 
 /// Closes TIMEOUT.GUI or the exit confirmation, bringing back the dialog it covered, and has the
@@ -1537,8 +1580,8 @@ bool paint_plain_panel(const Resources& modal, Image& image) {
         image.width,
         image.height,
         *skin,
-        root.x,
-        root.y,
+        modal.offset_x,
+        modal.offset_y,
         root.width,
         root.height,
         image.palette.has_value() ? *image.palette : modal.screen.gui_palette
@@ -1564,10 +1607,21 @@ void paint_plain_list_frames(const Resources& modal, Image& image) {
     }
 }
 
+void fill(
+    renderer::Surface& surface,
+    int32_t x,
+    int32_t y,
+    int32_t width,
+    int32_t height,
+    uint8_t r,
+    uint8_t g,
+    uint8_t b
+);
+
 /// Draws the list-box frame around a plain dialog's text field.
 ///
 /// The frame sits under the letters and the cursor. A field marked as a
-/// solid field is left unframed.
+/// solid field is black without a frame, as TIMEOUT.GUI's line is.
 ///
 /// @param[in,out] surface the drawn screen
 /// @param res the dialog's resources
@@ -1575,14 +1629,19 @@ void paint_plain_list_frames(const Resources& modal, Image& image) {
 void paint_plain_text_box(
     renderer::Surface& surface, const Resources& res, const Control& control
 ) {
-    if (!res.plain_panel || (control.attributes & ui::gui_layout::attribute::horizontal) != 0)
+    if (!res.plain_panel)
         return;
+    const auto rect = drawn_rect(res, control);
+    if ((control.attributes & ui::gui_layout::attribute::horizontal) != 0) {
+        fill(surface, rect.x, rect.y, rect.width, rect.height, 0, 0, 0);
+        return;
+    }
     renderer::draw_field_frame(
         surface.rgb,
         surface.width,
         surface.height,
         res.screen.shared_sprites,
-        drawn_rect(res, control),
+        rect,
         screen_palette(res.screen)
     );
 }
@@ -3128,6 +3187,40 @@ void take_printable(
     }
 }
 
+/// Tells whether a text box is one of the name and password boxes of the
+/// game list and of a new game, which take no more letters than fit in them.
+///
+/// @param control a text box of the panel in front
+/// @return true for one of those boxes; false for a dialog's, such as Save List's
+bool takes_what_fits(const Control& control) noexcept {
+    const auto name = control_name(control);
+    if (ui().modal_kind != ModalKind::none)
+        return false;
+    return name == "GAMENAME" || name == "NICKNAME" || name == "PASSWORD";
+}
+
+/// Adds typed text to a box one character at a time, leaving out each that
+/// would come within 4 pixels of the box's width.
+///
+/// @param[in,out] value the box's text
+/// @param typed the typed text
+/// @param control the text box
+/// @param font the font the box is drawn in
+void take_fitting(
+    std::string& value,
+    std::string_view typed,
+    const Control& control,
+    const formats::fnt::Font& font
+) {
+    constexpr int32_t spare = 4;
+    for (std::size_t at = 0; at < typed.size(); ++at) {
+        std::string longer = value;
+        take_printable(longer, typed.substr(at, 1), text_box_limit(control));
+        if (renderer::measure_fnt_game_text(font, longer, false) <= control.width - spare)
+            value = std::move(longer);
+    }
+}
+
 /// Clears a named text box and types text into it, as a player does.
 ///
 /// @param[in,out] panel the screen's panel
@@ -3236,6 +3329,50 @@ void open_chosen_provider(ScreenContext* ctx) {
     }
 }
 
+/// How long "Updating..." stands before the search for games begins. The
+/// screen stands still during the search, so the box is drawn first.
+constexpr uint32_t kUpdatingMilliseconds = 100;
+
+/// Takes the "Updating..." box away, if it is open.
+void close_updating() {
+    auto& state = ui();
+    if (!std::exchange(state.updating, false))
+        return;
+    if (frontend_dialogs::dialog_kind() == frontend_dialogs::DialogKind::message_box)
+        frontend_dialogs::close_dialog();
+    show_front_pointer();
+}
+
+/// Puts "Updating..." over the game list, in the game's own box without a
+/// button, and has the search begin under it. Without that box the search is
+/// made at once.
+///
+/// @param ctx Screen context of the running frontend.
+void open_updating(ScreenContext* ctx) {
+    auto& state = ui();
+    constexpr int32_t width = 150;
+    if (!state.updating && !frontend_dialogs::open_message_box(ctx, "Updating...", width, 0, 1)) {
+        (void)game_list_update(state.lobby, state.connect, state.base.panel);
+        return;
+    }
+    state.updating = true;
+    state.updating_from_ms = elapsed_ms() + kUpdatingMilliseconds;
+    show_front_pointer();
+}
+
+/// Tells a player the host turned away why, in the game's own box. The plain
+/// notice stays when that box cannot open.
+///
+/// @param ctx Screen context of the running frontend.
+/// @param reason the player's reject reason, 0 for none
+void tell_rejected(ScreenContext* ctx, uint8_t reason) {
+    constexpr int32_t width = 320;
+    constexpr uint8_t left_by_itself = 2;
+    if (reason != 0 && reason != left_by_itself &&
+        frontend_dialogs::open_message_box(ctx, reject_reason_text(reason), width, 1, 1))
+        ui().message.clear();
+}
+
 /// Carries out what the game list asked for.
 ///
 /// @param ctx Screen context of the running frontend.
@@ -3248,6 +3385,8 @@ void apply_game_list_action(ScreenContext* ctx, ConnectAction action) {
         return_to_main_menu(ctx);
     else if (action == ConnectAction::leave_game)
         leave_game(true);
+    else if (action == ConnectAction::update)
+        open_updating(ctx);
     else if (action == ConnectAction::new_game)
         app::screen_request(ctx, kScreenNewGame);
     else if (
@@ -3419,9 +3558,10 @@ void dispatch(ScreenContext* ctx) {
         }
         break;
     }
-    case kScreenGameList:
+    case kScreenGameList: {
         apply_game_list_action(ctx, game_list_handle_event(lobby, connect, panel));
         break;
+    }
     case kScreenNewGame: {
         const auto action = new_game_handle_event(lobby, connect, panel);
         if (action == ConnectAction::game_list)
@@ -3468,6 +3608,7 @@ void begin(ScreenContext* ctx, ScreenPointer pointer = ScreenPointer::normal) {
     remember_screen(ui(), ctx);
     ui().showing = true;
     bind_boundaries();
+    g_pointer = pointer;
     if (g_show_pointer != nullptr)
         g_show_pointer(g_pointer_context, pointer);
     set_text_input(ctx, true);
@@ -3560,13 +3701,17 @@ void enter_game_list(ScreenContext* ctx, void*) {
         return;
     }
     oa::ui::gui_input::mark_label_shadows(state.base.source.gadgets);
+    // A room left with a line of its own keeps that line.
+    const std::string told = state.message;
+    if (left_because.empty())
+        tell_rejected(ctx, reason);
     connect_show_error_text(state.lobby, state.connect);
     if (g_direct.stage == DirectStage::game_list)
         continue_direct_game(state);
     else if (left_wide)
         fail_direct_game(left_because.c_str());
     else if (refused)
-        fail_direct_game(reject_reason_text(reason));
+        fail_direct_game(told.empty() ? reject_reason_text(reason) : told.c_str());
 }
 
 void enter_new_game(ScreenContext* ctx, void*) {
@@ -3628,6 +3773,7 @@ void enter_battleroom(ScreenContext* ctx, void*) {
 /// @param ctx Screen context of the running frontend.
 /// @param state Screen state (unused).
 void leave_screen(ScreenContext* ctx, void* /*state*/) {
+    close_updating();
     close_modal();
     set_text_input(ctx, false);
     release_pack_source();
@@ -4567,6 +4713,12 @@ void screen_tick(ScreenContext* ctx, void*) {
     }
     if (auto& res = front(); res.loaded)
         notify_slider(ctx, res, slider_hold_tick(res.panel, res.hold, ui_tick()));
+    if (state.updating) {
+        if (static_cast<int32_t>(elapsed_ms() - state.updating_from_ms) < 0)
+            return;
+        (void)game_list_update(state.lobby, state.connect, state.base.panel);
+        close_updating();
+    }
     if (state.screen == kScreenGameList && state.base.loaded &&
         state.modal_kind == ModalKind::none) {
         apply_game_list_action(ctx, game_list_tick(state.lobby, state.connect, state.base.panel));
@@ -4640,57 +4792,67 @@ renderer::Surface draw_dialog(Resources& res) {
     draw_pictures(surface, res);
     draw_sliders(surface, res);
     draw_focus(surface, res);
+    draw_text_boxes(surface, res);
     return surface;
 }
 
-/// Tells whether the dialog in front lies over the battle room, or over Unit
-/// Restrictions, with a picture of its own that leaves some of the screen
-/// below in sight, as Select Map's does.
+/// Tells whether a dialog darkens the panel it opens over, as 3.1c has every
+/// one do but its two questions.
 ///
-/// @param state the multiplayer screens
-/// @return true when the room shows round the dialog
-bool room_shows_round_dialog(const Ui& state) noexcept {
-    if (&front() == &state.base || state.screen != kScreenBattleroom || state.modal.plain_panel)
-        return false;
-    return !covers_screen(state.modal);
+/// @param kind the dialog
+/// @return true when the panel below is darkened
+bool darkens_below(ModalKind kind) noexcept {
+    return kind != ModalKind::confirm && kind != ModalKind::exit_confirm;
 }
 
-/// Puts the screen below, darkened, round the dialog in front of it: the
-/// battle room, or the dialog behind that fills the screen, as it was, its
-/// rows, words and buttons drawn, darkened as a panel that opens over another
-/// darkens it.
+/// Lays a dialog over the screen drawn so far, which stays as it was round
+/// it, its rows, words and buttons drawn. A dialog that darkens the panel
+/// below darkens that panel's rectangle alone.
 ///
-/// @param[in,out] surface the drawn dialog; every pixel outside it is replaced
-/// @param state the multiplayer screens
-void draw_room_round_dialog(renderer::Surface& surface, Ui& state) {
-    Resources* below = &state.base;
-    for (auto& behind : state.covered)
-        if (covers_screen(behind.resources))
-            below = &behind.resources;
-    auto room = below == &state.base ? draw_base(state) : draw_dialog(*below);
-    const auto& tables = below->screen;
-    renderer::shade_panel_below(
-        room,
-        0,
-        0,
-        static_cast<int>(room.width),
-        static_cast<int>(room.height),
-        screen_palette(tables),
-        tables.shade_table.empty() ? nullptr : tables.shade_table.data()
-    );
-    if (room.width != surface.width || room.height != surface.height ||
-        room.rgb.size() != surface.rgb.size())
+/// @param[in,out] screen the screen drawn so far
+/// @param below the panel directly below the dialog
+/// @param below_whole_screen true when that panel is the screen itself
+/// @param dialog the dialog
+/// @param kind which dialog it is
+void lay_dialog(
+    renderer::Surface& screen,
+    const Resources& below,
+    bool below_whole_screen,
+    Resources& dialog,
+    ModalKind kind
+) {
+    auto drawn = draw_dialog(dialog);
+    // The address box stands alone on black.
+    if (kind == ModalKind::tcp || covers_screen(dialog) || drawn.width != screen.width ||
+        drawn.height != screen.height || drawn.rgb.size() != screen.rgb.size()) {
+        screen = std::move(drawn);
         return;
-    const auto& root = state.modal.panel.controls[0];
-    const int32_t left = state.modal.offset_x;
-    const int32_t top = state.modal.offset_y;
-    std::size_t at = 0;
-    for (int32_t y = 0; y < static_cast<int32_t>(room.height); ++y)
-        for (int32_t x = 0; x < static_cast<int32_t>(room.width); ++x, at += 3) {
-            if (x >= left && x < left + root.width && y >= top && y < top + root.height)
-                continue;
-            std::copy_n(&room.rgb[at], 3, &surface.rgb[at]);
-        }
+    }
+    if (darkens_below(kind)) {
+        const auto& root = below.panel.controls[0];
+        const auto& tables = below.screen;
+        const bool whole = below_whole_screen || covers_screen(below);
+        renderer::shade_panel_below(
+            screen,
+            whole ? 0 : below.offset_x,
+            whole ? 0 : below.offset_y,
+            whole ? static_cast<int>(screen.width) : root.width,
+            whole ? static_cast<int>(screen.height) : root.height,
+            screen_palette(tables),
+            tables.shade_table.empty() ? nullptr : tables.shade_table.data()
+        );
+    }
+    const auto& root = dialog.panel.controls[0];
+    const int32_t left = std::max<int32_t>(dialog.offset_x, 0);
+    const int32_t top = std::max<int32_t>(dialog.offset_y, 0);
+    const int32_t right =
+        std::min<int32_t>(dialog.offset_x + root.width, static_cast<int32_t>(screen.width));
+    const int32_t bottom =
+        std::min<int32_t>(dialog.offset_y + root.height, static_cast<int32_t>(screen.height));
+    for (int32_t y = top; y < bottom && left < right; ++y) {
+        const auto at = (static_cast<std::size_t>(y) * screen.width + left) * 3U;
+        std::copy_n(&drawn.rgb[at], static_cast<std::size_t>(right - left) * 3U, &screen.rgb[at]);
+    }
 }
 
 void screen_draw(ScreenContext* ctx, void*) {
@@ -4698,19 +4860,15 @@ void screen_draw(ScreenContext* ctx, void*) {
     remember_screen(state, ctx);
     if (ctx->surface == nullptr || !state.base.loaded)
         return;
-    auto& res = front();
-    renderer::Surface surface;
-    if (&res == &state.base) {
-        surface = draw_base(state);
-    } else {
-        surface = draw_dialog(res);
-        if (room_shows_round_dialog(state))
-            draw_room_round_dialog(surface, state);
-        else if (!covers_screen(res))
-            // The screen below shows round a dialog, but not through one that covers it.
-            draw_text_boxes(surface, state.base);
-        draw_text_boxes(surface, res);
+    auto surface = draw_base(state);
+    const Resources* below = &state.base;
+    for (auto& behind : state.covered) {
+        lay_dialog(surface, *below, below == &state.base, behind.resources, behind.kind);
+        below = &behind.resources;
     }
+    auto& res = front();
+    if (&res != &state.base)
+        lay_dialog(surface, *below, below == &state.base, res, state.modal_kind);
     draw_message(surface, res);
     *ctx->surface = std::move(surface);
 }
@@ -5458,6 +5616,8 @@ void multiplayer_type(ScreenContext* ctx, const char* text) noexcept {
     if (takes_any_character(*control)) {
         drop_composition(value);
         take_game_text(value, text, limit);
+    } else if (takes_what_fits(*control)) {
+        take_fitting(value, text, *control, front().screen.font);
     } else {
         take_printable(value, text, limit, takes_names_only(*control));
     }
@@ -5546,6 +5706,7 @@ void multiplayer_reset() noexcept {
     state.restrict = RestrictPanel{};
     state.mapselect = MapSelect{};
     state.base = Resources{};
+    close_updating();
     close_modal();
     state.message.clear();
     state.answered_key = 0;

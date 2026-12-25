@@ -26,6 +26,7 @@
 #include "oa/core/game_state.h"
 #include "oa/app/netgame/extension_api.hpp"
 #include "oa/sim/match_runtime.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
 #include "oa/ui/frontend_multiplayer/panel.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
@@ -38,6 +39,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace oa::app {
@@ -453,6 +455,27 @@ bool repeat_due() {
     return g_check.stage_frames % kRepeatFrames == 1;
 }
 
+/// Returns what the multiplayer screens tell the player: their notice, or the
+/// lines of the game's message box over them.
+///
+/// @return the words, or nothing when neither shows
+std::string shown_notice() {
+    namespace dialogs = oa::ui::frontend_dialogs;
+    std::string words = mp::multiplayer_message();
+    const auto* box = dialogs::dialog_kind() == dialogs::DialogKind::message_box
+                          ? dialogs::dialog_resources()
+                          : nullptr;
+    if (box == nullptr)
+        return words;
+    for (const auto& gadget : box->layout.gadgets)
+        if (const auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields)) {
+            if (!words.empty())
+                words += ' ';
+            words += label->text;
+        }
+    return words;
+}
+
 /// Returns what the Boneyards status widget shows now.
 by_console::MainFrameProbe probe_widget() {
     by_console::MainFrameProbe probe{};
@@ -848,14 +871,13 @@ void tick_check(ScreenContext* ctx, void*) {
     }
     if (g_check.stage_frames > g_check.stage_limit) {
         const auto index = static_cast<std::size_t>(g_check.stage);
+        const std::string notice = shown_notice();
         finish(
             ctx,
             kStageExit[index],
             std::string("timed out in stage ") + kStageNames[index] + " on screen " +
                 std::to_string(ctx->screen) +
-                (mp::multiplayer_message().empty()
-                     ? std::string()
-                     : ", message \"" + mp::multiplayer_message() + "\"")
+                (notice.empty() ? std::string() : ", message \"" + notice + "\"")
         );
         return;
     }

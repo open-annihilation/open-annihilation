@@ -453,8 +453,12 @@ def check_late_join(native, root, late, relay, host_ip, guest_ip, shared=False):
                            {at: events for at, events in live_steps(True).items() if at < 120})
         host.until("host", lambda _: heard(host, "Kingdoms host listening"))
         late.press("Update")
+        pressed = time.monotonic()
         request(relay, [host_ip])
+        # The host answers at once, and the box that names the address is still there to read.
+        late.reach("searchmessage")
         late.reach("selectgame")
+        expect("the search box stands for half a second", time.monotonic() - pressed >= 0.5, True)
         expect("open room", value(late, "Host"), "host")
         address = relay.getsockname()[0]
         guest = participant(cleanup, native, root / "join", guest_ip, address, live_steps(False, ready=240))

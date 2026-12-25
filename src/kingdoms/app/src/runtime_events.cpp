@@ -14,6 +14,8 @@
 
 #include "oa/app/shell/graphics_packs.hpp"
 
+#include <algorithm>
+
 namespace oa::kingdoms::app {
 
 namespace runtime_calls {
@@ -608,6 +610,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             case Action::dismiss:
                 if (before == "searchmessage") {
                     runtime.searching.reset();
+                    runtime.search_box_until.reset();
                     runtime.lan.reset();
                     screens.discovered({});
                 }
@@ -1044,8 +1047,15 @@ bool receive_input(void* context) {
         auto& screens = *runtime.opponents;
         if (owner.discover) {
             const auto games = owner.discover(owner.context, address);
-            if (runtime.headless || !runtime.lan || !games.empty())
+            // A host nearby answers before a frame is drawn. The box that names the
+            // address stays long enough to be read.
+            constexpr uint32_t shown_ms = 500;
+            if (runtime.headless || !runtime.lan) {
                 screens.discovered(games);
+            } else {
+                runtime.search_box_until = runtime.now + shown_ms;
+                runtime.search_answered = !games.empty();
+            }
         } else {
             screens.key(menu_keys::escape);
             screens.refuse("Network discovery is unavailable.");
@@ -1057,10 +1067,29 @@ bool receive_input(void* context) {
     }
     if (!runtime.match && runtime.opponents) {
         const auto before = runtime.opponents->current();
-        if ((before == "searchmessage" || before == "selectgame") && runtime.lan &&
-            runtime.lan->poll_search()) {
-            runtime.opponents->discovered(runtime.lan->games());
-            changed = true;
+        if ((before == "searchmessage" || before == "selectgame") && runtime.lan) {
+            const bool answered = runtime.lan->poll_search();
+            const bool boxed = before == "searchmessage" && runtime.search_box_until;
+            runtime.search_answered = boxed && (runtime.search_answered || answered);
+            // A press or a key is for the list: the box gives way to it at once.
+            // Escape is for the box, which it cancels.
+            const bool held =
+                boxed && static_cast<int32_t>(runtime.now - *runtime.search_box_until) < 0 &&
+                std::ranges::all_of(
+                    events,
+                    [](const MenuEvent& event) {
+                        using Kind = MenuEvent::Kind;
+                        return event.kind == Kind::move || event.kind == Kind::release ||
+                               event.kind == Kind::key_up ||
+                               (event.kind == Kind::key && event.key == menu_keys::escape);
+                    }
+                );
+            if (boxed ? runtime.search_answered && !held : answered) {
+                runtime.search_box_until.reset();
+                runtime.search_answered = false;
+                runtime.opponents->discovered(runtime.lan->games());
+                changed = true;
+            }
         }
         changed = runtime.opponents->update() || changed;
         if (runtime.opponents->current() != before) {

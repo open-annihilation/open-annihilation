@@ -428,6 +428,10 @@ struct Runtime {
     ui::screens_multiplayer::Session session{};
     /// The address the connection screen is about to search; empty text means the local networks.
     std::optional<std::string> searching{};
+    /// When the box that names the searched address may close; unset while none is held open.
+    std::optional<uint32_t> search_box_until{};
+    /// A game answered, or the search ended, while that box was held open.
+    bool search_answered{};
     /// The address searched last. A guest who leaves a room finds its list searched again.
     std::optional<std::string> searched{};
     std::unique_ptr<ui::screens_options::Screen> options_dialog{};

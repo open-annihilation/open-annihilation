@@ -36,8 +36,8 @@ if(OA_SELF_CHECKS AND TARGET oa-game AND TARGET oa-boneyards-extension-launch)
   target_link_libraries(oa-boneyards-extension-launch-check
     PUBLIC oa-boneyards-extension-launch oa-ui-screen-registry
     PRIVATE oa-boneyards-console-private oa::app::headers oa-ui-frontend-renderer oa-ui-frontend-state
-      oa-sim-scenario oa-boneyards-client oa-ui-frontend-multiplayer oa-sim-match-runtime SDL3::SDL3
-      oa-options oa-platform-shims)
+      oa-sim-scenario oa-boneyards-client oa-ui-frontend-dialogs oa-ui-frontend-multiplayer oa-sim-match-runtime
+      SDL3::SDL3 oa-options oa-platform-shims)
 endif()
 
 if(BUILD_TESTING)

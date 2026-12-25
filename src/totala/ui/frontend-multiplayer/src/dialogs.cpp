@@ -546,6 +546,9 @@ void map_summary_update(Lobby& lobby, Panel& panel) noexcept {
 
 void viewmap_open(Lobby& lobby, Panel& panel) noexcept {
     map_summary_update(lobby, panel);
+    // The file names no default, so the picture, first from the top, has the
+    // focus and its frame is lit.
+    panel.focus = panel_find(panel, "MAPPIC");
 }
 
 bool viewmap_follow_host(Lobby& lobby, Panel& panel, std::string_view host_map) noexcept {

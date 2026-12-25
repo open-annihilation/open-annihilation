@@ -19,7 +19,8 @@ namespace oa::ui::frontend_multiplayer {
 
 namespace {
 
-constexpr std::size_t kNameEntryBytes = 0x10;   // GAMENAME/NICKNAME accept 16 characters
+constexpr std::size_t kNameEntryBytes = 0x10;   // NEWMULTI's GAMENAME/NICKNAME accept 16 characters
+constexpr std::size_t kShortEntryBytes = 10;    // SELGAME's NICKNAME and both PASSWORDs accept 10
 constexpr std::size_t kPasswordCopyBytes = 0xb; // copy bound: 10 characters and a terminator
 constexpr uint32_t kMaxSessionPlayers = 10;
 constexpr uint8_t kRejectLeaving = 2; // Player.reject_reason of a player who left by itself
@@ -487,8 +488,11 @@ bool game_list_open(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
     }
     state.host_waiting = false;
     state.host_not_found_exiting = false;
-    panel_set_text(panel, "PASSWORD", bounded(lobby_password(game), 10));
-    panel_set_text(panel, "NICKNAME", bounded(lobby_nickname(game), 10));
+    panel_set_text(panel, "PASSWORD", bounded(lobby_password(game), kShortEntryBytes));
+    panel_set_text(panel, "NICKNAME", bounded(lobby_nickname(game), kShortEntryBytes));
+    for (const char* name : {"PASSWORD", "NICKNAME"})
+        if (auto* entry = panel_control(panel, name))
+            entry->value = static_cast<int16_t>(kShortEntryBytes);
     panel_set_grayed(panel, "JOIN", true);
     panel_set_grayed(panel, "WATCH", true);
     if (!state.update_requested && !game_list_update(lobby, state, panel)) {
@@ -706,9 +710,8 @@ ConnectAction game_list_handle_event(Lobby& lobby, ConnectState& state, Panel& p
     if (panel_selected_is(panel, "UPDATE")) {
         copy_field(local_password_field(lobby), kPasswordCopyBytes, panel_text(panel, "PASSWORD"));
         play(lobby, "Multi");
-        (void)game_list_update(lobby, state, panel);
         panel.selected = kNoControl;
-        return ConnectAction::none;
+        return ConnectAction::update;
     }
     if (panel_selected_is(panel, "PREVMENU")) {
         panel.selected = kNoControl;
@@ -774,6 +777,8 @@ void new_game_open(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
     panel_set_text(panel, "NICKNAME", bounded(lobby_nickname(game), kNameEntryBytes));
     if (auto* entry = panel_control(panel, "NICKNAME"))
         entry->value = static_cast<int16_t>(kNameEntryBytes);
+    if (auto* entry = panel_control(panel, "PASSWORD"))
+        entry->value = static_cast<int16_t>(kShortEntryBytes);
     panel.focus = panel_find(panel, "GAMENAME");
     // A launched game goes on to host without waiting for OK.
     if (lobby_launch_active(lobby)) {
@@ -784,7 +789,7 @@ void new_game_open(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
     const char* password = local_password_field(lobby);
     if (password[0] == '\0')
         password = lobby_password(game);
-    panel_set_text(panel, "PASSWORD", bounded(password, 10));
+    panel_set_text(panel, "PASSWORD", bounded(password, kShortEntryBytes));
 }
 
 ConnectAction new_game_handle_event(Lobby& lobby, ConnectState&, Panel& panel) noexcept {
