@@ -805,10 +805,12 @@ void setup_copy(const fs::path& root) {
         const auto kept = players::files_of({target / "Saves", {}}, "Sam", "mission.sav");
         OA_CHECK(kept.size() == 1 && text_of(kept.front()) == "my own");
     }
+    // The result names the files in place. Where a disk ignores case, either spelling does.
     OA_CHECK(copied.size() == 3);
+    std::error_code missing;
     for (const auto* path : {"SavedGames/Rex/highwater.tak", "Saves/Sam/highwater.tak"})
         OA_CHECK(std::count_if(copied.begin(), copied.end(), [&](const auto& file) {
-                     return file.path == path;
+                     return fs::equivalent(staged / file.path, staged / path, missing);
                  }) == 1);
 }
 
