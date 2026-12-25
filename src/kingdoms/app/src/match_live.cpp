@@ -170,6 +170,10 @@ std::span<const formats::gui::Widget> battle_panels(const LiveBattle& battle, bo
     }
     if (state.aims)
         return {&state.aims->root, 1};
+    if (state.unit_info && (!over || state.unit_info->over_menu)) {
+        over = true;
+        return {&state.unit_info->root(), 1};
+    }
     if (over && state.network_box())
         return {&state.network_box()->root(), 1};
     if (over)
@@ -185,8 +189,8 @@ BattleTouch battle_touch_at(const LiveBattle& battle, int32_t x, int32_t y) {
     constexpr uint8_t placement = 14;
     found.placing = state.game.order_mode == placement;
     const auto& field = battle_screen_area(state);
-    found.on_panel = state.network_box() != nullptr || x < field.x1 || x > field.x2 ||
-                     y < field.y1 || y > field.y2;
+    found.on_panel = state.network_box() != nullptr || state.unit_info != nullptr || x < field.x1 ||
+                     x > field.x2 || y < field.y1 || y > field.y2;
     const auto holds = [&](const formats::gui::Widget& widget) {
         return x >= widget.x && x < widget.x + widget.width && y >= widget.y &&
                y < widget.y + widget.height;

@@ -506,10 +506,10 @@ BATTLE_BODIES = (
     "SelectUnitsOnScreenSelectedType", "TrackUnit", "TrackUnitReverse", "MapBookmarkStore",
     "MapBookmarkRetrieve", "MoveToLastReport", "MoveToNextUnit", "ToggleDamageBars",
     "F2Menu", "DiplomacyMenu", "Briefing", "NetScorecard", "ClearChat", "IncreaseSpeed",
-    "DecreaseSpeed", "FullScreenRadar",
+    "DecreaseSpeed", "FullScreenRadar", "UnitInfo",
 )
 BATTLE_EMPTY = (
-    "UnitInfo", "SaveGame", "LoadGame", "Facing", "FacingQueue",
+    "SaveGame", "LoadGame", "Facing", "FacingQueue",
     "DebugToggleMovie",
 )
 

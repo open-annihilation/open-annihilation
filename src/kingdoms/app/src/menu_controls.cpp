@@ -1421,6 +1421,15 @@ draw_panel(oa::AssetStore& store, const gui::Widget& root, Frame& frame, Picture
     return {};
 }
 
+bool has_sequence(
+    oa::AssetStore& store, PictureCache& cache, std::string_view file, std::string_view sequence
+) {
+    gui::Frame named;
+    named.gaf.text = std::string(file);
+    named.sequence.text = std::string(sequence);
+    return picture_sequence(store, *cache.parts, named) != nullptr;
+}
+
 int32_t cursor_number(oa::AssetStore& store, PictureCache& cache, std::string_view sequence) {
     const auto* file =
         picture_file(store, *cache.parts, std::string(kPictureFolder) + std::string(cursor_file));

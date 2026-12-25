@@ -842,7 +842,7 @@ bool MatchCamera::take(const MenuEvent& event) {
         state_.battle_keys.release();
     }
     focused_ = event.focused;
-    const bool field = !state_.network_box() && !state_.battle_map->expanded &&
+    const bool field = !state_.network_box() && !state_.unit_info && !state_.battle_map->expanded &&
                        event.x >= screen_.x1 && event.x <= screen_.x2 && event.y >= screen_.y1 &&
                        event.y <= screen_.y2 &&
                        !on_battle_radar(nullptr, *state_.battle_map, event.x, event.y);

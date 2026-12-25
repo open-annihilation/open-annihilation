@@ -209,12 +209,16 @@ BattleBox front_battle_box(const Setup& state) {
         return BattleBox::question;
     if (console_line_open(state))
         return BattleBox::typed_line;
+    if (state.unit_info && state.unit_info->over_menu)
+        return BattleBox::unit_info;
     if (state.pause_menu)
         return BattleBox::menu;
     if (state.room && state.room->reject_dialog_open())
         return BattleBox::late_player;
     if (state.diplomacy)
         return BattleBox::diplomacy;
+    if (state.unit_info)
+        return BattleBox::unit_info;
     return state.aims ? BattleBox::aims : BattleBox::none;
 }
 
@@ -686,6 +690,14 @@ std::string draw_battle_panels(
         if (auto problem = draw_paused(); !problem.empty())
             return problem;
     }
+    const auto draw_info = [&](bool over_menu) -> std::string {
+        if (!setup.unit_info || setup.unit_info->over_menu != over_menu)
+            return {};
+        dim_under(BattleBox::unit_info);
+        return setup.unit_info->draw(store, frame, cache);
+    };
+    if (auto problem = draw_info(false); !problem.empty())
+        return problem;
     if (setup.diplomacy && !setup.pause_menu) {
         const auto dim = [&] { dim_under(BattleBox::diplomacy); };
         if (auto problem = setup.diplomacy->draw(store, frame, cache, dim); !problem.empty())
@@ -734,6 +746,8 @@ std::string draw_battle_panels(
                 return problem;
         }
     }
+    if (auto problem = draw_info(true); !problem.empty())
+        return problem;
     dim_under(BattleBox::typed_line);
     if (auto problem = draw_open_console(setup, store); !problem.empty())
         return problem;

@@ -4,6 +4,7 @@
 // Installed options and control navigation.
 #include "oa/kingdoms/ui/screens_options.hpp"
 #include "oa/kingdoms/data/languages.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/ingame_menus/settings_rows.hpp"
 #include "control_pool.hpp"
 #include "defaults.hpp"
@@ -14,10 +15,13 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <initializer_list>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -4982,6 +4986,62 @@ void information_help(AssetStore& store) {
     OA_CHECK(label(s, "HelpText") == list.help.text.text);
 }
 
+/// Checks the first line a list shows after each of some keys.
+void walk_list(
+    Screen& s, const char* column_name, std::initializer_list<std::pair<int32_t, const char*>> steps
+) {
+    for (const auto& [code, first] : steps) {
+        s.key(code);
+        OA_CHECK(label(s, column_name) == first);
+    }
+}
+
+/// The keys of the two information pages. The first lines are those the original
+/// Kingdoms shows after the same keys, with the installed key list on the page.
+void list_keys(AssetStore& store) {
+    constexpr auto keys = oa::kingdoms::ui::gui::toolkit_rules::keys();
+    std::array<opt::Row, 12> rows;
+    for (size_t i = 0; i < rows.size(); ++i)
+        rows[i] = {std::to_string(i), "value " + std::to_string(i)};
+    const auto opened = [&] {
+        auto screen = std::make_unique<Screen>(store, rows);
+        click(*screen, "KeyBindings", Kind::radio_button);
+        OA_CHECK(label(*screen, "Key") == "Tab");
+        return screen;
+    };
+    {
+        // The selection starts on the first line, and the list follows it out of sight.
+        auto s = opened();
+        for (int i = 0; i < 5; ++i)
+            walk_list(*s, "Key", {{keys.down, "Tab"}});
+        walk_list(*s, "Key", {{keys.down, "!"}, {keys.up, "!"}, {keys.end, "Ctrl-Y"}});
+        OA_CHECK(column(*s, "Key").back() == "Ctrl-Shift-D");
+        walk_list(*s, "Key", {{keys.page_up, "Ctrl-X"}});
+        walk_list(*s, "Key", {{keys.home, "Tab"}, {keys.page_down, "0"}, {keys.home, "Tab"}});
+        // Left and Right are no keys of the list, and do not move its slider either.
+        walk_list(*s, "Key", {{keys.left, "Tab"}, {keys.right, "Tab"}});
+        s->arrow(false);
+        s->arrow(true);
+        OA_CHECK(label(*s, "Key") == "Tab");
+        // A press on a line selects nothing.
+        click(*s, "KeyMapList", Kind::list_box);
+        walk_list(*s, "Key", {{keys.down, "Tab"}, {keys.page_down, "1"}});
+    }
+    {
+        // The arrow scrolls the lines alone: the next keys go on from the selection.
+        auto s = opened();
+        click(*s, "decbutton", Kind::scroll_button);
+        OA_CHECK(label(*s, "Key") == "!");
+        walk_list(*s, "Key", {{keys.down, "!"}, {keys.up, "Tab"}});
+        s->arrow(true);
+        s->arrow(false);
+        OA_CHECK(label(*s, "Key") == "Tab");
+        walk_list(*s, "Key", {{keys.page_down, "0"}, {keys.home, "Tab"}});
+        click(*s, "GameSettings", Kind::radio_button);
+        walk_list(*s, "Attribute", {{keys.down, "0"}, {keys.end, "6"}, {keys.home, "0"}});
+    }
+}
+
 /// Moves over every part of a screen and checks that its help line never shows the names of
 /// the keys, which the installed layouts keep as the help text of a screen itself.
 /// @return how many different words the line showed
@@ -5152,6 +5212,7 @@ void binding_route(AssetStore& store) {
     {
         AssetStore fixture(root);
         lists(fixture, true);
+        list_keys(fixture);
         Screen german(fixture, std::span<const opt::Row>{}, "German");
         OA_CHECK(column(german, "Setting").empty());
         OA_CHECK(slider(german, "slider").state == 0);

@@ -1951,6 +1951,29 @@ struct Screen::Impl {
         return help;
     }
 
+    /// Moves the selection of an information page's list, and the shown rows with it.
+    /// The rows never show the selection.
+    /// @return whether the page has such a list and the key is one of its own
+    bool list_key(int32_t code) {
+        constexpr auto keys = rules::keys();
+        if (question || keys_host || !list_slider ||
+            (code != keys.up && code != keys.down && code != keys.page_up &&
+             code != keys.page_down && code != keys.home && code != keys.end))
+            return false;
+        gui::ListSelectHooks hooks{};
+        hooks.context = this;
+        hooks.layout_slider = [](void* c, KingdomsListBox& list) {
+            ops::list_layout(&list, owner(c).access());
+        };
+        hooks.notice_selection = [](void*, KingdomsListBox&) {};
+        hooks.choose = [](void* c, KingdomsListBox& list, int32_t index) {
+            ops::list_box_select(&list, index, owner(c).access());
+        };
+        const gui::WindowMessage press{gui::window_codes().key_down, code};
+        auto& list = pool.get<KingdomsListBox>(win(list_slider).parent);
+        return gui::list_box_on_key(list, &press, hooks, desk);
+    }
+
     /// Presses and releases a button for a key, with the sounds of a click.
     void click(Ref id) {
         auto& w = win(id);
@@ -2164,7 +2187,9 @@ bool Screen::pulse() {
 }
 
 void Screen::arrow(bool increase) {
-    if (impl_->question || !impl_->focused_slider)
+    // The keys of an information page move its list, not the list's slider.
+    const bool list = impl_->list_slider && !impl_->keys_host;
+    if (impl_->question || list || !impl_->focused_slider)
         return;
     constexpr auto keys = rules::keys();
     const auto code = gui::window_codes().key_down;
@@ -2194,6 +2219,8 @@ void Screen::key(int32_t code, bool shift, bool control, bool alt) {
             s.dismiss(box);
         return;
     }
+    if (s.list_key(code))
+        return;
     if (s.keys_host && s.page_name == "keybindings") {
         constexpr auto keys = rules::keys();
         if (code == keys.enter)

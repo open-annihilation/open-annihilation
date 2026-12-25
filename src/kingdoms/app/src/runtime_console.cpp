@@ -333,6 +333,101 @@ PlayerInfoSource player_info_source(Setup& state) {
 
 namespace match_calls {
 
+void open_unit_info(Setup& state) {
+    if (!state.battle_controls || !state.software)
+        return;
+
+    // The routine reads the battle's desktop first and the box after it, each through
+    // the services of its own windows.
+    struct Opening {
+        Setup& state;
+        MenuInput& desktop;
+        ui::hud::InfoHooks hooks{};
+
+        static Opening& from(void* context) { return *static_cast<Opening*>(context); }
+
+        void read_through(const ui::gui::DesktopRecords& windows) {
+            hooks.card.store = windows.store;
+            hooks.card.toolkit = windows.hooks;
+            hooks.desktop = windows.desktop;
+        }
+    } opening{state, state.build_buttons ? *state.build_buttons : *state.battle_controls};
+
+    opening.read_through(opening.desktop.records());
+    auto& hooks = opening.hooks;
+    hooks.context = hooks.card.context = &opening;
+    hooks.get_lock = [](void*) -> oa_ref32 { return 0; };
+    hooks.acquire = [](void*, oa_ref32) -> oa_ref32 { return 0; };
+    hooks.release = [](void*, oa_ref32) {};
+    hooks.cursor = [](void* context, oa_ref32, int32_t& x, int32_t& y) {
+        const auto& game = Opening::from(context).state.game;
+        x = game.mouse_x;
+        y = game.mouse_y;
+    };
+    hooks.find = [](void* context, const char* name, const char* kind) -> KingdomsWindow* {
+        auto& open = Opening::from(context);
+        if (name == std::string_view("InGameDesktop"))
+            return const_cast<KingdomsWindow*>(open.desktop.battle_panel(name, kind));
+        auto& box = open.state.unit_info;
+        if (!box) {
+            const auto& frame = open.state.software->frame;
+            box = std::make_unique<UnitInfoBox>(
+                *open.state.catalogue.files,
+                frame.width(),
+                frame.height(),
+                open.state.sound_device,
+                screen_sounds(open.state)
+            );
+            box->over_menu = open.state.pause_menu != nullptr;
+        }
+        open.read_through(box->records());
+        return &box->dialog().base.help.window;
+    };
+    hooks.type_id = [](void* context, oa_ref32 name) -> uint16_t {
+        auto& open = Opening::from(context);
+        const auto& store = open.hooks.card.store;
+        return name ? mission_type(&open.state, store.name_text(store.context, name)) : uint16_t{};
+    };
+    hooks.hover = [](void* context) -> const KingdomsUnit* {
+        auto& active = Opening::from(context).state;
+        return ui::hud::hovered_unit({active.game, active.slots});
+    };
+    hooks.sight = [](void* context, const KingdomsPlayer& viewer, const KingdomsUnit& unit) {
+        return unit_in_sight(&Opening::from(context).state, viewer, unit);
+    };
+    hooks.card.type = [](void* context, uint16_t type) -> const KingdomsUnitDef* {
+        return &Opening::from(context).state.definitions.at(type);
+    };
+    hooks.card.lookup = [](void* context, const char* key) {
+        return data::languages::translate(&Opening::from(context).state.battle_labels, key);
+    };
+    hooks.card.caption = [](
+                             void* context, KingdomsWindow& control, const char* text, int32_t style
+                         ) { Opening::from(context).state.unit_info->write(control, text, style); };
+    hooks.probe = [](void* context, KingdomsGafFile&, const char* unit) {
+        auto& active = Opening::from(context).state;
+        return has_sequence(active.artwork, active.panel_pictures, "buildbuttons.gaf", unit);
+    };
+    hooks.image = [](void* context,
+                     KingdomsWindow& control,
+                     const char* file,
+                     const char* sequence,
+                     int32_t frame,
+                     int32_t mode) {
+        Opening::from(context).state.unit_info->show_picture(control, file, sequence, frame, mode);
+    };
+    // A battle runs thirty ticks a second.
+    hooks.scale = [](void*) -> int32_t { return 30; };
+
+    ui::hud::ui_hud_open_unit_info(state.game, hooks);
+    if (!state.unit_info)
+        return;
+    state.unit_info->apply();
+    *state.report << "Unit info at ";
+    state.unit_info->describe(*state.report);
+    *state.report << " at tick " << state.game.sim_tick << ".\n";
+}
+
 void open_diplomacy(Setup& state) {
     constexpr int32_t network = 3;
     if (state.hooks.session_kind(&state, state.game.mission) != network || state.network_box())
@@ -1215,6 +1310,11 @@ void bind_battle_commands(Setup& setup) {
             *active.report << "Scorecard "
                            << ((active.game.link_flags & scorecard_shown) ? "on" : "off")
                            << " at tick " << active.game.sim_tick << ".\n";
+        }
+    );
+    bind_command(
+        setup, "UnitInfo", [](console::CommandContext& command, const console::CommandLine&) {
+            open_unit_info(match(command.hooks.context));
         }
     );
     bind_command(

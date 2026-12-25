@@ -49,7 +49,7 @@ target_link_libraries(oa-kingdoms-app PRIVATE oa-app-shell-frame-stats-text oa-u
   oa-ui-decoded)
 target_sources(oa-kingdoms-app PRIVATE src/game_sound.cpp src/menu_panels.cpp src/lan.cpp src/campaign.cpp src/campaign_restore.cpp src/campaign_save.cpp src/cinema.cpp src/loading.cpp src/terrain.cpp src/match_terrain.cpp
   src/saved_units.cpp src/gauge_images.cpp src/seat_picture.cpp src/match_types.cpp src/match_motion.cpp src/match_trace.cpp
-  src/leader_board.cpp src/widget_desk.cpp src/battle_message.cpp src/network_box.cpp src/diplomacy.cpp src/control_box.cpp src/match_display.cpp src/match_picture.cpp src/match_turned.cpp src/renderer_ladder.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
+  src/leader_board.cpp src/widget_desk.cpp src/battle_message.cpp src/network_box.cpp src/diplomacy.cpp src/control_box.cpp src/unit_info_box.cpp src/match_display.cpp src/match_picture.cpp src/match_turned.cpp src/renderer_ladder.cpp src/match_walk.cpp src/match_keys.cpp src/map_features.cpp src/match_shroud.cpp src/match_radar.cpp)
 target_sources(oa-kingdoms-app PRIVATE src/match_end.cpp
   src/brain_order.cpp src/brain_play.cpp src/pad_menus.cpp)
 add_library(oa::kingdoms::app ALIAS oa-kingdoms-app)
@@ -1879,6 +1879,13 @@ Ticks run: 3000 of 3000.
     oa_add_kingdoms_native_check(native-kingdoms-skirmish-order-marks ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_order_marks.py"
       $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    # The figures of a unit type, for a monarch of every side.
+    oa_add_kingdoms_native_check(native-kingdoms-skirmish-unit-info ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_unit_info.py"
+      $<TARGET_FILE:oa-game> --game kingdoms --headless-check --skip-intro --mute --seed 7)
+    if(TEST native-kingdoms-skirmish-unit-info)
+      set_tests_properties(native-kingdoms-skirmish-unit-info PROPERTIES TIMEOUT 600 PROCESSORS 3)
+    endif()
     # Buildings queued with Shift held: each part plays its battle to the end of the queue.
     foreach(part IN ITEMS one three cancelled dies saved)
       oa_add_kingdoms_native_check(native-kingdoms-skirmish-queued-${part} ${Python3_EXECUTABLE}

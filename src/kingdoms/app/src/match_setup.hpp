@@ -48,6 +48,7 @@
 #include "seat_picture.hpp"
 #include "skirmish.hpp"
 #include "terrain.hpp"
+#include "unit_info_box.hpp"
 
 #include "oa/app/shell/script_save.hpp"
 #include "oa/base/bytes.hpp"
@@ -1249,6 +1250,9 @@ struct Setup {
     [[nodiscard]] NetworkBox* network_box() const {
         return diplomacy ? static_cast<NetworkBox*>(diplomacy.get()) : control.get();
     }
+
+    /// The figures of one unit type, while their box is open.
+    std::unique_ptr<UnitInfoBox> unit_info{};
 
     /// The console's chat recipients, which the diplomacy dialog shows and sets.
     ui::console::ConsoleDialog console{};
@@ -2723,6 +2727,12 @@ void report_sight(Setup& state, std::ostream& out);
 /// It has the keyboard, and the unit card is empty under it.
 [[nodiscard]] bool dialog_open(const Setup& state);
 
+/// Opens the box of the unit type under the pointer, or shows that type in the open
+/// one: a build button's type, else that of the last unit the pointer was over, while
+/// it is in sight. Nothing opens over open ground or the map.
+/// @param[in,out] state the match
+void open_unit_info(Setup& state);
+
 /// Opens the diplomacy dialog in a network battle; any other battle has none.
 /// @param[in,out] state the match; nothing changes while a network box is open
 void open_diplomacy(Setup& state);
@@ -3434,7 +3444,16 @@ struct BattleGesture {
 [[nodiscard]] bool console_line_open(const Setup& state);
 
 /// A box over the battle that dims what is beneath it, from back to front.
-enum class BattleBox : uint8_t { none, aims, diplomacy, late_player, menu, typed_line, question };
+enum class BattleBox : uint8_t {
+    none,
+    aims,
+    unit_info,
+    diplomacy,
+    late_player,
+    menu,
+    typed_line,
+    question
+};
 
 /// Returns the box in front of the others, the only one of them that dims.
 /// @param state the match

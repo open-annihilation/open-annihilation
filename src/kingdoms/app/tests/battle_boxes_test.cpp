@@ -551,6 +551,49 @@ void boxes_stand_in_the_middle_of_the_battlefield() {
     }
 }
 
+/// The keys pressed over Game Information move the choice in its list, and the lines
+/// follow it as they do in the original. The page has six lines.
+void keys_move_the_list_of_game_information() {
+    SizedPlay play(640, 480);
+    OA_CHECK(play.start_as());
+    play.steps(2);
+    play.key(menu_keys::f2);
+    play.let_go(menu_keys::f2);
+    OA_CHECK(play.run.options_dialog != nullptr);
+    std::array<ui::screens_options::Row, 12> rows;
+    for (size_t i = 0; i < rows.size(); ++i)
+        rows[i] = {std::to_string(i), "value"};
+    play.run.options_dialog = std::make_unique<ui::screens_options::Screen>(*play.run.store, rows);
+    const auto first_line = [&]() -> std::string {
+        for (const auto& child : play.run.options_dialog->drawing().children)
+            if (child.name.text == "Attribute")
+                return child.texts.at(static_cast<size_t>(child.state)).text.text;
+        return {};
+    };
+
+    struct Press {
+        int32_t key;
+        const char* first;
+    };
+
+    constexpr std::array presses{
+        Press{menu_keys::down, "0"},
+        Press{menu_keys::end, "6"},
+        Press{menu_keys::up, "6"},
+        Press{menu_keys::home, "0"},
+        Press{menu_keys::page_down, "6"},
+        Press{menu_keys::page_up, "0"},
+        Press{menu_keys::right, "0"},
+        Press{menu_keys::left, "0"},
+    };
+    OA_CHECK(first_line() == "0");
+    for (const auto& [key, first] : presses) {
+        play.key(key);
+        play.let_go(key);
+        OA_CHECK(first_line() == first);
+    }
+}
+
 /// Escape closes each box of a chapter, and the chapter is played on. The box
 /// that asks before the game ends goes back to the menu it was asked from.
 void escape_in_a_chapters_boxes_keeps_the_chapter() {
@@ -736,6 +779,7 @@ int main() {
     card_and_presses_follow_the_bar();
     menu_opens_after_every_box();
     boxes_stand_in_the_middle_of_the_battlefield();
+    keys_move_the_list_of_game_information();
     escape_in_a_chapters_boxes_keeps_the_chapter();
     boxes_dim_the_room_and_its_buttons();
     return oa::test::check_exit_status();

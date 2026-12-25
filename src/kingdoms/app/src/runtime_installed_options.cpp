@@ -268,6 +268,8 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
         screen.press(x, y);
     else if (event.kind == MenuEvent::Kind::release)
         screen.release(x, y);
+    else if (key && runtime.information)
+        screen.key(setup_key(event.key));
     else if (key && (event.key == menu_keys::right || event.key == menu_keys::up))
         screen.arrow(true);
     else if (key && (event.key == menu_keys::left || event.key == menu_keys::down))

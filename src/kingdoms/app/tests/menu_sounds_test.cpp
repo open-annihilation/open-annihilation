@@ -405,6 +405,39 @@ void the_box_of_saved_games() {
     OA_CHECK(!play.run.chooser);
 }
 
+/// The box of a unit type's figures is heard at its button alone.
+void the_unit_info_box() {
+    Heard play;
+    if (!play.begin_battle())
+        return;
+    play.steps(20);
+    auto& match = play.match();
+    const auto& player = match.game.players[match.game.local_seat];
+    auto slot = player.units_begin;
+    while (slot <= player.units_end && !match.slots.at(slot).type_index)
+        ++slot;
+    OA_CHECK(slot <= player.units_end);
+    if (slot > player.units_end)
+        return;
+    for (const int32_t key : {0, menu_keys::enter, menu_keys::escape}) {
+        play.waves.requests.clear();
+        match.game.hover_unit = slot;
+        oa::kingdoms::ui::console::console_exec_key_commands(match.commands.state, "UnitInfo");
+        play.expect("opening the box", silence);
+        bool over{};
+        const auto panels = battle_panels(*play.run.battle, over);
+        OA_CHECK(over && panels.size() == 1);
+        if (!over || panels.size() != 1)
+            return;
+        if (key)
+            play.press_key(key, silence);
+        else
+            play.press_on({panels.front()}, "Ok", ok);
+        (void)battle_panels(*play.run.battle, over);
+        OA_CHECK(!over);
+    }
+}
+
 /// The boxes of a network battle are heard at their buttons.
 void the_network_boxes() {
     Heard play;
@@ -515,6 +548,7 @@ int main() {
     the_room_and_its_box_of_maps();
     keys_in_the_battle_boxes();
     the_box_of_saved_games();
+    the_unit_info_box();
     the_network_boxes();
     return oa::test::check_exit_status();
 }

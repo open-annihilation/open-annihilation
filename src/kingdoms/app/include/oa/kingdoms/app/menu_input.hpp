@@ -318,6 +318,9 @@ class MenuInput {
     /// @return window in the layout store, or null when absent
     const KingdomsWindow* battle_panel(const char* name, const char* kind) const;
 
+    /// The services that read this menu's windows, for a routine that is given one of them.
+    [[nodiscard]] ui::gui::DesktopRecords records() const;
+
     /// Centers the installed result window in the play area.
     /// @param[in,out] desktop battle desktop with its result child
     /// @param frame full display including the side and bottom bars

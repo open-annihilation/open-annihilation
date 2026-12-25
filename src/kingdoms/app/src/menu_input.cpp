@@ -2195,6 +2195,10 @@ const KingdomsWindow* MenuInput::battle_panel(const char* name, const char* kind
     return gui::window_named(r.desk(), r.record<KingdomsWindow>(r.panel), name, kind);
 }
 
+gui::DesktopRecords MenuInput::records() const {
+    return records_->desk();
+}
+
 void MenuInput::align_battle(formats::gui::Widget& root) {
     namespace hud = ui::hud;
     auto& r = *records_;

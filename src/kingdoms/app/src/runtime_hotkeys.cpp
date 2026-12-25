@@ -44,7 +44,8 @@ oa::ui::engine_settings::EscapeState escape_state(Setup& state) {
     visit_selected(state, [&](const KingdomsUnit&) { selected = true; });
     return {
         // An open console line is a panel Escape closes before it opens the menu.
-        .panel_open = state.network_box() != nullptr || console_line_open(state),
+        .panel_open = state.network_box() != nullptr || state.unit_info != nullptr ||
+                      console_line_open(state),
         .order_armed = state.game.order_mode != normal_order,
         .selected = selected
     };
@@ -161,6 +162,32 @@ void take_network_box_input(Setup& state, const MenuEvent& event) {
         close_pause_menu(state);
 }
 
+/// Gives an event to the open box of a unit type's figures. It has the pointer, the two
+/// keys its button answers and the arrows, which leave the view alone. The battle keeps
+/// the others.
+/// @param[in,out] state the battle whose box is open
+/// @param event the event
+/// @return whether the box took the event
+bool take_unit_info_input(Setup& state, const MenuEvent& event) {
+    using Kind = MenuEvent::Kind;
+    const bool pointer =
+        event.kind == Kind::move || event.kind == Kind::press || event.kind == Kind::release;
+    const bool key = event.kind == Kind::key &&
+                     (event.key == menu_keys::enter || event.key == menu_keys::escape ||
+                      event.key == menu_keys::up || event.key == menu_keys::down ||
+                      event.key == menu_keys::left || event.key == menu_keys::right);
+    if (!pointer && !key)
+        return false;
+    if (pointer)
+        sample_battle_pointer(state, event.x, event.y, event.focused);
+    // The key that opened the box has long been let go when one of these is held.
+    if (!event.repeat && state.unit_info->take(event)) {
+        state.unit_info.reset();
+        *state.report << "Unit info closed at tick " << state.game.sim_tick << ".\n";
+    }
+    return true;
+}
+
 /// Takes the release of the press that closed a network box.
 /// @return whether the event was that release
 bool take_network_box_release(Setup& state, const MenuEvent& event) {
@@ -219,7 +246,8 @@ bool run_key_commands(Setup& state, std::string_view binding, BattleAction& chos
         same_name(action, "DecreaseSpeed") || same_name(action, "NetScorecard") ||
         same_name(action, "MoveToNextUnit") || same_name(action, "MoveToLastReport") ||
         same_name(action, "Briefing") || same_name(action, "DiplomacyMenu") ||
-        same_name(action, "FullScreenRadar") || same_name(action, "fsr") ||
+        same_name(action, "UnitInfo") || same_name(action, "FullScreenRadar") ||
+        same_name(action, "fsr") ||
         (action.size() > 5 && same_name(action.substr(0, 5), "Debug")) ||
         same_name(action, "CopyUnitToClipboard") || same_name(action, "CutUnitToClipboard") ||
         same_name(action, "PasteUnitFromClipboard");
@@ -326,7 +354,7 @@ namespace match_calls {
 
 bool dialog_open(const Setup& state) {
     return state.pause_menu != nullptr || state.aims || state.watch.question != nullptr ||
-           state.network_box() != nullptr || console_line_open(state);
+           state.network_box() != nullptr || state.unit_info != nullptr || console_line_open(state);
 }
 
 oa::ui::key_bindings::Contexts key_contexts(const Setup& state) {
@@ -444,6 +472,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
     }
     // A letter reaches the line as text, so its key is not the camera's either.
     const bool typing = console_line_open(state) && event.kind == MenuEvent::Kind::key;
+    if (state.unit_info && !typing && take_unit_info_input(state, event))
+        return;
     if (!typing && take_camera_input(state, event))
         return;
     if (take_network_box_release(state, event))
@@ -670,7 +700,7 @@ oa::ui::touch_hud::RadialAvailability battle_order_availability(const LiveBattle
         oa::ui::touch_hud::radial_availability(selection.selected, &selection, selection_can);
     availability.special = (selection.any & OA_KINGDOMS_CAP_CAN_DGUN) != 0;
     availability.cloak = selection.cloak;
-    // Kingdoms has no unit information panel to open.
+    // The unit's figures open for what is under the pointer, and the radial covers that.
     availability.info = false;
     availability.type = selection.selected;
     return availability;
@@ -718,6 +748,13 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
         if (take_network_box_release(state, event)) {
         } else if (state.network_box())
             take_network_box_input(state, event);
+        else if (state.unit_info && state.unit_info->over_menu)
+            (void)take_unit_info_input(state, event);
+        else if (
+            !state.exit_menu && event.kind == MenuEvent::Kind::key && !event.repeat &&
+            same_name(battle_key_answer(state, event).text, "UnitInfo")
+        )
+            (void)run_key_commands(state, "UnitInfo", action);
         else
             action =
                 (state.exit_menu ? state.exit_menu : state.pause_menu)->battle_menu_input(event);

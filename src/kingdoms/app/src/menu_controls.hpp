@@ -433,6 +433,15 @@ picture_size(AssetStore& store, PictureCache& cache, const formats::gui::Frame& 
     PictureCache& cache
 );
 
+/// Tells whether a picture file of `anims/` has a sequence.
+/// @param store the installation's files
+/// @param[in,out] cache the files read so far
+/// @param file the picture file's name
+/// @param sequence the sequence's name, in any letter case
+[[nodiscard]] bool has_sequence(
+    oa::AssetStore& store, PictureCache& cache, std::string_view file, std::string_view sequence
+);
+
 /// Finds the number of a cursor sequence of cursor_file.
 /// @param store the installation's files
 /// @param[in,out] cache the files read so far

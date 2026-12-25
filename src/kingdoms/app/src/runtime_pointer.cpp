@@ -99,10 +99,13 @@ void update_playfield_pointer(Setup& state) {
     state.pointer_received = true;
     state.game.mouse_x = state.pointer.sample.x;
     state.game.mouse_y = state.pointer.sample.y;
-    // Moving onto the bar leaves the last field contact lit on the radar.
+    // The panels beside and below the field keep its last contact: it stays lit on the
+    // map, and the key of a unit's figures reads it there. The map has contacts of its own.
     const auto& area = battle_screen_area(state);
-    if (state.game.mouse_y <= area.y2 || state.game.mouse_x < area.x1 ||
-        state.game.mouse_x > area.x2)
+    const int32_t x = state.game.mouse_x, y = state.game.mouse_y;
+    const bool field = x >= area.x1 && x <= area.x2 && y <= area.y2;
+    if (field || !state.battle_map || state.battle_map->expanded ||
+        on_battle_radar(nullptr, *state.battle_map, x, y))
         state.game.hover_unit = 0;
 }
 
