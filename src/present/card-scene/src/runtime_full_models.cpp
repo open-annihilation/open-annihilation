@@ -157,6 +157,8 @@ constexpr float pixel_centre = 0.5F;
 /// small.
 constexpr size_t most_strip_frame_vertices = size_t{1} << 19;
 constexpr size_t most_strip_frame_indices = size_t{1} << 21;
+/// No place in a list's draws: a frame that kept within its strip budget.
+constexpr size_t none_spent = std::numeric_limits<size_t>::max();
 /// The fewest model draws a frame gathers on the drawing threads ahead of
 /// its emission (ModelStage::prepare_draws); a frame of fewer gathers each as
 /// it is emitted.
@@ -2044,13 +2046,21 @@ struct FoundFrameUse {
 /// vertices and indices counted from 0, which emit_draw takes at the draw's
 /// place when every frame the draw read is still where it was.
 struct EmittedAhead {
-    uint64_t pass{};           ///< ModelStage::Impl::ahead_pass it was emitted in
-    const MeshDraw* draw{};    ///< the draw
-    bool ready{};              ///< the thread emitted it whole
+    uint64_t pass{};        ///< ModelStage::Impl::ahead_pass it was emitted in
+    const MeshDraw* draw{}; ///< the draw
+    bool ready{};           ///< the thread emitted it whole
+    /// Emitted as if the frame had spent its budget for texture strips
+    /// before it, which its place then must have.
+    bool past_budget{};
     card::CardFrame batches{}; ///< what it emitted
     ModelStageCounts counts{}; ///< what it counted
     BodyLodCounts body_counts{};
     std::vector<FoundFrameUse> found; ///< the frames it found, in the order it found them
+    /// The page each shared run of polygons began on (Emitter::emit_polygons)
+    /// before the draw had batches of its own; a null handle for none. At its
+    /// place each would have begun on the page of the frame's last batch
+    /// instead, where that is a page of the models.
+    std::vector<card::PageHandle> entry_pages;
     /// The gathering it took (take_prepared), whose orders its place keeps.
     PreparedModelDraw* prepared{};
 };
@@ -2248,6 +2258,12 @@ struct ModelStage::Impl {
     uint64_t ahead_pass{};
     /// emit_ahead's draws may be taken: from emit_ahead to drop_emitted_ahead.
     bool ahead_open{};
+    /// The place in the list's draws from which the last frame had spent its
+    /// budget for texture strips; none for a frame that did not.
+    size_t budget_spent_seen{none_spent};
+    /// This frame's guess of that place, from the last frame's: the draws
+    /// from it on are emitted ahead as past the budget.
+    size_t budget_spent_from{none_spent};
     /// The places in the list's models of the draws prepare_draws gathers.
     std::vector<uint32_t> prepared_jobs;
     std::vector<FixedVector3> points;
@@ -3025,6 +3041,15 @@ class Emitter {
     /// those of the draw emitted ahead.
     BodyLodCounts& body_lod_counts_;
 
+    /// Tells whether the frame is still within its budget for texture strips
+    /// (most_strip_frame_vertices, most_strip_frame_indices). A draw emitted
+    /// ahead as past the budget finds it spent from its first check.
+    [[nodiscard]] bool strip_budget_left() const noexcept {
+        return (ahead_ == nullptr || !ahead_->past_budget) &&
+               frame_.vertices.size() < most_strip_frame_vertices &&
+               frame_.indices.size() < most_strip_frame_indices;
+    }
+
     /// Hands the draw back to its place in the list's order, where the
     /// stage's own emission may change what a drawing thread may not.
     void refuse_ahead() const {
@@ -3368,10 +3393,19 @@ bool Emitter::place_body_white(PlacedFrame& out) {
         out = body_white_;
         return out.page != card::PageHandle{};
     }
-    refuse_ahead();
     body_white_checked_ = true;
     auto& pages = page_set(body_page_->set);
     auto& slots = slot_set(body_page_->set);
+    if (ahead_ != nullptr) {
+        // Only a white cell the page already holds, as found there.
+        const uint64_t white = white_frame_number_mark + body_page_->index;
+        const gw::FrameResult held = pages.peek(white, gw::DrawMode::opaque, 0);
+        if (held.status != gw::FrameStatus::ok || held.record.page != body_page_->index)
+            refuse_ahead();
+        (void)found_ahead(pages, slots, white, 0, out);
+        body_white_ = out;
+        return true;
+    }
     const auto result =
         pages.white_frame(white_frame_number_mark + body_page_->index, body_page_->index);
     if (result.status != gw::FrameStatus::ok ||
@@ -4955,8 +4989,7 @@ namespace {
 ///     the cuts unchanged.
 bool Emitter::walk_strips(const Canvas& surface, std::span<const Corner> corners) {
     if (corners.size() != quad_corner_count || vertices_.size() != quad_corner_count ||
-        frame_.vertices.size() >= most_strip_frame_vertices ||
-        frame_.indices.size() >= most_strip_frame_indices)
+        !strip_budget_left())
         return false;
     const double twist = twist_of(corners);
     counts_.widest_twist = std::max(counts_.widest_twist, twist);
@@ -5730,9 +5763,7 @@ bool Emitter::append_dry_polygon(
         direct_triangle && body_lod_mesh_ != nullptr && polygon.mesh == body_lod_mesh_;
     if (polygon.cut || polygon.underwater || polygon.water_geometry || polygon.over_lit ||
         (in_.water_shimmer > 0 && !dry_body_triangle) || in_.vertex_heights != nullptr ||
-        (!direct_triangle && frame_.vertices.size() < most_strip_frame_vertices &&
-         frame_.indices.size() < most_strip_frame_indices) ||
-        has_cut_holes(polygon))
+        (!direct_triangle && strip_budget_left()) || has_cut_holes(polygon))
         return false;
     const gw::MeshPrimitive* run = nullptr;
     if (polygon.mesh != nullptr && polygon.primitive < polygon.mesh->primitives.size()) {
@@ -5826,8 +5857,7 @@ void Emitter::emit_polygon(const Canvas& surface, const Polygon& polygon) {
     // target with more samples a pixel takes the polygon's own edges, which
     // they smooth.
     if (corner_shift_ != 0.0 && surface.factor == 1.0F && pictured(polygon) &&
-        frame_.vertices.size() < most_strip_frame_vertices &&
-        frame_.indices.size() < most_strip_frame_indices) {
+        strip_budget_left()) {
         emit_texture_rows(surface, polygon, placed, banded);
         return;
     }
@@ -6430,8 +6460,10 @@ void Emitter::emit_polygons(const Canvas& surface, size_t first, size_t end) {
     body_page_.reset();
     body_white_ = {};
     body_white_checked_ = false;
-    if (in_.share_solid_materials)
-        refuse_ahead();
+    // Ahead of its place, a draw with no batches yet cannot see the page the
+    // frame's last batch is on: it begins on its own first picture's page,
+    // which its place checks.
+    const bool entered = ahead_ != nullptr && in_.share_solid_materials && frame_.batches.empty();
     if (in_.share_solid_materials && !frame_.batches.empty())
         prefer_body_page(frame_.batches.back().page);
     if (in_.share_solid_materials && !body_page_)
@@ -6445,6 +6477,8 @@ void Emitter::emit_polygons(const Canvas& surface, size_t first, size_t end) {
                     prefer_body_page(placed.page);
                 break;
             }
+    if (entered)
+        ahead_->entry_pages.push_back(body_page_ ? body_page_->handle : card::PageHandle{});
     for (size_t index = first; index < std::min(end, s_.polygons.size()); ++index)
         emit_polygon(surface, s_.polygons[index]);
 }
@@ -6611,8 +6645,7 @@ void Emitter::draw_model(const MeshDraw& drawn) {
     // Earlier bodies also advance the frame's texture-strip budget. Keep
     // that crossover unchanged: omitting them before it would give later
     // visible quads strips where the ordinary frame uses two triangles.
-    const bool strip_budget_exhausted = frame_.vertices.size() >= most_strip_frame_vertices ||
-                                        frame_.indices.size() >= most_strip_frame_indices;
+    const bool strip_budget_exhausted = !strip_budget_left();
     if (strip_budget_exhausted && !body_visible(drawn, canvas))
         return;
     const gw::ModelMesh* mesh = mesh_of(drawn);
@@ -8102,12 +8135,13 @@ void ModelStage::emit_ahead(
     namespace job_pool = oa::platform::job_pool;
     auto& impl = *impl_;
     impl.ahead_open = false;
+    impl.budget_spent_from = impl.budget_spent_seen;
+    impl.budget_spent_seen = none_spent;
     if (++impl.ahead_pass == 0)
         impl.ahead_pass = 1;
     if (pool == nullptr || pool->threads() < 2 || inputs.draws == nullptr ||
-        impl.body_lod_enabled || inputs.share_solid_materials || inputs.vertex_heights != nullptr ||
-        view.strip_anchor_x != 0.0F || view.strip_anchor_y != 0.0F || view.tile_map_x != 0 ||
-        view.tile_map_y != 0)
+        impl.body_lod_enabled || inputs.vertex_heights != nullptr || view.strip_anchor_x != 0.0F ||
+        view.strip_anchor_y != 0.0F || view.tile_map_x != 0 || view.tile_map_y != 0)
         return;
     const oa::present::scene::Frame& list = *inputs.draws;
     if (impl.emitted_ahead.size() < list.meshes.size())
@@ -8132,6 +8166,7 @@ void ModelStage::emit_ahead(
         ahead.pass = impl.ahead_pass;
         ahead.draw = &drawn;
         ahead.ready = false;
+        ahead.past_budget = at >= impl.budget_spent_from;
         jobs.push_back(static_cast<uint32_t>(at));
     }
     if (jobs.size() < least_prepared_draws)
@@ -8162,6 +8197,7 @@ void ModelStage::emit_ahead(
                 ahead.counts = {};
                 ahead.body_counts = {};
                 ahead.found.clear();
+                ahead.entry_pages.clear();
                 ahead.prepared = nullptr;
                 error.clear();
                 try {
@@ -8218,10 +8254,32 @@ bool ModelStage::take_emitted_ahead(
          !ahead.draw->shadow.placed))
         return false;
     // Every check of the strip budget the draw made would have been made
-    // with the frame's batches before it and gone the same way.
-    if (frame.vertices.size() + ahead.batches.vertices.size() >= most_strip_frame_vertices ||
-        frame.indices.size() + ahead.batches.indices.size() >= most_strip_frame_indices)
+    // with the frame's batches before it and gone the same way: all within
+    // the budget, or all past it, as the frame only grows.
+    const bool spent = frame.vertices.size() >= most_strip_frame_vertices ||
+                       frame.indices.size() >= most_strip_frame_indices;
+    if (ahead.past_budget
+            ? !spent
+            : frame.vertices.size() + ahead.batches.vertices.size() >= most_strip_frame_vertices ||
+                  frame.indices.size() + ahead.batches.indices.size() >= most_strip_frame_indices)
         return false;
+    // Its shared runs before its first batch would have begun on the page of
+    // the frame's last batch, where that is a page of the models.
+    if (!ahead.entry_pages.empty() && !frame.batches.empty()) {
+        const card::PageHandle last = frame.batches.back().page;
+        const auto models_page = [&](const std::vector<PageSlot>& slots) {
+            return std::ranges::any_of(slots, [&](const PageSlot& slot) {
+                return slot.handle == last;
+            });
+        };
+        if (last != card::PageHandle{} &&
+            (models_page(impl.slots) || models_page(impl.bright_slots) ||
+             models_page(impl.shade_slots)) &&
+            std::ranges::any_of(ahead.entry_pages, [&](card::PageHandle page) {
+                return page != last;
+            }))
+            return false;
+    }
     const auto pages_of = [&](uint8_t set) -> gw::SpritePages& {
         return set == 0 ? pages_ : set == 1 ? bright_pages_ : impl.shade_pages;
     };
@@ -8313,6 +8371,18 @@ void ModelStage::emit_draw(
     card::Executor& executor,
     card::CardFrame& frame
 ) {
+    auto& impl = *impl_;
+    if (impl.budget_spent_seen == none_spent && inputs.draws != nullptr &&
+        (frame.vertices.size() >= most_strip_frame_vertices ||
+         frame.indices.size() >= most_strip_frame_indices)) {
+        // Where the frame had spent its strip budget, for the next frame's
+        // emit_ahead.
+        const auto& draws = inputs.draws->draws;
+        const std::less<const WorldDraw*> before;
+        if (!draws.empty() && !before(&entry, draws.data()) &&
+            before(&entry, draws.data() + draws.size()))
+            impl.budget_spent_seen = static_cast<size_t>(&entry - draws.data());
+    }
     if (take_emitted_ahead(inputs, entry, executor, frame))
         return;
     Emitter emitter(*impl_, pages_, bright_pages_, counts_, error_, inputs, view, executor, frame);

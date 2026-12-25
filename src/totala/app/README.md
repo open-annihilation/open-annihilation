@@ -3062,7 +3062,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   time, place a frame on the pages, make a page, build a mesh or cast the
   game's shadow is emitted at its place instead. At its place a draw
   emitted ahead is taken when every frame it found is still where it
-  was and its batches keep the frame within the strip budget: the frames
+  was, it was emitted on the frame's side of the strip budget (within
+  it whole, or past it from where the last frame had spent it) and, with
+  shared solid materials, its first polygons began on the page they
+  would have begun on there: the frames
   are counted as used in the order it found them, its batches joined to
   the frame as its own emission would have joined them
   (`take_emitted_ahead`), so the frame is again the same on any number of

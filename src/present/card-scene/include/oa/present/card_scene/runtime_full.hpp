@@ -694,11 +694,14 @@ class ModelStage {
     /// prepare_draws has gathered it and only from what the stage already
     /// holds: its textures numbered and on pages the card holds, its mesh
     /// built. A draw that needs anything new, one that casts the game's
-    /// shadow with its draw, a layered draw, a frame of distance bodies or
-    /// of shared solid materials, a photo tile and a draw whose vertices'
-    /// heights are wanted are emitted at their places as before; so is a
-    /// draw whose frames another draw before it moved, and every draw past
-    /// the frame's budget for texture strips. Call it after prepare_draws,
+    /// shadow with its draw, a layered draw, a frame of distance bodies, a
+    /// photo tile and a draw whose vertices' heights are wanted are emitted
+    /// at their places as before; so is a draw whose frames another draw
+    /// before it moved, one with shared solid materials whose first polygons
+    /// would have begun on another page than they did ahead, and one on the
+    /// other side of the frame's budget for texture strips than it was
+    /// emitted for: within it whole, or past it from the place the last frame
+    /// had spent it. Call it after prepare_draws,
     /// with the inputs and view the frame's emit_draw calls take, and
     /// drop_emitted_ahead once the frame's draws are emitted.
     ///

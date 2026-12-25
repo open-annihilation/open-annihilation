@@ -2403,9 +2403,12 @@ void test_depth_sorted() {
     OA_CHECK(card.stage.counts().polygons == 2);
 }
 
-/// Alternating colour and texture faces keep their pixels while joining one page.
-void test_shared_solid_materials() {
-    constexpr int32_t face_count = 4;
+constexpr int32_t alternating_face_count = 4;
+
+/// A unit of four squares in a row, each a colour face then a face of the
+/// "plain" texture.
+std::shared_ptr<Model> alternating_model() {
+    constexpr int32_t face_count = alternating_face_count;
     constexpr int32_t first_left = -36, spacing = 20, side = 12;
     auto model = std::make_shared<Model>();
     Object object;
@@ -2426,6 +2429,13 @@ void test_shared_solid_materials() {
         ));
     }
     model->objects.push_back(std::move(object));
+    return model;
+}
+
+/// Alternating colour and texture faces keep their pixels while joining one page.
+void test_shared_solid_materials() {
+    constexpr int32_t face_count = alternating_face_count;
+    const auto model = alternating_model();
     for (const float gamma : {1.0F, 1.7F})
         for (const float zoom : {0.25F, 1.0F, 2.0F})
             for (const bool submerged : {false, true}) {
@@ -2597,24 +2607,19 @@ bool same_frames(const card::CardFrame& a, const card::CardFrame& b) {
     return true;
 }
 
-// A list of model draws gathered on drawing threads ahead of the emission
-// (ModelStage::prepare_draws), and emitted there ahead of their places
-// (ModelStage::emit_ahead), emits the frame the list emits without them,
-// bit for bit: units with a depth plane, whose polygons are ordered and cut,
-// repeated shapes, nanoframes, polygons that clear and plain squares, each
-// planned several times over, once with the threads and once without; the
-// first frame's draws, whose textures are not yet on the pages, are emitted
-// at their places; a later frame's, with the frames and orders the first
-// kept, are emitted ahead and taken; and a list too short to gather emits
-// as before.
-void test_prepared_draws() {
-    Scene scene;
+/// Plans fifteen units in a scene over three frames and checks each frame
+/// the same with the drawing threads and without (test_prepared_draws).
+///
+/// @param scene the scene, empty
+/// @param shared true to make every other unit one of colour and texture faces
+void prepared_draws(Scene& scene, bool shared) {
     constexpr uint16_t unit_count = 15;
     for (uint16_t slot = 1; slot <= unit_count; ++slot) {
-        const auto model = slot % 4 == 0   ? square_model()
-                           : slot % 4 == 1 ? resting_model()
-                           : slot % 4 == 2 ? cleared_model()
-                                           : stacked_model();
+        const auto model = shared && slot % 2 == 0 ? alternating_model()
+                           : slot % 4 == 0         ? square_model()
+                           : slot % 4 == 1         ? resting_model()
+                           : slot % 4 == 2         ? cleared_model()
+                                                   : stacked_model();
         SceneUnit& added = scene.add_unit(
             model, slot, unit_x - 48 + (slot % 5) * 24, unit_z - 36 + (slot / 5) * 24
         );
@@ -2632,13 +2637,40 @@ void test_prepared_draws() {
     Card serial(scene);
     Card threaded(scene);
     ProcessorPicture processor;
-    for (const int repeats : {6, 6, 1}) {
+
+    // Frames within the strip budget, then two that begin past it, the first
+    // guessed within it from the frame before and the second past it, then
+    // one within it guessed past it.
+    struct Planned {
+        int repeats;
+        size_t prefix; ///< vertices the frame holds before the models
+    };
+
+    constexpr size_t spent = body_cull_vertex_prefix;
+    uint64_t taken = 0;
+    int frame = 0;
+    for (const auto [repeats, prefix] :
+         {Planned{6, 0},
+          Planned{6, 0},
+          Planned{1, 0},
+          Planned{6, spent},
+          Planned{6, spent},
+          Planned{6, 0}}) {
         scene.begin_frame(processor, 0);
+        // Each frame gathers its draws afresh, as the Full tier's do.
+        serial.stage.begin_frame();
+        threaded.stage.begin_frame();
         for (int repeat = 0; repeat < repeats; ++repeat)
             for (SceneUnit& added : scene.units)
                 scene.plan_unit(added);
-        const CardPicture by_serial = serial.raster(scene);
-        const CardPicture by_threads = threaded.raster(scene, 1.0F, true, 0, 0, false, &pool);
+        const CardPicture by_serial = serial.raster(scene, 1.0F, true, prefix);
+        const CardPicture by_threads = threaded.raster(scene, 1.0F, true, prefix, 0, false, &pool);
+        // The second frame past the budget takes draws emitted as past it.
+        const uint64_t now_taken = threaded.stage.counts().emitted_ahead;
+        if (frame == 4)
+            OA_CHECK(now_taken > taken);
+        taken = now_taken;
+        ++frame;
         OA_CHECK(same_frames(serial.frame, threaded.frame));
         OA_CHECK(by_serial.rgba == by_threads.rgba);
         OA_CHECK(serial.stage.counts().units == threaded.stage.counts().units);
@@ -2649,6 +2681,27 @@ void test_prepared_draws() {
         OA_CHECK(serial.stage.counts().emitted_ahead == 0);
     }
     OA_CHECK(threaded.stage.counts().emitted_ahead > 0);
+}
+
+// A list of model draws gathered on drawing threads ahead of the emission
+// (ModelStage::prepare_draws), and emitted there ahead of their places
+// (ModelStage::emit_ahead), emits the frame the list emits without them,
+// bit for bit: units with a depth plane, whose polygons are ordered and cut,
+// repeated shapes, nanoframes, polygons that clear and plain squares, each
+// planned several times over, once with the threads and once without; the
+// first frame's draws, whose textures are not yet on the pages, are emitted
+// at their places; a later frame's, with the frames and orders the first
+// kept, are emitted ahead and taken, within the strip budget and past it;
+// and a list too short to gather emits as before. With shared solid
+// materials too, where every other unit's
+// colour faces take a white cell on its texture's page.
+void test_prepared_draws() {
+    for (const bool shared : {false, true}) {
+        TextureFixture textures;
+        Scene scene(gray_palette(), std::move(textures.library));
+        scene.share_solid_materials = shared;
+        prepared_draws(scene, shared);
+    }
 }
 
 // Units with a depth plane whose polygons no order shows: a panel through a
