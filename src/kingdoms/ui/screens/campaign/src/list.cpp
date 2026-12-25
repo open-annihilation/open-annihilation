@@ -10,7 +10,9 @@
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/screens_campaign/briefing.hpp"
 
+#include <algorithm>
 #include <iterator>
+#include <utility>
 
 namespace oa::kingdoms::ui::screens_campaign {
 namespace {
@@ -22,6 +24,7 @@ constexpr int32_t ready = 2;
 namespace ops = gui::toolkit_ops;
 constexpr uint32_t left_held = 1;
 constexpr size_t thumb_slot = 2;
+constexpr uint32_t pulses_per_second = 30;
 
 /// All references point into the same owner, including the names of the three buttons.
 gui::ToolkitStore slider_store(ListPointer& pointer) {
@@ -140,6 +143,12 @@ void layout_list_slider(Widget& list) {
     }
 }
 
+uint32_t ListPointer::pulses_due(uint32_t now_ms) {
+    const uint64_t pulse = uint64_t{now_ms} * pulses_per_second / 1000;
+    const uint64_t passed = pulse - std::exchange(pulse_, pulse);
+    return static_cast<uint32_t>(std::min<uint64_t>(passed, 2));
+}
+
 bool ListPointer::handle(
     Widget& root, Choice& choice, KingdomsListBox& rows, Action action, int32_t x, int32_t y
 ) {
@@ -151,23 +160,23 @@ bool ListPointer::handle(
             if (!list || !list->enabled || !list->hittable)
                 continue;
             auto* slider = find_control(*list, "slider");
-            if (slider && hit(*slider, x, y)) {
-                if (!choice.confirmation.empty())
-                    return true;
-                if (name == "CampaignList")
-                    choice.focus_ = Choice::Focus::campaigns;
-                else if (name == "PlayerList")
-                    choice.focus_ = Choice::Focus::players;
+            const bool on_bar = slider && hit(*slider, x, y);
+            if (!on_bar && !hit(*list, x, y))
+                continue;
+            if (!choice.confirmation.empty())
+                return true;
+            const auto index = on_bar ? -1 : row_hit(*list, y);
+            // The label of a row takes the press, so the keys stay where they were.
+            if (index < 0 && name == "CampaignList")
+                choice.focus_ = Choice::Focus::campaigns;
+            else if (index < 0 && name == "PlayerList")
+                choice.focus_ = Choice::Focus::players;
+            if (on_bar) {
                 if (!slider->enabled || !slider->hittable)
                     return true;
                 list_name_ = name;
                 break;
             }
-            if (!hit(*list, x, y))
-                continue;
-            if (!choice.confirmation.empty())
-                return true;
-            const auto index = row_hit(*list, y);
             if (name == "Briefing") {
                 if (index >= 0)
                     rows.selection = list->selection = index;
@@ -215,11 +224,19 @@ bool ListPointer::handle(
     };
     const gui::ToolkitAccess access(store, hooks, store.reference_of(this, &desktop_));
     delivery.access = &access;
+    // The bar counts how long it is held, and only an arrow or the thumb clears
+    // the count when let go. After a held track the next press on an arrow
+    // therefore counts as a repeat that is not yet due, and moves nothing.
+    auto* ticks = list_name_ == "PlayerList"     ? &choice.player_bar_ticks_
+                  : list_name_ == "CampaignList" ? &choice.campaign_bar_ticks_
+                                                 : nullptr;
     if (action == Action::press) {
         if (!bind_slider(*slider, access)) {
             list_name_ = {};
             return true;
         }
+        if (ticks)
+            slider_.repeat_count = *ticks;
         part_ = "slider";
         for (const auto& name : names_) {
             const auto* item = find_control(*slider, name);
@@ -257,6 +274,8 @@ bool ListPointer::handle(
             ops::window_notify_parent(&button, gui::toolkit_rules::activated_code, 0, access);
         }
     }
+    if (ticks)
+        *ticks = slider_.repeat_count;
     const auto first = slider->maximum - slider_.value;
     if (list->first_row != first) {
         if (list_name_ == "Briefing") {

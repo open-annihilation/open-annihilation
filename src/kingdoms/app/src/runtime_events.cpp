@@ -1138,15 +1138,20 @@ bool receive_input(void* context) {
     }
     if (runtime.story && !runtime.showing_battle) {
         auto& journal = runtime.story->journal;
-        if ((journal.screen == Screen::choice || journal.screen == Screen::information) &&
-            journal.lists.handle(
-                journal.root,
-                journal.choice,
-                journal.rows,
-                campaign::ListPointer::Action::pulse,
-                runtime.menu->pointer_x(),
-                runtime.menu->pointer_y()
-            )) {
+        // A script counts frames, so each of its frames is a pulse.
+        uint32_t pulses = runtime.window ? journal.lists.pulses_due(runtime.now) : 1;
+        if (journal.screen != Screen::choice && journal.screen != Screen::information)
+            pulses = 0;
+        for (; pulses != 0; --pulses) {
+            if (!journal.lists.handle(
+                    journal.root,
+                    journal.choice,
+                    journal.rows,
+                    campaign::ListPointer::Action::pulse,
+                    runtime.menu->pointer_x(),
+                    runtime.menu->pointer_y()
+                ))
+                break;
             bind_adventure(runtime);
             changed = true;
         }

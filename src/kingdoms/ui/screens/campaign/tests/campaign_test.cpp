@@ -15,6 +15,9 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
+#include <string>
+#include <utility>
 #include <vector>
 #include <random>
 
@@ -1769,6 +1772,29 @@ void damaged_install(const std::filesystem::path& home, const oa::AssetStore& st
         empty.click("OK");
         OA_CHECK(empty.problem == "No chapters in camps/book of darien.tdf");
     }
+    // Each fault of a table is named in the original's words, and the chooser stays open.
+    for (const auto& [text, fault] : std::initializer_list<std::pair<const char*, const char*>>{
+             {"[MISSION0\r\n\t{\r\n\tmissionfile=a.ota;\r\n\t}\r\n",
+              "Sub-record - closing ']' not found - name = 'root'"},
+             {"[MISSION0]\r\n\tmissionfile=a.ota;\r\n\t}\r\n",
+              "Sub-record - opening '{' not found - name = 'root'"},
+             {"This is not a table of missions.\r\n", "Data field - '=' not found - name = 'root'"},
+             {"[MISSION0]\r\n\t{\r\n\tmissionfile=a.ota\r\n\t}\r\n",
+              "Data field - ';' not found - name = 'MISSION0'"},
+             {"[MISSION0]\r\n\t{", "End of file - nextblock not zero - name = 'MISSION0'"},
+         }) {
+        std::ofstream(table, std::ios::binary) << text;
+        oa::AssetStore assets(folder);
+        Adventure broken(assets, *game);
+        broken.open(home);
+        broken.key('a');
+        broken.click("OK");
+        OA_CHECK(
+            broken.problem == std::string("Parse error in .TDF File! ") + fault +
+                                  " from file camps\\book of darien.TDF"
+        );
+        OA_CHECK(broken.screen == Screen::choice);
+    }
     copy("camps/book of darien.tdf");
     {
         oa::AssetStore assets(folder);
@@ -2188,6 +2214,10 @@ void added_books(const std::filesystem::path& home, const oa::AssetStore& store)
     OA_CHECK(control(game.root, "CampaignList").selection == 37);
     game.click("CampaignName37");
     game.key(0x40000051);
+    OA_CHECK(game.choice.file == "campaign 37.tdf");
+    constexpr int32_t tab_key = 9;
+    game.key(tab_key);
+    game.key(0x40000051);
     game.click("OK");
     OA_CHECK(game.file() == "campaign 38.tdf" && !game.choice.iron);
     game.resume_page("CAMPAIGN 01.TDF", 2);
@@ -2196,6 +2226,7 @@ void added_books(const std::filesystem::path& home, const oa::AssetStore& store)
     game.click("ChangeUser");
     OA_CHECK(shown(game.root, "CampaignName1") == "campaign 01.tdf");
     game.click("CampaignName1");
+    game.key(tab_key);
     for (int i = 1; i <= 38; ++i) {
         const auto label =
             std::string("campaign ") + (i < 10 ? "0" : "") + std::to_string(i) + ".tdf";
@@ -2206,6 +2237,14 @@ void added_books(const std::filesystem::path& home, const oa::AssetStore& store)
     report(game);
     OA_CHECK(control(game.root, "CampaignList").first_row == 35);
     OA_CHECK(shown(game.root, "IronPlague") == "The Iron Plague");
+    constexpr int32_t home_key = 0x4000004a, end_key = 0x4000004d;
+    game.key(home_key);
+    report(game);
+    OA_CHECK(game.choice.file == "book of darien.tdf");
+    OA_CHECK(control(game.root, "CampaignList").first_row == 0);
+    game.key(end_key);
+    report(game);
+    OA_CHECK(game.choice.iron && control(game.root, "CampaignList").last_row == 39);
     game.click("IronPlague", true);
     OA_CHECK(game.choice.iron && game.mission() == "takx01_dh");
 }

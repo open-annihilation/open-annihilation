@@ -27,6 +27,8 @@ constexpr int32_t normal = 1;
 enum Label : oa_ref32 { no_text, player_text, campaign_text, edit_slot };
 
 constexpr int32_t name_limit = 20;
+constexpr int32_t home = 0x4000004a;
+constexpr int32_t end = 0x4000004d;
 constexpr int32_t page_up = 0x4000004b;
 constexpr int32_t page_down = 0x4000004e;
 constexpr int32_t up = 0x40000052;
@@ -245,6 +247,7 @@ void Choice::open(
     confirmation.clear();
     select_name();
     focus_ = Focus::edit;
+    player_bar_ticks_ = campaign_bar_ticks_ = 0;
     to_menu = false;
     profile_.name.length = static_cast<uint32_t>(current.size());
     dialog_ = {};
@@ -351,7 +354,6 @@ int32_t Choice::campaign_index(std::string_view name) const {
 }
 
 void Choice::select_campaign(Widget& root, int32_t index) {
-    focus_ = Focus::campaigns;
     books_.selection = index;
     if (index < books_.first_visible)
         books_.first_visible = index;
@@ -384,7 +386,6 @@ ChoiceResult Choice::click(Widget& root, std::string_view name, bool twice) {
         if (found == profiles.end())
             return ChoiceResult::stay;
         players_.selection = static_cast<int32_t>(found - profiles.begin());
-        focus_ = Focus::players;
         name = "PlayerList";
     } else if (name == "PlayerEditName") {
         focus_ = Focus::edit;
@@ -429,8 +430,8 @@ void Choice::select_name() {
 void Choice::edit_key(int32_t code, gui::LineModifiers held) {
     constexpr auto keys = gui::toolkit_rules::keys();
     gui::WindowMessage message{gui::window_codes().key_down, code};
-    if (code == 0x4000004a || code == 0x4000004d)
-        message.key = code == 0x4000004a ? keys.home : keys.end;
+    if (code == home || code == end)
+        message.key = code == home ? keys.home : keys.end;
     else if (code == left || code == right)
         message.key = code == left ? keys.left : keys.right;
     else if (code == 0x7f)
@@ -453,15 +454,33 @@ void Choice::edit_key(int32_t code, gui::LineModifiers held) {
     edit_.text.characters = player_text;
     edit_.text_length = edit_.visible_end = static_cast<int32_t>(player.size());
     player.resize(std::max(player.size(), static_cast<size_t>(name_limit)) + 1);
-    if (gui::edit_line_key(edit_, message, store, held))
-        focus_ = Focus::edit;
+    (void)gui::edit_line_key(edit_, message, store, held);
     player.resize(static_cast<size_t>(edit_.text_length));
+}
+
+void Choice::next_focus(bool back) {
+    switch (focus_) {
+    case Focus::edit:
+        focus_ = back ? Focus::players : Focus::campaigns;
+        break;
+    case Focus::campaigns:
+        focus_ = back ? Focus::edit : Focus::players;
+        break;
+    case Focus::players:
+        focus_ = back ? Focus::campaigns : Focus::edit;
+        break;
+    }
 }
 
 void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
     if (!confirmation.empty())
         return;
-    if (code == up || code == down || code == page_up || code == page_down) {
+    if (code == gui::toolkit_rules::keys().tab) {
+        next_focus(held.shift);
+        return;
+    }
+    const bool list_end = focus_ != Focus::edit && (code == home || code == end);
+    if (code == up || code == down || code == page_up || code == page_down || list_end) {
         if (focus_ == Focus::edit)
             return;
         auto& box = focus_ == Focus::players ? players_ : books_;
@@ -471,6 +490,8 @@ void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
         constexpr auto keys = gui::toolkit_rules::keys();
         const auto key = code == up        ? keys.up
                          : code == down    ? keys.down
+                         : code == home    ? keys.home
+                         : code == end     ? keys.end
                          : code == page_up ? keys.page_up
                                            : keys.page_down;
         const gui::WindowMessage message{gui::window_codes().key_down, key};
@@ -502,7 +523,7 @@ void Choice::key(Widget& root, int32_t code, gui::LineModifiers held) {
             player = profiles[static_cast<size_t>(box.selection)];
             select_name();
         }
-    } else if (focus_ != Focus::campaigns) {
+    } else if (focus_ == Focus::edit) {
         edit_key(code, held);
     }
     refresh(root);

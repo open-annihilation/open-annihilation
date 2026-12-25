@@ -10,11 +10,25 @@ Iron Plague. When only Darien is installed, the second row shows that
 The Iron Plague is unavailable. Added books remain playable without the
 expansion data. The PretendNoExpansion option limits play to Darien.
 
-Click a row to select it. Pressing a row or its list's scroll bar gives
-that list the arrow keys, even when all rows fit and the bar is grey.
+Click a row to select it. The keyboard stays where it was, so typing
+still goes to the name. Pressing a list below its last row or on its scroll
+bar, even a grey one, gives that list the keyboard. Tab passes it from the
+name to the campaigns, the players and round again. The arrow keys then
+move the selection. Home and End select the first and last rows.
 Dragging the thumb or turning the wheel leaves the selection alone.
-A damaged table leaves the chooser open. A missing mission leaves the
-book open with Play disabled.
+After a press on the bar's track, the first press on an arrow moves nothing,
+as in the original: the track leaves its hold count behind. A held bar
+counts thirty times a second at any frame rate.
+
+## Damaged campaigns
+
+A table that cannot be read shows the original's message, which names the
+fault, the section and the file. The original ends after it. Here the chooser
+stays open and another book can be chosen. A table without a chapter is refused
+with a message too, where the original opens an empty page. A missing mission
+opens the book with its title, as in the original. The original ends when Play is
+pressed on such a page. Here Play is disabled and the help line says which
+file cannot be read.
 
 ## Players
 

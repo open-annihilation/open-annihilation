@@ -152,7 +152,8 @@ def campaigns(command):
     chapters = ("[MISSION0]\n{\nmissionname=takmission01_mt;\nmissionfile=takmission01_mt.ota;\n}\n"
                 "[MISSION1]\n{\nmissionname=takmission02_mt;\nmissionfile=takmission02_mt.ota;\n}\n")
     first, second, third = click(368, 215), click(368, 236), click(368, 258)
-    down = key(1073741905, 81)
+    # A press below the last row gives the list the keyboard; Tab passes it on from the name.
+    down, tab, below = key(1073741905, 81), key(9, 43), click(368, 302)
     wheel = scrolled(368, 236, -1)
     with tempfile.TemporaryDirectory(prefix="oa-one-book-") as folder:
         home = Home(command, folder, {})
@@ -192,7 +193,9 @@ def campaigns(command):
         add(2, 2)
         for method, events, book in (
             ("mouse", [third], "campaign 02.tdf"),
-            ("focused keys", [first, down, down], "campaign 02.tdf"),
+            ("keys after a press below the rows", [below, down, down], "campaign 02.tdf"),
+            ("keys after Tab", [tab, down, down], "campaign 02.tdf"),
+            ("keys after a row", [first, down, down], "Book of Darien"),
             ("edit focus", [down], "Book of Darien"),
             ("wheel", [second, wheel], "campaign 01.tdf"),
         ):
@@ -233,7 +236,7 @@ def campaigns(command):
         (camps / "campaign 01.tdf").write_text(chapters.replace("takmission01_mt.ota", "absent.ota"),
                                                encoding="ascii")
         # Change User puts the failed book at the top of the visible rows.
-        report = home.play("missing mission", [DOOR, WALK, second, OK, click(143, 431), first, down, OK, None])
+        report = home.play("missing mission", [DOOR, WALK, second, OK, click(143, 431), first, tab, down, OK, None])
         after_error = report.partition("Cannot read missions/absent.ota")[2]
         expect("leave a broken chapter", f"campaign 02.tdf, {OPENING}" in after_error, report)
         print("Cannot read missions/absent.ota: Change User opened the chooser and campaign 02 opened")

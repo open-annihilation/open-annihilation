@@ -9,6 +9,7 @@
 #include "oa/data/campaign_file.hpp"
 #include "oa/formats/gaf.hpp"
 #include "oa/formats/ota.hpp"
+#include "oa/formats/tdf.hpp"
 #include "oa/kingdoms/data/campaign.hpp"
 #include "oa/kingdoms/data/campaign_runtime.hpp"
 #include "oa/kingdoms/data/languages.hpp"
@@ -115,6 +116,45 @@ bool installed(const AssetStore& store, bool suppressed) {
     progress::ExpansionCache cache{};
     return progress::campaign_has_iron_plague(cache, hooks) &&
            store.file_size("missions/takx01_dh.ota") != 0;
+}
+
+/// Says why a campaign table cannot be read, in the original's words. The original
+/// ends after showing them; here the chooser stays, so another book can be opened.
+///
+/// @param text the table
+/// @param book name of the table's file, with its extension
+/// @return the message, or nothing when the table can be read
+std::string table_fault(std::string_view text, std::string_view book) {
+    namespace tdf = oa::formats::tdf;
+    tdf::OwnedDocument document;
+    tdf::ParseError error;
+    if (document.parse(text, &error))
+        return {};
+    const char* fault = nullptr;
+    switch (error.status) {
+    case tdf::ParseStatus::sub_record_close_missing:
+        fault = "Sub-record - closing ']' not found";
+        break;
+    case tdf::ParseStatus::sub_record_open_missing:
+        fault = "Sub-record - opening '{' not found";
+        break;
+    case tdf::ParseStatus::equals_missing:
+        fault = "Data field - '=' not found";
+        break;
+    case tdf::ParseStatus::semicolon_missing:
+        fault = "Data field - ';' not found";
+        break;
+    case tdf::ParseStatus::unexpected_end:
+        fault = "End of file - nextblock not zero";
+        break;
+    default:
+        // The engine's own limits have no words in the original.
+        fault = tdf::parse_status_message(error.status);
+        break;
+    }
+    const std::string block = error.block_name[0] ? error.block_name : "root";
+    return std::string("Parse error in .TDF File! ") + fault + " - name = '" + block +
+           "' from file camps\\" + std::string(book.substr(0, book.find_last_of('.'))) + ".TDF";
 }
 
 /// What a progress file says about one book.
@@ -758,10 +798,13 @@ void Adventure::dispatch(std::string_view name) {
             j.owner.problem = "Missing campaign: " + resource;
             return;
         }
-        const auto loaded = campaign::load_campaign(
-            {reinterpret_cast<const char*>(file->bytes.data()), file->bytes.size()},
-            state.words.language
-        );
+        const std::string_view text{
+            reinterpret_cast<const char*>(file->bytes.data()), file->bytes.size()
+        };
+        j.owner.problem = table_fault(text, book_file);
+        if (!j.owner.problem.empty())
+            return;
+        const auto loaded = campaign::load_campaign(text, state.words.language);
         if (!loaded.ok || !loaded.table.count) {
             j.owner.problem = "No chapters in " + resource;
             return;

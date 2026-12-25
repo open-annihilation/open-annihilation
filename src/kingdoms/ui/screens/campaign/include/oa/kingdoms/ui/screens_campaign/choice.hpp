@@ -65,7 +65,7 @@ class Choice {
     /// @return whether to keep the dialog open, cancel or enter the book
     ChoiceResult click(oa::formats::gui::Widget& root, std::string_view name, bool twice);
 
-    /// Edits the name or selects a book with the arrow keys.
+    /// Edits the name, chooses in the list that has the keyboard, or passes the keyboard on with Tab.
     ///
     /// @param[in,out] root open dialog
     /// @param code character or navigation key
@@ -106,6 +106,10 @@ class Choice {
     /// @param index pressed campaign row
     void select_campaign(oa::formats::gui::Widget& root, int32_t index);
 
+    /// Passes the keyboard from the name to the campaigns, the players and round again.
+    /// @param back true with Shift held, which goes round the other way
+    void next_focus(bool back);
+
     /// Selects all characters when a saved player name enters the edit.
     void select_name();
     /// Handles text entry, selection and the caret using the single-line edit.
@@ -125,6 +129,9 @@ class Choice {
     bool installed_{};
     enum class Focus { edit, players, campaigns };
     Focus focus_{Focus::edit};
+    /// Ticks each bar has been held for. A release of the track leaves them.
+    int32_t player_bar_ticks_{};
+    int32_t campaign_bar_ticks_{};
 
     friend class ListPointer;
     std::size_t fixed_control_count_{};
@@ -157,6 +164,12 @@ class ListPointer {
         int32_t y
     );
 
+    /// Paces the pulses of a held bar to the original's thirty a second. A window draws
+    /// more frames than that, and a bar that counted those would repeat too soon.
+    /// @param now_ms the frame's time, in milliseconds
+    /// @return the pulses due since the last frame: two at most, so a list never leaps after a stall
+    [[nodiscard]] uint32_t pulses_due(uint32_t now_ms);
+
     /// Activated chooser row for the menu's click and double click routing.
     std::string row{};
 
@@ -180,6 +193,7 @@ class ListPointer {
     oa_ref32 children_[3]{};
     char names_[3][10]{"incbutton", "decbutton", "sbutton"};
     gui::WindowMessage message_{};
+    uint64_t pulse_{}; ///< the thirtieth of a second the last frame was in
 };
 
 } // namespace oa::kingdoms::ui::screens_campaign

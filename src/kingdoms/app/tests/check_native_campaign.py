@@ -170,11 +170,13 @@ def main(command):
                        "IronPlagueNoticeFolder": os.environ["OA_KINGDOMS_GAME_DIR"]})
     # Reopen the chooser and change books twice without retyping the active name.
     change = click(143, 431)
-    switch = darien + [change, click(368, 215), key(1073741905, 81), ok]
+    # A press on a row leaves the keyboard with the name; Tab gives it to the campaigns.
+    tab = key(9, 43)
+    switch = darien + [change, click(368, 215), tab, key(1073741905, 81), ok]
     check(command, "switch to Iron", switch,
           iron_book,
           "All Hell Broken Loose\nChapter takmission01_mt\nOA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nThe Iron Plague, chapter 1")
-    check(command, "switch back to Darien", switch + [change, click(368, 236), key(1073741906, 82), ok],
+    check(command, "switch back to Darien", switch + [change, click(368, 236), tab, key(1073741906, 82), ok],
           darien_book,
           "Blood and Gold\nChapter takx01_dh\nOA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nBook of Darien, chapter 1")
     check(command, "cancel", darien + [click(143, 431), click(368, 236), click(140, 372)],

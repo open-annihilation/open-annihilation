@@ -525,12 +525,48 @@ void check_names(Widget root) {
     choice.key(root, 0x40000052);
     OA_CHECK(!choice.iron);
 
+    // A press below the last row moves focus without picking a book.
     choice.click(root, "PlayerEditName", false);
-    choice.click(root, "BookOfDarien", false);
+    OA_CHECK(pointer.handle(root, choice, rows, ListPointer::Action::press, 399, 292));
+    OA_CHECK(pointer.row.empty() && !choice.iron);
+    OA_CHECK(!pointer.handle(root, choice, rows, ListPointer::Action::release, 399, 292));
+    choice.key(root, 0x40000051);
+    OA_CHECK(choice.iron && choice.player == "A");
+
+    // A press on a row picks the book. The arrows and letters still belong to the name.
+    choice.click(root, "PlayerEditName", false);
+    OA_CHECK(pointer.handle(root, choice, rows, ListPointer::Action::press, 368, 215));
+    OA_CHECK(pointer.row == "BookOfDarien");
+    choice.click(root, pointer.row, false);
+    OA_CHECK(!choice.iron);
+    choice.key(root, 0x40000051);
+    OA_CHECK(!choice.iron);
+    choice.key(root, 0x4000004d);
+    choice.key(root, 'b');
+    OA_CHECK(choice.player == "Ab");
+    choice.key(root, 8);
+    OA_CHECK(choice.player == "A");
+
+    // Tab passes the keyboard to the campaigns, the players and back to the name.
+    constexpr int32_t tab = 9;
+    choice.key(root, tab);
     choice.key(root, 0x40000051);
     OA_CHECK(choice.iron);
     choice.key(root, ' ');
     OA_CHECK(choice.player == "A");
+    choice.key(root, tab);
+    choice.key(root, 0x40000052);
+    choice.key(root, 'c');
+    OA_CHECK(choice.iron && choice.player == "A");
+    choice.key(root, tab);
+    choice.key(root, 'c');
+    OA_CHECK(choice.player == "Ac");
+    choice.key(root, 8);
+    // Shift turns the round: the players, then the campaigns.
+    choice.key(root, tab, {.shift = true});
+    choice.key(root, 'c');
+    OA_CHECK(choice.player == "A");
+    choice.key(root, tab, {.shift = true});
     choice.key(root, 0x40000052);
     OA_CHECK(!choice.iron);
     choice.key(root, 0x4000004e);
@@ -910,6 +946,7 @@ void list_controls(Widget root) {
     event(Action::press, 136, 203);
     OA_CHECK(pointer.row == "PlayerName4");
     OA_CHECK(choice.click(root, pointer.row, false) == ChoiceResult::stay);
+    // The bar gave the names the keyboard, and the row's press leaves it there.
     choice.key(root, 0x40000052);
     OA_CHECK(choice.player == "Kim" && find(root, "PlayerList").first_row == 3);
     for (int i = 0; i < 5; ++i)
@@ -1059,6 +1096,55 @@ void held_slider(Widget root, bool arrow) {
     OA_CHECK(first() == 2);
     const auto& slider = find(find(root, "PlayerList"), "slider");
     OA_CHECK(slider.state == 2 && find(slider, "decbutton").state == 2);
+    // An arrow clears the count when let go. A track held past the delay leaves it
+    // due, so either way the next press on an arrow moves the list at once.
+    const auto press = [&]() {
+        event(Action::press, 302, 299);
+        event(Action::release, 302, 299);
+        return first();
+    };
+    OA_CHECK(press() == 3);
+    // After a short press on the track the arrow's first press is a repeat that is
+    // not due. It moves nothing and clears the count.
+    overflow(root, choice);
+    const auto tap = [&]() {
+        event(Action::press, 302, 275);
+        event(Action::pulse, 302, 275);
+        event(Action::release, 302, 275);
+    };
+    tap();
+    OA_CHECK(first() == 1);
+    OA_CHECK(press() == 1);
+    OA_CHECK(press() == 2);
+    // The other list's bar has a count of its own, and a new box starts afresh.
+    tap();
+    event(Action::press, 494, 299);
+    event(Action::release, 494, 299);
+    OA_CHECK(find(root, "CampaignList").first_row == 1);
+    overflow(root, choice);
+    OA_CHECK(first() == 0 && press() == 1);
+    // Recorded from the original, with the track and then the arrow held equally long:
+    // the arrow moves the list at 0.6 seconds but not at 0.5, the track pages again at 1.2 but not at 1.
+    for (const uint32_t frames : {30U, 60U, 90U, 120U}) {
+        for (const uint32_t held : {300U, 500U, 600U, 1000U, 1200U}) {
+            const auto hold = [&](int at) {
+                (void)pointer.pulses_due(7000);
+                event(Action::press, 302, at);
+                for (uint32_t frame = 1; frame * 1000 <= held * frames; ++frame) {
+                    const uint32_t now = 7000 + frame * 1000 / frames;
+                    for (auto due = pointer.pulses_due(now); due != 0; --due)
+                        event(Action::pulse, 302, at);
+                }
+                event(Action::release, 302, at);
+                return first();
+            };
+            overflow(root, choice);
+            const auto paged = hold(275);
+            OA_CHECK((paged > 1) == (held >= 1200));
+            OA_CHECK((hold(299) > paged) == (held >= 600));
+        }
+    }
+    OA_CHECK(pointer.pulses_due(60000) == 2);
 }
 
 /// The ordinary guide moves the entire slider, including all three repeated child names.
