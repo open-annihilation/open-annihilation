@@ -454,11 +454,16 @@ def skirmish(game):
     sound, graphics = click(135, 182), click(135, 166)
     with tempfile.TemporaryDirectory() as home:
         prefs = Path(home, "preferences.conf")
+        # The campaign chooser saves the player and book. Start with the same
+        # favourites so Cancel can still be checked against the entire file.
+        favourites = {r"GameOptions\FavoriteUser": "Walk",
+                      r"GameOptions\FavoriteCampaign": "book of darien.tdf"}
         check(command, "change sound and renderer from the battle menu",
               [enter, click(563, 432), pause, settings, sound, click(400, 174), graphics,
                click(362, 205), click(518, 377), leave, restart],
               None, "OA screen oa_settings", "OA screen f2menuskirmish",
-              "F2Menu closed at tick 1.", "Renderer: hardware-2d (", preferences_file=prefs)
+              "F2Menu closed at tick 1.", "Renderer: hardware-2d (",
+              preferences=favourites, preferences_file=prefs)
         saved = prefs.read_text(encoding="utf-8")
         if r'"SoundOptions\\SoundVolume" "56"' not in saved:
             sys.exit(f"Missing accepted effects volume in {saved}")
