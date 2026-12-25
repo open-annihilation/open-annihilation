@@ -293,6 +293,9 @@ struct World {
     std::span<Unit> units; // indexed by UnitId
     uint32_t tick{};       // Game.tick
     uint8_t sea_level{};   // Game.sea_level
+    // units.lower-index-keeps-cell: of two units claiming a cell the lower id
+    // has it; false keeps the first, unless a remote player owns it.
+    bool lower_index_keeps_cell{};
     // When set, unit_entry hands each entry of `units` to fill_unit (with
     // fill_context) the first time it reaches the entry in a round, before the
     // entry is read or written, so the host can fill it from its own records.
@@ -587,6 +590,8 @@ void begin_fill_round(World& world, Unit& filled) noexcept;
 /// occupant is marked collision_other and the new unit collision_self, and the
 /// layer keeps the occupant. An occupant whose owner has status 3 instead takes
 /// collision_self, the new unit collision_other, and the new unit replaces it.
+/// Under World::lower_index_keeps_cell the ids decide instead of the owner: a
+/// new unit with the lower id replaces the occupant, and any other does not.
 ///
 /// @param[in,out] plot plot to write
 /// @param air_layer true for the air layer (Plot.air), false for the ground layer (Plot.ground)

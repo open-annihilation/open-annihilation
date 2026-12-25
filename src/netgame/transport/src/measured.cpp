@@ -7,6 +7,9 @@
 namespace oa::netgame {
 namespace {
 
+// A 0xf7 key exchange message holds at least its type, length and kind.
+constexpr uint16_t key_exchange_min_bytes = 4;
+
 // A 0xfd recorded state is its unit-state length less the four tick bytes.
 constexpr uint16_t recorded_state_tick_bytes = 4;
 
@@ -40,6 +43,15 @@ recorder_record_length(const uint8_t* bytes, std::size_t available, uint16_t* le
     case RecorderRecordType::recorded_empty:
         *length = 1;
         return WireError::ok;
+    case RecorderRecordType::key_exchange: {
+        if (available < 3)
+            return WireError::truncated;
+        const auto word = load_u16(bytes + 1);
+        if (word < key_exchange_min_bytes)
+            return WireError::zero_length_record;
+        *length = word;
+        return WireError::ok;
+    }
     case RecorderRecordType::ally_chat:
         *length = recorder_ally_chat_bytes;
         return WireError::ok;

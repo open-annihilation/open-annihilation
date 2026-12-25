@@ -9,6 +9,8 @@
 // them out by their own lengths:
 //
 //   0xf6  1 byte
+//   0xf7  the u16 at +1 bytes: a recorder's packet key exchange. A machine that
+//         never answers one is sent plain packets, so it is only stepped over
 //   0xf9  0x49 bytes: from id u32, to id u32, 64 bytes of chat text (ally chat relayed)
 //   0xfa  1 byte: the sender plays a recording back
 //   0xfb  3 + n bytes: u8 n, u8 kind, n payload bytes (one message to one machine)
@@ -24,6 +26,7 @@ namespace oa::netgame {
 
 enum class RecorderRecordType : uint8_t {
     spare = 0xf6,          ///< in the recorder's length table; never sent
+    key_exchange = 0xf7,   ///< a recorder's packet key exchange; stepped over, never answered
     ally_chat = 0xf9,      ///< a chat line addressed to one player, relayed to the others
     replayer = 0xfa,       ///< the sender is a replayer playing a recording
     message = 0xfb,        ///< a recorder message, by kind
@@ -70,6 +73,7 @@ struct RecorderHostOptions {
 /// Tells whether a byte heads a recorder record.
 [[nodiscard]] constexpr bool is_recorder_record_type(uint8_t type) noexcept {
     return type == static_cast<uint8_t>(RecorderRecordType::spare) ||
+           type == static_cast<uint8_t>(RecorderRecordType::key_exchange) ||
            type >= static_cast<uint8_t>(RecorderRecordType::ally_chat);
 }
 
@@ -80,7 +84,7 @@ struct RecorderHostOptions {
 /// @param[out] length record length including the type byte
 /// @return ok; bad_argument for a null pointer; invalid_type for a byte that heads no recorder
 ///         record; truncated when the bytes giving the length are missing; zero_length_record for a
-///         0xfd whose length word gives none
+///         0xf7 or 0xfd whose length word gives none
 [[nodiscard]] WireError
 recorder_record_length(const uint8_t* bytes, std::size_t available, uint16_t* length) noexcept;
 

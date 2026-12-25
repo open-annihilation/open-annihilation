@@ -538,9 +538,11 @@ std::span<const renderer_effect_sources::Source> Runtime::collect_match_effect_s
                 continue;
             const auto& place = particle.position;
             auto source = at({place.x, place.y, place.z}, Kind::nanolathe, nano_radius);
-            source.red = .1F;
-            source.green = 1;
-            source.blue = .24F;
+            const auto tint =
+                models->team_glow ? glow_tint(particle.color) : GlowTint{.1F, 1, .24F};
+            source.red = tint[0];
+            source.green = tint[1];
+            source.blue = tint[2];
             source.origin = Origin::nano_stream;
             source.intensity = .18F;
             append(source);
@@ -553,9 +555,14 @@ std::span<const renderer_effect_sources::Source> Runtime::collect_match_effect_s
                 at(model.shown_position.value_or(model.model.unit->position),
                    Kind::nanolathe,
                    construction_radius);
-            source.red = .12F;
-            source.green = 1;
-            source.blue = .25F;
+            const auto tint = player_glow(
+                models->team_glow ? &*models->team_glow : nullptr,
+                model.model.unit->owner_index,
+                {.12F, 1, .25F}
+            );
+            source.red = tint[0];
+            source.green = tint[1];
+            source.blue = tint[2];
             source.origin = Origin::construction;
             const float pulse = renderer_effect_sources::construction_pulse(tick);
             source.intensity = .35F * pulse;

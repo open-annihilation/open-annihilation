@@ -333,6 +333,45 @@ void test_message_log() {
     CHECK(log.lines.empty());
 }
 
+// ui.chat-layout: the parts of the log, and rows that end at the corner.
+void test_message_log_parts() {
+    hud_test::TestWorld match;
+    Game& game = match.game();
+    put_line(game, 0, "paused", 2, 10);
+    put_line(game, 1, "<Ann> hello", 8, 1);
+    put_line(game, 2, "obliterated", 4, 10);
+    put_line(game, 3, "<Ben> bye", 4, 2);
+    game.chat_tail = 0;
+    game.chat_head = 4;
+    set_message_lines(game, 10);
+    game.message_filter = 3;
+    game.screen_chat = 1;
+
+    static std::vector<int32_t> tops;
+    const auto draw = [&](MessageLogPart part, bool grow_up, int32_t most_rows) {
+        LogRecorder log;
+        tops.clear();
+        auto sink = log.sink();
+        sink.part = part;
+        sink.grow_up = grow_up;
+        sink.most_rows = most_rows;
+        sink.set_color = nullptr;
+        sink.text = [](void* u, const char* t, int32_t, int32_t y) {
+            static_cast<LogRecorder*>(u)->lines.emplace_back(t);
+            tops.push_back(y);
+        };
+        draw_message_log(*match.world, sink);
+        return log.lines;
+    };
+    using Lines = std::vector<std::string>;
+    CHECK((draw(MessageLogPart::game, false, 0) == Lines{"paused", "obliterated"}));
+    CHECK((tops == std::vector<int32_t>{kMessageLogTop, kMessageLogTop + 10}));
+    CHECK((draw(MessageLogPart::chat, true, 0) == Lines{"<Ann> hello", "<Ben> bye"}));
+    CHECK((tops == std::vector<int32_t>{kMessageLogTop - 10, kMessageLogTop}));
+    CHECK((draw(MessageLogPart::chat, true, 1) == Lines{"<Ben> bye"}));
+    CHECK(tops == std::vector<int32_t>{kMessageLogTop});
+}
+
 // A chat line another player sent shows under the session's filter even
 // with ScreenChat off, and starts with the sender's logo, 0.8 of a line high,
 // with its text 1.5 logo widths past the log's left edge. The local player's
@@ -468,6 +507,7 @@ int main() {
     test_message_log();
     test_received_chat_line();
     test_message_log_rows();
+    test_message_log_parts();
     test_logo_blit();
     return 0;
 }

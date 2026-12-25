@@ -136,7 +136,7 @@ struct Rules {
 
     static bool alive(const Piece& u) { return u.living; }
 
-    static bool yields(const Board&, const Piece& u) { return u.yields; }
+    static bool yields(const Board&, const Piece& u, const Piece&) { return u.yields; }
 
     static Layer layer(const Piece& u, Change) { return u.flying ? Layer::none : Layer::ground; }
 

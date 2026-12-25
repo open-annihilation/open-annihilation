@@ -288,7 +288,7 @@ void log_explosion(
     int32_t flash_tier,
     bool underwater
 ) {
-    if (world.explosion_count >= explosion_capacity)
+    if (world.explosion_count >= world.explosion_limit)
         return;
     auto& record = world.explosions[world.explosion_count++];
     record.position = position;
@@ -397,7 +397,7 @@ void shatter_piece(
     const uint8_t team_color = info != nullptr ? info->color : 0;
     const int32_t thickness = request.shatter != 0 ? request.shatter : 1;
     for (uint32_t index = 0; index < piece.primitive_count; ++index) {
-        if (world.explosion_count >= explosion_capacity)
+        if (world.explosion_count >= world.explosion_limit)
             return;
         const auto& quad = piece.primitives[index];
         if (quad.vertex_count != fragment_face_corners || (quad.flags & primitive_colored) != 0 ||

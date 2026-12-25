@@ -157,6 +157,22 @@
 	it=Un rilascio;
 	}
 
+[Airborne Wrecks Fall]
+	{
+	de=Wracks in der Luft fallen;
+	fr=Les épaves en l'air tombent;
+	es=Los restos en el aire caen;
+	it=I relitti in volo cadono;
+	}
+
+[Aircraft Repair Spray]
+	{
+	de=Reparaturstrahl der Flugzeuge;
+	fr=Jet de réparation des avions;
+	es=Chorro de reparación de las aeronaves;
+	it=Getto di riparazione degli aerei;
+	}
+
 [Alliance]
 	{
 	de=Bündnis;
@@ -3229,6 +3245,14 @@
 	it=Chatta in qualsiasi lingua con i giocatori che ce l'hanno, gli altri vedono ? per le lettere che non hanno.;
 	}
 
+[Chat Layout]
+	{
+	de=Chat-Anordnung;
+	fr=Disposition de la discussion;
+	es=Disposición del chat;
+	it=Disposizione della chat;
+	}
+
 [Chat line]
 	{
 	de=Chatzeile;
@@ -3517,6 +3541,14 @@
 	it=Cerchio;
 	}
 
+[Circular Interceptor Coverage]
+	{
+	de=Runde Abfangzone;
+	fr=Couverture d'interception circulaire;
+	es=Cobertura de interceptación circular;
+	it=Copertura d'intercettazione circolare;
+	}
+
 [Clashes]
 	{
 	de=Konflikte;
@@ -3627,6 +3659,14 @@
 	fr=Le commandant fait tourner les usines;
 	es=El comandante dirige las fábricas;
 	it=Il comandante gestisce le fabbriche;
+	}
+
+[Commander Start State]
+	{
+	de=Startzustand des Kommandanten;
+	fr=État de départ du commandant;
+	es=Estado inicial del comandante;
+	it=Stato iniziale del comandante;
 	}
 
 [Commander Start Sync]
@@ -4445,6 +4485,14 @@
 	it=Scarica, poi passa a quello.;
 	}
 
+[Drawn Move Formations]
+	{
+	de=Gezeichnete Marschformationen;
+	fr=Formations tracées;
+	es=Formaciones trazadas;
+	it=Formazioni tracciate;
+	}
+
 [EFFECTS]
 	{
 	de=EFFEKTE;
@@ -4629,6 +4677,14 @@
 	it=Facile;
 	}
 
+[Even Automatic Sharing]
+	{
+	de=Gleichmäßiges automatisches Teilen;
+	fr=Partage automatique équitable;
+	es=Reparto automático equitativo;
+	it=Condivisione automatica equa;
+	}
+
 [Every game]
 	{
 	de=Jede Partie;
@@ -4747,6 +4803,14 @@
 	fr=USINES;
 	es=FÁBRICAS;
 	it=FABBRICHE;
+	}
+
+[Factory Prequeue]
+	{
+	de=Fabrikaufträge vorab;
+	fr=File d'usine anticipée;
+	es=Cola de fábrica anticipada;
+	it=Coda di fabbrica anticipata;
 	}
 
 [FASTER]
@@ -4955,6 +5019,14 @@
 	fr=Convient à {game} ✓;
 	es=Encaja con {game} ✓;
 	it=Adatto a {game} ✓;
+	}
+
+[Five-Colour Health Bars]
+	{
+	de=Fünffarbige Zustandsbalken;
+	fr=Barres de vie à cinq couleurs;
+	es=Barras de vida de cinco colores;
+	it=Barre vita a cinque colori;
 	}
 
 [Fog of war]
@@ -5541,6 +5613,14 @@
 	it=Scarico {name}: {percent}%;
 	}
 
+[Give Resource Commands]
+	{
+	de=Befehle zum Abgeben von Ressourcen;
+	fr=Commandes de don de ressources;
+	es=Comandos para dar recursos;
+	it=Comandi per dare risorse;
+	}
+
 [Gives this order at the held point.]
 	{
 	de=Gibt diesen Befehl am gehaltenen Punkt.;
@@ -5595,6 +5675,22 @@
 	fr=Grille;
 	es=Cuadrícula;
 	it=Griglia;
+	}
+
+[Grid Build]
+	{
+	de=Bauen im Raster;
+	fr=Construction en grille;
+	es=Construcción en cuadrícula;
+	it=Costruzione a griglia;
+	}
+
+[Ground Units Guard Aircraft]
+	{
+	de=Bodeneinheiten bewachen Flugzeuge;
+	fr=Les unités au sol gardent les avions;
+	es=Las unidades terrestres protegen aeronaves;
+	it=Le unità di terra scortano gli aerei;
 	}
 
 [Group keys centre the view]
@@ -7853,6 +7949,14 @@
 	it=Abbassalo per risparmiare energia.;
 	}
 
+[Lower Unit Keeps Its Cell]
+	{
+	de=Niedrigere Einheit behält ihr Feld;
+	fr=L'unité de plus petit numéro garde sa case;
+	es=La unidad de menor número conserva su celda;
+	it=L'unità di numero più basso tiene la cella;
+	}
+
 [Lutris]
 	{
 	de=Lutris;
@@ -8237,6 +8341,14 @@
 	it=Menu;
 	}
 
+[Metal Extractor Upgrade]
+	{
+	de=Ausbau der Metallextraktoren;
+	fr=Amélioration des extracteurs de métal;
+	es=Mejora de extractores de metal;
+	it=Potenziamento degli estrattori di metallo;
+	}
+
 [Mex snap radius]
 	{
 	de=Einrastradius für Metallextraktoren;
@@ -8451,6 +8563,14 @@
 	fr=n/d;
 	es=N/D;
 	it=N/D;
+	}
+
+[Nanoframes Give No Sight]
+	{
+	de=Baugerüste geben keine Sicht;
+	fr=Les ossatures ne donnent pas de vision;
+	es=Los armazones no dan visión;
+	it=Le ossature non danno visuale;
 	}
 
 [NEXT PAGE]
@@ -9453,6 +9573,14 @@
 	it=INATTIVI · NON APPLICATI;
 	}
 
+[Off-Map Aircraft Targets]
+	{
+	de=Flugzeugziele außerhalb der Karte;
+	fr=Cibles aériennes hors de la carte;
+	es=Blancos aéreos fuera del mapa;
+	it=Bersagli aerei fuori mappa;
+	}
+
 [OK]
 	{
 	de=OK;
@@ -10045,12 +10173,28 @@
 	it=P;
 	}
 
+[Packet Encryption]
+	{
+	de=Paketverschlüsselung;
+	fr=Chiffrement des paquets;
+	es=Cifrado de paquetes;
+	it=Cifratura dei pacchetti;
+	}
+
 [PATROL]
 	{
 	de=PATROUILLE;
 	fr=PATROUILLE;
 	es=PATRULLAR;
 	it=PATTUGLIA;
+	}
+
+[Patrol Reclaim Thresholds]
+	{
+	de=Rückgewinnungsschwellen auf Patrouille;
+	fr=Seuils de récupération en patrouille;
+	es=Umbrales de reciclaje en patrulla;
+	it=Soglie di recupero in pattuglia;
 	}
 
 [PATROL: tap to arm it, then tap the points to patrol between.]
@@ -10293,6 +10437,14 @@
 	it=Gioca la demo del 1997;
 	}
 
+[Player Mute]
+	{
+	de=Spieler stummschalten;
+	fr=Silence d'un joueur;
+	es=Silenciar jugadores;
+	it=Silenzia giocatori;
+	}
+
 [Playing]
 	{
 	de=Im Spiel;
@@ -10387,6 +10539,14 @@
 	fr=Program Files;
 	es=Program Files;
 	it=Program Files;
+	}
+
+[Projectile Pool]
+	{
+	de=Geschossvorrat;
+	fr=Réserve de projectiles;
+	es=Reserva de proyectiles;
+	it=Riserva di proiettili;
 	}
 
 [Putting the files in place...]
@@ -10851,6 +11011,14 @@
 	fr=Vitesse de réparation;
 	es=Tasa de reparación;
 	it=Tasso di riparazione;
+	}
+
+[Repair Speed]
+	{
+	de=Reparaturtempo;
+	fr=Vitesse de réparation;
+	es=Velocidad de reparación;
+	it=Velocità di riparazione;
 	}
 
 [Repeat]
@@ -14483,6 +14651,14 @@
 	fr=Galerie du kit d'interface;
 	es=Galería del kit de interfaz;
 	it=Galleria del kit di interfaccia;
+	}
+
+[Unit Counters]
+	{
+	de=Einheitenzähler;
+	fr=Compteurs d'unité;
+	es=Contadores de unidad;
+	it=Contatori delle unità;
 	}
 
 [UNDO]
@@ -32784,6 +32960,46 @@
 	fr=Brain Lab n'a pas pu démarrer : {reason};
 	es=Brain Lab no pudo empezar: {reason};
 	it=Brain Lab non è potuto partire: {reason};
+	}
+
+[Self-Repair by Hit Points]
+	{
+	de=Selbstreparatur nach Trefferpunkten;
+	fr=Autoréparation en points de vie;
+	es=Autorreparación por puntos de vida;
+	it=Autoriparazione a punti vita;
+	}
+
+[Shading Floor]
+	{
+	de=Schattierungsgrenze;
+	fr=Plancher d'ombrage;
+	es=Límite inferior de sombreado;
+	it=Soglia minima d'ombreggiatura;
+	}
+
+[Stacked Aircraft Damage]
+	{
+	de=Schaden an gestapelten Flugzeugen;
+	fr=Dégâts aux avions superposés;
+	es=Daño a aeronaves superpuestas;
+	it=Danni ad aerei sovrapposti;
+	}
+
+[Take-Over Election]
+	{
+	de=Wahl der Übernahme;
+	fr=Élection de la reprise;
+	es=Elección de la toma de control;
+	it=Elezione della presa in carico;
+	}
+
+[Team-Coloured Nanolathe]
+	{
+	de=Nanolathe in Teamfarbe;
+	fr=Nanolathe aux couleurs de l'équipe;
+	es=Nanolathe del color del equipo;
+	it=Nanolathe nei colori della squadra;
 	}
 
 [{file} cannot be read]

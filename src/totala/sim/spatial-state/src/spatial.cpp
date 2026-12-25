@@ -107,8 +107,10 @@ struct Access {
 
     static bool alive(const Unit&) { return true; }
 
-    static bool yields(const World&, const Unit& unit) {
+    static bool yields(const World& world, const Unit& unit, const Unit& claimant) {
         constexpr uint8_t yielding_status = 3;
+        if (world.lower_index_keeps_cell)
+            return unit.id > claimant.id;
         return unit.owner_object_present && unit.owner_status == yielding_status;
     }
 

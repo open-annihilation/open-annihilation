@@ -37,6 +37,7 @@ struct WreckAccess {
 
     World& world;
     sim::feature_runtime::FeatureHost host;
+    bool airborne_wrecks_fall{}; ///< The units.airborne-wrecks-fall rule.
 
     const FeatureDef* wreck_form(uint16_t word) const noexcept {
         return word < world.feature_def_count ? &world.feature_defs[word] : nullptr;
@@ -72,7 +73,15 @@ struct WreckAccess {
         record.model.velocity.y = speed;
     }
 
-    static void rest(const Record&) noexcept {}
+    /// A wreck model at rest above dry ground starts down when the rule is on,
+    /// and gravity takes it from there.
+    void rest(Record& record) const noexcept {
+        auto& model = record.model;
+        if (airborne_wrecks_fall && model.velocity.x == 0 && model.velocity.y == 0 &&
+            model.velocity.z == 0 &&
+            int64_t{ground_height(model.position)} * 0x10000 < model.position.y)
+            model.velocity.y = -1;
+    }
 };
 
 /// Restarts the unit's damage countdown, as every hit does.
@@ -468,7 +477,7 @@ void Match::spawn_corpse(sim::unit_spawn::Slot& slot, uint8_t wreck_level, bool 
     const auto* def = oa::world_unit_def_of(&world, &unit);
     if (def == nullptr)
         return;
-    WreckAccess access{world, feature_host()};
+    WreckAccess access{world, feature_host(), rules().units.airborne_wrecks_fall.enabled};
     const auto wreck = sim::features_shared::place_wreck(
         access,
         static_cast<uint16_t>(def->corpse),
@@ -793,7 +802,8 @@ void Match::teardown_dead_unit(
     // The kill handler first leaves the viewer seeing where its own unit died.
     const auto* sight_def = oa::world_unit_def_of(&state(), &slot.record);
     const auto* sight_owner = oa::world_unit_owner(&state(), &slot.record);
-    if (sight_def != nullptr && sight_owner != nullptr &&
+    const bool gives_sight = unit_gives_sight(slot.record);
+    if (sight_def != nullptr && sight_owner != nullptr && gives_sight &&
         sight_owner->index == sight_.viewpoint_player) {
         auto context = sight_context();
         sim::visibility_state::remember_sight(
@@ -817,12 +827,19 @@ void Match::teardown_dead_unit(
     const auto cargo_kind = static_cast<uint8_t>(
         death == DeathKind::self_destruct ? DeathKind::self_destruct : DeathKind::cargo
     );
+    const bool carried =
+        link_parent(slot.record) != 0 || (carried_deaths_ && carried_deaths_[slot.unit_index] != 0);
+    if (carried_deaths_)
+        carried_deaths_[slot.unit_index] = 0;
     if (link_parent(slot.record))
         set_carry_link(slot.unit_index, 0, -1, 1);
     while (const auto child = link_first_child(slot.record)) {
         auto& cargo = slots_.at(child);
         if (cargo.unit)
             TickHost(*this).scaled_damage(killer, cargo, lethal_damage, cargo_kind);
+        // It explodes on its own turn, after its carrier let it go.
+        if (carried_deaths_)
+            carried_deaths_[child] = 1;
         set_carry_link(child, 0, -1, 1);
         // A link that does not let go ends the loop.
         if (link_first_child(slot.record) == child)
@@ -856,18 +873,21 @@ void Match::teardown_dead_unit(
         ground->project_slot();
     // Then, under line of sight, its own stamp leaves its owner's coverage.
     if ((state().game.visibility_flags & sim::visibility_state::update_sight_grid) != 0 &&
-        sight_def != nullptr && sight_owner != nullptr) {
+        sight_def != nullptr && sight_owner != nullptr &&
+        !sim::visibility_state::unit_unseeing(slot.record)) {
         auto context = sight_context();
         sim::visibility_state::clear_unit_sight(slot.record, *sight_def, *sight_owner, context);
     }
     release_target_observers(*slot.unit);
     const bool finished = std::bit_cast<uint32_t>(slot.record.build_remaining) == 0;
     if (outcome.killed_percent > 0 && finished)
-        explode_unit(slot, death == DeathKind::self_destruct);
+        explode_unit(slot, death == DeathKind::self_destruct, carried);
     if (outcome.wreck_level != 0) {
         spawn_corpse(slot, outcome.wreck_level, death != DeathKind::dismissed);
     }
     bridge_->runtime(slot).instance.reset();
+    if (self_heal_remainders_)
+        self_heal_remainders_[slot.unit_index] = 0;
     unit.object_present = false;
     unit.script_present = false;
     sim::unit_slots_shared::clear_slot(

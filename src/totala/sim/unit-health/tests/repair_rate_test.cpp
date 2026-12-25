@@ -231,6 +231,62 @@ void exact_remainder_keeps_two_targets() {
     OA_CHECK(table[7].targets[0].target == 8 && table[7].targets[0].remainder == 100);
     std::cout << "exact remainder keeps two targets passed\n";
 }
+
+/// repair.speed multiplies a repair's heal and not its energy, in every mode;
+/// a unit repairing itself keeps its pace.
+void repair_speed_multiplies_the_heal() {
+    using match_rules::RepairRateMode;
+
+    struct Case {
+        RepairRateMode mode;
+        int32_t plain;
+        int32_t fast;
+        int32_t energy;
+    };
+
+    // 2 x 1000 / 300 is 6 and 200 over; three times that is exactly 20.
+    for (const auto& [mode, plain, fast, energy] :
+         {Case{RepairRateMode::clamp_max_1, 1, 3, 1},
+          Case{RepairRateMode::clamp_min_1, 7, 21, 4},
+          Case{RepairRateMode::exact_remainder, 6, 20, 4}}) {
+        for (const bool on : {false, true}) {
+            auto rules = rate_rules(mode);
+            rules.repair.speed.enabled = on;
+            rules.repair.speed.multiplier = on ? 3 : 1;
+            UnitType type{0x10000, 600.0F, 300, 1000};
+            Unit repairer{5, 0, 0, 100, &type};
+            Unit target{9, 0, 0, 500, &type};
+            std::vector<RepairRemainders> table(16);
+            Host host;
+            host.rules.match = &rules;
+            host.repair_remainders = table;
+            const auto step = recover_health(repairer, target, 2.0F, host);
+            OA_CHECK(step.performed && step.health_amount == (on ? fast : plain));
+            OA_CHECK(step.energy_amount == energy);
+            const auto own = recover_health(repairer, repairer, 2.0F, host);
+            OA_CHECK(own.performed && own.health_amount == plain);
+        }
+    }
+    std::cout << "repair speed multiplies the heal passed\n";
+}
+
+/// repair.heal-per-second carries what is left of a point from tick to tick.
+void self_heal_steps_carry_the_rest() {
+    constexpr uint32_t whole = 0x10000;
+    const auto healed = [](int16_t heal_time, uint32_t scale, int ticks) {
+        uint32_t remainder = 0;
+        int32_t total = 0;
+        for (int i = 0; i < ticks; ++i)
+            total += self_heal_step(heal_time, scale, remainder);
+        OA_CHECK(remainder < self_heal_parts);
+        return total;
+    };
+    OA_CHECK(healed(1, whole, 29) == 0 && healed(1, whole, 30) == 1);
+    OA_CHECK(healed(100, whole, 30) == 100 && healed(100, whole, 1) == 3);
+    OA_CHECK(healed(106, 0x20c4, 1800) == 814); // 106 x 0.128 a second for a minute
+    OA_CHECK(healed(0, whole, 30) == 0 && healed(-5, whole, 30) == 0);
+    std::cout << "self heal steps carry the rest passed\n";
+}
 } // namespace
 
 int main() {
@@ -240,5 +296,7 @@ int main() {
     exact_remainder_edges();
     exact_remainder_without_a_table();
     exact_remainder_keeps_two_targets();
+    repair_speed_multiplies_the_heal();
+    self_heal_steps_carry_the_rest();
     return oa::test::check_exit_status();
 }

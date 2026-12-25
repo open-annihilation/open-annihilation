@@ -31,6 +31,7 @@
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/ui/hud/build_page_fit.hpp"
 #include "oa/ui/hud/health_bar.hpp"
+#include "oa/ui/hud/unit_counters.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 #include "oa/ui/hud/resource_bar.hpp"
 #include "oa/ui/hud/unit_panel.hpp"
@@ -250,7 +251,8 @@ bool Runtime::open_match_build_page(int page) {
         status_ = "Select a builder to open the build menu";
         return true;
     }
-    if (unit->build_remaining != 0.0F) {
+    // Under orders.factory-prequeue a factory still being built takes builds.
+    if (unit->build_remaining != 0.0F && !match_->rules().orders.factory_prequeue.enabled) {
         show_match_orders_page();
         return true;
     }
@@ -1116,6 +1118,44 @@ void Runtime::stamp_shape_marker(
         scale,
         plate
     );
+}
+
+void Runtime::draw_unit_counters(const oa::Unit& unit, int x, int y) {
+    const auto& rule = ui_rules().unit_counters;
+    if (!rule.enabled || !oa::ui::hud::draws_health_bar(match_->state(), unit))
+        return;
+    const oa::formats::fnt::Font* font = match_label_font();
+    if (font == nullptr)
+        return;
+    const auto lines = oa::ui::hud::unit_counter_lines(
+        match_->state(),
+        unit,
+        match_->queued_build_count(unit.id, 0),
+        {rule.stockpile, rule.transport}
+    );
+    constexpr int bar_gap = 1;     // rows from the first line's foot to the bar's centre
+    constexpr uint8_t outline = 0; // the palette's black
+    const int height = static_cast<int>(oa::formats::fnt::line_height(*font));
+    int top = y - height - bar_gap;
+    const auto draw = [&](const std::string& line, int32_t colour) {
+        if (line.empty())
+            return;
+        const int left = x - match_text_width(*font, line, 1) / 2;
+        for (int row = -1; row <= 1; ++row)
+            for (int column = -1; column <= 1; ++column)
+                if (row != 0 || column != 0)
+                    draw_match_label(left + column, top + row, line, outline);
+        draw_match_label(left, top, line, static_cast<uint8_t>(colour));
+        top -= height + 1;
+    };
+    draw(lines.stockpile, rule.stockpile_colour);
+    draw(lines.transport, rule.transport_colour);
+}
+
+uint8_t Runtime::squad_digit_colour() const {
+    constexpr uint8_t game_colour = 255;
+    const auto& rule = ui_rules().unit_counters;
+    return rule.enabled ? static_cast<uint8_t>(rule.group_colour) : game_colour;
 }
 
 void Runtime::notch_health_bar(const oa::ui::hud::HealthBar& bar) {

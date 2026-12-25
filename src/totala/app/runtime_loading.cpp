@@ -408,6 +408,9 @@ void Runtime::teardown_match() {
 }
 
 void Runtime::leave_match() {
+    // Mutes last one match, and a half-drawn formation ends with it.
+    player_mutes_ = {};
+    move_formation_ = {};
     print_shadow_reports();
     if (match_)
         call_hook_or_report<&Extension::match_event>(

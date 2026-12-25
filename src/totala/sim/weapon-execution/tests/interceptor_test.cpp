@@ -7,6 +7,7 @@
 #include "oa/core/unit_def.h"
 #include "oa/core/weapon_def.h"
 
+#include <utility>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -97,6 +98,23 @@ void target_search() {
     w->projectiles[2].intercept_target = 0;
     w->projectiles[3].target = {fx(1001), 0, fx(1000)};
     CHECK(find_interceptor_target(*w, unit, 0) == 1);
+    world_destroy(w);
+}
+
+// Under weapons.circular-interceptor-coverage the square's corners are out of
+// reach, and its edges' middles are still inside.
+void circular_coverage() {
+    World* w = make_world();
+    Unit& unit = w->units[1];
+    add_shot(*w, 1, nuke_def, 1080, 1080); // 113 away in a coverage of 100
+    CHECK(find_interceptor_target(*w, unit, 0) == 1);
+    CHECK(find_interceptor_target(*w, unit, 0, true) == 0);
+    for (const auto& [x, z] : {std::pair{1100, 1000}, {900, 1000}, {1000, 900}, {1060, 1080}}) {
+        w->projectiles[0].target = {fx(x), 0, fx(z)};
+        CHECK(find_interceptor_target(*w, unit, 0, true) == 1);
+    }
+    w->projectiles[0].target = {fx(1100), 0, fx(1001)};
+    CHECK(find_interceptor_target(*w, unit, 0, true) == 0);
     world_destroy(w);
 }
 
@@ -253,6 +271,7 @@ void distances() {
 int main() {
     distances();
     target_search();
+    circular_coverage();
     intercept_target_fired_by();
     vertical_launch();
     record_init();

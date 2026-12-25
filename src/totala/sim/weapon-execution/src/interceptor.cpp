@@ -21,6 +21,13 @@ int32_t live_projectile_count(const World& world) noexcept {
     return std::min(count, static_cast<int32_t>(world_projectile_capacity(&world)));
 }
 
+/// Tells whether a point lies outside a circle, in 16.16 world units.
+bool outside_circle(uint32_t dx, uint32_t dz, uint32_t radius) noexcept {
+    const auto square = [](int64_t value) { return value * value; };
+    return square(static_cast<int32_t>(dx)) + square(static_cast<int32_t>(dz)) >
+           square(int64_t{radius});
+}
+
 oa_ref32 projectile_ref(const World& world, const Projectile& shot) noexcept {
     return static_cast<oa_ref32>(&shot - world.projectiles) + 1u;
 }
@@ -35,7 +42,9 @@ int32_t point_distance(const FixedVec3& from, const FixedVec3& to) noexcept {
     return static_cast<int16_t>(static_cast<uint32_t>(length) >> 16);
 }
 
-oa_ref32 find_interceptor_target(const World& world, const Unit& unit, uint8_t slot) noexcept {
+oa_ref32 find_interceptor_target(
+    const World& world, const Unit& unit, uint8_t slot, bool circular
+) noexcept {
     if (slot >= OA_UNIT_WEAPON_COUNT)
         return 0;
     const UnitWeapon& weapon = unit.weapons[slot];
@@ -60,6 +69,8 @@ oa_ref32 find_interceptor_target(const World& world, const Unit& unit, uint8_t s
         const uint32_t dz =
             static_cast<uint32_t>(unit.position.z) - static_cast<uint32_t>(shot.target.z);
         if (dx + half > full || dz + half > full)
+            continue;
+        if (circular && outside_circle(dx, dz, half))
             continue;
         const oa_ref32 ref = static_cast<oa_ref32>(i) + 1u;
         bool claimed = false;

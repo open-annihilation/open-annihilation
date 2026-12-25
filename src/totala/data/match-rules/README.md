@@ -35,8 +35,9 @@ can hold what its parameter allows and starts at its baseline.
 
 A profile's data keys give single unit types and weapons values of their
 own, read from their files: `UnitTypeRules` (veterancy thresholds and
-accuracy rate, the facings a building may be built in) and
-`WeaponTypeRules` (the low bit of each of the four weapon keys). A
+accuracy rate, the facings a building may be built in, whether it sees while
+under construction, and the blasts of a unit killed while carried) and
+`WeaponTypeRules` (the low bit of each of the six weapon keys). A
 default record is a type or weapon without the keys, as in 3.1c.
 
 `MatchRulesView` is how simulation code reads all of them: the match-wide

@@ -1126,6 +1126,18 @@ BuildPulseColours build_pulse_colours(uint32_t pulse_tick, uint32_t unit_id) noe
     return {ramp(first), ramp(second)};
 }
 
+BuildPulseColours
+team_pulse_colours(BuildPulseColours colours, const NanoframeRamps* ramps, uint8_t team) noexcept {
+    if (ramps == nullptr || team >= ramps->size())
+        return colours;
+    const auto& ramp = (*ramps)[team];
+    const auto moved = [&ramp](uint8_t colour) {
+        const auto step = static_cast<uint32_t>(colour) - nano_ramp_low;
+        return step < ramp.size() ? ramp[step] : colour;
+    };
+    return {moved(colours.first), moved(colours.second)};
+}
+
 float build_pulse_rate(float zoom) noexcept {
     if (!(zoom < build_pulse_full_rate_zoom))
         return 1.0F;
@@ -1198,11 +1210,19 @@ std::vector<std::size_t> scan_strip_pixels(
 /// Returns the build effect's bands of an unfinished unit at a tick of its
 /// pulse.
 ///
-/// @param pulse_tick the pulse's tick (build_pulse_colours)
+/// @param renderer the pulse's tick, the players' team colours and the ramps
+///     those give an unfinished unit
 /// @param unit the unit
 /// @return the bands, the one that takes a colour build_band_depth deep
-BuildEffectBands pulse_bands(uint32_t pulse_tick, const Unit& unit) noexcept {
-    const BuildPulseColours colours = build_pulse_colours(pulse_tick, unit.id);
+BuildEffectBands pulse_bands(const ModelRenderer& renderer, const Unit& unit) noexcept {
+    const uint8_t team = unit.owner_index < std::size(renderer.team_colors)
+                             ? renderer.team_colors[unit.owner_index]
+                             : uint8_t{0xff};
+    const BuildPulseColours colours = team_pulse_colours(
+        build_pulse_colours(renderer.tick - renderer.build_pulse_lag, unit.id),
+        renderer.nanoframe_ramps,
+        team
+    );
     const int32_t color_a = colours.first;
     const int32_t color_b = colours.second;
     const int32_t progress =
@@ -1258,7 +1278,7 @@ bool apply_build_effect(const ModelRenderer& renderer, Sprite& image, const Mode
         outline_at(image, model, bands.outline, renderer.samples);
         return true;
     }
-    const BuildEffectBands bands = pulse_bands(renderer.tick - renderer.build_pulse_lag, unit);
+    const BuildEffectBands bands = pulse_bands(renderer, unit);
     remap_depth_bands(image, bands.band_end, bands.above, bands.below, bands.band);
     outline_at(image, model, bands.outline, renderer.samples);
     return true;
@@ -1965,7 +1985,7 @@ void describe_model(
     if (model.state != nullptr && model.state->build_bands && unit.build_remaining != 0.0F)
         mesh.build = model.state->build_bands;
     else if (unit.build_remaining != 0.0F)
-        mesh.build = pulse_bands(renderer.tick - renderer.build_pulse_lag, unit);
+        mesh.build = pulse_bands(renderer, unit);
     mesh.structure = is_building(unit);
     mesh.lit = mesh.structure && (renderer.graphics_flags & graphics_shading) != 0;
     mesh.own = (unit.flags & OA_UNIT_FLAG_VIEWPOINT_OWNED) != 0 ||

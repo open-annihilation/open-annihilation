@@ -15,6 +15,17 @@ bool viewpoint_owns(const World& world, const Unit& unit) noexcept {
     return owner != nullptr && owner->index == world.game.viewpoint_player;
 }
 
+/// Returns the UI colour slot of a five-colour bar's fill.
+int32_t five_colour_slot(uint32_t percent) noexcept {
+    if (percent >= 80)
+        return kHealthHighColor;
+    if (percent >= 60)
+        return kHealthGoodColor;
+    if (percent >= 40)
+        return kHealthMidColor;
+    return percent >= 20 ? kHealthPoorColor : kHealthFailingColor;
+}
+
 } // namespace
 
 bool draws_health_bar(const World& world, const Unit& unit) noexcept {
@@ -66,7 +77,8 @@ bool unit_health_bar(
     int32_t x,
     int32_t y,
     HealthBar& bar,
-    const HealthBarSize& size
+    const HealthBarSize& size,
+    bool five_colours
 ) noexcept {
     const int32_t health = unit.health;
     if (health <= 0 || def.max_damage == 0)
@@ -91,7 +103,9 @@ bool unit_health_bar(
     };
     const auto third = def.max_damage / 3u;
     int32_t slot = kHealthLowColor;
-    if (health > static_cast<int32_t>(third * 2u))
+    if (five_colours)
+        slot = five_colour_slot(static_cast<uint32_t>(health) * 100u / def.max_damage);
+    else if (health > static_cast<int32_t>(third * 2u))
         slot = kHealthHighColor;
     else if (health > static_cast<int32_t>(third))
         slot = kHealthMidColor;

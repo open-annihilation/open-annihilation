@@ -259,6 +259,99 @@ bool discard_oversized(PacketLayer* layer, uint32_t needed) {
     return result == transport_result::ok;
 }
 
+/// Takes the next record that is due and is not the key exchange's, which is
+/// read here.
+bool next_record(PacketLayer* layer, int32_t tick, Packet* out) {
+    while (pop_any(layer, tick, out)) {
+        if (out->size == 0 || out->data[0] != key_exchange_record_type)
+            return true;
+        cipher_read(&layer->cipher, out->from_id, {out->data, out->size});
+        *out = Packet{};
+    }
+    return false;
+}
+
+/// Returns the whole player records behind the bound table of ids.
+///
+/// @param table The receiver's view, made by player_ids_of.
+/// @return The OA_PLAYER_COUNT records, or null without a bound table.
+const Player* player_records(const PlayerIdView& table) {
+    if (table.count != OA_PLAYER_COUNT || table.stride != sizeof(Player))
+        return nullptr;
+    return reinterpret_cast<const Player*>(table.records);
+}
+
+/// Tells whether every other machine of the game has the game key.
+///
+/// A computer player has no key of its own: the player who runs it, on the
+/// same machine, answers for it.
+bool everyone_ready(const PacketLayer* layer) {
+    const Player* players = player_records(layer->receiver.players);
+    if (players == nullptr)
+        return false;
+    const auto remote = [](const Player& player) {
+        return player.in_use != 0 && player.status == OA_PLAYER_STATUS_MIRRORED;
+    };
+    bool any = false;
+    for (std::size_t i = 0; i < OA_PLAYER_COUNT; ++i) {
+        const Player& player = players[i];
+        if (!remote(player))
+            continue;
+        any = true;
+        bool ready = cipher_ready(layer->cipher, player.player_id);
+        for (std::size_t j = 0; j < OA_PLAYER_COUNT && !ready; ++j)
+            ready = remote(players[j]) && player.machine_group != 0 &&
+                    players[j].machine_group == player.machine_group &&
+                    cipher_ready(layer->cipher, players[j].player_id);
+        if (!ready)
+            return false;
+    }
+    return any;
+}
+
+uint32_t send_through_cipher(
+    void* context, uint32_t from, uint32_t to, uint32_t flags, const uint8_t* data, uint32_t size
+) {
+    auto* layer = static_cast<PacketLayer*>(context);
+    auto& cipher = layer->cipher;
+    if (cipher.encrypting && from == cipher.own_id &&
+        (to == broadcast_destination_id ? everyone_ready(layer) : cipher_ready(cipher, to))) {
+        const auto written = cipher_encrypt(&cipher, {data, size}, layer->cipher_tx);
+        if (written != 0)
+            return layer->plain_transport.send(
+                layer->plain_transport.context,
+                from,
+                to,
+                flags,
+                layer->cipher_tx,
+                static_cast<uint32_t>(written)
+            );
+    }
+    return layer->plain_transport.send(layer->plain_transport.context, from, to, flags, data, size);
+}
+
+uint32_t receive_through_cipher(
+    void* context, uint32_t* from, uint32_t* to, uint8_t* buffer, uint32_t* size
+) {
+    auto* layer = static_cast<PacketLayer*>(context);
+    const uint32_t capacity = *size;
+    for (;;) {
+        *size = capacity;
+        const auto result =
+            layer->plain_transport.receive(layer->plain_transport.context, from, to, buffer, size);
+        if (result != transport_result::ok || *from == system_message_sender_id ||
+            !cipher_packet({buffer, *size}))
+            return result;
+        // One no key opens is dropped, and the next is read in its place.
+        const auto plain = cipher_decrypt(&layer->cipher, *from, {buffer, *size});
+        if (plain != 0) {
+            *size = static_cast<uint32_t>(plain);
+            return result;
+        }
+        ++layer->dropped_frames;
+    }
+}
+
 // The transport a queue reads through once datagrams are read ahead of it:
 // it sends as before, and receives the kept datagrams first.
 uint32_t send_under(
@@ -323,6 +416,8 @@ bool delivered(PacketLayer* layer, const Packet* out) {
 
 void packet_layer_create(PacketLayer* layer) noexcept {
     layer->transport = NetTransport{};
+    layer->plain_transport = NetTransport{};
+    cipher_stop(&layer->cipher);
     layer->guaranteed = false;
     layer->send_options = nullptr;
     layer->ticks_between_sends = send_pacing(0).ticks_between_sends;
@@ -349,7 +444,26 @@ bool packet_layer_set_rate(PacketLayer* layer, int32_t sends_per_second) noexcep
 
 void packet_layer_start(PacketLayer* layer, const NetTransport& transport) noexcept {
     layer->transport = transport;
+    cipher_stop(&layer->cipher);
     init_channels(layer);
+}
+
+void packet_layer_start_cipher(
+    PacketLayer* layer, bool hosting, uint32_t own_id, bool send_key_copy, const CipherSeed& seed
+) noexcept {
+    // Under a read-ahead, whose kept datagrams are plain already; over it,
+    // each would read through the other without end.
+    auto& transport = layer->transport.receive == receive_kept
+                          ? static_cast<TransportAhead*>(layer->transport.context)->under
+                          : layer->transport;
+    if (!layer->cipher.on)
+        layer->plain_transport = transport;
+    cipher_start(&layer->cipher, hosting, own_id, send_key_copy, seed);
+    transport = NetTransport{layer, send_through_cipher, receive_through_cipher};
+}
+
+void packet_layer_set_encrypting(PacketLayer* layer, bool running) noexcept {
+    layer->cipher.encrypting = running && layer->cipher.on;
 }
 
 WireError packet_layer_send(
@@ -375,6 +489,17 @@ WireError packet_layer_send(
 
 void packet_layer_flush(PacketLayer* layer, uint32_t now_time, bool force) noexcept {
     const auto sink = sink_of(layer);
+    std::size_t at = 0;
+    for (auto message = cipher_next_message(&layer->cipher, now_time, &at); !message.empty();
+         message = cipher_next_message(&layer->cipher, now_time, &at))
+        (void)send_channel_queue(
+            &layer->channels[0],
+            layer->cipher.own_id,
+            message.data(),
+            message.size(),
+            now_time,
+            sink
+        );
     for (auto& channel : layer->channels)
         if (channel.destination_id != free_channel_id)
             (void)send_channel_flush(&channel, now_time, force, sink);
@@ -385,14 +510,14 @@ bool packet_layer_receive(PacketLayer* layer, int32_t tick, Packet* out) noexcep
         return false;
     *out = Packet{};
     for (;;) {
-        if (pop_any(layer, tick, out))
+        if (next_record(layer, tick, out))
             return delivered(layer, out);
         // A waiting frame is parsed before another datagram is read, and the
         // call ends on what it made due: nothing read later, a system message
         // included, overtakes its records.
         if (layer->pending || layer->queued) {
             drain_waiting(layer, tick);
-            return pop_any(layer, tick, out) && delivered(layer, out);
+            return next_record(layer, tick, out) && delivered(layer, out);
         }
         uint32_t from = 0;
         uint32_t to = 0;

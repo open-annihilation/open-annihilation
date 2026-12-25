@@ -399,7 +399,7 @@ void select_cursor_unit(World& world, const VisibleLists& lists, bool toggle, co
         return;
     Unit* unit = world_unit_at(&world, id);
     if (unit == nullptr || unit->owner_index != world.game.local_player_index ||
-        !selectable(world, *unit))
+        !oa::sim::simulation_state::unit_selectable(world, *unit, hooks.unfinished_factories))
         return;
     if (!toggle) {
         clear_selection(world, hooks);

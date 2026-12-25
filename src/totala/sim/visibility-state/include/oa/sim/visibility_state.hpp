@@ -423,6 +423,20 @@ void clear_unit_sight(
     const oa::Unit& unit, const oa::UnitDef& def, const oa::Player& owner, SightContext& context
 ) noexcept;
 
+/// The stamp cell of a unit that has no sight stamp, on both axes: past any map.
+inline constexpr uint16_t unseeing_sight_cell = 0x7fff;
+
+/// Marks a unit as having no sight stamp, so that nothing takes one out for it.
+///
+/// @param[in,out] unit unit whose stamp words are rewritten
+void leave_unit_unseeing(oa::Unit& unit) noexcept;
+
+/// Tells whether a unit has no sight stamp (leave_unit_unseeing).
+///
+/// @param unit the unit
+/// @return true when it has none
+[[nodiscard]] bool unit_unseeing(const oa::Unit& unit) noexcept;
+
 /// Keeps the viewer seeing around a point for a while.
 ///
 /// Appends a remembered-sight record owned by the viewpoint player and stamps it,

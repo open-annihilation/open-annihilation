@@ -3,6 +3,7 @@
 
 #include "oa/sim/effect_particles.hpp"
 
+#include <vector>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -314,6 +315,41 @@ void nano_stream_from_nozzle_to_box() {
     f.advance();
     f.advance();
     check(e.particles.count == 5, "the first volley expires once its step count has passed");
+}
+
+// A team's stream runs through its own colours, one particle after another
+// and from one emitter to the next, and each particle keeps its colour.
+void nano_stream_in_team_colours() {
+    Fixture f;
+    f.world->nano_colours.counts[2] = 3;
+    f.world->nano_colours.colours[2] = {81, 82, 83};
+    const Box target{units(0, 0, 0), units(220, 0, 0)};
+    const auto spray = [&](int32_t team) {
+        spawn_nano_outward(
+            *f.world, f.game, host_for(f.script), units(0, 0, 0), target, layer_nano, team
+        );
+    };
+    spray(2);
+    const auto& e = f.emitter(layer_nano);
+    check(e.particles.count == 5, "a team's stream has five particles");
+    std::vector<int32_t> drawn;
+    for (uint32_t at = e.particles.first, left = 5; left != 0; --left, at = f.world->nano.next[at])
+        drawn.push_back(f.world->nano.records[at].color);
+    // Each step of the index and of the running count move it: 0, 2, 4, 6, 8.
+    check(drawn == std::vector<int32_t>({81, 83, 82, 81, 83}), "the team's colours in turn");
+    const auto& first = first_record(f.world->nano, e);
+    f.advance();
+    check(first.color == 81, "a team's particle keeps its colour");
+    // A team without colours, and a sprayer without a team, keep the green.
+    spray(3);
+    check(
+        first_record(f.world->nano, f.emitter(layer_nano, 1)).color == 0xa1,
+        "a team without colours sprays green"
+    );
+    spray(-1);
+    check(
+        first_record(f.world->nano, f.emitter(layer_nano, 2)).color == 0xa1, "no team sprays green"
+    );
 }
 
 void nano_colour_wraps_after_seven() {
@@ -728,6 +764,7 @@ int main() {
     layer_and_pool_follow_raised_limits();
     layer_counts_pass_sixteen_bits_at_the_largest_queue();
     nano_stream_from_nozzle_to_box();
+    nano_stream_in_team_colours();
     nano_colour_wraps_after_seven();
     flame_travels_over_its_ticks();
     wake_drifts_and_dies_ashore();

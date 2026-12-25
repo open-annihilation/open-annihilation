@@ -436,6 +436,52 @@ entries:
     file: weapon
     standard-key: nomapweaponalert
     value: {type: int, min: 0, max: 2147483647, absent: 0}
+  weapons.not-over-land:
+    kind: data-key
+    area: weapons
+    summary: "Weapon TDF key notoverland=1: a unit over dry ground does not fire the weapon; its aim waits until the unit is over water."
+    ownership: owner-only
+    scope: sim
+    file: weapon
+    standard-key: notoverland
+    value: {type: int, min: 0, max: 2147483647, absent: 0}
+  weapons.not-over-water:
+    kind: data-key
+    area: weapons
+    summary: "Weapon TDF key notoverwater=1: a unit over water does not fire the weapon; its aim waits until the unit is over dry ground."
+    ownership: owner-only
+    scope: sim
+    file: weapon
+    standard-key: notoverwater
+    value: {type: int, min: 0, max: 2147483647, absent: 0}
+  intel.nanoframe-sight:
+    kind: data-key
+    area: intel
+    summary: "FBI key NanoframeSight=1: units of this type keep their sight while under construction."
+    ownership: all-machines
+    scope: sim
+    file: unit
+    standard-key: NanoframeSight
+    value: {type: int, min: 0, max: 2147483647, absent: 0}
+    requires: intel.nanoframes-give-no-sight
+  units.transported-explode-as:
+    kind: data-key
+    area: units
+    summary: "FBI key TransportedExplodeAs: the weapon a unit killed while carried explodes as, in place of ExplodeAs."
+    ownership: owner-only
+    scope: sim
+    file: unit
+    standard-key: TransportedExplodeAs
+    value: {type: string, absent: ""}
+  units.transported-self-destruct-as:
+    kind: data-key
+    area: units
+    summary: "FBI key TransportedSelfDestructAs: the weapon a unit self-destructed while carried explodes as, in place of SelfDestructAs."
+    ownership: owner-only
+    scope: sim
+    file: unit
+    standard-key: TransportedSelfDestructAs
+    value: {type: string, absent: ""}
   veterancy.thresholds:
     kind: data-key
     area: veterancy
@@ -730,6 +776,35 @@ entries:
       guard-hook: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {patrol-hold-position: both, patrol-maneuver: both, patrol-roam: both, guard-hold-position: base, guard-maneuver: base, guard-roam: base, guard-hook: false}
+  orders.ground-guards-aircraft:
+    kind: hack
+    title: Ground Units Guard Aircraft
+    implemented: true
+    area: orders
+    summary: "The Guard command lets a ground unit guard an aircraft, following it and helping with what it builds or repairs (3.1c drops the order); a Move command or a right click on an aircraft moves there instead of guarding it."
+    ownership: all-machines
+    scope: sim
+    params: {}
+  orders.factory-prequeue:
+    kind: hack
+    title: Factory Prequeue
+    implemented: true
+    area: orders
+    summary: "A click selects the player's own factory while it is still being built, and it takes builds and move orders, which it carries out once it is finished (3.1c: an unfinished unit cannot be selected)."
+    ownership: all-machines
+    scope: sim
+    params: {}
+  orders.patrol-reclaim-thresholds:
+    kind: hack
+    title: Patrol Reclaim Thresholds
+    implemented: true
+    area: orders
+    summary: "Patrolling builders reclaim while a resource is below a share of storage that each player may set, with +setreclaimmetal and +setreclaimenergy, instead of 3.1c's fixed 20%; energy's share also decides when they stop repairing."
+    ownership: owner-only
+    scope: sim
+    params:
+      metal-percent: {type: int, min: 0, max: 100, unit: percent, baseline: 20, default: 20, adjustable: fixed, scope: sim}
+      energy-percent: {type: int, min: 0, max: 100, unit: percent, baseline: 20, default: 20, adjustable: fixed, scope: sim}
   air.no-repair-retreat-flag:
     kind: hack
     title: No Repair Retreat
@@ -765,6 +840,19 @@ entries:
       guard-engagements: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {attack-ground: false, guard-engagements: false}
+  air.off-map-targets:
+    kind: hack
+    title: Off-Map Aircraft Targets
+    implemented: true
+    area: air
+    summary: "Aircraft up to this many map cells past the map's edge are seen as the nearest cell on the map is, and shots and blasts that reach them hurt them; in 3.1c nothing sees or hits an aircraft off the map."
+    ownership: all-machines
+    scope: sim
+    shorthand: margin-cells
+    params:
+      margin-cells: {type: int, min: 0, max: 256, unit: map cells, baseline: 0, default: 32, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {margin-cells: 0}
   weapons.retarget-out-of-range:
     kind: hack
     title: Retarget Out of Range
@@ -805,6 +893,41 @@ entries:
     ownership: all-machines
     scope: sim
     params: {}
+  weapons.stacked-aircraft-damage:
+    kind: hack
+    title: Stacked Aircraft Damage
+    implemented: true
+    area: weapons
+    summary: "A blast also reaches this many more aircraft over each map cell than the one 3.1c keeps there, and never hits one unit twice however many it reaches."
+    ownership: all-machines
+    scope: sim
+    shorthand: extra-per-cell
+    params:
+      extra-per-cell: {type: int, min: 0, max: 64, unit: aircraft, baseline: 0, default: 6, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {extra-per-cell: 0}
+  weapons.circular-interceptor-coverage:
+    kind: hack
+    title: Circular Interceptor Coverage
+    implemented: true
+    area: weapons
+    summary: "An interceptor covers a circle of its coverage radius (3.1c: a square of that half-width), and the minimap's ring is drawn at the whole radius (3.1c: 512 less)."
+    ownership: all-machines
+    scope: sim
+    params: {}
+  weapons.projectile-pool:
+    kind: hack
+    title: Projectile Pool
+    implemented: true
+    area: weapons
+    summary: "Shots that may be in flight at once, all players together: 3.1c's 300, up to 32,767. A weapon that finds no room does not fire. Explosion pictures shown at once rise from 300 too."
+    ownership: all-machines
+    scope: sim
+    params:
+      shots: {type: int, min: 300, max: 32767, unit: shots, baseline: 300, default: 3000, adjustable: fixed, scope: sim}
+      explosions: {type: int, min: 300, max: 3000, unit: explosions, baseline: 300, default: 3000, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {shots: 300, explosions: 300}
   repair.rate:
     kind: hack
     title: Repair Rate
@@ -832,6 +955,29 @@ entries:
       work-multiplier: {type: int, min: 1, max: 64, unit: x work, baseline: 1, default: 4, adjustable: fixed, scope: sim}
     presets:
       baseline: {skip-under-construction: false, cadence: every-8-ticks, work-multiplier: 1}
+  repair.heal-per-second:
+    kind: hack
+    title: Self-Repair by Hit Points
+    implemented: true
+    area: repair
+    summary: "HealTime is the hit points a unit regenerates each second, for no energy, with the fraction carried from tick to tick; units under construction do not regenerate. Takes the place of the HealTime repair step."
+    ownership: owner-only
+    scope: sim
+    params:
+      scaled-by-armour: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
+  repair.speed:
+    kind: hack
+    title: Repair Speed
+    implemented: true
+    area: repair
+    summary: "A builder's repair step heals this many times as much for the same energy; self-repair from HealTime keeps its own pace."
+    ownership: owner-only
+    scope: sim
+    shorthand: multiplier
+    params:
+      multiplier: {type: int, min: 1, max: 64, unit: x heal, baseline: 1, default: 3, adjustable: fixed, scope: sim}
+    presets:
+      baseline: {multiplier: 1}
   veterancy.model:
     kind: hack
     title: Veterancy Model
@@ -895,6 +1041,15 @@ entries:
     scope: sim
     params:
       view-switch-branch: {type: bool, baseline: false, default: false, adjustable: fixed, scope: sim}
+  intel.nanoframes-give-no-sight:
+    kind: hack
+    title: Nanoframes Give No Sight
+    implemented: true
+    area: intel
+    summary: "A unit under construction shows its owner nothing around it until it is finished; in 3.1c it sees from the moment it is placed."
+    ownership: all-machines
+    scope: sim
+    params: {}
   setup.team-start-positions:
     kind: hack
     title: Team Start Positions
@@ -1063,6 +1218,35 @@ entries:
       available: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {available: false}
+  sharing.take-election:
+    kind: hack
+    title: Take-Over Election
+    implemented: true
+    area: sharing
+    summary: "A typed .take claims a silent player's units and waits; when the time is up, the ally with the earliest claim, or the lowest player id on a tie, takes them, and the others are told who does. Needs sharing.recorder-take-give and the private channel."
+    ownership: all-machines
+    scope: sim
+    shorthand: settle-ticks
+    params:
+      settle-ticks: {type: int, min: 1, max: 300, unit: ticks, baseline: 45, default: 45, adjustable: fixed, scope: sim}
+  sharing.even-auto-share:
+    kind: hack
+    title: Even Automatic Sharing
+    implemented: true
+    area: sharing
+    summary: "Automatic sharing divides the surplus evenly among every ally whose store is proportionally emptier, passing on what a full ally cannot take, instead of giving it all to one."
+    ownership: owner-only
+    scope: sim
+    params: {}
+  sharing.give-commands:
+    kind: hack
+    title: Give Resource Commands
+    implemented: true
+    area: sharing
+    summary: "Chat commands +give <player> <amount> metal|energy, +givemetal and +giveenergy send resources to an ally named by slot or by the start of their name, and +setsharemetal and +setshareenergy also take a percentage of storage."
+    ownership: owner-only
+    scope: sim
+    params: {}
   units.id-reuse-delay:
     kind: hack
     title: Unit Slot Reuse Delay
@@ -1144,6 +1328,24 @@ entries:
     area: units
     summary: A unit still under construction neither cloaks nor pays cloak upkeep (nanoframes of units that start cloaked stay visible).
     ownership: owner-only
+    scope: sim
+    params: {}
+  units.airborne-wrecks-fall:
+    kind: hack
+    title: Airborne Wrecks Fall
+    implemented: true
+    area: units
+    summary: "The wreck model of a unit that dies above ground higher than the sea falls to it; in 3.1c it stays in the air where the unit died."
+    ownership: all-machines
+    scope: sim
+    params: {}
+  units.lower-index-keeps-cell:
+    kind: hack
+    title: Lower Unit Keeps Its Cell
+    implemented: true
+    area: units
+    summary: "When two units claim one map cell, the unit with the lower number has it on every machine; in 3.1c the first keeps it unless a remote player owns it, so machines may disagree."
+    ownership: all-machines
     scope: sim
     params: {}
   console.ai-control-cheat-group:
@@ -1269,6 +1471,25 @@ entries:
       tick: {type: int, min: 0, max: 30000, unit: ticks, baseline: 0, default: 90, adjustable: fixed, scope: sim}
     presets:
       baseline: {tick: 0}
+  network.commander-start-state:
+    kind: hack
+    title: Commander Start State
+    implemented: true
+    area: network
+    summary: "From tick 1 each machine broadcasts, once per local player, its commander's whole state on the chat extension channel (sub-id 0x43); receivers create or correct their copy while tick < the per-player limit."
+    ownership: all-machines
+    scope: sim
+    params: {}
+  network.packet-encryption:
+    kind: hack
+    title: Packet Encryption
+    implemented: true
+    area: network
+    summary: "Recorder peers exchange keys in 0xf7 records; once the match runs, packets to a player who has the game key are encrypted, and the rest go plain. The host can also send the copy of the game key that is locked to the public key built into the original recorder."
+    ownership: all-machines
+    scope: sim
+    params:
+      send-key-copy: {type: bool, baseline: false, default: false, adjustable: fixed, scope: sim}
   network.preserve-remote-player-colour:
     kind: hack
     title: Keep Remote Player Colours
@@ -1447,6 +1668,50 @@ entries:
       - build.spacing-up
       - build.spacing-down
       - build.snap-override
+  ui.grid-build:
+    kind: hack
+    title: Grid Build
+    implemented: true
+    area: ui
+    visual: true
+    summary: "With the build tools' line key held, Alt lays a grid of at most 999 buildings between the first click and the cursor, row by row and back; the click that gives it ends the tool."
+    ownership: local-view
+    scope: view
+    params: {}
+    actions:
+      - build.line
+      - build.snap-override
+  ui.move-formations:
+    kind: hack
+    title: Drawn Move Formations
+    implemented: true
+    area: ui
+    visual: true
+    summary: "With two or more movable units selected, Alt and a drag of the button that gives a move draws a line; the units spread evenly along it when the button comes up."
+    ownership: local-view
+    scope: view
+    params: {}
+    actions:
+      - build.snap-override
+  ui.player-mute:
+    kind: hack
+    title: Player Mute
+    implemented: true
+    area: ui
+    summary: "The chat lines .mute and .unmute hide a player's chat, pings or whiteboard drawings on this machine; they are not sent."
+    ownership: local-view
+    scope: view
+    params: {}
+  ui.extractor-upgrade:
+    kind: hack
+    title: Metal Extractor Upgrade
+    implemented: true
+    area: ui
+    visual: true
+    summary: "A metal extractor may be placed over the player's own one that extracts less: the builder reclaims the old one, then builds the new one there."
+    ownership: local-view
+    scope: view
+    params: {}
   ui.click-snap:
     kind: hack
     title: Click Snap
@@ -1528,6 +1793,102 @@ entries:
     ownership: local-view
     scope: view
     params: {}
+  ui.health-bar-colours:
+    kind: hack
+    title: Five-Colour Health Bars
+    implemented: true
+    area: ui
+    visual: true
+    summary: "The health bar under a unit has five colours, changing at 80, 60, 40 and 20 percent of full health (3.1c: three, at two thirds and one third)."
+    ownership: local-view
+    scope: view
+    params: {}
+  ui.unit-counters:
+    kind: hack
+    title: Unit Counters
+    implemented: true
+    area: ui
+    visual: true
+    summary: "With health bars shown, the player's own units show their stockpile as \"<ready> +<queued>\" and their load as \"<carried>/<capacity>\" above the bar, and the squad number's colour can be set."
+    ownership: local-view
+    scope: view
+    params:
+      stockpile: {type: bool, baseline: false, default: true, adjustable: fixed, scope: view}
+      transport: {type: bool, baseline: false, default: true, adjustable: fixed, scope: view}
+      stockpile-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
+      transport-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
+      group-colour: {type: int, min: 0, max: 255, unit: palette index, baseline: 255, default: 255, adjustable: fixed, scope: view}
+  ui.aircraft-repair-spray:
+    kind: hack
+    title: Aircraft Repair Spray
+    implemented: true
+    area: ui
+    visual: true
+    summary: "An aircraft repairing a unit sprays nanolathe only while the repair goes on (3.1c: also while its player cannot pay for it)."
+    ownership: local-view
+    scope: view
+    params: {}
+  ui.chat-layout:
+    kind: hack
+    title: Chat Layout
+    implemented: true
+    area: ui
+    visual: true
+    summary: "The message log starts at the chosen place of the battlefield, moved by an offset, shows at most a number of rows and may grow upwards; game messages may stay at the top left while the players' chat moves (3.1c: every line from the top left down)."
+    ownership: local-view
+    scope: view
+    params:
+      anchor: {type: enum, values: [top-left, top-center, bottom-center], baseline: top-left, default: bottom-center, adjustable: fixed, scope: view}
+      offset-x: {type: int, min: -4096, max: 4096, unit: pixels, baseline: 0, default: 0, adjustable: fixed, scope: view}
+      offset-y: {type: int, min: -4096, max: 4096, unit: pixels, baseline: 0, default: 0, adjustable: fixed, scope: view}
+      rows: {type: int, min: 1, max: 30, unit: rows, baseline: 30, default: 8, adjustable: fixed, scope: view}
+      grow-up: {type: bool, baseline: false, default: false, adjustable: fixed, scope: view}
+      split: {type: bool, baseline: false, default: false, adjustable: fixed, scope: view}
+      game-rows: {type: int, min: 1, max: 30, unit: rows, baseline: 30, default: 30, adjustable: fixed, scope: view}
+  ui.shading-floor:
+    kind: hack
+    title: Shading Floor
+    implemented: true
+    area: ui
+    visual: true
+    summary: "A corner of a lit model whose light works out at shade level 0 takes this level of the shade table instead (3.1c: level 0, the darkest, which speckles some models)."
+    ownership: local-view
+    scope: view
+    shorthand: level
+    params:
+      level: {type: int, min: 0, max: 31, unit: shade level, baseline: 0, default: 5, adjustable: fixed, scope: view}
+    presets:
+      baseline: {level: 0}
+  ui.team-coloured-nanolathe:
+    kind: hack
+    title: Team-Coloured Nanolathe
+    implemented: true
+    area: ui
+    visual: true
+    summary: "Nanolathe streams and unfinished units take their owner's colour: a list of stream colours and a 16-step frame ramp for each of the ten player colours."
+    ownership: local-view
+    scope: view
+    params:
+      stream-1: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [224, 225, 226, 227, 228, 229], adjustable: fixed, scope: view}
+      stream-2: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [249, 201, 202, 203, 204, 205], adjustable: fixed, scope: view}
+      stream-3: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [81, 82, 83, 84, 85, 86, 87], adjustable: fixed, scope: view}
+      stream-4: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [233, 234, 235, 236, 237, 238], adjustable: fixed, scope: view}
+      stream-5: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [103, 104, 105, 106, 107, 108, 109], adjustable: fixed, scope: view}
+      stream-6: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [217, 218, 219, 220, 221, 222], adjustable: fixed, scope: view}
+      stream-7: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [208, 193, 194, 195, 196, 197], adjustable: fixed, scope: view}
+      stream-8: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [89, 90, 91, 92, 93, 94, 95], adjustable: fixed, scope: view}
+      stream-9: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [129, 130, 131, 132, 133, 134, 135], adjustable: fixed, scope: view}
+      stream-10: {type: list<int>, min: 0, max: 255, length: [1, 15], baseline: [161, 162, 163, 164, 165, 166, 167], default: [65, 66, 67, 68, 69, 70, 71], adjustable: fixed, scope: view}
+      frame-1: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [224, 224, 225, 225, 226, 226, 227, 227, 228, 228, 229, 229, 230, 230, 231, 231], adjustable: fixed, scope: view}
+      frame-2: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [201, 201, 201, 202, 202, 203, 203, 204, 204, 205, 205, 206, 206, 207, 207, 207], adjustable: fixed, scope: view}
+      frame-3: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [80, 80, 81, 81, 82, 82, 83, 83, 84, 84, 85, 85, 86, 87, 88, 89], adjustable: fixed, scope: view}
+      frame-4: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [232, 232, 233, 233, 234, 234, 235, 235, 236, 236, 237, 237, 238, 238, 239, 239], adjustable: fixed, scope: view}
+      frame-5: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [103, 103, 104, 104, 105, 105, 106, 106, 107, 107, 108, 108, 109, 109, 110, 111], adjustable: fixed, scope: view}
+      frame-6: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [216, 216, 217, 217, 218, 218, 219, 219, 220, 220, 221, 221, 222, 222, 223, 223], adjustable: fixed, scope: view}
+      frame-7: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [192, 192, 193, 193, 194, 194, 195, 195, 196, 196, 197, 197, 198, 198, 199, 199], adjustable: fixed, scope: view}
+      frame-8: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [88, 88, 89, 89, 90, 90, 91, 91, 92, 92, 93, 93, 94, 94, 95, 95], adjustable: fixed, scope: view}
+      frame-9: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [128, 128, 129, 129, 130, 130, 131, 131, 132, 132, 133, 133, 134, 134, 135, 135], adjustable: fixed, scope: view}
+      frame-10: {type: list<int>, min: 0, max: 255, length: 16, baseline: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175], default: [64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79], adjustable: fixed, scope: view}
   ui.map-features-ignore-los:
     kind: hack
     title: Map Features Always Drawn

@@ -5,6 +5,8 @@
 #pragma once
 
 #include "app.hpp"
+#include "oa/app/move_formation.hpp"
+#include "oa/app/player_mutes.hpp"
 #include "oa/app/automation_host.hpp"
 #include "oa/app/brain_lab.hpp"
 #include "director_presentation.hpp"
@@ -78,6 +80,7 @@
 #include "oa/ui/hud/boundary.hpp"
 #include "oa/ui/hud/build_page_fit.hpp"
 #include "oa/ui/hud/camera_scroll.hpp"
+#include "oa/ui/hud/chat_panel.hpp"
 #include "oa/ui/hud/command_buttons.hpp"
 #include "oa/ui/hud/game_clock.hpp"
 #include "oa/ui/hud/chat_panel.hpp"
@@ -1015,6 +1018,76 @@ class Runtime final : public menu::Host,
     /// @return width and depth in cells, at least 1 each
     [[nodiscard]] std::array<int32_t, 2> pending_build_footprint() const;
 
+    /// A move being drawn as a line (ui.move-formations).
+    struct FormationDraw {
+        uint8_t button{}; ///< the button held; 0 while none is drawn
+        bool moved{};     ///< the pointer went far enough to draw a line
+        bool queue{};     ///< the moves join the units' queues
+        float press_x{};  ///< canvas column where the button went down
+        float press_y{};  ///< canvas row where it went down
+        std::vector<move_formation::Place> line{};
+        std::vector<uint16_t> units{};
+    };
+
+    /// Takes the pointer while a move is drawn as a line (ui.move-formations).
+    ///
+    /// With the snap override key held and two or more movable units selected,
+    /// a press of the button that would give a move starts the line, and its
+    /// release sends each unit to its own place along it. A release where the
+    /// press was gives the ordinary move, and another button gives the line up.
+    ///
+    /// @param event a pointer event
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true when the line took the event
+    bool formation_pointer(const SDL_Event& event, float x, float y);
+
+    /// Starts a drawn move, when the press may.
+    ///
+    /// @param button the button pressed
+    /// @param x canvas column
+    /// @param y canvas row
+    /// @return true when it did
+    bool start_formation(uint8_t button, float x, float y);
+
+    /// Returns the places along a drawn move, one for each of its units.
+    ///
+    /// @param drawn the drawn move
+    /// @return the places
+    [[nodiscard]] std::vector<move_formation::Place>
+    formation_places(const FormationDraw& drawn) const;
+
+    /// Sends the units of a drawn move to their places.
+    ///
+    /// @param drawn the drawn move
+    void give_formation(const FormationDraw& drawn);
+
+    /// Marks the places of the move being drawn on the battlefield.
+    ///
+    /// @param destination the battlefield's picture
+    /// @param viewport the view it shows
+    void draw_move_formation(
+        oa::present::world_renderer::Surface& destination,
+        const oa::present::world_renderer::BattlefieldViewport& viewport
+    );
+
+    /// Tells whether a line of another player's is hidden by a mute
+    /// (ui.player-mute).
+    ///
+    /// @param text the line
+    /// @param kind its message kind
+    /// @param value its message value
+    /// @param sender the player who sent it
+    /// @return true to leave it out
+    [[nodiscard]] bool
+    message_muted(std::string_view text, uint8_t kind, uint16_t value, uint8_t sender) const;
+
+    /// Runs a typed .mute or .unmute line and shows its answer (ui.player-mute).
+    ///
+    /// @param line the line typed
+    /// @return true when it was one, which is then not sent
+    bool run_mute_line(std::string_view line);
+
     /// Takes a press and release of the left button with the snap override
     /// key held (ui.build-tools): a press on one of the local player's own
     /// units with a movement object picks it up, and the release sends it
@@ -1469,7 +1542,8 @@ class Runtime final : public menu::Host,
     /// profile leaves ui.whiteboard off.
     ///
     /// @param batch the batch, its count byte first
-    void receive_whiteboard_batch(std::span<const uint8_t> batch);
+    /// @param sender the ally's player slot, whose drawings a mute hides
+    void receive_whiteboard_batch(std::span<const uint8_t> batch, uint8_t sender = OA_PLAYER_COUNT);
 
     /// Returns ui.whiteboard's marks, with the records drawn here that wait
     /// to go to the other machines.
@@ -7347,6 +7421,20 @@ class Runtime final : public menu::Host,
     void stamp_shape_marker(
         int x, int y, int player, uint8_t palette_index, int scale = 1, bool plate = false
     );
+
+    /// Draws the figures over a unit's health bar (ui.unit-counters): its
+    /// stockpile, and above it a transport's load, each centred over the bar
+    /// and outlined. Nothing is drawn for a unit without a health bar.
+    ///
+    /// @param unit the unit
+    /// @param x the bar's centre column
+    /// @param y the bar's centre row
+    void draw_unit_counters(const oa::Unit& unit, int x, int y);
+
+    /// Returns the palette index squad digits are drawn in.
+    ///
+    /// @return the profile's (ui.unit-counters group-colour), else the game's white
+    [[nodiscard]] uint8_t squad_digit_colour() const;
 
     /// Draws the one-third and two-thirds notches of a health bar.
     ///
@@ -13797,6 +13885,9 @@ class Runtime final : public menu::Host,
         /// (gameplay_input::footprint_within_shown_map); a site past it is
         /// never legal
         bool shown{};
+        /// the local player's extractor that is reclaimed before the building
+        /// goes there (ui.extractor-upgrade); 0 for none
+        uint16_t replaces{};
     };
 
     // Game.ui_colors slots of the build rectangle.
@@ -13841,6 +13932,19 @@ class Runtime final : public menu::Host,
     /// @param world 16.16 world point
     /// @return the site, or nullopt without a match or pending building
     std::optional<PendingBuildSite> pending_build_site(oa::sim::ground_orders::Point world) const;
+
+    /// Returns the local player's finished metal extractor that a site covers
+    /// and the building there would out-produce (ui.extractor-upgrade).
+    ///
+    /// @param type the building's type index
+    /// @param cell_x the site's first column
+    /// @param cell_z the site's first row
+    /// @param footprint_x the site's columns
+    /// @param footprint_z the site's rows
+    /// @return the extractor's unit slot; 0 for none, or for a building that extracts no metal
+    [[nodiscard]] uint16_t lesser_extractor_at(
+        uint16_t type, int32_t cell_x, int32_t cell_z, int32_t footprint_x, int32_t footprint_z
+    ) const;
 
     /// Returns one building type's site at a point, as the build ghost tests
     /// the building being placed.
@@ -18293,7 +18397,11 @@ class Runtime final : public menu::Host,
     ///
     /// @param site 16.16 world point of the site, snapped to the footprint
     /// @param queue the order goes behind the builders' others
-    void issue_pending_build(const oa::sim::ground_orders::Point& site, bool queue);
+    /// @param replaces the extractor the builders reclaim there first
+    ///        (ui.extractor-upgrade); 0 for none
+    void issue_pending_build(
+        const oa::sim::ground_orders::Point& site, bool queue, uint16_t replaces = 0
+    );
 
     /// Returns to the default order once Shift is let go after an order of
     /// the armed command, or a building, was queued with it held, as in 3.1c:
@@ -21852,6 +21960,26 @@ class Runtime final : public menu::Host,
     /// give way while the rows do not fit (message_log_most_rows).
     void draw_match_message_log();
 
+    /// Where a part of the message log is drawn.
+    struct MessageLogPlace {
+        oa::ui::display_layout::Point corner{}; ///< canvas pixels of the log's first row
+        oa::ui::hud::MessageLogPart part{oa::ui::hud::MessageLogPart::all};
+        int32_t most_rows{}; ///< rows shown at most; 0 for no limit of the layout's own
+        bool grow_up{};      ///< corner is the last row's, and older rows lie above it
+    };
+
+    /// Returns where the message log's lines are drawn: all of them from the
+    /// top left, or as ui.chat-layout places them.
+    ///
+    /// @return one place for the whole log, or the game's messages' and the
+    ///         players' chat's
+    [[nodiscard]] std::vector<MessageLogPlace> message_log_places();
+
+    /// Draws one part of the message log.
+    ///
+    /// @param place where, and which lines
+    void draw_message_log_at(const MessageLogPlace& place);
+
     /// Returns the step from one row of the message log to the next: the
     /// log font's height at the size game text is drawn at
     /// (oa::present::game_text_size).
@@ -21865,17 +21993,21 @@ class Runtime final : public menu::Host,
     ///
     /// @param text the line's game text
     /// @param x the source column the line's text starts at
+    /// @param corner the log's corner, in canvas pixels
     /// @return each row's UTF-8 text; none while the game's fonts draw the
     ///         line, which is never broken
-    [[nodiscard]] std::vector<std::string> message_log_rows(std::string_view text, int32_t x);
+    [[nodiscard]] std::vector<std::string>
+    message_log_rows(std::string_view text, int32_t x, const oa::ui::display_layout::Point& corner);
 
     /// Returns the most rows the message log may take: those that fit
     /// between its top and the overlays' area's bottom, or a row above the
-    /// clock while it shows.
+    /// clock while it shows. A log that grows upwards has the rows from the
+    /// area's top to its own last one.
     ///
     /// @param step the step from one row to the next, in source pixels
+    /// @param place where the log is drawn
     /// @return the rows, 1 or more
-    [[nodiscard]] int32_t message_log_most_rows(int32_t step);
+    [[nodiscard]] int32_t message_log_most_rows(int32_t step, const MessageLogPlace& place);
 
     /// Returns where the message log may draw: the overlays' area, less the
     /// rows the Brain Lab panels cover at its top and bottom, so a game
@@ -27051,6 +27183,7 @@ class Runtime final : public menu::Host,
     // The line and ring build tools (ui.build-tools).
     struct BuildToolState {
         bool drawing_line{}; ///< a line follows the cursor from its start
+        bool grid{};         ///< the layout is a grid, not a line (ui.grid-build)
         bool ring{};         ///< a ring is laid around the unit under the cursor
         uint16_t ring_unit{};
         int32_t start_x{}, start_z{}; ///< map pixels
@@ -27061,6 +27194,13 @@ class Runtime final : public menu::Host,
     };
 
     BuildToolState build_tool_{};
+    /// Tells whether the line tool lays a grid now (ui.grid-build): Alt, the
+    /// snap override key, is held with the line key.
+    ///
+    /// @return true while it does
+    [[nodiscard]] bool laying_grid() const;
+    FormationDraw move_formation_{};
+    player_mutes::Mutes player_mutes_{};
     // The unit the left button picked up with the snap override key held,
     // to be sent where it comes up (ui.build-tools); 0 for none.
     uint16_t order_drag_unit_{};

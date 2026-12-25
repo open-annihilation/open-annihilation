@@ -283,14 +283,17 @@ struct NetMatch {
     WireRules rules{};
     /// The recorder's session (rules.recorder_protocol), from the battle room.
     RecorderSession recorder{};
-    VoteBoard votes{};                  ///< votes to reject (rules.vote_reject)
-    IntegrityCheckState integrity{};    ///< the integrity check (rules.integrity_check)
-    uint32_t private_records{};         ///< private chat records read
-    uint32_t recorder_records{};        ///< recorder records read
-    uint32_t whiteboard_batches{};      ///< whiteboard batches shown (hooks.whiteboard_marks)
-    uint32_t commander_syncs_applied{}; ///< commander positions taken from a start sync
-    uint32_t commander_syncs_sent{};    ///< start sync records sent
-    bool sending_copies{};              ///< a broadcast goes out as one copy per machine
+    VoteBoard votes{};                   ///< votes to reject (rules.vote_reject)
+    IntegrityCheckState integrity{};     ///< the integrity check (rules.integrity_check)
+    uint32_t private_records{};          ///< private chat records read
+    uint32_t recorder_records{};         ///< recorder records read
+    uint32_t whiteboard_batches{};       ///< whiteboard batches shown (hooks.whiteboard_marks)
+    uint32_t commander_syncs_applied{};  ///< commander positions taken from a start sync
+    uint32_t commander_syncs_sent{};     ///< start sync records sent
+    uint32_t commander_states_applied{}; ///< commander states taken (rules.commander_state)
+    uint32_t commander_states_sent{};    ///< commander states sent
+    uint16_t commander_state_slots{};    ///< bit n set once local player n's state went out
+    bool sending_copies{};               ///< a broadcast goes out as one copy per machine
     /// This machine sends and reads chat as UTF-8: its setup blocks say so
     /// (oa::netgame::announce_unicode_chat) and each machine gets a line in
     /// the form it reads (net_match_say). The app sets it; net_match_begin
@@ -305,6 +308,8 @@ struct NetMatch {
     std::vector<std::string> said_parts;
     /// The recorder's claim on a silent player's units (sharing.recorder-take-give).
     RecorderTake take{};
+    /// The claims to each silent player's units (rules.take_settle_ticks).
+    std::array<TakeElection, OA_PLAYER_COUNT> take_elections{};
     /// By unit slot, while sharing.recorder-take-give is on: each unit as the
     /// recorder last saw it.
     std::vector<RecorderUnitView> recorder_units;

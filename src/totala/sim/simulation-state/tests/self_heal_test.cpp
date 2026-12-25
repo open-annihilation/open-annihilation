@@ -86,7 +86,22 @@ void each_parameter_moves_alone() {
 }
 } // namespace
 
+/// repair.heal-per-second heals on every tick while the unit is alive, hurt and
+/// finished, and its type has a heal time above 0.
+void per_second_heals_every_tick() {
+    using oa::sim::simulation_state::heal_per_second_due;
+    OA_CHECK(heal_per_second_due(3, 500, 1000, 0.0F));
+    OA_CHECK(heal_per_second_due(3, 1, 1000, 0.0F));
+    OA_CHECK(!heal_per_second_due(0, 500, 1000, 0.0F));
+    OA_CHECK(!heal_per_second_due(-3, 500, 1000, 0.0F));
+    OA_CHECK(!heal_per_second_due(3, 0, 1000, 0.0F));
+    OA_CHECK(!heal_per_second_due(3, -5, 1000, 0.0F));
+    OA_CHECK(!heal_per_second_due(3, 1000, 1000, 0.0F));
+    OA_CHECK(!heal_per_second_due(3, 500, 1000, 0.25F));
+}
+
 int main() {
+    per_second_heals_every_tick();
     baseline_heals_every_eighth_tick();
     defaults_use_the_heal_time_mask();
     each_parameter_moves_alone();

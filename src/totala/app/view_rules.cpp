@@ -49,7 +49,52 @@ match_display_rules(const data::mod_profile::UiRules& ui) noexcept {
     const auto& effects = ui.effects_tweaks;
     rules.end_smoke_explosion = effects.endsmoke_explosion;
     rules.explosion_smoke_column = effects.explosion_smoke_puff;
+    rules.repair_spray_when_repairing = ui.aircraft_repair_spray.enabled;
+    if (const auto& lathe = ui.team_coloured_nanolathe; lathe.enabled) {
+        const std::array streams{
+            &lathe.stream_1,
+            &lathe.stream_2,
+            &lathe.stream_3,
+            &lathe.stream_4,
+            &lathe.stream_5,
+            &lathe.stream_6,
+            &lathe.stream_7,
+            &lathe.stream_8,
+            &lathe.stream_9,
+            &lathe.stream_10
+        };
+        for (std::size_t team = 0; team < streams.size(); ++team) {
+            const auto& stream = *streams[team];
+            rules.nano_colours.counts[team] = static_cast<uint8_t>(stream.count);
+            for (std::size_t at = 0; at < stream.count; ++at)
+                rules.nano_colours.colours[team][at] = static_cast<uint8_t>(stream.items[at]);
+        }
+    }
     return rules;
+}
+
+bool nanoframe_ramps(
+    const data::mod_profile::UiRules& ui, std::array<std::array<uint8_t, 16>, 10>& ramps
+) noexcept {
+    const auto& lathe = ui.team_coloured_nanolathe;
+    if (!lathe.enabled)
+        return false;
+    const std::array frames{
+        &lathe.frame_1,
+        &lathe.frame_2,
+        &lathe.frame_3,
+        &lathe.frame_4,
+        &lathe.frame_5,
+        &lathe.frame_6,
+        &lathe.frame_7,
+        &lathe.frame_8,
+        &lathe.frame_9,
+        &lathe.frame_10
+    };
+    for (std::size_t team = 0; team < frames.size(); ++team)
+        for (std::size_t at = 0; at < ramps[team].size(); ++at)
+            ramps[team][at] = static_cast<uint8_t>((*frames[team])[at]);
+    return true;
 }
 
 oa::ui::engine_settings::ExplosionFlash explosion_flash_drawn(
@@ -259,6 +304,37 @@ std::optional<BuildLine> line_build_slots(
     if (!laid)
         return std::nullopt;
     return line;
+}
+
+std::optional<std::vector<BuildSlot>> grid_build_slots(
+    int32_t start_x,
+    int32_t start_z,
+    int32_t end_x,
+    int32_t end_z,
+    int32_t footprint_x,
+    int32_t footprint_z,
+    int32_t spacing
+) {
+    constexpr int32_t cell_pixels = 16;
+    const int32_t step_x = (footprint_x + spacing) * cell_pixels;
+    const int32_t step_z = (footprint_z + spacing) * cell_pixels;
+    const int32_t columns = std::abs(end_x - start_x) / step_x + 1;
+    const int32_t rows = std::abs(end_z - start_z) / step_z + 1;
+    if (int64_t{columns} * rows > build_grid_limit)
+        return std::nullopt;
+    const int32_t toward_x = end_x < start_x ? -step_x : step_x;
+    const int32_t toward_z = end_z < start_z ? -step_z : step_z;
+    std::vector<BuildSlot> slots;
+    slots.reserve(static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows));
+    for (int32_t row = 0; row < rows; ++row)
+        for (int32_t place = 0; place < columns; ++place) {
+            const int32_t column = (row & 1) == 0 ? place : columns - 1 - place;
+            slots.push_back(
+                {static_cast<int16_t>(start_x + column * toward_x),
+                 static_cast<int16_t>(start_z + row * toward_z)}
+            );
+        }
+    return slots;
 }
 
 void optimize_dt_rows(BuildLine& line) noexcept {

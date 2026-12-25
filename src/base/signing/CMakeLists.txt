@@ -18,7 +18,7 @@ else()
   target_compile_options(oa-base-signing-monocypher PRIVATE -w)
 endif()
 
-add_library(oa-base-signing src/ed25519.cpp src/base64.cpp src/sealed_key.cpp)
+add_library(oa-base-signing src/ed25519.cpp src/base64.cpp src/key_exchange.cpp src/sealed_key.cpp)
 add_library(oa::base::signing ALIAS oa-base-signing)
 target_include_directories(oa-base-signing PUBLIC include)
 target_include_directories(oa-base-signing SYSTEM PRIVATE ${oa_monocypher_dir})

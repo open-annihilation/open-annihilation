@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
+#include "oa/base/signing/key_exchange.hpp"
+#include "oa/platform/random.hpp"
 #include "oa/netgame/match/session_lobby.hpp"
 
 #include "oa/netgame/match/net_match.hpp"
@@ -104,6 +106,24 @@ void reset_packet_queue(NetConnection& c) {
     (void)packet_layer_set_rate(c.packets, c.sends_per_second);
 }
 
+/// Starts encrypted packets for the session when the rules ask for them.
+///
+/// Without random bytes from the system the packets stay plain.
+///
+/// @param[in,out] c Connection in a session.
+void start_cipher(NetConnection& c) {
+    if (!c.in_session || !c.rules.packet_encryption || c.packets->cipher.on || c.local_id == 0)
+        return;
+    CipherSeed seed{};
+    if (platform::random::fill_random(seed.secret) &&
+        platform::random::fill_random(seed.game_key) && platform::random::fill_random(seed.salt))
+        packet_layer_start_cipher(
+            c.packets, c.hosting, c.local_id, c.rules.send_game_key_copy, seed
+        );
+    base::signing::wipe(seed.secret);
+    base::signing::wipe(seed.game_key);
+}
+
 /// Enters a session: starts the packet layer over the session's transport with guaranteed delivery.
 ///
 /// @param[in,out] c Connection entering the session.
@@ -122,6 +142,7 @@ void start_session(NetConnection* c, bool hosting, uint32_t local_id, const Play
     // Battle-room traffic is guaranteed.
     (void)session::session_set_guaranteed(&c->session, true);
     c->packets->guaranteed = true;
+    start_cipher(*c);
 }
 
 int32_t providers(void*, mp::Provider* out, int32_t capacity) {
@@ -609,6 +630,7 @@ void net_connection_set_rules(NetConnection* c, const WireRules& rules) noexcept
         c->packets->receiver.record_layout = &c->rules.records;
         for (auto& peer : c->packets->receiver.peers)
             peer.records.record_layout = c->packets->receiver.record_layout;
+        start_cipher(*c);
     }
 }
 

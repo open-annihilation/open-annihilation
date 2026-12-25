@@ -19,6 +19,21 @@ bool unit_live(const Unit* unit) noexcept {
     return unit != nullptr && (unit->flags & OA_UNIT_FLAG_LIVE) != 0;
 }
 
+/// Compares two names of bounded length without regard to case.
+bool same_name(const char* a, std::size_t a_size, const char* b, std::size_t b_size) noexcept {
+    const auto lower = [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    };
+    for (std::size_t i = 0;; ++i) {
+        const char x = i < a_size ? lower(a[i]) : '\0';
+        const char y = i < b_size ? lower(b[i]) : '\0';
+        if (x != y)
+            return false;
+        if (x == '\0')
+            return true;
+    }
+}
+
 MovementRecord* movement_of(World* world, const ReplicationSim* sim, Unit* unit) noexcept {
     if (unit->movement == 0 || sim == nullptr || sim->movement == nullptr)
         return nullptr;
@@ -358,6 +373,90 @@ WireError replication_apply_full_record(
             sim->set_movement_speed(sim->context, world, unit, speed_word);
     }
     return WireError::ok;
+}
+
+bool commander_type(World* world, uint16_t type_index) noexcept {
+    if (type_index == 0 || type_index >= world->unit_def_count)
+        return false;
+    const UnitDef& def = world->unit_defs[type_index];
+    if ((def.abilities & OA_UNIT_DEF_ABILITY_SHOW_PLAYER_NAME) != 0 &&
+        (def.flags & OA_UNIT_DEF_FLAG_HIDE_DAMAGE) != 0)
+        return true;
+    for (uint32_t i = 0; i < world_side_count(world); ++i) {
+        const Side* side = world_side(world, i);
+        if (side != nullptr && side->commander[0] != 0 &&
+            same_name(side->commander, sizeof side->commander, def.unit_name, sizeof def.unit_name))
+            return true;
+    }
+    return false;
+}
+
+bool replication_apply_commander_state(
+    World* world, const ReplicationSim* sim, uint8_t sender_index, const CommanderState& state
+) noexcept {
+    // A sender's unit states this many ticks past the state's leave its position alone.
+    constexpr int64_t newer_state_ticks = 2;
+    Player* sender = world != nullptr ? world_player(world, sender_index) : nullptr;
+    if (sender == nullptr || state.player_slot != sender_index)
+        return false;
+    uint32_t count = 0;
+    Unit* unit = world_player_units(world, sender, &count);
+    if (unit == nullptr || count == 0 || state.unit_index != unit->id ||
+        !commander_type(world, state.type_index) || unit->attach_parent != 0)
+        return false;
+    const int32_t x = state.position[0] >> 16;
+    const int32_t z = state.position[2] >> 16;
+    if (x <= 0 || x >= world->game.map_pixel_width || z <= 0 || z >= world->game.map_pixel_height)
+        return false;
+    bool place = true;
+    if (unit->type_index == 0) {
+        if (sim == nullptr || sim->create_unit == nullptr)
+            return false;
+        UnitCreatedRecord record;
+        record.unit_def_index = state.type_index;
+        record.unit_index = state.unit_index;
+        for (std::size_t axis = 0; axis < 3; ++axis)
+            record.position[axis] = state.position[axis];
+        record.bank_heading =
+            static_cast<uint16_t>(state.bank) | (static_cast<uint32_t>(state.heading) << 16);
+        record.pitch = static_cast<uint16_t>(state.pitch);
+        sim->create_unit(sim->context, world, sender_index, record);
+    } else {
+        place = state.warped || int64_t{state.tick} + newer_state_ticks >= sender->last_sim_tick;
+    }
+    if (unit->type_index != state.type_index || (unit->flags & OA_UNIT_FLAG_LIVE) == 0)
+        return false;
+
+    if (sim != nullptr && sim->clear_linked_object_word != nullptr)
+        sim->clear_linked_object_word(sim->context, world, unit);
+    const bool finished = unit->build_remaining > 0.0F && state.build_remaining == 0.0F;
+    if (finished || (place && unit->build_remaining != state.build_remaining)) {
+        unit->build_remaining = state.build_remaining;
+        unit->flags |= OA_UNIT_FLAG_CONSTRUCTION_DIRTY;
+    }
+    toggle_state_flags(world, sim, unit, state.state_flags, true);
+    toggle_state_flags(world, sim, unit, static_cast<uint8_t>(~state.state_flags), false);
+    if (place) {
+        unit->health = state.health;
+        const FixedVec3 to{state.position[0], state.position[1], state.position[2]};
+        if (sim != nullptr && sim->place_unit != nullptr)
+            sim->place_unit(sim->context, world, unit, to, state.occupancy);
+        else
+            unit->position = to;
+        unit->bank = state.bank;
+        unit->heading = state.heading;
+        unit->pitch = state.pitch;
+        unit->flags |= OA_UNIT_FLAG_POSITION_DIRTY;
+        if (state.has_speed && unit->movement != 0) {
+            if (MovementRecord* m = movement_of(world, sim, unit))
+                m->speed = state.speed;
+            if (sim != nullptr && sim->set_movement_speed != nullptr)
+                sim->set_movement_speed(sim->context, world, unit, state.speed);
+        }
+    }
+    if ((place || finished) && sim != nullptr && sim->sight_update != nullptr)
+        sim->sight_update(sim->context, world, unit);
+    return true;
 }
 
 WireError replication_apply_unit_state(

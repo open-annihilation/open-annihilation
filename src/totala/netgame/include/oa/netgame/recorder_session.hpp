@@ -15,6 +15,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -165,6 +166,15 @@ struct RecorderTake {
     /// Damage records that kill the unused unit slots of a player with no
     /// recorder that asked to take, sent with the next reject record.
     std::vector<uint8_t> kill_records;
+};
+
+/// The claims to one silent player's units while the others may still claim them.
+struct TakeElection {
+    /// The game tick each player claimed at, by slot; none for no claim.
+    std::array<std::optional<int32_t>, OA_PLAYER_COUNT> claims{};
+    int32_t closes_at{}; ///< the game tick the earliest claim wins at
+    bool open{};
+    bool commander{}; ///< this machine's player asked for the commander too
 };
 
 /// Returns the speed range the session's lock leaves of the rules' range.

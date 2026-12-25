@@ -261,13 +261,28 @@ uint32_t TickHost::GroundMissions::suppress() {
     }
 }
 
+/// Returns the order a ground builder helps an aircraft's order with: HelpBuild
+/// for what it builds, RepairUnit for what it repairs, or 0 for any other.
+uint8_t ground_assist_kind(uint8_t kind) noexcept {
+    switch (kind) {
+    case vtol_mobile_build_kind:
+    case ground::vtol_help_build_kind:
+        return ground::help_build_kind;
+    case ground::vtol_repair_unit_kind:
+        return ground::repair_unit_kind;
+    default:
+        return 0;
+    }
+}
+
 uint32_t TickHost::GroundMissions::follow() {
     auto* guarded = target();
     if (!guarded)
         return ground::mission_done;
     if (s.record.attach_parent)
         return ground::mission_invalid;
-    if (def_of(guarded->record).flags & OA_UNIT_DEF_FLAG_CAN_FLY)
+    const bool guards_aircraft = (def_of(guarded->record).flags & OA_UNIT_DEF_FLAG_CAN_FLY) != 0;
+    if (guards_aircraft && !host.match.rules().orders.ground_guards_aircraft.enabled)
         return ground::mission_failed;
     auto& spacing = record.extra.tolerance;
     AttackAdapter weapons(host, s, record);
@@ -343,9 +358,17 @@ uint32_t TickHost::GroundMissions::follow() {
                                       busy->kind == attack::building_build_kind;
             const bool aimed = (work.extra.command_flags & ground::order_has_target) && work_target;
             const bool placed = (work.extra.command_flags & ground::order_has_point) != 0;
-            if (construction ? work_target != nullptr : (aimed || placed)) {
+            // orders.ground-guards-aircraft: an aircraft's own orders are no
+            // ground unit's; it helps with what they build or repair.
+            const auto assist = guards_aircraft ? ground_assist_kind(busy->kind) : uint8_t{0};
+            const bool helps = guards_aircraft ? assist != 0 && work_target != nullptr
+                               : construction  ? work_target != nullptr
+                                               : (aimed || placed);
+            if (helps) {
                 install_goal(nullptr);
-                const auto kind = construction ? ground::help_build_kind : busy->kind;
+                const auto kind = guards_aircraft ? assist
+                                  : construction  ? ground::help_build_kind
+                                                  : busy->kind;
                 const auto point = work.extra.destination;
                 push_order_front(create_order(kind, work_target, &point, 0, 0, 0));
                 order.wait_events = 0;

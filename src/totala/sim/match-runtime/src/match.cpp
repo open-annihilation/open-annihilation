@@ -32,10 +32,17 @@ namespace {
 std::size_t projectile_pool_size(
     const OfflineInputs& input, data::enhanced_mode::FeatureSet features
 ) noexcept {
-    if (!features.has(Feature::capacity) || input.projectile_capacity < OA_PROJECTILE_CAPACITY ||
-        input.projectile_capacity > sim::weapon_execution::maximum_projectile_capacity)
-        return OA_PROJECTILE_CAPACITY;
-    return input.projectile_capacity;
+    std::size_t shots = OA_PROJECTILE_CAPACITY;
+    if (const auto& pool = input.rules.weapons.projectile_pool; pool.enabled)
+        shots = static_cast<std::size_t>(std::clamp(
+            pool.shots,
+            int32_t{OA_PROJECTILE_CAPACITY},
+            static_cast<int32_t>(sim::weapon_execution::maximum_projectile_capacity)
+        ));
+    if (features.has(Feature::capacity) && input.projectile_capacity > shots &&
+        input.projectile_capacity <= sim::weapon_execution::maximum_projectile_capacity)
+        shots = input.projectile_capacity;
+    return shots;
 }
 
 /// Empties the match's shot pool (the "WEAPON ARRAY" block): every record
@@ -402,6 +409,10 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     }
     keep_rules(input);
     keep_repair_remainders();
+    keep_self_heal_remainders();
+    keep_blast_visits();
+    keep_carried_deaths();
+    keep_patrol_reclaim_shares();
     keep_unit_rules();
     if (!enhanced_features_.empty())
         enhanced_ = std::make_unique<EnhancedState>();
@@ -699,6 +710,7 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     }
     spatial_.units = spatial_units_;
     spatial_.sea_level = state().game.sea_level;
+    spatial_.lower_index_keeps_cell = rules().units.lower_index_keeps_cell.enabled;
     // The spatial words of each plot, and the view of the canonical plots
     // whose heights, metal and feature words the spatial state reads.
     spatial_.plots.resize(cells);
@@ -785,8 +797,15 @@ Match::Match(const OfflineInputs& input, OfflineServices& services)
     if (!sim::effect_particles::size_effect_world(*effects_, input.limits.effects))
         fault_.note("the effect layers cannot be allocated");
     search_.jobs.tick_credit = input.limits.path_search.nodes;
+    if (const auto& pool = input.rules.weapons.projectile_pool; pool.enabled)
+        effects_->explosion_limit = std::clamp(
+            pool.explosions,
+            sim::effect_particles::explosion_capacity,
+            sim::effect_particles::highest_explosion_capacity
+        );
     effects_->lava_world = lava_world_ != 0;
     effects_->explosion_smoke_column = input.display.explosion_smoke_column;
+    effects_->nano_colours = input.display.nano_colours;
     effects_->no_sea_level_trigger =
         input.scenario_definitions->integer("nosealeveltrigger", 0) != 0;
     allocate_flash_tiers();
@@ -1672,6 +1691,11 @@ bool Match::unit_seen(
         return true;
     if (slot.record.state_flags & 4)
         return false;
+    // air.off-map-targets: an aircraft past the edge shows as the nearest cell
+    // of the map does.
+    if (rules().air.off_map_targets.margin_cells > 0)
+        if (const auto edge = off_map_sight_point(slot.record))
+            return within_off_map_margin(slot.record) && seen(*edge);
     const formats::objects3d::UnitTypeBounds* bounds = bounds_for(unit);
     if (!bounds) {
         fault_.note("visibility query requires resolved unit bounds");
@@ -1830,8 +1854,20 @@ void Match::update_sight(sim::unit_spawn::Slot& slot) {
         fault_.note("sight stamp requires the unit's type and owner");
         return;
     }
+    if (!unit_gives_sight(slot.record)) {
+        sim::visibility_state::leave_unit_unseeing(slot.record);
+        return;
+    }
     auto context = sight_context();
     sim::visibility_state::stamp_unit_sight(slot.record, *def, *owner, context);
+}
+
+bool Match::unit_gives_sight(const oa::Unit& unit) const noexcept {
+    constexpr uint32_t sign_bit = 0x80000000U;
+    if (!rules().intel.nanoframes_give_no_sight.enabled ||
+        (std::bit_cast<uint32_t>(unit.build_remaining) & ~sign_bit) == 0)
+        return true;
+    return rules_view().unit_type(unit.type_index).nanoframe_sight;
 }
 
 void Match::update_moving_sight(sim::unit_spawn::Slot& slot) {
@@ -1843,6 +1879,26 @@ void Match::update_moving_sight(sim::unit_spawn::Slot& slot) {
         return;
     }
     auto context = sight_context();
+    if (rules().intel.nanoframes_give_no_sight.enabled) {
+        const bool unseeing = sim::visibility_state::unit_unseeing(slot.record);
+        if (!unit_gives_sight(slot.record)) {
+            // A unit that starts to be built again takes its sight back out.
+            if (!unseeing) {
+                if ((context.visibility_flags & sim::visibility_state::update_sight_grid) != 0)
+                    sim::visibility_state::clear_unit_sight(slot.record, *def, *owner, context);
+                sim::visibility_state::leave_unit_unseeing(slot.record);
+            }
+            return;
+        }
+        // A finished unit is stamped afresh, as creation stamps one. Without
+        // line of sight there is no count to add, and the move below maps
+        // what it sees.
+        if (unseeing &&
+            (context.visibility_flags & sim::visibility_state::update_sight_grid) != 0) {
+            sim::visibility_state::stamp_unit_sight(slot.record, *def, *owner, context);
+            return;
+        }
+    }
     sim::visibility_state::move_unit_sight(slot.record, *def, *owner, context);
 }
 
@@ -1944,6 +2000,9 @@ void Match::update_watch_sight(uint8_t player) {
         const oa::UnitDef* def = unit.type_index != 0 && (unit.flags & OA_UNIT_FLAG_LIVE) != 0
                                      ? oa::world_unit_def_of(&world, &unit)
                                      : nullptr;
+        // A nanoframe that gives no sight is as if it were not there yet.
+        if (def != nullptr && !unit_gives_sight(unit))
+            def = nullptr;
         const bool own = def != nullptr && unit.owner_index == player;
         const bool ally = def != nullptr && !own && allied_vision && owner_allies(unit, player);
         const uint32_t generation =

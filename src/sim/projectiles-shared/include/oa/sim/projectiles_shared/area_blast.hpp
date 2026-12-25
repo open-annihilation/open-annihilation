@@ -144,6 +144,14 @@ struct Visited {
 /// - `damage_feature(anchor, x, z)`: damages the feature. The coordinates are
 ///   the anchor's.
 ///
+/// A game whose map cells do not hold every unit may add:
+/// - `marks_units()`, `mark(unit)`: whether it remembers the units met by
+///   itself, without the list's limit, and meeting one; false when met before.
+/// - `more_units(x, z, strike)`: calls `strike(unit)` for further units over a
+///   cell, after its ground and air units and before its feature.
+/// - `units_off_the_map(strike)`: the same after the last cell, for units past
+///   the map's edge.
+///
 /// @param access the game's records
 /// @param radius radius of the blast, world units
 /// @param rule what differs between the games
@@ -163,16 +171,26 @@ Totals walk_area(Access& access, int32_t radius, Rule rule) {
     Visited<Cell, feature_capacity> features;
     Totals totals;
 
-    const auto hit_unit = [&](const Cell& cell, Layer layer) {
-        Victim* unit = access.occupant(cell, layer);
-        if (unit == nullptr || !units.accept(unit))
+    const auto first_meeting = [&](Victim& unit) {
+        if constexpr (requires { access.mark(unit); }) {
+            if (access.marks_units())
+                return access.mark(unit);
+        }
+        return units.accept(&unit);
+    };
+    const auto strike = [&](Victim& unit) {
+        if (!first_meeting(unit))
             return;
-        const int32_t reach = box_reach(access.centre(), access.box(*unit));
+        const int32_t reach = box_reach(access.centre(), access.box(unit));
         if (reach >= radius)
             return;
-        const int32_t amount = access.damage(*unit, damage_scale(reach, radius, access.edge()));
-        int32_t& total = access.own(*unit) ? totals.own : totals.other;
+        const int32_t amount = access.damage(unit, damage_scale(reach, radius, access.edge()));
+        int32_t& total = access.own(unit) ? totals.own : totals.other;
         total = wrap_add(total, amount);
+    };
+    const auto hit_unit = [&](const Cell& cell, Layer layer) {
+        if (Victim* unit = access.occupant(cell, layer); unit != nullptr)
+            strike(*unit);
     };
     const auto hit_feature = [&](const Cell& cell, int32_t x, int32_t z) {
         if (access.skips_features())
@@ -199,9 +217,7 @@ Totals walk_area(Access& access, int32_t radius, Rule rule) {
             access.damage_feature(anchor, anchor_x, anchor_z);
     };
 
-    if (left >= right)
-        return totals;
-    for (int32_t z = std::max(0, centre_z - padding); z < bottom; ++z) {
+    for (int32_t z = std::max(0, centre_z - padding); left < right && z < bottom; ++z) {
         const auto row = access.cells(left, z, right - left);
         if (!row)
             continue;
@@ -209,9 +225,13 @@ Totals walk_area(Access& access, int32_t radius, Rule rule) {
         for (int32_t x = left; x < right; ++x, ++cell) {
             hit_unit(cell, Layer::ground);
             hit_unit(cell, Layer::air);
+            if constexpr (requires { access.more_units(x, z, strike); })
+                access.more_units(x, z, strike);
             hit_feature(cell, x, z);
         }
     }
+    if constexpr (requires { access.units_off_the_map(strike); })
+        access.units_off_the_map(strike);
     return totals;
 }
 

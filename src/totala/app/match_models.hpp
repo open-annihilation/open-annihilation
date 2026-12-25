@@ -9,6 +9,7 @@
 // debug grid reach it too.
 #pragma once
 
+#include "team_glow.hpp"
 #include "oa/app/match_model_draws.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/core/world.h"
@@ -266,6 +267,10 @@ struct MatchModels {
     // The build effect's clock, which slows the nanoframes' pulse in a view
     // zoomed out (advance_build_pulse).
     oa::present::model::BuildPulseClock build_pulse{};
+    // The team colours unfinished units are drawn in (ui.team-coloured-nanolathe).
+    oa::present::model::NanoframeRamps nanoframe_ramps{};
+    /// Each player's construction light in the 3D views, while the hack is on.
+    std::optional<TeamGlow> team_glow{};
     uint32_t animation_tick{};
     bool animation_started{};
     std::unordered_map<uint16_t, std::shared_ptr<const oa::formats::objects3d::Model>>

@@ -140,12 +140,20 @@ SENTENCES = {
         "retry longer.",
     "orders.con-patrol-guard-options":
         "Each player chooses what patrolling and guarding builders do, for each standing move order.",
+    "orders.ground-guards-aircraft":
+        "Ground units can be told to guard an aircraft, and help it build and repair.",
+    "orders.factory-prequeue":
+        "Factories take builds and move orders while they are still being built.",
+    "orders.patrol-reclaim-thresholds":
+        "Each player sets how low metal and energy must run before patrolling builders reclaim.",
     "air.no-repair-retreat-flag":
         "Aircraft with a chosen unit flag never break off to find a repair pad when damaged.",
     "air.guard-respects-hold-position":
         "Guarding aircraft engage an attacker only when their move order is not Hold Position.",
     "air.gunships-hover-to-strafe":
         "Gunships hover in range and strafe a point on the ground, and guarding gunships attack enemies in reach.",
+    "air.off-map-targets":
+        "Aircraft a little past the map's edge can be seen and hit.",
     "weapons.retarget-out-of-range":
         "A weapon drops a target that leaves its range and acquires a new one.",
     "weapons.high-arc-ballistic":
@@ -154,11 +162,21 @@ SENTENCES = {
         "A ballistic shell whose timer runs out explodes, unless its weapon opts out, instead of fizzling.",
     "weapons.vlaunch-before-turret":
         "A weapon that is both vertical-launch and turreted fires as a vertical-launch weapon.",
+    "weapons.stacked-aircraft-damage":
+        "A blast hits aircraft stacked over one spot, not only one of them.",
+    "weapons.circular-interceptor-coverage":
+        "An interceptor covers a circle instead of a square, and the minimap shows all of it.",
+    "weapons.projectile-pool":
+        "Raises the number of shots that may be in flight at once.",
     "repair.rate":
         "Repair heals in proportion to the builder's work time and the unit's build time instead of one hit "
         "point a step.",
     "repair.healtime-self-heal":
         "Self-repair skips unfinished units and takes its pace and amount from the unit's heal time.",
+    "repair.heal-per-second":
+        "A unit's heal time is the hit points it regenerates each second, at no cost.",
+    "repair.speed":
+        "Builders repair several times as fast for the same energy.",
     "veterancy.model":
         "Veterancy levels come from per-type kill thresholds, with adjustable bonuses, caps and accuracy.",
     "economy.deterministic-wind":
@@ -169,6 +187,8 @@ SENTENCES = {
         "Allies share line of sight, radar and sonar coverage and unit visibility.",
     "intel.allied-jammers-ignored":
         "Jammers of the viewer and the viewer's allies no longer jam the viewer's radar.",
+    "intel.nanoframes-give-no-sight":
+        "A unit under construction shows its owner nothing around it until it is finished.",
     "setup.team-start-positions":
         "Start positions are given out by team, with team-mates next to each other.",
     "setup.enhanced-mode":
@@ -198,6 +218,12 @@ SENTENCES = {
         "Taking over another player's units is refused while a destroyed commander is still in the world.",
     "sharing.recorder-take-give":
         "Adds opt-in chat commands with which a player lets named players take their units when they go silent.",
+    "sharing.take-election":
+        "When two allies ask for a lost player's units at once, one of them gets them all.",
+    "sharing.even-auto-share":
+        "Automatic sharing divides the surplus among all allies who need it instead of giving it to one.",
+    "sharing.give-commands":
+        "Adds chat commands that give an ally metal or energy by name, and share thresholds in percent.",
     "units.id-reuse-delay":
         "A dead unit's slot is not reused until a delay has passed since its death.",
     "units.ignore-null-death-record":
@@ -214,6 +240,10 @@ SENTENCES = {
         "Buildings may be placed facing any of four directions when their definition allows it.",
     "units.init-cloaked-after-build":
         "An unfinished unit neither cloaks nor pays for its cloak.",
+    "units.airborne-wrecks-fall":
+        "The wreck of a unit that dies in the air falls to the ground.",
+    "units.lower-index-keeps-cell":
+        "Two units claiming one map cell are settled the same way on every machine.",
     "console.ai-control-cheat-group":
         "The +AI and +Control commands join the cheat commands, so they work in multiplayer games with cheats on.",
     "console.lostype-cheat-group":
@@ -235,6 +265,11 @@ SENTENCES = {
         "blocked.",
     "network.commander-start-sync":
         "At a set tick each machine sends where its commanders stand, and the others place them there.",
+    "network.commander-start-state":
+        "As a game begins each machine sends its commanders' whole state, and the others bring their copies "
+        "to it.",
+    "network.packet-encryption":
+        "Players' packets are encrypted once the game runs, for each player who can read them.",
     "network.preserve-remote-player-colour":
         "A remote player's colour and position slot survive player updates during a game.",
     "network.session-desc-clear":
@@ -262,6 +297,14 @@ SENTENCES = {
     "ui.build-tools":
         "Adds line and ring building, dragging of queued orders, and a warning colour when units must clear a "
         "site.",
+    "ui.grid-build":
+        "Holding Alt with the line key lays a whole grid of buildings.",
+    "ui.move-formations":
+        "Drawing a line with Alt held spreads the selected units along it.",
+    "ui.player-mute":
+        "The chat lines .mute and .unmute hide a player's chat, pings or drawings.",
+    "ui.extractor-upgrade":
+        "Placing a better metal extractor over an old one reclaims the old one first.",
     "ui.click-snap":
         "Build and reclaim cursors snap to the nearest metal spot or feature.",
     "ui.build-preview":
@@ -272,6 +315,18 @@ SENTENCES = {
         "Expands the share dialog and adds buttons to the battle room.",
     "ui.text-rendering":
         "Sends and reads chat as UTF-8, for every language, and can force the message log's backdrop on.",
+    "ui.health-bar-colours":
+        "The health bar under a unit changes through five colours instead of three.",
+    "ui.unit-counters":
+        "Shows a unit's stockpiled shots and a transport's load above its health bar.",
+    "ui.aircraft-repair-spray":
+        "A repairing aircraft sprays nanolathe only while the repair goes on.",
+    "ui.chat-layout":
+        "The chat can sit elsewhere on the screen, apart from the game's own messages.",
+    "ui.shading-floor":
+        "Model corners that would be drawn at the darkest shade get a lighter one.",
+    "ui.team-coloured-nanolathe":
+        "Nanolathe streams and unfinished units take their owner's colour.",
     "ui.veterancy-label":
         "The info panel shows a unit's veterancy level as a number.",
     "ui.map-features-ignore-los":

@@ -174,6 +174,10 @@ struct ModelRef {
     const UnitDef* def{};
 };
 
+/// The 16 palette indexes an unfinished unit's colours run through, from
+/// bright to black, in place of the game's 0xa0..0xaf, by team colour.
+using NanoframeRamps = std::array<std::array<uint8_t, 16>, 10>;
+
 // The drawing context: the composite buffer plus the game values drawing
 // reads.
 struct ModelRenderer {
@@ -184,6 +188,9 @@ struct ModelRenderer {
     /// Ticks the build effect's pulse lags behind `tick`
     /// (advance_build_pulse); 0, at zoom 1 and in, pulses as 3.1c does.
     uint32_t build_pulse_lag{};
+    /// The ramps the build effect draws unfinished units in, by team colour;
+    /// null draws them all in the game's green.
+    const NanoframeRamps* nanoframe_ramps{};
     int32_t camera_x{}; // Game.camera_x, map pixels
     int32_t camera_y{}; // Game.camera_y
     int32_t origin_x{screen_left};
@@ -502,6 +509,15 @@ struct BuildPulseColours {
 /// @param unit_id the unit's id
 /// @return the two colours
 [[nodiscard]] BuildPulseColours build_pulse_colours(uint32_t pulse_tick, uint32_t unit_id) noexcept;
+
+/// Returns the build effect's colours moved from the game's green ramp to a team's.
+///
+/// @param colours the colours of build_pulse_colours
+/// @param ramps the ramps by team colour, or null for the game's
+/// @param team the team colour; one past the ramps keeps the game's
+/// @return the two colours
+[[nodiscard]] BuildPulseColours
+team_pulse_colours(BuildPulseColours colours, const NanoframeRamps* ramps, uint8_t team) noexcept;
 
 /// The build effect's own clock: how far its pulse lags behind the game's
 /// tick in a view zoomed out (advance_build_pulse).

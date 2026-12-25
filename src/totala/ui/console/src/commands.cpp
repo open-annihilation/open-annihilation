@@ -12,6 +12,7 @@
 #include "oa/data/mission_types.hpp"
 #include "oa/sim/simulation_state.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -262,6 +263,263 @@ void give_resource(TokenLine* line) {
             host().context, from, static_cast<uint8_t>(token_int(line, 1, 0)), amount
         );
     }
+}
+
+// --- Resource commands of a mod's rules ---------------------------------------
+
+/// The most characters of a player's name a give command compares and shows.
+constexpr size_t kGiveNameBytes = 64;
+
+/// Which resource a give command names.
+enum class GiftResource : uint8_t { none, metal, energy };
+
+/// Reads a whole amount made of digits only.
+///
+/// @param text The token, or null.
+/// @param[out] amount The amount, at most 999,999,999.
+/// @return False for anything else, or an amount of 0.
+bool read_gift_amount(const char* text, uint32_t& amount) noexcept {
+    constexpr uint32_t most = 999'999'999;
+    if (text == nullptr || *text == '\0')
+        return false;
+    uint32_t total = 0;
+    for (; *text != '\0'; ++text) {
+        if (*text < '0' || *text > '9')
+            return false;
+        total = total * 10U + static_cast<uint32_t>(*text - '0');
+        if (total > most)
+            total = most;
+    }
+    amount = total;
+    return total != 0;
+}
+
+/// Tells whether a name begins with a text, ignoring ASCII case.
+///
+/// @param name The name.
+/// @param text The text.
+/// @return True when it does.
+bool begins_nocase(const char* name, const char* text) noexcept {
+    for (; *text != '\0'; ++name, ++text)
+        if (lower_ascii(*name) != lower_ascii(*text))
+            return false;
+    return true;
+}
+
+/// Finds the player a give command names: one whose whole name it is, else the
+/// slot it numbers, else the one player whose name begins with it.
+///
+/// @param wanted The name or slot number.
+/// @param[out] several Set when more than one name begins with it.
+/// @return The player slot, or OA_PLAYER_COUNT for none.
+uint8_t find_gift_player(const char* wanted, bool& several) noexcept {
+    several = false;
+    uint8_t begun = OA_PLAYER_COUNT;
+    for (uint8_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
+        if (!slot_active(slot))
+            continue;
+        const char* name = game().players[slot].name;
+        if (equal_nocase(name, wanted))
+            return slot;
+        if (!begins_nocase(name, wanted))
+            continue;
+        several = several || begun != OA_PLAYER_COUNT;
+        begun = slot;
+    }
+    if (wanted[0] >= '0' && wanted[0] <= '9' && wanted[1] == '\0') {
+        several = false;
+        const auto slot = static_cast<uint8_t>(wanted[0] - '0');
+        return slot_active(slot) ? slot : uint8_t{OA_PLAYER_COUNT};
+    }
+    return begun;
+}
+
+/// Gives a resource to an ally under sharing.give-commands, and says what
+/// happened.
+///
+/// The player's name may hold spaces: it is every token before the amount.
+///
+/// @param line Command tokens: the player, the whole amount and, without a
+///             resource of the command's own, the resource.
+/// @param resource The command's resource; none reads it from the last token.
+void give_to_ally(TokenLine* line, GiftResource resource) {
+    char text[kChatLineBytes];
+    int32_t last = line->count - 1;
+    const bool named = resource != GiftResource::none;
+    if (!named) {
+        if (equal_nocase(services::token_line_get(line, last, kEmpty), "metal"))
+            resource = GiftResource::metal;
+        else if (equal_nocase(services::token_line_get(line, last, kEmpty), "energy"))
+            resource = GiftResource::energy;
+        --last;
+    }
+    if (resource == GiftResource::none || last < 2) {
+        post(
+            !named                            ? "Usage: +give <player> <amount> metal|energy"
+            : resource == GiftResource::metal ? "Usage: +givemetal <player> <amount>"
+                                              : "Usage: +giveenergy <player> <amount>",
+            kMessageNotice
+        );
+        return;
+    }
+    const bool metal = resource == GiftResource::metal;
+    uint32_t amount = 0;
+    if (!read_gift_amount(services::token_line_get(line, last, kEmpty), amount)) {
+        post("The amount must be a whole number of at least 1.", kMessageNotice);
+        return;
+    }
+    char wanted[kGiveNameBytes]{};
+    size_t length = 0;
+    for (int32_t at = 1; at < last; ++at) {
+        const int written = std::snprintf(
+            wanted + length,
+            sizeof wanted - length,
+            at == 1 ? "%s" : " %s",
+            services::token_line_get(line, at, kEmpty)
+        );
+        if (written < 0 || static_cast<size_t>(written) >= sizeof wanted - length)
+            break;
+        length += static_cast<size_t>(written);
+    }
+    const Player* self = local_player();
+    if (self == nullptr)
+        return;
+    bool several = false;
+    const uint8_t to = find_gift_player(wanted, several);
+    if (several) {
+        std::snprintf(text, sizeof text, "More than one player's name begins with \"%s\".", wanted);
+        post(text, kMessageNotice);
+        return;
+    }
+    if (to >= OA_PLAYER_COUNT) {
+        std::snprintf(text, sizeof text, "No player matches \"%s\".", wanted);
+        post(text, kMessageNotice);
+        return;
+    }
+    const Player& ally = game().players[to];
+    if (&ally == self) {
+        post("You cannot give resources to yourself.", kMessageNotice);
+        return;
+    }
+    if (self->alliance[to] == 0 || ally.alliance[self->index] == 0) {
+        post("You can only give to allies.", kMessageNotice);
+        return;
+    }
+    const char* const word = metal ? "metal" : "energy";
+    const float stored = metal ? self->metal : self->energy;
+    const float room = metal ? ally.metal_storage - ally.metal : ally.energy_storage - ally.energy;
+    if (stored < 1.0F) {
+        std::snprintf(text, sizeof text, "You have no %s to give.", word);
+        post(text, kMessageNotice);
+        return;
+    }
+    if (room < 1.0F) {
+        std::snprintf(text, sizeof text, "%s has no free %s storage.", ally.name, word);
+        post(text, kMessageNotice);
+        return;
+    }
+    const float given = std::min({static_cast<float>(amount), stored, room});
+    auto* const transfer = metal ? host().transfer_metal : host().transfer_energy;
+    if (transfer == nullptr)
+        return;
+    transfer(host().context, self->index, to, given);
+    std::snprintf(
+        text, sizeof text, "Gave %.0f %s to %s.", static_cast<double>(given), word, ally.name
+    );
+    post(text, kMessageNotice);
+}
+
+/// Gives metal or energy to an ally ("Give <player> <amount> metal|energy" under sharing.give-commands).
+///
+/// @param line Command tokens; see give_to_ally.
+void give_named_resource(TokenLine* line) {
+    give_to_ally(line, GiftResource::none);
+}
+
+/// Gives metal to an ally ("GiveMetal <player> <amount>" under sharing.give-commands).
+///
+/// @param line Command tokens; see give_to_ally.
+void give_metal(TokenLine* line) {
+    give_to_ally(line, GiftResource::metal);
+}
+
+/// Gives energy to an ally ("GiveEnergy <player> <amount>" under sharing.give-commands).
+///
+/// @param line Command tokens; see give_to_ally.
+void give_energy(TokenLine* line) {
+    give_to_ally(line, GiftResource::energy);
+}
+
+/// Reads a share from 0 to 100, with or without a percent sign.
+///
+/// @param text The token, or null.
+/// @param[out] percent The share.
+/// @param[out] marked Whether it ended with a percent sign.
+/// @return False for anything else.
+bool read_percent(const char* text, int32_t& percent, bool& marked) noexcept {
+    if (text == nullptr || *text < '0' || *text > '9')
+        return false;
+    int32_t total = 0;
+    for (; *text >= '0' && *text <= '9'; ++text) {
+        total = total * 10 + (*text - '0');
+        if (total > 100)
+            return false;
+    }
+    marked = *text == '%';
+    if (marked)
+        ++text;
+    percent = total;
+    return *text == '\0';
+}
+
+/// Sets the share of storage below which the local player's patrolling
+/// builders reclaim one resource, under orders.patrol-reclaim-thresholds.
+///
+/// @param line Command tokens; token 1 is the share, 0 to 100, with or without
+///             a percent sign.
+/// @param metal True for metal, false for energy.
+void set_patrol_reclaim(const TokenLine* line, bool metal) {
+    if (host().set_patrol_reclaim == nullptr || host().patrol_reclaim == nullptr)
+        return;
+    char text[kChatLineBytes];
+    int32_t percent = 0;
+    bool marked = false;
+    if (line->count != 2 ||
+        !read_percent(services::token_line_get(line, 1, kEmpty), percent, marked)) {
+        std::snprintf(
+            text,
+            sizeof text,
+            "Usage: +setreclaim%s <0-100> (now %d%%)",
+            metal ? "metal" : "energy",
+            host().patrol_reclaim(host().context, metal)
+        );
+        post(text, kMessageNotice);
+        return;
+    }
+    if (!host().set_patrol_reclaim(host().context, metal, percent))
+        return;
+    std::snprintf(
+        text,
+        sizeof text,
+        "Patrols reclaim: metal below %d%% of storage, energy below %d%%.",
+        host().patrol_reclaim(host().context, true),
+        host().patrol_reclaim(host().context, false)
+    );
+    post(text, kMessageNotice);
+}
+
+/// Sets the metal share patrols reclaim below ("SetReclaimMetal <percent>").
+///
+/// @param line Command tokens; see set_patrol_reclaim.
+void set_metal_patrol_reclaim(TokenLine* line) {
+    set_patrol_reclaim(line, true);
+}
+
+/// Sets the energy share patrols reclaim below ("SetReclaimEnergy <percent>").
+///
+/// @param line Command tokens; see set_patrol_reclaim.
+void set_energy_patrol_reclaim(TokenLine* line) {
+    set_patrol_reclaim(line, false);
 }
 
 /// Plays a CD audio track through the host ("CDPlay <track>"); the action is the music session's.
@@ -624,20 +882,40 @@ void toggle_show_ranges(TokenLine* /*line*/) {
 /// Stores the local player's share threshold for one resource in a live multiplayer game and posts the notice.
 ///
 /// A threshold above the player's storage is replaced by the storage; the
-/// notice repeats the requested value.
+/// notice repeats the requested value. Under sharing.give-commands a value
+/// from 0% to 100% is that share of the storage.
 ///
 /// @param line Command tokens; token 1 (default 0) is the whole threshold.
+/// @param metal Whether the threshold is metal's, for the notice of a share.
 /// @param offset Byte offset of the float threshold in oa::Player (a player_offset value).
 /// @param storage The player's storage of that resource.
 /// @param format Notice format with one %d for the requested value.
 void set_share_threshold(
-    const TokenLine* line, size_t offset, float storage, const char* format
+    const TokenLine* line, bool metal, size_t offset, float storage, const char* format
 ) noexcept {
     if (!live_game())
         return;
     Player* player = local_player();
     if (player == nullptr)
         return;
+    int32_t percent = 0;
+    bool marked = false;
+    if (active().give_commands &&
+        read_percent(services::token_line_get(line, 1, kEmpty), percent, marked) && marked) {
+        const float share = storage * static_cast<float>(percent) / 100.0F;
+        player_store(*player, offset, share);
+        char notice[kChatLineBytes];
+        std::snprintf(
+            notice,
+            sizeof notice,
+            "OK.  Will share %s if above %d%% (%d)",
+            metal ? "metal" : "energy",
+            percent,
+            static_cast<int32_t>(share)
+        );
+        post(notice, kMessageNotice);
+        return;
+    }
     const int32_t requested = token_int(line, 1, 0);
     const float threshold = static_cast<float>(requested) <= storage
                                 ? static_cast<float>(token_int(line, 1, 0))
@@ -658,6 +936,7 @@ void set_metal_share_threshold(TokenLine* line) {
     if (player != nullptr)
         set_share_threshold(
             line,
+            true,
             player_offset::metal_share_threshold,
             player->metal_storage,
             "OK.  Will share metal if above %d"
@@ -674,6 +953,7 @@ void set_energy_share_threshold(TokenLine* line) {
     if (player != nullptr)
         set_share_threshold(
             line,
+            false,
             player_offset::energy_share_threshold,
             player->energy_storage,
             "OK.  Will share energy if above %d"
@@ -1694,6 +1974,20 @@ void console_apply_rules(Console* console, const data::match_rules::MatchRules& 
     const uint32_t los_class =
         rules.console.lostype_cheat_group.enabled ? command_class::cheat : kOptionList;
     std::ignore = services::command_table_set(table, "LOSType", toggle_los_type, los_class);
+    console->give_commands = rules.sharing.give_commands.enabled;
+    if (console->give_commands) {
+        std::ignore = services::command_table_set(table, "Give", give_named_resource, kOptionList);
+        std::ignore = services::command_table_set(table, "GiveMetal", give_metal, kOptionList);
+        std::ignore = services::command_table_set(table, "GiveEnergy", give_energy, kOptionList);
+    }
+    if (rules.orders.patrol_reclaim_thresholds.enabled) {
+        std::ignore = services::command_table_set(
+            table, "SetReclaimMetal", set_metal_patrol_reclaim, kOptionList
+        );
+        std::ignore = services::command_table_set(
+            table, "SetReclaimEnergy", set_energy_patrol_reclaim, kOptionList
+        );
+    }
     console->atm_amount = console_atm_amount(rules);
     console->key_remaps = rules.console.key_remaps.enabled;
     console->team_menu_every_game = rules.teams.alliance_menu_all_game_types.enabled;

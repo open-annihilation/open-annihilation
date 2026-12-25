@@ -1532,6 +1532,44 @@ void test_resurrector_reclaims_features() {
 // air.no-repair-retreat-flag: the Move command and a right press in the
 // right-click interface keep aircraft marked cantbetransported off repair
 // pads, cursor and order alike.
+// orders.ground-guards-aircraft: the Guard command takes an aircraft for a
+// ground unit, and a move onto one only moves.
+void ground_units_and_aircraft() {
+    Fixture f;
+    auto hooks = f.hooks();
+    data::match_rules::MatchRules rules{};
+    hooks.rules.match = &rules;
+    Unit& tank = f.unit(1, 0, 1);
+    Unit& gunship = f.unit(2, 0, 2);
+    Unit& escort = f.unit(3, 0, 2);
+    for (Unit* unit : {&tank, &gunship, &escort})
+        unit->flags |= OA_UNIT_FLAG_LIVE;
+    f.def(1).abilities = OA_UNIT_DEF_ABILITY_CAN_MOVE | OA_UNIT_DEF_ABILITY_CAN_GUARD;
+    f.def(2).abilities = OA_UNIT_DEF_ABILITY_CAN_MOVE | OA_UNIT_DEF_ABILITY_CAN_GUARD;
+    f.def(2).flags = OA_UNIT_DEF_FLAG_CAN_FLY;
+    const FixedVec3 at{};
+    const auto cursor = [&](OrderCommand command, const Unit& actor) {
+        return order_cursor(*f.world, command, actor, &gunship, at, hooks);
+    };
+    const auto order = [&](OrderCommand command, const Unit& actor) {
+        return unit_order(*f.world, command, actor, &gunship, &at, hooks);
+    };
+    check(cursor(OrderCommand::guard, tank) == OrderCursor::normal, "3.1c: no guard cursor");
+    check(cursor(OrderCommand::move, tank) == OrderCursor::guard, "3.1c: Move shows guard");
+    check(order(OrderCommand::move, tank) == UnitOrder::follow_ground, "3.1c: Move guards");
+    rules.orders.ground_guards_aircraft.enabled = true;
+    check(cursor(OrderCommand::guard, tank) == OrderCursor::guard, "the guard cursor");
+    check(order(OrderCommand::guard, tank) == UnitOrder::follow_ground, "Guard guards");
+    check(cursor(OrderCommand::move, tank) == OrderCursor::move, "Move shows the move cursor");
+    check(order(OrderCommand::move, tank) == UnitOrder::move_ground, "Move moves");
+    f.world->game.interface_type = interface_right_click;
+    check(
+        order(OrderCommand::default_order, tank) == UnitOrder::move_ground, "a right click moves"
+    );
+    // Another aircraft guards as before.
+    check(order(OrderCommand::move, escort) == UnitOrder::vtol_follow, "aircraft still guard");
+}
+
 void test_no_repair_retreat_flag() {
     Fixture f;
     auto hooks = f.hooks();
@@ -1641,6 +1679,7 @@ int main() {
     test_reclaim_command_any_unit();
     test_resurrector_reclaims_features();
     test_no_repair_retreat_flag();
+    ground_units_and_aircraft();
     if (failures != 0)
         return 1;
     std::puts("order cursor tests passed");

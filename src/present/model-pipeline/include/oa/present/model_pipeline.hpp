@@ -54,10 +54,11 @@ project_screen(int32_t x, int32_t height, int32_t neg_z, bool shadow) noexcept;
 
 /// Takes the shade row of a normal under a game's model policy.
 /// A corner-wrapped row truncates the scaled dot product and wraps it to
-/// the 32 rows; a face-ambient row adds the ambient row to the part of the
-/// scaled dot product that faces away from the light.
+/// the 32 rows, and one of 0 takes ModelPolicy::zero_row; a face-ambient row
+/// adds the ambient row to the part of the scaled dot product that faces away
+/// from the light.
 ///
-/// @param policy the game's light, scale, shading rule and ambient row
+/// @param policy the game's light, scale, shading rule and its rows
 /// @param normal_x normal's x
 /// @param normal_y normal's height
 /// @param normal_z normal's z

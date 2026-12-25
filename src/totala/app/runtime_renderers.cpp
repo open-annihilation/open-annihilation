@@ -223,12 +223,15 @@ void Runtime::tell_turn_refused(const SDL_Event* press) {
         );
     };
     ensure_gui_font();
-    if (!message_log_rows(notice, oa::ui::hud::kMessageLogLeft).empty()) {
+    // The game's own lines are in the first place, wherever the chat is.
+    const auto corner = message_log_places().front().corner;
+    if (!message_log_rows(notice, oa::ui::hud::kMessageLogLeft, corner).empty()) {
         post(notice);
         return;
     }
     const int scale = hud_text_scale();
-    const int room = message_log_rect(1).w;
+    const auto area = message_log_area();
+    const int room = std::min(message_log_rect(1).w, area.x + area.width - corner.x);
     const auto fits = [&](std::string_view row) {
         const int width = gui_font_.sequences.empty() ? match_text_width(message_font(), row, scale)
                                                       : gui_text_width(gui_font_, row) * scale;

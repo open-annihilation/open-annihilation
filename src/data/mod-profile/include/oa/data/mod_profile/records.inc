@@ -77,6 +77,26 @@ struct NetworkCommanderStartSync {
     bool operator==(const NetworkCommanderStartSync&) const = default;
 };
 
+/// network.commander-start-state: From tick 1 each machine broadcasts, once per local player, its
+/// commander's whole state on the chat extension channel (sub-id 0x43); receivers create or correct
+/// their copy while tick < the per-player limit.
+struct NetworkCommanderStartState {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const NetworkCommanderStartState&) const = default;
+};
+
+/// network.packet-encryption: Recorder peers exchange keys in 0xf7 records; once the match runs,
+/// packets to a player who has the game key are encrypted, and the rest go plain. The host can also
+/// send the copy of the game key that is locked to the public key built into the original recorder.
+struct NetworkPacketEncryption {
+    bool enabled{}; ///< the profile turns the hack on
+    /// send-key-copy; 3.1c: false
+    bool send_key_copy{false};
+    /// Compares every field.
+    bool operator==(const NetworkPacketEncryption&) const = default;
+};
+
 /// network.preserve-remote-player-colour: While a game runs, a remote player's colour and position
 /// slot is saved before and restored after a player-info packet.
 struct NetworkPreserveRemotePlayerColour {
@@ -119,6 +139,8 @@ struct NetworkRules {
     NetworkVoteReject vote_reject{};
     NetworkLagGuard lag_guard{};
     NetworkCommanderStartSync commander_start_sync{};
+    NetworkCommanderStartState commander_start_state{};
+    NetworkPacketEncryption packet_encryption{};
     NetworkPreserveRemotePlayerColour preserve_remote_player_colour{};
     NetworkSessionDescClear session_desc_clear{};
     NetworkHostStaysAsWatcher host_stays_as_watcher{};
@@ -247,6 +269,39 @@ struct UiBuildTools {
     bool operator==(const UiBuildTools&) const = default;
 };
 
+/// ui.grid-build: With the build tools' line key held, Alt lays a grid of at most 999 buildings
+/// between the first click and the cursor, row by row and back; the click that gives it ends the
+/// tool.
+struct UiGridBuild {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiGridBuild&) const = default;
+};
+
+/// ui.move-formations: With two or more movable units selected, Alt and a drag of the button that
+/// gives a move draws a line; the units spread evenly along it when the button comes up.
+struct UiMoveFormations {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiMoveFormations&) const = default;
+};
+
+/// ui.player-mute: The chat lines .mute and .unmute hide a player's chat, pings or whiteboard
+/// drawings on this machine; they are not sent.
+struct UiPlayerMute {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiPlayerMute&) const = default;
+};
+
+/// ui.extractor-upgrade: A metal extractor may be placed over the player's own one that extracts
+/// less: the builder reclaims the old one, then builds the new one there.
+struct UiExtractorUpgrade {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiExtractorUpgrade&) const = default;
+};
+
 /// ui.click-snap: Build cursor snaps to the nearest metal spot and reclaim cursor to the nearest
 /// feature within configurable radii; Alt overrides.
 struct UiClickSnap {
@@ -328,6 +383,141 @@ struct UiVeterancyLabel {
     bool enabled{}; ///< the profile turns the hack on
     /// Compares every field.
     bool operator==(const UiVeterancyLabel&) const = default;
+};
+
+/// ui.health-bar-colours: The health bar under a unit has five colours, changing at 80, 60, 40 and
+/// 20 percent of full health (3.1c: three, at two thirds and one third).
+struct UiHealthBarColours {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiHealthBarColours&) const = default;
+};
+
+/// ui.unit-counters: With health bars shown, the player's own units show their stockpile as
+/// "<ready> +<queued>" and their load as "<carried>/<capacity>" above the bar, and the squad
+/// number's colour can be set.
+struct UiUnitCounters {
+    bool enabled{}; ///< the profile turns the hack on
+    /// stockpile; 3.1c: false
+    bool stockpile{false};
+    /// transport; 3.1c: false
+    bool transport{false};
+    /// stockpile-colour (palette index); 3.1c: 255
+    int32_t stockpile_colour{255};
+    /// transport-colour (palette index); 3.1c: 255
+    int32_t transport_colour{255};
+    /// group-colour (palette index); 3.1c: 255
+    int32_t group_colour{255};
+    /// Compares every field.
+    bool operator==(const UiUnitCounters&) const = default;
+};
+
+/// ui.aircraft-repair-spray: An aircraft repairing a unit sprays nanolathe only while the repair
+/// goes on (3.1c: also while its player cannot pay for it).
+struct UiAircraftRepairSpray {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiAircraftRepairSpray&) const = default;
+};
+
+/// The values of ui.chat-layout anchor.
+enum class UiChatLayoutAnchor : uint8_t {
+    top_left, ///< top-left
+    top_center, ///< top-center
+    bottom_center, ///< bottom-center
+};
+/// @return the number of UiChatLayoutAnchor values
+[[nodiscard]] constexpr size_t enum_size(UiChatLayoutAnchor) noexcept { return 3; }
+
+/// ui.chat-layout: The message log starts at the chosen place of the battlefield, moved by an
+/// offset, shows at most a number of rows and may grow upwards; game messages may stay at the top
+/// left while the players' chat moves (3.1c: every line from the top left down).
+struct UiChatLayout {
+    bool enabled{}; ///< the profile turns the hack on
+    /// anchor; 3.1c: top-left
+    UiChatLayoutAnchor anchor{UiChatLayoutAnchor::top_left};
+    /// offset-x (pixels); 3.1c: 0
+    int32_t offset_x{0};
+    /// offset-y (pixels); 3.1c: 0
+    int32_t offset_y{0};
+    /// rows (rows); 3.1c: 30
+    int32_t rows{30};
+    /// grow-up; 3.1c: false
+    bool grow_up{false};
+    /// split; 3.1c: false
+    bool split{false};
+    /// game-rows (rows); 3.1c: 30
+    int32_t game_rows{30};
+    /// Compares every field.
+    bool operator==(const UiChatLayout&) const = default;
+};
+
+/// ui.shading-floor: A corner of a lit model whose light works out at shade level 0 takes this
+/// level of the shade table instead (3.1c: level 0, the darkest, which speckles some models).
+struct UiShadingFloor {
+    bool enabled{}; ///< the profile turns the hack on
+    /// level (shade level); 3.1c: 0
+    int32_t level{0};
+    /// Compares every field.
+    bool operator==(const UiShadingFloor&) const = default;
+};
+
+/// ui.team-coloured-nanolathe: Nanolathe streams and unfinished units take their owner's colour: a
+/// list of stream colours and a 16-step frame ramp for each of the ten player colours.
+struct UiTeamColouredNanolathe {
+    bool enabled{}; ///< the profile turns the hack on
+    /// stream-1; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_1{161, 162, 163, 164, 165, 166, 167};
+    /// stream-2; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_2{161, 162, 163, 164, 165, 166, 167};
+    /// stream-3; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_3{161, 162, 163, 164, 165, 166, 167};
+    /// stream-4; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_4{161, 162, 163, 164, 165, 166, 167};
+    /// stream-5; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_5{161, 162, 163, 164, 165, 166, 167};
+    /// stream-6; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_6{161, 162, 163, 164, 165, 166, 167};
+    /// stream-7; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_7{161, 162, 163, 164, 165, 166, 167};
+    /// stream-8; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_8{161, 162, 163, 164, 165, 166, 167};
+    /// stream-9; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_9{161, 162, 163, 164, 165, 166, 167};
+    /// stream-10; 3.1c: [161, 162, 163, 164, 165, 166, 167]
+    FixedList<int32_t, 15> stream_10{161, 162, 163, 164, 165, 166, 167};
+    /// frame-1; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_1{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-2; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_2{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-3; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_3{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-4; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_4{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-5; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_5{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-6; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_6{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-7; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_7{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-8; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_8{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-9; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_9{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// frame-10; 3.1c: [160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174,
+    /// 175]
+    std::array<int32_t, 16> frame_10{160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175};
+    /// Compares every field.
+    bool operator==(const UiTeamColouredNanolathe&) const = default;
 };
 
 /// ui.map-features-ignore-los: Map-placed features are drawn regardless of LOS: the map loader
@@ -472,12 +662,22 @@ struct UiRules {
     UiAlliedUnitDisplay allied_unit_display{};
     UiSelectionShortcuts selection_shortcuts{};
     UiBuildTools build_tools{};
+    UiGridBuild grid_build{};
+    UiMoveFormations move_formations{};
+    UiPlayerMute player_mute{};
+    UiExtractorUpgrade extractor_upgrade{};
     UiClickSnap click_snap{};
     UiBuildPreview build_preview{};
     UiOptionsDialog options_dialog{};
     UiShareDialogAndLobbyButtons share_dialog_and_lobby_buttons{};
     UiTextRendering text_rendering{};
     UiVeterancyLabel veterancy_label{};
+    UiHealthBarColours health_bar_colours{};
+    UiUnitCounters unit_counters{};
+    UiAircraftRepairSpray aircraft_repair_spray{};
+    UiChatLayout chat_layout{};
+    UiShadingFloor shading_floor{};
+    UiTeamColouredNanolathe team_coloured_nanolathe{};
     UiMapFeaturesIgnoreLos map_features_ignore_los{};
     UiUnitVoiceFixes unit_voice_fixes{};
     UiEffectsTweaks effects_tweaks{};
@@ -719,6 +919,21 @@ struct DataKeyBindings {
     /// projectile whose [DAMAGE] default is 0 skips the area explosion and draws no minimap weapon
     /// alert.
     std::string weapons_no_map_alert{};
+    /// weapons.not-over-land (weapon files): Weapon TDF key notoverland=1: a unit over dry ground
+    /// does not fire the weapon; its aim waits until the unit is over water.
+    std::string weapons_not_over_land{};
+    /// weapons.not-over-water (weapon files): Weapon TDF key notoverwater=1: a unit over water does
+    /// not fire the weapon; its aim waits until the unit is over dry ground.
+    std::string weapons_not_over_water{};
+    /// intel.nanoframe-sight (unit files): FBI key NanoframeSight=1: units of this type keep their
+    /// sight while under construction.
+    std::string intel_nanoframe_sight{};
+    /// units.transported-explode-as (unit files): FBI key TransportedExplodeAs: the weapon a unit
+    /// killed while carried explodes as, in place of ExplodeAs.
+    std::string units_transported_explode_as{};
+    /// units.transported-self-destruct-as (unit files): FBI key TransportedSelfDestructAs: the
+    /// weapon a unit self-destructed while carried explodes as, in place of SelfDestructAs.
+    std::string units_transported_self_destruct_as{};
     /// veterancy.thresholds (unit files): FBI key VeterancyThresholds: ascending kill counts for
     /// each veterancy level of this unit type.
     std::string veterancy_thresholds{};

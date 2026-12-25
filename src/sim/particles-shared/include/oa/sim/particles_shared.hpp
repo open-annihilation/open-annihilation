@@ -130,6 +130,10 @@ void start_puff(
 /// Advances and draws the emitter rings of one game. Records supplies the
 /// particle types, class tags, sprite handles and timing and colour rules.
 /// The world owns the storage and sets the eviction and allocation limits.
+///
+/// A game whose nano streams may take a team's colours also gives set_nano_team,
+/// which keeps the team on a new emitter, tint_nano, which colours a particle as
+/// it starts, and nano_keeps_colour, which stops the colour cycle of one.
 template <class Records>
 struct System {
     using Game = typename Records::Game;
@@ -427,6 +431,8 @@ struct System {
             p.unread_word = Records::nano_unread_word;
             p.expire_tick = wrap_add(now(game), steps);
             p.color = Records::nano_palette_base + i % nano_colors;
+            if constexpr (requires { Records::tint_nano(world, e, i, p); })
+                Records::tint_nano(world, e, i, p);
             push_particle(world.nano, e.particles, p);
         }
         e.next_spawn = game.tick + 1;
@@ -473,11 +479,16 @@ struct System {
         spawn_nano_particles(world, e, game, host);
     }
 
-    /// Advances a nano particle and cycles the low nibble of its colour through 1..7.
+    /// Advances a nano particle and cycles the low nibble of its colour through 1..7;
+    /// one in a team's colour keeps it.
     ///
     /// @param[in,out] p nano particle
     static void step_nano(NanoParticle& p) noexcept {
         p.position = add(p.position, p.delta);
+        if constexpr (requires { Records::nano_keeps_colour(p); }) {
+            if (Records::nano_keeps_colour(p))
+                return;
+        }
         auto low = static_cast<uint16_t>((static_cast<uint32_t>(p.color) & 0xfU) + 1U);
         if (low > nano_colors)
             low = 1U;
@@ -1146,6 +1157,7 @@ struct System {
     /// @param to target box
     /// @param layer layer index
     /// @param lifetime ticks until the deadline
+    /// @param team the sprayer's team colour, or -1
     static void queue_nano(
         EffectWorld& world,
         const Game& game,
@@ -1153,11 +1165,14 @@ struct System {
         const Box& from,
         const Box& to,
         uint16_t layer,
-        int32_t lifetime = Records::nano_lifetime
+        int32_t lifetime = Records::nano_lifetime,
+        [[maybe_unused]] int32_t team = -1
     ) {
         if (!take_emitter_slot(world))
             return;
         auto e = make_emitter(EmitterKind::nano);
+        if constexpr (requires { Records::set_nano_team(e, team); })
+            Records::set_nano_team(e, team);
         init_nano(world, e, game, host, from, to, lifetime);
         queue_emitter(world, layer, e);
     }
@@ -1448,15 +1463,19 @@ struct System {
     /// @param nozzle spray origin, 16.16 world coordinates
     /// @param target box the spray lands in
     /// @param layer layer index
+    /// @param team the sprayer's team colour, or -1
     static void spawn_nano_outward(
         EffectWorld& world,
         const Game& game,
         const EffectHost& host,
         const FixedVec3& nozzle,
         const Box& target,
-        uint16_t layer
+        uint16_t layer,
+        int32_t team = -1
     ) {
-        queue_nano(world, game, host, point_box(nozzle), target, layer);
+        queue_nano(
+            world, game, host, point_box(nozzle), target, layer, Records::nano_lifetime, team
+        );
     }
 
     /// Starts reclaim or capture spray from the middle of a target box to a nozzle.
@@ -1467,15 +1486,19 @@ struct System {
     /// @param target box the spray starts in
     /// @param nozzle point the spray flies to, 16.16 world coordinates
     /// @param layer layer index
+    /// @param team the sprayer's team colour, or -1
     static void spawn_nano_inward(
         EffectWorld& world,
         const Game& game,
         const EffectHost& host,
         const Box& target,
         const FixedVec3& nozzle,
-        uint16_t layer
+        uint16_t layer,
+        int32_t team = -1
     ) {
-        queue_nano(world, game, host, target, point_box(nozzle), layer);
+        queue_nano(
+            world, game, host, target, point_box(nozzle), layer, Records::nano_lifetime, team
+        );
     }
 
     /// Starts flame sprites stepping from a teleported unit's old position to its new one.

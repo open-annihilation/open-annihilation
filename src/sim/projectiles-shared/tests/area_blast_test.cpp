@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -572,9 +573,93 @@ void check_scenes() {
         OA_CHECK(same);
     }
 }
+
+/// A scene whose cells do not hold every unit.
+struct WideAccess : Access {
+    bool marks{};
+    int32_t over_x{-1}; ///< Cell another unit hangs over.
+    int32_t over_z{-1};
+    std::size_t over{};    ///< That unit, or zero.
+    std::size_t outside{}; ///< Unit past the map's edge, or zero.
+    std::vector<bool> met = std::vector<bool>(units.size());
+
+    using Access::Access;
+
+    bool marks_units() const { return marks; }
+
+    bool mark(Victim& unit) {
+        const auto at = static_cast<std::size_t>(&unit - units.data());
+        const bool first = !met.at(at);
+        met.at(at) = true;
+        return first;
+    }
+
+    template <class Strike>
+    void more_units(int32_t x, int32_t z, Strike&& strike) {
+        if (over != 0 && x == over_x && z == over_z)
+            strike(units[over - 1]);
+    }
+
+    template <class Strike>
+    void units_off_the_map(Strike&& strike) {
+        if (outside != 0)
+            strike(units[outside - 1]);
+    }
+};
+
+const Scene& scene_named(std::string_view name) {
+    const auto* found = std::ranges::find(scenes, name, &Scene::name);
+    OA_CHECK(found != std::end(scenes));
+    return *found;
+}
+
+/// The game's own marks replace the list, so no unit is hit twice.
+void check_own_marks() {
+    const auto& scene = scene_named("twenty-first unit again");
+    const auto wanted = std::span(scene_calls).subspan(scene.calls.first, scene.calls.count);
+    WideAccess listed(scene);
+    blast::walk_area(listed, scene.area / 2, {});
+    OA_CHECK(std::ranges::equal(listed.calls, wanted));
+
+    WideAccess marked(scene);
+    marked.marks = true;
+    blast::walk_area(marked, scene.area / 2, {});
+    // The recorded walk hits the last two of the 22 units again.
+    OA_CHECK(std::ranges::equal(marked.calls, wanted.first(22)));
+}
+
+/// A further unit over a cell is hit after the cell's own and before its
+/// feature, and is not hit again at the cell that holds it.
+void check_more_units() {
+    const auto& scene = scene_named("order and totals");
+    const auto recorded = std::span(scene_calls).subspan(scene.calls.first, scene.calls.count);
+    std::vector<Call> wanted(recorded.begin(), recorded.end());
+    std::rotate(wanted.begin() + 2, wanted.begin() + 4, wanted.begin() + 5);
+    WideAccess access(scene);
+    access.over_x = 4;
+    access.over_z = 3;
+    access.over = 8;
+    const auto dealt = blast::walk_area(access, scene.area / 2, {});
+    OA_CHECK(std::ranges::equal(access.calls, wanted));
+    OA_CHECK(dealt.own == scene.own && dealt.other == scene.other);
+}
+
+/// A blast that covers no cell still reaches a unit past the edge.
+void check_units_off_the_map() {
+    const auto& scene = scene_named("left of the map");
+    WideAccess access(scene);
+    access.outside = 2;
+    const auto dealt = blast::walk_area(access, scene.area / 2, {});
+    const Call hit{Call::unit, 2, 0, 0, std::bit_cast<uint32_t>(1.0F)};
+    OA_CHECK(access.calls == std::vector<Call>{hit});
+    OA_CHECK(dealt.other == 11 && dealt.own == 0);
+}
 } // namespace
 
 int main() {
     check_scenes();
+    check_own_marks();
+    check_more_units();
+    check_units_off_the_map();
     return oa::test::check_exit_status();
 }

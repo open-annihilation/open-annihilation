@@ -186,6 +186,19 @@ console::Console* Runtime::match_console() {
         host.transfer_metal = [](void* context, uint8_t from, uint8_t to, float amount) {
             runtime_of(context)->console_give(from, to, amount, true);
         };
+        host.patrol_reclaim = [](void* context, bool metal) -> int32_t {
+            const auto* runtime = runtime_of(context);
+            return runtime->match_ ? runtime->match_->patrol_reclaim_percent(
+                                         runtime->match_local_player_, metal
+                                     )
+                                   : 0;
+        };
+        host.set_patrol_reclaim = [](void* context, bool metal, int32_t percent) {
+            auto* runtime = runtime_of(context);
+            return runtime->match_ && runtime->match_->set_patrol_reclaim_percent(
+                                          runtime->match_local_player_, metal, percent
+                                      );
+        };
         host.transfer_energy = [](void* context, uint8_t from, uint8_t to, float amount) {
             runtime_of(context)->console_give(from, to, amount, false);
         };
@@ -775,14 +788,17 @@ void Runtime::submit_chat_line() {
     close_chat_line();
     if (!match_)
         return;
+    const bool mute_line = run_mute_line(line);
     // The silent player's window says the line as it is, and types on.
     if (silent_player_shown()) {
-        say_to_silent_player(line);
+        if (!mute_line)
+            say_to_silent_player(line);
         open_chat_line();
         return;
     }
     // Sent, the line's options close, as TALK's Enter closes them.
-    oa::ui::hud::send_chat_line(match_->state(), line.c_str(), chat_line_host());
+    if (!mute_line)
+        oa::ui::hud::send_chat_line(match_->state(), line.c_str(), chat_line_host());
     oa::ui::hud::set_chat_to_team(match_->state().game, false);
 }
 

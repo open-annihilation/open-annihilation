@@ -399,6 +399,24 @@ struct RecoveryHost : DamageHost {
     virtual EconomyDebit& energy_debit(Unit& repairer) = 0;
 };
 
+/// Parts of a hit point a self-heal remainder counts in under
+/// repair.heal-per-second: a second's 30 ticks, times one in 16.16.
+inline constexpr int64_t self_heal_parts = int64_t{30} << 16;
+
+/// Returns the hit points a unit regenerates this tick under
+/// repair.heal-per-second, and carries what is left of a point.
+///
+/// Each tick adds heal time × scale parts to the remainder; every
+/// self_heal_parts of them are one hit point.
+///
+/// @param heal_time the type's heal time in hit points a second; nothing for 0 or less
+/// @param scale the share of the heal time applied, 16.16: the type's damage
+///        modifier when the rule scales by armour, else 1.0
+/// @param[in,out] remainder parts carried from earlier ticks, below self_heal_parts
+/// @return the hit points to add, at most 0x7fff
+[[nodiscard]] int32_t
+self_heal_step(int16_t heal_time, uint32_t scale, uint32_t& remainder) noexcept;
+
 struct RecoveryResult {
     bool performed{};
     int32_t health_amount{};
@@ -421,6 +439,11 @@ struct RecoveryResult {
 ///   the build time. A repairer that carries none heals one more for any
 ///   remainder, at least 1. A rate below 1 pays and heals nothing; a heal is
 ///   at most 0xffff. A zero or negative build time does nothing.
+///
+/// Under repair.speed the heal of a repair is multiplied for the same energy:
+/// the clamped health of either clamp mode, or trunc(rate) of
+/// exact-remainder. A unit repairing itself, which only regeneration does,
+/// keeps its own pace.
 ///
 /// The health is applied as a kind-10 event. Natural regeneration supplies its
 /// own rate (TickHost::regenerate_health); repair orders pass the repairer's

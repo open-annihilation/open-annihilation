@@ -13,11 +13,14 @@ namespace placement = oa::sim::occupancy_shared;
 
 /// Reads the claim marks and the features of a building site's plots, each
 /// by its row-major index.
+template <class MakesWay>
 struct SiteFeatures {
     const sim::spatial_state::World& spatial;
+    /// Whether the building on a plot is replaced by the new one.
+    const MakesWay& makes_way;
 
     bool claimed(std::size_t index) const {
-        return sim::spatial_state::plot_claimed_by_yard(spatial, index);
+        return sim::spatial_state::plot_claimed_by_yard(spatial, index) && !makes_way(index);
     }
 
     bool blocking(std::size_t index) const {
@@ -100,6 +103,19 @@ std::optional<uint8_t> Match::building_site(
             in_sight = point_visible(placing_player, centre);
         }
     }
+    // The building that makes way first (ui.extractor-upgrade) leaves its
+    // cells open, those it claimed included.
+    const Unit* replaced =
+        options.replaced_unit != 0 ? world_unit_at(&state(), options.replaced_unit) : nullptr;
+    const auto under_replaced = [this, replaced](std::size_t index) {
+        if (replaced == nullptr)
+            return false;
+        const auto x = static_cast<int32_t>(index % spatial_.terrain_width);
+        const auto z = static_cast<int32_t>(index / spatial_.terrain_width);
+        return x >= replaced->cell_x && z >= replaced->cell_z &&
+               x < replaced->cell_x + replaced->footprint_x &&
+               z < replaced->cell_z + replaced->footprint_z;
+    };
     std::span<const uint8_t> yard;
     uint8_t max_slope = 255;
     int16_t max_water_depth = 10000, min_water_depth = -10000;
@@ -124,7 +140,7 @@ std::optional<uint8_t> Match::building_site(
                 *options.over_own_units = true;
             return false;
         }
-        return slot != skip_unit && visible;
+        return slot != skip_unit && visible && !under_replaced(index);
     };
     return placement::building_site(
         spatial_,
@@ -132,7 +148,7 @@ std::optional<uint8_t> Match::building_site(
         yard,
         {max_slope, max_water_depth, min_water_depth, waterline, yard_default_cell},
         in_sight,
-        SiteFeatures{spatial_},
+        SiteFeatures{spatial_, under_replaced},
         blocked
     );
 }

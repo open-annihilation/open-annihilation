@@ -1033,6 +1033,68 @@ link_receive(void* context, uint32_t* from, uint32_t* to, uint8_t* buffer, uint3
     return transport_result::ok;
 }
 
+// Encrypted records read ahead are shown as they were sent and delivered once
+// afterwards, whether encryption starts before the first reading or after it.
+void packet_layer_reads_ahead_of_encryption() {
+    start_case("packet_layer_reads_ahead_of_encryption");
+    constexpr uint32_t host_id = 101;
+    constexpr uint32_t guest_id = 202;
+    constexpr uint8_t probe = static_cast<uint8_t>(RecordType::probe);
+    const auto count_probes = [](void* context, uint32_t from, const uint8_t* record, uint32_t) {
+        if (from == host_id && record[0] == probe)
+            ++*static_cast<int32_t*>(context);
+    };
+    for (const bool reads_first : {false, true}) {
+        Link host_link;
+        Link guest_link;
+        host_link.peer = &guest_link;
+        guest_link.peer = &host_link;
+        auto host = std::make_unique<PacketLayer>();
+        auto guest = std::make_unique<PacketLayer>();
+        packet_layer_create(host.get());
+        packet_layer_start(host.get(), NetTransport{&host_link, link_send, link_receive});
+        packet_layer_create(guest.get());
+        packet_layer_start(guest.get(), NetTransport{&guest_link, link_send, link_receive});
+        // As the rules of a session with encryption set it: the key exchange's
+        // records are read.
+        host->receiver.recorder_records = guest->receiver.recorder_records = true;
+        CipherSeed host_seed{};
+        host_seed.secret[0] = 1;
+        host_seed.game_key[0] = 2;
+        CipherSeed guest_seed{};
+        guest_seed.secret[0] = 3;
+        TransportAhead ahead;
+        int32_t shown = 0;
+        if (reads_first)
+            packet_layer_read_ahead(guest.get(), &ahead, &shown, count_probes);
+        packet_layer_start_cipher(host.get(), true, host_id, false, host_seed);
+        packet_layer_start_cipher(guest.get(), false, guest_id, false, guest_seed);
+
+        Packet packet{};
+        for (uint32_t now = 0; now < 300; now += 30) {
+            packet_layer_flush(host.get(), now, true);
+            packet_layer_flush(guest.get(), now, true);
+            CHECK(!packet_layer_receive(host.get(), static_cast<int32_t>(now), &packet));
+            CHECK(!packet_layer_receive(guest.get(), static_cast<int32_t>(now), &packet));
+        }
+        CHECK(cipher_ready(host->cipher, guest_id) && cipher_ready(guest->cipher, host_id));
+
+        packet_layer_set_encrypting(host.get(), true);
+        CHECK(packet_layer_send(host.get(), host_id, guest_id, &probe, 1, 300) == WireError::ok);
+        packet_layer_flush(host.get(), 300, true);
+        CHECK(guest_link.queue.size() == 1 && host->cipher.encrypted_packets == 1);
+        packet_layer_read_ahead(guest.get(), &ahead, &shown, count_probes);
+        CHECK(shown == 1 && ahead.kept.size() == 1 && guest_link.queue.empty());
+        CHECK(guest->cipher.decrypted_packets == 1);
+        CHECK(
+            packet_layer_receive(guest.get(), 300, &packet) && packet.from_id == host_id &&
+            packet.size == 1 && packet.data[0] == probe
+        );
+        CHECK(!packet_layer_receive(guest.get(), 300, &packet) && ahead.kept.empty());
+        CHECK(shown == 1 && guest->dropped_frames == 0);
+    }
+}
+
 // One record a machine sent, with its datagram's addresses.
 struct SentRecord {
     uint32_t from{};
@@ -1633,6 +1695,57 @@ void automatic_sharing_picks_the_last_poorer_player() {
     net_match_after_tick(m.match.get());
     const auto sent = m.sent(RecordType::resource_give);
     CHECK(sent.size() == 1 && sent[0].to == kPoorer);
+}
+
+// Under sharing.even-auto-share the surplus is divided evenly among the allies
+// whose store is a smaller part of their storage; one with little room takes
+// what it can and the others the rest.
+void automatic_sharing_divides_evenly() {
+    start_case("automatic_sharing_divides_evenly");
+    constexpr uint32_t kLocal = 7;
+    const Seat view[4] = {
+        {kLocal, OA_PLAYER_STATUS_LOCAL, 1},
+        {9, OA_PLAYER_STATUS_MIRRORED, 2},
+        {10, OA_PLAYER_STATUS_MIRRORED, 3},
+        {11, OA_PLAYER_STATUS_MIRRORED, 4}
+    };
+    SeatedMachine m(view, 0);
+    data::match_rules::MatchRules rules{};
+    rules.sharing.even_auto_share.enabled = true;
+    m.match->match_rules = &rules;
+    m.info(0).role = 0x02;
+    for (uint8_t slot = 0; slot < 4; ++slot) {
+        m.player(slot).metal_storage = 1000.0F;
+        if (slot == 0)
+            continue;
+        m.info(slot).state = OA_PLAYER_STATUS_LOCAL;
+        m.player(0).alliance[slot] = 1;
+    }
+    m.player(0).metal = 900.0F;
+    m.player(0).metal_share_threshold = 300.0F; // a third of 600 is shared
+    m.player(1).metal = 100.0F;
+    m.player(2).metal = 200.0F;
+    m.player(2).metal_storage = 230.0F; // 87% full, with room for 30
+    m.player(3).metal = 0.0F;
+    m.world->game.tick = 60;
+    net_match_after_tick(m.match.get());
+    std::vector<std::pair<uint32_t, int32_t>> gives;
+    for (const auto& record : m.sent(RecordType::resource_give)) {
+        ResourceGiveRecord give{};
+        CHECK(decode_record(record.bytes.data(), record.bytes.size(), &give) == WireError::ok);
+        gives.emplace_back(give.to_id, static_cast<int32_t>(give.amount + 0.5F));
+    }
+    CHECK((gives == std::vector<std::pair<uint32_t, int32_t>>{{11, 85}, {9, 85}, {10, 30}}));
+    // Too little for everyone goes to the emptiest alone, and nothing to an
+    // ally fuller than the sharing player.
+    m.forget_sent();
+    m.player(0).metal = 304.5F;
+    m.player(1).metal = 10.0F;
+    m.player(2).metal = 1000.0F;
+    net_match_after_tick(m.match.get());
+    const auto sent = m.sent(RecordType::resource_give);
+    CHECK(sent.size() == 1 && sent[0].to == 11);
+    m.match->match_rules = nullptr;
 }
 
 // A give is capped at the giver's store, debited (a debit the store cannot
@@ -4553,6 +4666,129 @@ void commander_start_sync_places_the_commander() {
     }
 }
 
+// Units a player may have in the commander state's worlds.
+constexpr uint16_t commander_block = 20;
+
+// A world whose type 1 is a commander, with blocks of units for the first two seats.
+void seat_commanders(SeatedMachine& m) {
+    auto& game = m.world->game;
+    game.units_per_player = commander_block;
+    game.unit_def_id_bits = 10;
+    game.map_pixel_width = 4096;
+    game.map_pixel_height = 4096;
+    for (uint8_t slot = 0; slot < 2; ++slot) {
+        const auto first = static_cast<uint16_t>(1 + slot * commander_block);
+        m.player(slot).first_unit = oa_unit_ref_from_slot(first);
+        m.player(slot).last_unit =
+            oa_unit_ref_from_slot(static_cast<uint16_t>(first + commander_block - 1));
+        for (uint16_t unit = first; unit < first + commander_block; ++unit) {
+            m.world->units[unit].id = unit;
+            m.world->units[unit].owner_index = slot;
+        }
+    }
+    auto& def = m.world->unit_defs[1];
+    def.abilities |= OA_UNIT_DEF_ABILITY_SHOW_PLAYER_NAME;
+    def.flags |= OA_UNIT_DEF_FLAG_HIDE_DAMAGE;
+}
+
+void stand_commander(Unit& unit, int32_t x, int32_t z) {
+    unit.type_index = 1;
+    unit.flags |= OA_UNIT_FLAG_LIVE;
+    unit.health = 3000;
+    unit.position.x = x << 16;
+    unit.position.z = z << 16;
+}
+
+// Each owner sends its commander's whole state once the game runs, and the
+// others stand their copy where it says, finished and at its health. A state
+// the sender's unit states have passed leaves the place alone, unless the
+// owner placed the commander by hand.
+void commander_start_state_places_the_commander() {
+    start_case("commander_start_state_places_the_commander");
+    constexpr uint32_t kA = 7, kB = 9;
+    const Seat a_view[4] = {{kA, OA_PLAYER_STATUS_LOCAL, 1}, {kB, OA_PLAYER_STATUS_MIRRORED, 2}};
+    const Seat b_view[4] = {{kA, OA_PLAYER_STATUS_MIRRORED, 1}, {kB, OA_PLAYER_STATUS_LOCAL, 2}};
+    for (const bool rule : {true, false}) {
+        WireRules rules{};
+        rules.private_channel = PrivateChannel::sub_id_dispatch;
+        rules.commander_state = rule;
+        constexpr uint32_t unit_slots = commander_block * OA_PLAYER_COUNT + 1;
+        SeatedMachine a(a_view, 0, rules, unit_slots);
+        SeatedMachine b(b_view, 1, rules, unit_slots);
+        join(a, b);
+        seat_commanders(a);
+        seat_commanders(b);
+        auto& own = a.world->units[1];
+        stand_commander(own, 900, 700);
+        own.position.x |= 0x8000;
+        own.heading = 0x4000;
+        auto& copy = b.world->units[1];
+        stand_commander(copy, 100, 200);
+        copy.build_remaining = 1.0F;
+        copy.health = 1;
+
+        a.world->game.tick = 0;
+        net_match_send_player_state(a.match.get(), &a.player(0));
+        CHECK(a.match->commander_states_sent == 0);
+        a.world->game.tick = 1;
+        net_match_send_player_state(a.match.get(), &a.player(0));
+        a.world->game.tick = 2;
+        net_match_send_player_state(a.match.get(), &a.player(0));
+        CHECK(a.match->commander_states_sent == (rule ? 1u : 0u));
+        packet_layer_flush(a.connection.packets, 0, true);
+        // A frame's records are spread over the ticks after it comes.
+        for (b.world->game.tick = 1; b.world->game.tick < 10; ++b.world->game.tick)
+            (void)net_match_pump(b.match.get());
+        CHECK(b.match->commander_states_applied == (rule ? 1u : 0u));
+        if (!rule)
+            continue;
+        CHECK(copy.position.x == own.position.x && copy.position.z == own.position.z);
+        CHECK(copy.heading == 0x4000 && copy.health == 3000 && copy.build_remaining == 0.0F);
+
+        CommanderState state{};
+        state.player_slot = 0;
+        state.unit_index = 1;
+        state.type_index = 1;
+        state.health = 2000;
+        state.position[0] = 50 << 16;
+        state.position[2] = 60 << 16;
+        state.tick = 1;
+        const auto deliver_state = [&](const CommanderState& sent) {
+            const auto before = b.match->commander_states_applied;
+            Bytes record(private_record_bytes);
+            encode_commander_state(sent, record.data());
+            deliver_bytes(a, b, kA, record);
+            return b.match->commander_states_applied != before;
+        };
+        // Older than the sender's unit states here: it applies, but the
+        // commander stays where the newer states have it.
+        b.player(0).last_sim_tick = 10;
+        CHECK(deliver_state(state));
+        CHECK(copy.position.x == own.position.x && copy.health == 3000);
+        state.warped = true;
+        CHECK(deliver_state(state));
+        CHECK(copy.position.x == 50 << 16 && copy.health == 2000);
+        // Another player's commander, another unit, another type, a place off
+        // the map, and a game past its first moments.
+        auto wrong = state;
+        wrong.player_slot = 1;
+        CHECK(!deliver_state(wrong));
+        wrong = state;
+        wrong.unit_index = 2;
+        CHECK(!deliver_state(wrong));
+        wrong = state;
+        wrong.type_index = 9;
+        CHECK(!deliver_state(wrong));
+        wrong = state;
+        wrong.position[0] = 5000 << 16;
+        CHECK(!deliver_state(wrong));
+        b.world->game.tick = commander_block;
+        CHECK(!deliver_state(state));
+        // A wrong record is never shown as chat.
+        CHECK(b.chats.empty());
+    }
+}
+
 // A unit state record of one entry, as a start sync writes it.
 Bytes moving_record() {
     uint8_t storage[unit_state_writer_words * bit_stream_word_bytes];
@@ -4669,6 +4905,117 @@ void give_unit_blocks(SeatedMachine& m) {
 
 bool chat_shown(const SeatedMachine& m, const std::string& line) {
     return std::find(m.chats.begin(), m.chats.end(), line) != m.chats.end();
+}
+
+// sharing.take-election: a .take goes out as a claim and no chat; the
+// earliest claim takes the units once the time is up, whichever machine
+// counts, and a .take that began elsewhere ends the wait.
+void the_earliest_claim_takes_a_silent_players_units() {
+    start_case("the_earliest_claim_takes_a_silent_players_units");
+    constexpr uint32_t kA = 7, kB = 9, kC = 11;
+    constexpr uint32_t kSlots = 10 * OA_PLAYER_COUNT + 1;
+    const Seat a_view[4] = {
+        {kA, OA_PLAYER_STATUS_LOCAL, 1},
+        {kB, OA_PLAYER_STATUS_MIRRORED, 2},
+        {kC, OA_PLAYER_STATUS_MIRRORED, 3}
+    };
+    const Seat b_view[4] = {
+        {kA, OA_PLAYER_STATUS_MIRRORED, 1},
+        {kB, OA_PLAYER_STATUS_LOCAL, 2},
+        {kC, OA_PLAYER_STATUS_MIRRORED, 3}
+    };
+    auto wire = recorder_rules();
+    wire.private_channel = PrivateChannel::sub_id_dispatch;
+    wire.take_settle_ticks = 45;
+    SeatedMachine a(a_view, 0, wire, kSlots);
+    SeatedMachine b(b_view, 1, wire, kSlots);
+    join(a, b);
+    oa::data::match_rules::MatchRules rules{};
+    rules.sharing.recorder_take_give.enabled = true;
+    rules.sharing.recorder_take_give.available = true;
+    const char* const names[] = {"Alpha", "Bravo", "Carol"};
+    const auto reset = [&] {
+        for (auto* m : {&a, &b}) {
+            m->match->take = RecorderTake{};
+            m->match->take.granted[2] = true;
+            m->match->take_elections = {};
+            m->player(2).last_update_time = oa::base::game_loop::scaled_clock_turn - 1000;
+            m->player(2).reject_reason = 0;
+            m->world->game.tick = 1000;
+            m->chats.clear();
+            m->forget_sent();
+        }
+    };
+    const auto pass_on = [](SeatedMachine& from, SeatedMachine& to) {
+        packet_layer_flush(from.connection.packets, 0, true);
+        (void)net_match_pump(to.match.get());
+    };
+    for (auto* m : {&a, &b}) {
+        give_unit_blocks(*m);
+        m->player(2).first_unit = oa_unit_ref_from_slot(21);
+        m->player(2).last_unit = oa_unit_ref_from_slot(30);
+        for (uint8_t slot = 0; slot < 3; ++slot) {
+            oa::base::text::copy_padded(
+                m->player(slot).name, names[slot], sizeof m->player(slot).name
+            );
+            m->match->recorder.peer_protocol[slot] = recorder_protocol_current;
+        }
+        net_match_bind_rules(m->match.get(), &rules, false);
+    }
+
+    // Alpha claims at tick 1000, as a private message and no chat line.
+    reset();
+    net_match_say(a.match.get(), "<Alpha> .take carol");
+    const auto claims = a.sent(RecordType::chat);
+    CHECK(claims.size() == 1 && claims[0].bytes[1] == 0 && claims[0].bytes[2] == 0x30);
+    CHECK(
+        (std::vector<uint8_t>(claims[0].bytes.begin() + 3, claims[0].bytes.begin() + 15) ==
+         std::vector<uint8_t>{0x41, 0, 1, kC, 0, 0, 0, 0xe8, 0x03, 0, 0, 0})
+    );
+    CHECK(chat_shown(a, "Claiming Carol's units..."));
+    CHECK(a.match->take.state == RecorderTakeState::idle);
+    pass_on(a, b);
+    // Bravo's comes 3 ticks later and loses on both machines.
+    b.world->game.tick = 1003;
+    net_match_say(b.match.get(), "<Bravo> .takecmd");
+    pass_on(b, a);
+    a.world->game.tick = 1044;
+    b.world->game.tick = 1045;
+    (void)net_match_pump(b.match.get());
+    CHECK(chat_shown(b, "Alpha is taking Carol's units"));
+    CHECK(b.match->take.state == RecorderTakeState::idle);
+    (void)net_match_pump(a.match.get());
+    CHECK(!chat_shown(a, "Alpha taking Carols units"));
+    a.world->game.tick = 1045;
+    (void)net_match_pump(a.match.get());
+    CHECK(chat_shown(a, "<Alpha> .take Carol") && chat_shown(a, "Alpha taking Carols units"));
+    CHECK(!a.match->take.granted[2]);
+    pass_on(a, b);
+    CHECK(chat_shown(b, "<Alpha> .take Carol"));
+
+    // On one tick the lower player id wins.
+    reset();
+    net_match_say(b.match.get(), "<Bravo> .take");
+    net_match_say(a.match.get(), "<Alpha> .take");
+    pass_on(a, b);
+    pass_on(b, a);
+    a.world->game.tick = b.world->game.tick = 1045;
+    (void)net_match_pump(b.match.get());
+    CHECK(chat_shown(b, "Alpha is taking Carol's units"));
+
+    // A .take that began elsewhere ends the wait.
+    reset();
+    net_match_say(b.match.get(), "<Bravo> .take");
+    ChatRecord line{};
+    std::snprintf(line.text, sizeof line.text, "%s", "<Alpha> .take Carol");
+    deliver(a, b, kA, broadcast_destination_id, line);
+    CHECK(!b.match->take_elections[2].open);
+
+    // Nobody to take from: the line goes out as chat, as without the rule.
+    reset();
+    a.match->take.granted[2] = false;
+    net_match_say(a.match.get(), "<Alpha> .take");
+    CHECK(a.sent(RecordType::chat).size() == 1 && a.sent(RecordType::chat)[0].bytes[1] == '<');
 }
 
 // sharing.recorder-take-give: .give lets a named player take the giver's
@@ -5552,6 +5899,7 @@ int main() {
     host_designation();
     packet_layer_drops_oversized();
     packet_layer_reclaims_lobby_slots();
+    packet_layer_reads_ahead_of_encryption();
     packet_layer_parses_waiting_frame_first();
     launch_helpers();
     launch_finds_a_side_past_the_table();
@@ -5566,6 +5914,7 @@ int main() {
     seats_say_from_their_own_id();
     automatic_sharing_follows_the_thresholds();
     automatic_sharing_picks_the_last_poorer_player();
+    automatic_sharing_divides_evenly();
     give_goes_out_when_both_take_part();
     periodic_economy_goes_to_humans_still_playing();
     a_winner_answers_but_sends_no_economy();
@@ -5603,8 +5952,10 @@ int main() {
     speed_lock_and_speed_zero();
     hosts_speed_lock_narrows_the_range();
     commander_start_sync_places_the_commander();
+    commander_start_state_places_the_commander();
     recorder_session_commands_in_the_match();
     recorder_take_hands_a_silent_players_units_over();
+    the_earliest_claim_takes_a_silent_players_units();
     recorder_dobase_builds_the_offered_base();
     commander_warp_follows_its_rule();
     off_match_frames_keep_their_bytes();

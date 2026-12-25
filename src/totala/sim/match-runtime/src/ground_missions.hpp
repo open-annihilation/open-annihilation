@@ -190,7 +190,18 @@ constexpr uint32_t mine_wait = 0x1e;
 constexpr uint32_t attack_type_wait = 0x5a;
 constexpr uint32_t wait_retry_base = 0x96;
 constexpr uint32_t wait_retry_jitter = 0x1e;
-constexpr double reserve_fraction = 0.2;
+
+/// Returns the share of storage below which a player's patrolling builders
+/// reclaim a resource: 0.2 in 3.1c (Match::patrol_reclaim_percent).
+///
+/// @param match the match
+/// @param player player slot
+/// @param metal true for metal, false for energy
+/// @return the share
+[[nodiscard]] inline double reserve_fraction(const Match& match, uint8_t player, bool metal) {
+    return static_cast<double>(match.patrol_reclaim_percent(player, metal)) / 100.0;
+}
+
 constexpr double reclaim_time_scale = 0.5;
 constexpr double reclaim_time_base = 15.0;
 constexpr double resurrect_time_scale = 0.3;

@@ -199,15 +199,17 @@ uint32_t TickHost::GroundMissions::repair_patrol() {
     auto* owner = oa::world_unit_owner(&world(), &s.record);
     if (!owner)
         return ground::keep_waiting;
-    const auto low = [](float stored, float storage) {
-        return static_cast<double>(storage) * ground::reserve_fraction >
-               static_cast<double>(stored);
+    const double metal_share = ground::reserve_fraction(host.match, owner->index, true);
+    const double energy_share = ground::reserve_fraction(host.match, owner->index, false);
+    const auto low = [](float stored, float storage, double share) {
+        return static_cast<double>(storage) * share > static_cast<double>(stored);
     };
     const int32_t radius = static_cast<int32_t>(static_cast<uint32_t>(def().sight_distance) << 16);
     // orders.con-patrol-guard-options: reclaim only skips the repair and
     // assist search, assist only stops before the reclaim search.
     const auto choice = patrol_choice();
-    if (choice != ground::patrol_reclaim_only && !low(owner->energy, owner->energy_storage)) {
+    if (choice != ground::patrol_reclaim_only &&
+        !low(owner->energy, owner->energy_storage, energy_share)) {
         const auto candidates = repair_candidates(radius);
         if (!candidates.empty()) {
             auto& patient = *candidates[random(static_cast<uint32_t>(candidates.size()))];
@@ -218,7 +220,8 @@ uint32_t TickHost::GroundMissions::repair_patrol() {
     }
     if (choice == ground::patrol_assist_only)
         return ground::keep_waiting;
-    if (!low(owner->energy, owner->energy_storage) && !low(owner->metal, owner->metal_storage))
+    if (!low(owner->energy, owner->energy_storage, energy_share) &&
+        !low(owner->metal, owner->metal_storage, metal_share))
         return ground::keep_waiting;
     const auto features = choose_reclaim_features(ground::position_of(s.record), radius);
     if (!features.found)
@@ -230,9 +233,9 @@ uint32_t TickHost::GroundMissions::repair_patrol() {
         );
     };
     const FeatureChoice* chosen = nullptr;
-    if (features.metal.site && low(owner->metal, owner->metal_storage))
+    if (features.metal.site && low(owner->metal, owner->metal_storage, metal_share))
         chosen = &features.metal;
-    else if (features.energy.site && low(owner->energy, owner->energy_storage))
+    else if (features.energy.site && low(owner->energy, owner->energy_storage, energy_share))
         chosen = &features.energy;
     else if (features.metal.site && fits(features.metal, owner->metal, owner->metal_storage))
         chosen = &features.metal;

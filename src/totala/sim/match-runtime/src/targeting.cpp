@@ -762,7 +762,9 @@ void Match::retarget_weapon_slot(sim::unit_spawn::Slot& unit, uint8_t slot) {
     auto& world = state();
     const auto* weapon = oa::world_weapon_def(&world, unit.record.weapons[slot].def);
     if (weapon != nullptr && (weapon->flags & OA_WEAPON_FLAG_INTERCEPTOR) != 0) {
-        const auto ref = sim::weapon_execution::find_interceptor_target(world, unit.record, slot);
+        const auto ref = sim::weapon_execution::find_interceptor_target(
+            world, unit.record, slot, rules().weapons.circular_interceptor_coverage.enabled
+        );
         if (const auto* shot = oa::world_projectile(&world, ref)) {
             sim::weapon_execution::aim_slot_at_point(unit.record, shot->position, slot);
             return;

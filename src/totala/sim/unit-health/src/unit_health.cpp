@@ -108,10 +108,12 @@ int32_t* carried_remainder(
 /// @param repairer unit paying for the repair
 /// @param[in,out] target unit repaired, below its maximum health
 /// @param rate worker time this step
+/// @param multiplier times the heal is applied for its energy (repair.speed)
 /// @param host economy and damage services and the remainder table
 /// @return whether the step happened and its amounts
-RecoveryResult
-recover_health_exactly(Unit& repairer, Unit& target, float rate, RecoveryHost& host) {
+RecoveryResult recover_health_exactly(
+    Unit& repairer, Unit& target, float rate, int32_t multiplier, RecoveryHost& host
+) {
     constexpr int32_t heal_limit = 0xffff;
     const int32_t build_time = target.type->build_time;
     if (build_time <= 0)
@@ -126,8 +128,8 @@ recover_health_exactly(Unit& repairer, Unit& target, float rate, RecoveryHost& h
     result.performed = true;
     if (whole <= 0)
         return result;
-    const int64_t product =
-        static_cast<int64_t>(whole) * std::bit_cast<int32_t>(target.type->maximum_health);
+    const int64_t product = static_cast<int64_t>(whole) * multiplier *
+                            std::bit_cast<int32_t>(target.type->maximum_health);
     auto heal = static_cast<int32_t>(static_cast<uint32_t>(product / build_time));
     const auto remainder = static_cast<int32_t>(product % build_time);
     if (int32_t* carried =
@@ -331,6 +333,15 @@ int16_t healed_health(int16_t health, int16_t amount, uint32_t maximum_health) n
     return oa::sim::unit_events::healed_health(health, amount, maximum_health);
 }
 
+int32_t self_heal_step(int16_t heal_time, uint32_t scale, uint32_t& remainder) noexcept {
+    constexpr int64_t heal_limit = 0x7fff;
+    if (heal_time <= 0)
+        return 0;
+    const int64_t parts = static_cast<int64_t>(heal_time) * scale + remainder;
+    remainder = static_cast<uint32_t>(parts % self_heal_parts);
+    return static_cast<int32_t>(std::min(parts / self_heal_parts, heal_limit));
+}
+
 RecoveryResult recover_health(Unit& repairer, Unit& target, float rate, RecoveryHost& host) {
     if (!target.type) {
         RecoveryResult untyped{};
@@ -339,9 +350,12 @@ RecoveryResult recover_health(Unit& repairer, Unit& target, float rate, Recovery
     }
     if (static_cast<int32_t>(target.health) >= std::bit_cast<int32_t>(target.type->maximum_health))
         return {};
-    const auto mode = host.rules.rules().repair.rate.mode;
+    const auto& repair = host.rules.rules().repair;
+    const auto mode = repair.rate.mode;
+    const int32_t multiplier =
+        repair.speed.enabled && &repairer != &target ? repair.speed.multiplier : 1;
     if (mode == data::match_rules::RepairRateMode::exact_remainder)
-        return recover_health_exactly(repairer, target, rate, host);
+        return recover_health_exactly(repairer, target, rate, multiplier, host);
     auto health = repair_quantity(
         static_cast<int32_t>(target.type->maximum_health), rate, target.type->build_time
     );
@@ -355,6 +369,7 @@ RecoveryResult recover_health(Unit& repairer, Unit& target, float rate, Recovery
         health = std::min(health, 1);
         energy = std::min(energy, 1);
     }
+    health *= multiplier;
     RecoveryResult result{false, health, energy};
     if (debit_resource(host.energy_debit(repairer), static_cast<float>(energy))) {
         (void)submit_damage(&repairer, target, health, healing_damage_kind, host, 0);

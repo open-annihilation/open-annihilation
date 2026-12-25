@@ -1283,6 +1283,7 @@ bool Runtime::render_live_match_surface() {
             name_game_rules(inputs, render_profile());
             name_planned_frame(inputs, models.draws, models.renderer);
             inputs.policy = render_profile().model;
+            inputs.team_glow = models.team_glow ? &*models.team_glow : nullptr;
             inputs.detail_scale = zoom;
             // The sliders' strengths, which a lava sea leaves at none.
             const auto levels = water_levels();
@@ -2425,18 +2426,13 @@ void Runtime::draw_live_selection(bool selection_only) {
     const bool queue_drag = build_queue_drag_ && build_queue_drag_->moved;
     if (match_command_ == MatchCommand::build || queue_drag) {
         const auto ground = build_cursor_point(match_pointer_x_, match_pointer_y_);
-        const auto site =
-            !ground ? std::nullopt
-            : queue_drag
-                ? build_site_for(build_queue_drag_->type, build_queue_drag_->facing, *ground)
-                : build_site_under(match_pointer_x_, match_pointer_y_);
-        if (site) {
-            const float x0 = static_cast<float>(site->cell_x * terrain_cell_edge);
-            const float z0 = static_cast<float>(site->cell_z * terrain_cell_edge);
-            const float x1 = x0 + site->footprint_x * terrain_cell_edge;
-            const float z1 = z0 + site->footprint_z * terrain_cell_edge;
+        const auto draw_site = [&](const PendingBuildSite& site) {
+            const float x0 = static_cast<float>(site.cell_x * terrain_cell_edge);
+            const float z0 = static_cast<float>(site.cell_z * terrain_cell_edge);
+            const float x1 = x0 + site.footprint_x * terrain_cell_edge;
+            const float z1 = z0 + site.footprint_z * terrain_cell_edge;
             constexpr float fixed_scale = 65536;
-            const float height = site->world[1] / fixed_scale;
+            const float height = site.world[1] / fixed_scale;
             const std::array corners{
                 live_project_world(x0, height, z0),
                 live_project_world(x1, height, z0),
@@ -2445,10 +2441,10 @@ void Runtime::draw_live_selection(bool selection_only) {
             };
             uint8_t site_slot = kBuildSiteClearColor;
             const std::array<uint8_t, 3>* today = &plain_selection;
-            if (!site->legal) {
+            if (!site.legal) {
                 site_slot = kBuildSiteRefusedColor;
                 today = &plain_refused;
-            } else if (site->over_own_units && ui_rules().build_tools.enabled) {
+            } else if (site.over_own_units && ui_rules().build_tools.enabled) {
                 site_slot = kBuildSiteOverOwnUnitsColor;
             }
             const std::array<uint8_t, 3> site_colour = mark_colour(site_slot, *today);
@@ -2460,7 +2456,7 @@ void Runtime::draw_live_selection(bool selection_only) {
             }
             // The same cross the classic view draws at the pointer on a refused site.
             // Two diagonals, so it is not the top bar's income mark.
-            if (!site->legal && oa::present::colour_vision::shape_cues_active()) {
+            if (!site.legal && oa::present::colour_vision::shape_cues_active()) {
                 const int pointer_x = static_cast<int>(std::lround(match_pointer_x_));
                 const int pointer_y = static_cast<int>(std::lround(match_pointer_y_));
                 const std::array<uint8_t, 3> cross_edge{0, 0, 0};
@@ -2485,8 +2481,39 @@ void Runtime::draw_live_selection(bool selection_only) {
                 line(pointer_x - 4, pointer_y - 4, pointer_x + 4, pointer_y + 4, refused);
                 line(pointer_x - 4, pointer_y + 4, pointer_x + 4, pointer_y - 4, refused);
             }
+        };
+        // The line, ring and grid tools show every building they lay.
+        if (!queue_drag && (build_tool_.drawing_line || build_tool_.ring) &&
+            !build_tool_.layout.slots.empty()) {
+            for (const auto& slot : build_tool_.layout.slots)
+                if (const auto placed =
+                        pending_build_site({int32_t{slot.x} << 16, 0, int32_t{slot.z} << 16}))
+                    draw_site(*placed);
+        } else if (
+            const auto site =
+                !ground ? std::nullopt
+                : queue_drag
+                    ? build_site_for(build_queue_drag_->type, build_queue_drag_->facing, *ground)
+                    : build_site_under(match_pointer_x_, match_pointer_y_)
+        ) {
+            draw_site(*site);
         }
     }
+    // The places of a move being drawn as a line (ui.move-formations).
+    if (move_formation_.button != 0 && move_formation_.moved)
+        for (const auto& place : formation_places(move_formation_)) {
+            constexpr int mark = 3; // pixels from a place's mark to its middle
+            const auto at = live_project_world(
+                static_cast<float>(place.x),
+                static_cast<float>(oa::sim::feature_runtime::sample_height(
+                    match_->state(),
+                    static_cast<int32_t>(std::lround(place.x * 65536.0)),
+                    static_cast<int32_t>(std::lround(place.z * 65536.0))
+                )),
+                static_cast<float>(place.z)
+            );
+            box({at.x - mark, at.y - mark, at.x + mark, at.y + mark}, selection_color);
+        }
     if (match_drag_) {
         const auto corners = match_drag_corners(live_viewport(match_camera_x_, match_camera_z_));
         box({corners[0].x, corners[0].y, corners[1].x, corners[1].y}, selection_color);
@@ -2520,8 +2547,16 @@ void Runtime::draw_live_health_bars() {
         if (oa::ui::hud::draws_health_bar(world, unit)) {
             const auto* definition = oa::world_unit_def_of(&world, &unit);
             oa::ui::hud::HealthBar bar{};
-            if (definition != nullptr &&
-                oa::ui::hud::unit_health_bar(world.game, unit, *definition, x, y, bar, size)) {
+            if (definition != nullptr && oa::ui::hud::unit_health_bar(
+                                             world.game,
+                                             unit,
+                                             *definition,
+                                             x,
+                                             y,
+                                             bar,
+                                             size,
+                                             ui_rules().health_bar_colours.enabled
+                                         )) {
                 const auto fill = [this](const oa::Rect32& rect, uint8_t color) {
                     fill_hud_rect(
                         rect.x1, rect.y1, rect.x2 - rect.x1 + 1, rect.y2 - rect.y1 + 1, color

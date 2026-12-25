@@ -11,6 +11,9 @@
 //
 // A reply of two parts travels as two such records back to back; the frame
 // splitter hands them out as two records, so no reassembly is needed.
+//
+// The commander state message (sub-id 0x43) has its own layout after the
+// sub-id: a tag, a version and one commander's whole state.
 
 #include "oa/netgame/wire.hpp"
 #include "oa/netgame/wire_rules.hpp"
@@ -20,9 +23,11 @@
 
 namespace oa::netgame {
 
-inline constexpr uint8_t private_sub_integrity = 0x2b; ///< integrity check messages
-inline constexpr uint8_t private_sub_vote = 0x2c;      ///< votes to reject a player
-inline constexpr uint16_t private_length_word = 0x41;  ///< the u16 at +3 of every message
+inline constexpr uint8_t private_sub_integrity = 0x2b;       ///< integrity check messages
+inline constexpr uint8_t private_sub_vote = 0x2c;            ///< votes to reject a player
+inline constexpr uint8_t private_sub_take = 0x30;            ///< claims to a silent player's units
+inline constexpr uint8_t private_sub_commander_state = 0x43; ///< a commander's state at the start
+inline constexpr uint16_t private_length_word = 0x41;        ///< the u16 at +3 of every message
 inline constexpr std::size_t private_record_bytes = 0x41;
 inline constexpr std::size_t private_header_bytes = 6; ///< type, NUL, sub-id, length word, op
 inline constexpr std::size_t private_payload_bytes = private_record_bytes - private_header_bytes;
@@ -45,6 +50,59 @@ inline constexpr uint8_t vote_flag_manual = 1;       ///< someone asked to rejec
 inline constexpr uint8_t vote_flag_timeout = 6;      ///< the player stopped answering
 inline constexpr std::size_t vote_target_offset = 0; ///< payload offset of the target id (u32)
 inline constexpr std::size_t vote_flag_offset = 4;   ///< payload offset of the flag
+
+// Take claim op and payload offsets.
+inline constexpr uint8_t take_op_claim = 1;             ///< the sender asks for a player's units
+inline constexpr std::size_t take_victim_offset = 0;    ///< the silent player's id (u32)
+inline constexpr std::size_t take_tick_offset = 4;      ///< the claimant's game tick (u32)
+inline constexpr std::size_t take_commander_offset = 8; ///< 1 when the commander is asked for too
+
+// Commander state message bytes after the sub-id.
+inline constexpr uint8_t commander_state_tag = 0x41;
+inline constexpr uint8_t commander_state_version = 1;
+
+/// A player's commander as its owner has it at the start of a game (sub-id 0x43).
+struct CommanderState {
+    uint8_t player_slot{};   ///< Player.index of the owner
+    uint16_t unit_index{};   ///< Unit.id
+    uint16_t type_index{};   ///< Unit.type_index
+    int16_t health{};        ///< Unit.health
+    float build_remaining{}; ///< Unit.build_remaining, 0 to 1
+    uint8_t state_flags{};   ///< Unit.state_flags
+    uint8_t occupancy{};     ///< Unit.flags & OA_UNIT_FLAG_OCCUPANCY_MASK
+    bool warped{};           ///< the owner placed the commander before the game ran
+    bool has_speed{};        ///< the commander has movement, and speed holds its speed word
+    int32_t position[3]{};   ///< 16.16 x, y, z
+    int16_t bank{};
+    uint16_t heading{};
+    int16_t pitch{};
+    uint32_t speed{};
+    int32_t tick{}; ///< the owner's game tick
+};
+
+/// Tells whether a record is a commander state message.
+///
+/// @param record the record, type byte first
+/// @param size its length in bytes
+/// @return true for a private chat record with the commander state's sub-id, tag and version
+[[nodiscard]] bool is_commander_state(const uint8_t* record, std::size_t size) noexcept;
+
+/// Reads a commander state message.
+///
+/// @param record the record, type byte first
+/// @param size its length in bytes
+/// @param[out] out the state; left unchanged on failure
+/// @return ok; bad_argument for a null pointer or another record; truncated below 65 bytes;
+///         bad_argument also for a player slot past the last, a unit or type index of 0, a build
+///         fraction outside 0 to 1 or a tick below 0
+[[nodiscard]] WireError
+decode_commander_state(const uint8_t* record, std::size_t size, CommanderState* out) noexcept;
+
+/// Writes a commander state message as a 65-byte chat record.
+///
+/// @param state the state
+/// @param[out] out private_record_bytes of storage for the record
+void encode_commander_state(const CommanderState& state, uint8_t* out) noexcept;
 
 /// One private message, as the record carries it.
 struct PrivateMessage {

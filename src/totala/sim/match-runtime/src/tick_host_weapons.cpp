@@ -497,6 +497,27 @@ void Match::apply_shot(const ShotEvent& shot) {
         run_fire_scripts(source, shot.slot, aimed.aim_heading, shot.start);
 }
 
+namespace {
+
+/// Tells whether a weapon may not be fired from where its unit is.
+///
+/// Under weapons.not-over-land it waits while the ground under the unit is
+/// above sea level, and under weapons.not-over-water while it is not.
+///
+/// @param keys the weapon's rules
+/// @param ground the ground's height under the unit; below 0 off the map
+/// @param sea_level the map's sea level
+/// @return true while the weapon waits
+bool held_by_surface(
+    const data::match_rules::WeaponTypeRules& keys, int32_t ground, int32_t sea_level
+) noexcept {
+    if (ground < 0)
+        return false;
+    return ground > sea_level ? keys.not_over_land : keys.not_over_water;
+}
+
+} // namespace
+
 void TickHost::tick_weapon_aim(oa::Unit& record) {
     auto& u = unit_view(record);
     auto& s = slot(u);
@@ -525,6 +546,17 @@ void TickHost::tick_weapon_aim(oa::Unit& record) {
         state.slots[i] = {
             source ? &definitions[i] : nullptr, &slots[i], slots[i].stockpile, weapon.flags
         };
+        if (weapons.definitions[i] != nullptr) {
+            const auto id = oa::oa_weapon_def_id(&match.weapon_record(*weapons.definitions[i]));
+            const auto view = match.rules_view();
+            const auto& keys = view.weapon(id);
+            if (keys.not_over_land || keys.not_over_water)
+                state.slots[i].held_by_surface = held_by_surface(
+                    keys,
+                    match.terrain_.height(s.record.position.x, s.record.position.z),
+                    static_cast<int32_t>(match.simulation_.sea_level)
+                );
+        }
     }
     WeaponTickHost host(match, s);
     (void)sim::weapon_execution::tick_weapons(state, host);

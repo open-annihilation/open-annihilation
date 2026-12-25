@@ -80,6 +80,8 @@ shade_row(const ModelPolicy& policy, float normal_x, float normal_y, float norma
         static_cast<double>(light[0]) * normal_x;
     const uint32_t truncated =
         static_cast<uint32_t>(base::game_math::truncate_low32(dot * double(policy.light_scale)));
+    if (truncated == 0)
+        return policy.zero_row;
     return static_cast<int32_t>(truncated & uint32_t{0x1f});
 }
 

@@ -319,6 +319,7 @@ oa::ui::display_layout::MatchLayout Runtime::lay_out_match(int width, int height
 oa::ui::hud::PanelLoader Runtime::order_panel_loader() {
     hud::PanelLoader loader{};
     loader.user = this;
+    loader.unfinished_factories = match_ && match_->rules().orders.factory_prequeue.enabled;
     loader.close_to_root = [](void*) { return true; };
     loader.is_loaded = [](void* user, const char* name) {
         return ascii_iequals(static_cast<Runtime*>(user)->match_hud_panel_, gui_panel_path(name));

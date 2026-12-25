@@ -41,6 +41,8 @@ struct Records {
     static constexpr int32_t nano_stream_count = 5;
     static constexpr int32_t nano_palette_base = 0xa1;
     static constexpr int32_t nano_unread_word = 0x100; // written at spawn, never read
+    static constexpr int32_t nano_team_word =
+        0x101; // in its place, a particle that keeps its team's colour
     static constexpr int32_t wake_ramp_low = 0x61;
     static constexpr int32_t wake_ramp_high = 0x67;
     static constexpr int32_t wake_lifetime_periods = 6;
@@ -55,6 +57,45 @@ struct Records {
     static constexpr int32_t feature_smoke_duration = 150;
     static constexpr int32_t nano_lifetime = 1;
     static constexpr int32_t wake_lifetime = 1;
+
+    /// Keeps the sprayer's team colour on a new nano emitter: the colour plus
+    /// 1 in its variant, or 0 for no team.
+    static void set_nano_team(Emitter& emitter, int32_t team) noexcept {
+        emitter.variant = team + 1;
+    }
+
+    /// Returns how many colours a nano emitter's team has; 0 for 3.1c's own.
+    ///
+    /// @param world the team colours
+    /// @param variant the emitter's variant: a team colour plus 1, or 0
+    static uint32_t team_colour_count(const EffectWorld& world, int32_t variant) noexcept {
+        if (variant <= 0 || variant > static_cast<int32_t>(NanoStreamColours::team_count))
+            return 0;
+        return world.nano_colours.counts[static_cast<std::size_t>(variant - 1)];
+    }
+
+    /// Gives a new nano particle the next of its team's colours, where the
+    /// team has any.
+    ///
+    /// @param[in,out] world the team colours, and how many each team has drawn
+    /// @param emitter the particle's emitter
+    /// @param index the particle's place in its group
+    /// @param[in,out] p the particle
+    static void
+    tint_nano(EffectWorld& world, const Emitter& emitter, int32_t index, NanoParticle& p) noexcept {
+        const auto count = team_colour_count(world, emitter.variant);
+        if (count == 0)
+            return;
+        const auto team = static_cast<std::size_t>(emitter.variant - 1);
+        const auto at = (static_cast<uint32_t>(index) + world.nano_drawn[team]++) % count;
+        p.color = world.nano_colours.colours[team][at];
+        p.unread_word = nano_team_word;
+    }
+
+    /// Tells whether a nano particle is in its team's colour, which stays.
+    static bool nano_keeps_colour(const NanoParticle& p) noexcept {
+        return p.unread_word == nano_team_word;
+    }
 };
 
 using Particles = particles_shared::System<Records>;
@@ -181,9 +222,10 @@ void spawn_nano_outward(
     const EffectHost& host,
     const FixedVec3& nozzle,
     const Box& target,
-    uint16_t layer
+    uint16_t layer,
+    int32_t team
 ) {
-    Particles::spawn_nano_outward(world, game, host, nozzle, target, layer);
+    Particles::spawn_nano_outward(world, game, host, nozzle, target, layer, team);
 }
 
 void spawn_nano_inward(
@@ -192,9 +234,10 @@ void spawn_nano_inward(
     const EffectHost& host,
     const Box& target,
     const FixedVec3& nozzle,
-    uint16_t layer
+    uint16_t layer,
+    int32_t team
 ) {
-    Particles::spawn_nano_inward(world, game, host, target, nozzle, layer);
+    Particles::spawn_nano_inward(world, game, host, target, nozzle, layer, team);
 }
 
 void spawn_teleport_trail(

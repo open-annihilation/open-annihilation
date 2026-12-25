@@ -3002,6 +3002,12 @@ bool Runtime::draw_match_surface() {
             fixes.enabled &&
             fixes.fixes.contains(oa::data::mod_profile::UiInterfaceFixesFixes::nanoframe_raster);
     }
+    render_profile().model.zero_row =
+        ui_rules().shading_floor.enabled ? ui_rules().shading_floor.level : 0;
+    renderer.policy.zero_row = render_profile().model.zero_row;
+    renderer.nanoframe_ramps = view_rules::nanoframe_ramps(ui_rules(), models.nanoframe_ramps)
+                                   ? &models.nanoframe_ramps
+                                   : nullptr;
     renderer.tick = match_->simulation().tick;
     // The nanoframes pulse by the match's ticks, at 3.1c's rate at zoom 1
     // and in, and slower zoomed out.
@@ -3016,6 +3022,18 @@ bool Runtime::draw_match_surface() {
         const auto* owner = oa::world_player(&world_record, static_cast<uint32_t>(player));
         const auto* info = owner != nullptr ? oa::world_player_info(&world_record, owner) : nullptr;
         renderer.team_colors[player] = info != nullptr ? info->color : 0;
+    }
+    models.team_glow.reset();
+    if (renderer.nanoframe_ramps != nullptr) {
+        // A step of each player's ramp in its full colour, past the pale first ones.
+        constexpr std::size_t full_step = 5;
+        auto& glow = models.team_glow.emplace();
+        for (std::size_t slot = 0; slot < glow.size(); ++slot) {
+            const std::size_t team = renderer.team_colors[slot];
+            glow[slot] = glow_tint(palette_rgb(
+                models.nanoframe_ramps[std::min(team, models.nanoframe_ramps.size() - 1)][full_step]
+            ));
+        }
     }
     if (!models.animation_started || renderer.tick < models.animation_tick) {
         models.animation_started = true;
@@ -4201,6 +4219,7 @@ bool Runtime::draw_match_surface() {
             draw_build_queue_drag(world_surface, painted);
         else
             draw_build_ghost(world_surface, painted);
+        draw_move_formation(world_surface, painted);
         draw_selection_band(world_surface, painted);
     }
     mark_profile(OA_PROFILE_RENDER_FOG);
@@ -4246,10 +4265,16 @@ bool Runtime::draw_match_surface() {
                     !dots && oa::ui::hud::draws_health_bar(world, photo_slot.record)) {
                     const auto* definition = oa::world_unit_def_of(&world, &photo_slot.record);
                     oa::ui::hud::HealthBar bar{};
-                    if (definition != nullptr &&
-                        oa::ui::hud::unit_health_bar(
-                            world.game, photo_slot.record, *definition, column, row, bar, photo_bars
-                        )) {
+                    if (definition != nullptr && oa::ui::hud::unit_health_bar(
+                                                     world.game,
+                                                     photo_slot.record,
+                                                     *definition,
+                                                     column,
+                                                     row,
+                                                     bar,
+                                                     photo_bars,
+                                                     ui_rules().health_bar_colours.enabled
+                                                 )) {
                         const auto fill = [this](const oa::Rect32& rect, uint8_t color) {
                             fill_hud_rect(
                                 rect.x1,
@@ -4372,7 +4397,14 @@ bool Runtime::draw_match_surface() {
             const auto* def = oa::world_unit_def_of(&world, &slot.record);
             oa::ui::hud::HealthBar bar{};
             if (def != nullptr && oa::ui::hud::unit_health_bar(
-                                      world.game, slot.record, *def, bar_x, bar_y, bar, bar_size
+                                      world.game,
+                                      slot.record,
+                                      *def,
+                                      bar_x,
+                                      bar_y,
+                                      bar,
+                                      bar_size,
+                                      ui_rules().health_bar_colours.enabled
                                   )) {
                 const auto fill = [this](const oa::Rect32& rect, uint8_t color) {
                     fill_hud_rect(
@@ -4402,12 +4434,14 @@ bool Runtime::draw_match_surface() {
         // digits under and over the bar keep the game font's size at most,
         // so that they stay clear of the bar.
         const PanelText unit_labels(*this);
+        if (!dots)
+            draw_unit_counters(slot.record, bar_x, bar_y);
         if (!dots && oa::ui::hud::draws_squad_digit(match_->state(), slot.record))
             draw_match_label(
                 bar_x - 4,
                 bar_y + bar_size.half_height + 2,
                 std::string(1, oa::ui::hud::squad_digit(slot.record)),
-                255
+                squad_digit_colour()
             );
         const uint16_t count = skip_zero_countdowns
                                    ? early_countdown

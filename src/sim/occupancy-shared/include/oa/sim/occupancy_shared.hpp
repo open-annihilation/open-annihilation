@@ -48,7 +48,7 @@ struct Occupancy {
             if (!previous && Access::reject_invalid)
                 return Error::invalid_unit_id;
             if (previous && Access::alive(*previous)) {
-                if (!Access::yields(world, *previous)) {
+                if (!Access::yields(world, *previous, unit)) {
                     previous->flags |= Access::other;
                     unit.flags |= Access::pending;
                     return Error::none;

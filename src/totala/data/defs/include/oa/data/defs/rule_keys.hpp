@@ -31,6 +31,10 @@ struct UnitDataKeys {
     const char* veterancy_thresholds{};    ///< kill counts per veterancy level
     const char* veterancy_accuracy_rate{}; ///< kills per step of spread reduction
     const char* build_facings{};           ///< facings a building may be placed in
+    const char* nanoframe_sight{};         ///< the type sees while under construction
+    const char* transported_explode_as{};  ///< the blast of a unit killed while carried
+    /// The blast of a unit self-destructed while carried.
+    const char* transported_self_destruct_as{};
 
     /// Tells whether any key is bound.
     ///
@@ -44,6 +48,8 @@ struct WeaponDataKeys {
     const char* surface_fire{};      ///< water weapons fire at the surface
     const char* not_to_underwater{}; ///< submerged targets refused by water weapons
     const char* no_map_alert{};      ///< ownerless zero-damage shots stay quiet
+    const char* not_over_land{};     ///< not fired by a unit over dry ground
+    const char* not_over_water{};    ///< not fired by a unit over water
 
     /// Tells whether any key is bound.
     ///
@@ -115,7 +121,9 @@ struct RuleKeyIssues {
 ///
 /// VeterancyThresholds-style lists are whole numbers separated by spaces,
 /// tabs or commas; an empty list is a missing key. Facings are letters from
-/// S, E, N and W in either case; a letter written twice counts once. A value
+/// S, E, N and W in either case; a letter written twice counts once. The
+/// nanoframe sight is the low bit of the key's integer; the carried blasts are
+/// weapon names, a longer one than match_rules::weapon_name_capacity cut. A value
 /// that cannot be used leaves its field as for a missing key and is reported.
 ///
 /// @param unit_info the file's UNITINFO block, or null

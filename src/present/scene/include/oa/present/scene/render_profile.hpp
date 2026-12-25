@@ -93,6 +93,9 @@ struct ModelPolicy {
     /// whichever way the whole of it turns.
     bool faced_by_first_corners{};
     TextureTie unlit_texture_tie{};
+    /// The row a corner_wrapped dot product of 0 takes; a mod may lighten it
+    /// (ui.shading-floor).
+    int32_t zero_row{};
 };
 
 /// What the fog makes of ground seen before and out of sight now.

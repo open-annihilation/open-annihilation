@@ -981,6 +981,17 @@ void test_square_mesh() {
             }
         ) == 5
     );
+    // ui.shading-floor stands in for level 0 alone.
+    oa::present::ModelPolicy floored{
+        {light[0], light[1], light[2]},
+        draw::default_light_scale,
+        oa::present::ModelShading::corner_wrapped,
+        0
+    };
+    OA_CHECK(shade_row(0.0F, 0.0F, 0.0F, floored) == 0);
+    floored.zero_row = 9;
+    OA_CHECK(shade_row(0.0F, 0.0F, 0.0F, floored) == 9);
+    OA_CHECK(shade_row(0.0F, 1.0F, 0.0F, floored) == 5);
     scene.check_exact(mesh, 0);
     // A gamma of 2 doubles the channels, clamped at 255.
     ModelMesh bright;

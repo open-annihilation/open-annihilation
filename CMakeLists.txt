@@ -568,7 +568,8 @@ target_link_libraries(oa-app-seat-chat PUBLIC oa-app-headers oa-sim-messages oa-
   PRIVATE oa-options)
 # A mod profile's display rules as the records and decisions of the modules
 # that carry them out (view_rules.hpp).
-add_library(oa-app-view-rules src/totala/app/view_rules.cpp)
+add_library(oa-app-view-rules src/totala/app/view_rules.cpp src/totala/app/move_formation.cpp
+  src/totala/app/player_mutes.cpp)
 add_library(oa::app::view_rules ALIAS oa-app-view-rules)
 target_link_libraries(oa-app-view-rules PUBLIC oa-app-headers oa-data-mod-profile oa-sim-match-runtime
   oa-ui-frontend-state oa-present-world-renderer oa-ui-engine-settings
@@ -1528,6 +1529,7 @@ set(oa_game_sources src/totala/app/main.cpp src/totala/app/ta_shell.cpp
   src/totala/app/runtime_enhanced_room_button.cpp
   src/totala/app/runtime_enhanced_skirmish_button.cpp
   src/totala/app/runtime_engine_settings_app_menu.cpp
+  src/totala/app/runtime_move_formation.cpp
   src/totala/app/runtime_view_rules.cpp src/totala/app/runtime_game_text.cpp src/totala/app/runtime_language.cpp
   src/totala/app/runtime_language_notice.cpp
   src/totala/app/runtime_first_run.cpp

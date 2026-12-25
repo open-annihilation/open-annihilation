@@ -18,6 +18,10 @@ inline constexpr int32_t kHealthTroughColor = 0;
 inline constexpr int32_t kHealthHighColor = 10; // above two thirds
 inline constexpr int32_t kHealthLowColor = 12;  // a third or less
 inline constexpr int32_t kHealthMidColor = 14;
+// The slots ui.health-bar-colours adds between and below those.
+inline constexpr int32_t kHealthGoodColor = 0x5a;    // 60 percent up to 80
+inline constexpr int32_t kHealthPoorColor = 0x3b;    // 20 percent up to 40
+inline constexpr int32_t kHealthFailingColor = 0x20; // under 20 percent
 
 inline constexpr int32_t kHealthBarHalfWidth = 0x11;
 inline constexpr int32_t kHealthBarHalfHeight = 2;
@@ -134,6 +138,9 @@ struct HealthBarSize {
 /// @param y Centre row in screen pixels.
 /// @param[out] bar Rectangles and colours; written only on success.
 /// @param size the bar's size; the game's by default (health_bar_size)
+/// @param five_colours the fill takes UI colour 10 from 80 percent of
+///        max_damage, 0x5a from 60, 14 from 40, 0x3b from 20 and 0x20 below
+///        (ui.health-bar-colours)
 /// @return false when the unit has no health left or its type no max_damage.
 /// @quirk The fill is not clamped to the trough, so an overhealed unit's bar
 ///        runs past it.
@@ -144,7 +151,8 @@ struct HealthBarSize {
     int32_t x,
     int32_t y,
     HealthBar& bar,
-    const HealthBarSize& size = {}
+    const HealthBarSize& size = {},
+    bool five_colours = false
 ) noexcept;
 
 } // namespace oa::ui::hud

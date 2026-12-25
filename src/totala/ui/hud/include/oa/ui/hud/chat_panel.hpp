@@ -128,6 +128,13 @@ ChatClick chat_panel_click(
     const HudEvents& events
 );
 
+/// Which lines of the message log are drawn (ui.chat-layout's split).
+enum class MessageLogPart : uint8_t {
+    all,
+    chat, ///< what players typed, and their pings
+    game, ///< every other line
+};
+
 /// Drawing services for the message log.
 struct MessageLogSink {
     void* user{};
@@ -156,6 +163,11 @@ struct MessageLogSink {
     /// A line a player typed, beginning `<name> `, is left out. System lines
     /// and the rest of the log still show. Off leaves every line as it was.
     bool hide_recorded_chat{};
+    /// The lines drawn; the others are left out as if filtered.
+    MessageLogPart part{MessageLogPart::all};
+    /// The newest line's last row lies at kMessageLogTop and the older ones
+    /// above it, in place of running down from there.
+    bool grow_up{};
 };
 
 /// Left edge of the message log.

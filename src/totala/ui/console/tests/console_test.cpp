@@ -1624,7 +1624,89 @@ void test_team_menu_every_game() {
 
 } // namespace
 
+// The local player's patrol reclaim shares, metal then energy.
+int32_t g_patrol_shares[2] = {20, 20};
+
+void test_give_commands() {
+    namespace rules = oa::data::match_rules;
+    Fixture f;
+    rules::MatchRules mod{};
+    mod.sharing.give_commands.enabled = true;
+    console::console_apply_rules(&f.con, mod);
+    auto& players = f.game().players;
+    players[2] = players[1];
+    players[2].index = 2;
+    std::snprintf(players[0].name, sizeof players[0].name, "Me");
+    std::snprintf(players[1].name, sizeof players[1].name, "Big Bob");
+    std::snprintf(players[2].name, sizeof players[2].name, "Bill");
+    players[0].metal = 400.0f;
+    players[0].energy = 90.0f;
+    players[1].metal = 450.0f;
+    for (uint8_t slot = 1; slot < 3; ++slot) {
+        players[0].alliance[slot] = 1;
+        players[slot].alliance[0] = 1;
+    }
+    const auto said = [&](const char* line) {
+        g_rec.messages.clear();
+        g_rec.calls.clear();
+        f.run(line);
+        return g_rec.messages.empty() ? std::string{} : g_rec.messages.back();
+    };
+    // By slot, by the start of a name and by a name with a space; capped at
+    // the ally's room and at what the giver has.
+    CHECK(said("Give 2 30 metal") == "2:Gave 30 metal to Bill.");
+    CHECK((g_rec.calls == std::vector<std::string>{"metal 0>2 30"}));
+    CHECK(said("GiveMetal big bob 70") == "2:Gave 50 metal to Big Bob.");
+    CHECK(said("GiveEnergy bil 500") == "2:Gave 90 energy to Bill.");
+    CHECK((g_rec.calls == std::vector<std::string>{"energy 0>2 90"}));
+    CHECK(said("Give b 5 metal") == "2:More than one player's name begins with \"b\".");
+    CHECK(said("Give nobody 5 metal") == "2:No player matches \"nobody\".");
+    CHECK(said("Give 7 5 metal") == "2:No player matches \"7\".");
+    CHECK(said("Give me 5 metal") == "2:You cannot give resources to yourself.");
+    CHECK(said("Give 2 -5 metal") == "2:The amount must be a whole number of at least 1.");
+    CHECK(said("Give 2 5 wood") == "2:Usage: +give <player> <amount> metal|energy");
+    CHECK(said("GiveMetal 2") == "2:Usage: +givemetal <player> <amount>");
+    players[2].alliance[0] = 0;
+    CHECK(said("Give 2 5 metal") == "2:You can only give to allies.");
+    players[0].metal = 0.0f;
+    CHECK(said("Give 1 5 metal") == "2:You have no metal to give.");
+    CHECK(g_rec.calls.empty());
+    // A share threshold may be a percentage of storage.
+    f.game().session_flags = 1;
+    CHECK(said("SetShareMetal 40%") == "2:OK.  Will share metal if above 40% (200)");
+    CHECK(console::player_load<float>(players[0], 0xe4) == 200.0f);
+    CHECK(said("SetShareEnergy 250") == "2:OK.  Will share energy if above 250");
+}
+
+void test_patrol_reclaim_commands() {
+    namespace rules = oa::data::match_rules;
+    Fixture f;
+    f.host.patrol_reclaim = [](void*, bool metal) { return g_patrol_shares[metal ? 0 : 1]; };
+    f.host.set_patrol_reclaim = [](void*, bool metal, int32_t percent) {
+        g_patrol_shares[metal ? 0 : 1] = percent;
+        return true;
+    };
+    console::console_apply_rules(&f.con, rules::MatchRules{});
+    f.run("SetReclaimMetal 40", console::command_class::option);
+    CHECK(g_patrol_shares[0] == 20);
+    rules::MatchRules mod{};
+    mod.orders.patrol_reclaim_thresholds.enabled = true;
+    console::console_apply_rules(&f.con, mod);
+    f.run("SetReclaimMetal 40");
+    CHECK(g_patrol_shares[0] == 40 && g_patrol_shares[1] == 20);
+    CHECK(
+        g_rec.messages.back() == "2:Patrols reclaim: metal below 40% of storage, energy below 20%."
+    );
+    f.run("SetReclaimEnergy 0%");
+    CHECK(g_patrol_shares[1] == 0);
+    f.run("SetReclaimEnergy 101");
+    CHECK(g_patrol_shares[1] == 0);
+    CHECK(g_rec.messages.back() == "2:Usage: +setreclaimenergy <0-100> (now 0%)");
+}
+
 int main() {
+    test_give_commands();
+    test_patrol_reclaim_commands();
     test_console_flag_toggles();
     test_graphics_toggles();
     test_visibility_and_values();

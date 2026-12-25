@@ -244,7 +244,8 @@ void Runtime::compose_radar_final() {
         radar.sprites,
         host,
         radar.hot_units,
-        *render_profile().minimap
+        *render_profile().minimap,
+        match_->rules().weapons.circular_interceptor_coverage.enabled
     );
 }
 

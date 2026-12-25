@@ -328,6 +328,37 @@ struct OrdersConPatrolGuardOptions {
     bool operator==(const OrdersConPatrolGuardOptions&) const = default;
 };
 
+/// orders.ground-guards-aircraft: The Guard command lets a ground unit guard an aircraft, following
+/// it and helping with what it builds or repairs (3.1c drops the order); a Move command or a right
+/// click on an aircraft moves there instead of guarding it.
+struct OrdersGroundGuardsAircraft {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const OrdersGroundGuardsAircraft&) const = default;
+};
+
+/// orders.factory-prequeue: A click selects the player's own factory while it is still being built,
+/// and it takes builds and move orders, which it carries out once it is finished (3.1c: an
+/// unfinished unit cannot be selected).
+struct OrdersFactoryPrequeue {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const OrdersFactoryPrequeue&) const = default;
+};
+
+/// orders.patrol-reclaim-thresholds: Patrolling builders reclaim while a resource is below a share
+/// of storage that each player may set, with +setreclaimmetal and +setreclaimenergy, instead of
+/// 3.1c's fixed 20%; energy's share also decides when they stop repairing.
+struct OrdersPatrolReclaimThresholds {
+    bool enabled{}; ///< the profile turns the hack on
+    /// metal-percent (percent); 3.1c: 20
+    int32_t metal_percent{20};
+    /// energy-percent (percent); 3.1c: 20
+    int32_t energy_percent{20};
+    /// Compares every field.
+    bool operator==(const OrdersPatrolReclaimThresholds&) const = default;
+};
+
 /// The rules of every hack in area orders.
 struct OrdersRules {
     OrdersSelectiveWeaponOccupy selective_weapon_occupy{};
@@ -337,6 +368,9 @@ struct OrdersRules {
     OrdersResurrectorReclaimsFeatures resurrector_reclaims_features{};
     OrdersBuildSiteKickout build_site_kickout{};
     OrdersConPatrolGuardOptions con_patrol_guard_options{};
+    OrdersGroundGuardsAircraft ground_guards_aircraft{};
+    OrdersFactoryPrequeue factory_prequeue{};
+    OrdersPatrolReclaimThresholds patrol_reclaim_thresholds{};
     /// Compares every field.
     bool operator==(const OrdersRules&) const = default;
 };
@@ -381,11 +415,23 @@ struct AirGunshipsHoverToStrafe {
     bool operator==(const AirGunshipsHoverToStrafe&) const = default;
 };
 
+/// air.off-map-targets: Aircraft up to this many map cells past the map's edge are seen as the
+/// nearest cell on the map is, and shots and blasts that reach them hurt them; in 3.1c nothing sees
+/// or hits an aircraft off the map.
+struct AirOffMapTargets {
+    bool enabled{}; ///< the profile turns the hack on
+    /// margin-cells (map cells); 3.1c: 0
+    int32_t margin_cells{0};
+    /// Compares every field.
+    bool operator==(const AirOffMapTargets&) const = default;
+};
+
 /// The rules of every hack in area air.
 struct AirRules {
     AirNoRepairRetreatFlag no_repair_retreat_flag{};
     AirGuardRespectsHoldPosition guard_respects_hold_position{};
     AirGunshipsHoverToStrafe gunships_hover_to_strafe{};
+    AirOffMapTargets off_map_targets{};
     /// Compares every field.
     bool operator==(const AirRules&) const = default;
 };
@@ -432,12 +478,47 @@ struct WeaponsVlaunchBeforeTurret {
     bool operator==(const WeaponsVlaunchBeforeTurret&) const = default;
 };
 
+/// weapons.stacked-aircraft-damage: A blast also reaches this many more aircraft over each map cell
+/// than the one 3.1c keeps there, and never hits one unit twice however many it reaches.
+struct WeaponsStackedAircraftDamage {
+    bool enabled{}; ///< the profile turns the hack on
+    /// extra-per-cell (aircraft); 3.1c: 0
+    int32_t extra_per_cell{0};
+    /// Compares every field.
+    bool operator==(const WeaponsStackedAircraftDamage&) const = default;
+};
+
+/// weapons.circular-interceptor-coverage: An interceptor covers a circle of its coverage radius
+/// (3.1c: a square of that half-width), and the minimap's ring is drawn at the whole radius (3.1c:
+/// 512 less).
+struct WeaponsCircularInterceptorCoverage {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const WeaponsCircularInterceptorCoverage&) const = default;
+};
+
+/// weapons.projectile-pool: Shots that may be in flight at once, all players together: 3.1c's 300,
+/// up to 32,767. A weapon that finds no room does not fire. Explosion pictures shown at once rise
+/// from 300 too.
+struct WeaponsProjectilePool {
+    bool enabled{}; ///< the profile turns the hack on
+    /// shots (shots); 3.1c: 300
+    int32_t shots{300};
+    /// explosions (explosions); 3.1c: 300
+    int32_t explosions{300};
+    /// Compares every field.
+    bool operator==(const WeaponsProjectilePool&) const = default;
+};
+
 /// The rules of every hack in area weapons.
 struct WeaponsRules {
     WeaponsRetargetOutOfRange retarget_out_of_range{};
     WeaponsHighArcBallistic high_arc_ballistic{};
     WeaponsTimedShellDetonation timed_shell_detonation{};
     WeaponsVlaunchBeforeTurret vlaunch_before_turret{};
+    WeaponsStackedAircraftDamage stacked_aircraft_damage{};
+    WeaponsCircularInterceptorCoverage circular_interceptor_coverage{};
+    WeaponsProjectilePool projectile_pool{};
     /// Compares every field.
     bool operator==(const WeaponsRules&) const = default;
 };
@@ -483,10 +564,33 @@ struct RepairHealtimeSelfHeal {
     bool operator==(const RepairHealtimeSelfHeal&) const = default;
 };
 
+/// repair.heal-per-second: HealTime is the hit points a unit regenerates each second, for no
+/// energy, with the fraction carried from tick to tick; units under construction do not regenerate.
+/// Takes the place of the HealTime repair step.
+struct RepairHealPerSecond {
+    bool enabled{}; ///< the profile turns the hack on
+    /// scaled-by-armour; 3.1c: false
+    bool scaled_by_armour{false};
+    /// Compares every field.
+    bool operator==(const RepairHealPerSecond&) const = default;
+};
+
+/// repair.speed: A builder's repair step heals this many times as much for the same energy;
+/// self-repair from HealTime keeps its own pace.
+struct RepairSpeed {
+    bool enabled{}; ///< the profile turns the hack on
+    /// multiplier (x heal); 3.1c: 1
+    int32_t multiplier{1};
+    /// Compares every field.
+    bool operator==(const RepairSpeed&) const = default;
+};
+
 /// The rules of every hack in area repair.
 struct RepairRules {
     RepairRate rate{};
     RepairHealtimeSelfHeal healtime_self_heal{};
+    RepairHealPerSecond heal_per_second{};
+    RepairSpeed speed{};
     /// Compares every field.
     bool operator==(const RepairRules&) const = default;
 };
@@ -605,10 +709,19 @@ struct IntelAlliedJammersIgnored {
     bool operator==(const IntelAlliedJammersIgnored&) const = default;
 };
 
+/// intel.nanoframes-give-no-sight: A unit under construction shows its owner nothing around it
+/// until it is finished; in 3.1c it sees from the moment it is placed.
+struct IntelNanoframesGiveNoSight {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const IntelNanoframesGiveNoSight&) const = default;
+};
+
 /// The rules of every hack in area intel.
 struct IntelRules {
     IntelAlliedLosSharing allied_los_sharing{};
     IntelAlliedJammersIgnored allied_jammers_ignored{};
+    IntelNanoframesGiveNoSight nanoframes_give_no_sight{};
     /// Compares every field.
     bool operator==(const IntelRules&) const = default;
 };
@@ -840,11 +953,43 @@ struct SharingRecorderTakeGive {
     bool operator==(const SharingRecorderTakeGive&) const = default;
 };
 
+/// sharing.take-election: A typed .take claims a silent player's units and waits; when the time is
+/// up, the ally with the earliest claim, or the lowest player id on a tie, takes them, and the
+/// others are told who does. Needs sharing.recorder-take-give and the private channel.
+struct SharingTakeElection {
+    bool enabled{}; ///< the profile turns the hack on
+    /// settle-ticks (ticks); 3.1c: 45
+    int32_t settle_ticks{45};
+    /// Compares every field.
+    bool operator==(const SharingTakeElection&) const = default;
+};
+
+/// sharing.even-auto-share: Automatic sharing divides the surplus evenly among every ally whose
+/// store is proportionally emptier, passing on what a full ally cannot take, instead of giving it
+/// all to one.
+struct SharingEvenAutoShare {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const SharingEvenAutoShare&) const = default;
+};
+
+/// sharing.give-commands: Chat commands +give <player> <amount> metal|energy, +givemetal and
+/// +giveenergy send resources to an ally named by slot or by the start of their name, and
+/// +setsharemetal and +setshareenergy also take a percentage of storage.
+struct SharingGiveCommands {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const SharingGiveCommands&) const = default;
+};
+
 /// The rules of every hack in area sharing.
 struct SharingRules {
     SharingStructureGiftRateLimit structure_gift_rate_limit{};
     SharingTakeRequiresLiveCommander take_requires_live_commander{};
     SharingRecorderTakeGive recorder_take_give{};
+    SharingTakeElection take_election{};
+    SharingEvenAutoShare even_auto_share{};
+    SharingGiveCommands give_commands{};
     /// Compares every field.
     bool operator==(const SharingRules&) const = default;
 };
@@ -928,6 +1073,23 @@ struct UnitsInitCloakedAfterBuild {
     bool operator==(const UnitsInitCloakedAfterBuild&) const = default;
 };
 
+/// units.airborne-wrecks-fall: The wreck model of a unit that dies above ground higher than the sea
+/// falls to it; in 3.1c it stays in the air where the unit died.
+struct UnitsAirborneWrecksFall {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UnitsAirborneWrecksFall&) const = default;
+};
+
+/// units.lower-index-keeps-cell: When two units claim one map cell, the unit with the lower number
+/// has it on every machine; in 3.1c the first keeps it unless a remote player owns it, so machines
+/// may disagree.
+struct UnitsLowerIndexKeepsCell {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UnitsLowerIndexKeepsCell&) const = default;
+};
+
 /// The rules of every hack in area units.
 struct UnitsRules {
     UnitsIdReuseDelay id_reuse_delay{};
@@ -938,6 +1100,8 @@ struct UnitsRules {
     UnitsMobileUnitYardmap mobile_unit_yardmap{};
     UnitsBuildRotation build_rotation{};
     UnitsInitCloakedAfterBuild init_cloaked_after_build{};
+    UnitsAirborneWrecksFall airborne_wrecks_fall{};
+    UnitsLowerIndexKeepsCell lower_index_keeps_cell{};
     /// Compares every field.
     bool operator==(const UnitsRules&) const = default;
 };

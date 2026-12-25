@@ -519,6 +519,7 @@ struct BodyImage {
         in.policy.light_scale,
         in.policy.shading,
         in.policy.ambient,
+        in.policy.zero_row,
         in.new_unit_shadows,
         in.share_solid_materials,
         view.origin_x,

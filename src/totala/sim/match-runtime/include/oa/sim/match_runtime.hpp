@@ -179,6 +179,12 @@ struct DisplayRules {
     /// Every explosion above sea level raises a short smoke column, as in
     /// 3.1c; off, it raises none.
     bool explosion_smoke_column{true};
+    /// An aircraft repairing a unit sprays nanolathe only while its player can
+    /// pay for the repair; 3.1c sprays regardless.
+    bool repair_spray_when_repairing{};
+    /// The colours of each team's nanolathe streams; none, as in 3.1c, whose
+    /// streams are all green.
+    sim::effect_particles::NanoStreamColours nano_colours{};
     /// Compares every field.
     bool operator==(const DisplayRules&) const = default;
 };
@@ -547,6 +553,9 @@ struct BuildSiteOptions {
     /// player the two are the same. The brains' site checks set it. The build
     /// cursor and the simulation leave it false.
     bool seat_view{};
+    /// The building that is taken down before the new one is built
+    /// (ui.extractor-upgrade): its own cells do not refuse the site; 0 for none.
+    uint16_t replaced_unit{};
 };
 
 /// How the local view sees a replay that leaves the viewer no slot of its own
@@ -3259,6 +3268,33 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
         return {repair_remainders_.get(), repair_remainder_count_};
     }
 
+    /// Returns what each unit slot carries of a hit point it regenerates under
+    /// repair.heal-per-second, in unit_health::self_heal_parts, indexed by unit
+    /// index.
+    ///
+    /// @return the table; empty while the rule is off
+    [[nodiscard]] std::span<uint32_t> self_heal_remainders() noexcept {
+        return {self_heal_remainders_.get(), self_heal_remainder_count_};
+    }
+
+    /// Returns the share of storage below which a player's patrolling builders
+    /// reclaim a resource: 20% in 3.1c, or the player's own under
+    /// orders.patrol-reclaim-thresholds.
+    ///
+    /// @param player player slot
+    /// @param metal true for metal, false for energy
+    /// @return the share in percent
+    [[nodiscard]] int32_t patrol_reclaim_percent(uint8_t player, bool metal) const noexcept;
+
+    /// Sets the share patrol_reclaim_percent returns.
+    ///
+    /// @param player player slot
+    /// @param metal true for metal, false for energy
+    /// @param percent the share, 0 to 100
+    /// @return false, changing nothing, while the rule is off or for a slot or
+    ///     share out of range
+    bool set_patrol_reclaim_percent(uint8_t player, bool metal, int32_t percent) noexcept;
+
     /// Returns what orders.build-site-kickout keeps per unit slot: whether it
     /// sent the unit off a build site, then the whole x, z and y of the spot;
     /// empty unless the rule moves units.
@@ -3304,7 +3340,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param unit Exploding unit; a type without the weapon does nothing.
     /// @param self_destruct Uses selfdestructas instead of explodeas.
-    void explode_unit(sim::unit_spawn::Slot& unit, bool self_destruct);
+    /// @param carried The unit died while carried: its type's
+    ///     units.transported-explode-as or units.transported-self-destruct-as
+    ///     weapon is used instead, when it names one.
+    void explode_unit(sim::unit_spawn::Slot& unit, bool self_destruct, bool carried);
 
     /// Tears a dead unit down: the viewer remembers where its own unit died;
     /// cargo dies with it and is set down; statistics, squad and scenario
@@ -3746,6 +3785,85 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     ///
     /// @param shot The moved shot.
     void resolve_projectile_contact(oa::Projectile& shot);
+    /// Tells whether a unit is in the off-map bucket, as of its last cell change.
+    ///
+    /// @param unit The unit.
+    /// @return True when it is.
+    [[nodiscard]] bool off_the_map(const oa::Unit& unit) const noexcept;
+    /// Tells whether a unit's footprint is within air.off-map-targets'
+    /// margin of the map.
+    ///
+    /// @param unit The unit.
+    /// @return True within the margin, or on the map.
+    [[nodiscard]] bool within_off_map_margin(const oa::Unit& unit) const noexcept;
+    /// Returns the point whose sight an aircraft past the map's edge takes:
+    /// the nearest sight cell on the map to the one its picture stands in.
+    ///
+    /// @param unit The unit.
+    /// @return A point in that cell at height 0; none for a unit on the map,
+    ///     on the ground or dead.
+    [[nodiscard]] std::optional<std::array<uint32_t, 3>>
+    off_map_sight_point(const oa::Unit& unit) const noexcept;
+    /// Visits the live aircraft past the map's edge and within
+    /// air.off-map-targets' margin of it, the latest to leave first
+    /// (blast_targets.hpp).
+    ///
+    /// @tparam Visit Callable with a unit's slot; returns false to stop.
+    /// @param visit The callable.
+    template <class Visit>
+    void visit_off_map_aircraft(Visit&& visit);
+    /// Tests a moved shot against the aircraft past the map's edge under
+    /// air.off-map-targets, and detonates it on the first it is inside.
+    ///
+    /// A shot past the edge itself is tested only within the margin of it,
+    /// for a while after it was fired and while few shots are in flight.
+    ///
+    /// @param shot The moved shot.
+    /// @param over_map The shot is over the map.
+    /// @return True when the shot struck, or is past the edge and flies on
+    ///     because another player's aircraft is there; false leaves it to
+    ///     the contact test on the map.
+    bool strike_off_map_aircraft(oa::Projectile& shot, bool over_map);
+    /// Allocates the marks and the aircraft list of
+    /// weapons.stacked-aircraft-damage; nothing while the rule is off.
+    void keep_blast_visits();
+    /// Lists the aircraft over the map for this tick's blasts, by unit index,
+    /// carried ones left out; a second call in one tick keeps the list.
+    void list_stacked_aircraft();
+    /// Starts a blast's own round of unit marks.
+    ///
+    /// @return The blast's number, above every earlier one.
+    uint32_t begin_blast_visits() noexcept;
+    /// Marks a unit as reached by a blast.
+    ///
+    /// @param blast The blast's number.
+    /// @param unit Unit index.
+    /// @return False when the blast, or one it set off, already reached it.
+    bool note_blast_visit(uint32_t blast, uint16_t unit) noexcept;
+    /// Hands a blast the listed aircraft whose footprint covers a cell, up to
+    /// the rule's count (blast_targets.hpp).
+    ///
+    /// @tparam Strike Callable with a unit index.
+    /// @param cell_x Map cell x.
+    /// @param cell_z Map cell z.
+    /// @param strike The callable.
+    template <class Strike>
+    void strike_stacked_aircraft(int32_t cell_x, int32_t cell_z, Strike&& strike);
+    /// Tells whether a unit gives its owner sight: always in 3.1c; under
+    /// intel.nanoframes-give-no-sight only once it is finished, unless its
+    /// type has the intel.nanoframe-sight key.
+    ///
+    /// @param unit The unit.
+    /// @return True when its sight is stamped.
+    [[nodiscard]] bool unit_gives_sight(const oa::Unit& unit) const noexcept;
+    /// Allocates the marks of units killed with their carrier, when a type has
+    /// a units.transported-* key, and adds them to the rule state as
+    /// "carried-deaths".
+    void keep_carried_deaths();
+    /// Allocates orders.patrol-reclaim-thresholds' shares, each player's at
+    /// the rule's own, and adds them to the rule state as
+    /// "patrol-reclaim-shares", saved but not shared.
+    void keep_patrol_reclaim_shares();
     /// Returns the slot of the unit that fired a projectile.
     ///
     /// @param shot Projectile record.
@@ -4061,6 +4179,10 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// entry per unit slot, and adds them to the rule state as
     /// "repair-remainders"; under any other rate it allocates and adds nothing.
     void keep_repair_remainders();
+    /// Allocates what each unit slot carries of a regenerated hit point under
+    /// repair.heal-per-second and adds it to the rule state as
+    /// "self-heal-remainders"; with the rule off it allocates and adds nothing.
+    void keep_self_heal_remainders();
     /// Sizes and adds orders.build-site-kickout's table when the rule moves
     /// units (tick_missions_kickout.cpp).
     void keep_build_site_kickout();
@@ -4112,6 +4234,23 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     // The heal remainders of repair.rate exact-remainder (repair_remainders).
     std::unique_ptr<sim::unit_health::RepairRemainders[]> repair_remainders_;
     size_t repair_remainder_count_{};
+    // The parts of a hit point of repair.heal-per-second (self_heal_remainders).
+    std::unique_ptr<uint32_t[]> self_heal_remainders_;
+    size_t self_heal_remainder_count_{};
+    // weapons.stacked-aircraft-damage: the last blast that reached each unit
+    // slot, the blasts so far, and the aircraft over the map this tick.
+    std::unique_ptr<uint32_t[]> blast_marks_;
+    uint32_t blast_count_{};
+    std::unique_ptr<uint16_t[]> stacked_aircraft_;
+    size_t stacked_aircraft_count_{};
+    uint32_t stacked_aircraft_tick_{};
+    bool stacked_aircraft_listed_{};
+    // Whether each unit slot's unit was killed with the unit that carried it
+    // (units.transported-explode-as); null while no type has a key.
+    std::unique_ptr<uint8_t[]> carried_deaths_;
+    // orders.patrol-reclaim-thresholds: each player's metal and energy share
+    // of storage, in percent.
+    std::array<std::array<uint8_t, 2>, OA_PLAYER_COUNT> patrol_reclaim_shares_{};
     RuleState rule_state_{};
     // orders.build-site-kickout's table (build_site_kickout_spots).
     std::unique_ptr<std::array<uint16_t, 4>[]> build_site_kickout_spots_;
@@ -4447,6 +4586,11 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     /// @return Signed 16.16 point.
     FixedVec3
     nano_nozzle(sim::unit_spawn::Slot& worker, const sim::simulation_state::Unit& fallback);
+    /// Returns the team colour a player's nanolathe streams take.
+    ///
+    /// @param player Player slot.
+    /// @return PlayerSetupInfo.color, or -1 for a player without one.
+    int32_t nano_team(uint8_t player) const noexcept;
     /// Spawns a white smoke puff.
     ///
     /// @param position Signed 16.16 point.
@@ -4680,6 +4824,8 @@ class Match final : private SpawnSubsystems, private UnitValueHost {
     );
     /// Supplies the match's unit links, spatial buckets and carry events.
     struct CarryAccess;
+    /// Supplies the match's units, plots and features to the blast walk.
+    struct BlastAccess;
     /// Sets or clears state flags with their scripts, sounds, observer wake
     /// and sharing.
     ///

@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "team_glow.hpp"
 #include "renderer_live_gpu.hpp"
 #include "ground_index_build.hpp"
 #include "renderer_live_models.hpp"
@@ -991,6 +992,8 @@ struct Inputs {
     /// The steps a strength of a draw's own is lowered to
     /// (GameRenderProfile::blend_steps).
     uint8_t blend_steps{};
+    /// Each player's construction light (ui.team-coloured-nanolathe); null for the game's green.
+    const TeamGlow* team_glow{};
     float detail_scale{
         1
     }; ///< pixels per world pixel; values below one enable distant detail reduction

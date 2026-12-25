@@ -259,6 +259,8 @@ struct RadarContactHost {
 /// @param sprites radar blip and icon sequences
 /// @param host sight test for contacts
 /// @param[out] hot_units shown units and their radar positions
+/// @param whole_coverage interceptor rings are drawn at the whole coverage, not
+///        interceptor_ring_inset inside it (weapons.circular-interceptor-coverage)
 /// @return how many entries of `hot_units` were written
 uint32_t radar_compose_final(
     World& world,
@@ -266,7 +268,8 @@ uint32_t radar_compose_final(
     const RadarSprites& sprites,
     const RadarContactHost& host,
     std::span<RadarHotUnit> hot_units,
-    const scene::MinimapSource& minimap
+    const scene::MinimapSource& minimap,
+    bool whole_coverage = false
 ) noexcept;
 
 /// Blits the final image and outlines the camera's view while the redraw bit is set, then clears the bit.

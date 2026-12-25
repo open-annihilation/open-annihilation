@@ -4,6 +4,7 @@
 # Multiplayer integration: the lobby's session binding, the launch path and
 # the in-match packet pump, plus their binding to the offline match runtime.
 add_library(oa-netgame-match
+  src/packet_cipher.cpp
   src/packet_layer.cpp
   src/session_lobby.cpp
   src/launch.cpp
@@ -15,7 +16,7 @@ target_include_directories(oa-netgame-match PUBLIC include)
 target_link_libraries(oa-netgame-match
   PUBLIC oa-netgame oa-netgame-replication oa-ui-frontend-multiplayer oa-base-game-loop
   PRIVATE oa-sim-visibility-state oa-sim-messages oa-sim-speed oa-data-languages oa-base-sha256
-    oa-base-text oa-sim-unit-slots-shared)
+    oa-base-signing oa-base-text oa-platform-random oa-sim-unit-slots-shared)
 
 # Records built from the simulation's shared events, and ground route deltas.
 add_library(oa-netgame-match-sim-records src/sim_records.cpp src/route_delta.cpp)
@@ -36,6 +37,9 @@ if(BUILD_TESTING)
   add_executable(oa-netgame-match-rules-test tests/net_match_rules_test.cpp)
   target_link_libraries(oa-netgame-match-rules-test PRIVATE oa-netgame-match)
   add_test(NAME net-match-rules COMMAND oa-netgame-match-rules-test)
+  add_executable(oa-netgame-packet-cipher-test tests/packet_cipher_test.cpp)
+  target_link_libraries(oa-netgame-packet-cipher-test PRIVATE oa-netgame-match)
+  add_test(NAME net-packet-cipher COMMAND oa-netgame-packet-cipher-test)
 
   # The seat wrappers, the host id and the pump's narrow admission, on the
   # shared lookups. The made-up record shape lives with match-records.

@@ -28,9 +28,13 @@ inline constexpr int32_t cruise_altitude = 700;
 /// @param world projectile pool
 /// @param unit interceptor unit
 /// @param slot weapon slot 0..2
+/// @param circular the coverage is a circle's radius, not half a square's side
+///        (weapons.circular-interceptor-coverage)
 /// @return the projectile, or 0 when none
 [[nodiscard]]
-oa_ref32 find_interceptor_target(const World& world, const Unit& unit, uint8_t slot) noexcept;
+oa_ref32 find_interceptor_target(
+    const World& world, const Unit& unit, uint8_t slot, bool circular = false
+) noexcept;
 
 /// Finds the shot an interceptor launched by another player's simulation homes on.
 ///
