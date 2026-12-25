@@ -575,6 +575,10 @@ def rebound(native, game_dir, workdir):
         wait_screen(browse, "mp_tcp")
         click_named(browse, "OK")
         wait_screen(browse, "mp_game_list")
+        # The list has the focus once the search under "Updating..." is over.
+        deadline = time.monotonic() + ROOM_WAIT_MS / 1000
+        while focused_name(browse) != "GAMENAME" and time.monotonic() < deadline:
+            time.sleep(0.05)
         expect_f7_walks(browse, "the game list", "GAMENAME")
         quit_game(browse_process, browse)
         browse_process = None

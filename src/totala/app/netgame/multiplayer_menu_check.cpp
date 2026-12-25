@@ -10,6 +10,7 @@
 #include "oa/app/app.hpp"
 #include "oa/app/check_host.hpp"
 #include "oa/app/netgame/menu_check.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_state/dispatcher.hpp"
 #include "oa/ui/frontend_multiplayer/panel.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
@@ -259,6 +260,16 @@ void check_multiplayer_screens(const CheckHost& host, const Options& options) {
                 "\" after typing \"" + text + "\""
         );
     };
+    // The game list takes the pointer once "Updating..." has gone from over it.
+    const auto await_games = [&] {
+        constexpr uint64_t kLimitMilliseconds = 10'000;
+        const uint64_t limit = SDL_GetTicks() + kLimitMilliseconds;
+        while (oa::ui::frontend_dialogs::dialog_count() != 0) {
+            require(SDL_GetTicks() < limit, "the game list still says Updating...");
+            SDL_Delay(1);
+            host.frame(game);
+        }
+    };
     const auto on_screen = [&](ScreenId id, std::string_view what) {
         require(host.screen(game) == id, what);
         require(
@@ -287,6 +298,7 @@ void check_multiplayer_screens(const CheckHost& host, const Options& options) {
     snapshot("tcp-typed");
     click_control(host, "OK", kButtonY);
     on_screen(mp::kScreenGameList, "OK on TCP.GUI did not open the game list");
+    await_games();
     move_pointer("games", {60, 330});
     click_control(host, "STARTNEW", kButtonY);
     on_screen(mp::kScreenNewGame, "New on the game list did not open NEWMULTI");
@@ -295,6 +307,7 @@ void check_multiplayer_screens(const CheckHost& host, const Options& options) {
     snapshot("new-game-typed");
     click_control(host, "CANCEL", kButtonY);
     on_screen(mp::kScreenGameList, "Previous on NEWMULTI did not return to the game list");
+    await_games();
     click_control(host, "PREVMENU", kButtonY);
     on_screen(mp::kScreenProviders, "Previous Menu on the game list did not return to SELPROV");
     click_control(host, "PREVMENU", kButtonY);

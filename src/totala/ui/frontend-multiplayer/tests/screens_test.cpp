@@ -196,6 +196,8 @@ struct Driver {
     oa::ui::frontend_renderer::Surface surface;
     oa::app::ScreenContext ctx{};
     ScreenId current = 0;
+    /// The game list's first search runs as the list is opened; a test of its box turns this off.
+    bool searches_at_once = true;
 
     explicit Driver(const std::filesystem::path& data) : Driver(oa::test::open_game_assets(data)) {}
 
@@ -217,6 +219,17 @@ struct Driver {
         if (const auto* next = desc(id); next != nullptr && next->enter != nullptr)
             next->enter(&ctx, next->state);
         note_screen_opened(host);
+        if (id == mp::kScreenGameList && searches_at_once)
+            await_search();
+    }
+
+    /// Lets the search under "Updating..." run, which begins a tenth of a second after its box opens.
+    void await_search() {
+        namespace dialogs = oa::ui::frontend_dialogs;
+        if (dialogs::dialog_kind() != dialogs::DialogKind::message_box)
+            return;
+        std::this_thread::sleep_for(std::chrono::milliseconds(110));
+        frame();
     }
 
     bool follow(ScreenId expected, const char* what) {
@@ -339,14 +352,6 @@ struct Driver {
         return lit > surface.rgb.size() / 30;
     }
 };
-
-/// Lets Update's search run, which begins a tenth of a second after its box opens.
-///
-/// @param d the driver
-void await_search(Driver& d) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(110));
-    d.frame();
-}
 
 /// Counts the installed units without norestrict, from their unit headers.
 ///
@@ -1857,13 +1862,40 @@ bool check_room_round_boxes(Driver& d) {
     hear_from(kGuest);
     d.frame();
 
-    // The row pressed keeps the focus, so the room is taken once it has it.
+    // The row pressed takes the focus. Behind the question the light stays
+    // where it was before the press, and it is on the row once that is
+    // answered, as in 3.1c. The chat line, below, loses its cursor at once.
     const auto row = "PLAYER" + std::to_string(mp::slot_for_player_id(lobby, kGuest));
+    const auto unlit = d.surface.rgb;
     expect(d.click(row.c_str()), "the guest's row clicked");
+    d.frame();
+    expect(
+        same_round_box(d.surface.rgb, unlit, 0, 190, 640, 290),
+        "the row pressed is not lit behind Reject Join"
+    );
     d.key(kKeyN);
     hear_from(kGuest);
     d.frame();
     const auto room = d.surface.rgb;
+    expect(room != unlit, "the row is lit once the question is answered");
+    expect(d.click("COMMANDER"), "Dead Commander clicked");
+    d.frame();
+    const auto elsewhere = d.surface.rgb;
+    expect(d.click(row.c_str()), "the guest's row clicked with the light on Dead Commander");
+    d.frame();
+    expect(
+        same_round_box(d.surface.rgb, elsewhere, 120, 190, 400, 100),
+        "behind Reject Join the light stays on Dead Commander"
+    );
+    d.key(kKeyN);
+    hear_from(kGuest);
+    for (int32_t press = 0; press < 2; ++press)
+        expect(d.click("COMMANDER"), "Dead Commander clicked back");
+    expect(d.click(row.c_str()), "the guest's row clicked");
+    d.key(kKeyN);
+    hear_from(kGuest);
+    d.frame();
+    expect(d.surface.rgb == room, "the room is as it was, the row lit");
     expect(d.click(row.c_str()), "the guest's row clicked again");
     d.frame();
     d.snapshot("battleroom-reject");
@@ -2023,6 +2055,43 @@ bool check_game_list_boxes(Driver& d) {
     mp::multiplayer_bind_pointer(&pointers, [](void* shown, mp::ScreenPointer pointer) {
         static_cast<std::vector<mp::ScreenPointer>*>(shown)->push_back(pointer);
     });
+    // The list is drawn first, and its first search is under the box too.
+    static int32_t searches;
+    static bool covered;
+    static mp::LobbyNet stock;
+    auto& net = mp::multiplayer_lobby().net;
+    const auto watch_searches = [&net] {
+        searches = 0;
+        covered = false;
+        stock = net;
+        net.enumerate = [](void* context, mp::SessionEntry* out, int32_t capacity) {
+            ++searches;
+            covered = dialogs::dialog_kind() == dialogs::DialogKind::message_box;
+            held += 700;
+            return stock.enumerate(context, out, capacity);
+        };
+    };
+    d.searches_at_once = false;
+    d.go(mp::kScreenGameList);
+    d.searches_at_once = true;
+    watch_searches();
+    d.frame();
+    d.snapshot("games-opening");
+    expect(
+        box_text() == "Updating..." && searches == 0 && d.drawn() && !pointers.empty() &&
+            pointers.back() == mp::ScreenPointer::hourglass,
+        "the game list opens with Updating... and the hourglass, before it searches"
+    );
+    held += 100;
+    d.frame();
+    d.frame();
+    net = stock;
+    expect(searches == 1 && covered, "the list searches once as it opens, under the box");
+    expect(
+        dialogs::dialog_count() == 0 && pointers.back() == mp::ScreenPointer::normal &&
+            mp::multiplayer_panel().focus == mp::panel_find(mp::multiplayer_panel(), "GAMENAME"),
+        "then the box goes, and the list has the focus"
+    );
     expect(d.click("UPDATE"), "UPDATE clicked");
     d.frame();
     expect(
@@ -2043,19 +2112,7 @@ bool check_game_list_boxes(Driver& d) {
         "the box is seen before the search begins"
     );
     // The search takes 700 ms here, and the box stands for all of it.
-    static int32_t searches;
-    static bool covered;
-    static mp::LobbyNet stock;
-    searches = 0;
-    covered = false;
-    auto& net = mp::multiplayer_lobby().net;
-    stock = net;
-    net.enumerate = [](void* context, mp::SessionEntry* out, int32_t capacity) {
-        ++searches;
-        covered = dialogs::dialog_kind() == dialogs::DialogKind::message_box;
-        held += 700;
-        return stock.enumerate(context, out, capacity);
-    };
+    watch_searches();
     held += 1;
     d.frame();
     d.frame();
@@ -4542,7 +4599,7 @@ void check_connection_keys(Driver& d) {
         expect(mp::loopback_add_session(listed, entry), "a game is listed for the keys");
     }
     d.key('u');
-    await_search(d);
+    d.await_search();
     expect(tab_until_name(d, "GAMENAME"), "Tab returns to the game list");
     const auto* games = control("GAMENAME");
     expect(games != nullptr && games->items.size() >= 2, "two games are listed");
@@ -6725,7 +6782,7 @@ int main() {
         expect(mp::loopback_add_session(listed_sessions, entry), "a game is listed");
     }
     expect(d.click("UPDATE"), "UPDATE clicked");
-    await_search(d);
+    d.await_search();
     {
         auto& game_panel = mp::multiplayer_panel();
         const auto* game_names = control("GAMENAME");

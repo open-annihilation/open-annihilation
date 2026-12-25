@@ -1047,9 +1047,10 @@ bool receive_input(void* context) {
         auto& screens = *runtime.opponents;
         if (owner.discover) {
             const auto games = owner.discover(owner.context, address);
-            // A host nearby answers before a frame is drawn. The box that names the
-            // address stays long enough to be read.
-            constexpr uint32_t shown_ms = 500;
+            // A host nearby answers before a frame is drawn. The original searches
+            // for a second and a half whoever answers, under the box that names
+            // the address.
+            constexpr uint32_t shown_ms = 1500;
             if (runtime.headless || !runtime.lan) {
                 screens.discovered(games);
             } else {

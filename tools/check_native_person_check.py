@@ -170,8 +170,10 @@ def campaign(part):
 
 def battle_room(part):
     """The mutator picker of a battle room this player hosts."""
-    part.walk(("MULTI", "mp_providers"), ("SELECT", "mp_tcp"), ("OK", "mp_game_list"),
-              ("STARTNEW", "mp_new_game"))
+    part.walk(("MULTI", "mp_providers"), ("SELECT", "mp_tcp"), ("OK", "mp_game_list"))
+    # "Updating..." stands over the list until its first search is over.
+    automation.wait_dialogs(part.client, [])
+    part.walk(("STARTNEW", "mp_new_game"))
     for field, words in (("GAMENAME", "ridge"), ("NICKNAME", "keep")):
         part.press(field)
         part.type(words)

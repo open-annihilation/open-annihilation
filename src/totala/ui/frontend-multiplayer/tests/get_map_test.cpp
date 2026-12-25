@@ -19,6 +19,7 @@
 #include "oa/ui/frontend_renderer.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -29,6 +30,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 namespace mp = oa::ui::frontend_multiplayer;
@@ -455,6 +457,11 @@ struct Driver {
         host.requested.reset();
         if (const auto* next = desc(id); next != nullptr && next->enter != nullptr)
             next->enter(&ctx, next->state);
+        // The game list searches a tenth of a second after "Updating..." opens over it.
+        if (id == mp::kScreenGameList) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(110));
+            frame();
+        }
     }
 
     bool follow(ScreenId expected) {

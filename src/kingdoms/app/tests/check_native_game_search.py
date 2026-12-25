@@ -104,11 +104,14 @@ def check_replies(player, relay, sources, hosts, reply):
     print("Two local hosts, two addresses, wrong version, distinct cut and short replies:", names, flush=True)
     expect("compatible hosts exactly once", sorted(names), ["Host", "hosta", "hostb"])
 
-    # A second answer for the same game during discovery.
+    # A second answer for the same game during discovery. The box stands as
+    # long as answers are taken, so a key puts it away first.
     clear_answers(player)
     player.click(*JOIN_BUTTONS[1])
     query, endpoint = request(relay)
     send_reply(sources[0], endpoint, reply)
+    player.until("first reply", lambda _: listed(player, 1))
+    player.key(HOME)
     player.reach("selectgame")
     title = value(player, "Game")
     started = time.monotonic()
@@ -458,7 +461,7 @@ def check_late_join(native, root, late, relay, host_ip, guest_ip, shared=False):
         # The host answers at once, and the box that names the address is still there to read.
         late.reach("searchmessage")
         late.reach("selectgame")
-        expect("the search box stands for half a second", time.monotonic() - pressed >= 0.5, True)
+        expect("the search box stands for a second and a half", time.monotonic() - pressed >= 1.5, True)
         expect("open room", value(late, "Host"), "host")
         address = relay.getsockname()[0]
         guest = participant(cleanup, native, root / "join", guest_ip, address, live_steps(False, ready=240))

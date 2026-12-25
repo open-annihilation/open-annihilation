@@ -477,7 +477,7 @@ void game_list_refresh_join(Lobby& lobby, ConnectState& state, Panel& panel) noe
     panel.dirty = true;
 }
 
-bool game_list_open(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
+void game_list_prepare(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
     auto& game = *lobby.game;
     if ((game.gui_flags & kGuiFlagLobbyLaunch) == 0) {
         auto& block = launch_block(lobby);
@@ -495,9 +495,12 @@ bool game_list_open(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
             entry->value = static_cast<int16_t>(kShortEntryBytes);
     panel_set_grayed(panel, "JOIN", true);
     panel_set_grayed(panel, "WATCH", true);
+}
+
+bool game_list_open(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
     if (!state.update_requested && !game_list_update(lobby, state, panel)) {
         message(lobby, "Invalid TCP/IP Address");
-        game.frontend_pending_signal = kSignalBack;
+        lobby.game->frontend_pending_signal = kSignalBack;
         return false;
     }
     panel.focus = panel_find(panel, "GAMENAME");

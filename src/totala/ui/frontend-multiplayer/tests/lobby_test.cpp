@@ -3050,6 +3050,7 @@ void test_game_list(const oa::AssetStore& assets) {
     mp::panel_bind_lists(panel);
     mp::panel_bind_sliders(panel, slider_art);
     last_message.clear();
+    mp::game_list_prepare(lobby, state, panel);
     expect(!mp::game_list_open(lobby, state, panel), "closed transport cannot list games");
     expect(last_message == "Invalid TCP/IP Address", "invalid address reported");
     loopback.opened = true;
@@ -3073,6 +3074,7 @@ void test_game_list(const oa::AssetStore& assets) {
         closed.user, reinterpret_cast<const uint8_t*>(&host) + mp::kSessionUserInfoOffset, 16
     );
     (void)mp::loopback_add_session(loopback, closed);
+    mp::game_list_prepare(lobby, state, panel);
     expect(mp::game_list_open(lobby, state, panel), "game list opens");
     const auto* names = mp::panel_control(panel, "GAMENAME");
     expect(
@@ -7259,6 +7261,7 @@ void test_launch_screens(const oa::AssetStore& assets) {
     active_launch = true;
     launch_block.hosting = 1;
     std::snprintf(mp::lobby_nickname(*game), 17, "%s", "Ghost");
+    mp::game_list_prepare(lobby, state, list);
     expect(mp::game_list_open(lobby, state, list), "the game list opens");
     expect(
         state.update_requested && !state.join_pending && launch_block.address[0] == '\0',
@@ -7274,6 +7277,7 @@ void test_launch_screens(const oa::AssetStore& assets) {
     // A launched joiner waits for the host's game and joins it.
     std::snprintf(launch_block.address, sizeof launch_block.address, "%s", "10.66.5.217");
     launch_block.hosting = 0;
+    mp::game_list_prepare(lobby, state, list);
     expect(mp::game_list_open(lobby, state, list) && state.join_pending, "a joiner waits");
     last_message.clear();
     const auto start = clock_ticks;
@@ -7302,6 +7306,7 @@ void test_launch_screens(const oa::AssetStore& assets) {
     // Nobody hosts in time: the launch's join fails with host-not-found.
     loopback.session_count = 0;
     std::snprintf(launch_block.address, sizeof launch_block.address, "%s", "10.66.5.217");
+    mp::game_list_prepare(lobby, state, list);
     expect(mp::game_list_open(lobby, state, list) && state.join_pending, "a joiner waits again");
     auto action = mp::ConnectAction::none;
     for (int32_t frame = 0; frame < 700 && action == mp::ConnectAction::none; ++frame) {
@@ -7322,6 +7327,7 @@ void test_launch_screens(const oa::AssetStore& assets) {
     // told "Host not found.  Exiting..." once the wait ends, and
     // 4 s later the game leaves; no launch's join fails.
     std::snprintf(launch_block.address, sizeof launch_block.address, "%s", "10.66.5.217");
+    mp::game_list_prepare(lobby, state, list);
     expect(
         mp::game_list_open(lobby, state, list) && state.join_pending, "a joiner waits once more"
     );

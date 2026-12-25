@@ -217,6 +217,8 @@ struct Ui {
     /// begins when the clock reaches updating_from_ms, and ends the box.
     bool updating = false;
     uint32_t updating_from_ms = 0;
+    /// That search is the game list's first, which opens it to the player.
+    bool opening_list = false;
     std::vector<MapInfo> maps;
     int32_t map = -1;
     bool maps_loaded = false;
@@ -251,6 +253,10 @@ struct Ui {
     /// The battle room's control a press last gave the focus; what is typed
     /// while it still has it goes to the chat line.
     int32_t clicked_focus = kNoControl;
+    /// The control that had the focus before the press that opened the
+    /// dialog in front; no value when no press opened it. The screen below
+    /// the dialog keeps the light there, as 3.1c's does.
+    std::optional<int32_t> focus_below;
     bool in_lobby = false;
     app::ScreenId screen = 0;
     // One of these screens is on screen: set as each is entered, cleared as
@@ -1257,9 +1263,6 @@ bool covers_screen(const Resources& res) noexcept {
     return root.width >= kCanvasWidth && root.height >= kCanvasHeight;
 }
 
-// The columns the battle's side strip takes at the left of the screen.
-constexpr int32_t kSideStripWidth = 128;
-
 // Places a stacked panel. One with its own picture is centred over the screen
 // below, except Save List, which 3.1c leaves at its authored place. One that
 // names no picture lays the common panel tiles in its
@@ -1299,9 +1302,19 @@ bool load_modal(
         // The question about a player is centred on the screen, and the one
         // about leaving on what the battle's side strip leaves of it.
         if (kind == ModalKind::confirm || kind == ModalKind::exit_confirm) {
-            const int32_t strip = kind == ModalKind::exit_confirm ? kSideStripWidth : 0;
-            state.modal.offset_x = static_cast<int16_t>(strip + (kCanvasWidth - strip - width) / 2);
-            state.modal.offset_y = static_cast<int16_t>((kCanvasHeight - height) / 2);
+            namespace gui_input = oa::ui::gui_input;
+            gui_input::place_root(
+                state.modal.offset_x,
+                state.modal.offset_y,
+                width,
+                height,
+                gui_input::panel_flag::first_draw |
+                    (kind == ModalKind::exit_confirm ? gui_input::panel_flag::beside_hud
+                                                     : gui_input::panel_flag::centre),
+                kCanvasWidth,
+                kCanvasHeight,
+                gui_input::hud_strip_width
+            );
             // The light round the focused button is cut at the panel's own place.
             panel.controls[0].x = state.modal.offset_x;
             panel.controls[0].y = state.modal.offset_y;
@@ -1370,6 +1383,7 @@ void close_modal() {
     state.modal = Resources{};
     state.modal_kind = ModalKind::none;
     state.covered.clear();
+    state.focus_below.reset();
     show_front_pointer();
 }
 
@@ -1388,6 +1402,7 @@ void uncover_modal() {
     state.modal = Resources{};
     state.modal_kind = ModalKind::none;
     if (state.covered.empty()) {
+        state.focus_below.reset();
         show_front_pointer();
         return;
     }
@@ -2898,11 +2913,12 @@ void draw_labels_over_sliders(renderer::Surface& surface, const Resources& res) 
 ///
 /// @param[in,out] surface the drawn screen
 /// @param res the panel's resources, its layout composed
-void draw_focus(renderer::Surface& surface, const Resources& res) {
+/// @param focus the control that shows the light, or kNoControl
+void draw_focus(renderer::Surface& surface, const Resources& res, int32_t focus) {
     const auto& panel = res.panel;
-    if (panel.focus <= 0 || panel.focus >= panel.count)
+    if (focus <= 0 || focus >= panel.count)
         return;
-    const auto& control = panel.controls[static_cast<std::size_t>(panel.focus)];
+    const auto& control = panel.controls[static_cast<std::size_t>(focus)];
     if (control.active == 0 ||
         (control.type != ControlType::button && control.type != ControlType::hot_surface))
         return;
@@ -3099,12 +3115,14 @@ bool click(ScreenContext* ctx, int32_t index, int32_t x, int32_t y, uint8_t butt
     // In the battle room the control pressed takes the focus, and with it the
     // lit edge, from the chat line. What the press does may move the focus on.
     if (battle_room_keys()) {
-        panel.focus = index;
+        ui().focus_below = std::exchange(panel.focus, index);
         ui().clicked_focus = index;
     } else if (restriction_windows_keys()) {
         panel.focus = index;
     }
     dispatch(ctx);
+    if (ui().modal_kind == ModalKind::none)
+        ui().focus_below.reset();
     return true;
 }
 
@@ -3336,6 +3354,7 @@ constexpr uint32_t kUpdatingMilliseconds = 100;
 /// Takes the "Updating..." box away, if it is open.
 void close_updating() {
     auto& state = ui();
+    state.opening_list = false;
     if (!std::exchange(state.updating, false))
         return;
     if (frontend_dialogs::dialog_kind() == frontend_dialogs::DialogKind::message_box)
@@ -3344,20 +3363,19 @@ void close_updating() {
 }
 
 /// Puts "Updating..." over the game list, in the game's own box without a
-/// button, and has the search begin under it. Without that box the search is
-/// made at once.
+/// button, and has the search begin under it.
 ///
 /// @param ctx Screen context of the running frontend.
-void open_updating(ScreenContext* ctx) {
+/// @return false when that box cannot open; the caller then searches at once
+bool open_updating(ScreenContext* ctx) {
     auto& state = ui();
     constexpr int32_t width = 150;
-    if (!state.updating && !frontend_dialogs::open_message_box(ctx, "Updating...", width, 0, 1)) {
-        (void)game_list_update(state.lobby, state.connect, state.base.panel);
-        return;
-    }
+    if (!state.updating && !frontend_dialogs::open_message_box(ctx, "Updating...", width, 0, 1))
+        return false;
     state.updating = true;
     state.updating_from_ms = elapsed_ms() + kUpdatingMilliseconds;
     show_front_pointer();
+    return true;
 }
 
 /// Tells a player the host turned away why, in the game's own box. The plain
@@ -3385,9 +3403,10 @@ void apply_game_list_action(ScreenContext* ctx, ConnectAction action) {
         return_to_main_menu(ctx);
     else if (action == ConnectAction::leave_game)
         leave_game(true);
-    else if (action == ConnectAction::update)
-        open_updating(ctx);
-    else if (action == ConnectAction::new_game)
+    else if (action == ConnectAction::update) {
+        if (!open_updating(ctx))
+            (void)game_list_update(state.lobby, state.connect, state.base.panel);
+    } else if (action == ConnectAction::new_game)
         app::screen_request(ctx, kScreenNewGame);
     else if (
         (action == ConnectAction::join || action == ConnectAction::watch) &&
@@ -3558,10 +3577,9 @@ void dispatch(ScreenContext* ctx) {
         }
         break;
     }
-    case kScreenGameList: {
+    case kScreenGameList:
         apply_game_list_action(ctx, game_list_handle_event(lobby, connect, panel));
         break;
-    }
     case kScreenNewGame: {
         const auto action = new_game_handle_event(lobby, connect, panel);
         if (action == ConnectAction::game_list)
@@ -3674,13 +3692,13 @@ void enter_tcp(ScreenContext* ctx, void*) {
     );
 }
 
-void enter_game_list(ScreenContext* ctx, void*) {
-    begin(ctx);
+/// Opens the drawn game list to the player: searches for games, unless a
+/// launch hosts at once, takes "Updating..." away and tells why the last game
+/// was left. A direct game goes on from here.
+///
+/// @param ctx Screen context of the running frontend.
+void open_game_list(ScreenContext* ctx) {
     auto& state = ui();
-    state.screen = kScreenGameList;
-    close_modal();
-    if (!load(state.base, ctx, "selgame.gui", "bitmaps/selectgame2x.pcx", "anims/selgame.gaf"))
-        return;
     // A direct join the host refused in its battle room comes back here,
     // where the game list tells why. So does a join that left a 3.1c host
     // of a mod only Open Annihilation can play. The game list clears the
@@ -3694,13 +3712,14 @@ void enter_game_list(ScreenContext* ctx, void*) {
                          g_direct.game.kind == DirectGame::Kind::join && refuses_arrival(reason);
     const bool left_wide = !left_because.empty() && g_direct.game.kind == DirectGame::Kind::join &&
                            g_direct.progress.reached == DirectGameStep::battle_room;
-    if (!game_list_open(state.lobby, state.connect, state.base.panel)) {
+    const bool opened = game_list_open(state.lobby, state.connect, state.base.panel);
+    close_updating();
+    if (!opened) {
         if (g_direct.stage == DirectStage::game_list)
             fail_direct_game(left_wide ? left_because.c_str() : "Invalid TCP/IP Address");
         app::screen_request(ctx, kScreenProviders);
         return;
     }
-    oa::ui::gui_input::mark_label_shadows(state.base.source.gadgets);
     // A room left with a line of its own keeps that line.
     const std::string told = state.message;
     if (left_because.empty())
@@ -3712,6 +3731,22 @@ void enter_game_list(ScreenContext* ctx, void*) {
         fail_direct_game(left_because.c_str());
     else if (refused)
         fail_direct_game(told.empty() ? reject_reason_text(reason) : told.c_str());
+}
+
+void enter_game_list(ScreenContext* ctx, void*) {
+    begin(ctx);
+    auto& state = ui();
+    state.screen = kScreenGameList;
+    close_modal();
+    if (!load(state.base, ctx, "selgame.gui", "bitmaps/selectgame2x.pcx", "anims/selgame.gaf"))
+        return;
+    game_list_prepare(state.lobby, state.connect, state.base.panel);
+    oa::ui::gui_input::mark_label_shadows(state.base.source.gadgets);
+    // 3.1c draws the list first and searches under "Updating...".
+    if (!state.connect.update_requested && open_updating(ctx))
+        state.opening_list = true;
+    else
+        open_game_list(ctx);
 }
 
 void enter_new_game(ScreenContext* ctx, void*) {
@@ -4716,6 +4751,10 @@ void screen_tick(ScreenContext* ctx, void*) {
     if (state.updating) {
         if (static_cast<int32_t>(elapsed_ms() - state.updating_from_ms) < 0)
             return;
+        if (state.opening_list) {
+            open_game_list(ctx);
+            return;
+        }
         (void)game_list_update(state.lobby, state.connect, state.base.panel);
         close_updating();
     }
@@ -4774,7 +4813,7 @@ renderer::Surface draw_base(Ui& state) {
     draw_sliders(surface, res);
     if (state.screen == kScreenBattleroom)
         draw_labels_over_sliders(surface, res);
-    draw_focus(surface, res);
+    draw_focus(surface, res, state.focus_below.value_or(res.panel.focus));
     if (state.screen == kScreenBattleroom) {
         draw_player_versions(surface, res, state.lobby);
         draw_presence_badges(surface, res, state.lobby);
@@ -4791,7 +4830,7 @@ renderer::Surface draw_dialog(Resources& res) {
     auto surface = render(res);
     draw_pictures(surface, res);
     draw_sliders(surface, res);
-    draw_focus(surface, res);
+    draw_focus(surface, res, res.panel.focus);
     draw_text_boxes(surface, res);
     return surface;
 }

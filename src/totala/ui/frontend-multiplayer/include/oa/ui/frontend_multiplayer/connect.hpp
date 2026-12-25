@@ -217,15 +217,23 @@ bool game_list_update(Lobby& lobby, ConnectState& state, Panel& panel) noexcept;
 /// @param[in,out] panel The screen's panel.
 void game_list_refresh_join(Lobby& lobby, ConnectState& state, Panel& panel) noexcept;
 
-/// Prepares SELGAME.GUI: the launch's requests, names, password, the first session poll and any pending
-/// reject reason.
+/// Prepares SELGAME.GUI for its first drawing: the launch's requests, names and password.
 ///
 /// Unless a lobby program launched the game, a launch address asks
 /// to host at once (update_requested) when the launch hosts, and an active
 /// launch that joins asks to join the game at that address (join_pending);
-/// the launch address is then cleared.
+/// the launch address is then cleared. The games are searched for by
+/// game_list_open, once the screen has been drawn.
 ///
-/// @param[in,out] lobby Lobby state, its game block, network table and launch.
+/// @param[in,out] lobby Lobby state, its game block and launch.
+/// @param[in,out] state Connection screens' state.
+/// @param[in,out] panel The screen's panel.
+void game_list_prepare(Lobby& lobby, ConnectState& state, Panel& panel) noexcept;
+
+/// Opens the prepared SELGAME.GUI to the player: the first search for games, unless a launch hosts at
+/// once, then the focus and any pending reject reason.
+///
+/// @param[in,out] lobby Lobby state, its game block and network table.
 /// @param[in,out] state Connection screens' state.
 /// @param[in,out] panel The screen's panel.
 /// @return False when the address was rejected ("Invalid TCP/IP Address").
