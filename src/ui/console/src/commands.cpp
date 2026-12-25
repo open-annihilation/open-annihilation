@@ -2106,6 +2106,9 @@ void console_apply_remote_line(Console* console, const char* text, uint8_t sende
     services::TokenLine line;
     services::token_line_clear(&line);
     services::token_line_parse(&line, body, nullptr);
+    // A bare unit name is the sender's own, made on the sender's machine.
+    if (services::token_line_get(&line, 1, nullptr) == nullptr)
+        return;
     ActiveScope scope(console);
     std::ignore = spawn_named_units(console, &line);
 }

@@ -257,8 +257,9 @@ uint8_t console_submit_chat_line(
 ///
 /// The sender already ran the line. This runs +AI (status on the simulating
 /// machine, the info record elsewhere), +ShootAll, +NoMetal, +NoEnergy, and
-/// a unit name when cheats are allowed and this machine simulates that
-/// player. A bare +AI, +NoMetal or +NoEnergy names `sender`, not this
+/// a unit name with a player number when cheats are allowed and this machine
+/// simulates that player. A bare unit name is the sender's own, and is not
+/// run again. A bare +AI, +NoMetal or +NoEnergy names `sender`, not this
 /// machine's local player. +ATM, +Give, +Control and the view commands are
 /// not run again. +AI's player number is the sender's slot, and this
 /// machine follows that person.
