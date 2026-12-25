@@ -708,6 +708,20 @@ void copy_match_field(
         *known = destination[0] != '\0';
 }
 
+/// Reads an optional id whole. A prefix could identify a different battle or offer.
+bool read_match_id(char (&id)[kRoverMatchmakingIdBytes], const RoverEntry& entry, const char* key) {
+    const RoverField* field = rover_entry_find(entry, key);
+    if (!field) {
+        id[0] = '\0';
+        return true;
+    }
+    const auto length = static_cast<size_t>(field->value_length);
+    if (length >= sizeof id || memchr(field->value, '\0', length))
+        return false;
+    memcpy(id, field->value, length + 1);
+    return true;
+}
+
 bool begin_match_request(const char* command, RoverRecord** record, RoverEntry** entry) {
     if (!g_rover_state || record == nullptr || entry == nullptr)
         return false;
@@ -728,6 +742,23 @@ void write_match_filters(RoverEntry& entry, const RoverMatchmakingQuery& query) 
     // Any planet, and a this-planet search with no known area, omit area_id.
     if (query.area_known && query.planets == 0)
         rover_entry_set_uint(entry, kRoverKeyAreaId, query.area_id);
+}
+
+/// Sends a QuickPlay or matchmaking decision only when the whole offer id fits.
+bool send_match_answer(const char* command, const char* offer_id, int32_t accept) {
+    char id_in[kRoverInterfaceTextBytes];
+    const char* id_text = rover_take_text(id_in, kRoverInterfaceTextBytes, offer_id);
+    if (id_text && strlen(id_text) > kRoverGameIdLimit)
+        return false;
+    RoverRecord* record = nullptr;
+    RoverEntry* entry = nullptr;
+    if (!begin_match_request(command, &record, &entry))
+        return false;
+    rover_entry_set_int(*entry, kKeyAccept, accept);
+    if (id_text && id_text[0] != '\0')
+        rover_entry_set_string(*entry, kKeyOfferId, id_text);
+    rover_send_to_boneyard(record);
+    return true;
 }
 
 bool send_match_filters(const char* command, const RoverMatchmakingQuery* query) {
@@ -770,18 +801,7 @@ bool rover_matchmaking_cancel() {
 }
 
 bool rover_matchmaking_answer(const char* offer_id, int32_t accept) {
-    RoverRecord* record = nullptr;
-    RoverEntry* entry = nullptr;
-    if (!begin_match_request(kCommandMatchmakingAnswer, &record, &entry))
-        return false;
-    rover_entry_set_int(*entry, kKeyAccept, accept);
-    char id_in[kRoverMatchmakingIdBytes];
-    id_in[0] = '\0';
-    const char* id_text = rover_take_text(id_in, kRoverMatchmakingIdBytes, offer_id);
-    if (id_text != nullptr && id_text[0] != '\0')
-        rover_entry_set_string(*entry, kKeyOfferId, id_text);
-    rover_send_to_boneyard(record);
-    return true;
+    return send_match_answer(kCommandMatchmakingAnswer, offer_id, accept);
 }
 
 bool rover_matchmaking_offer(const RoverField& command, const RoverEntry& entry) {
@@ -797,7 +817,8 @@ bool rover_matchmaking_offer(const RoverField& command, const RoverEntry& entry)
     }
     if (rover_command_is(command, kCommandMatchmakingFound)) {
         RoverMatchmakingFound found{};
-        copy_match_field(found.offer_id, kRoverMatchmakingIdBytes, entry, kKeyOfferId, nullptr);
+        if (!read_match_id(found.offer_id, entry, kKeyOfferId))
+            return true;
         copy_match_field(found.name, kRoverMatchmakingNameBytes, entry, kRoverKeyName, nullptr);
         rover_entry_get_int(entry, kKeySkill, &found.skill, 0);
         rover_entry_get_int(entry, kKeyGameType, &found.game_type, 0);
@@ -810,13 +831,13 @@ bool rover_matchmaking_offer(const RoverField& command, const RoverEntry& entry)
     }
     if (rover_command_is(command, kCommandMatchmakingGo)) {
         RoverMatchmakingGo go{};
-        copy_match_field(go.offer_id, kRoverMatchmakingIdBytes, entry, kKeyOfferId, nullptr);
+        if (!read_match_id(go.offer_id, entry, kKeyOfferId) ||
+            !read_match_id(go.game_id, entry, kRoverKeyGameId))
+            return true;
+        go.game_known = go.game_id[0] != '\0';
         rover_entry_get_int(entry, kKeyResult, &go.result, 0);
         rover_entry_get_int(entry, kKeyRole, &go.role, 0);
         rover_entry_get_uint(entry, kRoverKeyAreaId, &go.area_id, 0);
-        copy_match_field(
-            go.game_id, kRoverMatchmakingIdBytes, entry, kRoverKeyGameId, &go.game_known
-        );
         copy_match_field(go.name, kRoverMatchmakingNameBytes, entry, kRoverKeyName, &go.name_known);
         rover_entry_get_int(entry, kKeyGameType, &go.game_type, 0);
         rover_entry_get_int(entry, kKeySkill, &go.skill, 0);
@@ -907,18 +928,7 @@ bool rover_quickplay_cancel() {
 }
 
 bool rover_quickplay_answer(const char* offer_id, int32_t accept) {
-    RoverRecord* record = nullptr;
-    RoverEntry* entry = nullptr;
-    if (!begin_match_request(kCommandQuickPlayAnswer, &record, &entry))
-        return false;
-    rover_entry_set_int(*entry, kKeyAccept, accept);
-    char id_in[kRoverMatchmakingIdBytes];
-    id_in[0] = '\0';
-    const char* id_text = rover_take_text(id_in, kRoverMatchmakingIdBytes, offer_id);
-    if (id_text != nullptr && id_text[0] != '\0')
-        rover_entry_set_string(*entry, kKeyOfferId, id_text);
-    rover_send_to_boneyard(record);
-    return true;
+    return send_match_answer(kCommandQuickPlayAnswer, offer_id, accept);
 }
 
 bool rover_quickplay_offer(const RoverField& command, const RoverEntry& entry) {
@@ -950,12 +960,12 @@ bool rover_quickplay_offer(const RoverField& command, const RoverEntry& entry) {
     }
     if (rover_command_is(command, kCommandQuickPlayFound)) {
         RoverQuickPlayFound found{};
-        copy_match_field(found.offer_id, kRoverMatchmakingIdBytes, entry, kKeyOfferId, nullptr);
+        if (!read_match_id(found.offer_id, entry, kKeyOfferId) ||
+            !read_match_id(found.game_id, entry, kRoverKeyGameId))
+            return true;
+        found.game_known = found.game_id[0] != '\0';
         rover_entry_get_int(entry, kKeyRole, &found.role, 0);
         rover_entry_get_uint(entry, kRoverKeyAreaId, &found.area_id, 0);
-        copy_match_field(
-            found.game_id, kRoverMatchmakingIdBytes, entry, kRoverKeyGameId, &found.game_known
-        );
         copy_match_field(found.name, kRoverQuickPlayBattleBytes, entry, kRoverKeyName, nullptr);
         copy_match_field(found.planet, kRoverQuickPlayPlanetBytes, entry, kKeyPlanet, nullptr);
         rover_entry_get_int(entry, kKeyGameType, &found.game_type, 0);
@@ -969,14 +979,10 @@ bool rover_quickplay_offer(const RoverField& command, const RoverEntry& entry) {
     }
     if (rover_command_is(command, kCommandQuickPlayWithdrawn)) {
         RoverQuickPlayWithdrawn withdrawn{};
-        copy_match_field(withdrawn.offer_id, kRoverMatchmakingIdBytes, entry, kKeyOfferId, nullptr);
-        copy_match_field(
-            withdrawn.game_id,
-            kRoverMatchmakingIdBytes,
-            entry,
-            kRoverKeyGameId,
-            &withdrawn.game_known
-        );
+        if (!read_match_id(withdrawn.offer_id, entry, kKeyOfferId) ||
+            !read_match_id(withdrawn.game_id, entry, kRoverKeyGameId))
+            return true;
+        withdrawn.game_known = withdrawn.game_id[0] != '\0';
         rover_entry_get_int(entry, kKeyReason, &withdrawn.reason, 0);
         if (g_quick_withdrawn != nullptr)
             g_quick_withdrawn(&withdrawn);

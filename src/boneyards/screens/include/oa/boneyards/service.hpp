@@ -544,8 +544,8 @@ inline constexpr const char* crusades_side_full =
     "You can not join this game. It already contains too many crusaders of your allegiance.";
 } // namespace launch_message
 
-/// Bytes, terminator included, of a matchmaking offer id or game id (14 hex characters).
-inline constexpr std::size_t kMatchmakingIdCapacity = 16;
+/// Bytes, terminator included, of a matchmaking offer id or game id (up to 36 bytes).
+inline constexpr std::size_t kMatchmakingIdCapacity = 36 + 1;
 
 /// Bytes, terminator included, of a matchmaking opponent or battle name (47 characters).
 inline constexpr std::size_t kMatchmakingNameCapacity = 48;

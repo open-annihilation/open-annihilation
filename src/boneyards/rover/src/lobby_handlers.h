@@ -248,7 +248,7 @@ bool rover_accept_http_complete(
 );
 
 /// Bytes, terminator included, of a matchmaking offer id or game id.
-inline constexpr int32_t kRoverMatchmakingIdBytes = 16;
+inline constexpr int32_t kRoverMatchmakingIdBytes = kRoverGameIdLimit + 1;
 
 /// Bytes, terminator included, of a matchmaking opponent or battle name.
 inline constexpr int32_t kRoverMatchmakingNameBytes = 48;
@@ -340,7 +340,7 @@ bool rover_matchmaking_cancel();
 
 /// Sends matchmaking_answer. accept is 1 for Yes and 0 for No.
 ///
-/// @param offer_id the offer being answered; null or empty omits the id
+/// @param offer_id the offer being answered, at most 36 bytes; null or empty omits the id
 /// @param accept 1 to take the battle, 0 to refuse it
 /// @return true when the record was queued
 bool rover_matchmaking_answer(const char* offer_id, int32_t accept);
@@ -348,7 +348,8 @@ bool rover_matchmaking_answer(const char* offer_id, int32_t accept);
 /// Takes matchmaking_status, matchmaking_found and matchmaking_go.
 ///
 /// Called from dispatch before the armed handlers. A matchmaking command is consumed even when the
-/// callbacks are null. Any other command is left for the handlers.
+/// callbacks are null. Replies with an oversized id are consumed without calling the screen.
+/// Any other command is left for the handlers.
 ///
 /// @param command the entry's command field
 /// @param entry the entry's fields
@@ -480,7 +481,7 @@ bool rover_quickplay_cancel();
 
 /// Sends quickplay_answer. accept is 1 for Yes and 0 for No.
 ///
-/// @param offer_id the offer being answered; null or empty omits the id
+/// @param offer_id the offer being answered, at most 36 bytes; null or empty omits the id
 /// @param accept 1 to take the battle, 0 to refuse it
 /// @return true when the record was queued
 bool rover_quickplay_answer(const char* offer_id, int32_t accept);
@@ -488,7 +489,8 @@ bool rover_quickplay_answer(const char* offer_id, int32_t accept);
 /// Takes quickplay_status, quickplay_scan, quickplay_found and quickplay_withdrawn.
 ///
 /// Called from dispatch before the armed handlers. A QuickPlay command is consumed even when the
-/// callbacks are null. Any other command is left for the handlers.
+/// callbacks are null. Replies with an oversized id are consumed without calling the screen.
+/// Any other command is left for the handlers.
 ///
 /// @param command the entry's command field
 /// @param entry the entry's fields
