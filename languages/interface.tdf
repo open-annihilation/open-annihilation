@@ -8170,6 +8170,14 @@
 	it=Menu;
 	}
 
+[Metal Extractor Upgrade]
+	{
+	de=Ausbau der Metallextraktoren;
+	fr=Amélioration des extracteurs de métal;
+	es=Mejora de extractores de metal;
+	it=Potenziamento degli estrattori di metallo;
+	}
+
 [Mex snap radius]
 	{
 	de=Einrastradius für Metallextraktoren;

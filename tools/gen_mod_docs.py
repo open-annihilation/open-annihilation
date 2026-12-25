@@ -299,6 +299,8 @@ SENTENCES = {
         "site.",
     "ui.grid-build":
         "Holding Alt with the line key lays a whole grid of buildings.",
+    "ui.extractor-upgrade":
+        "Placing a better metal extractor over an old one reclaims the old one first.",
     "ui.click-snap":
         "Build and reclaim cursors snap to the nearest metal spot or feature.",
     "ui.build-preview":

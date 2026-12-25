@@ -619,6 +619,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Interface Fixes](standard-hacks/ui.interface-fixes.md) | `ui.interface-fixes` | A set of small display fixes, each chosen by name. | view | implemented |
 | [Map Features Always Drawn](standard-hacks/ui.map-features-ignore-los.md) | `ui.map-features-ignore-los` | Features the map places are drawn whether or not they are in line of sight. | view | implemented |
 | [Megamap](standard-hacks/ui.megamap.md) | `ui.megamap` | Adds a full-screen strategic map with category icons and sensor rings. | view | implemented |
+| [Metal Extractor Upgrade](standard-hacks/ui.extractor-upgrade.md) | `ui.extractor-upgrade` | Placing a better metal extractor over an old one reclaims the old one first. | view | implemented |
 | [Options Dialog](standard-hacks/ui.options-dialog.md) | `ui.options-dialog` | Adds a settings dialog and options page for the added settings, and a chat macro key. | view | implemented |
 | [Resource Panel](standard-hacks/ui.resource-panel.md) | `ui.resource-panel` | Watchers see every player's resources and can switch their view to a player and follow it. | view | implemented |
 | [Selection Shortcuts](standard-hacks/ui.selection-shortcuts.md) | `ui.selection-shortcuts` | Adds selection shortcuts: same type, filters while dragging and larger queue steps. | view | implemented |

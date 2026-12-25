@@ -83,6 +83,15 @@ std::optional<uint8_t> Match::building_site(
             in_sight = point_visible(placing_player, centre);
         }
     }
+    // The building that makes way first (ui.extractor-upgrade) leaves its
+    // cells open, those it claimed included.
+    const Unit* replaced =
+        options.replaced_unit != 0 ? world_unit_at(&state(), options.replaced_unit) : nullptr;
+    const auto under_replaced = [replaced](int32_t x, int32_t z) {
+        return replaced != nullptr && x >= replaced->cell_x && z >= replaced->cell_z &&
+               x < replaced->cell_x + replaced->footprint_x &&
+               z < replaced->cell_z + replaced->footprint_z;
+    };
     std::span<const uint8_t> yard;
     uint8_t max_slope = 255;
     int16_t max_water_depth = 10000, min_water_depth = -10000;
@@ -115,7 +124,8 @@ std::optional<uint8_t> Match::building_site(
             if ((mask & yard_submerged) != 0)
                 submerged_high = std::max(submerged_high, plot.high_height);
             if ((mask & yard_claims_plot) != 0 &&
-                (plot.flags & sim::spatial_state::plot_claimed) != 0 && in_sight)
+                (plot.flags & sim::spatial_state::plot_claimed) != 0 && in_sight &&
+                !under_replaced(cell_x + column, cell_z + row))
                 return std::nullopt;
             // The placer's own units that move off let the site through and
             // report it as over them, whatever slot they hold and whether the
@@ -126,7 +136,10 @@ std::optional<uint8_t> Match::building_site(
                 if (own_units_pass && placer_moves_off(plot.ground)) {
                     if (options.over_own_units != nullptr)
                         *options.over_own_units = true;
-                } else if (plot.ground != skip_unit && in_sight) {
+                } else if (
+                    plot.ground != skip_unit && in_sight &&
+                    !under_replaced(cell_x + column, cell_z + row)
+                ) {
                     return std::nullopt;
                 }
             }

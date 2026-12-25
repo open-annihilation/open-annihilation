@@ -13227,6 +13227,9 @@ class Runtime final : public menu::Host,
         /// (gameplay_input::footprint_within_shown_map); a site past it is
         /// never legal
         bool shown{};
+        /// the local player's extractor that is reclaimed before the building
+        /// goes there (ui.extractor-upgrade); 0 for none
+        uint16_t replaces{};
     };
 
     // Game.ui_colors slots of the build rectangle.
@@ -13271,6 +13274,19 @@ class Runtime final : public menu::Host,
     /// @param world 16.16 world point
     /// @return the site, or nullopt without a match or pending building
     std::optional<PendingBuildSite> pending_build_site(oa::sim::ground_orders::Point world) const;
+
+    /// Returns the local player's finished metal extractor that a site covers
+    /// and the building there would out-produce (ui.extractor-upgrade).
+    ///
+    /// @param type the building's type index
+    /// @param cell_x the site's first column
+    /// @param cell_z the site's first row
+    /// @param footprint_x the site's columns
+    /// @param footprint_z the site's rows
+    /// @return the extractor's unit slot; 0 for none, or for a building that extracts no metal
+    [[nodiscard]] uint16_t lesser_extractor_at(
+        uint16_t type, int32_t cell_x, int32_t cell_z, int32_t footprint_x, int32_t footprint_z
+    ) const;
 
     /// Returns one building type's site at a point, as the build ghost tests
     /// the building being placed.
@@ -17538,7 +17554,11 @@ class Runtime final : public menu::Host,
     ///
     /// @param site 16.16 world point of the site, snapped to the footprint
     /// @param queue the order goes behind the builders' others
-    void issue_pending_build(const oa::sim::ground_orders::Point& site, bool queue);
+    /// @param replaces the extractor the builders reclaim there first
+    ///        (ui.extractor-upgrade); 0 for none
+    void issue_pending_build(
+        const oa::sim::ground_orders::Point& site, bool queue, uint16_t replaces = 0
+    );
 
     /// Returns to the default order once Shift is let go after an order of
     /// the armed command, or a building, was queued with it held, as in 3.1c:

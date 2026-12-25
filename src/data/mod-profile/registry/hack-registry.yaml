@@ -1670,6 +1670,16 @@ entries:
     actions:
       - build.line
       - build.snap-override
+  ui.extractor-upgrade:
+    kind: hack
+    title: Metal Extractor Upgrade
+    implemented: true
+    area: ui
+    visual: true
+    summary: "A metal extractor may be placed over the player's own one that extracts less: the builder reclaims the old one, then builds the new one there."
+    ownership: local-view
+    scope: view
+    params: {}
   ui.click-snap:
     kind: hack
     title: Click Snap

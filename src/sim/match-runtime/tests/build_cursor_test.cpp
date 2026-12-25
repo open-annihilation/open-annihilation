@@ -143,6 +143,28 @@ void outline_over_each_unit() {
     CHECK(cursor_outline(f, other_placer) == Outline::green);
 }
 
+/// A building that makes way first leaves its own cells open, those it claims
+/// included, and no others (ui.extractor-upgrade).
+void a_replaced_building_leaves_its_cells_open() {
+    Fixture f;
+    prepare_sites(f);
+    auto& old = f.spawn(0, 72, 72);
+    old.record.cell_x = old.record.cell_z = cell;
+    old.record.footprint_x = old.record.footprint_z = 1;
+    auto& plot = f.match->spatial().plots[static_cast<std::size_t>(cell) * 16 + cell];
+    plot.flags |= sim::spatial_state::plot_claimed;
+    stand_on_site(f, old.unit_index);
+    sim::match_runtime::BuildSiteOptions options{};
+    const auto accepts = [&] {
+        return f.match->building_site(type, cell, cell, 0, placer, options).has_value();
+    };
+    CHECK(!accepts());
+    options.replaced_unit = old.unit_index;
+    CHECK(accepts());
+    old.record.cell_x = cell + 1;
+    CHECK(!accepts());
+}
+
 /// The kickout and retry parameters leave the cursor's test alone.
 void other_parameters_leave_the_cursor_alone() {
     Options options;
@@ -163,6 +185,7 @@ int main() {
         own_units_refuse_without_the_rule();
         own_units_pass_with_the_rule();
         outline_over_each_unit();
+        a_replaced_building_leaves_its_cells_open();
         other_parameters_leave_the_cursor_alone();
     } catch (const std::exception& error) {
         std::cerr << "FAILED: " << error.what() << '\n';

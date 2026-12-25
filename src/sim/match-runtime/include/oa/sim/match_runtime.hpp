@@ -528,6 +528,9 @@ struct BuildSiteOptions {
     /// player the two are the same. The brains' site checks set it. The build
     /// cursor and the simulation leave it false.
     bool seat_view{};
+    /// The building that is taken down before the new one is built
+    /// (ui.extractor-upgrade): its own cells do not refuse the site; 0 for none.
+    uint16_t replaced_unit{};
 };
 
 /// How the local view sees a replay that leaves the viewer no slot of its own

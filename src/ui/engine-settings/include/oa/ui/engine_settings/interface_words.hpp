@@ -425,6 +425,7 @@ inline constexpr std::string_view interface_words[] = {
     "Maximum zoom out",
     "Megamap",
     "Menu scaling",
+    "Metal Extractor Upgrade",
     "Mex snap radius",
     "Middle-click pans",
     "Mirror of {name}",

@@ -453,10 +453,12 @@ void Runtime::place_pending_build_at(const oa::sim::ground_orders::Point& target
         play_match_interface_sound("notoktobuild");
         return;
     }
-    issue_pending_build(site->world, queue);
+    issue_pending_build(site->world, queue, site->replaces);
 }
 
-void Runtime::issue_pending_build(const oa::sim::ground_orders::Point& site, bool queue) {
+void Runtime::issue_pending_build(
+    const oa::sim::ground_orders::Point& site, bool queue, uint16_t replaces
+) {
     if (!match_ || pending_build_type_ == 0)
         return;
     try {
@@ -475,14 +477,23 @@ void Runtime::issue_pending_build(const oa::sim::ground_orders::Point& site, boo
                                      : oa::sim::gameplay_input::UnitOrder::mobile_build;
             // The building is placed facing as the player turned it
             // (units.build-rotation).
-            if (!cancels_queued_order(id, order, 0, site, queue))
-                match_->issue_mobile_build(
-                    id,
-                    pending_build_type_,
-                    site,
-                    queue,
-                    static_cast<uint8_t>(pending_build_facing())
-                );
+            if (cancels_queued_order(id, order, 0, site, queue))
+                return;
+            // The extractor there goes first, and the building waits its turn
+            // behind that (ui.extractor-upgrade).
+            const bool reclaims = replaces != 0 && unit_def != nullptr &&
+                                  (unit_def->abilities & OA_UNIT_DEF_ABILITY_CAN_RECLAMATE) != 0;
+            if (replaces != 0 && !reclaims)
+                return;
+            if (reclaims)
+                match_->issue_reclaim(id, replaces, queue);
+            match_->issue_mobile_build(
+                id,
+                pending_build_type_,
+                site,
+                queue || reclaims,
+                static_cast<uint8_t>(pending_build_facing())
+            );
         });
         play_match_interface_sound("oktobuild");
         status_ = "Build " + spawn_type_names_.at(pending_build_type_);

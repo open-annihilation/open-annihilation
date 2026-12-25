@@ -39,6 +39,27 @@ Runtime::pending_build_site(oa::sim::ground_orders::Point world) const {
     return build_site_for(pending_build_type_, static_cast<uint8_t>(pending_build_facing()), world);
 }
 
+uint16_t Runtime::lesser_extractor_at(
+    uint16_t type, int32_t cell_x, int32_t cell_z, int32_t footprint_x, int32_t footprint_z
+) const {
+    const auto& world = match_->state();
+    if (type >= world.unit_def_count || !(world.unit_defs[type].extracts_metal > 0.0F))
+        return 0;
+    for (uint32_t slot = 1; slot < world.unit_slot_count; ++slot) {
+        const auto& unit = world.units[slot];
+        const auto* def = oa::world_unit_def_of(&world, &unit);
+        if (def == nullptr || unit.owner_index != match_local_player_ ||
+            (unit.flags & (OA_UNIT_FLAG_LIVE | OA_UNIT_FLAG_DEATH_PENDING)) != OA_UNIT_FLAG_LIVE ||
+            unit.build_remaining != 0.0F || !(def->extracts_metal > 0.0F) ||
+            !(def->extracts_metal < world.unit_defs[type].extracts_metal))
+            continue;
+        if (cell_x < unit.cell_x + unit.footprint_x && unit.cell_x < cell_x + footprint_x &&
+            cell_z < unit.cell_z + unit.footprint_z && unit.cell_z < cell_z + footprint_z)
+            return unit.id;
+    }
+    return 0;
+}
+
 std::optional<Runtime::PendingBuildSite>
 Runtime::build_site_for(uint16_t type, uint8_t facing, oa::sim::ground_orders::Point world) const {
     if (!match_ || type == 0 || type >= spawn_types_.size())
@@ -72,8 +93,21 @@ Runtime::build_site_for(uint16_t type, uint8_t facing, oa::sim::ground_orders::P
     oa::sim::match_runtime::BuildSiteOptions options{};
     options.facing = facing;
     options.over_own_units = &over_own_units;
-    const auto site =
+    auto site =
         match_->building_site(type, cell_x, cell_z, skip_unit, match_local_player_, options);
+    uint16_t replaces = 0;
+    if (!site && ui_rules().extractor_upgrade.enabled) {
+        // The old extractor is reclaimed first, so it does not refuse the site.
+        replaces = lesser_extractor_at(type, cell_x, cell_z, fx, fz);
+        if (replaces != 0) {
+            options.replaced_unit = replaces;
+            site = match_->building_site(
+                type, cell_x, cell_z, skip_unit, match_local_player_, options
+            );
+        }
+        if (!site)
+            replaces = 0;
+    }
     const auto height = site ? *site : match_->footprint_height(type, cell_x, cell_z, facing);
     world[1] = static_cast<int32_t>(static_cast<uint32_t>(height) << 16);
     // The local player places nothing past the map the view shows, though
@@ -83,7 +117,7 @@ Runtime::build_site_for(uint16_t type, uint8_t facing, oa::sim::ground_orders::P
         cell_x, cell_z, fx, fz, height, shown_width, shown_height
     );
     return PendingBuildSite{
-        world, cell_x, cell_z, fx, fz, site.has_value() && shown, over_own_units, shown
+        world, cell_x, cell_z, fx, fz, site.has_value() && shown, over_own_units, shown, replaces
     };
 }
 

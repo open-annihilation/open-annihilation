@@ -278,6 +278,14 @@ struct UiGridBuild {
     bool operator==(const UiGridBuild&) const = default;
 };
 
+/// ui.extractor-upgrade: A metal extractor may be placed over the player's own one that extracts
+/// less: the builder reclaims the old one, then builds the new one there.
+struct UiExtractorUpgrade {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiExtractorUpgrade&) const = default;
+};
+
 /// ui.click-snap: Build cursor snaps to the nearest metal spot and reclaim cursor to the nearest
 /// feature within configurable radii; Alt overrides.
 struct UiClickSnap {
@@ -639,6 +647,7 @@ struct UiRules {
     UiSelectionShortcuts selection_shortcuts{};
     UiBuildTools build_tools{};
     UiGridBuild grid_build{};
+    UiExtractorUpgrade extractor_upgrade{};
     UiClickSnap click_snap{};
     UiBuildPreview build_preview{};
     UiOptionsDialog options_dialog{};
