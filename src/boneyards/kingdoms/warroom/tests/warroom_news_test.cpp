@@ -158,10 +158,18 @@ void check_news(Yard& yard) {
     const Samples arena = yard.page();
     OA_CHECK(yard.at("HTMLSlider").width > 0);
     // The slider's lower button moves the page.
-    const Widget& track = yard.at("HTMLSlider");
+    const Widget track = yard.at("HTMLSlider");
     yard.click(Point{track.x + track.width / 2, track.y + track.height - 10});
     yard.step(2);
-    OA_CHECK(yard.page() != arena && yard.session.dialogue().scroll().position > 0);
+    OA_CHECK(yard.page() != arena && yard.session.dialogue().scroll().position == 1);
+    // The trough moves a window of text, stopping at either end.
+    OA_CHECK(track.step == 79);
+    const auto last = yard.session.dialogue().scroll().last;
+    OA_CHECK(last > 2 && last <= 79);
+    yard.click(Point{track.x + track.width / 2, track.y + track.height / 2});
+    OA_CHECK(yard.session.dialogue().scroll().position == last);
+    yard.click(Point{track.x + track.width / 2, track.y + track.height / 2});
+    OA_CHECK(yard.session.dialogue().scroll().position == 0 && yard.page() == arena);
 
     // Twice the same words go from one article to the next.
     yard.look_for("feast");

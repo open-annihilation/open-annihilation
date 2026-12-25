@@ -921,6 +921,24 @@ void check_gathering_rows(oa::AssetStore& store) {
     stage.click(stage.row("ChatRoomList", 0), true);
     stage.click(stage.row("ChatRoomList", 0));
     OA_CHECK(stage.on(kConsole) && calls().empty());
+
+    // The Crusades territory has no heading among the areas the server sent.
+    console.close();
+    console.set_crusades(true);
+    record.area_id = 8195;
+    console.open(table, record, profiles, battles, gatherings, houses);
+    console.area_listed(1, "Halls of Darien");
+    console.area_listed(2, "Tournament Halls");
+    console.room_listed(false, {8195, 1024, "Hall 01", 1}, true);
+    console.room_entered(0);
+    stage.step(2);
+    stage.click("Gatherings");
+    OA_CHECK(stage.text("GatheringName") == "War Room: hall 01");
+    OA_CHECK(
+        stage.rows("ChatRoomList") ==
+        (Rows{"CorePrime (Alpha)", "Halls of Darien", "Tournament Halls"})
+    );
+    OA_CHECK(picture(1) == "Icon_Arrow_Up" && picture(2) == "Icon_Arrow_Up");
 }
 
 /// A gathering that turns the player away: the last one is asked for a frame after the answer,

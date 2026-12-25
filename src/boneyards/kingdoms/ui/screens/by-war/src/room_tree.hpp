@@ -62,12 +62,14 @@ class RoomTree {
     /// Lists every area, with the gatherings of those that are open under them,
     /// without the hidden ones.
     ///
-    /// Gatherings whose area has not been listed yet come first.
+    /// Outside the Crusades, gatherings whose area has not been listed yet come first.
     ///
     /// @param current the area the player is in
     /// @param opened another area whose gatherings show, 0 for none
+    /// @param crusades whether to show gatherings only under listed territories
     /// @return the rows, which hold until the tree changes
-    [[nodiscard]] std::vector<TreeRow> rows(uint32_t current, uint32_t opened) const;
+    [[nodiscard]] std::vector<TreeRow>
+    rows(uint32_t current, uint32_t opened, bool crusades = false) const;
 
   private:
 

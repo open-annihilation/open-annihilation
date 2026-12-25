@@ -663,6 +663,17 @@ void check_password(Visit& visit, const oa::AssetStore& files) {
     // The gathering the player is in closes the page and sends nothing.
     visit.menu(0, "1");
     OA_CHECK(visit.caption("GatheringName") == "Athri Hall");
+    const Widget& title = visit.at("GatheringName");
+    OA_CHECK(title.texts.at(static_cast<std::size_t>(title.state)).alignment == 0);
+    // The listing reported three people, but only two are in the hall now.
+    OA_CHECK(shows_page(
+        visit,
+        files,
+        {{"GATHERING_NAME", "Athri Hall"},
+         {"POPULATION", "2"},
+         {"ROOMTYPE", "Persistent"},
+         {"DESCRIPTION", "A quiet place to talk"}}
+    ));
     visit.click("Okay");
     OA_CHECK(visit.on("bywarconsole"));
     OA_CHECK(visit.entries().size() == 3);

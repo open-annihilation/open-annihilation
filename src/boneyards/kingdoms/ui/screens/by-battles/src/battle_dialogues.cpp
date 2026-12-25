@@ -603,6 +603,8 @@ void BattleDialogues::opened(Widget& panel, const oa::AssetStore& files) {
     } else if (now == kPasswordScreen) {
         follow_entry(panel, "Ok", kJoinPassword);
     } else if (now == kProgressScreen) {
+        // Only Okay closes this board. Escape also uses it when Cancel is absent.
+        std::erase_if(panel.children, [](const Widget& w) { return w.name.text == "Cancel"; });
         s.asked.clear();
         s.progress = {};
         s.show_progress(panel, files, true);

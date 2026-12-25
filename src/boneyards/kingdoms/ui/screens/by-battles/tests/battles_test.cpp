@@ -3778,7 +3778,13 @@ void check_dialogues() {
     dialogues.on_report(report);
     Widget progress;
     add(progress, Kind::static_widget, "Playercolor1");
+    add(progress, Kind::button, "Cancel");
+    add(progress, Kind::button, "Okay");
     dialogues.opened(progress, files);
+    OA_CHECK(std::ranges::none_of(progress.children, [](const Widget& w) {
+        return w.name.text == "Cancel";
+    }));
+    OA_CHECK(named(progress, "Okay").width > 0 && named(progress, "Okay").state == 2);
     OA_CHECK(!dialogues.refresh(progress, files) && !dialogues.refresh(progress, files));
     OA_CHECK(fake.asked == std::vector<uint32_t>{47});
     OA_CHECK(dialogues.pictures().empty());

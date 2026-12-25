@@ -85,6 +85,7 @@ constexpr int32_t kRaised = 2;
 constexpr int32_t kButtonFaces = 3;
 
 /// Places of a text in its control.
+constexpr int32_t kCentre = 0;
 constexpr int32_t kLeft = 1;
 constexpr int32_t kWrap = 16;
 
@@ -806,7 +807,8 @@ void Gatherings::opened(Widget& panel, const AssetStore& files) {
             entry->font.name.text = kPlainFace;
         break;
     case Dialogue::view:
-        set_caption(panel, "GatheringName", s.viewed.name);
+        if (auto* title = panel_parts::find(panel, "GatheringName"))
+            panel_parts::caption(*title, s.viewed.name, kCentre);
         s.page.load(files, page_fields(s.viewed));
         break;
     case Dialogue::locate:

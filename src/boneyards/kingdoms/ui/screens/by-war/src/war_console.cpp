@@ -609,7 +609,7 @@ struct WarConsole::State {
 
     /// Returns what a row of the gathering list shows; nothing for a line over them.
     [[nodiscard]] TreeRow tree_row(int32_t row) const {
-        const auto rooms = tree.rows(session.area_id, opened_area);
+        const auto rooms = tree.rows(session.area_id, opened_area, crusades);
         const auto at = static_cast<std::size_t>(row) - server_lines().size();
         return at < rooms.size() ? rooms[at] : TreeRow{};
     }
@@ -619,8 +619,19 @@ struct WarConsole::State {
         return here ? chat.player_count : room.people;
     }
 
-    void press_room(int32_t row) {
-        const auto [area, room] = tree_row(row);
+    /// Shows the population on the row, including the current gathering's live count.
+    void view_room(Room room) {
+        room.people = people_in(room);
+        gatherings->view(room);
+    }
+
+    void press_room(const shown::DialogueRowPress& pressed) {
+        const auto [area, room] = tree_row(pressed.row);
+        if (pressed.twice) {
+            if (room != nullptr)
+                view_room(*room);
+            return;
+        }
         if (area != nullptr) {
             if (area->id == session.area_id)
                 return;
@@ -730,7 +741,7 @@ struct WarConsole::State {
         if (room == nullptr)
             return;
         if (line == 0)
-            gatherings->view(*room);
+            view_room(*room);
         else if (line == 1)
             go_to(*room, nullptr);
         else if (area != session.area_id || id != session.room_id)
@@ -843,7 +854,7 @@ struct WarConsole::State {
         std::vector<shown::DialogueRow> rows;
         for (auto& line : server_lines())
             rows.push_back(heading(std::move(line)));
-        for (const auto& [area, room] : tree.rows(session.area_id, opened_area)) {
+        for (const auto& [area, room] : tree.rows(session.area_id, opened_area, crusades)) {
             shown::DialogueRow row;
             row.text = area != nullptr ? area->name : room->name;
             row.font = kAreaFont;
@@ -1348,8 +1359,8 @@ void WarConsole::press_row(
     if (list == kRoomList) {
         if (pressed.secondary)
             s.open_room_menu(pressed);
-        else if (!pressed.twice)
-            s.press_room(pressed.row);
+        else
+            s.press_room(pressed);
         return;
     }
     if (list == kFoundList) {

@@ -65,14 +65,14 @@ const Room* RoomTree::default_room(uint32_t area) const {
     return best;
 }
 
-std::vector<TreeRow> RoomTree::rows(uint32_t current, uint32_t opened) const {
+std::vector<TreeRow> RoomTree::rows(uint32_t current, uint32_t opened, bool crusades) const {
     std::vector<TreeRow> list;
     const auto add_rooms = [&](uint32_t area) {
         for (const Room& room : rooms_)
             if (room.area == area && !room.hidden)
                 list.push_back({nullptr, &room});
     };
-    if (std::ranges::find(areas_, current, &Area::id) == areas_.end())
+    if (!crusades && std::ranges::find(areas_, current, &Area::id) == areas_.end())
         add_rooms(current);
     for (const Area& area : areas_) {
         list.push_back({&area, nullptr});

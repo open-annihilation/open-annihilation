@@ -188,7 +188,9 @@ def main():
     extra = ["--boneyards-replay", args.replay]
 
     ask = [*OPEN, SECOND_GATHERING, None]
-    refused = [*ask, *typed("nope"), ENTER, *WAIT, ENTER, None]
+    # A double click on the current gathering opens its page without another entry.
+    view = [click(440, 167) * 2, None, CANCEL, None]
+    refused = [*OPEN, *view, SECOND_GATHERING, None, *typed("nope"), ENTER, *WAIT, ENTER, None]
     create = [ACTION, None, *typed("hall"), OKAY, *WAIT, *WAIT, *VIEW, None, CANCEL, None]
     find = [LOCATOR, ACTION, None, *typed("vera"), ENTER, *WAIT,
             ACTION, None, GAME, *typed("swamp"), ENTER, *WAIT, GATHERINGS, None]
@@ -199,6 +201,8 @@ def main():
         extra=extra,
         ordered=[
             "War Room: dossier loaded for oa_check (user 1).",
+            console,
+            "Multiplayer screen byviewgatheringdialogue",
             console,
             "Multiplayer screen oa_by_gathering_password",
             "Multiplayer screen ok",

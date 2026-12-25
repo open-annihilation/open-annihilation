@@ -107,6 +107,8 @@ constexpr std::string_view kLeftPage = "HTML_LEFT";
 constexpr std::string_view kRightPage = "HTML_RIGHT";
 constexpr std::string_view kPageSlider = "HTMLSlider";
 constexpr profiles::PageView kPageView{kLeftPage, kRightPage, 301, 239};
+/// A trough press advances the whole three-row steps that fit in the window.
+constexpr int32_t kPageStep = 79;
 
 constexpr std::string_view kCategoryFont = "B_Times New Roman (100B).gaf";
 constexpr std::string_view kHeadlineFont = "B_Times New Roman (100).gaf";
@@ -582,6 +584,8 @@ struct ContentsConsole::State {
         }
         if (Widget* box = panels::find(panel, kList))
             box->selected_colour = kChosenShade;
+        if (Widget* slider = panels::find(panel, kPageSlider))
+            slider->step = kPageStep;
         show_tab(panel);
     }
 
