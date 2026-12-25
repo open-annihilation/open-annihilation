@@ -16,7 +16,9 @@
 // whole; the Windows reparse tags taken as links, a file sync's cloud tags
 // not; files made anew only; a target that changed under a plan; the lock
 // another copy holds; the room and path checks; and the files and folders
-// a step makes held to its budget.
+// a step makes held to its budget; and targets that are not one plain
+// folder of the root refused, while a mod in a folder the player renamed
+// still rolls back.
 
 #include "oa/app/package_install.hpp"
 #include "oa/app/package_install/oamod.hpp"
@@ -771,6 +773,54 @@ void test_step_budget(const Scratch& scratch) {
     discard_all(unpacking.discards());
 }
 
+void test_target_names(const Scratch& scratch) {
+    const fs::path root = scratch.path() / "names";
+    const fs::path mods = root / "Mods";
+    const fs::path beside = root / "beside";
+    make_mod(beside, 2);
+    make_mod(beside / ".backup", 1);
+    const auto opened = install::open_package(write_package(root, 1));
+    OA_CHECK(opened.package.has_value());
+    if (!opened.package)
+        return;
+    // Refused before anything is made, the Mods folder included.
+    for (const std::string_view name : {"", "..", "../beside", "a/b", "a\\b", ".hidden"}) {
+        install::Unpacking unpacking;
+        install::Problem problem{};
+        OA_CHECK(!unpacking.start(*opened.package, mods, name, {}, file_origin(), problem));
+        OA_CHECK(problem.refusal == Refusal::unsafe_name && problem.subject == name);
+        OA_CHECK(unpacking.discards().empty() && !fs::exists(mods));
+    }
+    fs::create_directories(mods);
+    for (const Change change : {Change::install, Change::replace, Change::reinstall}) {
+        const auto result = install::commit_change(install::mod_kind(), mods, "../beside", change);
+        OA_CHECK(!result.changed && result.refusal == Refusal::unsafe_name);
+    }
+    for (const std::string_view name : {"", ".", "..", "../beside"}) {
+        const auto result =
+            install::commit_change(install::mod_kind(), mods, name, Change::roll_back);
+        OA_CHECK(!result.changed && result.refusal == Refusal::unsafe_name);
+    }
+    OA_CHECK(revision_in(beside) == 2 && revision_in(beside / ".backup") == 1);
+    OA_CHECK(fs::is_empty(mods));
+    // Folders the player renamed roll back, whatever the system lets them
+    // be called.
+    std::vector<std::string> renamed{"My Mod 1.0", "caf\xc3\xa9", ".hidden"};
+#ifndef _WIN32
+    renamed.emplace_back("Mod: a\\b");
+#endif
+    for (const std::string& name : renamed) {
+        const fs::path folder = mods / fs::path(std::u8string(name.begin(), name.end()));
+        make_mod(folder, 2);
+        make_mod(folder / ".backup", 1);
+        const auto result =
+            install::commit_change(install::mod_kind(), mods, name, Change::roll_back);
+        OA_CHECK(result.changed && revision_in(folder) == 1);
+        OA_CHECK(revision_in(folder / ".backup") == 2);
+    }
+    OA_CHECK(reserved_in(mods).empty());
+}
+
 void test_lock(const Scratch& scratch) {
     const fs::path mods = scratch.path() / "lock" / "Mods";
     fs::create_directories(mods);
@@ -811,6 +861,7 @@ int main() {
     test_retries(scratch);
     test_unpacking_checks(scratch);
     test_step_budget(scratch);
+    test_target_names(scratch);
     test_lock(scratch);
     return oa::test::check_exit_status();
 }

@@ -527,11 +527,12 @@ class Unpacking {
     Unpacking(const Unpacking&) = delete;
     Unpacking& operator=(const Unpacking&) = delete;
 
-    /// Starts: makes the root, takes its lock, checks that the target still
-    /// holds what the plan found, that the disk has room for the files and
-    /// free_space_margin and that no unpacked path is too long, then makes
-    /// the staging folder afresh (an old one becomes a discard folder) and
-    /// opens the package. The kind is package.kind.
+    /// Starts: refuses a target that is not a plain folder name
+    /// (plain_folder_name, unsafe_name), makes the root, takes its lock,
+    /// checks that the target still holds what the plan found, that the disk
+    /// has room for the files and free_space_margin and that no unpacked
+    /// path is too long, then makes the staging folder afresh (an old one
+    /// becomes a discard folder) and opens the package. The kind is package.kind.
     ///
     /// @param package the package
     /// @param root the kind's root folder
@@ -662,8 +663,9 @@ struct ChangeResult {
     /// A folder the change could not settle, which holds the version the
     /// target held: the player is told where it is; empty for none.
     std::filesystem::path left_over{};
-    Refusal refusal{Refusal::none}; ///< why it changed nothing: not_placed, changed or busy
-    std::string detail{};           ///< English, for the log
+    /// Why it changed nothing: unsafe_name, not_placed, changed or busy.
+    Refusal refusal{Refusal::none};
+    std::string detail{};                          ///< English, for the log
     std::vector<std::filesystem::path> discards{}; ///< folders to delete (Discarder)
 };
 
@@ -690,6 +692,9 @@ void rename_exclusively(
 /// or junction. Once the files are in place, the folders the renames
 /// changed are synced, as the staging folder's files were. The kind's own
 /// folder names (folder_names) name the staging folder and the others.
+/// A target that is not a plain folder name (plain_folder_name) changes
+/// nothing (unsafe_name); a roll back takes any one folder of the root, as
+/// the player may have renamed it.
 ///
 /// @param kind the kind
 /// @param root the kind's root folder
@@ -717,9 +722,9 @@ struct UninstallResult {
     std::vector<std::filesystem::path> discards{};
 };
 
-/// Tells whether a name is one plain folder of a root that an uninstall may
-/// act on: 1 to 255 bytes, no separator, colon or control character, not "."
-/// or "..", and not starting with '.', as the installer's own folders do.
+/// Tells whether a name is one plain folder of a root that an install or an
+/// uninstall may act on: 1 to 255 bytes, no separator, colon or control
+/// character, not "." or "..", and not starting with '.', as the installer's own folders do.
 ///
 /// @param target the folder's name, UTF-8
 /// @return true when it is

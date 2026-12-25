@@ -37,7 +37,10 @@ and answers (`src/app/runtime_mod_install.cpp`,
   file made and each folder synced costs `unpack_entry_cost` (16 KiB) of
   the budget, and a step ends after about 4 ms, so that a package of many
   small files never holds a frame long.
-- `commit_change` puts a change in place with renames on one volume.
+- `commit_change` puts a change in place with renames on one volume. It and
+  `Unpacking` refuse a target that is not one plain folder of the root
+  (`plain_folder_name`); a roll back takes any one folder's name, as the
+  player may have renamed it.
 - `uninstall_package` removes a package: its folder, and the `.backup`
   inside it, moved aside whole in one rename for the `Discarder`.
 - `recover_changes` settles what a stop left, and `Discarder` deletes the

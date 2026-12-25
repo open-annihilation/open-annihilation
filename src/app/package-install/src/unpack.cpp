@@ -152,6 +152,16 @@ bool Unpacking::start(
     }
     try {
         detail::note_kind(*package.kind);
+        // One plain folder of the root, so that the staging folder and the
+        // target can only be folders the root holds.
+        if (!plain_folder_name(target)) {
+            problem = problem_of(
+                Refusal::unsafe_name,
+                std::string(target),
+                "the name is not one plain folder of the root"
+            );
+            return false;
+        }
         const FolderNames names = folder_names(*package.kind);
         auto state = std::make_unique<State>();
         state->package = &package;
