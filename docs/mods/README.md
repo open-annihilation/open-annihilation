@@ -673,6 +673,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 
 | Hack | Id | What it does | Scope | Status |
 | --- | --- | --- | --- | --- |
+| [Even Automatic Sharing](standard-hacks/sharing.even-auto-share.md) | `sharing.even-auto-share` | Automatic sharing divides the surplus among all allies who need it instead of giving it to one. | sim | implemented |
 | [Structure Gift Rate Limit](standard-hacks/sharing.structure-gift-rate-limit.md) | `sharing.structure-gift-rate-limit` | Structure gifts are sent in batches, and a batch over the limit waits. | sim | implemented |
 | [Take and Give Commands](standard-hacks/sharing.recorder-take-give.md) | `sharing.recorder-take-give` | Adds opt-in chat commands with which a player lets named players take their units when they go silent. | sim | implemented |
 | [Take Waits for Commander Deaths](standard-hacks/sharing.take-requires-live-commander.md) | `sharing.take-requires-live-commander` | Taking over another player's units is refused while a destroyed commander is still in the world. | sim | implemented |

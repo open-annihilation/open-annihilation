@@ -3701,12 +3701,126 @@ bool share_target(World* world, const Player& self, std::size_t slot) {
     return participating(p) && remote_playing(world, p) && self.alliance[slot] != 0;
 }
 
+/// Divides an amount evenly among receivers, none getting more than its room.
+///
+/// What a full receiver cannot take is divided among the others. While a
+/// receiver with room would get under 1, the last receiver is left out and
+/// the amount divided again.
+///
+/// @param amount Amount to divide.
+/// @param room Each receiver's room, at least 1.
+/// @param[out] shares Each receiver's share; 0 for one left out.
+/// @param count Receivers.
+void divide_evenly(
+    double amount,
+    const std::array<double, OA_PLAYER_COUNT>& room,
+    std::array<double, OA_PLAYER_COUNT>& shares,
+    std::size_t count
+) noexcept {
+    shares = {};
+    if (amount < 1.0)
+        return;
+    for (; count > 0; --count) {
+        std::array<bool, OA_PLAYER_COUNT> full{};
+        shares = {};
+        double left = amount;
+        std::size_t open = count;
+        double each = 0.0;
+        while (open > 0 && left > 0.0) {
+            each = left / static_cast<double>(open);
+            std::array<bool, OA_PLAYER_COUNT> filled{};
+            bool any = false;
+            for (std::size_t at = 0; at < count; ++at) {
+                filled[at] = !full[at] && each >= room[at];
+                any = any || filled[at];
+            }
+            if (!any)
+                break;
+            for (std::size_t at = 0; at < count; ++at)
+                if (filled[at]) {
+                    full[at] = true;
+                    shares[at] = room[at];
+                    left -= room[at];
+                    --open;
+                }
+        }
+        bool too_small = false;
+        for (std::size_t at = 0; at < count; ++at)
+            if (!full[at]) {
+                shares[at] = open > 0 && left > 0.0 ? each : 0.0;
+                too_small = too_small || shares[at] < 1.0;
+            }
+        if (!too_small)
+            return;
+    }
+    shares = {};
+}
+
+/// Shares one resource evenly among allies, under sharing.even-auto-share.
+///
+/// The amount is a part of what the player holds above their threshold, never
+/// all they hold. It goes to every share_target player whose store is a
+/// smaller part of their storage than the sharing player's, the emptiest first
+/// (divide_evenly).
+///
+/// @param[in,out] m Running match.
+/// @param self Local player sharing.
+/// @param metal True for metal, false for energy.
+/// @param part Part of the surplus shared.
+void share_evenly(NetMatch* m, const Player& self, bool metal, float part) {
+    constexpr double most_of_store = 0.999999;
+    const auto stored = [metal](const Player& player) {
+        return static_cast<double>(metal ? player.metal : player.energy);
+    };
+    const auto storage = [metal](const Player& player) {
+        return static_cast<double>(metal ? player.metal_storage : player.energy_storage);
+    };
+    const double threshold =
+        static_cast<double>(metal ? self.metal_share_threshold : self.energy_share_threshold);
+    if (!(stored(self) > threshold) || !(storage(self) > 0.0))
+        return;
+    const double amount = std::min(
+        (stored(self) - threshold) * static_cast<double>(part), stored(self) * most_of_store
+    );
+    const double own_part = stored(self) / storage(self);
+    std::array<uint8_t, OA_PLAYER_COUNT> receivers{};
+    std::size_t count = 0;
+    auto* world = m->world;
+    const auto part_of = [&](uint8_t slot) {
+        const auto& player = world->game.players[slot];
+        return stored(player) / storage(player);
+    };
+    for (std::size_t slot = 0; slot < OA_PLAYER_COUNT; ++slot) {
+        const auto& player = world->game.players[slot];
+        if (share_target(world, self, slot) && storage(player) > 0.0 &&
+            storage(player) - stored(player) >= 1.0 &&
+            part_of(static_cast<uint8_t>(slot)) < own_part)
+            receivers[count++] = static_cast<uint8_t>(slot);
+    }
+    std::stable_sort(
+        receivers.begin(),
+        receivers.begin() + static_cast<std::ptrdiff_t>(count),
+        [&](uint8_t left, uint8_t right) { return part_of(left) < part_of(right); }
+    );
+    std::array<double, OA_PLAYER_COUNT> room{};
+    std::array<double, OA_PLAYER_COUNT> shares{};
+    for (std::size_t at = 0; at < count; ++at) {
+        const auto& player = world->game.players[receivers[at]];
+        room[at] = storage(player) - stored(player);
+    }
+    divide_evenly(amount, room, shares, count);
+    for (std::size_t at = 0; at < count; ++at)
+        if (shares[at] >= 1.0)
+            net_match_give(m, self.index, receivers[at], metal, static_cast<float>(shares[at]));
+}
+
 /// Shares resources and sight with allies as the player's lobby options ask.
 ///
 /// Every 60 ticks a third of the metal above Player.metal_share_threshold
 /// and half of the energy above Player.energy_share_threshold go to a
 /// share_target player, capped at its free storage; every 450 ticks sight
-/// goes to each share_target player.
+/// goes to each share_target player. Under sharing.even-auto-share the
+/// resources are divided among the allies instead (share_evenly).
 ///
 /// @param[in,out] m Running match.
 /// @param self Local player sharing.
@@ -3718,7 +3832,14 @@ void share_resources(NetMatch* m, Player& self) {
     const auto* info = world_player_info(world, &self);
     if (info == nullptr || self.index >= OA_PLAYER_COUNT)
         return;
-    if (tick % share_period_ticks == 0) {
+    const bool evenly =
+        m->match_rules != nullptr && m->match_rules->sharing.even_auto_share.enabled;
+    if (tick % share_period_ticks == 0 && evenly) {
+        if ((info->role & role_share_metal) != 0)
+            share_evenly(m, self, true, share_metal_fraction);
+        if ((info->role & role_share_energy) != 0)
+            share_evenly(m, self, false, share_energy_fraction);
+    } else if (tick % share_period_ticks == 0) {
         if ((info->role & role_share_metal) != 0 && self.metal > self.metal_share_threshold) {
             Player* target = &self;
             for (std::size_t slot = 0; slot < OA_PLAYER_COUNT; ++slot)

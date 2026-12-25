@@ -218,6 +218,8 @@ SENTENCES = {
         "Taking over another player's units is refused while a destroyed commander is still in the world.",
     "sharing.recorder-take-give":
         "Adds opt-in chat commands with which a player lets named players take their units when they go silent.",
+    "sharing.even-auto-share":
+        "Automatic sharing divides the surplus among all allies who need it instead of giving it to one.",
     "units.id-reuse-delay":
         "A dead unit's slot is not reused until a delay has passed since its death.",
     "units.ignore-null-death-record":

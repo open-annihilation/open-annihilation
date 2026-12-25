@@ -1207,6 +1207,15 @@ entries:
       available: {type: bool, baseline: false, default: true, adjustable: fixed, scope: sim}
     presets:
       baseline: {available: false}
+  sharing.even-auto-share:
+    kind: hack
+    title: Even Automatic Sharing
+    implemented: true
+    area: sharing
+    summary: "Automatic sharing divides the surplus evenly among every ally whose store is proportionally emptier, passing on what a full ally cannot take, instead of giving it all to one."
+    ownership: owner-only
+    scope: sim
+    params: {}
   units.id-reuse-delay:
     kind: hack
     title: Unit Slot Reuse Delay

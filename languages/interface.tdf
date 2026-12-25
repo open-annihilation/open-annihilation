@@ -4634,6 +4634,14 @@
 	it=Facile;
 	}
 
+[Even Automatic Sharing]
+	{
+	de=Gleichmäßiges automatisches Teilen;
+	fr=Partage automatique équitable;
+	es=Reparto automático equitativo;
+	it=Condivisione automatica equa;
+	}
+
 [Every game]
 	{
 	de=Jede Partie;

@@ -953,11 +953,21 @@ struct SharingRecorderTakeGive {
     bool operator==(const SharingRecorderTakeGive&) const = default;
 };
 
+/// sharing.even-auto-share: Automatic sharing divides the surplus evenly among every ally whose
+/// store is proportionally emptier, passing on what a full ally cannot take, instead of giving it
+/// all to one.
+struct SharingEvenAutoShare {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const SharingEvenAutoShare&) const = default;
+};
+
 /// The rules of every hack in area sharing.
 struct SharingRules {
     SharingStructureGiftRateLimit structure_gift_rate_limit{};
     SharingTakeRequiresLiveCommander take_requires_live_commander{};
     SharingRecorderTakeGive recorder_take_give{};
+    SharingEvenAutoShare even_auto_share{};
     /// Compares every field.
     bool operator==(const SharingRules&) const = default;
 };

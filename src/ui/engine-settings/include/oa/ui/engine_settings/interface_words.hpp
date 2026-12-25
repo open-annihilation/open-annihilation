@@ -190,6 +190,7 @@ inline constexpr std::string_view interface_words[] = {
     "Each point of the pad is a point of the view.",
     "Economy",
     "Edge scrolling",
+    "Even Automatic Sharing",
     "Factory Prequeue",
     "Full 3D",
     "Full 3D in use: the card draws the view.",

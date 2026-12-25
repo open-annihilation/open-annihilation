@@ -1599,6 +1599,57 @@ void automatic_sharing_picks_the_last_poorer_player() {
     CHECK(sent.size() == 1 && sent[0].to == kPoorer);
 }
 
+// Under sharing.even-auto-share the surplus is divided evenly among the allies
+// whose store is a smaller part of their storage; one with little room takes
+// what it can and the others the rest.
+void automatic_sharing_divides_evenly() {
+    start_case("automatic_sharing_divides_evenly");
+    constexpr uint32_t kLocal = 7;
+    const Seat view[4] = {
+        {kLocal, OA_PLAYER_STATUS_LOCAL, 1},
+        {9, OA_PLAYER_STATUS_MIRRORED, 2},
+        {10, OA_PLAYER_STATUS_MIRRORED, 3},
+        {11, OA_PLAYER_STATUS_MIRRORED, 4}
+    };
+    SeatedMachine m(view, 0);
+    data::match_rules::MatchRules rules{};
+    rules.sharing.even_auto_share.enabled = true;
+    m.match->match_rules = &rules;
+    m.info(0).role = 0x02;
+    for (uint8_t slot = 0; slot < 4; ++slot) {
+        m.player(slot).metal_storage = 1000.0F;
+        if (slot == 0)
+            continue;
+        m.info(slot).state = OA_PLAYER_STATUS_LOCAL;
+        m.player(0).alliance[slot] = 1;
+    }
+    m.player(0).metal = 900.0F;
+    m.player(0).metal_share_threshold = 300.0F; // a third of 600 is shared
+    m.player(1).metal = 100.0F;
+    m.player(2).metal = 200.0F;
+    m.player(2).metal_storage = 230.0F; // 87% full, with room for 30
+    m.player(3).metal = 0.0F;
+    m.world->game.tick = 60;
+    net_match_after_tick(m.match.get());
+    std::vector<std::pair<uint32_t, int32_t>> gives;
+    for (const auto& record : m.sent(RecordType::resource_give)) {
+        ResourceGiveRecord give{};
+        CHECK(decode_record(record.bytes.data(), record.bytes.size(), &give) == WireError::ok);
+        gives.emplace_back(give.to_id, static_cast<int32_t>(give.amount + 0.5F));
+    }
+    CHECK((gives == std::vector<std::pair<uint32_t, int32_t>>{{11, 85}, {9, 85}, {10, 30}}));
+    // Too little for everyone goes to the emptiest alone, and nothing to an
+    // ally fuller than the sharing player.
+    m.forget_sent();
+    m.player(0).metal = 304.5F;
+    m.player(1).metal = 10.0F;
+    m.player(2).metal = 1000.0F;
+    net_match_after_tick(m.match.get());
+    const auto sent = m.sent(RecordType::resource_give);
+    CHECK(sent.size() == 1 && sent[0].to == 11);
+    m.match->match_rules = nullptr;
+}
+
 // A give is capped at the giver's store, debited (a debit the store cannot
 // cover is ignored) and credited, and goes out as 0x16 when both players
 // still take part; a defeated receiver is credited but told nothing.
@@ -5524,6 +5575,7 @@ int main() {
     seats_say_from_their_own_id();
     automatic_sharing_follows_the_thresholds();
     automatic_sharing_picks_the_last_poorer_player();
+    automatic_sharing_divides_evenly();
     give_goes_out_when_both_take_part();
     periodic_economy_goes_to_humans_still_playing();
     a_winner_answers_but_sends_no_economy();
