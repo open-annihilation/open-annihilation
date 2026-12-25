@@ -202,6 +202,26 @@ void music_panel_step(MusicSession& session, bool forward) noexcept;
 /// @param[in,out] session Music session; Game.music_volume, cd_mode and music_flags change.
 void music_panel_restore(MusicSession& session) noexcept;
 
+/// The disc's part of the music options as the options opened: UNDO and CANCEL bring it back.
+struct MusicPanelEntry {
+    uint8_t track_types[cd_track_type_bytes]{}; ///< each track's kind, by track number
+    int32_t playlist_track{};                   ///< the track selected mode plays
+};
+
+/// Notes the tracks' kinds and the playlist track as the options open.
+///
+/// @param session Music session.
+/// @return What music_panel_undo_tracks() brings back.
+[[nodiscard]] MusicPanelEntry music_panel_capture(const MusicSession& session) noexcept;
+
+/// Brings back the tracks' kinds and the playlist track the options opened with.
+///
+/// The volume, the play mode and music on or off are the caller's to bring back.
+///
+/// @param[in,out] session Music session.
+/// @param entry What music_panel_capture() noted.
+void music_panel_undo_tracks(MusicSession& session, const MusicPanelEntry& entry) noexcept;
+
 /// Records the shown track as the playlist track in selected mode.
 ///
 /// Tail of the panel's display refresh.

@@ -436,10 +436,14 @@ def drive(client, pictures):
     client.call("game.quit")
 
 
-def launch(native, game_dir, workdir, pictures):
-    """Starts the game from a fresh preferences file and walks the pages."""
+def launch(native, game_dir, workdir, walk, choices="", sound=False):
+    """Starts the game from a fresh preferences file and gives its client to walk.
+
+    choices is added to the preferences. With sound the game is not muted, and
+    plays on the dummy audio driver: the CD music runs only then.
+    """
     preferences = workdir / "options.PREFERENCES"
-    preferences.write_text(native_offline.preferences_text(), encoding="utf-8")
+    preferences.write_text(native_offline.preferences_text() + choices, encoding="utf-8")
     log_dir = workdir / "logs"
     user_folder = workdir / "user"
     log_dir.mkdir()
@@ -457,7 +461,7 @@ def launch(native, game_dir, workdir, pictures):
             "--game-dir",
             str(game_dir),
             "--skip-intro",
-            "--mute",
+            *([] if sound else ["--mute"]),
             "--mcp",
             "--resolution",
             "640x480",
@@ -494,7 +498,7 @@ def launch(native, game_dir, workdir, pictures):
             START_TIMEOUT,
         )
         client.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-        drive(client, pictures)
+        walk(client)
         code = process.wait(timeout=END_TIMEOUT)
         require(code == 0, f"the game exited {code}\n{client.tail()}")
     finally:
@@ -525,7 +529,12 @@ def main():
             shutil.rmtree(pictures)
         pictures.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix="options-pages-", dir=root) as work:
-        launch(Path(args.native), Path(args.game_dir), Path(work), pictures)
+        launch(
+            Path(args.native),
+            Path(args.game_dir),
+            Path(work),
+            lambda client: drive(client, pictures),
+        )
     print("native-options-pages: ok")
     return 0
 

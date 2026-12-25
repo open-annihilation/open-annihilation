@@ -12,10 +12,13 @@
 #include "oa/platform/dataless.hpp"
 #include "oa/ui/services/timers.hpp"
 #include "oa/ui/frontend/options.hpp"
+#include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -30,6 +33,7 @@ namespace audio = oa::audio;
 constexpr uint32_t engine_clock_rate = 30; // engine ticks per second
 constexpr std::string_view track_types_key = "CDLISTS";
 constexpr std::string_view no_disc_text = "NO DISC";
+constexpr const char* options_sound = "Options"; // each press on the options' pages
 // The ALLSOUND section the victory announcement plays.
 constexpr std::string_view victory_announcement_sound = "Victory Condition";
 constexpr uint8_t cd_mode_by_kind = static_cast<uint8_t>(audio::CdPlayMode::by_kind);
@@ -65,6 +69,8 @@ struct Runtime::MusicHost {
     bool in_match{};
     bool menu_paused{};
     bool on_panel{};
+    // The disc's tracks as the options opened, for UNDO and CANCEL.
+    std::optional<audio::MusicPanelEntry> options_entry;
     // Files macOS has moved out of the player's folders, fetched without
     // holding startup.
     oa::platform::EvictedFetch evicted;
@@ -251,6 +257,53 @@ void Runtime::apply_saved_volumes() {
     audio::music_apply_volume(music_->session);
 }
 
+void Runtime::take_music_preferences() {
+    if (!music_)
+        return;
+    auto& host = *music_;
+    auto& game = *host.game;
+    if (game.cd_mode != preferences_.cd_mode) {
+        game.cd_mode = preferences_.cd_mode;
+        audio::cd_set_play_mode(*host.mixer, game.cd_mode);
+    }
+    if (game.music_flags != preferences_.music_flags) {
+        const bool was_enabled = music_enabled(game);
+        game.music_flags = preferences_.music_flags;
+        audio::cd_set_enabled(*host.mixer, game.music_flags & audio::music_flag_enabled);
+        if (!was_enabled && music_enabled(game))
+            audio::cd_advance(*host.mixer);
+    }
+    if (game.music_volume != preferences_.music_volume) {
+        game.music_volume = preferences_.music_volume;
+        audio::music_apply_volume(host.session);
+    }
+}
+
+void Runtime::capture_music_options() {
+    if (music_)
+        music_->options_entry = audio::music_panel_capture(music_->session);
+}
+
+void Runtime::undo_music_options(
+    const oa::ui::frontend_state::initialization::OptionsEntrySnapshot& snapshot
+) {
+    oa::ui::frontend_state::initialization::restore_music_options(preferences_, snapshot);
+    if (!music_)
+        return;
+    auto& session = music_->session;
+    // The kinds and the playlist track come first: music that is on again
+    // starts by them.
+    if (music_->options_entry) {
+        audio::music_panel_undo_tracks(session, *music_->options_entry);
+        audio::cd_save_disc_cache(session.cache, *music_->mixer, session.settings);
+    }
+    // RESTORE leaves the player its own mode and, with music off before, its
+    // silence: the player takes both here even where the preferences agree.
+    audio::cd_set_play_mode(*music_->mixer, preferences_.cd_mode);
+    audio::cd_set_enabled(*music_->mixer, preferences_.music_flags & audio::music_flag_enabled);
+    take_music_preferences();
+}
+
 void Runtime::step_music() {
     if (!music_)
         return;
@@ -261,22 +314,8 @@ void Runtime::step_music() {
     if (audio::sdl_music_device_poll_complete(host.device))
         audio::cd_on_play_complete(*host.mixer, true);
 
-    // Preference changes made by the options screens (slider, UNDO, CANCEL).
-    if (game.music_volume != preferences_.music_volume) {
-        game.music_volume = preferences_.music_volume;
-        audio::music_apply_volume(session);
-    }
-    if (game.music_flags != preferences_.music_flags) {
-        const bool was_enabled = music_enabled(game);
-        game.music_flags = preferences_.music_flags;
-        audio::cd_set_enabled(*host.mixer, game.music_flags & audio::music_flag_enabled);
-        if (!was_enabled && music_enabled(game))
-            audio::cd_advance(*host.mixer);
-    }
-    if (game.cd_mode != preferences_.cd_mode) {
-        game.cd_mode = preferences_.cd_mode;
-        audio::cd_set_play_mode(*host.mixer, game.cd_mode);
-    }
+    // Preference changes made by the options screens' sliders and Settings.
+    take_music_preferences();
 
     // The music panel is the Music screen, or the MUSIC tab of the
     // preferences a match opens; leaving either resumes the music.
@@ -284,6 +323,8 @@ void Runtime::step_music() {
     if (host.on_panel && !on_panel)
         audio::music_panel_leave(session);
     host.on_panel = on_panel;
+    if (on_panel)
+        follow_music_panel();
 
     if (!host.in_match || !match_)
         return;
@@ -361,7 +402,45 @@ void refresh_music_panel(ui::frontend::Panel& panel, audio::MusicSession& sessio
     audio::music_panel_sync_playlist(session);
 }
 
+/// Tests whether a control is one of the music page's own, which click when pressed.
+///
+/// @param name control's name
+/// @return true for the page's buttons, RESTORE and UNDO; false for the options' tabs
+bool music_page_button(std::string_view name) {
+    constexpr std::array<std::string_view, 9> names{
+        "NOTRAK",
+        "TRACKMODE",
+        "TRACKTYPE",
+        "CDPLAY",
+        "CDSTOP",
+        "CDNEXT",
+        "CDPREV",
+        "RESTORE",
+        "UNDO",
+    };
+    return std::find(names.begin(), names.end(), name) != names.end();
+}
+
+/// Puts the music volume's knob where the volume is.
+///
+/// @param[in,out] panel music panel
+/// @param volume music volume
+void show_music_volume(ui::frontend::Panel& panel, uint32_t volume) {
+    if (auto* bar = ui::frontend::panel_control(panel, "MUSICVOL"))
+        ui::frontend::slider_set_value(bar->slider, static_cast<int32_t>(volume));
+}
+
 } // namespace
+
+bool Runtime::music_panel_followed(ui::frontend::Panel& panel) {
+    if (!music_)
+        return false;
+    auto& session = music_->session;
+    if (!audio::music_panel_follow(session, session.panel_track))
+        return false;
+    refresh_music_panel(panel, session);
+    return true;
+}
 
 void Runtime::music_panel_entered(
     ui::frontend::Panel& panel, const ui::frontend::OptionsContext& context
@@ -384,13 +463,31 @@ void Runtime::music_panel_entered(
 bool Runtime::music_panel_clicked(
     ui::frontend::Panel& panel, const ui::frontend::OptionsContext& context
 ) {
-    if (!music_ || panel.selected < 1 || panel.selected > panel.count)
+    if (panel.selected < 1 || panel.selected > panel.count)
+        return false;
+    const auto& control = panel.controls[static_cast<std::size_t>(panel.selected)];
+    const std::string_view name = ui::frontend::control_name(control);
+    if (!music_page_button(name))
+        return false;
+    if (context.host.play_sound != nullptr)
+        context.host.play_sound(context.host.context, options_sound);
+    if (name == "UNDO") {
+        undo_music_options(context.snapshot);
+        show_music_volume(panel, preferences_.music_volume);
+        ui::frontend::options_update_cd_controls(panel, context);
+        if (music_) {
+            audio::music_panel_enter(music_->session);
+            refresh_music_panel(panel, music_->session);
+        }
+        panel.selected = ui::frontend::kNoSelection;
+        return true;
+    }
+    // A game started without sound has no disc to change.
+    if (!music_)
         return false;
     auto& host = *music_;
     auto& session = host.session;
     auto& game = *host.game;
-    const auto& control = panel.controls[static_cast<std::size_t>(panel.selected)];
-    const std::string_view name = ui::frontend::control_name(control);
     if (name == "NOTRAK") {
         audio::music_panel_set_enabled(session, control.stage != 0);
     } else if (name == "TRACKMODE") {
@@ -408,10 +505,7 @@ bool Runtime::music_panel_clicked(
     } else if (name == "RESTORE") {
         audio::music_panel_restore(session);
         preferences_.music_volume = game.music_volume;
-        if (auto* volume = ui::frontend::panel_control(panel, "MUSICVOL"))
-            ui::frontend::slider_set_value(volume->slider, static_cast<int32_t>(game.music_volume));
-    } else {
-        return false;
+        show_music_volume(panel, game.music_volume);
     }
     preferences_.music_flags = game.music_flags;
     preferences_.cd_mode = game.cd_mode;

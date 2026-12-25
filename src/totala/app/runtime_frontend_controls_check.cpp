@@ -1630,6 +1630,39 @@ void Runtime::check_frontend_controls() {
             type_key(SDLK_N);
             expect(answered_key_ == SDLK_N, "the letter under 'Sound Test' did not press it");
         }
+        // Each press on the music page plays the options' click, once, as on
+        // the other three.
+        if (tab == "MUSIC") {
+            std::vector<std::string> heard;
+            heard_ui_sounds_ = &heard;
+
+            struct StopListening {
+                Runtime& runtime;
+
+                ~StopListening() { runtime.heard_ui_sounds_ = nullptr; }
+            } stop_listening{*this};
+
+            for (const auto name :
+                 {"NOTRAK",
+                  "NOTRAK",
+                  "TRACKMODE",
+                  "TRACKTYPE",
+                  "CDPREV",
+                  "CDSTOP",
+                  "CDPLAY",
+                  "CDNEXT",
+                  "RESTORE",
+                  "UNDO"}) {
+                heard.clear();
+                click(name);
+                expect(
+                    heard == std::vector<std::string>{"Options"},
+                    std::string(name) + " played " + std::to_string(heard.size()) +
+                        " sounds, not the options' click"
+                );
+            }
+            std::cout << "frontend controls check: each button of MUSIC clicks\n";
+        }
         shows_tab(tab, "after the " + std::string(tab) + " panel's buttons were clicked");
         // Return after a press inside the page closes just that page.
         type_key(SDLK_RETURN);

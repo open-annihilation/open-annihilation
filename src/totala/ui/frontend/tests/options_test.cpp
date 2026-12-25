@@ -26,6 +26,7 @@ struct Recorder {
     int sound_undo = 0;
     int sound_reset = 0;
     int screen_size_resets = 0;
+    int music_captures = 0;
     int stops = 0;
     int voice_tests = 0;
     uint16_t speed = 0;
@@ -47,6 +48,7 @@ OptionsContext make_context(prefs::Preferences& preferences, Recorder& recorder)
     context.host.reset_screen_size = [](void* c) {
         ++static_cast<Recorder*>(c)->screen_size_resets;
     };
+    context.host.capture_music = [](void* c) { ++static_cast<Recorder*>(c)->music_captures; };
     context.host.stop_sound = [](void* c) { ++static_cast<Recorder*>(c)->stops; };
     context.host.play_voice_test = [](void* c) { ++static_cast<Recorder*>(c)->voice_tests; };
     context.host.set_game_speed = [](void* c, uint16_t speed) {
@@ -875,6 +877,8 @@ OA_TEST(options_open_sets_up_the_lightbar_then_the_panel) {
         context.lightbar.scroll == 0
     );
     OA_CHECK(recorder.sounds.empty() && panel.dirty);
+    // The disc's tracks are noted with the options they open on.
+    OA_CHECK(recorder.music_captures == 1);
 
     calls = {};
     context.in_game = true;

@@ -23592,6 +23592,23 @@ class Runtime final : public menu::Host,
     /// match's hits and kills to the mood and pauses the music while the in-game
     /// menu holds the game.
     void step_music();
+
+    /// Gives the CD music the preferences' play mode, music on or off and volume.
+    ///
+    /// Music that is on again starts by its mode.
+    void take_music_preferences();
+
+    /// Notes the disc's track kinds and playlist track as the options open.
+    void capture_music_options();
+
+    /// Brings back every music option the options opened with, and gives them to the CD music.
+    ///
+    /// The music page's UNDO, and the options' CANCEL.
+    ///
+    /// @param snapshot preferences as the options opened
+    void undo_music_options(
+        const oa::ui::frontend_state::initialization::OptionsEntrySnapshot& snapshot
+    );
     // Console commands: CDPlay <track>, CDStop, MusicMode <kind>.
 
     /// Plays a CD track, as the console's CDPlay does.
@@ -23622,9 +23639,9 @@ class Runtime final : public menu::Host,
     /// Handles a MUSIC.GUI control click.
     ///
     /// The music panel's arms: NOTRAK, TRACKMODE, TRACKTYPE, CDPLAY, CDSTOP,
-    /// CDNEXT/CDPREV and RESTORE, each followed by the track display refresh
-    /// (refresh_music_panel). UNDO and panel buttons go through the options tab
-    /// handler, and leaving the panel (no selection) through step_music's
+    /// CDNEXT/CDPREV, RESTORE and UNDO, each with the options' click and
+    /// followed by the track display refresh (refresh_music_panel). The other
+    /// buttons go through the options tab handler, and leaving the panel (no selection) through step_music's
     /// music_panel_leave, once neither the Music screen nor the MUSIC tab of
     /// the preferences a match opens shows.
     ///
@@ -23634,6 +23651,18 @@ class Runtime final : public menu::Host,
     bool music_panel_clicked(
         oa::ui::frontend::Panel& panel, const oa::ui::frontend::OptionsContext& context
     );
+
+    /// Shows the player's own track on the music panel when the panel names another.
+    ///
+    /// Without a disc the player has none, so the panel says NO DISC again.
+    ///
+    /// @param[in,out] panel music panel
+    /// @return true when the panel changed
+    bool music_panel_followed(oa::ui::frontend::Panel& panel);
+
+    /// Follows the player's track on the music page shown, of the menus or of a match, and draws
+    /// it.
+    void follow_music_panel();
     // The match's mapping and line-of-sight rules (Game.visibility_flags): the
     // session rules in a skirmish or campaign, the host's in a multiplayer
     // game, both off for a watcher.

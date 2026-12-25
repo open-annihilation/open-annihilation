@@ -489,6 +489,7 @@ OptionsLightbarStep options_lightbar_step(OptionsLightbar& lightbar) noexcept {
 void options_capture_entry(OptionsContext& context) noexcept {
     if (context.preferences != nullptr)
         prefs::capture_options_entry(*context.preferences, context.snapshot);
+    call(context, context.host.capture_music);
     context.screen_size_restored = false;
 }
 

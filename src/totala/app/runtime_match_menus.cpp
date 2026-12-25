@@ -4575,6 +4575,22 @@ bool Runtime::match_music_panel_open() const {
     return match_preferences_open() && match_menu_session().kind == ui::OptionsPanel::music;
 }
 
+void Runtime::follow_music_panel() {
+    auto& session = match_menu_session();
+    const bool in_match = match_music_panel_open();
+    if (!in_match && (session.kind != ui::OptionsPanel::music ||
+                      session.options_bound != resources_.layout.gadgets.data()))
+        return;
+    if (!music_panel_followed(session.panel))
+        return;
+    auto& layout = in_match ? match_hud_->layout : resources_.layout;
+    panel_to_widgets(session.panel, layout, widget_gaf_frames_, widget_text_stages_);
+    if (in_match)
+        render_match_surface();
+    else
+        rebuild_surface();
+}
+
 void Runtime::forget_match_preferences() {
     auto& session = match_menu_session();
     if (session.ingame_panel != IngamePanel::preferences)
@@ -4733,9 +4749,12 @@ void Runtime::bind_options_context() {
     };
     context.host.restore_all = [](void* host) {
         auto& runtime = *static_cast<Runtime*>(host);
-        init::restore_all_options(
-            runtime.preferences_, runtime.state_, match_menu_session().options.snapshot, runtime
-        );
+        const auto& snapshot = match_menu_session().options.snapshot;
+        init::restore_all_options(runtime.preferences_, runtime.state_, snapshot, runtime);
+        runtime.undo_music_options(snapshot);
+    };
+    context.host.capture_music = [](void* host) {
+        static_cast<Runtime*>(host)->capture_music_options();
     };
     context.host.restore_sound = [](void* host) {
         auto& runtime = *static_cast<Runtime*>(host);

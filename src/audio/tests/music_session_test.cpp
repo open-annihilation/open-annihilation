@@ -251,6 +251,47 @@ void selected_mode_panel() {
     require(record.track_types[4] == 0, "edited kind saved");
 }
 
+// UNDO and CANCEL: every track has the kind it had, the first and the last
+// too, and the playlist has its track again; the shown track is the page's.
+void options_undo_brings_the_tracks_back() {
+    Rig rig(static_cast<uint8_t>(CdPlayMode::by_kind));
+    music_session_start(rig.session);
+    for (int32_t track = 0; track < static_cast<int32_t>(cd_track_type_bytes); ++track)
+        cd_set_track_type(*rig.mixer, track, static_cast<uint8_t>(track % 5));
+    cd_select_playlist_track(*rig.mixer, 3);
+    const auto entry = music_panel_capture(rig.session);
+
+    for (const int32_t track : {1, 2, 9, 16, 99}) {
+        rig.session.panel_track = track;
+        music_panel_set_track_type(rig.session, static_cast<uint8_t>((track + 2) % 5));
+    }
+    cd_select_playlist_track(*rig.mixer, 7);
+    music_panel_undo_tracks(rig.session, entry);
+    for (int32_t track = 0; track < static_cast<int32_t>(cd_track_type_bytes); ++track)
+        require(
+            cd_track_type(*rig.mixer, track) == track % 5,
+            ("track " + std::to_string(track) + " has its kind back").c_str()
+        );
+    require(cd_playlist_track(*rig.mixer) == 3, "the playlist track is back");
+}
+
+// Without a disc the player has no track: the page shows the playlist's first
+// for a moment as the mode comes to Repeat, and then none again.
+void panel_follows_an_empty_player() {
+    Rig rig(static_cast<uint8_t>(CdPlayMode::random));
+    rig.music.tracks = 0;
+    music_session_start(rig.session);
+    music_panel_enter(rig.session);
+    music_panel_set_mode(rig.session, 2, 0);
+    require(
+        music_panel_follow(rig.session, rig.session.panel_track) && rig.session.panel_track == 0,
+        "without a disc the page shows no track"
+    );
+    require(
+        !music_panel_follow(rig.session, rig.session.panel_track), "the page follows only a change"
+    );
+}
+
 void disc_scan() {
     const auto root = oa::test::make_scratch_directory("oa-music-disc-test");
     std::filesystem::create_directories(root / "Music");
@@ -337,6 +378,8 @@ int main(int argc, char** argv) {
     activity_is_local();
     sequential_and_controls();
     selected_mode_panel();
+    options_undo_brings_the_tracks_back();
+    panel_follows_an_empty_player();
     disc_scan();
     numbered_disc_scan();
     folder_disc_scan();

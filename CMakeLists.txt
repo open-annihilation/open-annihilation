@@ -6362,6 +6362,16 @@ endforeach()
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks"
           --pictures "${CMAKE_CURRENT_BINARY_DIR}/native-checks/options-pages")
         set_tests_properties(native-options-pages PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # Undo Changes puts back each setting of every Options page, from the
+        # menus and in a skirmish; the Music page with and without music files
+        # and with CD Music on and off, and without them it says NO DISC in
+        # every mode.
+        add_test(NAME native-options-undo COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_options_undo.py"
+          --native $<TARGET_FILE:oa-game> --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-options-undo PROPERTIES TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT}
+          PROCESSORS 4)
         # A host and a joiner, each a program of its own on the dummy drivers,
         # reach one TCP/IP room. By the keyboard alone the joiner gets ready,
         # picks a side and a colour, and the host starts. Each run writes its

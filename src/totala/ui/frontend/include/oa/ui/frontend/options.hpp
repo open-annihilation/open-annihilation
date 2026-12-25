@@ -283,6 +283,8 @@ struct OptionsHost {
     void (*restore_all)(void* context) = nullptr;   // entry snapshot, every group
     void (*restore_sound)(void* context) = nullptr; // sound UNDO arm
     void (*reset_sound)(void* context) = nullptr;   // sound RESTORE arm
+    // The options opened: notes the disc's tracks beside the entry snapshot.
+    void (*capture_music)(void* context) = nullptr;
     // Visual RESTORE arm, after the display stores were set to 640x480:
     // puts the host's own default Screen Size in them instead.
     void (*reset_screen_size)(void* context) = nullptr;

@@ -3,6 +3,8 @@
 
 #include "oa/audio/music_session.hpp"
 
+#include <cstddef>
+
 namespace oa::audio {
 namespace {
 
@@ -175,6 +177,20 @@ void music_panel_restore(MusicSession& session) noexcept {
         cd_advance(*session.mixer);
     }
     music_apply_volume(session);
+}
+
+MusicPanelEntry music_panel_capture(const MusicSession& session) noexcept {
+    MusicPanelEntry entry;
+    for (std::size_t track = 0; track < cd_track_type_bytes; ++track)
+        entry.track_types[track] = cd_track_type(*session.mixer, static_cast<int32_t>(track));
+    entry.playlist_track = cd_playlist_track(*session.mixer);
+    return entry;
+}
+
+void music_panel_undo_tracks(MusicSession& session, const MusicPanelEntry& entry) noexcept {
+    for (std::size_t track = 0; track < cd_track_type_bytes; ++track)
+        cd_set_track_type(*session.mixer, static_cast<int32_t>(track), entry.track_types[track]);
+    cd_select_playlist_track(*session.mixer, entry.playlist_track);
 }
 
 void music_panel_sync_playlist(MusicSession& session) noexcept {
