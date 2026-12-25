@@ -1921,14 +1921,22 @@ void check_report_wire() {
     );
     memset(settings + at, 'G', 36);
     at += 36;
-    at += snprintf(
-        settings + at,
-        sizeof settings - static_cast<size_t>(at),
-        "><I:mapping=1><I:maxunits=250><S:mission="
-    );
+    at += snprintf(settings + at, sizeof settings - static_cast<size_t>(at), "><S:mission=");
     memset(settings + at, 'M', 127);
     memcpy(settings + at + 127, ">]}", 4);
     check_sent(settings, "a mission cuts at 127 bytes and a game id at 36");
+
+    g_rover->send_game_settings(0x709, "game", 0, "", 2, 2, 1000, 1000, 2, 1, 2, 250, 1, 1, 0);
+    check_sent(
+        "{[GameManager<U:area_id=709><S:command=game_settings><S:game_id=game><I:mapping=2>]}",
+        "a change of mapping leaves the usual unit limit out"
+    );
+
+    g_rover->send_game_settings(0x709, "game", 0, "", 2, 2, 1000, 1000, 2, 1, 1, 20, 1, 1, 0);
+    check_sent(
+        "{[GameManager<U:area_id=709><S:command=game_settings><S:game_id=game><I:maxunits=20>]}",
+        "a change of unit limit leaves the usual mapping out"
+    );
 
     g_rover->send_left_game(0x709, game_id);
     fill_between(

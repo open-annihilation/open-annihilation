@@ -63,6 +63,7 @@ constexpr const char* kHostedType = "Galactic War";
 constexpr int32_t kPlayersInBattle = 2;
 // What the replays' launch names, as the records and screens show it.
 constexpr const char* kLaunchMission = "Coast To Coast";
+constexpr const char* kRoomMission = "Canal Crossing";
 constexpr const char* kAreaField = "<U:area_id=709>";
 constexpr const char* kLaunchLabel = "Boneyards";
 // Longest a stage may run, in frames: two minutes at the game's full rate.
@@ -335,24 +336,28 @@ void check_records(const LaunchCheck& check) {
             ) == 1,
             "one host_game for the hosted battle"
         );
-        expect(
-            count_records(
-                records,
-                "game_settings",
-                {area, game, std::string("<S:mission=") + kLaunchMission + ">"}
-            ) == 1,
-            "the battle's game_settings, once"
-        );
-        // The replay's launch locks the options and leaves watching as the
-        // battle room opened it, disallowed, which game_settings leaves out.
-        expect(
-            count_records(records, "game_settings", {"<I:lockOptions=1>"}) == 1,
-            "game_settings says the options are locked, as the launch locked them"
-        );
-        expect(
-            count_records(records, "game_settings", {"<I:watching="}) == 0,
-            "game_settings says watching is disallowed, as the launch left it"
-        );
+        expect(count_records(records, "game_settings") == 1, "one game_settings from the host");
+        if (check.relayed) {
+            expect(
+                count_records(
+                    records,
+                    "game_settings",
+                    {area, game, "<S:mission=Coast To Coast>", "<I:lockOptions=1>", "<I:mapping=2>"}
+                ) == 1 &&
+                    count_records(records, "game_settings", {"<I:maxunits="}) == 0 &&
+                    count_records(records, "game_settings", {"<I:watching="}) == 0,
+                "the locked launch omits the usual unit limit and watching rule"
+            );
+        } else {
+            const std::string settings = "{[GameManager<U:area_id=709><S:command=game_settings>" +
+                                         game +
+                                         "<I:mapping=2><I:maxunits=20>"
+                                         "<S:mission=Canal Crossing><I:playerlimit=4>]}";
+            expect(
+                count_records(records, "game_settings", {settings}) == 1,
+                "the unlocked room reports its map, mapping, unit limit and player limit"
+            );
+        }
         expect(
             count_records(
                 records, "player_info", {area, game, "<S:name=oa_host>", "<S:allegiance=Arm>"}
@@ -360,13 +365,12 @@ void check_records(const LaunchCheck& check) {
                 count_records(
                     records,
                     "player_info",
-                    {area, game, "<S:name=oa_joiner>", "<S:allegiance=Core>"}
+                    {area,
+                     game,
+                     "<S:name=oa_joiner>",
+                     check.relayed ? "<S:allegiance=Core>" : "<S:allegiance=Arm>"}
                 ) == 1,
             "a player_info for each player, with its side"
-        );
-        expect(
-            count_records(records, "game_settings", {"<I:mapping=2>", "<I:maxunits=250>"}) == 1,
-            "the map and unit limit from the battle room"
         );
         expect(check.sampled_scores, "the host sampled the running battle");
         expect(
@@ -720,9 +724,10 @@ void tick_battle_room(ScreenContext* ctx) {
         const mp::PlayerSetupInfo& me = mp::local_info(lobby);
         const bool host = g_check.role == LaunchCheckRole::host;
         expect(((me.role & mp::kRoleHost) != 0) == host, "the side hosts only as the host");
-        expect(me.side == (host ? 0 : 1), "the launch's allegiance is the side");
+        g_check.relayed = oa::netgame::sock::overlay_route() != nullptr;
+        expect(me.side == (host || !g_check.relayed ? 0 : 1), "the side matches the launch");
         expect(mp::lobby_launch_active(lobby), "the Boneyards launched the game");
-        expect(mp::lobby_options_locked(lobby), "the launch locks the options");
+        expect(mp::lobby_options_locked(lobby) == g_check.relayed, "the launch option lock");
         expect(
             mp::panel_text(mp::multiplayer_panel(), "PREVMENU") == kLaunchLabel,
             "PREVMENU reads the launcher's label"
@@ -731,12 +736,17 @@ void tick_battle_room(ScreenContext* ctx) {
         expect(
             label != nullptr && std::strcmp(label, kLaunchLabel) == 0, "the online launch is active"
         );
-        if (host)
-            expect(
-                std::string(me.map_name, ::strnlen(me.map_name, sizeof me.map_name)) ==
-                    kLaunchMission,
-                "the host plays the launch's map"
+        if (host) {
+            const std::string map(me.map_name, ::strnlen(me.map_name, sizeof me.map_name));
+            const bool mapped = (me.options & mp::option::unmapped) == 0;
+            report(
+                map + (mapped ? " mapped, " : " unmapped, ") + std::to_string(me.max_units) +
+                " units"
             );
+            expect(map == (g_check.relayed ? kLaunchMission : kRoomMission), "the room's map");
+            expect(mapped, "the host starts with the map revealed");
+            expect(me.max_units == (g_check.relayed ? 250 : 20), "the room's unit limit");
+        }
     }
     if (mp::lobby_player_count(*lobby.game) < kPlayersInBattle)
         return;
@@ -760,7 +770,6 @@ void tick_start(ScreenContext* ctx) {
     if (ctx->screen == kMatchScreen && ctx->world != nullptr) {
         g_check.battle_frames = 0;
         g_check.battle_start_ms = SDL_GetTicks();
-        g_check.relayed = oa::netgame::sock::overlay_route() != nullptr;
         enter(Stage::battle);
         return;
     }

@@ -16,7 +16,8 @@ battle's game id, its planet and its sector. Both copies
 use a DirectPlay port the check picks (--dplay-port), so other checks can run
 beside it.
 
---overlay rewrites copies of the two replays so launch_game names a relay on
+The direct battle opens an unlocked room with no mapping field and an unsigned
+unit limit. --overlay keeps the locked options and names a relay on
 127.0.0.1 and an overlay address. The relay is --relay. The originals are
 not changed. The check then also requires each side to report no direct
 packet, and the relay to have forwarded a data frame from each overlay.
@@ -90,7 +91,7 @@ def side_command(args, role):
     if args.mod_dir:
         command += ["--mod-dir", args.mod_dir]
     command += [
-        "--mute",
+        "--skip-intro", "--mute",
         "--dplay-port", str(args.dplay_port),
         "--frames", FRAME_LIMIT,
         "--boneyards-replay", os.path.join(args.replays, "bypacific_launch_%s.replay" % role),
@@ -157,11 +158,18 @@ def battle_facts(path):
 
 
 def rewrite_replay(source, destination, overlay_ip, address, key, key_id, port):
-    """Writes one replay whose launch_game names the overlay. Other lines stay."""
+    """Sets the launch options for the direct battle or adds the relay route."""
     with open(source, "r", encoding="utf-8", newline="") as handle:
         text = handle.read()
-    fields = overlay_check.overlay_fields(port, overlay_ip, key, key_id)
-    text = overlay_check.rewrite_launch(text, address, fields)
+    if port is not None:
+        fields = overlay_check.overlay_fields(port, overlay_ip, key, key_id)
+        text = overlay_check.rewrite_launch(text, address, fields)
+    else:
+        # Keep the local addresses, session and creator. Let the room pick its first map.
+        start = text.index("<I:lockOptions=", text.index("command=launch_game"))
+        end = text.index("]}", start)
+        text = (text[:start] + "<I:game_type=1><I:lockOptions=0><U:maxunits=fa>"
+                "<I:playerlimit=4><I:result=0><I:type=1>" + text[end:])
     for line in text.splitlines():
         if "command=launch_game" not in line:
             continue
@@ -206,18 +214,16 @@ def main():
             if relay.port is None or relay.port <= 0:
                 print("the relay has no port", flush=True)
                 return 1
-            copies = os.path.join(args.work, "replays")
+        copies = os.path.join(args.work, "replays")
+        for role, address, key, key_id in (
+            ("host", HOST_OVERLAY, HOST_KEY, "1"), ("join", JOIN_OVERLAY, JOIN_KEY, "2")
+        ):
+            name = "bypacific_launch_%s.replay" % role
             rewrite_replay(
-                os.path.join(args.replays, "bypacific_launch_host.replay"),
-                os.path.join(copies, "bypacific_launch_host.replay"),
-                HOST_OVERLAY, HOST_OVERLAY, HOST_KEY, "1", relay.port,
+                os.path.join(args.replays, name), os.path.join(copies, name),
+                address, HOST_OVERLAY, key, key_id, relay.port if relay else None,
             )
-            rewrite_replay(
-                os.path.join(args.replays, "bypacific_launch_join.replay"),
-                os.path.join(copies, "bypacific_launch_join.replay"),
-                JOIN_OVERLAY, HOST_OVERLAY, JOIN_KEY, "2", relay.port,
-            )
-            args.replays = copies
+        args.replays = copies
 
         deadline = time.monotonic() + args.timeout
         # Both start at once: a joiner the Boneyards launches waits on the game

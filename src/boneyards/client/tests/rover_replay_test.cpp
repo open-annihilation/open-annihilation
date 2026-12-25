@@ -1226,9 +1226,9 @@ void test_launch() {
     g_launch_areas.clear();
     ServiceEvents events{};
     events.launch = [](void*, const LaunchReport* launch) {
-        // The host reply names neither rule. Leave both to the new room.
+        // A host reply without mapping or sight starts Mapped with True sight.
         if (launch && launch->creator)
-            CHECK(launch->mapping == 0 && launch->los == 0);
+            CHECK(launch->mapping == 2 && launch->los == 1);
         g_launch_areas.push_back(launch != nullptr ? launch->area_id : 0);
         g_launch_events.push_back(
             std::string("launch ") + launch->game_id + "," + launch->session + "," +

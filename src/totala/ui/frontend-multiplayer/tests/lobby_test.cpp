@@ -7422,6 +7422,16 @@ void test_launch_screens(const oa::AssetStore& assets) {
 void test_launch_battleroom(const oa::ui::gui_layout::Layout& lounge) {
     reset_launch();
     active_launch = true;
+    const auto link = launch_link();
+    launch_block.max_units = -1;
+    {
+        Fixture f(lounge, &link);
+        expect(
+            mp::local_info(f.lobby).max_units == 20 &&
+                mp::panel_text(f.panel, "MAXUNITSTEXT") == "20",
+            "a launch with the wrong type of unit limit starts at the foot of the slider"
+        );
+    }
     launch_block.max_units = 200;
     launch_block.lock_options = 1;
     launch_block.death_option = 3;
@@ -7437,7 +7447,6 @@ void test_launch_battleroom(const oa::ui::gui_layout::Layout& lounge) {
     launch_block.tournament = 1;
     std::snprintf(launch_block.mission, sizeof launch_block.mission, "%s", "Acid Pools");
     std::snprintf(launch_block.provider_label, sizeof launch_block.provider_label, "%s", "Ladder");
-    const auto link = launch_link();
     {
         Fixture f(lounge, &link);
         const auto& info = mp::local_info(f.lobby);

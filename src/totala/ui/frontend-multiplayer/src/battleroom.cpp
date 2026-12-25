@@ -3256,7 +3256,11 @@ void lobby_enter_battleroom(Lobby& lobby, Panel& panel) noexcept {
     }
     lobby_bind_slider(lobby, panel, "METAL", kResourceSliderMaximum, metal, lobby_on_metal);
     const auto units = static_cast<int32_t>(lobby_max_units(game)) - kMaxUnitsFloor;
-    lobby_bind_slider(lobby, panel, "MAXUNITS", units, units, lobby_on_max_units);
+    // The slider keeps its full range but starts at a signed 16-bit value.
+    // A launch limit of -1 therefore places the knob at the 20-unit minimum.
+    lobby_bind_slider(
+        lobby, panel, "MAXUNITS", units, static_cast<int16_t>(units), lobby_on_max_units
+    );
     if (!host || lobby_options_locked(lobby))
         for (const char* name : {"MAXUNITS", "ENERGY", "METAL", "CHEATING"})
             panel_set_grayed(panel, name, true);

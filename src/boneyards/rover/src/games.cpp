@@ -87,8 +87,7 @@ constexpr char kKeyScore[] = "score";
 constexpr char kKeyVictory[] = "victory";
 
 // The game options with the value game_settings leaves out and launch_game
-// assumes when a field is absent. A launch leaves sight and mapping to
-// the host room when the service does not name them.
+// assumes when a field is absent. Mapping and the unit limit differ between them.
 struct GameOptionDefaults {
     int32_t lock_options;
     int32_t playerlimit;
@@ -105,7 +104,7 @@ struct GameOptionDefaults {
 };
 
 constexpr GameOptionDefaults kSettingsOmitted = {0, 2, 2, 1000, 1000, 2, 1, 1, 250, 1, 1, 0};
-constexpr GameOptionDefaults kLaunchDefaults = {0, 2, 2, 1000, 1000, 2, 0, 0, 0, 1, 1, 0};
+constexpr GameOptionDefaults kLaunchDefaults = {0, 2, 2, 1000, 1000, 2, 1, 2, 0, 1, 1, 0};
 
 // A launch_game result of 0 starts the game; the debriefing then comes twice.
 constexpr int32_t kLaunchOk = 0;
@@ -829,10 +828,8 @@ bool ROVER_CALL rover_send_game_settings(
         set_option(*entry, kRoverKeyMetal, metal, omitted.metal);
         set_option(*entry, kKeyLocation, location, omitted.location);
         set_option(*entry, kKeyLineOfSight, los, omitted.los);
-        // A launch can leave these to the host. Report what the room chose
-        // even when it chose the usual values.
-        rover_entry_set_int(*entry, kKeyMapping, mapping);
-        rover_entry_set_int(*entry, kKeyMaxUnits, maxunits);
+        set_option(*entry, kKeyMapping, mapping, omitted.mapping);
+        set_option(*entry, kKeyMaxUnits, maxunits, omitted.maxunits);
         set_option(*entry, kKeyWatching, watching, omitted.watching);
         set_option(*entry, kKeyCheats, cheats, omitted.cheats);
         set_option(*entry, kKeyTournament, tournament, omitted.tournament);
