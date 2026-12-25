@@ -79,6 +79,12 @@ struct WireRules {
     /// A .take waits this many ticks for the other players' claims, and the
     /// earliest claim takes the units; 0 takes them at once.
     uint16_t take_settle_ticks{};
+    /// Recorder peers agree on a game key and encrypt their packets of a
+    /// running match to each player who has it.
+    bool packet_encryption{};
+    /// The host also sends the copy of the game key that the holder of the key
+    /// built into every recorder can open.
+    bool send_game_key_copy{};
     bool keep_remote_colour{}; ///< an in-game setup block never changes a remote player's colour
     bool clear_session_password{}; ///< the host publishes its session with an empty password
     bool host_stays_watching{};    ///< a defeated host watches on instead of being asked to leave

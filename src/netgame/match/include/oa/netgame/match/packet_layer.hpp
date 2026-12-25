@@ -10,6 +10,7 @@
 // time, with transport system messages passed through raw.
 
 #include "oa/core/game_state.h"
+#include "oa/netgame/match/packet_cipher.hpp"
 #include "oa/netgame/condenser.hpp"
 #include "oa/netgame/dplay.hpp"
 #include "oa/netgame/frame.hpp"
@@ -53,8 +54,14 @@ struct PacketLayer {
     uint32_t queued_size{};
     uint8_t queued_frame[max_receive_frame_bytes]{};
     uint8_t
-        rx[condenser_header_bytes +
-           condenser_decoded_bytes]{}; // a stored datagram of the largest body
+        rx[condenser_header_bytes + condenser_decoded_bytes +
+           cipher_trailer_bytes]{}; // a stored datagram of the largest body, encrypted
+    // Encrypted packets (network.packet-encryption). While the cipher is on,
+    // `transport` is the layer's own, which encrypts and decrypts, and
+    // `plain_transport` the session's under it.
+    PacketCipher cipher{};
+    NetTransport plain_transport{};
+    uint8_t cipher_tx[condenser_header_bytes + condenser_decoded_bytes + cipher_trailer_bytes]{};
 };
 
 static_assert(
@@ -94,6 +101,27 @@ bool packet_layer_set_rate(PacketLayer* layer, int32_t sends_per_second) noexcep
 /// @param[in,out] layer Queue to start.
 /// @param transport Transport the channels send through and the receiver reads.
 void packet_layer_start(PacketLayer* layer, const NetTransport& transport) noexcept;
+
+/// Turns encrypted packets on for the session the layer was started over: the
+/// key exchange goes out with the next flushes, and its records are read here
+/// and not handed out.
+///
+/// @param[in,out] layer Started queue.
+/// @param hosting This machine made the session.
+/// @param own_id Its player id.
+/// @param send_key_copy The host also sends the copy of the game key (cipher_start).
+/// @param seed Fresh random bytes.
+void packet_layer_start_cipher(
+    PacketLayer* layer, bool hosting, uint32_t own_id, bool send_key_copy, const CipherSeed& seed
+) noexcept;
+
+/// Says whether the match runs, from when on packets are encrypted: one to a
+/// player who has the game key, and one to everyone while every other machine
+/// has it. The rest go plain.
+///
+/// @param[in,out] layer The queue.
+/// @param running The match runs.
+void packet_layer_set_encrypting(PacketLayer* layer, bool running) noexcept;
 
 /// Queues one record on its destination's channel and counts it as sent.
 ///

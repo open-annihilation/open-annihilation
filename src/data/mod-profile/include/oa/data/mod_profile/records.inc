@@ -86,6 +86,17 @@ struct NetworkCommanderStartState {
     bool operator==(const NetworkCommanderStartState&) const = default;
 };
 
+/// network.packet-encryption: Recorder peers exchange keys in 0xf7 records; once the match runs,
+/// packets to a player who has the game key are encrypted, and the rest go plain. The host can also
+/// send the copy of the game key that is locked to the public key built into the original recorder.
+struct NetworkPacketEncryption {
+    bool enabled{}; ///< the profile turns the hack on
+    /// send-key-copy; 3.1c: false
+    bool send_key_copy{false};
+    /// Compares every field.
+    bool operator==(const NetworkPacketEncryption&) const = default;
+};
+
 /// network.preserve-remote-player-colour: While a game runs, a remote player's colour and position
 /// slot is saved before and restored after a player-info packet.
 struct NetworkPreserveRemotePlayerColour {
@@ -129,6 +140,7 @@ struct NetworkRules {
     NetworkLagGuard lag_guard{};
     NetworkCommanderStartSync commander_start_sync{};
     NetworkCommanderStartState commander_start_state{};
+    NetworkPacketEncryption packet_encryption{};
     NetworkPreserveRemotePlayerColour preserve_remote_player_colour{};
     NetworkSessionDescClear session_desc_clear{};
     NetworkHostStaysAsWatcher host_stays_as_watcher{};

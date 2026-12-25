@@ -635,6 +635,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Host Stays as Watcher](standard-hacks/network.host-stays-as-watcher.md) | `network.host-stays-as-watcher` | A defeated host stays in the game as a watcher, so the session goes on. | sim | implemented |
 | [Keep Remote Player Colours](standard-hacks/network.preserve-remote-player-colour.md) | `network.preserve-remote-player-colour` | A remote player's colour and position slot survive player updates during a game. | sim | implemented |
 | [Lag Guard](standard-hacks/network.lag-guard.md) | `network.lag-guard` | While no remote player is heard from, the simulation slows to one step an interval and pausing is blocked. | sim | implemented |
+| [Packet Encryption](standard-hacks/network.packet-encryption.md) | `network.packet-encryption` | Players' packets are encrypted once the game runs, for each player who can read them. | sim | implemented |
 | [Recorder Session Commands](standard-hacks/network.recorder-session-commands.md) | `network.recorder-session-commands` | Adds opt-in recorder chat commands for pausing, starting, watching and choosing random maps. | sim | implemented |
 | [Version Check](standard-hacks/network.vercheck.md) | `network.vercheck` | Clients challenge each other to compare their game data and report any mismatch. | sim | implemented |
 | [Vote to Remove Players](standard-hacks/network.vote-reject.md) | `network.vote-reject` | Removing a timed-out or unwanted player becomes a vote of the players. | sim | implemented |

@@ -3659,6 +3659,7 @@ void net_match_enter_game(NetMatch* m) noexcept {
     game.load_flags = static_cast<uint16_t>(game.load_flags | load_flag_loader_done);
     m->phase = NetPhase::in_game;
     m->timeout_baseline = now_time(m);
+    packet_layer_set_encrypting(m->connection->packets, true);
 }
 
 uint32_t net_match_pump(NetMatch* m) noexcept {

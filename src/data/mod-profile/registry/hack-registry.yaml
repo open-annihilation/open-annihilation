@@ -1469,6 +1469,16 @@ entries:
     ownership: all-machines
     scope: sim
     params: {}
+  network.packet-encryption:
+    kind: hack
+    title: Packet Encryption
+    implemented: true
+    area: network
+    summary: "Recorder peers exchange keys in 0xf7 records; once the match runs, packets to a player who has the game key are encrypted, and the rest go plain. The host can also send the copy of the game key that is locked to the public key built into the original recorder."
+    ownership: all-machines
+    scope: sim
+    params:
+      send-key-copy: {type: bool, baseline: false, default: false, adjustable: fixed, scope: sim}
   network.preserve-remote-player-colour:
     kind: hack
     title: Keep Remote Player Colours

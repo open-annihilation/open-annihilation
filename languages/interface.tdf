@@ -9922,6 +9922,14 @@
 	it=P;
 	}
 
+[Packet Encryption]
+	{
+	de=Paketverschlüsselung;
+	fr=Chiffrement des paquets;
+	es=Cifrado de paquetes;
+	it=Cifratura dei pacchetti;
+	}
+
 [PATROL]
 	{
 	de=PATROUILLIEREN;

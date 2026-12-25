@@ -82,6 +82,10 @@ ng::WireRules wire_rules_of(const mp::ModProfile* profile) noexcept {
         profile->rules.sharing.recorder_take_give.available &&
         rules.private_channel == ng::PrivateChannel::sub_id_dispatch)
         rules.take_settle_ticks = seconds_of(profile->rules.sharing.take_election.settle_ticks);
+    // The exchange travels as recorder records.
+    rules.packet_encryption =
+        network.packet_encryption.enabled && profile->recorder.ta_demo_recorder.enabled;
+    rules.send_game_key_copy = rules.packet_encryption && network.packet_encryption.send_key_copy;
     rules.keep_remote_colour = network.preserve_remote_player_colour.enabled;
     rules.clear_session_password = network.session_desc_clear.enabled;
     rules.host_stays_watching = network.host_stays_as_watcher.enabled;

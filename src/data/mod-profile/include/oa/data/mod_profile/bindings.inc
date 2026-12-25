@@ -189,6 +189,8 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.hack("network.commander-start-sync", profile.network.commander_start_sync.enabled);
     visitor.parameter("network.commander-start-sync", "tick", profile.network.commander_start_sync.tick);
     visitor.hack("network.commander-start-state", profile.network.commander_start_state.enabled);
+    visitor.hack("network.packet-encryption", profile.network.packet_encryption.enabled);
+    visitor.parameter("network.packet-encryption", "send-key-copy", profile.network.packet_encryption.send_key_copy);
     visitor.hack("network.preserve-remote-player-colour", profile.network.preserve_remote_player_colour.enabled);
     visitor.hack("network.session-desc-clear", profile.network.session_desc_clear.enabled);
     visitor.hack("network.host-stays-as-watcher", profile.network.host_stays_as_watcher.enabled);

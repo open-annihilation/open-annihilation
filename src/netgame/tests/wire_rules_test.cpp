@@ -162,7 +162,14 @@ void recorder_record_lengths() {
     CHECK(recorder_record_length(warp_done, 1, &length) == WireError::truncated);
     const uint8_t game[] = {0x2c};
     CHECK(recorder_record_length(game, 1, &length) == WireError::invalid_type);
-    CHECK(is_recorder_record_type(0xf6) && !is_recorder_record_type(0xf7));
+    // A key exchange message is stepped over by the length after its type.
+    const uint8_t hello[] = {0xf7, 0x30, 0x00, 0x01};
+    CHECK(recorder_record_length(hello, sizeof hello, &length) == WireError::ok && length == 0x30);
+    CHECK(recorder_record_length(hello, 2, &length) == WireError::truncated);
+    const uint8_t empty[] = {0xf7, 0x03, 0x00, 0x01};
+    CHECK(recorder_record_length(empty, sizeof empty, &length) == WireError::zero_length_record);
+    CHECK(is_recorder_record_type(0xf6) && is_recorder_record_type(0xf7));
+    CHECK(!is_recorder_record_type(0xf8));
 }
 
 // A commander state, every field at its place in the 65 bytes, and the

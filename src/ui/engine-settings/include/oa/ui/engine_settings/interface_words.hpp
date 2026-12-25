@@ -511,6 +511,7 @@ inline constexpr std::string_view interface_words[] = {
     "Out to 1/4 of normal size, or the whole map. Graphics' Zoomed out units says how units look.",
     "Out to 1/8 of normal size, or the whole map. Graphics' Zoomed out units says how units look.",
     "Out until the whole map fits the view. Graphics' Zoomed out units says how units look.",
+    "Packet Encryption",
     "PATROLLING BUILDERS",
     "Pan drags move the 3D view the other way.",
     "Past After zoom, each unit is a dot of its owner's colour, framed while selected.",
