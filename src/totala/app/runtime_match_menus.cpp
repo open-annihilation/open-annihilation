@@ -75,6 +75,8 @@ enum class IngamePanel : uint8_t {
 
 // The preferences a match opens: PREFS.GUI, and each tab's sub-panel merged
 // into it.
+// The grey of a saved game's picture before any game is chosen, in the palette.
+constexpr std::size_t kNoRadarPictureColour = 85;
 constexpr const char* kPreferencesLayout = "PREFS.GUI";
 
 /// Returns the question a profile asks before the player leaves the game.
@@ -144,8 +146,8 @@ constexpr const char* kRestartLayout = "RESTART.GUI";
 constexpr const char* kRestartBackdrop = "bitmaps/drestart.pcx";
 constexpr const char* kGameSettingsLayout = "GAMEOPTIONS.GUI";
 constexpr const char* kGameSettingsBackdrop = "bitmaps/gamesettings.pcx";
-// The Game Settings sheet centres every row it adds in its column (record attributes 2).
-constexpr int32_t kSettingsRowAttributes = 2;
+// Every row the Game Settings sheet adds starts at its column's left edge (record attributes 1).
+constexpr int32_t kSettingsRowAttributes = 1;
 constexpr int16_t kSettingsRowHeight = 0xF;
 constexpr uint16_t kSettingsRowColor = 0xF;
 
@@ -927,97 +929,14 @@ int load_overlay_event(ScreenContext* ctx, void*) {
                : 0;
 }
 
-/// Draws the save dialog's name in the dialog's font.
-///
-/// While the game's text is UTF-8 the name may hold characters the font
-/// lacks, such as hanzi, and the modern fonts draw those in hattfont12's
-/// letter colour up to the field's right edge. Otherwise the font draws the
-/// name's bytes alone. The input method's composition at the name's end is
-/// drawn as the chat lines draw theirs: wholly in the modern fonts, in that
-/// colour, and underlined (renderer::draw_fnt_composition).
-///
-/// @param[in,out] ctx screen being drawn; its surface takes the name
-/// @param overlay the bound dialog and its font
-/// @param text the name, game text
-/// @param x the pen column, in screen pixels
-/// @param y the pen row, in screen pixels
-/// @param right the field's last column, in screen pixels
-void load_overlay_text(
-    ScreenContext* ctx,
-    const LoadGameOverlay& overlay,
-    std::string_view text,
-    int32_t x,
-    int32_t y,
-    int32_t right
-) {
-    auto* surface = ctx->surface;
-    if (surface == nullptr || !overlay.font || text.empty())
-        return;
-    const auto width = surface->width;
-    const auto height = surface->height;
-    // The font's indices are shown in the palette the dialog is drawn in.
-    const auto& palette = static_cast<const Runtime*>(ctx->host)->screen_palette();
-    const renderer::TextClip clip{0, 0, right, static_cast<int32_t>(height) - 1};
-    // The composition follows the typed name, drawn apart from it.
-    std::string_view composition;
-    if (!overlay.composition.empty() && text.ends_with(overlay.composition)) {
-        composition = overlay.composition;
-        text.remove_suffix(composition.size());
-    }
-    const auto compose = [&](int32_t pen) {
-        if (!composition.empty())
-            std::ignore = renderer::draw_fnt_composition(
-                *surface,
-                *overlay.font,
-                composition,
-                pen,
-                y,
-                oa::present::gui_font_color,
-                palette,
-                clip
-            );
-    };
-    if (oa::present::game_text_settings().utf8 && renderer::needs_text_runs(text, false)) {
-        compose(
-            renderer::draw_fnt_game_text(
-                *surface,
-                *overlay.font,
-                text,
-                x,
-                y,
-                oa::present::gui_font_color,
-                palette,
-                clip,
-                false
-            )
-        );
-        return;
-    }
-    std::vector<uint8_t> pixels(static_cast<std::size_t>(width) * height);
-    std::vector<uint8_t> coverage(pixels.size());
-    const oa::formats::fnt::IndexedSurface target{width, height, width, pixels, coverage};
-    const int32_t pen = oa::formats::fnt::raster_text(target, *overlay.font, text, x, y);
-    for (std::size_t offset = 0; offset < pixels.size(); ++offset) {
-        if (coverage[offset] == 0)
-            continue;
-        const auto index = static_cast<std::size_t>(pixels[offset]) * oa::palette_entry_bytes;
-        const auto out = offset * 3U;
-        if (out + 2 >= surface->rgb.size())
-            break;
-        surface->rgb[out] = palette[index];
-        surface->rgb[out + 1] = palette[index + 1];
-        surface->rgb[out + 2] = palette[index + 2];
-    }
-    compose(pen);
-}
-
 /// Draws the RADAR picture as a hot surface's image.
 ///
 /// The picture is stretched by a quad over the record's corners that samples
 /// it from one texel inside its edges, which leaves the record's last row and
 /// column as they were. Its palette indices show in the palette the dialog is
-/// drawn in. Nothing is drawn while RADAR is hidden or the picture is smaller
-/// than kSaveRadarMinimumSize in either direction.
+/// drawn in. Before a save is chosen, as when there is none, the whole record
+/// is kNoRadarPictureColour. Nothing is drawn while RADAR is hidden or the
+/// picture is smaller than kSaveRadarMinimumSize in either direction.
 ///
 /// @param[in,out] ctx screen being drawn; its surface takes the picture
 /// @param overlay the bound dialog and its radar picture
@@ -1029,8 +948,25 @@ void load_overlay_radar(
     const auto* radar = ui::panel_control(overlay.panel, "RADAR");
     const auto rect = load_overlay_rect(overlay, "RADAR");
     const auto& picture = overlay.saves.radar_picture;
-    if (surface == nullptr || radar == nullptr || radar->active == 0 || !rect ||
-        picture.surface.width < ui::kSaveRadarMinimumSize ||
+    if (surface == nullptr || radar == nullptr || radar->active == 0 || !rect)
+        return;
+    const auto& palette = static_cast<const Runtime*>(ctx->host)->screen_palette();
+    if (picture.pixels.empty()) {
+        const auto* grey = &palette[kNoRadarPictureColour * oa::palette_entry_bytes];
+        const auto width = static_cast<int32_t>(surface->width);
+        const auto height = static_cast<int32_t>(surface->height);
+        for (int32_t y = std::max(0, origin.y + rect->top);
+             y <= std::min(height - 1, origin.y + rect->bottom);
+             ++y)
+            for (int32_t x = std::max(0, origin.x + rect->left);
+                 x <= std::min(width - 1, origin.x + rect->right);
+                 ++x)
+                std::copy_n(
+                    grey, 3, surface->rgb.begin() + (static_cast<std::ptrdiff_t>(y) * width + x) * 3
+                );
+        return;
+    }
+    if (picture.surface.width < ui::kSaveRadarMinimumSize ||
         picture.surface.height < ui::kSaveRadarMinimumSize ||
         picture.pixels.size() < static_cast<std::size_t>(picture.surface.width) *
                                     static_cast<std::size_t>(picture.surface.height))
@@ -1050,7 +986,6 @@ void load_overlay_radar(
         {texel_inset, texel_inset}, {u, texel_inset}, {u, v}, {texel_inset, v}
     };
     oa::present::model::texture_quad(&stretched.surface, &texture, quad, uv);
-    const auto& palette = static_cast<const Runtime*>(ctx->host)->screen_palette();
     for (int32_t y = 0; y < bottom; ++y)
         for (int32_t x = 0; x < right; ++x) {
             const auto screen_x = origin.x + rect->left + x;
@@ -1086,16 +1021,43 @@ void load_overlay_draw(ScreenContext* ctx, void*) {
     load_overlay_radar(ctx, overlay, origin);
     const auto* name = ui::panel_control(overlay.panel, "GAMENAME");
     if (const auto rect = load_overlay_rect(overlay, "GAMENAME");
-        name != nullptr && name->active != 0 && rect)
-        load_overlay_text(
-            ctx,
-            overlay,
+        ctx->surface != nullptr && name != nullptr && name->active != 0 && rect)
+        runtime.draw_save_name(
+            *ctx->surface,
+            {origin.x + rect->left,
+             origin.y + rect->top,
+             rect->right - rect->left + 1,
+             rect->bottom - rect->top + 1},
             ui::control_text(*name),
-            origin.x + rect->left,
-            origin.y + rect->top,
-            origin.x + rect->right
+            overlay.composition
         );
 }
+
+} // namespace
+
+void Runtime::draw_save_name(
+    renderer::Surface& surface,
+    const renderer::SourceRect& rect,
+    std::string_view text,
+    std::string_view composition
+) const {
+    if (!composition.empty() && text.ends_with(composition))
+        text.remove_suffix(composition.size());
+    else
+        composition = {};
+    const auto* cursor = &screen_palette()[renderer::text_cursor_entry * oa::palette_entry_bytes];
+    renderer::draw_text_field(
+        surface,
+        resources_,
+        {.rect = rect,
+         .text = text,
+         .composition = composition,
+         .focused = true,
+         .cursor = {cursor[0], cursor[1], cursor[2]}}
+    );
+}
+
+namespace {
 
 /// Lets the OPTIONS lightbar take its next step on the match frame's draw.
 void options_lightbar_tick(ScreenContext*, void*) {
@@ -1157,51 +1119,6 @@ void append_merged_records(
     layout.gadgets.front().common.width = panel.controls[0].width;
     if (auto* fields = std::get_if<oa::ui::gui_layout::PanelFields>(&layout.gadgets.front().fields))
         fields->loaded_total_gadgets = static_cast<int16_t>(layout.gadgets.size() - 1U);
-}
-
-/// Copies VISUALS.GUI's screen-size controls onto an in-match visuals layout.
-///
-/// VISUALRT.GUI draws none. They sit in the gap under the shadows control,
-/// in the column's own coordinates; the merge then places them beside the tabs.
-///
-/// @param sub the in-match visuals layout, root first
-/// @param visuals VISUALS.GUI, which draws the controls
-void append_screen_size_controls(
-    oa::ui::gui_layout::Layout& sub, const oa::ui::gui_layout::Layout& visuals
-) {
-    struct Place {
-        const char* name;
-        int16_t x;
-        int16_t y;
-        int16_t width;
-        int16_t height;
-    };
-
-    // BSHADOWS ends at 172 and RESTORE starts at 269. The three controls
-    // from VISUALS.GUI fill that gap, kept narrow enough for the column.
-    constexpr Place places[] = {
-        {"VIDTEXT", 13, 180, 120, 14},
-        {"VIDVAL", 13, 196, 118, 13},
-        {"VIDSLDR", 13, 212, 120, 16},
-    };
-    for (const Place& place : places) {
-        const auto found = std::find_if(
-            visuals.gadgets.begin(),
-            visuals.gadgets.end(),
-            [&](const oa::ui::gui_layout::Gadget& gadget) {
-                return gadget.common.name == place.name;
-            }
-        );
-        if (found == visuals.gadgets.end())
-            continue;
-        auto gadget = *found;
-        gadget.common.x = place.x;
-        gadget.common.y = place.y;
-        gadget.common.width = place.width;
-        gadget.common.height = place.height;
-        gadget.common.active = 1;
-        sub.gadgets.push_back(std::move(gadget));
-    }
 }
 
 /// Copies `rect` of an RGB image into a new picture of the rect's size;
@@ -2689,11 +2606,7 @@ void Runtime::draw_igtitle(std::string_view name) {
     }
 }
 
-void Runtime::draw_end_overlay() {
-    // A placed dialog's part over the side column is drawn afresh with it.
-    match_dialog_side_.width = 0;
-    match_dialog_side_.height = 0;
-    match_dialog_side_.rgb.clear();
+void Runtime::draw_end_title() {
     if (match_finished_) {
         // No victory or defeat banner is drawn for a watcher, nor over a
         // Brain Lab match, which the person only watches.
@@ -2714,6 +2627,15 @@ void Runtime::draw_end_overlay() {
     const bool shared = (current_extension_state() & extension_state::shared_match) != 0;
     if (pause_bit || (match_paused_ && !shared && !team_panel_open()))
         draw_igtitle("igpaused");
+}
+
+void Runtime::draw_end_overlay() {
+    // A placed dialog's part over the side column is drawn afresh with it.
+    match_dialog_side_.width = 0;
+    match_dialog_side_.height = 0;
+    match_dialog_side_.rgb.clear();
+    if (match_finished_)
+        return;
     if (match_paused_) {
         draw_battlefield_panel();
         draw_options_lightbar();
@@ -2967,7 +2889,10 @@ std::optional<Runtime::MatchPanelUnder> Runtime::panel_under_dialog() {
 std::optional<Runtime::MatchPanelUnder> Runtime::capture_match_hud_panel() {
     if (!match_ || !selected_tnt_ || !match_hud_ || match_hud_->layout.gadgets.empty())
         return std::nullopt;
+    const auto focus =
+        std::exchange(match_hud_focus_, match_hud_focus_below_.value_or(match_hud_focus_));
     render_match_surface();
+    match_hud_focus_ = focus;
     const auto& root = match_hud_->layout.gadgets.front().common;
     MatchPanelUnder under;
     under.root = {root.x, root.y, root.width, root.height};
@@ -3265,26 +3190,6 @@ void Runtime::open_match_options_page(ui::OptionsPanel which) {
         std::cerr << status_ << '\n';
         return;
     }
-    // The in-match visuals column has no screen-size control of its
-    // own. The three from VISUALS.GUI are the same control, listed
-    // and applied by the same path as the settings.
-    if (which == ui::OptionsPanel::visuals) {
-        try {
-            auto visuals = oa::ui::gui_layout::parse(
-                assets_.read(oa::data::defs::gui_path("VISUALS.GUI")).bytes,
-                oa::ui::gui_layout::game_translation_lookup()
-            );
-            if (visuals.ok() && visuals.layout)
-                append_screen_size_controls(sub, *visuals.layout);
-            else
-                std::cerr << "options panel: VISUALS.GUI was not shown: "
-                          << (visuals.error ? visuals.error->message : "no panel") << '\n';
-        } catch (const std::exception& error) {
-            // The column still opens; it draws no screen-size control.
-            std::cerr << "options panel: the screen-size controls were not shown: " << error.what()
-                      << '\n';
-        }
-    }
     // The sweep opens the Sound page after the Options already hold the
     // keyboard. A ring the player has moved since stays on its control.
     std::string ringed;
@@ -3366,8 +3271,12 @@ void Runtime::open_match_options_page(ui::OptionsPanel which) {
             std::cerr << "options panel: " << file << " has no picture named " << common.name
                       << '\n';
     }
+    // The widened panel has the face of every window, and the pictures lie
+    // over it: its frame shows above them and down the right edge.
+    if (const auto* tile = gaf_sequence(match_hud_->sprites, kBackTile))
+        draw_back_tile(match_hud_->background, layout.gadgets.front().common, *tile, palette);
     draw_image_records(
-        match_hud_->background, layout.gadgets, first, panel_art, match_hud_->sprites, palette
+        match_hud_->background, layout.gadgets, 1, panel_art, match_hud_->sprites, palette
     );
     switch (which) {
     case ui::OptionsPanel::sound:
@@ -4236,24 +4145,25 @@ void Runtime::check_game_settings_sheet() {
         auto* row = find_row(text);
         require(row != nullptr, std::string("no row reads ") + text);
         require(
-            row->common.width == 0x6e && row->common.attributes == 2,
-            std::string(text) + " is not a centred 0x6e-pixel label"
+            row->common.width == 0x6e && row->common.attributes == 1,
+            std::string(text) + " is not a 0x6e-pixel label set to the left"
         );
         const auto width = static_cast<int>(oa::formats::fnt::measure_text(font, text));
         const auto [first, last] = columns(*row);
-        const int left = row->common.x + row->common.width / 2 - width / 2;
+        // A glyph may start a column or two inside its own cell.
+        constexpr int glyph_bearing = 2;
         require(
-            first > row->common.x && last < row->common.x + row->common.width - 1 &&
-                first >= left && last < left + width,
-            std::string(text) + " is cut short or off centre"
+            first >= row->common.x && first <= row->common.x + glyph_bearing &&
+                last < row->common.x + width && last < row->common.x + row->common.width - 1,
+            std::string(text) + " is cut short or does not start at its column's left edge"
         );
     }
     match_paused_ = paused;
     if (!paused)
         resume_match_pause();
     status_ = kept_status;
-    std::cout << "game settings sheet check: the rows are centred in hattfont11 and show "
-                 "whole\n";
+    std::cout << "game settings sheet check: the rows start at their columns' left edges in "
+                 "hattfont11 and show whole\n";
 }
 
 ui::GameSettingsView Runtime::game_settings_view() {
@@ -4665,8 +4575,9 @@ void Runtime::show_screen_size_in_options() {
     // The options' Screen Size opens on the size the screen is shown at,
     // which DisplaymodeWidth and DisplaymodeHeight then hold: a window's
     // own size, shown as Custom where the display offers no such size;
-    // without a window, the size the setting plays at. In a match as well
-    // as outside one.
+    // without a window, the size the setting plays at. A match's options
+    // show no Screen Size; the size held there is still the screen's, so
+    // that OK changes nothing.
     auto size = EngineSettingsState::screen_size_now(*this);
     if (size == oa::ui::engine_settings::desktop_screen_size)
         size = EngineSettingsState::screen_size_in_effect(
@@ -4709,8 +4620,8 @@ void Runtime::bind_options_context() {
         auto& runtime = *static_cast<Runtime*>(host);
         // RESTORE sets the Screen size setting back to its default, and a
         // Screen Size the player moved to sets it to that size. Each is
-        // applied when the options close with OK, in a match as well as
-        // outside one. Moving the slider only stores the size shown.
+        // applied when the options close with OK. Moving the slider only
+        // stores the size shown. A match's options offer neither.
         const auto& options = match_menu_session().options;
         const auto& entry = options.snapshot;
         const auto& preferences = runtime.preferences_;
@@ -4803,10 +4714,14 @@ void Runtime::bind_options_context() {
             if (!runtime.match_)
                 return;
             auto& world = runtime.match_->state();
-            // The speed set is read back from the Game block below.
-            std::ignore = oa::sim::speed::set_speed(
-                world, speed, runtime.message_hooks(), runtime.game_speed_range()
-            );
+            // The slider asks for the speed before it is set, so no line in
+            // the message log tells of it: only the speed keys' changes are
+            // told there. The speed set is read back from the Game block
+            // below.
+            const auto range = runtime.game_speed_range();
+            world.game.requested_speed =
+                static_cast<uint16_t>(std::clamp<int32_t>(speed, range.slowest, range.fastest));
+            std::ignore = oa::sim::speed::set_speed(world, speed, runtime.message_hooks(), range);
             runtime.match_timing_.requested_rate = world.game.requested_speed;
             runtime.match_timing_.actual_rate = world.game.current_speed;
             runtime.preferences_.current_game_speed = world.game.current_speed;

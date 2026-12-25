@@ -48,6 +48,7 @@
 #include "oa/app/shell/renderer_picture.hpp"
 #include "oa/present/scene_grid.hpp"
 #include "oa/ui/console/game_fields.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/hud/backed_text.hpp"
 #include "oa/ui/hud/health_bar.hpp"
 #include "oa/ui/hud/shape_cues.hpp"
@@ -2392,6 +2393,11 @@ void Runtime::compose_match_hud() {
         // The bars reach the window's right edge: past 640 columns on a
         // window wider than the interface, or beside a narrowed side column.
         extend_match_bars(kBattlefieldLeft + match_layout_.bar_columns());
+        // Below a dialog the panel keeps its frame where it was before the
+        // press that opened the dialog.
+        const auto shown_focus = oa::ui::frontend_dialogs::dialog_count() != 0
+                                     ? match_hud_focus_below_.value_or(match_hud_focus_)
+                                     : match_hud_focus_;
         std::vector<renderer::ButtonPresentation> buttons;
         for (std::size_t index = 0; index < match_hud_->layout.gadgets.size(); ++index) {
             if (const auto frame = greyed_picture_frame(match_hud_->layout.gadgets[index])) {
@@ -2444,7 +2450,7 @@ void Runtime::compose_match_hud() {
                 }
             }
             buttons.back().focused =
-                match_panels_keyboard_ && static_cast<int32_t>(index) == match_hud_focus_;
+                match_panels_keyboard_ && static_cast<int32_t>(index) == shown_focus;
         }
         // A team panel's logos, row icons and recipient list.
         std::vector<renderer::ListPresentation> lists;
@@ -4503,12 +4509,14 @@ bool Runtime::draw_match_surface() {
     draw_key_latch_chips();
     draw_hold_ring();
     draw_extension_overlay();
+    // The outcome or the paused title (a menu's hold or the pause bit), under
+    // every panel.
+    draw_end_title();
     draw_chat_panel_over_battlefield();
     draw_risen_chat_line();
     draw_unit_info_panel();
     draw_profile_bars();
-    // The outcome, the paused title (a menu's hold or the pause bit) and the
-    // menus over the battlefield.
+    // The menus over the battlefield.
     draw_end_overlay();
     outcome_frame_drawn_ = match_finished_;
     overlay_target_ = nullptr;

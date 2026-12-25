@@ -7,6 +7,8 @@
 #include "oa/data/defs/layout.hpp"
 #include "map_picture_state.hpp"
 #include "oa/data/defs/asset_files.hpp"
+#include "oa/ui/frontend_renderer/game_text.hpp"
+#include "oa/ui/frontend_renderer/text_field.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/data/persist/save_sections.hpp"
@@ -2353,9 +2355,16 @@ oa::ui::frontend::LoadSummary Runtime::check_save_dialog(
         const renderer::Surface composing = surface_;
         text.text.text = composition.c_str();
         dispatch_event(text, running);
-        // The composition is underlined in the dialog's letter colour on one
-        // row under its characters; committed, the characters stay as they
-        // were and the underline goes.
+        // The composition is underlined in the name's colour, the dialog's
+        // letters as a field with the keyboard lights them, on one row under
+        // its characters; committed, the characters stay as they were and the
+        // underline goes.
+        constexpr uint8_t focused_light = 30;
+        const auto& colours = screen_palette();
+        const std::size_t entry = renderer::lit_entry(
+            resources_, renderer::fnt_font_ink(resources_.font, colours), focused_light
+        );
+        const auto* ink = &colours[entry * oa::palette_entry_bytes];
         rebuild_surface();
         std::set<std::size_t> marked_rows;
         bool letter_colour = true;
@@ -2367,15 +2376,13 @@ oa::ui::frontend::LoadSummary Runtime::check_save_dialog(
                 ))
                 continue;
             marked_rows.insert(at / 3 / surface_.width);
-            letter_colour =
-                letter_colour &&
-                std::equal(
-                    oa::present::gui_font_color.begin(), oa::present::gui_font_color.end(), shown
-                );
+            letter_colour = letter_colour && std::equal(ink, ink + 3, shown);
         }
         if (marked_rows.size() != 1 || !letter_colour)
             throw std::runtime_error(
-                "the save dialog did not underline the input method's composition"
+                "the save dialog did not underline the input method's composition in the name's "
+                "colour: it changed " +
+                std::to_string(marked_rows.size()) + " rows"
             );
         const std::string extra(erased);
         text.text.text = extra.c_str();

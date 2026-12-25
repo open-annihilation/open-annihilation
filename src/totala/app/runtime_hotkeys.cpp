@@ -193,9 +193,11 @@ bool repeats_speed_or_page(std::span<const keys::ActionEvent> events) {
 // that closes it.
 constexpr const char* kUnitInfoPicture = "HOTR";
 constexpr const char* kUnitInfoDone = "DONE";
-// Height of a statistic label the unit info panel adds: one line of the GUI
-// font.
-constexpr int16_t kUnitInfoLabelHeight = 12;
+// Height of a statistic label the unit info panel adds: a whole row, so no gap
+// is left between two rows for the pointer to be on.
+constexpr int16_t kUnitInfoLabelHeight = 15;
+// The light level the panel's added rows are drawn at.
+constexpr uint16_t kUnitInfoRowLight = 15;
 
 } // namespace
 
@@ -947,8 +949,12 @@ bool Runtime::handle_match_action(const keys::ActionEvent& action) {
         );
         return true;
     }
+    // The key that opens the line sounds as a button does.
     if (id == "chat.open") {
+        const bool composing = chat_composing_;
         open_chat_line();
+        if (chat_composing_ && !composing)
+            play_match_interface_sound("SmallButton");
         return true;
     }
     if (id == "camera.classic-view" || id == "camera.unlocked")
@@ -1633,6 +1639,9 @@ bool Runtime::open_unit_info() {
         label.common.y = static_cast<int16_t>(root.y + y);
         label.common.width = static_cast<int16_t>(std::max(1, root.width - x));
         label.common.height = kUnitInfoLabelHeight;
+        // The rows are lit as every line a panel adds to its own; the
+        // controls the panel's file names are drawn unlit.
+        label.common.foreground_color = kUnitInfoRowLight;
         label.common.active = 1;
         oa::ui::gui_layout::LabelFields fields;
         fields.text = text;
@@ -1814,6 +1823,21 @@ std::optional<oa::ui::display_layout::Point> Runtime::unit_info_point(float x, f
         point.y >= root.y + root.height)
         return std::nullopt;
     return point;
+}
+
+bool Runtime::pointer_on_unit_info_control() const {
+    const auto point = unit_info_point(pointer_x_, pointer_y_);
+    if (!point)
+        return false;
+    // The panel's own record comes first.
+    const auto& gadgets = unit_info_panel_->screen->layout.gadgets;
+    for (std::size_t index = 1; index < gadgets.size(); ++index) {
+        const auto& control = gadgets[index].common;
+        if (control.active != 0 && point->x >= control.x && point->y >= control.y &&
+            point->x < control.x + control.width && point->y < control.y + control.height)
+            return true;
+    }
+    return false;
 }
 
 bool Runtime::click_unit_info(float x, float y) {

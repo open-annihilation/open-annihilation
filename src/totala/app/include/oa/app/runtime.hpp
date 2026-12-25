@@ -85,6 +85,7 @@
 #include "oa/ui/hud/kill_board.hpp"
 #include "oa/ui/hud/order_panel.hpp"
 #include "oa/ui/hud/team_panels.hpp"
+#include "oa/ui/hud/unit_panel.hpp"
 #include "oa/ui/services/timers.hpp"
 #include "oa/ui/frontend/ingame_menu.hpp"
 #include "oa/ui/frontend/resource_palette.hpp"
@@ -1310,6 +1311,22 @@ class Runtime final : public menu::Host,
     ///
     /// @return true while that screen is up with nothing to load
     [[nodiscard]] bool load_game_message_only() const;
+
+    /// Draws the save dialog's name as 3.1c draws it: lit, with the bar after it.
+    ///
+    /// Typing lands in the name whichever control Tab is on, so the bar always
+    /// shows.
+    ///
+    /// @param[in,out] surface the drawn screen
+    /// @param rect the name field, in the surface's pixels
+    /// @param text the name, the input method's composition at its end
+    /// @param composition that composition; empty while there is none
+    void draw_save_name(
+        renderer::Surface& surface,
+        const renderer::SourceRect& rect,
+        std::string_view text,
+        std::string_view composition
+    ) const;
 
     /// Replaces the text of a label on the current screen.
     ///
@@ -6576,7 +6593,8 @@ class Runtime final : public menu::Host,
     [[nodiscard]] std::optional<MatchPanelUnder> panel_under_dialog();
 
     /// Captures the match HUD panel on screen: its root rectangle of a frame
-    /// drawn afresh, undarkened.
+    /// drawn afresh, undarkened, its focus frame where it was before the press
+    /// that opens the panel over it.
     ///
     /// @return the panel, or nothing without a match HUD to draw
     [[nodiscard]] std::optional<MatchPanelUnder> capture_match_hud_panel();
@@ -6892,7 +6910,13 @@ class Runtime final : public menu::Host,
     /// A finished match shows the victory or defeat title, none for a watcher.
     /// The paused title shows while the pause bit of Game.sim_run_flags is set
     /// or an open menu holds a match played on this machine alone; the menu of
-    /// a shared match draws its panel over the running game.
+    /// a shared match draws its panel over the running game. Every panel over
+    /// the battlefield, the unit info panel among them, is drawn after the
+    /// title and covers it.
+    void draw_end_title();
+
+    /// Draws the open menu's panel over the battlefield with its lightbar,
+    /// above the title (draw_end_title) and the other panels.
     void draw_end_overlay();
 
     /// Clicks a named control of the in-game options panels and carries out the action the panel
@@ -7264,7 +7288,9 @@ class Runtime final : public menu::Host,
     /// Opens YESORNO.GUI to ask whether to remove a player (CONTROL.GUI's LIVEPLYRn).
     ///
     /// The question is centred on the whole screen over the BackTile face,
-    /// with CONTROL.GUI drawn under it as it was, as 3.1c opens it.
+    /// with CONTROL.GUI drawn under it as it was, as 3.1c opens it. Once it is
+    /// answered CONTROL.GUI is back as it was too, a removed player's row with
+    /// it, until the panel is opened again.
     ///
     /// @param player player index 0..9
     void open_removal_question(uint8_t player);
@@ -7385,6 +7411,14 @@ class Runtime final : public menu::Host,
     /// 'h' opens nothing and moves no resources, and Tab opens no team menu.
     /// Throws std::runtime_error at the first failure.
     void check_pause_key();
+
+    /// Checks what F1's window and a death leave on the battle's frame.
+    ///
+    /// F1's window covers the paused title, its added rows are lit, and the
+    /// bottom bar is empty while the pointer is on its button. A unit that
+    /// dies leaves its name over an empty bar for a tick.
+    /// Throws std::runtime_error at the first failure.
+    void check_windows_over_battle();
 
     /// Checks a skirmish saved while paused and loaded again.
     ///
@@ -20021,7 +20055,24 @@ class Runtime final : public menu::Host,
 
     /// Draws the bottom bar's unit panel: the unit under the cursor, the build button under the
     /// pointer or the feature under the cursor (ui::hud::unit_panel_snapshot).
+    ///
+    /// Nothing while the pointer is over a control of the open unit info panel.
     void draw_unit_panel();
+
+    /// Draws the unit panel once more for a unit that died since it was last drawn.
+    ///
+    /// The bar is drawn anew only when what it shows changes. A unit whose
+    /// health was already 0 when the panel last showed it changes nothing by
+    /// leaving the game, so its name stands over an empty bar for the tick it
+    /// is gone in, unless its order's words went with it.
+    ///
+    /// @return whether the panel was drawn
+    bool draw_dead_unit_panel();
+
+    /// Tells whether the pointer is over one of the open unit info panel's controls.
+    ///
+    /// @return true over its picture, one of its labels or its button
+    [[nodiscard]] bool pointer_on_unit_info_control() const;
 
     /// Returns the name of the match panel's gadget under the pointer: over a build button, the
     /// unit it builds.
@@ -25073,6 +25124,11 @@ class Runtime final : public menu::Host,
     oa::ui::display_layout::Point match_dialog_side_at_{};
     // The match_hud_ record holding the keyboard focus, -1 for none.
     int32_t match_hud_focus_ = -1;
+    // The record that held the focus as the button of match_hud_ pressed last
+    // went down, while that press opens a panel or shows a dialog: the panel
+    // below keeps its frame there, and the button has it once it is back on
+    // top.
+    std::optional<int32_t> match_hud_focus_below_;
     // The match's panels take the keyboard, and show their focus: 3.1c gives
     // its GUI the keyboard while the in-game menu or the tab menu is open.
     bool match_panels_keyboard_ = false;
@@ -25082,6 +25138,19 @@ class Runtime final : public menu::Host,
     // The order or build button that focus is on, or -1.
     int32_t hud_button_focus_ = -1;
     std::vector<MatchGadgetState> match_hud_states_; // one per match_hud_ gadget
+
+    // CONTROL.GUI's records as the removal question found them. Its rows are
+    // filled only when it is opened, so it comes back with the row of a player
+    // the answer removed still on it.
+    struct ControlPanelRows {
+        std::vector<oa::ui::gui_layout::Gadget> gadgets;
+        std::vector<MatchGadgetState> states;
+        std::map<std::string, std::size_t> frames; // widget_gaf_frames_
+        std::map<std::string, std::size_t> stages; // widget_text_stages_
+        int32_t focus = -1;                        // match_hud_focus_: the row pressed
+    };
+
+    std::optional<ControlPanelRows> control_panel_rows_;
     std::optional<oa::formats::fnt::Font> match_small_font_;
     // The viewed side names a font. One that names none has its HUD labels
     // drawn in COMIX, the font 3.1c has active while the message log shows
@@ -26142,6 +26211,16 @@ class Runtime final : public menu::Host,
     oa::ui::hud::KillBoard kill_board_{};
     // The message log's random numbers (message_hooks), never the match's.
     PresentationRandom message_random_{};
+
+    // The unit the bottom bar's unit panel last showed, for draw_dead_unit_panel.
+    struct ShownUnitPanel {
+        oa::ui::hud::UnitPanelSnapshot panel{};
+        int32_t health{};
+        int32_t max_damage{};
+        uint32_t tick{};
+    };
+
+    ShownUnitPanel shown_unit_panel_{};
     // Chat a computer seat on this machine reads and sends (seat_chat.hpp).
     seat_chat::SeatChat seat_chat_{};
     ChatPanel chat_panel_{};

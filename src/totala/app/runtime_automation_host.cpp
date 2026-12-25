@@ -416,8 +416,7 @@ bool letter_is_this_button(std::string_view chord, const std::array<int, 26>& le
 ///
 /// The options pages are merged into PREFS.GUI. A gadget that panel does
 /// not name keeps the page it came from: the sound, visuals, interface or
-/// music page, or VISUALS.GUI for the screen-size bar the visuals page
-/// copies in.
+/// music page.
 ///
 /// @param panel the menu's GUI file
 /// @param gadget the gadget's name
@@ -431,7 +430,6 @@ std::string match_menu_names_file(std::string_view panel, std::string_view gadge
             "VISUALRT.GUI",
             "SPEEDSRT.GUI",
             "MUSICRT.GUI",
-            "VISUALS.GUI",
         };
         for (const char* file : kPages)
             if (find_control_name(file, gadget) != nullptr)

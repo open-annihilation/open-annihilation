@@ -1380,6 +1380,51 @@ void Runtime::check_match_dialogs() {
         match_hud_->layout.gadgets.front().common.width == 278,
         "SOUND did not widen PREFS.GUI to 278 pixels"
     );
+    // The widened panel has the BackTile face under its pictures: the face's
+    // first row shows above them and its last column right of them.
+    {
+        const auto& root = match_hud_->layout.gadgets.front().common;
+        const auto* tile = gaf_sequence(match_hud_->sprites, kBackTile);
+        require(
+            tile != nullptr && tile->frames.size() >= kBackTileFrames,
+            "the match's art has no BackTile"
+        );
+        std::vector<oa::formats::gaf::RenderedFrame> art;
+        for (std::size_t index = 0; index < kBackTileFrames; ++index) {
+            auto rendered = oa::formats::gaf::render_normal(tile->frames[index]);
+            require(rendered.ok(), "a BackTile frame does not render");
+            art.push_back(std::move(*rendered.frame));
+        }
+        const auto& face = match_hud_->background;
+        std::size_t differing = 0;
+        const auto compare = [&](int32_t x, int32_t y) {
+            const auto shown = back_tile_pixel(
+                x, y, root.width, root.height, static_cast<int32_t>(art.front().width)
+            );
+            const auto& frame = art[shown.frame];
+            const auto index = frame.pixels
+                                   [static_cast<std::size_t>(shown.y) * frame.width +
+                                    static_cast<std::size_t>(shown.x)];
+            const auto at = (static_cast<std::size_t>(root.y + y) * face.width +
+                             static_cast<std::size_t>(root.x + x)) *
+                            3U;
+            if (!std::equal(
+                    face.rgb.begin() + static_cast<std::ptrdiff_t>(at),
+                    face.rgb.begin() + static_cast<std::ptrdiff_t>(at + 3),
+                    match_palette_.begin() + static_cast<std::ptrdiff_t>(index) * 4
+                ))
+                ++differing;
+        };
+        for (int32_t x = 0; x < root.width; ++x)
+            compare(x, 0);
+        for (int32_t y = 1; y < root.height; ++y)
+            compare(root.width - 1, y);
+        require(
+            differing == 0,
+            "the options page's edge differs from its BackTile face at " +
+                std::to_string(differing) + " pixels"
+        );
+    }
     const auto* filler = hud_gadget("PANEL");
     require(filler != nullptr && filler->common.active == 0, "PREFS.GUI has no hidden PANEL");
     // FXVOL, at 140,195, lies between its 9-pixel arrows once bound.
@@ -1521,7 +1566,9 @@ void Runtime::check_match_dialogs() {
         );
     };
     // Position 85 of GAME's 88 stands for speed 20: 85 / 87 * 21, truncated.
+    const auto lines_before = game.chat_head;
     drag_check_knob("GAME", 85 - check_scroll_bar("GAME").bar.knob);
+    require(game.chat_head == lines_before, "GAME wrote the speed over the battle");
     require(
         game.requested_speed == oa::sim::speed::fastest &&
             match_timing_.requested_rate == oa::sim::speed::fastest,
@@ -1541,15 +1588,14 @@ void Runtime::check_match_dialogs() {
     preferences_.game_speed = game.requested_speed;
     preferences_.current_game_speed = game.current_speed;
 
-    // VISUALS merges VISUALRT.GUI, and MUSIC MUSICRT.GUI. 3.1c's VISUALRT.GUI
-    // offers no display mode; OA adds the screen-size slider, the same list
-    // as Settings'.
+    // VISUALS merges VISUALRT.GUI, and MUSIC MUSICRT.GUI. A match's options
+    // offer no screen size.
     activate_pause_gadget("PREFS");
     click_control("VISUALS", 50);
     require(
         hud_gadget("GAMMA") != nullptr && hud_gadget("VISUALSRT") != nullptr &&
-            hud_gadget("VIDSLDR") != nullptr,
-        "VISUALS did not merge VISUALRT.GUI with the screen-size slider"
+            hud_gadget("VIDSLDR") == nullptr && hud_gadget("VIDVAL") == nullptr,
+        "VISUALS did not merge VISUALRT.GUI alone, without a Screen Size"
     );
     {
         auto visuals = composed();
@@ -3506,6 +3552,33 @@ void Runtime::check_load_save() {
         text.text.text = name;
         dispatch_event(text, running);
     };
+    // With no saved game to show, the save dialog's picture is a grey square.
+    {
+        const HeldSaves held(check_roots);
+        const auto paused = open_over_match("SAVEGAME", true);
+        present(paused, "save");
+        write_ppm(report_directory / "native-loadsave-save-none.ppm", surface_);
+        const auto* radar = widget("RADAR");
+        if (radar == nullptr)
+            throw std::runtime_error("load/save check: the save dialog has no RADAR");
+        const auto origin = panel_origin();
+        auto shown = in_panel_pixels(surface_);
+        constexpr std::size_t grey = 85;
+        std::size_t differing = 0;
+        for (int32_t y = 0; y < radar->common.height; ++y)
+            for (int32_t x = 0; x < radar->common.width; ++x) {
+                const auto* at =
+                    pixel(shown, origin.x + radar->common.x + x, origin.y + radar->common.y + y);
+                if (!std::equal(at, at + 3, &paused.palette[grey * oa::palette_entry_bytes]))
+                    ++differing;
+            }
+        if (differing != 0)
+            throw std::runtime_error(
+                "load/save check: with no saved game " + std::to_string(differing) +
+                " pixels of the save dialog's picture are not grey"
+            );
+        click_record("CANCEL");
+    }
     // A click on the name field only gives it the keys: it neither saves
     // under the name it holds nor closes the dialog. A press on OK, CANCEL or
     // DELETE does nothing while held or once released away from the button.
@@ -3573,6 +3646,18 @@ void Runtime::check_load_save() {
         present(paused, "save");
         if (name == kCheckSaveName) {
             write_ppm(report_directory / "native-loadsave-save-match.ppm", surface_);
+            // The typed name is white, as the focused text of any field.
+            const auto& field = widget("GAMENAME")->common;
+            const auto& root = resources_.layout.gadgets.front().common;
+            const auto at =
+                panel_frame_canvas({root.x + field.x, root.y + field.y, field.width, field.height});
+            const auto shown_name = copy_rect(surface_, {at.x, at.y, at.width, at.height});
+            bool white = false;
+            for (std::size_t byte = 0; byte + 2 < shown_name.size(); byte += 3)
+                white = white || (shown_name[byte] == 255 && shown_name[byte + 1] == 255 &&
+                                  shown_name[byte + 2] == 255);
+            if (!white)
+                throw std::runtime_error("load/save check: the typed name is not lit");
             save_panel = check_over_match(paused, save_bitmap, centred_on(paused), "save");
         }
         const auto* final_image = radar_state_.surfaces.final_image;

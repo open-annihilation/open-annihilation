@@ -59,7 +59,8 @@ struct Dialog {
     // The layout root carries the canvas position and size; records 1.. are
     // root-relative, as in the gadget record table.
     renderer::ScreenResources resources;
-    present::SurfaceBuffer backdrop; // drawn instead of the skin with modal_backdrop
+    std::size_t authored_gadgets = 0; // records the panel's file gives; the lines added follow
+    present::SurfaceBuffer backdrop;  // drawn instead of the skin with modal_backdrop
     bool has_backdrop = false;
     std::vector<uint8_t> stages; // button stage per record, as its button_stage byte holds it
     // Root position before placement, and the frame size it was placed for:

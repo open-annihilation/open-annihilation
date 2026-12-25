@@ -9,6 +9,7 @@
 #include "oa/test/check.hpp"
 
 #include <cstdint>
+#include <set>
 
 namespace {
 
@@ -38,6 +39,20 @@ void presentation_streams() {
     }
 }
 
+/// Checks that a battle's lines are its own, and a repeatable battle's the same every time.
+void battle_streams() {
+    using oa::app::PresentationRandom;
+    std::set<uint32_t> lines;
+    // Battles a second or so apart by a clock counted in nanoseconds.
+    for (uint64_t battle = 0; battle < 64; ++battle) {
+        auto random = PresentationRandom::for_battle(false, battle * 1'037'000'019U);
+        lines.insert(random.next() & 7U);
+        OA_CHECK(PresentationRandom::for_battle(true, battle * 1'037'000'019U).state == 1);
+    }
+    // The eight things said of a player who has left are all heard.
+    OA_CHECK(lines.size() == 8);
+}
+
 /// Checks five frames of 100 attempted spawns. Without contours each takes only x and y.
 void menu_sparks() {
     namespace menu = oa::ui::frontend_renderer;
@@ -61,6 +76,7 @@ void menu_sparks() {
 
 int main() {
     presentation_streams();
+    battle_streams();
     menu_sparks();
     return oa::test::check_exit_status();
 }

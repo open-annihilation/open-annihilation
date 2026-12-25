@@ -203,18 +203,25 @@ void draw_box_text(
         return;
     const auto& palette = drawn_palette(screen);
     if (needs_text_runs(text, false)) {
-        // The modern fonts' letters take the font's own colour.
-        const std::size_t ink =
-            static_cast<std::size_t>(lit_entry(screen, fnt_font_ink(font, palette), light_level)) *
-            4U;
+        // The modern fonts' letters take the font's own colour, and the
+        // font's letters beside them are as lit as they.
+        PaletteBytes lit = palette;
+        for (std::size_t entry = 0; entry < kPaletteEntries; ++entry)
+            std::copy_n(
+                &palette
+                    [std::size_t{lit_entry(screen, static_cast<uint8_t>(entry), light_level)} * 4U],
+                3,
+                &lit[entry * 4U]
+            );
+        const std::size_t ink = std::size_t{fnt_font_ink(font, palette)} * 4U;
         std::ignore = draw_fnt_game_text(
             surface,
             font,
             text,
             x,
             y,
-            {palette[ink], palette[ink + 1], palette[ink + 2]},
-            palette,
+            {lit[ink], lit[ink + 1], lit[ink + 2]},
+            lit,
             {x, y, x + width - 1, y + height - 1},
             false
         );

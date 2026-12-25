@@ -3,6 +3,7 @@
 
 // HUD gadget actions, build placement, features and wrecks.
 #include "oa/app/runtime.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/core/map_plot.h"
 #include "oa/data/defs/unit_catalog.hpp"
 #include "oa/sim/feature_runtime.hpp"
@@ -133,8 +134,10 @@ void Runtime::activate_match_hud(std::size_t index, bool left_button) {
         if (button != nullptr && button->grayed_out)
             return;
         if (button != nullptr)
-            match_hud_focus_ = static_cast<int32_t>(index);
+            match_hud_focus_below_ = std::exchange(match_hud_focus_, static_cast<int32_t>(index));
         activate_pause_gadget(gadget.common.name);
+        if (oa::ui::frontend_dialogs::dialog_count() == 0)
+            match_hud_focus_below_.reset();
         return;
     }
     if (selected_match_unit_ == 0)

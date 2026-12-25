@@ -11,6 +11,7 @@
 #include "oa/ui/frontend/savegame_dialogs.hpp"
 #include "oa/ui/console/game_fields.hpp"
 #include "oa/ui/display_layout.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/hud/share_panel.hpp"
 #include "oa/ui/hud/team_panels.hpp"
 #include <SDL3/SDL.h>
@@ -251,10 +252,234 @@ void Runtime::check_pause_key() {
     );
     key(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     require(!match_paused_, "Escape did not close the ARMOPT.GUI that Tab opened");
+    check_windows_over_battle();
     std::cout << "pause key check: " << resumed_ticks
               << " ticks a second, none while paused, paused title " << title_changed
               << " pixels, ARMOPT holds the skirmish and a save there keeps the Pause key's "
                  "bit, 'h' opens nothing and Tab ARMOPT\n";
+}
+
+void Runtime::check_windows_over_battle() {
+    const auto require = [](bool ok, const std::string& what) {
+        if (!ok)
+            throw std::runtime_error("battle windows check: " + what);
+    };
+    const auto& units = match_->world().slots;
+    const auto own = std::find_if(units.begin(), units.end(), [this](const auto& slot) {
+        return slot.unit_index != 0 && slot.unit != nullptr &&
+               slot.owner_index == match_local_player_;
+    });
+    require(own != units.end(), "no local unit");
+    const uint16_t commander = own->unit_index;
+    bool running = true;
+    const auto key = [&](SDL_Keycode code, SDL_Scancode scancode) {
+        press_and_release(code, scancode, [&](SDL_Event& event) {
+            handle_sdl_event(event, running);
+        });
+    };
+    auto& game = match_->state().game;
+    const auto show = [&](uint16_t cursor) {
+        game.cursor_unit_id = cursor;
+        hovered_match_unit_ = cursor;
+        render_match_surface();
+        renderer::Surface frame;
+        compose_match_frame(frame);
+        return frame;
+    };
+
+    // F1's window lies over the paused title, as every panel does.
+    update_pointer(static_cast<float>(match_layout_.width - 1), 1.0F);
+    game.cursor_unit_id = commander;
+    require(open_unit_info() && unit_info_panel_.has_value(), "F1's window did not open");
+    const auto area = unit_info_area();
+    require(area.has_value(), "F1's window shows nowhere");
+    const CanvasRect window{area->x, area->y, area->width, area->height};
+    const auto running_frame = show(0);
+    key(SDLK_PAUSE, SDL_SCANCODE_PAUSE);
+    const auto paused_frame = show(0);
+    write_ppm(fs::path("local/reports") / "native-unit-info-paused.ppm", paused_frame);
+    const auto over =
+        changed_pixels(copy_rect(running_frame, window), copy_rect(paused_frame, window));
+    require(over == 0, "PAUSED shows over F1's window at " + std::to_string(over) + " pixels");
+    key(SDLK_PAUSE, SDL_SCANCODE_PAUSE);
+
+    // The rows F1 adds are lit; the labels the panel's file names are not.
+    const auto& panel = *unit_info_panel_;
+    const auto brightest_red = [&](const oa::ui::gui_layout::CommonFields& label) {
+        int light = 0;
+        for (int y = std::max<int>(0, label.y); y < label.y + label.height; ++y)
+            for (int x = std::max<int>(0, label.x); x < label.x + label.width; ++x) {
+                const auto at = (static_cast<std::size_t>(y) * panel.frame.width +
+                                 static_cast<std::size_t>(x)) *
+                                3U;
+                if (at + 2 < panel.frame.rgb.size())
+                    light = std::max<int>(light, panel.frame.rgb[at]);
+            }
+        return light;
+    };
+    std::size_t rows = 0;
+    int first_row = panel.root.height;
+    int last_row = 0;
+    int row_x = 0;
+    for (const auto& gadget : panel.screen->layout.gadgets) {
+        const auto* label = std::get_if<oa::ui::gui_layout::LabelFields>(&gadget.fields);
+        if (label == nullptr || !gadget.common.name.empty() ||
+            label->text.find_first_not_of(" \r\n") == std::string::npos)
+            continue;
+        ++rows;
+        first_row = std::min<int>(first_row, gadget.common.y - panel.root.y);
+        last_row = std::max<int>(last_row, gadget.common.y - panel.root.y);
+        row_x = std::max<int>(row_x, gadget.common.x - panel.root.x + 1);
+        require(
+            brightest_red(gadget.common) == 255,
+            "F1's row \"" + label->text + "\" is not lit: the red of its brightest pixel is " +
+                std::to_string(brightest_red(gadget.common)) + " of 255"
+        );
+    }
+    require(rows > 0, "F1's window has no rows of its own");
+
+    // With the pointer on a control of the window the bottom bar is empty.
+    const auto bar = oa::ui::display_layout::source_panel_to_canvas(
+        match_layout_, 130, oa::ui::display_layout::kSourceBottomBarY, 500, 30
+    );
+    const CanvasRect foot{bar.x, bar.y, bar.width, bar.height};
+    const auto empty_bar = copy_rect(show(0), foot);
+    require(
+        changed_pixels(empty_bar, copy_rect(show(commander), foot)) >= kTextMinPixels,
+        "the bottom bar does not show the unit under the pointer"
+    );
+    // No gap is left between one row and the next.
+    for (int y = first_row; y <= last_row; ++y) {
+        update_pointer(
+            static_cast<float>(area->x + row_x * area->width / panel.root.width),
+            static_cast<float>(area->y + y * area->height / panel.root.height)
+        );
+        require(
+            changed_pixels(empty_bar, copy_rect(show(commander), foot)) == 0,
+            "the bottom bar shows a unit while the pointer is " + std::to_string(y) +
+                " pixels down F1's window, among its rows"
+        );
+    }
+    const oa::ui::gui_layout::CommonFields* done = nullptr;
+    for (const auto& gadget : panel.screen->layout.gadgets)
+        if (std::holds_alternative<oa::ui::gui_layout::ButtonFields>(gadget.fields))
+            done = &gadget.common;
+    require(done != nullptr, "F1's window has no button");
+    update_pointer(
+        static_cast<float>(
+            area->x + (done->x - panel.root.x + done->width / 2) * area->width / panel.root.width
+        ),
+        static_cast<float>(
+            area->y + (done->y - panel.root.y + done->height / 2) * area->height / panel.root.height
+        )
+    );
+    require(
+        changed_pixels(empty_bar, copy_rect(show(commander), foot)) == 0,
+        "the bottom bar shows a unit while the pointer is on F1's button"
+    );
+    close_unit_info();
+    update_pointer(static_cast<float>(match_layout_.width - 1), 1.0F);
+
+    // A dialog opened by a press on the in-game menu leaves the menu below as
+    // it was, its frame too. The button pressed has the frame once the dialog
+    // is gone.
+    show_match_pause_menu();
+    const auto button = [&](std::string_view name) {
+        for (std::size_t i = 1; i < match_hud_->layout.gadgets.size(); ++i)
+            if (match_hud_->layout.gadgets[i].common.name == name)
+                return i;
+        throw std::runtime_error("battle windows check: no button " + std::string(name));
+    };
+    const auto menu_root = match_hud_->layout.gadgets.front().common;
+    const CanvasRect menu{menu_root.x, menu_root.y, menu_root.width, menu_root.height};
+    const auto menu_now = [&] {
+        render_match_surface();
+        return copy_rect(match_hud_cpu_, menu);
+    };
+    const auto framed = [&](std::string_view name) {
+        return match_hud_focus_ == static_cast<int32_t>(button(name));
+    };
+    const auto before_settings = menu_now();
+    activate_match_hud(button("MISSION"));
+    require(match_panel_under_.has_value(), "Settings opened over nothing");
+    require(
+        changed_pixels(before_settings, match_panel_under_->pixels.rgb) == 0,
+        "the frame moved on the menu below Settings"
+    );
+    activate_pause_gadget("OK");
+    require(framed("MISSION"), "the menu's frame is not on Settings after it closed");
+    const auto before_help = menu_now();
+    require(changed_pixels(before_settings, before_help) != 0, "Settings shows no frame");
+    activate_match_hud(button("HELP"));
+    require(
+        oa::ui::frontend_dialogs::dialog_kind() == oa::ui::frontend_dialogs::DialogKind::help,
+        "Help did not open"
+    );
+    require(changed_pixels(before_help, menu_now()) == 0, "the frame moved on the menu below Help");
+    auto context = screen_context();
+    require(
+        oa::ui::frontend_dialogs::dialog_click(&context, "OK") &&
+            oa::ui::frontend_dialogs::dialog_count() == 0,
+        "OK did not close Help"
+    );
+    require(
+        framed("HELP") && changed_pixels(before_help, menu_now()) != 0,
+        "the menu's frame is not on Help after it closed"
+    );
+    resume_match_pause();
+
+    // A unit that has just died leaves its name over an empty bar. It is
+    // another player's: the words of an own unit's order would go with it.
+    uint8_t other = 0;
+    while (other < OA_PLAYER_COUNT &&
+           (other == match_local_player_ || game.players[other].in_use == 0))
+        ++other;
+    require(other < OA_PLAYER_COUNT, "no other player");
+    const auto kbot = oa::sim::unit_spawn::find_type_index(
+        spawn_type_names_, match_side_prefix() == "cor" ? "CORAK" : "ARMPW"
+    );
+    require(kbot != 0, "the side's kbot is missing");
+    const auto& beside = *match_->world().slots[commander].unit;
+    oa::sim::unit_spawn::Request request;
+    for (std::size_t axis = 0; axis < request.position.size(); ++axis)
+        request.position[axis] = static_cast<uint32_t>(beside.position[axis]);
+    request.position[0] += static_cast<uint32_t>(kGiftSpread) << 16;
+    request.state = kGroundOccupancyState;
+    request.finished = true;
+    request.type = kbot;
+    request.player = other;
+    const auto* created = match_->create(request);
+    require(created != nullptr && created->unit != nullptr, "could not add a kbot to kill");
+    const auto doomed = created->unit_index;
+    auto& record = match_->world().slots[doomed].record;
+    const auto alive = copy_rect(show(doomed), foot);
+    // What a killing hit leaves until the unit's own turn comes.
+    record.health = 0;
+    record.damage_kind = static_cast<uint8_t>(oa::sim::match_runtime::DeathKind::weapon);
+    record.flags |= OA_UNIT_FLAG_DEATH_PENDING;
+    const auto dying = copy_rect(show(doomed), foot);
+    require(changed_pixels(alive, dying) != 0, "a unit without health keeps its bar");
+    int ticks = 0;
+    while (record.type_index != 0 && ticks < 300) {
+        std::ignore = show(doomed);
+        step_match_simulation();
+        ++ticks;
+    }
+    require(record.type_index == 0, "a unit without health did not leave");
+    const auto left_behind = copy_rect(show(0), foot);
+    require(
+        changed_pixels(dying, left_behind) == 0,
+        "a unit that died after " + std::to_string(ticks) +
+            " ticks did not leave its name over an empty bar"
+    );
+    step_match_simulation();
+    require(
+        changed_pixels(copy_rect(show(0), foot), left_behind) != 0,
+        "a dead unit's name stays in the bottom bar"
+    );
+    std::cout << "battle windows check: F1's window over PAUSED, " << rows
+              << " lit rows, an empty bar under its button and after a death " << ticks
+              << " ticks on\n";
 }
 
 void Runtime::check_paused_save() {
@@ -1148,10 +1373,6 @@ void Runtime::check_team_panels() {
         key(SDLK_TAB, SDL_SCANCODE_TAB);
         require(shows("CONTROL"), "CONTROL does not show for the host");
         const auto control_tab_root = hud_root();
-        // The press puts the tab menu's frame on CONTROL.
-        for (std::size_t i = 1; i < match_hud_->layout.gadgets.size(); ++i)
-            if (match_hud_->layout.gadgets[i].common.name == "CONTROL")
-                match_hud_focus_ = static_cast<int32_t>(i);
         const auto control_tab_menu = hud_now();
         click("CONTROL");
         require(
@@ -1168,7 +1389,8 @@ void Runtime::check_team_panels() {
                 "CONTROL.GUI stands at " + std::to_string(placed.x) + "," + std::to_string(placed.y)
             );
         }
-        // The tab menu stays under it, darkened.
+        // The tab menu stays under it, darkened, its frame where it was before
+        // the press on CONTROL.
         require(
             differing_from(control_tab_menu, control_tab_root, true) == 0,
             "the tab menu is not darkened under CONTROL.GUI"
@@ -1206,11 +1428,26 @@ void Runtime::check_team_panels() {
             match_hud_panel_ == oa::data::defs::gui_path("YESORNO.GUI"),
             "a player's row did not ask again to remove it"
         );
+        // The player is out by the time the question is answered.
+        const auto in_use = std::exchange(game.players[computer].in_use, 0U);
         key(SDLK_Y, SDL_SCANCODE_Y);
         require(
             team_panel_open() && match_hud_panel_ == oa::data::defs::gui_path("CONTROL.GUI") &&
                 match_paused_ && match_panels_keyboard_,
             "'y' did not return to CONTROL.GUI"
+        );
+        game.players[computer].in_use = in_use;
+        // The player's row stays as it was until the panel is opened again.
+        require(
+            shows(row) && text_of(row) == player_name(other),
+            "the removed player's row changed before CONTROL.GUI was opened again"
+        );
+        // The row pressed has the frame, as every button pressed.
+        require(
+            match_hud_focus_ > 0 &&
+                match_hud_->layout.gadgets[static_cast<std::size_t>(match_hud_focus_)]
+                        .common.name == row,
+            "the row pressed does not have the frame after the removal question"
         );
         // It comes back over the panels it was opened over, and no more.
         require(
@@ -1298,8 +1535,14 @@ void Runtime::check_chat_panel(uint8_t other) {
 
     render_match_surface();
     const auto bar = match_hud_cpu_;
+    std::vector<std::string> heard;
+    heard_interface_sounds_ = &heard;
     key(SDLK_RETURN, SDL_SCANCODE_RETURN);
+    heard_interface_sounds_ = nullptr;
     require(chat_composing_, "Return did not open the chat line");
+    require(
+        heard == std::vector<std::string>{"SmallButton"}, "the chat line did not open with a click"
+    );
     require(
         !chat_panel_.faced && chat_panel_.root.x == 130 && chat_panel_.root.y == 447 &&
             chat_panel_.root.width == 508,

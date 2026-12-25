@@ -24,6 +24,7 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -193,7 +194,12 @@ messages::Hooks Runtime::message_hooks() {
 void Runtime::bind_message_log() {
     seat_chat_.reset();
     auto& game = match_->state().game;
-    message_random_ = {};
+    // Each battle takes its lines by chance. One started from a seed or on the
+    // fixed clock takes the same ones each time.
+    message_random_ = PresentationRandom::for_battle(
+        options_.fixed_clock || options_.seed.has_value(),
+        static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count())
+    );
     messages::set_log_options(
         game,
         static_cast<int32_t>(preferences_.text_lines),
@@ -206,6 +212,7 @@ void Runtime::bind_message_log() {
     // Elimination lights the killer's kills and the victim's losses on the
     // kills board while F4 holds it out.
     kill_board_ = {};
+    shown_unit_panel_ = {};
     console_clock_fade_ = {};
     match_->kill_board.context = this;
     match_->kill_board.flash = [](void* context, uint8_t killer, uint8_t victim) {

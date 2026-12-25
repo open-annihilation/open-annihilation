@@ -981,9 +981,10 @@ for the frames it presents, in a 640x480 window and in a 1280x720 one,
 and checks them against the frame it composed;
 `native-automation-screen-size`
 (`tools/check_native_automation_screen_size.py`) changes Screen Size
-through the options on the menus and in a match, then clicks buttons at
-window pixels worked out from the window's size alone, where they are
-drawn, and requires each to answer;
+through the options on the menus, then clicks buttons at window pixels
+worked out from the window's size alone, where they are drawn, on the menus
+and in a match, whose options must offer no Screen Size, and requires each
+to answer;
 `native-automation-hit-areas` (`tools/check_native_automation_hit_areas.py`)
 presses every control of Settings, and clicks a sample of the Library's
 and the key editor's, at the centre of where it is drawn, at each

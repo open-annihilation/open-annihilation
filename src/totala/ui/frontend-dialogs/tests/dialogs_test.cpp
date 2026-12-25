@@ -243,6 +243,25 @@ void pointer_click(
     ctx.input = nullptr;
 }
 
+/// Tests whether a line the open dialog added to its panel is lit: its brightest letter is
+/// (252, 252, 216) in the front end's palette, where an unlit one stops at (216, 252, 216).
+///
+/// @param frame the frame the dialog was drawn on
+/// @param index the line's record
+bool line_lit(const oa::ui::frontend_renderer::Surface& frame, std::size_t index) {
+    const auto& line = record(index).common;
+    const auto& panel = root().common;
+    for (int y = panel.y + line.y; y < panel.y + line.y + line.height; ++y)
+        for (int x = panel.x + line.x; x < panel.x + line.x + line.width; ++x) {
+            const auto at =
+                (static_cast<std::size_t>(y) * frame.width + static_cast<std::size_t>(x)) * 3U;
+            if (at + 2 < frame.rgb.size() &&
+                frame.rgb[at] + frame.rgb[at + 1] + frame.rgb[at + 2] >= 252 + 252 + 216)
+                return true;
+        }
+    return false;
+}
+
 void test_message_box(oa::app::ScreenRegistry& registry, oa::app::ScreenContext& ctx) {
     const char* text = "Please insert the Multiplayer CD (Disc 1) and try again";
     expect(dialogs::open_message_box(&ctx, text, 200, 1, 1), "message box opens");
@@ -299,6 +318,7 @@ void test_message_box(oa::app::ScreenRegistry& registry, oa::app::ScreenContext&
         "OK is drawn from the 80x20 BUTTONS0 frame"
     );
     ctx.surface = previous;
+    expect(line_lit(frame, 2), "the message's lines are lit");
 
     pointer_click(
         registry,
@@ -445,6 +465,7 @@ void test_help(oa::app::ScreenContext& ctx, Host& host) {
         "help face is drawn"
     );
     ctx.surface = previous;
+    expect(line_lit(frame, 4) && line_lit(frame, 5), "help's rows are lit");
 
     host.sound.clear();
     expect(dialogs::dialog_click(&ctx, "Page"), "Page is a control");

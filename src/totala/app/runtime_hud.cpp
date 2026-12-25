@@ -1376,11 +1376,44 @@ const char* Runtime::hovered_gadget_name() const {
     return match_hud_->layout.gadgets[*hovered_].common.name.c_str();
 }
 
+bool Runtime::draw_dead_unit_panel() {
+    const auto& world = match_->state();
+    const auto& shown = shown_unit_panel_;
+    if (shown.panel.unit == 0 || shown.health > 0 || shown.panel.mission_text[0] != '\0' ||
+        world.game.tick != shown.tick + 1U)
+        return false;
+    const auto* unit = oa::world_unit_at(&world, shown.panel.unit);
+    if (unit == nullptr || unit->type_index != 0)
+        return false;
+    // The panel's light grey, as draw_unit_panel's.
+    constexpr uint8_t text_color = 83;
+    const PanelText in_bar(*this, hud_canvas(0, oa::ui::display_layout::kSourceBottomBarY).y);
+    draw_hud_label_centered(
+        side_hud_.unit_name.x, side_hud_.unit_name.y, shown.panel.name, text_color
+    );
+    const auto& bar = side_hud_.damage_bar;
+    if (shown.panel.show_damage && bar.width > 0 && bar.height > 0)
+        oa::present::world_renderer::overlay_meter_bar(
+            source_overlay_raster(),
+            nullptr,
+            shown.health,
+            shown.max_damage,
+            {bar.x, bar.y, bar.x + bar.width - 1, bar.y + bar.height - 1},
+            world.game.ui_colors,
+            0
+        );
+    if (shown.panel.logo_player < OA_PLAYER_COUNT)
+        draw_player_mark(world.game.players[shown.panel.logo_player], side_hud_.logo2);
+    return true;
+}
+
 void Runtime::draw_unit_panel() {
     unit_panel_hover_name_.clear();
     unit_panel_hover_description_.clear();
-    // Debug key 'i''s information takes the whole bar.
-    if (!match_ || draw_debug_information())
+    // Debug key 'i''s information takes the whole bar. The open unit info
+    // panel has the pointer: over one of its controls the bar shows that
+    // control's unit, and none of them is a unit's button.
+    if (!match_ || draw_debug_information() || pointer_on_unit_info_control())
         return;
     auto& world = match_->state();
     const bool debug_keys =
@@ -1474,6 +1507,8 @@ void Runtime::draw_unit_panel() {
     };
     const auto cursor = world.game.cursor_unit_id;
     if (cursor == 0) {
+        if (draw_dead_unit_panel())
+            return;
         char line[hud::kPanelLineBytes];
         if (on_ground && hud::feature_readout(world, debug_keys, localize, this, line, sizeof line))
             text_at(side_hud_.name, line);
@@ -1535,6 +1570,9 @@ void Runtime::draw_unit_panel() {
     const auto* def = unit != nullptr ? oa::world_unit_def_of(&world, unit) : nullptr;
     if (unit == nullptr || def == nullptr)
         return;
+    shown_unit_panel_ = {
+        panel, unit->health, static_cast<int32_t>(def->max_damage), world.game.tick
+    };
     if (panel.show_damage)
         meter(side_hud_.damage_bar, unit->health, static_cast<int32_t>(def->max_damage));
     if (panel.logo_player < OA_PLAYER_COUNT)

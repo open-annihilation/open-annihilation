@@ -716,9 +716,9 @@ The window, its frames and how they reach the display.
 
   A size the display no longer offers, as when another monitor is
   connected, starts at Desktop; the setting keeps it for when the display
-  offers it again. The options' Screen Size, under Visuals, lists the same
-  sizes in the same words, outside a match and in one: the in-match column
-  draws the control under the shadows. It shows Custom for a window sized
+  offers it again. The main menu's options, under Visuals, have a
+  Screen Size that lists the same sizes in the same words; a match's options
+  have none, and the size is changed here. It shows Custom for a window sized
   by hand, and applies the size chosen when the options close with OK.
   Their Restore Default sets it back to its default. The battle room's RES
   column shows the size you play at, as the other players see it. A press

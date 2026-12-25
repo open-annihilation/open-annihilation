@@ -34,6 +34,18 @@ struct PresentationRandom {
 
     uint32_t state{first_state}; ///< the generator's state
 
+    /// Returns a stream for a new battle.
+    ///
+    /// @param repeatable whether the battle is one a run can repeat: its stream
+    ///     then starts at first_state every time
+    /// @param clock a clock's count, which another battle starts at another value of
+    /// @return the stream; two battles draw different choices unless repeatable
+    [[nodiscard]] static PresentationRandom for_battle(bool repeatable, uint64_t clock) noexcept {
+        if (repeatable)
+            return {};
+        return {static_cast<uint32_t>(clock) + static_cast<uint32_t>(clock >> 32U)};
+    }
+
     /// Steps the generator.
     ///
     /// @return 0 to 32767

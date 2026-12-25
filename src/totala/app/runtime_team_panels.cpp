@@ -42,6 +42,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -702,6 +703,15 @@ void Runtime::open_removal_question(uint8_t player) {
     // 3.1c asks over CONTROL.GUI, left as it is, centring the question on the
     // whole screen over the BackTile face as YESORNO.GUI names no picture.
     auto under = panel_under_dialog();
+    control_panel_rows_.reset();
+    if (team_session().panel == TeamPanel::control && match_hud_)
+        control_panel_rows_ = ControlPanelRows{
+            match_hud_->layout.gadgets,
+            match_hud_states_,
+            widget_gaf_frames_,
+            widget_text_stages_,
+            match_hud_focus_
+        };
     forget_team_panel();
     if (!load_team_panel("YESORNO.GUI", false))
         return;
@@ -1032,10 +1042,20 @@ void Runtime::click_team_panel(std::string_view clicked) {
             return;
         }
         // Answered, the question gives way to the CONTROL.GUI it was asked
-        // over, its rows as the players now stand, over the same panels below.
+        // over, as it was: a removed player's row goes when the panel is
+        // opened again. The same panels stay below it.
+        auto rows = std::exchange(control_panel_rows_, std::nullopt);
         open_control_team_panel(false);
         if (team_session().panel != TeamPanel::control)
             close_match_panel();
+        else if (rows && rows->gadgets.size() == match_hud_->layout.gadgets.size()) {
+            match_hud_->layout.gadgets = std::move(rows->gadgets);
+            match_hud_states_ = std::move(rows->states);
+            widget_gaf_frames_ = std::move(rows->frames);
+            widget_text_stages_ = std::move(rows->stages);
+            match_hud_focus_ = rows->focus;
+            render_match_surface();
+        }
         return;
     }
     case TeamPanel::silent_player:
