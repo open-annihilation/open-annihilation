@@ -642,12 +642,17 @@ std::string check_match(
         (snapshot || (live && picture->renderer() == oa::ui::engine_settings::Renderer::full_3d))) {
         setup->picture = picture;
         setup->visual.damage_bars = picture->show_damage;
-        const auto& pointer = !picture->pointer && story ? story->book_pointer : picture->pointer;
-        if (pointer) {
+        if (picture->pointer) {
             setup->pointer_received = true;
-            game.mouse_x = pointer->first;
-            game.mouse_y = pointer->second;
+            game.mouse_x = picture->pointer->first;
+            game.mouse_y = picture->pointer->second;
         }
+    }
+    // A chapter inherits the book's pointer in every renderer. It can show
+    // a feature immediately, but only a focused event starts edge scrolling.
+    if ((live || snapshot) && story && story->book_pointer && !setup->pointer_received) {
+        const auto [x, y] = *story->book_pointer;
+        sample_battle_pointer(*setup, x, y, false);
     }
     stages.move_info = complete;
     update_loading();
