@@ -595,7 +595,8 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
     if (before != state.screen || mission != state.mission()) {
         runtime.last_row.clear();
         if (state.screen == Screen::book) {
-            if (before == Screen::choice && !state.choice.accepted.empty()) {
+            if (before == Screen::choice && state.chooses_campaign() &&
+                !state.choice.accepted.empty()) {
                 runtime.options.set_text("GameOptions", "FavoriteUser", state.player());
                 runtime.options.set_text("GameOptions", "FavoriteCampaign", state.file());
                 save_game_options(runtime);

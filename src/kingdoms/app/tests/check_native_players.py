@@ -175,7 +175,7 @@ def campaigns(command):
         print("without Iron Plague data, the second row opened campaign 01")
 
     with tempfile.TemporaryDirectory(prefix="oa-books-") as folder:
-        home = Home(command, folder, {})
+        home = Home(command, folder, {"Aaron": None})
         camps = home.install / "camps"
         camps.mkdir()
 
@@ -230,9 +230,6 @@ def campaigns(command):
         report = from_darien("win an added chapter", steps)
         expect("progress for the selected book", (home.own()["Walk"] / "highwaterEXPcampaign 07.tdf.tak").is_file(),
                report)
-        report = from_darien("return to the added book", choose + [None])
-        expect("next chapter", "campaign 07.tdf, chapter 2: Victims, Not Victors" in report, report)
-        print("campaign 07: won chapter one and reopened chapter two")
 
         (camps / "campaign 01.tdf").write_text("[MISSION0]\n{", encoding="ascii")
         report = from_darien("broken book", [DOOR, WALK, second, OK, ENTER, third, OK, None])
@@ -248,13 +245,28 @@ def campaigns(command):
         print("Cannot read missions/absent.ota: Change User opened the chooser and campaign 02 opened")
 
         add(1, 1)
-        with (home.folder / "preferences.conf").open("a", encoding="utf-8") as prefs:
+        report = from_darien("return to the added book", choose + [None])
+        next_chapter = "campaign 07.tdf, chapter 2: Victims, Not Victors"
+        expect("next chapter", next_chapter in report, report)
+        print("campaign 07: won chapter one and reopened chapter two")
+
+        # Only Walk has reached chapter two. Accept Aaron in the name-only dialog.
+        preferences = home.folder / "preferences.conf"
+        with preferences.open("a", encoding="utf-8") as prefs:
             print('"PretendNoExpansion" "1"', file=prefs)
             print('"IronPlagueNoticeFolder"', json.dumps(str(home.install)), file=prefs)
-        report = home.play("hidden campaigns", [DOOR, WALK, second, OK, None])
+        report = home.play("hidden campaigns", [DOOR, second, OK, None])
         expect("only Darien with extra books", "campaign 02.tdf" not in report
                and "The Iron Plague: 25 chapters" not in report and f"Book of Darien, {OPENING}" in report, report)
+        expect("Aaron did not open Darien", "Aaron" in home.own(), report)
         print("with expansion suppressed, only Darien opened")
+
+        saved = preferences.read_text(encoding="utf-8")
+        preferences.write_text(saved.replace('"PretendNoExpansion" "1"', '"PretendNoExpansion" "0"'),
+                               encoding="utf-8")
+        report = home.play("restore the books", [DOOR, OK, None])
+        expect("the chooser lost Walk or campaign 07", next_chapter in report, report)
+        print("after Aaron opened Darien, OK still opened Walk's campaign 07 at chapter two")
 
 
 def chapters(command):

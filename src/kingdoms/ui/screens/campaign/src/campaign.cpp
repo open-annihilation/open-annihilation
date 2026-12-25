@@ -585,6 +585,10 @@ bool Adventure::expansion_available() const {
     return state_->available;
 }
 
+bool Adventure::chooses_campaign() const {
+    return state_->multiple;
+}
+
 const language::TranslationTable& Adventure::captions() const {
     return state_->words;
 }
@@ -664,7 +668,7 @@ void Adventure::click(std::string_view name, bool twice) {
     case Screen::choice:
         switch (choice.click(root, name, twice)) {
         case ChoiceResult::accept:
-            dispatch(state_->multiple ? "PlayerCampaignDialogue" : "PlayerDialogue");
+            dispatch(chooses_campaign() ? "PlayerCampaignDialogue" : "PlayerDialogue");
             break;
         case ChoiceResult::cancel:
             screen = choice.to_menu || state_->player.empty() ? Screen::menu : Screen::book;

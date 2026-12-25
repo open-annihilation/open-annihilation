@@ -155,6 +155,8 @@ class Adventure {
     [[nodiscard]] bool playable() const;
     /// @return whether the expansion is available for selection
     [[nodiscard]] bool expansion_available() const;
+    /// @return whether the dialog asks for a campaign as well as a player
+    [[nodiscard]] bool chooses_campaign() const;
     /// @return localized captions for this visit
     [[nodiscard]] const data::languages::TranslationTable& captions() const;
     /// Displays the book and page from an installed saved battle without awarding progress.
