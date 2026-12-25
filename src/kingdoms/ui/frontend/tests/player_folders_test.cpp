@@ -83,11 +83,16 @@ void one_name_in_both(const fs::path& home) {
         OA_CHECK(read(files[1]) == "the original's");
     }
     OA_CHECK(players::files_of(folders, "walk", "other.tak").empty());
+    OA_CHECK(
+        fs::equivalent(players::installed_folder_of(folders, "walk"), folders.installed / "WALK")
+    );
+    OA_CHECK(players::installed_folder_of({folders.own, {}}, "walk").empty());
     OA_CHECK(players::files_of(folders, "Olga", "highwater.tak").size() == 1);
 
     OA_CHECK(players::remove_player(folders, "Walk"));
     OA_CHECK((players::names(folders) == Names{"Olga"}));
     OA_CHECK(players::files_of(folders, "Walk", "highwater.tak").empty());
+    OA_CHECK(players::installed_folder_of(folders, "Walk").empty());
     OA_CHECK(read(folders.own / ".removed-1" / "Walk" / "highwater.tak") == "ours");
     OA_CHECK(read(folders.installed / "WALK" / "Highwater.TAK") == "the original's");
 

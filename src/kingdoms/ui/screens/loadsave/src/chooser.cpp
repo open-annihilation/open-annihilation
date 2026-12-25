@@ -90,6 +90,7 @@ void caption(Widget& w, const char* value, int32_t style) {
 struct Entry {
     std::string leaf{};
     fs::file_time_type modified{};
+    bool installed{};
 };
 } // namespace
 
@@ -175,17 +176,27 @@ struct Chooser::State {
         return *found;
     }
 
-    void scan() {
-        std::error_code ec;
-        for (fs::directory_iterator it(session.folder, ec), end; !ec && it != end;
-             it.increment(ec)) {
-            const auto leaf = oa::platform::path_to_utf8(it->path().filename());
-            if (!save_leaf(leaf) || !fs::is_regular_file(it->symlink_status(ec)))
-                continue;
-            const auto time = it->last_write_time(ec);
-            if (!ec)
-                files.push_back({leaf, time});
-        }
+    void scan(bool loading) {
+        const auto look = [&](const fs::path& folder, bool installed) {
+            const std::vector<Entry> own = files;
+            std::error_code ec;
+            for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+                const auto leaf = oa::platform::path_to_utf8(it->path().filename());
+                if (!save_leaf(leaf) || !fs::is_regular_file(it->symlink_status(ec)) ||
+                    std::ranges::any_of(own, [&](const Entry& entry) {
+                        return oa::base::text::iequals(
+                            std::string_view(entry.leaf), std::string_view(leaf)
+                        );
+                    }))
+                    continue;
+                const auto time = it->last_write_time(ec);
+                if (!ec)
+                    files.push_back({leaf, time, installed});
+            }
+        };
+        look(session.folder, false);
+        if (loading && !session.installed.empty())
+            look(session.installed, true);
         std::ranges::sort(files, [](const Entry& a, const Entry& b) {
             return a.modified != b.modified ? a.modified > b.modified : a.leaf < b.leaf;
         });
@@ -195,8 +206,14 @@ struct Chooser::State {
         return row_leaves.at(static_cast<size_t>(list().selection));
     }
 
+    bool selected_installed() {
+        const auto entry = std::ranges::find(files, selected_leaf(), &Entry::leaf);
+        return entry != files.end() && entry->installed;
+    }
+
     fs::path selected_path() {
-        return session.folder / oa::platform::path_from_utf8(selected_leaf());
+        return (selected_installed() ? session.installed : session.folder) /
+               oa::platform::path_from_utf8(selected_leaf());
     }
 
     void bind_files() {
@@ -263,7 +280,8 @@ struct Chooser::State {
             auto& s = self(p);
             const auto file = s.selected_path();
             std::error_code ec;
-            if (fs::is_regular_file(fs::symlink_status(file, ec)) && fs::remove(file, ec))
+            if (!s.selected_installed() && fs::is_regular_file(fs::symlink_status(file, ec)) &&
+                fs::remove(file, ec))
                 std::erase_if(s.files, [&](const Entry& e) { return e.leaf == s.selected_leaf(); });
             else
                 s.notice = "Could not delete the saved game.";
@@ -762,7 +780,7 @@ struct Chooser::State {
             );
         request.mode = session.mode;
         menus.profile = menus.campaign = session.player.c_str();
-        scan();
+        scan(button_name == "LoadGame");
         constexpr size_t panel_bytes = 1024 * 1024;
         constexpr size_t row_bytes = 1024;
         if (files.size() > (UINT32_MAX - panel_bytes) / row_bytes)

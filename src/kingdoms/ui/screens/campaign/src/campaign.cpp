@@ -514,6 +514,10 @@ const std::string& Adventure::player() const {
     return state_->player;
 }
 
+std::filesystem::path Adventure::installed_folder() const {
+    return players::installed_folder_of(state_->folders, state_->player);
+}
+
 const std::string& Adventure::file() const {
     return state_->file;
 }

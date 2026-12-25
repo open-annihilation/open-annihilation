@@ -66,7 +66,8 @@ Play opens the loading panel. The application then plays the chapter's films,
 as for every launch of a chapter, and loads the selected mission when they end
 or the player skips them. The battle then waits under its aims for a key.
 A victory advances the active book for this player and is kept for the next start.
-Load Game opens the player's saved battles from the book or pause menu.
+Load Game opens the player's saved battles from the book or pause menu, those
+in the player's own folder and those in the installed game's.
 Resuming a battle returns the journal to its saved chapter without unlocking later pages.
 A recording player will need to supply the recorded
 names and completed percentages, including the eighth row. The Atlas is

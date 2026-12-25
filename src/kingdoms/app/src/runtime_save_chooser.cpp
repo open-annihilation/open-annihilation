@@ -153,6 +153,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
                 return;
             }
             session.folder = ui::frontend::players::folder_of(session.folder, session.player);
+            session.installed = runtime.story->journal.installed_folder();
         } else if (runtime.battle) {
             session.mode = SaveMode::skirmish;
         }

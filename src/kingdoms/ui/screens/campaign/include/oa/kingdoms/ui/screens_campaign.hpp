@@ -140,6 +140,9 @@ class Adventure {
 
     /// @return accepted player, independent of edits in the chooser
     [[nodiscard]] const std::string& player() const;
+    /// @return the accepted player's folder in the installed game, which is only read. Empty
+    ///         without one and once the player was deleted.
+    [[nodiscard]] std::filesystem::path installed_folder() const;
     /// @return file for the displayed book
     [[nodiscard]] const std::string& file() const;
     /// @return displayed chapter, counted from one

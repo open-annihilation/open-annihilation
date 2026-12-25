@@ -76,6 +76,14 @@ void add_name(
     std::vector<std::string>& list, std::string_view name, NameStyle style = NameStyle::capitalised
 );
 
+/// Finds a player's folder in the installation.
+/// @param folders the players' two places
+/// @param name the player's name
+/// @return the folder, which may not exist; empty without an installation and once the player was
+///         deleted
+[[nodiscard]] std::filesystem::path
+installed_folder_of(const Folders& folders, std::string_view name);
+
 /// Finds one file of a player in both places, the own one first.
 /// @param folders the players' two places
 /// @param name the player's name

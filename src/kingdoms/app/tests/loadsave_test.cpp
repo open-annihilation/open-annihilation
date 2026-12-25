@@ -204,6 +204,57 @@ void room_requests(const fs::path& installed) {
     fs::remove_all(home);
 }
 
+// A player of the installed game loads the chapters kept there beside the player's own.
+void installed_saves(const fs::path& game) {
+    const auto home = oa::test::make_scratch_directory("kingdoms-installed-saves");
+    const auto own = home / "Saves" / "Walk", kept = home / "SavedGames" / "WALK";
+    fs::create_directories(own);
+    fs::create_directories(kept);
+    const auto now = fs::file_time_type::clock::now();
+    int age = 0;
+    const auto save = [&](const fs::path& path) {
+        test::write_bank(path, "Aramon", "Terrace", "Abnar's Terrace.ota", 1);
+        fs::last_write_time(path, now - std::chrono::minutes(++age));
+    };
+    save(kept / "Both.tak");
+    save(kept / "original.tak");
+    save(own / "both.tak");
+    save(own / "ours.tak");
+    std::ofstream(kept / "highwater.tak") << "progress";
+    std::vector<SaveRequest> received;
+    SaveSession session{own, SaveMode::campaign, "Walk", [&](const SaveRequest& r) {
+                            received.push_back(r);
+                        }};
+    session.installed = kept;
+    oa::AssetStore assets(game);
+    assets.discover(oa::kingdoms_discovery_plan());
+    const auto rows = [](const Chooser& chooser) {
+        std::vector<std::string> names;
+        for (const auto& row : chooser.panel().children)
+            if (row.name.text == "FileName")
+                names.push_back(row.texts.at(static_cast<size_t>(row.state)).text.text);
+        return names;
+    };
+    using Names = std::vector<std::string>;
+    // Newest first. The player's own Both hides the installed game's.
+    Chooser load(assets, session, "LoadGame");
+    OA_CHECK((rows(load) == Names{"Original", "Both", "Ours"}));
+    // Delete leaves the installed game's file and says so.
+    load.input({0x201, 0, 221, 342, 1});
+    load.input({0x202, 0, 221, 342, 0});
+    OA_CHECK(!load.take_notice().empty() && load.action() == Chooser::Action::none);
+    OA_CHECK(fs::exists(kept / "original.tak"));
+    load.input({6, 13});
+    OA_CHECK(received.size() == 1 && received.front().path == kept / "original.tak");
+    Chooser second(assets, session, "LoadGame");
+    second.input({6, 0x196});
+    second.input({6, 13});
+    OA_CHECK(received.size() == 2 && received.back().path == own / "both.tak");
+    // Save writes the player's own folder alone, and lists what is there.
+    OA_CHECK((rows(Chooser(assets, session, "SaveGame")) == Names{"Both", "Ours"}));
+    fs::remove_all(home);
+}
+
 /// The first and last columns and rows of a part of a picture.
 struct Part {
     int left{}, top{}, right{}, bottom{};
@@ -415,6 +466,7 @@ int main() {
         activation(installed);
         requests(installed);
         room_requests(installed);
+        installed_saves(installed);
     } else if (oa::test::kingdoms_game_data_required())
         (void)oa::test::require_kingdoms_game_directory("the Kingdoms pause menu");
     return oa::test::check_exit_status();

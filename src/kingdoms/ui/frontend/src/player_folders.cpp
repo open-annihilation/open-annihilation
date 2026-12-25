@@ -167,18 +167,24 @@ void add_name(std::vector<std::string>& list, std::string_view name, NameStyle s
     list.insert(place, std::move(shown));
 }
 
+fs::path installed_folder_of(const Folders& folders, std::string_view name) {
+    if (folders.installed.empty() || listed(retired_names(folders.own), name))
+        return {};
+    return folder_of(folders.installed, name);
+}
+
 std::vector<fs::path>
 files_of(const Folders& folders, std::string_view name, std::string_view file) {
     std::vector<fs::path> found;
-    const auto look = [&](const fs::path& players) {
-        auto path = folder_of(folder_of(players, name), file);
+    const auto look = [&](const fs::path& player) {
+        auto path = folder_of(player, file);
         std::error_code error;
         if (fs::is_regular_file(path, error))
             found.push_back(std::move(path));
     };
-    look(folders.own);
-    if (!folders.installed.empty() && !listed(retired_names(folders.own), name))
-        look(folders.installed);
+    look(folder_of(folders.own, name));
+    if (const auto installed = installed_folder_of(folders, name); !installed.empty())
+        look(installed);
     return found;
 }
 

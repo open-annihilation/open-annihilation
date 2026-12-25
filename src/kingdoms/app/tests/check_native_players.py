@@ -12,6 +12,7 @@ installed   the installed game's players in order, each at the chapter reached
 won         a won chapter and a typed name are there at the next start
 delete      Yes and No of the box by mouse, keys and gamepad
 campaigns   added books, their saved battles and progress
+chapters    saved chapters of a player from an earlier version, and of the installed game's
 """
 
 import argparse
@@ -245,6 +246,47 @@ def campaigns(command):
         print("with expansion suppressed, only Darien opened")
 
 
+def chapters(command):
+    """Load a saved chapter of a player that this start did not make."""
+    load = [click(496, 432), ENTER, key(32, 44), None]
+    with tempfile.TemporaryDirectory(prefix="oa-chapter-") as folder:
+        home = Home(command, folder, {})
+        pause = key(1073741882, 58)
+        report = home.play("save a chapter", [
+            DOOR, WALK, OK, darien_steps()[-1], ENTER, click(192, 216), click(260, 180),
+            pause, click(424, 204), key(102, 9), ENTER, None,
+        ])
+        expect("the chapter was not saved", "Saved chapter to " in report, report)
+        saved = (home.own()["Walk"] / "f.tak").read_bytes()
+
+    def player(folder, *place):
+        """A home whose installed game has Walk's progress and whose preferences name Walk."""
+        home = Home(command, folder, {"Walk": "takmission01_mt"})
+        with native_offline.ensure(home.folder / "preferences.conf").open("a", encoding="utf-8") as prefs:
+            print('"GameOptions\\\\FavoriteUser" "Walk"', file=prefs)
+        file = home.folder.joinpath(*place, "Walk", "f.tak")
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(saved)
+        home.before = home.installed_files()
+        return home
+
+    # Earlier versions wrote the progress to the installed game and the chapters to Saves.
+    for name, place in (("an earlier version's player", ("Open Annihilation", "kingdoms", "Saves")),
+                        ("the installed game's player", ("game", "SavedGames"))):
+        with tempfile.TemporaryDirectory(prefix="oa-chapter-") as folder:
+            home = player(folder, *place)
+            report = home.play(name, [DOOR, OK, *load])
+            expect(name, "OA screen loadgame" in report and "Restored chapter at tick 3." in report, report)
+        print(f"{name}: the chapter is listed and loads")
+
+    with tempfile.TemporaryDirectory(prefix="oa-chapter-") as folder:
+        home = player(folder, "game", "SavedGames")
+        report = home.play("a deleted player", [DOOR, DELETE, None, YES, None, WALK, OK, *load])
+        expect("a new player of a deleted name has the old chapters",
+               ASKED in report and "NO_SAVED_GAMES" in report, report)
+    print("a new player of a deleted name has no chapters")
+
+
 def question(command):
     """The box darkens the names under it, and nothing beside them."""
     with tempfile.TemporaryDirectory(prefix="oa-players-") as folder:
@@ -299,7 +341,8 @@ def delete(command):
 def main():
     """Run one part of the check."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parts = {"installed": installed, "won": won, "delete": delete, "campaigns": campaigns}
+    parts = {"installed": installed, "won": won, "delete": delete, "campaigns": campaigns,
+             "chapters": chapters}
     parser.add_argument("part", choices=parts)
     parser.add_argument("command", nargs=argparse.REMAINDER, help="the game and its arguments")
     args = parser.parse_args()

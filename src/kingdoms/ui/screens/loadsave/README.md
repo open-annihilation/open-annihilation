@@ -56,6 +56,10 @@ The saved map covers its control without the last column and row, which show
 the dialog's picture, as in the original.
 
 Files appear newest first. Both screens hide campaign progress files.
+Load also lists the saves in `SaveSession::installed`, the player's folder in
+the installed game. A save of the same name in the player's own folder is
+listed instead of it. The installed game's saves are only read: Delete leaves
+them and says so, and Save lists and writes the player's own folder alone.
 Each row uses the installed group and label, with the extension hidden.
 Rows retain their exact directory entries even when captions coincide.
 A changed edit proposes a new filename. An unedited selection keeps its
