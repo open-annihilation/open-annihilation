@@ -84,7 +84,7 @@ def again(command, book):
     if report.count("Ready for play.") != 2 or "OA screen bod" in report.split("Exit menu at ")[1]:
         sys.exit(f"Restart did not open the chapter again\n{report}")
     started(command, "saved battle", book + [
-        ENTER, None, None, MENU, SAVE, key(102, 9), ENTER, ESCAPE, None, None, MENU, LOAD, ENTER, None, SPACE, None],
+        ENTER, None, None, MENU, SAVE, key(102, 9), ENTER, None, None, MENU, LOAD, ENTER, None, SPACE, None],
         ordered=(CLOSED + "0.", "Saved chapter to ", "Restored chapter at tick ", "Campaign battle at tick ", OPENED, CLOSED))
 
 

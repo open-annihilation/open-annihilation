@@ -9,9 +9,9 @@ Each scene is a host and a guest who meet through the installed menus.
 - Room: both players open Options, cancel it and press Escape again. Both stay.
 - Watching: a guest watches two others play, without a starting place or an army.
 - Menu: the Diplomacy button opens the box the D key opens, over the menu, and
-  Escape goes back to the menu. The guest's Control button opens nothing.
+  Escape goes back to the battle. The guest's Control button opens nothing.
 - Control: the host opens Control from the menu, lights the guest's lamp,
-  presses Ok and answers Yes. The guest is put out of the battle. The host's
+  presses Ok and answers Yes, all with the right button. The guest is put out of the battle. The host's
   battle goes on to its victory.
 - Three: the same with two guests. The one put out sees the statistics, and the
   host and the other guest play on.
@@ -142,7 +142,7 @@ def menu(command, scratch, pair):
     box = r"Diplomacy opened at tick \d+\. (Diplomacy at 13,44: .*)$"
     facts = ("^F2Menu at ", box, "^Diplomacy Cancel at ", "^Diplomacy closed at ", "^F2Menu closed",
              box, "^Diplomacy closed at ")  # fmt: skip
-    steps = at(lan.ACT, MENU, DIPLOMACY, ESCAPE, ESCAPE, DIPLOMACY_KEY, ESCAPE)
+    steps = at(lan.ACT, MENU, DIPLOMACY, ESCAPE, DIPLOMACY_KEY, ESCAPE)
     # The guest's grey button takes no press, and the menu under it still closes.
     guest = at(lan.ACT, MENU, CONTROL, ESCAPE)
     problem, paths = scene(command, scratch, pair, steps, guest, facts,
@@ -155,8 +155,14 @@ def menu(command, scratch, pair):
     return "", paths
 
 
+def with_right(presses):
+    """The same click with the mouse's right button."""
+    move, press, release = presses
+    return [move, dict(press, button="right"), dict(release, button="right")]
+
+
 def control(command, scratch, pair):
-    steps = at(lan.ACT, MENU, CONTROL, BOOT, OK, YES)
+    steps = at(lan.ACT, MENU, *map(with_right, (CONTROL, BOOT, OK, YES)))
     host = ("^Control opened at tick .*Control at 124,44: ", "^Control BootPlayer at ",
             '^Control Ok at .* asks "', "^Control Yes at ", "^Victory at tick ",
             VICTORY)  # fmt: skip

@@ -52,17 +52,19 @@ def pages(command):
     skirmish, chapter = fixed_start(), darien_steps() + [key(13, 40)]
     opened, closed = "Game information page ", "Game information closed"
     return (
-        # Closing the page from the menu brings the menu back.
+        # Closing the page from the menu goes back to the battle.
         lambda: check(command, "information from the menu", skirmish + [
-            MENU, INFORMATION, None, ESCAPE, None, EXIT, None], None,
-            ordered=("F2Menu at ", opened + "gamesettings", closed, "Exit menu at ")),
+            MENU, INFORMATION, None, ESCAPE, None, MENU, EXIT, None], None,
+            ordered=("F2Menu at ", opened + "gamesettings", closed, "F2Menu closed", "F2Menu at ",
+                     "Exit menu at ")),
         # The battle stands still behind the page and goes on after it.
         lambda: stands_still(check(command, "information with F2", skirmish + [
             BRIEFING, *[None] * 20, ESCAPE, *[None] * 5, COMMANDER, None], None,
             ordered=("Briefing at tick ", opened + "gamesettings of Abnar's Terrace", closed, "Selected slot "))),
         lambda: check(command, "a chapter's information from the menu", chapter + [
-            MENU, INFORMATION, None, SETTINGS_PAGE, None, ESCAPE, None, EXIT, None], None,
-            ordered=("F2Menu at ", opened + "gameinfobriefing", closed, "Exit menu at ")),
+            MENU, INFORMATION, None, SETTINGS_PAGE, None, ESCAPE, None, MENU, EXIT, None], None,
+            ordered=("F2Menu at ", opened + "gameinfobriefing", closed, "F2Menu closed", "F2Menu at ",
+                     "Exit menu at ")),
         lambda: check(command, "a chapter's information with F2", chapter + [
             BRIEFING, None, ESCAPE, None, MENU, None], None,
             ordered=("Briefing at tick ", opened + "gameinfobriefing", closed, "F2Menu at ")),
@@ -139,7 +141,7 @@ def paused(command):
 
 def in_network(command):
     """The host opens the page from the menu and with F2; the match runs on behind it."""
-    presses = (MENU, INFORMATION, ESCAPE, ESCAPE, BRIEFING, ESCAPE, FULL_MAP, FULL_MAP)
+    presses = (MENU, INFORMATION, ESCAPE, BRIEFING, ESCAPE, FULL_MAP, FULL_MAP)
     facts = ("F2Menu at ", "Game information page ", "Game information closed", "F2Menu closed",
              "Briefing at tick ", "Game information page ", "Game information closed",
              "Full map on at tick ", "Full map off at tick ")

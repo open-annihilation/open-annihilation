@@ -5,7 +5,8 @@
 // battle behind a menu, where the boxes stand, and the unit card and the mana
 // under a typed line. On a wide screen the bottom bar reaches the side panel, with the unit's
 // card in its middle, and every box stands in the middle of the battlefield.
-// Escape in a box of a chapter closes the box and never leaves the chapter.
+// Escape in a box of a chapter closes the box and never leaves the chapter. The boxes
+// of the battle's menu go back to the battle, and Options to the menu.
 #include "leader_board.hpp"
 #include "match_display.hpp"
 #include "match_radar.hpp"
@@ -222,12 +223,8 @@ void boxes_stand_beside_the_panel_over_a_dimmed_battle() {
     OA_CHECK(part_of(*play.run.frame, above_boxes) == menu);
     play.click(76, 350);
     play.steps(2);
-    OA_CHECK(!play.run.chooser && battle_menu_open(*play.run.battle));
-
     // The battle comes back as bright as it was.
-    play.key(menu_keys::f1);
-    play.steps(2);
-    OA_CHECK(!battle_menu_open(*play.run.battle));
+    OA_CHECK(!play.run.chooser && !battle_menu_open(*play.run.battle));
     OA_CHECK(brightness(part_of(*play.run.frame, side_panel)) == lit_panel);
 }
 
@@ -608,24 +605,28 @@ void escape_in_a_chapters_boxes_keeps_the_chapter() {
     const auto in_menu = [&] { return in_chapter() && battle_menu_open(*run.battle); };
     tap(menu_keys::f1);
     OA_CHECK(in_menu());
-    for (const char* button : {"Options", "GameInfo"}) {
-        press(menu, button);
-        OA_CHECK(run.options_dialog != nullptr);
-        tap(menu_keys::escape);
-        OA_CHECK(in_menu() && !run.options_dialog);
-    }
+    press(menu, "Options");
+    OA_CHECK(run.options_dialog != nullptr);
+    tap(menu_keys::escape);
+    OA_CHECK(in_menu() && !run.options_dialog);
+    press(menu, "GameInfo");
+    OA_CHECK(run.options_dialog != nullptr);
+    tap(menu_keys::escape);
+    OA_CHECK(in_chapter() && !battle_menu_open(*run.battle) && !run.options_dialog);
+    tap(menu_keys::f1);
     press(menu, "SaveGame");
     OA_CHECK(run.chooser != nullptr);
     tap(menu_keys::escape);
-    OA_CHECK(in_menu() && !run.chooser);
+    OA_CHECK(in_chapter() && !battle_menu_open(*run.battle) && !run.chooser);
 
+    tap(menu_keys::f1);
     press(menu, "Exit");
     press(leave, "ExitToWindows");
     OA_CHECK(run.paused != nullptr);
     tap(menu_keys::escape);
     OA_CHECK(in_menu());
     tap(menu_keys::escape);
-    OA_CHECK(in_chapter());
+    OA_CHECK(in_chapter() && !battle_menu_open(*run.battle));
 }
 
 /// The load box and Options each dim the skirmish room behind them once, with its Mutators

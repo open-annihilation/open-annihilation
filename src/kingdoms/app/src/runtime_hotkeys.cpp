@@ -124,8 +124,24 @@ void run_battle_key(Setup& state, int32_t code, std::string_view commands = {}) 
     }
 }
 
+/// Closes the battle's own menu, with the exit box over it, and plays on.
+/// @param[in,out] state the battle whose menu is open
+void close_pause_menu(Setup& state) {
+    state.exit_menu.reset();
+    BattleGesture input(state);
+    state.pause_menu->update_battle_hold(
+        *state.battle_controls, input.desktop, state.hooks.session_kind(&state, state.game.mission)
+    );
+    state.pause_menu.reset();
+    if (state.pointer_seen)
+        update_playfield_pointer(state);
+    state.game.last_clock = display_clock(state);
+    *state.report << "F2Menu closed at tick " << state.game.sim_tick << ".\n";
+}
+
 /// Gives an event to the open network box, reports the control it pressed and
-/// drops a box that closed.
+/// drops a box that closed. Diplomacy takes the menu it was opened from with it,
+/// and Control goes back to the menu.
 /// @param[in,out] state the battle whose box is open
 /// @param event the event
 void take_network_box_input(Setup& state, const MenuEvent& event) {
@@ -138,8 +154,11 @@ void take_network_box_input(Setup& state, const MenuEvent& event) {
         return;
     state.network_box_release = event.kind == MenuEvent::Kind::press;
     *state.report << box.title() << " closed at tick " << state.game.sim_tick << ".\n";
+    const bool leaves_menu = state.diplomacy && state.pause_menu;
     state.diplomacy.reset();
     state.control.reset();
+    if (leaves_menu)
+        close_pause_menu(state);
 }
 
 /// Takes the release of the press that closed a network box.
@@ -518,7 +537,8 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
                 return;
             }
         }
-        if (!event.right && state.battle_controls && state.panel_selection.count &&
+        // The panel's buttons and lamps answer either mouse button.
+        if (state.battle_controls && state.panel_selection.count &&
             battle_unit_input(input, &event))
             return;
         if (!inside && !static_cast<uint8_t>(sim::orders::command_rect_contains(
@@ -646,6 +666,14 @@ oa::ui::engine_settings::EscapeStep battle_escape_step(const LiveBattle& battle,
     return oa::ui::engine_settings::escape_step(escape_state(state), opens_menu);
 }
 
+void close_battle_menu(LiveBattle& battle, std::vector<std::string>& messages) {
+    if (!battle_menu_open(battle))
+        return;
+    close_pause_menu(*battle.state);
+    messages.push_back(battle.report.str());
+    battle.report.str({});
+}
+
 BattleAction
 battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string>& messages) {
     if (!battle.state->presenting || battle.state->game.finish_clock >= 0)
@@ -658,7 +686,7 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
         if (take_network_box_release(state, event)) {
         } else if (state.network_box())
             take_network_box_input(state, event);
-        else if (!event.right)
+        else
             action =
                 (state.exit_menu ? state.exit_menu : state.pause_menu)->battle_menu_input(event);
         if (action == BattleAction::exit_dialog) {
@@ -671,8 +699,6 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
             );
             *state.report << "Exit menu at " << state.exit_root.x << ',' << state.exit_root.y
                           << " opened at tick " << state.game.sim_tick << ".\n";
-        } else if (action == BattleAction::cancel) {
-            state.exit_menu.reset();
         } else if (action == BattleAction::diplomacy) {
             open_diplomacy(state);
         } else if (action == BattleAction::control) {
@@ -682,18 +708,8 @@ battle_input(LiveBattle& battle, const MenuEvent& event, std::vector<std::string
             action != BattleAction::save && action != BattleAction::load &&
             action != BattleAction::information && action != BattleAction::confirm_exit
         ) {
-            state.exit_menu.reset();
-            BattleGesture input(state);
-            state.pause_menu->update_battle_hold(
-                *state.battle_controls,
-                input.desktop,
-                state.hooks.session_kind(&state, state.game.mission)
-            );
-            state.pause_menu.reset();
-            if (state.pointer_seen)
-                update_playfield_pointer(state);
-            state.game.last_clock = display_clock(state);
-            *state.report << "F2Menu closed at tick " << state.game.sim_tick << ".\n";
+            // Resume, and Cancel in the exit box, go back to the battle.
+            close_pause_menu(state);
         }
     } else
         apply_battle_input(state, event, action);

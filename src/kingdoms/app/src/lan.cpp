@@ -3644,7 +3644,7 @@ std::string LanRoom::draw_reject_dialog(
 }
 
 bool LanRoom::handle_reject_input(const MenuEvent& event) {
-    if (!room->reject_dialog || event.kind != MenuEvent::Kind::press || event.right)
+    if (!room->reject_dialog || event.kind != MenuEvent::Kind::press)
         return false;
     auto& dlg = *room->reject_dialog;
     const auto ref = dlg.desk->control_at(event.x, event.y);

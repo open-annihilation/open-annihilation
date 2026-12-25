@@ -145,6 +145,13 @@ bool open_pause(Runtime& runtime) {
     return open_panel(runtime, menus::resource(runtime.pause_mode, Destination::pause));
 }
 
+void leave_battle_menu(Runtime& runtime) {
+    if (!runtime.showing_battle || !runtime.battle || !battle_menu_open(*runtime.battle))
+        return;
+    close_battle_menu(*runtime.battle, runtime.pending);
+    runtime.oa_screens->open_menu(battle_parent(runtime));
+}
+
 void close_panel(Runtime& runtime) {
     leave_online(runtime);
     // A battle that has just ended may have left no menu.

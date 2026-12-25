@@ -186,6 +186,11 @@ enum class BattleAction : uint8_t;
 /// @return the menus bound to this match
 ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& launch);
 
+/// Closes the battle's own menu, with the exit box over it, and plays on.
+/// @param[in,out] battle active match; one without an open menu is left as it is
+/// @param[in,out] messages receives the battle's report
+void close_battle_menu(LiveBattle& battle, std::vector<std::string>& messages);
+
 /// Checks whether the battle dialog owns Escape.
 /// @param battle active match
 /// @return true while the menu is open
@@ -210,6 +215,20 @@ ui::ingame_menus::Menus& live_battle_menus(LiveBattle& battle, const Launch& lau
 /// @param battle active battle
 /// @return the speed, or 0 before the battle has loaded
 [[nodiscard]] int32_t battle_speed(const LiveBattle& battle);
+
+/// Writes a new game speed over the battle, as the player moves the slider of the
+/// options. The battle keeps its own speed until `set_battle_speed`.
+/// @param[in,out] battle active battle, loaded
+/// @param from the speed the slider stood at
+/// @param to the speed it moved to
+/// @return the speed the slider now stands for: `to` within what the battle allows
+int32_t tell_battle_speed(LiveBattle& battle, int32_t from, int32_t to);
+
+/// Plays the battle on at the speed the player accepted in the options. The other
+/// players are not told.
+/// @param[in,out] battle active battle, loaded
+/// @param speed 0 to 20, with 10 for normal
+void set_battle_speed(LiveBattle& battle, int32_t speed);
 
 /// Works out the digest of the match's state between two ticks: what the
 /// report of the next tick gives as its "state", unless an order or another

@@ -251,6 +251,8 @@ void saved(const fs::path& folder) {
     desk.key(app::menu_keys::enter);
     desk.step();
     OA_CHECK(line_of(desk.run, "Saved chapter to ") < desk.run.pending.size());
+    desk.key(app::menu_keys::f1);
+    desk.step();
     desk.click(340, 204);
     desk.run.pending.clear();
     desk.key(app::menu_keys::enter);

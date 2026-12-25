@@ -644,6 +644,10 @@ bool open_pause(Runtime& runtime);
 /// @return false when the list cannot be drawn
 bool open_game_list(Runtime& runtime);
 
+/// Closes the battle's own menu once a box opened from it is left, as the original
+/// does: the battle plays on. Without an open menu nothing changes.
+void leave_battle_menu(Runtime& runtime);
+
 /// Restores the main menu after Previous or Resume.
 void close_panel(Runtime& runtime);
 

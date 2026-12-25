@@ -33,7 +33,8 @@ void tell_in_box(Runtime& runtime, const std::string& message, bool chooser_show
     (void)show_message(runtime, request);
 }
 
-/// Dismiss the chooser while retaining the underlying battle hold.
+/// Dismisses the chooser once it is answered, and the battle's menu it was opened
+/// from. With no saved games there was no chooser, and the menu stays.
 void finish_chooser(Runtime& runtime) {
     const auto action = runtime.chooser->action();
     if (action == Chooser::Action::none)
@@ -54,6 +55,8 @@ void finish_chooser(Runtime& runtime) {
     if (action == Chooser::Action::corrupt && !runtime.battle && !runtime.story &&
         !runtime.skirmish)
         close_panel(runtime);
+    if (!no_saves)
+        leave_battle_menu(runtime);
     if (no_saves)
         tell_in_box(runtime, message, false);
     else if (!runtime.refused_save.empty())

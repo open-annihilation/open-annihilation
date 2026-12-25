@@ -4861,7 +4861,7 @@ void game_settings(AssetStore& store) {
          std::vector<std::string>{"Line of Sight:", "Map Revealed:", "Map:", "Max Units:"})
     );
     OA_CHECK((column(solo, "Setting") == std::vector<std::string>{"On", "Yes", "Forest", "500"}));
-    OA_CHECK(!control(solo, "Briefing", Kind::radio_button).enabled);
+    OA_CHECK(control(solo, "Briefing", Kind::radio_button).state == 0);
     click(solo, "Briefing", Kind::radio_button);
     OA_CHECK(solo.page() == "gamesettings" && !solo.closed());
     click(solo, "GameSettings", Kind::radio_button);
@@ -4944,10 +4944,35 @@ void briefing(AssetStore& store) {
     OA_CHECK(values.size() == 3 && values[0] + " " + values[1] == named[0].right);
     OA_CHECK((column(wide, "Attribute") == Lines{"Map:", "", "Max Units:"}));
 
-    // A battle without a briefing leaves the button switched off.
+    // A battle without a briefing leaves the button dark.
     Screen skirmish(store, rows);
     OA_CHECK(skirmish.page() == "gamesettings");
-    OA_CHECK(!control(skirmish, "Briefing", Kind::radio_button).enabled);
+    OA_CHECK(control(skirmish, "Briefing", Kind::radio_button).state == 0);
+}
+
+/// Each line of Game Information has the help of its column, the dark Briefing button
+/// has its own, and the empty part of the list has none.
+void information_help(AssetStore& store) {
+    const std::array<opt::Row, 3> rows{
+        {{"Line of Sight:", "On"}, {"Map:", "Forest"}, {"Max Units:", "200"}}
+    };
+    Screen s(store, rows);
+    const auto help = [&](const Widget& w) {
+        s.move(w.x + w.width / 2, w.y + w.height / 2);
+        return label(s, "HelpText");
+    };
+    int lines = 0;
+    for (const auto& w : s.drawing().children) {
+        if (w.name.text != "Attribute" && w.name.text != "Setting")
+            continue;
+        ++lines;
+        OA_CHECK(help(w) == (w.name.text == "Setting" ? "Setting" : "Game Attribute"));
+    }
+    OA_CHECK(lines == 6);
+    OA_CHECK(help(control(s, "Briefing", Kind::radio_button)) == "Briefing");
+    const auto list = control(s, "SettingsListbox", Kind::list_box);
+    s.move(list.x + list.width / 4, list.y + list.height - 2);
+    OA_CHECK(label(s, "HelpText") == list.help.text.text);
 }
 
 void lists(AssetStore& store, bool keys) {
@@ -5158,6 +5183,7 @@ int main(int argc, char** argv) {
         lists(store, false);
         game_settings(store);
         briefing(store);
+        information_help(store);
         binding_route(store);
     } else {
         defaults();

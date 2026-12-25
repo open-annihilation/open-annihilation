@@ -178,8 +178,6 @@ void NetworkBox::show_message(const char* text, int32_t kind, bool asks) {
 }
 
 std::string NetworkBox::answer(const MenuEvent& event) {
-    if (event.right)
-        return {};
     auto& front = *messages_.back();
     (void)front.input->handle(event);
     if (!front.input->closed())
@@ -210,7 +208,7 @@ std::string NetworkBox::take(const MenuEvent& event) {
     }
     if (!messages_.empty())
         return answer(event);
-    if (event.kind == MenuEvent::Kind::press && !event.right)
+    if (event.kind == MenuEvent::Kind::press)
         return press(event.x, event.y);
     if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape && !event.repeat)
         return escape();

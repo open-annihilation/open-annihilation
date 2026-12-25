@@ -1260,12 +1260,16 @@ void live_pause(bool story, bool native) {
         j.escape("");
         j.click(76, 278, "oa_settings");
         j.escape(pause);
+        // An answered box goes back to the battle, not to the menu.
         j.click(340, 204, "loadgame");
-        j.step(R"({"kind":"key_down","scancode":40,"keycode":13})");
+        j.step(R"({"kind":"key_down","scancode":40,"keycode":13})", previous);
+        j.battle_menu(518, pause);
         j.click(424, 204, "savegame");
         j.step(
-            R"({"kind":"key_down","scancode":9,"keycode":102},{"kind":"key_down","scancode":40,"keycode":13})"
+            R"({"kind":"key_down","scancode":9,"keycode":102},{"kind":"key_down","scancode":40,"keycode":13})",
+            previous
         );
+        j.battle_menu(518, pause);
         j.click(436, 278, previous);
         j.battle_menu(518, pause);
         j.shortcuts(pause);
@@ -1276,8 +1280,7 @@ void live_pause(bool story, bool native) {
         j.click(94, 202, exit);
         j.click(187, 200, "yesno");
         j.escape(exit);
-        j.click(175, 264, pause);
-        j.escape(previous);
+        j.click(175, 264, previous);
         j.battle_menu(518, pause);
         j.click(256, 204, exit);
         j.click(187, 200, "yesno");

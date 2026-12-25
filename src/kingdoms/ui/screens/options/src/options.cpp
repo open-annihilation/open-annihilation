@@ -600,6 +600,8 @@ struct Screen::Impl {
     /// Sounds the controls name. A handle in a control's row counts from zero here.
     std::vector<std::string> sound_names{};
     std::function<void(const std::string&)> play{};
+    /// Writes a step of Game Speed over the battle the options stand on; unset without one.
+    std::function<int32_t(int32_t from, int32_t to)> speed_step{};
     std::string file{};
     std::string_view stream{};
 
@@ -1262,8 +1264,9 @@ struct Screen::Impl {
         };
         h.refresh_music = [](void* c, frontend::MusicMenu* p) { owner(c).refresh_music(*p); };
         h.refresh_sound = [](void* c, frontend::SoundMenu* p) { owner(c).refresh_sound(*p); };
-        h.send_speed = [](void*, messages::InterfaceSettings* v, int speed, int) {
-            v->game_speed = speed;
+        h.send_speed = [](void* c, messages::InterfaceSettings* v, int speed, int) {
+            const auto& step = owner(c).speed_step;
+            v->game_speed = step ? step(v->game_speed, speed) : speed;
         };
         h.send_music_enabled = [](void* c, messages::MusicSettings* v, int enabled) {
             v->enabled = static_cast<uint8_t>(enabled);
@@ -1731,7 +1734,6 @@ struct Screen::Impl {
         for (const auto& row : content)
             match_rows.push_back({lookup(row.left.c_str()), lookup(row.right.c_str())});
         if (auto* briefing = find(info.window, "Briefing", "RadioButton")) {
-            briefing->enabled = !orders.empty();
             state(pool.ref(briefing), orders.empty() ? disabled : raised);
         }
         briefing_text = std::move(orders);
@@ -1922,6 +1924,29 @@ struct Screen::Impl {
         return test(shell());
     }
 
+    /// Finds the help of what is under a point. On a line of the game information it
+    /// is the help of the line's column.
+    std::string help_at(int x, int y) {
+        const Ref id = hit(x, y);
+        std::string help = id ? widget(id).help.text.text : std::string{};
+        if (!information || keys_host || !list_slider || question || id != win(list_slider).parent)
+            return help;
+        auto& list = pool.get<KingdomsListBox>(id);
+        for (const auto& c : controls) {
+            const auto& column = win(c.ref);
+            if (c.picture.kind != Kind::static_widget || !win(column.parent).close)
+                continue;
+            for (int i = 0; i < list.item_count; ++i) {
+                const auto* line = ops::list_box_item(&list, i, access());
+                Window shown = column;
+                shown.top = line->top + column.top - win(column.parent).top;
+                if (line->enabled && contains(shown, x, y))
+                    help = c.picture.help.text.text;
+            }
+        }
+        return help;
+    }
+
     /// Presses and releases a button for a key, with the sounds of a click.
     void click(Ref id) {
         auto& w = win(id);
@@ -2016,10 +2041,8 @@ struct Screen::Impl {
         }
         {
             auto& root = question ? win(question) : shell();
-            if (auto* help = find(root, "HelpText", "Static")) {
-                auto id = hit(x, y);
-                label(pool.ref(help), id ? widget(id).help.text.text : "");
-            }
+            if (auto* help = find(root, "HelpText", "Static"))
+                label(pool.ref(help), help_at(x, y));
         }
     }
 
@@ -2090,6 +2113,21 @@ Screen::~Screen() = default;
 
 void Screen::on_sound(std::function<void(const std::string&)> play) {
     impl_->play = std::move(play);
+}
+
+void Screen::follow_speed(int32_t speed, std::function<int32_t(int32_t, int32_t)> step) {
+    auto& s = *impl_;
+    Impl::Dispatch dispatch(s);
+    auto& page = s.pool.get<screens::InterfacePage>(s.dialog.current);
+    s.pool.get<messages::InterfaceSettings>(page.options).game_speed = speed;
+    s.refresh_interface(page);
+    s.speed_step = std::move(step);
+}
+
+std::optional<int32_t> Screen::followed_speed() const {
+    if (!impl_->speed_step)
+        return std::nullopt;
+    return impl_->pool.get<messages::InterfaceSettings>(impl_->live.interface_options).game_speed;
 }
 
 std::string_view Screen::page() const {

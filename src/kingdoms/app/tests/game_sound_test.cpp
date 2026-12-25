@@ -777,13 +777,14 @@ void play(
         64,
         call.arguments[2].offset != 0
     );
-    // Cancelling a chapter save keeps the battle paused. Leaving for the
+    // Cancelling a chapter save goes back to the battle. Leaving for the
     // main menu releases the chapter instead of starting its sound again.
     key(app::menu_keys::f1);
     click(424, 204);
     OA_CHECK(run.chooser && run.showing_battle);
     key(app::menu_keys::escape);
     OA_CHECK(!run.chooser && run.showing_battle);
+    key(app::menu_keys::f1);
     click(256, 204);
     click(256, 200);
     OA_CHECK(!run.battle && !run.story && !run.showing_battle);

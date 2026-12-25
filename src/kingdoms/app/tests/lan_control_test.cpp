@@ -1040,7 +1040,7 @@ void test_reject_dialog_on_installed_game_screen() {
     }
     OA_CHECK(any_pixel);
 
-    // Pointer events on the open dialog: move, right-click, outside and root background ignore;
+    // Pointer events on the open dialog: move, outside and root background ignore;
     // clicking Message consumes without closing; clicking Reject sends 0x19 code 0 and closes.
     {
         app::MenuEvent move_ev{};
@@ -1048,12 +1048,6 @@ void test_reject_dialog_on_installed_game_screen() {
         move_ev.x = btn_x + 4;
         move_ev.y = btn_y + 4;
         OA_CHECK(!f.room.handle_reject_input(move_ev));
-        app::MenuEvent right_ev{};
-        right_ev.kind = app::MenuEvent::Kind::press;
-        right_ev.x = btn_x + 4;
-        right_ev.y = btn_y + 4;
-        right_ev.right = true;
-        OA_CHECK(!f.room.handle_reject_input(right_ev));
         app::MenuEvent outside_ev{};
         outside_ev.kind = app::MenuEvent::Kind::press;
         outside_ev.x = 0;
@@ -1084,8 +1078,8 @@ void test_reject_dialog_on_installed_game_screen() {
     OA_CHECK(g.players[1].occupied == 0);
     OA_CHECK(f.svc->removed_slots == (std::vector<uint16_t>{1}));
 
-    // Second fixture: clicking the centered Reject button manually closes the dialog and sends 0x19.
-    {
+    // Second fixture: either button on the centered Reject closes the dialog and sends 0x19.
+    for (const bool right : {false, true}) {
         ArmedFixture click_f(true, 100, 200, &store, &labels);
         click_f.room.bind_match_services(
             click_f.svc->announcements,
@@ -1109,6 +1103,7 @@ void test_reject_dialog_on_installed_game_screen() {
         press_reject.kind = app::MenuEvent::Kind::press;
         press_reject.x = btn_x + 4;
         press_reject.y = btn_y + 4;
+        press_reject.right = right;
         OA_CHECK(click_f.room.handle_reject_input(press_reject));
         OA_CHECK(!click_f.room.reject_dialog_open());
         auto click_sent = app::LoadProbe::take_sent(click_f.room);

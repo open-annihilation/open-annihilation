@@ -128,6 +128,25 @@ int32_t battle_speed(const LiveBattle& battle) {
     return battle.state ? battle.state->speed.target : 0;
 }
 
+int32_t tell_battle_speed(LiveBattle& battle, int32_t from, int32_t to) {
+    auto& state = *battle.state;
+    sim::core::commands::GameSpeed told{};
+    told.target = from;
+    netgame::records::net_send_speed(
+        state.delivery, told, to, false, match_calls::speed_hooks(state)
+    );
+    return told.target;
+}
+
+void set_battle_speed(LiveBattle& battle, int32_t speed) {
+    auto& state = *battle.state;
+    if (state.speed.target == speed)
+        return;
+    state.speed.target = speed;
+    state.speed.live = speed;
+    *state.report << "Game speed " << speed << " at tick " << state.game.sim_tick << ".\n";
+}
+
 const KingdomsPlayerInfo* battle_seat(const LiveBattle& battle, std::size_t seat) {
     const auto* game = battle_game(battle);
     if (game == nullptr || seat >= OA_KINGDOMS_PLAYER_COUNT || !game->players[seat].occupied)

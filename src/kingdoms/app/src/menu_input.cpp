@@ -2564,8 +2564,7 @@ std::unique_ptr<MenuInput> MenuInput::open_exit_menu(
 
 BattleAction MenuInput::battle_menu_input(const MenuEvent& event) {
     auto& r = *records_;
-    if (event.kind == MenuEvent::Kind::key &&
-        (event.key == menu_keys::f1 || event.key == menu_keys::escape)) {
+    if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape) {
         WindowMessage message{};
         message.key = menu_keys::escape;
         (void)r.panel_key_down(&message);

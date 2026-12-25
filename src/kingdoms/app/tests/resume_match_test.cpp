@@ -1510,7 +1510,7 @@ void refuse_half_loaded_save(const std::filesystem::path& root) {
     play.steps(2);
 }
 
-/// Plays Darien's first chapter and saves it from the battle's menu, which stays open.
+/// Plays Darien's first chapter and saves it from the battle's menu, which closes.
 /// @param[out] leaf the file
 /// @return true once the file is written
 bool save_first_chapter(MenuPlay& play, SavedLeaf& leaf) {
@@ -1810,6 +1810,8 @@ void refuse_damaged_chapter(const std::filesystem::path& root) {
         change_script(bank, 0, 0xffffffff);
     }));
     const auto* live = run.battle.get();
+    play.key(menu_keys::f1);
+    play.steps(1);
     play.click(340, 204);
     OA_CHECK(run.chooser != nullptr);
     run.pending.clear();

@@ -390,7 +390,9 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 return oa_screens.open_settings();
             if (event.kind == MenuEvent::Kind::move)
                 (void)oa_screens.hover(event);
-            if (!event.right && oa_screens.take(event))
+            MenuEvent press = event;
+            press.right = false;
+            if (oa_screens.take(press))
                 return true;
         }
         // A run of --match-ticks is over before its picture shows: no battle
@@ -398,13 +400,14 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         if (key && event.key == menu_keys::escape && !runtime.battle)
             return return_from_battle(runtime);
         if (runtime.battle) {
-            // Start runs the installed battle menu command and closes the open menu as F1 does.
+            // Start runs the installed battle menu command and closes the open menu as Escape
+            // does. F1 leaves an open menu as it is.
             auto routed = play;
             if (escape_menu) {
                 routed.kind = MenuEvent::Kind::battle_menu;
             } else if (start && held) {
                 routed.kind = MenuEvent::Kind::key;
-                routed.key = menu_keys::f1;
+                routed.key = menu_keys::escape;
             } else if (start) {
                 (void)issue_command(runtime, routed, "F2Menu");
             }
@@ -461,7 +464,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
                 runtime.oa_screens->open_menu(
                     menus::resource(runtime.pause_mode, Destination::exit)
                 );
-            } else if (opened != held || action == BattleAction::cancel) {
+            } else if (opened != held) {
                 if (opened) {
                     runtime.pause_mode = runtime.in_room ? SaveMode::multiplayer
                                          : runtime.story ? SaveMode::campaign

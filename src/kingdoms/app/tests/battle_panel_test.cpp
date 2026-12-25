@@ -4,6 +4,9 @@
 // The side panel and the pointer of a battle: a lamp lights at its press while
 // the battle is paused, the help box keeps the mana but over the leader board,
 // and the pointer over the small map is that of the order a press there gives.
+// The panel and the battle's menu answer the right button as the left one, F1 leaves
+// an open menu as it is, each box of the menu goes back where the original's does, and
+// the Game Speed slider writes the speed over the battle at each step.
 #include "match_setup.hpp"
 #include "menu_play.hpp"
 #include "skirmish.hpp"
@@ -13,13 +16,19 @@
 #include "oa/kingdoms/core/unit.h"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/platform/preferences.hpp"
 #include "oa/test/check.hpp"
+#include "oa/test/scratch_directory.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -275,9 +284,215 @@ void pointer_over_the_maps_is_the_orders() {
     OA_CHECK(shown() == plain);
 }
 
+/// A battle whose menu is worked with one of the two mouse buttons.
+struct MenuButtons : PanelPlay {
+    static constexpr const char* menu = "f2menuskirmish";
+    static constexpr const char* leave = "singleplayerexitmenu";
+    bool right{};
+
+    explicit MenuButtons(bool right_button) : right(right_button) {}
+
+    void press(int32_t x, int32_t y) {
+        send(MenuEvent::Kind::move, x, y);
+        send(MenuEvent::Kind::press, x, y, right);
+        send(MenuEvent::Kind::release, x, y, right);
+        steps(2);
+    }
+
+    /// Presses a button of the menu or of its exit box where the installed file has it.
+    void press(const char* panel, const char* button) {
+        oa::formats::gui::Widget root;
+        OA_CHECK(read_panel(*run.store, panel, root).empty());
+        const auto* control = ui::gui::panel::find(root, button);
+        OA_CHECK(control != nullptr);
+        if (control == nullptr)
+            return;
+        const auto [dx, dy] = battle_menu_shift(*run.battle);
+        press(control->x + control->width / 2 + dx, control->y + control->height / 2 + dy);
+    }
+
+    void tap(int32_t code) {
+        key(code);
+        run.cinema.input.push_back({MenuEvent::Kind::key_up, 0, 0, code});
+        OA_CHECK(hooks.receive_input(&run));
+        steps(2);
+    }
+
+    bool menu_open() { return run.showing_battle && battle_menu_open(*run.battle); }
+
+    /// Tells whether the battle is back: no menu, no box, and time goes on.
+    bool playing() {
+        const auto tick = match().game.sim_tick;
+        steps(4);
+        return run.showing_battle && !battle_menu_open(*run.battle) && !run.chooser &&
+               !run.options_dialog && match().game.sim_tick > tick;
+    }
+};
+
+/// Tells whether the game has reported these words since its reports were last cleared.
+bool reported(const MenuPlay& play, std::string_view words) {
+    return std::ranges::any_of(play.run.pending, [&](const std::string& line) {
+        return line.find(words) != std::string::npos;
+    });
+}
+
+/// Game Information, Save, Load and the exit box go back to the battle, answered or
+/// not. Options and the box that finds no saved games go back to the menu, and F1 leaves
+/// the menu and the exit box as they are. Both mouse buttons do all of it.
+void each_box_goes_back_where_it_should() {
+    namespace prefs = oa::platform::preferences;
+    for (const bool right : {false, true}) {
+        // No game is saved at first, and the game saved here is gone afterwards.
+        const auto root = oa::test::make_scratch_directory("battle-panel");
+        prefs::use_location_roots(
+            prefs::LocationLayout::linux, {.config_home = root / "config", .home = root}
+        );
+        MenuButtons play(right);
+        if (!play.open())
+            return;
+        auto& run = play.run;
+        play.tap(menu_keys::f1);
+        OA_CHECK(play.menu_open());
+        play.tap(menu_keys::f1);
+        OA_CHECK(play.menu_open());
+
+        // Options' axe stands at its lower left, and so does the save box's.
+        play.press(MenuButtons::menu, "Options");
+        OA_CHECK(run.options_dialog != nullptr);
+        play.press(76, 350);
+        OA_CHECK(!run.options_dialog && play.menu_open());
+        play.press(MenuButtons::menu, "LoadGame");
+        OA_CHECK(run.requester != nullptr);
+        play.press(425, 285);
+        OA_CHECK(!run.requester && play.menu_open());
+
+        play.press(MenuButtons::menu, "GameInfo");
+        OA_CHECK(run.options_dialog != nullptr);
+        play.press(436, 350);
+        OA_CHECK(play.playing());
+
+        play.tap(menu_keys::f1);
+        play.press(MenuButtons::menu, "SaveGame");
+        OA_CHECK(run.chooser != nullptr);
+        play.press(76, 350);
+        OA_CHECK(play.playing());
+        play.tap(menu_keys::f1);
+        play.press(MenuButtons::menu, "SaveGame");
+        run.pending.clear();
+        play.tap('r');
+        play.tap(menu_keys::enter);
+        OA_CHECK(reported(play, "Saved "));
+        OA_CHECK(play.playing());
+        play.tap(menu_keys::f1);
+        play.press(MenuButtons::menu, "LoadGame");
+        OA_CHECK(run.chooser != nullptr);
+        play.press(76, 350);
+        OA_CHECK(play.playing());
+
+        play.tap(menu_keys::f1);
+        play.press(MenuButtons::menu, "Exit");
+        OA_CHECK(play.match().exit_menu != nullptr);
+        play.tap(menu_keys::f1);
+        OA_CHECK(play.match().exit_menu != nullptr);
+        play.press(MenuButtons::leave, "Cancel");
+        OA_CHECK(play.playing());
+        play.tap(menu_keys::f1);
+        play.press(MenuButtons::menu, "Exit");
+        play.tap(menu_keys::escape);
+        OA_CHECK(play.playing());
+
+        play.tap(menu_keys::f1);
+        play.press(MenuButtons::menu, "Resume");
+        OA_CHECK(play.playing());
+        std::error_code ignored;
+        std::filesystem::remove_all(root, ignored);
+    }
+    prefs::use_location_roots(prefs::LocationLayout::host);
+}
+
+/// The right button presses the side panel's buttons and lamps as the left one does.
+void the_right_button_presses_the_panel() {
+    PanelPlay play;
+    if (!play.open())
+        return;
+    const auto press = [&](int32_t x, int32_t y) {
+        play.send(MenuEvent::Kind::press, x, y, true);
+        play.send(MenuEvent::Kind::release, x, y, true);
+        play.steps(2);
+        OA_CHECK(play.match().panel_selection.count == 1);
+    };
+    const auto middle = [&](std::string_view name) {
+        for (auto& panel : play.match().drawn_panels)
+            if (const auto* button = ui::gui::panel::find_deep(panel, name))
+                return std::pair(button->x + button->width / 2, button->y + button->height / 2);
+        OA_CHECK(false);
+        return std::pair(0, 0);
+    };
+    const auto [move_x, move_y] = middle("MOVE");
+    const auto idle = play.match().game.order_mode;
+    press(move_x, move_y);
+    const auto armed = play.match().game.order_mode;
+    OA_CHECK(armed != idle);
+    const auto [stop_x, stop_y] = middle("STOP");
+    press(stop_x, stop_y);
+    OA_CHECK(play.match().game.order_mode == idle);
+    OA_CHECK(play.lit("Defensive"));
+    press(613, 362);
+    OA_CHECK(play.lit("Passive") && !play.lit("Defensive"));
+}
+
+/// Each step of Game Speed writes the speed at once, over a battle that keeps its own
+/// until the player presses OK. The slider opens where the battle's speed stands.
+void game_speed_is_written_at_each_step() {
+    MenuButtons play(false);
+    if (!play.open())
+        return;
+    auto& match = play.match();
+    const auto said = [&](std::string_view line) {
+        int32_t count = 0;
+        for (int32_t i = match.game.ring_read; i != match.game.ring_write;
+             i = (i + 1) % OA_KINGDOMS_MESSAGE_COUNT)
+            count += line == static_cast<const char*>(match.game.messages[i].text) ? 1 : 0;
+        return count;
+    };
+    // The battle's key changes its speed, not the player's choice. The battle is paused
+    // throughout: the clock of a run without a window counts at normal speed alone.
+    play.command("TogglePause");
+    OA_CHECK(match.speed.target == 10);
+    play.command("IncreaseSpeed");
+    OA_CHECK(match.speed.target == 11 && said("Game Speed  +1\n") == 1);
+
+    play.tap(menu_keys::f1);
+    const auto open = [&] {
+        play.press(MenuButtons::menu, "Options");
+        OA_CHECK(play.run.options_dialog != nullptr);
+    };
+    // The arrow at the slider's right end, and the box's axe and sword.
+    const auto faster = [&] { play.press(351, 181); };
+    open();
+    faster();
+    OA_CHECK(said("Game Speed  +2\n") == 1);
+    OA_CHECK(play.run.options_dialog && match.speed.target == 11);
+    faster();
+    OA_CHECK(said("Game Speed  +3\n") == 1 && match.speed.target == 11);
+    play.press(76, 350);
+    OA_CHECK(play.menu_open() && match.speed.target == 11);
+
+    // Cancel left the battle's speed, and the slider, where they were.
+    open();
+    faster();
+    OA_CHECK(said("Game Speed  +2\n") == 2);
+    play.press(436, 350);
+    OA_CHECK(play.menu_open() && !play.run.options_dialog);
+    OA_CHECK(match.speed.target == 12 && match.speed.live == 12);
+}
+
 } // namespace
 
 int main() {
+    each_box_goes_back_where_it_should();
+    the_right_button_presses_the_panel();
+    game_speed_is_written_at_each_step();
     stances_light_while_paused();
     switches_light_while_paused();
     help_box_follows_the_pointer();

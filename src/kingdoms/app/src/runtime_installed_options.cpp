@@ -176,12 +176,17 @@ void show_options(Runtime& runtime, std::unique_ptr<options::Screen> screen) {
 }
 
 void open_installed_options(Runtime& runtime) {
-    show_options(
-        runtime,
-        std::make_unique<options::Screen>(
-            *runtime.store, runtime.options, offered_sizes(runtime), runtime.custom_keys
-        )
+    auto screen = std::make_unique<options::Screen>(
+        *runtime.store, runtime.options, offered_sizes(runtime), runtime.custom_keys
     );
+    if (runtime.showing_battle && runtime.battle)
+        screen->follow_speed(
+            battle_speed(*runtime.battle),
+            [battle = runtime.battle.get()](int32_t from, int32_t to) {
+                return tell_battle_speed(*battle, from, to);
+            }
+        );
+    show_options(runtime, std::move(screen));
     runtime.pending.push_back("Options page " + std::string(runtime.options_dialog->page()));
 }
 
@@ -281,12 +286,15 @@ bool take_options_dialog(Runtime& runtime, const MenuEvent& event) {
                     runtime.options.flag("InterfaceOptions", "UseLeftClickIface", true)
                 );
                 set_battle_visuals(*runtime.battle, options::battle_visuals(runtime.options));
+                if (const auto speed = screen.followed_speed())
+                    set_battle_speed(*runtime.battle, *speed);
             }
         }
         if (runtime.information) {
             if (runtime.showing_battle && runtime.battle)
                 cover_battle(*runtime.battle, false);
             runtime.pending.emplace_back("Game information closed");
+            leave_battle_menu(runtime);
         } else
             runtime.pending.emplace_back(screen.accepted() ? "Options saved" : "Options cancelled");
         runtime.information = false;

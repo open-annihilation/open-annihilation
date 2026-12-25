@@ -425,7 +425,7 @@ def skirmish(game):
            up, launch],
           None, ordered=("Terrain: Aibel's Seaport, 288x288 cells", package))
     check(command, "cancel exit and return to main menu",
-          [enter, click(563, 432), pause, leave, click(175, 264), leave, main_menu, opponent],
+          [enter, click(563, 432), pause, leave, click(175, 264), pause, leave, main_menu, opponent],
           None, "F2Menu closed at tick 1.", "OA screen mainmenu1", "OA screen selectgame")
     check(command, "leave the campaign battle",
           [*darien_steps(), key(13, 40), pause, leave, main_menu, enter],

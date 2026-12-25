@@ -74,7 +74,7 @@ class Screen {
 
     /// Opens Game Information. The installed shell determines which pages the
     /// player can select. With a briefing it opens on that page. Without one it
-    /// opens on Game Settings, and its Briefing button is switched off.
+    /// opens on Game Settings, and its Briefing button is dark and only shows its help.
     Screen(
         AssetStore& store,
         std::span<const Row> rows,
@@ -95,6 +95,16 @@ class Screen {
     /// Without one the screen is silent.
     /// @param play called with the sound's name as the installed screen spells it
     void on_sound(std::function<void(const std::string&)> play);
+
+    /// Puts Game Speed at the speed of the battle the options stand on, and tells the
+    /// battle of each step the player takes. Called once, on a new screen of Options.
+    /// @param speed the battle's speed, 0 to 20
+    /// @param step called with the old and the new speed; returns the speed to keep
+    void follow_speed(int32_t speed, std::function<int32_t(int32_t from, int32_t to)> step);
+
+    /// The speed for the battle once the player has accepted the edits.
+    /// @return the speed; empty when no battle is followed
+    [[nodiscard]] std::optional<int32_t> followed_speed() const;
 
     /// The resource taking input, without its directory or extension.
     [[nodiscard]] std::string_view page() const;

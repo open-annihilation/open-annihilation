@@ -6,6 +6,8 @@ Options on Interface. The host supplies the installed assets, preferences,
 display modes and any size chosen by dragging a window edge.
 
 - Interface controls speed, scrolling, message timing, chat and mouse buttons.
+  Over a battle, `follow_speed()` opens Game Speed at the battle's speed and
+  tells the battle of each step.
 - Music and Sound each have a volume slider. Sound also controls unit speech.
   A track press pages once. Its repeat delay continues if the next press is
   on an arrow. Releasing the arrow resets the delay.
@@ -33,6 +35,8 @@ display modes and any size chosen by dragging a window edge.
   key, the command that is waiting, and the new binding. Function keys and
   Shift, Control and Alt combinations use the same binding codes as a battle.
 - The installed Game Information shell has Briefing, Game Settings and OK.
+  The help line names the column under the pointer on every line of the list.
+  Without a briefing the Briefing button is dark and still shows its help.
   It has no Key Bindings selector. A shell that supplies the KeyBindings
   radio opens a read-only list. It uses the installed key file, language
   catalogue and font to display commands and wrap continuation lines.
