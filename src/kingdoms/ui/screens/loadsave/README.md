@@ -56,8 +56,9 @@ The saved map covers its control without the last column and row, which show
 the dialog's picture, as in the original.
 
 Files appear newest first. Both screens hide campaign progress files.
-Load also lists the saves in `SaveSession::installed`, the player's folder in
-the installed game. A save of the same name in the player's own folder is
+Load also lists the saves in `SaveSession::installed`: for chapters the
+player's folder in the installed game's `SavedGames`, for skirmishes
+`SavedGames` itself. A save of the same name in the player's own folder is
 listed instead of it. The installed game's saves are only read: Delete leaves
 them and says so, and Save lists and writes the player's own folder alone.
 Each row uses the installed group and label, with the extension hidden.
@@ -85,3 +86,5 @@ Deleting the very last file leaves the empty list open.
   compares their snapshots and checks acceptance and a corrupt load.
   It also checks which file Delete removes after repeated clicks, a wheel
   turn, track presses and a drag through a list of thirty games.
+- `native-kingdoms-players-chapters` and `native-kingdoms-players-skirmishes`
+  load the installed game's chapters and skirmishes by clicks.

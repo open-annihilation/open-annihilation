@@ -154,8 +154,13 @@ void open_chooser(Runtime& runtime, std::string_view button) {
             }
             session.folder = ui::frontend::players::folder_of(session.folder, session.player);
             session.installed = runtime.story->journal.installed_folder();
-        } else if (runtime.battle) {
-            session.mode = SaveMode::skirmish;
+        } else {
+            // Saves that are no chapters lie beside the players' folders. A launch that isolates
+            // its players reads none of the installed game's.
+            if (runtime.profiles.empty())
+                session.installed = ui::frontend::players::folder_of(runtime.folder, "SavedGames");
+            if (runtime.battle)
+                session.mode = SaveMode::skirmish;
         }
         session.accept = [&runtime](const SaveRequest& request) {
             const auto path = oa::platform::path_to_utf8(request.path);

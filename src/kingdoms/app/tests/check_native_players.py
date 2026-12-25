@@ -13,6 +13,7 @@ won         a won chapter and a typed name are there at the next start
 delete      Yes and No of the box by mouse, keys and gamepad
 campaigns   added books, their saved battles and progress
 chapters    saved chapters of a player from an earlier version, and of the installed game's
+skirmishes  the installed game's saved skirmishes, from the menu and from a battle
 """
 
 import argparse
@@ -27,6 +28,7 @@ import tempfile
 from battle_steps import click, darien_steps, key, leave_battle, ppm_pixel, scrolled
 from check_native_campaign import escort_steps
 from check_native_openings import installation
+from check_native_skirmish import fixed_start
 import native_offline
 
 # The players as the installed game keeps them, and the mission each has reached.
@@ -287,6 +289,81 @@ def chapters(command):
     print("a new player of a deleted name has no chapters")
 
 
+def skirmishes(command):
+    """Load a skirmish saved in the installed game, which keeps them beside its players' folders."""
+    ctrl = key(1073742048, 224)
+    save = [[ctrl[0], *key(115, 22), ctrl[1]], key(102, 9), ENTER, None]
+    load = [ctrl[0], *key(108, 15), ctrl[1]]
+    menu = [None, click(121, 298), click(143, 434)]
+    battle = [*fixed_start(), load]
+    after = [None] * 4
+
+    def restored(report):
+        """The tick of each saved battle that opened after a list was shown."""
+        return [int(line.split("tick ")[1].split(".")[0])
+                for line in report.partition("OA screen loadgame")[2].splitlines()
+                if line.startswith("Restored chapter at tick ")]
+
+    def home_with(folder, installed=None, own=None):
+        """A home with a save called f in the installed game, in the player's own folder, or in both."""
+        home = Home(command, folder, {})
+        for place, data in ((home.saved, installed),
+                            (home.folder / "Open Annihilation" / "kingdoms" / "Saves", own)):
+            if data is not None:
+                place.mkdir(parents=True, exist_ok=True)
+                (place / "f.tak").write_bytes(data)
+        home.before = home.installed_files()
+        return home
+
+    def own_saves(home):
+        """The saved battles in the player's own folder."""
+        return [path for path in home.folder.rglob("*.tak") if home.install not in path.parents]
+
+    def saved(wait):
+        """A skirmish saved some frames after its start."""
+        with tempfile.TemporaryDirectory(prefix="oa-skirmish-") as folder:
+            home = home_with(folder)
+            report = home.play("save a skirmish", [*fixed_start(), *[None] * wait, *save])
+            expect("the skirmish was not saved", "Saved battle to " in report and len(own_saves(home)) == 1, report)
+            return own_saves(home)[0].read_bytes()
+
+    def tick(name, steps, *files):
+        """The one tick that the steps restore."""
+        with tempfile.TemporaryDirectory(prefix="oa-skirmish-") as folder:
+            report = home_with(folder, *files).play(name, [*steps, ENTER, *after])
+            expect(f"{name}: the skirmish did not load", len(restored(report)) == 1, report)
+            return restored(report)[0]
+
+    def deleted():
+        """Delete says that it could not, and the save is still there to load."""
+        with tempfile.TemporaryDirectory(prefix="oa-skirmish-") as folder:
+            report = home_with(folder, early).play("Delete", [*menu, click(221, 342), ENTER, ENTER, *after])
+            expect("Delete", "Could not delete the saved game." in report and len(restored(report)) == 1, report)
+
+    def saved_again():
+        """Save writes the player's own folder beside an installed save of the name."""
+        with tempfile.TemporaryDirectory(prefix="oa-skirmish-") as folder:
+            home = home_with(folder, early)
+            report = home.play("Save", [*fixed_start(), *save])
+            expect("Save did not write the player's own folder",
+                   "Saved battle to " in report and [path.name for path in own_saves(home)] == ["f.tak"], report)
+
+    with ThreadPoolExecutor(4) as pool:
+        early, late = pool.map(saved, (0, 20))
+        plays = [(name, pool.submit(tick, f"{name}, installed", steps, early),
+                  pool.submit(tick, f"{name}, both", steps, early, late))
+                 for name, steps in (("the menu", menu), ("a battle", battle))]
+        rules = [pool.submit(deleted), pool.submit(saved_again)]
+        for name, installed_tick, own_tick in plays:
+            expect(f"from {name} the installed game's skirmish hid the player's own",
+                   installed_tick.result() < own_tick.result(), "")
+            print(f"from {name}: tick {installed_tick.result()} from the installed game, "
+                  f"{own_tick.result()} from the player's own save of the same name")
+        for rule in rules:
+            rule.result()
+    print("Delete leaves the installed game's skirmish, and Save writes the player's own folder")
+
+
 def question(command):
     """The box darkens the names under it, and nothing beside them."""
     with tempfile.TemporaryDirectory(prefix="oa-players-") as folder:
@@ -342,7 +419,7 @@ def main():
     """Run one part of the check."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     parts = {"installed": installed, "won": won, "delete": delete, "campaigns": campaigns,
-             "chapters": chapters}
+             "chapters": chapters, "skirmishes": skirmishes}
     parser.add_argument("part", choices=parts)
     parser.add_argument("command", nargs=argparse.REMAINDER, help="the game and its arguments")
     args = parser.parse_args()

@@ -43,8 +43,9 @@ struct SaveSession {
     /// its battlefield; zero by zero opens it in the middle of the menus' screen.
     int32_t battle_width{};
     int32_t battle_height{};
-    /// The player's folder in the installed game, empty for none. Load lists its saves too, but
-    /// for one whose name `folder` also has. They are only read, never deleted or replaced.
+    /// The installed game's folder of saves like those in `folder`, empty for none. Load lists its
+    /// saves too, but for one whose name `folder` also has. They are only read, never deleted or
+    /// replaced.
     std::filesystem::path installed{};
     /// Measures a text in pixels in the font of the name's control. Without it the name is
     /// held to its length alone.
