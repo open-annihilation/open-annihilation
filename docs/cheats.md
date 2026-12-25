@@ -114,7 +114,8 @@ A player number that is not a slot is announced, "No such player", and no
 unit is created. A slot nobody is using still gets the unit on this
 machine. In a network game a seated player's unit is created on the
 machine that plays that player, at that machine's pointer. The other
-machines do not create a second one.
+machines do not create a second one. A line with no player number makes the
+unit on the machine that typed it alone.
 
 This is a cheat: a skirmish and a campaign always, a multiplayer game
 only while Cheats is allowed. A unit whose name is itself a command, such
