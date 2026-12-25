@@ -219,6 +219,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.hack("ui.selection-shortcuts", profile.ui.selection_shortcuts.enabled);
     visitor.parameter("ui.selection-shortcuts", "same-type-bitset-fix", profile.ui.selection_shortcuts.same_type_bitset_fix);
     visitor.hack("ui.build-tools", profile.ui.build_tools.enabled);
+    visitor.hack("ui.grid-build", profile.ui.grid_build.enabled);
     visitor.hack("ui.click-snap", profile.ui.click_snap.enabled);
     visitor.parameter("ui.click-snap", "mex-default", profile.ui.click_snap.mex_default);
     visitor.parameter("ui.click-snap", "mex-max", profile.ui.click_snap.mex_max);

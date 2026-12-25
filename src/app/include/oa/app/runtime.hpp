@@ -25959,6 +25959,7 @@ class Runtime final : public menu::Host,
     // The line and ring build tools (ui.build-tools).
     struct BuildToolState {
         bool drawing_line{}; ///< a line follows the cursor from its start
+        bool grid{};         ///< the layout is a grid, not a line (ui.grid-build)
         bool ring{};         ///< a ring is laid around the unit under the cursor
         uint16_t ring_unit{};
         int32_t start_x{}, start_z{}; ///< map pixels
@@ -25969,6 +25970,11 @@ class Runtime final : public menu::Host,
     };
 
     BuildToolState build_tool_{};
+    /// Tells whether the line tool lays a grid now (ui.grid-build): Alt, the
+    /// snap override key, is held with the line key.
+    ///
+    /// @return true while it does
+    [[nodiscard]] bool laying_grid() const;
     // The unit the left button picked up with the snap override key held,
     // to be sent where it comes up (ui.build-tools); 0 for none.
     uint16_t order_drag_unit_{};

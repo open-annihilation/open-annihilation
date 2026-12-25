@@ -615,6 +615,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 | [Explosion Flash](standard-hacks/ui.explosion-flash.md) | `ui.explosion-flash` | Draws the flash of explosions at a lower level, which the player's own setting can lower further. | view | implemented |
 | [External Exports](standard-hacks/ui.external-exports.md) | `ui.external-exports` | Exports live unit state and the battle room's state for other programs. | view | implemented |
 | [Five-Colour Health Bars](standard-hacks/ui.health-bar-colours.md) | `ui.health-bar-colours` | The health bar under a unit changes through five colours instead of three. | view | implemented |
+| [Grid Build](standard-hacks/ui.grid-build.md) | `ui.grid-build` | Holding Alt with the line key lays a whole grid of buildings. | view | implemented |
 | [Interface Fixes](standard-hacks/ui.interface-fixes.md) | `ui.interface-fixes` | A set of small display fixes, each chosen by name. | view | implemented |
 | [Map Features Always Drawn](standard-hacks/ui.map-features-ignore-los.md) | `ui.map-features-ignore-los` | Features the map places are drawn whether or not they are in line of sight. | view | implemented |
 | [Megamap](standard-hacks/ui.megamap.md) | `ui.megamap` | Adds a full-screen strategic map with category icons and sensor rings. | view | implemented |

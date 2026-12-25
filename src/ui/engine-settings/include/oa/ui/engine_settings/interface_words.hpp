@@ -203,6 +203,7 @@ inline constexpr std::string_view interface_words[] = {
     "GRAPHICS MODE",
     "Graphics card",
     "Graphics cards here: {cards}",
+    "Grid Build",
     "Ground Units Guard Aircraft",
     "Hardware 2D",
     "Hardware 2D for this replay.",

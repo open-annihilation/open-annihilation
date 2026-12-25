@@ -396,6 +396,18 @@ void build_tool_layouts() {
     OA_CHECK(!vr::line_build_slots(0, 0, 16 * 1000, 0, 1, 1, 0));
     OA_CHECK(vr::line_build_slots(0, 0, 16 * 999, 0, 1, 1, 0).has_value());
 
+    // A grid of 2x2 buildings, 3 columns by 2 rows, the second row back.
+    auto grid = vr::grid_build_slots(100, 100, 170, 60, 2, 2, 0);
+    OA_CHECK(
+        grid &&
+        *grid == (Slots{{100, 100}, {132, 100}, {164, 100}, {164, 68}, {132, 68}, {100, 68}})
+    );
+    auto single = vr::grid_build_slots(100, 100, 110, 90, 2, 2, 0);
+    OA_CHECK(single && *single == (Slots{{100, 100}}));
+    // 27 by 37 is 999 buildings; one more column is too many.
+    OA_CHECK(vr::grid_build_slots(0, 0, 26 * 16, 36 * 16, 1, 1, 0)->size() == 999);
+    OA_CHECK(!vr::grid_build_slots(0, 0, 27 * 16, 36 * 16, 1, 1, 0));
+
     // Staggered double row: a line down whose x moves every other step.
     vr::BuildLine teeth{};
     teeth.axis = vr::LineAxis::down;

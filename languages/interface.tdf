@@ -5594,6 +5594,14 @@
 	it=Griglia;
 	}
 
+[Grid Build]
+	{
+	de=Bauen im Raster;
+	fr=Construction en grille;
+	es=Construcción en cuadrícula;
+	it=Costruzione a griglia;
+	}
+
 [Ground Units Guard Aircraft]
 	{
 	de=Bodeneinheiten bewachen Flugzeuge;

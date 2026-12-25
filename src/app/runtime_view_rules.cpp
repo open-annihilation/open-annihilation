@@ -284,7 +284,17 @@ bool Runtime::build_tool_click(float x, float y) {
         tool.end_x = cursor_x;
         tool.end_z = cursor_z;
         lay_build_tool();
+        if (tool.grid && tool.layout.slots.empty())
+            post_match_message(
+                "Grid too large (999 buildings at most)", oa::sim::messages::kind_status
+            );
         give_build_tool_orders();
+        // A grid is given whole and ends there; only a line goes on.
+        if (tool.grid) {
+            tool.drawing_line = false;
+            tool.layout.slots.clear();
+            return true;
+        }
     }
     tool.drawing_line = true;
     // A snapped click starts the line at the snapped site's middle cell.
@@ -512,6 +522,11 @@ bool Runtime::ready_build_preview(MatchModels& models) {
     return true;
 }
 
+bool Runtime::laying_grid() const {
+    return ui_rules().grid_build.enabled && action_held("build.line") &&
+           action_held("build.snap-override");
+}
+
 void Runtime::lay_build_tool() {
     auto& tool = build_tool_;
     if (tool.ring && match_) {
@@ -542,6 +557,21 @@ void Runtime::lay_build_tool() {
     }
     if (!tool.drawing_line)
         return;
+    tool.grid = laying_grid();
+    if (tool.grid) {
+        // A grid of too many buildings shows none.
+        auto grid = view_rules::grid_build_slots(
+            tool.start_x,
+            tool.start_z,
+            tool.end_x,
+            tool.end_z,
+            tool.footprint_x,
+            tool.footprint_z,
+            tool.spacing
+        );
+        tool.layout.slots = grid ? std::move(*grid) : std::vector<view_rules::BuildSlot>{};
+        return;
+    }
     // A line of more than the steps allowed keeps the one laid before.
     if (auto line = view_rules::line_build_slots(
             tool.start_x,
@@ -557,8 +587,8 @@ void Runtime::lay_build_tool() {
 
 void Runtime::give_build_tool_orders() {
     auto layout = build_tool_.layout;
-    if (!build_tool_.ring && view_settings_.optimize_dt_rows && build_tool_.footprint_x == 2 &&
-        build_tool_.footprint_z == 2)
+    if (!build_tool_.ring && !build_tool_.grid && view_settings_.optimize_dt_rows &&
+        build_tool_.footprint_x == 2 && build_tool_.footprint_z == 2)
         view_rules::optimize_dt_rows(layout);
     const auto type = pending_build_type_;
     for (const auto& slot : layout.slots) {

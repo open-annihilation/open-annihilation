@@ -1657,6 +1657,19 @@ entries:
       - build.spacing-up
       - build.spacing-down
       - build.snap-override
+  ui.grid-build:
+    kind: hack
+    title: Grid Build
+    implemented: true
+    area: ui
+    visual: true
+    summary: "With the build tools' line key held, Alt lays a grid of at most 999 buildings between the first click and the cursor, row by row and back; the click that gives it ends the tool."
+    ownership: local-view
+    scope: view
+    params: {}
+    actions:
+      - build.line
+      - build.snap-override
   ui.click-snap:
     kind: hack
     title: Click Snap

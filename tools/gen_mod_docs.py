@@ -297,6 +297,8 @@ SENTENCES = {
     "ui.build-tools":
         "Adds line and ring building, dragging of queued orders, and a warning colour when units must clear a "
         "site.",
+    "ui.grid-build":
+        "Holding Alt with the line key lays a whole grid of buildings.",
     "ui.click-snap":
         "Build and reclaim cursors snap to the nearest metal spot or feature.",
     "ui.build-preview":

@@ -248,6 +248,34 @@ struct BuildLine {
     int32_t spacing
 );
 
+/// The most buildings a grid lays.
+inline constexpr int32_t build_grid_limit = 999;
+
+/// Lays a grid of buildings between two pixels (ui.grid-build).
+///
+/// Each axis takes a building at the start and one for every whole footprint
+/// plus spacing the end lies past it. The rows run from the start's to the
+/// end's, the first along x from the start and each next one the other way,
+/// so that a builder never walks back along a row.
+///
+/// @param start_x the start's map x, in pixels
+/// @param start_z the start's map z, in pixels
+/// @param end_x the end's map x, in pixels
+/// @param end_z the end's map z, in pixels
+/// @param footprint_x the building's footprint along x, at least 1
+/// @param footprint_z the building's footprint along z, at least 1
+/// @param spacing extra cells between buildings
+/// @return the buildings; nothing when there would be more than build_grid_limit
+[[nodiscard]] std::optional<std::vector<BuildSlot>> grid_build_slots(
+    int32_t start_x,
+    int32_t start_z,
+    int32_t end_x,
+    int32_t end_z,
+    int32_t footprint_x,
+    int32_t footprint_z,
+    int32_t spacing
+);
+
 /// Reorders a line of 2 by 2 buildings (dragon's teeth) to build as a
 /// staggered double row: walking from the second building, where the next
 /// but one, or else the next, stands in the same row across the line, the

@@ -3089,18 +3089,13 @@ void Runtime::draw_live_selection(bool selection_only) {
     const bool queue_drag = build_queue_drag_ && build_queue_drag_->moved;
     if (match_command_ == MatchCommand::build || queue_drag) {
         const auto ground = build_cursor_point(match_pointer_x_, match_pointer_y_);
-        const auto site =
-            !ground ? std::nullopt
-            : queue_drag
-                ? build_site_for(build_queue_drag_->type, build_queue_drag_->facing, *ground)
-                : pending_build_site(*ground);
-        if (site) {
-            const float x0 = static_cast<float>(site->cell_x * terrain_cell_edge);
-            const float z0 = static_cast<float>(site->cell_z * terrain_cell_edge);
-            const float x1 = x0 + site->footprint_x * terrain_cell_edge;
-            const float z1 = z0 + site->footprint_z * terrain_cell_edge;
+        const auto draw_site = [&](const PendingBuildSite& site) {
+            const float x0 = static_cast<float>(site.cell_x * terrain_cell_edge);
+            const float z0 = static_cast<float>(site.cell_z * terrain_cell_edge);
+            const float x1 = x0 + site.footprint_x * terrain_cell_edge;
+            const float z1 = z0 + site.footprint_z * terrain_cell_edge;
             constexpr float fixed_scale = 65536;
-            const float height = site->world[1] / fixed_scale;
+            const float height = site.world[1] / fixed_scale;
             const std::array corners{
                 live_project_world(x0, height, z0),
                 live_project_world(x1, height, z0),
@@ -3109,10 +3104,10 @@ void Runtime::draw_live_selection(bool selection_only) {
             };
             uint8_t site_slot = kBuildSiteClearColor;
             const std::array<uint8_t, 3>* today = &plain_selection;
-            if (!site->legal) {
+            if (!site.legal) {
                 site_slot = kBuildSiteRefusedColor;
                 today = &plain_refused;
-            } else if (site->over_own_units && ui_rules().build_tools.enabled) {
+            } else if (site.over_own_units && ui_rules().build_tools.enabled) {
                 site_slot = kBuildSiteOverOwnUnitsColor;
             }
             const std::array<uint8_t, 3> site_colour = mark_colour(site_slot, *today);
@@ -3124,7 +3119,7 @@ void Runtime::draw_live_selection(bool selection_only) {
             }
             // The same cross the classic view draws at the pointer on a refused site.
             // Two diagonals, so it is not the top bar's income mark.
-            if (!site->legal && oa::present::colour_vision::shape_cues_active()) {
+            if (!site.legal && oa::present::colour_vision::shape_cues_active()) {
                 const int pointer_x = static_cast<int>(std::lround(match_pointer_x_));
                 const int pointer_y = static_cast<int>(std::lround(match_pointer_y_));
                 const std::array<uint8_t, 3> cross_edge{0, 0, 0};
@@ -3149,6 +3144,22 @@ void Runtime::draw_live_selection(bool selection_only) {
                 line(pointer_x - 4, pointer_y - 4, pointer_x + 4, pointer_y + 4, refused);
                 line(pointer_x - 4, pointer_y + 4, pointer_x + 4, pointer_y - 4, refused);
             }
+        };
+        // The line, ring and grid tools show every building they lay.
+        if (!queue_drag && (build_tool_.drawing_line || build_tool_.ring) &&
+            !build_tool_.layout.slots.empty()) {
+            for (const auto& slot : build_tool_.layout.slots)
+                if (const auto placed =
+                        pending_build_site({int32_t{slot.x} << 16, 0, int32_t{slot.z} << 16}))
+                    draw_site(*placed);
+        } else if (
+            const auto site =
+                !ground ? std::nullopt
+                : queue_drag
+                    ? build_site_for(build_queue_drag_->type, build_queue_drag_->facing, *ground)
+                    : pending_build_site(*ground)
+        ) {
+            draw_site(*site);
         }
     }
     if (match_drag_) {

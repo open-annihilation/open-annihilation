@@ -305,6 +305,37 @@ std::optional<BuildLine> line_build_slots(
     return line;
 }
 
+std::optional<std::vector<BuildSlot>> grid_build_slots(
+    int32_t start_x,
+    int32_t start_z,
+    int32_t end_x,
+    int32_t end_z,
+    int32_t footprint_x,
+    int32_t footprint_z,
+    int32_t spacing
+) {
+    constexpr int32_t cell_pixels = 16;
+    const int32_t step_x = (footprint_x + spacing) * cell_pixels;
+    const int32_t step_z = (footprint_z + spacing) * cell_pixels;
+    const int32_t columns = std::abs(end_x - start_x) / step_x + 1;
+    const int32_t rows = std::abs(end_z - start_z) / step_z + 1;
+    if (int64_t{columns} * rows > build_grid_limit)
+        return std::nullopt;
+    const int32_t toward_x = end_x < start_x ? -step_x : step_x;
+    const int32_t toward_z = end_z < start_z ? -step_z : step_z;
+    std::vector<BuildSlot> slots;
+    slots.reserve(static_cast<std::size_t>(columns) * static_cast<std::size_t>(rows));
+    for (int32_t row = 0; row < rows; ++row)
+        for (int32_t place = 0; place < columns; ++place) {
+            const int32_t column = (row & 1) == 0 ? place : columns - 1 - place;
+            slots.push_back(
+                {static_cast<int16_t>(start_x + column * toward_x),
+                 static_cast<int16_t>(start_z + row * toward_z)}
+            );
+        }
+    return slots;
+}
+
 void optimize_dt_rows(BuildLine& line) noexcept {
     auto& slots = line.slots;
     const auto last = static_cast<int32_t>(slots.size()) - 1;

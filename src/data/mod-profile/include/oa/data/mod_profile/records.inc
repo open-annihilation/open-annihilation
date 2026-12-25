@@ -269,6 +269,15 @@ struct UiBuildTools {
     bool operator==(const UiBuildTools&) const = default;
 };
 
+/// ui.grid-build: With the build tools' line key held, Alt lays a grid of at most 999 buildings
+/// between the first click and the cursor, row by row and back; the click that gives it ends the
+/// tool.
+struct UiGridBuild {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const UiGridBuild&) const = default;
+};
+
 /// ui.click-snap: Build cursor snaps to the nearest metal spot and reclaim cursor to the nearest
 /// feature within configurable radii; Alt overrides.
 struct UiClickSnap {
@@ -629,6 +638,7 @@ struct UiRules {
     UiAlliedUnitDisplay allied_unit_display{};
     UiSelectionShortcuts selection_shortcuts{};
     UiBuildTools build_tools{};
+    UiGridBuild grid_build{};
     UiClickSnap click_snap{};
     UiBuildPreview build_preview{};
     UiOptionsDialog options_dialog{};
