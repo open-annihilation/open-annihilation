@@ -3311,6 +3311,10 @@ prompts, Settings › Updates and the headers name one state with one size.
   CONTROL.GUI and its removal question, laid out and answered by
   `ui/hud/team_panels.hpp` and `share_panel.hpp`; what they tell the other
   players' machines goes through the extension's `TeamPanelHost`.
+  TIMEOUT.GUI stands over them while a player's machine is silent
+  (`show_silent_player`): who is awaited, the seconds left, the last chat
+  lines with the chat line open under it, and Reject Now. Network play feeds
+  it each frame with `note_awaited_player` (`oa/app/battle_talk.hpp`).
   `runtime_team_panel_check.cpp` checks the Pause key and the panels in
   `--check-navigation`.
 - `match_clock.hpp`, `match_clock.cpp`: when the match clock steps. A menu
@@ -6456,6 +6460,10 @@ battle opens in the Library, reaches the engine through a declared header:
 network play calls `note_battle_recording` (`oa/app/battle_recording.hpp`)
 as the recording starts, when it is refused and when a finished game's file
 is renamed, and with an empty path for a game that is not recorded.
+A player whose machine falls silent reaches it through
+`oa/app/battle_talk.hpp`: each frame of a battle network play calls
+`note_awaited_player` with the player its stall check names and the seconds
+before they are rejected, or with nothing while every player is heard.
 What a replay tells the engine about the watch reaches it the same way,
 through `oa/app/replay_watch.hpp`: as a replay starts, network play calls
 `seat_replay_watcher` with the slot it is watched from, and after each

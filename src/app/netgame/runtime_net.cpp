@@ -10,6 +10,7 @@
 // and compares both worlds after a settled run.
 #include "oa/app/asset_files.hpp"
 #include "oa/app/battle_recording.hpp"
+#include "oa/app/battle_talk.hpp"
 #include "oa/app/mutators_memory.hpp"
 #include "oa/app/pack_map_source.hpp"
 #include "oa/app/presence_facts.hpp"
@@ -71,6 +72,7 @@
 #include "oa/ui/hud/team_panels.hpp"
 #include "oa/ui/hud/whiteboard.hpp"
 #include "oa/ui/frontend_multiplayer/connect.hpp"
+#include "oa/ui/frontend_multiplayer/dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/room_limits.hpp"
 #include "oa/ui/frontend_multiplayer/room_enhanced.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
@@ -2541,6 +2543,29 @@ struct NetworkPlay::NetHost {
         }
         if (stalled != nm::no_player_id && nm::net_match_timeout_expired(state.net.get(), stalled))
             state.stalled_player = nm::no_player_id;
+        if (!state.loading)
+            show_stalled_player(play);
+    }
+
+    // The window that counts a silent player down stands for as long as the
+    // scan names them: not under Drop 0, which rejects nobody, nor under the
+    // vote rule, whose vote asks instead.
+    static void show_stalled_player(NetworkPlay& play) {
+        const auto& state = *play.net_;
+        const auto& game = state.net->world->game;
+        std::optional<AwaitedPlayer> awaited;
+        if (state.stalled_player != nm::no_player_id && !state.net->rules.vote_reject &&
+            (oa::ui::console::console_flags(game) & oa::ui::console::console_flag::no_drop) == 0)
+            for (const auto& player : game.players)
+                if (player.in_use != 0 && player.status == OA_PLAYER_STATUS_MIRRORED &&
+                    player.player_id == state.stalled_player)
+                    awaited = AwaitedPlayer{
+                        player.index,
+                        mp::timeout_seconds_left(
+                            game, player, nm::net_connection_time(&state.connection)
+                        )
+                    };
+        note_awaited_player(play.runtime_, awaited);
     }
 
     // Loopback check: ephemeral ports on 127.0.0.1, the peer serviced while

@@ -3550,6 +3550,9 @@ bool Runtime::return_to_match_for_close() {
 }
 
 void Runtime::escape_match_menu() {
+    // A silent player's window stands until they are back or rejected.
+    if (silent_player_shown())
+        return;
     const auto& session = match_menu_session();
     // The surrender confirmation, asked from the menu or by closing the
     // window, answers Escape as No.

@@ -6,6 +6,7 @@
 // pages through the extension built on network play while a launch is
 // active; "Compression" and "Senderror" are read by the packet layer's sender
 // and "Drop" by the stall check.
+#include "oa/app/battle_talk.hpp"
 #include "oa/app/runtime.hpp"
 #include "oa/base/threads.hpp"
 #include "network_play.hpp"
@@ -218,8 +219,9 @@ void NetworkPlay::check_console_network_commands(
 
 // The share toggles reach the peer's copy of this machine's lobby block,
 // "Compression" sends every frame stored, "Senderror 100" drops every frame
-// before the transport (still counted as sent) and "Drop 0" keeps the stall
-// check from naming a silent peer.
+// before the transport (still counted as sent), "Drop 0" keeps the stall
+// check from naming a silent peer, and a peer it names has its window
+// (TIMEOUT.GUI) until heard again.
 void NetworkPlay::check_console_network_session(
     Runtime& peer, const std::function<void(bool)>& step
 ) {
@@ -340,8 +342,13 @@ void NetworkPlay::check_console_network_session(
     runtime_.enter_console_check_line("+drop 1");
     require(!no_drop(), "+drop 1 did not clear the no-drop bit");
     require(silent_peer() == peer_id, "the stall check did not name the silent peer");
+    // The silent player's window stands from then until they are heard again.
+    net_frame();
+    require(awaits_player(runtime_), "no window for the silent peer");
     game.player_timeout_seconds = seconds;
     wait([&] { return match->timeout_player == nm::no_player_id; }, "the stall did not clear");
+    net_frame();
+    require(!awaits_player(runtime_), "the window outlived the peer's silence");
 
     runtime_.enter_console_check_line("+page someone hello");
     require(
@@ -382,8 +389,8 @@ void NetworkPlay::check_console_network_session(
     );
     runtime_.enter_console_check_line("+Now");
     std::cout << "console network session check: share toggles reached the peer, +compression "
-                 "sent stored frames, +drop 0 held the stall check, +senderror 100 dropped every "
-                 "frame\n";
+                 "sent stored frames, +drop 0 held the stall check, the silent peer had its "
+                 "window, +senderror 100 dropped every frame\n";
 }
 
 } // namespace oa::app

@@ -64,6 +64,33 @@ void exit_confirm_open(Lobby& lobby, Panel& panel) noexcept;
 /// @return What the answer leads to.
 ExitConfirmAnswer exit_confirm_handle_event(Lobby& lobby, Panel& panel) noexcept;
 
+/// Returns the seconds left before a silent player is rejected: the game's
+/// timeout and 0x78 more, less the seconds since the player was last heard.
+///
+/// @param game the game
+/// @param player the silent player
+/// @param now the connection's clock, in ticks
+/// @return the seconds; 0 once the player is to be rejected
+[[nodiscard]] uint32_t
+timeout_seconds_left(const Game& game, const Player& player, uint32_t now) noexcept;
+
+/// Returns TIMETEXT's line of TIMEOUT.GUI for a count of seconds.
+///
+/// @param pattern kTimeoutCountText in the language shown
+/// @param seconds the seconds left
+/// @return the line
+[[nodiscard]] std::string timeout_count_line(const char* pattern, uint32_t seconds);
+
+/// Returns the last lines of the game's chat, as OUTPUT of TIMEOUT.GUI lists them.
+///
+/// @param[in,out] game the game
+/// @param list_height OUTPUT's height, in pixels
+/// @return the lines, oldest first
+[[nodiscard]] std::vector<std::string> timeout_chat_lines(Game& game, int32_t list_height);
+
+/// TIMETEXT's text in the game's own words, which its language files translate.
+inline constexpr const char* kTimeoutCountText = "will be rejected in %d seconds";
+
 /// Opens TIMEOUT.GUI for a silent player.
 ///
 /// @param[in,out] lobby Lobby state.
