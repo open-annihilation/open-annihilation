@@ -1940,6 +1940,17 @@ struct LanRoom::Room : MatchState {
         );
     }
 
+    /// Gives the host's settings the values every battle with a map's script has: the players
+    /// start in the order of their seats and see what their units see on a map still to be
+    /// explored, and the death of a monarch beats nobody. The room's own choices are out of use.
+    void script_sets_rules() {
+        auto& own = info[local];
+        const auto kept =
+            own.flags & ~(OA_KINGDOMS_INFO_RANDOM_START | OA_KINGDOMS_INFO_MONARCH_DEATH);
+        own.flags =
+            static_cast<uint8_t>(kept | OA_KINGDOMS_INFO_MAPPING | OA_KINGDOMS_INFO_LINE_OF_SIGHT);
+    }
+
     /// Applies the completed units other machines report: before the battle only each
     /// player's commander, then whatever the battle builds.
     void bind_completions() {
@@ -3347,6 +3358,9 @@ MatchState& LanRoom::state() {
 bool LanRoom::start_host() {
     if (!may_start())
         return false;
+    // Every player's battle takes the rules the host starts with.
+    if (room->scripted())
+        room->script_sets_rules();
     room->stage = LanStage::starting;
     return true;
 }

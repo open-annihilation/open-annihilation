@@ -1319,8 +1319,9 @@ if(BUILD_TESTING)
       set_tests_properties(native-kingdoms-room-rules PROPERTIES TIMEOUT 300)
     endif()
     # Three games play a map whose script gives each player an army and more men as time goes
-    # by, and end with the same units. The box that turns the script off works, and it stays
-    # clear on a map without one.
+    # by, and end with the same units. On a map whose text gives the two players different armies
+    # the host has the first player's, whatever the seed. The box that turns the script off works,
+    # and it stays clear on a map without one.
     oa_add_kingdoms_native_check(native-kingdoms-map-scripts ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_native_map_scripts.py"
       --scratch "${oa_kingdoms_checks}/map-scripts"
