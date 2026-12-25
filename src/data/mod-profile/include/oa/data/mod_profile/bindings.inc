@@ -88,6 +88,7 @@ template <class Visitor, class Profile> void visit_bindings(Visitor& visitor, Pr
     visitor.hack("weapons.vlaunch-before-turret", profile.rules.weapons.vlaunch_before_turret.enabled);
     visitor.hack("weapons.stacked-aircraft-damage", profile.rules.weapons.stacked_aircraft_damage.enabled);
     visitor.parameter("weapons.stacked-aircraft-damage", "extra-per-cell", profile.rules.weapons.stacked_aircraft_damage.extra_per_cell);
+    visitor.hack("weapons.circular-interceptor-coverage", profile.rules.weapons.circular_interceptor_coverage.enabled);
     visitor.hack("weapons.projectile-pool", profile.rules.weapons.projectile_pool.enabled);
     visitor.parameter("weapons.projectile-pool", "shots", profile.rules.weapons.projectile_pool.shots);
     visitor.parameter("weapons.projectile-pool", "explosions", profile.rules.weapons.projectile_pool.explosions);

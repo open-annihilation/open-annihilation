@@ -468,6 +468,15 @@ struct WeaponsStackedAircraftDamage {
     bool operator==(const WeaponsStackedAircraftDamage&) const = default;
 };
 
+/// weapons.circular-interceptor-coverage: An interceptor covers a circle of its coverage radius
+/// (3.1c: a square of that half-width), and the minimap's ring is drawn at the whole radius (3.1c:
+/// 512 less).
+struct WeaponsCircularInterceptorCoverage {
+    bool enabled{}; ///< the profile turns the hack on
+    /// Compares every field.
+    bool operator==(const WeaponsCircularInterceptorCoverage&) const = default;
+};
+
 /// weapons.projectile-pool: Shots that may be in flight at once, all players together: 3.1c's 300,
 /// up to 32,767. A weapon that finds no room does not fire. Explosion pictures shown at once rise
 /// from 300 too.
@@ -488,6 +497,7 @@ struct WeaponsRules {
     WeaponsTimedShellDetonation timed_shell_detonation{};
     WeaponsVlaunchBeforeTurret vlaunch_before_turret{};
     WeaponsStackedAircraftDamage stacked_aircraft_damage{};
+    WeaponsCircularInterceptorCoverage circular_interceptor_coverage{};
     WeaponsProjectilePool projectile_pool{};
     /// Compares every field.
     bool operator==(const WeaponsRules&) const = default;

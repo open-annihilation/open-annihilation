@@ -216,7 +216,12 @@ void Runtime::compose_radar_final() {
     };
     host.allied_units_shown = ui_rules().allied_unit_display.enabled;
     radar.hot_unit_count = oa::present::world_renderer::radar_compose_final(
-        match_->state(), radar.surfaces, radar.sprites, host, radar.hot_units
+        match_->state(),
+        radar.surfaces,
+        radar.sprites,
+        host,
+        radar.hot_units,
+        match_->rules().weapons.circular_interceptor_coverage.enabled
     );
 }
 

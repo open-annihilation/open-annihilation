@@ -711,6 +711,7 @@ and the hacks within each follow their titles alphabetically. Scope is
 
 | Hack | Id | What it does | Scope | Status |
 | --- | --- | --- | --- | --- |
+| [Circular Interceptor Coverage](standard-hacks/weapons.circular-interceptor-coverage.md) | `weapons.circular-interceptor-coverage` | An interceptor covers a circle instead of a square, and the minimap shows all of it. | sim | implemented |
 | [High-Arc Ballistics](standard-hacks/weapons.high-arc-ballistic.md) | `weapons.high-arc-ballistic` | Ballistic weapons fire on the high arc when the flat arc is below the barrel's minimum angle. | sim | implemented |
 | [Projectile Pool](standard-hacks/weapons.projectile-pool.md) | `weapons.projectile-pool` | Raises the number of shots that may be in flight at once. | sim | implemented |
 | [Retarget Out of Range](standard-hacks/weapons.retarget-out-of-range.md) | `weapons.retarget-out-of-range` | A weapon drops a target that leaves its range and acquires a new one. | sim | implemented |

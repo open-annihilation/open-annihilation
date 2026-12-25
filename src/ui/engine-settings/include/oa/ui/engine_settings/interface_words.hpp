@@ -131,6 +131,7 @@ inline constexpr std::string_view interface_words[] = {
     "Checking {address}…",
     "Checking…",
     "Choose from the main menu.",
+    "Circular Interceptor Coverage",
     "Classic",
     "Clear Session Description",
     "Click Snap",

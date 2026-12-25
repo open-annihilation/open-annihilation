@@ -3546,6 +3546,14 @@
 	it=Cerchio;
 	}
 
+[Circular Interceptor Coverage]
+	{
+	de=Runde Abfangzone;
+	fr=Couverture d'interception circulaire;
+	es=Cobertura de interceptación circular;
+	it=Copertura d'intercettazione circolare;
+	}
+
 [Clashes]
 	{
 	de=Konflikte;

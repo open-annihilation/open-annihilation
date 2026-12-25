@@ -71,15 +71,21 @@ void draw_sensor_rings(
 }
 
 void draw_interceptor_rings(
-    const World& world, const Unit& unit, ::oa::Surface& target, int32_t x, int32_t y
+    const World& world,
+    const Unit& unit,
+    ::oa::Surface& target,
+    int32_t x,
+    int32_t y,
+    bool whole_coverage
 ) noexcept {
     const Game& game = world.game;
     const auto color = game_ui_color(game, ui_color_interceptor_range);
+    const int32_t inset = whole_coverage ? 0 : interceptor_ring_inset;
     for (const UnitWeapon& slot : unit.weapons) {
         const WeaponDef* weapon = world_weapon_def(&world, slot.def);
         if (weapon == nullptr || (weapon->flags & OA_WEAPON_FLAG_INTERCEPTOR) == 0)
             continue;
-        const auto radius = radar_radius(game, weapon->coverage - interceptor_ring_inset);
+        const auto radius = radar_radius(game, weapon->coverage - inset);
         if (slot.stockpile == 0)
             ::oa::present::draw_range_ring(&target, x, y, radius, color);
         else
@@ -335,7 +341,8 @@ uint32_t radar_compose_final(
     const RadarSurfaces& surfaces,
     const RadarSprites& sprites,
     const RadarContactHost& host,
-    std::span<RadarHotUnit> hot_units
+    std::span<RadarHotUnit> hot_units,
+    bool whole_coverage
 ) noexcept {
     Game& game = world.game;
     uint32_t listed = 0;
@@ -377,7 +384,7 @@ uint32_t radar_compose_final(
                 (def->abilities & OA_UNIT_DEF_ABILITY_ON_OFFABLE) == 0)
                 draw_sensor_rings(game, *def, target, x, y);
             if ((def->flags & OA_UNIT_DEF_FLAG_ANTI_WEAPONS) != 0)
-                draw_interceptor_rings(world, unit, target, x, y);
+                draw_interceptor_rings(world, unit, target, x, y, whole_coverage);
         }
         if (listed < hot_units.size()) {
             hot_units[listed] = {unit.id, game.radar_offset_x + x, game.radar_offset_y + y};

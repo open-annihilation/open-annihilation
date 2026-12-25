@@ -831,6 +831,15 @@ entries:
       extra-per-cell: {type: int, min: 0, max: 64, unit: aircraft, baseline: 0, default: 6, adjustable: fixed, scope: sim}
     presets:
       baseline: {extra-per-cell: 0}
+  weapons.circular-interceptor-coverage:
+    kind: hack
+    title: Circular Interceptor Coverage
+    implemented: true
+    area: weapons
+    summary: "An interceptor covers a circle of its coverage radius (3.1c: a square of that half-width), and the minimap's ring is drawn at the whole radius (3.1c: 512 less)."
+    ownership: all-machines
+    scope: sim
+    params: {}
   weapons.projectile-pool:
     kind: hack
     title: Projectile Pool
