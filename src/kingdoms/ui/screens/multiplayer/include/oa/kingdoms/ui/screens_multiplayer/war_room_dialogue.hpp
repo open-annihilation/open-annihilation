@@ -43,6 +43,8 @@ struct DialogueNotice {
     std::string text{};
     bool asks{};    ///< the box has Ok and Cancel, and Ok calls WarRoomDialogue::agree()
     bool goes_on{}; ///< the box has Ok alone, and closing it calls WarRoomDialogue::agree()
+    /// Leaves the console beneath the box at full brightness.
+    bool keep_bright{};
 };
 
 /// A page's place under its slider.

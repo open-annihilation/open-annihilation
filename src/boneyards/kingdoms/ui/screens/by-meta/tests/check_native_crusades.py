@@ -144,7 +144,8 @@ PAGE = (171, 143, 130, 170)
 BESIDE = (28, 114, 48, 262)
 # The map picture on a territory's details page, clear of the line that names it.
 MAP_PICTURE = (313, 148, 128, 128)
-REGIONS = (MAP, SMALL, LABELS, BUTTONS, RANKS, PAGE, BESIDE, MAP_PICTURE)
+TIP = (26, 0, 588, 13)
+REGIONS = (MAP, SMALL, LABELS, BUTTONS, RANKS, PAGE, BESIDE, MAP_PICTURE, TIP)
 # Frames at the player's pace, about a hundred a second: enough for the flash
 # to end, and for the window to come far.
 FLASH_ENDS = 480
@@ -294,10 +295,10 @@ def main():
         timeout=90,
     )
 
-    def look(steps, run=command, replay=args.replay):
+    def look(steps, run=command, replay=args.replay, *facts):
         """Return the regions drawn after some steps in the Crusades."""
         pictures = []
-        check(run, NAME, [*enter, *steps, None, None], None,
+        check(run, NAME, [*enter, *steps, None, None], None, *facts,
               extra=["--boneyards-replay", replay], snapshot=True,
               pictures=pictures, timeout=90)
         return [*(region_digest(pictures[0], PICTURE_WIDTH, *box) for box in REGIONS),
@@ -317,6 +318,9 @@ def main():
         "unlit": ([KEEP_LIT, None, KEEP_LIT, away], command),
         # In the middle of the map, only the window's place can differ.
         "middle": ([SMALL_MAP, KEEP_LIT, away], command),
+        "menu": ([SMALL_MAP, KEEP_LIT, secondary(*HELD), away], command, args.replay,
+                 "Multiplayer screen rc1line"),
+        "tip": ([SMALL_MAP, KEEP_LIT, click(310, 6), away, *[None] * 60], command),
         "arrow": ([SMALL_MAP, KEEP_LIT, None, *[RIGHT] * 9, away], command),
         "centred": ([SMALL_MAP, KEEP_LIT, None, CENTRE, away], command),
         "inside": ([SMALL_MAP, KEEP_LIT, away, *[None] * RESTS], paced),
@@ -389,6 +393,11 @@ def main():
     for name in ("overview", "details", "held", "forming"):
         if seen[f"other {name}"][5] == pages[name]:
             sys.exit(f"{NAME}: the {name} page does not show what the service answers")
+    if seen["menu"][6] != seen["middle"][6]:
+        sys.exit(f"{NAME}: the territory menu darkened the map")
+    installed = any(f.name.lower() == "kingdoms.icd" for f in Path(os.environ["OA_KINGDOMS_GAME_DIR"]).iterdir())
+    if (seen["tip"][8] != seen["middle"][8]) != installed:
+        sys.exit(f"{NAME}: the map tip does not match the installation")
     # The page dims what is beside it, and leaves it otherwise as it was.
     if seen["overview"][6] != seen["middle"][-1]:
         sys.exit(f"{NAME}: the page is drawn over the map beside it")

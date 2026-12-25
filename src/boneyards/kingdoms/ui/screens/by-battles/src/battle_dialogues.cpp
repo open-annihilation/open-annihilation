@@ -189,7 +189,7 @@ struct BattleDialogues::State {
     screens::BattleList list{};
     bool open{};
     BattlesOptions options{};
-    std::vector<std::string> notices{};
+    std::vector<shown::DialogueNotice> notices{};
 
     /// The rows of the battles window, each with its battle's id.
     std::vector<shown::DialogueRow> rows{};
@@ -292,7 +292,7 @@ struct BattleDialogues::State {
     void host_battle(Widget& panel) {
         const std::string name = panels::typed(panel, kNameEntry);
         if (name.empty()) {
-            notices.emplace_back(kNoName);
+            notices.push_back({kNoName});
             return;
         }
         // The gathering can be confirmed while the player fills in this dialogue.
@@ -458,8 +458,8 @@ void BattleDialogues::open(const BoneyardsService& service, uint32_t gathering) 
     ui.panels_changed = [](void* user) { State::self(user).asks_password = false; };
     ui.battle_gone = [](void* user, const char* name) {
         State::self(user).notices.push_back(
-            "The game formerly known as '" + std::string(name != nullptr ? name : "") +
-            "' went away"
+            {"The game formerly known as '" + std::string(name != nullptr ? name : "") +
+             "' went away"}
         );
     };
     screens::battle_list_init(&s.list, &s.service, ui, battle_list_rules());
@@ -536,13 +536,15 @@ void BattleDialogues::on_report(const BattleReport& report) {
 }
 
 void BattleDialogues::on_launch(const LaunchReport& launch) {
+    if (!state_->open)
+        return;
     if (const char* refusal = launch_refusal_text(launch.result, state_->options.crusades))
-        tell(refusal);
+        state_->notices.push_back({.text = refusal, .keep_bright = true});
 }
 
 void BattleDialogues::tell(std::string text) {
     if (state_->open)
-        state_->notices.push_back(std::move(text));
+        state_->notices.push_back({std::move(text)});
 }
 
 std::string_view BattleDialogues::screen() const {
@@ -669,7 +671,7 @@ shown::DialogueNotice BattleDialogues::take_notice() {
     State& s = *state_;
     if (s.notices.empty())
         return {};
-    shown::DialogueNotice notice{std::move(s.notices.front()), false};
+    auto notice = std::move(s.notices.front());
     s.notices.erase(s.notices.begin());
     return notice;
 }

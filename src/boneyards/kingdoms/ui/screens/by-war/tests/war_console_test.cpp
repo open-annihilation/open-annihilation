@@ -5,6 +5,7 @@
 // replay through the War Room session. Everything is done with the pointer and
 // the keys, and what is sent is read from the replay.
 
+#include "oa/base/rand15.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_gatherings.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_houses.hpp"
 #include "oa/boneyards/kingdoms_ui_screens_by_profile.hpp"
@@ -1694,6 +1695,52 @@ void check_late_side(oa::AssetStore& store) {
     }
 }
 
+/// A press in the top strip brings up a line from the installed tips.
+void check_tips(oa::AssetStore& store) {
+    const auto source = store.read_if_present("KINGDOMS.icd", oa::LoosePolicy::prefer_loose);
+    if (source) {
+        const std::string_view data(
+            reinterpret_cast<const char*>(source->bytes.data()), source->bytes.size()
+        );
+        for (bool press : {false, true}) {
+            Yard yard(store, kReplay, 16);
+            yard.key(kEscape);
+            OA_CHECK(yard.on(kConsole));
+            // The ticker's idle draw of four starts a tip without a press.
+            if (press)
+                yard.click(Point{310, 6});
+            else
+                oa::base::rand15::rand15_seed(1724184129u);
+            yard.step(35);
+            const auto* tip = yard.find("WarRoomTip");
+            OA_CHECK(tip != nullptr);
+            if (!tip)
+                continue;
+            const std::string words = yard.text("WarRoomTip");
+            OA_CHECK(!words.empty() && data.find('\0' + words + '\0') != data.npos);
+            OA_CHECK(tip->x < 640 && tip->y == 2);
+            OA_CHECK(tip->font.name.text == "B_Times New Roman (100).gaf");
+        }
+    }
+
+    // The same panels and fonts without the loose file, then with its tip list cut short.
+    const auto folder = oa::test::make_scratch_directory("oa-war-room-tips");
+    for (bool truncated : {false, true}) {
+        if (truncated)
+            std::ofstream(folder / "KINGDOMS.icd", std::ios::binary)
+                << "MarquiCorners" << '\0' << '\0' << '\0' << "Unfinished";
+        oa::AssetStore files(folder);
+        for (const auto& archive : store.mount_paths())
+            files.mount(archive);
+        Yard yard(files, kReplay, 16);
+        yard.key(kEscape);
+        yard.click(Point{310, 6});
+        yard.step(110);
+        OA_CHECK(yard.on(kConsole) && !yard.find("WarRoomTip"));
+    }
+    std::filesystem::remove_all(folder);
+}
+
 /// An installation whose console screen is damaged says so once and shows no console.
 void check_damaged(const std::filesystem::path& installed) {
     const auto folder = oa::test::make_scratch_directory("oa-kingdoms-war-damaged");
@@ -1840,6 +1887,7 @@ int main() {
     oa::AssetStore store(folder);
     store.discover(oa::kingdoms_discovery_plan());
     check_damaged(folder);
+    check_tips(store);
     check_installed_words(store);
     check_reports(store);
     check_gathering_rows(store);

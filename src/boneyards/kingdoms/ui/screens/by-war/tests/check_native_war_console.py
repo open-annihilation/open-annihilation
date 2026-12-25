@@ -18,6 +18,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[7] / "src/kingdoms/app/tests"))
 from battle_steps import check, click, dimmed, key, secondary  # noqa: E402
+from check_native_start import region_digest  # noqa: E402
 
 NAME = "native-kingdoms-war-console"
 ENTER = key(13, 40)
@@ -64,10 +65,10 @@ def main():
     # A new player is told of the Crusades first; Escape closes that box.
     enter += [ESCAPE, None]
 
-    def picture(name, steps, *facts, without=()):
+    def picture(name, steps, *facts, without=(), ordered=()):
         pictures = []
         check(command, f"{NAME} {name}", enter + steps + [None], None, *facts,
-              extra=["--boneyards-replay", args.replay], snapshot=True, pictures=pictures,
+              extra=["--boneyards-replay", args.replay], snapshot=True, pictures=pictures, ordered=ordered,
               without=["The War Room is not in this build.", *without], timeout=60)
         if args.keep:
             (Path(args.keep) / f"{name}.ppm").write_bytes(pictures[0])
@@ -78,7 +79,28 @@ def main():
     picture("page", [])
     picture("reply", [click(257, 281), click(501, 303), [{"kind": "text", "text": "I will."}]],
             "Multiplayer screen bypagemessagedialogue", "Multiplayer screen bywarplayerpagedialogue")
-    picture("menu", [ESCAPE, secondary(470, 167)], "Multiplayer screen rc3line")
+    menu = picture("menu", [ESCAPE, secondary(470, 167)], "Multiplayer screen rc3line")
+    # A refusal comes after Host closes. Check the order, since the greeting also uses Ok.
+    refused = picture("refusal", [ESCAPE, click(530, 110), click(510, 368), None,
+                                  [{"kind": "text", "text": "dawn"}], click(503, 376), *[None] * 8],
+                      ordered=["Multiplayer screen bybattlehostdialogue",
+                               "Multiplayer screen bywarconsole", "War Room: battle requested",
+                               "Multiplayer screen ok"])
+    # Both leave the banner at full brightness.
+    errors = []
+    banner = (640, 132, 26, 468, 60)
+    for name, overlay in (("person menu", menu), ("battle refusal", refused)):
+        if region_digest(overlay, *banner) != region_digest(console, *banner):
+            errors.append(f"{name} changed the banner")
+    # A press requests a tip without waiting for a random one. Move the pointer off it.
+    away = [{"kind": "pointer_move", "x": 5, "y": 475}]
+    requested = picture("tip", [ESCAPE, click(310, 6), away, *[None] * 60])
+    strip = (640, 26, 0, 588, 13)
+    installed = any(f.name.lower() == "kingdoms.icd" for f in Path(os.environ["OA_KINGDOMS_GAME_DIR"]).iterdir())
+    if (region_digest(console, *strip) != region_digest(requested, *strip)) != installed:
+        errors.append("the War Room tip does not match the installation")
+    if errors:
+        sys.exit(f"{NAME}: {', '.join(errors)}")
     picture("gatherings", [ESCAPE, click(447, 110)])
     entry = changed(console, picture("typed", [ESCAPE, typed]))
     if entry is None or entry[0] < 46 or entry[1] < 356 or entry[2] >= 376 or entry[3] >= 385:
@@ -90,7 +112,6 @@ def main():
         sys.exit(f"{NAME}: the command left the console as it was")
     # A person's profile stands over the console and takes the input until it
     # closes, and dims it. The right button presses its Okay as the left one does.
-    away = [{"kind": "pointer_move", "x": 5, "y": 475}]
     alone = picture("alone", [ESCAPE, away])
     profile = [ESCAPE, secondary(470, 167), click(530, 179), away, None]
     over = picture("profile", profile, "Multiplayer screen byviewprofiledialogue")

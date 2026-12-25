@@ -44,3 +44,6 @@ entered 2 21 0
 member 2 21 1 1 5 2 A oa_check
 member 2 21 9 2 3 3 A elsin
 said 2 21 9 There you are.
+
+# The gathering refuses to create the requested battle.
+answer host_game {[Rover<S:command=launch_game><U:area_id=b><S:game_id=0c0ffee0d15ea510><S:address=127.0.0.1><S:password=joinpass><S:session=0c0ffee0d15ea510><I:creator=1><I:result=3><S:mission=Dawn>]}

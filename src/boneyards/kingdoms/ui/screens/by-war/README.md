@@ -6,6 +6,8 @@ Target `oa-boneyards-kingdoms-ui-screens-by-war`, header `oa/boneyards/kingdoms_
 
 ## What the player sees
 
+- The top strip shows tips from the installed game in both war rooms and on the Crusades map. A press asks for a tip or speeds up the one showing. An installation with just the archives has no tips.
+- The right button's menus and the refusal of a battle leave the screen at full brightness. A profile still dims the console behind it.
 - On entry the console asks for the chat areas and goes to a gathering with fewer than 20 people, the first by name. When every gathering is fuller it takes the emptiest. The way out turns while an answer is awaited.
 - People and Gatherings switch the list at the right. An area opens and closes with a click, and a click on a gathering goes there. A gathering that turns the player away brings them back to the last one, which is asked for a frame after the answer: the client loses a request made while it hands an answer over.
 - The first line over the people counts the gathering's battles. The first over the gatherings is the server's name. An arrow before an area tells whether it is open. The player's own gathering has a gold band, and the person or gathering whose menu is open a green one.

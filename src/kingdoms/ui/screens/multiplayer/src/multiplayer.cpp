@@ -14,6 +14,7 @@
 #include "oa/kingdoms/ui/gui/anim_controls.hpp"
 #include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/gui/text_ticker.hpp"
 #include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/ingame_menus.hpp"
 #include "oa/kingdoms/ui/console/unit_commands.hpp"
@@ -38,6 +39,7 @@
 #include <limits>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <ranges>
 #include <sstream>
@@ -235,6 +237,43 @@ struct Form : gui::panel::Records {
     }
 };
 
+/// Reads the complete run of aligned, zero-terminated tips following the frame name.
+/// Installations that contain just the archives have no such table.
+std::vector<std::string> installed_tips(const AssetStore& store) {
+    constexpr uint32_t max_file = 8 * 1024 * 1024;
+    constexpr std::size_t count = 21, longest = 255, alignment = 4;
+    constexpr auto marker = "MarquiCorners\0"sv;
+    std::unique_ptr<ResourceFile, decltype(&AssetStore::close)> file(
+        store.open("KINGDOMS.icd", LoosePolicy::prefer_loose), AssetStore::close
+    );
+    if (!file || AssetStore::archived(file.get()))
+        return {};
+    const auto size = AssetStore::length(file.get());
+    if (!size || size > max_file)
+        return {};
+    std::vector<uint8_t> bytes(size);
+    if (AssetStore::read(file.get(), bytes) != static_cast<int32_t>(size))
+        return {};
+    std::string_view data(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    const auto start = data.find(marker);
+    if (start == data.npos)
+        return {};
+    std::vector<std::string> lines;
+    auto at = start + marker.size();
+    while (lines.size() < count) {
+        at = (at + alignment - 1) / alignment * alignment;
+        const auto end = data.find('\0', at);
+        if (end == data.npos || end == at || end - at > longest)
+            return {};
+        const auto line = data.substr(at, end - at);
+        if (!std::ranges::all_of(line, [](char c) { return c >= ' ' && c <= '~'; }))
+            return {};
+        lines.emplace_back(line);
+        at = end + 1;
+    }
+    return lines;
+}
+
 /// Where the Recordings button's picture stands on the connection screen.
 constexpr int recordings_left = 515, recordings_top = 33;
 
@@ -325,6 +364,10 @@ struct Screens::State {
         if (screen == address)
             lookup.reset();
         const bool leaving_war_room = screen == online;
+        if (leaving_war_room) {
+            ticker = {};
+            tips = {};
+        }
         const bool searched = screen == search;
         const bool on_form = screen == host || screen == address || screen == password;
         const bool on_box =
@@ -393,6 +436,8 @@ struct Screens::State {
     int32_t message_kind{};
     messages::GameListReply reply{};
     std::size_t saved_focus{absent};
+    /// The notice leaves the panel beneath it at full brightness.
+    bool keep_bright{};
     bool goes_on{}; ///< the dialogue goes on when the box showing closes
 
     void notice(
@@ -401,6 +446,7 @@ struct Screens::State {
         messages::GameListReply response = messages::GameListReply::none
     ) {
         message = text;
+        keep_bright = false;
         message_kind = kind;
         reply = response;
     }
@@ -606,6 +652,121 @@ struct Screens::State {
         for (auto& layer : layers)
             changed = banner.show(layer, pictures, clock_ms) || changed;
         return changed;
+    }
+
+    gui::TextTicker ticker{};
+    gui::TickerState tips{};
+    std::string tip_font{};
+    static constexpr auto strip_name = "TipStrip"sv;
+    static constexpr auto line_name = "WarRoomTip"sv;
+
+    /// Sets up the ticker once per visit and adds its three layers to each console.
+    void open_tips(Widget& panel) {
+        constexpr auto art = "BYMessageMarquee.gaf";
+        constexpr auto corners = "MarquiCorners";
+        constexpr auto background = "MarquiBG";
+        constexpr int32_t strip_height = 13;
+        if (!session.chat_font || !session.picture_frames)
+            return;
+        if (!ticker.queue.sentinel) {
+            const auto lines = installed_tips(store);
+            if (lines.empty() || !session.picture_frames({art, corners}) ||
+                !session.picture_frames({art, background}))
+                return;
+            for (auto* list : {&ticker.queue, &ticker.tips, &tips.announcements}) {
+                const auto id = static_cast<oa_ref32>(tips.nodes.size() + 1);
+                list->sentinel = id;
+                tips.nodes.push_back({id, id});
+            }
+            // The console lists the tips from the end of the table back to the start.
+            constexpr int32_t tip = 1, scroll = 1;
+            constexpr std::size_t login = 7, profile = 15, disco = 16, leap = 17;
+            for (std::size_t i = lines.size(); i-- > 0;) {
+                gui::queue_ticker_line(ticker, tips, tip, lines[i].c_str());
+                const auto tail = tips.nodes[ticker.queue.sentinel - 1].previous;
+                auto& line = tips.nodes[tail - 1].line;
+                line.speed = i == profile ? 1 : 2;
+                if (i == login || i == profile) {
+                    line.style = scroll;
+                    line.countdown = i == profile ? 50 : 100;
+                } else if (i == disco)
+                    line.countdown = 0;
+                else if (i == leap)
+                    line.countdown /= 4;
+            }
+            std::swap(ticker.queue, ticker.tips);
+        }
+        ticker.window.width = panel.width;
+        ticker.window.height = strip_height;
+        ticker.window.enabled = 1;
+        Widget strip;
+        strip.kind = Kind::static_widget;
+        strip.name.text = strip_name;
+        strip.width = panel.width;
+        strip.height = strip_height;
+        strip.frames.resize(1);
+        strip.frames.front().gaf.text = art;
+        strip.frames.front().sequence.text = background;
+        panel.children.push_back(strip);
+        Widget label;
+        label.kind = Kind::static_widget;
+        label.name.text = line_name;
+        label.height = strip_height;
+        panel.children.push_back(std::move(label));
+        strip.name.text = "TipCorners";
+        strip.frames.front().sequence.text = corners;
+        panel.children.push_back(std::move(strip));
+    }
+
+    /// Advances the topmost console's tip even while a menu stands over it.
+    bool pulse_tips() {
+        if (!ticker.tips.count)
+            return false;
+        Widget* label = nullptr;
+        for (auto& panel : std::ranges::reverse_view(layers))
+            if ((label = find(panel, line_name)))
+                break;
+        if (!label)
+            return false;
+        gui::TickerHooks service{};
+        service.context = this;
+        service.shown = [](void*, const KingdomsWindow& w) { return w.enabled; };
+        service.set_font = [](void* owner, KingdomsWindow& window, const char* font, uint32_t) {
+            auto& s = self(owner);
+            // The highest draw can pick the end of the list, which has no words.
+            if (!s.ticker.current.text)
+                return;
+            s.tip_font = font;
+            const auto face = s.session.chat_font(font);
+            window.font_id = face.slot;
+            if (face.slot < 0)
+                return;
+            const auto& words = s.tips.strings[s.ticker.current.text - 1].bytes;
+            int32_t width{}, height{};
+            text::fonts::gui_measure_font_text(
+                face.handler, face.store, width, height, face.slot, words.c_str()
+            );
+            s.ticker.text_width = width;
+            s.ticker.text_height = height;
+        };
+        gui::gui_layout_text_line(ticker, tips, service);
+        constexpr int32_t top_left = 5, margin = 5;
+        if (!ticker.current.kind || !ticker.current.text || ticker.window.font_id < 0) {
+            if (label->texts.empty())
+                return false;
+            label->texts.clear();
+            return true;
+        }
+        const auto& words = tips.strings[ticker.current.text - 1].bytes;
+        if (label->x == ticker.x && label->y == ticker.y && !label->texts.empty() &&
+            label->texts.front().text.text == words)
+            return false;
+        label->font.name.text = tip_font;
+        label->x = ticker.x;
+        label->y = ticker.y;
+        label->width = ticker.text_width + margin;
+        caption(*label, words, top_left);
+        return true;
     }
 
     /// The turn of the pictures at the top of the consoles.
@@ -2095,6 +2256,8 @@ bool Screens::follow_dialogue() {
         }
         s.filled.clear();
         shown->opened(s.active(), s.store);
+        if (wanted == "bywarconsole" || wanted == "bymetawarconsole" || wanted == "bymetaconsole")
+            s.open_tips(s.active());
         s.place_page_slider(shown->scroll());
         if (s.focus == absent)
             s.focus_first();
@@ -2114,6 +2277,7 @@ bool Screens::follow_dialogue() {
     if (const auto notice = shown->take_notice(); !notice.text.empty()) {
         show_notice(notice);
         changed = true;
+        s.keep_bright = notice.keep_bright;
     }
     return changed;
 }
@@ -2144,7 +2308,8 @@ bool Screens::update() {
         s.scroll(*s.scrolling);
         return true;
     }
-    if (follow_dialogue())
+    const bool changed = follow_dialogue();
+    if (s.pulse_tips() || changed)
         return true;
     auto& owner = s.session;
     if (s.screen == control && owner.confirmation && owner.confirmation->answer) {
@@ -2504,6 +2669,14 @@ Action Screens::pointer(int x, int y, bool down, bool secondary) {
     }
     auto* shown = s.on_dialogue() ? s.dialogue() : nullptr;
     if (down) {
+        if (shown && !secondary) {
+            const auto* strip = find(s.active(), State::strip_name);
+            if (strip && gui::panel::stands_at(*strip, x, y)) {
+                gui::click_text_ticker(s.ticker, s.tips, 0);
+                s.held = absent;
+                return Action::none;
+            }
+        }
         // A plain window is no button either; a page drawn over one has its links there.
         if (shown && (hit == absent || controls()[hit].kind == Kind::panel)) {
             if (secondary)
@@ -2851,6 +3024,10 @@ const Widget* Screens::front_box() const {
         return nullptr;
     const auto& under = s.layers.front();
     const auto& box = s.active();
+    // The right button's menus and a refused battle leave the console at full light.
+    if (s.screen == "rc1line" || s.screen == "rc2line" || s.screen == "rc3line" ||
+        s.screen == "rc4line" || (s.screen == notice_page && s.keep_bright))
+        return nullptr;
     const bool covers = box.width >= under.width && box.height >= under.height;
     return covers ? nullptr : &box;
 }
