@@ -24,6 +24,10 @@
 #include <string_view>
 #include <vector>
 
+namespace oa::ui::frontend {
+struct SaveRoots;
+}
+
 namespace oa::ui::frontend_multiplayer {
 
 inline constexpr app::ScreenId kScreenProviders = 0x100;  // SELPROV.GUI
@@ -42,7 +46,9 @@ enum class ModalKind : uint8_t {
     selmap,
     restrict,
     timeout,
-    exit_confirm
+    exit_confirm,
+    save_list,
+    load_list
 };
 
 /// Replaces the loopback network with a real session binding; call before the first multiplayer screen is
@@ -103,6 +109,22 @@ void multiplayer_bind_display_modes(const LobbyDisplayModes& display_modes) noex
 ///
 /// @param rules Where the rules are read and kept; a null member keeps its default.
 void multiplayer_bind_room_rules(const RoomRules& rules) noexcept;
+
+/// Where Save List and Load List find the player's folders.
+struct SaveRootsSource {
+    void* context{};
+    /// Returns the folders saved games lie in, which hold the lists too;
+    /// null leaves the lists in the working directory.
+    frontend::SaveRoots (*read)(void* context){};
+};
+
+/// Binds the folders the unit restriction lists are saved in and loaded from.
+///
+/// They are read each time Save List or Load List opens. The binding
+/// survives multiplayer_reset.
+///
+/// @param roots Where the folders are read.
+void multiplayer_bind_save_roots(const SaveRootsSource& roots) noexcept;
 
 /// Sets the player timeout of the battle room's game (the -t switch), which its stall scan reads.
 ///

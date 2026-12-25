@@ -16,6 +16,7 @@
 #include "oa/ui/frontend_multiplayer/dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
 #include "oa/ui/frontend_multiplayer/restrict.hpp"
+#include "oa/ui/frontend_multiplayer/restrict_lists.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_assets.hpp"
 
@@ -27,7 +28,9 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <initializer_list>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <source_location>
 #include <span>
@@ -2726,6 +2729,159 @@ void test_unit_sync_and_restrictions() {
     );
     mp::restrict_close(lobby, localized);
     oa::data::languages::set_unit_texts(nullptr, {});
+}
+
+/// A folder of list files held in memory, by the paths the dialogs name.
+using ListFolder = std::map<std::string, std::vector<uint8_t>>;
+
+oa::ui::frontend::SaveFiles list_folder_files(ListFolder& folder) {
+    oa::ui::frontend::SaveFiles files;
+    files.context = &folder;
+    files.read_file = [](void* context, const char* path, std::vector<uint8_t>& bytes) {
+        const auto& held = *static_cast<ListFolder*>(context);
+        const auto found = held.find(path);
+        if (found == held.end())
+            return false;
+        bytes = found->second;
+        return true;
+    };
+    files.write_file = [](void* context, const char* path, std::span<const uint8_t> bytes) {
+        (*static_cast<ListFolder*>(context))[path].assign(bytes.begin(), bytes.end());
+        return true;
+    };
+    return files;
+}
+
+/// Appends 32-bit words, least significant byte first, as a list file holds them.
+void append_words(std::vector<uint8_t>& bytes, std::initializer_list<uint32_t> words) {
+    for (const auto word : words)
+        for (int shift = 0; shift < 32; shift += 8)
+            bytes.push_back(static_cast<uint8_t>(word >> shift));
+}
+
+// A list file holds the number of unit types past the first, then each listed
+// unit's hash and limit in the order of the unit table. Reading one sets every
+// row it names and sends each limit that changes to the guests, also those of
+// rows the twelve sliders do not show.
+void test_saved_restriction_lists() {
+    constexpr int32_t kUnits = 21; // type 0 and twenty units
+    auto game = std::make_unique<oa::Game>();
+    mp::Lobby lobby{};
+    mp::LoopbackNet loopback{};
+    mp::loopback_reset(loopback);
+    mp::lobby_reset(lobby, *game);
+    lobby.net = mp::loopback_lobby_net(loopback);
+    game->session_flags |= 1;
+    game->players[0].player_id = 0x100;
+    mp::lobby_seat_local(lobby, 0, true, "Host");
+    std::vector<std::string> names;
+    for (int32_t type = 0; type < kUnits; ++type)
+        names.push_back(std::string("Unit ") + static_cast<char>('A' + type));
+    std::vector<mp::LobbyUnit> units(static_cast<std::size_t>(kUnits));
+    for (int32_t type = 1; type < kUnits; ++type) {
+        auto& unit = units[static_cast<std::size_t>(type)];
+        unit.name = names[static_cast<std::size_t>(type)].c_str();
+        unit.side = "ARM";
+        unit.unit_name = unit.name;
+        unit.fbi_hash = 0x80000000U + static_cast<uint32_t>(type);
+    }
+    units[3].abilities = mp::kUnitNoRestrict;
+    lobby.units = units.data();
+    lobby.unit_count = kUnits;
+    mp::LobbyEvent join{};
+    join.kind = mp::LobbyEventKind::player_joined;
+    join.player_id = 0x200;
+    (void)mp::lobby_apply_event(lobby, join);
+    mp::unit_sync_create(lobby, true);
+    mp::unit_sync_tick(lobby);
+
+    mp::RestrictPanel restrict {};
+    mp::Panel panel;
+    mp::restrict_open(lobby, restrict, panel);
+    expect(restrict.count == 19, "the unit no player may limit has no row");
+    const auto row_of = [&](int32_t type) {
+        for (int32_t row = 0; row < restrict.count; ++row)
+            if (restrict.entries[row].unit == type)
+                return row;
+        return int32_t{-1};
+    };
+    ListFolder folder;
+    const auto files = list_folder_files(folder);
+    // The first unit at none and the last, whose row is out of sight, at 7.
+    // The form 3.1c gives "No Limit" for a row no slider has shown is 101.
+    expect(row_of(20) >= mp::kRestrictSliders, "the last unit's row is out of sight");
+    auto& list = folder["SAVEGAME\\few.LST"];
+    append_words(list, {20});
+    for (uint32_t type = 1; type < 21; ++type)
+        if (type != 3)
+            append_words(list, {0x80000000U + type, type == 1 ? 0U : type == 20 ? 7U : 101U});
+    const auto sent_before = loopback.sent_count;
+    expect(
+        mp::restrict_read_list(lobby, restrict, panel, files, "SAVEGAME\\few.LST"), "a list is read"
+    );
+    expect(
+        restrict.entries[row_of(1)].limit == 0 && restrict.entries[row_of(20)].limit ==
+            7 && restrict.entries[row_of(2)].limit == -1,
+        "each row takes the list's limit"
+    );
+    expect(
+        (restrict.flags[row_of(1)] & mp::kRestrictRowDisabled) != 0,
+        "a unit limited to none is crossed out"
+    );
+    expect(loopback.sent_count == sent_before + 2, "only the two limits that changed are sent");
+    const auto sent_limit = [&](uint32_t type) {
+        const uint32_t key = 0x80000000U + type;
+        for (int32_t at = sent_before; at < loopback.sent_count; ++at) {
+            const auto* record = loopback.sent[at];
+            uint32_t named = 0;
+            std::memcpy(&named, record + 6, sizeof named);
+            if (record[0] == 0x1a && record[1] == 3 && named == key &&
+                loopback.sent_to[at] == 0x200) {
+                int16_t limit = 0;
+                std::memcpy(&limit, record + 12, sizeof limit);
+                return static_cast<int32_t>(limit);
+            }
+        }
+        return int32_t{-2};
+    };
+    expect(sent_limit(1) == 0, "the guest is told of the unit limited to none");
+    expect(sent_limit(20) == 7, "the guest is told of the limit whose row is out of sight");
+
+    // Written again, the rows give the file's own bytes, "No Limit" as -1 now
+    // that the sliders' form holds.
+    std::vector<uint8_t> wanted;
+    append_words(wanted, {20});
+    for (uint32_t type = 1; type < 21; ++type)
+        if (type != 3)
+            append_words(
+                wanted,
+                {0x80000000U + type,
+                 type == 1    ? 0U
+                 : type == 20 ? 7U
+                              : 0xFFFFFFFFU}
+            );
+    expect(
+        mp::restrict_write_list(lobby, restrict, files, "SAVEGAME\\again.LST") &&
+            folder["SAVEGAME\\again.LST"] == wanted,
+        "a list is written in the original's form"
+    );
+
+    // A list that names a unit this game lacks, and not all it has.
+    auto& other = folder["SAVEGAME\\other.LST"];
+    append_words(other, {3, 0x12345678U, 9U, 0x80000002U, 55U});
+    expect(
+        mp::restrict_read_list(lobby, restrict, panel, files, "SAVEGAME\\other.LST") && restrict
+                .entries[row_of(2)]
+                .limit == 55 && restrict.entries[row_of(20)].limit == 7,
+        "a unit the list leaves out keeps its limit"
+    );
+    const auto sent_after = loopback.sent_count;
+    expect(
+        !mp::restrict_read_list(lobby, restrict, panel, files, "SAVEGAME\\gone.LST") &&
+            loopback.sent_count == sent_after&& restrict.entries[row_of(2)].limit == 55,
+        "a list that cannot be read changes nothing"
+    );
+    mp::restrict_close(lobby, restrict);
 }
 
 // A panel's first draw gives its buttons and linked labels quick keys in the
@@ -8149,6 +8305,7 @@ void test_restrict_pictures_across_the_clock_turn() {
 int main(int argc, char** argv) {
     if (!oa::test::game_data_requested(argc, argv)) {
         test_unit_sync_and_restrictions();
+        test_saved_restriction_lists();
         test_quick_keys_of_buttons_and_labels();
         test_unit_sync_marks_units();
         test_map_memory();

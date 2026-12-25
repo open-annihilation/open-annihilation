@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +27,8 @@ namespace {
 constexpr std::size_t kRestrictRowBytes = 0x200;
 
 constexpr uint32_t kPictureInterval = 2;
+// The limit of a unit that may be built without one.
+constexpr int32_t kUnlimited = -1;
 // A unit's row in PICLIST and DESCLIST is this many pixels tall, as in 3.1c:
 // as tall as the count slider beside it.
 constexpr int32_t kRestrictRowHeight = 32;
@@ -264,6 +267,35 @@ void restrict_update_sliders(Lobby& lobby, RestrictPanel& restrict, Panel& panel
         control->active = 1;
         restrict_on_count_slider(lobby, restrict, panel, slider);
     }
+}
+
+namespace {
+
+/// Returns a limit as a slider stores it, every form of "No Limit" as one value.
+int32_t stored_limit(int32_t limit) noexcept {
+    return limit < 0 || limit >= kRestrictNoLimit ? kUnlimited : limit;
+}
+
+} // namespace
+
+void restrict_set_limits(
+    Lobby& lobby, RestrictPanel& restrict, Panel& panel, std::span<const int32_t> limits
+) noexcept {
+    const auto rows = std::min(restrict.count, static_cast<int32_t>(limits.size()));
+    for (int32_t row = 0; row < rows; ++row) {
+        auto& entry = restrict.entries[row];
+        const auto limit = limits[static_cast<std::size_t>(row)];
+        entry.limit = stored_limit(limit);
+        set_row_flags(restrict, row);
+        const auto key = unit_key(lobby, entry);
+        UnitSyncRecord record{};
+        (void)unit_sync_lookup(lobby, key, &record);
+        if (stored_limit(record.limit) != entry.limit)
+            unit_sync_set_limit(lobby, key, entry.limit);
+    }
+    show_row_flags(restrict, panel);
+    restrict_update_sliders(lobby, restrict, panel);
+    panel.dirty = true;
 }
 
 void restrict_load_next_picture(Lobby& lobby, RestrictPanel& restrict, Panel& panel) noexcept {

@@ -22,6 +22,8 @@
 #include "oa/netgame/presence.hpp"
 #include "oa/netgame/records.hpp"
 #include "oa/present/palette_tables.hpp"
+#include "oa/ui/frontend/savegame_dialogs.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
 #include "oa/ui/frontend_multiplayer/get_map.hpp"
@@ -38,6 +40,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -4527,6 +4530,253 @@ void check_mod_panel_button_art(const std::filesystem::path& data) {
     d.frame();
 }
 
+/// The folder the restriction lists' checks save in.
+std::filesystem::path g_lists_folder;
+
+/// Reads a whole file; empty when there is none.
+std::vector<uint8_t> file_bytes(const std::filesystem::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+}
+
+/// Reads the 32-bit word at a byte of a list file, least significant byte first.
+uint32_t word_at(const std::vector<uint8_t>& bytes, std::size_t at) {
+    uint32_t word = 0;
+    for (std::size_t index = 0; index < 4 && at + index < bytes.size(); ++index)
+        word |= static_cast<uint32_t>(bytes[at + index]) << (8 * index);
+    return word;
+}
+
+/// Finds the limit a list file holds for a unit; -2 when it names none.
+int32_t list_limit(const std::vector<uint8_t>& bytes, uint32_t hash) {
+    for (std::size_t at = 4; at + 8 <= bytes.size(); at += 8)
+        if (word_at(bytes, at) == hash)
+            return static_cast<int32_t>(word_at(bytes, at + 4));
+    return -2;
+}
+
+/// Tells whether the dialog in front shows its own picture at a place, in
+/// a part no control covers: the strip along its upper edge.
+bool shows_dialog_picture(Driver& d, const char* picture, int32_t left, int32_t top) {
+    const auto art = load_art(d.assets, "guis/savelist.gui", picture, "anims/commongui.gaf");
+    const auto& image = art.screen.background;
+    for (int32_t y = 0; y < 12; ++y)
+        for (int32_t x = 0; x < 480; ++x) {
+            const auto drawn =
+                (static_cast<std::size_t>(top + y) * 640U + static_cast<std::size_t>(left + x)) *
+                3U;
+            const auto wanted =
+                (static_cast<std::size_t>(y) * image.width + static_cast<std::size_t>(x)) * 3U;
+            if (!std::equal(
+                    image.rgb.begin() + static_cast<std::ptrdiff_t>(wanted),
+                    image.rgb.begin() + static_cast<std::ptrdiff_t>(wanted + 3U),
+                    d.surface.rgb.begin() + static_cast<std::ptrdiff_t>(drawn)
+                ))
+                return false;
+        }
+    return true;
+}
+
+/// Save List and Load List over the open Unit Restrictions, whose first unit
+/// has no limit when this starts and when it ends.
+void check_restriction_lists(Driver& d) {
+    g_lists_folder = oa::test::make_scratch_directory("oa-restriction-lists");
+    mp::multiplayer_bind_save_roots({nullptr, [](void*) {
+                                         return oa::ui::frontend::SaveRoots{
+                                             g_lists_folder, g_lists_folder / "SAVEGAME", {}
+                                         };
+                                     }});
+    auto& lobby = mp::multiplayer_lobby();
+    auto& restrict = mp::multiplayer_restrict();
+    const auto kind = [] { return mp::multiplayer_modal_kind(); };
+    const auto saved = [](const char* name) { return g_lists_folder / "SAVEGAME" / name; };
+    d.frame();
+    const auto behind = d.surface.rgb;
+
+    // With no list saved Load List says so in the original's message box.
+    expect(d.click("Load"), "Load List pressed");
+    expect(kind() == mp::ModalKind::restrict, "Load List does not open without a list");
+    expect(
+        oa::ui::frontend_dialogs::dialog_kind() ==
+                oa::ui::frontend_dialogs::DialogKind::message_box &&
+            mp::multiplayer_message().empty(),
+        "a message box says there are none"
+    );
+    while (oa::ui::frontend_dialogs::dialog_count() != 0)
+        oa::ui::frontend_dialogs::close_dialog();
+
+    const int32_t last = restrict.count - 1;
+    const auto first_hash = lobby.units[restrict.entries[0].unit].fbi_hash;
+    const auto last_hash = lobby.units[restrict.entries[last].unit].fbi_hash;
+    restrict.entries[0].limit = 3;
+    restrict.entries[last].limit = 12;
+
+    expect(d.click("Save"), "Save List pressed");
+    expect(kind() == mp::ModalKind::save_list, "Save List opens");
+    if (kind() != mp::ModalKind::save_list)
+        return;
+    const auto* name = control("GAMENAME");
+    expect(
+        name != nullptr &&
+            mp::multiplayer_panel().focus == mp::panel_find(mp::multiplayer_panel(), "GAMENAME") &&
+            mp::control_text(*name).empty(),
+        "with no list the name is empty and takes the keys"
+    );
+    expect(control("DELETE")->active == 0, "with no list there is nothing to delete");
+    d.frame();
+    d.snapshot("save-list");
+    expect(shows_dialog_picture(d, "bitmaps/dsavelist.pcx", 81, 27), "Save List's own picture");
+    // Round the window Unit Restrictions shows, darkened: no pixel lighter
+    // than it was, and most of what was lit still lit.
+    std::size_t lit = 0;
+    std::size_t still_lit = 0;
+    std::size_t lighter = 0;
+    for (std::size_t y = 0; y < 480; ++y)
+        for (std::size_t x = 0; x < 640; ++x) {
+            if (y >= 27 && y < 447 && x >= 81 && x < 575)
+                continue;
+            const std::size_t at = (y * 640 + x) * 3;
+            const auto sum = [at](const std::vector<uint8_t>& rgb) {
+                return rgb[at] + rgb[at + 1] + rgb[at + 2];
+            };
+            const int before = sum(behind);
+            const int now = sum(d.surface.rgb);
+            lighter += now > before + 24 ? 1 : 0;
+            if (before > 200) {
+                ++lit;
+                still_lit += now > 30 && now < before ? 1 : 0;
+            }
+        }
+    expect(
+        lit > 1000 && still_lit > lit * 9 / 10 && lighter < 100,
+        "Unit Restrictions shows round Save List, darkened"
+    );
+
+    // The name takes a file name's characters alone, and Return saves.
+    d.host.sounds.clear();
+    d.text("na*vy/ 1?");
+    expect(mp::control_text(*name) == "navy 1", "the name takes letters, digits and spaces");
+    d.key(kKeyReturn);
+    expect(kind() == mp::ModalKind::restrict, "Return saves and closes Save List");
+    expect(d.played("Options"), "saving plays the original's sound");
+    const auto bytes = file_bytes(saved("navy 1.LST"));
+    expect(
+        bytes.size() == 4U + 8U * static_cast<std::size_t>(restrict.count) &&
+            word_at(bytes, 0) == static_cast<uint32_t>(lobby.unit_count - 1) &&
+            list_limit(bytes, first_hash) == 3 && list_limit(bytes, last_hash) == 12,
+        "the file holds every row's unit and limit"
+    );
+
+    // A second list, all without limit, is the one Load List then offers first.
+    restrict.entries[0].limit = -1;
+    restrict.entries[last].limit = -1;
+    expect(d.click("Save"), "Save List pressed again");
+    expect(mp::control_text(*control("GAMENAME")) == "navy 1", "the newest list is named");
+    expect(control("DELETE")->active != 0, "a list can be deleted");
+    mp::panel_set_text(mp::multiplayer_panel(), "GAMENAME", "all");
+    expect(d.click("LOAD"), "Save pressed");
+    expect(!file_bytes(saved("all.LST")).empty(), "the second list is written");
+    std::filesystem::last_write_time(
+        saved("navy 1.LST"),
+        std::filesystem::last_write_time(saved("all.LST")) - std::chrono::hours(1)
+    );
+
+    // Load List brings the limits back, for a row out of sight as well.
+    expect(d.click("Load"), "Load List pressed");
+    expect(kind() == mp::ModalKind::load_list, "Load List opens");
+    if (kind() != mp::ModalKind::load_list)
+        return;
+    expect(
+        control("DELETE")->active == 0 && control("GAMENAME")->active == 0,
+        "Load List has no Delete and no name"
+    );
+    d.frame();
+    d.snapshot("load-list");
+    expect(shows_dialog_picture(d, "bitmaps/dloadlist.pcx", 73, 30), "Load List's own picture");
+    auto* lists = mp::panel_control(mp::multiplayer_panel(), "GAMES");
+    expect(
+        lists->items == std::vector<std::string>{"all", "navy 1"} && lists->list_selection == 0,
+        "the lists are named, the newest first"
+    );
+    d.key(kKeyDown);
+    expect(lists->list_selection == 1, "Down picks the next list");
+    d.key(kKeyUp);
+    expect(lists->list_selection == 0, "and Up the one before");
+    d.pointer_click(
+        73 + lists->x + 10, 30 + lists->y + lists->list_item_height + lists->list_item_height / 2
+    );
+    expect(lists->list_selection == 1, "a press picks a list");
+    expect(kind() == mp::ModalKind::load_list, "one press does not load it");
+    d.key(kKeyReturn);
+    expect(kind() == mp::ModalKind::restrict, "Return loads the list and closes Load List");
+    expect(
+        restrict.entries[0].limit == 3 && restrict.entries[last].limit == 12,
+        "the saved limits are back"
+    );
+    expect(mp::panel_text(mp::multiplayer_panel(), "COUNT0") == "3", "the first slider shows it");
+    mp::UnitSyncRecord record{};
+    (void)mp::unit_sync_lookup(lobby, last_hash, &record);
+    expect(record.limit == 12, "the guests' record holds the limit of the row out of sight");
+
+    // Delete takes the picked list away and leaves the window open; Cancel
+    // and an empty name close it and write nothing.
+    expect(d.click("Save"), "Save List pressed to delete");
+    d.host.sounds.clear();
+    expect(d.click("DELETE"), "Delete pressed");
+    expect(
+        kind() == mp::ModalKind::save_list && !std::filesystem::exists(saved("all.LST")) &&
+            std::filesystem::exists(saved("navy 1.LST")) && d.played("SMLBUTTON"),
+        "Delete removes the picked list at once"
+    );
+    expect(mp::control_text(*control("GAMENAME")) == "navy 1", "the next list is picked");
+    expect(
+        mp::multiplayer_panel().focus == mp::panel_find(mp::multiplayer_panel(), "DELETE"),
+        "the button pressed takes the lit edge from the name"
+    );
+    d.host.sounds.clear();
+    expect(d.click("CANCEL"), "Cancel pressed");
+    expect(
+        kind() == mp::ModalKind::restrict && d.played("Previous"), "Cancel goes back to the limits"
+    );
+    expect(d.click("Save"), "Save List pressed for its letters");
+    d.key('c');
+    expect(
+        kind() == mp::ModalKind::save_list, "a letter is the name's while the name has the keys"
+    );
+    d.pointer_click(2, 2);
+    d.key('c');
+    expect(kind() == mp::ModalKind::restrict, "after a press on nothing C is Cancel");
+    expect(d.click("Save"), "Save List pressed to give no name");
+    mp::panel_set_text(mp::multiplayer_panel(), "GAMENAME", "");
+    d.key(kKeyReturn);
+    expect(
+        kind() == mp::ModalKind::restrict &&
+            std::distance(
+                std::filesystem::directory_iterator(g_lists_folder / "SAVEGAME"),
+                std::filesystem::directory_iterator()
+            ) == 1,
+        "an empty name saves nothing and closes"
+    );
+
+    // The question of leaving comes over a list window and goes back to it.
+    expect(d.click("Load"), "Load List pressed once more");
+    expect(mp::multiplayer_request_exit_confirm(), "the window's close is asked for");
+    d.frame();
+    expect(kind() == mp::ModalKind::exit_confirm, "the question opens over Load List");
+    expect(d.click("CHOICE2"), "No pressed");
+    expect(kind() == mp::ModalKind::load_list, "Load List is back in front");
+    expect(d.click("CANCEL"), "Load List's Cancel pressed");
+    expect(kind() == mp::ModalKind::restrict, "Unit Restrictions is back in front");
+
+    mp::restrict_set_limits(
+        lobby,
+        restrict,
+        mp::multiplayer_panel(),
+        std::vector<int32_t>(static_cast<std::size_t>(restrict.count), -1)
+    );
+    mp::multiplayer_bind_save_roots({});
+}
+
 } // namespace
 
 int main() {
@@ -5270,6 +5520,7 @@ int main() {
     d.frame();
     expect(d.drawn(), "RESTRICT2 drawn");
     d.snapshot("restrict");
+    check_restriction_lists(d);
     expect(d.click("OK"), "restriction OK");
     expect(mp::multiplayer_modal_kind() == mp::ModalKind::none, "restriction panel closed");
 

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Load/save game dialogs and unit restriction list dialogs.
+// Load/save game dialogs and the files of the unit restriction lists.
 #include "oa/ui/frontend/savegame_dialogs.hpp"
 
 #include "oa/ui/frontend_state/dispatcher.hpp"
@@ -30,7 +30,6 @@ constexpr std::string_view kPreviousSound = "Previous";
 constexpr std::string_view kSmallButtonSound = "SMLBUTTON";
 constexpr std::string_view kSmallButtonLowerSound = "smlbutton";
 constexpr std::string_view kSmallButtonMixedSound = "SmallButton";
-constexpr std::string_view kOptionsSound = "Options";
 constexpr int32_t kDiscMessageWidth = 200;
 constexpr uint32_t kEditableAttribute = 2;
 
@@ -637,113 +636,16 @@ std::size_t restrict_build_list(SaveDialogContext& context) {
     return context.list.entries.size();
 }
 
-void restrict_sync_name(Panel& panel, const SaveDialogContext& context) {
-    const auto index = games_selection(panel);
-    std::string_view name;
-    if (selection_valid(context, index))
-        name = view(context.list.entries[static_cast<std::size_t>(index)].description);
-    panel_set_text(panel, "GAMENAME", name);
-}
-
-void restrict_on_games_selected(Panel& panel, const SaveDialogContext& context) {
-    restrict_sync_name(panel, context);
-}
-
-void restrict_enter_save(Panel& panel, SaveDialogContext& context) {
-    make_directory(context);
-    const auto count = restrict_build_list(context);
-    panel_set_text(panel, "TITLE", "Save Game");
-    if (count == 0)
-        panel_set_active(panel, "DELETE", 0);
-    const auto name = panel_find(panel, "GAMENAME");
-    if (name >= 0)
-        panel.controls[static_cast<std::size_t>(name)].attributes |= kEditableAttribute;
-    set_games_selection(panel, count == 0 ? int16_t{-1} : int16_t{0});
-    restrict_sync_name(panel, context);
-    panel_set_active(panel, "LoadGame", 0);
-    panel.dirty = true;
-}
-
-bool restrict_enter_load(Panel& panel, SaveDialogContext& context) {
-    if (restrict_build_list(context) == 0) {
-        message(context, "There are no saved lists to choose from", kNoSavesMessageWidth);
+bool restrict_list_path(
+    const SaveDialogContext& context, std::string_view name, char* out, std::size_t capacity
+) {
+    if (capacity == 0)
         return false;
-    }
-    set_games_selection(panel, 0);
-    panel_set_active(panel, "DELETE", 0);
-    panel_set_active(panel, "GAMENAME", 0);
-    restrict_sync_name(panel, context);
-    panel_set_active(panel, "SaveGame", 0);
-    panel.dirty = true;
-    context.hold_game = true;
+    out[0] = '\0';
+    if (!savegame_title_allowed(name))
+        return false;
+    variant_path(context, name, kRestrictListExtension, out, capacity);
     return true;
-}
-
-SaveDialogResult restrict_on_save_click(Panel& panel, SaveDialogContext& context) {
-    SaveDialogResult result;
-    if (panel.selected == kNoSelection) {
-        savegame_release_lists(context);
-        context.hold_game = false;
-        return result;
-    }
-    if (panel_selected_is(panel, "CANCEL")) {
-        play(context, kPreviousSound);
-        result.action = SaveDialogAction::cancelled;
-        return result;
-    }
-    if (panel_selected_is(panel, "DELETE")) {
-        play(context, kSmallButtonSound);
-        const auto index = games_selection(panel);
-        if (selection_valid(context, index) && context.files.remove != nullptr) {
-            char path[kSaveFileBytes * 2];
-            savegame_entry_path(context, static_cast<std::size_t>(index), path, sizeof path);
-            context.files.remove(context.files.context, path);
-        }
-        restrict_build_list(context);
-        panel_clear_selection(panel);
-        restrict_sync_name(panel, context);
-        result.action = SaveDialogAction::refreshed;
-        return result;
-    }
-    if (!panel_selected_is(panel, "GAMES") && !panel_selected_is(panel, "LOAD") &&
-        !panel_selected_is(panel, "GAMENAME")) {
-        panel_clear_selection(panel);
-        return result;
-    }
-    play(context, kOptionsSound);
-    const auto* field = panel_control(panel, "GAMENAME");
-    const auto name = field != nullptr ? control_text(*field) : std::string_view{};
-    if (name.empty())
-        return result;
-    char path[kSaveFileBytes * 2];
-    variant_path(context, name, kRestrictListExtension, path, sizeof path);
-    result.action = SaveDialogAction::save;
-    copy(result.path, path);
-    return result;
-}
-
-SaveDialogResult restrict_on_load_click(Panel& panel, SaveDialogContext& context) {
-    SaveDialogResult result;
-    if (panel.selected == kNoSelection)
-        return result;
-    if (panel_selected_is(panel, "CANCEL")) {
-        play(context, kPreviousSound);
-        result.action = SaveDialogAction::cancelled;
-        return result;
-    }
-    if (!panel_selected_is(panel, "LOAD") && !panel_selected_is(panel, "GAMES")) {
-        panel_clear_selection(panel);
-        return result;
-    }
-    play(context, kOptionsSound);
-    const auto index = games_selection(panel);
-    char path[kSaveFileBytes * 2] = {};
-    if (selection_valid(context, index))
-        savegame_entry_path(context, static_cast<std::size_t>(index), path, sizeof path);
-    result.action = SaveDialogAction::load;
-    copy(result.path, path);
-    savegame_release_lists(context);
-    return result;
 }
 
 // ---------------------------------------------------------------------------

@@ -7,6 +7,7 @@
 #include "oa/ui/frontend_multiplayer/lobby.hpp"
 
 #include <cstdint>
+#include <span>
 
 namespace oa::ui::frontend_multiplayer {
 
@@ -86,6 +87,21 @@ void restrict_on_count_slider(
 /// @param[in,out] restrict Restriction panel state.
 /// @param[in,out] panel RESTRICT2.GUI's panel.
 void restrict_update_sliders(Lobby& lobby, RestrictPanel& restrict, Panel& panel) noexcept;
+
+/// Gives every row a limit, as if each were set by hand with its slider.
+///
+/// A limit below 0 or above 100 stands for "No Limit". Each limit that
+/// differs from the unit's sync record is relayed, whether or not its row is
+/// in sight; 3.1c relays a loaded list's limits only for the rows its lists
+/// show, and forgets the others when the panel closes.
+///
+/// @param[in,out] lobby Lobby state holding the unit table and sync records.
+/// @param[in,out] restrict Restriction panel state.
+/// @param[in,out] panel RESTRICT2.GUI's panel.
+/// @param limits One limit per row, in row order; rows past them keep theirs.
+void restrict_set_limits(
+    Lobby& lobby, RestrictPanel& restrict, Panel& panel, std::span<const int32_t> limits
+) noexcept;
 
 /// Loads the next row's unit picture (unitpics\<unit>.PCX) into the PICLIST records, one row a call.
 ///

@@ -33,6 +33,7 @@
 #include "oa/platform/log_files.hpp"
 #include "oa/platform/system.hpp"
 #include "oa/ui/console/game_fields.hpp"
+#include "oa/ui/frontend/savegame_dialogs.hpp"
 #include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_multiplayer/screens.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
@@ -566,6 +567,11 @@ Runtime::Runtime(
              runtime.save_preferences();
          }}
     );
+    // The unit restriction lists lie beside the saved games.
+    const auto lists_folder = [](void* context) {
+        return static_cast<const Runtime*>(context)->save_roots();
+    };
+    oa::ui::frontend_multiplayer::multiplayer_bind_save_roots({this, lists_folder});
     // The Open Annihilation settings, after the frontend's preferences hold SwitchAlt.
     load_engine_settings();
     // The colour-vision preference, after the settings, so the logos loaded above are recoloured

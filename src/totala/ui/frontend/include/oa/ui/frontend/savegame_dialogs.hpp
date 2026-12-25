@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: The Open Annihilation Authors; see COPYRIGHT
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Load-game and save-game dialogs (LOADGAME.GUI in both roles) and the unit
-// restriction list dialogs (SAVELIST.GUI / LOADLIST.GUI).
+// Load-game and save-game dialogs (LOADGAME.GUI in both roles) and the files
+// of the unit restriction lists, whose windows the battle room has.
 //
 // Save files are read through SaveSummaryReader, a narrow boundary over the
 // hapibank summary record; savegame_persist_reader backs it with src/totala/data/persist.
@@ -321,59 +321,18 @@ int32_t restrict_limit_label(int32_t value, char* out, std::size_t capacity) noe
 /// @return Number of lists found.
 std::size_t restrict_build_list(SaveDialogContext& context);
 
-/// Sets GAMENAME from the selected GAMES entry, empty when none.
+/// Formats the path a restriction list is saved under: "<directory>\<name>.LST".
 ///
-/// @param[in,out] panel The loaded list dialog.
-/// @param context The listed files.
-void restrict_sync_name(Panel& panel, const SaveDialogContext& context);
-
-/// Makes GAMENAME follow the newly selected GAMES entry of a list dialog.
+/// Any extension the name has is replaced.
 ///
-/// @param[in,out] panel The loaded list dialog.
-/// @param context The listed files.
-void restrict_on_games_selected(Panel& panel, const SaveDialogContext& context);
-
-/// Sets up SAVELIST.GUI.
-///
-/// The directory is created and listed; the title reads "Save Game", GAMENAME
-/// becomes editable, DELETE is hidden while no list exists and the LoadGame
-/// title is hidden; the first list, if any, is selected.
-///
-/// @param[in,out] panel The loaded SAVELIST.GUI.
-/// @param[in,out] context Directory services; its list is replaced.
-void restrict_enter_save(Panel& panel, SaveDialogContext& context);
-
-/// Sets up LOADLIST.GUI.
-///
-/// The first list is selected; DELETE, GAMENAME and the SaveGame title are
-/// hidden; the game is held.
-///
-/// @param[in,out] panel The loaded LOADLIST.GUI.
-/// @param[in,out] context Directory services; list and hold_game change.
-/// @return false, after "There are no saved lists to choose from", when no list exists.
-bool restrict_enter_load(Panel& panel, SaveDialogContext& context);
-
-/// Handles a click on SAVELIST.GUI.
-///
-/// Closing releases the lists and lets the game run. CANCEL plays
-/// "Previous". DELETE plays "SMLBUTTON", removes the selected list and
-/// relists. GAMES, LOAD or GAMENAME plays "Options" and returns the path
-/// "<directory>\<GAMENAME>.LST"; an empty name does nothing.
-///
-/// @param[in,out] panel The loaded dialog.
-/// @param[in,out] context Directory services, list and host.
-/// @return cancelled, refreshed, or save with the path to write; none otherwise.
-SaveDialogResult restrict_on_save_click(Panel& panel, SaveDialogContext& context);
-
-/// Handles a click on LOADLIST.GUI.
-///
-/// CANCEL plays "Previous". LOAD or GAMES plays "Options", returns the
-/// selected list's path (empty without a valid selection) and releases the lists.
-///
-/// @param[in,out] panel The loaded dialog.
-/// @param[in,out] context List and host.
-/// @return cancelled, or load with the path to read; none otherwise.
-SaveDialogResult restrict_on_load_click(Panel& panel, SaveDialogContext& context);
+/// @param context Directory.
+/// @param name Name typed for the list.
+/// @param[out] out Destination buffer; left empty for a name that is refused.
+/// @param capacity Size of `out` in bytes; 0 writes nothing.
+/// @return false for a name savegame_title_allowed refuses, the empty name among them.
+bool restrict_list_path(
+    const SaveDialogContext& context, std::string_view name, char* out, std::size_t capacity
+);
 
 /// Where the dialogs' paths lie on the host file system.
 struct SaveRoots {

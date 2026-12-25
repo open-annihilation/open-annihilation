@@ -160,9 +160,19 @@ SCREENS = {
          "s": "mp_battleroom"}),
     "Unit Restrictions": (
         [*ROOM, ("RESTRICTIONS", "mp_battleroom/restrict2")],
-        # L and S ask for lists, R resets. All three leave the room covered.
+        # With no list saved L opens a message box. R resets and stays.
         {"Enter": "mp_battleroom", "Escape": "mp_battleroom", "o": "mp_battleroom",
-         "c": "mp_battleroom", "l": "mp_battleroom/restrict2", "s": "mp_battleroom/restrict2", "r": "mp_battleroom/restrict2"}),
+         "c": "mp_battleroom", "l": "mp_battleroom/msgbox", "s": "mp_battleroom/savelist",
+         "r": "mp_battleroom/restrict2"}),
+    "Load List with no lists": (
+        [*ROOM, ("RESTRICTIONS", "mp_battleroom/restrict2"), ("Load", "mp_battleroom/msgbox")],
+        {"Enter": "mp_battleroom/restrict2", "Escape": "mp_battleroom/restrict2",
+         "o": "mp_battleroom/restrict2"}),
+    "Save List": (
+        [*ROOM, ("RESTRICTIONS", "mp_battleroom/restrict2"), ("Save", "mp_battleroom/savelist")],
+        # The name is empty, so Enter and O close the window and save nothing.
+        {"Enter": "mp_battleroom/restrict2", "Escape": "mp_battleroom/restrict2",
+         "o": "mp_battleroom/restrict2", "c": "mp_battleroom/restrict2"}),
 }
 
 

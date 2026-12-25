@@ -441,37 +441,15 @@ OA_TEST(restrict_limit_labels) {
     OA_CHECK(std::string(text) == "No Limit");
 }
 
-OA_GAME_DATA_TEST(restrict_list_dialogs) {
+OA_TEST(restrict_list_paths) {
     Fixture fixture;
-    fixture.files = {"tanks.LST", "air.LST", "first.SAV"};
-    auto context = make_context(fixture);
-    Panel save;
-    const auto layout = load_gui("savelist.gui");
-    if (!layout)
-        return;
-    panel_load_layout(save, *layout);
-    restrict_enter_save(save, context);
-    OA_CHECK(context.list.entries.size() == 2);
-    OA_CHECK(text_of(save, "GAMENAME") == "tanks");
-    panel_set_text(save, "GAMENAME", "navy");
-    select(save, "GAMENAME");
-    const auto result = restrict_on_save_click(save, context);
-    OA_CHECK(result.action == SaveDialogAction::save);
-    OA_CHECK(std::string(result.path.data()) == "SAVEGAME\\navy.LST");
-
-    Panel load;
-    const auto list = load_gui("loadlist.gui");
-    if (!list)
-        return;
-    panel_load_layout(load, *list);
-    OA_CHECK(restrict_enter_load(load, context));
-    panel_control(load, "GAMES")->list_selection = 1;
-    restrict_on_games_selected(load, context);
-    OA_CHECK(text_of(load, "GAMENAME") == "air");
-    select(load, "LOAD");
-    const auto loaded = restrict_on_load_click(load, context);
-    OA_CHECK(loaded.action == SaveDialogAction::load);
-    OA_CHECK(std::string(loaded.path.data()) == "SAVEGAME\\air.LST");
+    const auto context = make_context(fixture);
+    char path[0x100];
+    OA_CHECK(restrict_list_path(context, "navy", path, sizeof path));
+    OA_CHECK(std::string(path) == "SAVEGAME\\navy.LST");
+    OA_CHECK(!restrict_list_path(context, "", path, sizeof path));
+    OA_CHECK(!restrict_list_path(context, "..\\navy", path, sizeof path));
+    OA_CHECK(path[0] == '\0');
 }
 
 } // namespace

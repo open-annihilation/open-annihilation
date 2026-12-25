@@ -6,6 +6,7 @@
 #include "oa/ui/frontend_multiplayer/get_map.hpp"
 #include "oa/ui/frontend_multiplayer/map_list.hpp"
 #include "oa/ui/frontend_multiplayer/presence_card.hpp"
+#include "oa/ui/frontend_multiplayer/restrict_lists.hpp"
 #include "oa/ui/decoded.hpp"
 
 #include "oa/base/game_loop.hpp"
@@ -16,6 +17,7 @@
 #include "oa/data/defs/unit_header.hpp"
 #include "oa/data/languages/interface_text.hpp"
 #include "oa/data/languages/unit_texts.hpp"
+#include "oa/ui/frontend_dialogs.hpp"
 #include "oa/ui/frontend_renderer.hpp"
 #include "oa/ui/frontend_renderer/game_text.hpp"
 #include "oa/ui/frontend_renderer/indexed_picture.hpp"
@@ -38,6 +40,7 @@
 #include "oa/present/surface.hpp"
 #include "oa/present/game_text.hpp"
 #include "oa/present/typed_text.hpp"
+#include "oa/platform/log_files.hpp"
 #include "oa/platform/machine.hpp"
 #include "oa/platform/system.hpp"
 
@@ -139,6 +142,12 @@ struct UnitStore {
     bool loaded = false;
 };
 
+/// A dialog that waits behind the one in front.
+struct CoveredDialog {
+    Resources resources;
+    ModalKind kind = ModalKind::none;
+};
+
 struct Ui {
     std::unique_ptr<Game> game = std::make_unique<Game>();
     Lobby lobby{};
@@ -175,10 +184,13 @@ struct Ui {
     Resources base;
     Resources modal;
     ModalKind modal_kind = ModalKind::none;
-    /// The dialog TIMEOUT.GUI opened over, back in front once it closes.
-    Resources covered;
-    /// Which dialog TIMEOUT.GUI covers; none when it opened over the battle room.
-    ModalKind covered_kind = ModalKind::none;
+    /// The dialogs behind the one in front, the last of them the next to come
+    /// back: the one TIMEOUT.GUI or the exit confirmation opened over, and
+    /// Unit Restrictions behind Save List and Load List.
+    std::vector<CoveredDialog> covered;
+    /// Where Save List and Load List find their files, and the lists they show.
+    frontend::SaveRoots list_roots;
+    frontend::SaveDialogContext lists;
     /// The player timeout the battle room's game takes, in seconds.
     int32_t player_timeout_seconds = kDefaultPlayerTimeoutSeconds;
     /// The battle room buttons a mod's display rules add (lobby_button bits).
@@ -295,6 +307,10 @@ LobbyDisplayModes g_display_modes{};
 // The player's own rules multiplayer_bind_room_rules bound; they survive
 // multiplayer_reset.
 RoomRules g_room_rules{};
+
+// The folders multiplayer_bind_save_roots bound; they survive
+// multiplayer_reset.
+SaveRootsSource g_save_roots{};
 
 // The screen whose entry does the direct game's next part.
 enum class DirectStage : uint8_t {
@@ -1228,7 +1244,8 @@ bool covers_screen(const Resources& res) noexcept {
 }
 
 // Places a stacked panel. One with its own picture is centred over the screen
-// below. One that names no picture lays the common panel tiles in its
+// below, except Save List, which 3.1c leaves at its authored place. One that
+// names no picture lays the common panel tiles in its
 // rectangle over that screen, and darkens the rectangle when those tiles
 // cannot be drawn. The TCP address box stands alone on black.
 bool load_modal(
@@ -1281,14 +1298,16 @@ bool load_modal(
         return true;
     }
     // Own art: the panel occupies the top-left root-sized corner of the
-    // image; centre that corner over the screen below.
+    // image; lay that corner over the screen below, centred but for Save List.
     auto composed = state.base.screen.background;
     const auto copy_width = std::min<uint32_t>(image.width, static_cast<uint32_t>(width));
     const auto copy_height = std::min<uint32_t>(image.height, static_cast<uint32_t>(height));
-    state.modal.offset_x =
-        static_cast<int16_t>((kCanvasWidth - static_cast<int32_t>(copy_width)) / 2);
-    state.modal.offset_y =
-        static_cast<int16_t>((kCanvasHeight - static_cast<int32_t>(copy_height)) / 2);
+    if (kind != ModalKind::save_list) {
+        state.modal.offset_x =
+            static_cast<int16_t>((kCanvasWidth - static_cast<int32_t>(copy_width)) / 2);
+        state.modal.offset_y =
+            static_cast<int16_t>((kCanvasHeight - static_cast<int32_t>(copy_height)) / 2);
+    }
     for (uint32_t y = 0; y < copy_height; ++y)
         for (uint32_t x = 0; x < copy_width; ++x) {
             const auto dx = static_cast<uint32_t>(std::max<int16_t>(0, state.modal.offset_x)) + x;
@@ -1306,23 +1325,40 @@ bool load_modal(
     return true;
 }
 
-/// Closes the stacked dialog, and the one TIMEOUT.GUI covers with it.
+/// Closes the dialog in front, and those behind it.
 void close_modal() {
     auto& state = ui();
     state.modal = Resources{};
     state.modal_kind = ModalKind::none;
-    state.covered = Resources{};
-    state.covered_kind = ModalKind::none;
+    state.covered.clear();
+}
+
+/// Puts the dialog in front behind the next one to open; nothing when none is open.
+void cover_modal() {
+    auto& state = ui();
+    if (state.modal_kind != ModalKind::none)
+        state.covered.push_back({std::move(state.modal), state.modal_kind});
+    state.modal = Resources{};
+    state.modal_kind = ModalKind::none;
+}
+
+/// Closes the dialog in front and brings back the one it covered, if any.
+void uncover_modal() {
+    auto& state = ui();
+    state.modal = Resources{};
+    state.modal_kind = ModalKind::none;
+    if (state.covered.empty())
+        return;
+    state.modal = std::move(state.covered.back().resources);
+    state.modal_kind = state.covered.back().kind;
+    state.covered.pop_back();
 }
 
 /// Closes TIMEOUT.GUI or the exit confirmation, bringing back the dialog it covered, and has the
 /// battle room refreshed.
 void close_timeout() {
     auto& state = ui();
-    state.modal = std::move(state.covered);
-    state.modal_kind = state.covered_kind;
-    state.covered = Resources{};
-    state.covered_kind = ModalKind::none;
+    uncover_modal();
     if (state.lobby.game != nullptr)
         state.lobby.game->gui_flags |= kMenuTickFlag;
 }
@@ -1336,18 +1372,10 @@ void close_timeout() {
 /// @param player_id The stalled player.
 void open_timeout(ScreenContext* ctx, uint32_t player_id) {
     auto& state = ui();
-    auto covered = std::move(state.modal);
-    const auto covered_kind = state.modal_kind;
-    state.modal = Resources{};
-    state.modal_kind = ModalKind::none;
+    cover_modal();
     if (!load_modal(ctx, ModalKind::timeout, "timeout.gui", nullptr, kCommonGaf) ||
-        !timeout_open(state.lobby, state.modal.panel, player_id)) {
-        state.modal = std::move(covered);
-        state.modal_kind = covered_kind;
-        return;
-    }
-    state.covered = std::move(covered);
-    state.covered_kind = covered_kind;
+        !timeout_open(state.lobby, state.modal.panel, player_id))
+        uncover_modal();
 }
 
 /// Opens the exit confirmation (YESORNO.GUI) over whatever is in front.
@@ -1367,18 +1395,87 @@ void open_exit_confirm(ScreenContext* ctx) {
         state.message.clear();
     if (state.modal_kind == ModalKind::timeout)
         close_timeout();
-    auto covered = std::move(state.modal);
-    const auto covered_kind = state.modal_kind;
-    state.modal = Resources{};
-    state.modal_kind = ModalKind::none;
-    if (!load_modal(ctx, ModalKind::exit_confirm, "yesorno.gui", nullptr, kCommonGaf)) {
-        state.modal = std::move(covered);
-        state.modal_kind = covered_kind;
+    cover_modal();
+    if (load_modal(ctx, ModalKind::exit_confirm, "yesorno.gui", nullptr, kCommonGaf))
+        exit_confirm_open(state.lobby, state.modal.panel);
+    else
+        uncover_modal();
+}
+
+/// Opens Save List or Load List over Unit Restrictions, which stays behind it.
+///
+/// Load List does not open while no list is saved; a message box says so.
+///
+/// @param ctx Screen context of the running frontend.
+/// @param kind save_list or load_list.
+void open_restrict_lists(ScreenContext* ctx, ModalKind kind) {
+    auto& state = ui();
+    const bool saving = kind == ModalKind::save_list;
+    if (g_save_roots.read != nullptr)
+        state.list_roots = g_save_roots.read(g_save_roots.context);
+    state.lists = {};
+    state.lists.files = frontend::savegame_host_files(&state.list_roots);
+    cover_modal();
+    if (!load_modal(
+            ctx,
+            kind,
+            saving ? "savelist.gui" : "loadlist.gui",
+            saving ? "bitmaps/dsavelist.pcx" : "bitmaps/dloadlist.pcx",
+            kCommonGaf
+        )) {
+        uncover_modal();
         return;
     }
-    exit_confirm_open(state.lobby, state.modal.panel);
-    state.covered = std::move(covered);
-    state.covered_kind = covered_kind;
+    if (saving) {
+        restrict_enter_save(state.modal.panel, state.lists);
+        return;
+    }
+    if (restrict_enter_load(state.modal.panel, state.lists))
+        return;
+    uncover_modal();
+    constexpr const char* none = "There are no saved lists to choose from";
+    constexpr int32_t width = 320;
+    if (!frontend_dialogs::open_message_box(ctx, none, width, 1, 1))
+        state.message = none;
+}
+
+/// Closes Save List or Load List and brings Unit Restrictions back.
+void close_restrict_lists() {
+    frontend::savegame_release_lists(ui().lists);
+    uncover_modal();
+}
+
+/// Runs a click on Save List or Load List: writes the named list or reads the
+/// picked one into Unit Restrictions, and closes the window as its handler says.
+void dispatch_restrict_lists() {
+    auto& state = ui();
+    auto& panel = state.modal.panel;
+    const auto& files = state.lists.files;
+    if (state.modal_kind == ModalKind::save_list) {
+        const auto result = restrict_on_save_click(state.lobby, panel, state.lists);
+        if (result.action == frontend::SaveDialogAction::save &&
+            !restrict_write_list(state.lobby, state.restrict, files, result.path.data())) {
+            // The name stays in the box, so the player can try another.
+            oa::platform::log_files::write_line(
+                "multiplayer: restriction list not saved: " + std::string(result.path.data())
+            );
+            return;
+        }
+        if (panel.selected != kNoControl)
+            close_restrict_lists();
+        return;
+    }
+    const auto result = restrict_on_load_click(state.lobby, panel, state.lists);
+    if (panel.selected == kNoControl)
+        return;
+    close_restrict_lists();
+    if (result.action == frontend::SaveDialogAction::load &&
+        !restrict_read_list(
+            state.lobby, state.restrict, state.modal.panel, files, result.path.data()
+        ))
+        oa::platform::log_files::write_line(
+            "multiplayer: restriction list not loaded: " + std::string(result.path.data())
+        );
 }
 
 Resources& front() {
@@ -2812,7 +2909,8 @@ void notify_slider(ScreenContext* ctx, Resources& res, int32_t index) {
 ///
 /// SELMAP's MAPNAMES previews the map now selected, without telling the
 /// other players, and SELGAME's columns refresh JOINGAME and WATCH for the
-/// game now selected. No other list has one.
+/// game now selected. Save List names the list now selected in GAMENAME.
+/// No other list has one.
 ///
 /// @param[in,out] res the front screen's resources
 /// @param index the list
@@ -2821,6 +2919,11 @@ void list_changed(Resources& res, int32_t index) {
     if (&res == &state.modal && state.modal_kind == ModalKind::selmap) {
         if (index == panel_find(res.panel, "MAPNAMES"))
             mapselect_preview(state.lobby, state.mapselect, res.panel);
+    } else if (
+        &res == &state.modal &&
+        (state.modal_kind == ModalKind::save_list || state.modal_kind == ModalKind::load_list)
+    ) {
+        restrict_sync_name(res.panel, state.lists);
     } else if (&res == &state.base && state.screen == kScreenGameList) {
         game_list_refresh_join(state.lobby, state.connect, res.panel);
     }
@@ -2884,6 +2987,16 @@ bool battle_room_keys() noexcept {
     return state.screen == kScreenBattleroom && state.base.loaded && &front() == &state.base;
 }
 
+/// Tells whether Unit Restrictions, Save List or Load List takes the keys,
+/// whose pressed button takes the focus too.
+///
+/// @return true while one of them is in front
+bool restriction_windows_keys() noexcept {
+    const auto kind = ui().modal_kind;
+    return kind == ModalKind::restrict || kind == ModalKind::save_list ||
+           kind == ModalKind::load_list;
+}
+
 bool click(ScreenContext* ctx, int32_t index, int32_t x, int32_t y, uint8_t button) {
     auto& res = front();
     auto& panel = res.panel;
@@ -2929,6 +3042,8 @@ bool click(ScreenContext* ctx, int32_t index, int32_t x, int32_t y, uint8_t butt
     if (battle_room_keys()) {
         panel.focus = index;
         ui().clicked_focus = index;
+    } else if (restriction_windows_keys()) {
+        panel.focus = index;
     }
     dispatch(ctx);
     return true;
@@ -2999,11 +3114,18 @@ std::size_t text_box_limit(const Control& control) noexcept {
 /// @param[in,out] value the box's text
 /// @param typed the typed text
 /// @param limit the most bytes the box holds
-void take_printable(std::string& value, std::string_view typed, std::size_t limit) {
-    for (const char c : typed)
-        if (static_cast<unsigned char>(c) >= 0x20 && static_cast<unsigned char>(c) < 0x7f &&
-            value.size() < limit)
-            value.push_back(c);
+/// @param names_only true to take only letters, digits, spaces, '_' and '\''
+void take_printable(
+    std::string& value, std::string_view typed, std::size_t limit, bool names_only = false
+) {
+    for (const char c : typed) {
+        const auto byte = static_cast<unsigned char>(c);
+        if (byte < 0x20 || byte >= 0x7f || value.size() >= limit)
+            continue;
+        if (names_only && std::isalnum(byte) == 0 && c != ' ' && c != '_' && c != '\'')
+            continue;
+        value.push_back(c);
+    }
 }
 
 /// Clears a named text box and types text into it, as a player does.
@@ -3243,14 +3365,24 @@ void dispatch(ScreenContext* ctx) {
             break;
         case ModalKind::restrict: {
             const auto action = restrict_handle_event(lobby, state.restrict, panel);
-            if (action == RestrictAction::load_list || action == RestrictAction::save_list)
-                state.message = "Restriction lists are loaded and saved by the options package.";
+            if (action == RestrictAction::load_list || action == RestrictAction::save_list) {
+                open_restrict_lists(
+                    ctx,
+                    action == RestrictAction::save_list ? ModalKind::save_list
+                                                        : ModalKind::load_list
+                );
+                return;
+            }
             if (action == RestrictAction::close) {
                 restrict_close(lobby, state.restrict);
                 closed = true;
             }
             break;
         }
+        case ModalKind::save_list:
+        case ModalKind::load_list:
+            dispatch_restrict_lists();
+            return;
         case ModalKind::timeout:
             closed = timeout_handle_event(lobby, panel);
             break;
@@ -3591,6 +3723,15 @@ Control* typing_text_box() noexcept {
 /// @return true for the chat line
 bool takes_any_character(const Control& control) noexcept {
     return control_name(control) == "MESSAGE";
+}
+
+/// Tells whether a text box takes only the characters of a file's name, as
+/// Save List's does.
+///
+/// @param control a text box
+/// @return true when the box's attributes ask for it
+bool takes_names_only(const Control& control) noexcept {
+    return (control.attributes & ui::gui_layout::attribute::centered) != 0;
 }
 
 /// Adds typed text to the chat line as game text, whole characters at a
@@ -4165,8 +4306,9 @@ int screen_event(ScreenContext* ctx, void*) {
         // A press on nothing takes the keyboard from a name box, as in 3.1c,
         // so the buttons' letters and Enter answer again. The address box has
         // no such button, and the battle room's chat line keeps the keyboard.
-        if (res.pressed == kNoControl && state.modal_kind == ModalKind::none &&
-            state.screen != kScreenBattleroom && focused_text_box() != nullptr)
+        if (res.pressed == kNoControl && focused_text_box() != nullptr &&
+            (state.modal_kind == ModalKind::save_list ||
+             (state.modal_kind == ModalKind::none && state.screen != kScreenBattleroom)))
             panel.focus = kNoControl;
         notify_slider(ctx, res, slider_press(panel, res.hold, res.pressed, px, py));
         return 1;
@@ -4489,9 +4631,21 @@ renderer::Surface draw_base(Ui& state) {
     return surface;
 }
 
-/// Tells whether the dialog in front lies over the battle room with a
-/// picture of its own that leaves some of the room in sight, as Select Map's
-/// does.
+/// Draws a dialog as it stands, the screen below it and its message aside.
+///
+/// @param res the dialog
+/// @return the drawn screen; outside the dialog it is not what shows there
+renderer::Surface draw_dialog(Resources& res) {
+    auto surface = render(res);
+    draw_pictures(surface, res);
+    draw_sliders(surface, res);
+    draw_focus(surface, res);
+    return surface;
+}
+
+/// Tells whether the dialog in front lies over the battle room, or over Unit
+/// Restrictions, with a picture of its own that leaves some of the screen
+/// below in sight, as Select Map's does.
 ///
 /// @param state the multiplayer screens
 /// @return true when the room shows round the dialog
@@ -4501,15 +4655,20 @@ bool room_shows_round_dialog(const Ui& state) noexcept {
     return !covers_screen(state.modal);
 }
 
-/// Puts the battle room, darkened, round the dialog in front of it: the room
-/// as it was, its rows, words and buttons drawn, darkened as a panel that
-/// opens over another darkens it.
+/// Puts the screen below, darkened, round the dialog in front of it: the
+/// battle room, or the dialog behind that fills the screen, as it was, its
+/// rows, words and buttons drawn, darkened as a panel that opens over another
+/// darkens it.
 ///
 /// @param[in,out] surface the drawn dialog; every pixel outside it is replaced
 /// @param state the multiplayer screens
 void draw_room_round_dialog(renderer::Surface& surface, Ui& state) {
-    auto room = draw_base(state);
-    const auto& tables = state.base.screen;
+    Resources* below = &state.base;
+    for (auto& behind : state.covered)
+        if (covers_screen(behind.resources))
+            below = &behind.resources;
+    auto room = below == &state.base ? draw_base(state) : draw_dialog(*below);
+    const auto& tables = below->screen;
     renderer::shade_panel_below(
         room,
         0,
@@ -4544,10 +4703,7 @@ void screen_draw(ScreenContext* ctx, void*) {
     if (&res == &state.base) {
         surface = draw_base(state);
     } else {
-        surface = render(res);
-        draw_pictures(surface, res);
-        draw_sliders(surface, res);
-        draw_focus(surface, res);
+        surface = draw_dialog(res);
         if (room_shows_round_dialog(state))
             draw_room_round_dialog(surface, state);
         else if (!covers_screen(res))
@@ -5303,7 +5459,7 @@ void multiplayer_type(ScreenContext* ctx, const char* text) noexcept {
         drop_composition(value);
         take_game_text(value, text, limit);
     } else {
-        take_printable(value, text, limit);
+        take_printable(value, text, limit, takes_names_only(*control));
     }
     set_control_text(*control, value);
     front().panel.dirty = true;
@@ -5344,6 +5500,10 @@ void multiplayer_bind_display_modes(const LobbyDisplayModes& display_modes) noex
 
 void multiplayer_bind_room_rules(const RoomRules& rules) noexcept {
     g_room_rules = rules;
+}
+
+void multiplayer_bind_save_roots(const SaveRootsSource& roots) noexcept {
+    g_save_roots = roots;
 }
 
 void multiplayer_bind_map_source(const LobbyMapSource& source) noexcept {
