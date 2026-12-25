@@ -525,6 +525,17 @@ if(BUILD_TESTING)
   add_test(NAME kingdoms-app-cast-ring-data COMMAND oa-kingdoms-app-cast-ring-test)
   oa_kingdoms_game_data_tests(kingdoms-app-cast-ring-data)
 
+  # Every installed model as the battle draws it: what is clear, the panels in
+  # a player's colour, stone and ice.
+  add_executable(oa-kingdoms-app-model-colours-test tests/model_colours_test.cpp)
+  target_include_directories(oa-kingdoms-app-model-colours-test PRIVATE src
+    $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+  target_link_libraries(oa-kingdoms-app-model-colours-test PRIVATE oa-kingdoms-app
+    oa-kingdoms-data-defs-sides oa-kingdoms-present-model oa-kingdoms-present-core
+    oa-formats-hpi oa-test-game-data oa-test-support oa-options)
+  add_test(NAME kingdoms-app-model-colours-data COMMAND oa-kingdoms-app-model-colours-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-model-colours-data)
+
   # A test that plays the installed game from its main menu links all it opens.
   set(oa_kingdoms_menu_play_libraries oa-kingdoms-app
     oa-kingdoms-ui-frontend oa-kingdoms-ui-gui oa-kingdoms-ui-screens-campaign
@@ -602,7 +613,7 @@ if(BUILD_TESTING)
     target_link_libraries(oa-kingdoms-app-resume-match-test PRIVATE ${oa_kingdoms_app_test_pattern})
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
-    foreach(oa_battle_test map-side match-radar match-motion flying-repair display-clock viewed-poses undrawn-battle cast-ring mission-players owner-stream-flyer mirror-stop capture playback
+    foreach(oa_battle_test map-side match-radar match-motion flying-repair display-clock viewed-poses undrawn-battle cast-ring model-colours mission-players owner-stream-flyer mirror-stop capture playback
         lan-room launch-rules lan-control match-display battle-picture battle-boxes battle-panel connection-boxes menu-answers card-models enhanced-models match-turned)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})

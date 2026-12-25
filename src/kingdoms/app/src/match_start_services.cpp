@@ -93,6 +93,7 @@ void bind_services(Setup& setup) {
         present::model::render_load_logo_textures(
             active.game, active.textures, *active.catalogue.files
         );
+        bind_model_covers(active);
     };
     services.open_features = [](void* owner) {
         auto& active = match(owner);
@@ -147,6 +148,7 @@ void bind_services(Setup& setup) {
             weapon.sound_hit = wave(assets.sound_hit);
             weapon.sound_hit_class = category(assets.sound_hit_class);
         }
+        load_shot_models(active);
         bind_weapon_explosions(active);
         // Load unit remains before the replacement walk links their later stages.
         // The same feature may already have been named by the terrain or mission.

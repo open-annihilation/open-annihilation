@@ -34,6 +34,11 @@ struct ModelMesh {
     std::span<const uint8_t> alpha{};
 };
 
+/// Finds the picture that covers every face of a model in ice or stone.
+/// @param object the model's state; ice covers stone
+/// @return its texture slot, or zero for a model that shows its own faces
+[[nodiscard]] oa_ref32 cover_texture(const KingdomsModelObject& object) noexcept;
+
 /// Projects a posed vertex relative to the picture origin for both sizing and drawing.
 /// Depth stays in whole model units regardless of picture resolution.
 [[nodiscard]] core::DepthVertex project_model_vertex(

@@ -1622,6 +1622,15 @@ void clear_target(void* owner, KingdomsUnit& unit, uint32_t slot);
 /// Locks and releases cached textures through the same device that uploaded them.
 present::core::PictureHooks model_picture_hooks(void* context);
 
+/// Opens the pictures each side's units show in stone and in ice, and gives them
+/// slots among the models' textures. Features take them from their side as they load.
+void bind_model_covers(Setup& setup);
+
+/// Loads the models every weapon throws, so that their textures run from the
+/// start of the match, not from the first shot. A model that cannot be read is
+/// left out here and refused when it flies.
+void load_shot_models(Setup& setup);
+
 /// Connects each live unit to its model and the shared tree of its type.
 void bind_models(Setup& setup);
 

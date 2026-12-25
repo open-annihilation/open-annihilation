@@ -67,7 +67,6 @@ oa::present::ModelPolicy model_policy(const ModelLight& light) noexcept {
     policy.ambient = light.ambient;
     constexpr uint8_t hole = 9;
     policy.image_key = hole;
-    policy.shot_key = uint8_t{0};
     policy.texture_inset = 0;
     policy.sampled_at_corner = true;
     policy.textured_triangles = true;

@@ -468,14 +468,14 @@ struct ShotPaint {
 /// Draws one shot both ways and holds them against each other.
 ///
 /// @return how many pixels its textures leave out
-std::ptrdiff_t compare_shot(
+std::size_t compare_shot(
     Game& game,
     oa::test::SceneCard& card,
     const std::string& name,
     const sim::core::battle::AxisAngles& angles
 ) {
     auto& geometry = game.load(name);
-    ShotPaint paint{game};
+    ShotPaint paint{game, game.profile.rules.model.texture_key};
     model::ShotDisplay display{};
     display.draw.context = display.context = &paint;
     display.draw.holder = [](void* owner) -> KingdomsDrawHolder& {
@@ -510,7 +510,9 @@ std::ptrdiff_t compare_shot(
     const KingdomsPoint point{stand_x * map_pixel, 40 * map_pixel, stand_y * map_pixel};
     const KingdomsGame& origin = *game.game;
     model::render_project_shot(origin, point, geometry, angles, 1, picture, display);
-    ShotPaint whole{game, game.profile.rules.model.texture_key};
+    // The same with every texel drawn. The model's image leaves out an index
+    // of its own, which no texture of a shot holds.
+    ShotPaint whole{game, model::model_image_key};
     display.draw.context = display.context = &whole;
     picture.surface.pixels = game.pixels.refer(&game, whole.plane.data());
     model::render_project_shot(origin, point, geometry, angles, 1, picture, display);
@@ -528,8 +530,7 @@ std::ptrdiff_t compare_shot(
     const auto far = far_pixels(card, wanted);
     std::cout << name << ": " << far << " of " << wanted.covered << " pixels differ\n";
     OA_CHECK(wanted.covered > 10 && far * edges <= wanted.covered);
-    return static_cast<std::ptrdiff_t>(covered(whole.shown)) -
-           static_cast<std::ptrdiff_t>(wanted.covered);
+    return covered(whole.shown) - wanted.covered;
 }
 
 /// The colour a graphics pack's picture gives the faces it covers, and the
@@ -958,10 +959,11 @@ int main(int argc, char** argv) {
     dragon.heading = 0x4000;
     std::ignore = compare(game, card, dragon);
 
-    // A thrown hammer, and a ballista's bolt whose textures leave out an
-    // index of their own, which a unit's do not.
+    // A thrown hammer, a ballista's bolt whose textures are whole, and bolas
+    // whose textures leave out the index that every model's do.
     std::ignore = compare_shot(game, card, "araham", {0x0a00, 0x2300, 0x1100});
-    OA_CHECK(compare_shot(game, card, "verbal1", {-0x6000, -0x5800, 0x6000}) > 10);
+    OA_CHECK(compare_shot(game, card, "verbal1", {-0x6000, -0x5800, 0x6000}) == 0);
+    OA_CHECK(compare_shot(game, card, "zonbolo", {0x0a00, 0x2300, 0x1100}) > 10);
 
     check_turned(game);
     check_painted(game);

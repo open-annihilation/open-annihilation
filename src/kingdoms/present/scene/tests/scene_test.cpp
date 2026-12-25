@@ -1270,7 +1270,7 @@ void check_rules() {
     OA_CHECK(!rules.minimap && !rules.terrain);
 
     // What a card needs to draw as the device does.
-    OA_CHECK(rules.model.image_key == uint8_t{9} && rules.model.shot_key == uint8_t{0});
+    OA_CHECK(rules.model.image_key == uint8_t{9});
     OA_CHECK(rules.model.textured_triangles && rules.model.texture_inset == 0);
     OA_CHECK(rules.model.faced_by_first_corners);
     OA_CHECK(rules.model.unlit_texture_tie == oa::present::TextureTie::first);

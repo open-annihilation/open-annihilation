@@ -91,7 +91,8 @@ struct LoadedGeometry {
 };
 
 /// Per-match model blocks, their folded names and the active face cursors.
-/// A nonzero texture slot counts sequences from one across the texture files.
+/// A nonzero texture slot counts sequences from one across the texture files,
+/// then the covers of models in stone and ice.
 /// Single-frame slots name their only picture.
 struct ModelCache {
     std::map<oa_ref32, LoadedGeometry> models;
@@ -134,6 +135,25 @@ void defs_negate_object3d_xz(LoadedGeometry& model);
 /// @param[in,out] cache match storage
 /// @param cursor byte link to the cursor inside its face
 void register_texture_animation(KingdomsGame& game, ModelCache& cache, oa_ref32 cursor);
+
+/// Gives every texture of the match's archives its slot, once a match.
+/// @param game count of the texture files
+/// @param[in,out] cache match storage that receives the slots
+/// @param files match texture archives, kept alive by the caller
+/// @param profile the game's rules, which tell a team's textures from the others
+void index_model_textures(
+    const KingdomsGame& game,
+    ModelCache& cache,
+    const TextureFiles& files,
+    const oa::present::GameRenderProfile& profile
+);
+
+/// Gives a slot to a picture no model names, which covers every face of a
+/// model turned to stone or ice.
+/// @param[in,out] cache match storage whose textures are indexed already
+/// @param picture the cover, kept alive by the caller, or null
+/// @return its texture slot, from one, or zero without a picture
+[[nodiscard]] oa_ref32 add_cover_texture(ModelCache& cache, const formats::gaf::Sequence* picture);
 
 /// Resolves names in the packed model against the texture files.
 /// @param[in,out] game playback count and table

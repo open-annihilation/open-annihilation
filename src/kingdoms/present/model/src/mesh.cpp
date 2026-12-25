@@ -18,6 +18,12 @@ core::DepthVertex project_model_vertex(
     return oa::present::model_pipeline::project_fixed(p.x, p.y, p.z, detail, shadow, double_size);
 }
 
+oa_ref32 cover_texture(const KingdomsModelObject& object) noexcept {
+    if (object.is_frozen && object.frozen)
+        return object.frozen;
+    return object.is_stone ? object.stone : 0;
+}
+
 namespace {
 
 /// Tests the first triangle with the winding convention of the projected model.
@@ -45,10 +51,8 @@ core::Picture material(const ModelMesh& model, const KingdomsModelFace& face, bo
     const auto& object = model.state.object;
     if (!model.texture)
         not_implemented("model texture");
-    if (object.is_frozen && object.frozen)
-        return model.texture(model.context, object.frozen, 0);
-    if (object.is_stone && object.stone)
-        return model.texture(model.context, object.stone, 0);
+    if (const auto cover = cover_texture(object))
+        return model.texture(model.context, cover, 0);
     if (!(face.flags & 2))
         return model.texture(model.context, face.texture.source.name_or_picture, 0);
     const auto cursor = face.texture.animation;
@@ -99,7 +103,7 @@ void walk_faces(
                     model.policy, face_normal.x, face_normal.y, face_normal.z
                 ));
             }
-            if ((face.flags & 1) && (shadow || (!object.is_stone && !object.is_frozen)))
+            if ((face.flags & 1) && (shadow || !cover_texture(object)))
                 draw(nullptr, static_cast<uint8_t>(face.colour_index), level);
             else {
                 const auto image = material(model, face, cached);

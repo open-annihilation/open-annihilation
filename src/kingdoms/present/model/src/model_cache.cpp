@@ -7,6 +7,7 @@
 #include "oa/kingdoms/present/core/render_core_04.hpp"
 #include "oa/present/model_pipeline.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstring>
@@ -256,6 +257,37 @@ void register_texture_animation(KingdomsGame& game, ModelCache& cache, oa_ref32 
     ++game.anim_play_count;
 }
 
+void index_model_textures(
+    const KingdomsGame& game,
+    ModelCache& cache,
+    const TextureFiles& files,
+    const oa::present::GameRenderProfile& profile
+) {
+    if (!cache.textures.empty())
+        return;
+    std::vector<pipeline::TextureArchiveInput> inputs;
+    for (int32_t i = 0; i < game.texture_count; ++i) {
+        const auto link = files.links.at(static_cast<std::size_t>(i));
+        if (link)
+            inputs.push_back({"", &files.archives.at(link - 1)});
+    }
+    cache.texture_index = pipeline::build_texture_index(inputs, profile);
+    for (const pipeline::TextureSequenceRef& entry : cache.texture_index.sequences)
+        cache.textures.push_back(entry.sequence);
+}
+
+oa_ref32 add_cover_texture(ModelCache& cache, const formats::gaf::Sequence* picture) {
+    if (!picture || picture->frames.empty())
+        return 0;
+    auto& textures = cache.textures;
+    const auto named = static_cast<std::ptrdiff_t>(cache.texture_index.sequences.size());
+    const auto found = std::find(textures.begin() + named, textures.end(), picture);
+    const auto link = static_cast<oa_ref32>(found - textures.begin() + 1);
+    if (found == textures.end())
+        textures.push_back(picture);
+    return link;
+}
+
 void bind_model_textures(
     KingdomsGame& game,
     ModelCache& cache,
@@ -263,17 +295,7 @@ void bind_model_textures(
     const oa::present::GameRenderProfile& profile,
     LoadedGeometry& model
 ) {
-    if (cache.textures.empty()) {
-        std::vector<pipeline::TextureArchiveInput> inputs;
-        for (int32_t i = 0; i < game.texture_count; ++i) {
-            const auto link = files.links.at(static_cast<std::size_t>(i));
-            if (link)
-                inputs.push_back({"", &files.archives.at(link - 1)});
-        }
-        cache.texture_index = pipeline::build_texture_index(inputs, profile);
-        for (const pipeline::TextureSequenceRef& entry : cache.texture_index.sequences)
-            cache.textures.push_back(entry.sequence);
-    }
+    index_model_textures(game, cache, files, profile);
     bind_faces(game, cache, cache.texture_index, model, model.root);
 }
 

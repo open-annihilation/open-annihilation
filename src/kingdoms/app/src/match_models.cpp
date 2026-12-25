@@ -65,6 +65,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -636,6 +637,35 @@ void bind_model_replacements(Setup& setup) {
         {},
         oa::platform::kingdoms().id
     );
+}
+
+void bind_model_covers(Setup& setup) {
+    present::model::index_model_textures(
+        setup.game, setup.geometry, setup.textures, setup.profile.rules
+    );
+    for (int32_t i = 0; i < setup.game.side_count; ++i) {
+        auto& side = setup.game.sides[i];
+        const auto& assets = setup.sides.assets[i];
+        const auto bind = [&](oa_ref32& cover, const data::defs_sides::SidePicture& picture) {
+            if (!cover)
+                return;
+            auto& pictures = setup.animations;
+            const auto file = pictures.open_gaf(*setup.catalogue.files, picture.file, side.palette);
+            cover = present::model::add_cover_texture(
+                setup.geometry, pictures.sequence(pictures.find(file, picture.frame))
+            );
+        };
+        bind(side.stone, assets.stone);
+        bind(side.frozen, assets.frozen);
+    }
+}
+
+void load_shot_models(Setup& setup) {
+    const auto& hooks = setup.scripts.hooks;
+    for (const auto& weapon : setup.types.weapons)
+        for (const auto* name : {&weapon.assets.model, &weapon.assets.veteran_model})
+            if (!name->empty())
+                std::ignore = hooks.geometry(hooks.context, *name);
 }
 
 void bind_models(Setup& setup) {

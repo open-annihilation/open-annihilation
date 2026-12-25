@@ -607,7 +607,8 @@ struct ShotPaint {
         const core::FaceTarget target{image, access, rows, {}, 0, false, false};
         if (texture) {
             const auto material = model_texture(&state, texture, frame);
-            core::ui_hud_build_overlay_span(target, material, points, {}, 0);
+            const auto clear = static_cast<uint8_t>(state.texture_key);
+            core::ui_hud_build_overlay_span(target, material, points, {}, clear);
             frame = 0;
         } else
             core::ui_hud_project_overlay_span(target, points, colour);
@@ -646,8 +647,9 @@ void draw_match_model(void* context, present::model::ModelView view) {
     auto& software = *active.software;
     const auto pixels = active.radar_images.access();
     const auto at = present::view::project_world_point(game, {unit.pos_x, unit.pos_y, unit.pos_z});
-    const uint8_t team =
-        placed ? 0 : player_info(context, game.players[unit.seat_byte].player_info)->colour;
+    // A feature has no owner, and its stand-in sits in the first seat. A wall a
+    // player has finished is a feature, in the first player's colour.
+    const uint8_t team = player_info(context, game.players[unit.seat_byte].player_info)->colour;
     model::ModelOverlay scene{
         {object, unit, type.trait_flags, side.palette, game.sea_level, options.shading != 0},
         at,
@@ -709,9 +711,7 @@ void draw_match_model(void* context, present::model::ModelView view) {
             records::not_implemented("model texture palette");
         setup.software->bind_model_layer(layer, access.refer(access.context, ramp.ramp), packed);
     };
-    const auto cover = object.is_frozen && object.frozen ? object.frozen
-                       : object.is_stone                 ? object.stone
-                                                         : oa_ref32{};
+    const auto cover = model::cover_texture(object);
     const bool mixes_half = model::overlay::mixes_half(scene);
     const uint8_t colour_set =
         scenery_colours ? present::scene::feature_colour_set : static_cast<uint8_t>(side_index);

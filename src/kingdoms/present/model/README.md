@@ -31,6 +31,11 @@ these cursors and skips player logos. The match must keep its texture files
 and model cache alive for as long as any unit uses them. Pass the model's
 `pieces()` to the live model operations to resolve nodes, vertices and names.
 
+`index_model_textures` gives every texture of the archives its slot. A match
+then adds the pictures of stone and ice with `add_cover_texture`, before any
+model loads. `cover_texture` tells which of them covers every face of a model.
+A side without the picture leaves the model its own faces.
+
 Kingdoms needs the selected face moved to slot zero and the rest ordered
 by average vertex height. Even without a selection, sorting starts at slot
 one. The sort keeps equal-height faces in their order after the selection

@@ -48,6 +48,7 @@ struct Game {
         core::render_read_renderinfo(store, key, paths);
         OA_CHECK(key != 0);
         profile.rules.model.texture_key = static_cast<uint8_t>(key);
+        profile.rules.model.shot_key = profile.rules.model.texture_key;
         OA_CHECK(colours.open(store, "ara_textures", 1) == 1);
         const auto table = [&](const char* extension, auto file, auto field) {
             OA_CHECK(colours.open_table(store, "ara_textures", extension, file, field) == 1);
