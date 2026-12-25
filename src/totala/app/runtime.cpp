@@ -329,6 +329,26 @@ int32_t frontend_panel_focus(
                : -1;
 }
 
+/// Tells whether a screen is a dialog over the one it opens from, whose panel
+/// stays under it: Select Map, Load Game, and the Options with its pages.
+///
+/// @param screen the screen
+/// @return true for such a dialog
+bool lies_over_a_screen(Screen screen) noexcept {
+    switch (screen) {
+    case Screen::map_selection:
+    case Screen::load_game:
+    case Screen::options:
+    case Screen::sound:
+    case Screen::visuals:
+    case Screen::speeds:
+    case Screen::music:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /// Holds a panel's root at 0,0 while it lives, and puts it back after.
 class PanelAtCorner {
   public:
@@ -2662,6 +2682,15 @@ void Runtime::load(Screen screen) {
         auto context = screen_context();
         previous->leave(&context, previous->state);
     }
+    // A dialog keeps the focus of the screen it opens over, for its return.
+    if (lies_over_a_screen(screen) && !lies_over_a_screen(screen_)) {
+        const int32_t held = frontend_focus();
+        focus_under_dialog_ = FocusUnderDialog{
+            screen_,
+            held > 0 ? resources_.layout.gadgets[static_cast<std::size_t>(held)].common.name
+                     : std::string()
+        };
+    }
     screen_ = screen;
     widget_gaf_frames_.clear();
     widget_text_stages_.clear();
@@ -2723,6 +2752,14 @@ void Runtime::load(Screen screen) {
             focused.gadgets.front().common.y = 0;
         }
         frontend_focus_ = frontend_panel_focus(focused);
+    }
+    if (!lies_over_a_screen(screen)) {
+        if (focus_under_dialog_ && focus_under_dialog_->screen == screen &&
+            !focus_under_dialog_->control.empty())
+            if (const auto* kept = widget(focus_under_dialog_->control);
+                kept != nullptr && oa::ui::gui_layout::keyboard_focusable(*kept))
+                frontend_focus_ = static_cast<int32_t>(kept - resources_.layout.gadgets.data());
+        focus_under_dialog_.reset();
     }
     if (screen == Screen::campaign_end)
         focus_end_mission_list();

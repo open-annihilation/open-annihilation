@@ -9,7 +9,7 @@ target_link_libraries(oa-ui-frontend PRIVATE oa-base-text oa-base-game-math oa-d
 target_include_directories(oa-ui-frontend PUBLIC include)
 target_link_libraries(oa-ui-frontend PUBLIC oa-ui-frontend-state oa-ui-gui-layout oa-present
   oa-present-world-renderer oa-ui-campaign oa-data-campaign oa-data-match-rules PRIVATE oa-data-persist oa-options
-  oa-ui-gui-input oa-platform-display-modes)
+  oa-ui-gui-input)
 target_compile_features(oa-ui-frontend PUBLIC cxx_std_20)
 # The main menu's version label names this build. The label is empty for a
 # release and names a development build ("dev").

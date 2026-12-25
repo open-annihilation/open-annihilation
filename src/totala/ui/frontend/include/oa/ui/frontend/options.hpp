@@ -539,7 +539,7 @@ OptionsAction options_on_sound_click(Panel& panel, OptionsContext& context) noex
 ///
 /// Where the panel draws VIDSLDR outside a match, the display modes are
 /// scanned and sorted and the slider runs over them at the saved size, in the
-/// same order and words as the settings' Screen size. While the in-game panels
+/// same order as the settings' Screen size. While the in-game panels
 /// are showing, every MAP* and VID* record is hidden and nothing is scanned:
 /// a match offers no screen size. VISUALS also shows ANTI, BSHADOWS
 /// and SHADING from the graphics flags and GAMMA over 0..20.
@@ -619,7 +619,8 @@ void options_hide_controls_with_prefix(Panel& panel, std::string_view prefix) no
 
 // Slider change callbacks.
 
-/// Moves VIDSLDR to the display mode matching the saved size and shows it in VIDVAL.
+/// Moves VIDSLDR to the display mode matching the saved size and shows it in
+/// VIDVAL, written close together as "640x480".
 ///
 /// A saved size no mode matches, such as a window's own size the player
 /// dragged it to, shows "Custom" in VIDVAL, in the language shown, with
@@ -630,7 +631,8 @@ void options_hide_controls_with_prefix(Panel& panel, std::string_view prefix) no
 /// @param context Supplies the preferences and the display-mode list.
 void options_sync_video_mode(Panel& panel, OptionsContext& context) noexcept;
 
-/// Stores the display mode VIDSLDR selects as the saved size and shows it in VIDVAL.
+/// Stores the display mode VIDSLDR selects as the saved size and shows it in
+/// VIDVAL, written apart as "1024 X 768".
 ///
 /// @param[in,out] panel The loaded panel; marked dirty.
 /// @param[in,out] context Its preferences' display size changes.

@@ -633,7 +633,16 @@ void Runtime::handle_sdl_event(SDL_Event& event, bool& running) {
 }
 
 void Runtime::click_selected_frontend_gadget() {
-    const auto& name = resources_.layout.gadgets[static_cast<std::size_t>(selected_)].common.name;
+    const auto& gadget = resources_.layout.gadgets[static_cast<std::size_t>(selected_)];
+    const auto& name = gadget.common.name;
+    // The button pressed, or Skirmish's mark or colour, takes the keyboard
+    // focus and its lit edge, whether the mouse or its letter pressed it. The
+    // main menu lights no edge.
+    const bool pressed_whole = gadget.common.type == oa::ui::gui_layout::GadgetType::button ||
+                               gadget.common.type == oa::ui::gui_layout::GadgetType::hot_surface;
+    if (screen_ != Screen::main_menu && pressed_whole &&
+        oa::ui::gui_layout::keyboard_focusable(gadget))
+        frontend_focus_ = selected_;
     const bool close_after =
         screen_ == Screen::map_selection && (name == "LOAD" || name == "PREVMENU");
     activate();

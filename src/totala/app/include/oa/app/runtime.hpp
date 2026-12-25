@@ -17596,8 +17596,10 @@ class Runtime final : public menu::Host,
     void activate();
 
     /// Acts on the selected gadget of the current screen as a click released
-    /// over it does: activate() runs its screen's handler, and SELMAP.GUI's
-    /// LOAD and PREVMENU then close the map modal.
+    /// over it does: a button or picture that can hold the keyboard focus takes
+    /// it (but not on the main menu, which lights no control's edge),
+    /// activate() runs its screen's handler, and SELMAP.GUI's LOAD and
+    /// PREVMENU then close the map modal.
     void click_selected_frontend_gadget();
 
     /// Notes the GUI file whose buttons the menus answer, in place of any noted before.
@@ -24510,7 +24512,7 @@ class Runtime final : public menu::Host,
     /// @param text translated help
     void set_tooltip(std::string_view name, std::string_view text) override;
 
-    /// Shows a sequence frame on a gadget: the player colour logos or the ally icons.
+    /// Shows a sequence frame on a gadget: the player colour logos or the team icons.
     ///
     /// @param name gadget name; a missing gadget is ignored
     /// @param sprite sequence to show
@@ -24523,7 +24525,16 @@ class Runtime final : public menu::Host,
     /// @param frame frame index
     void set_image_frame(std::string_view name, uint16_t frame) override;
 
-    /// Returns the frame count of the screen's "ally icons" sequence.
+    /// Names the sequence of the skirmish setup's team icons.
+    ///
+    /// The art of 3.1c holds the battle room's icons beside the older "ally
+    /// icons", and the setup shows the battle room's. The game's first art
+    /// holds the older ones alone, which then stand in.
+    ///
+    /// @return the sequence's name in the screen's art
+    [[nodiscard]] std::string_view team_icon_sequence() const;
+
+    /// Returns the frame count of the screen's team icons (team_icon_sequence).
     ///
     /// @return the count, or nullopt when the sequence is missing
     std::optional<uint16_t> team_icon_frame_count() override;
@@ -26353,6 +26364,16 @@ class Runtime final : public menu::Host,
         int32_t gadget = -1;
         int32_t focus = -1;
     };
+
+    /// The screen a dialog lies over, and the control that had its focus.
+    struct FocusUnderDialog {
+        Screen screen = Screen::main_menu;
+        std::string control;
+    };
+
+    /// Kept while Select Map, Load Game or the Options are up over a screen
+    /// (load), whose focus stands where it was when they close.
+    std::optional<FocusUnderDialog> focus_under_dialog_;
 
     /// Kept until the main menu is loaded again after the movie
     /// (take_back_menu_stop).

@@ -141,10 +141,9 @@ offered_sizes(const DisplayReport& report, Use use, int32_t minimum_height = sma
 /// @return the text
 [[nodiscard]] std::string size_text(Size size);
 
-/// Returns a size as the screen-size controls show it: width and height in
-/// decimal with a space either side of an "x", as "1920 x 1080". The
-/// settings' Screen size, after Desktop, and the options' Screen Size use
-/// these words, in the order offered_sizes lists the sizes.
+/// Returns a size as the settings' Screen size shows it, after Desktop: width
+/// and height in decimal with a space either side of an "x", as
+/// "1920 x 1080", in the order offered_sizes lists the sizes.
 ///
 /// @param size the size
 /// @return the text

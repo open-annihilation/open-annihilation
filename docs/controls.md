@@ -506,11 +506,15 @@ A screen opens on the control it has always opened on, and no focus ring is
 drawn. Tab moves to the next control in the order below, and Shift+Tab to
 the previous one, and the ring appears on the control they land on. The
 first Tab leaves the control the screen opened on. The Sound, Visuals,
-Interface and Music pages open with no control of their own focused: there
-the first Tab puts the ring on the first control. The main menu reports
-Single player as focused and draws nothing new; the first Tab leaves it for
-the next control and the ring appears there. Tab and Shift+Tab wrap at the
-ends of the order.
+Interface and Music pages open on OK. The main menu reports Single player
+as focused and draws nothing new; the first Tab leaves it for the next
+control and the ring appears there. Tab and Shift+Tab wrap at the ends of
+the order.
+
+A button you press, with the mouse or by its letter, takes the focus and
+keeps the lit outline after you let go, as in 3.1c. Select Map, Load Game
+and the Options open over the screen you were on, and when they close the
+outline is where you left it. The main menu lights no outline this way.
 
 Before you press Tab, Enter presses the screen's default button. On the
 main menu it opens Single player. On New Campaign it opens the briefing,
@@ -580,3 +584,11 @@ selection. That includes the list of saved games, a new campaign's lists
 and the map list. While you type a saved game's name, Left, Right, Home
 and End stay with the name, as they always have, and every letter goes to
 the name wherever the ring is.
+
+A film, the credits among them, ends at any key that types a character, and
+at Escape, Enter and Space. A touch ends it too, and so do A, B and Start on
+a gamepad. A mouse button, the arrows and the function keys leave it
+playing.
+
+In the battle room's Unit Restrictions, the wheel scrolls the list of units.
+3.1c has only the slider beside it.

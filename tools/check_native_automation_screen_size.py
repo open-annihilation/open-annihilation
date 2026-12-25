@@ -43,8 +43,8 @@ F2 = (59, 0x4000003B)
 
 
 def size_words(size):
-    """A size as Screen Size shows it, such as 800 x 600."""
-    return f"{size[0]} x {size[1]}"
+    """A size as Screen Size shows it once its slider moves, such as 800 X 600."""
+    return f"{size[0]} X {size[1]}"
 
 
 def wait_control(client, name, timeout=automation.TIMEOUT):

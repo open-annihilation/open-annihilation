@@ -254,11 +254,13 @@ bool skips_movie(const SDL_Event& event) noexcept {
     switch (event.type) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_FINGER_DOWN:
         return true;
     case SDL_EVENT_KEY_DOWN:
-        return event.key.key == SDLK_ESCAPE;
+        // The keys outside the characters carry one of these two marks.
+        return event.key.key != SDLK_UNKNOWN &&
+               (event.key.key & (SDLK_SCANCODE_MASK | SDLK_EXTENDED_MASK)) == 0 &&
+               (event.key.mod & (SDL_KMOD_ALT | SDL_KMOD_GUI)) == 0;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         return event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH ||
                event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST ||

@@ -328,7 +328,9 @@ void Runtime::set_image(std::string_view name, skirmish::Sprite sprite, uint16_t
     widget_sprites_[std::string(name)] =
         sprite == skirmish::Sprite::player_colors
             ? renderer::SpriteOverride{renderer::SpriteArchive::global, "32xlogos"}
-            : renderer::SpriteOverride{renderer::SpriteArchive::screen, "ally icons"};
+            : renderer::SpriteOverride{
+                  renderer::SpriteArchive::screen, std::string(team_icon_sequence())
+              };
 }
 
 void Runtime::set_image_frame(std::string_view name, uint16_t frame) {
@@ -336,13 +338,15 @@ void Runtime::set_image_frame(std::string_view name, uint16_t frame) {
         widget_gaf_frames_[std::string(name)] = frame;
 }
 
+std::string_view Runtime::team_icon_sequence() const {
+    constexpr std::string_view room_icons = "TEAMICONSx";
+    constexpr std::string_view first_icons = "ally icons";
+    return gaf_sequence(resources_.sprites, room_icons) != nullptr ? room_icons : first_icons;
+}
+
 std::optional<uint16_t> Runtime::team_icon_frame_count() {
-    const auto found = std::find_if(
-        resources_.sprites.sequences.begin(),
-        resources_.sprites.sequences.end(),
-        [](const auto& sequence) { return sequence.name == "ally icons"; }
-    );
-    if (found == resources_.sprites.sequences.end())
+    const auto* found = gaf_sequence(resources_.sprites, team_icon_sequence());
+    if (found == nullptr)
         return std::nullopt;
     return static_cast<uint16_t>(
         std::min<std::size_t>(found->frames.size(), std::numeric_limits<uint16_t>::max())

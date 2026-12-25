@@ -262,6 +262,36 @@ void Runtime::check_frontend_controls() {
         const auto box = box_of(name);
         return changed_pixels(before, after, box.x, box.y, box.width, box.height);
     };
+    // The control the keyboard focus stands on, and that its edge is lit: the
+    // frame shown against the same frame drawn with the focus on nothing.
+    const auto expect_lit = [&](std::string_view name, const std::string& when) {
+        const int32_t held = frontend_focus();
+        const std::string shown_on =
+            held > 0 ? resources_.layout.gadgets[static_cast<std::size_t>(held)].common.name
+                     : std::string("nothing");
+        expect(
+            shown_on == name,
+            "the lit edge is on " + shown_on + ", not on " + std::string(name) + ", " + when
+        );
+        if (shown_on != name)
+            return;
+        const auto lit = frame();
+        const int32_t kept = frontend_focus_;
+        frontend_focus_ = -1;
+        rebuild_surface();
+        const auto plain = frame();
+        frontend_focus_ = kept;
+        rebuild_surface();
+        // The edge's outlines lie round the control, a pixel apart.
+        constexpr int32_t edge = 6;
+        const auto box = box_of(name);
+        const auto pixels = changed_pixels(
+            plain, lit, box.x - edge, box.y - edge, box.width + 2 * edge, box.height + 2 * edge
+        );
+        std::cout << "frontend controls check: " << name << " has the lit edge " << when << ", "
+                  << pixels << " pixels\n";
+        expect(pixels != 0, std::string(name) + "'s edge is not lit " + when);
+    };
     // Clicks a staged button round its whole cycle: every click must show
     // another caption and repaint it, and the last one the first caption again.
     const auto cycle_captions = [&](std::string_view name) {
@@ -293,20 +323,23 @@ void Runtime::check_frontend_controls() {
 
     // VISUALS' Screen Size: the display's sizes from the smallest to the
     // largest at the slider's ends (the made-up monitor's with
-    // --display-modes), each shown as VIDVAL's "WIDTH x HEIGHT"; it opens on
-    // the window's size, or on Custom where the display offers no such
-    // size. With `pictures`, the largest is written as
+    // --display-modes), each shown in VIDVAL as "WIDTH X HEIGHT"; it opens on
+    // the window's size, as "WIDTHxHEIGHT", or on Custom where the display
+    // offers no such size. With `pictures`, the largest is written as
     // <stem>-options-VISUALS-largest.ppm.
     const auto offered = EngineSettingsState::offered_screen_sizes(*this);
-    const auto size_text = [](oa::ui::engine_settings::ScreenSize size) {
-        return std::to_string(size.width) + " x " + std::to_string(size.height);
+    const auto picked_text = [](oa::ui::engine_settings::ScreenSize size) {
+        return std::to_string(size.width) + " X " + std::to_string(size.height);
+    };
+    const auto opened_text = [](oa::ui::engine_settings::ScreenSize size) {
+        return std::to_string(size.width) + 'x' + std::to_string(size.height);
     };
     const char* const custom_shown = oa::data::languages::installed_translation(nullptr, "Custom");
     const std::string custom_text = custom_shown != nullptr ? custom_shown : "Custom";
     const auto check_screen_size_list = [&](bool pictures) {
         const auto now = EngineSettingsState::screen_size_now(*this);
         const auto opened = std::find(offered.begin(), offered.end(), now) != offered.end()
-                                ? size_text(now)
+                                ? opened_text(now)
                                 : custom_text;
         expect(
             label_text("VIDVAL") == opened,
@@ -321,9 +354,9 @@ void Runtime::check_frontend_controls() {
         drag_check_knob("VIDSLDR", past_either_end);
         idle_tick();
         expect(
-            label_text("VIDVAL") == size_text(offered.back()),
+            label_text("VIDVAL") == picked_text(offered.back()),
             "VIDSLDR's last stop shows " + label_text("VIDVAL") + ", not " +
-                size_text(offered.back())
+                picked_text(offered.back())
         );
         if (pictures) {
             park_pointer();
@@ -332,13 +365,13 @@ void Runtime::check_frontend_controls() {
         drag_check_knob("VIDSLDR", -past_either_end);
         idle_tick();
         expect(
-            label_text("VIDVAL") == size_text(offered.front()),
+            label_text("VIDVAL") == picked_text(offered.front()),
             "VIDSLDR's first stop shows " + label_text("VIDVAL") + ", not " +
-                size_text(offered.front())
+                picked_text(offered.front())
         );
         std::cout << "frontend controls check: VISUALS offers " << offered.size()
-                  << " screen sizes, " << size_text(offered.front()) << " to "
-                  << size_text(offered.back()) << '\n';
+                  << " screen sizes, " << picked_text(offered.front()) << " to "
+                  << picked_text(offered.back()) << '\n';
     };
 
     // MAINMENU.GUI's buttons under the pointer: each is drawn as it is without
@@ -874,6 +907,10 @@ void Runtime::check_frontend_controls() {
         type_key(key);
         require(screen_ == Screen::skirmish, "the map key did not return to Skirmish");
         require(skirmish_settings_.map_name == kept, "Skirmish did not keep " + kept);
+        // The picker lay over Skirmish, whose edge stands where it was.
+        expect_lit(
+            skirmish::resource_name(skirmish::Button::select_map), "after the picker closed"
+        );
         click(skirmish::resource_name(skirmish::Button::select_map));
         require(
             screen_ == Screen::map_selection && next < bound_map_names_.size() &&
@@ -1082,6 +1119,29 @@ void Runtime::check_frontend_controls() {
         },
         "its allegiance"
     );
+    // The mark is the battle room's: 3.1c's SKIRMISH.GAF holds its icons
+    // beside the older ones, whose colours come in another order. Drawn with
+    // the room's, the row stays as it is; drawn with the older ones, it does
+    // not.
+    if (gaf_sequence(resources_.sprites, "TEAMICONSx") != nullptr) {
+        const auto shown_mark = frame();
+        const auto drawn_with = [&](const char* sequence) {
+            const auto kept = widget_sprites_["Allies0"];
+            widget_sprites_["Allies0"] = {renderer::SpriteArchive::screen, sequence};
+            rebuild_surface();
+            auto drawn = frame();
+            widget_sprites_["Allies0"] = kept;
+            rebuild_surface();
+            return repainted(shown_mark, drawn, "Allies0");
+        };
+        const auto from_room = drawn_with("TEAMICONSx");
+        const auto from_older = drawn_with("ally icons");
+        std::cout << "frontend controls check: Allies0 differs from the battle room's icon in "
+                  << from_room << " pixels and from the older one in " << from_older << '\n';
+        expect(from_room == 0, "Allies0 does not show the battle room's icon");
+        expect(from_older != 0, "Allies0 shows the older allegiance icon");
+    }
+    expect_lit("Allies0", "after its press");
     snapshot("skirmish-rows");
     for (const std::string_view name : {"Metal0", "Energy0"}) {
         auto& amount = name == "Metal0" ? slots[0].metal : slots[0].energy;
@@ -1527,6 +1587,7 @@ void Runtime::check_frontend_controls() {
             );
     };
     shows_tab("", "before a tab is chosen");
+    expect_lit("PREV", "as the options open");
     // The pixels a button's pressed status changes: the frame as shown
     // against the same frame drawn with the button raised.
     const auto pressed_pixels = [&](std::string_view name) {
@@ -1618,10 +1679,15 @@ void Runtime::check_frontend_controls() {
         );
         park_pointer();
         snapshot("options-" + std::string(tab));
+        // The page opens with the edge lit on OK, a pressed button takes it,
+        // and RESTORE and UNDO open the page anew, on OK again.
+        expect_lit("PREV", "as " + std::string(tab) + " opens");
         if (tab == "VISUALS")
             check_screen_size_list(true);
-        for (const auto button : buttons)
+        for (const auto button : buttons) {
             cycle_captions(button);
+            expect_lit(button, "after its press");
+        }
         // Sound Test marks the first letter the Options' own SOUND, OK and
         // Undo Changes leave it, and that letter presses it.
         if (tab == "SOUND") {
@@ -1629,6 +1695,7 @@ void Runtime::check_frontend_controls() {
             answered_key_ = 0;
             type_key(SDLK_N);
             expect(answered_key_ == SDLK_N, "the letter under 'Sound Test' did not press it");
+            expect_lit("TEST", "after its letter");
         }
         // Each press on the music page plays the options' click, once, as on
         // the other three.
@@ -1664,6 +1731,12 @@ void Runtime::check_frontend_controls() {
             std::cout << "frontend controls check: each button of MUSIC clicks\n";
         }
         shows_tab(tab, "after the " + std::string(tab) + " panel's buttons were clicked");
+        for (const std::string name : {"RESTORE", "UNDO"}) {
+            click(name);
+            idle_tick();
+            expect_lit("PREV", "after " + name + " on " + std::string(tab));
+            expect(!pressed(name), name + " stays pressed on " + std::string(tab));
+        }
         // Return after a press inside the page closes just that page.
         type_key(SDLK_RETURN);
         require(screen_ == Screen::options, "Return did not close " + std::string(tab));
@@ -1671,6 +1744,8 @@ void Runtime::check_frontend_controls() {
     }
     click("CANCEL");
     require(screen_ == Screen::single_player, "CANCEL did not leave the options");
+    // The Options lay over Single Player, whose edge stands where it was.
+    expect_lit(entry::resource_name(entry::Button::options), "after the options closed");
     const auto stored_size = [&] {
         const auto found =
             preference_values_.find(std::string(oa::ui::engine_settings::key::screen_size));
@@ -1735,12 +1810,12 @@ void Runtime::check_frontend_controls() {
     click(entry::resource_name(entry::Button::options));
     click("VISUALS");
     drag_check_knob("VIDSLDR", -400);
-    for (int step = 0; step < 400 && label_text("VIDVAL") != size_text(moved_to); ++step)
+    for (int step = 0; step < 400 && label_text("VIDVAL") != picked_text(moved_to); ++step)
         click_check_arrow("VIDSLDR", true);
     idle_tick();
     expect(
-        label_text("VIDVAL") == size_text(moved_to),
-        "VIDSLDR's arrow never reached " + size_text(moved_to)
+        label_text("VIDVAL") == picked_text(moved_to),
+        "VIDSLDR's arrow never reached " + picked_text(moved_to)
     );
     click("PREV");
     require(screen_ == Screen::single_player, "OK did not leave the options");
@@ -1775,22 +1850,22 @@ void Runtime::check_frontend_controls() {
     click(entry::resource_name(entry::Button::options));
     click("VISUALS");
     expect(
-        label_text("VIDVAL") == size_text(kept_shown),
-        "VISUALS opened on " + label_text("VIDVAL") + " after OK on " + size_text(kept_shown)
+        label_text("VIDVAL") == opened_text(kept_shown),
+        "VISUALS opened on " + label_text("VIDVAL") + " after OK on " + opened_text(kept_shown)
     );
     click("RESTORE");
     idle_tick();
     expect(
-        label_text("VIDVAL") == size_text(default_shown),
+        label_text("VIDVAL") == opened_text(default_shown),
         "RESTORE showed Screen Size " + label_text("VIDVAL") + ", not the default's " +
-            size_text(default_shown)
+            opened_text(default_shown)
     );
     click("UNDO");
     idle_tick();
     expect(
-        label_text("VIDVAL") == size_text(kept_shown),
+        label_text("VIDVAL") == opened_text(kept_shown),
         "UNDO after RESTORE showed Screen Size " + label_text("VIDVAL") + ", not " +
-            size_text(kept_shown)
+            opened_text(kept_shown)
     );
     click("PREV");
     expect(
@@ -1807,7 +1882,7 @@ void Runtime::check_frontend_controls() {
             engine_settings_state().current.screen_size == default_size,
         "OK after RESTORE stored the setting as " + stored_size() + ", not " + default_text
     );
-    std::cout << "frontend controls check: RESTORE shows Screen Size " << size_text(default_shown)
+    std::cout << "frontend controls check: RESTORE shows Screen Size " << opened_text(default_shown)
               << " and OK stores " << default_text << '\n';
     // Desktop in a window leaves it as it is.
     expect(

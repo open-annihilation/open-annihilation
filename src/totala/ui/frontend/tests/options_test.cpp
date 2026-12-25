@@ -262,7 +262,7 @@ OA_GAME_DATA_TEST(visuals_flags_and_display_modes) {
     OA_CHECK(context.display_modes.count == 3);
     const auto* video = panel_control(panel, "VIDSLDR");
     OA_CHECK(video != nullptr && video->slider.maximum == 2);
-    OA_CHECK(text_of(panel, "VIDVAL") == "800 x 600");
+    OA_CHECK(text_of(panel, "VIDVAL") == "800x600");
     const auto* gamma = panel_control(panel, "GAMMA");
     OA_CHECK(gamma != nullptr && gamma->slider.maximum == 0x14);
 
@@ -271,7 +271,7 @@ OA_GAME_DATA_TEST(visuals_flags_and_display_modes) {
     slider->slider.knob = static_cast<int16_t>(slider->slider.range - 1);
     options_on_video_mode_slider(panel, context);
     OA_CHECK(preferences.display_width == 1024 && preferences.display_height == 768);
-    OA_CHECK(text_of(panel, "VIDVAL") == "1024 x 768");
+    OA_CHECK(text_of(panel, "VIDVAL") == "1024 X 768");
 
     panel_set_stage(panel, "BSHADOWS", 1);
     select(panel, "BSHADOWS");
@@ -351,7 +351,7 @@ OA_GAME_DATA_TEST(visuals_offer_tall_modes_only) {
     OA_CHECK(context.display_modes.count == 2);
     const auto* video = panel_control(panel, "VIDSLDR");
     OA_CHECK(video != nullptr && video->slider.maximum == 1);
-    OA_CHECK(text_of(panel, "VIDVAL") == "1024 x 768");
+    OA_CHECK(text_of(panel, "VIDVAL") == "1024x768");
 }
 
 // A match offers no screen size: its panel hides the display-mode controls a
@@ -420,6 +420,11 @@ OA_GAME_DATA_TEST(visuals_list_the_sizes_the_settings_list) {
         auto context = make_context(preferences, recorder);
         options_enter_visuals(panel, context, false);
         OA_CHECK(context.display_modes.count == static_cast<int32_t>(sizes.size()));
+        // The page opens with its size written close together.
+        OA_CHECK(
+            text_of(panel, "VIDVAL") ==
+            std::to_string(sizes.front().width) + "x" + std::to_string(sizes.front().height)
+        );
         auto* slider = panel_control(panel, "VIDSLDR");
         if (slider == nullptr) {
             OA_CHECK(slider != nullptr);
@@ -430,7 +435,11 @@ OA_GAME_DATA_TEST(visuals_list_the_sizes_the_settings_list) {
             OA_CHECK(slider_value(slider->slider) == index);
             options_on_video_mode_slider(panel, context);
             const dm::Size size = sizes[static_cast<std::size_t>(index)];
-            OA_CHECK(text_of(panel, "VIDVAL") == dm::listed_size_text(size));
+            // A size the slider picks is written apart, with a capital X.
+            OA_CHECK(
+                text_of(panel, "VIDVAL") ==
+                std::to_string(size.width) + " X " + std::to_string(size.height)
+            );
             OA_CHECK(preferences.display_width == static_cast<uint32_t>(size.width));
             OA_CHECK(preferences.display_height == static_cast<uint32_t>(size.height));
         }
@@ -602,7 +611,7 @@ OA_GAME_DATA_TEST(visuals_show_custom_for_a_size_no_mode_has) {
     // Moving the knob to the mode it rests on chooses that mode.
     options_on_video_mode_slider(panel, context);
     OA_CHECK(preferences.display_width == 1280 && preferences.display_height == 720);
-    OA_CHECK(text_of(panel, "VIDVAL") == "1280 x 720");
+    OA_CHECK(text_of(panel, "VIDVAL") == "1280 X 720");
     // UNDO puts the entry's size back, and Custom with it.
     select(panel, "UNDO");
     OA_CHECK(options_on_visuals_click(panel, context) == OptionsAction::reload);
@@ -619,7 +628,7 @@ OA_GAME_DATA_TEST(visuals_show_custom_for_a_size_no_mode_has) {
     preferences.display_width = 1920;
     preferences.display_height = 1080;
     options_enter_visuals(panel, context, false);
-    OA_CHECK(text_of(panel, "VIDVAL") == "1920 x 1080");
+    OA_CHECK(text_of(panel, "VIDVAL") == "1920x1080");
     OA_CHECK(slider_value(panel_control(panel, "VIDSLDR")->slider) == 3);
     // Custom in the language shown.
     preferences.display_width = 1300;

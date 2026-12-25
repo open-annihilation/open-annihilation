@@ -95,7 +95,7 @@ palette. The frontend screens pass both, the focus only while the screen has
 the keyboard.
 
 Runtime image pointers are explicit presentation bindings. Dynamic `SIDEx`
-buttons and `ally icons` bind to the screen GAF, while player colors bind to
+buttons and `TEAMICONSx` bind to the screen GAF, while player colors bind to
 `32xlogos` in the globally loaded `textures/LOGOS.GAF`; these are not inferred
 from widget dimensions or stage counts.
 

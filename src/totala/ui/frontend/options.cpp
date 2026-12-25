@@ -6,7 +6,6 @@
 #include "oa/base/game_math.hpp"
 
 #include "oa/data/languages/translation.hpp"
-#include "oa/platform/display_modes.hpp"
 #include "oa/ui/gui_input/gadget_panel.hpp"
 #include "oa/ui/gui_layout/gui_gadget.hpp"
 
@@ -81,10 +80,16 @@ void set_lines_text(Panel& panel, uint32_t lines) {
         set_number_text(panel, "MAXLINESTEXT", static_cast<int32_t>(lines), "%lld");
 }
 
-void set_mode_text(Panel& panel, const DisplayMode& mode) {
-    // The words the settings' Screen size shows for the same size.
-    const std::string text =
-        oa::platform::display_modes::listed_size_text({mode.width, mode.height});
+// The panel opens with its size written close together, as "640x480"; a size
+// the slider picks is written apart, as "1024 X 768".
+constexpr const char* kOpenedModeFormat = "%dx%d";
+constexpr const char* kPickedModeFormat = "%d X %d";
+
+void set_mode_text(Panel& panel, const DisplayMode& mode, const char* format) {
+    char text[32];
+    std::snprintf(
+        text, sizeof text, format, static_cast<int>(mode.width), static_cast<int>(mode.height)
+    );
     panel_set_text(panel, "VIDVAL", text);
 }
 
@@ -707,7 +712,7 @@ void options_sync_video_mode(Panel& panel, OptionsContext& context) noexcept {
             continue;
         slider_set_value(slider->slider, index);
         if (panel_control(panel, "VIDVAL") != nullptr)
-            set_mode_text(panel, mode);
+            set_mode_text(panel, mode, kOpenedModeFormat);
         return;
     }
     // A size no mode has, such as a window's own size the player dragged it
@@ -725,7 +730,7 @@ void options_on_video_mode_slider(Panel& panel, OptionsContext& context) noexcep
         const auto index = slider_value(slider->slider);
         if (index >= 0 && index < static_cast<int32_t>(kDisplayModeCapacity)) {
             const auto mode = context.display_modes.modes[static_cast<std::size_t>(index)];
-            set_mode_text(panel, mode);
+            set_mode_text(panel, mode, kPickedModeFormat);
             context.preferences->display_width = static_cast<uint32_t>(mode.width);
             context.preferences->display_height = static_cast<uint32_t>(mode.height);
             context.screen_size_restored = false;

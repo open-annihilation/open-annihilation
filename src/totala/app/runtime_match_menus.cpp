@@ -4965,6 +4965,11 @@ void Runtime::activate_options_gadget() {
         break;
     }
     panel_to_widgets(panel, resources_.layout, widget_gaf_frames_, widget_text_stages_);
+    // Music opens anew after Restore Defaults and Undo Changes, as the other
+    // pages do: neither button stays pressed, and OK has the focus.
+    if (session.kind == ui::OptionsPanel::music &&
+        (gadget.common.name == "RESTORE" || gadget.common.name == "UNDO"))
+        action = ui::OptionsAction::reload;
     // Sub-panels load over the tab panel: STARTOPT's records first, then the
     // sub-panel's, offset by the difference of the two panel origins.
     const auto open_panel = [this, &session, &context](ui::OptionsPanel which) {
@@ -5028,8 +5033,9 @@ void Runtime::activate_options_gadget() {
         set_menu_gui(oa::data::defs::gui_path("startopt.gui"));
         add_menu_gui(oa::data::defs::gui_path(sub));
         // load() gave the focus a record of the sub-panel's file alone, which
-        // the merged records no longer number so.
-        frontend_focus_ = -1;
+        // the merged records no longer number so. The page's focus is the one
+        // the Options panel names, its OK.
+        frontend_focus_ = panel_opening_focus();
         widget_gaf_frames_.clear();
         widget_text_stages_.clear();
         session.kind = which;
