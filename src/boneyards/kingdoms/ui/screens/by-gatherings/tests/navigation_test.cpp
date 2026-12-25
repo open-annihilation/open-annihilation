@@ -935,8 +935,7 @@ void check_create(Visit& visit, const oa::AssetStore& files) {
     OA_CHECK(visit.on("byviewgatheringdialogue") && visit.caption("GatheringName") == "hall");
     visit.key(kEscape);
 
-    // An empty gathering keeps the page's own word for its players, and a long
-    // description moves under the slider.
+    // The page shows zero for an empty gathering, even with a scrolling description.
     std::string words;
     while (words.size() < 250)
         words += "marsh ";
@@ -945,7 +944,10 @@ void check_create(Visit& visit, const oa::AssetStore& files) {
     visit.menu(1, "1");
     OA_CHECK(visit.on("byviewgatheringdialogue"));
     kingdoms_ui_screens_by_profile::PageFields fields{
-        {"GATHERING_NAME", "Moor"}, {"ROOMTYPE", "User Created"}, {"DESCRIPTION", words}
+        {"GATHERING_NAME", "Moor"},
+        {"POPULATION", "0"},
+        {"ROOMTYPE", "User Created"},
+        {"DESCRIPTION", words}
     };
     OA_CHECK(shows_page(visit, files, fields, 0));
     visit.click("decbutton");

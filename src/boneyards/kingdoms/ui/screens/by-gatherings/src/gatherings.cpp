@@ -176,7 +176,7 @@ kingdoms_ui_screens_by_profile::PageFields page_fields(const Gathering& room) {
             fields[key] = text;
     };
     add("GATHERING_NAME", room.name);
-    add("POPULATION", room.people > 0 ? std::to_string(room.people) : "");
+    add("POPULATION", std::to_string(room.people));
     add("CREATOR", room.creator);
     add("PASSWORD", room.password ? "Required" : "");
     add("DESCRIPTION", room.description);
