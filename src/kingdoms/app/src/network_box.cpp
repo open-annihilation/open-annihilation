@@ -5,6 +5,7 @@
 
 #include "battle_message.hpp"
 #include "campaign.hpp"
+#include "game_sound.hpp"
 #include "widget_shift.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 #include "oa/kingdoms/ui/frontend/profiles.hpp"
@@ -15,6 +16,7 @@
 
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace oa::kingdoms::app {
 namespace {
@@ -152,9 +154,11 @@ NetworkBox::draw_box(AssetStore& store, present::surface::Frame& frame, PictureC
 }
 
 void NetworkBox::show_message(const char* text, int32_t kind, bool asks) {
-    std::unique_ptr<Message> message(
-        new Message{.box{*store_, text, kind, width_, height_}, .asks = asks}
-    );
+    auto beneath = sounds_named(root_);
+    beneath.insert(beneath.end(), beneath_.begin(), beneath_.end());
+    std::unique_ptr<Message> message(new Message{
+        .box{*store_, text, kind, width_, height_, sound_, std::move(beneath)}, .asks = asks
+    });
     (void)message->box.take({MenuEvent::Kind::move, pointer_x_, pointer_y_});
     messages_.push_back(std::move(message));
 }
@@ -181,6 +185,11 @@ bool NetworkBox::follow_players() {
     return true;
 }
 
+void NetworkBox::sound_through(GameSound* sound, std::vector<std::string> beneath) {
+    sound_ = sound;
+    beneath_ = std::move(beneath);
+}
+
 std::string NetworkBox::take(const MenuEvent& event) {
     if (event.kind == MenuEvent::Kind::move || event.kind == MenuEvent::Kind::press ||
         event.kind == MenuEvent::Kind::release) {
@@ -191,8 +200,12 @@ std::string NetworkBox::take(const MenuEvent& event) {
         return answer(event);
     if (event.kind == MenuEvent::Kind::press)
         return press(event.x, event.y);
-    if (event.kind == MenuEvent::Kind::key && event.key == menu_keys::escape && !event.repeat)
-        return escape();
+    if (event.kind == MenuEvent::Kind::key && !event.repeat) {
+        if (event.key == menu_keys::escape)
+            return press_named(root_.escape_key);
+        if (event.key == menu_keys::enter)
+            return press_named(root_.enter_key);
+    }
     return {};
 }
 
@@ -210,6 +223,8 @@ std::string NetworkBox::press(int32_t x, int32_t y) {
                 &w, w.state_index == box_clear ? box_ticked : box_clear, access
             );
     } else if (item->kind == Kind::button) {
+        if (sound_)
+            sound_->press(*item);
         run_button(ref);
     } else {
         return {};
@@ -218,15 +233,17 @@ std::string NetworkBox::press(int32_t x, int32_t y) {
     return item->name.text;
 }
 
-std::string NetworkBox::escape() {
+std::string NetworkBox::press_named(const std::string& name) {
     for (const auto& child : root_.children) {
-        if (child.kind != Kind::button || !same_name(child.name.text, root_.escape_key))
+        if (child.kind != Kind::button || name.empty() || !same_name(child.name.text, name))
             continue;
         const auto button =
             desk_->control_at(child.x + child.width / 2, child.y + child.height / 2);
         if (!button || desk_->widget(button) != &child)
             return {};
         run_button(button);
+        if (sound_ && (!closed() || outlasts_box(beneath_, press_sound(child))))
+            sound_->press(child);
         desk_->apply();
         return child.name.text;
     }

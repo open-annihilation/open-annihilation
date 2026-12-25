@@ -51,6 +51,9 @@ struct SaveSession {
     /// held to its length alone.
     std::function<int32_t(const formats::gui::Widget& control, const std::string& text)>
         text_width{};
+    /// Plays a sound the dialog's controls name. Without it the dialog is silent.
+    /// `closing` tells that a key pressed the control and closes the dialog with it.
+    std::function<void(const std::string& file, bool closing)> sound{};
 };
 
 /// One installed dialog. A match owner consumes the requested path on acceptance.

@@ -131,6 +131,8 @@ struct Chooser::State {
     int32_t row_height{};
     int32_t pointer_x = -1, pointer_y = -1; ///< in the screen file's coordinates
     bool editing{};
+    bool closing{};                    ///< set while a key closes the dialog
+    std::vector<std::string> sounds{}; ///< the files the buttons name
     std::string source{};
 
     static State& self(void* p) { return *static_cast<State*>(p); }
@@ -311,6 +313,22 @@ struct Chooser::State {
         };
     }
 
+    /// Gives a button's record the sounds its control names. A handle counts them from one,
+    /// and zero is no sound.
+    void bind_sounds(KingdomsWindow& w, const Widget& item) {
+        std::array<int32_t, ops::face::button_count> handles{};
+        for (size_t slot = 0; slot < std::min(handles.size(), item.sounds.size()); ++slot) {
+            const auto& file = item.sounds[slot].name.text;
+            if (file.empty())
+                continue;
+            sounds.push_back(file);
+            handles[slot] = static_cast<int32_t>(sounds.size());
+        }
+        w.sound_begin = take(sizeof handles);
+        w.sound_end = w.sound_cap = w.sound_begin + static_cast<oa_ref32>(sizeof handles);
+        std::memcpy(&at<char>(w.sound_begin), handles.data(), sizeof handles);
+    }
+
     void build(KingdomsWindow& w, const Widget& item, oa_ref32 parent) {
         w.name = text(item.name.text);
         w.parent = parent;
@@ -322,6 +340,8 @@ struct Chooser::State {
         w.enabled = w.hittable = 1;
         w.state_count = item.state_count;
         w.state_index = item.state;
+        if (item.kind == Kind::button || item.kind == Kind::scroll_button)
+            bind_sounds(w, item);
         if (item.kind == Kind::slider) {
             slider_slot = ref(&w);
             slider().maximum =
@@ -693,7 +713,10 @@ struct Chooser::State {
             if (event.key == keys.enter || event.key == keys.escape) {
                 screens::KeyPress press{};
                 press.key = event.key;
+                // Enter has a game to load or a name to check before the dialog closes.
+                closing = event.key == keys.escape;
                 (void)screens::activate_help_key(dialog->dialog.help, &press, counts, screen);
+                closing = false;
             } else if (event.key == keys.tab) {
                 // The name and the list are the only two controls that take the keys, so
                 // Tab and Shift+Tab both go to the other one. Loading has no name.
@@ -822,7 +845,11 @@ struct Chooser::State {
             auto& s = self(p);
             return gui::window_contains(s.desktop, s.at<KingdomsWindow>(slot), x, y);
         };
-        h.play_sound = [](void*, int32_t) {};
+        h.play_sound = [](void* p, int32_t handle) {
+            const auto& s = self(p);
+            if (handle > 0 && s.session.sound)
+                s.session.sound(s.sounds.at(static_cast<size_t>(handle) - 1), s.closing);
+        };
         h.notify = [](void* p, oa_ref32 parent, const gui::WindowNotify* note) {
             self(p).notify(parent, *note);
         };

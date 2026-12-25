@@ -111,6 +111,10 @@ bool battle_menu_open(const LiveBattle& battle) {
     return battle.state->pause_menu != nullptr;
 }
 
+std::vector<std::string> battle_sounds(const LiveBattle& battle) {
+    return match_calls::screen_sounds(*battle.state);
+}
+
 bool battle_dimmed(const LiveBattle& battle) {
     return battle.state &&
            match_calls::front_battle_box(*battle.state) != match_calls::BattleBox::none;

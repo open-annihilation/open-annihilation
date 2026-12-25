@@ -15,6 +15,7 @@
 #include "oa/kingdoms/data/languages.hpp"
 #include "oa/kingdoms/ui/frontend/player_folders.hpp"
 #include "oa/kingdoms/ui/gui/panel_parts.hpp"
+#include "oa/kingdoms/ui/gui/toolkit_access.hpp"
 #include "oa/kingdoms/ui/language.hpp"
 #include "oa/kingdoms/sim/core/units.hpp"
 #include "oa/kingdoms/ui/ingame_menus/battle_menus.hpp"
@@ -42,6 +43,7 @@ namespace language = data::languages;
 namespace bank = oa::data::save_bank;
 namespace campaign = data::campaign;
 namespace files = oa::data::campaign_file;
+namespace face = gui::toolkit_ops::face;
 using Kind = oa::formats::gui::Kind;
 constexpr int32_t first_expansion_picture = 50;
 constexpr int32_t other_book_picture = 49;
@@ -689,8 +691,13 @@ void Adventure::click(std::string_view name, bool twice) {
         return;
     case Screen::book:
         if (auto* button = find_control(root, name);
-            button && button->kind == Kind::button && button->enabled && button->state != 0)
+            button && button->kind == Kind::button && button->enabled && button->state != 0) {
+            // The installed book opens with Change User pressed in. It stands up as it is let
+            // go, so only its later presses are heard.
+            if (auto* own = find_control(book, name); own && own->state == face::pressed)
+                own->state = face::unpressed;
             dispatch(name);
+        }
         return;
     default:
         return;

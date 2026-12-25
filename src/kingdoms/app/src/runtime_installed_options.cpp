@@ -167,11 +167,34 @@ void play_menu_sound(Runtime& runtime, const std::string& name) {
         runtime.sound->button(name.c_str());
 }
 
+std::vector<std::string> open_sounds(const Runtime& runtime) {
+    std::vector<std::string> files;
+    const auto add = [&](const std::vector<std::string>& more) {
+        files.insert(files.end(), more.begin(), more.end());
+    };
+    // A box straight over a battle keeps the menu the battle was started from out of sight.
+    const bool over_battle = runtime.paused && runtime.paused->menu == runtime.menu;
+    if (runtime.battle && (runtime.showing_battle || runtime.paused))
+        add(battle_sounds(*runtime.battle));
+    if (runtime.menu && !runtime.showing_battle && !over_battle)
+        add(runtime.menu->open_sounds());
+    if (runtime.chooser)
+        add(sounds_named(runtime.chooser->panel()));
+    return files;
+}
+
+std::function<void(const std::string& file, bool closing)> box_sound(Runtime& runtime) {
+    return [&runtime, beneath = open_sounds(runtime)](const std::string& file, bool closing) {
+        if (!closing || outlasts_box(beneath, file))
+            play_menu_sound(runtime, file);
+    };
+}
+
 void show_options(Runtime& runtime, std::unique_ptr<options::Screen> screen) {
     // The menu goes on being drawn behind the dialog.
     if (!runtime.showing_battle && runtime.menu)
         runtime.menu->cover();
-    screen->on_sound([&runtime](const std::string& name) { play_menu_sound(runtime, name); });
+    screen->on_sound(box_sound(runtime));
     runtime.options_dialog = std::move(screen);
 }
 

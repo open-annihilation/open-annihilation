@@ -4,6 +4,7 @@
 #include "game_sound.hpp"
 #include "oa_screens_probe.hpp"
 #include "runtime.hpp"
+#include "sound_requests.hpp"
 
 #include "oa/audio/sdl_music.hpp"
 #include "oa/audio/sound_output.hpp"
@@ -19,7 +20,6 @@
 #include <chrono>
 #include <cstdio>
 #include <fstream>
-#include <map>
 #include <string>
 #include <thread>
 #include <vector>
@@ -278,74 +278,6 @@ inline constexpr ChapterCueCall chapter_cue_calls[] = {
     {chapter_cue_calls_play, 4, {{chapter_cue_sound, 0}, {-1, 4}, {-1, 0}, {-1, 127}}, {-1, 0}},
 };
 // End of reference cases zymnpgkwsh.
-
-/// Observe the actual waves and copies at the mixer boundary on the game thread.
-struct Requests {
-    audio::AudioFiles files{};
-    audio::AudioSink sink{};
-    std::string loading{};
-    std::map<audio::BufferHandle, std::string> paths{};
-
-    struct Request {
-        std::string file;
-        audio::BufferHandle copy{};
-        int32_t level{};
-        int32_t pan{};
-    };
-
-    std::vector<Request> requests{};
-
-    /// Keep the device context and forward every request to the real sink.
-    void listen(audio::Mixer& mixer) {
-        static Requests* active{};
-        active = this;
-        files = mixer.files;
-        sink = mixer.sink;
-        mixer.files.load = [](void* p, const char* file, std::vector<uint8_t>* bytes) {
-            active->loading = file;
-            return active->files.load(p, file, bytes);
-        };
-        mixer.sink.create_buffer =
-            [](void* p, audio::BufferKind kind, audio::PcmFormat format, uint32_t bytes) {
-                const auto buffer = active->sink.create_buffer(p, kind, format, bytes);
-                active->paths[buffer] = active->loading;
-                return buffer;
-            };
-        mixer.sink.duplicate_buffer = [](void* p, audio::BufferHandle source) {
-            const auto copy = active->sink.duplicate_buffer(p, source);
-            active->paths[copy] = active->paths.at(source);
-            return copy;
-        };
-        mixer.sink.set_levels = [](void* p, audio::BufferHandle copy, int32_t level, int32_t pan) {
-            const auto& name = active->paths.at(copy);
-            std::printf("Wave %s level %d pan %d\n", name.c_str(), level, pan);
-            active->requests.push_back({name, copy, level, pan});
-            return active->sink.set_levels(p, copy, level, pan);
-        };
-    }
-
-    /// Require a new start with both the requested levels and the correct occupied voice.
-    void check(
-        const audio::Mixer& mixer,
-        const char* file,
-        int64_t level,
-        int64_t priority,
-        int64_t pan = 64,
-        bool repeat = false
-    ) {
-        bool found = false;
-        for (const auto& request : requests) {
-            if (request.file != file || request.level != level || request.pan != pan)
-                continue;
-            for (const auto& voice : mixer.voices)
-                if (voice.buffer == request.copy && voice.priority == priority &&
-                    (voice.repeating != 0) == repeat)
-                    found = true;
-        }
-        OA_CHECK(found);
-        requests.clear();
-    }
-};
 
 /// Check that the decoder advances.
 void playing(app::GameSound& sound) {

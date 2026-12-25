@@ -79,10 +79,12 @@ bool show_message(Runtime& runtime, const ui::screens_dialogs::Request& request)
     const MenuEvent pointer{
         MenuEvent::Kind::move, runtime.menu->pointer_x(), runtime.menu->pointer_y()
     };
+    auto beneath = open_sounds(runtime);
     runtime.requester = std::move(runtime.menu);
     runtime.requester_background = std::move(runtime.behind_dialog);
     runtime.behind_dialog = std::move(runtime.composed);
     runtime.menu = std::make_unique<MenuInput>(dialog, runtime.requester.get());
+    runtime.menu->stand_over(std::move(beneath));
     runtime.menu->arrive(pointer.x, pointer.y);
     if (!compose_menu(runtime))
         return false;

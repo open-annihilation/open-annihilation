@@ -6,6 +6,7 @@
 #include "oa/audio/game_audio.hpp"
 #include "oa/audio/sound_output.hpp"
 #include "oa/base/text/variant_path.hpp"
+#include "oa/boneyards/controls.hpp"
 #include "oa/formats/hpi.hpp"
 
 #ifdef OA_KINGDOMS_AUDIO
@@ -155,6 +156,16 @@ void GameSound::button(const char* file) {
     // One reference per name lasts until the last menu closes.
     if (device_->channels.use_count(slot) > 1)
         device_->channels.release(slot);
+}
+
+std::string press_sound(const formats::gui::Widget& control) {
+    constexpr auto slot = static_cast<std::size_t>(oa::boneyards::ops::face::press_sound);
+    return slot < control.sounds.size() ? control.sounds[slot].name.text : std::string{};
+}
+
+void GameSound::press(const formats::gui::Widget& control) {
+    if (const auto file = press_sound(control); !file.empty())
+        button(file.c_str());
 }
 
 uint32_t GameSound::load(const char* name) {

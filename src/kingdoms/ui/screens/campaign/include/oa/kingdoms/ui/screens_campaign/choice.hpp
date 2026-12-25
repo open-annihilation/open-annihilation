@@ -177,6 +177,9 @@ class ListPointer {
     /// Activated chooser row for the menu's click and double click routing.
     std::string row{};
 
+    /// Sound file of the arrow the last event pressed, empty for none.
+    std::string sound{};
+
   private:
 
     /// Shares the track and button records with the initial layout and refresh.
@@ -196,6 +199,8 @@ class ListPointer {
     KingdomsSButton buttons_[3]{};
     oa_ref32 children_[3]{};
     char names_[3][10]{"incbutton", "decbutton", "sbutton"};
+    /// The sounds of each button's three moments, counted from one. Zero is no sound.
+    int32_t sounds_[3][3]{};
     gui::WindowMessage message_{};
     uint64_t pulse_{}; ///< the thirtieth of a second the last frame was in
 };

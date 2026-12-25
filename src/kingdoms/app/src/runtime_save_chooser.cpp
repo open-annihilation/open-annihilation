@@ -209,6 +209,7 @@ void open_chooser(Runtime& runtime, std::string_view button) {
         present::surface::Frame frame(1, 1);
         return runtime.pictures.text_width(*runtime.store, frame, control.font.name.text, text);
     };
+    session.sound = box_sound(runtime);
     if (!runtime.showing_battle && runtime.menu)
         runtime.menu->cover();
     runtime.chooser = std::make_unique<Chooser>(*runtime.store, std::move(session), button);

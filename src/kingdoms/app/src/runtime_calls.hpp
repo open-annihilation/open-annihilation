@@ -796,6 +796,16 @@ bool has_installed_options(const Runtime& runtime);
 /// Plays a sound a screen names, when the session has a sound device.
 void play_menu_sound(Runtime& runtime, const std::string& name);
 
+/// The sound files named by the screens open now: the battle with its menu, or the
+/// menu, and a saved games chooser over it.
+std::vector<std::string> open_sounds(const Runtime& runtime);
+
+/// Makes the player of a box about to open over the screens open now.
+/// @param[in,out] runtime the run, which outlives the box
+/// @return plays a sound the box names. One whose key closes the box is heard only as
+/// `outlasts_box` says.
+std::function<void(const std::string& file, bool closing)> box_sound(Runtime& runtime);
+
 /// Shows one of the options screens, heard through the session's device.
 void show_options(Runtime& runtime, std::unique_ptr<options::Screen> screen);
 

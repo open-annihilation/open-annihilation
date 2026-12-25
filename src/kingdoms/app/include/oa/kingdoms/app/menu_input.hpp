@@ -113,6 +113,21 @@ struct BattleMenuButtons {
     bool control{};   ///< the player may put others out of the battle
 };
 
+/// The sound files a screen's controls name.
+/// @param root the screen
+/// @return the files, in the controls' order
+[[nodiscard]] std::vector<std::string> sounds_named(const formats::gui::Widget& root);
+
+/// Tells whether a key that closes a box is heard.
+///
+/// Such a key presses the box's button and lets it go at once. The box drops its
+/// sounds as it closes, which cuts the button's off unless a screen that stays
+/// open names the same file.
+/// @param beneath the files the screens under the box name
+/// @param file the button's sound
+/// @return whether one of them is that file
+[[nodiscard]] bool outlasts_box(std::span<const std::string> beneath, std::string_view file);
+
 /// The key codes the menu reads.
 namespace menu_keys {
 /// The Enter key.
@@ -238,6 +253,19 @@ class MenuInput {
         MenuInput* requester = nullptr,
         GameSound* sound = nullptr
     );
+    /// The sound files of this menu's controls and of the screens under it.
+    [[nodiscard]] std::vector<std::string> open_sounds() const;
+
+    /// Makes the menu a box over other screens: a key that closes it is heard only
+    /// as `outlasts_box` says.
+    /// @param sounds the files the screens under it name, besides those already given
+    void stand_over(std::vector<std::string> sounds);
+
+    /// Plays the press of the control the screen names for Enter or Escape, for an
+    /// owner that acts on the key itself.
+    /// @param key the key pressed; any other key is silent
+    void sound_key(int32_t key);
+
     /// Returns whether the active message box has asked to close.
     [[nodiscard]] bool closed() const;
     /// The focused control, in this desktop's own store.

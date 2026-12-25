@@ -196,6 +196,10 @@ void close_battle_menu(LiveBattle& battle, std::vector<std::string>& messages);
 /// @return true while the menu is open
 [[nodiscard]] bool battle_menu_open(const LiveBattle& battle);
 
+/// The sound files the battle's panels name, with those of its own menu while it is open.
+/// @param battle active match
+[[nodiscard]] std::vector<std::string> battle_sounds(const LiveBattle& battle);
+
 /// Tells whether a box of the battle's own has dimmed its picture.
 /// @param battle active match
 /// @return true while its menu, aims, diplomacy, late player, typed line or question is showing

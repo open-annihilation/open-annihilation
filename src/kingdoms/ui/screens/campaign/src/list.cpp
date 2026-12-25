@@ -101,6 +101,14 @@ bool ListPointer::bind_slider(Widget& slider, const gui::ToolkitAccess& access) 
         button.parent = access.reference(&bar);
         button.state_count = bar.state_count;
         button.state_index = item->state;
+        for (size_t moment = 0; moment < std::size(sounds_[i]); ++moment)
+            sounds_[i][moment] =
+                moment < item->sounds.size() && !item->sounds[moment].name.text.empty()
+                    ? static_cast<int32_t>(i * std::size(sounds_[i]) + moment + 1)
+                    : 0;
+        button.sound_begin = access.reference(sounds_[i]);
+        button.sound_end = button.sound_cap =
+            button.sound_begin + static_cast<oa_ref32>(sizeof sounds_[i]);
         children_[i] = access.reference(&button);
     }
     const auto track = ops::slider_track(&bar, access);
@@ -153,6 +161,7 @@ bool ListPointer::handle(
     Widget& root, Choice& choice, KingdomsListBox& rows, Action action, int32_t x, int32_t y
 ) {
     row.clear();
+    sound.clear();
     if (action == Action::press) {
         list_name_ = {};
         for (std::string_view name : {"PlayerList", "CampaignList", "Briefing"}) {
@@ -206,14 +215,23 @@ bool ListPointer::handle(
 
     struct Delivery {
         ListPointer& pointer;
+        Widget& slider;
         const gui::ToolkitAccess* access{};
-    } delivery{*this};
+    } delivery{*this, *slider};
 
     hooks.context = &delivery;
     hooks.track_pressed = [](void* context, oa_ref32) {
         return static_cast<Delivery*>(context)->pointer.slider_.window.state_index == pressed;
     };
-    hooks.play_sound = [](void*, int32_t) {}; // These controls have no sound handles.
+    hooks.play_sound = [](void* context, int32_t handle) {
+        if (handle <= 0)
+            return;
+        auto& d = *static_cast<Delivery*>(context);
+        const auto place = static_cast<size_t>(handle) - 1;
+        constexpr size_t moments = std::size(ListPointer{}.sounds_[0]);
+        const auto* button = find_control(d.slider, d.pointer.names_[place / moments]);
+        d.pointer.sound = button->sounds[place % moments].name.text;
+    };
     hooks.contains = [](void* context, oa_ref32 slot, int32_t px, int32_t py) {
         const auto& a = *static_cast<Delivery*>(context)->access;
         return gui::window_contains({}, *a.resolve<KingdomsWindow>(slot), px, py);

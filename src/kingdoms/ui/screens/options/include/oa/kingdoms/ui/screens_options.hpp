@@ -93,8 +93,9 @@ class Screen {
 
     /// Gives the screen the host's player for the sounds its controls name.
     /// Without one the screen is silent.
-    /// @param play called with the sound's name as the installed screen spells it
-    void on_sound(std::function<void(const std::string&)> play);
+    /// @param play called with the sound's name as the installed screen spells it, and with
+    /// whether a key pressed the control and closes the screen with it
+    void on_sound(std::function<void(const std::string& name, bool closing)> play);
 
     /// Puts Game Speed at the speed of the battle the options stand on, and tells the
     /// battle of each step the player takes. Called once, on a new screen of Options.

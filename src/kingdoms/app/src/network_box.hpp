@@ -18,6 +18,7 @@
 namespace oa::kingdoms::app {
 
 struct MenuEvent;
+class GameSound;
 
 /// Moves a screen, with everything inside it, to the middle of the battlefield:
 /// left of the side panel and above the bottom bar.
@@ -72,9 +73,15 @@ class NetworkBox {
     [[nodiscard]] std::string
     draw(AssetStore& store, present::surface::Frame& frame, PictureCache& cache, const Dim& dim);
 
+    /// Gives the box and its messages the session's mixer.
+    /// @param sound the mixer, null for none; it outlives the box
+    /// @param beneath the sounds the screens under the box name, which decide whether
+    /// a key that closes the box is heard (outlasts_box)
+    void sound_through(GameSound* sound, std::vector<std::string> beneath);
+
     /// Takes one event of the pointer or the keyboard. A press acts on the
-    /// control under it: a check box changes, a button runs. Escape presses the
-    /// button the screen's help text names for it. An open message has all of
+    /// control under it: a check box changes, a button runs. Enter and Escape press
+    /// the buttons the screen's help text names for them. An open message has all of
     /// them until it is answered.
     /// @param event the event, in the frame's coordinates
     /// @return the control's name, "OK", "Yes" or "No" for an answer, or empty when
@@ -170,11 +177,14 @@ class NetworkBox {
     /// @param y row in the frame
     /// @return the control's name, or empty when none is there
     std::string press(int32_t x, int32_t y);
-    /// Presses the button the screen names for Escape.
-    /// @return the button's name, or empty when the screen names none
-    std::string escape();
+    /// Presses the button the screen names for a key.
+    /// @param button the button's name, or empty for a key the screen does not use
+    /// @return the button's name, or empty when the screen has no such button in reach
+    std::string press_named(const std::string& button);
 
     const AssetStore* store_{};
+    GameSound* sound_{};
+    std::vector<std::string> beneath_{};
     int32_t width_{};
     int32_t height_{};
     int32_t pointer_x_{};

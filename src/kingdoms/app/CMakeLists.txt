@@ -416,7 +416,7 @@ if(BUILD_TESTING)
     oa-kingdoms-data-persist oa-data-save-bank oa-formats-gui oa-formats-ota
     oa-formats-tnt oa-audio-output oa-app-automation-input oa-ui-key-bindings
     oa-ui-first-run oa-ui-settings oa-platform-display-modes oa-platform-shims oa-platform-preferences
-    oa-sim-trace-stream)
+    oa-sim-trace-stream oa-kingdoms-audio-music oa-kingdoms-audio-sound)
   add_test(NAME kingdoms-app-lan-control-data COMMAND oa-kingdoms-app-lan-control-test)
   add_test(NAME kingdoms-app-lan-battle-data COMMAND oa-kingdoms-app-lan-control-test --live)
   add_test(NAME kingdoms-app-lan-fixed-data COMMAND oa-kingdoms-app-lan-control-test --fixed)
@@ -629,6 +629,16 @@ if(BUILD_TESTING)
     add_test(NAME kingdoms-app-keyboard-change-data COMMAND oa-kingdoms-app-keyboard-change-test)
     oa_kingdoms_game_data_tests(kingdoms-app-keyboard-change-data)
     set_tests_properties(kingdoms-app-keyboard-change-data PROPERTIES
+      ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
+    add_executable(oa-kingdoms-app-menu-sounds-test tests/menu_sounds_test.cpp)
+    target_include_directories(oa-kingdoms-app-menu-sounds-test PRIVATE src
+      $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
+    target_link_libraries(oa-kingdoms-app-menu-sounds-test PRIVATE
+      ${oa_kingdoms_menu_play_libraries} ${oa_kingdoms_app_test_pattern}
+      oa-kingdoms-ui-screens-skirmish oa-kingdoms-audio-sound)
+    add_test(NAME kingdoms-app-menu-sounds-data COMMAND oa-kingdoms-app-menu-sounds-test)
+    oa_kingdoms_game_data_tests(kingdoms-app-menu-sounds-data)
+    set_tests_properties(kingdoms-app-menu-sounds-data PROPERTIES
       ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_AUDIO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
     # start_from_command_line pulls the shell renderer. Its pattern picture is a
     # separate archive, so the linker has to see the two together. A linker that

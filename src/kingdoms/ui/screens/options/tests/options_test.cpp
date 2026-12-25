@@ -912,10 +912,12 @@ void music_controls() {
 void control_sounds(const AssetStore& store) {
     Options prefs;
     std::vector<std::string> heard;
+    bool cut_short = false;
     const auto listen = [&](Screen& s) {
-        s.on_sound([&](const std::string& name) {
+        s.on_sound([&](const std::string& name, bool closing) {
             if (name != "Default") // the installed screens' word for no sound
                 heard.push_back(name);
+            cut_short = closing;
         });
     };
     const auto one = [&](std::string_view name) {
@@ -946,6 +948,7 @@ void control_sounds(const AssetStore& store) {
     const auto cancel = control(s, "Cancel", Kind::button);
     s.press(cancel.x + 1, cancel.y + 1);
     one("cancel.wav");
+    OA_CHECK(!cut_short);
     s.release(cancel.x + 1, cancel.y + 1);
     OA_CHECK(s.closed() && heard.empty());
 
@@ -955,6 +958,8 @@ void control_sounds(const AssetStore& store) {
         keyed.finish(escape);
         OA_CHECK(keyed.closed() && keyed.accepted() == !escape);
         one(escape ? "cancel.wav" : "ok.wav");
+        // The key lets the button go at once, and the box with it.
+        OA_CHECK(cut_short);
     }
     // Without a player the screen is silent and still works.
     Screen silent(store, prefs, {});

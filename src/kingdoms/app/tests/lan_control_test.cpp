@@ -12,6 +12,7 @@
 // - a live 2-room battle of the installed game: the slowing-down line, the Reject window
 //   where the original program draws it, and play under the result.
 
+#include "game_sound.hpp"
 #include "lan.hpp"
 #include "loopback_address.hpp"
 #include "match_keys.hpp"
@@ -19,8 +20,10 @@
 #include "menu_controls.hpp"
 #include "network_box.hpp"
 #include "skirmish.hpp"
+#include "sound_requests.hpp"
 #include "stand_in_menu.hpp"
 #include "terrain.hpp"
+#include "oa/audio/sound_output.hpp"
 #include "oa/formats/gui.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
 
@@ -48,6 +51,7 @@
 #include "oa/kingdoms/sim/visibility/sight.hpp"
 #include "oa/test/check.hpp"
 #include "oa/test/game_data.hpp"
+#include "oa/test/hand_mixed_output.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1078,7 +1082,16 @@ void test_reject_dialog_on_installed_game_screen() {
     OA_CHECK(g.players[1].occupied == 0);
     OA_CHECK(f.svc->removed_slots == (std::vector<uint16_t>{1}));
 
-    // Second fixture: either button on the centered Reject closes the dialog and sends 0x19.
+    // Second fixture: either button on the centered Reject closes the dialog, sends 0x19 and
+    // plays the sound the button names. A build without the platform layer has no sound.
+    oa::test::HandMixedOutput output;
+    oa::audio::set_sound_output(&output);
+    Requests heard;
+    auto sound = std::make_unique<app::GameSound>();
+    sound->open(store, {});
+    const bool has_sound = sound->mixer.device_open;
+    if (has_sound)
+        heard.listen(sound->mixer);
     for (const bool right : {false, true}) {
         ArmedFixture click_f(true, 100, 200, &store, &labels);
         click_f.room.bind_match_services(
@@ -1104,13 +1117,18 @@ void test_reject_dialog_on_installed_game_screen() {
         press_reject.x = btn_x + 4;
         press_reject.y = btn_y + 4;
         press_reject.right = right;
-        OA_CHECK(click_f.room.handle_reject_input(press_reject));
+        heard.requests.clear();
+        OA_CHECK(click_f.room.handle_reject_input(press_reject, sound.get()));
+        if (has_sound)
+            OA_CHECK(heard.requests.size() == 1 && heard.requests.front().file == "sounds\\ok.wav");
         OA_CHECK(!click_f.room.reject_dialog_open());
         auto click_sent = app::LoadProbe::take_sent(click_f.room);
         OA_CHECK(click_sent.size() == 1);
         if (click_sent.size() == 1)
             OA_CHECK(click_sent[0] == (std::vector<uint8_t>{0x19, 200, 0, 0, 0, 6}));
     }
+    sound.reset();
+    oa::audio::set_sound_output(nullptr);
     std::puts("installed Reject.gui headless draw: Join will be rejected in 20 seconds");
 }
 

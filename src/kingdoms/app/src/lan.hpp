@@ -81,6 +81,7 @@ namespace oa::kingdoms::app {
 struct MatchState;
 struct MenuEvent;
 struct PictureCache;
+class GameSound;
 
 /// Progress of a single network room.
 enum class LanStage {
@@ -479,8 +480,9 @@ class LanRoom {
     );
     /// Handles a menu event while the reject dialogue is open (for example its Reject button).
     /// @param event battle input event
+    /// @param sound session mixer that plays the pressed button's sound, null for none
     /// @return true when the event activated a control on the open reject dialogue
-    bool handle_reject_input(const MenuEvent& event);
+    bool handle_reject_input(const MenuEvent& event, GameSound* sound = nullptr);
     /// Trades the final scores with every other player once the match has its
     /// result. Asks again four times a second until each has answered.
     /// @return true once no other player is still to be asked or heard

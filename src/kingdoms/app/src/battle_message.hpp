@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa::kingdoms::app {
 
@@ -33,6 +34,8 @@ class BattleMessage {
     /// @param width display width
     /// @param height display height
     /// @param sound plays the buttons' sounds; null for a silent box
+    /// @param beneath the sounds the screens under the box name, which decide whether
+    /// a key that closes the box is heard (outlasts_box)
     /// @throws std::runtime_error when the box cannot be read
     BattleMessage(
         const AssetStore& store,
@@ -40,7 +43,8 @@ class BattleMessage {
         int32_t form,
         int32_t width,
         int32_t height,
-        GameSound* sound = nullptr
+        GameSound* sound = nullptr,
+        std::vector<std::string> beneath = {}
     );
     BattleMessage(const BattleMessage&) = delete;
     BattleMessage& operator=(const BattleMessage&) = delete;

@@ -157,6 +157,23 @@ bool chooser_message(const MenuEvent& event, bool& dragging, WindowMessage& mess
     return true;
 }
 
+std::vector<std::string> sounds_named(const formats::gui::Widget& root) {
+    std::vector<std::string> files;
+    const auto visit = [&](const auto& self, const formats::gui::Widget& widget) -> void {
+        for (const auto& sound : widget.sounds)
+            if (!sound.name.text.empty())
+                files.push_back(sound.name.text);
+        for (const auto& child : widget.children)
+            self(self, child);
+    };
+    visit(visit, root);
+    return files;
+}
+
+bool outlasts_box(std::span<const std::string> beneath, std::string_view file) {
+    return std::ranges::any_of(beneath, [&](const auto& name) { return same_name(name, file); });
+}
+
 int32_t shifted_key(int32_t key) noexcept {
     constexpr std::string_view plain = "`1234567890-=[]\\;',./";
     constexpr std::string_view shifted = "~!@#$%^&*()_+{}|:\"<>?";
@@ -274,6 +291,10 @@ struct MenuInput::Records {
     std::vector<oa::formats::gui::Caption> helps{};
     /// The sound files the controls' sound rows name, by handle.
     std::vector<std::string> sound_table{};
+    /// The files the screens under this box name. Empty for a screen that is no box.
+    std::optional<std::vector<std::string>> beneath{};
+    /// Set while a key presses a control, not the pointer.
+    bool keyed{};
     std::string enter{};
     std::string escape{};
     std::size_t help_line{0};
@@ -1324,6 +1345,8 @@ struct MenuInput::Records {
             if (index >= self.sound_table.size())
                 return;
             const auto& name = self.sound_table[index];
+            if (self.keyed && self.beneath && !outlasts_box(*self.beneath, name))
+                return;
             if (self.playback)
                 self.playback->button(name.c_str());
             else
@@ -1350,7 +1373,9 @@ struct MenuInput::Records {
                 message.code = static_cast<int32_t>(code);
                 message.x = x;
                 message.y = y;
+                self.keyed = true;
                 (void)self.handle(self.reference_of(&control), message.code, &message);
+                self.keyed = false;
             };
         screen_hooks.handle_command =
             [](void* context, KingdomsWindow& window, const frontend::KeyPress& press) -> int32_t {
@@ -1927,6 +1952,45 @@ MenuInput::MenuInput(ui::screens_dialogs::Screen& screen, MenuInput* requester, 
     screen.display.focus = focus();
 }
 
+std::vector<std::string> MenuInput::open_sounds() const {
+    auto files = records_->sound_table;
+    if (const auto& beneath = records_->beneath)
+        files.insert(files.end(), beneath->begin(), beneath->end());
+    return files;
+}
+
+void MenuInput::stand_over(std::vector<std::string> sounds) {
+    auto& beneath = records_->beneath;
+    if (!beneath)
+        beneath.emplace();
+    beneath->insert(
+        beneath->end(),
+        std::make_move_iterator(sounds.begin()),
+        std::make_move_iterator(sounds.end())
+    );
+}
+
+void MenuInput::sound_key(int32_t key) {
+    auto& r = *records_;
+    if (key != menu_keys::enter && key != menu_keys::escape)
+        return;
+    const auto& name = key == menu_keys::enter ? r.enter : r.escape;
+    const auto found = std::ranges::find_if(r.controls, [&](const auto& control) {
+        return !name.empty() && same_name(r.name_of(control.window), name.c_str());
+    });
+    namespace face = gui::toolkit_ops::face;
+    if (found == r.controls.end())
+        return;
+    auto& control = r.record<KingdomsWindow>(found->window);
+    r.keyed = true;
+    gui::play_window_sound(
+        r.desk(),
+        control,
+        control.state_index == face::disabled ? face::disabled_sound : face::press_sound
+    );
+    r.keyed = false;
+}
+
 bool MenuInput::closed() const {
     return records_->record<KingdomsWindow>(records_->panel).close;
 }
@@ -2437,8 +2501,9 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
         const present::surface::Frame& frame;
         const BattleMenuButtons& buttons;
         GameSound* playback;
+        std::vector<std::string> beneath;
         std::unique_ptr<MenuInput> result{};
-    } request{root, game, settings, desktop, frame, buttons, owner.playback};
+    } request{root, game, settings, desktop, frame, buttons, owner.playback, open_sounds()};
 
     gui::WidgetHooks widgets{};
     widgets.context = &owner;
@@ -2465,6 +2530,7 @@ std::unique_ptr<MenuInput> MenuInput::open_battle_menu(
         open.result = std::make_unique<MenuInput>(panel, nullptr, nullptr, open.playback);
         auto& r = *open.result->records_;
         r.place_dialog(panel, open.game, open.settings, open.frame, open.buttons);
+        open.result->stand_over(std::move(open.beneath));
         ui::hud::cancel_hud_drag(&open.game, 0, open.desktop.hooks);
     };
     menus::ui_lookup_ingame_dialogs(lookup);
@@ -2538,6 +2604,7 @@ std::unique_ptr<MenuInput> MenuInput::open_exit_menu(
     if (!same_name(root.name.text, "ChooseExitMenu"))
         throw std::runtime_error("The exit menu has no ChooseExitMenu dialog.");
     auto result = std::make_unique<MenuInput>(root, nullptr, nullptr, owner.playback);
+    result->stand_over(open_sounds());
     auto& r = *result->records_;
     r.battle_cursor = &cursor;
     r.cursors = cursors;

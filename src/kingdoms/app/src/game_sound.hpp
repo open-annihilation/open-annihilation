@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "oa/formats/gui.hpp"
 #include "oa/kingdoms/audio/music/tracks.hpp"
 #include "oa/kingdoms/audio/sound.hpp"
 #include "oa/kingdoms/platform/options.hpp"
@@ -12,6 +13,11 @@
 #include <string_view>
 
 namespace oa::kingdoms::app {
+
+/// Returns the sound file a control's layout names for its press.
+/// @param control the control, from a parsed screen
+/// @return the file's name, empty for none
+[[nodiscard]] std::string press_sound(const formats::gui::Widget& control);
 
 /// One device for all the menus and matches of a session.
 class GameSound {
@@ -43,6 +49,10 @@ class GameSound {
     /// Starts a menu channel, keeping it available across panel changes.
     /// @param file name from the control's sound row
     void button(const char* file);
+
+    /// Plays the sound a screen gives a control for a press.
+    /// @param control the pressed control
+    void press(const formats::gui::Widget& control);
 
     /// Loads the localised wave for a new match slot.
     /// @param name bare sound file

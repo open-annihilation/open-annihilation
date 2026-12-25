@@ -360,6 +360,11 @@ void open_diplomacy(Setup& state) {
     );
     if (!state.diplomacy)
         throw std::runtime_error(problem);
+    // The box takes the battle's menu with it as it closes, so only the panels are under it.
+    state.diplomacy->sound_through(
+        state.sound_device,
+        state.battle_controls ? state.battle_controls->open_sounds() : std::vector<std::string>{}
+    );
     *state.report << "Diplomacy opened at tick " << state.game.sim_tick << ". "
                   << state.diplomacy->describe() << '\n';
 }
@@ -385,6 +390,10 @@ void open_control(Setup& state) {
     );
     if (!state.control)
         throw std::runtime_error(problem);
+    state.control->sound_through(
+        state.sound_device,
+        state.pause_menu ? state.pause_menu->open_sounds() : std::vector<std::string>{}
+    );
     *state.report << "Control opened at tick " << state.game.sim_tick << ". "
                   << state.control->describe() << '\n';
 }

@@ -64,6 +64,10 @@ void bind_setup(Runtime& runtime) {
     menu->hold_caret();
     if (runtime.skirmish->page() == setup::Page::room)
         menu->bind_skirmish(runtime.setup_battle->rules);
+    // The list of maps and the map stand over a network room.
+    const auto page = runtime.skirmish->page();
+    if (runtime.in_room && (page == setup::Page::choose_map || page == setup::Page::view_map))
+        menu->stand_over(sounds_named(runtime.panel_root));
     // The main menu goes under the room before the room has a menu of its own.
     const auto& previous = runtime.menu ? runtime.menu : runtime.covered_menu;
     menu->handle({MenuEvent::Kind::move, previous->pointer_x(), previous->pointer_y()});
@@ -505,6 +509,7 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
     setup::Outcome result{};
     if (event.kind == MenuEvent::Kind::key) {
         runtime.last_list.reset();
+        runtime.menu->sound_key(event.key);
         result = screen.key(setup_key(event.key), {event.shift, event.primary});
     } else {
         const bool changed = runtime.menu->handle(event);
@@ -529,6 +534,11 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
         const bool twice = double_click(runtime, event, *child);
         if (event.kind != MenuEvent::Kind::press || !screen.press(*child, event.x, event.y))
             result = screen.click(*child, event.x, event.y, twice);
+        else if (
+            const auto& taken = screen.panel().children[*child];
+            taken.kind == formats::gui::Kind::scroll_button
+        )
+            runtime.sound->press(taken);
     }
     if (result == setup::Outcome::failed) {
         fail(runtime, "Could not load the selected dialog.");

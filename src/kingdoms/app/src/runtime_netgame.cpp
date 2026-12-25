@@ -838,6 +838,10 @@ std::optional<bool> take_room_slider(Runtime& runtime, const MenuEvent& event) {
             held = std::make_unique<panel::RowList>(root, track - 1);
         else
             held = std::make_unique<panel::ScrollBar>(parts);
+        held->sound_context = &runtime;
+        held->sound = [](void* context, std::string_view name) {
+            play_menu_sound(*static_cast<Runtime*>(context), std::string(name));
+        };
         const int32_t before = held->slider.value;
         held->press(place - track, event.x, event.y);
         (void)show_slider(runtime, before);

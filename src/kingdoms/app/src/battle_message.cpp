@@ -7,6 +7,7 @@
 
 #include <ostream>
 #include <stdexcept>
+#include <utility>
 
 namespace oa::kingdoms::app {
 using formats::gui::Kind;
@@ -17,7 +18,8 @@ BattleMessage::BattleMessage(
     int32_t form,
     int32_t width,
     int32_t height,
-    GameSound* sound
+    GameSound* sound,
+    std::vector<std::string> beneath
 ) {
     constexpr int32_t in_battle = 3;
     ui::screens_dialogs::Request request{
@@ -27,6 +29,7 @@ BattleMessage::BattleMessage(
     if (auto problem = screen_.open(store, request, width, height); !problem.empty())
         throw std::runtime_error(problem);
     input_ = std::make_unique<MenuInput>(screen_, nullptr, sound);
+    input_->stand_over(std::move(beneath));
 }
 
 std::optional<int32_t> BattleMessage::take(const MenuEvent& event) {

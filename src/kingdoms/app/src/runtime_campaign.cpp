@@ -509,6 +509,8 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
     if (before == Screen::loading &&
         (escape || (key && event.key == menu_keys::enter) || event.kind == Event::press))
         return return_from_battle(runtime);
+    if (key && (before == Screen::book || before == Screen::choice))
+        runtime.menu->sound_key(event.key);
     if (key && before == Screen::book) {
         state.key(event.key);
     } else if (escape) {
@@ -542,6 +544,8 @@ bool adventure_input(Runtime& runtime, const MenuEvent& event) {
             state.lists.handle(state.root, state.choice, state.rows, action, event.x, event.y);
         if (consumed) {
             runtime.menu->handle({Event::move, event.x, event.y});
+            if (!state.lists.sound.empty())
+                play_menu_sound(runtime, state.lists.sound);
             if (!state.lists.row.empty()) {
                 const std::string& name = state.lists.row;
                 const auto now = runtime.now;

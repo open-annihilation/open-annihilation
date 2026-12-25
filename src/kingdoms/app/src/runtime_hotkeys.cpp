@@ -432,7 +432,7 @@ void apply_battle_input(Setup& state, const MenuEvent& event, BattleAction& chos
             apply_battle_escape(state);
         return;
     }
-    if (state.room && state.room->handle_reject_input(event))
+    if (state.room && state.room->handle_reject_input(event, state.sound_device))
         return;
     if (event.kind == MenuEvent::Kind::battle_menu) {
         if (state.battle_controls)

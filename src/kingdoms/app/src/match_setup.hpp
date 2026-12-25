@@ -2683,6 +2683,9 @@ void refill_match_sight(Setup& active);
 /// Tells whether "Victory" or "Defeat" stands over the battle, which then takes no input.
 [[nodiscard]] bool result_shown(const Setup& state) noexcept;
 
+/// The sound files of the battle's controls, or of the menu that stands over them.
+[[nodiscard]] std::vector<std::string> screen_sounds(const Setup& state);
+
 /// Tells whether the player with a result has been asked to watch, or told to.
 [[nodiscard]] bool result_asked(const KingdomsGame& game) noexcept;
 

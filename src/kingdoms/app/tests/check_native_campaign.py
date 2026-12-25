@@ -168,19 +168,20 @@ def main(command):
           "Book of Darien, chapter 1: All Hell Broken Loose",
           preferences={"PretendNoExpansion": 1,
                        "IronPlagueNoticeFolder": os.environ["OA_KINGDOMS_GAME_DIR"]})
-    # Reopen the chooser and change books twice without retyping the active name.
+    # Reopen the chooser and change books twice without retyping the active name. Change User
+    # is drawn pressed in until it was used once, and raised from then on, as in the original.
     change = click(143, 431)
     # A press on a row leaves the keyboard with the name; Tab gives it to the campaigns.
     tab = key(9, 43)
     switch = darien + [change, click(368, 215), tab, key(1073741905, 81), ok]
     check(command, "switch to Iron", switch,
-          iron_book,
+          "127d191cdf08d9cba9c4ba6cd8d526e08e1c48d450be9fb393a5ecd8305b760d",
           "All Hell Broken Loose\nChapter takmission01_mt\nOA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nThe Iron Plague, chapter 1")
     check(command, "switch back to Darien", switch + [change, click(368, 236), tab, key(1073741906, 82), ok],
-          darien_book,
+          "7f295c29875bd6b0e52c05938b0b1e114acde3eda9c26893914ea76e1e108bf8",
           "Blood and Gold\nChapter takx01_dh\nOA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nBook of Darien, chapter 1")
     check(command, "cancel", darien + [click(143, 431), click(368, 236), click(140, 372)],
-          "0481eeac2178686992d563192f974749cec02d3ba169cb0b63be83a740ff8cfb", "OA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nBook of Darien, chapter 1")
+          "6b9bf250f606152d67c8798b65912aed8fb5224497db71335f40a7e5ff965459", "OA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nBook of Darien, chapter 1")
     # The chapter picture and the keyboard leave the same book visible.
     # Return the pointer to its position on entry for the two pinned book pictures.
     for steps, title, digest, orders in (

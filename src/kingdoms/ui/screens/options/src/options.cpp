@@ -599,7 +599,9 @@ struct Screen::Impl {
     static constexpr int32_t no_sound = -1;
     /// Sounds the controls name. A handle in a control's row counts from zero here.
     std::vector<std::string> sound_names{};
-    std::function<void(const std::string&)> play{};
+    std::function<void(const std::string&, bool)> play{};
+    /// Set while Enter or Escape closes the screen.
+    bool closing{};
     /// Writes a step of Game Speed over the battle the options stand on; unset without one.
     std::function<int32_t(int32_t from, int32_t to)> speed_step{};
     std::string file{};
@@ -798,7 +800,7 @@ struct Screen::Impl {
         desk.hooks.play_sound = [](void* c, int32_t handle) {
             const auto& self = owner(c);
             if (handle != no_sound && self.play)
-                self.play(self.sound_names.at(static_cast<size_t>(handle)));
+                self.play(self.sound_names.at(static_cast<size_t>(handle)), self.closing);
         };
     }
 
@@ -2111,7 +2113,7 @@ Screen::Screen(
 
 Screen::~Screen() = default;
 
-void Screen::on_sound(std::function<void(const std::string&)> play) {
+void Screen::on_sound(std::function<void(const std::string&, bool)> play) {
     impl_->play = std::move(play);
 }
 
@@ -2196,10 +2198,13 @@ void Screen::key(int32_t code, bool shift, bool control, bool alt) {
         return;
     }
     constexpr auto keys = rules::keys();
-    if (code == keys.enter || code == keys.escape)
+    if (code == keys.enter || code == keys.escape) {
+        s.closing = true;
         s.click(
             s.require(s.shell(), !s.list_slider && code == keys.escape ? "Cancel" : "Ok", "Button")
         );
+        s.closing = false;
+    }
 }
 
 std::string Screen::take_note() {

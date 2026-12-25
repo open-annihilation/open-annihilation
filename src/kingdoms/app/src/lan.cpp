@@ -8,6 +8,7 @@
 #include "oa/netgame/transport/wire.hpp"
 
 #include "campaign.hpp"
+#include "game_sound.hpp"
 #include "match_state.hpp"
 #include "menu_controls.hpp"
 #include "oa/kingdoms/app/menu_input.hpp"
@@ -3657,7 +3658,7 @@ std::string LanRoom::draw_reject_dialog(
     return drawn.problem;
 }
 
-bool LanRoom::handle_reject_input(const MenuEvent& event) {
+bool LanRoom::handle_reject_input(const MenuEvent& event, GameSound* sound) {
     if (!room->reject_dialog || event.kind != MenuEvent::Kind::press)
         return false;
     auto& dlg = *room->reject_dialog;
@@ -3665,6 +3666,8 @@ bool LanRoom::handle_reject_input(const MenuEvent& event) {
     auto* item = ref ? dlg.desk->widget(ref) : nullptr;
     if (!item || ref == dlg.desk->root())
         return false;
+    if (sound && item->kind == formats::gui::Kind::button)
+        sound->press(*item);
     ui::frontend::DialogHooks hooks{};
     hooks.context = room.get();
     hooks.control = [](void* ctx, oa_ref32 r) -> KingdomsWindow& {

@@ -49,7 +49,13 @@ void open_watch_question(Setup& state, bool stays) {
         auto& active = match(owner);
         const auto& frame = active.software->frame;
         active.watch.question = std::make_unique<BattleMessage>(
-            *active.catalogue.files, text, form, frame.width(), frame.height(), active.sound_device
+            *active.catalogue.files,
+            text,
+            form,
+            frame.width(),
+            frame.height(),
+            active.sound_device,
+            match_calls::screen_sounds(active)
         );
         if (active.pointer_seen)
             (void)active.watch.question->take(
@@ -90,6 +96,11 @@ namespace match_calls {
 
 bool result_shown(const Setup& state) noexcept {
     return state.game.finish_clock >= 0 && !state.watch.watching;
+}
+
+std::vector<std::string> screen_sounds(const Setup& state) {
+    const auto* front = state.pause_menu ? state.pause_menu.get() : state.battle_controls.get();
+    return front ? front->open_sounds() : std::vector<std::string>{};
 }
 
 bool result_asked(const KingdomsGame& game) noexcept {
