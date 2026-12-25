@@ -21,6 +21,7 @@ struct UiState {
     int32_t side_count{};             // Game.side_count, loaded side definitions
     uint32_t hidden_sides{};          // bit n: the Side button never offers side n
     uint32_t computer_hidden_sides{}; // bit n: a computer slot's Side button never offers side n
+    uint32_t art_hidden_sides{};      // bit n: the Side button's art has no picture of side n
 };
 enum class Button {
     start,
@@ -187,6 +188,12 @@ class Host : public game_entry::SkirmishHost {
     /// @param stage Side index.
     virtual void set_side_stage(std::string_view widget, uint8_t stage) = 0;
 
+    /// Returns the sides past Core the Side button leaves out for want of art
+    /// of their own (sides_without_art), read from the loaded panel's art.
+    ///
+    /// @return bit n set for each side left out; none unless overridden
+    [[nodiscard]] virtual uint32_t sides_without_art() const { return 0; }
+
     /// Sets a gadget's help text.
     ///
     /// @param widget Gadget name.
@@ -349,6 +356,21 @@ void advance_side(Settings& settings, int32_t slot, int32_t side_count, uint32_t
 /// @param hidden_sides Bit n set for a side the Side button never offers.
 /// @throws std::invalid_argument for an empty side table, and std::out_of_range for a bad slot.
 void retreat_side(Settings& settings, int32_t slot, int32_t side_count, uint32_t hidden_sides = 0);
+
+/// Returns the sides past Core that the skirmish Side button leaves out for
+/// want of art of their own.
+///
+/// Arm and Core (sides 0 and 1) are always offered. A later side is offered
+/// when the button's art has a picture of that side, or when the mod plays
+/// sides past Core whatever their art.
+///
+/// @param side_count Number of loaded sides.
+/// @param side_art Bit n set when the button's art has a picture of side n.
+/// @param mod_plays_more_sides The mod plays sides past Core.
+/// @return bit n set for each side from 2 the button leaves out; 0 when the
+///         mod plays more sides
+[[nodiscard]] uint32_t
+sides_without_art(int32_t side_count, uint32_t side_art, bool mod_plays_more_sides) noexcept;
 
 /// Returns the side a slot shows: its own, or the next one offered when its
 /// own is hidden, as a skirmish saved on a hidden side opens. A side past

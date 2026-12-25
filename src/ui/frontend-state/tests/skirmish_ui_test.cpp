@@ -26,8 +26,11 @@ struct TestHost final : ui::Host {
     uint16_t colors = 10;
     std::optional<uint16_t> teams = uint16_t{3};
     uint32_t disc = 1;
+    uint32_t art_left_out = 0;
 
     ui::MenuHandle frontend_menu() override { return {1}; }
+
+    [[nodiscard]] uint32_t sides_without_art() const override { return art_left_out; }
 
     void clear_backbuffer() override { calls.push_back("clear-backbuffer"); }
 
@@ -608,6 +611,21 @@ void side_and_alliance_tests() {
     check(ui::offered_side(-1, 4, 0) == 0, "a negative side opens on the first");
     check(ui::offered_side(4, 4, 1U << 0) == 1, "out of range, past a hidden first side");
     check(ui::offered_side(5, 2, 0b11U) == 0, "with every side hidden it is still a loaded side");
+    // Sides past Core without art of their own are left out, Arm and Core
+    // never; a mod that plays more sides keeps them all.
+    check(
+        ui::sides_without_art(5, 0b00111U, false) == 0b11000U,
+        "art for WATCH alone leaves out 3 and 4"
+    );
+    check(
+        ui::sides_without_art(5, 0U, false) == 0b11100U, "no art leaves out every side past Core"
+    );
+    check(
+        ui::sides_without_art(5, 0b01011U, false) == 0b10100U,
+        "a side with art is offered past one without"
+    );
+    check(ui::sides_without_art(2, 0U, false) == 0U, "Arm and Core are always offered");
+    check(ui::sides_without_art(5, 0U, true) == 0U, "a mod playing more sides offers them all");
     s.slots[2].alliance = 5;
     ui::cycle_alliance(s, 2, h);
     check(s.slots[2].alliance == 0, "alliance wraps after six groups");
@@ -619,6 +637,32 @@ void side_and_alliance_tests() {
         ),
         "alliance images refresh"
     );
+}
+
+/// The Side button steps past the sides its art has no picture of, which
+/// setup asks the host for once SKIRMISH.GUI is loaded.
+void side_art_tests() {
+    State state;
+    auto s = settings();
+    ui::Preferences p;
+    ui::UiState u;
+    u.side_count = 5;
+    TestHost h;
+    // WATCH (2) and a bare face (4) have no picture; side 3 has one.
+    h.art_left_out = (1U << 2) | (1U << 4);
+    s.slots[0].side = 4;
+    ui::setup(state, s, p, u, h);
+    check(u.art_hidden_sides == h.art_left_out, "setup takes the sides without art");
+    check(s.slots[0].side == 0, "a saved side without art opens on the next side offered");
+    const game_entry::Event event{{9}, 0};
+    h.selection = "Side0";
+    for (const int32_t side : {1, 3, 0}) {
+        ui::handle_event(state, s, p, u, event, h);
+        check(
+            s.slots[0].side == side,
+            ("the side button steps to side " + std::to_string(side)).c_str()
+        );
+    }
 }
 
 /// A computer slot's Side button offers only the sides computer players may take.
@@ -716,6 +760,7 @@ int main() {
         player_count_code_tests();
         side_and_alliance_tests();
         computer_side_tests();
+        side_art_tests();
         std::cout << "skirmish UI passed\n";
         return 0;
     } catch (const std::exception& e) {

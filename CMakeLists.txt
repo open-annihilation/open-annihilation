@@ -6448,6 +6448,17 @@ endforeach()
           --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
         set_tests_properties(native-side-panels PROPERTIES
           TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
+        # The skirmish Side button over five sides and no profile: with the
+        # installation's art, whose frames past CORE are WATCH and bare faces,
+        # it offers ARM and CORE alone; with art that pictures SIDE3, it
+        # offers that side too.
+        add_test(NAME native-side-art COMMAND ${Python3_EXECUTABLE}
+          "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_native_side_art.py"
+          --native $<TARGET_FILE:oa-game> --oa-tool $<TARGET_FILE:oa-tool>
+          --game-dir "${OA_GAME_DIR}"
+          --scratch-root "${CMAKE_CURRENT_BINARY_DIR}/native-checks")
+        set_tests_properties(native-side-art PROPERTIES
+          TIMEOUT ${OA_NATIVE_CHECK_TIMEOUT})
         # Weapon ids past 255 and seven sides, made from the installed game
         # into the build tree so a later check can read real game data.
         # Nothing of the folders is committed. A second run writes the same

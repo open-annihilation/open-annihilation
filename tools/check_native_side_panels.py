@@ -15,6 +15,9 @@ though they had no width. A scratch mod folder over the installation holds:
 - SIDECFNT.FNT, a copy of the installation's HATT14.FNT;
 - SIDE2, SIDE3 and SIDE4, SIDE0's section (ARM) under other names: SIDE2 with
   font=SIDECFNT, SIDE3 without a font key and SIDE4 with font=COMIX.
+- a profile naming five sides, so that the skirmish offers SIDE2 to SIDE4,
+  of which the installation's skirmish art has no picture (WATCH and two
+  bare faces).
 
 Over it, the local player plays a headless skirmish on each of the five
 sides, against side 1 (side 0 when it plays side 1 itself), and the
@@ -62,6 +65,18 @@ ENGLISH_TAG = "en"
 # The palette entry SIDEBINT's PANELTOP is drawn in: pure magenta, which
 # neither side's own panels use.
 PANEL_COLOUR = 253
+# The first mod folder's profile: five side names, so that the skirmish
+# offers SIDE2 to SIDE4, which have no picture in the installation's
+# skirmish art; those are named as the second is by default.
+PROFILE = ("oamod: 1\n"
+           "id: side-panels\n"
+           "name: Side panels\n"
+           "version: \"1\"\n"
+           "requires: {base: ta-3.1c, catalogue: 1}\n"
+           "author: {name: Open Annihilation}\n"
+           "packaging: {revision: 1, date: 2026-12-25, packager: Open Annihilation}\n"
+           "identity:\n"
+           "  side-names: [Arm, Core, Core, Core, Core]\n")
 # The heads of the sections SIDE0's keys and sections follow.
 COPIED_SIDES = (f"[SIDE2]\n{{\nname=THIRD;\nfont={FONT};\n",
                 "[SIDE3]\n{\nname=FOURTH;\n",
@@ -218,6 +233,7 @@ def make_mods(oa_tool, game_dir, mod_dir, missing_dir, language_dir, unnamed_dir
     sidedata = name_panels(sidedata, PANEL_GAF).rstrip() + "\n" + "".join(
         head + body + "\n" for head in COPIED_SIDES)
     (mod_dir / "gamedata" / "SIDEDATA.TDF").write_text(sidedata, encoding="latin-1", newline="")
+    (mod_dir / "oamod.yaml").write_text(PROFILE, encoding="utf-8", newline="")
     palette = extract(oa_tool, game_dir, archives, "palettes/palette.pal", scratch / "palette.pal")
     return [tuple(palette[index * 4:index * 4 + 3]) for index in range(256)]
 

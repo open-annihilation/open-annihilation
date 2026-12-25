@@ -14,7 +14,9 @@ commanders under those names, without the Commander and ShowPlayerName keys
 or the commander category, each with its build pages and SIDEDATA build
 list. Each side's bars take colours of their own. A third side, SIDE2, is
 ARM's section under another name, with CORE's panels (intgaf=CORINT) and
-bar colours of its own. Over it:
+bar colours of its own. The installation's skirmish art has no picture of
+SIDE2 (its frame is WATCH), so the folder's profile names three sides, and
+the skirmish offers SIDE2. Over it:
 
 - A headless skirmish of the local player on each of the three sides draws
   its side's panels: the top and bottom bars match the installation's own
@@ -72,6 +74,18 @@ SIDES = (
 )
 # The head of SIDE2's section; SIDE0's keys and sections follow it.
 THIRD_SIDE = "[SIDE2]\n{\nname=THIRD;\nintgaf=CORINT;\n"
+# The mod folder's profile: three side names, so that the skirmish offers
+# SIDE2, which has no picture in the installation's skirmish art; the third
+# is named as the second is by default.
+PROFILE = ("oamod: 1\n"
+           "id: side-commanders\n"
+           "name: Side commanders\n"
+           "version: \"1\"\n"
+           "requires: {base: ta-3.1c, catalogue: 1}\n"
+           "author: {name: Open Annihilation}\n"
+           "packaging: {revision: 1, date: 2026-12-25, packager: Open Annihilation}\n"
+           "identity:\n"
+           "  side-names: [Arm, Core, Core]\n")
 # The resource bars, as the installation's SIDEDATA places them: x1, y1, x2, y2.
 BARS = {"energy": (471, 12, 598, 14), "metal": (218, 12, 345, 14)}
 # The HUD's top and bottom bars, right of the side column: x1, y1, x2, y2.
@@ -222,6 +236,7 @@ def make_mod(oa_tool, game_dir, mod_dir, scratch):
         text = set_key(text, "metalcolor", side["metal"])
         sidedata = sidedata[:start] + text + sidedata[end:]
     (mod_dir / "gamedata" / "SIDEDATA.TDF").write_text(sidedata, encoding="latin-1", newline="")
+    (mod_dir / "oamod.yaml").write_text(PROFILE, encoding="utf-8", newline="")
     palette = extract(oa_tool, game_dir, archives, "palettes/palette.pal", scratch / "palette.pal")
     return [tuple(palette[index * 4:index * 4 + 3]) for index in range(256)]
 
