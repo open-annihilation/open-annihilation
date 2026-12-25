@@ -404,12 +404,13 @@ void Runtime::capture_input() {
 }
 
 void Runtime::play_ui_sound(std::string_view name, uint32_t) {
-    if (heard_ui_sounds_ != nullptr)
+    const auto selection =
+        oa::audio::game_audio::select(audio_registry_, name, false, sound_playback_state());
+    if (heard_ui_sounds_ != nullptr &&
+        selection.status != oa::audio::game_audio::SelectionStatus::sound_mode_disabled)
         heard_ui_sounds_->emplace_back(name);
     if (options_.mute)
         return;
-    const auto selection =
-        oa::audio::game_audio::select(audio_registry_, name, false, sound_playback_state());
     std::string error;
     if (selection.status == oa::audio::game_audio::SelectionStatus::selected &&
         !sound_found_missing(selection.sound->resource) && !audio_player_.play(selection, error))

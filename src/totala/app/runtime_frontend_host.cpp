@@ -222,6 +222,14 @@ void Runtime::set_cursor(frontend::State&, int32_t index) {
 }
 
 void Runtime::shut_down(frontend::State&) {
+    // The press on EXIT is heard as the game closes, so its sound plays out
+    // before the player goes. The hum, which has no end, stops first.
+    constexpr uint64_t longest_ms = 1000;
+    constexpr uint32_t look_again_ms = 10;
+    audio_player_.stop_loop();
+    const uint64_t until = SDL_GetTicks() + longest_ms;
+    while (audio_player_.playing() && SDL_GetTicks() < until)
+        SDL_Delay(look_again_ms);
     quit_application(nullptr);
 }
 

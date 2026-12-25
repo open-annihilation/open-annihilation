@@ -328,6 +328,9 @@ void note_pack_help(Runtime& runtime) {
 
 void shutdown_game(void* context) {
     auto& runtime = *static_cast<Runtime*>(context);
+    // The press on the main menu's Exit is heard as the game closes.
+    if (runtime.sound && runtime.menu && runtime.menu->quit())
+        runtime.sound->play_out();
     // A battle still playing borrows its room's records, which the snapshot
     // below may draw. The room goes with the run then.
     if (!runtime.battle)

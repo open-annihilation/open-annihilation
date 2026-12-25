@@ -1501,19 +1501,12 @@ bool Runtime::answer_menu_keys(const SDL_KeyboardEvent& key) {
             // keys), and a held key's repeats do nothing more.
             if (!match_finished_ && match_paused_ && cancel->phase == bindings::Phase::pressed)
                 escape_match_menu();
-        } else if (
-            screen_ == Screen::options || screen_ == Screen::sound || screen_ == Screen::visuals ||
-            screen_ == Screen::speeds || screen_ == Screen::music
-        ) {
-            leave_options_screen();
         } else if (screen_ == Screen::load_game)
             // As CANCEL does: a dialog opened over a paused match returns to it.
             leave_load_dialog();
-        else if (screen_ == Screen::new_campaign || screen_ == Screen::any_mission)
-            load(Screen::single_player);
-        // The skirmish setup names Previous Menu, which goes back to Single
-        // Player.
-        else if (screen_ != Screen::skirmish || !press_panel_escape_default())
+        // Every other screen presses its own way back, sound and all: Previous
+        // Menu, and OK on the Options and their pages.
+        else if (!press_panel_escape_default())
             load(Screen::main_menu);
         return true;
     }
@@ -1697,13 +1690,25 @@ bool Runtime::press_frontend_focus_action(bool accept) {
         open_more_maps_from_order();
         return true;
     }
-    // A panel with no focus reports its first stop. Return presses that
-    // stop, Single Player on the main menu. Space needs an actual focus.
+    // A panel with no focus reports its first stop, which Return presses.
+    // Space needs an actual focus, but for the main menu, which gives it its
+    // opening one as it gives Return.
     const auto focus = accept ? announced_frontend_focus() : frontend_focus();
     if (focus < 0)
-        return false;
+        return !accept && press_main_menu_opening_focus();
     const auto index = static_cast<std::size_t>(focus);
     const auto& gadget = resources_.layout.gadgets[index];
+    // Space on the list that stands for the screen's own button, a new
+    // campaign's Campaign, any mission's Missions or the map picker's names,
+    // presses that button, as a double press on a row does.
+    if (!accept && gadget.common.active != 0 &&
+        gadget.common.type == oa::ui::gui_layout::GadgetType::list_box) {
+        const std::string_view stands = screen_ == Screen::new_campaign    ? "Campaign"
+                                        : screen_ == Screen::any_mission   ? "Missions"
+                                        : screen_ == Screen::map_selection ? "MAPNAMES"
+                                                                           : "";
+        return tdf_names_equal(gadget.common.name, stands) && press_screen_enter_button();
+    }
     const auto* button = std::get_if<oa::ui::gui_layout::ButtonFields>(&gadget.fields);
     if (gadget.common.active == 0 || button == nullptr || button->grayed_out)
         return false;
@@ -1772,9 +1777,15 @@ bool Runtime::press_screen_enter_button() {
         return press_panel_default(name);
     // The main menu gives Enter to its opening focus. A pointer move ends
     // a Tab choice even though the gadget stays focused for the next Tab.
+    return press_main_menu_opening_focus();
+}
+
+bool Runtime::press_main_menu_opening_focus() {
+    const auto& gadgets = resources_.layout.gadgets;
+    if (screen_ != Screen::main_menu || gadgets.empty())
+        return false;
     const auto* panel = std::get_if<oa::ui::gui_layout::PanelFields>(&gadgets.front().fields);
-    return screen_ == Screen::main_menu && panel != nullptr &&
-           press_panel_default(panel->default_focus);
+    return panel != nullptr && press_panel_default(panel->default_focus);
 }
 
 bool Runtime::press_panel_escape_default() {
@@ -1845,15 +1856,7 @@ bool Runtime::play_alternate_sound(std::string_view sound) {
 }
 
 void Runtime::play_menu_sound(menu::Sound sound) {
-    if (options_.mute)
-        return;
-    const auto selection = oa::audio::game_audio::select(
-        audio_registry_, menu::resource_name(sound), false, sound_playback_state()
-    );
-    std::string error;
-    if (selection.status == oa::audio::game_audio::SelectionStatus::selected &&
-        !sound_found_missing(selection.sound->resource) && !audio_player_.play(selection, error))
-        report_unplayed_sound(selection.sound->resource, error);
+    play_ui_sound(menu::resource_name(sound), 0);
 }
 
 void Runtime::take_movie_event(void* context, const SDL_Event& event) {

@@ -782,7 +782,6 @@ void new_game_open(Lobby& lobby, ConnectState& state, Panel& panel) noexcept {
         entry->value = static_cast<int16_t>(kNameEntryBytes);
     if (auto* entry = panel_control(panel, "PASSWORD"))
         entry->value = static_cast<int16_t>(kShortEntryBytes);
-    panel.focus = panel_find(panel, "GAMENAME");
     // A launched game goes on to host without waiting for OK.
     if (lobby_launch_active(lobby)) {
         state.host_at_once = true;

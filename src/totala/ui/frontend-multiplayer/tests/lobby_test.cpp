@@ -7411,6 +7411,10 @@ void test_launch_screens(const oa::AssetStore& assets) {
     active_launch = false;
     mp::new_game_open(lobby, state, newmulti);
     expect(!state.host_at_once, "without a launch NEWMULTI waits for OK");
+    expect(
+        newmulti.focus == mp::panel_find(newmulti, "OK"),
+        "NEWMULTI opens with the light on OK and no name taking the keyboard"
+    );
     reset_launch();
 }
 

@@ -727,6 +727,10 @@ void Runtime::enter_new_game_panel(bool any_mission) {
     campaign_first_visible_ = 0;
     campaign_mission_first_visible_ = 0;
     auto host = single_player_host();
+    // The Campaign list plays its sound as it fills.
+    host.play_sound = [](void* context, const char* name) {
+        static_cast<Runtime*>(context)->play_ui_sound(name, 0);
+    };
     host.load_background = [](void* context, const char* name) {
         // A bitmap that cannot be read throws; whether the backdrop changed
         // is not needed.

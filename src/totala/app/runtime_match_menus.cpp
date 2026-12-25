@@ -10,6 +10,7 @@
 #include "oa/sim/speed.hpp"
 #include "oa/ui/frontend/end_mission.hpp"
 #include "oa/ui/frontend/ingame_menu.hpp"
+#include "oa/ui/frontend/main_menu.hpp"
 #include "oa/ui/frontend/options.hpp"
 #include "oa/ui/frontend/savegame_dialogs.hpp"
 #include "oa/formats/fnt.hpp"
@@ -4747,6 +4748,16 @@ void Runtime::bind_options_context() {
     context.host.play_wave = [](void* host, const char* path) {
         static_cast<Runtime*>(host)->play_wave_file(path);
     };
+    // Sound Mode at Off silences what plays, the menu's hum with it, and Mono
+    // starts the hum again.
+    context.host.stop_sound = [](void* host) {
+        auto& runtime = *static_cast<Runtime*>(host);
+        runtime.audio_player_.stop_all();
+        runtime.menu_music_playing_ = false;
+    };
+    context.host.play_voice_test = [](void* host) {
+        static_cast<Runtime*>(host)->play_menu_voice(ui::kMainMenuMusic);
+    };
     context.host.save_options = [](void* host) {
         auto& runtime = *static_cast<Runtime*>(host);
         // RESTORE sets the Screen size setting back to its default, and a
@@ -5253,6 +5264,7 @@ void Runtime::activate_campaign_gadget() {
     // lists alone after a button.
     campaign_setup_focus_ = name;
     if (name == "PrevMenu" || name == "PREVMENU") {
+        play_ui_sound("Previous", 0);
         load(Screen::single_player);
         return;
     }
@@ -5266,6 +5278,7 @@ void Runtime::activate_campaign_gadget() {
         return;
     }
     if (name == "Difficulty") {
+        play_ui_sound("SmlButton", 0);
         preferences_.difficulty = (preferences_.difficulty + 1U) % 3U;
         write_number(init::general_section, "Difficulty", preferences_.difficulty);
         flush_preferences();

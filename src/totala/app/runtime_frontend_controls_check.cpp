@@ -675,14 +675,116 @@ void Runtime::check_frontend_controls() {
         require(on_main_menu(), "INTRO's quick key left the main menu");
         require(told == offers_movies(), "INTRO's quick key did not press INTRO");
     }
+    // Check the waves the installed game assigns to each press, in order.
     {
+        std::vector<std::string> heard;
+        heard_ui_sounds_ = &heard;
+
+        struct StopListening {
+            Runtime& runtime;
+
+            ~StopListening() { runtime.heard_ui_sounds_ = nullptr; }
+        } stop_listening{*this};
+
+        const auto expect_heard = [&](const std::string& wanted, const std::string& what) {
+            std::string waves;
+            for (const auto& name : heard)
+                waves += (waves.empty() ? "" : " ") + screen_sound_resource(name);
+            std::cout << "frontend controls check: " << what << " sounds '" << waves << "'\n";
+            expect(waves == wanted, what + " sounds '" + waves + "', expected '" + wanted + "'");
+            heard.clear();
+        };
+
+        // EXIT is pressed with its sound on: the run ends once the sound has
+        // played out, not over it.
+        constexpr uint64_t shortest_ms = 200;
         const auto menu_state = state_;
+        const bool muted = std::exchange(options_.mute, false);
+        const auto pressed_at = SDL_GetTicks();
         type_key(exit_key);
+        const auto lasted = SDL_GetTicks() - pressed_at;
+        const bool cut_off = audio_player_.playing();
+        options_.mute = muted;
         const bool exited = exit_requested_;
+        audio_player_.stop_all();
+        expect_heard("sounds/button2.wav", "EXIT");
         resume_after_exit(menu_state);
+        heard.clear();
+        std::cout << "frontend controls check: EXIT's sound held the run for " << lasted << " ms\n";
         require(exited, "EXIT's quick key did not end the run");
+        expect(!cut_off && lasted >= shortest_ms, "the run ended over EXIT's sound");
         require(on_main_menu(), "EXIT's quick key did not leave the main menu");
+
+        const auto single = menu::resource_name(menu::Button::single_player);
+        const auto options = entry::resource_name(entry::Button::options);
+        const auto campaign = entry::resource_name(entry::Button::new_campaign);
+        click(single);
+        expect_heard("sounds/butmain1.wav", "SINGLE");
+        type_key(SDLK_ESCAPE);
+        require(on_main_menu(), "Escape did not leave SINGLE.GUI");
+        expect_heard("sounds/button1.wav", "Escape on SINGLE.GUI");
+        click(single);
+        heard.clear();
+        click(campaign);
+        require(screen_ == Screen::any_mission, "NewCamp did not open the mission list");
+        expect_heard("sounds/butmain1.wav sounds/butmain4.wav", "New Campaign");
+        for (std::size_t press = 0; press < kDifficultyCaptions.size(); ++press) {
+            click("Difficulty");
+            expect_heard("sounds/butmain4.wav", "NEWGAME.GUI's Difficulty");
+        }
+        click("Start");
+        require(screen_ == Screen::briefing, "Start did not open the briefing");
+        heard.clear();
+        type_key(SDLK_ESCAPE);
+        require(screen_ == Screen::any_mission, "Escape did not return to the mission list");
+        expect_heard("sounds/button1.wav sounds/butmain4.wav", "Escape on the briefing");
+        click("PrevMenu");
+        require(screen_ == Screen::single_player, "PrevMenu did not leave NEWGAME.GUI");
+        expect_heard("sounds/button1.wav", "NEWGAME.GUI's PrevMenu");
+        for (const SDL_Keycode code :
+             {quick_key(entry::resource_name(entry::Button::previous_menu)), SDLK_ESCAPE}) {
+            click(campaign);
+            heard.clear();
+            type_key(code);
+            require(screen_ == Screen::single_player, "a key did not leave NEWGAME.GUI");
+            expect_heard("sounds/button1.wav", "a key back from NEWGAME.GUI");
+        }
+        for (const std::string_view page : {"", "SOUND", "MUSIC", "SPEEDS", "VISUALS"}) {
+            click(options);
+            if (!page.empty())
+                click(page);
+            heard.clear();
+            type_key(SDLK_ESCAPE);
+            require(screen_ == Screen::single_player, "Escape did not leave the options");
+            expect_heard("sounds/butoptn.wav", "Escape on Options " + std::string(page));
+        }
+        // Sound Mode, round its stages to where it stood.
+        click(options);
+        click("SOUND");
+        heard.clear();
+        const auto sound_on = [&] {
+            return (preferences_.sound_flags & init::preference_flags::sound_mode) != 0;
+        };
+        bool turned_off = false;
+        const auto first = caption("MODE");
+        do {
+            click("MODE");
+            if (sound_on())
+                expect_heard("sounds/butoptn.wav", "Sound Mode at " + caption("MODE"));
+            else {
+                turned_off = true;
+                expect_heard({}, "Sound Mode at Off");
+                click("SPEEDS");
+                click("SOUND");
+                expect_heard({}, "a press while Sound Mode is Off");
+            }
+        } while (caption("MODE") != first);
+        expect(turned_off, "Sound Mode has no Off");
+        click("CANCEL");
+        type_key(SDLK_ESCAPE);
+        require(on_main_menu(), "Escape did not come back to the main menu");
     }
+
     // The pixels a gadget's quick key marks under its words: the frame as shown
     // against the same frame drawn with no key.
     const auto marked_pixels = [&](const oa::ui::gui_layout::CommonFields& place,

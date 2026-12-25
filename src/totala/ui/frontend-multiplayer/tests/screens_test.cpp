@@ -1272,6 +1272,7 @@ constexpr uint32_t kKeyLeft = 0x40000050;
 constexpr uint32_t kKeyDown = 0x40000051;
 constexpr uint32_t kKeyUp = 0x40000052;
 constexpr uint32_t kKeyReturn = 0x0d;
+constexpr uint32_t kKeySpace = 0x20;
 constexpr uint16_t kKeyShift = 0x0001;
 constexpr uint32_t kKeyEscape = 0x1b;
 constexpr uint32_t kKeyHome = 0x4000004A;
@@ -4106,7 +4107,8 @@ void check_player_row_focus(Driver& d) {
             mp::slot_for_player_id(lobby, kirby_id) == kirby && rejects_sent() == rejects_before,
         "a click on the row still asks before rejecting, and sends no reject"
     );
-    expect(d.click("CHOICE2"), "the question is declined");
+    expect(tab_until_name(d, "CHOICE2"), "Tab reaches No");
+    d.key(kKeySpace);
     expect(
         mp::multiplayer_modal_kind() == mp::ModalKind::none &&
             mp::slot_player(lobby, kirby).player_id == kirby_id &&
@@ -4542,6 +4544,15 @@ void check_connection_keys(Driver& d) {
     // Row 1 is TCP/IP. Up and Down put the selection back where the list opened.
     if (auto* chosen = mp::panel_control(mp::multiplayer_panel(), "DPLAY"))
         chosen->list_selection = 1;
+    d.host.sounds.clear();
+    d.key(kKeySpace);
+    expect(
+        d.host.requested == mp::kScreenTcp && d.played("BigButton"),
+        "Space on Select presses it, sound and all"
+    );
+    d.go(mp::kScreenProviders);
+    if (auto* chosen = mp::panel_control(mp::multiplayer_panel(), "DPLAY"))
+        chosen->list_selection = 1;
     d.key(kKeyReturn);
     if (!d.follow(mp::kScreenTcp, "Return on Select opens the address"))
         return;
@@ -4620,14 +4631,60 @@ void check_connection_keys(Driver& d) {
         );
     }
     expect(tab_until_name(d, "STARTNEW"), "Tab reaches Start a new game");
+    d.host.requested.reset();
+    d.host.sounds.clear();
+    d.key(kKeySpace);
+    expect(
+        d.host.requested == mp::kScreenNewGame && d.played("BigButton"),
+        "Space on Start a new game presses it"
+    );
+    d.go(mp::kScreenGameList);
+    expect(tab_until_name(d, "STARTNEW"), "Tab reaches Start a new game again");
     d.key(kKeyReturn);
     if (!d.follow(mp::kScreenNewGame, "Return on Start a new game opens it"))
         return;
 
-    expect(focused_name() == "GAMENAME", "the new game's name keeps the focus");
+    // No name has the keyboard as the screen opens: the light is on Next,
+    // which N, Return and Space press, and P goes back.
+    expect(focused_name() == "OK", "the new game opens with the light on Next");
     d.key(kKeyUp);
     d.key(kKeyDown);
-    expect(focused_name() == "GAMENAME", "Up and Down leave the new game's name");
+    expect(focused_name() == "OK", "Up and Down leave the light on Next");
+    for (const uint32_t code : {static_cast<uint32_t>('n'), kKeyReturn, kKeySpace}) {
+        auto& shown = mp::multiplayer_panel();
+        mp::panel_set_text(shown, "GAMENAME", "");
+        shown.focus = mp::panel_find(shown, "OK");
+        d.host.sounds.clear();
+        d.key(code);
+        expect(
+            d.played("BigButton") && focused_name() == "GAMENAME",
+            "N, Return and Space press Next, which asks for the missing name"
+        );
+        d.text(code == kKeyReturn ? "" : code == kKeySpace ? " " : "n");
+        expect(
+            mp::panel_text(shown, "GAMENAME").empty(), "the key that pressed Next types nothing"
+        );
+        oa::ui::frontend_dialogs::reset_dialogs();
+    }
+    for (const uint32_t code : {static_cast<uint32_t>('p'), kKeyEscape}) {
+        d.go(mp::kScreenNewGame);
+        d.host.requested.reset();
+        d.host.sounds.clear();
+        d.key(code);
+        expect(
+            d.host.requested == mp::kScreenGameList && d.played("Previous"),
+            "P and Escape go back with Previous's sound"
+        );
+    }
+    // Escape goes back from a name too, once a letter was typed there.
+    d.go(mp::kScreenNewGame);
+    expect(tab_until_name(d, "GAMENAME"), "Tab reaches the game's name");
+    d.key('x');
+    d.text("x");
+    d.host.requested.reset();
+    d.key(kKeyEscape);
+    expect(d.host.requested == mp::kScreenGameList, "Escape goes back from a typed name");
+    d.go(mp::kScreenNewGame);
     const auto new_stops = tab_cycle(d);
     const std::vector<std::string> new_order = {"GAMENAME", "NICKNAME", "PASSWORD", "OK", "CANCEL"};
     if (!cyclic_order(new_stops, new_order))
@@ -4727,7 +4784,7 @@ void check_rebound_keys(Driver& d) {
     if (!d.click("STARTNEW") ||
         !d.follow(mp::kScreenNewGame, "the new game opens for a rebound key"))
         return;
-    expect(focused_name() == "GAMENAME", "the new game's name is focused for a rebound key");
+    expect(tab_until_name(d, "GAMENAME"), "Tab reaches the new game's name for a rebound key");
     mp::panel_set_text(mp::multiplayer_panel(), "GAMENAME", "");
     bind_focus(d.host, static_cast<uint32_t>('a'), 0, "ui.menu-focus-next");
     d.key(static_cast<uint32_t>('a'));
@@ -5088,6 +5145,15 @@ void check_restriction_lists(Driver& d) {
     mp::UnitSyncRecord record{};
     (void)mp::unit_sync_lookup(lobby, last_hash, &record);
     expect(record.limit == 12, "the guests' record holds the limit of the row out of sight");
+
+    // Space on the lists loads the picked one too, with OK's sound.
+    expect(d.click("Load"), "Load List pressed for Space");
+    d.host.sounds.clear();
+    d.key(kKeySpace);
+    expect(
+        kind() == mp::ModalKind::restrict && d.played("Options"),
+        "Space loads the list and closes Load List"
+    );
 
     // Delete takes the picked list away and leaves the window open; Cancel
     // and an empty name close it and write nothing.

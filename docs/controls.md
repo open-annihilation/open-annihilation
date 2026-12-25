@@ -519,15 +519,19 @@ outline is where you left it. The main menu lights no outline this way.
 Before you press Tab, Enter presses the screen's default button. On the
 main menu it opens Single player. On New Campaign it opens the briefing,
 and on Skirmish it starts the battle. On a page of Options it closes that
-page and leaves Options open. Escape goes back one screen from Skirmish to
-Single player. On the main menu, and on the results of a battle or a
-mission, Escape does nothing.
+page and leaves Options open. Escape goes back one screen, with the sound
+of the button that does the same: Previous Menu, or OK on Options and its
+pages. On the main menu, and on the results of a battle or a mission,
+Escape does nothing.
 
 After Tab, Enter presses the focused button and hides the ring. If you stay
 on that screen, another Enter presses the same button. Moving the pointer
 gives Enter back to the screen. On a control without a button action, Enter
 uses the screen's default. Space presses the focused button without hiding
-the ring. The arrows move between controls by position. An underlined letter
+the ring, and before Tab the button that holds the lit outline: Single
+player on the main menu, Select on Select Connection, Next on Create New
+Game. On a list of campaigns, missions, maps or saved unit lists it does
+what Enter does there. The arrows move between controls by position. An underlined letter
 presses its button unless you're typing in a text box.
 [Accessibility](accessibility.md#the-focus-ring) says how the ring works
 on these screens and the others.

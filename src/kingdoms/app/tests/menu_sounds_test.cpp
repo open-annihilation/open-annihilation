@@ -42,6 +42,7 @@ using oa::formats::gui::Widget;
 constexpr std::string_view menu_button = "sounds\\menubutton.wav";
 constexpr std::string_view ok = "sounds\\ok.wav";
 constexpr std::string_view cancel = "sounds\\cancel.wav";
+constexpr std::string_view previous = "sounds\\previous.wav";
 constexpr std::string_view reset = "sounds\\reset.wav";
 constexpr std::string_view scroll_up = "sounds\\scrollup.wav";
 constexpr std::string_view scroll_down = "sounds\\scrolldown.wav";
@@ -189,6 +190,31 @@ void keys_in_the_options_box() {
     play.press("Options", menu_button);
     play.press_key(menu_keys::enter, silence);
     OA_CHECK(play.run.in_setup && !play.run.options_dialog);
+}
+
+/// Exit is heard as the game closes: its sound has played out before the device goes.
+void exit_on_the_main_menu() {
+    Heard play;
+    const auto sounding = [&] {
+        return std::ranges::any_of(play.run.sound->mixer.voices, [](const auto& voice) {
+            return voice.buffer != oa::audio::no_buffer && voice.repeating == 0;
+        });
+    };
+    int x = 0, y = 0;
+    OA_CHECK(
+        std::ranges::any_of(runtime_calls::shown_panels(play.run).panels, [&](const auto& panel) {
+            return play.find(panel, "Exit", x, y);
+        })
+    );
+    play.waves.requests.clear();
+    for (const auto kind :
+         {MenuEvent::Kind::move, MenuEvent::Kind::press, MenuEvent::Kind::release})
+        play.run.cinema.input.push_back({kind, x, y});
+    OA_CHECK(!play.hooks.receive_input(&play.run));
+    play.expect("Exit", previous);
+    OA_CHECK(sounding());
+    runtime_calls::shutdown_game(&play.run);
+    OA_CHECK(!sounding());
 }
 
 /// The room's message boxes are silent at Enter and Escape, and heard at their button.
@@ -482,6 +508,7 @@ int main() {
     std::setvbuf(stdout, nullptr, _IOLBF, BUFSIZ);
     (void)oa::test::require_kingdoms_game_directory("Kingdoms menu sounds");
     keys_in_the_options_box();
+    exit_on_the_main_menu();
     keys_in_the_room_messages();
     the_arrows_of_the_names();
     change_user_and_its_box();

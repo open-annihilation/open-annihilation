@@ -11,10 +11,10 @@ mouse from the main menu, and then one key is pressed on it as it opened:
 - the first Enter presses the menu's own button, such as Start on the
   skirmish setup, Select Map's list and New on the list of games;
 - Escape goes back to the menu before it;
+- Space presses the control with the lit edge, or on a list the button the list
+  stands for;
 - each letter 3.1c underlines there presses its button, and leads where the
-  button leads or changes the control named. While a name has the keyboard
-  the letters are typed, so Create New Game's are pressed after a press beside
-  its boxes;
+  button leads or changes the control named;
 - the other letters change nothing;
 - once Tab has shown the ring, Enter presses the control it is on, and again
   when it is pressed twice, and the pointer's next move gives Enter back to the
@@ -43,6 +43,7 @@ KEYS = {
     "Enter": (40, 13),
     "Escape": (41, 27),
     "Tab": (43, 9),
+    "Space": (44, 32),
     "Down": (81, 1073741905),
     "Up": (82, 1073741906),
     **{letter: (4 + index, ord(letter)) for index, letter in enumerate(string.ascii_lowercase)},
@@ -78,20 +79,21 @@ SCREENS = {
     "main menu": (
         [],
         # native-frontend-controls presses I (Intro) and E (Exit) in the game.
-        {"Enter": "single_player", "Escape": "main_menu", "s": "single_player", "m": "mp_providers",
+        {"Enter": "single_player", "Escape": "main_menu", "Space": "single_player",
+         "s": "single_player", "m": "mp_providers",
          "i": None, "e": None}),
     "Single Player": (
         SINGLE,
-        {"Enter": "any_mission", "Escape": "main_menu", "n": "any_mission",
-         "l": "load_game/msgbox", "s": "skirmish", "p": "main_menu", "o": "options"}),
+        {"Enter": "any_mission", "Escape": "main_menu", "Space": "any_mission",
+         "n": "any_mission", "l": "load_game/msgbox", "s": "skirmish", "p": "main_menu", "o": "options"}),
     "Load Game with no saves": (
         [*SINGLE, ("LoadGame", "load_game/msgbox")],
         {"Enter": "single_player", "Escape": "single_player", "o": "single_player"}),
     "New Campaign": (
         CAMPAIGN,
         # A and C choose a side (native-frontend-controls).
-        {"Enter": "briefing", "Escape": "single_player", "s": "briefing", "p": "single_player",
-         "a": "any_mission", "c": "=Campaign"}),
+        {"Enter": "briefing", "Escape": "single_player", "Space": "briefing", "s": "briefing",
+         "p": "single_player", "a": "any_mission", "c": "=Campaign"}),
     "a mission's briefing": (
         [*CAMPAIGN, ("Start", "briefing")],
         # N turns the narration on and off (native-briefing-narration).
@@ -106,7 +108,8 @@ SCREENS = {
          "n": "=Player2"}),
     "Select Map over Skirmish": (
         [*SKIRMISH, ("SelectMap", "map_selection/selmap")],
-        {"Enter": "skirmish", "Escape": "skirmish", "c": "skirmish", "s": "skirmish"}),
+        {"Enter": "skirmish", "Escape": "skirmish", "Space": "skirmish", "c": "skirmish",
+         "s": "skirmish"}),
     "Options": (
         OPTIONS,
         # R and U put settings back that nothing has changed.
@@ -136,8 +139,8 @@ SCREENS = {
     "Select Connection": (
         PROVIDERS,
         # 3.1c opens its first row, a serial cable. The one row here is TCP/IP.
-        {"Enter": "mp_tcp/tcp", "Escape": "main_menu", "s": "mp_tcp/tcp", "p": "main_menu",
-         "o": "options"}),
+        {"Enter": "mp_tcp/tcp", "Escape": "main_menu", "Space": "mp_tcp/tcp", "s": "mp_tcp/tcp",
+         "p": "main_menu", "o": "options"}),
     "TCP/IP address": (
         GAME_LIST[:-1],
         {"Enter": "mp_game_list", "Escape": "mp_providers"}),
@@ -147,6 +150,11 @@ SCREENS = {
         {"Enter": "mp_new_game", "Escape": "mp_providers", "n": "mp_new_game",
          "p": "mp_providers", "u": "mp_game_list"}),
     "Create New Game": (
+        # As it opens, with the light on Next and no name yet, which a box asks for.
+        GAME_LIST + [("STARTNEW", "mp_new_game")],
+        {"Enter": "mp_new_game/msgbox", "Escape": "mp_game_list", "Space": "mp_new_game/msgbox",
+         "n": "mp_new_game/msgbox", "p": "mp_game_list"}),
+    "Create New Game, named": (
         NEW_GAME,
         # Pressed with the keyboard in no box, as each key's sender here arranges.
         {"Enter": "mp_battleroom", "Escape": "mp_game_list", "n": "mp_battleroom",

@@ -98,6 +98,7 @@ constexpr uint16_t kDefaultMaxUnits = oa::data::limits::UnitsPerPlayer{}.default
 constexpr uint32_t kSdlKeyReturn = 0x0d;
 constexpr uint32_t kSdlKeyEscape = 0x1b;
 constexpr uint32_t kSdlKeyBackspace = 0x08;
+constexpr uint32_t kSdlKeySpace = 0x20;
 constexpr uint32_t kSdlKeyF6 = 0x4000003F;
 /// The bit a platform key uses when it names a place rather than a character.
 constexpr uint32_t kPositionKeyBit = 1u << 30;
@@ -4458,6 +4459,21 @@ bool apply_slider_key(ScreenContext* ctx, Resources& res, Travel travel) {
     return true;
 }
 
+/// Returns the control Return or Space on a control presses.
+///
+/// SELMAP's list previews a map, so a key on it confirms the preview, both on
+/// opening and after Tab returns to the list.
+///
+/// @param panel the front panel
+/// @param target the control the key is on, or kNoControl
+/// @return LOAD for that list, else the control itself
+int32_t confirmed_control(const Panel& panel, int32_t target) noexcept {
+    if (ui().modal_kind == ModalKind::selmap && target != kNoControl &&
+        target == panel_find(panel, "MAPNAMES"))
+        return panel_find(panel, "LOAD");
+    return target;
+}
+
 /// The card trigger Return and the pad's A use while a remote row is focused.
 /// The presence card screen binds its own; null opens no card.
 PresenceCardTrigger* row_key_trigger = nullptr;
@@ -4615,11 +4631,7 @@ int screen_event(ScreenContext* ctx, void*) {
                 if (!name.empty())
                     target = panel_find(panel, name);
             }
-            // The list previews a map. Enter on it confirms the preview
-            // both on opening and after Tab returns to the list.
-            if (state.modal_kind == ModalKind::selmap && target != kNoControl &&
-                target == panel_find(panel, "MAPNAMES"))
-                target = panel_find(panel, "LOAD");
+            target = confirmed_control(panel, target);
             if (target <= 0 || target >= panel.count)
                 return finish_key();
             // A focused remote row takes Return and the pad's A as the
@@ -4651,6 +4663,19 @@ int screen_event(ScreenContext* ctx, void*) {
         // the place keys are not letters, so they still move.
         if (typing)
             return finish_key();
+        // Space presses the button or list with the lit edge, as in 3.1c, and
+        // is not typed into a box the press opens. The battle room's chat
+        // line has it there.
+        if (input->key == kSdlKeySpace && travel == Travel::none && focus_valid &&
+            !battle_room_keys()) {
+            const auto type = panel.controls[static_cast<std::size_t>(panel.focus)].type;
+            state.answered_key = static_cast<int>(kSdlKeySpace);
+            if ((type == ControlType::button || type == ControlType::list_box ||
+                 type == ControlType::hot_surface) &&
+                panel_press(panel, confirmed_control(panel, panel.focus)))
+                dispatch(ctx);
+            return finish_key();
+        }
         // A letter that moves the focus types nothing, not even into the
         // field it lands on: the character its press sends goes nowhere.
         if (character && travel != Travel::none && input->key < 0x80)

@@ -15,7 +15,12 @@ at the system's pace.
 Before Tab, Return opens New on Select Game, confirms the highlighted map
 on Select Map, closes View Map and answers Yes to Reject Join. Escape leaves
 View Map and Reject Join on screen. After Tab, Return presses the focused
-control. On Select Game, J joins the selected game and W watches it when
+control. Space presses the control with the lit edge, before Tab and after
+it, everywhere but the battle room, whose chat line it types into. On Select
+Map and Load List it takes the picked row. Create New Game opens with the
+light on Next and none of its names taking the keyboard, so N and Return
+press Next and P goes back until you click a name or Tab to it. On Select
+Game, J joins the selected game and W watches it when
 the host allows it. Click outside a name box to use the buttons' letters.
 In the silent player's window, Tab then R presses Reject Now.
 

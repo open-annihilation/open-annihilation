@@ -71,14 +71,7 @@ void Runtime::play_point_sound(const char* name, const PointSound& sound) {
 void Runtime::play_wave_file(std::string_view path) {
     if (options_.mute)
         return;
-    const oa::audio::game_audio::PlaybackState state{
-        preferences_.fx_volume != 0,
-        static_cast<uint8_t>(preferences_.sound_flags & init::preference_flags::sound_mode),
-        options_.launch.playback_suppressed != 0,
-        options_.launch.system_sound != 0,
-        oa::audio::game_audio::PlaybackRoute::primary
-    };
-    if (oa::audio::game_audio::wave_file_route(path, state) ==
+    if (oa::audio::game_audio::wave_file_route(path, sound_playback_state()) ==
         oa::audio::game_audio::WaveRoute::none)
         return;
     std::string resource(path);

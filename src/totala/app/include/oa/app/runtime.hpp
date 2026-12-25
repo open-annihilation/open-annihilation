@@ -17852,6 +17852,11 @@ class Runtime final : public menu::Host,
     /// @return true when Return did something
     bool press_screen_enter_button();
 
+    /// Presses the button the main menu opens on, Single Player, for Return and Space.
+    ///
+    /// @return true when the main menu shows and its button was pressed
+    bool press_main_menu_opening_focus();
+
     /// Presses the panel's escape default, when it names an active gadget.
     ///
     /// @return true when a gadget was pressed
@@ -23889,14 +23894,15 @@ class Runtime final : public menu::Host,
 
     /// Returns the playback state named sounds are selected with.
     ///
-    /// "-s" suppresses every named sound; "-w" also sets the system-sound flag,
+    /// Sound Mode at Off plays none, from the press that sets it on. "-s"
+    /// suppresses every named sound; "-w" also sets the system-sound flag,
     /// which the selection accepts before it looks at the suppression.
     ///
     /// @return the state
     [[nodiscard]] oa::audio::game_audio::PlaybackState sound_playback_state() const noexcept {
         oa::audio::game_audio::PlaybackState state{
-            true,
-            1,
+            preferences_.fx_volume != 0,
+            static_cast<uint8_t>(preferences_.sound_flags & init::preference_flags::sound_mode),
             false,
             options_.launch.system_sound != 0,
             oa::audio::game_audio::PlaybackRoute::primary
@@ -23912,16 +23918,7 @@ class Runtime final : public menu::Host,
     /// @param sound sound to play
     template <typename Sound>
     void play_named_sound(Sound sound) {
-        if (options_.mute)
-            return;
-        const auto selection = oa::audio::game_audio::select(
-            audio_registry_, entry::resource_name(sound), false, sound_playback_state()
-        );
-        std::string error;
-        if (selection.status == oa::audio::game_audio::SelectionStatus::selected &&
-            !sound_found_missing(selection.sound->resource) &&
-            !audio_player_.play(selection, error))
-            report_unplayed_sound(selection.sound->resource, error);
+        play_ui_sound(entry::resource_name(sound), 0);
     }
 
     /// Starts the main menu's music: the CD music's menu mode and the menu
@@ -24222,7 +24219,7 @@ class Runtime final : public menu::Host,
     /// @param step end-game step to enter
     void set_endgame_state(frontend::State& state, int32_t step) override;
 
-    /// Shuts the application down.
+    /// Shuts the application down once the press on EXIT has been heard.
     ///
     /// @param state dispatcher state
     void shut_down(frontend::State& state) override;
@@ -24774,7 +24771,8 @@ class Runtime final : public menu::Host,
 
     /// Plays an interface sound by its ALLSOUND name unless muted.
     ///
-    /// A check that listens (heard_ui_sounds_) hears the name, muted or not.
+    /// A check that listens (heard_ui_sounds_) hears the name, muted or not,
+    /// but for one Sound Mode at Off keeps silent.
     ///
     /// @param name ALLSOUND name
     /// @param argument second argument, always 0
@@ -28269,7 +28267,7 @@ class Runtime final : public menu::Host,
     MatchCommand match_command_ = MatchCommand::none;
     // Names play_match_interface_sound was given while a check listens.
     std::vector<std::string>* heard_interface_sounds_ = nullptr;
-    // Names play_ui_sound was given while a check listens.
+    // Names play_ui_sound was given while a check listens, with Sound Mode on.
     std::vector<std::string>* heard_ui_sounds_ = nullptr;
     // Shift and Space held by a check for control_key_down: SDL's dummy
     // devices hold no key.

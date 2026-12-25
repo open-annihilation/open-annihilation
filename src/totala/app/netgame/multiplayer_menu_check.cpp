@@ -303,6 +303,11 @@ void check_multiplayer_screens(const CheckHost& host, const Options& options) {
     click_control(host, "STARTNEW", kButtonY);
     on_screen(mp::kScreenNewGame, "New on the game list did not open NEWMULTI");
     move_pointer("new-game", {80, 420});
+    const auto& opened = mp::multiplayer_panel();
+    require(
+        opened.focus == mp::panel_find(opened, "OK"), "NEWMULTI does not open with the light on OK"
+    );
+    click_control(host, "GAMENAME", kButtonY);
     type_into("NEWMULTI", "GAMENAME", kGameName);
     snapshot("new-game-typed");
     click_control(host, "CANCEL", kButtonY);
