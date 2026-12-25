@@ -3672,7 +3672,11 @@ std::vector<uint32_t> unit_keys(uint32_t count) {
 struct TwoRoomSync {
     bool complete{};   ///< the host's sync completed
     uint16_t differ{}; ///< the units the host found not alike on both machines
+    bool marker{};     ///< the game has the recorder's marker unit
 };
+
+/// The unit a recorder reports with a new checksum in every game.
+constexpr uint32_t recorder_marker_unit = 0x92549357;
 
 /// A host and a guest battle room, each with its own unit table, played
 /// frame by frame. Each machine's records reach the other on the next frame.
@@ -3726,6 +3730,8 @@ sync_two_rooms(const std::vector<uint32_t>& host_keys, const std::vector<uint32_
         result.complete = mp::unit_sync_complete(host);
     }
     result.differ = mp::unit_sync_differences(host).total;
+    mp::UnitSyncRecord record{};
+    result.marker = mp::unit_sync_lookup(host, recorder_marker_unit, &record);
     return result;
 }
 
@@ -3751,6 +3757,12 @@ void test_unit_sync_finishes() {
     fewer.pop_back();
     const TwoRoomSync missing = sync_two_rooms(unit_keys(300), fewer);
     expect(missing.complete && missing.differ == 1, "a unit missing on the guest differs");
+    // The recorder's marker unit is not in the game, and nobody is told.
+    std::vector<uint32_t> marked = unit_keys(300);
+    marked.push_back(recorder_marker_unit);
+    const TwoRoomSync marker = sync_two_rooms(marked, unit_keys(300));
+    expect(marker.complete && marker.differ == 0, "the recorder's marker unit is no difference");
+    expect(!marker.marker, "the recorder's marker unit stays out of the game");
 }
 
 // TADR's replayer starts its unit check again in the middle of a pass. Every
