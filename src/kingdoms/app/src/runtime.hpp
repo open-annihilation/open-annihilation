@@ -374,6 +374,7 @@ struct Runtime {
     /// room's chat list with the list. Its controls are the panel's own, so a panel that
     /// opens lets go of it first.
     std::unique_ptr<ui::gui::panel::ScrollBar> slider_held{};
+    bool right_pressed{}; ///< the right button went down on a menu's button and is still down
     /// The campaign panels use the same game and clock until the player returns to the menu.
     std::unique_ptr<KingdomsGame> game{};
     std::filesystem::path profiles{};

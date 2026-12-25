@@ -9,6 +9,7 @@
 #include "oa/kingdoms/core/ui.h"
 #include "oa/kingdoms/present/surface.hpp"
 #include "oa/kingdoms/platform/options.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -271,8 +272,9 @@ class Setup {
 
     /// Handles a key in the current dialog.
     /// @param code character or navigation key
+    /// @param held the modifier keys held with it
     /// @return action for the enclosing menu
-    [[nodiscard]] Outcome key(int32_t code);
+    [[nodiscard]] Outcome key(int32_t code, gui::LineModifiers held = {});
 
     /// Draws the selected map and the list highlight over the panel background.
     /// @param[in,out] frame menu canvas

@@ -179,17 +179,15 @@ def main(command):
           "Blood and Gold\nChapter takx01_dh\nOA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nBook of Darien, chapter 1")
     check(command, "cancel", darien + [click(143, 431), click(368, 236), click(140, 372)],
           "0481eeac2178686992d563192f974749cec02d3ba169cb0b63be83a740ff8cfb", "OA screen bod\nPlayerCampaignDialogue\nOA screen playerdialogue\nBook of Darien, chapter 1")
-    preview = darien + [key(1073741903, 79), click(562, 431)]
-    report = check(command, "locked preview", preview, "3836ef5afb165d9736538039240cd7d18b9a7571877e02294a950e7bfc647bc6", "chapter 2: Victims, Not Victors")
-    if "Campaign mission:" in report:
-        sys.exit("Preview started a locked mission")
     # The chapter picture and the keyboard leave the same book visible.
     # Return the pointer to its position on entry for the two pinned book pictures.
     for steps, title, digest, orders in (
         (darien, "Darien", darien_book, "Get Emen to the well on the East side of town."),
         (iron, "Iron", iron_book, "The Cult of Lokken ship cannot be destroyed."),
     ):
-        for name, action in (("picture", illustration), ("B", key(98, 5)), ("F2", key(1073741883, 59))):
+        # The arrows turn no page: the next chapter is not open.
+        for name, action in (("picture", illustration), ("B", key(98, 5)), ("F2", key(1073741883, 59)),
+                             ("Right", key(1073741903, 79)), ("Left", key(1073741904, 80))):
             report = check(command, f"{title} {name}", steps + [action, [ok[0]]], digest, "OA screen bod")
             if "Loading:" in report or orders in report:
                 sys.exit(f"{title} {name} started the match or showed orders over the book")
@@ -263,7 +261,9 @@ def main(command):
     if reopened.count("OA screen loadgame") != 2 or reopened.count("Campaign battle at tick 0,") != 1:
         sys.exit(f"Expected cancellation to leave the book open and a single fresh start\n{reopened}")
     # A preview is independent of the mission saved in the file. Switch books before loading.
-    switch_book = [*reopen, change, click(368, 236), ok, key(1073741903, 79)]
+    # The book's own word opens every chapter, and its arrow turns to the next one.
+    unlock = [event for letter in "wasabi" for event in key(ord(letter), ord(letter) - 93)]
+    switch_book = [*reopen, change, click(368, 236), ok, unlock, click(620, 370)]
     resumed = check([*command, "--seed", "7"], "load Darien while browsing Dark Hulls",
                     chapter + save + switch_book + [book_load, key(13, 40), begin, None, *reopen],
                     None, "The Iron Plague, chapter 2: Dark Hulls", "Restored chapter at tick 3.",
@@ -291,11 +291,10 @@ def main(command):
                      None, "OA screen savegame", "F2Menu closed at tick 1.")
     if "Scrolled view" in released:
         sys.exit("The camera kept moving after the arrow was released inside Save")
-    edge = check(command, "secondary click on Save and move to the edge",
-                 paused + [save_button, key(102, 9), secondary(500, 374), click(639, 230)[:1]] + dismiss,
-                 None, "OA screen savegame", "F2Menu closed at tick 1.", "Scrolled view to ")
-    if "Saved chapter to " in edge:
-        sys.exit("A secondary click confirmed the save")
+    # The right button presses OK as the left one does, and the battle menu is next.
+    check(command, "secondary click on Save and move to the edge",
+          paused + [save_button, key(102, 9), secondary(436, 350), click(639, 230)[:1]] + dismiss[1:],
+          None, "OA screen savegame", "Saved chapter to ", "F2Menu closed at tick 1.", "Scrolled view to ")
     live = check(command, "play and abandon",
           darien + [start, key(13, 40), click(192, 216), click(260, 180), *leave_battle(), back[:1]],
           "95c219ffb51da277f49795e8fed98cb3d485a7284f78af43c2d324bea1aab8cc",

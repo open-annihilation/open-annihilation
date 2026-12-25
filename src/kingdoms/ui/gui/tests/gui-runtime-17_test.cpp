@@ -3081,6 +3081,11 @@ void test_line_caret_keys() {
     OA_CHECK(line.marks(0, 0, 9));
     OA_CHECK(!line.press(keys.home) && line.press(keys.del));
     OA_CHECK(std::string_view(line.text.data()) == "ord of X" && line.marks(0, 0, 0));
+    // Control with a letter, a digit or a mark is a command and types nothing.
+    for (int32_t key = toolkit_rules::first_typed_key + 1; key < keys.del; ++key)
+        for (const auto held : {control, both})
+            OA_CHECK(!line.press(key, held));
+    OA_CHECK(std::string_view(line.text.data()) == "ord of X" && line.marks(0, 0, 0));
 }
 
 void test_draw() {

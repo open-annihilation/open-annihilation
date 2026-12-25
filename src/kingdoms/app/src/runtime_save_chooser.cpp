@@ -119,7 +119,7 @@ bool chooser_event(Runtime& runtime, const MenuEvent& event) {
         return false;
     if (!runtime.battle && event.kind == MenuEvent::Kind::move)
         runtime.menu->point(event.x, event.y);
-    runtime.chooser->input(message);
+    runtime.chooser->input(message, {event.shift, event.primary});
     // Load replaces the battle that received the last mouse motion.
     if (runtime.chooser->action() == Chooser::Action::load && runtime.showing_battle &&
         runtime.battle)

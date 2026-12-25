@@ -586,6 +586,12 @@ void name_keys(const Widget& page) {
         choice.key(root, letter);
     choice.key(root, left, {.control = true});
     OA_CHECK(choice.player == "Kim II" && line().caret == 4);
+    // Control with a letter is a command, not a letter of the name.
+    choice.key(root, 'a', {.control = true});
+    OA_CHECK(choice.player == "Kim II" && line().caret == 4);
+    // Delete takes the letter after the caret away.
+    choice.key(root, 0x7f);
+    OA_CHECK(choice.player == "Kim I" && line().caret == 4);
 
     // A key's code is its letter, or its place on the keyboard past the letters.
     std::vector<int32_t> pressed;

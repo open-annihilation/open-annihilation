@@ -1149,6 +1149,15 @@ struct ShownPanels {
 /// @return the panels
 [[nodiscard]] ShownPanels shown_panels(const Runtime& runtime);
 
+/// Tells whether a point is on a button, a box to tick or an arrow of the screen
+/// that takes input now, or on one of Open Annihilation's own buttons there.
+///
+/// @param runtime the running session
+/// @param x the point's column on the menu
+/// @param y the point's row on the menu
+/// @return false on a row, a track, a text field and empty ground
+[[nodiscard]] bool button_at(Runtime& runtime, int32_t x, int32_t y);
+
 /// Takes a gamepad button on a menu, as on Total Annihilation's 640x480
 /// menus: the D-pad and the bumpers move the focus, which brings the pointer
 /// to the control as a mouse would, A clicks the focused control (with none,

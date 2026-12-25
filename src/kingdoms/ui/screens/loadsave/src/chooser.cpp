@@ -652,7 +652,7 @@ struct Chooser::State {
         }
     }
 
-    void input(gui::WindowMessage event) {
+    void input(gui::WindowMessage event, gui::LineModifiers held) {
         if (event.code == codes.key_down) {
             if (event.key == keys.enter || event.key == keys.escape) {
                 screens::KeyPress press{};
@@ -664,7 +664,7 @@ struct Chooser::State {
                 editing = !editing && !dialog->loading;
             } else if (editing && gui::edits_line(event.key)) {
                 notice.clear();
-                if (gui::edit_line_key(edit(), event, desktop.store))
+                if (gui::edit_line_key(edit(), event, desktop.store, held))
                     edit_source.clear();
             } else if (
                 event.key == keys.up || event.key == keys.down || event.key == keys.home ||
@@ -888,10 +888,10 @@ Chooser::Chooser(const AssetStore& assets, SaveSession session, std::string_view
 
 Chooser::~Chooser() = default;
 
-void Chooser::input(const gui::WindowMessage& event) {
+void Chooser::input(const gui::WindowMessage& event, gui::LineModifiers held) {
     if (state_->result != Action::none)
         return;
-    state_->input(event);
+    state_->input(event, held);
     if (state_->result == Action::load || state_->result == Action::save) {
         state_->request.loading = state_->result == Action::load;
         state_->session.accept(state_->request);

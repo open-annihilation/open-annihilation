@@ -88,7 +88,7 @@ def main():
     if console == picture("sorted", [ESCAPE, typed, ENTER]):
         sys.exit(f"{NAME}: the command left the console as it was")
     # A person's profile stands over the console and takes the input until it
-    # closes, and dims it. The right button does nothing there, not even on its Okay.
+    # closes, and dims it. The right button presses its Okay as the left one does.
     away = [{"kind": "pointer_move", "x": 5, "y": 475}]
     alone = picture("alone", [ESCAPE, away])
     profile = [ESCAPE, secondary(470, 150), click(530, 162), away, None]
@@ -96,10 +96,11 @@ def main():
     box = changed(dimmed(alone), over, lambda place: in_entry(place) or under_pointer(place))
     if box is None or box[0] < 77 or box[1] < 68 or box[2] >= 563 or box[3] >= 412:
         sys.exit(f"{NAME}: the profile changed {box}, not only its own place")
-    if over != picture("profile-typed", profile + [typed, secondary(503, 378), away]):
+    if over != picture("profile-typed", profile + [typed, away]):
         sys.exit(f"{NAME}: the profile did not stay as it was")
-    if alone != picture("profile-closed", profile + [typed, ESCAPE, None]):
-        sys.exit(f"{NAME}: closing the profile did not bring the console back")
+    for name, close in (("closed", [ESCAPE]), ("okay", [secondary(503, 378), away])):
+        if alone != picture(f"profile-{name}", profile + [typed, *close, None]):
+            sys.exit(f"{NAME}: closing the profile ({name}) did not bring the console back")
     check(command, f"{NAME} back", enter + [ESCAPE, click(80, 54), None, None, None, None], None,
           extra=["--boneyards-replay", args.replay],
           ordered=["Multiplayer screen bywarconsole", "Multiplayer screen selectgame",

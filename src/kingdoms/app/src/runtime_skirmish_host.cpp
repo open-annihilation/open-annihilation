@@ -505,7 +505,7 @@ bool take_setup_input(Runtime& runtime, const MenuEvent& event) {
     setup::Outcome result{};
     if (event.kind == MenuEvent::Kind::key) {
         runtime.last_list.reset();
-        result = screen.key(setup_key(event.key));
+        result = screen.key(setup_key(event.key), {event.shift, event.primary});
     } else {
         const bool changed = runtime.menu->handle(event);
         const auto child = runtime.menu->take_setup_child();

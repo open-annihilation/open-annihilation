@@ -1016,11 +1016,6 @@ void Adventure::key(int32_t key) {
         choice.key(root, key, {shift, control});
     else if (screen == Screen::book) {
         auto& s = *state_;
-        constexpr int32_t left = 0x40000050, right = 0x4000004f;
-        if (key == left || key == right) {
-            dispatch(key == left ? "PreviousPage" : "NextPage");
-            return;
-        }
         frontend::KeyHooks hooks{};
         hooks.context = this;
         hooks.store.context = &s;

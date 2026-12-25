@@ -541,7 +541,8 @@ if(BUILD_TESTING)
   add_executable(oa-kingdoms-app-battle-boxes-test tests/battle_boxes_test.cpp)
   add_executable(oa-kingdoms-app-battle-panel-test tests/battle_panel_test.cpp)
   add_executable(oa-kingdoms-app-connection-boxes-test tests/connection_boxes_test.cpp)
-  foreach(oa_menu_play_test resume-match battle-boxes battle-panel connection-boxes)
+  add_executable(oa-kingdoms-app-menu-answers-test tests/menu_answers_test.cpp)
+  foreach(oa_menu_play_test resume-match battle-boxes battle-panel connection-boxes menu-answers)
     target_include_directories(oa-kingdoms-app-${oa_menu_play_test}-test PRIVATE src
       $<TARGET_PROPERTY:oa-kingdoms-app,INCLUDE_DIRECTORIES>)
     target_link_libraries(oa-kingdoms-app-${oa_menu_play_test}-test PRIVATE
@@ -553,6 +554,8 @@ if(BUILD_TESTING)
   oa_kingdoms_game_data_tests(kingdoms-app-battle-panel-data)
   add_test(NAME kingdoms-app-connection-boxes-data COMMAND oa-kingdoms-app-connection-boxes-test)
   oa_kingdoms_game_data_tests(kingdoms-app-connection-boxes-data)
+  add_test(NAME kingdoms-app-menu-answers-data COMMAND oa-kingdoms-app-menu-answers-test)
+  oa_kingdoms_game_data_tests(kingdoms-app-menu-answers-data)
   add_test(NAME kingdoms-app-resume-match-data COMMAND oa-kingdoms-app-resume-match-test)
   oa_kingdoms_game_data_tests(kingdoms-app-resume-match-data)
   set_tests_properties(kingdoms-app-resume-match-data PROPERTIES TIMEOUT 900)
@@ -600,7 +603,7 @@ if(BUILD_TESTING)
     # check_match shares a file with the runtime's start, which reaches the
     # window, so a test that reaches the battle or its terrain links it as well.
     foreach(oa_battle_test map-side match-radar match-motion flying-repair display-clock viewed-poses undrawn-battle cast-ring mission-players owner-stream-flyer mirror-stop capture playback
-        lan-room launch-rules lan-control match-display battle-picture battle-boxes battle-panel connection-boxes card-models enhanced-models match-turned)
+        lan-room launch-rules lan-control match-display battle-picture battle-boxes battle-panel connection-boxes menu-answers card-models enhanced-models match-turned)
       target_link_libraries(oa-kingdoms-app-${oa_battle_test}-test PRIVATE
         ${oa_kingdoms_app_test_pattern})
     endforeach()

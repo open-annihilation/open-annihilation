@@ -2055,6 +2055,20 @@ void walk_map(Walk& path) {
         OA_CHECK(move(app::menu_keys::up));
     OA_CHECK(path.visible("MapList").first_row == 0);
     OA_CHECK(path.setup.selection() == "Abnar's Terrace");
+    // Page Down chooses the map one page on and shows it first; Page Up goes the same way back.
+    OA_CHECK(move(app::menu_keys::page_down));
+    OA_CHECK(path.setup.selection() == "Black Heart Jungle");
+    OA_CHECK(path.visible("MapList").first_row == 5);
+    OA_CHECK(move(app::menu_keys::page_up));
+    OA_CHECK(path.setup.selection() == "Abnar's Terrace");
+    OA_CHECK(path.visible("MapList").first_row == 0);
+    OA_CHECK(move(app::menu_keys::end));
+    OA_CHECK(path.visible("MapList").last_row == path.visible("MapList").selection);
+    OA_CHECK(path.setup.selection() != "Abnar's Terrace");
+    OA_CHECK(move(app::menu_keys::home));
+    OA_CHECK(path.setup.selection() == "Abnar's Terrace");
+    // The list names itself under the pointer.
+    OA_CHECK(path.visible("MapList").help.text.text == "Select map");
     for (const auto* row : {&frame, &text}) {
         path.hit(list, 230, 303, "MapList");
         OA_CHECK(path.setup.selection() == "Alkhest Quadrille");

@@ -261,7 +261,7 @@ struct Dialogs::State {
     }
 
     /// Gives a key to the name's line, then shows the text and its caret.
-    DialogAction type(int32_t code) {
+    DialogAction type(int32_t code, gui::LineModifiers held) {
         if (!gui::edits_line(code))
             return DialogAction::none;
         auto store = window_store(*this);
@@ -276,7 +276,7 @@ struct Dialogs::State {
         edit.length_limit = edit.text_length + 1;
         text.resize(text.size() + 2);
         const gui::WindowMessage message{gui::window_codes().key_down, code};
-        (void)gui::edit_line_key(edit, message, store);
+        (void)gui::edit_line_key(edit, message, store, held);
         text.resize(static_cast<std::size_t>(edit.text_length));
         const auto caret = edit.caret;
         update_text();
@@ -449,7 +449,7 @@ DialogAction Dialogs::click(Widget& control, bool double_click) {
     return s.action;
 }
 
-DialogAction Dialogs::key(int32_t code) {
+DialogAction Dialogs::key(int32_t code, gui::LineModifiers held) {
     auto& s = *state_;
     if (!s.root)
         return DialogAction::none;
@@ -464,7 +464,7 @@ DialogAction Dialogs::key(int32_t code) {
         s.root = nullptr;
         return DialogAction::cancel;
     }
-    return s.field ? s.type(code) : DialogAction::none;
+    return s.field ? s.type(code, held) : DialogAction::none;
 }
 
 std::string Dialogs::player() const {

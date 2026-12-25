@@ -1413,6 +1413,10 @@ void fresh_book(const std::filesystem::path& folder, const oa::AssetStore& store
     recorded_buttons(game, page_limits_cases[0]);
     game.click("PreviousPage");
     game.click("NextPage");
+    constexpr int32_t right = 0x4000004f, left = 0x40000050;
+    game.key(right);
+    OA_CHECK(game.mission() == "takmission01_mt");
+    game.key(left);
     OA_CHECK(game.mission() == "takmission01_mt");
     game.key(13);
     OA_CHECK(game.screen == Screen::loading && match->mission == 1);

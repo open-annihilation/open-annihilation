@@ -70,6 +70,10 @@ bool edit_line_key(
     // The other keys are the screen's: the line has no window to pass them to.
     if (!edits_line(message.key))
         return false;
+    // A letter, digit or mark pressed with Control is a command and has no character.
+    if (held.control && message.key > toolkit_rules::first_typed_key &&
+        message.key <= toolkit_rules::single_edit_last_typed_key)
+        return false;
 
     struct Input {
         LineAccess access;

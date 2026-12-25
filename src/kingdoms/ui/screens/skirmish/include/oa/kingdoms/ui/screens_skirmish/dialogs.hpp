@@ -5,6 +5,7 @@
 #pragma once
 
 #include "oa/formats/gui.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -70,8 +71,9 @@ class Dialogs {
 
     /// Handles a name edit, acceptance, cancellation or a deletion answer.
     /// @param key character or keyboard code
+    /// @param held the modifier keys held with it
     /// @return change for the caller to apply
-    [[nodiscard]] DialogAction key(int32_t key);
+    [[nodiscard]] DialogAction key(int32_t key, gui::LineModifiers held = {});
 
     /// Returns the active name, updated on acceptance.
     /// @return accepted profile

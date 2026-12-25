@@ -6,6 +6,7 @@
 
 #include "oa/formats/gui.hpp"
 #include "oa/formats/hpi.hpp"
+#include "oa/kingdoms/ui/gui/list_edit.hpp"
 #include "oa/kingdoms/ui/gui/window.hpp"
 
 #include <filesystem>
@@ -62,7 +63,8 @@ class Chooser {
 
     /// Routes pointer and keyboard messages to the active dialog.
     /// @param event desktop message in screen coordinates
-    void input(const gui::WindowMessage& event);
+    /// @param held the modifier keys held with a key press
+    void input(const gui::WindowMessage& event, gui::LineModifiers held = {});
 
     /// Returns the panel with the visible rows and captions for drawing.
     [[nodiscard]] formats::gui::Widget panel() const;

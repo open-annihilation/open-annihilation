@@ -520,17 +520,24 @@ struct Setup::State {
                 gui::panel::caption(*label, map_caption(store, words, maps[index]));
     }
 
+    /// Finds the caption that each row of a list repeats.
+    Widget* row_label(Widget& list) const {
+        return find_deep(
+            list,
+            list.name.text == "MapInfo"      ? "TextLine"
+            : list.name.text == "PlayerList" ? "PlayerName"
+            : page == Page::room             ? "MapNameTemplate"
+                                             : "MapName"
+        );
+    }
+
     /// Keeps the list template off the desktop and draws only its visible rows.
     void rows(Widget& list) {
         const auto& names = list.name.text == "MapList"   ? maps
                             : list.name.text == "MapInfo" ? lines
                                                           : dialogs.players();
         const bool info = list.name.text == "MapInfo";
-        const auto label_name = info                             ? "TextLine"
-                                : list.name.text == "PlayerList" ? "PlayerName"
-                                : page == Page::room             ? "MapNameTemplate"
-                                                                 : "MapName";
-        auto* label = find_deep(list, label_name);
+        auto* label = row_label(list);
         if (!label)
             return;
         auto scroll = std::find_if(scrolls.begin(), scrolls.end(), [&](const Scroll& owner) {
@@ -573,6 +580,10 @@ struct Setup::State {
         auto control = source;
         control.hittable = source.kind != Kind::static_widget;
         control.children.clear();
+        // The pointer meets the list and not its rows, whose caption holds the help.
+        if (const auto* label = source.kind == Kind::list_box ? row_label(source) : nullptr;
+            label && control.help.text.text.empty())
+            control.help = label->help;
         if (source.kind == Kind::single_edit)
             gui::panel::caption(control, source.edit_text.text);
         if (source.name.text == "HelpText") {
@@ -941,19 +952,19 @@ bool Setup::navigate_maps(const std::function<bool(KingdomsListBox&)>& navigate)
         const auto next = scroll.box.selection;
         if (next < 0 || static_cast<size_t>(next) >= s.maps.size())
             return false;
+        // Page Up and Page Down also move the list, to begin with the chosen map.
+        const int32_t first = scroll.box.first_visible;
         s.select(next);
         auto& list = *scroll.list;
-        if (next < list.first_row)
-            list.first_row = next;
-        else if (next > list.last_row)
-            list.first_row += next - list.last_row;
+        const int32_t rows_below = list.last_row - list.first_row;
+        list.first_row = std::clamp(first, std::max(next - rows_below, 0), next);
         s.refresh();
         return true;
     }
     return false;
 }
 
-Outcome Setup::key(int32_t code) {
+Outcome Setup::key(int32_t code, gui::LineModifiers held) {
     auto& s = *state_;
     constexpr auto keys = gui::toolkit_rules::keys();
     if (code == keys.tab)
@@ -968,7 +979,7 @@ Outcome Setup::key(int32_t code) {
         return Outcome::stay;
     }
     if (s.page == Page::players || s.page == Page::choose_map || s.page == Page::view_map)
-        return s.dialog_result(s.dialogs.key(code));
+        return s.dialog_result(s.dialogs.key(code, held));
     if (code == escape_key || code == enter_key) {
         const auto& name = code == escape_key ? s.display.escape_key : s.display.enter_key;
         for (size_t i = 0; i < s.sources.size(); ++i)

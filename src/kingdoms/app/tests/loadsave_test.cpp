@@ -279,12 +279,18 @@ void requests(const fs::path& installed) {
     OA_CHECK(received.empty() && north != south);
     const auto moved = play(358, R"({"kind":"pointer_move","x":181,"y":139})");
     OA_CHECK(received.empty() && moved != south);
-    // A secondary click on Delete must leave the selected save alone.
+    // The right button presses Delete as the left one does. It chooses no row of the list.
+    (void)play(
+        358,
+        R"({"kind":"pointer_move","x":181,"y":160},{"kind":"button_down","button":"right"},{"kind":"button_up","button":"right"})"
+    );
+    OA_CHECK(received.empty() && fs::exists(first) && fs::exists(second));
     (void)play(
         358,
         R"({"kind":"pointer_move","x":221,"y":342},{"kind":"button_down","button":"right"},{"kind":"button_up","button":"right"})"
     );
-    OA_CHECK(received.empty() && fs::exists(first) && fs::exists(second));
+    OA_CHECK(received.empty() && !fs::exists(first) && fs::exists(second));
+    test::write_bank(first, "Aramon", "Terrace", "Abnar's Terrace.ota", 255);
     const auto loaded = play(
         358,
         R"({"kind":"key_down","scancode":81,"keycode":1073741905},{"kind":"key_down","scancode":40,"keycode":13})"

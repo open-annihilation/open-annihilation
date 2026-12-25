@@ -134,12 +134,40 @@ bool local_box_takes_text(const Runtime& runtime) {
     });
 }
 
+/// Tells whether a menu of the game takes the pointer, and not a battle, a battle's own menu
+/// or a screen of Open Annihilation.
+bool menu_in_front(const Runtime& runtime) {
+    if (runtime.oa_screens->modal())
+        return false;
+    return !runtime.showing_battle ||
+           (!runtime.requester && !runtime.match && (runtime.chooser || runtime.options_dialog));
+}
+
+/// Tells whether a right press, or the release after it, acts as the left button does. It
+/// acts on buttons, boxes and arrows; rows, tracks and text fields leave it alone.
+bool right_presses(Runtime& runtime, const MenuEvent& event) {
+    if (event.kind == MenuEvent::Kind::press)
+        runtime.right_pressed = button_at(runtime, event.x, event.y);
+    else if (event.kind == MenuEvent::Kind::release)
+        return std::exchange(runtime.right_pressed, false);
+    return runtime.right_pressed;
+}
+
 } // namespace
 
 bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
     using Button = oa::app::automation::PadButton;
     auto& oa_screens = *runtime.oa_screens;
     const bool key = event.kind == MenuEvent::Kind::key;
+    if (event.right && menu_in_front(runtime)) {
+        if (right_presses(runtime, event)) {
+            MenuEvent left = event;
+            left.right = false;
+            return take_menu_input(runtime, left);
+        }
+        // Only the War Room's lists give the right button a meaning of its own.
+        return take_war_room_input(runtime, event);
+    }
     // A key let go under a message box is up when the box closes: Ctrl+L opens
     // one, and F1 after it is not Ctrl+F1.
     if (key || event.kind == MenuEvent::Kind::key_up) {
@@ -198,8 +226,7 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
         }
         if (!runtime.showing_battle || !runtime.battle || !battle_console_open(*runtime.battle))
             return take_war_room_input(runtime, event);
-    } else if (event.right && !runtime.showing_battle)
-        return take_war_room_input(runtime, event);
+    }
     if (const auto taken = take_pad_menu(runtime, event))
         return *taken;
     if (const auto taken = take_setup_button_key(runtime, event))
@@ -299,10 +326,10 @@ bool take_menu_input(Runtime& runtime, const MenuEvent& event) {
             track_menu_pointer(*runtime.battle, event.x, event.y, event.focused);
     }
     if (runtime.chooser)
-        return !event.right && chooser_event(runtime, event);
+        return chooser_event(runtime, event);
     // The game's own Options covers the battle menu it was opened from.
     if (runtime.showing_battle && runtime.options_dialog)
-        return !event.right && take_options_dialog(runtime, event);
+        return take_options_dialog(runtime, event);
     const bool pad = event.kind == MenuEvent::Kind::pad && !event.released;
     const bool pause = (key && event.key == menu_keys::f2) ||
                        (pad && event.key == static_cast<int32_t>(Button::start));

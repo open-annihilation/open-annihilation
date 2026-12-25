@@ -8,21 +8,16 @@
 
 #include "oa/ui/pad_controls.hpp"
 
+#include <ranges>
+
 namespace oa::kingdoms::app {
 
 namespace pads = oa::ui::pad_controls;
 
 namespace {
 
-/// The controls the gamepad's focus walks on the screen that takes input now:
-/// its panel's, then the marks Open Annihilation adds over the menu.
-std::vector<pad_menus::Stop> pad_stops(Runtime& runtime) {
-    std::vector<pad_menus::Stop> stops;
-    const auto shown = shown_panels(runtime);
-    for (const auto& panel : shown.panels)
-        pad_menus::add_stops(panel, stops);
-    if (shown.over)
-        return stops;
+/// Adds the buttons Open Annihilation puts over the menu that takes input now.
+void add_marks(Runtime& runtime, std::vector<pad_menus::Stop>& stops) {
     const bool marks = !setup_visible(runtime) && !runtime.in_setup && !runtime.in_multiplayer &&
                        runtime.destination == menu::Destination::none && !runtime.story &&
                        !runtime.opponents;
@@ -37,6 +32,17 @@ std::vector<pad_menus::Stop> pad_stops(Runtime& runtime) {
                  formats::gui::Kind::button}
             );
     std::ranges::copy(setup_buttons(runtime), std::back_inserter(stops));
+}
+
+/// The controls the gamepad's focus walks on the screen that takes input now:
+/// its panel's, then the marks Open Annihilation adds over the menu.
+std::vector<pad_menus::Stop> pad_stops(Runtime& runtime) {
+    std::vector<pad_menus::Stop> stops;
+    const auto shown = shown_panels(runtime);
+    for (const auto& panel : shown.panels)
+        pad_menus::add_stops(panel, stops);
+    if (!shown.over)
+        add_marks(runtime, stops);
     return stops;
 }
 
@@ -51,6 +57,23 @@ bool takes_press(formats::gui::Kind kind) {
     using formats::gui::Kind;
     return kind == Kind::button || kind == Kind::check_box || kind == Kind::plain_button ||
            kind == Kind::scroll_button || kind == Kind::radio_button || kind == Kind::stage_button;
+}
+
+/// Finds the control under a point as the toolkit does: the last one that is shown and holds
+/// it, looked for among a control's own children first. Labels and groups have no presses.
+const formats::gui::Widget* control_under(const formats::gui::Widget& root, int32_t x, int32_t y) {
+    using formats::gui::Kind;
+    for (const auto& child : root.children | std::views::reverse) {
+        if (!child.enabled || x < child.x || x > child.x + child.width || y < child.y ||
+            y > child.y + child.height)
+            continue;
+        if (const auto* inner = control_under(child, x, y))
+            return inner;
+        if (child.kind != Kind::static_widget && child.kind != Kind::group_box &&
+            child.kind != Kind::panel && child.kind != Kind::window)
+            return &child;
+    }
+    return nullptr;
 }
 
 /// Gives the focus to the control under a pointer press, or takes it away over none.
@@ -104,6 +127,22 @@ ShownPanels shown_panels(const Runtime& runtime) {
     if (runtime.paused)
         return {{runtime.panel_root}, false, true};
     return {{runtime.covered_menu ? runtime.panel_root : runtime.root}};
+}
+
+bool button_at(Runtime& runtime, int32_t x, int32_t y) {
+    const auto shown = shown_panels(runtime);
+    std::vector<pad_menus::Stop> marks;
+    if (!shown.over)
+        add_marks(runtime, marks);
+    if (std::ranges::any_of(marks, [&](const auto& mark) {
+            return x >= mark.x && x < mark.x + mark.width && y >= mark.y &&
+                   y < mark.y + mark.height;
+        }))
+        return true;
+    if (shown.panels.empty())
+        return false;
+    const auto* control = control_under(shown.panels.back(), x, y);
+    return control != nullptr && takes_press(control->kind);
 }
 
 std::optional<bool> take_pad_menu(Runtime& runtime, const MenuEvent& event) {

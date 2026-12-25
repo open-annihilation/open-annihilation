@@ -182,7 +182,7 @@ void set_edit_line(KingdomsSingleEdit& edit, std::string_view text, const Toolki
 /// The modifier keys held with a key press in a line.
 struct LineModifiers {
     bool shift{};   ///< a caret key marks the text it passes
-    bool control{}; ///< Left and Right move by a word
+    bool control{}; ///< Left and Right move by a word, and no letter is typed
 };
 
 /// Handles a character, Backspace, Delete or a caret key in a fixed edit buffer.
@@ -191,8 +191,8 @@ struct LineModifiers {
 /// @param message key press in the toolkit's codes
 /// @param store owner of the control and its character bytes
 /// @param held the modifier keys held with it
-/// @return true if the text was edited; false for movement, a key at the limit or a key
-/// `edits_line` refuses
+/// @return true if the text was edited; false for movement, a key at the limit, a letter
+/// pressed with Control or a key `edits_line` refuses
 [[nodiscard]] bool edit_line_key(
     KingdomsSingleEdit& edit,
     const WindowMessage& message,

@@ -297,16 +297,20 @@ void check_book_change(oa::kingdoms::app::Campaign& story) {
         const uint32_t count = choice ? 25 : 48;
         OA_CHECK(journal.player() == "Walk" && journal.choice.iron == (choice != 0));
         OA_CHECK(journal.page() == 1 && story.book().table.count == static_cast<int32_t>(count));
-        journal.key(left);
-        for (uint32_t i = 1; i <= count; ++i) {
-            OA_CHECK(journal.page() == i);
-            OA_CHECK(&story.chapter() == &story.book().table.missions[i - 1]);
-            journal.key(right);
-        }
-        for (uint32_t i = count; i > 0; --i) {
-            OA_CHECK(journal.page() == i);
-            journal.key(left);
-        }
+        const auto turn = [&](uint32_t page) {
+            journal.resume_page(story.book().file, page);
+            OA_CHECK(journal.page() == page);
+            OA_CHECK(&story.chapter() == &story.book().table.missions[page - 1]);
+            // The arrow keys turn no page.
+            for (const int32_t arrow : {right, left}) {
+                journal.key(arrow);
+                OA_CHECK(journal.page() == page);
+            }
+        };
+        for (uint32_t i = 1; i <= count; ++i)
+            turn(i);
+        for (uint32_t i = count; i > 0; --i)
+            turn(i);
         OA_CHECK(journal.page() == 1);
     }
 }
@@ -957,7 +961,11 @@ void check_missions() {
                         widget.frames.front().frame == (choice ? 50 : 1) + i
                     );
             }
+            // A chapter that is not open is reached only as a saved mission's.
             journal.key(0x4000004f);
+            journal.click("NextPage");
+            OA_CHECK(journal.page() == static_cast<uint32_t>(i + 1));
+            journal.resume_page(story.book().file, static_cast<uint32_t>(std::min(i + 2, count)));
             OA_CHECK(journal.page() == static_cast<uint32_t>(std::min(i + 2, count)));
         }
     }

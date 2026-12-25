@@ -1639,13 +1639,13 @@ void exit_before_the_first_frame_is_reported() {
         OA_CHECK(run_input(folder.path(), headless, 2, shot, input, out, err) == 0);
         OA_CHECK(err.empty());
         OA_CHECK(out.find("main menu\n") != std::string::npos);
-        const bool clicked = button == "left";
         constexpr std::string_view exit_line = "Exit was clicked: the game ends.\n";
-        OA_CHECK((out.find(exit_line) != std::string::npos) == clicked);
+        // Either button presses Exit.
+        OA_CHECK(out.find(exit_line) != std::string::npos);
         OA_CHECK(out.find(exit_line) == out.rfind(exit_line));
-        if (clicked && !headless)
+        if (!headless)
             OA_CHECK(out.ends_with("The run ended after 0 of 2 frames: no snapshot is written.\n"));
-        OA_CHECK(std::filesystem::exists(shot) == (headless || !clicked));
+        OA_CHECK(std::filesystem::exists(shot) == headless);
     };
     run(true, "left");
     run(true, "right");
