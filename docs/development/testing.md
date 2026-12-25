@@ -848,6 +848,14 @@ installed as a map pack under another file name. The pack play prints
 `demo map:` and reaches the same digest and summary. The first play
 prints no such line.
 
+### Standard hacks in the running game
+
+`native-hacks` (`tools/check_native_hacks.py`) plays a short headless scene
+for each standard hack it knows, off and on from the same seed, and compares
+the two by the unit trace, the match export, the log and the last picture.
+[Checking a hack in the running game](../mods/hack-checks.md) says how to run
+it alone, what a pass means and how to add a scene.
+
 ### The automation endpoint
 
 The automation endpoint (`--fark`, [src/app/automation](../../src/app/automation/README.md))
