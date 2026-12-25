@@ -336,10 +336,15 @@ struct ContentsConsole::State {
         }
         list_read = list_address;
         page_headline = title(chosen);
-        if (first[0] != '\0')
-            open_page(first);
-        else
+        if (first[0] == '\0') {
             show_words(kNoPage, files);
+            return;
+        }
+        open_page(first);
+        // Ladders asks twice for its opening page. The first answer stays
+        // visible until the second arrives.
+        if (tab == Tab::ladders && waiting)
+            open_page(first);
     }
 
     void read_page(const Arrival& arrival, const oa::AssetStore& files) {

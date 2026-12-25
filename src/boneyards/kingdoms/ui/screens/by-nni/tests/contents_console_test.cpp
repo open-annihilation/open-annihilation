@@ -530,10 +530,25 @@ void test_arrivals(const fs::path& scratch) {
     rover_session_configure(oa::platform::path_to_utf8(root).c_str(), "");
     rover_session_set_player_folder(oa::platform::path_to_utf8(player).c_str());
     const std::string duel = std::string(kLadders) + "/Boneyards/TAK/Ladders/TAK_DUEL1.htm";
-    desk.served[duel] = "<BODY>Duel</BODY>";
-    OA_CHECK(open_ladders() != no_page);
+    // Opening Ladders shows each answer to the first page in turn.
+    desk.press("Ladders");
     OA_CHECK((desk.rows() == Rows{"Two Player", "Duel"}));
-    OA_CHECK(desk.shows(duel));
+    const auto instructions = message(
+        "For details on a house, select it from the list.\n"
+        "Use the filter button to narrow down your search."
+    );
+    OA_CHECK(desk.page() == instructions);
+    for (const std::string words : {"FIRST ALPHA", "SECOND BRAVO"}) {
+        OA_CHECK(desk.sent < desk.asked.size());
+        if (desk.sent == desk.asked.size())
+            break;
+        OA_CHECK(desk.asked[desk.sent] == duel);
+        desk.served[duel] = "<BODY>\n" + words + "\n</BODY>\n";
+        desk.arrive(desk.sent++);
+        desk.draw();
+        OA_CHECK(desk.shows(duel) && desk.page() == message(words));
+    }
+    OA_CHECK(desk.sent == desk.asked.size());
     rover_session_configure(nullptr, nullptr);
 }
 
